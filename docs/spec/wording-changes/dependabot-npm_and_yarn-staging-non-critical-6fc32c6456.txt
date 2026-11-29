@@ -1,0 +1,1 @@
+- The tree holds one `brace-expansion` copy, 5.0.12, hoisted at the root for `minimatch@10.2.5` under `eslint` and development-only. -> The tree holds one `brace-expansion` copy, 5.0.12, hoisted at the root for `minimatch@11.0.8` under `eslint` and development-only.
