@@ -514,7 +514,7 @@ import {
 } from "../../src/recordFile";
 import { receiptFilePathIn } from "../../src/receiptFile";
 import { resultFilePath } from "../../src/resultFile";
-import { configureLogFile } from "../../src/util/logging";
+import { configureLogFile, normalizeLogFilePath } from "../../src/util/logging";
 import { openEventStreamWithFdWired } from "../eventStreamTestSupport";
 import {
   annotatedExitCode,
@@ -4859,7 +4859,7 @@ test("a filedrop run warns once each for a signing identity and a log file insid
   );
   expect(shared).toHaveLength(2);
   expect(shared[0]).toContain(`the signing identity file ${identityFile}`);
-  expect(shared[1]).toContain(`the log file ${logFile}`);
+  expect(shared[1]).toContain(`the log file ${normalizeLogFilePath(logFile)}`);
 }, 20_000);
 
 // A minimal schema-valid signed receipt: the receipt an exchange that
