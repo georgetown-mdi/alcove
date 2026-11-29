@@ -51,12 +51,13 @@ jobs:
   mutation:
     name: Core security-file mutation score
     runs-on: ubuntu-26.04
-    # Upper bound on a hung run. The dry run is one serial pass of the whole
-    # core unit suite, about ten minutes; the mutants after it take about ten
-    # more, since each runs only the tests that cover it. A static mutant
-    # (one reached outside any test) runs every test instead, so one that
-    # survives adds a second whole pass to the job, about ten minutes more.
-    timeout-minutes: 45
+    # Upper bound on a hung run. The dry run, one serial pass of the whole core
+    # unit suite, measured six to eleven minutes in November 2026, and the
+    # mutants after it 12 to 35, with some runs cut off at 45 in all. About two
+    # to six of those minutes are the mutants that run only the tests covering
+    # them; the rest is the 17 static ones (reached outside any test), each
+    # running every test until one fails, so a survivor is another whole pass.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
