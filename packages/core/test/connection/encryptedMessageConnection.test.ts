@@ -1628,6 +1628,19 @@ describe("over an inner transport that implements none of the optional members",
     await conn.close();
   });
 
+  test("holdInboundQueueBytes and markLastSentUnread do not throw", async () => {
+    const conn = await wrapPlain();
+    expect(() => conn.holdInboundQueueBytes(4096)).not.toThrow();
+    expect(() => conn.markLastSentUnread()).not.toThrow();
+    await conn.close();
+  });
+
+  test("inboundPollIntervalMs reports no interval", async () => {
+    const conn = await wrapPlain();
+    expect(conn.inboundPollIntervalMs()).toBeUndefined();
+    await conn.close();
+  });
+
   test.each([
     "outboundWebRtcFrameBound",
     "outboundFileSyncFrameBound",

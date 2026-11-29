@@ -19,7 +19,7 @@
 // bookkeeping flags with no external observer, which a test can only pin by
 // asserting the text.
 export const scoreFloors = {
-  "packages/core/src/auth.ts": 84,
+  "packages/core/src/auth.ts": 92,
   "packages/core/src/connection/abortMarker.ts": 94,
   "packages/core/src/connection/chunkedAead.ts": 100,
   "packages/core/src/connection/encryptedMessageConnection.ts": 99,

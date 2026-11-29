@@ -1,15 +1,22 @@
-import { ConnectionError, statesItsOwnNextStep } from "../src/errors";
+import {
+  ConnectionError,
+  InternalConsistencyError,
+  statesItsOwnNextStep,
+} from "../src/errors";
 import { afterEach, expect, test, vi } from "vitest";
 
 import {
   AEAD_CONTEXTS,
+  NEW_INVITATION_REMEDY,
   assertSharedSecretReadyForHandshake,
   authenticateConnection,
   deriveAeadKey,
+  offerablePrevious,
 } from "../src/auth";
 import { createMessagePipe } from "../src/connection/messageConnection";
 import { failureCauseOf, failureCauseSentence } from "../src/failureCause";
 import type { MessageConnection } from "../src/connection/messageConnection";
+import type { RotationState } from "../src/auth";
 import { EncryptedMessageConnection } from "../src/connection/encryptedMessageConnection";
 import type { Authentication } from "../src/config/connection";
 import { toBase64Url } from "../src/utils/crypto";
@@ -324,4 +331,56 @@ test("authenticateConnection refuses a malformed secret before touching the conn
   expect(peerReceived).toBe(false);
 
   await conn.close();
+});
+
+test.each<{ name: string; state: RotationState; message: RegExp }>([
+  {
+    name: "previous secret",
+    state: { previous: { sharedSecret: `${SHARED_SECRET}A` }, history: [] },
+    message:
+      /the previous shared secret is not a base64url-encoded 32-byte value/,
+  },
+  {
+    name: "rotation history verifier",
+    state: { history: [{ verifier: `${SHARED_SECRET}A` }] },
+    message:
+      /a rotation history verifier is not a base64url-encoded 32-byte value/,
+  },
+])(
+  "authenticateConnection refuses a malformed $name before touching the connection",
+  async ({ state, message }) => {
+    const refuse = () =>
+      Promise.reject(new ConnectionError("the connection was used", "usage"));
+    const conn = {
+      send: vi.fn(refuse),
+      receive: vi.fn(refuse),
+      close: () => Promise.resolve(),
+    };
+
+    const reason: unknown = await authenticateConnection(
+      conn,
+      { sharedSecret: SHARED_SECRET },
+      "initiator",
+      false,
+      state,
+    ).catch((err: unknown) => err);
+
+    expect(reason).toBeInstanceOf(InternalConsistencyError);
+    expect((reason as Error).message).toMatch(message);
+    expect(conn.send).not.toHaveBeenCalled();
+    expect(conn.receive).not.toHaveBeenCalled();
+  },
+);
+
+test("a previous secret equal to the current one is not offered", () => {
+  expect(
+    offerablePrevious({ sharedSecret: SHARED_SECRET }, SHARED_SECRET, NOW_MS),
+  ).toBeUndefined();
+  const distinct = { sharedSecret: OTHER_SHARED_SECRET };
+  expect(offerablePrevious(distinct, SHARED_SECRET, NOW_MS)).toBe(distinct);
+});
+
+test("the shared-secret remedy names asking the partner and the CLI command", () => {
+  expect(NEW_INVITATION_REMEDY).toContain("Ask your partner");
+  expect(NEW_INVITATION_REMEDY).toContain("'alcove invite'");
 });
