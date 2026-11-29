@@ -14,12 +14,15 @@
 // line. The record is removed in either case, which for a session holding
 // none removes nothing.
 //
-// A SPAWNED AGENT'S COMPACTION fires this hook too, with a payload the session's
-// own cannot be told from: the same session id, the session's transcript path,
-// no agent field. So the line goes into that agent's context as well, which is
-// why it tells a spawned agent to ignore it, and the session's record is
-// removed, which costs the session one read of the ruleset before its next
-// spawn.
+// A SPAWNED AGENT'S COMPACTION fires this hook too, with the session's own
+// session id and transcript path. From 2.1.323 the payload also carries a
+// non-empty `agent_id` (measured on 2.1.332 for an Agent-tool subagent and a
+// Workflow agent; the session's own compaction carries none), and then the
+// hook exits with no output and leaves the session's record in place. A client
+// before 2.1.323 sends no `agent_id`: the line then goes into that agent's
+// context as well, which is why it tells a spawned agent to ignore it, and the
+// session's record is removed, which costs the session one read of the ruleset
+// before its next spawn.
 //
 // PATHS, NEVER CONTENT. The line names both files by absolute path and quotes
 // neither: the session reads them, and text added here is billed on every call
@@ -126,6 +129,9 @@ function main() {
   const event = readEvent();
   if (event === null || event === NOT_AN_EVENT) process.exit(0);
   if (event.source !== "compact") process.exit(0);
+  if (typeof event.agent_id === "string" && event.agent_id !== "") {
+    process.exit(0);
+  }
 
   const marker = markerPath(event.session_id);
   if (marker === null) process.exit(0);

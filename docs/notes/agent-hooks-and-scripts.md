@@ -575,7 +575,7 @@ while a refusal that fires wrongly stops every spawn in every session at once.
 
 [`.claude/hooks/instruct-compaction-summary.mjs`](../../.claude/hooks/instruct-compaction-summary.mjs), on PreCompact, and
 [`.claude/hooks/remind-after-compaction.mjs`](../../.claude/hooks/remind-after-compaction.mjs), on SessionStart's `compact` source,
-with the `modelSettings` window in `.claude/settings.json`.
+with the top-level `autoCompactWindow` in `.claude/settings.json`.
 
 ### Why compaction is automatic
 
@@ -598,9 +598,14 @@ Measured that way, 2026-11-06:
 - An automatic compaction in the middle of a turn carries the turn on with no user input, in a `-p` run and in an interactive session alike.
 - PreCompact's stdout lands in the summarization request under "Additional Instructions", after the text typed after `/compact`; the input carries `trigger` and `custom_instructions`, null for `auto`.
 - SessionStart's `hookSpecificOutput.additionalContext` reaches the first request after the compaction; the input carries `source: "compact"` and the same `session_id`.
-- A spawned agent's compaction fires both hooks with the session's own id and transcript path and no agent field, so the hooks cannot tell it from the session's.
-  The SessionStart line tells a spawned agent to ignore it, and the removed record costs the session one more read.
-  The 333000 window applies to a spawned agent on the same model too, and an agent definition's `autoCompactWindow: 1000000` did not raise it.
+- On 2.1.318 a spawned agent's compaction fired both hooks with the session's own id and transcript path and no agent field.
+  Measured 2026-11-29 on 2.1.332, the PreCompact, SessionStart (`compact`) and PostCompact payloads of an Agent-tool subagent and of a Workflow agent carry a non-empty `agent_id` and an `agent_type`; the session's own carry neither.
+  The SessionStart hook exits with no output and leaves the record for such a payload.
+  On 2.1.319 neither payload carries `agent_id`, so the SessionStart line still tells a spawned agent to ignore it, and the removed record costs the session one more read.
+- Measured 2026-11-29, a top-level `autoCompactWindow` of 333000 beat a user-scope per-model 400000 and fired at 300k, on 2.1.332 and on the container image's 2.1.319, with and without a user-scope entry and under another model ID.
+  The earlier per-model `claude-opus-5-5` entry fired at 300k only for that model: on 2.1.332 a session on `claude-opus-6`, and a Sonnet subagent, compacted at 970k.
+  The top-level window applies to a spawned agent on any model, and an agent definition's `autoCompactWindow` lowers it but did not raise it.
+  The 2026-11-29 window runs used the same stand-in API reporting scripted usage in 10k steps, so each figure is the first step at or past the trigger.
 
 ### Why idle compaction stays on
 

@@ -166,6 +166,28 @@ describe("remind-after-compaction hook", () => {
     expect(existsSync(marker)).toBe(false);
   });
 
+  it("adds nothing and keeps the record for a spawned agent's compaction", () => {
+    const { markerRoot, checkout, scratch, marker } = setup();
+    writeBrief(scratch, "continuation-2026-11-06.md", 5);
+    const payload = compacted(checkout, {
+      agent_id: "a1b2c3d4e5f60718",
+      agent_type: "implementer",
+    });
+    const { status, stdout } = runHook(payload, markerRoot);
+    expect(status).toBe(0);
+    expect(stdout).toBe("");
+    expect(existsSync(marker)).toBe(true);
+  });
+
+  it("treats an empty or non-string agent_id as the session's own", () => {
+    for (const agent_id of ["", null, 7]) {
+      const { markerRoot, checkout, marker } = setup();
+      const added = context(compacted(checkout, { agent_id }), markerRoot);
+      expect(added, String(agent_id)).toContain(RULESET);
+      expect(existsSync(marker), String(agent_id)).toBe(false);
+    }
+  });
+
   it("adds nothing for a session that never read the ruleset", () => {
     const { markerRoot, checkout, scratch } = setup({ orchestrating: false });
     writeBrief(scratch, "continuation-2026-11-06.md", 5);

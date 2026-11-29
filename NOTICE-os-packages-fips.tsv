@@ -7,10 +7,10 @@
 # which covers this repository's npm tree and no OS package.
 #
 # image: the FIPS variant image, built from Dockerfile.fips
-# base pin: public.ecr.aws/amazonlinux/amazonlinux@sha256:3f09d02367148ef8086b8dc7ce098d16b21da58bbfe1e1167da25a17df8f0e51
+# base pin: public.ecr.aws/amazonlinux/amazonlinux@sha256:47a249649c57ca32b2d4bd5f46149383d5852610eb2c6230e33ce9c3ab8c8459
 # query: rpm -qa --qf "%{NAME}\t%|EPOCH?{%{EPOCH}}:{0}|\t%{VERSION}\t%{RELEASE}\t%{ARCH}\t%{LICENSE}\n"
 # architectures:
-#   linux/amd64 and linux/arm64 were built and queried on 2026-11-10 and
+#   linux/amd64 and linux/arm64 were built and queried on 2026-11-29 and
 #   agree on every package's name, version and license, so one list holds
 #   for both. The drift check on .github/workflows/image_smoke.yaml
 #   compares linux/amd64 only, that job building no other architecture.
@@ -21,7 +21,7 @@
 #
 # package	version	license
 alternatives	0:1.15-2.amzn2023.0.2	GPLv2
-amazon-linux-repo-cdn	0:2023.12.20261109-0.amzn2023	MIT
+amazon-linux-repo-cdn	0:2023.12.20261127-0.amzn2023	MIT
 audit-libs	0:3.1.5-1.amzn2023.0.2	LGPL-2.0-or-later
 avahi-libs	0:0.8-14.amzn2023.0.14	LGPLv2+
 basesystem	0:11-11.amzn2023.0.2	Public Domain
@@ -32,7 +32,7 @@ coreutils-single	0:8.32-30.amzn2023.0.5	GPLv3+
 cracklib	0:2.9.6-27.amzn2023.0.2	LGPLv2+
 crypto-policies	0:20260224-1.gitea0f072.amzn2023.0.6	LGPL-2.1-or-later
 cryptsetup-libs	0:2.6.1-1.amzn2023.0.1	GPLv2+ and LGPLv2+
-curl-minimal	0:8.21.0-5.amzn2023.0.4	curl
+curl-minimal	0:8.21.0-5.amzn2023.0.5	curl
 cyrus-sasl-lib	0:2.1.27-18.amzn2023.0.4	BSD with advertising
 dbus	1:1.12.28-1.amzn2023.0.1	(GPLv2+ or AFL) and GPLv2+
 dbus-broker	0:32-1.amzn2023.0.2	ASL 2.0
@@ -43,9 +43,9 @@ device-mapper-libs	0:1.02.185-1.amzn2023.0.6	LGPLv2
 diffutils	0:3.8-1.amzn2023.0.2	GPLv3+
 dnf	0:4.14.0-1.amzn2023.0.9	GPLv2+
 dnf-data	0:4.14.0-1.amzn2023.0.9	GPLv2+
-elfutils-default-yama-scope	0:0.188-3.amzn2023.0.3	GPLv2+ or LGPLv3+
-elfutils-libelf	0:0.188-3.amzn2023.0.3	GPLv2+ or LGPLv3+
-elfutils-libs	0:0.188-3.amzn2023.0.3	GPLv2+ or LGPLv3+
+elfutils-default-yama-scope	0:0.188-3.amzn2023.0.4	GPLv2+ or LGPLv3+
+elfutils-libelf	0:0.188-3.amzn2023.0.4	GPLv2+ or LGPLv3+
+elfutils-libs	0:0.188-3.amzn2023.0.4	GPLv2+ or LGPLv3+
 expat	0:2.8.3-1.amzn2023.0.1	MIT
 file-libs	0:5.39-7.amzn2023.0.4	BSD
 filesystem	0:3.14-5.amzn2023.0.3	Public Domain
@@ -59,7 +59,7 @@ glibc-gconv-extra	0:2.34-231.amzn2023.0.6	LGPLv2+ and LGPLv2+ with exceptions an
 glibc-minimal-langpack	0:2.34-231.amzn2023.0.6	LGPLv2+ and LGPLv2+ with exceptions and GPLv2+ and GPLv2+ with exceptions and BSD and Inner-Net and ISC and Public Domain and GFDL
 gmp	1:6.2.1-2.amzn2023.0.2	LGPLv3+ or GPLv2+
 gnupg2-minimal	0:2.3.7-1.amzn2023.0.9	GPLv3+
-gnutls	0:3.8.10-4.amzn2023.0.2	GPLv3+ and LGPLv2+
+gnutls	0:3.8.10-4.amzn2023.0.3	GPLv3+ and LGPLv2+
 gpg-pubkey	0:d832c631-6515c85e	pubkey
 gpgme	0:1.23.2-182.amzn2023.0.1	LGPL-2.1-or-later AND MIT
 grep	0:3.8-1.amzn2023.0.4	GPLv3+
@@ -73,23 +73,23 @@ libacl	0:2.4.0-1.amzn2023.0.1	LGPL-2.1-or-later
 libarchive	0:3.7.4-2.amzn2023.0.5	BSD-2-Clause AND FSFULLR AND GPL-2.0-or-later WITH Libtool-exception AND BSD-3-Clause AND FSFUL
 libargon2	0:20171227-9.amzn2023.0.2	Public Domain or ASL 2.0
 libassuan	0:2.5.5-1.amzn2023.0.2	LGPLv2+ and GPLv3+
-libatomic	0:14.2.1-7.amzn2023.0.2	GPL-3.0-or-later AND LGPL-3.0-or-later AND (GPL-3.0-or-later WITH GCC-exception-3.1) AND (GPL-3.0-or-later WITH Texinfo-exception) AND (LGPL-2.1-or-later WITH GCC-exception-2.0) AND (GPL-2.0-or-later WITH GCC-exception-2.0) AND (GPL-2.0-or-later WITH GNU-compiler-exception) AND BSL-1.0 AND GFDL-1.3-or-later AND Linux-man-pages-copyleft-2-para AND SunPro AND BSD-1-Clause AND BSD-2-Clause AND BSD-2-Clause-Views AND BSD-3-Clause AND BSD-4-Clause AND BSD-Source-Code AND Zlib AND MIT AND Apache-2.0 AND (Apache-2.0 WITH LLVM-Exception) AND ZPL-2.1 AND ISC AND LicenseRef-Fedora-Public-Domain AND HP-1986 AND curl AND Martin-Birgmeier AND HPND-Markus-Kuhn AND dtoa AND SMLNJ AND AMD-newlib AND OAR AND HPND-merchantability-variant AND HPND-Intel
+libatomic	0:14.2.1-7.amzn2023.0.3	GPL-3.0-or-later AND LGPL-3.0-or-later AND (GPL-3.0-or-later WITH GCC-exception-3.1) AND (GPL-3.0-or-later WITH Texinfo-exception) AND (LGPL-2.1-or-later WITH GCC-exception-2.0) AND (GPL-2.0-or-later WITH GCC-exception-2.0) AND (GPL-2.0-or-later WITH GNU-compiler-exception) AND BSL-1.0 AND GFDL-1.3-or-later AND Linux-man-pages-copyleft-2-para AND SunPro AND BSD-1-Clause AND BSD-2-Clause AND BSD-2-Clause-Views AND BSD-3-Clause AND BSD-4-Clause AND BSD-Source-Code AND Zlib AND MIT AND Apache-2.0 AND (Apache-2.0 WITH LLVM-Exception) AND ZPL-2.1 AND ISC AND LicenseRef-Fedora-Public-Domain AND HP-1986 AND curl AND Martin-Birgmeier AND HPND-Markus-Kuhn AND dtoa AND SMLNJ AND AMD-newlib AND OAR AND HPND-merchantability-variant AND HPND-Intel
 libattr	0:2.5.1-3.amzn2023.0.2	LGPLv2+
 libblkid	0:2.37.4-1.amzn2023.0.7	LGPLv2+
 libcap	0:2.73-1.amzn2023.0.8	BSD-3-Clause OR GPL-2.0-only
 libcap-ng	0:0.8.2-4.amzn2023.0.2	LGPLv2+
 libcom_err	0:1.46.5-2.amzn2023.0.2	MIT
 libcomps	0:0.1.20-1.amzn2023	GPL-2.0-or-later
-libcurl-minimal	0:8.21.0-5.amzn2023.0.4	curl
+libcurl-minimal	0:8.21.0-5.amzn2023.0.5	curl
 libdb	0:5.3.28-49.amzn2023.0.2	BSD and LGPLv2 and Sleepycat
 libdnf	0:0.69.0-8.amzn2023.0.9	LGPLv2+
 libeconf	0:0.7.9-1.amzn2023.0.1	MIT
 libevent	0:2.1.12-3.amzn2023.0.4	BSD and ISC
 libfdisk	0:2.37.4-1.amzn2023.0.7	LGPLv2+
 libffi	0:3.4.4-1.amzn2023.0.1	MIT
-libgcc	0:14.2.1-7.amzn2023.0.2	GPL-3.0-or-later AND LGPL-3.0-or-later AND (GPL-3.0-or-later WITH GCC-exception-3.1) AND (GPL-3.0-or-later WITH Texinfo-exception) AND (LGPL-2.1-or-later WITH GCC-exception-2.0) AND (GPL-2.0-or-later WITH GCC-exception-2.0) AND (GPL-2.0-or-later WITH GNU-compiler-exception) AND BSL-1.0 AND GFDL-1.3-or-later AND Linux-man-pages-copyleft-2-para AND SunPro AND BSD-1-Clause AND BSD-2-Clause AND BSD-2-Clause-Views AND BSD-3-Clause AND BSD-4-Clause AND BSD-Source-Code AND Zlib AND MIT AND Apache-2.0 AND (Apache-2.0 WITH LLVM-Exception) AND ZPL-2.1 AND ISC AND LicenseRef-Fedora-Public-Domain AND HP-1986 AND curl AND Martin-Birgmeier AND HPND-Markus-Kuhn AND dtoa AND SMLNJ AND AMD-newlib AND OAR AND HPND-merchantability-variant AND HPND-Intel
+libgcc	0:14.2.1-7.amzn2023.0.3	GPL-3.0-or-later AND LGPL-3.0-or-later AND (GPL-3.0-or-later WITH GCC-exception-3.1) AND (GPL-3.0-or-later WITH Texinfo-exception) AND (LGPL-2.1-or-later WITH GCC-exception-2.0) AND (GPL-2.0-or-later WITH GCC-exception-2.0) AND (GPL-2.0-or-later WITH GNU-compiler-exception) AND BSL-1.0 AND GFDL-1.3-or-later AND Linux-man-pages-copyleft-2-para AND SunPro AND BSD-1-Clause AND BSD-2-Clause AND BSD-2-Clause-Views AND BSD-3-Clause AND BSD-4-Clause AND BSD-Source-Code AND Zlib AND MIT AND Apache-2.0 AND (Apache-2.0 WITH LLVM-Exception) AND ZPL-2.1 AND ISC AND LicenseRef-Fedora-Public-Domain AND HP-1986 AND curl AND Martin-Birgmeier AND HPND-Markus-Kuhn AND dtoa AND SMLNJ AND AMD-newlib AND OAR AND HPND-merchantability-variant AND HPND-Intel
 libgcrypt	0:1.10.2-1.amzn2023.0.3	LGPLv2+
-libgomp	0:14.2.1-7.amzn2023.0.2	GPL-3.0-or-later AND LGPL-3.0-or-later AND (GPL-3.0-or-later WITH GCC-exception-3.1) AND (GPL-3.0-or-later WITH Texinfo-exception) AND (LGPL-2.1-or-later WITH GCC-exception-2.0) AND (GPL-2.0-or-later WITH GCC-exception-2.0) AND (GPL-2.0-or-later WITH GNU-compiler-exception) AND BSL-1.0 AND GFDL-1.3-or-later AND Linux-man-pages-copyleft-2-para AND SunPro AND BSD-1-Clause AND BSD-2-Clause AND BSD-2-Clause-Views AND BSD-3-Clause AND BSD-4-Clause AND BSD-Source-Code AND Zlib AND MIT AND Apache-2.0 AND (Apache-2.0 WITH LLVM-Exception) AND ZPL-2.1 AND ISC AND LicenseRef-Fedora-Public-Domain AND HP-1986 AND curl AND Martin-Birgmeier AND HPND-Markus-Kuhn AND dtoa AND SMLNJ AND AMD-newlib AND OAR AND HPND-merchantability-variant AND HPND-Intel
+libgomp	0:14.2.1-7.amzn2023.0.3	GPL-3.0-or-later AND LGPL-3.0-or-later AND (GPL-3.0-or-later WITH GCC-exception-3.1) AND (GPL-3.0-or-later WITH Texinfo-exception) AND (LGPL-2.1-or-later WITH GCC-exception-2.0) AND (GPL-2.0-or-later WITH GCC-exception-2.0) AND (GPL-2.0-or-later WITH GNU-compiler-exception) AND BSL-1.0 AND GFDL-1.3-or-later AND Linux-man-pages-copyleft-2-para AND SunPro AND BSD-1-Clause AND BSD-2-Clause AND BSD-2-Clause-Views AND BSD-3-Clause AND BSD-4-Clause AND BSD-Source-Code AND Zlib AND MIT AND Apache-2.0 AND (Apache-2.0 WITH LLVM-Exception) AND ZPL-2.1 AND ISC AND LicenseRef-Fedora-Public-Domain AND HP-1986 AND curl AND Martin-Birgmeier AND HPND-Markus-Kuhn AND dtoa AND SMLNJ AND AMD-newlib AND OAR AND HPND-merchantability-variant AND HPND-Intel
 libgpg-error	0:1.42-1.amzn2023.0.2	LGPLv2+
 libicu	0:67.1-7.amzn2023.0.4	MIT and UCD and Public Domain
 libidn2	0:2.3.2-1.amzn2023.0.5	(GPLv2+ or LGPLv3+) and GPLv3+
@@ -110,7 +110,7 @@ libsigsegv	0:2.13-2.amzn2023.0.2	GPLv2+
 libsmartcols	0:2.37.4-1.amzn2023.0.7	LGPLv2+
 libsmbclient	2:4.17.12-1.amzn2023.0.7	GPL-3.0-or-later AND LGPL-3.0-or-later
 libsolv	0:0.7.22-1.amzn2023.0.5	BSD
-libstdc++	0:14.2.1-7.amzn2023.0.2	GPL-3.0-or-later AND LGPL-3.0-or-later AND (GPL-3.0-or-later WITH GCC-exception-3.1) AND (GPL-3.0-or-later WITH Texinfo-exception) AND (LGPL-2.1-or-later WITH GCC-exception-2.0) AND (GPL-2.0-or-later WITH GCC-exception-2.0) AND (GPL-2.0-or-later WITH GNU-compiler-exception) AND BSL-1.0 AND GFDL-1.3-or-later AND Linux-man-pages-copyleft-2-para AND SunPro AND BSD-1-Clause AND BSD-2-Clause AND BSD-2-Clause-Views AND BSD-3-Clause AND BSD-4-Clause AND BSD-Source-Code AND Zlib AND MIT AND Apache-2.0 AND (Apache-2.0 WITH LLVM-Exception) AND ZPL-2.1 AND ISC AND LicenseRef-Fedora-Public-Domain AND HP-1986 AND curl AND Martin-Birgmeier AND HPND-Markus-Kuhn AND dtoa AND SMLNJ AND AMD-newlib AND OAR AND HPND-merchantability-variant AND HPND-Intel
+libstdc++	0:14.2.1-7.amzn2023.0.3	GPL-3.0-or-later AND LGPL-3.0-or-later AND (GPL-3.0-or-later WITH GCC-exception-3.1) AND (GPL-3.0-or-later WITH Texinfo-exception) AND (LGPL-2.1-or-later WITH GCC-exception-2.0) AND (GPL-2.0-or-later WITH GCC-exception-2.0) AND (GPL-2.0-or-later WITH GNU-compiler-exception) AND BSL-1.0 AND GFDL-1.3-or-later AND Linux-man-pages-copyleft-2-para AND SunPro AND BSD-1-Clause AND BSD-2-Clause AND BSD-2-Clause-Views AND BSD-3-Clause AND BSD-4-Clause AND BSD-Source-Code AND Zlib AND MIT AND Apache-2.0 AND (Apache-2.0 WITH LLVM-Exception) AND ZPL-2.1 AND ISC AND LicenseRef-Fedora-Public-Domain AND HP-1986 AND curl AND Martin-Birgmeier AND HPND-Markus-Kuhn AND dtoa AND SMLNJ AND AMD-newlib AND OAR AND HPND-merchantability-variant AND HPND-Intel
 libtalloc	0:2.3.4-1.amzn2023.0.2	LGPLv3+
 libtasn1	0:4.19.0-1.amzn2023.0.6	GPLv3+ and LGPLv2+
 libtdb	0:1.4.7-1.amzn2023.0.2	LGPLv3+
@@ -156,15 +156,15 @@ python3-libcomps	0:0.1.20-1.amzn2023	GPL-2.0-or-later
 python3-libdnf	0:0.69.0-8.amzn2023.0.9	LGPLv2+
 python3-libs	0:3.9.25-1.amzn2023.0.11	Python
 python3-pip-wheel	0:21.3.1-2.amzn2023.0.22	MIT and Python and ASL 2.0 and BSD and ISC and LGPLv2 and MPLv2.0 and (ASL 2.0 or BSD)
-python3-rpm	0:4.16.1.3-29.amzn2023.0.9	GPLv2+
+python3-rpm	0:4.16.1.3-29.amzn2023.0.10	GPLv2+
 python3-setuptools-wheel	0:59.6.0-2.amzn2023.0.6	MIT and (BSD or ASL 2.0)
 qrencode-libs	0:4.1.1-2.amzn2023.0.2	LGPLv2+
 readline	0:8.1-2.amzn2023.0.2	GPLv3+
-rpm	0:4.16.1.3-29.amzn2023.0.9	GPLv2+
-rpm-build-libs	0:4.16.1.3-29.amzn2023.0.9	GPLv2+ and LGPLv2+ with exceptions
-rpm-libs	0:4.16.1.3-29.amzn2023.0.9	GPLv2+ and LGPLv2+ with exceptions
-rpm-plugin-selinux	0:4.16.1.3-29.amzn2023.0.9	GPLv2+
-rpm-sign-libs	0:4.16.1.3-29.amzn2023.0.9	GPLv2+ and LGPLv2+ with exceptions
+rpm	0:4.16.1.3-29.amzn2023.0.10	GPLv2+
+rpm-build-libs	0:4.16.1.3-29.amzn2023.0.10	GPLv2+ and LGPLv2+ with exceptions
+rpm-libs	0:4.16.1.3-29.amzn2023.0.10	GPLv2+ and LGPLv2+ with exceptions
+rpm-plugin-selinux	0:4.16.1.3-29.amzn2023.0.10	GPLv2+
+rpm-sign-libs	0:4.16.1.3-29.amzn2023.0.10	GPLv2+ and LGPLv2+ with exceptions
 samba-client	2:4.17.12-1.amzn2023.0.7	GPL-3.0-or-later AND LGPL-3.0-or-later
 samba-client-libs	2:4.17.12-1.amzn2023.0.7	GPL-3.0-or-later AND LGPL-3.0-or-later
 samba-common	2:4.17.12-1.amzn2023.0.7	GPL-3.0-or-later AND LGPL-3.0-or-later
@@ -174,8 +174,8 @@ selinux-policy	0:38.1.76-1.amzn2023.0.3	GPLv2+
 selinux-policy-targeted	0:38.1.76-1.amzn2023.0.3	GPLv2+
 setup	0:2.13.7-3.amzn2023.0.2	Public Domain
 shadow-utils	2:4.9-12.amzn2023.0.4	BSD and GPLv2+
-sqlite-libs	0:3.40.0-1.amzn2023.0.8	Public Domain
-system-release	0:2023.12.20261109-0.amzn2023	MIT
+sqlite-libs	0:3.40.0-1.amzn2023.0.9	Public Domain
+system-release	0:2023.12.20261127-0.amzn2023	MIT
 systemd	0:252.23-15.amzn2023	LGPLv2+ and MIT and GPLv2+
 systemd-libs	0:252.23-15.amzn2023	LGPLv2+ and MIT
 systemd-networkd	0:252.23-15.amzn2023	LGPLv2+

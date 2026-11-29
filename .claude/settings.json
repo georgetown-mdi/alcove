@@ -67,11 +67,7 @@
       "Edit(**/.devcontainer/infra/local/**)"
     ]
   },
-  "modelSettings": {
-    "claude-opus-5-5": {
-      "autoCompactWindow": 333000
-    }
-  },
+  "autoCompactWindow": 333000,
   "sandbox": {
     "network": {
       "allowLocalBinding": true,
