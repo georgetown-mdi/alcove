@@ -324,7 +324,7 @@ const SMOKE_SCOPE_STEP =
 // rather than of anything in this repository, which
 // docs/spec/THIRD_PARTY_CODE.md records.
 const DEFAULT_BASE =
-  "node:26-alpine@sha256:8996bb5821d62a8fd9bb27c1cb07462f3fdce6e47d640c6a881ead0b064ce216";
+  "node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5";
 // The variant's base rootfs is coupled to the release snapshot its dnf lines
 // pin: the two are the same Amazon Linux release, not merely compatible ones.
 const FIPS_BASE =
