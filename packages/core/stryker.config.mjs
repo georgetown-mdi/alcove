@@ -45,8 +45,8 @@ export default {
   // minutes is a hang, not a slow test.
   timeoutMS: 120000,
   timeoutFactor: 3,
-  // The dry run is the whole suite under perTest coverage, which measures
-  // about ten and a half minutes in CI, twice Stryker's default cap for it.
+  // The dry run is the whole suite under perTest coverage, which measures six
+  // to eleven minutes in CI. Stryker's default cap for it is five.
   dryRunTimeoutMinutes: 15,
   reporters: ["clear-text", "progress", "html", "json"],
   // No `thresholds.break`: Stryker's thresholds are whole-run, and the gate
