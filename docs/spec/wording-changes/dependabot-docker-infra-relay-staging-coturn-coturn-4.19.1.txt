@@ -1,0 +1,1 @@
+- TURN relay image | `infra/relay/Dockerfile` | The `coturn/coturn:4.18.0` index digest | automatic | The `docker` block at `/infra/relay`. -> TURN relay image | `infra/relay/Dockerfile` | The `coturn/coturn:4.19.1` index digest | automatic | The `docker` block at `/infra/relay`.

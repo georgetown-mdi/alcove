@@ -4,7 +4,7 @@
 # names the locally built `localhost/alcove-relay:installed` tag, so this digest
 # has exactly one copy and a base move is exactly one edit.
 #
-# coturn/coturn:4.18.0, pinned to its multi-arch index digest, so a build
+# coturn/coturn:4.19.1, pinned to its multi-arch index digest, so a build
 # resolves one exact image on either architecture. Registry-qualified, because
 # podman on Fedora refuses a short name it cannot prompt to resolve. A base bump
 # is a deliberate digest update, not an automatic float; the docker ecosystem

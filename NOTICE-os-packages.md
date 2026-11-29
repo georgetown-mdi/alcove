@@ -28,7 +28,7 @@ the same terms:
 - The FIPS variant, built from `Dockerfile.fips` and published as
   `ghcr.io/georgetown-mdi/alcove:X.Y.Z-fips` and the floating tags beside it.
 - The relay image, which `infra/relay/Dockerfile` pins as
-  `docker.io/coturn/coturn:4.18.0` by digest. The Dockerfile adds no package,
+  `docker.io/coturn/coturn:4.19.1` by digest. The Dockerfile adds no package,
   so the digest fixes the package set.
 
 Coverage of the variant is not conditional on a tag: this statement holds for
@@ -130,9 +130,9 @@ than a compatible one.
 
 ### The relay image: Debian
 
-The pinned `coturn/coturn:4.18.0` digest is Debian 13.6 (trixie).
+The pinned `coturn/coturn:4.19.1` digest is Debian 13.7 (trixie).
 [`NOTICE-os-packages-relay.tsv`](NOTICE-os-packages-relay.tsv) lists 126 dpkg
-packages from 89 source packages, queried at `linux/arm64` on 2026-10-04; the
+packages from 89 source packages, queried at `linux/arm64` on 2026-11-29; the
 `amd64` set is unmeasured.
 
 - **Source packages**: the `source` and `source_version` columns name the Debian
@@ -140,17 +140,17 @@ packages from 89 source packages, queried at `linux/arm64` on 2026-10-04; the
 - **Durable address**: snapshot.debian.org,
   `https://snapshot.debian.org/package/<source>/<url-encoded version>/`. All 89
   source versions answered 200 there. sources.debian.org keeps only the current
-  suite versions: 8 of the 89 already answer 404, so it is not a stable address
+  suite versions: on 2026-11-29, 5 of the 89 answered 404 and 6 requests timed out, so it is not a stable address
   for a pinned image.
 - **Fetching a row's source**: add a `deb-src` entry against
-  `http://snapshot.debian.org/archive/debian/20260908T000000Z` (and the same
+  `http://snapshot.debian.org/archive/debian/20261128T000000Z` (and the same
   date under `debian-security`, suite `trixie-security`), run `apt-get update`
   with `-o Acquire::Check-Valid-Until=false`, then
   `apt-get source --download-only <source>=<source_version>`. Measured for
-  openssl 3.5.7-1~deb13u2. A snapshot dated before the version first appeared
+  openssl 3.5.7-1~deb13u3 and bind9 1:9.20.30-1~deb13u1. A snapshot dated before the version first appeared
   does not find it.
 - **The coturn binary** is not a dpkg package and has no row. Its source is the
-  coturn release tag the `infra/relay/Dockerfile` comment names, `4.18.0`.
+  coturn release tag the `infra/relay/Dockerfile` comment names, `4.19.1`.
 - **Licences**: Debian packages declare no single licence string, so the list
   has no licence column. Each package ships `/usr/share/doc/<package>/copyright`
   in the image (114 of the 126 in machine-readable DEP-5 form), and that file is
