@@ -6,6 +6,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -275,6 +276,94 @@ describe("the allowlist", () => {
   });
 });
 
+describe("the hold on a split", () => {
+  const SSH = "node_modules/@microsoft/dev-tunnels-ssh";
+  const BUFFER = "apps/web/node_modules/buffer";
+  const held = { [BUFFER]: "the library declares buffer ^5" };
+  const holds = {
+    [BUFFER]: { dependent: SSH, remedy: "remove the ignore entry" },
+  };
+  const bufferLock = (dependencies) =>
+    lockfile({
+      packages: {
+        "node_modules/buffer": { version: "6.0.3" },
+        [BUFFER]: { version: "5.7.1" },
+        ...(dependencies === undefined
+          ? {}
+          : { [SSH]: { version: "3.12.42", dependencies } }),
+      },
+    });
+
+  it("passes while the dependent's range admits only major 5", () => {
+    const verdict = assess(bufferLock({ buffer: "^5.2.1" }), held, holds);
+    expect(verdict.ok, verdict.lines.join("\n")).toBe(true);
+  });
+
+  it("fails once the dependent's range admits a major above the nested copy's", () => {
+    for (const range of ["^6.0.0", "^6.0.3", "^5.2.1 || ^6.0.0", ">=5"]) {
+      const verdict = assess(bufferLock({ buffer: range }), held, holds);
+      expect(verdict.ok, range).toBe(false);
+      const message = verdict.lines.join("\n");
+      expect(message).toContain(
+        `${BUFFER} no longer needs to stand: ${SSH} now declares buffer ${range}, which admits a major above 5.`,
+      );
+      expect(message).toContain("remove the ignore entry");
+    }
+  });
+
+  it("tracks the nested copy's major, not the root's", () => {
+    const rootAt7 = (range) => {
+      const lock = bufferLock({ buffer: range });
+      lock.packages["node_modules/buffer"].version = "7.0.0";
+      return assess(lock, held, holds);
+    };
+    expect(rootAt7("^5.2.1").ok).toBe(true);
+    expect(rootAt7("^6.0.0").ok).toBe(false);
+    expect(rootAt7("^5.2.1 || ^6.0.0").ok).toBe(false);
+  });
+
+  it("names the ignore entry and the pin on the real hold", () => {
+    const lock = structuredClone(readRootJson("package-lock.json"));
+    lock.packages[SSH].dependencies.buffer = "^6.0.3";
+    const verdict = assess(lock);
+    expect(verdict.ok).toBe(false);
+    const message = verdict.lines.join("\n");
+    expect(message).toContain(
+      "apps/web/node_modules/buffer no longer needs to stand",
+    );
+    expect(message).toContain(".github/dependabot.yml");
+    expect(message).toContain("apps/web/package.json");
+  });
+
+  it("fails when the dependent's range cannot be read", () => {
+    for (const lock of [
+      bufferLock(undefined),
+      bufferLock({ debug: "^4.1.1" }),
+    ]) {
+      const verdict = assess(lock, held, holds);
+      expect(verdict.ok).toBe(false);
+      expect(verdict.lines.join("\n")).toContain(
+        "which the committed lockfile does not carry",
+      );
+    }
+  });
+
+  it("leaves a split with no hold entry alone", () => {
+    const verdict = assess(bufferLock({ buffer: "^6.0.0" }), held, {});
+    expect(verdict.ok, verdict.lines.join("\n")).toBe(true);
+  });
+
+  it("checks only a split the allowlist stands behind", () => {
+    const verdict = assess(bufferLock({ buffer: "^6.0.0" }), {}, holds);
+    expect(verdict.lines.join("\n")).not.toContain("no longer needs to stand");
+  });
+
+  it("holds the real buffer split on the real lockfile", () => {
+    const lock = readRootJson("package-lock.json");
+    expect(lock.packages[SSH].dependencies.buffer).toMatch(/^\^5\./);
+  });
+});
+
 describe("what it refuses to answer for", () => {
   it("refuses a shared directory holding a different package on each side", () => {
     const verdict = assess(
@@ -330,11 +419,16 @@ describe("the real repository", () => {
       // The entry reads its input from the directory above itself, so a copy
       // under a fixture lockfile is what puts the failing branch on a process.
       mkdirSync(join(root, "scripts/lib"), { recursive: true });
+      mkdirSync(join(root, "node_modules"), { recursive: true });
       const script = join(root, "scripts/check-nested-root-package.mjs");
       copyFileSync(resolve(here, "check-nested-root-package.mjs"), script);
       copyFileSync(
         resolve(here, "lib/lockfile.mjs"),
         join(root, "scripts/lib/lockfile.mjs"),
+      );
+      symlinkSync(
+        resolve(repoRoot, "node_modules/semver"),
+        join(root, "node_modules/semver"),
       );
       writeFileSync(
         join(root, "package-lock.json"),

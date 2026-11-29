@@ -5,7 +5,9 @@
 // package installed at the top level of both the root node_modules and a
 // workspace's, naming the package and both entries, unless NESTED_BY_DESIGN
 // records the nested entry with its reason. A pair whose two entries' `name`
-// fields disagree, an npm alias, is refused by name. Workspace directories are
+// fields disagree, an npm alias, is refused by name. A split listed in
+// HELD_BY_DEPENDENT also fails once the range its dependent declares admits a
+// major above the nested copy's, which ends the hold. Workspace directories are
 // the lockfile's own keys outside every node_modules. Exit 0 clean, 1 on a
 // finding. The mechanism and remedy: docs/spec/DEPENDENCY_PINS.md, "What a root
 // overrides block changes about later installs". Rationale and limits:
@@ -14,6 +16,8 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import semver from "semver";
 
 import { packageIdentity } from "./lib/lockfile.mjs";
 
@@ -34,7 +38,56 @@ export const NESTED_BY_DESIGN = {
     "major 5 and its browser configs dedupe to it; the root's 6.x is werift's.",
 };
 
+/**
+ * The NESTED_BY_DESIGN splits that stand only while one locked package's
+ * declared range admits no major above the nested copy's, keyed by the nested
+ * entry's lockfile path. `dependent` is the lockfile path of the package whose
+ * dependency range is read, and `remedy` is what to remove once that range
+ * admits one. A split absent here is not checked this way.
+ */
+export const HELD_BY_DEPENDENT = {
+  "apps/web/node_modules/buffer": {
+    dependent: "node_modules/@microsoft/dev-tunnels-ssh",
+    remedy:
+      'drop the `dependency-name: "buffer"` ignore entry in .github/dependabot.yml, ' +
+      "raise buffer in apps/web/package.json to the library's new major, and " +
+      "drop apps/web/node_modules/buffer from both NESTED_BY_DESIGN and " +
+      "HELD_BY_DEPENDENT in " +
+      SCRIPT,
+  },
+};
+
 const segments = (path) => path.split("/");
+
+/**
+ * The failures among the held splits: each allowlisted split whose dependent
+ * declares a range for the package that admits a major above the nested
+ * copy's.
+ * A dependent the lockfile lacks, or one declaring no range for the package,
+ * fails too, since the reason the split stands cannot then be read.
+ */
+function releasedHolds(lock, allowlist, holds, splits) {
+  const lines = [];
+  for (const [path, { dependent, remedy }] of Object.entries(holds)) {
+    if (!Object.hasOwn(allowlist, path)) continue;
+    const split = splits.find(({ nested }) => nested.path === path);
+    if (split === undefined) continue;
+    const nestedVersion = split.nested.entry?.version;
+    const range = lock.packages[dependent]?.dependencies?.[split.installedAs];
+    if (typeof range !== "string" || semver.valid(nestedVersion) === null) {
+      lines.push(
+        `${path} is held by the range ${dependent} declares for ${split.installedAs}, which the committed lockfile does not carry: ${dependent} is missing, declares no such range, or ${path} carries no version. Update the hold in HELD_BY_DEPENDENT in ${SCRIPT}.`,
+      );
+    } else if (
+      semver.intersects(range, `>=${semver.major(nestedVersion) + 1}.0.0`)
+    ) {
+      lines.push(
+        `${path} no longer needs to stand: ${dependent} now declares ${split.installedAs} ${range}, which admits a major above ${semver.major(nestedVersion)}. End the hold: ${remedy}.`,
+      );
+    }
+  }
+  return lines;
+}
 
 /**
  * Every directory the lockfile records as a project of this repository rather
@@ -114,7 +167,11 @@ const refusal = (reason) =>
  * The check's verdict over a committed lockfile: `{ok, lines}`, where `lines` is
  * what the run prints either way.
  */
-export function assess(lock, allowlist = NESTED_BY_DESIGN) {
+export function assess(
+  lock,
+  allowlist = NESTED_BY_DESIGN,
+  holds = HELD_BY_DEPENDENT,
+) {
   if (lock?.packages === undefined) {
     return {
       ok: false,
@@ -184,6 +241,8 @@ export function assess(lock, allowlist = NESTED_BY_DESIGN) {
       ...dead,
     );
   }
+
+  lines.push(...releasedHolds(lock, allowlist, holds, splits));
 
   if (lines.length > 0) return { ok: false, lines };
 
