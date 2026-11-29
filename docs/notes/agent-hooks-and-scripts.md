@@ -602,10 +602,10 @@ Measured that way, 2026-11-06:
   Measured 2026-11-29 on 2.1.332, the PreCompact, SessionStart (`compact`) and PostCompact payloads of an Agent-tool subagent and of a Workflow agent carry a non-empty `agent_id` and an `agent_type`; the session's own carry neither.
   The SessionStart hook exits with no output and leaves the record for such a payload.
   On 2.1.319 neither payload carries `agent_id`, so the SessionStart line still tells a spawned agent to ignore it, and the removed record costs the session one more read.
-- A top-level `autoCompactWindow` of 333000 beat a user-scope per-model 400000 and fired at 300k, on 2.1.332 and on the container image's 2.1.319, with and without a user-scope entry and under another model ID.
+- Measured 2026-11-29, a top-level `autoCompactWindow` of 333000 beat a user-scope per-model 400000 and fired at 300k, on 2.1.332 and on the container image's 2.1.319, with and without a user-scope entry and under another model ID.
   The earlier per-model `claude-opus-5-5` entry fired at 300k only for that model: on 2.1.332 a session on `claude-opus-6`, and a Sonnet subagent, compacted at 970k.
   The top-level window applies to a spawned agent on any model, and an agent definition's `autoCompactWindow` lowers it but did not raise it.
-  These runs used the same stand-in API reporting scripted usage in 10k steps, so each figure is the first step at or past the trigger.
+  The 2026-11-29 window runs used the same stand-in API reporting scripted usage in 10k steps, so each figure is the first step at or past the trigger.
 
 ### Why idle compaction stays on
 
