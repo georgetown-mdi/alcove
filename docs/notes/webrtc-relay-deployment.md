@@ -592,8 +592,8 @@ _Status: the logging settings, the registrar's line and the journal's age
 limit are in the reference, and what coturn writes at those settings and under
 `verbose` was measured on 2026-11-29 against the pinned image (4.19.1, arm64;
 UDP client transport, and TLS through the 443 front for the refused peer and
-`--Verbose`). The Prometheus endpoint, and the one process-level line on the
-first client request, are 2026-10-05 readings of 4.18.0. The counters and the
+`--Verbose`). The Prometheus endpoint is a 2026-10-05 reading of 4.18.0. The
+counters and the
 egress alarm below are proposed. Per-session logging stays off; abuse is detected from first-party and aggregate
 signals instead._
 
@@ -613,11 +613,16 @@ signals instead._
 **coturn.** At the template's settings (`log-file=stdout`, no `verbose`),
 coturn 4.19.1 writes no line for a successful allocation: not at
 allocation, during the relay, or at expiry. No line it writes includes a byte
-count or a packet count, and only a socket error names a client's address.
+count or a packet count, and only a socket error names a client's address: a
+connection to the listener without a PROXY header also writes a `proxy protocol
+violated` line, whose `remote` address is the connector on the relay host's own
+loopback.
 What it does write:
 
-- its start-up lines, and one process-level line on the first client request
-  since start, holding no client data;
+- its start-up lines, and process-level lines on the first client request
+  since start, holding no client data: over UDP `stateless-nonce: listener fast-path
+  challenge active` and then an SQLite user-database error, and over TLS only the
+  second;
 - an authentication failure, one `ERROR` line for each failed request, naming
   the credential's username and nothing else about the client
   (`ERROR credentials of user <1791212081:alcove> are wrong (message integrity
@@ -655,8 +660,9 @@ base-image bump repeats the measurement.
 **With `verbose`.** coturn adds, for each session, the username and realm on
 nearly every line, the allocation lifetime, each permitted peer's IP address and
 port, and `usage:` and `peer usage:` lines at close carrying packet and byte
-counts for the client side and the peer side. The client's IP address and port
-are written once, in the `closed (2nd stage)` line at close, so an allocation
+counts for the client side and the peer side. Over UDP the client's IP address and
+port are written once, in the `closed (2nd stage)` line at close; over TCP or TLS a
+`socket closed remotely` line names them too, at the same close. An allocation
 still open has not yet had its client address written; every failed
 authentication also writes that line, so each failed attempt's client address is
 kept. `--Verbose` adds function traces and the size of each packet, about 22
@@ -666,7 +672,9 @@ lines a second when no client is connected, and no further identifying field.
 endpoint built in, off by default; the
 template does not enable it. Enabled on loopback, the default `/metrics` body
 holds no IP address, no port and no username; its only label values are the
-realm, the allocation `type` and the failure `cause`.
+realm, the allocation `type` and the failure `cause`. On 4.19.1,
+`turn_total_allocations` also has `protocol` and `family` labels, and there is a
+series `turn_unauthenticated_401_would_drop_responses` (measured 2026-11-29).
 `turn_auth_credential_failures{cause}` equals the count of authentication-failure
 `ERROR` lines. `turn_total_allocations` is a gauge of the allocations open now,
 not a count of those made. The traffic series (`turn_traffic_*` and
