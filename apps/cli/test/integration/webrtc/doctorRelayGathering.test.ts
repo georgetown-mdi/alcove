@@ -1,12 +1,17 @@
 import { createSocket } from "node:dgram";
 import type { Socket } from "node:dgram";
+import dns from "node:dns";
+import { syncBuiltinESMExports } from "node:module";
 import { createServer } from "node:net";
 import type { Server } from "node:net";
 
-import { afterEach, beforeAll, expect, test } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { NO_RELAY_CANDIDATE_GATHERED } from "../../../src/connection/webrtc/iceDiagnostics";
-import { gatherRelayCandidate } from "../../../src/connection/webrtc/weriftPeer";
+import {
+  gatherRelayCandidate,
+  WERIFT_BUILT_IN_STUN_URI,
+} from "../../../src/connection/webrtc/weriftPeer";
 import { relayCheckPlan, runRelayCheck } from "../../../src/doctor/relay";
 
 /**
@@ -301,4 +306,48 @@ test("a configuration listing two relays sends requests to the first alone, and 
     ["turn_2", "skipped"],
   ]);
   expect(report.checks[1]?.url).toBe(secondUrl);
+}, 15_000);
+
+test("the relay check resolves no hostname of werift's built-in STUN server", async () => {
+  const builtInStunHost = /^stuns?:(?<host>[^:?]+)/.exec(
+    WERIFT_BUILT_IN_STUN_URI,
+  )?.groups?.host;
+  expect(builtInStunHost).toBeDefined();
+  const relay = await startTurnSocket(true);
+  // Every lookup fails at once, so nothing reaches the network. werift's ESM
+  // build imports `node:dns/promises` as a namespace, which sees the spies
+  // only once syncBuiltinESMExports copies them into it; the callback form is
+  // hooked too so that werift moving to it cannot blind the test.
+  const lookedUp: Array<string> = [];
+  const promiseLookup = vi
+    .spyOn(dns.promises, "lookup")
+    .mockImplementation((hostname: string) => {
+      lookedUp.push(hostname);
+      return Promise.reject(new Error("lookup refused by the test"));
+    });
+  const callbackLookup = vi
+    .spyOn(dns, "lookup")
+    .mockImplementation((hostname: string, ...rest: Array<unknown>) => {
+      lookedUp.push(hostname);
+      const callback = rest.at(-1) as (error: Error) => void;
+      callback(new Error("lookup refused by the test"));
+    });
+  syncBuiltinESMExports();
+  const bound = new AbortController();
+  const ceiling = setTimeout(() => bound.abort(), 10_000);
+
+  try {
+    await gatherRelayCandidate(
+      { urls: `turn:127.0.0.1:${relay.port}?transport=udp`, ...CREDENTIAL },
+      bound.signal,
+    );
+  } finally {
+    clearTimeout(ceiling);
+    promiseLookup.mockRestore();
+    callbackLookup.mockRestore();
+    syncBuiltinESMExports();
+  }
+
+  expect(relay.allocateRequests()).toBeGreaterThanOrEqual(1);
+  expect(lookedUp).not.toContain(builtInStunHost);
 }, 15_000);

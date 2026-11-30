@@ -882,6 +882,12 @@ export interface WeriftPeerConfiguration {
   iceServers?: Array<RTCIceServer>;
   /** Set by the relay check alone ({@link gatherRelayCandidate}). */
   iceTransportPolicy?: "relay";
+  /**
+   * Set to `false` by the relay check alone: its TURN-only list would
+   * otherwise make werift add its built-in STUN host, whose name werift
+   * resolves even under the relay policy.
+   */
+  iceUseDefaultStunServer?: false;
 }
 
 /**
@@ -916,7 +922,7 @@ export function buildPeerConfiguration(
 /**
  * The first `stun:`/`stuns:` url and the first `turn:`/`turns:` url of
  * `iceServers`, each in an entry of its own that keeps its server's other
- * fields, in list order. werift 0.27 gathers from every url it is given, and
+ * fields, in list order. werift gathers from every url it is given, and
  * the relay credential notice, the relay check and the registrar enrollment
  * each name the first TURN url as the one a run contacts.
  */
@@ -977,13 +983,15 @@ async function closePeer(peer: RTCPeerConnection): Promise<void> {
 
 /**
  * Ask one TURN server for a relay address the way a run's ICE gathering does:
- * a peer connection listing `server` alone, gathering relay candidates only
+ * a peer connection listing `server` alone, werift's built-in STUN server
+ * left out, gathering relay candidates only
  * so that a host candidate cannot be read as an answer, for a local offer. Resolves whether a relay candidate is among
  * this side's once gathering completes or `signal` aborts, and closes the
  * peer connection either way, so an abort ends a gather still in progress.
  *
- * werift reports no per-server error, so a relay that refused the allocation
- * and one that never answered both resolve `false`.
+ * It reads the gathered candidates and not werift's `icecandidateerror`, so a
+ * relay that refused the allocation and one that never answered both resolve
+ * `false`.
  */
 export async function gatherRelayCandidate(
   server: RTCIceServer,
@@ -993,6 +1001,7 @@ export async function gatherRelayCandidate(
   const peer = await defaultPeerConnection({
     iceServers: [server],
     iceTransportPolicy: "relay",
+    iceUseDefaultStunServer: false,
   });
   let onAbort: (() => void) | undefined;
   try {
