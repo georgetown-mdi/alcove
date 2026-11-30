@@ -136,9 +136,9 @@ class SpanCountingValue {
   }
 
   // re2js takes a UTF-16 value only where Object.prototype.toString reports a
-  // String. The tag passes that check without making this a String, so a read
-  // through any String method not defined here fails instead of going
-  // uncharged.
+  // String. The tag passes that check without making this a String: a read
+  // through a String method not defined here fails, while a coercion reaches
+  // toString() uncharged, which re2js 2.10.0 does not do on these paths.
   get [Symbol.toStringTag](): string {
     return "String";
   }
