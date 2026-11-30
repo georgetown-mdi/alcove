@@ -448,7 +448,7 @@ address and relayed. What was weighed:
   It needs a network capability for nginx's workers and policy routing on
   the host (nginx's `proxy_bind` documentation; not driven here), against a
   front that drops every capability but three.
-- **A PROXY header to coturn, chosen.** The pinned coturn 4.19.1 has
+- **A PROXY header to coturn, chosen.** coturn 4.19.1, the release before the pinned 4.19.2, has
   `tcp-proxy-port`. Driven in Docker (2026-11-29), it took a PROXY v1 header
   on that port and used the header's source as the client's address, and
   refused a connection without one; but the port speaks plain TCP, not TLS,
@@ -711,7 +711,7 @@ registrations, revocations, refusals and a connection error.
 ### Per-session byte accounting
 
 **It is configuration, not a build option.** The pinned image
-(`coturn/coturn:4.19.1` at the digest in `infra/relay/Dockerfile`) writes each
+(`coturn/coturn:4.19.1`, the release before the 4.19.2 `infra/relay/Dockerfile` pins) writes each
 session's packet and byte counts once `verbose` is set, and the relay can
 keep running that image as
 [standing-relay-delivery.md](standing-relay-delivery.md) decides.
