@@ -1103,11 +1103,12 @@ test("writeOutput: a reader taking the result slowly is given as long as it need
   // taking a large result in small reads holds the drain open for many times
   // the ceiling, and failing it would turn a completed exchange into a
   // truncated result and an instruction not to re-run.
-  const idleCeilingMs = 40;
+  const idleCeilingMs = 400;
   const rows = Array.from({ length: 20 }, (_, i) => [String(i)]);
-  // A quarter of the ceiling between the lines the stub takes, so the whole
-  // write runs several times past the ceiling and no single gap reaches it.
-  const gapMs = idleCeilingMs / 4;
+  // A sixteenth of the ceiling between the lines the stub takes: twenty gaps
+  // run the whole write to about 500 ms, past the ceiling, while a single gap
+  // has to fire about 375 ms late on a loaded runner to reach it.
+  const gapMs = idleCeilingMs / 16;
   const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(((
     _chunk: string | Uint8Array,
     flushed?: (err?: Error | null) => void,
