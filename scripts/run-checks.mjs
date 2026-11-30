@@ -215,7 +215,7 @@ export const CHECKS = [
     group: INDEPENDENT,
     expiresOn: "2027-03-31",
     description:
-      "No package the committed lockfile installs at the root is also installed under a workspace.",
+      "No package the committed lockfile installs at the root is also installed under a workspace, and no hold outlives the range that keeps it.",
   },
   {
     script: "check:locked-dep-ranges",

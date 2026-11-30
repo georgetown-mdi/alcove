@@ -95,7 +95,7 @@ updates:
           ]
       # apps/web holds buffer at major 5 because @microsoft/dev-tunnels-ssh
       # declares ^5. scripts/check-nested-root-package.mjs fails once that range
-      # admits a newer major, and ends this entry.
+      # admits a newer major, and names this entry to drop.
       - dependency-name: "buffer"
         update-types: ["version-update:semver-major"]
 

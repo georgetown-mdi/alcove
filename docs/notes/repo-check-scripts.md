@@ -740,6 +740,7 @@ The measurements and the remedy are in [DEPENDENCY_PINS.md](../spec/DEPENDENCY_P
 The mechanism is the overrides block's presence, not any one dependency, so a named list would only ever cover the recurrences that already happened.
 `NESTED_BY_DESIGN` records a split meant to stand, which keeps the check from failing on one.
 An entry there that is no longer a split fails too, so a fixed split cannot leave its excuse behind.
+An entry may also carry a hold naming one package's declared range, read from the `dependencies` of that package's lockfile entry only; the check fails once that range admits a newer major than the nested copy's and names what to drop.
 
 ### What it does not cover
 
