@@ -1,0 +1,2 @@
+- - -> Dependabot ignores major updates of `buffer` (`.github/dependabot.yml`).
+- - -> `npm run check:nested-root-package` fails once the library's locked range for `buffer` admits a major above the one `apps/web` holds, and its message names the ignore entry to drop.

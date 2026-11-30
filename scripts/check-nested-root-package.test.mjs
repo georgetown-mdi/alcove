@@ -6,6 +6,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -235,7 +236,9 @@ describe("the allowlist", () => {
       },
     });
     const verdict = assess(only, {
-      "apps/web/node_modules/ws": "the browser suite pins the 7 line",
+      "apps/web/node_modules/ws": {
+        reason: "the browser suite pins the 7 line",
+      },
     });
     expect(verdict.ok, verdict.lines.join("\n")).toBe(true);
     expect(verdict.lines.join("\n")).toContain(
@@ -245,7 +248,9 @@ describe("the allowlist", () => {
 
   it("suppresses only the path it names", () => {
     const verdict = assess(split, {
-      "apps/web/node_modules/ws": "the browser suite pins the 7 line",
+      "apps/web/node_modules/ws": {
+        reason: "the browser suite pins the 7 line",
+      },
     });
     expect(verdict.ok).toBe(false);
     const message = verdict.lines.join("\n");
@@ -255,7 +260,7 @@ describe("the allowlist", () => {
 
   it("fails on an entry naming no split the lockfile holds", () => {
     const verdict = assess(lockfile(), {
-      "apps/web/node_modules/ws": "long since re-resolved",
+      "apps/web/node_modules/ws": { reason: "long since re-resolved" },
     });
     expect(verdict.ok).toBe(false);
     const message = verdict.lines.join("\n");
@@ -265,13 +270,137 @@ describe("the allowlist", () => {
   });
 
   it("refuses an entry holding no reason", () => {
-    for (const reason of ["", "   ", true, undefined]) {
-      const verdict = assess(split, { "apps/web/node_modules/ws": reason });
-      expect(verdict.ok, String(reason)).toBe(false);
+    for (const value of [
+      { reason: "" },
+      { reason: "   " },
+      { reason: true },
+      {},
+      "the browser suite pins the 7 line",
+      null,
+      undefined,
+    ]) {
+      const verdict = assess(split, { "apps/web/node_modules/ws": value });
+      expect(verdict.ok, String(value)).toBe(false);
       expect(verdict.lines.join("\n")).toContain(
         "apps/web/node_modules/ws is allowed with no reason given",
       );
     }
+  });
+});
+
+describe("the hold on a split", () => {
+  const SSH = "node_modules/@microsoft/dev-tunnels-ssh";
+  const BUFFER = "apps/web/node_modules/buffer";
+  const UNDO = "the buffer ignore entry";
+  const reason = "the library declares buffer ^5";
+  const held = { [BUFFER]: { reason, hold: { dependent: SSH, undo: UNDO } } };
+  const bufferLock = (dependencies) =>
+    lockfile({
+      packages: {
+        "node_modules/buffer": { version: "6.0.3" },
+        [BUFFER]: { version: "5.7.1" },
+        ...(dependencies === undefined
+          ? {}
+          : { [SSH]: { version: "3.12.42", dependencies } }),
+      },
+    });
+
+  it("passes while the dependent's range admits only major 5", () => {
+    const verdict = assess(bufferLock({ buffer: "^5.2.1" }), held);
+    expect(verdict.ok, verdict.lines.join("\n")).toBe(true);
+  });
+
+  it("fails once the dependent's range admits a major above the nested copy's", () => {
+    for (const range of [
+      "^6.0.0",
+      "^6.0.3",
+      "^5.2.1 || ^6.0.0",
+      ">=5",
+      "6.0.0-beta.1",
+    ]) {
+      const verdict = assess(bufferLock({ buffer: range }), held);
+      expect(verdict.ok, range).toBe(false);
+      const message = verdict.lines.join("\n");
+      expect(message).toContain(
+        `${BUFFER} no longer needs to stand: ${SSH} now declares buffer ${range}, which admits a major above 5. End the hold: drop ${UNDO}, raise buffer in apps/web/package.json to a major that range admits`,
+      );
+    }
+  });
+
+  it("tracks the nested copy's major, not the root's", () => {
+    const rootAt7 = (range) => {
+      const lock = bufferLock({ buffer: range });
+      lock.packages["node_modules/buffer"].version = "7.0.0";
+      return assess(lock, held);
+    };
+    expect(rootAt7("^5.2.1").ok).toBe(true);
+    expect(rootAt7("^6.0.0").ok).toBe(false);
+    expect(rootAt7("^5.2.1 || ^6.0.0").ok).toBe(false);
+  });
+
+  it("names the ignore entry and the workspace pin on the real hold", () => {
+    const lock = structuredClone(readRootJson("package-lock.json"));
+    lock.packages[SSH].dependencies.buffer = "^6.0.3";
+    const verdict = assess(lock);
+    expect(verdict.ok).toBe(false);
+    const message = verdict.lines.join("\n");
+    expect(message).toContain(
+      "apps/web/node_modules/buffer no longer needs to stand",
+    );
+    expect(message).toContain(".github/dependabot.yml");
+    expect(message).toContain("apps/web/package.json");
+  });
+
+  it("fails without throwing when the dependent's range cannot be read", () => {
+    for (const lock of [
+      bufferLock(undefined),
+      bufferLock({ debug: "^4.1.1" }),
+      bufferLock({ buffer: "npm:b@^6" }),
+      bufferLock({ buffer: 6 }),
+    ]) {
+      const verdict = assess(lock, held);
+      expect(verdict.ok).toBe(false);
+      const message = verdict.lines.join("\n");
+      expect(message).toContain("which the committed lockfile does not carry");
+      expect(message).toContain(SSH);
+      expect(message).toContain(BUFFER);
+    }
+  });
+
+  it("fails when the nested copy carries no version", () => {
+    const lock = bufferLock({ buffer: "^5.2.1" });
+    delete lock.packages[BUFFER].version;
+    const verdict = assess(lock, held);
+    expect(verdict.ok).toBe(false);
+    expect(verdict.lines.join("\n")).toContain(
+      "which the committed lockfile does not carry",
+    );
+  });
+
+  it("leaves a split whose entry carries no hold alone", () => {
+    const verdict = assess(bufferLock({ buffer: "^6.0.0" }), {
+      [BUFFER]: { reason },
+    });
+    expect(verdict.ok, verdict.lines.join("\n")).toBe(true);
+  });
+
+  it("prints what to drop for a dead entry that carries a hold", () => {
+    const verdict = assess(lockfile(), held);
+    expect(verdict.ok).toBe(false);
+    expect(verdict.lines).toContain(
+      `${BUFFER}: its hold ends with it, so drop ${UNDO} too.`,
+    );
+  });
+
+  it("prints no such line for a dead entry with no hold", () => {
+    const verdict = assess(lockfile(), { [BUFFER]: { reason } });
+    expect(verdict.ok).toBe(false);
+    expect(verdict.lines.join("\n")).not.toContain("its hold ends with it");
+  });
+
+  it("holds the real buffer split on the real lockfile", () => {
+    const lock = readRootJson("package-lock.json");
+    expect(lock.packages[SSH].dependencies.buffer).toMatch(/^\^5\./);
   });
 });
 
@@ -330,11 +459,16 @@ describe("the real repository", () => {
       // The entry reads its input from the directory above itself, so a copy
       // under a fixture lockfile is what puts the failing branch on a process.
       mkdirSync(join(root, "scripts/lib"), { recursive: true });
+      mkdirSync(join(root, "node_modules"), { recursive: true });
       const script = join(root, "scripts/check-nested-root-package.mjs");
       copyFileSync(resolve(here, "check-nested-root-package.mjs"), script);
       copyFileSync(
         resolve(here, "lib/lockfile.mjs"),
         join(root, "scripts/lib/lockfile.mjs"),
+      );
+      symlinkSync(
+        resolve(repoRoot, "node_modules/semver"),
+        join(root, "node_modules/semver"),
       );
       writeFileSync(
         join(root, "package-lock.json"),

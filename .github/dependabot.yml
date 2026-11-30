@@ -93,6 +93,11 @@ updates:
             "version-update:semver-minor",
             "version-update:semver-patch",
           ]
+      # apps/web holds buffer at major 5 because @microsoft/dev-tunnels-ssh
+      # declares ^5. scripts/check-nested-root-package.mjs fails once that range
+      # admits a newer major, and names this entry to drop.
+      - dependency-name: "buffer"
+        update-types: ["version-update:semver-major"]
 
   # The base images of the two Dockerfiles at the repository root: the default
   # image's node base, and the FIPS variant's Amazon Linux base, which the
