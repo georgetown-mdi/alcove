@@ -25,7 +25,7 @@ const directives = () =>
     });
 
 describe("turnserver.conf.tmpl logging", () => {
-  // coturn 4.18.0 also writes a line it logs before reading log-file to a file
+  // coturn 4.19.1 also writes a line it logs before reading log-file to a file
   // under /var/tmp, so log-file comes before every other setting.
   it("logs to stdout, set as the first directive", () => {
     expect(directives()[0]).toEqual({ name: "log-file", value: "stdout" });

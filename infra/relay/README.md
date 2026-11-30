@@ -80,20 +80,20 @@ your own environment:
 - The docker path runs end to end on an instance launched from
   [`aws/provision.md`](aws/provision.md), with `verify.sh` passing every probe.
 - The podman/Quadlet path and the per-exchange secrets table run on stand-in
-  hosts beside the pinned coturn image, not on a relay instance.
-- The registrar, the lapse sweep, and `max-allocate-lifetime` run beside the
-  pinned coturn image on a docker host and a podman host, both installed by
+  hosts beside coturn 4.18.0, not on a relay instance.
+- The registrar, the lapse sweep, and `max-allocate-lifetime` run beside
+  coturn 4.18.0 on a docker host and a podman host, both installed by
   `install.sh`.
 - [The 443 front](#the-443-front) is installed on the project's relay host
   and passed `verify.sh` through it (13 checks), with signaling answering on
   443, in its one-hop form. Its route hop, the registrar behind it with the
   client's address in the PROXY header, its TURN server terminating TLS and
   passing the client's address to coturn, and a relayed exchange from a
-  443-only client are not yet measured there. The pinned coturn taking a
+  443-only client are not yet measured there. coturn 4.19.1 taking a
   PROXY v1 header on its `tcp-proxy-port`, and using the header's address
-  as the client's, was driven in Docker on 2026-10-14, and
+  as the client's, was driven in Docker on 2026-11-29, and so were
   [coturn's settings](#coturns-settings) and `verify.sh`'s TLS-floor probe
-  against the front on 2026-11-10. Its tests under
+  against the front. Its tests under
   `scripts/` drive `render-front.sh` and hold the template to coturn's
   listener, not nginx; the registrar's tests drive its PROXY header reader
   with a header written by the test, and `stun-binding.py`'s tests drive it
@@ -224,7 +224,7 @@ when its operator runs `install.sh` from that commit's checkout.
 
 ## coturn's settings
 
-Measured 2026-11-10 against the pinned coturn 4.18.0 on a Docker host, not on
+Measured 2026-11-29 against the pinned coturn 4.19.1 on a Docker host, not on
 the relay host: the template rendered by `render-config.sh`, coturn started
 with the unit's container flags on a bridge network, and the front from
 `render-front.sh` sharing its network namespace. How the run was set up, and
@@ -301,15 +301,15 @@ revoke-exchange.sh <exchange-id>
   registration time and the call's max-age-days. A key another exchange holds
   is refused. The message states the resulting lapse.
 - **Revoking.** Deletes the exchange's row and its mapping in one transaction,
-  whether by `revoke-exchange.sh`, the registrar, or the sweep. Measured against
-  coturn 4.18.0, what a revoke does and does not do:
+  whether by `revoke-exchange.sh`, the registrar, or the sweep. Measured
+  2026-11-29 against coturn 4.19.1, what a revoke does and does not do:
   - A new allocation under the key is refused within about 200 ms, with no
     restart.
   - An allocation already open is NOT cut. Its client keeps it for as long as
     it keeps refreshing: refreshes under a revoked key and an expired credential
-    went on succeeding until the client exited, twelve minutes past the
-    credential's expiry, and coturn accepted every forced re-authentication
-    after a stale nonce, with the default nonce lifetime and with
+    went on succeeding until the client exited, twenty minutes past the
+    credential's expiry, or fourteen with `stale-nonce=60`, and coturn accepted
+    every forced re-authentication after a stale nonce, with the default nonce lifetime and with
     `stale-nonce=60` alike. Neither a revoke nor a credential's expiry ends a
     client that keeps refreshing, and a shorter `stale-nonce` does not help.
   - `turnserver.conf.tmpl` sets `max-allocate-lifetime=600`, the longest
@@ -610,8 +610,8 @@ TCP to coturn on loopback, which opens no TLS listener and holds no key.
   only on its `protocol_version` alert. Its client is the relay image's
   openssl at security level 0, because at its default level OpenSSL 3 sends
   neither and fails with `no protocols available`, which the probe reports
-  as unclear. Measured 2026-11-10 on a Docker host, against the front and the
-  pinned coturn: both refused (`tlsv1 alert protocol version ... SSL alert
+  as unclear. Measured 2026-11-29 on a Docker host, against the front and
+  coturn 4.19.1: both refused (`tlsv1 alert protocol version ... SSL alert
   number 70`), and 1.2 and 1.3 completed.
 - **Why the server name.** The alternatives weighed against it, a test of the
   first bytes and ALPN, are in
