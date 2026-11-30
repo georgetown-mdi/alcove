@@ -135,6 +135,14 @@ class SpanCountingValue {
     this.allowance = allowance;
   }
 
+  // re2js takes a UTF-16 value only where Object.prototype.toString reports a
+  // String. The tag passes that check without making this a String, so a read
+  // through any String method not defined here fails instead of going
+  // uncharged.
+  get [Symbol.toStringTag](): string {
+    return "String";
+  }
+
   searchCharged(): number {
     const firstPass = Math.min(this.spanned, this.length);
     return (

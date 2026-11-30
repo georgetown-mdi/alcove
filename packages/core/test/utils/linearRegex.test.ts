@@ -385,7 +385,16 @@ describe("regex operations under a scan budget", () => {
     },
   );
 
-  test.each(["[0-9]", "z", "(?:b|c)d", "\\d+x", "(\\d)(\\d)"])(
+  test.each([
+    "[0-9]",
+    "z",
+    "(?:b|c)d",
+    "\\d+x",
+    "(\\d)(\\d)",
+    // Rejected by a scan for a literal the match requires.
+    "\\w+@\\w+\\.com",
+    "a.*b.*c",
+  ])(
     "one pass of %s over the value is charged its weight above a one-character pattern's",
     (pattern) => {
       // A pattern with no match reads the value once, in one search.
@@ -536,6 +545,39 @@ describe("regex operations under a scan budget", () => {
       expect(budget.charged).toBe(
         patternWeightedSize(pattern) - ONE_CHARACTER_PATTERN_WEIGHT,
       );
+    },
+  );
+
+  // re2js reads the value only where it accepts it as a string; a value it
+  // read as a copy, or refused, would leave the budget uncharged here.
+  test.each([
+    ["(?:b|c)d", "replaceAll"],
+    ["(?:b|c)d", "split"],
+    ["(?:b|c)d", "extractFirst"],
+    ["(?:b|c)d", "test"],
+    ["(?:b|c)d", "matchGroups"],
+    ["a.*b.*c", "replaceAll"],
+    ["a.*b.*c", "split"],
+    ["a.*b.*c", "extractFirst"],
+    ["a.*b.*c", "test"],
+    ["a.*b.*c", "matchGroups"],
+  ] as const)(
+    "under %s, a budget already spent stops %s at its first read",
+    (pattern, operation) => {
+      const re = compileLinearRegex(pattern);
+      const perUnit =
+        patternWeightedSize(pattern) - ONE_CHARACTER_PATTERN_WEIGHT;
+      const value = "a".repeat(10);
+      const budget = scanBudget(0);
+      expect(() =>
+        operation === "replaceAll"
+          ? re.replaceAll(value, "", budget)
+          : operation === "split"
+            ? re.split(value, budget)
+            : searchOnce(operation, pattern, value, budget),
+      ).toThrow(BudgetCrossed);
+      expect(budget.charged).toBeGreaterThanOrEqual(perUnit);
+      expect(budget.charged).toBeLessThanOrEqual(10 * perUnit);
     },
   );
 
