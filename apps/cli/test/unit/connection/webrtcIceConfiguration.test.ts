@@ -609,6 +609,7 @@ test("a run hands werift the first STUN url and the first TURN url of its list, 
       username: "first-user",
       password: "first-secret",
       transport: undefined,
+      urls: ["turn:own-first.example:3478"],
     },
   ]);
 });
@@ -648,6 +649,7 @@ test("a run hands werift the invitation's first TURN url when the connection nam
       username: RUN_CREDENTIAL.username,
       password: RUN_CREDENTIAL.credential,
       transport: undefined,
+      urls: ["turn:partner-first.example:3478"],
     },
   ]);
 });

@@ -916,7 +916,7 @@ export function buildPeerConfiguration(
 /**
  * The first `stun:`/`stuns:` url and the first `turn:`/`turns:` url of
  * `iceServers`, each in an entry of its own that keeps its server's other
- * fields, in list order. werift 0.27 gathers from every url it is given, and
+ * fields, in list order. werift gathers from every url it is given, and
  * the relay credential notice, the relay check and the registrar enrollment
  * each name the first TURN url as the one a run contacts.
  */
@@ -982,8 +982,9 @@ async function closePeer(peer: RTCPeerConnection): Promise<void> {
  * this side's once gathering completes or `signal` aborts, and closes the
  * peer connection either way, so an abort ends a gather still in progress.
  *
- * werift reports no per-server error, so a relay that refused the allocation
- * and one that never answered both resolve `false`.
+ * It reads the gathered candidates and not werift's `icecandidateerror`, so a
+ * relay that refused the allocation and one that never answered both resolve
+ * `false`.
  */
 export async function gatherRelayCandidate(
   server: RTCIceServer,
