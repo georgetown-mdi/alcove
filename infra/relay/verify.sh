@@ -201,8 +201,8 @@ fi
 # OpenSSL 3 sends no TLS 1.0 or 1.1 ClientHello at all ("no protocols
 # available"), which the probe reports as unclear. A
 # refusal is the front's protocol_version alert; a completed handshake prints a
-# "New, TLSv..." line. Measured 2026-11-10 against the front and the pinned
-# coturn image: the alert at ssl_protocols TLSv1.2 TLSv1.3.
+# "New, TLSv..." line. Measured 2026-11-29 against the front and the coturn
+# 4.19.1 image: the alert at ssl_protocols TLSv1.2 TLSv1.3.
 for floor in "1:TLS 1.0" "1_1:TLS 1.1"; do
   version="${floor%%:*}"
   label="${floor#*:}"
@@ -394,7 +394,7 @@ if [ -n "$TURN_USER" ] && [ -n "$TURN_CRED" ]; then
 
   # A TCP relay allocation (RFC 6062, the client's -T) is refused. Passes only on
   # the transport refusal; any other failure shape is unclear.
-  # Measured 2026-10-06 against coturn 4.18.0: the client prints "INFO error 442 ()" and exits 255.
+  # Measured 2026-11-29 against coturn 4.19.1: the client prints "INFO error 442 ()" and exits 255.
   OUT="$(uclient 203.0.113.9 "$TURN_USER" "$TURN_CRED" -T)"
   if allocated "$OUT"; then
     report fail "a TCP relay allocation was NOT refused" \
@@ -410,10 +410,9 @@ else
 fi
 
 # --- the secrets table ---------------------------------------------------------
-# Measured 2026-09-23 against coturn 4.18.0: a credential under no registered
+# Measured 2026-11-29 against coturn 4.19.1: a credential under no registered
 # secret is answered 401 on every retry, and over TURNS turnutils_uclient gives
-# up after about 0.6 s (30 retries) with "Cannot complete Allocation" and exit
-# status 255.
+# up after 30 retries with "Cannot complete Allocation" and exit status 255.
 expect_allocates() {
   local label="$1" out
   out="$(uclient 203.0.113.9 "$2" "$3")"

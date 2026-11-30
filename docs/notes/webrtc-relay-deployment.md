@@ -291,7 +291,7 @@ and a solved naming problem.
 Per-exchange credentials carry the isolation that matters. A TURN credential
 minted per exchange with a short expiry, over a per-deployment static secret,
 was measured on both classes. Its expiry bounds the window in which a leaked
-credential can open an allocation, which coturn 4.18.0 refuses once the expiry
+credential can open an allocation, which coturn 4.19.1 refuses once the expiry
 has passed; an allocation opened within that window lasts as long as its
 holder refreshes it, within the relay's quotas ([Quotas against one
 exchange](#quotas-against-one-exchange)), since coturn accepts the refreshes
@@ -448,8 +448,8 @@ address and relayed. What was weighed:
   It needs a network capability for nginx's workers and policy routing on
   the host (nginx's `proxy_bind` documentation; not driven here), against a
   front that drops every capability but three.
-- **A PROXY header to coturn, chosen.** The pinned coturn 4.18.0 has
-  `tcp-proxy-port`. Driven in Docker (2026-10-14), it took a PROXY v1 header
+- **A PROXY header to coturn, chosen.** The pinned coturn 4.19.1 has
+  `tcp-proxy-port`. Driven in Docker (2026-11-29), it took a PROXY v1 header
   on that port and used the header's source as the client's address, and
   refused a connection without one; but the port speaks plain TCP, not TLS,
   needs plain TCP enabled, and coturn's TLS listener stopped once it was set.
@@ -590,9 +590,11 @@ Candidate members, by title:
 
 _Status: the logging settings, the registrar's line and the journal's age
 limit are in the reference, and what coturn writes at those settings and under
-`verbose` was measured on 2026-10-05 against the pinned image (4.18.0, arm64,
-UDP client transport). The counters and the egress alarm below are proposed.
-Per-session logging stays off; abuse is detected from first-party and aggregate
+`verbose` was measured on 2026-11-29 against the pinned image (4.19.1, arm64;
+UDP client transport, and TLS through the 443 front for the refused peer and
+`--Verbose`). The Prometheus endpoint, and the one process-level line on the
+first client request, are 2026-10-05 readings of 4.18.0. The counters and the
+egress alarm below are proposed. Per-session logging stays off; abuse is detected from first-party and aggregate
 signals instead._
 
 ### What the relay sees
@@ -609,7 +611,7 @@ signals instead._
 ### What the relay host keeps
 
 **coturn.** At the template's settings (`log-file=stdout`, no `verbose`),
-coturn 4.18.0 writes no line for a successful allocation: not at
+coturn 4.19.1 writes no line for a successful allocation: not at
 allocation, during the relay, or at expiry. No line it writes includes a byte
 count or a packet count, and only a socket error names a client's address.
 What it does write:
@@ -640,7 +642,7 @@ What it does write:
 
 A quota refusal (error 486, allocation quota reached) writes no line. With
 `log-file=stdout` as the template's first setting coturn writes no log file:
-`/var/tmp` held only the pid file (measured 2026-11-10). A line coturn logs
+`/var/tmp` held only the pid file (measured 2026-11-29). A line coturn logs
 before it reads `log-file` also goes to a file it opens under `/var/tmp`: with
 a `no-dtls` line above `log-file`, its rejection opened
 `/var/tmp/turn_1_<date>.log` (README.md,
@@ -660,7 +662,8 @@ authentication also writes that line, so each failed attempt's client address is
 kept. `--Verbose` adds function traces and the size of each packet, about 22
 lines a second when no client is connected, and no further identifying field.
 
-**Prometheus.** The image has the endpoint built in, off by default; the
+**Prometheus.** Measured on 2026-10-05 against coturn 4.18.0. The image has the
+endpoint built in, off by default; the
 template does not enable it. Enabled on loopback, the default `/metrics` body
 holds no IP address, no port and no username; its only label values are the
 realm, the allocation `type` and the failure `cause`.
@@ -700,7 +703,7 @@ registrations, revocations, refusals and a connection error.
 ### Per-session byte accounting
 
 **It is configuration, not a build option.** The pinned image
-(`coturn/coturn:4.18.0` at the digest in `infra/relay/Dockerfile`) writes each
+(`coturn/coturn:4.19.1` at the digest in `infra/relay/Dockerfile`) writes each
 session's packet and byte counts once `verbose` is set, and the relay can
 keep running that image as
 [standing-relay-delivery.md](standing-relay-delivery.md) decides.
@@ -708,7 +711,7 @@ The template does not set `verbose`: what else it writes is under What the
 relay host keeps, and turning it on is the decision in
 [Verbose logging for incident response](#verbose-logging-for-incident-response).
 
-Measured 2026-11-10 on a Docker host, not the relay host. The template was
+Measured 2026-11-29 on a Docker host, not the relay host. The template was
 rendered by `render-config.sh` and coturn started with the unit's container
 flags (`--read-only --tmpfs /var/tmp --cap-drop ALL --cap-add
 NET_BIND_SERVICE`), on a bridge network instead of host networking, behind the
@@ -724,14 +727,13 @@ start_mclient: tot_send_bytes ~ 1000000, tot_recv_bytes ~ 1000000
 ```
 
 At the template's settings, in three runs, the sessions wrote nothing but
-`ERROR socket error: Connection reset by peer <client>:<port> (TCP socket,
-session 004000000000000001)` in two and nothing at all in the third. With `verbose`
-appended and the same client, each session ended on a refresh to lifetime 0
-and wrote:
+one `ERROR socket error: Connection reset by peer <client>:<port> (TCP socket,
+session 003000000000000001)`. With `verbose` appended and the same client, each
+session that relayed the messages ended on a refresh to lifetime 0 and wrote:
 
 ```
-INFO usage: realm=<relay.probe.test>, username=<1794329589:probe>, rp=508, rb=503008, sp=508, sb=502524 (session 009000000000000002)
-INFO peer usage: realm=<relay.probe.test>, username=<1794329589:probe>, rp=500, rb=500000, sp=500, sb=502000 (session 009000000000000002)
+INFO usage: realm=<relay.probe.test>, username=<1795995389:probe>, rp=508, rb=503008, sp=508, sb=502524 (session 000000000000000001)
+INFO peer usage: realm=<relay.probe.test>, username=<1795995389:probe>, rp=500, rb=500000, sp=500, sb=502000 (session 000000000000000001)
 ```
 
 `rp` and `rb` are packets and bytes received, `sp` and `sb` sent: the peer
@@ -844,7 +846,7 @@ change to the drop-in.
 | Whether the account's real cost matches the computed figure | reading Cost Explorer a day later, once its lag has passed |
 | The managed vendor's own charge | the vendor's bill, which never appears on this account |
 | The standing broker on 443, and across a reboot, repeated crashes and memory pressure | the broker on 443 through [the 443 front](#one-listener-on-443), and an instance reboot, a repeatedly killed broker and an exchange under memory pressure, each observed on the standing deployment ([Does the coordination server leave the web app's deployment](#does-the-coordination-server-leave-the-web-apps-deployment)) |
-| A relayed exchange longer than `max-allocate-lifetime` | a browser's relayed run past 600 s, which shows whether the browser refreshes its allocation; every relayed run measured here took seconds. werift's refreshes, past the relay's stale nonce, were measured against a local coturn 4.18.0 for 1,620 s, and past the TURN credential's expiry for 1,140 s ([WEBRTC_STACK.md](../spec/WEBRTC_STACK.md#the-behavioural-assumptions), [RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#relay-credential-derivation)) |
+| A relayed exchange longer than `max-allocate-lifetime` | a browser's relayed run past 600 s, which shows whether the browser refreshes its allocation; every relayed run measured here took seconds. werift's refreshes, past the relay's stale nonce, were measured against a local coturn 4.19.1 for 1,640 s, and past the TURN credential's expiry for 1,240 s ([WEBRTC_STACK.md](../spec/WEBRTC_STACK.md#the-behavioural-assumptions), [RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#relay-credential-derivation)) |
 | Whether coturn reports usage or metrics mid-session for a long or high-volume allocation | one relayed session longer than `max-allocate-lifetime`, with its usage and `/metrics` read while it is open; the host run's sessions were short |
 | Published rates | a credential with pricing-API access; no rate behind any figure here was confirmed from AWS's own API |
 
