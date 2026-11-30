@@ -224,7 +224,7 @@ when its operator runs `install.sh` from that commit's checkout.
 
 ## coturn's settings
 
-Measured 2026-11-29 against the pinned coturn 4.19.1 on a Docker host, not on
+Measured 2026-11-29 against coturn 4.19.1, the release before the pinned 4.19.2, on a Docker host, not on
 the relay host: the template rendered by `render-config.sh`, coturn started
 with the unit's container flags on a bridge network, and the front from
 `render-front.sh` sharing its network namespace. How the run was set up, and
