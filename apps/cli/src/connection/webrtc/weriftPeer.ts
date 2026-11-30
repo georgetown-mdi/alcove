@@ -882,6 +882,12 @@ export interface WeriftPeerConfiguration {
   iceServers?: Array<RTCIceServer>;
   /** Set by the relay check alone ({@link gatherRelayCandidate}). */
   iceTransportPolicy?: "relay";
+  /**
+   * Set to `false` by the relay check alone: its TURN-only list would
+   * otherwise make werift add its built-in STUN host, whose name werift
+   * resolves even under the relay policy.
+   */
+  iceUseDefaultStunServer?: false;
 }
 
 /**
@@ -977,7 +983,8 @@ async function closePeer(peer: RTCPeerConnection): Promise<void> {
 
 /**
  * Ask one TURN server for a relay address the way a run's ICE gathering does:
- * a peer connection listing `server` alone, gathering relay candidates only
+ * a peer connection listing `server` alone, werift's built-in STUN server
+ * left out, gathering relay candidates only
  * so that a host candidate cannot be read as an answer, for a local offer. Resolves whether a relay candidate is among
  * this side's once gathering completes or `signal` aborts, and closes the
  * peer connection either way, so an abort ends a gather still in progress.
@@ -994,6 +1001,7 @@ export async function gatherRelayCandidate(
   const peer = await defaultPeerConnection({
     iceServers: [server],
     iceTransportPolicy: "relay",
+    iceUseDefaultStunServer: false,
   });
   let onAbort: (() => void) | undefined;
   try {
