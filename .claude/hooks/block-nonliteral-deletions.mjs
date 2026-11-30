@@ -43,6 +43,7 @@ import {
   invocation,
   isPathOperand,
   removalTargets,
+  xargsCommandIndex,
 } from "./lib/deletions.mjs";
 import { commandOf, eventForTools } from "./lib/event.mjs";
 import {
@@ -168,15 +169,16 @@ function deletion(command) {
   return null;
 }
 
-// The deletion an `xargs` runs: the invocation from the first word that names a
-// deleting command, `find` or `git` on, which steps over xargs's own options and
-// their values.
+// The deletion an `xargs` runs: the invocation from the command word xargs
+// reads past its own options and their values, when that word is a deleting
+// command, `find` or `git`.
 function xargsDeletion(command) {
-  const start = command.args.findIndex((arg) => {
-    const name = commandName(arg);
-    return DELETING_COMMANDS.has(name) || name === "find" || name === "git";
-  });
+  const start = xargsCommandIndex(command.args);
   if (start < 0) return null;
+  const name = commandName(command.args[start]);
+  if (!DELETING_COMMANDS.has(name) && name !== "find" && name !== "git") {
+    return null;
+  }
   return deletion(invocation(command.args.slice(start)));
 }
 

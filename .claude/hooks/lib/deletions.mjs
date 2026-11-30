@@ -98,6 +98,47 @@ function endsExec(token) {
   return token === "+" || /^\\+$/.test(token);
 }
 
+// The short options of `xargs` that take a value (GNU and BSD): the rest of the
+// token when there is any, else the next token. GNU's `e`, `i` and `l` take an
+// attached value only, so they are flags here.
+const XARGS_VALUE_LETTERS = new Set("adEIJLnPRSs");
+
+// The long options that take the next token when written without `=`; `--eof`,
+// `--replace` and `--max-lines` take an attached value only, and the rest are
+// flags.
+const XARGS_LONG_VALUE_OPTIONS = new Set([
+  "--arg-file",
+  "--delimiter",
+  "--max-args",
+  "--max-procs",
+  "--max-chars",
+  "--process-slot-var",
+]);
+
+/**
+ * The index in an `xargs`'s arguments of the command it runs: the first
+ * argument that is neither an option nor the separate value of one, or the
+ * word after `--`. -1 when xargs names none and so runs its default `echo`.
+ */
+export function xargsCommandIndex(args) {
+  let index = 0;
+  while (index < args.length) {
+    const arg = args[index];
+    if (arg === "--") return index + 1 < args.length ? index + 1 : -1;
+    if (arg.startsWith("--")) {
+      index += !arg.includes("=") && XARGS_LONG_VALUE_OPTIONS.has(arg) ? 2 : 1;
+      continue;
+    }
+    if (!/^-./.test(arg)) return index;
+    const letters = arg.slice(1);
+    const valued = [...letters].findIndex((letter) =>
+      XARGS_VALUE_LETTERS.has(letter),
+    );
+    index += valued >= 0 && valued === letters.length - 1 ? 2 : 1;
+  }
+  return -1;
+}
+
 /**
  * Whether a command removes paths: one of `deleting`, a `find` that deletes
  * what it walks or runs one of `deleting` on it, or an `xargs` running one of
@@ -108,12 +149,16 @@ export function deletesPaths(command, deleting) {
   if (command.name === "find") {
     return (
       command.args.includes("-delete") ||
-      (command.args.some((arg) => EXEC_PRIMARY.test(arg)) &&
-        command.args.some((arg) => deleting.has(commandName(arg))))
+      command.args.some(
+        (arg, index) =>
+          EXEC_PRIMARY.test(arg) &&
+          deleting.has(commandName(command.args[index + 1] ?? "")),
+      )
     );
   }
   if (command.name === "xargs") {
-    return command.args.some((arg) => deleting.has(commandName(arg)));
+    const start = xargsCommandIndex(command.args);
+    return start >= 0 && deleting.has(commandName(command.args[start]));
   }
   return false;
 }

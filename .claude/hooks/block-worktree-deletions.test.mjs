@@ -192,6 +192,8 @@ describe("block-worktree-deletions hook", () => {
       `find ${SIBLING} -type f -delete`,
       `find ${SIBLING} -name '*.ts' -exec rm {} +`,
       `find ${SIBLING} -print0 | xargs -0 rm -rf`,
+      `find ${SIBLING} -print0 | xargs -0n1 rm -rf`,
+      `find ${SIBLING} -print0 | xargs -- rm -rf`,
       `sudo rm -rf ${SIBLING}`,
       `shred -u ${SIBLING}/.alcove.key`,
     ]);
@@ -529,6 +531,9 @@ describe("block-worktree-deletions hook", () => {
     ]);
     expectAllowed([
       `find /tmp -maxdepth 0 -exec ls ${SIBLING} +`,
+      `find ${SIBLING} -type f -exec grep -lw unlink {} +`,
+      `find ${SIBLING} -name '*.ts' | xargs grep -lw rm`,
+      `find ${SIBLING} -name '*.ts' | xargs -n 1 grep rm`,
       `find /tmp -maxdepth 0 -exec cp {} ${SIBLING}/backup \\;`,
       `find /tmp -maxdepth 0 -exec mv {} ${SIBLING}/parked \\;`,
       `find ${OWN}/dist -name '*.map' -exec rm {} +`,

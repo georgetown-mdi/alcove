@@ -117,6 +117,9 @@ describe("block-nonliteral-deletions hook", () => {
       "cat trees.txt | xargs -I{} git worktree remove {}",
       "xargs -a list.txt rmdir",
       "ls | xargs -n1 find -delete",
+      "ls | xargs -0n1 rm",
+      "ls | xargs --max-args 1 rm",
+      "ls | xargs -- rm",
     ]);
   });
 
@@ -181,6 +184,10 @@ describe("block-nonliteral-deletions hook", () => {
       "ls $D | head",
       "ls | xargs echo",
       "ls | xargs grep x",
+      "git ls-files | xargs grep -n unlink",
+      "ls | xargs grep -lw rm",
+      "ls | xargs -n 1 grep rm",
+      'find "$D" -type f -exec grep -lw unlink {} +',
       "mv $a /tmp/b",
     ]);
   });
