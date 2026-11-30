@@ -120,6 +120,31 @@ It binds that accident, not a determined bypass, and a command it allows is not 
 
 The hook fails open on an unexpected error, so a bug in it cannot wedge every Bash command.
 
+## Non-literal deletion guard
+
+[`.claude/hooks/block-nonliteral-deletions.mjs`](../../.claude/hooks/block-nonliteral-deletions.mjs)
+
+### Why it exists
+
+The owner approves each deletion by reading its path, and `CLAUDE.md` states that its operand is a literal path.
+An orchestrating session running in bypass mode, with no `ask` rule configured, ran `rm $RR/$K.lock` and `rm $RR/$K.findings.md`,
+and the harness raised a permission prompt for each that the owner answered by hand.
+A PreToolUse refusal is expected to reach the agent before the harness's permission check, so the agent reissues the command with the path written out.
+That ordering is the reason for the hook and has not been probed: a subagent cannot see the prompts the owner is shown.
+
+### Why a hook of its own
+
+The worktree deletion guard asks where a removed path lands, and refuses with a long account of worktree loss.
+This rule asks only how the path is written, and its refusal is one remedy.
+Both read the command word and the removed operands from `.claude/hooks/lib/deletions.mjs`, so they agree on what a deletion and its operands are.
+
+### Stated limits
+
+- It reads a plain command line, with the limits the worktree guard lists above: `bash -c "..."`, aliases, functions, and a wrapper the prefix peel does not know are not seen.
+- A heredoc body or a quoted argument holding a newline is split into lines, so a line inside it that opens with a deletion on an expansion is refused.
+- An expansion is detected in a removed operand only; a `git -C "$dir"` ahead of a deletion passes.
+- An `xargs` running a deletion is refused whatever feeds it, since its operands are never on the line.
+
 ## Squash-message reminder
 
 [`.claude/hooks/remind-squash-message.mjs`](../../.claude/hooks/remind-squash-message.mjs)

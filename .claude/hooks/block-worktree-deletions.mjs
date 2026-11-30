@@ -39,9 +39,9 @@
 //
 // Deletions read: rm, rmdir, unlink, shred, mv, find with a deleting action,
 // those through xargs, and the git spellings above; only the words a command
-// removes are targets. It reads a plain command line, so composition, runtime
-// targets and other gaps are not seen: docs/notes/agent-hooks-and-scripts.md
-// lists them with the rationale.
+// removes are targets, read by lib/deletions.mjs. It reads a plain command
+// line, so composition, runtime targets and other gaps are not seen:
+// docs/notes/agent-hooks-and-scripts.md lists them with the rationale.
 //
 // Exit 0 allows the call; exit 2 blocks it and feeds stderr back to Claude. Any
 // unexpected failure falls through to exit 0 (fail open).
@@ -50,9 +50,15 @@ import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { basename, resolve } from "node:path";
 
+import {
+  DELETING_COMMANDS,
+  deletesPaths,
+  invocation,
+  isPathOperand,
+  removalTargets,
+} from "./lib/deletions.mjs";
 import { commandOf, eventCwd, eventForTools } from "./lib/event.mjs";
 import {
-  peelCommandPrefix,
   readGitGlobalOptions,
   splitPipelines,
   splitStages,
@@ -71,8 +77,6 @@ const CLAUDE_DIR = ".claude";
 const WORKTREES_DIR = "worktrees";
 const AGENT_TREE_PREFIX = "agent-";
 const GIT_PROBE_TIMEOUT_MS = 5000;
-
-const DELETING_COMMANDS = new Set(["rm", "rmdir", "unlink", "shred", "mv"]);
 
 // Cheap pre-filter: a command that names none of these -- tested with quotes
 // and backslashes stripped the same blunt way the token match strips them, so a
@@ -165,53 +169,6 @@ function block(reason) {
       "around this refusal defeats it and destroys the tree anyway.\n",
   );
   process.exit(2);
-}
-
-// The program a word names, as the shell resolves it: outside quotes the shell
-// removes a backslash and keeps the character behind it, so `\rm` and `r\m`
-// both run rm. A backslash that was inside quotes names a different
-// program; it is still read as the deleting command here, an over-refusal in
-// the guarded direction.
-function commandName(word) {
-  return basename(word.replace(/\\/g, ""));
-}
-
-// The command words this hook reads. A prefix word's flag may take a value
-// (`sudo -u NAME`) that would otherwise stand where the command word belongs; a
-// word in this set is read as the command rather than as such a value.
-const INSPECTED_COMMANDS = new Set([
-  ...DELETING_COMMANDS,
-  "find",
-  "xargs",
-  "git",
-  "cd",
-]);
-
-// Peel leading environment assignments and prefix words off a stage, returning
-// the command it invokes, that command's arguments, and the assignments it runs
-// under; null when the stage invokes nothing.
-function invocation(tokens) {
-  // A prefix word's flag may take a value (`sudo -u NAME`, `nice -n 10`), which
-  // is not the command word. A word this hook reads is taken for the command;
-  // any other word is taken for the value, except the last word on the stage,
-  // which has nothing after it to be the value for.
-  const { assignments, index } = peelCommandPrefix(tokens, {
-    isFlagValue: (next, at) =>
-      at + 1 < tokens.length && !INSPECTED_COMMANDS.has(commandName(next)),
-  });
-  const environment = new Map(
-    assignments.map((assignment) => {
-      const split = assignment.indexOf("=");
-      return [assignment.slice(0, split), assignment.slice(split + 1)];
-    }),
-  );
-  const word = tokens[index];
-  if (word === undefined) return null;
-  return {
-    name: commandName(word),
-    args: tokens.slice(index + 1),
-    environment,
-  };
 }
 
 function treeCount(root) {
@@ -319,135 +276,22 @@ function deletionVerdict(target, ownTrees, knownRoots, standingTree) {
   return `'${target}' is inside '${context.tree}', an agent worktree this session is not working in${ownershipNote(ownTrees, standingTree)}`;
 }
 
-// Tokens that are argument syntax rather than operands, so they are never
-// resolved as paths.
-function isPathOperand(token) {
-  return (
-    !token.startsWith("-") && !["{}", ";", "+", "!", "(", ")"].includes(token)
-  );
-}
-
-// The `find` primaries that run a command of their own.
-const EXEC_PRIMARY = /^-(exec|execdir|ok|okdir)$/;
-
-// What ends such a primary within a single stage: a `+`, or the bare `\` a `\;`
-// terminator leaves behind -- the stage splitting above takes a `;` byte whether
-// the shell escaped it or not, so only the escape reaches here, and a quoted
-// `';'` leaves nothing at all, ending the primary at the end of the stage.
-function endsExec(token) {
-  return token === "+" || /^\\+$/.test(token);
-}
-
-function deletesPaths(command) {
-  if (DELETING_COMMANDS.has(command.name)) return true;
-  if (command.name === "find") {
-    return (
-      command.args.includes("-delete") ||
-      (command.args.some((arg) => EXEC_PRIMARY.test(arg)) &&
-        command.args.some((arg) => DELETING_COMMANDS.has(commandName(arg))))
-    );
-  }
-  if (command.name === "xargs") {
-    return command.args.some((arg) => DELETING_COMMANDS.has(commandName(arg)));
-  }
-  return false;
-}
-
-// `find` removes what it walks, so its targets are its START POINTS: the run of
-// path operands that begins at the first one, ending at the expression that
-// follows them. A leading option (`find -L <tree> ...`) is stepped over rather
-// than read as the end of the list, and an operand inside the expression is
-// never one of them: a `-name` pattern and an `-exec` command word name nothing
-// find removes, while the paths an `-exec` hands a deleting command are read as
-// that command's own.
-function startPoints(args) {
-  const points = [];
-  for (const arg of args) {
-    if (isPathOperand(arg)) points.push(arg);
-    else if (points.length > 0) break;
-  }
-  return points;
-}
-
-// What a `find` primary's own command removes: find hands that command the
-// arguments standing between its command word and the terminator unchanged, so a
-// path written there is one the line takes away even though find never walked it
-// (`find /tmp -maxdepth 0 -exec rm -rf <tree> +` names no worktree among its
-// start points). The arguments are read by the rules of the command they belong
-// to, so an `mv` destination inside an `-exec` is no more a removal than one on
-// a stage of its own, and the `{}` find substitutes is not a literal path.
-function execTargets(args) {
-  const targets = [];
-  for (const [index, arg] of args.entries()) {
-    if (!EXEC_PRIMARY.test(arg)) continue;
-    const word = args[index + 1];
-    if (word === undefined || !DELETING_COMMANDS.has(commandName(word))) {
-      continue;
-    }
-    const end = args.findIndex((token, at) => at > index && endsExec(token));
-    targets.push(
-      ...removalTargets({
-        name: commandName(word),
-        args: args.slice(index + 2, end < 0 ? args.length : end),
-      }),
-    );
-  }
-  return targets;
-}
-
-// Where a flag names the destination `mv` writes to: the index of the operand
-// holding it, or null when the flag contains it inside its own token. Undefined
-// when no flag names one at all, which leaves the destination the last operand.
-// A short `-t` is read the way getopt reads it whatever it is bundled with, so
-// `mv -vt DIR src` and `mv -fvtDIR src` name a destination exactly as `mv -t DIR
-// src` does: the letters after that `t` are the directory when there are any,
-// and the next argument is it when there are none.
-function destinationOperand(args) {
-  for (const [index, arg] of args.entries()) {
-    if (arg === "--target-directory") return index + 1;
-    if (arg.startsWith("--target-directory=")) return null;
-    if (!/^-[^-]/.test(arg)) continue;
-    const bundled = arg.indexOf("t", 1);
-    if (bundled < 0) continue;
-    return bundled === arg.length - 1 ? index + 1 : null;
-  }
-  return undefined;
-}
-
-// `mv` removes its SOURCES and writes its destination, so the destination -- the
-// last operand, or the one a `-t` names -- is not a path it takes away. What that
-// leaves unread is an mv that OVERWRITES a file in a tree, which is outside this
-// hook's subject exactly as `cp` and a `>` redirect are: neither takes the tree,
-// and neither is read here.
-function moveSources(args) {
-  const destination = destinationOperand(args);
-  const operands = args.filter(
-    (arg, index) => isPathOperand(arg) && index !== destination,
-  );
-  return destination === undefined ? operands.slice(0, -1) : operands;
-}
-
-// The paths a deleting command actually removes.
-function removalTargets(command) {
-  if (command.name === "find") {
-    return [...startPoints(command.args), ...execTargets(command.args)];
-  }
-  if (command.name === "mv") return moveSources(command.args);
-  return command.args.filter(isPathOperand);
-}
-
 // The candidate targets of a pipeline: the operands its deleting commands remove,
 // and nothing else on the line. `xargs` is the one shape whose targets are not on
 // its own stage -- `find <tree> -print0 | xargs -0 rm -rf` names the tree in the
 // stage that reads it -- so there, and only there, every operand in the pipeline
 // is a candidate.
 function removalOperands(commands) {
-  const deleting = commands.filter(deletesPaths);
+  const deleting = commands.filter((command) =>
+    deletesPaths(command, DELETING_COMMANDS),
+  );
   if (deleting.length === 0) return [];
   if (deleting.some((command) => command.name === "xargs")) {
     return commands.flatMap((command) => command.args).filter(isPathOperand);
   }
-  return deleting.flatMap(removalTargets);
+  return deleting.flatMap((command) =>
+    removalTargets(command, DELETING_COMMANDS),
+  );
 }
 
 // Read a git invocation as the directory redirects it holds, its subcommand,
