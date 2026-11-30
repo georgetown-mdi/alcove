@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { createSocket } from "node:dgram";
 import dns from "node:dns";
+import { syncBuiltinESMExports } from "node:module";
 
 import { RTCPeerConnection } from "werift";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
@@ -374,8 +375,10 @@ test("a configured iceServers list reaches the peer connection cut to its first 
  * werift resolves through DNS while it does so. The lookups are short-circuited
  * to fail fast, so nothing reaches the network and the built-in default's own
  * STUN resolution never completes; only the fact that it was attempted matters.
- * werift resolves through `dns.promises.lookup` (measured); the callback form is
- * hooked too so a future switch does not silently blind this check.
+ * werift resolves through `dns.promises.lookup` (measured), from 0.28.0 also
+ * through a namespace import of `node:dns/promises`, which sees the hook only
+ * once `syncBuiltinESMExports` copies it in; the callback form is hooked too so
+ * a future switch does not silently blind this check.
  */
 async function stunHostsLookedUp(
   config: ConstructorParameters<typeof RTCPeerConnection>[0],
@@ -400,6 +403,7 @@ async function stunHostsLookedUp(
     ) => void;
     cb(new Error("suppressed by the STUN-suppression check"));
   };
+  syncBuiltinESMExports();
   const peer = new RTCPeerConnection(config);
   try {
     peer.createDataChannel("dc_suppression", { ordered: true });
@@ -411,6 +415,7 @@ async function stunHostsLookedUp(
   } finally {
     (dns.promises as { lookup: unknown }).lookup = realPromiseLookup;
     (dns as { lookup: unknown }).lookup = realCallbackLookup;
+    syncBuiltinESMExports();
     await peer.close();
   }
   return lookedUp;
