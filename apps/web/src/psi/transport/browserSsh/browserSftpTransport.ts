@@ -9,6 +9,7 @@ import {
   MAX_LISTING_READDIR_BATCHES,
   SFTP_PUT_PROGRESS_CHUNK_BYTES,
   SFTP_STALL_DEADLINE_MS,
+  SftpHeartbeat,
   TimeoutError,
   TransportOperationStalledError,
   UsageError,
@@ -25,7 +26,6 @@ import {
   SftpSessionClosedError,
 } from "./sftp/sftpErrors";
 import { Buffer } from "./sshLibrary";
-import { SftpIdleHeartbeat } from "./sftpIdleHeartbeat";
 import { SftpOpenFlags } from "./sftp/sftpPacket";
 import { connectBrowserSsh } from "./browserSshClient";
 
@@ -66,6 +66,7 @@ export type SftpOperations = Pick<
   | "stat"
   | "realpath"
   | "end"
+  | "ended"
 >;
 
 /**
@@ -452,7 +453,7 @@ async function writePipelined(
 interface Session {
   ssh: BrowserSshSftpSession;
   sftp: SftpOperations;
-  heartbeat: SftpIdleHeartbeat;
+  heartbeat: SftpHeartbeat;
 }
 
 /**
@@ -570,13 +571,13 @@ export class BrowserSftpTransport implements FileTransportClient {
       throw new SftpSessionClosedError();
     }
     dialing.ssh = undefined;
-    this.session = {
-      ssh,
-      sftp,
-      heartbeat: new SftpIdleHeartbeat(() =>
+    const heartbeat = new SftpHeartbeat({
+      ping: () =>
         this.roundTrip("keepalive", ".", "path lookup", sftp.realpath(".")),
-      ),
-    };
+    });
+    this.session = { ssh, sftp, heartbeat };
+    heartbeat.start();
+    void sftp.ended.then(() => heartbeat.stop());
   }
 
   // A method, so the check is not narrowed away across the dial's awaits.
@@ -885,11 +886,11 @@ export class BrowserSftpTransport implements FileTransportClient {
   ): Promise<T> {
     const session = this.session;
     if (session === undefined) throw new SftpSessionClosedError();
-    session.heartbeat.opStarted();
+    const token = session.heartbeat.opStarted();
     try {
       return await operation(session.sftp);
     } finally {
-      session.heartbeat.opSettled();
+      session.heartbeat.opSettled(token);
     }
   }
 

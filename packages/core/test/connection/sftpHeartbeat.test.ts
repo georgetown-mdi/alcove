@@ -1,14 +1,11 @@
 import { describe, expect, test, vi } from "vitest";
 
-import {
-  SFTP_HEARTBEAT_INTERVAL_MS,
-  SFTP_TCP_KEEPALIVE_DELAY_MS,
-  SftpHeartbeat,
-} from "../../../src/connection/sftpHeartbeat";
+import { SftpHeartbeat } from "../../src/connection/sftpHeartbeat";
+import { SFTP_HEARTBEAT_INTERVAL_MS } from "../../src/connection/transportOperationBounds";
 
 // The application-layer keepalive that defeats a server's SFTP-command idle
-// timeout. These pin the behaviors the adapter relies on: it beats only after a
-// genuine idle interval, never while a real operation is in flight
+// timeout. These pin the behaviors the SFTP clients rely on: it beats only after
+// a genuine idle interval, never while a real operation is in flight
 // (ssh2-sftp-client forbids concurrent ops on one client), never stacks beats,
 // and stops dead on teardown so nothing outlives the session.
 
@@ -31,15 +28,10 @@ function makePing() {
 }
 
 describe("SftpHeartbeat", () => {
-  test("interval and TCP-keepalive constants hold their documented values", () => {
+  test("the interval holds its documented value", () => {
     // The interval must stay at half of Azure Blob SFTP's fixed 2-minute idle
-    // timeout so a delayed beat still lands with a full interval of margin; the
-    // TCP-keepalive delay must stay below it as the transport-layer safety check.
+    // timeout so a delayed beat still lands with a full interval of margin.
     expect(SFTP_HEARTBEAT_INTERVAL_MS).toBe(60_000);
-    expect(SFTP_TCP_KEEPALIVE_DELAY_MS).toBe(30_000);
-    expect(SFTP_TCP_KEEPALIVE_DELAY_MS).toBeLessThan(
-      SFTP_HEARTBEAT_INTERVAL_MS,
-    );
   });
 
   test("issues a keepalive after a full idle interval and reschedules", async () => {
@@ -151,6 +143,87 @@ describe("SftpHeartbeat", () => {
         expect.stringContaining("SFTP keepalive failed"),
       );
     } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("without a log, a beat's outcome is dropped and the heartbeat keeps beating", async () => {
+    vi.useFakeTimers();
+    try {
+      const { ping, calls } = makePing();
+      const hb = new SftpHeartbeat({ ping });
+      hb.start();
+      await vi.advanceTimersByTimeAsync(INTERVAL_MS);
+      expect(ping).toHaveBeenCalledTimes(1);
+      calls[0].reject(new Error("channel closed"));
+      await vi.advanceTimersByTimeAsync(INTERVAL_MS);
+      expect(ping).toHaveBeenCalledTimes(2);
+      calls[1].resolve();
+      await vi.advanceTimersByTimeAsync(INTERVAL_MS);
+      expect(ping).toHaveBeenCalledTimes(3);
+      hb.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // A browser timer is a number with no `unref`; a Node timer is an object
+  // with one. Each fake timer handle is swapped for one of those shapes.
+  function stubTimerHandles(makeHandle: (id: number) => unknown) {
+    const fakeSetTimeout = globalThis.setTimeout;
+    const fakeClearTimeout = globalThis.clearTimeout;
+    const handles = new Map<unknown, ReturnType<typeof setTimeout>>();
+    let nextId = 0;
+    vi.stubGlobal("setTimeout", (callback: () => void, delayMs?: number) => {
+      nextId += 1;
+      const handle = makeHandle(nextId);
+      handles.set(handle, fakeSetTimeout(callback, delayMs));
+      return handle;
+    });
+    vi.stubGlobal("clearTimeout", (handle: unknown) => {
+      fakeClearTimeout(handles.get(handle));
+    });
+  }
+
+  test("beats on a timer with no unref, as a browser's is", async () => {
+    vi.useFakeTimers();
+    try {
+      stubTimerHandles((id) => id);
+      const { ping, calls } = makePing();
+      const hb = new SftpHeartbeat({ ping });
+      hb.start();
+      await vi.advanceTimersByTimeAsync(INTERVAL_MS);
+      expect(ping).toHaveBeenCalledTimes(1);
+      calls[0].resolve();
+      await vi.advanceTimersByTimeAsync(INTERVAL_MS);
+      expect(ping).toHaveBeenCalledTimes(2);
+      hb.stop();
+      calls[1].resolve();
+      await vi.advanceTimersByTimeAsync(10 * INTERVAL_MS);
+      expect(ping).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  test("unrefs every timer that has unref, so it does not hold a Node process open", async () => {
+    vi.useFakeTimers();
+    try {
+      const unrefs: Array<ReturnType<typeof vi.fn>> = [];
+      stubTimerHandles(() => {
+        const unref = vi.fn();
+        unrefs.push(unref);
+        return { unref };
+      });
+      const hb = new SftpHeartbeat({ ping: () => Promise.resolve() });
+      hb.start();
+      await vi.advanceTimersByTimeAsync(INTERVAL_MS);
+      expect(unrefs.length).toBeGreaterThanOrEqual(2);
+      for (const unref of unrefs) expect(unref).toHaveBeenCalledTimes(1);
+      hb.stop();
+    } finally {
+      vi.unstubAllGlobals();
       vi.useRealTimers();
     }
   });

@@ -38,7 +38,7 @@ import type { NonExtractableEcdsaP256KeyPair } from "@psi/transport/browserSsh/n
 import type { SftpNameEntry } from "@psi/transport/browserSsh/sftp/sftpPacket";
 import type { SftpOperations } from "@psi/transport/browserSsh/browserSftpTransport";
 
-type Operation = keyof SftpOperations;
+type Operation = Exclude<keyof SftpOperations, "ended">;
 
 interface OpenHandle {
   path: string;
@@ -68,6 +68,17 @@ class FakeSftp implements SftpOperations {
   writeReply: (() => Promise<void>) | undefined;
   /** When set, every request rejects with it. */
   dropped: Error | undefined;
+
+  private resolveEnded: (error: Error) => void = () => {};
+  readonly ended = new Promise<Error>((resolve) => {
+    this.resolveEnded = resolve;
+  });
+
+  /** The server ends the session: every later request rejects at once. */
+  endSession(error: Error = new SftpSessionClosedError()): void {
+    this.dropped = error;
+    this.resolveEnded(error);
+  }
 
   private readonly handles = new Map<number, OpenHandle>();
   private nextHandle = 1;
@@ -201,8 +212,11 @@ class FakeSftp implements SftpOperations {
     return this.request("realpath", [path], () => ROOT);
   }
 
+  /** Never rejects, as the client's does not. */
   end(): Promise<void> {
-    return this.request("end", [], () => {});
+    this.calls.push({ operation: "end", args: [] });
+    this.resolveEnded(new SftpSessionClosedError());
+    return this.withheld.has("end") ? never() : Promise.resolve();
   }
 }
 
@@ -1056,6 +1070,18 @@ describe("the idle heartbeat", () => {
     await transport.end();
     await vi.advanceTimersByTimeAsync(3 * SFTP_HEARTBEAT_INTERVAL_MS);
     expect(sftp.count("realpath")).toBe(0);
+  });
+
+  test("a session the server ends sends no further beat, and end is still safe", async () => {
+    const { transport, sftp } = await connected();
+    await vi.advanceTimersByTimeAsync(SFTP_HEARTBEAT_INTERVAL_MS);
+    expect(sftp.count("realpath")).toBe(1);
+    sftp.endSession();
+    await vi.advanceTimersByTimeAsync(3 * SFTP_HEARTBEAT_INTERVAL_MS);
+    expect(sftp.count("realpath")).toBe(1);
+    await expect(transport.end()).resolves.toBeUndefined();
+    await vi.advanceTimersByTimeAsync(3 * SFTP_HEARTBEAT_INTERVAL_MS);
+    expect(sftp.count("realpath")).toBe(1);
   });
 });
 

@@ -14,6 +14,7 @@ import {
   InternalConsistencyError,
   PutOptions,
   PutSource,
+  SftpHeartbeat,
   TransportOperationStalledError,
   UsageError,
   getLogger,
@@ -50,7 +51,7 @@ import {
   withSftpOperationDeadline,
   withSlowOperationWarning,
 } from "./sftpLivenessGuard";
-import { SFTP_TCP_KEEPALIVE_DELAY_MS, SftpHeartbeat } from "./sftpHeartbeat";
+import { SFTP_TCP_KEEPALIVE_DELAY_MS } from "./sftpHeartbeat";
 import {
   constrainKexToPlatformCapabilities,
   explainKexNegotiationFailure,
@@ -509,9 +510,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // Keeps an idle session alive past a server's SFTP-command idle timeout by
   // issuing a periodic no-op realPath. Created here (never null) so the op-bracket
   // helper can call opStarted/opSettled unconditionally; armed by connect() on
-  // success and torn down by end() and the fatal-'error' guard. See
-  // {@link ./sftpHeartbeat}. Not armed in ephemeral-session mode: no session is
-  // held long enough to idle out.
+  // success and torn down by end() and the fatal-'error' guard. Not armed in
+  // ephemeral-session mode: no session is held long enough to idle out.
   private readonly heartbeat: SftpHeartbeat;
   // Connection-per-poll (ephemeral-session) mode. When true, the adapter releases
   // its SFTP session at each poll-loop idle boundary (releaseForIdle) and re-dials

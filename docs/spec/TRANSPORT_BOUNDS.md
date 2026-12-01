@@ -261,7 +261,7 @@ It holds the CLI SFTP adapter's memory bounds at the same figures, read from cor
   Measured on 2026-12-01: a 4 MiB file written and read back through `BrowserSftpTransport` in Chromium, through the SFTP relay to OpenSSH 9.2p1's sshd on loopback, with each message from the relay delayed 0, 10 or 25 ms in the page; the median of three runs at each window.
   With one request at a time the write took 2.7 to 3.9 s and the read 0.37 to 0.87 s.
   At a 25 ms delay the write took 622, 365, 263, 184 and 229 ms at windows of 4, 8, 16, 32 and 64, and the read 437 to 451 ms at every window from 4 up.
-  32 gave the shortest write and the shortest read at that delay; at 0 and 10 ms the writes from window 8 up were within 50 ms of one another.
+  32 gave the shortest write at that delay, and the read did not change with the window from 4 up; at 0 and 10 ms the writes from window 8 up were within 50 ms of one another.
   The run measured one machine and one browser, so the figure is the best of those measured, not an optimum.
 - **Directory listing.**
   `list()` reads one READDIR reply at a time and refuses more than **8,192 entries** (`MAX_DIRECTORY_ENTRIES`) or a name over **255 bytes** of UTF-8 (`MAX_FILE_NAME_BYTES`), with a `DirectoryListingBoundsError`, checking the entry count first as both CLI adapters do.

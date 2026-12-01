@@ -4,7 +4,7 @@
 - So the browser configs alias the bare specifier to a module re-exporting the package's own `lib/events` and `lib/cancellation` (`browserSsh/stubs/vscodeJsonrpc.ts`). -> So the browser configs alias the bare specifier to owned code (`browserSsh/stubs/vscodeJsonrpc.ts`), and no part of the package reaches a browser bundle.
 - Whether to replace the package is open ([browser-sftp-proxy.md](../notes/browser-sftp-proxy.md#what-it-adds-to-the-browser-bundle)). -> -
 - - -> The owned classes behave as version 4.0.0's do, in what the library calls: an event's `thisArgs` and `disposables` arguments, a fire reaching the listeners subscribed when it starts, a listener added to a cancelled token called on a later turn, and a source's `dispose` cancelling.
-- - -> One difference: a listener's throw is written to the console in diagnostic mode only, where 4.0.0 always writes it.
+- - -> It differs from 4.0.0 in four ways the library does not reach: a listener's throw is written to the console in diagnostic mode only, where 4.0.0 always writes it; the event of a cancelled token pushes its subscription onto `disposables`, which 4.0.0's ignores; a subscription is removed by identity, where 4.0.0 matches the listener and its context and throws when only the context differs; and a token's cancel disposes its emitter, where 4.0.0 only drops the reference, and disposing a subscription after its emitter's `dispose` does nothing, where 4.0.0 throws.
 - - -> A library release that uses more of the package finds that part missing, so a bump checks what it uses (Re-verification on a bump, below).
 - the stubs and the shim; -> the stubs and the owned `vscode-jsonrpc` classes;
 - the client bundled with the browser aliases, holding one `buffer`, and loading in a context with `self` and no `process`. -> the client bundled with the browser aliases, holding one `buffer` and no module of `vscode-jsonrpc`, and loading in a context with `self` and no `process`.
@@ -33,16 +33,18 @@
 - - -> Measured on 2026-12-01: a 4 MiB file written and read back through `BrowserSftpTransport` in Chromium, through the SFTP relay to OpenSSH 9.2p1's sshd on loopback, with each message from the relay delayed 0, 10 or 25 ms in the page; the median of three runs at each window.
 - - -> With one request at a time the write took 2.7 to 3.9 s and the read 0.37 to 0.87 s.
 - - -> At a 25 ms delay the write took 622, 365, 263, 184 and 229 ms at windows of 4, 8, 16, 32 and 64, and the read 437 to 451 ms at every window from 4 up.
-- - -> 32 gave the shortest write and the shortest read at that delay; at 0 and 10 ms the writes from window 8 up were within 50 ms of one another.
+- - -> 32 gave the shortest write at that delay, and the read did not change with the window from 4 up; at 0 and 10 ms the writes from window 8 up were within 50 ms of one another.
 - - -> The run measured one machine and one browser, so the figure is the best of those measured, not an optimum.
 - **`get()`**: **60 seconds** with no data, reset by each READ reply that holds data; an empty DATA reply is not progress. -> **`get()`**: **60 seconds** with no data, reset by each READ reply that holds data, whichever of the READs in flight it answers; an empty DATA reply is not progress.
 - **`put()`**: **60 seconds** with no acknowledged **64 KiB** chunk, the closing CLOSE included. -> **`put()`**: **60 seconds** with no acknowledged **64 KiB** chunk, reset by each acknowledgement whichever of the WRITEs in flight it answers, the closing CLOSE included.
 - It does not retry a write the server refused. -> It does not retry a write the server refused, and a refused write fails the whole `put()`.
 - - -> A `get()` or `put()` that fails abandons every request it has in flight, not only the one that failed.
-- - -> It sends the CLI's [SFTP session heartbeat](#sftp-session-heartbeat-and-tcp-keepalive) at the same interval, `SFTP_HEARTBEAT_INTERVAL_MS` in core:
+- - -> It runs the CLI's [SFTP session heartbeat](#sftp-session-heartbeat-and-tcp-keepalive), core's one `SftpHeartbeat`, at the same interval, `SFTP_HEARTBEAT_INTERVAL_MS`:
 - - -> A beat is one REALPATH of `.`, sent once the session has had no operation in flight for **60 seconds**, and every 60 seconds after while it stays idle.
 - - -> An operation in flight, or a beat not yet answered, holds the next beat off; each operation's end restarts the idle interval.
 - - -> A beat is bounded by the same 60-second deadline as `exists()`, and its outcome is discarded, so a failed beat fails no operation.
-- - -> `end()` stops the beats.
+- - -> `end()` stops the beats, and so does the session's end by the server or a dropped connection.
 - - -> How a browser delays the timers of a hidden tab, and so the beat, is unmeasured.
 - It has no slow-operation warning, no heartbeat and no TCP keepalive, which a page cannot set. -> It has no slow-operation warning and no TCP keepalive, which a page cannot set.
+- The heartbeat is a self-rescheduling timer on the SFTP adapter that issues a real no-op SFTP command - `realPath(".")`, the cheapest single REALPATH round-trip (a path the server always resolves) - once the session has been idle for the interval. -> The heartbeat is core's `SftpHeartbeat`, a self-rescheduling timer the CLI's SFTP adapter and the browser SFTP transport both run, that issues a real no-op SFTP command - `realPath(".")`, the cheapest single REALPATH round-trip (a path the server always resolves) - once the session has been idle for the interval.
+- The heartbeat timer is cleared on **every** terminal path - session `end()` and the fatal-'error' guard (a dead channel needs no keepalive) - and is `.unref()`'d, holding to the unref'd SFTP-liveness-timer teardown contract so it never holds a winding-down process open. -> The heartbeat timer is cleared on **every** terminal path - in the CLI's adapter, session `end()` and the fatal-'error' guard (a dead channel needs no keepalive) - and is `.unref()`'d where the timer has `unref`, as a Node timer does and a browser's does not, holding to the unref'd SFTP-liveness-timer teardown contract so it never holds a winding-down process open.
