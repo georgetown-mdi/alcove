@@ -243,17 +243,16 @@ export function editorOffersBuiltInKeys(editor: InviterEditor): boolean {
 }
 
 /** Whether Matching keys shows the action that runs
- * {@link editorWithBuiltInKeys}: for keys written in Expert authoring or
- * loaded from a document where the columns supply a built-in key, and not
- * for keys an opened configuration states, which the partner agreed to
- * (`keysFromOpenedConfiguration`, `@exchange/inviterScreenModel`). */
+ * {@link editorWithBuiltInKeys}: wherever it withholds the built-in rule
+ * choice -- keys written in Expert authoring, loaded from a document, or
+ * stated by an opened configuration (`keysFromOpenedConfiguration`,
+ * `@exchange/inviterScreenModel`) -- and the columns supply a built-in key. */
 export function editorOffersUseBuiltInRules(
   editor: InviterEditor,
   keysFromOpenedConfiguration: boolean,
 ): boolean {
   return (
-    editor.keysAuthored === true &&
-    !keysFromOpenedConfiguration &&
+    (editor.keysAuthored === true || keysFromOpenedConfiguration) &&
     editorOffersBuiltInKeys(editor)
   );
 }
@@ -279,14 +278,6 @@ export function editorWithBuiltInKeys(
     ),
   };
 }
-
-/** What Matching keys shows in place of the built-in rule
- * choice on a session whose keys no rule choice selected
- * ({@link editorWithPrecisionFloorSelection} refuses there), beside the
- * action that replaces them ({@link editorWithBuiltInKeys}). */
-export const AUTHORED_KEYS_FLOOR_NOTE =
-  "These keys were written in expert authoring or loaded from a document, so " +
-  "no choice of built-in rules applies to them.";
 
 /** What the confirm before {@link editorWithBuiltInKeys} states. */
 export const USE_BUILT_IN_RULES_STATEMENT =
@@ -378,18 +369,10 @@ export const KEY_NAME_SHORTHAND_INFO = {
     "several parts.",
 } as const;
 
-/** What Matching keys shows in place of the built-in rule
- * choice on the console, for keys a run of an opened configuration
- * continues under: the partner holds them, so no action here replaces them. */
-export const OPENED_CONFIGURATION_KEYS_NOTE =
-  "These keys come from the configuration you opened, which your partner " +
-  "agreed to. To change them, edit alcove.yaml and run alcove update, then " +
-  "have your partner run alcove apply on what it prints.";
-
 /** What Matching keys tells the reader of a key marked less certain to do to
  * leave it out: turn off the checkbox on its row, or, for keys an opened
- * configuration states, change them with the partner as
- * {@link OPENED_CONFIGURATION_KEYS_NOTE} says. */
+ * configuration states, change them with the partner through alcove update
+ * and alcove apply. */
 export const MATCHING_KEYS_LESS_CERTAIN_REMEDY = {
   checkbox: "To leave one out, turn off its checkbox.",
   openedConfiguration:

@@ -733,8 +733,6 @@ export function InviterScreen() {
     loadedTermsFile !== undefined &&
     loadedTermsFile === acquired &&
     termsEditedSinceOpened(loadedTermsBaseline, editor);
-  // Read by Matching keys, so the note and the offer of Use the built-in
-  // rules agree.
   const openedConfigurationKeysShown = keysFromOpenedConfiguration(screenState);
   // A signed console run of an opened configuration naming signing paths of
   // its own waits for the operator to convert it to the console's; one run in

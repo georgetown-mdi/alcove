@@ -5,6 +5,7 @@ import {
   Alert,
   Anchor,
   Checkbox,
+  Group,
   Input,
   Radio,
   Switch,
@@ -45,13 +46,11 @@ import { LessCertainInfo } from "@components/LessCertainInfo";
 import { TermsImportExport } from "@components/TermsImportExport";
 
 import {
-  AUTHORED_KEYS_FLOOR_NOTE,
   BUILT_IN_RULES_INFO,
   DEFAULT_BUILT_IN_RULES_NOTE,
   HIGHEST_PRECISION_UNAVAILABLE_REASON,
   KEY_NAME_SHORTHAND_INFO,
   MATCHING_KEYS_LESS_CERTAIN_REMEDY,
-  OPENED_CONFIGURATION_KEYS_NOTE,
   USE_BUILT_IN_RULES_STATEMENT,
   declaredFieldsFor,
   editorOffersUseBuiltInRules,
@@ -113,14 +112,12 @@ const SHARED_VALUE_CAVEAT =
  * disabled, naming the columns it needs, while the columns supply none of its
  * rules; still chosen then, it keeps the list empty and that reason replaces
  * the key error
- * (`highestPrecisionHeldWithoutRules`). The floor is withheld once the keys were
- * written in Expert authoring or loaded from a document, with a note saying
- * so and, where the file supplies a built-in
- * rule, an action that replaces those keys, fields and cleaning with a new
- * invitation's: no floor selected them. On the console, keys an opened
- * configuration states (`keysFromOpenedConfiguration`,
- * `@exchange/inviterScreenModel`), authored or guided, get a note naming the
- * file and the command that change them in place of the floor, and no action.
+ * (`highestPrecisionHeldWithoutRules`). The floor is withheld for keys written
+ * in Expert authoring, loaded from a document, or stated by an opened
+ * configuration on the console (`keysFromOpenedConfiguration`,
+ * `@exchange/inviterScreenModel`): no floor selected them. In its place, where
+ * the file supplies a built-in rule, an action replaces those keys, fields and
+ * cleaning with a new invitation's (`editorOffersUseBuiltInRules`).
  */
 export function KeysTab({
   editor,
@@ -146,13 +143,12 @@ export function KeysTab({
   onExpertMode: (on: boolean) => void;
   /** Reseed the guided keys at a built-in rule choice. */
   onPrecisionFloorSelection: (selection: PrecisionFloorSelection) => void;
-  /** Replace keys written in Expert authoring or loaded from a document, with
-   * their fields and cleaning, by a new invitation's, once the operator
-   * confirms. */
+  /** Replace keys no floor selected, with their fields and cleaning, by a new
+   * invitation's, once the operator confirms. */
   onUseBuiltInRules: () => void;
   /** Whether the keys are an opened configuration's, which the partner
    * agreed to (`keysFromOpenedConfiguration`, `@exchange/inviterScreenModel`):
-   * no action here replaces them. */
+   * the floor is withheld over them. */
   keysFromOpenedConfiguration?: boolean;
   onKeyEnabled: (index: number, enabled: boolean) => void;
   onKeyMoved: (index: number, offset: -1 | 1) => void;
@@ -236,23 +232,15 @@ export function KeysTab({
       </button>
       <p className={styles.eyebrow}>Customize</p>
       <h1 tabIndex={-1}>Matching keys</h1>
-      {keysFromOpenedConfiguration && (
-        <Alert variant="light" color="secondary" role="note" my="sm">
-          {OPENED_CONFIGURATION_KEYS_NOTE}
-        </Alert>
-      )}
-      {keysAuthored && !keysFromOpenedConfiguration && (
-        <Alert variant="light" color="secondary" role="note" my="sm">
-          <p>{AUTHORED_KEYS_FLOOR_NOTE}</p>
-          {offersUseBuiltInRules && (
-            <ConfirmedActionButton
-              label={USE_BUILT_IN_RULES_LABEL}
-              variant="default"
-              statement={USE_BUILT_IN_RULES_STATEMENT}
-              onConfirm={onUseBuiltInRules}
-            />
-          )}
-        </Alert>
+      {offersUseBuiltInRules && (
+        <Group my="sm">
+          <ConfirmedActionButton
+            label={USE_BUILT_IN_RULES_LABEL}
+            variant="default"
+            statement={USE_BUILT_IN_RULES_STATEMENT}
+            onConfirm={onUseBuiltInRules}
+          />
+        </Group>
       )}
       {!keysAuthored && !keysFromOpenedConfiguration && (
         <InfoButton
