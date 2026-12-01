@@ -2576,8 +2576,8 @@ describe("fatal wrapper-error guard", () => {
 // idle timer). The heartbeat must fire on the interval when the session is idle,
 // and must stop on every terminal path -- end() and a fatal wrapper error -- so
 // nothing keeps beating on a torn-down or dead session. The interval/idle/
-// in-flight-suppression logic itself is unit-tested against SftpHeartbeat; these
-// pin the adapter's wiring of it.
+// in-flight-suppression logic itself is unit-tested against core's
+// SftpHeartbeat; these pin the adapter's wiring of it.
 
 describe("session heartbeat and TCP keepalive", () => {
   // A faithful connected-client mock: the raw wrapper (for the fatal-'error'
@@ -2597,6 +2597,15 @@ describe("session heartbeat and TCP keepalive", () => {
     };
     return { client, wrapper, setKeepAlive, realPath, end };
   }
+
+  test("the TCP keepalive delay holds its documented value, below the heartbeat interval", () => {
+    // The TCP-keepalive delay must stay below the heartbeat interval as the
+    // transport-layer safety check.
+    expect(SFTP_TCP_KEEPALIVE_DELAY_MS).toBe(30_000);
+    expect(SFTP_TCP_KEEPALIVE_DELAY_MS).toBeLessThan(
+      SFTP_HEARTBEAT_INTERVAL_MS,
+    );
+  });
 
   test("connect enables kernel TCP keepalive on the underlying socket", async () => {
     const adapter = new SSH2SFTPClientAdapter();

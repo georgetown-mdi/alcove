@@ -9,6 +9,7 @@ import {
   MAX_LISTING_READDIR_BATCHES,
   SFTP_PUT_PROGRESS_CHUNK_BYTES,
   SFTP_STALL_DEADLINE_MS,
+  SftpHeartbeat,
   TimeoutError,
   TransportOperationStalledError,
   UsageError,
@@ -63,8 +64,16 @@ export type SftpOperations = Pick<
   | "remove"
   | "rename"
   | "stat"
+  | "realpath"
   | "end"
+  | "ended"
 >;
+
+/**
+ * The most READ or WRITE requests one `get()` or `put()` keeps in flight. Basis:
+ * docs/spec/TRANSPORT_BOUNDS.md, Browser SFTP transport bounds.
+ */
+export const SFTP_TRANSFER_WINDOW = 32;
 
 /** What {@link BrowserSftpTransport} needs beyond the connection config. */
 export interface BrowserSftpTransportOptions {
@@ -78,6 +87,8 @@ export interface BrowserSftpTransportOptions {
   startSftp?: (channel: SftpChannel) => Promise<SftpOperations>;
   /** @internal */
   stallDeadlineMs?: number;
+  /** @internal */
+  transferWindow?: number;
 }
 
 /** The connect deadline ran out before an SFTP session was established. */
@@ -275,16 +286,186 @@ async function drain(
   return parts;
 }
 
+/** Requests in flight, each keyed so the reply that settles first is found. */
+class InFlight<T> {
+  private readonly requests = new Map<
+    number,
+    Promise<{ key: number; value: T }>
+  >();
+  private nextKey = 0;
+
+  get size(): number {
+    return this.requests.size;
+  }
+
+  add(request: Promise<T>): void {
+    const key = this.nextKey++;
+    const keyed = request.then((value) => ({ key, value }));
+    keyed.catch(() => {});
+    this.requests.set(key, keyed);
+  }
+
+  /** The first request to settle, under `clock`; a rejection rejects. */
+  async next(clock: OperationClock): Promise<T> {
+    const { key, value } = await clock.race(
+      Promise.race(this.requests.values()),
+    );
+    this.requests.delete(key);
+    return value;
+  }
+}
+
+interface ReadRange {
+  offset: number;
+  length: number;
+}
+
+interface ReadReply {
+  range: ReadRange;
+  data: Uint8Array | null;
+}
+
+/**
+ * The file at `handle`, up to the first offset the server answers with
+ * end-of-file, read over `[0, maxBytes + 1)`. One READ goes first, and each
+ * reply holding data allows one more in flight, up to `window`, so a file one
+ * READ holds takes at most three READs rather than `window`. A short reply has the
+ * rest of its range asked for again and an empty one is asked for again
+ * whole; only a reply holding data re-arms `idle`. Throws `tooLarge()` once a
+ * reply holds the byte past `maxBytes`.
+ */
+async function readPipelined(
+  sftp: SftpOperations,
+  handle: Uint8Array,
+  maxBytes: number,
+  window: number,
+  idle: OperationClock,
+  tooLarge: () => Error,
+): Promise<Buffer<ArrayBufferLike>> {
+  // One byte past the cap is asked for, to see whether the file has more.
+  const end = maxBytes + 1;
+  let nextOffset = 0;
+  let endOfFile = end;
+  const retries: Array<ReadRange> = [];
+  const received: Array<{ offset: number; data: Uint8Array }> = [];
+  const inFlight = new InFlight<ReadReply>();
+  let allowed = 1;
+  const fill = () => {
+    while (inFlight.size < allowed) {
+      let range = retries.shift();
+      if (range === undefined) {
+        if (nextOffset >= Math.min(end, endOfFile)) return;
+        range = {
+          offset: nextOffset,
+          length: Math.min(SFTP_MAX_READ_BYTES, end - nextOffset),
+        };
+        nextOffset += range.length;
+      }
+      if (range.offset >= endOfFile) continue;
+      const asked = range;
+      inFlight.add(
+        sftp
+          .read(handle, asked.offset, asked.length)
+          .then((data) => ({ range: asked, data })),
+      );
+    }
+  };
+  fill();
+  while (inFlight.size > 0) {
+    const { range, data } = await inFlight.next(idle);
+    if (data === null) endOfFile = Math.min(endOfFile, range.offset);
+    else if (data.length === 0) retries.push(range);
+    else {
+      if (range.offset + data.length > maxBytes) throw tooLarge();
+      received.push({ offset: range.offset, data });
+      if (data.length < range.length)
+        retries.push({
+          offset: range.offset + data.length,
+          length: range.length - data.length,
+        });
+      allowed = Math.min(window, allowed + 1);
+      idle.arm();
+    }
+    fill();
+  }
+  return assemble(received, endOfFile);
+}
+
+/** The bytes of `[0, length)` from replies at their offsets. */
+function assemble(
+  received: Array<{ offset: number; data: Uint8Array }>,
+  length: number,
+): Buffer<ArrayBufferLike> {
+  const chunks: Array<Uint8Array> = [];
+  let position = 0;
+  for (const { offset, data } of received.sort((a, b) => a.offset - b.offset)) {
+    if (offset >= length) break;
+    if (offset !== position)
+      throw new InternalConsistencyError(
+        `BrowserSftpTransport.get: no data for offset ${position}, below the end of the file at ${length}`,
+      );
+    const kept = data.subarray(0, length - offset);
+    chunks.push(kept);
+    position += kept.length;
+  }
+  if (position !== length)
+    throw new InternalConsistencyError(
+      `BrowserSftpTransport.get: data up to offset ${position}, short of the end of the file at ${length}`,
+    );
+  return Buffer.concat(chunks);
+}
+
+/**
+ * Write `parts` back to back from offset 0 in `chunkBytes` WRITEs, up to
+ * `window` in flight, re-arming `idle` on each acknowledgement.
+ */
+async function writePipelined(
+  sftp: SftpOperations,
+  handle: Uint8Array,
+  parts: ReadonlyArray<Uint8Array>,
+  window: number,
+  idle: OperationClock,
+): Promise<void> {
+  const inFlight = new InFlight<void>();
+  let offset = 0;
+  for (const part of parts) {
+    for (
+      let start = 0;
+      start < part.length;
+      start += SFTP_PUT_PROGRESS_CHUNK_BYTES
+    ) {
+      if (inFlight.size >= window) {
+        await inFlight.next(idle);
+        idle.arm();
+      }
+      const chunk = part.subarray(start, start + SFTP_PUT_PROGRESS_CHUNK_BYTES);
+      inFlight.add(sftp.write(handle, offset, chunk));
+      offset += chunk.length;
+    }
+  }
+  while (inFlight.size > 0) {
+    await inFlight.next(idle);
+    idle.arm();
+  }
+}
+
+/** An established session and the heartbeat that keeps it from idling out. */
+interface Session {
+  ssh: BrowserSshSftpSession;
+  sftp: SftpOperations;
+  heartbeat: SftpHeartbeat;
+}
+
 /**
  * The browser SFTP file transport. One session per instance: a dial after
  * {@link BrowserSftpTransport.end}, or over a live session, is refused.
  */
 export class BrowserSftpTransport implements FileTransportClient {
-  private session:
-    { ssh: BrowserSshSftpSession; sftp: SftpOperations } | undefined;
+  private session: Session | undefined;
   private ended = false;
   private dialing: Dialing | undefined;
   private readonly stallDeadlineMs: number;
+  private readonly transferWindow: number;
   private readonly dial: NonNullable<BrowserSftpTransportOptions["dial"]>;
   private readonly startSftp: NonNullable<
     BrowserSftpTransportOptions["startSftp"]
@@ -292,6 +473,11 @@ export class BrowserSftpTransport implements FileTransportClient {
 
   constructor(private readonly options: BrowserSftpTransportOptions) {
     this.stallDeadlineMs = options.stallDeadlineMs ?? SFTP_STALL_DEADLINE_MS;
+    this.transferWindow = options.transferWindow ?? SFTP_TRANSFER_WINDOW;
+    if (!(Number.isInteger(this.transferWindow) && this.transferWindow > 0))
+      throw new InternalConsistencyError(
+        `BrowserSftpTransport: transferWindow must be a positive integer, got ${String(this.transferWindow)}`,
+      );
     this.dial = options.dial ?? connectBrowserSsh;
     this.startSftp =
       options.startSftp ?? ((channel) => SftpClient.start(channel));
@@ -385,7 +571,13 @@ export class BrowserSftpTransport implements FileTransportClient {
       throw new SftpSessionClosedError();
     }
     dialing.ssh = undefined;
-    this.session = { ssh, sftp };
+    const heartbeat = new SftpHeartbeat({
+      ping: () =>
+        this.roundTrip("keepalive", ".", "path lookup", sftp.realpath(".")),
+    });
+    this.session = { ssh, sftp, heartbeat };
+    heartbeat.start();
+    void sftp.ended.then(() => heartbeat.stop());
   }
 
   // A method, so the check is not narrowed away across the dial's awaits.
@@ -408,6 +600,7 @@ export class BrowserSftpTransport implements FileTransportClient {
     const session = this.session;
     this.session = undefined;
     if (session !== undefined) {
+      session.heartbeat.stop();
       void session.sftp.end();
       session.ssh.dispose();
     }
@@ -420,8 +613,14 @@ export class BrowserSftpTransport implements FileTransportClient {
    * {@link MAX_FILE_NAME_BYTES} bytes, {@link MAX_LISTING_READDIR_BATCHES}
    * round-trips, or the stall deadline over the whole listing.
    */
-  async list(path: string): Promise<Array<FileInfo>> {
-    const sftp = this.live();
+  list(path: string): Promise<Array<FileInfo>> {
+    return this.tracked((sftp) => this.listOn(sftp, path));
+  }
+
+  private async listOn(
+    sftp: SftpOperations,
+    path: string,
+  ): Promise<Array<FileInfo>> {
     const ms = this.stallDeadlineMs;
     const deadline = new OperationClock(ms, () =>
       stalledError(
@@ -474,8 +673,9 @@ export class BrowserSftpTransport implements FileTransportClient {
 
   /**
    * The file at `path`, refused once it holds more than `options.maxBytes`
-   * bytes whatever its listed size, with at most `maxBytes` bytes held. Fails
-   * when the server sends no data for the stall deadline.
+   * bytes whatever its listed size, with at most `maxBytes` bytes held. Up to
+   * {@link SFTP_TRANSFER_WINDOW} READs are in flight. Fails when the server
+   * sends no data for the stall deadline.
    */
   async get(
     path: string,
@@ -486,7 +686,14 @@ export class BrowserSftpTransport implements FileTransportClient {
       throw new InternalConsistencyError(
         `BrowserSftpTransport.get: maxBytes must be a positive finite number, got ${String(maxBytes)}`,
       );
-    const sftp = this.live();
+    return this.tracked((sftp) => this.getOn(sftp, path, maxBytes));
+  }
+
+  private async getOn(
+    sftp: SftpOperations,
+    path: string,
+    maxBytes: number,
+  ): Promise<Buffer<ArrayBufferLike>> {
     const ms = this.stallDeadlineMs;
     const idle = new OperationClock(ms, () =>
       stalledError(
@@ -498,20 +705,14 @@ export class BrowserSftpTransport implements FileTransportClient {
     let handle: Uint8Array | undefined;
     try {
       handle = await openUnder(idle, sftp.open(path, SftpOpenFlags.read), sftp);
-      const chunks: Array<Uint8Array> = [];
-      let total = 0;
-      for (;;) {
-        // One byte past the cap is asked for, to see whether the file has more.
-        const length = Math.min(SFTP_MAX_READ_BYTES, maxBytes - total + 1);
-        const data = await idle.race(sftp.read(handle, total, length));
-        if (data === null) break;
-        if (data.length === 0) continue;
-        total += data.length;
-        if (total > maxBytes) throw frameSizeExceededError(path, maxBytes);
-        chunks.push(data);
-        idle.arm();
-      }
-      return Buffer.concat(chunks);
+      return await readPipelined(
+        sftp,
+        handle,
+        maxBytes,
+        this.transferWindow,
+        idle,
+        () => frameSizeExceededError(path, maxBytes),
+      );
     } finally {
       idle.stop();
       if (handle !== undefined) closeQuietly(sftp, handle);
@@ -520,11 +721,20 @@ export class BrowserSftpTransport implements FileTransportClient {
 
   /**
    * Write `src` to `dest`, truncating it, or appending with `flags: "a"`, in
-   * {@link SFTP_PUT_PROGRESS_CHUNK_BYTES} chunks. Fails when the server
-   * acknowledges no chunk, or the close, for the stall deadline.
+   * {@link SFTP_PUT_PROGRESS_CHUNK_BYTES} chunks, up to
+   * {@link SFTP_TRANSFER_WINDOW} in flight. Fails when the server acknowledges
+   * no chunk, or the close, for the stall deadline.
    */
-  async put(src: PutSource, dest: string, options?: PutOptions): Promise<void> {
-    const sftp = this.live();
+  put(src: PutSource, dest: string, options?: PutOptions): Promise<void> {
+    return this.tracked((sftp) => this.putOn(sftp, src, dest, options));
+  }
+
+  private async putOn(
+    sftp: SftpOperations,
+    src: PutSource,
+    dest: string,
+    options: PutOptions | undefined,
+  ): Promise<void> {
     const parts: ReadonlyArray<Uint8Array> =
       src instanceof Uint8Array
         ? [src]
@@ -548,22 +758,10 @@ export class BrowserSftpTransport implements FileTransportClient {
     try {
       handle = await openUnder(idle, sftp.open(dest, flags), sftp);
       idle.arm();
-      let offset = 0;
-      for (const part of parts) {
-        for (
-          let start = 0;
-          start < part.length;
-          start += SFTP_PUT_PROGRESS_CHUNK_BYTES
-        ) {
-          const chunk = part.subarray(
-            start,
-            start + SFTP_PUT_PROGRESS_CHUNK_BYTES,
-          );
-          await idle.race(sftp.write(handle, offset, chunk));
-          offset += chunk.length;
-          idle.arm();
-        }
-      }
+      // An appending server writes each chunk at the end of the file in the
+      // order it takes them, so appended chunks go one at a time.
+      const window = options?.flags === "a" ? 1 : this.transferWindow;
+      await writePipelined(sftp, handle, parts, window, idle);
       const written = handle;
       handle = undefined;
       // The close reports whether the server stored the data.
@@ -576,30 +774,28 @@ export class BrowserSftpTransport implements FileTransportClient {
 
   /** Remove `path`; a missing file rejects with SFTP status 2. */
   async delete(path: string): Promise<void> {
-    const sftp = this.live();
-    await this.roundTrip("file delete", path, "delete", sftp.remove(path));
+    await this.tracked((sftp) =>
+      this.roundTrip("file delete", path, "delete", sftp.remove(path)),
+    );
   }
 
   /** Remove `path`, never rejecting. */
   async safeDelete(path: string): Promise<void> {
-    const session = this.session;
-    if (session === undefined) return;
-    await this.roundTrip(
-      "file delete",
-      path,
-      "delete",
-      session.sftp.remove(path),
+    if (this.session === undefined) return;
+    await this.tracked((sftp) =>
+      this.roundTrip("file delete", path, "delete", sftp.remove(path)),
     ).catch(() => {});
   }
 
   /** Rename `fromPath`; the server refuses when `toPath` exists. */
   async rename(fromPath: string, toPath: string): Promise<void> {
-    const sftp = this.live();
-    await this.roundTrip(
-      "file rename",
-      fromPath,
-      "rename",
-      sftp.rename(fromPath, toPath),
+    await this.tracked((sftp) =>
+      this.roundTrip(
+        "file rename",
+        fromPath,
+        "rename",
+        sftp.rename(fromPath, toPath),
+      ),
     );
   }
 
@@ -608,8 +804,14 @@ export class BrowserSftpTransport implements FileTransportClient {
    * there. SFTP version 3 reports an existing file as the generic failure
    * status, so that status is followed by a STAT to tell the two apart.
    */
-  async createExclusive(path: string): Promise<void> {
-    const sftp = this.live();
+  createExclusive(path: string): Promise<void> {
+    return this.tracked((sftp) => this.createExclusiveOn(sftp, path));
+  }
+
+  private async createExclusiveOn(
+    sftp: SftpOperations,
+    path: string,
+  ): Promise<void> {
     const ms = this.stallDeadlineMs;
     const deadline = new OperationClock(ms, () =>
       stalledError(
@@ -659,12 +861,13 @@ export class BrowserSftpTransport implements FileTransportClient {
 
   /** Whether anything is at `remotePath`; any error but a missing file rejects. */
   async exists(remotePath: string): Promise<boolean> {
-    const sftp = this.live();
-    return this.roundTrip(
-      "existence check",
-      remotePath,
-      "stat",
-      sftp.stat(remotePath),
+    return this.tracked((sftp) =>
+      this.roundTrip(
+        "existence check",
+        remotePath,
+        "stat",
+        sftp.stat(remotePath),
+      ),
     ).then(
       () => true,
       (error: unknown) => {
@@ -674,9 +877,21 @@ export class BrowserSftpTransport implements FileTransportClient {
     );
   }
 
-  private live(): SftpOperations {
-    if (this.session === undefined) throw new SftpSessionClosedError();
-    return this.session.sftp;
+  /**
+   * Run `operation` on the live session, counted as activity, so the
+   * heartbeat stays quiet while it is in flight.
+   */
+  private async tracked<T>(
+    operation: (sftp: SftpOperations) => Promise<T>,
+  ): Promise<T> {
+    const session = this.session;
+    if (session === undefined) throw new SftpSessionClosedError();
+    const token = session.heartbeat.opStarted();
+    try {
+      return await operation(session.sftp);
+    } finally {
+      session.heartbeat.opSettled(token);
+    }
   }
 
   private roundTrip<T>(

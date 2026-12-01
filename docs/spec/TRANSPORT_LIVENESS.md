@@ -148,19 +148,29 @@ Each fails with a terminal `TransportOperationStalledError`.
 
 - **`list()`**: **16,384 READDIR round-trips** and **60 seconds** over the whole listing.
   The directory handle is closed on failure, and one the server returns after the deadline is closed when it arrives.
-- **`get()`**: **60 seconds** with no data, reset by each READ reply that holds data; an empty DATA reply is not progress.
-- **`put()`**: **60 seconds** with no acknowledged **64 KiB** chunk, the closing CLOSE included.
-  It does not retry a write the server refused.
+- **`get()`**: **60 seconds** with no data, reset by each READ reply that holds data, whichever of the READs in flight it answers; an empty DATA reply is not progress.
+- **`put()`**: **60 seconds** with no acknowledged **64 KiB** chunk, reset by each acknowledgement whichever of the WRITEs in flight it answers, the closing CLOSE included.
+  It does not retry a write the server refused, and a refused write fails the whole `put()`.
 - **`createExclusive()`, `rename()`, `delete()`, `safeDelete()`, `exists()`**: **60 seconds** for the whole operation, the follow-up STAT of an exclusive create included.
 
 The bounds only race: a request they abandon can still be answered, and its reply is then discarded.
+A `get()` or `put()` that fails abandons every request it has in flight, not only the one that failed.
 
 Its connect is bounded as the CLI's is, by `serverConnectTimeoutMs` (the dial's `readyTimeout`), in two windows.
 The first covers the relay socket, the key exchange, the host-key check, authentication and the `sftp` subsystem request; on expiry the transport closes the relay socket.
 The second covers SFTP's INIT and VERSION exchange.
 Either expiry rejects with a `BrowserSftpConnectTimeoutError`, a `TimeoutError` naming the phase.
 The transport makes one dial attempt, and `end()` closes the session and the relay socket at once without waiting on the server.
-It has no slow-operation warning, no heartbeat and no TCP keepalive, which a page cannot set.
+
+It runs the CLI's [SFTP session heartbeat](#sftp-session-heartbeat-and-tcp-keepalive), core's one `SftpHeartbeat`, at the same interval, `SFTP_HEARTBEAT_INTERVAL_MS`:
+
+- A beat is one REALPATH of `.`, sent once the session has had no operation in flight for **60 seconds**, and every 60 seconds after while it stays idle.
+- An operation in flight, or a beat not yet answered, holds the next beat off; each operation's end restarts the idle interval.
+- A beat is bounded by the same 60-second deadline as `exists()`, and its outcome is discarded, so a failed beat fails no operation.
+- `end()` stops the beats, and so does the session's end by the server or a dropped connection.
+- How a browser delays the timers of a hidden tab, and so the beat, is unmeasured.
+
+It has no slow-operation warning and no TCP keepalive, which a page cannot set.
 
 ## SFTP session heartbeat and TCP keepalive
 
@@ -170,7 +180,7 @@ A single-pass PSI round spends long stretches with no file traffic on the side t
 On weak hardware (old agency laptops) that masking can run for minutes even on the native backend (see [PROTOCOL.md](PROTOCOL.md)).
 The masking runs in a worker thread rather than on the event-loop-owning thread, so the loop stays free across such a round and this heartbeat can fire during it; run on the event-loop-owning thread, a multi-minute round would block every timer outright and no heartbeat could fill the gap.
 
-The heartbeat is a self-rescheduling timer on the SFTP adapter that issues a real no-op SFTP command - `realPath(".")`, the cheapest single REALPATH round-trip (a path the server always resolves) - once the session has been idle for the interval.
+The heartbeat is core's `SftpHeartbeat`, a self-rescheduling timer the CLI's SFTP adapter and the browser SFTP transport both run, that issues a real no-op SFTP command - `realPath(".")`, the cheapest single REALPATH round-trip (a path the server always resolves) - once the session has been idle for the interval.
 It must be a real **SFTP** command, not an SSH-transport or TCP keepalive: a server keys idleness on the last SFTP protocol **request**, so transport-level traffic does not reset its timer.
 The interval is **60,000 ms (60 s)**, half of the tightest idle timeout it must survive (Azure's fixed two minutes), so a beat always lands with a full interval of margin even if one is delayed.
 The idle window is measured from the last observed activity, so a beat never fires more than one interval after the session actually went quiet.
@@ -190,7 +200,7 @@ What it is still worth is narrower: it keeps the beat off a session that already
 The one residual overlap - a real operation that begins in the same event-loop turn a just-issued beat is still on the wire - is covered by the healthy-session measurement, and at a loss the rejection reaches that operation rather than the beat, which was issued first.
 (The library mechanism, the measured numbers, and the pairs and states the runs did not cover are in [SFTP_STACK.md](SFTP_STACK.md#keepalive-concurrent-operations-and-the-put-stream), re-verified there on any ssh2 / ssh2-sftp-client upgrade.)
 The `realPath` itself is bounded by the same 60-second per-operation deadline as the metadata ops, so a dead or hostile session cannot leave a beat hanging; a beat's outcome is swallowed (logged at trace), never reported to the exchange, so a failing keepalive can never itself fail a round.
-The heartbeat timer is cleared on **every** terminal path - session `end()` and the fatal-'error' guard (a dead channel needs no keepalive) - and is `.unref()`'d, holding to the unref'd SFTP-liveness-timer teardown contract so it never holds a winding-down process open.
+The heartbeat timer is cleared on **every** terminal path - in the CLI's adapter, session `end()` and the fatal-'error' guard (a dead channel needs no keepalive) - and is `.unref()`'d where the timer has `unref`, as a Node timer does and a browser's does not, holding to the unref'd SFTP-liveness-timer teardown contract so it never holds a winding-down process open.
 
 Beneath the heartbeat, the adapter enables kernel **TCP keepalive** on the underlying socket (`net.Socket.setKeepAlive(true, 30_000)`, reached through the ssh2 Client's `_sock` since ssh2 exposes `setNoDelay` but not `setKeepAlive`, the same access-past-the-public-API assumption the fatal-'error' guard rests on).
 This is a transport-layer safety check, **not** a substitute for the heartbeat: it keeps NAT/firewall flow state warm and lets the kernel detect a silently dead peer, but because it rides below the SFTP protocol it does not reset the server's SFTP-command idle timer.

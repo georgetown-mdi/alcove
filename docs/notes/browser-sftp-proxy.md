@@ -228,8 +228,7 @@ Whether to accept them, remove some, or wait is the maintainer's decision, and t
   The client build guard, which the hosted and console builds install, fails a browser bundle holding `diffie-hellman` (`apps/web/hosted/moduleGraphGuard.ts`).
   It does not name the packages `diffie-hellman` brings, since other dependencies bring them too.
 - **`vscode-jsonrpc`:** the library's code uses only `CancellationToken`, `CancellationTokenSource`, `Disposable`, `Emitter` and `Event` from it.
-  Its main entry reads a `Buffer` global when it loads, so the client aliases the bare specifier to a module re-exporting the package's own `lib/events` and `lib/cancellation`.
-  Whether to replace the package with owned code is open.
+  Its main entry reads a `Buffer` global when it loads, so the client aliases the bare specifier to owned code covering those classes (`browserSsh/stubs/vscodeJsonrpc.ts`), and no part of the package reaches the bundle.
 
 ### Licence and maintenance, per package
 

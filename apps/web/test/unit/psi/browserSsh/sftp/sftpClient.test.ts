@@ -357,15 +357,30 @@ describe("SftpClient packet reassembly", () => {
     expect(channel.adjusted).toEqual([6, reply.length - 6]);
   });
 
-  test("accepts a DATA reply to the largest read, the cap's own length", async () => {
+  test("accepts a DATA reply to the largest read, within the cap", async () => {
     const { channel, client } = await startClient();
     const pending = client.read(HANDLE, 0, SFTP_MAX_READ_BYTES);
     const reply = dataPacket(1, new Uint8Array(SFTP_MAX_READ_BYTES).fill(5));
-    expect(new DataView(reply.buffer).getUint32(0)).toBe(
+    expect(new DataView(reply.buffer).getUint32(0)).toBeLessThanOrEqual(
       SFTP_MAX_INBOUND_PACKET_LENGTH,
     );
     channel.deliver(reply);
     expect((await pending)?.length).toBe(SFTP_MAX_READ_BYTES);
+  });
+
+  test("accepts a NAME reply declaring the cap's own length", async () => {
+    const { channel, client } = await startClient();
+    const pending = client.realpath(".");
+    // NAME framing besides the name: type, id, count, the two string
+    // lengths, an empty long name, and the attribute flags.
+    const nameBytes = SFTP_MAX_INBOUND_PACKET_LENGTH - 21;
+    const name = `/${"a".repeat(nameBytes - 1)}`;
+    const reply = packet(T.name, u32(1), u32(1), str(name), str(""), NO_ATTRS);
+    expect(new DataView(reply.buffer).getUint32(0)).toBe(
+      SFTP_MAX_INBOUND_PACKET_LENGTH,
+    );
+    channel.deliver(reply);
+    expect(await pending).toBe(name);
   });
 
   test.each([SFTP_MAX_INBOUND_PACKET_LENGTH + 1, 0xffffffff])(

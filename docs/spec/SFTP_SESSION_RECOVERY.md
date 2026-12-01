@@ -490,6 +490,6 @@ No page loads it yet ([TRANSPORT_BOUNDS.md, Browser SFTP transport bounds](TRANS
   `connect()` makes one attempt, so `max_reconnect_attempts` bounds nothing on this transport.
 - **No idle release.**
   The transport implements none of `releaseForIdle`, `ensureConnected`, and `beginTeardown`, so `connection_per_poll` has no effect and one session lasts the whole exchange.
-  It sends no heartbeat either, so a server with a short idle cap can drop a session that has gone quiet.
+  It sends the CLI's heartbeat ([TRANSPORT_LIVENESS.md, Browser SFTP transport liveness](TRANSPORT_LIVENESS.md#browser-sftp-transport-liveness)), so a quiet session still sends an SFTP command once each heartbeat interval.
 
 Recovery as this document states it for the CLI -- the re-dial and re-issue, the accounting, the deferred cleanup-delete record, the session-transition lock, and the idle release -- is a separate stage, projected at 1,000 to 1,500 changed non-test lines ([browser-sftp-proxy.md, Sizing](../notes/browser-sftp-proxy.md#sizing)).

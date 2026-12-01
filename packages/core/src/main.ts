@@ -166,9 +166,16 @@ export {
   fittedCauseLink,
   MAX_DIRECTORY_ENTRIES,
   MAX_LISTING_READDIR_BATCHES,
+  SFTP_HEARTBEAT_INTERVAL_MS,
   SFTP_PUT_PROGRESS_CHUNK_BYTES,
   SFTP_STALL_DEADLINE_MS,
 } from "./connection/transportOperationBounds";
+// The idle-session keepalive both SFTP clients run.
+export { SftpHeartbeat } from "./connection/sftpHeartbeat";
+export type {
+  SftpHeartbeatLog,
+  SftpHeartbeatOptions,
+} from "./connection/sftpHeartbeat";
 // The teardown notice's leftover-files clause. Published because both apps
 // outside this package handle it: the CLI writes the notice holding it, and the
 // console matches a run's stderr tail against it.

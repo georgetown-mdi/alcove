@@ -109,7 +109,11 @@ export const shipsLicenseFile = (dir) =>
  * package without a license file fails the build, and
  * scripts/check-bundle-notices.mjs fails one the CLI loads at runtime.
  */
-export const NO_LICENSE_FILE = new Set(["react-remove-scroll-bar", "werift"]);
+export const NO_LICENSE_FILE = new Set([
+  "@microsoft/dev-tunnels-ssh",
+  "react-remove-scroll-bar",
+  "werift",
+]);
 
 /** The notice of a package in {@link NO_LICENSE_FILE}, from its package.json. */
 export function declaredNotice({ name, license, author, repository }) {
