@@ -19,6 +19,10 @@ import {
   parseSensitiveYaml,
 } from "@alcove/core";
 
+import {
+  CREDENTIAL_FILE_FIELDS,
+  CREDENTIAL_FILE_FIELD_SPELLINGS,
+} from "@jobContract/connectionPathFields";
 import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
 
 import { JOB_FILE_MODE, jobPathPresent, resolveWorkdirFile } from "./workdir";
@@ -27,6 +31,7 @@ import { MAX_MOUNTED_KEY_FILE_BYTES } from "./mountedKeyFile";
 import { readBoundedMountedBytes } from "./boundedMountedFile";
 import { writeReplacing } from "./configHandBack";
 
+import type { CredentialFileField } from "@jobContract/connectionPathFields";
 import type { WorkingFolderExchangeFileName } from "@jobContract/consoleInvitation";
 
 /** The paths of an exchange's configuration and key file. */
@@ -319,6 +324,45 @@ export function removeUnchangedWorkingFolderExchangeFiles(
   fs.rmSync(keyPath, { force: true });
   fs.rmSync(configPath, { force: true });
   return true;
+}
+
+/**
+ * The credential fields the `connection.server` block of the working
+ * folder's `alcove.yaml` states, read once without following a link, under
+ * either spelling of each field's key. Empty where no regular file within the
+ * size bound is at the name, or its bytes are not a YAML mapping with that
+ * block.
+ */
+export function workingFolderServerCredentials(
+  dataRoot: string,
+): Partial<Record<CredentialFileField, string>> {
+  const config = readConfigBytes(
+    workingFolderExchangeFilePaths(dataRoot).configPath,
+  );
+  if (config === undefined) return {};
+  let parsed: unknown;
+  try {
+    parsed = parseSensitiveYaml(config.toString("utf8"), CONFIGURATION_LABEL);
+  } catch {
+    return {};
+  }
+  if (!isMapping(parsed) || !isMapping(parsed.connection)) return {};
+  const server = parsed.connection.server;
+  if (!isMapping(server)) return {};
+  const credentials: Partial<Record<CredentialFileField, string>> = {};
+  for (const field of CREDENTIAL_FILE_FIELDS) {
+    const yamlKey = CREDENTIAL_FILE_FIELD_SPELLINGS[field].yamlPath
+      .split(".")
+      .pop();
+    for (const key of [yamlKey ?? field, field]) {
+      const value = server[key];
+      if (typeof value === "string") {
+        credentials[field] = value;
+        break;
+      }
+    }
+  }
+  return credentials;
 }
 
 const ALLOWED_RELAYS_PATH = ["connection", "allowed_relays"];

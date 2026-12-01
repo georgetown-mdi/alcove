@@ -271,13 +271,23 @@ export const WORKING_FOLDER_CREDENTIAL_COPY =
 /** What the operator does with the console's files before running them. */
 export const WORKING_FOLDER_RUN_COPY =
   "Add your SSH username and your key or password (an @file reference) to " +
-  "the server block of alcove.yaml, then run this command from your " +
-  "working folder:";
+  "the server block of alcove.yaml. Then run this command from your " +
+  "working folder, with your input file's path in place of its name if " +
+  "the file is in another folder:";
+
+/** The note for a run that signs: the console's `alcove.yaml` names the
+ * signing identity at the console's own path. */
+export const WORKING_FOLDER_SIGNING_IDENTITY_COPY =
+  "alcove.yaml gives this console's path for your signing identity. Change " +
+  "signing.identity_file to its path on the machine where you run alcove.";
 
 /** The run command for the files the console wrote into the working folder,
- * which `alcove exchange` reads by default, naming the input file. */
+ * which `alcove exchange` reads by default, naming the input file: a name
+ * starting with `-` is given a leading `./`, so the CLI reads it as a file
+ * rather than a flag. */
 export function workingFolderRunCommand(inputName: string): string {
-  return `alcove exchange ${inputName}`;
+  const positional = inputName.startsWith("-") ? `./${inputName}` : inputName;
+  return `alcove exchange ${positional}`;
 }
 
 /** The one copyable run command the surface offers, naming the JUST-minted

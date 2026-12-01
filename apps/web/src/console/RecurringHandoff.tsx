@@ -347,9 +347,9 @@ function ConfigSteps({
   );
 }
 
-/** The WebRTC steps: copy the working folder's alcove.yaml and .alcove.key,
- * which the run wrote and the CLI keeps current, and run the exchange command
- * on them. */
+/** The steps for a run over the working folder's alcove.yaml and .alcove.key,
+ * which the CLI keeps current: copy them, and run the exchange command on
+ * them. */
 function WorkingFolderSteps({
   lines,
   inputName,

@@ -8,6 +8,7 @@ import styles from "@styles/app.module.css";
 import {
   WORKING_FOLDER_CREDENTIAL_COPY,
   WORKING_FOLDER_RUN_COPY,
+  WORKING_FOLDER_SIGNING_IDENTITY_COPY,
   credentialAlertCopy,
   runCommand,
   saveCapabilityCopy,
@@ -56,6 +57,7 @@ export function SaveExchangeSection({
   saving,
   alert,
   workingFolder = false,
+  signs = false,
   onFields,
   onSave,
   onBack,
@@ -66,6 +68,9 @@ export function SaveExchangeSection({
   saving: boolean;
   alert: AlertContent | undefined;
   workingFolder?: boolean;
+  /** Whether the run signs a receipt, whose `alcove.yaml` then names the
+   * console's own path for the signing identity. */
+  signs?: boolean;
   onFields: (fields: SaveExchangeFields) => void;
   onSave: () => void;
   onBack: () => void;
@@ -209,6 +214,11 @@ export function SaveExchangeSection({
               <div className={`${styles.codeBlock} ${styles.mono}`}>
                 {workingFolderRunCommand(saved.workingFolderInput)}
               </div>
+              {signs && (
+                <p className={styles.small}>
+                  {WORKING_FOLDER_SIGNING_IDENTITY_COPY}
+                </p>
+              )}
             </>
           ) : (
             <>

@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { resolve as resolvePath } from "node:path";
 
 import { ZodError } from "zod";
 
@@ -25,6 +26,10 @@ import {
   CONFIGURATION_CHANGED_SAVE_REFUSAL,
   JOB_FILE_NAMES,
 } from "@jobContract/intentSchemas";
+import {
+  CREDENTIAL_FILE_FIELDS,
+  credentialFileReference,
+} from "@jobContract/connectionPathFields";
 import {
   runArtifactNames,
   stampOfResultPath,
@@ -58,6 +63,7 @@ import {
   workingFolderExchangeFilesMatch,
   workingFolderExchangeFilesPresent,
   workingFolderKeySecret,
+  workingFolderServerCredentials,
 } from "./workingFolderExchangeFiles";
 import {
   composeCommandLineSftpConfigSpec,
@@ -126,6 +132,7 @@ import { buildJobHandoff } from "./handoff";
 import { checkedMountedKeyFilePath } from "./mountedKeyFile";
 import { consoleOwnedCredentialField } from "./consoleOwnedFiles";
 import { formatFirstIssue } from "./schemaIssueMessage";
+import { isPathWithin } from "./pathContainment";
 import { probeSftpHostKey } from "./sftpProbe";
 import { referencedCredentialPaths } from "./referencedCredentialFiles";
 import { removeSftpCredentialFile } from "./sftpScratch";
@@ -167,6 +174,7 @@ import type {
 import type { RelayCheckOffer, RelayCheckResult } from "./relayCheck";
 import type { AuthoredSignalingServer } from "./signalingServer";
 import type { CapturedChildStop } from "./capturedCliChild";
+import type { CredentialFileField } from "@jobContract/connectionPathFields";
 import type { JobFolderView } from "@jobContract/jobFolderContents";
 import type { JobHandoff } from "@jobContract/jobHandoff";
 import type { RecordUnavailableReason } from "@jobContract/recordUnavailableReason";
@@ -600,6 +608,10 @@ export interface WorkingFolderPair {
   /** The bytes when the pair was created, a retry set its allowed relays, or
    * the latest run over it ended; undefined where either file was gone then. */
   latest: ExchangeFileDigests | undefined;
+  /** The scratch file of the pasted credential the minted `alcove.yaml`
+   * names, which is kept while the pair is held
+   * ({@link JobManager.releasePastedCredential}). */
+  pastedCredentialPath?: string;
 }
 
 /** A job record. Lives in server memory only; never persisted. */
@@ -869,11 +881,14 @@ export class JobManager {
   /**
    * The server-owned scratch file the authored connection's PASTED credential was
    * materialized to, when it arrived that way. Tracked so it is deleted with the
-   * connection (clear, or a re-author that replaces it); absent
-   * when the authored credential is a file reference the operator owns. A pasted
-   * secret must not outlive the connection it belongs to.
+   * connection (clear, or a re-author that replaces it), unless a held minted
+   * pair's `alcove.yaml` names it; absent when the authored credential is a
+   * file reference the operator owns. A pasted secret must not outlive both the
+   * connection and the invitations it belongs to.
    */
   private authoredMaterializedCredentialPath: string | undefined;
+  /** The pasted credential the `alcove.yaml` of a mint in progress names. */
+  private mintingCredentialPath: string | undefined;
   /**
    * The coordination server a webrtc job dials, held in memory. Set by
    * {@link authorSignalingServer} and cleared by
@@ -980,12 +995,6 @@ export class JobManager {
     if (this.singleFlightsRunning.has("invite"))
       throw new InvitationMintBusyError();
 
-    let serverEntry: JobSftpServerEntry | undefined;
-    if (intent.channel === "sftp") {
-      if (this.authoredSftpServer === undefined)
-        throw new SftpUnavailableError();
-      serverEntry = this.authoredSftpServer;
-    }
     let signalingServer: AuthoredSignalingServer | undefined;
     let pairToRunOver: WorkingFolderPair | undefined;
     let inPlace: OpenedMountedConfiguration | undefined;
@@ -1023,6 +1032,22 @@ export class JobManager {
       intent.mountedConfigurationOpened !== true
     ) {
       pairToRunOver = this.mintedPairToRunOver(intent);
+    }
+    // A run over a minted pair runs the connection its alcove.yaml names,
+    // whatever the console holds now; every other sftp run composes the
+    // authored one.
+    let serverEntry: JobSftpServerEntry | undefined;
+    let runCredentials: Partial<Record<CredentialFileField, string>> = {};
+    let credentialPasted = false;
+    if (intent.channel === "sftp" && pairToRunOver !== undefined) {
+      runCredentials = workingFolderServerCredentials(this.dataRoot);
+      credentialPasted = this.namesPastedCredential(runCredentials);
+    } else if (intent.channel === "sftp") {
+      if (this.authoredSftpServer === undefined)
+        throw new SftpUnavailableError();
+      serverEntry = this.authoredSftpServer;
+      runCredentials = serverEntry;
+      credentialPasted = this.authoredMaterializedCredentialPath !== undefined;
     }
     if (intent.channel === "filedrop") {
       if (
@@ -1088,9 +1113,8 @@ export class JobManager {
     )
       throw new JobSigningIdentityExposedError();
     if (
-      serverEntry !== undefined &&
       consoleOwnedCredentialField(
-        serverEntry,
+        runCredentials,
         { folder: this.dataRoot, secrets: this.jobSecretsDir },
         [identityPath, signingIdentityPath(this.dataRoot)],
       ) !== undefined
@@ -1135,14 +1159,14 @@ export class JobManager {
         id,
         created.workdir,
         serverEntry,
+        { pasted: credentialPasted, fields: runCredentials },
         mountedInputPath,
         identityPath,
         mountedKeyPath,
         opened,
         workingFolderPair,
       );
-      if (workingFolderPair !== undefined)
-        this.workingFolderPair = workingFolderPair;
+      if (workingFolderPair !== undefined) this.holdPair(workingFolderPair);
       return started;
     } catch (error) {
       // spawnExchangeJob is the final fallible step of startJobInWorkdir, so
@@ -1420,6 +1444,10 @@ export class JobManager {
       location: request.signing?.identityLocation,
     });
     const config = this.mintedConfiguration(request, identityPath);
+    const pastedCredentialPath =
+      request.channel === "sftp" && request.commandLineServer === undefined
+        ? this.authoredMaterializedCredentialPath
+        : undefined;
     const inputPath = this.resolveWorkInputPath(request.inputFile);
     const folderNames =
       request.channel === "filedrop" ? this.invitationFolderNames() : undefined;
@@ -1435,6 +1463,31 @@ export class JobManager {
             this.workingFolderPair.invitation,
           ),
       );
+    this.mintingCredentialPath = pastedCredentialPath;
+    try {
+      return await this.mintOverConfiguration(
+        config,
+        inputPath,
+        lifetimeSeconds,
+        folderNames,
+        pastedCredentialPath,
+      );
+    } finally {
+      this.mintingCredentialPath = undefined;
+      this.releasePastedCredential(pastedCredentialPath);
+    }
+  }
+
+  /** Write the minted `alcove.yaml` and run `alcove invite` over it, removing
+   * both files where no invitation results. */
+  private mintOverConfiguration(
+    config: string,
+    inputPath: string,
+    lifetimeSeconds: number,
+    folderNames:
+      { folderName?: string; outboundFolderName?: string } | undefined,
+    pastedCredentialPath: string | undefined,
+  ): Promise<{ token: string }> {
     return this.runSingleFlight("invite", async (stop) => {
       createWorkingFolderConfiguration(this.dataRoot, config);
       try {
@@ -1443,6 +1496,7 @@ export class JobManager {
           lifetimeSeconds,
           stop,
           folderNames,
+          pastedCredentialPath,
         );
       } catch (error) {
         try {
@@ -1566,6 +1620,7 @@ export class JobManager {
     stop: CapturedChildStop,
     folderNames:
       { folderName?: string; outboundFolderName?: string } | undefined,
+    pastedCredentialPath: string | undefined,
   ): Promise<{ token: string }> {
     const paths = workingFolderExchangeFilePaths(this.dataRoot);
     const result = await runInviteChild({
@@ -1603,12 +1658,13 @@ export class JobManager {
       written === undefined
     )
       throw new Error("alcove invite's token and key file disagree");
-    this.workingFolderPair = {
+    this.holdPair({
       minted: true,
       invitation: invitationIdOf(secret),
       written,
       latest: written,
-    };
+      ...(pastedCredentialPath !== undefined ? { pastedCredentialPath } : {}),
+    });
     return { token: result.token };
   }
 
@@ -1621,7 +1677,7 @@ export class JobManager {
       if (
         removeUnchangedWorkingFolderExchangeFiles(this.dataRoot, pair.written)
       )
-        this.workingFolderPair = undefined;
+        this.holdPair(undefined);
     } catch {
       // Whatever is left there refuses the mint below.
     }
@@ -1648,7 +1704,7 @@ export class JobManager {
       return;
     }
     if (removed) {
-      if (this.workingFolderPair === pair) this.workingFolderPair = undefined;
+      if (this.workingFolderPair === pair) this.holdPair(undefined);
     } else if (workingFolderExchangeFilesPresent(this.dataRoot))
       log.info(
         `Left alcove.yaml and .alcove.key in the working folder after an exchange ${outcome}: they changed since the exchange started.`,
@@ -1757,21 +1813,63 @@ export class JobManager {
   }
 
   /** Forget the in-app authored SFTP connection and its warnings, deleting any
-   * materialized pasted credential. Idempotent. */
+   * materialized pasted credential no held pair names. Idempotent. */
   clearAuthoredSftpServer(): void {
     this.discardMaterializedCredential();
     this.authoredSftpServer = undefined;
     this.authoredCredentialWarnings = [];
   }
 
-  /** Delete the authored connection's materialized pasted credential, if it holds
-   * one. A no-op for a file-reference credential (the operator's own file is never
-   * touched). */
+  /** Drop the authored connection's materialized pasted credential, if it holds
+   * one, deleting it unless a held pair or a mint in progress names it
+   * ({@link releasePastedCredential}). A no-op for a file-reference credential
+   * (the operator's own file is never touched). */
   private discardMaterializedCredential(): void {
-    if (this.authoredMaterializedCredentialPath !== undefined) {
-      removeSftpCredentialFile(this.authoredMaterializedCredentialPath);
-      this.authoredMaterializedCredentialPath = undefined;
-    }
+    const released = this.authoredMaterializedCredentialPath;
+    this.authoredMaterializedCredentialPath = undefined;
+    this.releasePastedCredential(released);
+  }
+
+  /** Delete the pasted credential at `filePath` unless the authored
+   * connection, the held pair, or a mint in progress still names it. */
+  private releasePastedCredential(filePath: string | undefined): void {
+    if (
+      filePath === undefined ||
+      filePath === this.authoredMaterializedCredentialPath ||
+      filePath === this.workingFolderPair?.pastedCredentialPath ||
+      filePath === this.mintingCredentialPath
+    )
+      return;
+    removeSftpCredentialFile(filePath);
+  }
+
+  /** Hold `pair` as the working folder's, or none, deleting the pasted
+   * credential of the pair it replaces where nothing else names it. */
+  private holdPair(pair: WorkingFolderPair | undefined): void {
+    const previous = this.workingFolderPair;
+    this.workingFolderPair = pair;
+    if (previous !== pair)
+      this.releasePastedCredential(previous?.pastedCredentialPath);
+  }
+
+  /** Whether any credential `@path` among `credentials` is a file in the
+   * pasted-credential scratch directory. */
+  private namesPastedCredential(
+    credentials: Partial<Record<CredentialFileField, string>>,
+  ): boolean {
+    const scratchDir = this.credentialScratchDir;
+    if (scratchDir === undefined) return false;
+    return CREDENTIAL_FILE_FIELDS.some((field) => {
+      const filePath = credentialFileReference(credentials[field]);
+      return (
+        filePath !== undefined &&
+        isPathWithin(
+          scratchDir,
+          resolvePath(this.dataRoot, filePath),
+          "strictly-under",
+        )
+      );
+    });
   }
 
   /** The credential and signing-identity files the authored connection and
@@ -2006,6 +2104,10 @@ export class JobManager {
     id: string,
     workdir: string,
     serverEntry: JobSftpServerEntry | undefined,
+    credential: {
+      pasted: boolean;
+      fields: Partial<Record<CredentialFileField, string>>;
+    },
     mountedInputPath: string | undefined,
     identityPath: string,
     mountedKeyPath: string | undefined,
@@ -2060,8 +2162,11 @@ export class JobManager {
         : undefined;
     const handoff = composedFromIntent(() =>
       buildJobHandoff(intent, serverEntry, {
-        credentialPasted: this.authoredMaterializedCredentialPath !== undefined,
+        credentialPasted: credential.pasted,
         filedropSplit: this.jobRendezvousOutboundDir !== undefined,
+        ...(runsInWorkingFolder
+          ? { workingFolder: { credentials: credential.fields } }
+          : {}),
         keyFileBesideConfiguration:
           mountedKeyPath !== undefined || workingFolderPair !== undefined,
         ...(mountedDocument !== undefined

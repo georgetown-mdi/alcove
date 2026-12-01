@@ -11,7 +11,12 @@ import "@mantine/core/styles.css";
 
 import { decodeInvitation } from "@alcove/core";
 
+import {
+  EMPTY_SAVE_FIELDS,
+  WORKING_FOLDER_SIGNING_IDENTITY_COPY,
+} from "@exchange/saveExchangeModel";
 import { InviterScreen } from "@exchange/InviterScreen";
+import { SaveExchangeSection } from "@exchange/SaveExchangeSection";
 import { SftpCredentialWarnings } from "@console/SftpCredentialWarnings";
 import { UNREADABLE_HOST_PASTE } from "@console/sftpConnectionForm";
 import styles from "@styles/app.module.css";
@@ -19,6 +24,8 @@ import styles from "@styles/app.module.css";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { mintedInvitationResponse } from "./consoleMint";
 import { reachReviewCreate as reachSharedReviewCreate } from "./acceptFixtures";
+
+import type { GeneratedInvitation } from "@psi/invitation";
 
 // The console SFTP connection-authoring flow: the operator drives PUT /api/jobs/sftp
 // from a file-reference credential (a secrets-mount locator or a typed @path). This
@@ -1321,6 +1328,9 @@ describe("console SFTP connection authoring", () => {
     await expect
       .element(page.getByText("alcove exchange clients.csv"))
       .toBeInTheDocument();
+    expect(page.getByText(WORKING_FOLDER_SIGNING_IDENTITY_COPY).query()).toBe(
+      null,
+    );
 
     const minted = captured.filter(
       (request) =>
@@ -1335,6 +1345,49 @@ describe("console SFTP connection authoring", () => {
     });
     expect(body).not.toHaveProperty("sharedSecret");
     expect(downloads).not.toHaveBeenCalled();
+  });
+});
+
+describe("the command-line run's files in the working folder", () => {
+  function renderSaved(signs: boolean): void {
+    app.render(
+      createElement(SaveExchangeSection, {
+        transport: "sftp",
+        fields: EMPTY_SAVE_FIELDS,
+        saved: {
+          invitation: {
+            encoded: "ENCODED_TOKEN",
+            expires: "2026-12-31T00:00:00.000Z",
+          } as unknown as GeneratedInvitation,
+          fileName: "alcove.yaml and .alcove.key",
+          workingFolderInput: "clients.csv",
+        },
+        saving: false,
+        alert: undefined,
+        workingFolder: true,
+        signs,
+        onFields: () => undefined,
+        onSave: () => undefined,
+        onBack: () => undefined,
+      }),
+    );
+  }
+
+  test("tell a run that signs to set its signing identity's path", async () => {
+    renderSaved(true);
+    await expect
+      .element(page.getByText(WORKING_FOLDER_SIGNING_IDENTITY_COPY))
+      .toBeInTheDocument();
+  });
+
+  test("say nothing of a signing identity for a run that does not sign", async () => {
+    renderSaved(false);
+    await expect
+      .element(page.getByText("alcove exchange clients.csv"))
+      .toBeInTheDocument();
+    expect(page.getByText(WORKING_FOLDER_SIGNING_IDENTITY_COPY).query()).toBe(
+      null,
+    );
   });
 });
 

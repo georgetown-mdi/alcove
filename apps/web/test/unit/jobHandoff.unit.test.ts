@@ -390,6 +390,48 @@ describe("buildJobHandoff composes a portable, secret-free template", () => {
     }
   });
 
+  test("an sftp or filedrop run over the working folder's files hands them off, binding the placeholders of the paths its alcove.yaml names", () => {
+    const sftp = buildJobHandoff(
+      validSftpIntent({ signing: { mode: "certificate" } }),
+      undefined,
+      {
+        credentialPasted: true,
+        filedropSplit: false,
+        workingFolder: {
+          credentials: {
+            privateKey: "@/run/key",
+            privateKeyPassphrase: "@/run/passphrase",
+          },
+        },
+      },
+    );
+    expect(sftp.template.kind).toBe("workingFolder");
+    expect(sftp.channel).toBe("sftp");
+    expect(sftp.credentialPasted).toBe(true);
+    expect(sftp.bindPaths).toEqual([
+      { path: HANDOFF_CREDENTIAL_PATH_PLACEHOLDER.slice(1), readOnly: true },
+      { path: HANDOFF_PASSPHRASE_PATH_PLACEHOLDER.slice(1), readOnly: true },
+      { path: HANDOFF_SIGNING_IDENTITY_PLACEHOLDER, readOnly: true },
+    ]);
+    expect(parseHandoff(JSON.parse(JSON.stringify(sftp)))).toEqual(sftp);
+
+    const filedrop = buildJobHandoff(
+      { ...validSftpIntent(), channel: "filedrop" },
+      undefined,
+      {
+        credentialPasted: true,
+        filedropSplit: true,
+        workingFolder: { credentials: {} },
+      },
+    );
+    expect(filedrop.template.kind).toBe("workingFolder");
+    expect(filedrop.credentialPasted).toBe(false);
+    expect(filedrop.bindPaths).toEqual([
+      { path: HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER, readOnly: false },
+      { path: HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER, readOnly: false },
+    ]);
+  });
+
   test("a filedrop exchange placeholders the shared directory path", () => {
     const handoff = buildJobHandoff(validIntent(), undefined, {
       credentialPasted: false,
@@ -1089,6 +1131,27 @@ describe("handoffCaveats (the panel's before-you-schedule list)", () => {
     const handoff = handoffWith("webrtc", {});
     expect(parseHandoff(handoff)).toEqual(handoff);
     expect(handoffCaveats(handoff)).toEqual([]);
+  });
+
+  test("a working-folder hand-off names the console's own credential or shared folder path to set", () => {
+    const inWorkingFolder = (channel: "sftp" | "filedrop") => ({
+      ...handoffWith(channel, {}),
+      template: {
+        kind: "workingFolder" as const,
+        argv: ["alcove", "exchange", "input.csv", "./"],
+      },
+    });
+    const sftp = handoffCaveats(inWorkingFolder("sftp"));
+    expect(sftp).toContain(
+      "The connection details and host-key fingerprint are in alcove.yaml, " +
+        "but its credential path is this console's - set it to the " +
+        "credential file on the machine that runs the schedule.",
+    );
+    expect(sftp.join(" ")).not.toContain("placeholder");
+    expect(handoffCaveats(inWorkingFolder("filedrop"))).toEqual([
+      "The shared folder path in alcove.yaml is this console's. Set it to " +
+        "the shared folder on the machine that runs the schedule.",
+    ]);
   });
 
   test("a placeholder shared directory is one to set", () => {

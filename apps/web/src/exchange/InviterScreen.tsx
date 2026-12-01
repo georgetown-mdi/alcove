@@ -2496,6 +2496,7 @@ export function InviterScreen() {
             saving={saving}
             alert={saveAlert}
             workingFolder={isConsoleBuild() && transport === "sftp"}
+            signs={receipts.mode === "certificate"}
             onFields={(fields) =>
               dispatch({ type: "save-fields-changed", fields })
             }
