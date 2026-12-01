@@ -123,10 +123,14 @@ export interface ServerJobExchangeDriverConfig {
   /** Which side of the partnership this run is. Every caller states it. */
   side: JobExchangeSide;
   linkageTerms: LinkageTerms;
-  /** The shared secret the run's key file holds. Absent exactly on a run of the
+  /** The shared secret the run's key file holds. Absent on a run of the
    * configuration opened off the mount ({@link mountedConfigurationOpened}),
-   * which uses the key file beside that configuration on the server. */
+   * which uses the key file beside that configuration on the server, and on a
+   * run naming an {@link invitation}. */
   sharedSecret?: string;
+  /** The id of the invitation the console's `alcove invite` minted, whose
+   * working-folder files a webrtc inviter's run, and each retry, runs over. */
+  invitation?: string;
   /** Where the console reads this party's input from: inline CSV content, or a
    * reference to a file in the operator-mounted work-input directory
    * ({@link JobInputSource}). Mapped to the intent's `inputCsv` / `inputFile` arm by
@@ -1328,6 +1332,7 @@ export function intentFor(
     side,
     linkageTerms,
     sharedSecret,
+    invitation,
     inputSource,
     metadata,
     standardization,
@@ -1382,6 +1387,7 @@ export function intentFor(
         ...(transport.allowedRelays !== undefined
           ? { allowedRelays: [...transport.allowedRelays] }
           : {}),
+        ...(invitation !== undefined ? { invitation } : {}),
       };
   }
 }

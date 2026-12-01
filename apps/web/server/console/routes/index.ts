@@ -1,5 +1,6 @@
 import {
   COORDINATION_SERVER_CHANGED_REFUSAL,
+  INVITATION_NOT_HELD_REFUSAL,
   MOUNTED_KEY_FILE_ABSENT_REFUSAL,
   MOUNTED_KEY_FILE_INVALID_REFUSAL,
   MOUNTED_KEY_FILE_NEWER_REFUSAL,
@@ -17,6 +18,8 @@ import {
 import {
   ConsoleShuttingDownError,
   ExchangeBusyError,
+  InvitationMintBusyError,
+  InvitationNotHeldError,
   JobIntentUncomposableError,
   JobRendezvousRetainRequiredError,
   JobRendezvousUnavailableError,
@@ -87,6 +90,13 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
     jobJsonResponse({ id: error.activeJobId }, 409),
   ),
   answering(ConsoleShuttingDownError, () => jobEmptyResponse(503)),
+  // An invitation is being minted, which writes the working folder's files.
+  answering(InvitationMintBusyError, () => jobEmptyResponse(409)),
+  // A webrtc inviter's run naming an invitation whose files the console no
+  // longer holds: only a fresh invitation runs.
+  answering(InvitationNotHeldError, () =>
+    refusalResponse(INVITATION_NOT_HELD_REFUSAL),
+  ),
   answering(JobSigningIdentityExposedError, () =>
     refusalResponse(SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL),
   ),
@@ -159,6 +169,17 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   answering(SigningIdentityLocationError, () => jobEmptyResponse(400)),
 ];
 
+/** The answer {@link CREATE_ERROR_RESPONSES} gives `error`, or undefined
+ * where no row matches. Shared with the invitation mint, which refuses on the
+ * same console state. */
+export function createErrorResponse(error: unknown): Response | undefined {
+  for (const respond of CREATE_ERROR_RESPONSES) {
+    const response = respond(error);
+    if (response !== undefined) return response;
+  }
+  return undefined;
+}
+
 /**
  * `POST /api/jobs` -- create and start an exchange job from a typed intent.
  *
@@ -221,13 +242,9 @@ export const route = defineJobRoute({
       try {
         id = await gate.manager.createJob(parsed.data);
       } catch (error) {
-        for (const respond of CREATE_ERROR_RESPONSES) {
-          const response = respond(error);
-          if (response !== undefined) return response;
-        }
         // Workdir creation or an input write failed (the manager has already
         // cleaned up); no internal detail crosses the boundary.
-        return jobEmptyResponse(500);
+        return createErrorResponse(error) ?? jobEmptyResponse(500);
       }
       return jobJsonResponse({ id }, 201);
     },

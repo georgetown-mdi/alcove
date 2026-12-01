@@ -33,6 +33,7 @@ import {
 } from "@psi/transport/defaultRelaySwitch";
 import {
   COORDINATION_SERVER_CHANGED_REFUSAL,
+  INVITATION_NOT_HELD_REFUSAL,
   MOUNTED_KEY_FILE_ABSENT_REFUSAL,
   MOUNTED_KEY_FILE_INVALID_REFUSAL,
   MOUNTED_KEY_FILE_NEWER_REFUSAL,
@@ -55,6 +56,7 @@ import {
   RelayedTerminalError,
   createFetchJobApiClient,
   createServerJobExchangeDriver,
+  intentFor,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import {
   NEWER_KEY_FILE_REMEDY,
@@ -162,8 +164,17 @@ import type {
   ServerJobExchangeTransport,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ExchangeDriver } from "@psi/exchangeDriver";
-import type { GeneratedInvitation } from "@psi/invitation";
-import type { JobExchangeOptions } from "@jobContract/intentSchemas";
+
+import type {
+  ConsoleInvitationMintRequest,
+  GeneratedInvitation,
+} from "@psi/invitation";
+import type {
+  JobExchangeOptions,
+  JobSignalingServerEndpoint,
+  JobWebrtcInvitationRequest,
+} from "@jobContract/intentSchemas";
+
 import type { LoadedEnforcementRecords } from "@console/loadedConfig";
 import type { ReceiptsIntentFields } from "@psi/receiptsModel";
 import type { RunDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
@@ -550,6 +561,18 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
             "Start over, check the coordination server and relay, then " +
             "create a fresh invitation.",
         },
+  // A WebRTC invitation whose alcove.yaml and .alcove.key the console does
+  // not hold: a retry refuses identically, so only a new invitation runs.
+  [INVITATION_NOT_HELD_REFUSAL]: () => ({
+    category: "config",
+    title: "The console does not hold this invitation's files",
+    message:
+      "The console did not start this exchange. The alcove.yaml and " +
+      ".alcove.key it wrote for this invitation are gone from your working " +
+      "folder, a newer invitation replaced them, or the console restarted. " +
+      "Start over, create a fresh invitation, and send your partner the new " +
+      "one.",
+  }),
   // A WebRTC run of the opened configuration whose file is no longer one the
   // console runs in place: the file has to be fixed and opened again.
   [OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL]: () => ({
@@ -1270,12 +1293,13 @@ export function inviterServerJobConfig({
   minted: Pick<
     GeneratedInvitation,
     | "linkageTerms"
-    | "sharedSecret"
     | "metadata"
     | "standardization"
     | "includeOwnColumns"
     | "includeMatchingKey"
-  >;
+    | "consoleInvitation"
+  > &
+    Partial<Pick<GeneratedInvitation, "sharedSecret">>;
   inputSource: JobInputSource;
   transport: ServerJobExchangeTransport;
   /** The enforcement records a loaded configuration stated, forwarded unchanged.
@@ -1284,7 +1308,8 @@ export function inviterServerJobConfig({
   /** Whether the operator opened the mounted configuration for this exchange,
    * forwarded unchanged. False for an exchange authored here, whose hand-off
    * then merges nothing from the mount. True sends no secret: the run uses
-   * the key file beside the opened configuration. */
+   * the key file beside the opened configuration. An invitation the console
+   * minted sends its id instead of the secret. */
   mountedConfigurationOpened?: boolean;
   /** Whether the operator converted the opened configuration to the console's
    * own folders and signing identity, forwarded unchanged. */
@@ -1294,9 +1319,7 @@ export function inviterServerJobConfig({
     transport,
     side: "inviter",
     linkageTerms: minted.linkageTerms,
-    ...(mountedConfigurationOpened === true
-      ? {}
-      : { sharedSecret: minted.sharedSecret }),
+    ...secretSourceOf(minted, mountedConfigurationOpened === true),
     inputSource,
     ...(minted.metadata !== undefined ? { metadata: minted.metadata } : {}),
     ...(minted.standardization !== undefined
@@ -1320,6 +1343,76 @@ export function inviterServerJobConfig({
       : {}),
     ...loadedEnforcementRecords,
   };
+}
+
+/**
+ * The body of the console's `POST /api/jobs/invitation`: the settings the
+ * run's intent states ({@link inviterServerJobConfig}), less any secret, and
+ * the lifetime, so the `alcove.yaml` the console writes before `alcove invite`
+ * mints over it is the one the run reads.
+ *
+ * @internal exported for testing
+ */
+export function consoleInvitationRequest({
+  prepared,
+  inputSource,
+  signalingServer,
+  ...choices
+}: {
+  prepared: ConsoleInvitationMintRequest;
+  inputSource: JobInputSource;
+  /** The server this page showed, for the console to refuse the mint unless
+   * it is the one it holds. */
+  signalingServer?: JobSignalingServerEndpoint;
+} & ServerJobRunChoices): JobWebrtcInvitationRequest {
+  if (inputSource.kind !== "workFile")
+    throw new Error("a console invitation reads a mounted input file");
+  const intent = intentFor(
+    inviterServerJobConfig({
+      minted: prepared,
+      inputSource,
+      transport: {
+        channel: "webrtc",
+        ...(signalingServer !== undefined ? { signalingServer } : {}),
+      },
+      ...choices,
+    }),
+  );
+  if (intent.channel !== "webrtc")
+    throw new Error("a console invitation is a webrtc one");
+  const {
+    mode: _mode,
+    sharedSecret: _sharedSecret,
+    invitation: _invitation,
+    inputCsv: _inputCsv,
+    expectedPartnerDeduplicate: _expectedPartnerDeduplicate,
+    mountedConfigurationOpened: _mountedConfigurationOpened,
+    mountedConfigurationConverted: _mountedConfigurationConverted,
+    ...settings
+  } = intent;
+  return {
+    ...settings,
+    side: "inviter",
+    inputFile: { name: inputSource.name },
+    lifetimeSeconds: prepared.lifetimeSeconds,
+  };
+}
+
+/** Where an inviter's run takes its secret from: the key file beside an
+ * opened configuration, the files the console's `alcove invite` wrote for its
+ * invitation, or else the secret this browser minted. */
+function secretSourceOf(
+  minted: Partial<
+    Pick<GeneratedInvitation, "sharedSecret" | "consoleInvitation">
+  >,
+  mountedConfigurationOpened: boolean,
+): Pick<ServerJobExchangeDriverConfig, "sharedSecret" | "invitation"> {
+  if (mountedConfigurationOpened) return {};
+  if (minted.consoleInvitation !== undefined)
+    return { invitation: minted.consoleInvitation };
+  return minted.sharedSecret !== undefined
+    ? { sharedSecret: minted.sharedSecret }
+    : {};
 }
 
 /**

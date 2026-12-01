@@ -41,6 +41,7 @@ const TOKEN_CATEGORIES: Record<
   "working-folder-console-exchange": { inviter: "config", acceptor: "config" },
   "working-folder-unwritable": { inviter: "exchange", acceptor: "exchange" },
   "coordination-server-changed": { inviter: "config", acceptor: "exchange" },
+  "invitation-not-held": { inviter: "config", acceptor: "config" },
 };
 
 // The titles of the branches below the token copy that a token must not reach:

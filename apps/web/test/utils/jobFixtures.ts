@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import path from "node:path";
 
-import { getDefaultLinkageTerms } from "@alcove/core";
+import { encodeInvitation, getDefaultLinkageTerms } from "@alcove/core";
 import { parse as parseYaml } from "yaml";
 
 import { waitFor } from "@alcove/testkit/waitFor";
@@ -15,6 +15,7 @@ import type {
   JobInputFileReference,
   JobSftpExchangeIntent,
   JobWebrtcExchangeIntent,
+  JobWebrtcInvitationRequest,
   JobZeroSetupFiledropIntent,
   JobZeroSetupSftpIntent,
 } from "@jobContract/intentSchemas";
@@ -113,12 +114,68 @@ export function validWebrtcIntent(
 ): JobWebrtcExchangeIntent {
   return {
     channel: "webrtc",
-    side: "inviter",
+    side: "acceptor",
     linkageTerms: validLinkageTerms(),
     sharedSecret: VALID_SHARED_SECRET,
     inputCsv: "ssn,last_name,date_of_birth\n111223333,smith,1990-01-01\n",
     signalingServer: TEST_SIGNALING_SERVER,
     ...overrides,
+  };
+}
+
+/** The mounted input a console invitation's tests name. */
+export const TEST_INVITE_INPUT_NAME = "clients.csv";
+
+/** A valid `POST /api/jobs/invitation` body naming
+ * {@link TEST_SIGNALING_SERVER} and {@link TEST_INVITE_INPUT_NAME}; overrides
+ * merge over it. */
+export function validWebrtcInvitationRequest(
+  overrides: Partial<JobWebrtcInvitationRequest> = {},
+): JobWebrtcInvitationRequest {
+  return {
+    channel: "webrtc",
+    side: "inviter",
+    linkageTerms: validLinkageTerms(),
+    inputFile: { name: TEST_INVITE_INPUT_NAME },
+    signalingServer: TEST_SIGNALING_SERVER,
+    lifetimeSeconds: 3600,
+    ...overrides,
+  };
+}
+
+/** A directory holding {@link TEST_INVITE_INPUT_NAME}, for a manager's
+ * `jobInputDir`. */
+export function inviteInputDir(scratchDir: (label: string) => string): string {
+  const dir = scratchDir("invite-input");
+  fs.writeFileSync(
+    path.join(dir, TEST_INVITE_INPUT_NAME),
+    "ssn,last_name,date_of_birth\n111223333,smith,1990-01-01\n",
+  );
+  return dir;
+}
+
+/**
+ * The stub CLI environment for an `invite` that mints: a token holding
+ * `sharedSecret` and the key file `alcove invite` writes beside it.
+ */
+export async function inviteStubEnv(
+  sharedSecret = VALID_SHARED_SECRET,
+): Promise<Record<string, string>> {
+  const expires = new Date(Date.now() + 3_600_000).toISOString();
+  const token = await encodeInvitation({
+    version: "1",
+    linkageTerms: validLinkageTerms(),
+    sharedSecret,
+    expires,
+    connectionEndpoint: {
+      channel: "webrtc",
+      host: TEST_SIGNALING_SERVER.host,
+      path: TEST_SIGNALING_SERVER.path,
+    },
+  });
+  return {
+    STUB_INVITE_TOKEN: token,
+    STUB_INVITE_KEY: JSON.stringify({ version: 1, sharedSecret, expires }),
   };
 }
 

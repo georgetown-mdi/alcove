@@ -119,11 +119,11 @@ test("an END marker the child wrote alone deletes none of its diagnosis", async 
 }, 30000);
 
 test("the child's stderr reaches a retained tail through no other reader", () => {
-  // The redactor is complete only while `attachStderrTail` is the one place a
-  // child's stderr is retained. The other spawn site drains and discards, so
-  // the claim is checkable rather than stated: every reader of a child's
-  // stderr in the server's job code is one of those two, and the retaining one
-  // fills its window from what the redactor emitted.
+  // The redactor is complete only while `retainRedactedTail` is the one place
+  // a child's stderr is retained. The captured-child site drains and discards
+  // or calls it, so the claim is checkable rather than stated: every reader of
+  // a child's stderr in the server's job code is in those two files, and the
+  // retainer fills its window from what the redactor emitted.
   const jobsDir = fileURLToPath(new URL("../../../src/jobs/", import.meta.url));
   // `child.stdio[2]` is the same stream under another name, and the index
   // survives destructuring or an alias where the word `stderr` does not, so
@@ -147,15 +147,16 @@ test("the child's stderr reaches a retained tail through no other reader", () =>
     "cliDriver.ts",
   ]);
 
-  // The discarding site resumes the stream and subscribes to nothing on it.
+  // The captured-child site resumes the stream and subscribes to nothing on
+  // it, or hands it to the driver's redacting retainer.
   for (const line of readers.get("capturedCliChild.ts")!)
-    expect(line).toContain("resume()");
+    expect(line).toMatch(/resume\(\)|retainRedactedTail\(child\.stderr,/);
 
   // The retaining site reads two events, and the data one goes through the
   // redactor before anything reaches the window.
   const driver = fs.readFileSync(path.join(jobsDir, "cliDriver.ts"), "utf8");
   expect(
-    [...driver.matchAll(/\bstderr\.on\("(\w+)"/g)].map((m) => m[1]),
+    [...driver.matchAll(/\b(?:stderr|stream)\.on\("(\w+)"/g)].map((m) => m[1]),
   ).toEqual(["data", "end"]);
   expect(driver.match(/\btail = \(tail \+ /g)).toHaveLength(1);
   expect(driver).toContain("retain(redactor.push(chunk));");

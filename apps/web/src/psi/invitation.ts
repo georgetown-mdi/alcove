@@ -8,6 +8,7 @@ import {
   assertTransformsCompile,
   assessLinkageSatisfiability,
   decideLinkageTermsVerdict,
+  decodeInvitation,
   encodeInvitation,
   endpointRequiresRetainedFiles,
   generateSharedSecret,
@@ -166,7 +167,29 @@ export interface GeneratedInvitation {
   /** The exchange turned on the relay server the build offers switched
    * off. */
   defaultRelayOn?: true;
+  /** The id the console holds the working-folder files `alcove invite` wrote
+   * for this invitation by, which its run names in place of the secret;
+   * absent where this browser minted the token. */
+  consoleInvitation?: string;
 }
+
+/** The checked settings {@link generateInvitation} hands a
+ * {@link ConsoleInvitationMint}: the terms, this party's own settings
+ * narrowed to them, and the lifetime. */
+export interface ConsoleInvitationMintRequest {
+  linkageTerms: LinkageTerms;
+  metadata?: Metadata;
+  standardization?: Standardization;
+  includeOwnColumns?: OwnColumnSelection;
+  includeMatchingKey?: true;
+  lifetimeSeconds: number;
+}
+
+/** A mint on the console's server, by `alcove invite`: the id its runs name,
+ * and the token the CLI printed. */
+export type ConsoleInvitationMint = (
+  request: ConsoleInvitationMintRequest,
+) => Promise<{ invitation: string; token: string }>;
 
 /** Why {@link generateInvitation} refused the inviter's file. Each is
  * user-actionable and thrown before any secret is generated; anything else it
@@ -383,8 +406,9 @@ export function invitationDeclaresRetainedFiles(params: {
 /**
  * Generate a single-use invitation from the inviter's CSV or profiled columns:
  * a new shared secret, the linkage terms, and the endpoint, encoded and as a
- * deep link. The inviter's own run must use the returned terms and rows. Every
- * refusal is raised before the secret is generated.
+ * deep link, or the token a console's `mint` returns. The inviter's own run
+ * must use the returned terms and rows. Every refusal is raised before the
+ * secret is generated.
  *
  * @throws {InvitationFileError} when the file is unreadable, unlinkable, has an
  *                               unnamed column, or sends a column whose name is
@@ -453,6 +477,12 @@ export async function generateInvitation(params: {
    * Required, so a caller holding a list cannot drop it by leaving it out.
    */
   allowedRelays: ReadonlyArray<string> | undefined;
+  /**
+   * The console's mint: given, the token and its secret come from the
+   * console's `alcove invite` rather than this browser, and the endpoint is
+   * the one the CLI names. Every check here still runs first.
+   */
+  mint?: ConsoleInvitationMint;
 }): Promise<GeneratedInvitation> {
   const {
     inviterName,
@@ -590,6 +620,48 @@ export async function generateInvitation(params: {
   if (standardization !== undefined)
     assertStandardizationMatchesTerms(standardization, linkageTerms);
 
+  const ownSettings = {
+    // Terms that leave this party no result file omit the field.
+    ...ownColumnsField(includeOwnColumns, linkageTerms),
+    ...matchingKeyField(params.includeMatchingKey, linkageTerms),
+  };
+  const runRelays = {
+    ...(params.allowedRelays !== undefined && {
+      allowedRelays: params.allowedRelays,
+    }),
+    ...(params.ownRelay !== undefined && { ownRelay: params.ownRelay }),
+    ...(params.defaultRelayOn === true && { defaultRelayOn: true as const }),
+  };
+  if (params.mint !== undefined) {
+    const minted = await params.mint({
+      linkageTerms,
+      ...(params.metadata !== undefined ? { metadata: params.metadata } : {}),
+      ...(standardization !== undefined ? { standardization } : {}),
+      ...ownSettings,
+      lifetimeSeconds,
+    });
+    const token = await decodeInvitation(minted.token);
+    if (token.expires === undefined)
+      throw new Error("the console minted an invitation with no expiry");
+    return {
+      encoded: minted.token,
+      deepLink: deepLinkFor(location.origin, minted.token),
+      sharedSecret: token.sharedSecret,
+      expires: token.expires,
+      linkageTerms: token.linkageTerms,
+      rawRows,
+      columns,
+      metadata: params.metadata,
+      standardization,
+      ...ownSettings,
+      ...(token.connectionEndpoint !== undefined
+        ? { connectionEndpoint: token.connectionEndpoint }
+        : {}),
+      ...runRelays,
+      consoleInvitation: minted.invitation,
+    };
+  }
+
   // encodeInvitation re-checks that the expiry is in the future.
   const expires = invitationExpires(lifetimeSeconds, Date.now());
   const sharedSecret = generateSharedSecret();
@@ -626,14 +698,8 @@ export async function generateInvitation(params: {
     columns,
     metadata: params.metadata,
     standardization,
-    // Terms that leave this party no result file omit the field.
-    ...ownColumnsField(includeOwnColumns, linkageTerms),
-    ...matchingKeyField(params.includeMatchingKey, linkageTerms),
+    ...ownSettings,
     connectionEndpoint: resolvedEndpoint,
-    ...(params.allowedRelays !== undefined && {
-      allowedRelays: params.allowedRelays,
-    }),
-    ...(params.ownRelay !== undefined && { ownRelay: params.ownRelay }),
-    ...(params.defaultRelayOn === true && { defaultRelayOn: true as const }),
+    ...runRelays,
   };
 }

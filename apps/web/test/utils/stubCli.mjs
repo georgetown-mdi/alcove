@@ -110,6 +110,14 @@
 //                     taken -- a dangling symlink included -- is the CLI's usage
 //                     exit rather than a write through it. It honors
 //                     STUB_EXIT_CODE, STUB_DELAY_MS, and STUB_IGNORE_SIGTERM.
+//   STUB_INVITE_TOKEN When the `invite` subcommand exits 0, this token is
+//                     printed on stdout with a line break.
+//   STUB_INVITE_KEY   When set, the `invite` subcommand writes this content to
+//                     the file --key-file names, exclusively, before it exits,
+//                     whatever STUB_EXIT_CODE says. The branch refuses a
+//                     --key-file already there with exit 64, and honors
+//                     STUB_STDERR, STUB_EXIT_CODE, STUB_DELAY_MS and
+//                     STUB_IGNORE_SIGTERM.
 //   STUB_CWD_FILE     When set, the child's own process.cwd() is written to this
 //                     path by the `fingerprint` branch, so a test can assert the
 //                     directory the driver spawned the child in -- which is what
@@ -272,8 +280,38 @@ if (process.argv[2] === "probe-host-key") {
     process.env.STUB_DOCTOR_STDOUT ?? DEFAULT_DOCTOR_RELAY_LINE,
   );
   exitAfterDelay(Number.parseInt(process.env.STUB_EXIT_CODE ?? "0", 10));
+} else if (process.argv[2] === "invite") {
+  prepareSubcommand();
+  runInviteStub();
 } else {
   runExchangeStub();
+}
+
+// The offline `invite` subcommand the console's invitation mint spawns:
+// refuse an existing --key-file as the real command does, write
+// STUB_INVITE_KEY there exclusively when set, write STUB_STDERR, then exit
+// STUB_EXIT_CODE, printing STUB_INVITE_TOKEN and a line break only on 0.
+function runInviteStub() {
+  const keyFile = flagValue(process.argv, "--key-file");
+  if (keyFile !== undefined && fs.existsSync(keyFile)) {
+    writeStdio(
+      process.stderr,
+      `refusing to overwrite existing file: ${keyFile}\n`,
+    );
+    exitAfterDelay(64);
+    return;
+  }
+  if (keyFile !== undefined && process.env.STUB_INVITE_KEY !== undefined)
+    fs.writeFileSync(keyFile, process.env.STUB_INVITE_KEY, {
+      flag: "wx",
+      mode: 0o600,
+    });
+  if (process.env.STUB_STDERR !== undefined)
+    writeStdio(process.stderr, process.env.STUB_STDERR);
+  const exitCode = Number.parseInt(process.env.STUB_EXIT_CODE ?? "0", 10);
+  if (exitCode === 0)
+    writeStdio(process.stdout, `${process.env.STUB_INVITE_TOKEN ?? ""}\n`);
+  exitAfterDelay(exitCode);
 }
 
 // The `apply` subcommand the console's terms-proposal apply spawns: with

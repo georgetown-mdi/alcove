@@ -8,6 +8,7 @@ import { route as FolderRoute } from "./routes/$jobId/folder";
 import { route as HandoffRoute } from "./routes/$jobId/handoff";
 import { route as ImageRoute } from "./routes/image";
 import { route as InputsRoute } from "./routes/inputs/index";
+import { route as InvitationRoute } from "./routes/invitation";
 import { route as JobRoute } from "./routes/$jobId/index";
 import { route as JobsRoute } from "./routes/index";
 import { route as KeysRoute } from "./routes/$jobId/keys";
@@ -49,6 +50,7 @@ export const jobRoutes: ReadonlyArray<JobRouteDefinition> = [
   SftpProbeRoute,
   WebrtcRoute,
   RelayCheckRoute,
+  InvitationRoute,
   SigningFingerprintRoute,
   JobRoute,
   ApplyTermsRoute,

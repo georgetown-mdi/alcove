@@ -13,6 +13,7 @@ import {
   FINGERPRINT_REGEX,
   IGNORE_FILES_OLDER_THAN_INFINITE,
   LinkageTermsSchema,
+  MAX_INVITATION_LIFETIME_SECONDS,
   MAX_NAME_LENGTH,
   MAX_RECONNECT_ATTEMPTS,
   MAX_SIGNALING_SERVER_URL_LENGTH,
@@ -455,9 +456,9 @@ export interface JobExchangeIntentBase {
    * ({@link jobCreateIntentSchema}). */
   mode?: "exchange";
   linkageTerms: LinkageTerms;
-  /** Absent exactly when `mountedConfigurationOpened` is true: that run uses
-   * the key file beside the opened configuration, which the browser never
-   * receives. */
+  /** Absent when `mountedConfigurationOpened` is true, whose run uses the key
+   * file beside the opened configuration, and on a webrtc inviter's run, which
+   * names the `invitation` the console minted instead. */
   sharedSecret?: string;
   inputCsv?: string;
   inputFile?: JobInputFileReference;
@@ -544,7 +545,40 @@ export interface JobWebrtcExchangeIntent extends JobExchangeIntentBase {
    * states its own.
    */
   allowedRelays?: Array<string>;
+  /**
+   * The id `POST /api/jobs/invitation` answered for the invitation `alcove
+   * invite` minted: an inviter's run, and every retry of it, runs over the
+   * working folder's files that mint left, which the console holds by this id.
+   * Required on an inviter's run that is not of the opened configuration, and
+   * refused on every other.
+   */
+  invitation?: string;
 }
+
+/**
+ * The body of `POST /api/jobs/invitation`: the settings of a webrtc inviter's
+ * run, which the console composes into the working folder's `alcove.yaml`
+ * before `alcove invite` mints over it, and the invitation's lifetime. No
+ * secret: the CLI generates it. Contract: docs/spec/SERVER_JOB_API.md,
+ * "Invite invocation".
+ */
+export type JobWebrtcInvitationRequest = Omit<
+  JobWebrtcExchangeIntent,
+  | "mode"
+  | "sharedSecret"
+  | "invitation"
+  | "inputCsv"
+  | "inputFile"
+  | "expectedPartnerDeduplicate"
+  | "mountedConfigurationOpened"
+  | "mountedConfigurationConverted"
+  | "side"
+> & {
+  side: "inviter";
+  inputFile: JobInputFileReference;
+  /** Seconds until the invitation expires, passed as `--expires-in`. */
+  lifetimeSeconds: number;
+};
 
 /** A coordination server as an invitation names it, with no scheme. */
 export interface JobSignalingServerEndpoint {
@@ -871,6 +905,7 @@ const jobWebrtcExchangeIntentSchema = z
     signalingServer: jobSignalingServerEndpointSchema.optional(),
     allowedRelays: z.array(AllowedRelaySchema).optional(),
     options: jobWebrtcExchangeOptionsSchema.optional(),
+    invitation: z.uuid().optional(),
   })
   .strict();
 
@@ -888,25 +923,55 @@ function hasExactlyOneInputSource(intent: {
   return (intent.inputCsv !== undefined) !== (intent.inputFile !== undefined);
 }
 
-/** Whether exactly one of `sharedSecret` and `mountedConfigurationOpened: true`
- * is present; the latter run reads the key file beside the opened
- * configuration. */
+/** Whether exactly one of `sharedSecret`, `invitation` and
+ * `mountedConfigurationOpened: true` is present: a run of the opened
+ * configuration reads the key file beside it, and a run naming an invitation
+ * the key file `alcove invite` wrote. */
 function hasExactlyOneSecretSource(intent: {
   sharedSecret?: unknown;
+  invitation?: unknown;
   mountedConfigurationOpened?: unknown;
 }): boolean {
-  return (
-    (intent.sharedSecret !== undefined) !==
-    (intent.mountedConfigurationOpened === true)
-  );
+  const sources = [
+    intent.sharedSecret !== undefined,
+    intent.invitation !== undefined,
+    intent.mountedConfigurationOpened === true,
+  ];
+  return sources.filter(Boolean).length === 1;
 }
 
 /** The {@link hasExactlyOneSecretSource} refusal, shared by both union levels. */
 const SECRET_SOURCE_ISSUE = {
   message:
-    "exactly one of sharedSecret or mountedConfigurationOpened: true must be " +
-    "set: a run of the opened configuration uses the key file beside it",
+    "exactly one of sharedSecret, invitation or mountedConfigurationOpened: " +
+    "true must be set: a run of the opened configuration uses the key file " +
+    "beside it, and a console invitation the key file alcove invite wrote",
   path: ["sharedSecret"],
+};
+
+/** Whether `invitation` is present exactly on a webrtc inviter's run that is
+ * not of the opened configuration: that invitation is minted by `alcove
+ * invite`, and no other run's is. */
+function namesInvitationExactlyWhenMinted(intent: {
+  channel: string;
+  side?: unknown;
+  invitation?: unknown;
+  mountedConfigurationOpened?: unknown;
+}): boolean {
+  const minted =
+    intent.channel === "webrtc" &&
+    intent.side === "inviter" &&
+    intent.mountedConfigurationOpened !== true;
+  return minted === (intent.invitation !== undefined);
+}
+
+/** The {@link namesInvitationExactlyWhenMinted} refusal, shared by both union
+ * levels. */
+const MINTED_INVITATION_ISSUE = {
+  message:
+    "a webrtc inviter's run names the invitation POST /api/jobs/invitation " +
+    "minted, and no other run names one",
+  path: ["invitation"],
 };
 
 /** Whether a run of the opened configuration names no `allowedRelays`: it
@@ -981,6 +1046,7 @@ export const jobExchangeIntentSchema: z.ZodType<JobExchangeIntent> = z
     message: "exactly one of inputCsv or inputFile must be set",
   })
   .refine(hasExactlyOneSecretSource, SECRET_SOURCE_ISSUE)
+  .refine(namesInvitationExactlyWhenMinted, MINTED_INVITATION_ISSUE)
   .refine(
     opensNoAllowedRelaysOverConfiguration,
     OPENED_CONFIGURATION_ALLOWED_RELAYS_ISSUE,
@@ -988,6 +1054,32 @@ export const jobExchangeIntentSchema: z.ZodType<JobExchangeIntent> = z
   // Matches core's pre-exchange `assertCertificateModeNamesLocalParty`, so the
   // job is refused before this party's payload crosses.
   .refine(certificateModeNamesThisParty, UNNAMED_CERTIFICATE_PARTY_ISSUE);
+
+/** Zod schema for a {@link JobWebrtcInvitationRequest}: the webrtc arm with
+ * no secret source and no inline input, an inviter's, and a lifetime within
+ * core's bound. */
+export const jobWebrtcInvitationRequestSchema: z.ZodType<JobWebrtcInvitationRequest> =
+  jobWebrtcExchangeIntentSchema
+    .omit({
+      mode: true,
+      sharedSecret: true,
+      invitation: true,
+      inputCsv: true,
+      expectedPartnerDeduplicate: true,
+      mountedConfigurationOpened: true,
+      mountedConfigurationConverted: true,
+    })
+    .extend({
+      side: z.literal("inviter"),
+      inputFile: jobInputFileReferenceSchema,
+      lifetimeSeconds: z
+        .number()
+        .int()
+        .min(1)
+        .max(MAX_INVITATION_LIFETIME_SECONDS),
+    })
+    .strict()
+    .refine(certificateModeNamesThisParty, UNNAMED_CERTIFICATE_PARTY_ISSUE);
 
 const jobZeroSetupIntentCommonFields = {
   ...jobRunControlFields,
@@ -1071,6 +1163,11 @@ export const jobCreateIntentSchema: z.ZodType<JobCreateIntent> = z
   .refine(
     (intent) => intent.mode !== "exchange" || hasExactlyOneSecretSource(intent),
     SECRET_SOURCE_ISSUE,
+  )
+  .refine(
+    (intent) =>
+      intent.mode !== "exchange" || namesInvitationExactlyWhenMinted(intent),
+    MINTED_INVITATION_ISSUE,
   )
   .refine(
     (intent) =>

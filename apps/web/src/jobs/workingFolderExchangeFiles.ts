@@ -1,9 +1,9 @@
 /**
- * The `alcove.yaml` and `.alcove.key` of a console webrtc exchange. The
- * console writes both into the working folder when the run starts, as
- * `alcove invite` writes them for an exchange `alcove exchange` runs later,
- * and the CLI rotates the key and records the partner's pin in them in place,
- * so the same folder runs the exchange again from the command line.
+ * The `alcove.yaml` and `.alcove.key` of a console webrtc exchange. For an
+ * invitation the console writes `alcove.yaml` and its `alcove invite` child
+ * writes the key; for an acceptance the console writes both when the run
+ * starts. The CLI rotates the key and records the partner's pin in them in
+ * place, so the same folder runs the exchange again from the command line.
  */
 
 import crypto from "node:crypto";
@@ -152,6 +152,47 @@ export function createWorkingFolderExchangeFiles(
 }
 
 /**
+ * Write `config` into the working folder as `alcove.yaml`, owner-only and
+ * only where nothing is at either exchange file name, for `alcove invite` to
+ * mint over and write `.alcove.key` beside.
+ *
+ * @throws {WorkingFolderFilesRefusedError} when either name is taken or the
+ *   folder cannot be written.
+ */
+export function createWorkingFolderConfiguration(
+  dataRoot: string,
+  config: string,
+): void {
+  if (workingFolderExchangeFilesPresent(dataRoot))
+    throw new WorkingFolderFilesRefusedError("present");
+  const { configPath } = workingFolderExchangeFilePaths(dataRoot);
+  try {
+    createOwnerOnly(configPath, Buffer.from(config, "utf8"));
+  } catch (error) {
+    throw new WorkingFolderFilesRefusedError(
+      (error as NodeJS.ErrnoException).code === "EEXIST"
+        ? "present"
+        : "unwritable",
+    );
+  }
+}
+
+/** Remove both of the working folder's exchange file names, whatever is at
+ * them: for a mint that failed, whose files only it and its child wrote. */
+export function removeWorkingFolderExchangeFiles(dataRoot: string): void {
+  const { configPath, keyPath } = workingFolderExchangeFilePaths(dataRoot);
+  fs.rmSync(keyPath, { force: true });
+  fs.rmSync(configPath, { force: true });
+}
+
+/** The shared secret the working folder's `.alcove.key` holds, read without
+ * following a link, or undefined where no key file Alcove reads is there. */
+export function workingFolderKeySecret(dataRoot: string): string | undefined {
+  const key = readWorkingFolderExchangeFiles(dataRoot).key;
+  return key === undefined ? undefined : keyFileSecret(key);
+}
+
+/**
  * The working folder's pair on disk: each file's bytes where a regular
  * file within its size bound is at the name, read without following a link,
  * else undefined.
@@ -211,16 +252,19 @@ export function workingFolderExchangeFilesMatch(
 }
 
 function keyFileHoldsSecretOf(key: Buffer, invitation: string): boolean {
+  const secret = keyFileSecret(key);
+  return secret !== undefined && invitationIdOf(secret) === invitation;
+}
+
+function keyFileSecret(key: Buffer): string | undefined {
   let parsed: unknown;
   try {
     parsed = parseSensitiveJson(key.toString("utf8"), "key file");
   } catch {
-    return false;
+    return undefined;
   }
   const keyFile = KeyFileSchema.safeParse(parsed);
-  return (
-    keyFile.success && invitationIdOf(keyFile.data.sharedSecret) === invitation
-  );
+  return keyFile.success ? keyFile.data.sharedSecret : undefined;
 }
 
 /**

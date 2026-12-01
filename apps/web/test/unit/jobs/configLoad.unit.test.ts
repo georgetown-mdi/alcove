@@ -764,7 +764,7 @@ describe("the console's own relay through alcove.yaml", () => {
     const dir = scratchDir("own-relay");
     fs.writeFileSync(
       path.join(dir, "alcove.yaml"),
-      composeWebrtcConfigDocument(validWebrtcIntent(), {
+      composeWebrtcConfigDocument(validWebrtcIntent({ side: "inviter" }), {
         host: "peers.test",
         path: "/psi/",
         secure: true,
