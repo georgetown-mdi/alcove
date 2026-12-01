@@ -1,7 +1,7 @@
 ---
 title: "Alcove Compliance"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-11-11"
+last_reviewed: "2026-12-01"
 ---
 
 # Alcove compliance
@@ -159,7 +159,7 @@ In short: the algorithms the scoped claim names are on certificate 5438's approv
 
 - **Quick exchanges.** With no pre-shared secret there is no session key, so there is no application AEAD at all and the scoped claim does not reach them. What protects them is the channel: the SSH session on SFTP, and on a shared folder whatever transport and access controls its operator configures. On either, the server's or folder's administrator can read the files ([PRIVACY.md](../PRIVACY.md#what-supporting-services-can-observe)).
 - **Data at rest.** Alcove encrypts nothing on disk. The key file, the signing identity, the exchange records, and a result CSV written to an output path are written unencrypted at owner-only permissions (`0600` on Unix, a restricted ACL on Windows), so at-rest confidentiality is the deploying agency's storage or full-disk encryption rather than a control this software provides. See [SC-28](#nist-sp-800-53) and [SECURITY_DESIGN.md#key-file-security](SECURITY_DESIGN.md#key-file-security).
-- **The web application.** Its key exchange and receipt signing run on the browser's own Web Crypto implementation and its PSI in WebAssembly. A browser offers no configurable cryptographic module, so every statement here about a validated module is about the `-fips` container image alone.
+- **The web application.** Its key exchange runs on the browser's own Web Crypto implementation and its PSI in WebAssembly, and it signs no exchange receipts. A browser offers no configurable cryptographic module, so every statement here about a validated module is about the `-fips` container image alone.
 - **The PSI scheme itself.** The masking is an elliptic-curve construction over P-256 that no NIST publication specifies and no module certificate approves as a scheme, and it runs in BoringSSL, inside a vendored WebAssembly module or the native addon the CLI loads where a prebuild ships for the platform, neither of which an OpenSSL provider can reach. The second half is a deployment fact; the first is permanent. What is unapproved is the scheme rather than its implementation, so no validated module and no future image makes the PSI layer approved.
 - **Protocol composition in JavaScript.** The key schedule, the AEAD envelope and its sequence discipline, the canonical encoding, and the receipt's domain separation and per-signer binding are composed in application JavaScript above primitive calls. CMVP validates modules, not protocols: however each primitive call is served, the result is validated primitives and never a validated protocol. Recorded per area in [key-establishment-fips-boundary.md](notes/key-establishment-fips-boundary.md) and [receipt-signing-fips-boundary.md](notes/receipt-signing-fips-boundary.md).
 
@@ -177,7 +177,7 @@ Restricting what an SFTP exchange's SSH transport will negotiate to approved alg
 
 ### Section 508 and accessibility
 
-The command-line tool runs in a terminal and has no graphical interface of its own. Its container image also serves the console, a local browser interface for writing a configuration and running one exchange ([CONSOLE.md](CONSOLE.md)), built from the web application's code. The web application and the console share a self-assessment against WCAG 2.1 Level A and AA, [ACCESSIBILITY.md](ACCESSIBILITY.md), which maps each success criterion to a test, a check, or a written judgment for the screens of both, including each console card's empty, error, and running states, and lists the gaps still open. The command-line tool's terminal output is outside that self-assessment. It is the project's own record, not a third-party evaluation or a conformance claim, and this document does not determine whether Section 508 applies to a given deployment. A Voluntary Product Accessibility Template (VPAT) is not yet available; it is planned after the 1.0 release, with screen-reader testing (see [ROADMAP.md](ROADMAP.md)).
+The command-line tool runs in a terminal and has no graphical interface of its own. Its container image also serves the console, a local browser interface for writing a configuration and running one exchange ([CONSOLE.md](CONSOLE.md)), built from the web application's code. The web application and the console share a self-assessment against WCAG 2.1 Level A and AA, [ACCESSIBILITY.md](ACCESSIBILITY.md), which maps each success criterion to a test, a check, or a written judgment for the screens of both, including each console card's empty, error, and running states, and lists the gaps still open. The command-line tool's terminal output is outside that self-assessment. It is the project's own record, not a third-party evaluation or a conformance claim, and this document does not determine whether Section 508 applies to a given deployment. A Voluntary Product Accessibility Template (VPAT) is not yet available. A full screen-reader pass and the VPAT are planned before the 0.9.0 release, and a second listen, to the screens the 1.0.0 review changes, during that review; the VPAT is kept as a maintained document, generated from the self-assessment and updated as the applications change (see [ROADMAP.md](ROADMAP.md)).
 
 ### Export control (EAR)
 

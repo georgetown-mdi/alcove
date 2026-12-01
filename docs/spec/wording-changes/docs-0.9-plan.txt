@@ -1,0 +1,4 @@
+# The icecandidateerror limit keeps only the obligation on code that reads
+# the event, without a claim about which code reads it.
+- No code under `apps/cli/src` reads the event; the relay check reads the gathered candidates instead (`gatherRelayCandidate` in `apps/cli/src/connection/webrtc/weriftPeer.ts`). -> -
+- Code that comes to read the event must mask the TURN username and credential in it itself. -> Code that reads the event must mask the TURN username and credential in it itself.
