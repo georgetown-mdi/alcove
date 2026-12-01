@@ -9,7 +9,8 @@
 // prompt the owner had to answer by hand. A refusal here is meant to reach the
 // agent before that prompt, so the agent reissues the command with the path
 // written out and the owner is not asked; that ordering is the reason for the
-// hook, and it has not been probed.
+// hook. One form was probed: docs/notes/agent-hooks-and-scripts.md, Non-literal
+// deletion guard.
 //
 // Deletions read: `rm`, `rmdir`, `unlink`, `git worktree remove`, `git branch`
 // with `-d`, `-D` or `--delete`, `find` with `-delete` or an `-exec rm`, and any
