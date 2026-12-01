@@ -6,12 +6,15 @@
  */
 
 import {
+  AuthenticationError,
   DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
   FileSyncConnection,
   InternalConsistencyError,
   KEX_MESSAGE_MAX_BYTES,
+  causeChainSome,
   fromEventConnection,
   getLogger,
+  markStatesItsOwnNextStep,
 } from "@alcove/core";
 
 import { BrowserSftpTransport } from "./browserSsh/browserSftpTransport";
@@ -55,6 +58,24 @@ export interface SftpRunConnectionOptions extends BrowserSftpEndpoint {
   connection: SFTPConnectionConfig;
   /** Stops the open at any step; the open then rejects with its reason. */
   signal: AbortSignal;
+}
+
+/**
+ * Whether `error` is core's host-key mismatch refusal stating
+ * {@link BROWSER_HOST_KEY_MISMATCH_GUIDANCE} on its cause chain.
+ */
+function statesBrowserHostKeyStep(
+  error: unknown,
+): error is AuthenticationError {
+  return (
+    error instanceof AuthenticationError &&
+    causeChainSome(
+      error,
+      (link) =>
+        link instanceof Error &&
+        link.message === BROWSER_HOST_KEY_MISMATCH_GUIDANCE,
+    )
+  );
 }
 
 function transportFor(endpoint: BrowserSftpEndpoint): FileTransportClient {
@@ -126,6 +147,9 @@ export async function openSftpRunConnection(
   } catch (error) {
     await abandon();
     if (signal.aborted) throw signal.reason as Error;
+    // Marked so the alert shows the refusal and its browser step in place of
+    // its fixed partner-verification copy (`hasRecoveryHint`).
+    if (statesBrowserHostKeyStep(error)) markStatesItsOwnNextStep(error);
     throw error;
   } finally {
     signal.removeEventListener("abort", onAbort);

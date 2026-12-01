@@ -21,8 +21,10 @@ import {
   acceptorInitialColumnsState,
   acceptorLaunchPayload,
 } from "@exchange/acceptorColumnsModel";
+import { BrowserSftpTransport } from "@psi/transport/browserSsh/browserSftpTransport";
 import { NonExtractableEcdsaP256KeyPair } from "@psi/transport/browserSsh/nonExtractableEcdsaKey";
 import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
+import { failureFor } from "@exchange/useInviterExchange";
 import { generateInvitation } from "@psi/invitation";
 import { inviterExchangeDataSpec } from "@psi/authoring/advancedInviteTerms";
 import { prepareAcceptorExchange } from "@exchange/acceptorExchange";
@@ -53,6 +55,7 @@ import type {
   SshTarget,
   SshTargetOptions,
 } from "../devServer/sshTargetCommands";
+import type { BrowserSftpTransportOptions } from "@psi/transport/browserSsh/browserSftpTransport";
 import type { ExchangeFailure } from "@psi/exchangeLifecycle";
 import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
 
@@ -401,16 +404,34 @@ describe("opening the run connection", () => {
       const { target, key } = await browserParty();
       const controller = new AbortController();
       const reason = new Error("stopped");
+      // The party's hello is in place once the write naming it returns, and
+      // the party then waits for its partner's.
+      const abortOnceHelloWritten = (
+        options: BrowserSftpTransportOptions,
+      ): BrowserSftpTransport => {
+        const transport = new BrowserSftpTransport(options);
+        const put = transport.put.bind(transport);
+        const rename = transport.rename.bind(transport);
+        const isHello = (path: string) => /-hello-\d+\.json$/.test(path);
+        transport.put = async (src, dest, putOptions) => {
+          await put(src, dest, putOptions);
+          if (isHello(dest)) controller.abort(reason);
+        };
+        transport.rename = async (from, to) => {
+          await rename(from, to);
+          if (isHello(to)) controller.abort(reason);
+        };
+        return transport;
+      };
       let failure: unknown;
       const unhandled = await unhandledRejectionsDuring(async () => {
-        const opening = openSftpRunConnection({
+        failure = await openSftpRunConnection({
           connection: sftpConnection(target),
           relayUrl: target.relayUrl,
           key,
           signal: controller.signal,
-        });
-        setTimeout(() => controller.abort(reason), 2_000);
-        failure = await opening.then(
+          transport: abortOnceHelloWritten,
+        }).then(
           () => undefined,
           (error: unknown) => error,
         );
@@ -422,25 +443,47 @@ describe("opening the run connection", () => {
   );
 
   sshTest(
-    "a server key matching no pin is refused with the browser's recovery step",
+    "a server key matching no pin is refused with the browser's recovery step, which both seats' alerts show",
     async () => {
       const { target, key } = await browserParty();
-      const failure = await openSftpRunConnection({
-        connection: sftpConnection(target, WRONG_PIN),
-        relayUrl: target.relayUrl,
-        key,
+      let failure: ExchangeFailure | undefined;
+      await runExchangeLifecycle({
+        acquire: ({ signal }) =>
+          openSftpRunConnection({
+            connection: sftpConnection(target, WRONG_PIN),
+            relayUrl: target.relayUrl,
+            key,
+            signal,
+          }).then(() => {
+            throw new Error("the run connection opened against a wrong pin");
+          }),
+        sharedSecret: "unused",
         signal: new AbortController().signal,
-      }).then(
-        () => undefined,
-        (error: unknown) => error,
-      );
-      expect(failure).toBeInstanceOf(AuthenticationError);
+        generateOutput: () => ({ kind: "withheld" }),
+        onStages: () => {},
+        onStage: () => {},
+        onResult: () => {},
+        onError: (reported) => {
+          failure = reported;
+        },
+      });
+      expect(failure?.category).toBe("security");
+      expect(failure?.error).toBeInstanceOf(AuthenticationError);
       const messages: Array<string> = [];
-      for (let link = failure; link instanceof Error; link = link.cause)
+      for (let link = failure?.error; link instanceof Error; link = link.cause)
         messages.push(link.message);
       expect(messages).toContain(BROWSER_HOST_KEY_MISMATCH_GUIDANCE);
       expect(messages.join("\n")).not.toContain("host_key_fingerprint");
       expect(signatures).toBe(0);
+
+      for (const seat of ["inviter", "acceptor"] as const) {
+        const alert = failureFor("security", failure?.error, { seat });
+        expect(alert.message, seat).toContain(
+          BROWSER_HOST_KEY_MISMATCH_GUIDANCE,
+        );
+        expect(alert.title, seat).not.toBe("Could not verify your partner");
+        expect(alert.message, seat).not.toContain("fresh invitation");
+      }
     },
   );
 
