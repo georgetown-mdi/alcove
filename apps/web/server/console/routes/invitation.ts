@@ -1,5 +1,5 @@
 import {
-  InvitationMintBusyError,
+  InvitationFilesLeftError,
   InvitationRefusedError,
 } from "@jobs/jobManager";
 import {
@@ -16,6 +16,7 @@ import { defineJobRoute } from "../jobRoute";
 import { createErrorResponse } from "./index";
 
 import type {
+  InvitationFailedBody,
   InvitationRefusedBody,
   MintedConsoleInvitation,
 } from "@jobContract/consoleInvitation";
@@ -27,11 +28,11 @@ import type {
  * the token (docs/spec/SERVER_JOB_API.md, Invite invocation).
  *
  * The body is a {@link JobWebrtcInvitationRequest}, read under the create's
- * byte cap. `201 { invitation, token }`: the id each run of the invitation
- * names, and the token. A child that exited non-zero is a `400 { reason:
- * "invitation-refused", cliMessage }`, with nothing left in the working
- * folder. Every refusal about console state answers as `POST /api/jobs`
- * does; a mint already running is an empty `409`.
+ * byte cap. `201 { token }`. A child that exited non-zero is a `400 { reason:
+ * "invitation-refused", cliMessage, filesLeft }`, `filesLeft` naming the
+ * exchange files the console could not remove after it. Any other failure
+ * that left such files is a `500 { filesLeft }`. Every refusal about console
+ * state answers as `POST /api/jobs` does, a mint already running among them.
  */
 export const route = defineJobRoute({
   path: "/api/jobs/invitation",
@@ -54,11 +55,16 @@ export const route = defineJobRoute({
           const refused: InvitationRefusedBody = {
             reason: INVITATION_REFUSED_REASON,
             cliMessage: error.cliMessage,
+            filesLeft: [...error.filesLeft],
           };
           return jobJsonResponse(refused, 400);
         }
-        if (error instanceof InvitationMintBusyError)
-          return jobEmptyResponse(409);
+        if (error instanceof InvitationFilesLeftError) {
+          const failed: InvitationFailedBody = {
+            filesLeft: [...error.filesLeft],
+          };
+          return jobJsonResponse(failed, 500);
+        }
         return createErrorResponse(error) ?? jobEmptyResponse(500);
       }
       return jobJsonResponse(minted, 201);

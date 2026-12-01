@@ -20,6 +20,7 @@ import { RecoveredExchangePanel } from "@exchange/RecoveredExchangePanel";
 import { VerifyReceiptScreen } from "@exchange/VerifyReceiptScreen";
 
 import { acceptToken } from "./routeStates";
+import { mintedInvitationResponse } from "./consoleMint";
 
 import type {
   ConnectionEndpoint,
@@ -162,8 +163,10 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 /**
  * Stubs the console server's job API at the global fetch boundary, answering
- * `options` (see {@link ConsoleJobApiOptions}); any other job route answers
- * 404, and a request outside the job API reaches the real fetch. A job the
+ * `options` (see {@link ConsoleJobApiOptions}); a WebRTC invitation mint
+ * answers a token for its request ({@link mintedInvitationResponse}), any
+ * other job route answers 404, and a request outside the job API reaches the
+ * real fetch. A job the
  * browser creates is {@link CREATED_JOB_ID}, running until
  * {@link ConsoleJobApi.setJobStatus} says otherwise.
  */
@@ -283,6 +286,12 @@ export function stubConsoleJobApi(
       const method = init?.method ?? "GET";
       const body = typeof init?.body === "string" ? init.body : undefined;
       captured.push({ url, method, body });
+      if (
+        url === "/api/jobs/invitation" &&
+        method === "POST" &&
+        options.routes?.[`${method} ${url}`] === undefined
+      )
+        return mintedInvitationResponse(body);
       return Promise.resolve(answer(url, method, body));
     },
   );

@@ -4,21 +4,41 @@
  * `POST /api/jobs/invitation`.
  */
 
+import { JOB_FILE_NAMES } from "./intentSchemas";
+
 /** The refusal a mint answers when `alcove invite` exited non-zero; the body
  * holds the CLI's message beside it ({@link InvitationRefusedBody}). */
 export const INVITATION_REFUSED_REASON = "invitation-refused";
 
-/** A refused mint's body: the token, and the cause link naming what the CLI
- * last wrote on stderr, raw apart from its control characters, or null where
- * it wrote nothing. */
+/** The names of the working folder's two exchange files, as a failed mint
+ * reports the ones it could not remove. */
+export const WORKING_FOLDER_EXCHANGE_FILE_NAMES = [
+  JOB_FILE_NAMES.config,
+  JOB_FILE_NAMES.key,
+] as const;
+
+/** One of {@link WORKING_FOLDER_EXCHANGE_FILE_NAMES}. */
+export type WorkingFolderExchangeFileName =
+  (typeof WORKING_FOLDER_EXCHANGE_FILE_NAMES)[number];
+
+/** A refused mint's body: the reason, the cause link naming what the CLI last
+ * wrote on stderr, raw apart from its control characters, or null where it
+ * wrote nothing, and the exchange files the console could not remove after
+ * it. */
 export interface InvitationRefusedBody {
   reason: typeof INVITATION_REFUSED_REASON;
   cliMessage: string | null;
+  filesLeft: Array<WorkingFolderExchangeFileName>;
 }
 
-/** A minted invitation: the id each of its runs names, and the token
- * `alcove invite` printed. */
+/** The body of a mint that failed past the CLI's own refusals, where the
+ * console could not remove the exchange files it left; any other such
+ * failure is an empty `500`. */
+export interface InvitationFailedBody {
+  filesLeft: Array<WorkingFolderExchangeFileName>;
+}
+
+/** A minted invitation: the token `alcove invite` printed. */
 export interface MintedConsoleInvitation {
-  invitation: string;
   token: string;
 }

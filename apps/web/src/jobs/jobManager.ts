@@ -52,6 +52,7 @@ import {
   setWorkingFolderAllowedRelays,
   workingFolderExchangeFileDigests,
   workingFolderExchangeFilePaths,
+  workingFolderExchangeFilesLeft,
   workingFolderExchangeFilesMatch,
   workingFolderExchangeFilesPresent,
   workingFolderKeySecret,
@@ -170,6 +171,7 @@ import type { RunArtifactPaths } from "./runArtifacts";
 import type { SftpProbeResult } from "./sftpProbe";
 import type { SignalingServerProjection } from "@jobContract/signalingServer";
 import type { SigningFingerprintResult } from "./signingIdentity";
+import type { WorkingFolderExchangeFileName } from "@jobContract/consoleInvitation";
 
 /**
  * Thrown by {@link JobManager.createJob} when an sftp intent arrives but no
@@ -251,19 +253,6 @@ export class ExchangeBusyError extends Error {
 }
 
 /**
- * Thrown by {@link JobManager.createJob} when a webrtc inviter's run names an
- * invitation whose working-folder files the console does not hold: another
- * invitation replaced them, they were removed, or a restart forgot them. The
- * route maps it to a 400 naming the refusal.
- */
-export class InvitationNotHeldError extends Error {
-  constructor() {
-    super("the console holds no working-folder files for this invitation");
-    this.name = "InvitationNotHeldError";
-  }
-}
-
-/**
  * Thrown by {@link JobManager.mintWebrtcInvitation} while another mint runs,
  * and by {@link JobManager.createJob} while one does: both write the working
  * folder's exchange files. The routes map it to a 409.
@@ -280,15 +269,44 @@ export class InvitationMintBusyError extends Error {
  * exited non-zero. `cliMessage` is the cause link naming what the CLI last
  * wrote on stderr, labelled, redacted, control-replaced and fitted, and raw
  * otherwise: the one sink showing it escapes it. Null where it wrote nothing.
+ * `filesLeft` names the exchange files the console could not remove after it.
  */
 export class InvitationRefusedError extends Error {
-  constructor(readonly cliMessage: string | null) {
+  constructor(
+    readonly cliMessage: string | null,
+    readonly filesLeft: ReadonlyArray<WorkingFolderExchangeFileName> = [],
+  ) {
     super(INVITATION_REFUSED_MESSAGE);
     this.name = "InvitationRefusedError";
   }
 }
 
 const INVITATION_REFUSED_MESSAGE = "alcove invite created no invitation";
+
+/**
+ * Thrown by {@link JobManager.mintWebrtcInvitation} when a mint failed past
+ * the CLI's own refusals and the console could not remove the exchange files
+ * it left, which `filesLeft` names; the failure itself is the cause.
+ */
+export class InvitationFilesLeftError extends Error {
+  constructor(
+    readonly filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
+    cause: unknown,
+  ) {
+    super("the failed invitation's files could not be removed", { cause });
+    this.name = "InvitationFilesLeftError";
+  }
+}
+
+/** `error`, a failed mint's, naming the exchange files left after it. */
+function withFilesLeft(
+  error: unknown,
+  filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
+): Error {
+  return error instanceof InvitationRefusedError
+    ? new InvitationRefusedError(error.cliMessage, filesLeft)
+    : new InvitationFilesLeftError(filesLeft, error);
+}
 
 /** Thrown when a spawn is requested after {@link JobManager.shutdown}; a 503. */
 export class ConsoleShuttingDownError extends Error {
@@ -566,9 +584,10 @@ interface JobView {
  * runs over.
  */
 export interface WorkingFolderPair {
-  /** The id a minted invitation's runs name ({@link JobManager.mintWebrtcInvitation});
-   * undefined for the pair an acceptor's run wrote, which its secret names. */
-  id: string | undefined;
+  /** Whether the pair is a console invitation's, which
+   * {@link JobManager.mintWebrtcInvitation} left, rather than the one an
+   * acceptor's run wrote. */
+  minted: boolean;
   /** The invitation the pair belongs to ({@link invitationIdOf}). */
   invitation: string;
   /** The bytes written when the pair was created. */
@@ -959,7 +978,7 @@ export class JobManager {
       // The minted pair's alcove.yaml names the coordination server the
       // invitation sends the partner to, which the run dials whatever the
       // console holds now.
-      pairToRunOver = this.mintedPairToRunOver(intent.invitation);
+      pairToRunOver = this.mintedPairToRunOver(intent);
     } else if (intent.channel === "webrtc") {
       const authored = this.authoredSignalingServer;
       if (authored === undefined && intent.signalingServer === undefined)
@@ -1266,35 +1285,20 @@ export class JobManager {
   }
 
   /**
-   * The minted pair a webrtc inviter's run names by `invitation`, while its
-   * content is what this console recorded ({@link workingFolderPairToRunOver}).
+   * The pair a console invitation's mint left, which a webrtc inviter's run
+   * and each retry run over ({@link workingFolderPairToRunOver}). The run
+   * writes no pair of its own: on the console only `alcove invite` writes an
+   * inviter's `.alcove.key`.
    *
-   * @throws {InvitationNotHeldError} when the console holds no pair by that id,
-   *   or both files are gone.
-   * @throws {WorkingFolderFilesRefusedError} when either file changed.
+   * @throws {WorkingFolderFilesRefusedError} `absent` when neither file is
+   *   there, and as {@link workingFolderPairToRunOver} throws otherwise.
    */
   private mintedPairToRunOver(
-    invitation: string | undefined,
+    intent: JobWebrtcExchangeIntent,
   ): WorkingFolderPair {
-    const pair = this.workingFolderPair;
-    if (
-      pair === undefined ||
-      invitation === undefined ||
-      pair.id !== invitation
-    )
-      throw new InvitationNotHeldError();
-    if (
-      pair.latest !== undefined &&
-      workingFolderExchangeFilesMatch(
-        this.dataRoot,
-        pair.latest,
-        pair.invitation,
-      )
-    )
-      return pair;
-    if (!workingFolderExchangeFilesPresent(this.dataRoot))
-      throw new InvitationNotHeldError();
-    throw new WorkingFolderFilesRefusedError("present");
+    const pair = this.workingFolderPairToRunOver(intent);
+    if (pair === undefined) throw new WorkingFolderFilesRefusedError("absent");
+    return pair;
   }
 
   /**
@@ -1342,7 +1346,7 @@ export class JobManager {
       key: composeKeyFileDocument(intent),
     });
     return {
-      id: undefined,
+      minted: false,
       invitation: invitationIdOf(intent.sharedSecret),
       written,
       latest: written,
@@ -1354,20 +1358,22 @@ export class JobManager {
    * the run's `alcove.yaml` into the working folder, then run an offline
    * `alcove invite` over it, which generates the secret, writes `.alcove.key`
    * beside it, and prints the token. The console builds neither the token nor
-   * the key. The pair is then held by a fresh id, which every run of the
-   * invitation names, so a retry runs over the files the CLI wrote rather
-   * than a secret the browser sends back.
+   * the key. The pair is then held by its secret's digest, which a run
+   * stating the token's secret, and each retry, runs over.
    *
    * Refused while an exchange holds the slot or another mint runs, and with
    * the exchange files present, unless they are a minted pair no run has
    * changed, which this mint replaces. A child that exits non-zero, or whose
-   * token and key disagree, leaves nothing in the working folder.
+   * token and key disagree, leaves nothing in the working folder, unless the
+   * removal fails, which the error thrown names.
    *
    * @throws {InvitationRefusedError} when `alcove invite` exited non-zero.
+   * @throws {InvitationFilesLeftError} when any other failure left files the
+   *   console could not remove.
    */
   async mintWebrtcInvitation(
     request: JobWebrtcInvitationRequest,
-  ): Promise<{ invitation: string; token: string }> {
+  ): Promise<{ token: string }> {
     if (this.slot !== null) throw new ExchangeBusyError(this.slotId()!);
     if (this.shuttingDown) throw new ConsoleShuttingDownError();
     if (this.singleFlightsRunning.has("invite"))
@@ -1377,7 +1383,7 @@ export class JobManager {
     const authored = this.authoredSignalingServer;
     if (authored === undefined) throw new SignalingServerUnavailableError();
     if (
-      intent.signalingServer !== undefined &&
+      intent.signalingServer === undefined ||
       !namesSignalingServer(intent.signalingServer, authored, "inviter")
     )
       throw new SignalingServerChangedError();
@@ -1413,6 +1419,10 @@ export class JobManager {
             "Could not remove alcove.yaml and .alcove.key from the working folder after alcove invite created no invitation:",
             sanitizeErrorForDisplay(cleanupError),
           );
+          throw withFilesLeft(
+            error,
+            workingFolderExchangeFilesLeft(this.dataRoot),
+          );
         }
         throw error;
       }
@@ -1425,7 +1435,7 @@ export class JobManager {
     inputPath: string,
     lifetimeSeconds: number,
     stop: CapturedChildStop,
-  ): Promise<{ invitation: string; token: string }> {
+  ): Promise<{ token: string }> {
     const paths = workingFolderExchangeFilePaths(this.dataRoot);
     const result = await runInviteChild({
       binaryPath: this.binaryPath,
@@ -1461,21 +1471,20 @@ export class JobManager {
       written === undefined
     )
       throw new Error("alcove invite's token and key file disagree");
-    const id = crypto.randomUUID();
     this.workingFolderPair = {
-      id,
+      minted: true,
       invitation: invitationIdOf(secret),
       written,
       latest: written,
     };
-    return { invitation: id, token: result.token };
+    return { token: result.token };
   }
 
   /** Remove a minted pair whose files hold exactly the bytes its mint left,
    * so no run of its invitation recorded anything in them. */
   private replaceUnusedMintedPair(): void {
     const pair = this.workingFolderPair;
-    if (pair?.id === undefined) return;
+    if (pair?.minted !== true) return;
     try {
       if (
         removeUnchangedWorkingFolderExchangeFiles(this.dataRoot, pair.written)
@@ -1521,7 +1530,7 @@ export class JobManager {
    * replaces it ({@link replaceUnusedMintedPair}).
    */
   private discardPair(pair: WorkingFolderPair): void {
-    if (pair.id === undefined) this.removeUnchangedPair(pair, "was discarded");
+    if (!pair.minted) this.removeUnchangedPair(pair, "was discarded");
   }
 
   /**

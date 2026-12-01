@@ -1521,8 +1521,6 @@ export function InviterScreen() {
       connectionEndpoint = shownEndpoint;
       if (current.webAppOrigin !== undefined)
         location = { ...location, origin: current.webAppOrigin };
-      // The console's alcove invite mints the token and the key file over
-      // the alcove.yaml the console writes from these settings.
       consoleMint = consoleInvitationMint(shownEndpoint);
     } else if (transport === "sftp") {
       if (sftpConnection == null) return;

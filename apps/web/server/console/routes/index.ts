@@ -1,6 +1,5 @@
 import {
   COORDINATION_SERVER_CHANGED_REFUSAL,
-  INVITATION_NOT_HELD_REFUSAL,
   MOUNTED_KEY_FILE_ABSENT_REFUSAL,
   MOUNTED_KEY_FILE_INVALID_REFUSAL,
   MOUNTED_KEY_FILE_NEWER_REFUSAL,
@@ -13,13 +12,13 @@ import {
   SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL,
   WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
   WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL,
+  WORKING_FOLDER_INVITATION_ABSENT_REFUSAL,
   WORKING_FOLDER_UNWRITABLE_REFUSAL,
 } from "@jobContract/jobCreateRefusal";
 import {
   ConsoleShuttingDownError,
   ExchangeBusyError,
   InvitationMintBusyError,
-  InvitationNotHeldError,
   JobIntentUncomposableError,
   JobRendezvousRetainRequiredError,
   JobRendezvousUnavailableError,
@@ -92,11 +91,6 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   answering(ConsoleShuttingDownError, () => jobEmptyResponse(503)),
   // An invitation is being minted, which writes the working folder's files.
   answering(InvitationMintBusyError, () => jobEmptyResponse(409)),
-  // A webrtc inviter's run naming an invitation whose files the console no
-  // longer holds: only a fresh invitation runs.
-  answering(InvitationNotHeldError, () =>
-    refusalResponse(INVITATION_NOT_HELD_REFUSAL),
-  ),
   answering(JobSigningIdentityExposedError, () =>
     refusalResponse(SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL),
   ),
@@ -132,18 +126,25 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
     refusalResponse(OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL),
   ),
   // The working folder already holds an alcove.yaml or .alcove.key a webrtc
-  // run would write when it starts: the token says whether they are the pair
-  // an earlier exchange on this console left. A folder that refused the write
-  // is a server-side 500, named so the operator is sent to the mount.
-  answering(WorkingFolderFilesRefusedError, (error) =>
-    error.fault === "present"
-      ? refusalResponse(
+  // run would write when it starts, or that is not the run's invitation's:
+  // the token says whether they are the pair an earlier exchange on this
+  // console left. An inviter's run finding neither file of its invitation's
+  // mint is refused by its own token. A folder that refused the write is a
+  // server-side 500, named so the operator is sent to the mount.
+  answering(WorkingFolderFilesRefusedError, (error) => {
+    switch (error.fault) {
+      case "present":
+        return refusalResponse(
           error.heldByConsoleExchange
             ? WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL
             : WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
-        )
-      : refusalResponse(WORKING_FOLDER_UNWRITABLE_REFUSAL, 500),
-  ),
+        );
+      case "absent":
+        return refusalResponse(WORKING_FOLDER_INVITATION_ABSENT_REFUSAL);
+      case "unwritable":
+        return refusalResponse(WORKING_FOLDER_UNWRITABLE_REFUSAL, 500);
+    }
+  }),
   // The invitation names a coordination server other than the one the
   // console holds, which a later change on another tab or a restart replaced
   // or forgot.

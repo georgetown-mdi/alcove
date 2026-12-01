@@ -10,6 +10,7 @@ import {
 import { SIGNALING_SERVER_CHANGED_ALERT } from "./signalingServerModel";
 
 import type { ConsoleInvitationRefusal } from "@psi/jobClient/consoleInvitationClient";
+import type { WorkingFolderExchangeFileName } from "@jobContract/consoleInvitation";
 
 /** The alert the create step shows for a mint that failed past its own
  * checks, and for any answer it cannot read. */
@@ -19,30 +20,62 @@ export const INVITATION_CREATION_FAILED_ALERT = {
     "Something went wrong while creating the invitation. Your terms are unchanged - try again.",
 };
 
+/** What to do after the CLI refused, on the steps that set what it read. */
+const CHECK_SETTINGS_REMEDY =
+  "check the terms, the columns, and your input file";
+
+/** `files` as a sentence names them: "alcove.yaml and .alcove.key". */
+function namedFiles(files: ReadonlyArray<WorkingFolderExchangeFileName>): {
+  names: string;
+  pronoun: "it" | "them";
+} {
+  return {
+    names: files.join(" and "),
+    pronoun: files.length === 1 ? "it" : "them",
+  };
+}
+
+function upperFirst(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** The CLI's message, escaped, as a sentence of its own. */
+function cliMessageSentence(cliMessage: string | null): string {
+  if (cliMessage === null) return "It gave no reason.";
+  const shown = upperFirst(sanitizeForDisplay(cliMessage).trim());
+  return /[.!?]$/.test(shown) ? shown : `${shown}.`;
+}
+
 /**
  * The alert for a console invitation the server did not mint. The CLI's own
- * message is escaped here, its one sink, and every alert ends with what the
- * operator does on these steps: an option the message names is one the
- * console set from them.
+ * message is escaped here, its one sink. Where the console could not remove
+ * the files the mint wrote, the alert names them and says to remove them.
  */
 export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
   title: string;
   message: string;
 } {
   switch (refusal.kind) {
-    case "cli-refused":
+    case "cli-refused": {
+      const cli = cliMessageSentence(refusal.cliMessage);
+      if (refusal.filesLeft.length === 0)
+        return {
+          title: "The invitation was not created",
+          message:
+            "The CLI refused to create the invitation, and nothing was left " +
+            `in your working folder. ${cli} ${upperFirst(CHECK_SETTINGS_REMEDY)}, ` +
+            "then create the invitation again.",
+        };
+      const { names, pronoun } = namedFiles(refusal.filesLeft);
       return {
         title: "The invitation was not created",
         message:
-          "The console runs alcove invite to create the invitation, and it " +
-          "stopped. Nothing was left in your working folder." +
-          (refusal.cliMessage === null
-            ? " It gave no reason."
-            : ` Its message - ${sanitizeForDisplay(refusal.cliMessage)}`) +
-          " Any option it names is one the console sets from these steps: " +
-          "check the terms, the columns and your input file, then create " +
-          "the invitation again.",
+          `The CLI refused to create the invitation. ${cli} The console ` +
+          `could not remove ${names} from your working folder. Remove ` +
+          `${pronoun}, ${CHECK_SETTINGS_REMEDY}, then create the invitation ` +
+          "again.",
       };
+    }
     case "busy":
       return {
         title: "The console is busy",
@@ -67,9 +100,8 @@ export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
             title: "Your working folder already holds an exchange",
             message:
               "Your working folder holds the alcove.yaml and .alcove.key of " +
-              "an exchange this console ran, which recorded it in them, so " +
-              "no invitation was created. Move them out of the folder, then " +
-              "create the invitation again.",
+              "an exchange this console ran, so no invitation was created. " +
+              "Move them out of the folder, then create the invitation again.",
           };
         case WORKING_FOLDER_UNWRITABLE_REFUSAL:
           return {
@@ -84,7 +116,17 @@ export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
         default:
           return INVITATION_CREATION_FAILED_ALERT;
       }
-    case "failed":
-      return INVITATION_CREATION_FAILED_ALERT;
+    case "failed": {
+      if (refusal.filesLeft.length === 0)
+        return INVITATION_CREATION_FAILED_ALERT;
+      const { names, pronoun } = namedFiles(refusal.filesLeft);
+      return {
+        title: INVITATION_CREATION_FAILED_ALERT.title,
+        message:
+          "Something went wrong while creating the invitation, and the " +
+          `console could not remove ${names} from your working folder. ` +
+          `Remove ${pronoun}, then create the invitation again.`,
+      };
+    }
   }
 }

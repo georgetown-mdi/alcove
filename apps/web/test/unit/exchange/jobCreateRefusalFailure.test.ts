@@ -41,7 +41,7 @@ const TOKEN_CATEGORIES: Record<
   "working-folder-console-exchange": { inviter: "config", acceptor: "config" },
   "working-folder-unwritable": { inviter: "exchange", acceptor: "exchange" },
   "coordination-server-changed": { inviter: "config", acceptor: "exchange" },
-  "invitation-not-held": { inviter: "config", acceptor: "config" },
+  "working-folder-invitation-absent": { inviter: "config", acceptor: "config" },
 };
 
 // The titles of the branches below the token copy that a token must not reach:
@@ -99,6 +99,28 @@ describe("the job-create refusal copy", () => {
     expect(picked.title).toBe(unpicked.title);
     expect(picked.message).toContain("the location you picked");
     expect(unpicked.message).not.toContain("the location you picked");
+  });
+
+  test("a WebRTC inviter's working-folder refusals say what to move before a fresh invitation", () => {
+    const copy = (reason: JobCreateRefusalReason) =>
+      failureFor(
+        "config",
+        new JobApiRequestError(400, "refused", undefined, reason),
+        { inputSource: WORK_FILE, channel: "webrtc", seat: "inviter" },
+      ).message;
+    for (const reason of [
+      "working-folder-configuration-present",
+      "working-folder-console-exchange",
+    ] as const)
+      expect(copy(reason)).toMatch(
+        /Move alcove\.yaml and \.alcove\.key out of the folder, then start over with a fresh invitation\.$/i,
+      );
+    expect(copy("working-folder-invitation-absent")).toBe(
+      "The console did not start this exchange. The alcove.yaml and " +
+        ".alcove.key created with this invitation are no longer in your " +
+        "working folder. Start over, create a fresh invitation, and send " +
+        "your partner the new one.",
+    );
   });
 
   test("a busy create keeps its own copy whatever token it states", () => {

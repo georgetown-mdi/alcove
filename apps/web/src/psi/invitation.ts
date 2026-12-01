@@ -167,10 +167,6 @@ export interface GeneratedInvitation {
   /** The exchange turned on the relay server the build offers switched
    * off. */
   defaultRelayOn?: true;
-  /** The id the console holds the working-folder files `alcove invite` wrote
-   * for this invitation by, which its run names in place of the secret;
-   * absent where this browser minted the token. */
-  consoleInvitation?: string;
 }
 
 /** The checked settings {@link generateInvitation} hands a
@@ -185,11 +181,11 @@ export interface ConsoleInvitationMintRequest {
   lifetimeSeconds: number;
 }
 
-/** A mint on the console's server, by `alcove invite`: the id its runs name,
- * and the token the CLI printed. */
+/** A mint on the console's server, by `alcove invite`: the token the CLI
+ * printed, whose secret the run states. */
 export type ConsoleInvitationMint = (
   request: ConsoleInvitationMintRequest,
-) => Promise<{ invitation: string; token: string }>;
+) => Promise<{ token: string }>;
 
 /** Why {@link generateInvitation} refused the inviter's file. Each is
  * user-actionable and thrown before any secret is generated; anything else it
@@ -658,7 +654,6 @@ export async function generateInvitation(params: {
         ? { connectionEndpoint: token.connectionEndpoint }
         : {}),
       ...runRelays,
-      consoleInvitation: minted.invitation,
     };
   }
 

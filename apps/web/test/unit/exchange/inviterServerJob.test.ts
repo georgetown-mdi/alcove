@@ -62,16 +62,6 @@ const minted = {
   standardization: mintedStandardization,
 };
 
-/** The id `POST /api/jobs/invitation` answered for a console WebRTC mint. */
-const CONSOLE_INVITATION = "0b5f3a52-6c1d-4e8f-9a2b-3c4d5e6f7a8b";
-
-/** A console WebRTC mint: the CLI holds the secret, so the browser does not. */
-const consoleMinted = {
-  ...minted,
-  sharedSecret: undefined,
-  consoleInvitation: CONSOLE_INVITATION,
-};
-
 const inputCsv =
   "first_name,last_name,program_code,secret\nAlice,Smith,42,shh\n";
 
@@ -156,7 +146,7 @@ describe("inviterServerJobConfig", () => {
 
   test("builds the webrtc arm, which names no server", () => {
     const config = inviterServerJobConfig({
-      minted: consoleMinted,
+      minted: { ...minted, sharedSecret: VALID_SHARED_SECRET },
       inputSource: { kind: "inline", csv: inputCsv },
       transport: { channel: "webrtc" },
       options: { peerTimeoutMs: 60_000 },
@@ -164,8 +154,7 @@ describe("inviterServerJobConfig", () => {
     const intent = intentFor(config);
     expect(intent.channel).toBe("webrtc");
     expect(intent.side).toBe("inviter");
-    expect(intent).toMatchObject({ invitation: CONSOLE_INVITATION });
-    expect("sharedSecret" in intent).toBe(false);
+    expect(intent.sharedSecret).toBe(VALID_SHARED_SECRET);
     expect("server" in intent).toBe(false);
     expect(
       jobExchangeIntentSchema.safeParse(intent).error?.issues,
@@ -206,7 +195,7 @@ describe("inviterServerJobConfig", () => {
     });
     const intent = intentFor(
       inviterServerJobConfig({
-        minted: consoleMinted,
+        minted: { ...minted, sharedSecret: VALID_SHARED_SECRET },
         inputSource: { kind: "inline", csv: inputCsv },
         transport,
       }),
@@ -252,7 +241,7 @@ describe("inviterServerJobConfig", () => {
     });
     const intent = intentFor(
       inviterServerJobConfig({
-        minted: consoleMinted,
+        minted: { ...minted, sharedSecret: VALID_SHARED_SECRET },
         inputSource: { kind: "inline", csv: inputCsv },
         transport,
       }),

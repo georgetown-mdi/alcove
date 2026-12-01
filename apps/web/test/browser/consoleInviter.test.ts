@@ -52,6 +52,7 @@ import {
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
+import { mintedInvitationResponse } from "./consoleMint";
 import { reachReviewCreate as reachSharedReviewCreate } from "./acceptFixtures";
 
 import type { CapturedDownload } from "./captureDownloads";
@@ -158,7 +159,8 @@ interface StubOptions {
   holdDeletes?: boolean;
 }
 
-/** The same-origin job API, stubbed at the global fetch boundary. Unmatched URLs fall
+/** The same-origin job API, stubbed at the global fetch boundary, a WebRTC
+ * invitation mint answering a token for its request. Unmatched URLs fall
  * through to the real fetch so the runner's own traffic is untouched. */
 function stubJobApi(options: StubOptions = {}): {
   captured: Array<CapturedRequest>;
@@ -282,6 +284,10 @@ function stubJobApi(options: StubOptions = {}): {
           return webrtcGate.then(() => jsonResponse(webrtc));
         return Promise.resolve(jsonResponse(webrtc));
       }
+      if (url === "/api/jobs/invitation" && init?.method === "POST")
+        return mintedInvitationResponse(
+          typeof init.body === "string" ? init.body : undefined,
+        );
       if (url === "/api/jobs")
         return Promise.resolve(
           options.conflict !== undefined

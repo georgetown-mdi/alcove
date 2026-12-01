@@ -27,6 +27,8 @@ import { MAX_MOUNTED_KEY_FILE_BYTES } from "./mountedKeyFile";
 import { readBoundedMountedBytes } from "./boundedMountedFile";
 import { writeReplacing } from "./configHandBack";
 
+import type { WorkingFolderExchangeFileName } from "@jobContract/consoleInvitation";
+
 /** The paths of an exchange's configuration and key file. */
 export interface ExchangeFilePaths {
   configPath: string;
@@ -51,22 +53,32 @@ function digestOf(bytes: Buffer): string {
   return crypto.createHash("sha256").update(bytes).digest("hex");
 }
 
+/** Why a webrtc run's files refused it ({@link WorkingFolderFilesRefusedError}). */
+export type WorkingFolderFilesFault = "present" | "unwritable" | "absent";
+
+const WORKING_FOLDER_FILES_FAULT_MESSAGES: Record<
+  WorkingFolderFilesFault,
+  string
+> = {
+  present: "the working folder already holds an exchange configuration",
+  unwritable:
+    "the exchange configuration could not be written to the working folder",
+  absent: "the working folder holds neither file of the invitation's mint",
+};
+
 /**
- * Thrown when a webrtc run cannot write its files into the working folder:
- * `present` when an `alcove.yaml` or `.alcove.key` is already there,
- * `unwritable` when the folder refused the write. `heldByConsoleExchange` says
- * both files are there with the bytes an earlier exchange on this console
- * left. Nothing is left behind.
+ * Thrown when a webrtc run cannot run over or write its files in the working
+ * folder: `present` when an `alcove.yaml` or `.alcove.key` is already there
+ * and is not the run's own, `unwritable` when the folder refused the write,
+ * `absent` when an inviter's run finds neither file its invitation's mint
+ * left. `heldByConsoleExchange` says both files are there with the bytes an
+ * earlier exchange on this console left. Nothing is left behind.
  */
 export class WorkingFolderFilesRefusedError extends Error {
-  readonly fault: "present" | "unwritable";
+  readonly fault: WorkingFolderFilesFault;
   readonly heldByConsoleExchange: boolean;
-  constructor(fault: "present" | "unwritable", heldByConsoleExchange = false) {
-    super(
-      fault === "present"
-        ? "the working folder already holds an exchange configuration"
-        : "the exchange configuration could not be written to the working folder",
-    );
+  constructor(fault: WorkingFolderFilesFault, heldByConsoleExchange = false) {
+    super(WORKING_FOLDER_FILES_FAULT_MESSAGES[fault]);
     this.name = "WorkingFolderFilesRefusedError";
     this.fault = fault;
     this.heldByConsoleExchange = heldByConsoleExchange;
@@ -89,6 +101,25 @@ export function workingFolderExchangeFilePaths(
 export function workingFolderExchangeFilesPresent(dataRoot: string): boolean {
   const { configPath, keyPath } = workingFolderExchangeFilePaths(dataRoot);
   return jobPathPresent(configPath) || jobPathPresent(keyPath);
+}
+
+/** The names of the working folder's two exchange files that may still be
+ * there: taken by anything, a link included, or not known to be gone. */
+export function workingFolderExchangeFilesLeft(
+  dataRoot: string,
+): Array<WorkingFolderExchangeFileName> {
+  const { configPath, keyPath } = workingFolderExchangeFilePaths(dataRoot);
+  const mayRemain = (filePath: string): boolean => {
+    try {
+      return fs.lstatSync(filePath, { throwIfNoEntry: false }) !== undefined;
+    } catch {
+      return true;
+    }
+  };
+  return [
+    ...(mayRemain(configPath) ? [JOB_FILE_NAMES.config] : []),
+    ...(mayRemain(keyPath) ? [JOB_FILE_NAMES.key] : []),
+  ];
 }
 
 /** Remove `filePath` if present, leaving the caller's own error the one

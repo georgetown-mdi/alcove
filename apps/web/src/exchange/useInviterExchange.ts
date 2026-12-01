@@ -33,7 +33,6 @@ import {
 } from "@psi/transport/defaultRelaySwitch";
 import {
   COORDINATION_SERVER_CHANGED_REFUSAL,
-  INVITATION_NOT_HELD_REFUSAL,
   MOUNTED_KEY_FILE_ABSENT_REFUSAL,
   MOUNTED_KEY_FILE_INVALID_REFUSAL,
   MOUNTED_KEY_FILE_NEWER_REFUSAL,
@@ -46,6 +45,7 @@ import {
   SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL,
   WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
   WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL,
+  WORKING_FOLDER_INVITATION_ABSENT_REFUSAL,
   WORKING_FOLDER_UNWRITABLE_REFUSAL,
   isJobCreateRefusalReason,
 } from "@jobContract/jobCreateRefusal";
@@ -520,8 +520,8 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
   [WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL]: () =>
     workingFolderHoldsExchangeFailure(
       "The console did not start this exchange. Your working folder " +
-        "holds alcove.yaml and .alcove.key from an exchange this console " +
-        "started with an earlier invitation. ",
+        "holds the alcove.yaml and .alcove.key of another invitation this " +
+        "console created or accepted. ",
     ),
   // A WebRTC run whose alcove.yaml and .alcove.key the working folder refused.
   // Nothing was written, so once the mount is fixed a retry of the same
@@ -561,17 +561,17 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
             "Start over, check the coordination server and relay, then " +
             "create a fresh invitation.",
         },
-  // A WebRTC invitation whose alcove.yaml and .alcove.key the console does
-  // not hold: a retry refuses identically, so only a new invitation runs.
-  [INVITATION_NOT_HELD_REFUSAL]: () => ({
+  // A WebRTC invitation whose alcove.yaml and .alcove.key are both gone from
+  // the working folder: the run writes neither, so a retry refuses
+  // identically, and the folder is empty for a new invitation.
+  [WORKING_FOLDER_INVITATION_ABSENT_REFUSAL]: () => ({
     category: "config",
-    title: "The console does not hold this invitation's files",
+    title: "This invitation's files are not in your working folder",
     message:
       "The console did not start this exchange. The alcove.yaml and " +
-      ".alcove.key it wrote for this invitation are gone from your working " +
-      "folder, a newer invitation replaced them, or the console restarted. " +
-      "Start over, create a fresh invitation, and send your partner the new " +
-      "one.",
+      ".alcove.key created with this invitation are no longer in your " +
+      "working folder. Start over, create a fresh invitation, and send your " +
+      "partner the new one.",
   }),
   // A WebRTC run of the opened configuration whose file is no longer one the
   // console runs in place: the file has to be fixed and opened again.
@@ -1297,7 +1297,6 @@ export function inviterServerJobConfig({
     | "standardization"
     | "includeOwnColumns"
     | "includeMatchingKey"
-    | "consoleInvitation"
   > &
     Partial<Pick<GeneratedInvitation, "sharedSecret">>;
   inputSource: JobInputSource;
@@ -1308,8 +1307,7 @@ export function inviterServerJobConfig({
   /** Whether the operator opened the mounted configuration for this exchange,
    * forwarded unchanged. False for an exchange authored here, whose hand-off
    * then merges nothing from the mount. True sends no secret: the run uses
-   * the key file beside the opened configuration. An invitation the console
-   * minted sends its id instead of the secret. */
+   * the key file beside the opened configuration. */
   mountedConfigurationOpened?: boolean;
   /** Whether the operator converted the opened configuration to the console's
    * own folders and signing identity, forwarded unchanged. */
@@ -1319,7 +1317,9 @@ export function inviterServerJobConfig({
     transport,
     side: "inviter",
     linkageTerms: minted.linkageTerms,
-    ...secretSourceOf(minted, mountedConfigurationOpened === true),
+    ...(mountedConfigurationOpened === true || minted.sharedSecret === undefined
+      ? {}
+      : { sharedSecret: minted.sharedSecret }),
     inputSource,
     ...(minted.metadata !== undefined ? { metadata: minted.metadata } : {}),
     ...(minted.standardization !== undefined
@@ -1383,7 +1383,6 @@ export function consoleInvitationRequest({
   const {
     mode: _mode,
     sharedSecret: _sharedSecret,
-    invitation: _invitation,
     inputCsv: _inputCsv,
     expectedPartnerDeduplicate: _expectedPartnerDeduplicate,
     mountedConfigurationOpened: _mountedConfigurationOpened,
@@ -1396,23 +1395,6 @@ export function consoleInvitationRequest({
     inputFile: { name: inputSource.name },
     lifetimeSeconds: prepared.lifetimeSeconds,
   };
-}
-
-/** Where an inviter's run takes its secret from: the key file beside an
- * opened configuration, the files the console's `alcove invite` wrote for its
- * invitation, or else the secret this browser minted. */
-function secretSourceOf(
-  minted: Partial<
-    Pick<GeneratedInvitation, "sharedSecret" | "consoleInvitation">
-  >,
-  mountedConfigurationOpened: boolean,
-): Pick<ServerJobExchangeDriverConfig, "sharedSecret" | "invitation"> {
-  if (mountedConfigurationOpened) return {};
-  if (minted.consoleInvitation !== undefined)
-    return { invitation: minted.consoleInvitation };
-  return minted.sharedSecret !== undefined
-    ? { sharedSecret: minted.sharedSecret }
-    : {};
 }
 
 /**

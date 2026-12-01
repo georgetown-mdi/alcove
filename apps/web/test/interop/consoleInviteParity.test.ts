@@ -206,20 +206,15 @@ describe("a console WebRTC invitation", () => {
     const minted = await manager.mintWebrtcInvitation(
       request({ lifetimeSeconds: 1 }),
     );
-    const expires = Date.parse(
-      String((await decodeInvitation(minted.token)).expires),
-    );
+    const token = await decodeInvitation(minted.token);
+    const expires = Date.parse(String(token.expires));
     await waitFor(() => Date.now() > expires + 100, {
       timeoutMs: 10_000,
       message: "the invitation did not expire",
     });
 
     const id = await manager.createJob(
-      validWebrtcIntent({
-        side: "inviter",
-        sharedSecret: undefined,
-        invitation: minted.invitation,
-      }),
+      validWebrtcIntent({ side: "inviter", sharedSecret: token.sharedSecret }),
     );
     await waitFor(() => manager.getJob(id)?.terminal != null, {
       timeoutMs: CLI_INVOCATION_TIMEOUT_MS,

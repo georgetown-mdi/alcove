@@ -1,4 +1,7 @@
-import { INVITATION_REFUSED_REASON } from "@jobContract/consoleInvitation";
+import {
+  INVITATION_REFUSED_REASON,
+  WORKING_FOLDER_EXCHANGE_FILE_NAMES,
+} from "@jobContract/consoleInvitation";
 import { isJobCreateRefusalReason } from "@jobContract/jobCreateRefusal";
 
 import {
@@ -7,9 +10,12 @@ import {
   readJsonOrNull,
 } from "./jobApiBody";
 
+import type {
+  MintedConsoleInvitation,
+  WorkingFolderExchangeFileName,
+} from "@jobContract/consoleInvitation";
 import type { JobCreateRefusalReason } from "@jobContract/jobCreateRefusal";
 import type { JobWebrtcInvitationRequest } from "@jobContract/intentSchemas";
-import type { MintedConsoleInvitation } from "@jobContract/consoleInvitation";
 
 /**
  * Why the console minted no invitation:
@@ -21,12 +27,22 @@ import type { MintedConsoleInvitation } from "@jobContract/consoleInvitation";
  * - `busy`: an exchange holds the console, or another invitation is being
  *   created.
  * - `failed`: any other answer, or none.
+ *
+ * `filesLeft` names the exchange files the console could not remove after a
+ * refused or failed mint; empty where it removed them, or did not say.
  */
 export type ConsoleInvitationRefusal =
-  | { kind: "cli-refused"; cliMessage: string | null }
+  | {
+      kind: "cli-refused";
+      cliMessage: string | null;
+      filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>;
+    }
   | { kind: "console-state"; reason: JobCreateRefusalReason }
   | { kind: "busy" }
-  | { kind: "failed" };
+  | {
+      kind: "failed";
+      filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>;
+    };
 
 /** Thrown by {@link mintConsoleInvitation} for an answer other than a mint. */
 export class ConsoleInvitationMintError extends Error {
@@ -36,21 +52,41 @@ export class ConsoleInvitationMintError extends Error {
   }
 }
 
+const FAILED: ConsoleInvitationRefusal = { kind: "failed", filesLeft: [] };
+
+/** The exchange file names `value` lists, in their own order and once each;
+ * anything else in it is dropped. */
+function filesLeftOf(
+  value: unknown,
+): ReadonlyArray<WorkingFolderExchangeFileName> {
+  if (!Array.isArray(value)) return [];
+  const listed: ReadonlyArray<unknown> = value;
+  return WORKING_FOLDER_EXCHANGE_FILE_NAMES.filter((name) =>
+    listed.includes(name),
+  );
+}
+
 function refusalOf(status: number, body: unknown): ConsoleInvitationRefusal {
   if (status === 409) return { kind: "busy" };
-  if (!isRecord(body)) return { kind: "failed" };
+  if (!isRecord(body)) return FAILED;
   if (
     status === 400 &&
     body.reason === INVITATION_REFUSED_REASON &&
     (typeof body.cliMessage === "string" || body.cliMessage === null)
   )
-    return { kind: "cli-refused", cliMessage: body.cliMessage };
+    return {
+      kind: "cli-refused",
+      cliMessage: body.cliMessage,
+      filesLeft: filesLeftOf(body.filesLeft),
+    };
   if (
     (status === 400 || status === 500) &&
     isJobCreateRefusalReason(body.reason)
   )
     return { kind: "console-state", reason: body.reason };
-  return { kind: "failed" };
+  if (status === 500)
+    return { kind: "failed", filesLeft: filesLeftOf(body.filesLeft) };
+  return FAILED;
 }
 
 /**
@@ -71,7 +107,7 @@ export async function mintConsoleInvitation(
       body: JSON.stringify(request),
     });
   } catch {
-    throw new ConsoleInvitationMintError({ kind: "failed" });
+    throw new ConsoleInvitationMintError(FAILED);
   }
   const body = await readJsonOrNull(
     response,
@@ -79,11 +115,7 @@ export async function mintConsoleInvitation(
   );
   if (response.status !== 201)
     throw new ConsoleInvitationMintError(refusalOf(response.status, body));
-  if (
-    !isRecord(body) ||
-    typeof body.invitation !== "string" ||
-    typeof body.token !== "string"
-  )
-    throw new ConsoleInvitationMintError({ kind: "failed" });
-  return { invitation: body.invitation, token: body.token };
+  if (!isRecord(body) || typeof body.token !== "string")
+    throw new ConsoleInvitationMintError(FAILED);
+  return { token: body.token };
 }
