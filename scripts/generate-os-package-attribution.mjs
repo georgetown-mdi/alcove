@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// OS-layer attribution list for the default and FIPS images: every package the
-// image's package manager records, with its version and the license string it
-// declares, written beside NOTICE. Arguments: usage() below.
+// OS-layer attribution list for the default, FIPS and SFTP relay images: every
+// package the image's package manager records, with its version and the license
+// string it declares, written beside NOTICE. Arguments: usage() below.
 //
 // `--image <tag>` runs the query against a built image, as image_smoke.yaml
 // does against the image that job built; `--query-output` reads the manager's
@@ -49,7 +49,18 @@ export const IMAGES = {
       'rpm -qa --qf "%{NAME}\\t%|EPOCH?{%{EPOCH}}:{0}|\\t%{VERSION}\\t%{RELEASE}\\t%{ARCH}\\t%{LICENSE}\\n"',
     parse: parseRpmQueryOutput,
   },
+  // Not NOTICE-os-packages-relay.tsv, which is the coturn relay image's list.
+  "sftp-relay": {
+    subject: "the SFTP relay image",
+    dockerfile: "packages/sftp-relay/Dockerfile",
+    listFile: "NOTICE-os-packages-sftp-relay.tsv",
+    query: "apk list --installed",
+    parse: parseApkListInstalled,
+  },
 };
+
+/** The image names, as a usage line and a refusal list them. */
+const IMAGE_NAMES = Object.keys(IMAGES);
 
 /** The shape a comparison date is stated in. */
 const COMPARISON_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -93,7 +104,7 @@ export function architecturesStatement(comparedOn) {
 export function imageConfig(variant) {
   if (typeof variant !== "string" || !Object.hasOwn(IMAGES, variant)) {
     throw new Error(
-      `no image is named ${variant}; the images are ${Object.keys(IMAGES).join(" and ")}`,
+      `no image is named ${variant}; the images are ${IMAGE_NAMES.join(", ")}`,
     );
   }
   return IMAGES[variant];
@@ -441,8 +452,8 @@ export function generateList(
 
 function usage() {
   console.error(
-    "usage: node scripts/generate-os-package-attribution.mjs <default|fips> --image <tag>\n" +
-      "       node scripts/generate-os-package-attribution.mjs <default|fips> --query-output <path|->\n\n" +
+    `usage: node scripts/generate-os-package-attribution.mjs <${IMAGE_NAMES.join("|")}> --image <tag>\n` +
+      `       node scripts/generate-os-package-attribution.mjs <${IMAGE_NAMES.join("|")}> --query-output <path|->\n\n` +
       "Writes the image's list beside NOTICE. With --check it writes nothing,\n" +
       "names every package that moved, and fails when the package set or a\n" +
       "license moved; a version that moved it only reports. --image needs\n" +
@@ -483,7 +494,9 @@ function parseArguments(argv) {
     throw new Error(`unknown argument ${flag}`);
   }
   if (options.variant === undefined || options.variant.startsWith("-"))
-    throw new Error("the first argument names the image: default or fips");
+    throw new Error(
+      `the first argument names the image: ${IMAGE_NAMES.join(", ")}`,
+    );
   if ((options.image === undefined) === (options.queryOutput === undefined))
     throw new Error("give exactly one of --image and --query-output");
   return options;

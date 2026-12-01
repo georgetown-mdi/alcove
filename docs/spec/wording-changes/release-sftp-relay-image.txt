@@ -1,0 +1,41 @@
+# The SFTP relay image published at release, and its one-fragment limit.
+- Two container images are built from this repository: the shipped CLI image (`Dockerfile`) and the FIPS variant (`Dockerfile.fips`), published beside it under `-fips` tags. -> This document covers two of the container images built from this repository: the shipped CLI image (`Dockerfile`) and the FIPS variant (`Dockerfile.fips`), published beside it under `-fips` tags.
+- - -> A release also publishes the SFTP relay's image (`packages/sftp-relay/Dockerfile`) as `ghcr.io/georgetown-mdi/alcove-sftp-relay` ([RELEASES.md](../RELEASES.md#sftp-relay-image)), which this document covers only in [The OS-layer attribution lists](#the-os-layer-attribution-lists); that Dockerfile pins its own base by digest.
+- One generated list per image sits beside `NOTICE`: [`NOTICE-os-packages-default.tsv`](../../NOTICE-os-packages-default.tsv) and [`NOTICE-os-packages-fips.tsv`](../../NOTICE-os-packages-fips.tsv). -> One generated list per image sits beside `NOTICE`: [`NOTICE-os-packages-default.tsv`](../../NOTICE-os-packages-default.tsv), [`NOTICE-os-packages-fips.tsv`](../../NOTICE-os-packages-fips.tsv) and, for the SFTP relay image (`packages/sftp-relay/Dockerfile`), [`NOTICE-os-packages-sftp-relay.tsv`](../../NOTICE-os-packages-sftp-relay.tsv).
+- `NOTICE` covers this repository's npm tree by construction and `npm sbom` reaches no OS package, so these two files are where an image's OS layer is attributed. -> `NOTICE` covers this repository's npm tree by construction and `npm sbom` reaches no OS package, so these files are where an image's OS layer is attributed.
+- Both images carry them, with `NOTICE` and `NOTICE-os-packages.md`, in `/app/`. -> The default and FIPS images carry them, with `NOTICE` and `NOTICE-os-packages.md`, in `/app/`; the SFTP relay image carries none of them.
+- The relay image `infra/relay/Dockerfile` pins has a third list, [`NOTICE-os-packages-relay.tsv`](../../NOTICE-os-packages-relay.tsv): package, version, source package, source version and homepage, with no licence column. -> The relay image `infra/relay/Dockerfile` pins has a list of its own, [`NOTICE-os-packages-relay.tsv`](../../NOTICE-os-packages-relay.tsv): package, version, source package, source version and homepage, with no licence column.
+- - -> SFTP relay image: the same `apk list --installed` query.
+- - -> Its Dockerfile pins the default image's base digest and installs no package.
+- Neither Dockerfile names its final stage, so a `--target` query cannot reach the runtime layer and both images are queried by tag. -> No Dockerfile of the three names its final stage, so a `--target` query cannot reach the runtime layer and every image is queried by tag.
+- Both images built without a layer cache at both architectures, the FIPS variant on 2026-11-29 and the default image on 2026-11-06. -> The default and FIPS images built without a layer cache at both architectures, the FIPS variant on 2026-11-29 and the default image on 2026-11-06.
+- Neither list holds the Node.js runtime or the npm bundled with it. -> No list holds the Node.js runtime or the npm bundled with it.
+- The default image's base installs both outside apk, and the FIPS variant unpacks them from the `nodejs.org` tarball `ARG NODE_VERSION` names, so neither package manager records either and no generated list names one. -> The base the default and SFTP relay images share installs both outside apk, and the FIPS variant unpacks them from the `nodejs.org` tarball `ARG NODE_VERSION` names, so neither package manager records either and no generated list names one.
+- SFTP relay image base | `packages/sftp-relay/Dockerfile`, both stages | The `node:26-alpine` index digest | automatic | The `docker` block at `/packages/sftp-relay`. -> SFTP relay image base | `packages/sftp-relay/Dockerfile`, both stages | The `node:26-alpine` index digest | automatic | The `docker` block at `/packages/sftp-relay`. The attribution list `NOTICE-os-packages-sftp-relay.tsv` moves in the same diff.
+- - -> The published image is scanned when a release builds it, and the weekly scan of published images reads the Alcove image alone ([RELEASES.md](../RELEASES.md#image-vulnerability-scan)).
+- - -> **One frame a message.**
+- - -> A message in more than one WebSocket frame (`SFTP_RELAY_MAX_MESSAGE_FRAGMENTS`, 1) is refused: `ws` closes the WebSocket with 1008, and the relay ends the TCP connection and forwards none of the message.
+- - -> The web application's SFTP client sends each message as one frame ([Measured fragments](#measured-fragments)).
+- - -> Measured fragments
+- - -> Measured 2026-12-01 in the development container (Node v26.14.0, `ws` 8.23.0) through a probe outside the repository: Chromium 159.0.8154.6, its headless shell and its full build alike, sent binary messages to a `ws` server that takes one frame a message, so a message sent in fragments closed with 1008.
+- - -> **The browser client's messages.**
+- - -> The web application's SFTP client sends each write in messages of at most 65,536 bytes, the per-message cap (`SSH_RELAY_MAX_MESSAGE_BYTES` in `apps/web/src/psi/transport/browserSsh/sshRelayStream.ts`).
+- - -> **One message at a time.**
+- - -> Chromium sent each message of 1 to 98,304 bytes as one frame, 65,536 bytes included.
+- - -> It split the messages of 131,072 and 1,048,576 bytes.
+- - -> **Back to back.**
+- - -> 64 messages of 65,536 bytes sent on one socket without waiting, 4,194,304 bytes buffered at the peak, each arrived as one frame.
+- - -> **Other browsers.**
+- - -> Firefox 159.0 and Safari 26.6.2 split no message up to 4,194,304 bytes ([WEBSOCKET_RELAY.md](WEBSOCKET_RELAY.md#measured-fragments)).
+- - -> They were not measured against this relay.
+- - -> **The client through the relay.**
+- - -> The browser suite runs the client in Chromium through the relay to an OpenSSH server, a write of 8 MiB among its cases ([Tests](#tests)).
+- The bound does not cover a message the browser sends in WebSocket fragments while `ws` assembles it, before the relay sees it. -> A message in more than one frame is refused ([One frame a message](#forwarding)), so a message still arriving holds at most one fragment and one frame in progress, within the per-message cap.
+- `ws` bounds that assembly by the per-message cap and by its default of 16,384 fragments a message, above which it closes the WebSocket with 1008. -> -
+- A message of 1-byte fragments held about 2 MB for each connection while it was assembled, measured on the standalone runner. -> -
+- 1008 | `tooManyFragments` | A message in more fragments than `ws` allows, closed by `ws`. -> 1008 | `tooManyFragments` | A message in more than one frame, closed by `ws`.
+- - -> A release publishes it as `ghcr.io/georgetown-mdi/alcove-sftp-relay` ([RELEASES.md](../RELEASES.md#sftp-relay-image)).
+- `apps/cli/test/integration/sftpRelay.test.ts` writes and reads a file over SFTP through the relay, and drives each `Origin` case, the fixed target, backpressure each way, each row of the close table but the connect timeout, the 1009 close, the close wait of a TCP end, the connection cap, and the pings. -> `apps/cli/test/integration/sftpRelay.test.ts` writes and reads a file over SFTP through the relay, and drives each `Origin` case, the fixed target, backpressure each way, each row of the close table but the connect timeout, the 1009 close, the 1008 close of a message in two fragments with none of it forwarded, the close wait of a TCP end, the connection cap, and the pings.
+- - -> **The browser client.**
+- - -> `apps/web/test/browser/browserSftpClient.test.ts` and `browserSftpTransport.test.ts` run the web application's SFTP client in Chromium through the relay to an OpenSSH server, so a message the client sends in more than one frame fails them with 1008.
+- - -> `.github/workflows/release.yaml` publishes it, and `scripts/release-dry-run.test.mjs` holds that it is scanned, signed, verified and attested ([RELEASES.md](../RELEASES.md#sftp-relay-image)).

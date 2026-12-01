@@ -9,8 +9,10 @@ holds.
 The packages themselves are listed beside this file, one row per installed
 package with the version and, where the image's own package manager declares
 one, its license string:
-[`NOTICE-os-packages-default.tsv`](NOTICE-os-packages-default.tsv) and
-[`NOTICE-os-packages-fips.tsv`](NOTICE-os-packages-fips.tsv), plus the relay
+[`NOTICE-os-packages-default.tsv`](NOTICE-os-packages-default.tsv),
+[`NOTICE-os-packages-fips.tsv`](NOTICE-os-packages-fips.tsv) and the SFTP relay
+image's [`NOTICE-os-packages-sftp-relay.tsv`](NOTICE-os-packages-sftp-relay.tsv),
+plus the relay
 image's [`NOTICE-os-packages-relay.tsv`](NOTICE-os-packages-relay.tsv), which is
 measured by hand rather than generated and carries no license column because
 dpkg declares none (see its section below). [`NOTICE`](NOTICE)
@@ -20,27 +22,30 @@ derived, and what they do and do not measure, is in
 
 ## Scope
 
-It covers both images this repository builds, and the relay image it pins, on
-the same terms:
+It covers the three images this repository builds, and the relay image it pins,
+on the same terms:
 
 - The default image, built from `Dockerfile` and published as
   `ghcr.io/georgetown-mdi/alcove:X.Y.Z` and the floating tags beside it.
 - The FIPS variant, built from `Dockerfile.fips` and published as
   `ghcr.io/georgetown-mdi/alcove:X.Y.Z-fips` and the floating tags beside it.
+- The SFTP relay image, built from `packages/sftp-relay/Dockerfile` and
+  published as `ghcr.io/georgetown-mdi/alcove-sftp-relay:X.Y.Z` and the
+  floating tags beside it.
 - The relay image, which `infra/relay/Dockerfile` pins as
   `docker.io/coturn/coturn:4.19.2` by digest. The Dockerfile adds no package,
   so the digest fixes the package set.
 
 Coverage of the variant is not conditional on a tag: this statement holds for
-any image built from either Dockerfile at the pins its list records, whether or
-not a release has pushed that image.
+any image built from any of the three Dockerfiles at the pins its list records,
+whether or not a release has pushed that image.
 
 It does not reach two things:
 
 - The Node.js runtime and the npm bundled with it. Neither arrives through a
-  package manager -- the default image's base installs both, and the variant
-  unpacks them from an upstream `nodejs.org` tarball -- so neither list holds a
-  row for them and nothing below names where their source is published. What
+  package manager -- the base the default and SFTP relay images share installs
+  both, and the variant unpacks them from an upstream `nodejs.org` tarball -- so
+  no list holds a row for them and nothing below names where their source is published. What
   identifies each is the base digest and the tarball hash
   [`docs/spec/CONTAINER_IMAGES.md`](docs/spec/CONTAINER_IMAGES.md) records.
 - This repository's own npm tree, its vendored components, and their upstreams.
@@ -49,38 +54,41 @@ It does not reach two things:
 
 ## The binaries are unmodified distribution packages
 
-Every package in either list arrives from its distribution's own repositories,
-installed by that distribution's package manager:
+Every package in those three lists arrives from its distribution's own
+repositories, installed by that distribution's package manager:
 
 - Default image: the pinned `node:26-alpine` base ships every package but the
   `samba-client` closure, which one `apk add --no-cache samba-client` installs.
+- SFTP relay image: the same pinned `node:26-alpine` base ships every package,
+  and its Dockerfile installs none.
 - FIPS variant: the pinned Amazon Linux 2023 base ships the rest, and the
   `dnf install` transactions add `tar`, `gzip`, `xz`, `findutils`,
   `libatomic`, `samba-client` and `openssl`, followed by one `dnf swap` onto
   the certified OpenSSL FIPS provider package. Every transaction resolves
   against the release snapshot `AL2023_RELEASEVER` pins.
 
-Neither Dockerfile compiles, patches, relinks or rebuilds a package, and
-neither adds a package repository of its own.
+No Dockerfile of the three compiles, patches, relinks or rebuilds a package,
+and none adds a package repository of its own.
 
 **What would falsify that.** An instruction that builds a package from source
 (`abuild`, `rpmbuild`, a `make install`), applies a patch to one, overwrites a
 file a package owns, or installs from a repository outside the base
-distribution's. A reader checking this claim reads the two Dockerfiles for
+distribution's. A reader checking this claim reads the three Dockerfiles for
 those, not this paragraph.
 
 Each runtime stage does change the installed filesystem: it deletes files it
-does not need and clears the setuid and setgid bits on the files
-[`docs/spec/CONTAINER_IMAGES.md`](docs/spec/CONTAINER_IMAGES.md) enumerates.
+does not need, and the default and FIPS stages clear the setuid and setgid bits
+on the files [`docs/spec/CONTAINER_IMAGES.md`](docs/spec/CONTAINER_IMAGES.md)
+enumerates.
 Neither is a change to a package's compiled contents, so the corresponding
 source for every binary an image ships is the distribution's own, unmodified.
 
 ## Where the source is published
 
-### The default image: Alpine
+### The default image and the SFTP relay image: Alpine
 
-The pinned base digest resolves to Alpine 3.24.2, which the list's
-`alpine-release` row states.
+The base digest both pin resolves to Alpine 3.24.2, which the default image's
+list's `alpine-release` row states.
 
 - **Build recipes and Alpine's own patches**: the aports repository,
   `https://gitlab.alpinelinux.org/alpine/aports`, on the stable branch for that

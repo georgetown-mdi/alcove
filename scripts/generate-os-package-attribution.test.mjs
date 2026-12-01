@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -484,6 +484,21 @@ describe("querying a built image", () => {
     expect(fips[6]).toContain("%{LICENSE}");
   });
 
+  it("queries the SFTP relay image with apk, into a list of its own", () => {
+    expect(dockerQueryArgv("sftp-relay", "alcove-sftp-relay:smoke")).toEqual([
+      "run",
+      "--rm",
+      "--entrypoint",
+      "sh",
+      "alcove-sftp-relay:smoke",
+      "-c",
+      "apk list --installed",
+    ]);
+    const listFiles = Object.values(IMAGES).map((image) => image.listFile);
+    expect(new Set(listFiles).size).toBe(listFiles.length);
+    expect(listFiles).not.toContain("NOTICE-os-packages-relay.tsv");
+  });
+
   it("refuses an image it has no query for, and a missing tag", () => {
     expect(() => dockerQueryArgv("alpine", "alcove:smoke")).toThrow(
       /no image is named alpine/,
@@ -494,7 +509,15 @@ describe("querying a built image", () => {
 
 describe("the committed lists", () => {
   for (const [variant, image] of Object.entries(IMAGES)) {
-    const text = readFileSync(resolve(root, image.listFile), "utf8");
+    const listPath = resolve(root, image.listFile);
+    it(`${image.listFile} is committed`, () => {
+      expect(
+        existsSync(listPath),
+        `generate it from a built image: node scripts/generate-os-package-attribution.mjs ${variant} --image <tag>`,
+      ).toBe(true);
+    });
+    if (!existsSync(listPath)) continue;
+    const text = readFileSync(listPath, "utf8");
 
     it(`${image.listFile} states the base pin ${image.dockerfile} names`, () => {
       expect(readListBasePin(text)).toBe(

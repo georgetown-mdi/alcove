@@ -112,8 +112,10 @@ describe("the release publish job's image builds", () => {
     expect(builds.map((step) => step.id).sort()).toEqual([
       "build",
       "build_fips",
+      "build_sftp_relay",
       "default_build",
       "fips_build",
+      "sftp_relay_build",
     ]);
   });
 

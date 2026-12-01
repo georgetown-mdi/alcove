@@ -66,7 +66,8 @@ jobs:
   # prerelease is never on the newest line, and its second answer,
   # `prerelease`, keeps the `X.Y` and `X.Y-fips` tags where they are, marks
   # the GitHub Release as a prerelease, and lets the pages job deploy it. The
-  # third, `moves_latest`, decides the `latest` and `latest-fips` image tags:
+  # third, `moves_latest`, decides the `latest` and `latest-fips` image tags,
+  # and the SFTP relay image's `latest`:
   # the newest answer for a release, and for a prerelease whether the
   # repository has no published final release and no higher release tag.
   # Every other job runs the same for any answer.
@@ -169,9 +170,11 @@ jobs:
     outputs:
       # The manifest-list digest, carried to the launcher job so the reference it
       # stamps and the reference cosign signs below are the same value. The
-      # launchers run the default image alone; the dockerhub job copies both.
+      # launchers run the default image alone; the dockerhub job copies both,
+      # and records the SFTP relay image's, which is on ghcr.io alone.
       digest: ${{ steps.build.outputs.digest }}
       fips_digest: ${{ steps.build_fips.outputs.digest }}
+      sftp_relay_digest: ${{ steps.build_sftp_relay.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -298,20 +301,34 @@ jobs:
           push: false
           tags: alcove:fips-release-candidate
 
+      # The SFTP relay's image, built, loaded and keyed to the default build
+      # as the variant's is.
+      - name: Build the SFTP relay image for scanning (amd64, load into local Docker)
+        id: sftp_relay_build
+        if: ${{ !cancelled() && (steps.default_build.outcome == 'success' || steps.default_build.outcome == 'failure') }}
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: packages/sftp-relay/Dockerfile
+          load: true
+          push: false
+          tags: alcove-sftp-relay:release-candidate
+
       # Same scanner, threshold and exception list as the pull-request gate in
       # image_smoke.yaml, which carries why each input is set the way it is.
       # This is the ship-gate half: a base image pinned months before the tag, or
       # a lockfile resolved as long ago, can have acquired a vulnerability since
       # the pull request that set it.
       #
-      # One gate per published image, and both ahead of the login below, so a
-      # fixable HIGH or CRITICAL in either package closure stops the whole
-      # release rather than publishing the other artifact and withholding this
-      # one. Each scan is keyed to its own build, and the variant's build runs
-      # even after a default-build failure, so a failure in either build or
-      # either gate still lets the surviving sibling build, scan, and report --
-      # a blocked release reports what both images carry and the maintainer
-      # bumps both pins in one pass instead of one per attempt.
+      # One gate per published image, and all of them ahead of the login
+      # below, so a fixable HIGH or CRITICAL in any package closure stops the
+      # whole release rather than publishing the other artifacts and
+      # withholding this one. Each scan is keyed to its own build, and the
+      # variant's and the relay's builds run even after a default-build
+      # failure, so a failure in any build or gate still lets the surviving
+      # siblings build, scan, and report -- a blocked release reports what
+      # every image carries and the maintainer bumps every pin in one pass
+      # instead of one per attempt.
       - name: Scan the release image for vulnerable packages
         id: vulnerability_scan
         if: ${{ !cancelled() && steps.default_build.outcome == 'success' }}
@@ -344,16 +361,33 @@ jobs:
           format: table
           output: trivy-release-image-fips.txt
 
+      - name: Scan the release SFTP relay image for vulnerable packages
+        id: sftp_relay_vulnerability_scan
+        if: ${{ !cancelled() && steps.sftp_relay_build.outcome == 'success' }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: alcove-sftp-relay:release-candidate
+          scanners: vuln
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          trivyignores: .github/trivyignore.yaml
+          exit-code: "1"
+          format: table
+          output: trivy-release-image-sftp-relay.txt
+
       # What the gates concluded, on the run's summary page rather than only
       # inside this job's log, so a blocked release says on its own front page
       # what blocked it and which artifact it was. On a release that publishes,
-      # the same summary is the record that both images were scanned before they
+      # the same summary is the record that every image was scanned before it
       # went out.
       - name: Record the scans in the run summary
-        if: ${{ !cancelled() && (steps.vulnerability_scan.outcome != 'skipped' || steps.fips_vulnerability_scan.outcome != 'skipped') }}
+        if: ${{ !cancelled() && (steps.vulnerability_scan.outcome != 'skipped' || steps.fips_vulnerability_scan.outcome != 'skipped' || steps.sftp_relay_vulnerability_scan.outcome != 'skipped') }}
         env:
           SCAN_OUTCOME: ${{ steps.vulnerability_scan.outcome }}
           FIPS_SCAN_OUTCOME: ${{ steps.fips_vulnerability_scan.outcome }}
+          SFTP_RELAY_SCAN_OUTCOME: ${{ steps.sftp_relay_vulnerability_scan.outcome }}
         run: |
           set -euo pipefail
           report() {
@@ -377,6 +411,7 @@ jobs:
             echo
             report "Default image" "$SCAN_OUTCOME" trivy-release-image.txt
             report "FIPS variant image" "$FIPS_SCAN_OUTCOME" trivy-release-image-fips.txt
+            report "SFTP relay image" "$SFTP_RELAY_SCAN_OUTCOME" trivy-release-image-sftp-relay.txt
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
       # Does the candidate's OWN shipped configuration engage the validated
@@ -457,6 +492,20 @@ jobs:
             echo "ALCOVE_FIPS_TAGS"
           } >>"$GITHUB_OUTPUT"
 
+      # The SFTP relay image's tags: the default image's, under the relay's
+      # own package.
+      - name: Extract the SFTP relay image's metadata
+        id: sftp_relay_meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/georgetown-mdi/alcove-sftp-relay
+          flavor: |
+            latest=false
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ needs.release-line.outputs.prerelease == 'false' }}
+            type=raw,value=latest,enable=${{ needs.release-line.outputs.moves_latest == 'true' }}
+
       # Ahead of the first push rather than after the last one: every step after
       # a failed step is skipped, so an installer that fails behind a push is a
       # published image this job can no longer sign. Installing the tool while
@@ -501,11 +550,11 @@ jobs:
       # -- renaming this file or widening the tag filter above invalidates the
       # verification commands docs/RELEASES.md publishes.
       #
-      # Both published manifests are signed under that one identity, in their
-      # own steps below, so the verification command an operator runs differs
-      # only in the reference. Each is signed by digest rather than by tag, so
-      # what carries the signature is the manifest this run built rather than
-      # whatever the tag resolves to later.
+      # Every published manifest is signed under that one identity, each in
+      # its own step below, so the verification command an operator runs
+      # differs only in the reference. Each is signed by digest rather than by
+      # tag, so what carries the signature is the manifest this run built
+      # rather than whatever the tag resolves to later.
       - name: Sign the image
         run: |
           set -euo pipefail
@@ -576,6 +625,40 @@ jobs:
         with:
           subject-name: ghcr.io/georgetown-mdi/alcove
           subject-digest: ${{ steps.build_fips.outputs.digest }}
+
+      # The SFTP relay's image, in a ghcr.io package of its own, signed,
+      # verified and attested under the same identity as the two above. It
+      # passes no labels, so the image keeps the ones its Dockerfile sets. Not
+      # copied to Docker Hub.
+      - name: Build and push the SFTP relay image
+        id: build_sftp_relay
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: packages/sftp-relay/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.sftp_relay_meta.outputs.tags }}
+
+      - name: Sign the SFTP relay image
+        run: |
+          set -euo pipefail
+          cosign sign --yes \
+            ghcr.io/georgetown-mdi/alcove-sftp-relay@${{ steps.build_sftp_relay.outputs.digest }}
+
+      - name: Verify the SFTP relay image's signature
+        run: |
+          set -euo pipefail
+          cosign verify \
+            --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            ghcr.io/georgetown-mdi/alcove-sftp-relay@${{ steps.build_sftp_relay.outputs.digest }}
+
+      - name: Attest the SFTP relay image's build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/georgetown-mdi/alcove-sftp-relay
+          subject-digest: ${{ steps.build_sftp_relay.outputs.digest }}
 
   # The host-side launchers are handed to an operator as plaintext and pin the
   # image by digest rather than by tag, so a release copy runs exactly the
@@ -777,6 +860,27 @@ jobs:
 
           copy_and_compare "${DEFAULT_DIGEST}" ""
           copy_and_compare "${FIPS_DIGEST}" "-fips"
+
+      # The SFTP relay image's digest beside the two above, for the release
+      # notes (docs/RELEASES.md, step 10). It is not copied to Docker Hub.
+      - name: Record the SFTP relay image's digest
+        env:
+          ALCOVE_TAG: ${{ github.ref_name }}
+          SFTP_RELAY_DIGEST: ${{ needs.publish.outputs.sftp_relay_digest }}
+        run: |
+          set -euo pipefail
+          if ! [[ "${SFTP_RELAY_DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::the publish job's digest output for the SFTP relay image is empty or not sha256: followed by 64 lowercase hex characters" >&2
+            exit 1
+          fi
+          {
+            echo
+            echo "## SFTP relay image (ghcr.io only)"
+            echo
+            echo "| Reference | Digest |"
+            echo "| --- | --- |"
+            echo "| \`ghcr.io/georgetown-mdi/alcove-sftp-relay:${ALCOVE_TAG#v}\` | \`${SFTP_RELAY_DIGEST}\` |"
+          } >>"$GITHUB_STEP_SUMMARY"
 
       # Signed here rather than copied: cosign 3 stores a signature as an OCI
       # referrer of the manifest, which the image copy above does not carry
@@ -1200,7 +1304,7 @@ jobs:
   # A dispatch can come from any branch, so this job holds no write permission
   # by design.
   dry-run:
-    name: Build both images without publishing
+    name: Build the release images without publishing
     if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-26.04
     permissions:
@@ -1270,3 +1374,14 @@ jobs:
           tags: alcove:dry-run-fips
           cache-from: type=gha,scope=dry-run-fips
           cache-to: type=gha,mode=max,scope=dry-run-fips
+
+      - name: Build the SFTP relay image for both platforms
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: packages/sftp-relay/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: false
+          tags: alcove-sftp-relay:dry-run
+          cache-from: type=gha,scope=dry-run-sftp-relay
+          cache-to: type=gha,mode=max,scope=dry-run-sftp-relay
