@@ -21,6 +21,7 @@ import {
 
 import type { AttemptIceServers } from "./weriftPeer";
 import type {
+  MintedTurnServer,
   TurnEntry,
   TurnProviderEntry,
   TurnProviderMintOutcome,
@@ -39,6 +40,8 @@ export interface ProviderTurnRun {
    * left out.
    */
   connection: WebRTCConnectionConfig;
+  /** The minted servers, as {@link connection} lists them. */
+  servers: MintedTurnServer[];
   /** The minted entry's provider, for the run's notices. */
   provider: TurnProviderEntry["provider"];
   /** When the minted credential expires. */
@@ -159,6 +162,7 @@ async function mintProviderEntry(
   );
   return {
     connection: { ...connection, turn },
+    servers: outcome.servers,
     provider: entry.provider,
     expiresAt: outcome.expiresAt,
     mintAgain: () => mintProviderEntry(connection, entry, transport),

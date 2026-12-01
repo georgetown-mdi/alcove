@@ -10,6 +10,7 @@ import {
   allowedRelaysLeaveOutInvitationRelay,
   runEnrollsAtInvitationRegistrar,
   selectRunRelay,
+  turnServerEnrollsAtInvitationRegistrar,
   webSocketRelayEnrollsAtInvitationRegistrar,
   webSocketRelayIsPartnersUnderInvitationExchangeId,
 } from "./relayCredential.js";
@@ -71,6 +72,8 @@ export type RelayTransport = "udp" | "tcp" | "tls";
 export interface RelayCheckContact {
   server: RunTurnServer;
   transport: RelayTransport;
+  /** `turnServerEnrollsAtInvitationRegistrar` for this url. */
+  enrollsAtInvitationRegistrar: boolean;
 }
 
 /** The registrar `invitation_relay` names, and whether a run enrolls there. */
@@ -172,7 +175,14 @@ export function relayCheckPlan(connection: RunRelayConnection): RelayCheckPlan {
   const enrolls = runEnrollsAtInvitationRegistrar(connection);
   return {
     ...(first !== undefined && {
-      contacted: { server: first, transport: turnUrlTransport(first.url) },
+      contacted: {
+        server: first,
+        transport: turnUrlTransport(first.url),
+        enrollsAtInvitationRegistrar: turnServerEnrollsAtInvitationRegistrar(
+          first,
+          connection,
+        ),
+      },
     }),
     notContacted: rest,
     leftOut: turnLeftOut ?? [],

@@ -382,13 +382,31 @@ export function runEnrollsAtInvitationRegistrar(
   const allocating = turn?.[0];
   const allocatesThere =
     allocating !== undefined &&
-    (invitation.turn ?? []).includes(allocating.url) &&
-    allocating.username === undefined &&
-    allocating.credential === undefined;
+    turnServerEnrollsAtInvitationRegistrar(allocating, connection);
   const dialsThere = (websocket ?? []).some((relay) =>
     webSocketRelayEnrollsAtInvitationRegistrar(relay, connection),
   );
   return allocatesThere || dialsThere;
+}
+
+/**
+ * Whether a run allocating on `server` enrolls at the registrar its
+ * connection's `invitationRelay` names on that server's account: the
+ * invitation names a registrar, `server` has a url the invitation names, and
+ * the run presents it the minted credential. Decided by the url, not the
+ * entry's `source`, as {@link runEnrollsAtInvitationRegistrar}.
+ */
+export function turnServerEnrollsAtInvitationRegistrar(
+  server: RunTurnServer,
+  connection: Pick<RunRelayConnection, "invitationRelay">,
+): boolean {
+  const invitation = connection.invitationRelay;
+  return (
+    invitation?.registrar !== undefined &&
+    (invitation.turn ?? []).includes(server.url) &&
+    server.username === undefined &&
+    server.credential === undefined
+  );
 }
 
 /**

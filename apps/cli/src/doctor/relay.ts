@@ -15,7 +15,7 @@ import {
   relayCheckPlan as relayCheckHostPlan,
   selectRunRelay,
   TURN_PROVIDER_NAMES,
-  turnRelayNotReachedMeaning,
+  TURN_RELAY_CAUSE_NOT_REPORTED_MEANING,
   turnUrlTransport,
   UsageError,
   WEBSOCKET_RELAY_LINE_BELOW,
@@ -41,6 +41,7 @@ import type {
 } from "@alcove/core";
 import type { RTCIceServer } from "werift";
 
+import type { ProviderTurnRun } from "../connection/webrtc/providerTurn";
 import type { WebSocketRelayDial } from "../connection/webrtc/websocketRelayConnection";
 import { turnIceServer } from "../connection/webrtc/weriftPeer";
 import type { RelayCandidateAnswer } from "../connection/webrtc/weriftPeer";
@@ -111,6 +112,8 @@ export function relayCheckAllLeftOutMessage(
 /** The TURN url the check asks, with what it presents there. */
 export interface RelayCheckTarget extends RelayCheckContact {
   iceServer: RTCIceServer;
+  /** The provider that minted the url's credential, where one did. */
+  mintedBy?: TurnProviderEntry["provider"];
 }
 
 /**
@@ -180,7 +183,8 @@ export function relayCheckConnection(
  * What the check contacts for `connection` ({@link relayCheckHostPlan}), with
  * what it presents to the first TURN url, the entry's static pair or else the
  * credential the run mints, and to each WebSocket relay, the run's dial
- * (`webSocketRelayDialsFor`).
+ * (`webSocketRelayDialsFor`). `minted` is the mint `connection` holds, if
+ * any, which names the provider of a first TURN url it minted.
  *
  * @throws {Error} if the connection lists no relay, which
  *   {@link relayCheckConnection} refuses first, or if `websocketDials` is not
@@ -190,6 +194,7 @@ export function relayCheckPlan(
   connection: RunRelayConnection,
   runRelayCredential: RelayCredential | undefined,
   websocketDials: WebSocketRelayDial[] = [],
+  minted?: Pick<ProviderTurnRun, "provider" | "servers">,
 ): RelayCheckPlan {
   const plan = relayCheckHostPlan(connection);
   if (
@@ -202,12 +207,23 @@ export function relayCheckPlan(
       "relayCheckPlan: the WebSocket relay dials are not the plan's relays",
     );
   const { contacted, ...rest } = plan;
+  const mintedBy =
+    contacted !== undefined &&
+    minted?.servers.some(
+      (server) =>
+        server.url === contacted.server.url &&
+        server.username === contacted.server.username &&
+        server.credential === contacted.server.credential,
+    ) === true
+      ? minted.provider
+      : undefined;
   return {
     ...rest,
     ...(contacted !== undefined && {
       contacted: {
         ...contacted,
         iceServer: turnIceServer(contacted.server, runRelayCredential),
+        ...(mintedBy !== undefined && { mintedBy }),
       },
     }),
     websocketDials,
@@ -322,13 +338,26 @@ function registrarNotContactedRecord(plan: RelayCheckPlan): DoctorCheckRecord {
   });
 }
 
-function notReachedMeaning(
-  server: RunTurnServer,
-  transport: RelayTransport,
+/**
+ * The enrollment made before the check where a run enrolls on `target`'s
+ * account, and so where its outcome bears on that url; a run that dials the
+ * invitation's WebSocket relay enrolls for that relay alone.
+ */
+function enrollmentCovering(
+  target: RelayCheckContact,
   enrollment: RelayCheckEnrollment | undefined,
+): RelayCheckEnrollment | undefined {
+  return target.enrollsAtInvitationRegistrar ? enrollment : undefined;
+}
+
+function causeNotReportedMeaning(
+  target: RelayCheckContact,
+  runEnrollment: RelayCheckEnrollment | undefined,
 ): string {
-  const meaning = turnRelayNotReachedMeaning(transport);
+  const { server } = target;
+  const meaning = TURN_RELAY_CAUSE_NOT_REPORTED_MEANING;
   if (server.credential !== undefined) return meaning;
+  const enrollment = enrollmentCovering(target, runEnrollment);
   if (enrollment !== undefined)
     return enrollment.outcome.kind === "enrolled"
       ? meaning
@@ -353,9 +382,21 @@ const RUN_AGAIN = "then run this check again.";
 
 /** What a TURN relay that refused the credential the check presented means. */
 function credentialRefusedWords(
-  server: RunTurnServer,
-  enrollment: RelayCheckEnrollment | undefined,
+  target: RelayCheckTarget,
+  runEnrollment: RelayCheckEnrollment | undefined,
 ): RelayCheckWords {
+  const { server, mintedBy } = target;
+  if (mintedBy !== undefined) {
+    const name = TURN_PROVIDER_NAMES[mintedBy];
+    return {
+      meaning:
+        "the relay answered and refused the username and credential " +
+        `${name} minted for this check, as it mints them for a run.`,
+      action:
+        `Check the connection.turn entry with provider: ${mintedBy}, and ` +
+        `the TURN key its key_id names in your ${name} account, ${RUN_AGAIN}`,
+    };
+  }
   if (server.credential !== undefined)
     return {
       meaning:
@@ -366,6 +407,7 @@ function credentialRefusedWords(
   const refused =
     "the relay answered and refused the credential derived from the " +
     "exchange's shared secret, the one a run presents there.";
+  const enrollment = enrollmentCovering(target, runEnrollment);
   if (enrollment !== undefined)
     return enrollment.outcome.kind === "enrolled"
       ? {
@@ -430,12 +472,12 @@ function serverNotReachedWords(transport: RelayTransport): RelayCheckWords {
  * the numeric codes are read: the event's text is the relay's.
  */
 function turnFailureWords(
-  target: RelayCheckContact,
+  target: RelayCheckTarget,
   errorCodes: ReadonlyArray<number>,
   enrollment: RelayCheckEnrollment | undefined,
 ): RelayCheckWords | undefined {
   if (errorCodes.includes(TURN_CREDENTIAL_REFUSED_CODE))
-    return credentialRefusedWords(target.server, enrollment);
+    return credentialRefusedWords(target, enrollment);
   if (errorCodes.includes(TURN_SERVER_NOT_REACHED_CODE))
     return serverNotReachedWords(target.transport);
   return undefined;
@@ -447,7 +489,7 @@ function turnFailureWords(
  * whether the run also dials a WebSocket relay.
  */
 function relayCheckRecord(
-  target: RelayCheckContact,
+  target: RelayCheckTarget,
   answer: RelayCandidateAnswer,
   boundMs: number = RELAY_CHECK_BOUND_MS,
   enrollment?: RelayCheckEnrollment,
@@ -458,7 +500,7 @@ function relayCheckRecord(
   if (answer.gathered)
     return withHeadline({ id, status: "ok", url: server.url, transport });
   const words = turnFailureWords(target, answer.errorCodes, enrollment) ?? {
-    meaning: notReachedMeaning(server, transport, enrollment),
+    meaning: causeNotReportedMeaning(target, enrollment),
     action: RELAY_NOT_REACHED_REMEDY,
   };
   return withHeadline(

@@ -190,9 +190,9 @@ const NOT_REACHED_ACTION =
   "Check that this host can reach the relay and that the url names its " +
   "address and port, then run this check again.";
 
-const CAUSE_NOT_REPORTED_TCP =
-  "nothing on this host reached this relay, or the relay refused the " +
-  "credential; the reason is not reported, so the check cannot tell which.";
+const CAUSE_NOT_REPORTED =
+  "this relay gave no relay address, and the reason is not reported, so " +
+  "the check cannot tell why.";
 
 const OWN_RELAY_ENROLL =
   "A relay that takes enrolled keys refuses the credential derived from " +
@@ -371,11 +371,133 @@ test.each([
 
     await expect(turnCheck(errorCodes)).resolves.toMatchObject({
       status: "fail",
-      meaning: `${CAUSE_NOT_REPORTED_TCP} ${OWN_RELAY_ENROLL}`,
+      meaning: `${CAUSE_NOT_REPORTED} ${OWN_RELAY_ENROLL}`,
       action: RELAY_NOT_REACHED_REMEDY,
     });
   },
 );
+
+describe("an enrollment a run makes for the invitation's WebSocket relay alone", () => {
+  const OWN_RELAY_ENROLL_ACTION =
+    "Enroll this exchange's relay key at the relay's registrar with alcove " +
+    "enroll-relay, then run this check again.";
+  const WEBSOCKET_LINE_BELOW =
+    "Each WebSocket relay line below shows whether the exchange can still " +
+    "go that way.";
+
+  beforeEach(() => {
+    writeConnection({
+      turn: [{ url: OWN_TURN }],
+      invitation_relay: {
+        websocket: "wss://relay.example.org/relay",
+        registrar: REGISTRAR,
+      },
+    });
+  });
+
+  const enrollments: Array<[string, () => Response]> = [
+    ["enrolled", () => registrationAnswer(null, LAPSES_AT)],
+    ["failed", () => jsonResponse(409, { error: "no" })],
+  ];
+
+  test.each(enrollments)(
+    "a 401 at one's own TURN relay, the enrollment %s, gives the own relay's words",
+    async (_label, answer) => {
+      await expect(
+        turnCheck([TURN_CREDENTIAL_REFUSED_CODE], [answer()]),
+      ).resolves.toMatchObject({
+        status: "fail",
+        url: OWN_TURN,
+        meaning: `${REFUSED_DERIVED} ${OWN_RELAY_ENROLL}`,
+        action: `${OWN_RELAY_ENROLL_ACTION} ${WEBSOCKET_LINE_BELOW}`,
+      });
+    },
+  );
+
+  test.each(enrollments)(
+    "a 701 at one's own TURN relay, the enrollment %s, gives the own relay's words",
+    async (_label, answer) => {
+      await expect(
+        turnCheck([TURN_SERVER_NOT_REACHED_CODE], [answer()]),
+      ).resolves.toMatchObject({
+        status: "fail",
+        url: OWN_TURN,
+        meaning:
+          "nothing on this host reached this relay: the network blocked it, " +
+          "or nothing answered at that address and port.",
+        action: `${NOT_REACHED_ACTION} ${WEBSOCKET_LINE_BELOW}`,
+      });
+    },
+  );
+
+  test.each(enrollments)(
+    "no error code at one's own TURN relay, the enrollment %s, gives the own relay's words",
+    async (_label, answer) => {
+      await expect(turnCheck([], [answer()])).resolves.toMatchObject({
+        status: "fail",
+        url: OWN_TURN,
+        meaning: `${CAUSE_NOT_REPORTED} ${OWN_RELAY_ENROLL}`,
+      });
+    },
+  );
+});
+
+describe("a credential a provider minted, error code 401", () => {
+  const CLOUDFLARE_ENTRY = {
+    provider: "cloudflare",
+    key_id: "0123456789abcdef0123456789abcdef",
+    api_token: "placeholder-turn-api-token-4444",
+  };
+  const MINTED_443 = "turns:turn.cloudflare.com:443?transport=tcp";
+  const minted = () =>
+    jsonResponse(201, {
+      iceServers: [
+        {
+          urls: [MINTED_443],
+          username: "minted-user",
+          credential: "minted-credential",
+        },
+      ],
+    });
+
+  test("names the provider that minted it and the entry naming it", async () => {
+    writeConnection({ turn: [CLOUDFLARE_ENTRY] });
+
+    await expect(
+      turnCheck([TURN_CREDENTIAL_REFUSED_CODE], [minted()]),
+    ).resolves.toMatchObject({
+      status: "fail",
+      url: MINTED_443,
+      meaning:
+        "the relay answered and refused the username and credential " +
+        "Cloudflare minted for this check, as it mints them for a run.",
+      action:
+        "Check the connection.turn entry with provider: cloudflare, and the " +
+        "TURN key its key_id names in your Cloudflare account, then run " +
+        "this check again.",
+    });
+  });
+
+  test("a configured pair the run allocates on after a minted url allowed_relays leaves out keeps the configured pair's words", async () => {
+    writeConnection({
+      turn: [CLOUDFLARE_ENTRY, { url: OWN_TURN, ...STATIC_PAIR }],
+      allowed_relays: ["turn.cloudflare.com:5349", "own-relay.example.org"],
+    });
+
+    await expect(
+      turnCheck([TURN_CREDENTIAL_REFUSED_CODE], [minted()]),
+    ).resolves.toMatchObject({
+      status: "fail",
+      url: OWN_TURN,
+      meaning:
+        "the relay answered and refused the username and credential the " +
+        "check presented, the ones a run presents there.",
+      action:
+        "Check the username and credential configured for this relay, " +
+        "then run this check again.",
+    });
+  });
+});
 
 test("a relay candidate gathered is ok whatever error codes came with it", async () => {
   writeConnection({ turn: [{ url: OWN_TURN }] });
