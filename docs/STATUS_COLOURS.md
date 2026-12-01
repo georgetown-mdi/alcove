@@ -14,7 +14,7 @@ The colour lint rule's message links here.
 | --- | --- | --- |
 | `success` | `--app-ok` | An operation finished or a check passed. |
 | `info` | `--app-accent` | Something the operator should know that asks nothing of them. An Alert with no `color` takes it. |
-| `warn` | `--app-warn` | Something the operator should look into or correct that is not a failure. |
+| `warn` | `--app-warn` | A notice the operator can act on now, where not acting changes what is disclosed, what is kept, or whether the run succeeds; anything else is `info`, help text beside its control, or removed. |
 | `error` | `--app-danger` | Something failed. An `error` Alert interrupts as an `alert` live region; every other status is a polite `status` region. |
 | `secondary` | `--app-secondary` | Supporting text and neutral tags that report no status. `c="dimmed"` is the same colour. |
 
