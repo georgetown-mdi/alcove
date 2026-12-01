@@ -40,4 +40,10 @@
 #       statement: "why this was accepted"
 #       expired_at: 2026-01-01
 
-vulnerabilities: []
+vulnerabilities:
+  - id: CVE-2026-124709
+    purls:
+      - pkg:apk/alpine/libcrypto3
+      - pkg:apk/alpine/libssl3
+    statement: "A denial of service through a memory leak in OpenSSL's QUIC stream handling, in the Alpine packages of the default and SFTP relay images (3.5.9-r0, fixed in 3.5.9-r2). No Alcove role reaches it: node bundles its own OpenSSL and links neither library, and the images' other users of them (apk, busybox ssl_client, libldap, libarchive and the Samba client tools) speak TLS over TCP, never QUIC; measured with ldd and apk info -r on both images built from staging on 2026-12-01. Cleared by moving node:26-alpine to a digest whose libcrypto3 and libssl3 are 3.5.9-r2 or later (docs/spec/DEPENDENCY_PINS.md, Bumping the default base image); the index published 2026-12-01 still carries 3.5.9-r0. The entry comes out in that bump's diff."
+    expired_at: 2026-12-15
