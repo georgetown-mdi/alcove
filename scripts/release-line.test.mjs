@@ -1,24 +1,56 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  chmodSync,
   cpSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve, sep } from "node:path";
+import { delimiter, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { releaseLine, tagsFromLsRemote } from "./release-line.mjs";
+import {
+  hasFinalRelease,
+  releaseLine,
+  releasesFromApi,
+  tagsFromLsRemote,
+} from "./release-line.mjs";
 import { WORKFLOW_DIR, workflowDocument } from "./lib/workflows.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..");
 const SCRIPT = resolve(here, "release-line.mjs");
 
-const isOnNewestReleaseLine = (tag, tags) => releaseLine(tag, tags).newest;
+const noReleasesRead = () => {
+  throw new Error("read the releases for a final tag");
+};
+const isOnNewestReleaseLine = (tag, tags) =>
+  releaseLine(tag, tags, noReleasesRead).newest;
+
+// GitHub Releases as the REST API lists them, reduced to the fields read.
+const published = (tag_name, prerelease) => ({
+  tag_name,
+  draft: false,
+  prerelease,
+});
+const PRERELEASES_ONLY = [
+  published("v0.9.0-beta.1", true),
+  published("hosted-web-main-deploy", true),
+  published("broker-core-build", true),
+];
+const WITH_FINAL = [...PRERELEASES_ONLY, published("v1.0.0", false)];
+// The repository's tags with the pushed `v0.1.0` tag, which has no release.
+const TAGS_WITH_V010 = [
+  "broker-core-build",
+  "hosted-web-main-deploy",
+  "v0.1.0",
+  "v0.9.0-beta.1",
+  "v0.9.0-beta.2",
+];
 
 describe("whether a release tag is on the newest release line", () => {
   it("is for a tag naming the highest release version", () => {
@@ -55,24 +87,39 @@ describe("whether a release tag is on the newest release line", () => {
     ).toBe(true);
   });
 
-  it("is a release, not a prerelease, for a vX.Y.Z tag", () => {
-    expect(releaseLine("v0.9.0", ["v0.9.0"])).toEqual({
+  it("is a release, not a prerelease, for a vX.Y.Z tag, and moves latest on the newest line alone", () => {
+    expect(releaseLine("v0.9.0", ["v0.9.0"], noReleasesRead)).toEqual({
       newest: true,
       prerelease: false,
+      movesLatest: true,
     });
-    expect(releaseLine("v1.4.3", ["v1.4.3", "v2.0.0"])).toEqual({
-      newest: false,
+    expect(releaseLine("v1.4.3", ["v1.4.3", "v2.0.0"], noReleasesRead)).toEqual(
+      {
+        newest: false,
+        prerelease: false,
+        movesLatest: false,
+      },
+    );
+  });
+
+  it("moves latest down for a first final release below a published prerelease", () => {
+    expect(
+      releaseLine("v0.9.0", ["v1.0.0-rc.1", "v0.9.0"], noReleasesRead),
+    ).toEqual({
+      newest: true,
       prerelease: false,
+      movesLatest: true,
     });
   });
 
-  it("is a prerelease never on the newest line, so it moves no floating tag", () => {
+  it("is a prerelease never on the newest line", () => {
     for (const tag of ["v0.9.0-beta.1", "v0.9.0-rc.1", "v10.0.0-rc.12"]) {
-      expect(releaseLine(tag, [tag])).toEqual({
-        newest: false,
-        prerelease: true,
-      });
-      expect(releaseLine(tag, [])).toEqual({ newest: false, prerelease: true });
+      for (const releases of [[], WITH_FINAL]) {
+        expect(releaseLine(tag, [tag], () => releases)).toMatchObject({
+          newest: false,
+          prerelease: true,
+        });
+      }
     }
   });
 
@@ -108,6 +155,99 @@ describe("whether a release tag is on the newest release line", () => {
         /is not a release tag/,
       );
     }
+  });
+});
+
+describe("whether a prerelease moves `latest`", () => {
+  const movesLatest = (tag, tags, releases) =>
+    releaseLine(tag, tags, () => releases).movesLatest;
+
+  it("does while no final release is published", () => {
+    expect(movesLatest("v0.9.0-beta.2", TAGS_WITH_V010, PRERELEASES_ONLY)).toBe(
+      true,
+    );
+    expect(movesLatest("v0.9.0-beta.1", ["v0.9.0-beta.1"], [])).toBe(true);
+  });
+
+  it("does not once a final release is published", () => {
+    expect(
+      movesLatest("v1.1.0-rc.1", [...TAGS_WITH_V010, "v1.0.0"], WITH_FINAL),
+    ).toBe(false);
+    expect(movesLatest("v0.9.0-beta.2", TAGS_WITH_V010, WITH_FINAL)).toBe(
+      false,
+    );
+  });
+
+  it("does with only the pushed v0.1.0 tag, which has no release", () => {
+    expect(movesLatest("v0.9.0-beta.2", TAGS_WITH_V010, [])).toBe(true);
+    expect(
+      movesLatest("v0.9.0-beta.2", TAGS_WITH_V010, [
+        { tag_name: "v0.1.0", draft: true, prerelease: false },
+      ]),
+    ).toBe(true);
+  });
+
+  it("does not below a release tag of a higher version", () => {
+    expect(movesLatest("v0.9.0-beta.1", TAGS_WITH_V010, [])).toBe(false);
+    expect(movesLatest("v0.9.0-beta.3", ["v0.9.0-rc.1"], [])).toBe(false);
+    expect(movesLatest("v0.9.0-rc.2", ["v0.9.0-rc.10"], [])).toBe(false);
+    expect(movesLatest("v0.9.0-rc.1", ["v0.9.0"], [])).toBe(false);
+    expect(movesLatest("v0.9.0-rc.1", ["v0.10.0-beta.1"], [])).toBe(false);
+  });
+
+  it("does at the highest release tag, a re-run of it included", () => {
+    expect(movesLatest("v0.9.0-rc.1", ["v0.9.0-beta.9", "v0.8.5"], [])).toBe(
+      true,
+    );
+    expect(movesLatest("v0.9.0-rc.10", ["v0.9.0-rc.9"], [])).toBe(true);
+    expect(movesLatest("v0.9.0-rc.1", ["v0.9.0-rc.1"], [])).toBe(true);
+  });
+
+  it("reads the releases for a prerelease alone", () => {
+    let reads = 0;
+    const counted = () => {
+      reads += 1;
+      return [];
+    };
+    releaseLine("v1.0.0", ["v1.0.0"], counted);
+    expect(reads).toBe(0);
+    releaseLine("v1.0.0-rc.1", ["v1.0.0-rc.1"], counted);
+    expect(reads).toBe(1);
+  });
+});
+
+describe("whether the repository has a final release", () => {
+  it("counts a published release on a final tag", () => {
+    expect(hasFinalRelease(WITH_FINAL)).toBe(true);
+  });
+
+  it("counts no draft, no prerelease, and no release on another tag", () => {
+    expect(hasFinalRelease([])).toBe(false);
+    expect(hasFinalRelease(PRERELEASES_ONLY)).toBe(false);
+    expect(
+      hasFinalRelease([
+        { tag_name: "v1.0.0", draft: true, prerelease: false },
+        { tag_name: "v1.0.0", draft: false, prerelease: true },
+        published("v1.0.0-rc.1", false),
+        published("broker-core-build", false),
+        published("v1.0", false),
+        { tag_name: "v1.0.0" },
+      ]),
+    ).toBe(false);
+  });
+});
+
+describe("the releases `gh api --paginate --slurp` prints", () => {
+  it("are read from every page", () => {
+    expect(
+      releasesFromApi(
+        JSON.stringify([
+          [published("v0.9.0-beta.1", true)],
+          [published("v1.0.0", false)],
+        ]),
+      ),
+    ).toEqual([published("v0.9.0-beta.1", true), published("v1.0.0", false)]);
+    expect(releasesFromApi("[]")).toEqual([]);
   });
 });
 
@@ -147,33 +287,98 @@ describe("the release-line script run against a repository", () => {
     git(origin, ["update-ref", `refs/tags/${tag}`, blob]);
   }
 
-  const run = (tag) =>
-    spawnSync(process.execPath, [SCRIPT], {
+  // gh answers the releases list with ALCOVE_TEST_RELEASES, or fails when it is
+  // unset, and logs the arguments it is given.
+  const bin = join(scratch, "bin");
+  const ghLog = join(scratch, "gh-arguments");
+  mkdirSync(bin);
+  writeFileSync(
+    join(bin, "gh"),
+    [
+      "#!/bin/sh",
+      'printf "%s\\n" "$@" >>"$ALCOVE_GH_LOG"',
+      '[ -n "${ALCOVE_TEST_RELEASES+set}" ] || exit 1',
+      'printf "%s" "$ALCOVE_TEST_RELEASES"',
+      "",
+    ].join("\n"),
+  );
+  chmodSync(join(bin, "gh"), 0o755);
+
+  const run = (tag, releases) => {
+    writeFileSync(ghLog, "");
+    const env = {
+      ...process.env,
+      ALCOVE_TAG: tag,
+      ALCOVE_GH_LOG: ghLog,
+      GITHUB_REPOSITORY: "georgetown-mdi/alcove",
+      PATH: `${bin}${delimiter}${process.env.PATH}`,
+    };
+    delete env.ALCOVE_TEST_RELEASES;
+    if (releases !== undefined) {
+      env.ALCOVE_TEST_RELEASES = JSON.stringify(releases);
+    }
+    return spawnSync(process.execPath, [SCRIPT], {
       cwd: clone,
       encoding: "utf8",
-      env: { ...process.env, ALCOVE_TAG: tag },
+      env,
     });
+  };
+  const ghArguments = () => readFileSync(ghLog, "utf8");
 
-  it("prints newest for the newest release from the origin's tags", () => {
+  it("prints newest for the newest release from the origin's tags, listing no releases", () => {
     const result = run("v2.0.0");
     expect(result.status).toBe(0);
-    expect(result.stdout).toBe("newest=true\nprerelease=false\n");
+    expect(result.stdout).toBe(
+      "newest=true\nprerelease=false\nmoves_latest=true\n",
+    );
+    expect(ghArguments()).toBe("");
   });
 
   it("prints not newest for a hotfix on an older line", () => {
     const result = run("v1.4.3");
     expect(result.status).toBe(0);
-    expect(result.stdout).toBe("newest=false\nprerelease=false\n");
+    expect(result.stdout).toBe(
+      "newest=false\nprerelease=false\nmoves_latest=false\n",
+    );
     expect(result.stderr).toMatch(/older release line/);
   });
 
   it("prints a prerelease, not newest, for each prerelease form", () => {
     for (const tag of ["v2.1.0-beta.1", "v2.1.0-rc.1"]) {
-      const result = run(tag);
+      const result = run(tag, [[published("v2.0.0", false)]]);
       expect(result.status).toBe(0);
-      expect(result.stdout).toBe("newest=false\nprerelease=true\n");
+      expect(result.stdout).toBe(
+        "newest=false\nprerelease=true\nmoves_latest=false\n",
+      );
       expect(result.stderr).toMatch(/is a prerelease/);
     }
+  });
+
+  it("moves latest for a prerelease from the releases it lists, every page", () => {
+    const result = run("v2.1.0-rc.1", [
+      [published("v2.1.0-beta.1", true)],
+      [published("hosted-web-main-deploy", true)],
+    ]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe(
+      "newest=false\nprerelease=true\nmoves_latest=true\n",
+    );
+    expect(result.stderr).toMatch(/moves latest and latest-fips/);
+    expect(ghArguments()).toBe(
+      "api\n--paginate\n--slurp\nrepos/georgetown-mdi/alcove/releases?per_page=100\n",
+    );
+    expect(run("v2.1.0-rc.1", [[published("v2.0.0", false)]]).stdout).toBe(
+      "newest=false\nprerelease=true\nmoves_latest=false\n",
+    );
+    expect(run("v2.0.0-rc.1", []).stdout).toBe(
+      "newest=false\nprerelease=true\nmoves_latest=false\n",
+    );
+  });
+
+  it("fails for a prerelease when the releases cannot be listed, printing nothing", () => {
+    const result = run("v2.1.0-rc.1");
+    expect(result.status).not.toBe(0);
+    expect(result.stdout).toBe("");
   });
 
   it("fails on a malformed prerelease tag, printing nothing", () => {
@@ -221,18 +426,46 @@ describe("the release workflow's use of the answer", () => {
   const document = workflowDocument(repoRoot, `${WORKFLOW_DIR}/release.yaml`);
   const NEWEST = "needs.release-line.outputs.newest";
   const PRERELEASE = "needs.release-line.outputs.prerelease";
+  const MOVES_LATEST = "needs.release-line.outputs.moves_latest";
   const stepById = (job, id) =>
     (document.jobs[job]?.steps ?? []).find((step) => step.id === id);
+  const answerEnv = (answer) => ({
+    ALCOVE_NEWEST_LINE: String(answer.newest),
+    ALCOVE_PRERELEASE: String(answer.prerelease),
+    ALCOVE_MOVES_LATEST: String(answer.movesLatest),
+  });
+  const NO_ANSWER = { newest: "", prerelease: "", movesLatest: "" };
+  const NEWEST_RELEASE = { newest: true, prerelease: false, movesLatest: true };
+  const OLDER_RELEASE = {
+    newest: false,
+    prerelease: false,
+    movesLatest: false,
+  };
+  const PRERELEASE_MOVING = {
+    newest: false,
+    prerelease: true,
+    movesLatest: true,
+  };
+  const PRERELEASE_STAYING = {
+    newest: false,
+    prerelease: true,
+    movesLatest: false,
+  };
 
-  it("decides it once, from the pushed tag", () => {
+  it("decides it once, from the pushed tag, with the token reading releases alone", () => {
     const step = stepById("release-line", "decide");
     expect(step?.env?.ALCOVE_TAG).toBe("${{ github.ref_name }}");
+    expect(step?.env?.GH_TOKEN).toBe("${{ github.token }}");
     expect(step?.run).toContain(
       'node scripts/release-line.mjs >>"$GITHUB_OUTPUT"',
     );
+    expect(document.jobs["release-line"].permissions).toEqual({
+      contents: "read",
+    });
     expect(document.jobs["release-line"].outputs).toEqual({
       newest: "${{ steps.decide.outputs.newest }}",
       prerelease: "${{ steps.decide.outputs.prerelease }}",
+      moves_latest: "${{ steps.decide.outputs.moves_latest }}",
     });
   });
 
@@ -254,16 +487,43 @@ describe("the release workflow's use of the answer", () => {
       expect(step.if).toContain("steps.compare-main.outputs.upload == 'true'");
   });
 
-  it("adds `latest` to the ghcr.io image only on the newest line", () => {
+  it("adds `latest` to the ghcr.io image only on the moves_latest answer", () => {
     const meta = stepById("publish", "meta");
     expect(meta.with.flavor.trim()).toBe("latest=false");
     const latestLines = meta.with.tags
       .split("\n")
       .filter((line) => /\blatest\b/.test(line));
     expect(latestLines).toEqual([
-      `type=raw,value=latest,enable=\${{ ${NEWEST} == 'true' }}`,
+      `type=raw,value=latest,enable=\${{ ${MOVES_LATEST} == 'true' }}`,
     ]);
   });
+
+  // The tags the metadata step names for a version, its `enable=` expressions
+  // read against the answer. Only the line shapes the step uses are read.
+  const metaTagsFor = (tag, answer) => {
+    const outputs = {
+      newest: String(answer.newest),
+      prerelease: String(answer.prerelease),
+      moves_latest: String(answer.movesLatest),
+    };
+    const [major, minor] = tag.slice(1).split(".");
+    return stepById("publish", "meta")
+      .with.tags.split("\n")
+      .filter((line) => line.trim() !== "")
+      .flatMap((line) => {
+        const match =
+          /^type=(semver|raw),(?:pattern|value)=([^,]+)(?:,enable=\$\{\{ needs\.release-line\.outputs\.(\w+) == '(\w+)' \}\})?$/.exec(
+            line.trim(),
+          );
+        if (match === null) throw new Error(`unread tag line: ${line}`);
+        const [, , value, output, expected] = match;
+        if (output !== undefined && outputs[output] !== expected) return [];
+        const name = value
+          .replace("{{version}}", tag.slice(1))
+          .replace("{{major}}.{{minor}}", `${major}.${minor}`);
+        return [`ghcr.io/georgetown-mdi/alcove:${name}`];
+      });
+  };
 
   it("adds `X.Y` to the ghcr.io image only for a release", () => {
     const meta = stepById("publish", "meta");
@@ -275,97 +535,125 @@ describe("the release workflow's use of the answer", () => {
     ]);
   });
 
-  it("names `latest-fips` only on the newest line, and `X.Y-fips` only for a release", () => {
+  it("names the ghcr.io image's tags for each answer", () => {
+    expect(metaTagsFor("v1.4.3", NEWEST_RELEASE)).toEqual([
+      "ghcr.io/georgetown-mdi/alcove:1.4.3",
+      "ghcr.io/georgetown-mdi/alcove:1.4",
+      "ghcr.io/georgetown-mdi/alcove:latest",
+    ]);
+    expect(metaTagsFor("v1.4.3", OLDER_RELEASE)).toEqual([
+      "ghcr.io/georgetown-mdi/alcove:1.4.3",
+      "ghcr.io/georgetown-mdi/alcove:1.4",
+    ]);
+    expect(metaTagsFor("v0.9.0-beta.2", PRERELEASE_MOVING)).toEqual([
+      "ghcr.io/georgetown-mdi/alcove:0.9.0-beta.2",
+      "ghcr.io/georgetown-mdi/alcove:latest",
+    ]);
+    expect(metaTagsFor("v0.9.0-beta.2", PRERELEASE_STAYING)).toEqual([
+      "ghcr.io/georgetown-mdi/alcove:0.9.0-beta.2",
+    ]);
+    expect(metaTagsFor("v1.4.3", NO_ANSWER)).toEqual([
+      "ghcr.io/georgetown-mdi/alcove:1.4.3",
+    ]);
+  });
+
+  const fipsTagsFor = (tag, answer) => {
     const step = stepById("publish", "fips_meta");
-    expect(step.env.ALCOVE_NEWEST_LINE).toBe(`\${{ ${NEWEST} }}`);
+    const output = join(
+      mkdtempSync(join(tmpdir(), "release-line-fips-")),
+      "out",
+    );
+    execFileSync("bash", ["-c", step.run], {
+      env: {
+        PATH: process.env.PATH,
+        GITHUB_OUTPUT: output,
+        ALCOVE_TAG: tag,
+        ...answerEnv(answer),
+      },
+    });
+    const lines = readFileSync(output, "utf8").trim().split("\n");
+    rmSync(dirname(output), { recursive: true, force: true });
+    return lines.slice(1, -1);
+  };
+
+  it("names `latest-fips` only on the moves_latest answer, and `X.Y-fips` only for a release", () => {
+    const step = stepById("publish", "fips_meta");
+    expect(step.env.ALCOVE_MOVES_LATEST).toBe(`\${{ ${MOVES_LATEST} }}`);
     expect(step.env.ALCOVE_PRERELEASE).toBe(`\${{ ${PRERELEASE} }}`);
-    const tagsFor = (tag, newest, prerelease) => {
-      const output = join(
-        mkdtempSync(join(tmpdir(), "release-line-fips-")),
-        "out",
-      );
-      execFileSync("bash", ["-c", step.run], {
-        env: {
-          PATH: process.env.PATH,
-          GITHUB_OUTPUT: output,
-          ALCOVE_TAG: tag,
-          ALCOVE_NEWEST_LINE: newest,
-          ALCOVE_PRERELEASE: prerelease,
-        },
-      });
-      const lines = readFileSync(output, "utf8").trim().split("\n");
-      rmSync(dirname(output), { recursive: true, force: true });
-      return lines.slice(1, -1);
-    };
-    expect(tagsFor("v1.4.3", "true", "false")).toEqual([
+    expect(fipsTagsFor("v1.4.3", NEWEST_RELEASE)).toEqual([
       "ghcr.io/georgetown-mdi/alcove:1.4.3-fips",
       "ghcr.io/georgetown-mdi/alcove:1.4-fips",
       "ghcr.io/georgetown-mdi/alcove:latest-fips",
     ]);
-    expect(tagsFor("v1.4.3", "false", "false")).toEqual([
+    expect(fipsTagsFor("v1.4.3", OLDER_RELEASE)).toEqual([
       "ghcr.io/georgetown-mdi/alcove:1.4.3-fips",
       "ghcr.io/georgetown-mdi/alcove:1.4-fips",
     ]);
     for (const tag of ["v0.9.0-beta.1", "v0.9.0-rc.1"]) {
-      expect(tagsFor(tag, "false", "true")).toEqual([
+      expect(fipsTagsFor(tag, PRERELEASE_STAYING)).toEqual([
         `ghcr.io/georgetown-mdi/alcove:${tag.slice(1)}-fips`,
+      ]);
+      expect(fipsTagsFor(tag, PRERELEASE_MOVING)).toEqual([
+        `ghcr.io/georgetown-mdi/alcove:${tag.slice(1)}-fips`,
+        "ghcr.io/georgetown-mdi/alcove:latest-fips",
       ]);
     }
     // An answer that did not arrive moves no floating tag.
-    expect(tagsFor("v1.4.3", "", "")).toEqual([
+    expect(fipsTagsFor("v1.4.3", NO_ANSWER)).toEqual([
       "ghcr.io/georgetown-mdi/alcove:1.4.3-fips",
     ]);
   });
 
-  it("copies `latest` to Docker Hub only on the newest line, and `X.Y` only for a release", () => {
-    const dockerhub = document.jobs.dockerhub;
-    expect([dockerhub.needs].flat()).toContain("release-line");
-    const step = dockerhub.steps.find((candidate) =>
+  const hubStep = () =>
+    document.jobs.dockerhub.steps.find((candidate) =>
       (candidate.run ?? "").includes("imagetools create"),
     );
-    expect(step.env.ALCOVE_NEWEST_LINE).toBe(`\${{ ${NEWEST} }}`);
-    expect(step.env.ALCOVE_PRERELEASE).toBe(`\${{ ${PRERELEASE} }}`);
-    const DEFAULT_DIGEST = `sha256:${"a".repeat(64)}`;
-    const FIPS_DIGEST = `sha256:${"b".repeat(64)}`;
-    // docker answers an inspect with the digest the copy was made from, and
-    // logs each tag a create names.
-    const stubs = [
-      "docker() {",
-      '  if [ "$3" = "create" ]; then',
-      '    for argument in "$@"; do echo "$argument"; done >>"$ALCOVE_DOCKER_LOG"',
-      '  elif [ "$3" = "inspect" ]; then',
-      `    case "$4" in *-fips) echo "${FIPS_DIGEST}" ;; *) echo "${DEFAULT_DIGEST}" ;; esac`,
-      "  fi",
-      "}",
-      "jq() { cat; }",
-      "",
-    ].join("\n");
-    const copiedFor = (tag, newest, prerelease) => {
-      const scratch = mkdtempSync(join(tmpdir(), "release-line-hub-"));
-      const log = join(scratch, "docker");
-      writeFileSync(log, "");
-      execFileSync("bash", ["-c", stubs + step.run], {
-        env: {
-          PATH: process.env.PATH,
-          GITHUB_STEP_SUMMARY: join(scratch, "summary"),
-          GHCR_REPOSITORY: "ghcr.io/georgetown-mdi/alcove",
-          DOCKERHUB_REPOSITORY: "docker.io/gumdi/alcove",
-          ALCOVE_DOCKER_LOG: log,
-          ALCOVE_TAG: tag,
-          ALCOVE_NEWEST_LINE: newest,
-          ALCOVE_PRERELEASE: prerelease,
-          DEFAULT_DIGEST,
-          FIPS_DIGEST,
-        },
-      });
-      const copied = readFileSync(log, "utf8")
-        .split("\n")
-        .filter((line) => line.startsWith("docker.io/gumdi/alcove:"))
-        .map((line) => line.slice("docker.io/gumdi/alcove:".length));
-      rmSync(scratch, { recursive: true, force: true });
-      return copied;
-    };
-    expect(copiedFor("v1.4.3", "true", "false")).toEqual([
+  const DEFAULT_DIGEST = `sha256:${"a".repeat(64)}`;
+  const FIPS_DIGEST = `sha256:${"b".repeat(64)}`;
+  // docker answers an inspect with the digest the copy was made from, and
+  // logs each tag a create names.
+  const dockerStubs = [
+    "docker() {",
+    '  if [ "$3" = "create" ]; then',
+    '    for argument in "$@"; do echo "$argument"; done >>"$ALCOVE_DOCKER_LOG"',
+    '  elif [ "$3" = "inspect" ]; then',
+    `    case "$4" in *-fips) echo "${FIPS_DIGEST}" ;; *) echo "${DEFAULT_DIGEST}" ;; esac`,
+    "  fi",
+    "}",
+    "jq() { cat; }",
+    "",
+  ].join("\n");
+  const copiedFor = (tag, answer) => {
+    const scratch = mkdtempSync(join(tmpdir(), "release-line-hub-"));
+    const log = join(scratch, "docker");
+    writeFileSync(log, "");
+    execFileSync("bash", ["-c", dockerStubs + hubStep().run], {
+      env: {
+        PATH: process.env.PATH,
+        GITHUB_STEP_SUMMARY: join(scratch, "summary"),
+        GHCR_REPOSITORY: "ghcr.io/georgetown-mdi/alcove",
+        DOCKERHUB_REPOSITORY: "docker.io/gumdi/alcove",
+        ALCOVE_DOCKER_LOG: log,
+        ALCOVE_TAG: tag,
+        ...answerEnv(answer),
+        DEFAULT_DIGEST,
+        FIPS_DIGEST,
+      },
+    });
+    const copied = readFileSync(log, "utf8")
+      .split("\n")
+      .filter((line) => line.startsWith("docker.io/gumdi/alcove:"))
+      .map((line) => line.slice("docker.io/gumdi/alcove:".length));
+    rmSync(scratch, { recursive: true, force: true });
+    return copied;
+  };
+
+  it("copies `latest` to Docker Hub only on the moves_latest answer, and `X.Y` only for a release", () => {
+    const dockerhub = document.jobs.dockerhub;
+    expect([dockerhub.needs].flat()).toContain("release-line");
+    expect(hubStep().env.ALCOVE_MOVES_LATEST).toBe(`\${{ ${MOVES_LATEST} }}`);
+    expect(hubStep().env.ALCOVE_PRERELEASE).toBe(`\${{ ${PRERELEASE} }}`);
+    expect(copiedFor("v1.4.3", NEWEST_RELEASE)).toEqual([
       "1.4.3",
       "1.4",
       "latest",
@@ -373,77 +661,137 @@ describe("the release workflow's use of the answer", () => {
       "1.4-fips",
       "latest-fips",
     ]);
-    expect(copiedFor("v1.4.3", "false", "false")).toEqual([
+    expect(copiedFor("v1.4.3", OLDER_RELEASE)).toEqual([
       "1.4.3",
       "1.4",
       "1.4.3-fips",
       "1.4-fips",
     ]);
-    expect(copiedFor("v0.9.0-beta.1", "false", "true")).toEqual([
+    expect(copiedFor("v0.9.0-beta.1", PRERELEASE_STAYING)).toEqual([
       "0.9.0-beta.1",
       "0.9.0-beta.1-fips",
     ]);
-    expect(copiedFor("v1.4.3", "", "")).toEqual(["1.4.3", "1.4.3-fips"]);
+    expect(copiedFor("v0.9.0-beta.1", PRERELEASE_MOVING)).toEqual([
+      "0.9.0-beta.1",
+      "latest",
+      "0.9.0-beta.1-fips",
+      "latest-fips",
+    ]);
+    expect(copiedFor("v1.4.3", NO_ANSWER)).toEqual(["1.4.3", "1.4.3-fips"]);
   });
+
+  const launchersStep = () =>
+    document.jobs.launchers.steps.find((candidate) =>
+      (candidate.run ?? "").includes("gh release create"),
+    );
+  // gh answers that no release exists yet and logs the create it is given.
+  const ghStubs = [
+    "gh() {",
+    '  if [ "$2" = "create" ]; then',
+    '    for argument in "$@"; do echo "$argument"; done >>"$ALCOVE_GH_LOG"',
+    "  fi",
+    '  [ "$2" != "view" ]',
+    "}",
+    "",
+  ].join("\n");
+  const createdWith = (answer) => {
+    const scratch = mkdtempSync(join(tmpdir(), "release-line-gh-"));
+    const log = join(scratch, "gh");
+    writeFileSync(log, "");
+    execFileSync("bash", ["-c", ghStubs + launchersStep().run], {
+      env: {
+        PATH: process.env.PATH,
+        ALCOVE_GH_LOG: log,
+        ALCOVE_TAG: "v0.9.0-beta.1",
+        ...answerEnv(answer),
+      },
+    });
+    const flags = readFileSync(log, "utf8")
+      .split("\n")
+      .filter((line) =>
+        ["--draft", "--verify-tag", "--latest=false", "--prerelease"].includes(
+          line,
+        ),
+      );
+    rmSync(scratch, { recursive: true, force: true });
+    return flags;
+  };
+  const DRAFT = ["--draft", "--verify-tag"];
+  const DRAFT_PRERELEASE = [...DRAFT, "--latest=false", "--prerelease"];
 
   it("creates the draft release not marked Latest off the newest line, and a prerelease as one", () => {
     const launchers = document.jobs.launchers;
     expect([launchers.needs].flat()).toContain("release-line");
-    const step = launchers.steps.find((candidate) =>
-      (candidate.run ?? "").includes("gh release create"),
-    );
+    const step = launchersStep();
     expect(step.env.ALCOVE_NEWEST_LINE).toBe(`\${{ ${NEWEST} }}`);
     expect(step.env.ALCOVE_PRERELEASE).toBe(`\${{ ${PRERELEASE} }}`);
-    // gh answers that no release exists yet and logs the create it is given.
-    const stubs = [
-      "gh() {",
-      '  if [ "$2" = "create" ]; then',
-      '    for argument in "$@"; do echo "$argument"; done >>"$ALCOVE_GH_LOG"',
-      "  fi",
-      '  [ "$2" != "view" ]',
-      "}",
-      "",
-    ].join("\n");
-    const createdWith = (newest, prerelease) => {
-      const scratch = mkdtempSync(join(tmpdir(), "release-line-gh-"));
-      const log = join(scratch, "gh");
-      writeFileSync(log, "");
-      execFileSync("bash", ["-c", stubs + step.run], {
-        env: {
-          PATH: process.env.PATH,
-          ALCOVE_GH_LOG: log,
-          ALCOVE_TAG: "v0.9.0-beta.1",
-          ALCOVE_NEWEST_LINE: newest,
-          ALCOVE_PRERELEASE: prerelease,
-        },
-      });
-      const flags = readFileSync(log, "utf8")
-        .split("\n")
-        .filter((line) =>
-          [
-            "--draft",
-            "--verify-tag",
-            "--latest=false",
-            "--prerelease",
-          ].includes(line),
-        );
-      rmSync(scratch, { recursive: true, force: true });
-      return flags;
-    };
-    const DRAFT = ["--draft", "--verify-tag"];
-    expect(createdWith("true", "false")).toEqual(DRAFT);
-    expect(createdWith("false", "false")).toEqual([...DRAFT, "--latest=false"]);
-    expect(createdWith("false", "true")).toEqual([
-      ...DRAFT,
-      "--latest=false",
-      "--prerelease",
-    ]);
+    expect(JSON.stringify(step)).not.toContain(MOVES_LATEST);
+    expect(createdWith(NEWEST_RELEASE)).toEqual(DRAFT);
+    expect(createdWith(OLDER_RELEASE)).toEqual([...DRAFT, "--latest=false"]);
+    expect(createdWith(PRERELEASE_STAYING)).toEqual(DRAFT_PRERELEASE);
+    // A prerelease that moves the `latest` image tags is still not marked
+    // Latest.
+    expect(createdWith(PRERELEASE_MOVING)).toEqual(DRAFT_PRERELEASE);
     // An answer that did not arrive creates a prerelease not marked Latest.
-    expect(createdWith("", "")).toEqual([
-      ...DRAFT,
-      "--latest=false",
-      "--prerelease",
-    ]);
+    expect(createdWith(NO_ANSWER)).toEqual(DRAFT_PRERELEASE);
+  });
+
+  // The pages job's condition, read against the answer.
+  const deploysProduction = (answer) =>
+    document.jobs.pages.if ===
+      `\${{ github.event_name == 'push' && (${NEWEST} == 'true' || ${PRERELEASE} == 'true') }}` &&
+    (answer.newest === true || answer.prerelease === true);
+
+  describe("in each case a prerelease run meets", () => {
+    const cases = [
+      {
+        name: "no final release",
+        tag: "v0.9.0-beta.2",
+        tags: TAGS_WITH_V010,
+        releases: PRERELEASES_ONLY,
+        latest: true,
+      },
+      {
+        name: "a final release",
+        tag: "v1.1.0-rc.1",
+        tags: [...TAGS_WITH_V010, "v1.0.0"],
+        releases: WITH_FINAL,
+        latest: false,
+      },
+      {
+        name: "only the v0.1.0 tag",
+        tag: "v0.9.0-beta.2",
+        tags: ["v0.1.0", "v0.9.0-beta.2"],
+        releases: [],
+        latest: true,
+      },
+    ];
+    for (const { name, tag, tags, releases, latest } of cases) {
+      it(`derives the tags, the Latest marker and the deploy with ${name}`, () => {
+        const answer = releaseLine(tag, tags, () => releases);
+        expect(answer.movesLatest).toBe(latest);
+        const version = tag.slice(1);
+        const floating = (suffix) => (latest ? [`latest${suffix}`] : []);
+        expect(metaTagsFor(tag, answer)).toEqual(
+          [version, ...floating("")].map(
+            (name) => `ghcr.io/georgetown-mdi/alcove:${name}`,
+          ),
+        );
+        expect(fipsTagsFor(tag, answer)).toEqual(
+          [`${version}-fips`, ...floating("-fips")].map(
+            (name) => `ghcr.io/georgetown-mdi/alcove:${name}`,
+          ),
+        );
+        expect(copiedFor(tag, answer)).toEqual([
+          version,
+          ...floating(""),
+          `${version}-fips`,
+          ...floating("-fips"),
+        ]);
+        expect(createdWith(answer)).toEqual(DRAFT_PRERELEASE);
+        expect(deploysProduction(answer)).toBe(true);
+      });
+    }
   });
 
   it("reads the prerelease answer in every step that derives an `X.Y` tag", () => {
@@ -462,16 +810,34 @@ describe("the release workflow's use of the answer", () => {
     expect(unguarded).toEqual([]);
   });
 
-  it("reads the answer in every step that names a `latest` tag", () => {
+  it("reads the moves_latest answer in every step that names a `latest` image tag, and the newest answer for the Latest marker", () => {
     const unguarded = [];
+    const readers = { [NEWEST]: [], [MOVES_LATEST]: [] };
     for (const [jobId, job] of Object.entries(document.jobs)) {
       for (const step of job.steps ?? []) {
+        const label = `${jobId}: ${step.name ?? step.uses}`;
+        const source = JSON.stringify(step);
         const text = JSON.stringify({ with: step.with, run: step.run });
-        if (/\blatest\b/.test(text) && !JSON.stringify(step).includes(NEWEST)) {
-          unguarded.push(`${jobId}: ${step.name ?? step.uses}`);
+        if (
+          /\blatest\b/.test(text) &&
+          !source.includes(MOVES_LATEST) &&
+          !source.includes(NEWEST)
+        ) {
+          unguarded.push(label);
+        }
+        for (const output of [NEWEST, MOVES_LATEST]) {
+          if (source.includes(output)) readers[output].push(label);
         }
       }
     }
     expect(unguarded).toEqual([]);
+    expect(readers[NEWEST]).toEqual([
+      "launchers: Attach the launchers to the release",
+    ]);
+    expect(readers[MOVES_LATEST]).toEqual([
+      "publish: Extract image metadata",
+      "publish: Derive the FIPS variant's tags",
+      "dockerhub: Copy both images by digest and compare the digests read back",
+    ]);
   });
 });
