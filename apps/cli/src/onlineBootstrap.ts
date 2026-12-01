@@ -162,8 +162,8 @@ export interface SeededConnection {
  * endpoint schema rejects a document holding one). When it does not, write a
  * clearly-marked `sftp` placeholder the user replaces wholesale.
  *
- * The endpoint's `path` is the inviter's own (for `filedrop`, possibly a mount
- * the acceptor must remap); it is written verbatim for the user to review.
+ * The endpoint's `path` is written verbatim for the user to review (for
+ * `filedrop`, possibly a folder name the acceptor replaces with their own path).
  *
  * Split-directory endpoints (sftp/filedrop holding an inbound/outbound pair) are
  * mirror-swapped here -- the inviter's outbound becomes this acceptor's inbound
@@ -307,6 +307,16 @@ function splitDirectoriesOf(connection: ConnectionConfig): {
 }
 
 /**
+ * Whether a filedrop endpoint's `path`, `inbound_path` or `outbound_path` is a
+ * folder name rather than an absolute path, by the filedrop connection
+ * schema's own absolute-path rule. An offline filedrop invitation names its
+ * folders this way.
+ */
+export function isFiledropFolderName(path: string): boolean {
+  return !safeParseConnectionConfig({ channel: "filedrop", path }).success;
+}
+
+/**
  * The inbound and outbound directories an acceptance takes from the
  * invitation's split endpoint, mirror-swapped to this party's side: inbound is
  * where the partner's files are read from, outbound where this party's files
@@ -358,7 +368,9 @@ export interface EndpointSplitMerge {
  * top. Skipped when `--outbound-path` was passed (that explicit override wins).
  *
  * A no-op (no `endpointDirectories`) with no endpoint, a webrtc
- * endpoint, or a single shared `path` rather than a split pair.
+ * endpoint, or a single shared `path` rather than a split pair. A filedrop
+ * pair of folder names ({@link isFiledropFolderName}) is a {@link UsageError}
+ * naming `--outbound-path`, since only the acceptor knows where the folders are.
  *
  * @internal exported for testing
  */
@@ -387,6 +399,19 @@ export function applyEndpointSplitDirectories(
       "split endpoint names only one of inbound_path and outbound_path",
     );
   const { inboundPath, outboundPath } = directories;
+  if (
+    endpoint.channel === "filedrop" &&
+    (isFiledropFolderName(inboundPath) || isFiledropFolderName(outboundPath))
+  ) {
+    /* eslint-disable no-restricted-syntax -- both folder names come from the partner's invitation, so they keep the escape. */
+    throw new UsageError(
+      `the invitation names your folders "${inboundPath}" and ` +
+        `"${outboundPath}" without their paths; give the path of your ` +
+        `"${inboundPath}" folder in the URL and pass --outbound-path with the ` +
+        `absolute path of your "${outboundPath}" folder, and --retain-files.`,
+    );
+    /* eslint-enable no-restricted-syntax */
+  }
 
   const result = structuredClone(urlConnection);
   // Retain mode (with the lockless rendezvous + timestamped names it implies) is

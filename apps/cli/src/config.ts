@@ -59,6 +59,7 @@ export {
   configLinkageSourceFrom,
   csvDelimiterForRun,
   describeConfigSchemaError,
+  loadConfigCompleteFileSyncConnection,
   loadConfigLinkageSource,
   loadConfigProvisionedSFTPConnection,
   loadConfigWebRTCConnection,
@@ -69,6 +70,7 @@ export {
 export type {
   ConfigLinkageSource,
   ConfigLinkageSourceResult,
+  FileSyncConnectionAwaitingAddress,
   SFTPConnectionAwaitingAddress,
   WebRTCConnectionAwaitingAddress,
 } from "./config/loaders";

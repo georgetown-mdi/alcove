@@ -113,6 +113,7 @@ import {
   buildDataSpec,
   connectionFromEndpoint,
   endpointDirectoriesOf,
+  isFiledropFolderName,
   loadInputRows,
   logOnlineBootstrapOutcome,
   looksLikeUrl,
@@ -1297,6 +1298,16 @@ function refuseRequestedColumnsTheInputLacks(
 const RUN_EXCHANGE_NEXT =
   "Run 'alcove exchange' with your input file to conduct the exchange.";
 
+/** Whether a filedrop connection names any of its folders by name alone. */
+function holdsFiledropFolderName(connection: ConnectionConfig): boolean {
+  return (
+    connection.channel === "filedrop" &&
+    [connection.path, connection.inboundPath, connection.outboundPath].some(
+      (folder) => folder !== undefined && isFiledropFolderName(folder),
+    )
+  );
+}
+
 /**
  * The next step of an acceptance whose configuration -- the one it wrote, or
  * the one it kept -- does not send a column the inviting party requests: name
@@ -1656,6 +1667,15 @@ export async function handler(argv: Arguments): Promise<void> {
             (ready.unsentRequestedColumns.length === 0
               ? ` ${RUN_EXCHANGE_NEXT}`
               : ""),
+        );
+      else if (ready.seeded && holdsFiledropFolderName(ready.connection))
+        log.info(
+          `wrote config to ${redactAndRenderOperatorSuppliedText(
+            operatorSuppliedText(configPath),
+          )}, seeding the connection block from the invitation's endpoint, ` +
+            "which names each folder without its path; set each path in the " +
+            "connection block to the absolute path of your own folder of " +
+            "that name before running 'alcove exchange'.",
         );
       else if (ready.seeded)
         log.info(

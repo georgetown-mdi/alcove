@@ -469,10 +469,8 @@ export type SFTPConnectionAwaitingAddress = Extract<
  * The connection block of the config at `configPath` when it declares
  * `channel: webrtc`, validated through the connection schema, or `undefined`
  * for any other channel or no block: an offline `invite` names that
- * connection's coordination server and relay in its invitation. Every other
- * channel's block stays unread, so a placeholder one still mints (see
- * {@link ConfigLinkageSource.retainsFiles}). No `@path` reference is
- * resolved; the invitation takes no credential.
+ * connection's coordination server and relay in its invitation. No `@path`
+ * reference is resolved; the invitation takes no credential.
  *
  * A webrtc block that fails the schema is a {@link UsageError}: an invitation
  * minted without it would name no coordination server or relay while the
@@ -493,8 +491,9 @@ export function loadConfigWebRTCConnection(
  * `channel: sftp` and its server states a `provision` block, validated through
  * the connection schema, or `undefined` otherwise: an offline `invite` sends a
  * create-mode block's call and names the server it returns in its invitation.
- * An sftp block stating no `provision` stays unread, so a placeholder one still
- * mints. No `@path` reference is resolved.
+ * An sftp block stating no `provision` is read by
+ * {@link loadConfigCompleteFileSyncConnection} instead. No `@path` reference is
+ * resolved.
  *
  * A block that fails the schema is a {@link UsageError}, so a misspelled
  * `mode` is refused rather than minting an invitation that names no server.
@@ -512,6 +511,38 @@ export function loadConfigProvisionedSFTPConnection(
     );
   });
   return connection?.channel === "sftp" ? connection : undefined;
+}
+
+/** An sftp or filedrop connection block whose create-mode server may still lack `host`. */
+export type FileSyncConnectionAwaitingAddress = Extract<
+  ConnectionConfigAwaitingAddress,
+  { channel: "sftp" | "filedrop" }
+>;
+
+/**
+ * The connection block of the config at `configPath` when it declares
+ * `channel: sftp` or `channel: filedrop` and `isComplete` accepts the raw
+ * block, validated through the connection schema, or `undefined` otherwise:
+ * an offline `invite` names a complete block's endpoint in its invitation,
+ * while a block `isComplete` refuses (one still holding a placeholder) stays
+ * unread and still mints. No `@path` reference is resolved.
+ *
+ * A complete block that fails the schema is a {@link UsageError}, so a split
+ * pair without retain mode is refused before an invitation names it.
+ */
+export function loadConfigCompleteFileSyncConnection(
+  configPath: string,
+  isComplete: (block: Record<string, unknown>) => boolean,
+): FileSyncConnectionAwaitingAddress | undefined {
+  const connection = loadConfigConnectionBlock(
+    configPath,
+    (block) =>
+      (block["channel"] === "sftp" || block["channel"] === "filedrop") &&
+      isComplete(block),
+  );
+  return connection?.channel === "sftp" || connection?.channel === "filedrop"
+    ? connection
+    : undefined;
 }
 
 function loadConfigConnectionBlock(

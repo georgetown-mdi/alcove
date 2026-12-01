@@ -71,7 +71,9 @@ vi.mock("../../../src/config", async () => {
 });
 
 import {
+  folderNameFlag,
   handler as inviteHandler,
+  type InvitationFolderNames,
   invitationExpiryNotice,
   offlineAbandonNotice,
   onlineWaitInvalidationNotice,
@@ -1353,28 +1355,38 @@ test("validateInvite: a retain-mode config declares it on the token", async () =
   expect(token.inviterRetainsFiles).toBe(true);
 });
 
-test("validateInvite: a file-sync config-as-source invite emits no connection endpoint", async () => {
-  // This mint declares the retention from the config's options block alone and
-  // puts no file-sync locator on the token, so it needs no declaration derived
-  // from the endpoint's shape and no endpoint can contradict the one it states
-  // -- a split inbound/outbound connection, the shape that settles the mode by
-  // itself, included.
-  const dir = fs.mkdtempSync(path.join(tmpdir(), "alcove-invite-split-"));
+// --- the endpoint of a complete sftp or filedrop configuration ---------------
+
+const RETAIN_TRIO = {
+  retain_files: true,
+  lockless_rendezvous: true,
+  timestamp_in_filename: true,
+};
+
+/**
+ * An offline invite from a configuration holding `connection` (written raw,
+ * snake_case, so a block the schema refuses still reaches the file), with the
+ * folder names given; the decoded token and the log lines it wrote.
+ */
+async function inviteFromConnection(
+  connection: Record<string, unknown>,
+  folderNames?: InvitationFolderNames,
+): Promise<{
+  token: Awaited<ReturnType<typeof decodeInvitation>>;
+  warnings: string[];
+  infos: string[];
+}> {
+  const dir = fs.mkdtempSync(path.join(tmpdir(), "alcove-invite-endpoint-"));
   tmpDirs.push(dir);
   const configPath = path.join(dir, "alcove.yaml");
-  saveConfig(configPath, {
-    connection: {
-      channel: "filedrop",
-      inboundPath: "/mnt/share/in",
-      outboundPath: "/mnt/share/out",
-      options: {
-        retainFiles: true,
-        locklessRendezvous: true,
-        timestampInFilename: true,
-      },
-    },
-    linkageTerms: defaultTerms(),
-  });
+  fs.writeFileSync(
+    configPath,
+    YAML.stringify({ connection, linkage_terms: defaultTerms() }),
+  );
+  const log = getLogger(`invite-endpoint-test-${optionsCounter++}`);
+  log.setLevel("silent");
+  const warnSpy = vi.spyOn(log, "warn");
+  const infoSpy = vi.spyOn(log, "info");
   const ready = await validateInvite({
     resolved: { mode: "offline" },
     options: testOptions({
@@ -1382,12 +1394,354 @@ test("validateInvite: a file-sync config-as-source invite emits no connection en
       keyFile: path.join(dir, ".alcove.key"),
     }),
     acceptTimeout: 900,
-    log: silentLog,
+    folderNames,
+    log,
   });
   expect(ready.mode).toBe("offlineFromConfig");
-  const token = await decodeInvitation(ready.invitation);
-  expect(token.connectionEndpoint).toBeUndefined();
+  return {
+    token: await decodeInvitation(ready.invitation),
+    warnings: warnSpy.mock.calls.map((call) => String(call[0])),
+    infos: infoSpy.mock.calls.map((call) => String(call[0])),
+  };
+}
+
+test("validateInvite: a complete sftp config names its server and shared directory, never a credential", async () => {
+  const { token } = await inviteFromConnection({
+    channel: "sftp",
+    server: {
+      host: "sftp.example.org",
+      port: 2222,
+      path: "/exchanges/agency-b",
+      username: "agency-a",
+      password: "@/run/secrets/sftp-password",
+      host_key_fingerprint: `SHA256:${"A".repeat(43)}`,
+    },
+  });
+  expect(token.connectionEndpoint).toEqual({
+    channel: "sftp",
+    host: "sftp.example.org",
+    port: 2222,
+    path: "/exchanges/agency-b",
+  });
+  expect(token.inviterRetainsFiles).toBeUndefined();
+});
+
+test("validateInvite: a complete sftp config with a split pair names it verbatim and declares retain mode", async () => {
+  const { token } = await inviteFromConnection({
+    channel: "sftp",
+    server: {
+      host: "sftp.example.org",
+      inbound_path: "/exchanges/to-a",
+      outbound_path: "/exchanges/to-b",
+      username: "agency-a",
+    },
+    options: RETAIN_TRIO,
+  });
+  expect(token.connectionEndpoint).toEqual({
+    channel: "sftp",
+    host: "sftp.example.org",
+    inboundPath: "/exchanges/to-a",
+    outboundPath: "/exchanges/to-b",
+  });
   expect(token.inviterRetainsFiles).toBe(true);
+});
+
+test("validateInvite: a complete filedrop config names the shared folder by the last part of its path", async () => {
+  const { token, infos } = await inviteFromConnection({
+    channel: "filedrop",
+    path: "/mnt/shares/agency-exchange",
+  });
+  expect(token.connectionEndpoint).toEqual({
+    channel: "filedrop",
+    path: "agency-exchange",
+  });
+  expect(token.inviterRetainsFiles).toBeUndefined();
+  expect(
+    infos.some((line) =>
+      line.includes('names the shared folder "agency-exchange"'),
+    ),
+  ).toBe(true);
+});
+
+test("validateInvite: --folder-name gives the shared folder the inviter's name in place of its path", async () => {
+  const { token, warnings } = await inviteFromConnection(
+    { channel: "filedrop", path: "/rendezvous" },
+    { folderName: "Agency exchange" },
+  );
+  expect(token.connectionEndpoint).toEqual({
+    channel: "filedrop",
+    path: "Agency exchange",
+  });
+  expect(warnings.filter((line) => line.includes("folder-name"))).toEqual([]);
+});
+
+test("validateInvite: a complete filedrop split config names both folders and declares retain mode", async () => {
+  // The mint-only schema requires the declaration beside a split endpoint, so
+  // this mint passing is the check that the two agree.
+  const named = await inviteFromConnection({
+    channel: "filedrop",
+    inbound_path: "/mnt/share/in",
+    outbound_path: "/mnt/share/out",
+    options: RETAIN_TRIO,
+  });
+  expect(named.token.connectionEndpoint).toEqual({
+    channel: "filedrop",
+    inboundPath: "in",
+    outboundPath: "out",
+  });
+  expect(named.token.inviterRetainsFiles).toBe(true);
+
+  const chosen = await inviteFromConnection(
+    {
+      channel: "filedrop",
+      inbound_path: "/mnt/share/in",
+      outbound_path: "/mnt/share/out",
+      options: RETAIN_TRIO,
+    },
+    { folderName: "to-agency-a", outboundFolderName: "to-agency-b" },
+  );
+  expect(chosen.token.connectionEndpoint).toEqual({
+    channel: "filedrop",
+    inboundPath: "to-agency-a",
+    outboundPath: "to-agency-b",
+  });
+});
+
+test("validateInvite: a split filedrop config whose two folders end alike is refused naming both flags", async () => {
+  const connection = {
+    channel: "filedrop",
+    inbound_path: "/mnt/in/alcove",
+    outbound_path: "/mnt/out/alcove",
+    options: RETAIN_TRIO,
+  };
+  const refusal = inviteFromConnection(connection);
+  await expect(refusal).rejects.toBeInstanceOf(UsageError);
+  await expect(refusal).rejects.toThrow(
+    /--folder-name=NAME and --outbound-folder-name=NAME/,
+  );
+  const { token } = await inviteFromConnection(connection, {
+    outboundFolderName: "alcove-out",
+  });
+  expect(token.connectionEndpoint).toEqual({
+    channel: "filedrop",
+    inboundPath: "alcove",
+    outboundPath: "alcove-out",
+  });
+});
+
+test("validateInvite: a filedrop config at the filesystem root needs --folder-name", async () => {
+  const connection = { channel: "filedrop", path: "/" };
+  await expect(inviteFromConnection(connection)).rejects.toThrow(
+    /connection\.path has no folder name.*--folder-name=NAME/,
+  );
+  const { token } = await inviteFromConnection(connection, {
+    folderName: "drop",
+  });
+  expect(token.connectionEndpoint).toEqual({
+    channel: "filedrop",
+    path: "drop",
+  });
+});
+
+test("validateInvite: a filedrop config at a Windows drive root is refused as the filesystem root is", async () => {
+  const rootRefusal = await inviteFromConnection({
+    channel: "filedrop",
+    path: "/",
+  }).catch((error: unknown) => error);
+  expect(rootRefusal).toBeInstanceOf(UsageError);
+  for (const driveRoot of ["C:\\", "C:/"]) {
+    const refusal = await inviteFromConnection({
+      channel: "filedrop",
+      path: driveRoot,
+    }).catch((error: unknown) => error);
+    expect(refusal).toBeInstanceOf(UsageError);
+    expect((refusal as UsageError).message).toBe(
+      (rootRefusal as UsageError).message,
+    );
+  }
+});
+
+test("validateInvite: a complete split config without retain mode is refused before the mint", async () => {
+  for (const connection of [
+    {
+      channel: "filedrop",
+      inbound_path: "/mnt/share/in",
+      outbound_path: "/mnt/share/out",
+    },
+    {
+      channel: "sftp",
+      server: {
+        host: "sftp.example.org",
+        inbound_path: "/exchanges/in",
+        outbound_path: "/exchanges/out",
+        username: "agency-a",
+      },
+    },
+  ])
+    await expect(inviteFromConnection(connection)).rejects.toThrow(
+      /retain_files/,
+    );
+});
+
+test("validateInvite: a placeholder sftp or filedrop block names no endpoint", async () => {
+  for (const connection of [
+    {
+      channel: "sftp",
+      server: {
+        host: "REPLACE_WITH_SFTP_HOST",
+        username: "REPLACE_WITH_SSH_USERNAME",
+        path: "REPLACE_WITH_SHARED_DIRECTORY",
+      },
+    },
+    // A filled-in host is not enough while another field is still a placeholder.
+    {
+      channel: "sftp",
+      server: {
+        host: "sftp.example.org",
+        username: "REPLACE_WITH_SSH_USERNAME",
+      },
+    },
+    { channel: "filedrop", path: "/REPLACE_WITH_SHARED_DIRECTORY" },
+    // A placeholder block is not validated, so a split without retain mode
+    // still mints, as before any endpoint was named.
+    {
+      channel: "filedrop",
+      inbound_path: "/REPLACE_WITH_SHARED_DIRECTORY/in",
+      outbound_path: "/mnt/out",
+    },
+  ]) {
+    const { token, warnings } = await inviteFromConnection(connection, {
+      folderName: "drop",
+    });
+    expect(token.connectionEndpoint).toBeUndefined();
+    expect(
+      warnings.some((line) => line.startsWith("--folder-name applies only")),
+    ).toBe(true);
+  }
+});
+
+test("validateInvite: --outbound-folder-name on a single-path filedrop config is reported ignored", async () => {
+  const { token, warnings } = await inviteFromConnection(
+    { channel: "filedrop", path: "/mnt/share" },
+    { outboundFolderName: "out" },
+  );
+  expect(token.connectionEndpoint).toEqual({
+    channel: "filedrop",
+    path: "share",
+  });
+  expect(
+    warnings.some((line) =>
+      line.startsWith("--outbound-folder-name applies only to a filedrop"),
+    ),
+  ).toBe(true);
+});
+
+test("validateInvite: a folder name on a webrtc config or an invite from the input is reported ignored", async () => {
+  const webrtc = await inviteFromConnection(
+    { channel: "webrtc", server: { host: "peers.example.org", path: "/" } },
+    { folderName: "drop", outboundFolderName: "out" },
+  );
+  expect(webrtc.token.connectionEndpoint?.channel).toBe("webrtc");
+  expect(
+    webrtc.warnings.filter((line) => line.includes("folder-name")),
+  ).toHaveLength(2);
+
+  const dir = fs.mkdtempSync(path.join(tmpdir(), "alcove-invite-input-"));
+  tmpDirs.push(dir);
+  const input = path.join(dir, "input.csv");
+  fs.writeFileSync(
+    input,
+    "first_name,last_name,dob\nAda,Lovelace,1815-12-10\n",
+  );
+  const log = getLogger("invite-folder-name-input-test");
+  log.setLevel("silent");
+  const warnSpy = vi.spyOn(log, "warn");
+  await validateInvite({
+    resolved: { mode: "offline", input },
+    options: testOptions({
+      configFile: path.join(dir, "alcove.yaml"),
+      keyFile: path.join(dir, ".alcove.key"),
+    }),
+    acceptTimeout: 900,
+    folderNames: { folderName: "drop" },
+    log,
+  });
+  expect(
+    warnSpy.mock.calls.some((call) =>
+      String(call[0]).startsWith("--folder-name applies only"),
+    ),
+  ).toBe(true);
+});
+
+describe("folderNameFlag", () => {
+  const argvWith = (value: unknown): Arguments =>
+    ({ _: [], $0: "alcove", "folder-name": value }) as unknown as Arguments;
+
+  test("absent is undefined, and a folder name is taken trimmed", () => {
+    expect(folderNameFlag(argvWith(undefined), "folder-name")).toBeUndefined();
+    expect(folderNameFlag(argvWith("  Agency drop "), "folder-name")).toBe(
+      "Agency drop",
+    );
+  });
+
+  test.each([
+    ["a path", "/mnt/share"],
+    ["a relative path", "share/in"],
+    ["a Windows path", "C:\\share"],
+    ["the parent folder", ".."],
+    ["an empty value", "  "],
+    ["a control character", "drop\u0007"],
+    ["an over-long name", "a".repeat(256)],
+  ])("%s is refused naming the flag", (_label, value) => {
+    expect(() => folderNameFlag(argvWith(value), "folder-name")).toThrow(
+      /^--folder-name takes a single folder name/,
+    );
+  });
+
+  test("a repeated flag is refused", () => {
+    expect(() =>
+      folderNameFlag(argvWith(["one", "two"]), "folder-name"),
+    ).toThrow(UsageError);
+  });
+});
+
+test("handler: --folder-name reaches the invitation an offline invite prints", async () => {
+  const dir = fs.mkdtempSync(path.join(tmpdir(), "alcove-invite-folder-"));
+  tmpDirs.push(dir);
+  const configPath = path.join(dir, "alcove.yaml");
+  const keyPath = path.join(dir, ".alcove.key");
+  fs.writeFileSync(
+    configPath,
+    YAML.stringify({
+      connection: { channel: "filedrop", path: "/rendezvous" },
+      linkage_terms: defaultTerms(),
+    }),
+  );
+  const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+  const exit = captureProcessExit();
+  const stdio = captureStdio();
+  try {
+    await inviteHandler({
+      _: [],
+      $0: "alcove",
+      args: [],
+      "folder-name": "Agency exchange",
+      "config-file": configPath,
+      "key-file": keyPath,
+      "log-level": "silent",
+      record: false,
+    } as unknown as Arguments);
+    expect(exit).not.toHaveBeenCalled();
+    const token = await decodeInvitation(String(logSpy.mock.calls[0]?.[0]));
+    expect(token.connectionEndpoint).toEqual({
+      channel: "filedrop",
+      path: "Agency exchange",
+    });
+  } finally {
+    stdio.restore();
+    logSpy.mockRestore();
+    exit.mockRestore();
+  }
 });
 
 test("validateInvite: a webrtc config declares nothing, whatever its options say", async () => {

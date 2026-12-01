@@ -1800,23 +1800,46 @@ describe("applyEndpointSplitDirectories", () => {
     expect(connection.server.outboundPath).toBe("/mnt/inviter-in");
   });
 
-  test("rejects a degenerate (relative-path) filedrop endpoint", () => {
-    // The endpoint schema permits relative filedrop paths (it defers the
-    // absolute-path rule to the acceptor's own config), so the grafted connection
-    // can violate it. Validation fails it here, before any network activity, with
-    // the schema's own message rather than an opaque connect-time error.
+  test("refuses a filedrop endpoint naming its folders, naming --outbound-path", () => {
+    // An offline filedrop invitation names each folder by name, which the
+    // acceptor's machine cannot locate, so the refusal names the flag and the
+    // acceptor's own folders after the mirror swap.
     const urlConnection = connectionFromURL(
       platformFileUrl("/mnt/ignored"),
       {},
     );
     const endpoint: ConnectionEndpoint = {
       channel: "filedrop",
-      inboundPath: "relative/in",
-      outboundPath: "relative/out",
+      inboundPath: "to-agency-a",
+      outboundPath: "to-agency-b",
     };
+    let refusal: unknown;
+    try {
+      applyEndpointSplitDirectories(urlConnection, endpoint);
+    } catch (error) {
+      refusal = error;
+    }
+    expect(refusal).toBeInstanceOf(UsageError);
+    expect((refusal as UsageError).message).toBe(
+      'the invitation names your folders "to-agency-b" and "to-agency-a" ' +
+        'without their paths; give the path of your "to-agency-b" folder in ' +
+        "the URL and pass --outbound-path with the absolute path of your " +
+        '"to-agency-a" folder, and --retain-files.',
+    );
+  });
+
+  test("refuses a filedrop endpoint whose pair is half folder name", () => {
+    const urlConnection = connectionFromURL(
+      platformFileUrl("/mnt/ignored"),
+      {},
+    );
     expect(() =>
-      applyEndpointSplitDirectories(urlConnection, endpoint),
-    ).toThrow(UsageError);
+      applyEndpointSplitDirectories(urlConnection, {
+        channel: "filedrop",
+        inboundPath: "/mnt/inviter-in",
+        outboundPath: "relative/out",
+      }),
+    ).toThrow(/--outbound-path/);
   });
 });
 
