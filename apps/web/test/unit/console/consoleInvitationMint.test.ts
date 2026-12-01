@@ -3,6 +3,7 @@ import { Readable } from "node:stream";
 import { describe, expect, test, vi } from "vitest";
 
 import {
+  DISPLAY_TRUNCATION_MARKER,
   decodeInvitation,
   encodeInvitation,
   getDefaultLinkageTerms,
@@ -258,6 +259,18 @@ describe("consoleInvitationMintAlert", () => {
     });
     expect(message).not.toContain("\u0007");
     expect(message).toContain(sanitizeForDisplay("bad \u0007 input."));
+  });
+
+  test("drops the beginning of a message longer than the bound, never its last line", () => {
+    const reason = "error: the terms need an ssn column";
+    const { message } = consoleInvitationMintAlert({
+      kind: "cli-refused",
+      cliMessage: `the CLI last wrote on stderr: ${"info: reading input ".repeat(100)}${reason}`,
+      filesLeft: [],
+    });
+    expect(message).toContain(`${DISPLAY_TRUNCATION_MARKER}`);
+    expect(message).toContain(`${reason}. Check the terms`);
+    expect(message.split(DISPLAY_TRUNCATION_MARKER)).toHaveLength(2);
   });
 
   test("names the files the console could not remove after a refusal", () => {

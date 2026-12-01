@@ -1,4 +1,8 @@
-import { sanitizeForDisplay } from "@alcove/core";
+import {
+  PARTNER_LABELLED_VALUE_BUDGET,
+  clipToRenderedCostKeepingEnd,
+  sanitizeForDisplay,
+} from "@alcove/core";
 
 import {
   COORDINATION_SERVER_CHANGED_REFUSAL,
@@ -39,10 +43,20 @@ function upperFirst(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** The CLI's message, escaped, as a sentence of its own. */
+/**
+ * The CLI's message, escaped, as a sentence of its own. The server fits the
+ * message to {@link PARTNER_LABELLED_VALUE_BUDGET} keeping its end, and the
+ * alert shows that much: a longer message loses its beginning, never the line
+ * where the CLI writes its reason.
+ */
 function cliMessageSentence(cliMessage: string | null): string {
   if (cliMessage === null) return "It gave no reason.";
-  const shown = upperFirst(sanitizeForDisplay(cliMessage).trim());
+  const shown = upperFirst(
+    sanitizeForDisplay(
+      clipToRenderedCostKeepingEnd(cliMessage, PARTNER_LABELLED_VALUE_BUDGET),
+      { maxLength: PARTNER_LABELLED_VALUE_BUDGET },
+    ).trim(),
+  );
   return /[.!?]$/.test(shown) ? shown : `${shown}.`;
 }
 

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import {
+  DISPLAY_TRUNCATION_MARKER,
   WEB_APP_ADDRESS_REFUSED,
   getDefaultLinkageTerms,
   snakeizeKeys,
@@ -17,6 +18,7 @@ import {
 } from "@jobs/signalingServer";
 import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
+import { consoleInvitationMintAlert } from "@console/consoleInvitationModel";
 
 import { route as CreateRoute } from "../../../server/console/routes/index";
 import { route as InvitationRoute } from "../../../server/console/routes/invitation";
@@ -1367,6 +1369,27 @@ describe("POST /api/jobs/invitation (an alcove invite mint)", () => {
     expect(body.cliMessage).not.toContain("\u001b");
     expect(fs.readdirSync(root)).toEqual([]);
     expect(manager.occupiedSlotId()).toBeNull();
+  });
+
+  test("a refused mint's long stderr reaches the alert with its reason line whole and nothing cut after it", async () => {
+    const reason =
+      "error: the terms need an ssn column, which the input file does not have";
+    const { manager } = await seedMinting({
+      ...(await inviteStubEnv()),
+      STUB_EXIT_CODE: "64",
+      STUB_STDERR: `${"info: reading input\n".repeat(2000)}${reason}\n`,
+    });
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    const response = await postInvitation(validWebrtcInvitationRequest());
+    const body = (await response.json()) as { cliMessage: string };
+    const { message } = consoleInvitationMintAlert({
+      kind: "cli-refused",
+      cliMessage: body.cliMessage,
+      filesLeft: [],
+    });
+    const afterReason = message.slice(message.indexOf(reason) + reason.length);
+    expect(message).toContain(reason);
+    expect(afterReason).not.toContain(DISPLAY_TRUNCATION_MARKER);
   });
 
   test("an alcove invite that exits non-zero with nothing on stderr answers no message", async () => {
