@@ -26,7 +26,7 @@ Targeting is aspirational; the maintainers do not commit to a release date for a
 
 ## Version 1.0.0
 
-1.0.0 is 0.9.0 after a review by hand. The differences between them are what that review changes, mostly interface text, and a second screen-reader listen to the screens the review changed.
+1.0.0 is 0.9.0 after a review by hand. The differences between them are what that review changes, mostly interface text, and a second screen-reader pass over the screens the review changed.
 
 ## Possible later work
 

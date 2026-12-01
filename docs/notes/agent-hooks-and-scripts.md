@@ -144,7 +144,7 @@ Both read the command word and the removed operands from `.claude/hooks/lib/dele
 
 - It reads a plain command line, with the limits the worktree guard lists above: `bash -c "..."`, aliases, functions, and a wrapper the prefix peel does not know are not seen.
 - A heredoc body or a quoted argument holding a newline is split into lines, so a line inside it that opens with a deletion on an expansion is refused.
-- The same split runs at `;`, `&&`, `||`, and `|`, so a heredoc line quoting a command inside backticks, such as `` `D=$(mktemp -d) && rmdir "$D"` ``, is refused for the deletion after the separator. A backticked removal with no separator before it on the line passes. Rewording the text is the workaround.
+- The same split runs at `;`, `&&`, `||`, and `|` inside quoted and heredoc text too, so a deletion on an expansion after a separator there is refused, single quotes included (`git commit -m 'see; rm $D'`), as is a heredoc line quoting a command inside backticks, such as `` `D=$(mktemp -d) && rmdir "$D"` ``, is refused for the deletion after the separator. A backticked removal with no separator before it on the line passes. Rewording the text is the workaround.
 - An expansion is detected in a removed operand only; a `git -C "$dir"` ahead of a deletion passes.
 - An `xargs` running a deletion is refused whatever feeds it, since its operands are never on the line.
 
