@@ -5,8 +5,12 @@ import { fileURLToPath } from "node:url";
 
 import ts from "typescript";
 
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
+import {
+  JOB_FILE_NAMES,
+  SIGNING_IDENTITY_FILE_NAME,
+} from "@jobContract/intentSchemas";
 import {
   SAMPLE_INVITER_FILE_NAME,
   SAMPLE_PARTNER_FILE_NAME,
@@ -16,7 +20,6 @@ import {
   isConsoleOwnedFolderName,
 } from "@jobs/consoleOwnedFiles";
 import { JobApiConfigError } from "@jobs/gate";
-import { SIGNING_IDENTITY_FILE_NAME } from "@jobContract/intentSchemas";
 import { validateAuthoredSftpServer } from "@jobs/sftpServer";
 
 import {
@@ -491,6 +494,7 @@ describe("consoleOwnedCredentialField", () => {
           password: `@${path.join(dir, "server-password")}`,
           privateKey: `@${link}`,
         },
+        dataRoot,
         { folder: dataRoot },
         [picked],
       ),
@@ -502,9 +506,52 @@ describe("consoleOwnedCredentialField", () => {
     expect(
       consoleOwnedCredentialField(
         { password: `@${outside}`, privateKeyPassphrase: "inline" },
+        dataRoot,
         { folder: dataRoot, secrets: secretsDir },
         [path.join(dataRoot, SIGNING_IDENTITY_FILE_NAME)],
       ),
     ).toBeUndefined();
+  });
+
+  describe("a relative reference, judged from the run's workdir", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    test("is refused where it reaches the working folder's key file", () => {
+      const { dataRoot } = layout();
+      fs.writeFileSync(path.join(dataRoot, JOB_FILE_NAMES.key), "{}");
+      expect(
+        consoleOwnedCredentialField(
+          { password: `@../${JOB_FILE_NAMES.key}` },
+          path.join(dataRoot, "run"),
+          { folder: dataRoot },
+        ),
+      ).toEqual({ field: "password", ownedName: JOB_FILE_NAMES.key });
+    });
+
+    test("is admitted where it reaches a file outside the console's own", () => {
+      const { dataRoot, outside } = layout();
+      const runWorkdir = path.join(dataRoot, "run");
+      expect(
+        consoleOwnedCredentialField(
+          { password: `@${path.relative(runWorkdir, outside)}` },
+          runWorkdir,
+          { folder: dataRoot },
+        ),
+      ).toBeUndefined();
+    });
+
+    test("under the home directory is refused where it reaches the key file", () => {
+      const { dataRoot } = layout();
+      vi.stubEnv("HOME", dataRoot);
+      expect(
+        consoleOwnedCredentialField(
+          { privateKey: `@~/${JOB_FILE_NAMES.key}` },
+          path.join(dataRoot, "run"),
+          { folder: dataRoot },
+        ),
+      ).toEqual({ field: "privateKey", ownedName: JOB_FILE_NAMES.key });
+    });
   });
 });

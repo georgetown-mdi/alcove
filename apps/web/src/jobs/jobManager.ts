@@ -1,5 +1,4 @@
 import { isDeepStrictEqual } from "node:util";
-import { resolve as resolvePath } from "node:path";
 
 import { ZodError } from "zod";
 
@@ -27,13 +26,10 @@ import {
   JOB_FILE_NAMES,
 } from "@jobContract/intentSchemas";
 import {
-  CREDENTIAL_FILE_FIELDS,
-  credentialFileReference,
-} from "@jobContract/connectionPathFields";
-import {
   runArtifactNames,
   stampOfResultPath,
 } from "@jobContract/runArtifactNames";
+import { CREDENTIAL_FILE_FIELDS } from "@jobContract/connectionPathFields";
 import { ownRelayInvitationLocator } from "@jobContract/signalingServer";
 import { zeroSetupSftpCheck } from "@jobContract/jobCreateRefusal";
 
@@ -111,6 +107,10 @@ import {
   spawnZeroSetupJob,
 } from "./cliDriver";
 import {
+  consoleOwnedCredentialField,
+  credentialReferencePath,
+} from "./consoleOwnedFiles";
+import {
   mountedConfigurationUnchanged,
   mountedInPlaceConfiguration,
   openMountedConfiguration,
@@ -130,7 +130,6 @@ import { relayCheckOffer, runRelayCheck } from "./relayCheck";
 import { runTermsProposalApply, termsProposalDigest } from "./termsProposal";
 import { buildJobHandoff } from "./handoff";
 import { checkedMountedKeyFilePath } from "./mountedKeyFile";
-import { consoleOwnedCredentialField } from "./consoleOwnedFiles";
 import { formatFirstIssue } from "./schemaIssueMessage";
 import { isPathWithin } from "./pathContainment";
 import { probeSftpHostKey } from "./sftpProbe";
@@ -1033,6 +1032,11 @@ export class JobManager {
     ) {
       pairToRunOver = this.mintedPairToRunOver(intent);
     }
+    // The child runs in its workdir, so a relative credential reference is
+    // judged from there.
+    const runWorkdir = resolveWorkdir(this.dataRoot, id);
+    if (runWorkdir === null)
+      throw new Error("job id did not resolve to a path under the data root");
     // A run over a minted pair runs the connection its alcove.yaml names,
     // whatever the console holds now; every other sftp run composes the
     // authored one.
@@ -1041,7 +1045,7 @@ export class JobManager {
     let credentialPasted = false;
     if (intent.channel === "sftp" && pairToRunOver !== undefined) {
       runCredentials = workingFolderServerCredentials(this.dataRoot);
-      credentialPasted = this.namesPastedCredential(runCredentials);
+      credentialPasted = this.namesPastedCredential(runCredentials, runWorkdir);
     } else if (intent.channel === "sftp") {
       if (this.authoredSftpServer === undefined)
         throw new SftpUnavailableError();
@@ -1115,6 +1119,7 @@ export class JobManager {
     if (
       consoleOwnedCredentialField(
         runCredentials,
+        runWorkdir,
         { folder: this.dataRoot, secrets: this.jobSecretsDir },
         [identityPath, signingIdentityPath(this.dataRoot)],
       ) !== undefined
@@ -1560,6 +1565,7 @@ export class JobManager {
       if (
         consoleOwnedCredentialField(
           serverEntry,
+          this.dataRoot,
           { folder: this.dataRoot, secrets: this.jobSecretsDir },
           [identityPath, signingIdentityPath(this.dataRoot)],
         ) !== undefined
@@ -1852,22 +1858,23 @@ export class JobManager {
       this.releasePastedCredential(previous?.pastedCredentialPath);
   }
 
-  /** Whether any credential `@path` among `credentials` is a file in the
+  /** Whether any credential `@path` among `credentials`, opened from
+   * `referenceBase` ({@link credentialReferencePath}), is a file in the
    * pasted-credential scratch directory. */
   private namesPastedCredential(
     credentials: Partial<Record<CredentialFileField, string>>,
+    referenceBase: string,
   ): boolean {
     const scratchDir = this.credentialScratchDir;
     if (scratchDir === undefined) return false;
     return CREDENTIAL_FILE_FIELDS.some((field) => {
-      const filePath = credentialFileReference(credentials[field]);
+      const filePath = credentialReferencePath(
+        credentials[field],
+        referenceBase,
+      );
       return (
         filePath !== undefined &&
-        isPathWithin(
-          scratchDir,
-          resolvePath(this.dataRoot, filePath),
-          "strictly-under",
-        )
+        isPathWithin(scratchDir, filePath, "strictly-under")
       );
     });
   }

@@ -671,6 +671,78 @@ describe("an sftp inviter's run", () => {
       JobSftpCredentialConsoleOwnedError,
     );
   });
+
+  /** Set the pair's `connection.server.password` to `reference` during a
+   * run, so the pair records the edit as that run's own change. */
+  async function editPasswordDuringRun(
+    manager: JobManager,
+    dataRoot: string,
+    reference: string,
+  ): Promise<void> {
+    const id = await manager.createJob(runIntent());
+    const configPath = path.join(dataRoot, JOB_FILE_NAMES.config);
+    const document = parseDocument(fs.readFileSync(configPath, "utf8"));
+    document.setIn(["connection", "server", "password"], reference);
+    fs.writeFileSync(configPath, document.toString());
+    await exited(manager, id);
+    await discard(manager, id);
+  }
+
+  // The CLI child runs in its workdir, one folder under the working folder,
+  // and opens a relative reference from there.
+  test("is refused before any child over a relative reference reaching the working folder's key file", async () => {
+    const argvFile = path.join(scratchDir("run-argv"), "argv.json");
+    const { manager, dataRoot } = await mintingManager({
+      ...(await inviteStubEnv()),
+      STUB_ARGV_FILE: argvFile,
+      STUB_DELAY_MS: "1500",
+    });
+    authorSftp(manager);
+    await manager.mintInvitation(sftpInvitationRequest());
+    await editPasswordDuringRun(manager, dataRoot, `@../${JOB_FILE_NAMES.key}`);
+    fs.rmSync(argvFile);
+    await expect(manager.createJob(runIntent())).rejects.toBeInstanceOf(
+      JobSftpCredentialConsoleOwnedError,
+    );
+    expect(fs.existsSync(argvFile)).toBe(false);
+  });
+
+  test("runs over a relative reference reaching a file outside the console's own", async () => {
+    const { manager, dataRoot } = await mintingManager({
+      ...(await inviteStubEnv()),
+      STUB_DELAY_MS: "1500",
+    });
+    authorSftp(manager);
+    await manager.mintInvitation(sftpInvitationRequest());
+    const credentialPath = path.join(
+      scratchDir("operator-credentials"),
+      "sftp-password",
+    );
+    fs.writeFileSync(credentialPath, "s3cret");
+    await editPasswordDuringRun(
+      manager,
+      dataRoot,
+      `@../${path.relative(dataRoot, credentialPath)}`,
+    );
+    const id = await manager.createJob(runIntent());
+    await exited(manager, id);
+    expect(manager.getJob(id)?.terminal?.outcome).toBe("succeeded");
+  });
+
+  test("counts a relative reference to the pasted credential as pasted", async () => {
+    const { manager, dataRoot, pastedPath } = await pastedCredentialManager({
+      STUB_DELAY_MS: "1500",
+    });
+    await manager.mintInvitation(sftpInvitationRequest());
+    await editPasswordDuringRun(
+      manager,
+      dataRoot,
+      `@../${path.relative(dataRoot, pastedPath)}`,
+    );
+    const id = await manager.createJob(runIntent());
+    await exited(manager, id);
+    expect(manager.getJobHandoff(id)?.credentialPasted).toBe(true);
+  });
 });
 
 describe("the hand-off of an inviter's run over its minted pair", () => {

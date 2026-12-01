@@ -203,7 +203,11 @@ function validateServerEntry(
     credentialWarnings.push(
       ...collectCredentialRefWarnings(field, entry[field], exclusions),
     );
-  const owned = consoleOwnedCredentialField(entry, ownedRoots);
+  const owned = consoleOwnedCredentialField(
+    entry,
+    ownedRoots.folder,
+    ownedRoots,
+  );
   if (owned !== undefined)
     throw new JobApiConfigError(
       consoleOwnedCredentialMessage(
