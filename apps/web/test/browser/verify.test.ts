@@ -23,6 +23,7 @@ import {
   serializeExchangeRecord,
   serializeSigningIdentity,
   serializeVerificationKeys,
+  signingKeyHandleFromIdentity,
 } from "@alcove/core";
 
 import { buildExchangeRecord, signReceiptContent } from "@alcove/core/testing";
@@ -185,11 +186,19 @@ async function buildSignedFixture(
       content,
       initiator: {
         certificate: us.certificate,
-        signature: await signReceiptContent(us, content, "initiator"),
+        signature: await signReceiptContent(
+          await signingKeyHandleFromIdentity(us),
+          content,
+          "initiator",
+        ),
       },
       responder: {
         certificate: partner.certificate,
-        signature: await signReceiptContent(partner, content, "responder"),
+        signature: await signReceiptContent(
+          await signingKeyHandleFromIdentity(partner),
+          content,
+          "responder",
+        ),
       },
       ...(partnerTerms === undefined ? {} : { partnerTerms }),
     },

@@ -10,6 +10,7 @@ import {
   prepareForExchange,
   resolveExchangeInputs,
   sanitizeErrorForDisplay,
+  signingKeyHandleFromIdentity,
   UsageError,
 } from "@alcove/core";
 import type {
@@ -642,7 +643,7 @@ export async function resolveSigningPersist(
   }
   assertIdentityMatchesAgreedTerms(identity.certificate, termsIdentity);
   return {
-    identity,
+    signer: await signingKeyHandleFromIdentity(identity),
     identityFilePath: identityPath,
     partnerFingerprint: signing.partnerFingerprint,
     configPath,

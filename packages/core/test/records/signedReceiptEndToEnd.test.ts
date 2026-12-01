@@ -34,6 +34,7 @@ import {
   certificateAuthorizesIdentity,
   computeCertificateFingerprint,
   generateSigningIdentity,
+  signingKeyHandleFromIdentity,
 } from "../../src/records/signingIdentity";
 import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "../../src/utils/sanitizeForDisplay";
 import { canonicalBytesPastStringCap } from "../../src/utils/canonicalHmac";
@@ -100,6 +101,8 @@ const identityB = await generateSigningIdentity("Responder Co", {
 });
 const fingerprintA = await computeCertificateFingerprint(identityA.certificate);
 const fingerprintB = await computeCertificateFingerprint(identityB.certificate);
+const signerA = await signingKeyHandleFromIdentity(identityA);
+const signerB = await signingKeyHandleFromIdentity(identityB);
 const sessionKey = new Uint8Array(32).fill(11) as Uint8Array<ArrayBuffer>;
 
 /** Run a full exchange, threading each party's signing options. */
@@ -144,12 +147,12 @@ function wrapsOf(failure: unknown): unknown[] {
 test("both parties produce one dual-signed record with mutual verification", async () => {
   const [resInit, resResp] = await runBoth(
     {
-      signingIdentity: identityA,
+      signer: signerA,
       partnerFingerprint: fingerprintB,
       sessionKey,
     },
     {
-      signingIdentity: identityB,
+      signer: signerB,
       partnerFingerprint: fingerprintA,
       sessionKey,
     },
@@ -229,7 +232,7 @@ test("a partner that signs nothing is refused at the terms exchange", async () =
     prepared("Initiator Co", clientRows),
     {
       psiLibrary,
-      signingIdentity: identityA,
+      signer: signerA,
       partnerFingerprint: fingerprintB,
       sessionKey,
     },
@@ -281,14 +284,14 @@ test("an unnamed party refuses at terms agreement rather than signing", async ()
     prepared("Initiator Co", clientRows),
     {
       psiLibrary,
-      signingIdentity: identityA,
+      signer: signerA,
       partnerFingerprint: fingerprintB,
       sessionKey,
     },
   );
   const responder = runExchange(connResponder, "responder", unnamed, {
     psiLibrary,
-    signingIdentity: identityB,
+    signer: signerB,
     partnerFingerprint: fingerprintA,
     sessionKey,
   });
@@ -390,7 +393,7 @@ describe("a signing party refuses an unnamed partner before its own data moves",
         prepared("Signing Co", clientRows),
         {
           psiLibrary,
-          signingIdentity: identityA,
+          signer: signerA,
           partnerFingerprint: fingerprintB,
           sessionKey,
         },
@@ -482,7 +485,7 @@ describe("a fingerprint-pin mismatch ends the run at the terms exchange", () => 
         ),
         {
           psiLibrary,
-          signingIdentity: partnerRole === "initiator" ? identityA : identityB,
+          signer: partnerRole === "initiator" ? signerA : signerB,
           partnerFingerprint:
             partnerRole === "initiator" ? fingerprintB : fingerprintA,
           sessionKey,
@@ -497,7 +500,7 @@ describe("a fingerprint-pin mismatch ends the run at the terms exchange", () => 
         ),
         {
           psiLibrary,
-          signingIdentity: refusingRole === "initiator" ? identityA : identityB,
+          signer: refusingRole === "initiator" ? signerA : signerB,
           // WRONG pin: this party's own fingerprint, never its partner's.
           partnerFingerprint:
             refusingRole === "initiator" ? fingerprintA : fingerprintB,
@@ -562,7 +565,7 @@ describe("a party whose certificate is bound away from its agreed terms", () => 
         prepared(divergesFirst ? RENAMED : "Initiator Co", clientRows),
         {
           psiLibrary,
-          signingIdentity: identityA,
+          signer: signerA,
           partnerFingerprint: fingerprintB,
           sessionKey,
         },
@@ -578,7 +581,7 @@ describe("a party whose certificate is bound away from its agreed terms", () => 
         prepared(divergesFirst ? "Responder Co" : RENAMED, serverRows),
         {
           psiLibrary,
-          signingIdentity: identityB,
+          signer: signerB,
           partnerFingerprint: fingerprintA,
           sessionKey,
         },
@@ -642,7 +645,7 @@ describe("a party whose certificate is bound away from its agreed terms", () => 
         prepared("Initiator Co", clientRows),
         {
           psiLibrary,
-          signingIdentity: identityA,
+          signer: signerA,
           partnerFingerprint: fingerprintB,
           sessionKey,
         },
@@ -653,7 +656,7 @@ describe("a party whose certificate is bound away from its agreed terms", () => 
         prepared("Responder Co", serverRows),
         {
           psiLibrary,
-          signingIdentity: identityB,
+          signer: signerB,
           partnerFingerprint: fingerprintA,
           sessionKey,
         },
@@ -874,12 +877,12 @@ function runSigned(
 ): Promise<[ExchangeResult, ExchangeResult]> {
   return runBoth(
     {
-      signingIdentity: identityA,
+      signer: signerA,
       partnerFingerprint: fingerprintB,
       sessionKey: key,
     },
     {
-      signingIdentity: identityB,
+      signer: signerB,
       partnerFingerprint: fingerprintA,
       sessionKey: key,
     },
@@ -1240,7 +1243,7 @@ describe("a run terminated after its disclosure keeps the record of it", () => {
       prepared("Initiator Co", clientRows),
       {
         psiLibrary,
-        signingIdentity: identityA,
+        signer: signerA,
         partnerFingerprint: fingerprintB,
         sessionKey,
       },
@@ -1256,7 +1259,7 @@ describe("a run terminated after its disclosure keeps the record of it", () => {
       prepared("Responder Co", serverRows),
       {
         psiLibrary,
-        signingIdentity: identityB,
+        signer: signerB,
         partnerFingerprint: fingerprintA,
         sessionKey,
       },
@@ -1329,7 +1332,7 @@ describe("a run terminated after its disclosure keeps the record of it", () => {
       prepared("Initiator Co", clientRows),
       {
         psiLibrary,
-        signingIdentity: identityA,
+        signer: signerA,
         partnerFingerprint: fingerprintB,
         sessionKey,
       },
@@ -1345,7 +1348,7 @@ describe("a run terminated after its disclosure keeps the record of it", () => {
       prepared("Responder Co", serverRows),
       {
         psiLibrary,
-        signingIdentity: identityB,
+        signer: signerB,
         partnerFingerprint: fingerprintA,
         sessionKey,
       },
@@ -1387,7 +1390,7 @@ describe("a run terminated after its disclosure keeps the record of it", () => {
       prepared("Initiator Co", clientRows),
       {
         psiLibrary,
-        signingIdentity: identityA,
+        signer: signerA,
         partnerFingerprint: fingerprintB,
         sessionKey,
       },
@@ -1403,7 +1406,7 @@ describe("a run terminated after its disclosure keeps the record of it", () => {
       prepared("Responder Co", serverRows),
       {
         psiLibrary,
-        signingIdentity: identityB,
+        signer: signerB,
         partnerFingerprint: fingerprintA,
         sessionKey,
       },
@@ -1454,7 +1457,7 @@ describe("a run terminated after its disclosure keeps the record of it", () => {
       ),
       {
         psiLibrary,
-        signingIdentity: identityB,
+        signer: signerB,
         partnerFingerprint: fingerprintA,
         sessionKey,
       },
@@ -1859,7 +1862,7 @@ describe("a run terminated after its disclosure keeps the record of it", () => {
         prepared("Responder Co", payloadServer, withSentNote),
         {
           psiLibrary,
-          signingIdentity: identityB,
+          signer: signerB,
           partnerFingerprint: fingerprintA,
           sessionKey,
         },
@@ -1870,7 +1873,7 @@ describe("a run terminated after its disclosure keeps the record of it", () => {
         prepared("Initiator Co", payloadClient, withSentNote),
         {
           psiLibrary,
-          signingIdentity: identityA,
+          signer: signerA,
           partnerFingerprint: fingerprintB,
           sessionKey,
         },
@@ -1912,7 +1915,7 @@ describe("a run terminated after its disclosure keeps the record of it", () => {
       prepared("Initiator Co", clientRows),
       {
         psiLibrary,
-        signingIdentity: identityA,
+        signer: signerA,
         partnerFingerprint: fingerprintB,
         sessionKey,
       },
@@ -1931,7 +1934,7 @@ describe("a run terminated after its disclosure keeps the record of it", () => {
       },
       {
         psiLibrary,
-        signingIdentity: identityB,
+        signer: signerB,
         partnerFingerprint: fingerprintA,
         sessionKey,
       },
@@ -1981,7 +1984,7 @@ describe("partner terms holding a lone surrogate end the run before disclosure",
       prepared("Initiator Co", clientRows),
       {
         psiLibrary,
-        signingIdentity: identityA,
+        signer: signerA,
         partnerFingerprint: fingerprintB,
         sessionKey,
       },
@@ -2034,12 +2037,12 @@ describe("partner terms holding a lone surrogate end the run before disclosure",
     // things the refused run has none of.
     const [resInit, resResp] = await runBoth(
       {
-        signingIdentity: identityA,
+        signer: signerA,
         partnerFingerprint: fingerprintB,
         sessionKey,
       },
       {
-        signingIdentity: identityB,
+        signer: signerB,
         partnerFingerprint: fingerprintA,
         sessionKey,
       },
@@ -2100,7 +2103,7 @@ describe("a partner payload value that is not UTF-8 text is refused where its pa
       prepared("Initiator Co", payloadClient, withSentNote),
       {
         psiLibrary,
-        signingIdentity: identityA,
+        signer: signerA,
         partnerFingerprint: fingerprintB,
         sessionKey,
       },
@@ -2111,7 +2114,7 @@ describe("a partner payload value that is not UTF-8 text is refused where its pa
       prepared("Responder Co", payloadServer, withSentNote),
       {
         psiLibrary,
-        signingIdentity: identityB,
+        signer: signerB,
         partnerFingerprint: fingerprintA,
         sessionKey,
       },
@@ -2151,7 +2154,7 @@ describe("a partner payload value that is not UTF-8 text is refused where its pa
       prepared("Responder Co", payloadServer, withSentNote),
       {
         psiLibrary,
-        signingIdentity: identityB,
+        signer: signerB,
         partnerFingerprint: fingerprintA,
         sessionKey,
       },
@@ -2162,7 +2165,7 @@ describe("a partner payload value that is not UTF-8 text is refused where its pa
       prepared("Initiator Co", payloadClient, withSentNote),
       {
         psiLibrary,
-        signingIdentity: identityA,
+        signer: signerA,
         partnerFingerprint: fingerprintB,
         sessionKey,
       },
@@ -2205,7 +2208,7 @@ describe("a partner payload value that is not UTF-8 text is refused where its pa
         prepared("Initiator Co", payloadClient, withSentNote),
         {
           psiLibrary,
-          signingIdentity: identityA,
+          signer: signerA,
           partnerFingerprint: fingerprintB,
           sessionKey,
         },
@@ -2216,7 +2219,7 @@ describe("a partner payload value that is not UTF-8 text is refused where its pa
         prepared("Responder Co", payloadServer, withSentNote),
         {
           psiLibrary,
-          signingIdentity: identityB,
+          signer: signerB,
           partnerFingerprint: fingerprintA,
           sessionKey,
         },

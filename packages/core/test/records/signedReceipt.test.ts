@@ -18,6 +18,7 @@ import { fromBase64Url, hkdfDerive, toBase64Url } from "../../src/utils/crypto";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
+  signingKeyHandleFromIdentity,
 } from "../../src/records/signingIdentity";
 import { createMessagePipe } from "../../src/connection/messageConnection";
 import { PeerAbortError, ConnectionError } from "../../src/errors";
@@ -32,7 +33,7 @@ import type { CommittedPayload } from "../../src/records/exchangeRecord";
 import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
 import type {
   P256PrivateJwk,
-  SigningIdentity,
+  SigningKeyHandle,
 } from "../../src/records/signingIdentity";
 
 // --- Fixtures ----------------------------------------------------------------
@@ -69,6 +70,8 @@ const partnerIdentityForB = identityA.certificate.identity;
 
 const fingerprintA = await computeCertificateFingerprint(identityA.certificate);
 const fingerprintB = await computeCertificateFingerprint(identityB.certificate);
+const signerA = await signingKeyHandleFromIdentity(identityA);
+const signerB = await signingKeyHandleFromIdentity(identityB);
 
 // A fixed session key so both parties derive the same binder; a distinct one
 // stands in for a different exchange (the replay class).
@@ -144,8 +147,8 @@ describe("signReceiptContent / verifyReceiptSignature", () => {
     // what reproduces across implementations is the signed bytes, so a fixed
     // signature over them verifies everywhere (see the vector suite below).
     const c = content();
-    const sig1 = await signReceiptContent(identityA, c, "initiator");
-    const sig2 = await signReceiptContent(identityA, c, "initiator");
+    const sig1 = await signReceiptContent(signerA, c, "initiator");
+    const sig2 = await signReceiptContent(signerA, c, "initiator");
     expect(sig1).not.toBe(sig2);
     for (const sig of [sig1, sig2])
       expect(
@@ -160,7 +163,7 @@ describe("signReceiptContent / verifyReceiptSignature", () => {
 
   test("a signature is the fixed-length raw r||s, and any other length is refused", async () => {
     const c = content();
-    const sig = await signReceiptContent(identityA, c, "initiator");
+    const sig = await signReceiptContent(signerA, c, "initiator");
     expect(fromBase64Url(sig)).toHaveLength(64);
     const truncated = toBase64Url(fromBase64Url(sig).subarray(0, 63));
     expect(
@@ -196,7 +199,7 @@ describe("signReceiptContent / verifyReceiptSignature", () => {
 
   test("a mutated content field fails verification (tamper detection)", async () => {
     const c = content();
-    const sig = await signReceiptContent(identityA, c, "initiator");
+    const sig = await signReceiptContent(signerA, c, "initiator");
     const tampered = content({ termsHash: "dGFtcGVyZWQ" });
     expect(
       await verifyReceiptSignature(
@@ -212,7 +215,7 @@ describe("signReceiptContent / verifyReceiptSignature", () => {
     const c = content({
       binder: await deriveReceiptBinder(sessionKey, "initiator"),
     });
-    const sig = await signReceiptContent(identityA, c, "initiator");
+    const sig = await signReceiptContent(signerA, c, "initiator");
     const otherExchange = content({
       binder: await deriveReceiptBinder(otherSessionKey, "initiator"),
     });
@@ -228,7 +231,7 @@ describe("signReceiptContent / verifyReceiptSignature", () => {
 
   test("the wrong certificate (another party's) fails verification", async () => {
     const c = content();
-    const sig = await signReceiptContent(identityA, c, "initiator");
+    const sig = await signReceiptContent(signerA, c, "initiator");
     expect(
       await verifyReceiptSignature(identityB.certificate, c, sig, "initiator"),
     ).toBe(false);
@@ -239,7 +242,7 @@ describe("signReceiptContent / verifyReceiptSignature", () => {
     // the responder's: the signed bytes bind the signer's role, so the two blocks in
     // a dual-signed record are not interchangeable.
     const c = content();
-    const sig = await signReceiptContent(identityA, c, "initiator");
+    const sig = await signReceiptContent(signerA, c, "initiator");
     expect(
       await verifyReceiptSignature(identityA.certificate, c, sig, "responder"),
     ).toBe(false);
@@ -266,7 +269,7 @@ describe("signReceiptContent / verifyReceiptSignature", () => {
 
   test("a mutated directional payload MAC fails verification", async () => {
     const c = content();
-    const sig = await signReceiptContent(identityA, c, "initiator");
+    const sig = await signReceiptContent(signerA, c, "initiator");
     const swapped = content({
       initiatorToResponderPayload: c.responderToInitiatorPayload,
       responderToInitiatorPayload: c.initiatorToResponderPayload,
@@ -431,14 +434,14 @@ async function runReceiptExchange(
 }
 
 function inputsFor(
-  identity: SigningIdentity,
+  signer: SigningKeyHandle,
   pinnedFingerprint: string | undefined,
   partnerIdentity: string,
   sharedContent: ReceiptContent,
   partnerTerms: LinkageTerms = termsB,
 ): SignedReceiptExchangeInputs {
   return {
-    identity,
+    signer,
     pinnedFingerprint,
     partnerIdentity,
     content: sharedContent,
@@ -486,8 +489,8 @@ describe("exchangeSignedReceipt (two-party over the pipe)", () => {
   test("a successful swap yields one dual-signed record on both sides", async () => {
     const shared = content();
     const [recInit, recResp] = await runReceiptExchange(
-      inputsFor(identityA, fingerprintB, partnerIdentityForA, shared, termsB),
-      inputsFor(identityB, fingerprintA, partnerIdentityForB, shared, termsA),
+      inputsFor(signerA, fingerprintB, partnerIdentityForA, shared, termsB),
+      inputsFor(signerB, fingerprintA, partnerIdentityForB, shared, termsA),
     );
     // Both parties sign the same content and store the same two signature
     // blocks (roles fixed by the handshake, not by local/partner): each copies
@@ -537,7 +540,7 @@ describe("exchangeSignedReceipt (two-party over the pipe)", () => {
     // responder rejects with a security error BEFORE sending its own signature.
     const shared = content();
     const initiatorSignsWrong = inputsFor(
-      identityA,
+      signerA,
       fingerprintB,
       partnerIdentityForA,
       {
@@ -547,7 +550,7 @@ describe("exchangeSignedReceipt (two-party over the pipe)", () => {
     );
     const reason = await expectResponderReject(
       initiatorSignsWrong,
-      inputsFor(identityB, fingerprintA, partnerIdentityForB, shared),
+      inputsFor(signerB, fingerprintA, partnerIdentityForB, shared),
     );
     expect(reason).toBeInstanceOf(ReceiptVerificationError);
     expect((reason as Error).message).toMatch(/signature does not verify/);
@@ -559,8 +562,8 @@ describe("exchangeSignedReceipt (two-party over the pipe)", () => {
     // check runs BEFORE the signature check, so this fails on the fingerprint.
     const shared = content();
     const reason = await expectResponderReject(
-      inputsFor(identityA, fingerprintB, partnerIdentityForA, shared),
-      inputsFor(identityB, fingerprintB, partnerIdentityForB, shared),
+      inputsFor(signerA, fingerprintB, partnerIdentityForA, shared),
+      inputsFor(signerB, fingerprintB, partnerIdentityForB, shared),
     );
     expect(reason).toBeInstanceOf(ReceiptVerificationError);
     expect((reason as Error).message).toMatch(/not trusted/);
@@ -571,8 +574,8 @@ describe("exchangeSignedReceipt (two-party over the pipe)", () => {
     // trusted at all: reject before ever verifying the signature.
     const shared = content();
     const reason = await expectResponderReject(
-      inputsFor(identityA, fingerprintB, partnerIdentityForA, shared),
-      inputsFor(identityB, undefined, partnerIdentityForB, shared),
+      inputsFor(signerA, fingerprintB, partnerIdentityForA, shared),
+      inputsFor(signerB, undefined, partnerIdentityForB, shared),
     );
     expect(reason).toBeInstanceOf(ReceiptVerificationError);
     expect((reason as Error).message).toMatch(/not trusted/);
@@ -587,8 +590,8 @@ describe("exchangeSignedReceipt (two-party over the pipe)", () => {
     // certificate's own identity was asserted.
     const shared = content();
     const reason = await expectResponderReject(
-      inputsFor(identityA, fingerprintB, partnerIdentityForA, shared),
-      inputsFor(identityB, fingerprintA, "Not Party A", shared),
+      inputsFor(signerA, fingerprintB, partnerIdentityForA, shared),
+      inputsFor(signerB, fingerprintA, "Not Party A", shared),
     );
     expect(reason).toBeInstanceOf(ReceiptVerificationError);
     expect((reason as Error).message).toMatch(/not trusted/);
@@ -604,13 +607,13 @@ describe("exchangeSignedReceipt (two-party over the pipe)", () => {
     const otherBinder = await deriveReceiptBinder(otherSessionKey, "initiator");
     const reason = await expectResponderReject(
       inputsFor(
-        identityA,
+        signerA,
         fingerprintB,
         partnerIdentityForA,
         content({ binder: otherBinder }),
       ),
       inputsFor(
-        identityB,
+        signerB,
         fingerprintA,
         partnerIdentityForB,
         content({ binder: thisBinder }),
@@ -634,7 +637,7 @@ describe("exchangeSignedReceipt (two-party over the pipe)", () => {
         connParked,
         parkedRole,
         inputsFor(
-          parkedRole === "initiator" ? identityA : identityB,
+          parkedRole === "initiator" ? signerA : signerB,
           parkedRole === "initiator" ? fingerprintB : fingerprintA,
           parkedRole === "initiator"
             ? partnerIdentityForA
@@ -671,7 +674,7 @@ describe("exchangeSignedReceipt (two-party over the pipe)", () => {
         connParked,
         parkedRole,
         inputsFor(
-          parkedRole === "initiator" ? identityA : identityB,
+          parkedRole === "initiator" ? signerA : signerB,
           parkedRole === "initiator" ? fingerprintB : fingerprintA,
           parkedRole === "initiator"
             ? partnerIdentityForA
@@ -705,7 +708,7 @@ describe("exchangeSignedReceipt (cap on the partner's signature)", () => {
     const reason = await exchangeSignedReceipt(
       connResp,
       "responder",
-      inputsFor(identityB, fingerprintA, partnerIdentityForB, content()),
+      inputsFor(signerB, fingerprintA, partnerIdentityForB, content()),
     ).then(
       () => {
         throw new Error("expected the responder to reject, but it resolved");
@@ -781,8 +784,8 @@ describe("serialize / parse dual-signed record", () => {
   test("round-trips through serialize and parse", async () => {
     const shared = content();
     const [record] = await runReceiptExchange(
-      inputsFor(identityA, fingerprintB, partnerIdentityForA, shared),
-      inputsFor(identityB, fingerprintA, partnerIdentityForB, shared),
+      inputsFor(signerA, fingerprintB, partnerIdentityForA, shared),
+      inputsFor(signerB, fingerprintA, partnerIdentityForB, shared),
     );
     const parsed = parseDualSignedRecord(
       JSON.parse(serializeDualSignedRecord(record)),
@@ -859,8 +862,8 @@ describe("serialize / parse dual-signed record", () => {
   test("keeps the carried partner terms through a round-trip", async () => {
     const shared = content();
     const [record] = await runReceiptExchange(
-      inputsFor(identityA, fingerprintB, partnerIdentityForA, shared, termsB),
-      inputsFor(identityB, fingerprintA, partnerIdentityForB, shared, termsA),
+      inputsFor(signerA, fingerprintB, partnerIdentityForA, shared, termsB),
+      inputsFor(signerB, fingerprintA, partnerIdentityForB, shared, termsA),
     );
     const parsed = parseDualSignedRecord(
       JSON.parse(serializeDualSignedRecord(record)),
@@ -993,7 +996,7 @@ describe("cross-implementation vectors", () => {
         privateKey: vector.privateKey,
       });
       const signature = await signReceiptContent(
-        identity,
+        await signingKeyHandleFromIdentity(identity),
         vector.content,
         vector.role,
       );

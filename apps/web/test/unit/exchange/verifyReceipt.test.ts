@@ -16,6 +16,7 @@ import {
   serializeExchangeRecord,
   serializeSigningIdentity,
   serializeVerificationKeys,
+  signingKeyHandleFromIdentity,
   toRetainedResult,
   verifyExchangeRecord,
 } from "@alcove/core";
@@ -729,11 +730,19 @@ async function signedFixture(record: ExchangeRecord): Promise<{
       // We hold the initiator's slot; the partner holds the responder's.
       initiator: {
         certificate: us.certificate,
-        signature: await signReceiptContent(us, content, "initiator"),
+        signature: await signReceiptContent(
+          await signingKeyHandleFromIdentity(us),
+          content,
+          "initiator",
+        ),
       },
       responder: {
         certificate: partner.certificate,
-        signature: await signReceiptContent(partner, content, "responder"),
+        signature: await signReceiptContent(
+          await signingKeyHandleFromIdentity(partner),
+          content,
+          "responder",
+        ),
       },
     },
     ourFingerprint: await computeCertificateFingerprint(us.certificate),

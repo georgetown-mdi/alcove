@@ -15,9 +15,13 @@ import {
 } from "../utils/crypto.js";
 import {
   SigningError,
+  assertP256SigningKey,
   assertPrivateKeyMatchesPublic,
+  assertSigningKeyMatchesPublic,
   decodeEcdsaSignature,
+  exportPublicSigningKey,
   generateP256PrivateJwk,
+  importP256SigningKeyPair,
   importPrivateSigningKey,
   importPublicSigningKey,
   signWithP256,
@@ -117,6 +121,13 @@ export interface SigningIdentity {
   version: typeof SIGNING_IDENTITY_VERSION;
   privateKey: P256PrivateJwk;
   certificate: SigningCertificate;
+}
+
+/** This party's signer: its certificate, and the platform key that signs for it. */
+export interface SigningKeyHandle {
+  certificate: SigningCertificate;
+  /** ECDSA P-256 private key with the "sign" usage, extractable or not. */
+  privateKey: CryptoKey;
 }
 
 // --- Schemas -----------------------------------------------------------------
@@ -296,21 +307,83 @@ export async function generateSigningIdentity(
   // Import even a freshly generated key rather than trusting the exported JWK:
   // the call that makes the key usable for signing is also the one that pins its
   // coordinates to the canonical encoding the fingerprint binds.
-  const signingKey = await importPrivateSigningKey(jwk);
-
-  const body: CertificateBody = {
-    version: SIGNING_CERTIFICATE_VERSION,
-    algorithm: SIGNING_ALGORITHM,
+  const certificate = await createSigningCertificate(
     identity,
-    publicKey: { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y },
-  };
-  const signature = await signWithP256(signingKey, signatureInput(body));
+    await importP256SigningKeyPair(jwk),
+  );
 
   return {
     version: SIGNING_IDENTITY_VERSION,
     privateKey: { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y, d: jwk.d },
-    certificate: { ...body, signature },
+    certificate,
   };
+}
+
+/**
+ * Build and self-sign a v1 certificate bound to `identity` from a P-256 key
+ * pair, reading only its public half: the private key may be
+ * non-extractable. The exported public coordinates are held to the canonical
+ * encoding the fingerprint binds.
+ *
+ * @throws {SigningError} if `identity` is empty or the public key is not a
+ *   canonically encoded P-256 point.
+ */
+export async function createSigningCertificate(
+  identity: string,
+  keyPair: CryptoKeyPair,
+): Promise<SigningCertificate> {
+  if (identity.length === 0)
+    throw new SigningError(
+      "cannot create a signing certificate for an empty identity string",
+    );
+  const body: CertificateBody = {
+    version: SIGNING_CERTIFICATE_VERSION,
+    algorithm: SIGNING_ALGORITHM,
+    identity,
+    publicKey: await exportPublicSigningKey(keyPair.publicKey),
+  };
+  const signature = await signWithP256(
+    keyPair.privateKey,
+    signatureInput(body),
+  );
+  return { ...body, signature };
+}
+
+// --- Signing key handle ------------------------------------------------------
+
+/**
+ * Import a signing identity file's private key, non-extractable, as the
+ * handle core signs with. The caller has already loaded the document through
+ * {@link parseSigningIdentity}, which checks the key against its certificate.
+ *
+ * @throws {SigningError} if the private key is not a valid P-256 key.
+ */
+export async function signingKeyHandleFromIdentity(
+  identity: SigningIdentity,
+): Promise<SigningKeyHandle> {
+  return {
+    certificate: identity.certificate,
+    privateKey: await importPrivateSigningKey(identity.privateKey),
+  };
+}
+
+/**
+ * Assert that a handle's key is an ECDSA P-256 key with the `sign` usage and
+ * belongs to its certificate: a signature it makes verifies under the
+ * certificate's public key. Reads nothing of the key but its signatures, so it
+ * holds for a non-extractable key.
+ *
+ * @throws {SigningError}
+ */
+export async function assertSigningKeyHandle(
+  handle: SigningKeyHandle,
+): Promise<void> {
+  assertP256SigningKey(handle.privateKey);
+  await assertSigningKeyMatchesPublic(
+    handle.privateKey,
+    handle.certificate.publicKey,
+    "the signing key does not match its certificate's public key",
+  );
 }
 
 // --- Self-signature verification ---------------------------------------------

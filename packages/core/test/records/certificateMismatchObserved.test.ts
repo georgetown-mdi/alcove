@@ -10,6 +10,7 @@ import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   observedPartnerCertificateMismatch,
+  signingKeyHandleFromIdentity,
   withPartnerCertificateCondition,
 } from "../../src/records/signingIdentity";
 import { buildExchangeRecord } from "../../src/records/exchangeRecord";
@@ -100,7 +101,7 @@ async function receiptInputs(
 ): Promise<SignedReceiptExchangeInputs> {
   const binder = await deriveReceiptBinder(sessionKey, "initiator");
   return {
-    identity,
+    signer: await signingKeyHandleFromIdentity(identity),
     pinnedFingerprint,
     partnerIdentity,
     partnerTerms: identity === identityA ? termsB : termsA,

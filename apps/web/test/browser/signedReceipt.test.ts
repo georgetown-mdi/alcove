@@ -9,6 +9,7 @@ import {
   parseCertificate,
   parseDualSignedRecord,
   parseSigningIdentity,
+  signingKeyHandleFromIdentity,
   verifyDualSignedRecord,
 } from "@alcove/core";
 import {
@@ -224,7 +225,7 @@ describe("signed receipt in the browser", () => {
         privateKey: vector.privateKey,
       });
       const signature = await signReceiptContent(
-        identity,
+        await signingKeyHandleFromIdentity(identity),
         vector.content,
         vector.role,
       );

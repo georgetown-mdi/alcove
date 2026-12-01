@@ -13,6 +13,7 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   EXCHANGE_RECORD_VERSION,
   generateSigningIdentity,
+  signingKeyHandleFromIdentity,
   serializeAgreedTerms,
   serializeDualSignedRecord,
   serializeExchangeRecord,
@@ -176,11 +177,19 @@ async function writeSignedRecord(
     content,
     initiator: {
       certificate: a.certificate,
-      signature: await signReceiptContent(a, content, "initiator"),
+      signature: await signReceiptContent(
+        await signingKeyHandleFromIdentity(a),
+        content,
+        "initiator",
+      ),
     },
     responder: {
       certificate: b.certificate,
-      signature: await signReceiptContent(b, content, "responder"),
+      signature: await signReceiptContent(
+        await signingKeyHandleFromIdentity(b),
+        content,
+        "responder",
+      ),
     },
     partnerTerms,
   };

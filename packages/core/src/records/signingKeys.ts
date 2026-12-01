@@ -206,6 +206,72 @@ export async function importPrivateSigningKey(
 }
 
 /**
+ * Import a stored P-256 private key as a key pair: the private half
+ * non-extractable through {@link importPrivateSigningKey}, and the public half
+ * extractable, for a certificate to export it.
+ *
+ * @throws {SigningError}
+ */
+export async function importP256SigningKeyPair(
+  jwk: P256PrivateJwk,
+): Promise<CryptoKeyPair> {
+  const privateKey = await importPrivateSigningKey(jwk);
+  const publicKey = await crypto.subtle.importKey(
+    "jwk",
+    { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y },
+    ECDSA_P256,
+    true,
+    ["verify"],
+  );
+  return { privateKey, publicKey };
+}
+
+/**
+ * Export a P-256 public key as the JWK a certificate body holds, its
+ * coordinates checked for the canonical encoding by
+ * {@link importPublicSigningKey}.
+ *
+ * @throws {SigningError}
+ */
+export async function exportPublicSigningKey(
+  publicKey: CryptoKey,
+): Promise<P256PublicJwk> {
+  const jwk = await crypto.subtle.exportKey("jwk", publicKey);
+  if (jwk.x === undefined || jwk.y === undefined)
+    throw new SigningError(
+      "the platform exported a P-256 public key without its coordinates",
+    );
+  const publicJwk: P256PublicJwk = {
+    kty: "EC",
+    crv: "P-256",
+    x: jwk.x,
+    y: jwk.y,
+  };
+  await importPublicSigningKey(publicJwk, "signing public key");
+  return publicJwk;
+}
+
+/**
+ * Assert that `key` is an ECDSA P-256 key with the `sign` usage, whether it
+ * is extractable or not.
+ *
+ * @throws {SigningError}
+ */
+export function assertP256SigningKey(key: CryptoKey): void {
+  const algorithm = key.algorithm as Partial<EcKeyAlgorithm>;
+  if (algorithm.name !== ECDSA_P256.name)
+    throw new SigningError(
+      `the signing key is not an ECDSA key: its algorithm is ${String(algorithm.name)}`,
+    );
+  if (algorithm.namedCurve !== ECDSA_P256.namedCurve)
+    throw new SigningError(
+      `the signing key is not on P-256: its curve is ${String(algorithm.namedCurve)}`,
+    );
+  if (!key.usages.includes("sign"))
+    throw new SigningError("the signing key does not permit signing");
+}
+
+/**
  * Generate a fresh P-256 signing key and return it as a JWK. The key is
  * generated extractable because a signing identity is persisted to disk and
  * reused for its whole life -- unlike the key exchange's ephemerals, which stay
@@ -253,6 +319,21 @@ export async function assertPrivateKeyMatchesPublic(
 ): Promise<void> {
   if (privateJwk.x !== publicJwk.x || privateJwk.y !== publicJwk.y)
     throw new SigningError(message);
+  await assertSigningKeyMatchesPublic(privateKey, publicJwk, message);
+}
+
+/**
+ * Assert that a signature `privateKey` produces verifies under `publicJwk`:
+ * {@link assertPrivateKeyMatchesPublic} for a key whose coordinates cannot be
+ * read, such as a non-extractable one.
+ *
+ * @throws {SigningError}
+ */
+export async function assertSigningKeyMatchesPublic(
+  privateKey: CryptoKey,
+  publicJwk: P256PublicJwk,
+  message: string,
+): Promise<void> {
   const verificationKey = await importPublicSigningKey(publicJwk);
   const probe = new Uint8Array(
     await crypto.subtle.sign(ECDSA_P256_SHA256, privateKey, KEYPAIR_PROBE),

@@ -445,6 +445,7 @@ import {
   fromEventConnection,
   authenticateConnection,
   generateSigningIdentity,
+  signingKeyHandleFromIdentity,
   OperatorConfigError,
   ReceiptVerificationError,
   isPeerWaitTimeout,
@@ -556,6 +557,9 @@ const signingIdentityFixture = await generateSigningIdentity("test-party", {
     d: "AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dw",
   },
 });
+const signerFixture = await signingKeyHandleFromIdentity(
+  signingIdentityFixture,
+);
 
 // Values unused because runExchange and buildOutputTableRows are mocked.
 const minimalPrepared = minimalPreparedExchange();
@@ -4699,7 +4703,7 @@ function signingPersistFixture(
   identityFilePath = path.join(tmpDir, "identity.json"),
 ): SigningPersist {
   return {
-    identity: signingIdentityFixture,
+    signer: signerFixture,
     identityFilePath,
     configPath,
   };
