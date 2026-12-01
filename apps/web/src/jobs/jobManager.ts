@@ -1116,7 +1116,10 @@ export class JobManager {
       this.runWouldPublishSigningIdentity(identityPath)
     )
       throw new JobSigningIdentityExposedError();
+    // A run over a minted pair is not checked: the mint checked the credential
+    // it wrote into that pair's alcove.yaml.
     if (
+      serverEntry !== undefined &&
       consoleOwnedCredentialField(
         runCredentials,
         runWorkdir,

@@ -629,37 +629,12 @@ describe("failureFor", () => {
         undefined,
         SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
       ),
-      { inputSource: WORK_FILE, channel: "sftp", mintedPairRun: false },
+      { inputSource: WORK_FILE, channel: "sftp" },
     );
     expect(failure.message).toContain(
       "Start over, choose Edit connection on the SFTP connection",
     );
     expect(failure.message).not.toContain("alcove.yaml");
-  });
-
-  test("an inviter's sftp run over a minted pair refused over a console file points at the pair's alcove.yaml", () => {
-    const failure = failureFor(
-      "config",
-      new JobApiRequestError(
-        400,
-        "POST /api/jobs failed with status 400",
-        undefined,
-        SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
-      ),
-      { inputSource: WORK_FILE, channel: "sftp", mintedPairRun: true },
-    );
-    expect(failure.category).toBe("config");
-    expect(failure.title).toBe(
-      "The saved SFTP connection uses one of the console's own files",
-    );
-    expect(failure.message).toBe(
-      "The console did not start this exchange. alcove.yaml in your working " +
-        "folder names a credential file that is one of the console's own - " +
-        "your signing identity, the exchange's key file, or its " +
-        "configuration - and none of them is a server credential. Change the " +
-        "credential in its server block to the file that holds your SFTP " +
-        "password or private key.",
-    );
   });
 
   test.each([

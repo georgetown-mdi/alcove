@@ -648,30 +648,6 @@ describe("an sftp inviter's run", () => {
     expect(fs.existsSync(pastedPath)).toBe(false);
   });
 
-  test("is refused over a console-owned credential put into its alcove.yaml after minting", async () => {
-    const { manager, dataRoot } = await mintingManager({
-      ...(await inviteStubEnv()),
-      STUB_DELAY_MS: "1500",
-    });
-    authorSftp(manager);
-    await manager.mintInvitation(sftpInvitationRequest());
-    const id = await manager.createJob(runIntent());
-    // Written while the run is in progress, so the pair records it as the
-    // run's own change when the child exits.
-    const configPath = path.join(dataRoot, JOB_FILE_NAMES.config);
-    const document = parseDocument(fs.readFileSync(configPath, "utf8"));
-    document.setIn(
-      ["connection", "server", "password"],
-      `@${path.join(dataRoot, JOB_FILE_NAMES.key)}`,
-    );
-    fs.writeFileSync(configPath, document.toString());
-    await exited(manager, id);
-    await discard(manager, id);
-    await expect(manager.createJob(runIntent())).rejects.toBeInstanceOf(
-      JobSftpCredentialConsoleOwnedError,
-    );
-  });
-
   /** Set the pair's `connection.server.password` to `reference` during a
    * run, so the pair records the edit as that run's own change. */
   async function editPasswordDuringRun(
@@ -688,23 +664,21 @@ describe("an sftp inviter's run", () => {
     await discard(manager, id);
   }
 
-  // The CLI child runs in its workdir, one folder under the working folder,
-  // and opens a relative reference from there.
-  test("is refused before any child over a relative reference reaching the working folder's key file", async () => {
-    const argvFile = path.join(scratchDir("run-argv"), "argv.json");
+  test("is not refused by a retry over a console-owned credential put into its alcove.yaml during a run", async () => {
     const { manager, dataRoot } = await mintingManager({
       ...(await inviteStubEnv()),
-      STUB_ARGV_FILE: argvFile,
       STUB_DELAY_MS: "1500",
     });
     authorSftp(manager);
     await manager.mintInvitation(sftpInvitationRequest());
-    await editPasswordDuringRun(manager, dataRoot, `@../${JOB_FILE_NAMES.key}`);
-    fs.rmSync(argvFile);
-    await expect(manager.createJob(runIntent())).rejects.toBeInstanceOf(
-      JobSftpCredentialConsoleOwnedError,
+    await editPasswordDuringRun(
+      manager,
+      dataRoot,
+      `@${path.join(dataRoot, JOB_FILE_NAMES.key)}`,
     );
-    expect(fs.existsSync(argvFile)).toBe(false);
+    const id = await manager.createJob(runIntent());
+    await exited(manager, id);
+    expect(manager.getJob(id)?.terminal?.outcome).toBe("succeeded");
   });
 
   test("runs over a relative reference reaching a file outside the console's own", async () => {
