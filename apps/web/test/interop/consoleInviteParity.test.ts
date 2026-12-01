@@ -17,6 +17,7 @@ import { authoringStateFromDocument } from "@console/loadedConfig";
 import { disclosedDocument } from "@jobs/configLoad";
 
 import {
+  TEST_HOST_KEY_FINGERPRINT,
   TEST_INVITE_INPUT_NAME,
   TEST_SIGNALING_ADDRESS,
   inviteInputDir,
@@ -76,7 +77,9 @@ function keyFileOf(folder: string): Record<string, unknown> {
 
 /** A console over the built CLI, and an invitation request on the terms a
  * first `alcove invite` infers from the input. */
-async function consoleMinting(): Promise<{
+async function consoleMinting(
+  options: Partial<ConstructorParameters<typeof JobManager>[0]> = {},
+): Promise<{
   manager: JobManager;
   consoleFolder: string;
   inputDir: string;
@@ -117,6 +120,7 @@ async function consoleMinting(): Promise<{
     dataRoot: consoleFolder,
     binaryPath: cliEntry,
     jobInputDir: inputDir,
+    ...options,
   });
   managers.push(manager);
   await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
@@ -134,11 +138,99 @@ async function consoleMinting(): Promise<{
   return { manager, consoleFolder, inputDir, request };
 }
 
+/** The same request on another channel, with no coordination server. */
+function onChannel<TChannel extends "sftp" | "filedrop">(
+  request: JobWebrtcInvitationRequest,
+  channel: TChannel,
+): Omit<JobWebrtcInvitationRequest, "channel" | "signalingServer"> & {
+  channel: TChannel;
+} {
+  const { signalingServer: _server, ...rest } = request;
+  return { ...rest, channel };
+}
+
+const RETAINED_OPTIONS = {
+  retainFiles: true,
+  timestampInFilename: true,
+  locklessRendezvous: true,
+} as const;
+
+/**
+ * Check that what the console minted is what an operator's `alcove invite`
+ * writes by hand over a copy of the console's alcove.yaml, with
+ * `operatorFlags` stating what the console passed on argv.
+ */
+async function expectCommandLineParity({
+  minted,
+  consoleFolder,
+  inputDir,
+  operatorFlags = [],
+}: {
+  minted: { token: string };
+  consoleFolder: string;
+  inputDir: string;
+  operatorFlags?: Array<string>;
+}): Promise<void> {
+  const operatorFolder = scratchDir("operator-invite");
+  fs.copyFileSync(
+    path.join(consoleFolder, JOB_FILE_NAMES.config),
+    path.join(operatorFolder, JOB_FILE_NAMES.config),
+  );
+  fs.copyFileSync(
+    path.join(inputDir, TEST_INVITE_INPUT_NAME),
+    path.join(operatorFolder, TEST_INVITE_INPUT_NAME),
+  );
+  const run = await startCli({
+    args: [
+      "invite",
+      "--expires-in",
+      `${LIFETIME_SECONDS}s`,
+      ...operatorFlags,
+      TEST_INVITE_INPUT_NAME,
+    ],
+    cwd: operatorFolder,
+    timeoutMs: CLI_INVOCATION_TIMEOUT_MS,
+  });
+  expectCliSucceeded(run, "invite");
+
+  expect(
+    fs.readFileSync(path.join(operatorFolder, JOB_FILE_NAMES.config)),
+  ).toEqual(fs.readFileSync(path.join(consoleFolder, JOB_FILE_NAMES.config)));
+
+  const consoleKey = keyFileOf(consoleFolder);
+  const operatorKey = keyFileOf(operatorFolder);
+  expect(withoutMintDraws(consoleKey)).toEqual(withoutMintDraws(operatorKey));
+  expect(
+    fs.statSync(path.join(consoleFolder, JOB_FILE_NAMES.key)).mode & 0o777,
+  ).toBe(
+    fs.statSync(path.join(operatorFolder, JOB_FILE_NAMES.key)).mode & 0o777,
+  );
+
+  const consoleToken = await decodeInvitation(minted.token);
+  const operatorToken = await decodeInvitation(invitationFrom(run));
+  expect(consoleToken.sharedSecret).toBe(consoleKey.sharedSecret);
+  expect(
+    withoutMintDraws(consoleToken as unknown as Record<string, unknown>),
+  ).toEqual(
+    withoutMintDraws(operatorToken as unknown as Record<string, unknown>),
+  );
+  expect(consoleKey.expires).toBe(consoleToken.expires);
+  expect(
+    Math.abs(
+      Date.parse(String(consoleToken.expires)) -
+        Date.parse(String(operatorToken.expires)),
+    ),
+  ).toBeLessThan(EXPIRY_SKEW_MS);
+  expect(Date.parse(String(consoleToken.expires)) - Date.now()).toBeGreaterThan(
+    (LIFETIME_SECONDS - 60) * 1000,
+  );
+}
+
 describe("a console WebRTC invitation", () => {
   test("is what alcove invite writes on the command line for the same settings", async () => {
     const { manager, consoleFolder, inputDir, request } =
       await consoleMinting();
-    const minted = await manager.mintWebrtcInvitation(
+    const minted = await manager.mintInvitation(
       request({
         lifetimeSeconds: LIFETIME_SECONDS,
         retentionDisposition: "Deleted after 30 days.",
@@ -146,64 +238,12 @@ describe("a console WebRTC invitation", () => {
         options: { peerTimeoutMs: 120_000 },
       }),
     );
-
-    const operatorFolder = scratchDir("operator-invite");
-    fs.copyFileSync(
-      path.join(consoleFolder, JOB_FILE_NAMES.config),
-      path.join(operatorFolder, JOB_FILE_NAMES.config),
-    );
-    fs.copyFileSync(
-      path.join(inputDir, TEST_INVITE_INPUT_NAME),
-      path.join(operatorFolder, TEST_INVITE_INPUT_NAME),
-    );
-    const run = await startCli({
-      args: [
-        "invite",
-        "--expires-in",
-        `${LIFETIME_SECONDS}s`,
-        TEST_INVITE_INPUT_NAME,
-      ],
-      cwd: operatorFolder,
-      timeoutMs: CLI_INVOCATION_TIMEOUT_MS,
-    });
-    expectCliSucceeded(run, "invite");
-
-    expect(
-      fs.readFileSync(path.join(operatorFolder, JOB_FILE_NAMES.config)),
-    ).toEqual(fs.readFileSync(path.join(consoleFolder, JOB_FILE_NAMES.config)));
-
-    const consoleKey = keyFileOf(consoleFolder);
-    const operatorKey = keyFileOf(operatorFolder);
-    expect(withoutMintDraws(consoleKey)).toEqual(withoutMintDraws(operatorKey));
-    expect(
-      fs.statSync(path.join(consoleFolder, JOB_FILE_NAMES.key)).mode & 0o777,
-    ).toBe(
-      fs.statSync(path.join(operatorFolder, JOB_FILE_NAMES.key)).mode & 0o777,
-    );
-
-    const consoleToken = await decodeInvitation(minted.token);
-    const operatorToken = await decodeInvitation(invitationFrom(run));
-    expect(consoleToken.sharedSecret).toBe(consoleKey.sharedSecret);
-    expect(
-      withoutMintDraws(consoleToken as unknown as Record<string, unknown>),
-    ).toEqual(
-      withoutMintDraws(operatorToken as unknown as Record<string, unknown>),
-    );
-    expect(consoleKey.expires).toBe(consoleToken.expires);
-    expect(
-      Math.abs(
-        Date.parse(String(consoleToken.expires)) -
-          Date.parse(String(operatorToken.expires)),
-      ),
-    ).toBeLessThan(EXPIRY_SKEW_MS);
-    expect(
-      Date.parse(String(consoleToken.expires)) - Date.now(),
-    ).toBeGreaterThan((LIFETIME_SECONDS - 60) * 1000);
+    await expectCommandLineParity({ minted, consoleFolder, inputDir });
   });
 
   test("is refused by the CLI once it has expired", async () => {
     const { manager, request } = await consoleMinting();
-    const minted = await manager.mintWebrtcInvitation(
+    const minted = await manager.mintInvitation(
       request({ lifetimeSeconds: 1 }),
     );
     const token = await decodeInvitation(minted.token);
@@ -223,5 +263,92 @@ describe("a console WebRTC invitation", () => {
     const record = manager.getJob(id)!;
     expect(record.terminal?.outcome).toBe("failed");
     expect(JSON.stringify(record.events)).toMatch(/expired at/);
+  });
+});
+
+describe("a console SFTP invitation", () => {
+  test("over the console's connection is what alcove invite writes on the command line", async () => {
+    const { manager, consoleFolder, inputDir, request } =
+      await consoleMinting();
+    const secretPath = path.join(scratchDir("sftp-secret"), "password");
+    fs.writeFileSync(secretPath, "s3cret\n");
+    manager.authorSftpServer({
+      host: "sftp.example.org",
+      port: 2222,
+      username: "linkage",
+      path: "/exchange",
+      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+      credential: { kind: "ref", ref: `@${secretPath}`, credType: "password" },
+    });
+    const minted = await manager.mintInvitation(
+      onChannel(
+        request({
+          lifetimeSeconds: LIFETIME_SECONDS,
+          retentionDisposition: "Deleted after 30 days.",
+          options: RETAINED_OPTIONS,
+        }),
+        "sftp",
+      ),
+    );
+    await expectCommandLineParity({ minted, consoleFolder, inputDir });
+    expect((await decodeInvitation(minted.token)).connectionEndpoint).toEqual({
+      channel: "sftp",
+      host: "sftp.example.org",
+      port: 2222,
+      path: "/exchange",
+    });
+  });
+
+  test("for a command-line run names the server and directory it was given", async () => {
+    const { manager, consoleFolder, inputDir, request } =
+      await consoleMinting();
+    const minted = await manager.mintInvitation({
+      ...onChannel(request({ lifetimeSeconds: LIFETIME_SECONDS }), "sftp"),
+      commandLineServer: { host: "sftp.example.org", path: "/drop" },
+    });
+    await expectCommandLineParity({ minted, consoleFolder, inputDir });
+    expect((await decodeInvitation(minted.token)).connectionEndpoint).toEqual({
+      channel: "sftp",
+      host: "sftp.example.org",
+      path: "/drop",
+    });
+  });
+});
+
+describe("a console shared-folder invitation", () => {
+  test("names the console's shared folders as alcove invite does given their names", async () => {
+    const { manager, consoleFolder, inputDir, request } = await consoleMinting({
+      jobRendezvousDir: scratchDir("mnt-inbound"),
+      jobRendezvousOutboundDir: scratchDir("mnt-outbound"),
+      jobRendezvousFolderNames: {
+        folderName: "agency-in",
+        outboundFolderName: "agency-out",
+      },
+    });
+    const minted = await manager.mintInvitation(
+      onChannel(
+        request({
+          lifetimeSeconds: LIFETIME_SECONDS,
+          options: RETAINED_OPTIONS,
+        }),
+        "filedrop",
+      ),
+    );
+    await expectCommandLineParity({
+      minted,
+      consoleFolder,
+      inputDir,
+      operatorFlags: [
+        "--folder-name=agency-in",
+        "--outbound-folder-name=agency-out",
+      ],
+    });
+    expect(
+      (await decodeInvitation(minted.token)).connectionEndpoint,
+    ).toMatchObject({
+      channel: "filedrop",
+      inboundPath: "agency-in",
+      outboundPath: "agency-out",
+    });
   });
 });

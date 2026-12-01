@@ -1,29 +1,50 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { afterEach, describe, expect, test } from "vitest";
-import { parse as parseYaml } from "yaml";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { parseDocument, parse as parseYaml } from "yaml";
 
 import {
   MAX_ENCODED_INVITATION_LENGTH,
   MAX_INVITATION_LIFETIME_SECONDS,
 } from "@alcove/core";
 
-import { InvitationRefusedError, JobManager } from "@jobs/jobManager";
+import {
+  HANDOFF_CREDENTIAL_PATH_PLACEHOLDER,
+  HANDOFF_SHARED_DIRECTORY_PLACEHOLDER,
+} from "@jobs/handoff";
+import {
+  InvitationRefusedError,
+  JobManager,
+  JobRendezvousRetainRequiredError,
+  JobRendezvousUnavailableError,
+  JobSftpCredentialConsoleOwnedError,
+  SftpUnavailableError,
+} from "@jobs/jobManager";
 import { invitationTokenOf, inviteArgv } from "@jobs/inviteChild";
 import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
+import { WorkingFolderFilesRefusedError } from "@jobs/workingFolderExchangeFiles";
 
 import {
   STUB_CLI_PATH,
+  TEST_HOST_KEY_FINGERPRINT,
   TEST_INVITE_INPUT_NAME,
   TEST_SIGNALING_ADDRESS,
+  VALID_SHARED_SECRET,
   inviteInputDir,
   inviteStubEnv,
   trackScratchDirs,
+  validLinkageTerms,
+  validSftpIntent,
   validWebrtcInvitationRequest,
 } from "../../utils/jobFixtures";
 
-import type { JobWebrtcInvitationRequest } from "@jobContract/intentSchemas";
+import type {
+  JobFiledropExchangeIntent,
+  JobFiledropInvitationRequest,
+  JobSftpInvitationRequest,
+  JobWebrtcInvitationRequest,
+} from "@jobContract/intentSchemas";
 
 // The console mints a WebRTC invitation through an offline `alcove invite`
 // child over the alcove.yaml it writes from the card's settings: every
@@ -80,6 +101,38 @@ describe("the alcove invite argv", () => {
     "refuses a lifetime of %s",
     (lifetimeSeconds) => {
       expect(() => inviteArgv({ ...paths, lifetimeSeconds })).toThrow();
+    },
+  );
+
+  test("names a file-drop invitation's folders before the input", () => {
+    expect(
+      inviteArgv({
+        ...paths,
+        lifetimeSeconds: 60,
+        folderNames: { folderName: "in", outboundFolderName: "out" },
+      }),
+    ).toEqual([
+      "/app/cli.js",
+      "invite",
+      "--config-file=/data/alcove.yaml",
+      "--key-file=/data/.alcove.key",
+      "--expires-in=60s",
+      "--folder-name=in",
+      "--outbound-folder-name=out",
+      "/inputs/clients.csv",
+    ]);
+  });
+
+  test.each(["", "..", "a/b", "a\\b", "a\nb", "-".repeat(256)])(
+    "refuses the folder name %j",
+    (folderName) => {
+      expect(() =>
+        inviteArgv({
+          ...paths,
+          lifetimeSeconds: 60,
+          folderNames: { folderName },
+        }),
+      ).toThrow();
     },
   );
 });
@@ -151,7 +204,7 @@ describe("a card setting reaches alcove invite through alcove.yaml, never argv",
 
   test("no receipt composes no signing block", async () => {
     const { manager, dataRoot } = await mintingManager(await inviteStubEnv());
-    await manager.mintWebrtcInvitation(
+    await manager.mintInvitation(
       validWebrtcInvitationRequest({ signing: { mode: "none" } }),
     );
     const config = parseYaml(
@@ -166,7 +219,7 @@ describe("a card setting reaches alcove invite through alcove.yaml, never argv",
       ...(await inviteStubEnv()),
       STUB_ARGV_FILE: argvFile,
     });
-    await manager.mintWebrtcInvitation(
+    await manager.mintInvitation(
       validWebrtcInvitationRequest({ lifetimeSeconds: 7200, ...overrides }),
     );
     const config = parseYaml(
@@ -194,7 +247,7 @@ describe("an alcove invite that exits non-zero", () => {
         "error: --expires-in must be a duration\n",
     });
     const refused = await manager
-      .mintWebrtcInvitation(validWebrtcInvitationRequest())
+      .mintInvitation(validWebrtcInvitationRequest())
       .catch((error: unknown) => error);
     expect(refused).toBeInstanceOf(InvitationRefusedError);
     const { cliMessage } = refused as InvitationRefusedError;
@@ -212,9 +265,506 @@ describe("an alcove invite that exits non-zero", () => {
       STUB_STDERR: `${"info: reading\n".repeat(4000)}error: the reason\n`,
     });
     const refused = (await manager
-      .mintWebrtcInvitation(validWebrtcInvitationRequest())
+      .mintInvitation(validWebrtcInvitationRequest())
       .catch((error: unknown) => error)) as InvitationRefusedError;
     expect(refused.cliMessage).toContain("error: the reason");
     expect(refused.cliMessage!.length).toBeLessThan(8192);
+  });
+
+  test("leaves nothing in the working folder after an sftp mint", async () => {
+    const { manager, dataRoot } = await mintingManager({
+      ...(await inviteStubEnv()),
+      STUB_EXIT_CODE: "64",
+    });
+    await expect(
+      manager.mintInvitation(
+        sftpInvitationRequest({ commandLineServer: { host: "sftp.test" } }),
+      ),
+    ).rejects.toBeInstanceOf(InvitationRefusedError);
+    expect(fs.readdirSync(dataRoot)).toEqual([]);
+  });
+});
+
+function sftpInvitationRequest(
+  overrides: Partial<JobSftpInvitationRequest> = {},
+): JobSftpInvitationRequest {
+  const { signalingServer: _server, ...base } = validWebrtcInvitationRequest();
+  return { ...base, channel: "sftp", ...overrides };
+}
+
+function filedropInvitationRequest(
+  overrides: Partial<JobFiledropInvitationRequest> = {},
+): JobFiledropInvitationRequest {
+  const { signalingServer: _server, ...base } = validWebrtcInvitationRequest();
+  return { ...base, channel: "filedrop", ...overrides };
+}
+
+const RETAINED = {
+  options: {
+    retainFiles: true,
+    timestampInFilename: true,
+    locklessRendezvous: true,
+  },
+} as const;
+
+function configIn(dataRoot: string): Record<string, unknown> {
+  return parseYaml(
+    fs.readFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), "utf8"),
+  ) as Record<string, unknown>;
+}
+
+function argvOf(argvFile: string): Array<string> {
+  return JSON.parse(fs.readFileSync(argvFile, "utf8")) as Array<string>;
+}
+
+/** Author an SFTP connection whose credential file is outside the data
+ * root. */
+function authorSftp(manager: JobManager): void {
+  const secretPath = path.join(scratchDir("invite-secret"), "password");
+  fs.writeFileSync(secretPath, "s3cret\n");
+  manager.authorSftpServer({
+    host: "authored.sftp.test",
+    port: 2222,
+    username: "linkage",
+    path: "/exchange",
+    hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+    credential: { kind: "ref", ref: `@${secretPath}`, credType: "password" },
+  });
+}
+
+describe("an sftp invitation", () => {
+  test("names the console's SFTP connection in alcove.yaml", async () => {
+    const { manager, dataRoot } = await mintingManager(await inviteStubEnv());
+    authorSftp(manager);
+    await manager.mintInvitation(sftpInvitationRequest());
+    expect(configIn(dataRoot)).toHaveProperty(
+      "connection.server.host",
+      "authored.sftp.test",
+    );
+  });
+
+  test("for a command-line run names only the server and directory", async () => {
+    const argvFile = path.join(scratchDir("invite-argv"), "argv.json");
+    const { manager, dataRoot } = await mintingManager({
+      ...(await inviteStubEnv()),
+      STUB_ARGV_FILE: argvFile,
+    });
+    await manager.mintInvitation(
+      sftpInvitationRequest({
+        commandLineServer: { host: "sftp.test", path: "/drop" },
+      }),
+    );
+    const connection = configIn(dataRoot).connection as Record<string, unknown>;
+    expect(connection).toEqual({
+      channel: "sftp",
+      server: { host: "sftp.test", path: "/drop" },
+    });
+    expect(fs.readdirSync(dataRoot).sort()).toEqual(
+      [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key].sort(),
+    );
+    expect(argvOf(argvFile).some((arg) => arg.includes("folder-name"))).toBe(
+      false,
+    );
+  });
+
+  test("is refused with no connection, and nothing is written", async () => {
+    const { manager, dataRoot } = await mintingManager(await inviteStubEnv());
+    await expect(
+      manager.mintInvitation(sftpInvitationRequest()),
+    ).rejects.toBeInstanceOf(SftpUnavailableError);
+    expect(fs.readdirSync(dataRoot)).toEqual([]);
+  });
+
+  test("is refused over a credential file holding a signing identity, and nothing is written", async () => {
+    const dataRoot = scratchDir("invite-folder");
+    const secrets = scratchDir("invite-secrets");
+    const manager = new JobManager({
+      dataRoot,
+      binaryPath: STUB_CLI_PATH,
+      jobInputDir: inviteInputDir(scratchDir),
+      jobSecretsDir: secrets,
+      childEnv: await inviteStubEnv(),
+    });
+    managers.push(manager);
+    const credential = path.join(secrets, "my-identity.json");
+    fs.writeFileSync(credential, "pw");
+    manager.authorSftpServer({
+      host: "sftp.test",
+      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+      credential: { kind: "ref", ref: `@${credential}`, credType: "password" },
+    });
+    fs.writeFileSync(
+      credential,
+      JSON.stringify({ version: "v", privateKey: { d: "d" }, certificate: {} }),
+    );
+    await expect(
+      manager.mintInvitation(sftpInvitationRequest()),
+    ).rejects.toBeInstanceOf(JobSftpCredentialConsoleOwnedError);
+    expect(fs.readdirSync(dataRoot)).toEqual([]);
+  });
+});
+
+describe("a file-drop invitation", () => {
+  async function filedropManager(
+    folderNames: { folderName?: string; outboundFolderName?: string },
+    split: boolean,
+  ): Promise<{ manager: JobManager; dataRoot: string; argvFile: string }> {
+    const argvFile = path.join(scratchDir("invite-argv"), "argv.json");
+    const dataRoot = scratchDir("invite-folder");
+    const manager = new JobManager({
+      dataRoot,
+      binaryPath: STUB_CLI_PATH,
+      jobInputDir: inviteInputDir(scratchDir),
+      jobRendezvousDir: scratchDir("rendezvous-in"),
+      ...(split
+        ? { jobRendezvousOutboundDir: scratchDir("rendezvous-out") }
+        : {}),
+      jobRendezvousFolderNames: folderNames,
+      childEnv: { ...(await inviteStubEnv()), STUB_ARGV_FILE: argvFile },
+    });
+    managers.push(manager);
+    return { manager, dataRoot, argvFile };
+  }
+
+  function folderFlags(argvFile: string): Array<string> {
+    return argvOf(argvFile).filter((arg) => arg.includes("folder-name"));
+  }
+
+  test("names the console's shared folders to alcove invite", async () => {
+    const { manager, dataRoot, argvFile } = await filedropManager(
+      { folderName: "in", outboundFolderName: "out" },
+      true,
+    );
+    await manager.mintInvitation(filedropInvitationRequest(RETAINED));
+    expect(folderFlags(argvFile)).toEqual([
+      "--folder-name=in",
+      "--outbound-folder-name=out",
+    ]);
+    expect(configIn(dataRoot)).toHaveProperty("connection.channel", "filedrop");
+  });
+
+  test("on a console with an outbound folder is refused without retained files", async () => {
+    const { manager, dataRoot } = await filedropManager({}, true);
+    await expect(
+      manager.mintInvitation(filedropInvitationRequest()),
+    ).rejects.toBeInstanceOf(JobRendezvousRetainRequiredError);
+    expect(fs.readdirSync(dataRoot)).toEqual([]);
+  });
+
+  test("names no outbound folder on a console with one shared folder", async () => {
+    const { manager, argvFile } = await filedropManager(
+      { folderName: "drop", outboundFolderName: "out" },
+      false,
+    );
+    await manager.mintInvitation(filedropInvitationRequest());
+    expect(folderFlags(argvFile)).toEqual(["--folder-name=drop"]);
+  });
+
+  test("leaves a name that is a path to the CLI's own rule", async () => {
+    const { manager, argvFile } = await filedropManager(
+      { folderName: "/srv/drop" },
+      false,
+    );
+    await manager.mintInvitation(filedropInvitationRequest());
+    expect(folderFlags(argvFile)).toEqual([]);
+  });
+
+  test("is refused with no shared folder, and nothing is written", async () => {
+    const { manager, dataRoot } = await mintingManager(await inviteStubEnv());
+    await expect(
+      manager.mintInvitation(filedropInvitationRequest()),
+    ).rejects.toBeInstanceOf(JobRendezvousUnavailableError);
+    expect(fs.readdirSync(dataRoot)).toEqual([]);
+  });
+});
+
+describe("an sftp inviter's run", () => {
+  async function exited(manager: JobManager, id: string): Promise<void> {
+    await vi.waitFor(
+      () => expect(manager.getJob(id)?.terminal).not.toBeNull(),
+      { timeout: 20_000 },
+    );
+  }
+
+  async function discard(manager: JobManager, id: string): Promise<void> {
+    await manager.deleteJob(id);
+    await vi.waitFor(() => expect(manager.occupiedSlotId()).toBeNull(), {
+      timeout: 20_000,
+    });
+  }
+
+  function runIntent(sharedSecret = VALID_SHARED_SECRET) {
+    return validSftpIntent({
+      side: "inviter",
+      sharedSecret,
+      inputFile: { name: TEST_INVITE_INPUT_NAME },
+      inputCsv: undefined,
+    });
+  }
+
+  test("runs, and each retry runs, over the pair its invitation minted", async () => {
+    const argvFile = path.join(scratchDir("run-argv"), "argv.json");
+    const { manager, dataRoot } = await mintingManager({
+      ...(await inviteStubEnv()),
+      STUB_ARGV_FILE: argvFile,
+      STUB_FD3_EVENTS: JSON.stringify([]),
+    });
+    authorSftp(manager);
+    await manager.mintInvitation(sftpInvitationRequest());
+    const minted = fs.readFileSync(
+      path.join(dataRoot, JOB_FILE_NAMES.config),
+      "utf8",
+    );
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const id = await manager.createJob(runIntent());
+      await exited(manager, id);
+      const argv = argvOf(argvFile);
+      expect(argv[argv.indexOf("--config-file") + 1]).toBe(
+        path.join(dataRoot, JOB_FILE_NAMES.config),
+      );
+      expect(argv[argv.indexOf("--key-file") + 1]).toBe(
+        path.join(dataRoot, JOB_FILE_NAMES.key),
+      );
+      expect(manager.getJobHandoff(id)?.keyFileBesideConfiguration).toBe(true);
+      await discard(manager, id);
+      expect(
+        fs.readFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), "utf8"),
+      ).toBe(minted);
+    }
+  });
+
+  test("is refused before any child where no invitation was minted", async () => {
+    const argvFile = path.join(scratchDir("run-argv"), "argv.json");
+    const { manager } = await mintingManager({ STUB_ARGV_FILE: argvFile });
+    authorSftp(manager);
+    const refused = await manager
+      .createJob(runIntent())
+      .catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(WorkingFolderFilesRefusedError);
+    expect((refused as WorkingFolderFilesRefusedError).fault).toBe("absent");
+    expect(fs.existsSync(argvFile)).toBe(false);
+  });
+
+  test("is refused before any child for a secret the minted pair does not hold", async () => {
+    const argvFile = path.join(scratchDir("run-argv"), "argv.json");
+    const { manager } = await mintingManager({
+      ...(await inviteStubEnv()),
+      STUB_ARGV_FILE: argvFile,
+    });
+    authorSftp(manager);
+    await manager.mintInvitation(sftpInvitationRequest());
+    fs.rmSync(argvFile);
+    const refused = await manager
+      .createJob(runIntent("B".repeat(42) + "A"))
+      .catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(WorkingFolderFilesRefusedError);
+    expect((refused as WorkingFolderFilesRefusedError).fault).toBe("present");
+    expect(fs.existsSync(argvFile)).toBe(false);
+  });
+
+  test("runs over its minted pair with no connection authored", async () => {
+    const argvFile = path.join(scratchDir("run-argv"), "argv.json");
+    const { manager, dataRoot } = await mintingManager({
+      ...(await inviteStubEnv()),
+      STUB_ARGV_FILE: argvFile,
+    });
+    authorSftp(manager);
+    await manager.mintInvitation(sftpInvitationRequest());
+    manager.clearAuthoredSftpServer();
+    const id = await manager.createJob(runIntent());
+    await exited(manager, id);
+    const argv = argvOf(argvFile);
+    expect(argv[argv.indexOf("--config-file") + 1]).toBe(
+      path.join(dataRoot, JOB_FILE_NAMES.config),
+    );
+    expect(manager.getJob(id)?.terminal?.outcome).toBe("succeeded");
+  });
+
+  /** A manager whose authored connection's credential was pasted, and the
+   * file it was written to. */
+  async function pastedCredentialManager(
+    childEnv: Record<string, string> = {},
+  ): Promise<{
+    manager: JobManager;
+    dataRoot: string;
+    pastedPath: string;
+  }> {
+    const dataRoot = scratchDir("invite-folder");
+    const credentialScratchDir = scratchDir("pasted-credentials");
+    const manager = new JobManager({
+      dataRoot,
+      binaryPath: STUB_CLI_PATH,
+      jobInputDir: inviteInputDir(scratchDir),
+      credentialScratchDir,
+      childEnv: { ...(await inviteStubEnv()), ...childEnv },
+    });
+    managers.push(manager);
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    manager.authorSftpServer({
+      host: "authored.sftp.test",
+      username: "linkage",
+      path: "/exchange",
+      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+      credential: { kind: "raw", value: "s3cret", credType: "password" },
+    });
+    const [pasted] = fs.readdirSync(credentialScratchDir);
+    return {
+      manager,
+      dataRoot,
+      pastedPath: path.join(credentialScratchDir, pasted),
+    };
+  }
+
+  test("keeps the pasted credential its alcove.yaml names when the connection is re-authored or cleared, until the pair is replaced", async () => {
+    const { manager, dataRoot, pastedPath } = await pastedCredentialManager();
+    await manager.mintInvitation(sftpInvitationRequest());
+    expect(configIn(dataRoot)).toHaveProperty(
+      "connection.server.password",
+      `@${pastedPath}`,
+    );
+
+    authorSftp(manager);
+    expect(fs.existsSync(pastedPath)).toBe(true);
+    const afterReauthor = await manager.createJob(runIntent());
+    await exited(manager, afterReauthor);
+    expect(manager.getJob(afterReauthor)?.terminal?.outcome).toBe("succeeded");
+    expect(manager.getJobHandoff(afterReauthor)?.credentialPasted).toBe(true);
+    await discard(manager, afterReauthor);
+
+    manager.clearAuthoredSftpServer();
+    expect(fs.existsSync(pastedPath)).toBe(true);
+    const afterClear = await manager.createJob(runIntent());
+    await exited(manager, afterClear);
+    expect(manager.getJob(afterClear)?.terminal?.outcome).toBe("succeeded");
+    await discard(manager, afterClear);
+
+    await manager.mintInvitation(validWebrtcInvitationRequest());
+    expect(fs.existsSync(pastedPath)).toBe(false);
+  });
+
+  test("deletes the pasted credential on a re-author when no pair names it", async () => {
+    const { manager, pastedPath } = await pastedCredentialManager();
+    authorSftp(manager);
+    expect(fs.existsSync(pastedPath)).toBe(false);
+  });
+
+  /** Set the pair's `connection.server.password` to `reference` during a
+   * run, so the pair records the edit as that run's own change. */
+  async function editPasswordDuringRun(
+    manager: JobManager,
+    dataRoot: string,
+    reference: string,
+  ): Promise<void> {
+    const id = await manager.createJob(runIntent());
+    const configPath = path.join(dataRoot, JOB_FILE_NAMES.config);
+    const document = parseDocument(fs.readFileSync(configPath, "utf8"));
+    document.setIn(["connection", "server", "password"], reference);
+    fs.writeFileSync(configPath, document.toString());
+    await exited(manager, id);
+    await discard(manager, id);
+  }
+
+  test("is not refused by a retry over a console-owned credential put into its alcove.yaml during a run", async () => {
+    const { manager, dataRoot } = await mintingManager({
+      ...(await inviteStubEnv()),
+      STUB_DELAY_MS: "1500",
+    });
+    authorSftp(manager);
+    await manager.mintInvitation(sftpInvitationRequest());
+    await editPasswordDuringRun(
+      manager,
+      dataRoot,
+      `@${path.join(dataRoot, JOB_FILE_NAMES.key)}`,
+    );
+    const id = await manager.createJob(runIntent());
+    await exited(manager, id);
+    expect(manager.getJob(id)?.terminal?.outcome).toBe("succeeded");
+  });
+
+  test("runs over a relative reference reaching a file outside the console's own", async () => {
+    const { manager, dataRoot } = await mintingManager({
+      ...(await inviteStubEnv()),
+      STUB_DELAY_MS: "1500",
+    });
+    authorSftp(manager);
+    await manager.mintInvitation(sftpInvitationRequest());
+    const credentialPath = path.join(
+      scratchDir("operator-credentials"),
+      "sftp-password",
+    );
+    fs.writeFileSync(credentialPath, "s3cret");
+    await editPasswordDuringRun(
+      manager,
+      dataRoot,
+      `@../${path.relative(dataRoot, credentialPath)}`,
+    );
+    const id = await manager.createJob(runIntent());
+    await exited(manager, id);
+    expect(manager.getJob(id)?.terminal?.outcome).toBe("succeeded");
+  });
+
+  test("counts a relative reference to the pasted credential as pasted", async () => {
+    const { manager, dataRoot, pastedPath } = await pastedCredentialManager({
+      STUB_DELAY_MS: "1500",
+    });
+    await manager.mintInvitation(sftpInvitationRequest());
+    await editPasswordDuringRun(
+      manager,
+      dataRoot,
+      `@../${path.relative(dataRoot, pastedPath)}`,
+    );
+    const id = await manager.createJob(runIntent());
+    await exited(manager, id);
+    expect(manager.getJobHandoff(id)?.credentialPasted).toBe(true);
+  });
+});
+
+describe("the hand-off of an inviter's run over its minted pair", () => {
+  test("for an sftp run is the working folder's own files", async () => {
+    const { manager } = await mintingManager(await inviteStubEnv());
+    authorSftp(manager);
+    await manager.mintInvitation(sftpInvitationRequest());
+    const id = await manager.createJob(
+      validSftpIntent({
+        side: "inviter",
+        sharedSecret: VALID_SHARED_SECRET,
+        inputFile: { name: TEST_INVITE_INPUT_NAME },
+        inputCsv: undefined,
+      }),
+    );
+    const handoff = manager.getJobHandoff(id);
+    expect(handoff?.template.kind).toBe("workingFolder");
+    expect(handoff?.channel).toBe("sftp");
+    expect(handoff?.credentialPasted).toBe(false);
+    expect(handoff?.bindPaths).toEqual([
+      { path: HANDOFF_CREDENTIAL_PATH_PLACEHOLDER.slice(1), readOnly: true },
+    ]);
+  });
+
+  test("for a shared-folder run is the working folder's own files", async () => {
+    const dataRoot = scratchDir("invite-folder");
+    const manager = new JobManager({
+      dataRoot,
+      binaryPath: STUB_CLI_PATH,
+      jobInputDir: inviteInputDir(scratchDir),
+      jobRendezvousDir: scratchDir("rendezvous"),
+      childEnv: await inviteStubEnv(),
+    });
+    managers.push(manager);
+    await manager.mintInvitation(filedropInvitationRequest());
+    const intent: JobFiledropExchangeIntent = {
+      channel: "filedrop",
+      side: "inviter",
+      linkageTerms: validLinkageTerms(),
+      sharedSecret: VALID_SHARED_SECRET,
+      inputFile: { name: TEST_INVITE_INPUT_NAME },
+    };
+    const id = await manager.createJob(intent);
+    const handoff = manager.getJobHandoff(id);
+    expect(handoff?.template.kind).toBe("workingFolder");
+    expect(handoff?.channel).toBe("filedrop");
+    expect(handoff?.bindPaths).toEqual([
+      { path: HANDOFF_SHARED_DIRECTORY_PLACEHOLDER, readOnly: false },
+    ]);
   });
 });

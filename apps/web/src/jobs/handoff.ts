@@ -49,6 +49,7 @@ import type {
 } from "@jobContract/intentSchemas";
 
 import type {
+  CredentialFileField,
   FiledropConnection,
   FiledropFolderField,
 } from "@jobContract/connectionPathFields";
@@ -139,6 +140,18 @@ function placeholderServerEntry(entry: JobSftpServerEntry): JobSftpServerEntry {
   return sanitized;
 }
 
+/** Each credential field of `credentials` stated as an `@path`, set to its
+ * placeholder. */
+function placeholderCredentials(
+  credentials: Partial<Record<CredentialFileField, string>>,
+): Partial<Record<CredentialFileField, string>> {
+  const placeholdered: Partial<Record<CredentialFileField, string>> = {};
+  for (const { field, value } of composedCredentialFields(credentials))
+    if (credentialFileReference(value) !== undefined)
+      placeholdered[field] = CREDENTIAL_FILE_FIELD_SPELLINGS[field].placeholder;
+  return placeholdered;
+}
+
 /** An exchange whose hand-off states a recomposed `alcove.yaml`. */
 type TemplatedExchangeIntent = Exclude<
   JobExchangeIntent,
@@ -146,28 +159,54 @@ type TemplatedExchangeIntent = Exclude<
 >;
 
 /**
- * A webrtc run's hand-off: the `alcove exchange` command alone, run on the
- * working folder's `alcove.yaml` and `.alcove.key` as they stand. The run
- * wrote both there, and the CLI rotates the key and records the partner's
- * pin in them, so no recomposed template states what the next run needs.
- * The signing identity is named by the placeholder the panel has the
- * operator set `signing.identity_file` to.
+ * The hand-off of a run over the working folder's `alcove.yaml` and
+ * `.alcove.key` -- every webrtc run's, and an inviter's run over its minted
+ * pair -- the `alcove exchange` command alone, run on the two files as they
+ * stand. The CLI rotates the key and records the partner's pin in them, so no
+ * recomposed template states what the next run needs. Each path the file
+ * names on this console -- an sftp credential, the shared folders, the
+ * signing identity -- is named by the placeholder the panel has the operator
+ * set it to.
  */
-function workingFolderHandoff(intent: JobWebrtcExchangeIntent): JobHandoff {
+function workingFolderHandoff(
+  intent: JobExchangeIntent,
+  {
+    credentialPasted,
+    filedropSplit,
+    credentials,
+  }: {
+    credentialPasted: boolean;
+    filedropSplit: boolean;
+    credentials: Partial<Record<CredentialFileField, string>>;
+  },
+): JobHandoff {
   const usedSigningIdentity = intent.signing?.mode === "certificate";
+  const connectionPaths =
+    intent.channel === "sftp"
+      ? credentialBindPaths(placeholderCredentials(credentials))
+      : intent.channel === "filedrop"
+        ? (filedropSplit
+            ? [
+                HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER,
+                HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER,
+              ]
+            : [HANDOFF_SHARED_DIRECTORY_PLACEHOLDER]
+          ).map((path) => ({ path, readOnly: false }))
+        : [];
   return {
     mode: "exchange",
-    channel: "webrtc",
+    channel: intent.channel,
     usedKeyFile: true,
     keyFileBesideConfiguration: true,
-    credentialPasted: false,
+    credentialPasted: intent.channel === "sftp" && credentialPasted,
     usedSigningIdentity,
     pathsAsRead: NO_PATHS_AS_READ,
-    bindPaths: usedSigningIdentity
-      ? uniqueAbsoluteBindPaths([
-          { path: HANDOFF_SIGNING_IDENTITY_PLACEHOLDER, readOnly: true },
-        ])
-      : [],
+    bindPaths: uniqueAbsoluteBindPaths([
+      ...connectionPaths,
+      ...(usedSigningIdentity
+        ? [{ path: HANDOFF_SIGNING_IDENTITY_PLACEHOLDER, readOnly: true }]
+        : []),
+    ]),
     template: {
       kind: "workingFolder",
       argv: ["alcove", "exchange", ...handoffRunArgs(intent)],
@@ -684,6 +723,14 @@ interface JobHandoffRunFacts {
    */
   keyFileBesideConfiguration?: boolean;
   /**
+   * Present where the run's configuration is the working folder's
+   * `alcove.yaml`, as every webrtc run's and an inviter's run over its minted
+   * pair's are: the credential fields its server block states.
+   */
+  workingFolder?: {
+    credentials: Partial<Record<CredentialFileField, string>>;
+  };
+  /**
    * The configuration the operator opened off the mounted working folder, as
    * the open read it. The settings of it a run composed here does not emit are
    * written into the exchange mode's template unchanged (see
@@ -704,7 +751,7 @@ interface JobHandoffRunFacts {
  * Build the recurring-run hand-off from a job's create intent and the resources it
  * ran against, captured at job creation so it reflects exactly what ran (rather
  * than re-reading authored state that a later action could change). The exchange
- * arm recomposes the config template, except on webrtc, whose run's own
+ * arm recomposes the config template, except for a run whose own
  * configuration is in the working folder; the zero-setup arm the command
  * template.
  */
@@ -715,6 +762,7 @@ export function buildJobHandoff(
     credentialPasted,
     filedropSplit,
     keyFileBesideConfiguration = false,
+    workingFolder,
     mountedDocument,
     mountedDocumentConverted = false,
   }: JobHandoffRunFacts,
@@ -732,7 +780,12 @@ export function buildJobHandoff(
       pathsAsRead: NO_PATHS_AS_READ,
       ...buildZeroSetupHandoffTemplate(intent, serverEntry, split),
     };
-  if (intent.channel === "webrtc") return workingFolderHandoff(intent);
+  if (intent.channel === "webrtc" || workingFolder !== undefined)
+    return workingFolderHandoff(intent, {
+      credentialPasted,
+      filedropSplit,
+      credentials: workingFolder?.credentials ?? {},
+    });
   const mergeBase =
     mountedDocument === undefined
       ? undefined

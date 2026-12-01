@@ -620,6 +620,23 @@ describe("failureFor", () => {
     expect(failure.message).toContain("SFTP password or private key");
   });
 
+  test("a quick exchange's sftp run refused over a console file keeps the start-over remedy", () => {
+    const failure = failureFor(
+      "config",
+      new JobApiRequestError(
+        400,
+        "POST /api/jobs failed with status 400",
+        undefined,
+        SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
+      ),
+      { inputSource: WORK_FILE, channel: "sftp" },
+    );
+    expect(failure.message).toContain(
+      "Start over, choose Edit connection on the SFTP connection",
+    );
+    expect(failure.message).not.toContain("alcove.yaml");
+  });
+
   test.each([
     [
       WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL,

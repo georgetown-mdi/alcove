@@ -548,14 +548,19 @@ export interface JobWebrtcExchangeIntent extends JobExchangeIntentBase {
 }
 
 /**
- * The body of `POST /api/jobs/invitation`: the settings of a webrtc inviter's
- * run, which the console composes into the working folder's `alcove.yaml`
+ * The body of `POST /api/jobs/invitation` for a webrtc inviter: the settings
+ * of its run, which the console composes into the working folder's `alcove.yaml`
  * before `alcove invite` mints over it, and the invitation's lifetime. No
  * secret: the CLI generates it. Contract: docs/spec/SERVER_JOB_API.md,
  * "Invite invocation".
  */
-export type JobWebrtcInvitationRequest = Omit<
-  JobWebrtcExchangeIntent,
+export type JobWebrtcInvitationRequest =
+  InvitationRequestOf<JobWebrtcExchangeIntent>;
+
+/** An inviter's run settings as a mint states them: the exchange intent with
+ * no secret, no inline input and no opened configuration, and a lifetime. */
+type InvitationRequestOf<TIntent extends JobExchangeIntentBase> = Omit<
+  TIntent,
   | "mode"
   | "sharedSecret"
   | "inputCsv"
@@ -570,6 +575,40 @@ export type JobWebrtcInvitationRequest = Omit<
   /** Seconds until the invitation expires, passed as `--expires-in`. */
   lifetimeSeconds: number;
 };
+
+/**
+ * The SFTP server an invitation for the operator's own command-line run
+ * names: where it is, never how to sign in. The console writes it into the
+ * working folder's `alcove.yaml` with no username or credential, which the
+ * operator adds before running it.
+ */
+export interface JobCommandLineSftpServer {
+  host: string;
+  /** Absent for the login directory. */
+  path?: string;
+}
+
+/**
+ * The body of `POST /api/jobs/invitation` for an sftp inviter. The console
+ * composes the connection it holds, or, given `commandLineServer`, that
+ * server, which the operator runs from the command line rather than here.
+ */
+export type JobSftpInvitationRequest =
+  InvitationRequestOf<JobSftpExchangeIntent> & {
+    commandLineServer?: JobCommandLineSftpServer;
+  };
+
+/** The body of `POST /api/jobs/invitation` for a filedrop inviter: the
+ * console composes its mounted shared folder. */
+export type JobFiledropInvitationRequest =
+  InvitationRequestOf<JobFiledropExchangeIntent>;
+
+/** The body of `POST /api/jobs/invitation`, discriminated on `channel`.
+ * Contract: docs/spec/SERVER_JOB_API.md, "Invite invocation". */
+export type JobInvitationRequest =
+  | JobWebrtcInvitationRequest
+  | JobSftpInvitationRequest
+  | JobFiledropInvitationRequest;
 
 /** A coordination server as an invitation names it, with no scheme. */
 export interface JobSignalingServerEndpoint {
@@ -1014,30 +1053,64 @@ export const jobExchangeIntentSchema: z.ZodType<JobExchangeIntent> = z
   // job is refused before this party's payload crosses.
   .refine(certificateModeNamesThisParty, UNNAMED_CERTIFICATE_PARTY_ISSUE);
 
-/** Zod schema for a {@link JobWebrtcInvitationRequest}: the webrtc arm with
- * no secret source and no inline input, an inviter's, and a lifetime within
- * core's bound. */
-export const jobWebrtcInvitationRequestSchema: z.ZodType<JobWebrtcInvitationRequest> =
-  jobWebrtcExchangeIntentSchema
-    .omit({
-      mode: true,
-      sharedSecret: true,
-      inputCsv: true,
-      expectedPartnerDeduplicate: true,
-      mountedConfigurationOpened: true,
-      mountedConfigurationConverted: true,
-    })
-    .extend({
-      side: z.literal("inviter"),
-      inputFile: jobInputFileReferenceSchema,
-      lifetimeSeconds: z
-        .number()
-        .int()
-        .min(1)
-        .max(MAX_INVITATION_LIFETIME_SECONDS),
-    })
-    .strict()
-    .refine(certificateModeNamesThisParty, UNNAMED_CERTIFICATE_PARTY_ISSUE);
+/** The fields an exchange-intent arm drops as a mint's body
+ * ({@link JobInvitationRequest}). */
+const INVITATION_REQUEST_OMITTED = {
+  mode: true,
+  sharedSecret: true,
+  inputCsv: true,
+  expectedPartnerDeduplicate: true,
+  mountedConfigurationOpened: true,
+  mountedConfigurationConverted: true,
+} as const;
+
+/** The fields an exchange-intent arm gains as a mint's body. */
+const invitationRequestFields = {
+  side: z.literal("inviter"),
+  inputFile: jobInputFileReferenceSchema,
+  lifetimeSeconds: z.number().int().min(1).max(MAX_INVITATION_LIFETIME_SECONDS),
+};
+
+/** A command-line run's server: bounded text with no control character,
+ * which the console writes as YAML values and never as an argument. */
+const commandLineServerText = z
+  .string()
+  .min(1)
+  .check(maxCodeUnits(MAX_TEXT_LENGTH))
+  .refine((text) => !IDENTITY_CONTROL_CHAR_PATTERN.test(text), {
+    message: "must not contain control characters",
+  });
+
+const jobCommandLineSftpServerSchema: z.ZodType<JobCommandLineSftpServer> =
+  z.strictObject({
+    host: commandLineServerText,
+    path: commandLineServerText.optional(),
+  });
+
+/**
+ * Zod schema for a {@link JobInvitationRequest}: each channel's arm with no
+ * secret source and no inline input, an inviter's, and a lifetime within
+ * core's bound; the sftp arm may name a command-line run's server.
+ */
+export const jobInvitationRequestSchema: z.ZodType<JobInvitationRequest> = z
+  .discriminatedUnion("channel", [
+    jobWebrtcExchangeIntentSchema
+      .omit(INVITATION_REQUEST_OMITTED)
+      .extend(invitationRequestFields)
+      .strict(),
+    jobSftpExchangeIntentSchema
+      .omit(INVITATION_REQUEST_OMITTED)
+      .extend({
+        ...invitationRequestFields,
+        commandLineServer: jobCommandLineSftpServerSchema.optional(),
+      })
+      .strict(),
+    jobFiledropExchangeIntentSchema
+      .omit(INVITATION_REQUEST_OMITTED)
+      .extend(invitationRequestFields)
+      .strict(),
+  ])
+  .refine(certificateModeNamesThisParty, UNNAMED_CERTIFICATE_PARTY_ISSUE);
 
 const jobZeroSetupIntentCommonFields = {
   ...jobRunControlFields,

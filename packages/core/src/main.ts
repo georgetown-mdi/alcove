@@ -686,6 +686,11 @@ export {
   endpointFromConnection,
 } from "./config/endpointProducer";
 export {
+  MAX_FOLDER_NAME_LENGTH,
+  isBareFolderName,
+  lastPathSegment,
+} from "./config/folderName";
+export {
   SftpPortSchema,
   formatSftpUrl,
   isBareSftpHost,

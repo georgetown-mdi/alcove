@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 import { parseSensitiveJson } from "@alcove/core";
@@ -163,6 +164,28 @@ function realpathOrResolved(filePath: string): string {
   }
 }
 
+/**
+ * The absolute path of the file a credential `@path` value names, as the CLI
+ * child reading it opens it, else undefined for a value that is not a
+ * reference. The child expands a leading `~` to the home directory it inherits
+ * from this server and opens a relative path against its own working
+ * directory, `referenceBase`, not against the configuration file's folder.
+ */
+export function credentialReferencePath(
+  value: string | undefined,
+  referenceBase: string,
+): string | undefined {
+  const reference = credentialFileReference(value);
+  if (reference === undefined) return undefined;
+  const expanded =
+    reference === "~"
+      ? os.homedir()
+      : reference.startsWith("~/")
+        ? path.join(os.homedir(), reference.slice(2))
+        : reference;
+  return path.resolve(referenceBase, expanded);
+}
+
 /** Far above any signing identity document the CLI writes; a larger file is
  * not one and is not read. */
 const MAX_IDENTITY_SHAPE_READ_BYTES = 16 * 1024;
@@ -207,16 +230,19 @@ function fileHoldsSigningIdentity(filePath: string): boolean {
  * `identityPaths`, the signing identity files this console reads, compared
  * through their links, or any file whose content is a signing identity
  * document ({@link fileHoldsSigningIdentity}). A value without the `@` prefix
- * is not a file reference and is skipped.
+ * is not a file reference and is skipped. Each reference is judged by the file
+ * the CLI child would open from `referenceBase`
+ * ({@link credentialReferencePath}).
  */
 export function consoleOwnedCredentialField(
   credentials: Readonly<Partial<Record<CredentialFileField, string>>>,
+  referenceBase: string,
   roots: { folder: string; secrets?: string },
   identityPaths: ReadonlyArray<string> = [],
 ): { field: CredentialFileField; ownedName: string } | undefined {
   const identityTargets = identityPaths.map(realpathOrResolved);
   for (const field of CREDENTIAL_FILE_FIELDS) {
-    const filePath = credentialFileReference(credentials[field]);
+    const filePath = credentialReferencePath(credentials[field], referenceBase);
     if (filePath === undefined) continue;
     if (identityTargets.includes(realpathOrResolved(filePath)))
       return { field, ownedName: SIGNING_IDENTITY_FILE_NAME };

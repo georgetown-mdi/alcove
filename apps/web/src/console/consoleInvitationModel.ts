@@ -6,12 +6,20 @@ import {
 
 import {
   COORDINATION_SERVER_CHANGED_REFUSAL,
+  RENDEZVOUS_RETAIN_REQUIRED_REFUSAL,
+  SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
   WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
   WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL,
   WORKING_FOLDER_UNWRITABLE_REFUSAL,
 } from "@jobContract/jobCreateRefusal";
 
+import {
+  SFTP_CREDENTIAL_CONSOLE_FILE_EDIT_STEP,
+  SFTP_CREDENTIAL_CONSOLE_FILE_FAULT,
+  SFTP_CREDENTIAL_CONSOLE_FILE_TITLE,
+} from "./sftpConnectionForm";
 import { SIGNALING_SERVER_CHANGED_ALERT } from "./signalingServerModel";
+import { SPLIT_RENDEZVOUS_RETAIN_ALERT } from "./filedropRendezvousChoice";
 
 import type { ConsoleInvitationRefusal } from "@psi/jobClient/consoleInvitationClient";
 import type { WorkingFolderExchangeFileName } from "@jobContract/consoleInvitation";
@@ -127,6 +135,16 @@ export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
           };
         case COORDINATION_SERVER_CHANGED_REFUSAL:
           return SIGNALING_SERVER_CHANGED_ALERT;
+        case SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL:
+          return {
+            title: SFTP_CREDENTIAL_CONSOLE_FILE_TITLE,
+            message: `No invitation was created. ${SFTP_CREDENTIAL_CONSOLE_FILE_FAULT} Choose ${SFTP_CREDENTIAL_CONSOLE_FILE_EDIT_STEP}`,
+          };
+        case RENDEZVOUS_RETAIN_REQUIRED_REFUSAL:
+          return {
+            ...SPLIT_RENDEZVOUS_RETAIN_ALERT,
+            message: `No invitation was created. ${SPLIT_RENDEZVOUS_RETAIN_ALERT.message}`,
+          };
         default:
           return INVITATION_CREATION_FAILED_ALERT;
       }

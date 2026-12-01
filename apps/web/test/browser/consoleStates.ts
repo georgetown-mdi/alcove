@@ -291,7 +291,10 @@ export function stubConsoleJobApi(
         method === "POST" &&
         options.routes?.[`${method} ${url}`] === undefined
       )
-        return mintedInvitationResponse(body);
+        return mintedInvitationResponse(body, {
+          sftp,
+          rendezvous: options.rendezvous,
+        });
       return Promise.resolve(answer(url, method, body));
     },
   );

@@ -25,8 +25,13 @@ import { SigningIdentityLocationError } from "@jobs/signingIdentity";
 import { WorkingFolderFilesRefusedError } from "@jobs/workingFolderExchangeFiles";
 
 import { route as CreateRoute } from "../../../server/console/routes/index";
+import { route as InvitationRoute } from "../../../server/console/routes/invitation";
 
-import { tempDataRoot, validIntent } from "../../utils/jobFixtures";
+import {
+  tempDataRoot,
+  validIntent,
+  validWebrtcInvitationRequest,
+} from "../../utils/jobFixtures";
 
 import type { JobManager } from "@jobs/jobManager";
 
@@ -161,7 +166,12 @@ describe("POST /api/jobs maps each create error to its answer", () => {
     ],
     ["input not found", new JobInputNotFoundError(), 400, ""],
     ["no shared folder", new JobRendezvousUnavailableError(), 400, ""],
-    ["retain required", new JobRendezvousRetainRequiredError(), 400, ""],
+    [
+      "retain required",
+      new JobRendezvousRetainRequiredError(),
+      400,
+      reason("rendezvous-retain-required"),
+    ],
     ["no sftp connection", new SftpUnavailableError(), 400, ""],
     ["no coordination server", new SignalingServerUnavailableError(), 400, ""],
     [
@@ -174,5 +184,43 @@ describe("POST /api/jobs maps each create error to its answer", () => {
     ["a thrown non-error", "disk full", 500, ""],
   ] as const)("%s", async (_label, error, status, body) => {
     expect(await createRefusedWith(error)).toEqual({ status, body });
+  });
+});
+
+describe("POST /api/jobs/invitation answers a refused mint as the create does", () => {
+  async function mintRefusedWith(
+    error: unknown,
+  ): Promise<{ status: number; body: string }> {
+    globals.jobManagerInstance = {
+      mintInvitation: () => Promise.reject(error),
+    } as unknown as JobManager;
+    const handlers = InvitationRoute.handlers as Record<
+      string,
+      (ctx: { request: Request; params: Record<string, string> }) => unknown
+    >;
+    const response = (await handlers.POST({
+      request: new Request("http://localhost/api/jobs/invitation", {
+        method: "POST",
+        headers: { "content-type": "application/json", host: "localhost" },
+        body: JSON.stringify(validWebrtcInvitationRequest()),
+      }),
+      params: {},
+    })) as Response;
+    return { status: response.status, body: await response.text() };
+  }
+
+  test.each([
+    [
+      "console-owned credential",
+      new JobSftpCredentialConsoleOwnedError(),
+      reason("sftp-credential-console-file"),
+    ],
+    [
+      "retain required",
+      new JobRendezvousRetainRequiredError(),
+      reason("rendezvous-retain-required"),
+    ],
+  ] as const)("%s", async (_label, error, body) => {
+    expect(await mintRefusedWith(error)).toEqual({ status: 400, body });
   });
 });

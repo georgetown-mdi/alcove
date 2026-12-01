@@ -143,6 +143,14 @@ export function useJobManager(
       ...(rendezvous.problem !== undefined
         ? { jobRendezvousProblem: rendezvous.problem }
         : {}),
+      jobRendezvousFolderNames: {
+        ...(rendezvous.locator !== undefined
+          ? { folderName: rendezvous.locator }
+          : {}),
+        ...(rendezvous.outboundLocator !== undefined
+          ? { outboundFolderName: rendezvous.outboundLocator }
+          : {}),
+      },
       ...(jobSecretsDir !== undefined ? { jobSecretsDir } : {}),
       ...(credentialScratchDir !== undefined ? { credentialScratchDir } : {}),
     });

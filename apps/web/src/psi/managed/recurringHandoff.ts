@@ -178,7 +178,19 @@ export function handoffCaveats(handoff: JobHandoff): Array<string> {
   const caveats: Array<string> = [];
   if (handoff.signingSettingsToSet !== undefined)
     caveats.push(unsetSigningSettingsCaveat(handoff.signingSettingsToSet));
-  if (channel === "sftp")
+  const workingFolder = handoff.template.kind === "workingFolder";
+  if (channel === "sftp" && workingFolder)
+    caveats.push(
+      "The connection details and host-key fingerprint are in alcove.yaml, " +
+        "but its credential path is this console's - set it to the " +
+        "credential file on the machine that runs the schedule.",
+    );
+  else if (channel === "filedrop" && workingFolder)
+    caveats.push(
+      "The shared folder path in alcove.yaml is this console's. Set it to " +
+        "the shared folder on the machine that runs the schedule.",
+    );
+  else if (channel === "sftp")
     caveats.push(
       pathsAsRead.credential
         ? "The connection details and host-key fingerprint are filled in, " +
