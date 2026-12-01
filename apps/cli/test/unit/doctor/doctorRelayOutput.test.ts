@@ -102,7 +102,10 @@ function writeConnection(extra: Record<string, unknown>): void {
 
 function gathering(reached: ReadonlyArray<string>): RelayCandidateGathering {
   return (server: RTCIceServer) =>
-    Promise.resolve(reached.includes(server.urls as string));
+    Promise.resolve({
+      gathered: reached.includes(server.urls as string),
+      errorCodes: [],
+    });
 }
 
 async function printed(options: {

@@ -5,7 +5,14 @@ import { syncBuiltinESMExports } from "node:module";
 import { createServer } from "node:net";
 import type { Server } from "node:net";
 
+import tls from "node:tls";
+
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
+
+import {
+  loopbackTlsCert,
+  requireLoopbackTlsCert,
+} from "@alcove/testkit/loopbackTlsCert";
 
 import { NO_RELAY_CANDIDATE_GATHERED } from "../../../src/connection/webrtc/iceDiagnostics";
 import {
@@ -35,6 +42,13 @@ const CREDENTIAL = {
   username: "alcove",
   credential: "placeholder-not-a-secret",
 };
+
+/** How `turn_1`'s meaning opens for each outcome the check reports. */
+const CREDENTIAL_REFUSED_MEANING = /^the relay answered and refused /;
+const NOT_REACHED_MEANING = /^nothing on this host reached this relay: /;
+const CERTIFICATE_OR_NOT_REACHED_MEANING =
+  /^nothing on this host reached this relay, or the relay presented a TLS certificate /;
+const CAUSE_NOT_REPORTED_MEANING = /the reason is not reported/;
 
 /**
  * werift gives up on a TURN server that never answers its allocation after
@@ -208,7 +222,7 @@ function ownPlan(...urls: Array<string>) {
   );
 }
 
-test("a relay that answers each allocate request with a 401 is reported not reached", async () => {
+test("a relay that answers each allocate request with a 401 is reported as refusing the credential", async () => {
   const relay = await startTurnSocket(true);
   const url = `turn:127.0.0.1:${relay.port}`;
   const started = Date.now();
@@ -224,6 +238,7 @@ test("a relay that answers each allocate request with a 401 is reported not reac
   expect(report.checks).toHaveLength(1);
   expect(report.checks[0]).toMatchObject({ id: "turn_1", status: "fail", url });
   expect(report.checks[0]?.summary).toContain(NO_RELAY_CANDIDATE_GATHERED);
+  expect(report.checks[0]?.meaning).toMatch(CREDENTIAL_REFUSED_MEANING);
 }, 15_000);
 
 test("a relay that never answers is reported not reached when the bound expires, not after werift's own gathering", async () => {
@@ -239,7 +254,75 @@ test("a relay that never answers is reported not reached when the bound expires,
   expect(relay.allocateRequests()).toBeGreaterThanOrEqual(1);
   expect(report.checks[0]).toMatchObject({ id: "turn_1", status: "fail", url });
   expect(report.checks[0]?.summary).toContain(NO_RELAY_CANDIDATE_GATHERED);
+  expect(report.checks[0]?.meaning).toMatch(CAUSE_NOT_REPORTED_MEANING);
 }, 15_000);
+
+test("a TCP port nothing listens on is reported not reached, by its error code", async () => {
+  const port = await new Promise<number>((resolve, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      server.close(() =>
+        typeof address === "object" && address !== null
+          ? resolve(address.port)
+          : reject(new Error("no port")),
+      );
+    });
+  });
+  const url = `turn:127.0.0.1:${port}?transport=tcp`;
+
+  const report = await runRelayCheck(
+    ownPlan(url),
+    gatherRelayCandidate,
+    10_000,
+  );
+
+  expect(report.checks[0]).toMatchObject({ id: "turn_1", status: "fail", url });
+  expect(report.checks[0]?.meaning).toMatch(NOT_REACHED_MEANING);
+}, 15_000);
+
+// werift verifies a turns: relay's certificate, and a certificate that does
+// not verify ends the allocation with the code of a relay not reached, 701,
+// with no code of its own: the check reports the two as one outcome.
+test.skipIf(loopbackTlsCert === null)(
+  "a turns: relay whose certificate does not verify on this host is reported with the unreachable relay, by its error code",
+  async () => {
+    const { key, cert } = requireLoopbackTlsCert();
+    let handshakes = 0;
+    const front = tls.createServer({ key, cert }, (socket) => {
+      handshakes += 1;
+      socket.destroy();
+    });
+    front.on("tlsClientError", () => undefined);
+    openServers.push(front);
+    await new Promise<void>((resolve) =>
+      front.listen(0, "127.0.0.1", () => resolve()),
+    );
+    const address = front.address();
+    if (address === null || typeof address === "string")
+      throw new Error("the TLS listener has no port");
+    const url = `turns:localhost:${address.port}?transport=tcp`;
+
+    const report = await runRelayCheck(
+      ownPlan(url),
+      gatherRelayCandidate,
+      10_000,
+    );
+
+    expect(handshakes).toBe(0);
+    expect(report.checks[0]).toMatchObject({
+      id: "turn_1",
+      status: "fail",
+      url,
+      transport: "tls",
+    });
+    expect(report.checks[0]?.meaning).toMatch(
+      CERTIFICATE_OR_NOT_REACHED_MEANING,
+    );
+  },
+  15_000,
+);
 
 test.each(["", "?transport=udp"])(
   "a turn: url naming %j retries a refused UDP allocation over TCP to the same port",
@@ -250,7 +333,7 @@ test.each(["", "?transport=udp"])(
     void tcp.connected.then(() => bound.abort());
 
     try {
-      const gathered = await gatherRelayCandidate(
+      const { gathered } = await gatherRelayCandidate(
         { urls: `turn:127.0.0.1:${relay.port}${query}`, ...CREDENTIAL },
         bound.signal,
       );

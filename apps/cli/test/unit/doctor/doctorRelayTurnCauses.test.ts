@@ -1,0 +1,477 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import YAML from "yaml";
+
+import type { RTCIceServer } from "werift";
+
+import { checkRelay, relayHandler } from "../../../src/commands/doctor";
+import {
+  RELAY_NOT_REACHED_REMEDY,
+  TURN_CREDENTIAL_REFUSED_CODE,
+  TURN_SERVER_NOT_REACHED_CODE,
+} from "../../../src/doctor/relay";
+import type { RelayCandidateGathering } from "../../../src/doctor/relay";
+import { saveKeyFile } from "../../../src/keyFile";
+import {
+  argv,
+  captureStdio,
+  snapshotDiagnosticSinkAndLevel,
+} from "../../loggingTestSupport";
+import {
+  fakeRegistrar,
+  jsonResponse,
+  registrationAnswer,
+} from "../relayRegistrarFake";
+
+// `alcove doctor relay` reporting what the first TURN url's gathering
+// reported: the error code of werift's `icecandidateerror` picks the outcome,
+// and the event's text, which the relay writes, reaches no output.
+
+// A werift peer connection that gathers nothing and raises one
+// `icecandidateerror` per code in `fakePeer.codes`, its text holding the
+// username and credential it was given, as a relay's reason can.
+const fakePeer = vi.hoisted(() => ({
+  codes: [] as Array<number>,
+  given: [] as Array<{ username?: string; credential?: string }>,
+}));
+vi.mock("werift", () => ({
+  RTCPeerConnection: class {
+    iceGatheringState = "new";
+    onicecandidateerror:
+      | ((event: { errorCode: number; errorText: string; url: string }) => void)
+      | null = null;
+    onicegatheringstatechange: (() => void) | null = null;
+    private readonly server: {
+      urls: string;
+      username?: string;
+      credential?: string;
+    };
+
+    constructor(configuration: {
+      iceServers: Array<{
+        urls: string;
+        username?: string;
+        credential?: string;
+      }>;
+    }) {
+      const [server] = configuration.iceServers;
+      if (server === undefined) throw new Error("no ICE server given");
+      this.server = server;
+      fakePeer.given.push({
+        username: server.username,
+        credential: server.credential,
+      });
+    }
+
+    createDataChannel(): object {
+      return {};
+    }
+
+    createOffer(): Promise<object> {
+      return Promise.resolve({ type: "offer", sdp: "" });
+    }
+
+    setLocalDescription(): Promise<void> {
+      const { urls, username, credential } = this.server;
+      for (const errorCode of fakePeer.codes)
+        this.onicecandidateerror?.({
+          errorCode,
+          errorText: `Unauthorized: user ${username} key ${credential}`,
+          url: urls,
+        });
+      this.iceGatheringState = "complete";
+      this.onicegatheringstatechange?.();
+      return Promise.resolve();
+    }
+
+    getStats(): Promise<Map<string, object>> {
+      return Promise.resolve(new Map());
+    }
+
+    close(): Promise<void> {
+      return Promise.resolve();
+    }
+  },
+}));
+
+snapshotDiagnosticSinkAndLevel();
+
+const SECRET = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM";
+const OWN_TURN = "turn:own-relay.example.org:3478?transport=tcp";
+const OWN_TURNS = "turns:own-relay.example.org:443?transport=tcp";
+const INVITATION_TURN = "turns:relay.example.org:443?transport=tcp";
+const OWN_WEBSOCKET = "wss://own-relay.example.org/relay";
+const REGISTRAR = "https://registrar.example.org";
+const LAPSES_AT = "2026-01-01T01:10:00Z";
+const STATIC_PAIR = {
+  username: "static-user-Qm4",
+  credential: "static-credential-Vb8",
+};
+
+const linkageTerms = {
+  version: "1.0.0",
+  identity: "Test Party",
+  date: "2025-01-01",
+  algorithm: "psi",
+  output: { expectsOutput: true, shareWithPartner: false },
+  deduplicate: false,
+  linkageFields: [{ name: "ssn", type: "ssn" }],
+  linkageKeys: [{ name: "SSN", elements: [{ field: "ssn" }] }],
+};
+
+let dir: string;
+let configFile: string;
+let keyFile: string;
+let fetchSpy: ReturnType<typeof vi.spyOn>;
+
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-doctor-turn-causes-"));
+  configFile = path.join(dir, "alcove.yaml");
+  keyFile = path.join(dir, ".alcove.key");
+  saveKeyFile(keyFile, { sharedSecret: SECRET });
+  fakePeer.codes = [];
+  fakePeer.given = [];
+  fetchSpy = vi
+    .spyOn(globalThis, "fetch")
+    .mockRejectedValue(new Error("no request may be sent in this file"));
+});
+
+afterEach(() => {
+  fetchSpy.mockRestore();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+function writeConnection(extra: Record<string, unknown>): void {
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      connection: {
+        channel: "webrtc",
+        server: { host: "peers.example.org" },
+        role: "inviter",
+        ...extra,
+      },
+      linkage_terms: linkageTerms,
+    }),
+  );
+}
+
+/** A gathering that gathers nothing and reports `errorCodes`. */
+function failing(errorCodes: ReadonlyArray<number>): RelayCandidateGathering {
+  return (_server: RTCIceServer) =>
+    Promise.resolve({ gathered: false, errorCodes });
+}
+
+async function turnCheck(
+  errorCodes: ReadonlyArray<number>,
+  registrarAnswers: Response[] = [],
+) {
+  const report = await checkRelay({
+    configFile,
+    keyFile,
+    writeStatementLine: () => undefined,
+    fetch: fakeRegistrar(registrarAnswers).fetch,
+    gather: failing(errorCodes),
+    askWebSocket: () => Promise.resolve({ outcome: "admitted" }),
+    now: new Date("2026-01-01T00:00:00Z"),
+  });
+  const check = report.checks.find((entry) => entry.id === "turn_1");
+  if (check === undefined) throw new Error("no turn_1 check");
+  return check;
+}
+
+const REFUSED_DERIVED =
+  "the relay answered and refused the credential derived from the " +
+  "exchange's shared secret, the one a run presents there.";
+
+const NOT_REACHED_ACTION =
+  "Check that this host can reach the relay and that the url names its " +
+  "address and port, then run this check again.";
+
+const CAUSE_NOT_REPORTED_TCP =
+  "nothing on this host reached this relay, or the relay refused the " +
+  "credential; the reason is not reported, so the check cannot tell which.";
+
+const OWN_RELAY_ENROLL =
+  "A relay that takes enrolled keys refuses the credential derived from " +
+  "the exchange's shared secret until the exchange's relay key is enrolled " +
+  "there with alcove enroll-relay.";
+
+describe("a refused credential, error code 401", () => {
+  test("names the static username and credential of the entry", async () => {
+    writeConnection({ turn: [{ url: OWN_TURN, ...STATIC_PAIR }] });
+
+    const check = await turnCheck([TURN_CREDENTIAL_REFUSED_CODE]);
+
+    expect(check).toMatchObject({
+      status: "fail",
+      url: OWN_TURN,
+      meaning:
+        "the relay answered and refused the username and credential the " +
+        "check presented, the ones a run presents there.",
+      action:
+        "Check the username and credential configured for this relay, " +
+        "then run this check again.",
+    });
+    expect(check.summary).toContain("no relay candidate gathered");
+  });
+
+  test("at a relay of one's own, enroll the relay key there", async () => {
+    writeConnection({ turn: [{ url: OWN_TURN }] });
+
+    await expect(
+      turnCheck([TURN_CREDENTIAL_REFUSED_CODE]),
+    ).resolves.toMatchObject({
+      status: "fail",
+      meaning: `${REFUSED_DERIVED} ${OWN_RELAY_ENROLL}`,
+      action:
+        "Enroll this exchange's relay key at the relay's registrar with " +
+        "alcove enroll-relay, then run this check again.",
+    });
+  });
+
+  test("at the invitation's relay with no registrar, the partner enrolls", async () => {
+    writeConnection({ invitation_relay: { turn: [INVITATION_TURN] } });
+
+    await expect(
+      turnCheck([TURN_CREDENTIAL_REFUSED_CODE]),
+    ).resolves.toMatchObject({
+      status: "fail",
+      meaning:
+        `${REFUSED_DERIVED} This relay refuses the credential derived from ` +
+        "the exchange's shared secret until the exchange's relay key is " +
+        "enrolled there.",
+      action:
+        "Ask your partner to enroll this exchange's relay key at their " +
+        "relay's registrar by running alcove enroll-relay with their " +
+        "relay-owner token, which this side does not hold, then run this " +
+        "check again.",
+    });
+  });
+
+  test("after a failed enrollment, names it as the likely cause", async () => {
+    writeConnection({
+      invitation_relay: { turn: [INVITATION_TURN], registrar: REGISTRAR },
+    });
+
+    await expect(
+      turnCheck(
+        [TURN_CREDENTIAL_REFUSED_CODE],
+        [jsonResponse(409, { error: "no" })],
+      ),
+    ).resolves.toMatchObject({
+      status: "fail",
+      meaning:
+        `${REFUSED_DERIVED} The likely cause is the failed enrollment ` +
+        "above: this relay refuses the credential derived from the " +
+        "exchange's shared secret until the exchange's relay key is " +
+        "enrolled at its registrar.",
+      action:
+        "Run this check again. If the relay still refuses the credential, " +
+        "ask your partner whether the relay registrar their invitation " +
+        "names is up, since either of you enrolling the exchange there " +
+        "lets the relay accept it.",
+    });
+  });
+
+  test("after an enrollment that succeeded, places the cause at the relay", async () => {
+    writeConnection({
+      invitation_relay: { turn: [INVITATION_TURN], registrar: REGISTRAR },
+    });
+
+    await expect(
+      turnCheck(
+        [TURN_CREDENTIAL_REFUSED_CODE],
+        [registrationAnswer(null, LAPSES_AT)],
+      ),
+    ).resolves.toMatchObject({
+      status: "fail",
+      meaning:
+        `${REFUSED_DERIVED} The enrollment above succeeded, so the cause ` +
+        "is at the relay.",
+      action:
+        "Run this check again. If the relay still refuses the credential, " +
+        "ask your partner whether the relay their invitation names is " +
+        "working.",
+    });
+  });
+
+  test("outranks a 701 the same gathering reported", async () => {
+    writeConnection({ turn: [{ url: OWN_TURN }] });
+
+    await expect(
+      turnCheck([TURN_SERVER_NOT_REACHED_CODE, TURN_CREDENTIAL_REFUSED_CODE]),
+    ).resolves.toMatchObject({
+      meaning: `${REFUSED_DERIVED} ${OWN_RELAY_ENROLL}`,
+    });
+  });
+});
+
+describe("a relay not reached, error code 701", () => {
+  test("over UDP or TCP, names the network", async () => {
+    writeConnection({ turn: [{ url: OWN_TURN }] });
+
+    await expect(
+      turnCheck([TURN_SERVER_NOT_REACHED_CODE]),
+    ).resolves.toMatchObject({
+      status: "fail",
+      transport: "tcp",
+      meaning:
+        "nothing on this host reached this relay: the network blocked it, " +
+        "or nothing answered at that address and port.",
+      action: NOT_REACHED_ACTION,
+    });
+  });
+
+  test("over TLS, names the certificate as well, whatever the credential", async () => {
+    writeConnection({ turn: [{ url: OWN_TURNS, ...STATIC_PAIR }] });
+
+    await expect(
+      turnCheck([TURN_SERVER_NOT_REACHED_CODE]),
+    ).resolves.toMatchObject({
+      status: "fail",
+      transport: "tls",
+      meaning:
+        "nothing on this host reached this relay, or the relay presented a " +
+        "TLS certificate that does not verify on this host; the two are " +
+        "reported alike, so the check cannot tell which.",
+      action:
+        `${NOT_REACHED_ACTION} If this network intercepts TLS, add its ` +
+        "certificate authority to this machine's trust store, or name a " +
+        "file holding it in NODE_EXTRA_CA_CERTS.",
+    });
+  });
+
+  test("adds the WebSocket relay line below where a run dials one", async () => {
+    writeConnection({
+      turn: [{ url: OWN_TURN }],
+      websocket_relay: OWN_WEBSOCKET,
+    });
+
+    await expect(
+      turnCheck([TURN_SERVER_NOT_REACHED_CODE]),
+    ).resolves.toMatchObject({
+      action:
+        `${NOT_REACHED_ACTION} Each WebSocket relay line below shows ` +
+        "whether the exchange can still go that way.",
+    });
+  });
+});
+
+test.each([
+  ["no error code", []],
+  ["another error code", [400]],
+  ["438 and 500", [438, 500]],
+])(
+  "a gathering that reported %s keeps the outcome whose reason is not reported",
+  async (_label, errorCodes) => {
+    writeConnection({ turn: [{ url: OWN_TURN }] });
+
+    await expect(turnCheck(errorCodes)).resolves.toMatchObject({
+      status: "fail",
+      meaning: `${CAUSE_NOT_REPORTED_TCP} ${OWN_RELAY_ENROLL}`,
+      action: RELAY_NOT_REACHED_REMEDY,
+    });
+  },
+);
+
+test("a relay candidate gathered is ok whatever error codes came with it", async () => {
+  writeConnection({ turn: [{ url: OWN_TURN }] });
+
+  const report = await checkRelay({
+    configFile,
+    keyFile,
+    writeStatementLine: () => undefined,
+    gather: () =>
+      Promise.resolve({
+        gathered: true,
+        errorCodes: [TURN_CREDENTIAL_REFUSED_CODE],
+      }),
+  });
+
+  expect(report.checks[0]).toMatchObject({ id: "turn_1", status: "ok" });
+  expect(report.checks[0]).not.toHaveProperty("meaning");
+});
+
+// --- the event's text -----------------------------------------------------------
+
+/** Run `doctor relay` through its handler, capturing every output. */
+async function runHandler(flags: Record<string, unknown>) {
+  const { stdoutWrites, stderrWrites, restore } = captureStdio();
+  const logSpy = vi
+    .spyOn(console, "log")
+    .mockImplementation((...args: unknown[]) => {
+      stdoutWrites.push(args.map((a) => String(a)).join(" ") + "\n");
+    });
+  const previousExitCode = process.exitCode;
+  try {
+    await relayHandler(
+      argv({ "config-file": configFile, "key-file": keyFile, ...flags }),
+    );
+  } finally {
+    process.exitCode = previousExitCode;
+    logSpy.mockRestore();
+    restore();
+  }
+  return { stdout: stdoutWrites.join(""), stderr: stderrWrites.join("") };
+}
+
+test.each([
+  [
+    "a static username and credential",
+    { turn: [{ url: OWN_TURN, ...STATIC_PAIR }] },
+  ],
+  [
+    "the credential derived from the shared secret",
+    { turn: [{ url: OWN_TURN }] },
+  ],
+])(
+  "an icecandidateerror whose text holds %s leaves neither in the check lines, the log file or the --json verdict",
+  async (_label, connection) => {
+    writeConnection(connection);
+    fakePeer.codes = [TURN_CREDENTIAL_REFUSED_CODE];
+    const logFile = path.join(dir, "doctor.log");
+
+    const human = await runHandler({ "log-level": "debug" });
+    const logged = await runHandler({
+      "log-file": logFile,
+      "log-level": "debug",
+    });
+    const json = await runHandler({
+      "log-file": logFile,
+      "log-level": "debug",
+      json: true,
+    });
+
+    const presented = fakePeer.given[0];
+    if (presented?.username === undefined || presented.credential === undefined)
+      throw new Error("the check presented no username and credential");
+    expect(fakePeer.given).toHaveLength(3);
+    const outputs = [
+      human.stdout,
+      human.stderr,
+      logged.stdout,
+      logged.stderr,
+      json.stdout,
+      json.stderr,
+      fs.readFileSync(logFile, "utf8"),
+    ];
+    for (const output of outputs) {
+      expect(output).not.toContain(presented.username);
+      expect(output).not.toContain(presented.credential);
+      expect(output).not.toContain("Unauthorized: user");
+    }
+    expect(human.stderr).toContain("the relay answered and refused");
+    expect(fs.readFileSync(logFile, "utf8")).toContain(
+      "the relay answered and refused",
+    );
+    const verdict = JSON.parse(json.stdout) as {
+      checks: Array<{ id: string; meaning?: string }>;
+    };
+    expect(verdict.checks[0]?.meaning).toMatch(
+      /^the relay answered and refused/,
+    );
+  },
+);

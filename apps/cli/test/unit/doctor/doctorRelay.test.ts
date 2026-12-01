@@ -199,9 +199,11 @@ function scriptedGathering(
     const answer = answers[server.urls as string];
     if (answer === "never")
       return new Promise((resolve) =>
-        signal.addEventListener("abort", () => resolve(false)),
+        signal.addEventListener("abort", () =>
+          resolve({ gathered: false, errorCodes: [] }),
+        ),
       );
-    return Promise.resolve(answer === true);
+    return Promise.resolve({ gathered: answer === true, errorCodes: [] });
   };
 }
 
