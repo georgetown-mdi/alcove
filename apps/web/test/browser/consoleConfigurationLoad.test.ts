@@ -14,10 +14,6 @@ import {
   sanitizeForDisplay,
 } from "@alcove/core";
 
-import {
-  AUTHORED_KEYS_FLOOR_NOTE,
-  OPENED_CONFIGURATION_KEYS_NOTE,
-} from "@psi/inviterEditor";
 import { USE_BUILT_IN_RULES_LABEL } from "@psi/authoring/advancedInvite";
 
 import {
@@ -1160,18 +1156,15 @@ describe("the review step of an opened configuration's run", () => {
       .not.toBeInTheDocument();
   });
 
-  test("Matching keys names the configuration only for its own keys, and the notice only an action it shows", async () => {
+  test("Matching keys offers Use the built-in rules over the configuration's keys, before and after an edit, in no note", async () => {
     await goToReview();
-    const openedNote = page
-      .getByRole("note")
-      .filter({ hasText: OPENED_CONFIGURATION_KEYS_NOTE });
     const useBuiltInRules = page.getByRole("button", {
       name: USE_BUILT_IN_RULES_LABEL,
     });
 
     await page.getByRole("button", { name: /Matching keys/ }).click();
-    await expect.element(openedNote).toBeInTheDocument();
-    expect(useBuiltInRules.query()).toBeNull();
+    await expect.element(useBuiltInRules).toBeInTheDocument();
+    expect(useBuiltInRules.element().closest('[role="note"]')).toBeNull();
 
     await page.getByRole("button", { name: /Back to Review & create/ }).click();
     await page.getByRole("button", { name: "Reset to defaults" }).click();
@@ -1184,20 +1177,47 @@ describe("the review step of an opened configuration's run", () => {
       .toBeInTheDocument();
 
     await page.getByRole("button", { name: /Matching keys/ }).click();
-    await expect.element(openedNote).toBeInTheDocument();
+    await expect.element(useBuiltInRules).toBeInTheDocument();
     expect(
       page.getByRole("radio", { name: precisionFloorLabel(95) }).query(),
     ).toBeNull();
-    expect(useBuiltInRules.query()).toBeNull();
 
     await page.getByRole("switch", { name: "Expert authoring" }).click();
     await page.getByRole("button", { name: "Add a key" }).click();
-    await expect
-      .element(
-        page.getByRole("note").filter({ hasText: AUTHORED_KEYS_FLOOR_NOTE }),
-      )
-      .toBeInTheDocument();
-    expect(openedNote.query()).toBeNull();
+    const removeAdded = page.getByRole("button", {
+      name: "Remove key New key",
+    });
+    await expect.element(removeAdded).toBeInTheDocument();
     await expect.element(useBuiltInRules).toBeInTheDocument();
+
+    await removeAdded.click();
+    await expect.element(removeAdded).not.toBeInTheDocument();
+    await expect.element(useBuiltInRules).toBeInTheDocument();
+  });
+
+  test("using the built-in rules on the configuration's keys draws the edited-terms warning", async () => {
+    const terms = getDefaultLinkageTerms("County Health");
+    await goToReview({
+      linkageTerms: {
+        ...terms,
+        linkageKeys: [...terms.linkageKeys].reverse(),
+      },
+    });
+    expect(app.container.textContent).not.toContain(EDITED_TERMS_TITLE);
+
+    await page.getByRole("button", { name: /Matching keys/ }).click();
+    await page.getByRole("button", { name: USE_BUILT_IN_RULES_LABEL }).click();
+    await page
+      .getByRole("dialog", { name: `${USE_BUILT_IN_RULES_LABEL}?` })
+      .getByRole("button", { name: USE_BUILT_IN_RULES_LABEL })
+      .click();
+    await expect
+      .element(page.getByRole("radio", { name: precisionFloorLabel(95) }))
+      .toBeChecked();
+
+    await page.getByRole("button", { name: /Back to Review & create/ }).click();
+    await expect
+      .element(page.getByText(EDITED_TERMS_TITLE).first())
+      .toBeInTheDocument();
   });
 });

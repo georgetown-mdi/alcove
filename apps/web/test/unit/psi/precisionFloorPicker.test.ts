@@ -913,6 +913,7 @@ describe("the built-in rules on columns that supply no key", () => {
       addKey(retyped.draft, "first_name"),
     );
     expect(editorOffersUseBuiltInRules(authored, false)).toBe(false);
+    expect(editorOffersUseBuiltInRules(retyped, true)).toBe(false);
   });
 });
 

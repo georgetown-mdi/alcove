@@ -9,13 +9,11 @@ import { Fragment, createElement, useState } from "react";
 import "@mantine/core/styles.css";
 
 import {
-  AUTHORED_KEYS_FLOOR_NOTE,
   BUILT_IN_RULES_INFO,
   DEFAULT_BUILT_IN_RULES_NOTE,
   HIGHEST_PRECISION_UNAVAILABLE_REASON,
   KEY_NAME_SHORTHAND_INFO,
   MATCHING_KEYS_LESS_CERTAIN_REMEDY,
-  OPENED_CONFIGURATION_KEYS_NOTE,
   USE_BUILT_IN_RULES_STATEMENT,
   declaredFieldsFor,
   editorFromCsv,
@@ -743,7 +741,7 @@ describe("KeysTab: the built-in rule choice and the less certain mark", () => {
     expect(document.body.textContent).not.toMatch(/citation/i);
   });
 
-  test("is withheld on keys written in Expert authoring, with a note saying so", async () => {
+  test("is withheld on keys written in Expert authoring, with Use the built-in rules in its place", async () => {
     const seeded = editorFromCsv("Dana Okafor", csv);
     app.render(
       createElement(Harness, {
@@ -755,9 +753,7 @@ describe("KeysTab: the built-in rule choice and the less certain mark", () => {
     );
 
     await expect
-      .element(
-        page.getByRole("note").filter({ hasText: AUTHORED_KEYS_FLOOR_NOTE }),
-      )
+      .element(page.getByRole("button", { name: USE_BUILT_IN_RULES_LABEL }))
       .toBeInTheDocument();
     expect(page.getByRole("radio", { name: at99 }).query()).toBeNull();
   });
@@ -1093,11 +1089,7 @@ describe("KeysTab: the built-in rule choice and the less certain mark", () => {
       }),
     );
     await expect
-      .element(
-        page
-          .getByRole("note")
-          .filter({ hasText: OPENED_CONFIGURATION_KEYS_NOTE }),
-      )
+      .element(page.getByRole("button", { name: USE_BUILT_IN_RULES_LABEL }))
       .toBeInTheDocument();
     expect(
       page.getByRole("button", { name: KEY_NAME_SHORTHAND_INFO.label }).query(),
@@ -1144,14 +1136,11 @@ describe("KeysTab: the built-in rule choice and the less certain mark", () => {
 
     await expect.element(page.getByRole("radio", { name: at95 })).toBeChecked();
     expect(
-      page
-        .getByRole("note")
-        .filter({ hasText: AUTHORED_KEYS_FLOOR_NOTE })
-        .query(),
+      page.getByRole("button", { name: USE_BUILT_IN_RULES_LABEL }).query(),
     ).toBeNull();
   });
 
-  test("withholds the built-in rules on a file they supply no key for, keeping the note", async () => {
+  test("withholds Use the built-in rules on a file they supply no key for", async () => {
     const uncovered: AcquiredCsv = {
       fileName: "contacts.csv",
       sizeBytes: 64,
@@ -1173,16 +1162,15 @@ describe("KeysTab: the built-in rule choice and the less certain mark", () => {
     );
 
     await expect
-      .element(
-        page.getByRole("note").filter({ hasText: AUTHORED_KEYS_FLOOR_NOTE }),
-      )
+      .element(page.getByRole("checkbox", { name: /New key/ }))
       .toBeInTheDocument();
     expect(
       page.getByRole("button", { name: USE_BUILT_IN_RULES_LABEL }).query(),
     ).toBeNull();
+    expect(page.getByRole("radio", { name: at95 }).query()).toBeNull();
   });
 
-  test("names the file and the command for an opened configuration's keys, with no action", async () => {
+  test("offers Use the built-in rules on an opened configuration's keys, in no note", async () => {
     const seeded = editorFromCsv("Dana Okafor", csv);
     app.render(
       createElement(Harness, {
@@ -1195,20 +1183,16 @@ describe("KeysTab: the built-in rule choice and the less certain mark", () => {
       }),
     );
 
-    await expect
-      .element(
-        page
-          .getByRole("note")
-          .filter({ hasText: OPENED_CONFIGURATION_KEYS_NOTE }),
-      )
-      .toBeInTheDocument();
-    expect(
-      page.getByRole("button", { name: USE_BUILT_IN_RULES_LABEL }).query(),
-    ).toBeNull();
+    const useBuiltInRules = page.getByRole("button", {
+      name: USE_BUILT_IN_RULES_LABEL,
+    });
+    await expect.element(useBuiltInRules).toBeInTheDocument();
+    expect(useBuiltInRules.element().closest('[role="note"]')).toBeNull();
+    expect(page.getByRole("radio", { name: at95 }).query()).toBeNull();
     expect(document.body.textContent).not.toContain("Reset to defaults");
   });
 
-  test("names the file in place of the floor after Reset to defaults, while the keys equal the opened configuration's", async () => {
+  test("offers Use the built-in rules in place of the floor after Reset to defaults, while the keys equal the opened configuration's", async () => {
     const seeded = editorFromCsv("Dana Okafor", csv);
     const opened = editorWithImportedTerms(
       seeded,
@@ -1224,24 +1208,15 @@ describe("KeysTab: the built-in rule choice and the less certain mark", () => {
       }),
     );
 
-    const openedNote = page
-      .getByRole("note")
-      .filter({ hasText: OPENED_CONFIGURATION_KEYS_NOTE });
+    const useBuiltInRules = page.getByRole("button", {
+      name: USE_BUILT_IN_RULES_LABEL,
+    });
     const floor95 = page.getByRole("radio", { name: at95 });
-    await expect.element(openedNote).toBeInTheDocument();
+    await expect.element(useBuiltInRules).toBeInTheDocument();
     expect(
       document.getElementById("key-order-help")!.textContent,
     ).not.toContain("95%");
     expect(floor95.query()).toBeNull();
-    expect(
-      page.getByRole("button", { name: USE_BUILT_IN_RULES_LABEL }).query(),
-    ).toBeNull();
-    expect(
-      page
-        .getByRole("note")
-        .filter({ hasText: AUTHORED_KEYS_FLOOR_NOTE })
-        .query(),
-    ).toBeNull();
     const info = page.getByRole("button", {
       name: lessCertainInfoLabel("LN + FN + DOB"),
       exact: true,
@@ -1259,10 +1234,10 @@ describe("KeysTab: the built-in rule choice and the less certain mark", () => {
     const kept = page.getByRole("checkbox", { name: /SSN4 \+ LN \+ DOB$/ });
     await kept.click();
     await expect.element(floor95).toBeChecked();
-    expect(openedNote.query()).toBeNull();
+    expect(useBuiltInRules.query()).toBeNull();
 
     await kept.click();
-    await expect.element(openedNote).toBeInTheDocument();
+    await expect.element(useBuiltInRules).toBeInTheDocument();
     expect(floor95.query()).toBeNull();
   });
 
@@ -1325,9 +1300,7 @@ describe("KeysTab: removing every key in Expert authoring", () => {
       );
     expect(document.body.textContent).not.toContain("cannot supply");
     await expect
-      .element(
-        page.getByRole("note").filter({ hasText: AUTHORED_KEYS_FLOOR_NOTE }),
-      )
+      .element(page.getByRole("button", { name: USE_BUILT_IN_RULES_LABEL }))
       .toBeInTheDocument();
     expect(floor95.query()).toBeNull();
 

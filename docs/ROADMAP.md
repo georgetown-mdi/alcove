@@ -20,7 +20,7 @@ Targeting is aspirational; the maintainers do not commit to a release date for a
 - `alcove doctor relay` reporting a refused credential, an unreachable relay, and a certificate failure as separate causes, each with its own action
 - Removal of the unused `connection.ice_provision` setting: a configuration that states it is refused at load
 - Fewer warnings: a warning shown only where the operator has something to do, and failure advice written the same way on every path that ends a run
-- On Matching keys, the action that switches to the built-in rules shown whenever the file's columns supply a built-in key, and the one-field key warning on the CLI's own displays
+- The one-field key warning on the CLI's own displays
 - Faster and lighter large exchanges in the browser: the answering party's PSI step spread across workers, and fewer copies of each frame in memory
 - Screen-reader passes (NVDA on Windows, VoiceOver on a Mac) over the web application and the console, and a Voluntary Product Accessibility Template (VPAT) generated from the [accessibility self-assessment](ACCESSIBILITY.md) and kept current as the applications change
 

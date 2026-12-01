@@ -23,6 +23,7 @@ import { RECEIPTS_DEFAULT, receiptsIntentFields } from "@psi/receiptsModel";
 import {
   CONFIGURATION_LOAD_SEALED,
   MOUNTED_CONFIGURATION_UNREAD,
+  editedTermsWarning,
   mountedConfigurationNotices,
   mountedConfigurationOfferable,
   runWithheldReason,
@@ -67,6 +68,7 @@ import {
   addKey,
   buildAdvancedTerms,
   draftOffersBuiltInKeys,
+  removeKey,
   updateElementAt,
 } from "@psi/authoring/advancedInvite";
 
@@ -2201,9 +2203,10 @@ describe("the reference's fan-out configuration", () => {
   });
 });
 
-// Matching keys states that the keys are the opened configuration's, and
-// withholds Use the built-in rules, exactly while the session's keys and fields
-// equal the ones the configuration loaded, whatever edits led there.
+// Matching keys treats the keys as the opened configuration's exactly while the
+// session's keys and fields equal the ones the configuration loaded, whatever
+// edits led there, and offers Use the built-in rules wherever it withholds the
+// built-in rule choice.
 describe("keys from an opened configuration", () => {
   /** What Matching keys shows for the screen's session, read through the
    * functions InviterScreen and KeysTab read. */
@@ -2212,7 +2215,7 @@ describe("keys from an opened configuration", () => {
     if (editor === undefined) throw new Error("expected a seated editor");
     const fromConfiguration = keysFromOpenedConfiguration(state);
     return {
-      openedConfigurationNote: fromConfiguration,
+      keysFromOpenedConfiguration: fromConfiguration,
       guidedControls: editor.keysAuthored !== true && !fromConfiguration,
       useBuiltInRulesOffered: editorOffersUseBuiltInRules(
         editor,
@@ -2321,6 +2324,19 @@ describe("keys from an opened configuration", () => {
     });
   }
 
+  /** An Expert authoring edit that deletes the last key, as KeysTab applies
+   * it: after {@link authored}, the key that edit added. */
+  function lastKeyDeleted(state: InviterScreenState): InviterScreenState {
+    const { editor } = seatedEditor(state);
+    return inviterScreenReducer(state, {
+      type: "editor-applied",
+      editor: editorWithAuthoredDraft(
+        editor,
+        removeKey(editor.draft, editor.draft.keys.length - 1),
+      ),
+    });
+  }
+
   /** Review & create's Reset to defaults, as InviterScreen applies it. */
   function reset(state: InviterScreenState): InviterScreenState {
     return replaced(state, ({ editor, csv }) =>
@@ -2363,12 +2379,12 @@ describe("keys from an opened configuration", () => {
     });
   }
 
-  /** An unedited opened configuration's view: the note, and no control that
-   * replaces its keys. */
+  /** An unedited opened configuration's view: no built-in rule choice, and
+   * Use the built-in rules in its place. */
   const OPENED_VIEW: ReturnType<typeof keysView> = {
-    openedConfigurationNote: true,
+    keysFromOpenedConfiguration: true,
     guidedControls: false,
-    useBuiltInRulesOffered: false,
+    useBuiltInRulesOffered: true,
   };
 
   const rows: Array<{
@@ -2380,7 +2396,7 @@ describe("keys from an opened configuration", () => {
       state: "seeded",
       build: seeded,
       expected: {
-        openedConfigurationNote: false,
+        keysFromOpenedConfiguration: false,
         guidedControls: true,
         useBuiltInRulesOffered: false,
       },
@@ -2389,7 +2405,7 @@ describe("keys from an opened configuration", () => {
       state: "authored",
       build: () => authored(seeded()),
       expected: {
-        openedConfigurationNote: false,
+        keysFromOpenedConfiguration: false,
         guidedControls: false,
         useBuiltInRulesOffered: true,
       },
@@ -2398,7 +2414,7 @@ describe("keys from an opened configuration", () => {
       state: "loaded document",
       build: loadedDocument,
       expected: {
-        openedConfigurationNote: false,
+        keysFromOpenedConfiguration: false,
         guidedControls: false,
         useBuiltInRulesOffered: true,
       },
@@ -2417,7 +2433,7 @@ describe("keys from an opened configuration", () => {
       state: "opened then reset, keys other than the configuration's",
       build: () => reset(openedOnOtherKeys()),
       expected: {
-        openedConfigurationNote: false,
+        keysFromOpenedConfiguration: false,
         guidedControls: true,
         useBuiltInRulesOffered: false,
       },
@@ -2426,7 +2442,7 @@ describe("keys from an opened configuration", () => {
       state: "opened then reset then authored",
       build: () => authored(reset(opened())),
       expected: {
-        openedConfigurationNote: false,
+        keysFromOpenedConfiguration: false,
         guidedControls: false,
         useBuiltInRulesOffered: true,
       },
@@ -2435,10 +2451,15 @@ describe("keys from an opened configuration", () => {
       state: "opened then authored",
       build: () => authored(opened()),
       expected: {
-        openedConfigurationNote: false,
+        keysFromOpenedConfiguration: false,
         guidedControls: false,
         useBuiltInRulesOffered: true,
       },
+    },
+    {
+      state: "opened, authored, then the added key deleted",
+      build: () => lastKeyDeleted(authored(opened())),
+      expected: OPENED_VIEW,
     },
     {
       state: "opened then taken as a new invitation",
@@ -2447,7 +2468,7 @@ describe("keys from an opened configuration", () => {
           type: "mounted-configuration-new-invitation",
         }),
       expected: {
-        openedConfigurationNote: false,
+        keysFromOpenedConfiguration: false,
         guidedControls: false,
         useBuiltInRulesOffered: true,
       },
@@ -2456,7 +2477,7 @@ describe("keys from an opened configuration", () => {
       state: "opened then a guided reorder",
       build: () => guidedMove(opened()),
       expected: {
-        openedConfigurationNote: false,
+        keysFromOpenedConfiguration: false,
         guidedControls: false,
         useBuiltInRulesOffered: true,
       },
@@ -2479,7 +2500,7 @@ describe("keys from an opened configuration", () => {
         return keyToggled(state, firstEnabled(state));
       },
       expected: {
-        openedConfigurationNote: false,
+        keysFromOpenedConfiguration: false,
         guidedControls: false,
         useBuiltInRulesOffered: true,
       },
@@ -2497,7 +2518,7 @@ describe("keys from an opened configuration", () => {
       state: "opened then an Expert move",
       build: () => expertSwap(opened()),
       expected: {
-        openedConfigurationNote: false,
+        keysFromOpenedConfiguration: false,
         guidedControls: false,
         useBuiltInRulesOffered: true,
       },
@@ -2530,7 +2551,7 @@ describe("keys from an opened configuration", () => {
         });
       },
       expected: {
-        openedConfigurationNote: false,
+        keysFromOpenedConfiguration: false,
         guidedControls: false,
         useBuiltInRulesOffered: true,
       },
@@ -2581,7 +2602,7 @@ describe("keys from an opened configuration", () => {
           type: "mounted-configuration-reading",
         }),
       expected: {
-        openedConfigurationNote: false,
+        keysFromOpenedConfiguration: false,
         guidedControls: false,
         useBuiltInRulesOffered: true,
       },
@@ -2589,14 +2610,13 @@ describe("keys from an opened configuration", () => {
   ];
 
   test.each(rows)(
-    "$state: the note and the offer agree",
+    "$state: the offer stands in for the built-in rule choice",
     ({ build, expected }) => {
       const view = keysView(build());
       expect(view).toEqual(expected);
-      if (view.openedConfigurationNote) {
-        expect(view.useBuiltInRulesOffered).toBe(false);
+      if (view.keysFromOpenedConfiguration)
         expect(view.guidedControls).toBe(false);
-      }
+      expect(view.useBuiltInRulesOffered).toBe(!view.guidedControls);
     },
   );
 
@@ -2610,15 +2630,36 @@ describe("keys from an opened configuration", () => {
     const { editor } = seatedEditor(edited);
     expect(draftOffersBuiltInKeys(editor.draft)).toBe(true);
     expect(keysView(edited)).toEqual({
-      openedConfigurationNote: false,
+      keysFromOpenedConfiguration: false,
       guidedControls: false,
       useBuiltInRulesOffered: true,
     });
   });
 
-  test("Use the built-in rules is withheld on an opened configuration and returns a loaded document to the guided list", () => {
-    expect(keysView(opened()).useBuiltInRulesOffered).toBe(false);
+  test("Use the built-in rules on an opened configuration draws the review step's warning", () => {
+    const state = openedOnOtherKeys();
+    expect(keysView(state).useBuiltInRulesOffered).toBe(true);
+    const reviewWarning = (screen: InviterScreenState) =>
+      editedTermsWarning(screen.mountedConfiguration, {
+        termsEdited: termsEditedSinceOpened(
+          screen.loadedTermsBaseline,
+          seatedEditor(screen).editor,
+        ),
+        continuesOpenedExchange: true,
+      });
+    expect(reviewWarning(state)).toBeUndefined();
 
+    const used = replaced(state, ({ editor, csv }) =>
+      editorWithBuiltInKeys(editor, csv),
+    );
+    expect(seatedEditor(used).editor.keysAuthored).toBeUndefined();
+    expect(keysView(used).keysFromOpenedConfiguration).toBe(false);
+    expect(reviewWarning(used)?.message).toMatch(
+      /^You changed the matching terms of the configuration you opened/,
+    );
+  });
+
+  test("Use the built-in rules returns a loaded document to the guided list", () => {
     const document = loadedDocument();
     const guided = replaced(document, ({ editor, csv }) =>
       editorWithBuiltInKeys(editor, csv),
@@ -2627,7 +2668,7 @@ describe("keys from an opened configuration", () => {
     expect(editor.keysAuthored).toBeUndefined();
     expect(editor.draft.importedLinkageFields).toBeUndefined();
     expect(keysView(guided)).toEqual({
-      openedConfigurationNote: false,
+      keysFromOpenedConfiguration: false,
       guidedControls: true,
       useBuiltInRulesOffered: false,
     });
@@ -2648,17 +2689,17 @@ describe("keys from an opened configuration", () => {
 
     const reached = withLoadedTermsDerived(read);
     expect(keysView(reached)).toEqual(OPENED_VIEW);
-    expect(keysView(pasted(reached, terms)).openedConfigurationNote).toBe(
+    expect(keysView(pasted(reached, terms)).keysFromOpenedConfiguration).toBe(
       false,
     );
     expect(keysView(pasted(reached, reordered))).toEqual(OPENED_VIEW);
   });
 
-  test("closing the configuration drops the note", () => {
+  test("closing the configuration drops its keys' standing", () => {
     const closed = inviterScreenReducer(opened(), {
       type: "loaded-configuration-discarded",
     });
-    expect(keysView(closed).openedConfigurationNote).toBe(false);
+    expect(keysView(closed).keysFromOpenedConfiguration).toBe(false);
   });
 });
 
