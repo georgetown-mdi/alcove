@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
+import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
@@ -2933,6 +2934,13 @@ describe("reconciling a pre-existing config", () => {
 
 // --- online accept: invitation-endpoint split directories --------------------
 
+// The split endpoint an offline filedrop invitation mints: folder names, not paths.
+const FOLDER_NAME_SPLIT_ENDPOINT: ConnectionEndpoint = {
+  channel: "filedrop",
+  inboundPath: "to-agency-a",
+  outboundPath: "to-agency-b",
+};
+
 // A CSV the default linkage terms can fully satisfy, so the online path reaches
 // prepareForOnlineExchange without a satisfiability abort. Returns a temp dir
 // holding the input, config, and key paths (the caller removes the dir).
@@ -3033,6 +3041,103 @@ describe("online accept: invitation-endpoint split directories", () => {
       if (connection.channel !== "sftp") throw new Error("expected sftp");
       expect(connection.server.inboundPath).toBe("/my-inbound");
       expect(connection.server.outboundPath).toBe("/my-outbound");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("validateAccept: online refuses a filedrop endpoint naming its folders without --outbound-path", async () => {
+    const { dir, input, configFile, keyFile } = onlineSplitFixture();
+    try {
+      const encoded = await encodeInvitation(
+        splitEndpointToken(FUTURE(), FOLDER_NAME_SPLIT_ENDPOINT),
+      );
+      const refusal = await validateAccept({
+        resolved: {
+          mode: "online",
+          url: platformFileUrl("/mnt/my-share"),
+          invitation: encoded,
+          input,
+        },
+        options: testOptions({ configFile, keyFile }),
+        log: silentLog,
+      }).catch((error: unknown) => error);
+      expect(refusal).toBeInstanceOf(UsageError);
+      const { message } = refusal as UsageError;
+      expect(message).toContain(
+        'pass --outbound-path with the absolute path of your "to-agency-a" ' +
+          "folder",
+      );
+      expect(message).not.toContain("must be an absolute path");
+      expect(fs.existsSync(configFile)).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("validateAccept: online accepts a filedrop endpoint naming its folders given --outbound-path", async () => {
+    const { dir, input, configFile, keyFile } = onlineSplitFixture();
+    try {
+      const encoded = await encodeInvitation(
+        splitEndpointToken(FUTURE(), FOLDER_NAME_SPLIT_ENDPOINT),
+      );
+      const ready = await validateAccept({
+        resolved: {
+          mode: "online",
+          url: platformFileUrl("/mnt/to-agency-b"),
+          invitation: encoded,
+          input,
+        },
+        options: testOptions({
+          configFile,
+          keyFile,
+          outboundPath: "/mnt/to-agency-a",
+          retainFiles: true,
+        }),
+        log: silentLog,
+      });
+      expect(ready.mode).toBe("online");
+      if (ready.mode !== "online") return;
+      const { connection } = ready;
+      if (connection.channel !== "filedrop")
+        throw new Error("expected filedrop");
+      expect(connection.inboundPath).toBe(
+        fileURLToPath(platformFileUrl("/mnt/to-agency-b")),
+      );
+      expect(connection.outboundPath).toBe("/mnt/to-agency-a");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("validateAccept: online grafts a filedrop endpoint giving absolute paths", async () => {
+    const { dir, input, configFile, keyFile } = onlineSplitFixture();
+    try {
+      const encoded = await encodeInvitation(
+        splitEndpointToken(FUTURE(), {
+          channel: "filedrop",
+          inboundPath: "/mnt/share/from-inviter",
+          outboundPath: "/mnt/share/to-inviter",
+        }),
+      );
+      const ready = await validateAccept({
+        resolved: {
+          mode: "online",
+          url: platformFileUrl("/mnt/ignored"),
+          invitation: encoded,
+          input,
+        },
+        options: testOptions({ configFile, keyFile }),
+        log: silentLog,
+      });
+      expect(ready.mode).toBe("online");
+      if (ready.mode !== "online") return;
+      const { connection } = ready;
+      if (connection.channel !== "filedrop")
+        throw new Error("expected filedrop");
+      expect(connection.inboundPath).toBe("/mnt/share/to-inviter");
+      expect(connection.outboundPath).toBe("/mnt/share/from-inviter");
+      expect(connection.options?.retainFiles).toBe(true);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -3636,6 +3741,53 @@ describe("handler: '--consent-to-terms' gates the confirmation prompt", () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  test.each([
+    ["a shared folder", { channel: "filedrop", path: "agency-exchange" }],
+    ["a split pair", FOLDER_NAME_SPLIT_ENDPOINT],
+  ] as const)(
+    "handler: a filedrop acceptance seeded with %s by name asks for the folder paths",
+    async (_label, endpoint) => {
+      const { dir, configFile, keyFile } = offlineAcceptFixture();
+      const acceptLog = getLogger("accept");
+      const priorLevel = acceptLog.getLevel();
+      acceptLog.setLevel("info", false);
+      const exit = captureProcessExit();
+      const stdio = captureStdio();
+      try {
+        const encoded = await encodeInvitation(
+          splitEndpointToken(
+            new Date(Date.now() + 3_600_000).toISOString(),
+            endpoint,
+          ),
+        );
+        await acceptHandler({
+          _: [],
+          $0: "alcove",
+          identity: "Agency B",
+          args: [encoded],
+          "consent-to-terms": true,
+          "config-file": configFile,
+          "key-file": keyFile,
+          "log-level": "info",
+          record: false,
+        } as unknown as Arguments);
+        expect(exit).not.toHaveBeenCalled();
+        const stderr = stdio.stderrWrites.join("");
+        expect(stderr).toContain(
+          "which names each folder without its path; set each path in the " +
+            "connection block to the absolute path of your own folder of " +
+            "that name before running 'alcove exchange'.",
+        );
+        expect(stderr).not.toContain("credentials");
+      } finally {
+        stdio.restore();
+        exit.mockRestore();
+        acceptLog.setLevel(priorLevel, false);
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 
   test("handler: a webrtc acceptance given an input file accepts and runs the exchange", async () => {
     // The one-command acceptance: the same bootstrap the URL-driven mode reaches,

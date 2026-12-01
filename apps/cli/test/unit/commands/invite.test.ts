@@ -1543,6 +1543,24 @@ test("validateInvite: a filedrop config at the filesystem root needs --folder-na
   });
 });
 
+test("validateInvite: a filedrop config at a Windows drive root is refused as the filesystem root is", async () => {
+  const rootRefusal = await inviteFromConnection({
+    channel: "filedrop",
+    path: "/",
+  }).catch((error: unknown) => error);
+  expect(rootRefusal).toBeInstanceOf(UsageError);
+  for (const driveRoot of ["C:\\", "C:/"]) {
+    const refusal = await inviteFromConnection({
+      channel: "filedrop",
+      path: driveRoot,
+    }).catch((error: unknown) => error);
+    expect(refusal).toBeInstanceOf(UsageError);
+    expect((refusal as UsageError).message).toBe(
+      (rootRefusal as UsageError).message,
+    );
+  }
+});
+
 test("validateInvite: a complete split config without retain mode is refused before the mint", async () => {
   for (const connection of [
     {

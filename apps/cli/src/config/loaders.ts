@@ -469,10 +469,8 @@ export type SFTPConnectionAwaitingAddress = Extract<
  * The connection block of the config at `configPath` when it declares
  * `channel: webrtc`, validated through the connection schema, or `undefined`
  * for any other channel or no block: an offline `invite` names that
- * connection's coordination server and relay in its invitation. Every other
- * channel's block stays unread, so a placeholder one still mints (see
- * {@link ConfigLinkageSource.retainsFiles}). No `@path` reference is
- * resolved; the invitation takes no credential.
+ * connection's coordination server and relay in its invitation. No `@path`
+ * reference is resolved; the invitation takes no credential.
  *
  * A webrtc block that fails the schema is a {@link UsageError}: an invitation
  * minted without it would name no coordination server or relay while the
@@ -493,8 +491,9 @@ export function loadConfigWebRTCConnection(
  * `channel: sftp` and its server states a `provision` block, validated through
  * the connection schema, or `undefined` otherwise: an offline `invite` sends a
  * create-mode block's call and names the server it returns in its invitation.
- * An sftp block stating no `provision` stays unread, so a placeholder one still
- * mints. No `@path` reference is resolved.
+ * An sftp block stating no `provision` is read by
+ * {@link loadConfigCompleteFileSyncConnection} instead. No `@path` reference is
+ * resolved.
  *
  * A block that fails the schema is a {@link UsageError}, so a misspelled
  * `mode` is refused rather than minting an invitation that names no server.

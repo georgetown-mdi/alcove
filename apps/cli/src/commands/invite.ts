@@ -338,7 +338,7 @@ function invitationFolderName(
 ): string {
   if (chosen !== undefined) return chosen;
   const name = lastPathSegment(dirPath);
-  if (!isBareFolderName(name))
+  if (!isBareFolderName(name) || /^[A-Za-z]:$/.test(name))
     throw new UsageError(
       `${field} has no folder name for the invitation to give your partner. ` +
         `Pass ${flag}=NAME with the name your partner knows the folder by.`,
@@ -1310,9 +1310,7 @@ async function validateInviteFromConfig(
       ...(connectionEndpoint !== undefined ? { connectionEndpoint } : {}),
       // The config is the connection this invitation's exchange runs on, so its
       // retain mode is the one to declare. Taken as the single boolean the reader
-      // lifts out (the block itself stays unvalidated here, so an unfinished one
-      // still mints); a config that does not turn retain mode on declares
-      // nothing, since a placeholder connection cannot back a cleanup promise.
+      // lifts out; a config that does not turn retain mode on declares nothing.
       ...(configSource.retainsFiles ? { inviterRetainsFiles: true } : {}),
     },
   );
