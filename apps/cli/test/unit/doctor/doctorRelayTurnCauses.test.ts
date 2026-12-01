@@ -110,6 +110,23 @@ const STATIC_PAIR = {
   credential: "static-credential-Vb8",
 };
 
+const CLOUDFLARE_ENTRY = {
+  provider: "cloudflare",
+  key_id: "0123456789abcdef0123456789abcdef",
+  api_token: "placeholder-turn-api-token-4444",
+};
+const MINTED_443 = "turns:turn.cloudflare.com:443?transport=tcp";
+const minted = () =>
+  jsonResponse(201, {
+    iceServers: [
+      {
+        urls: [MINTED_443],
+        username: "minted-user",
+        credential: "minted-credential",
+      },
+    ],
+  });
+
 const linkageTerms = {
   version: "1.0.0",
   identity: "Test Party",
@@ -443,23 +460,6 @@ describe("an enrollment a run makes for the invitation's WebSocket relay alone",
 });
 
 describe("a credential a provider minted, error code 401", () => {
-  const CLOUDFLARE_ENTRY = {
-    provider: "cloudflare",
-    key_id: "0123456789abcdef0123456789abcdef",
-    api_token: "placeholder-turn-api-token-4444",
-  };
-  const MINTED_443 = "turns:turn.cloudflare.com:443?transport=tcp";
-  const minted = () =>
-    jsonResponse(201, {
-      iceServers: [
-        {
-          urls: [MINTED_443],
-          username: "minted-user",
-          credential: "minted-credential",
-        },
-      ],
-    });
-
   test("names the provider that minted it and the entry naming it", async () => {
     writeConnection({ turn: [CLOUDFLARE_ENTRY] });
 
@@ -544,15 +544,23 @@ test.each([
   [
     "a static username and credential",
     { turn: [{ url: OWN_TURN, ...STATIC_PAIR }] },
+    false,
   ],
   [
     "the credential derived from the shared secret",
     { turn: [{ url: OWN_TURN }] },
+    false,
+  ],
+  [
+    "a username and credential a provider minted",
+    { turn: [CLOUDFLARE_ENTRY] },
+    true,
   ],
 ])(
   "an icecandidateerror whose text holds %s leaves neither in the check lines, the log file or the --json verdict",
-  async (_label, connection) => {
+  async (_label, connection, mints) => {
     writeConnection(connection);
+    if (mints) fetchSpy.mockImplementation(() => Promise.resolve(minted()));
     fakePeer.codes = [TURN_CREDENTIAL_REFUSED_CODE];
     const logFile = path.join(dir, "doctor.log");
 
@@ -571,6 +579,10 @@ test.each([
     if (presented?.username === undefined || presented.credential === undefined)
       throw new Error("the check presented no username and credential");
     expect(fakePeer.given).toHaveLength(3);
+    if (mints) {
+      expect(presented.username).toBe("minted-user");
+      expect(presented.credential).toBe("minted-credential");
+    }
     const outputs = [
       human.stdout,
       human.stderr,
