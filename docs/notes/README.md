@@ -92,6 +92,7 @@ a restatement.
 | [terms-comparison.md](terms-comparison.md) | Comparing the two parties' linkage terms | built |
 | [turn-provisioning-governance.md](turn-provisioning-governance.md) | TURN provisioning against partners' governance | built |
 | [vendored-broker-rewrite.md](vendored-broker-rewrite.md) | Keeping the vendored PeerJS broker rather than rewriting it | built |
+| [warning-inventory.md](warning-inventory.md) | Every site rendering the warning status, and its proposed disposition | open |
 | [wasm-parallel-evaluation.md](wasm-parallel-evaluation.md) | Parallelizing the WebAssembly PSI backend | built |
 | [web-receipt-signing.md](web-receipt-signing.md) | Signing receipts in the web app | open |
 | [web-server-runtime-role.md](web-server-runtime-role.md) | The web server's runtime role | built |
