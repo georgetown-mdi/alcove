@@ -35,6 +35,7 @@ import type {
   ConnectionEndpoint,
   InvitationToken,
   ExchangeSpec,
+  FileDropConnectionConfig,
   LinkageStrategy,
   LinkageTerms,
   Payload,
@@ -45,7 +46,9 @@ import type {
 } from "@alcove/core";
 
 import {
+  configPlaceholderFields,
   csvDelimiterForRun,
+  loadConfigCompleteFileSyncConnection,
   loadConfigLinkageSource,
   loadConfigProvisionedSFTPConnection,
   loadConfigWebRTCConnection,
@@ -54,6 +57,7 @@ import {
   replacedPayloadSendWarning,
 } from "../config";
 import type {
+  FileSyncConnectionAwaitingAddress,
   SFTPConnectionAwaitingAddress,
   WebRTCConnectionAwaitingAddress,
 } from "../config";
@@ -69,6 +73,7 @@ import {
   csvDelimiterFlag,
   durationFlagSeconds,
   MAX_TIMEOUT_SECONDS,
+  singleValue,
 } from "../util/flags";
 import {
   declarePositionals,
@@ -235,7 +240,193 @@ export function builder(cmd: Argv): Argv {
         "stuns:) named in the invitation for your partner and saved in " +
         "connection.stun, in place of the built-in default. Repeat the flag " +
         "to name more than one.",
+    })
+    .option("folder-name", {
+      type: "string",
+      describe:
+        "offline invitation from a filedrop configuration only: the name the " +
+        "invitation gives the shared folder (the inbound folder of an " +
+        "inbound_path/outbound_path pair), in place of the last part of its " +
+        "path. A single folder name, with no / or \\.",
+    })
+    .option("outbound-folder-name", {
+      type: "string",
+      describe:
+        "offline invitation from a filedrop configuration with inbound_path " +
+        "and outbound_path only: the name the invitation gives the outbound " +
+        "folder, in place of the last part of outbound_path.",
     });
+}
+
+/**
+ * The names an offline invitation gives a filedrop configuration's folders in
+ * place of the last part of each path, from `--folder-name` and
+ * `--outbound-folder-name`.
+ */
+export interface InvitationFolderNames {
+  folderName?: string;
+  outboundFolderName?: string;
+}
+
+/** The longest folder name an invitation gives a shared folder. */
+const MAX_FOLDER_NAME_LENGTH = 255;
+
+// C0 controls (which include NUL) and DEL.
+const FOLDER_NAME_CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
+
+/**
+ * Whether `name` is a single folder name: no `/` or `\`, not `.` or `..`, no
+ * control character, 1 to {@link MAX_FOLDER_NAME_LENGTH} characters. The
+ * rule the console applies to `JOB_RENDEZVOUS_NAME`, so a name that crosses
+ * into an invitation never holds part of a path.
+ */
+function isBareFolderName(name: string): boolean {
+  return (
+    name.length > 0 &&
+    name.length <= MAX_FOLDER_NAME_LENGTH &&
+    name !== "." &&
+    name !== ".." &&
+    !name.includes("/") &&
+    !name.includes("\\") &&
+    !FOLDER_NAME_CONTROL_CHARACTER.test(name)
+  );
+}
+
+/**
+ * Read `--folder-name` or `--outbound-folder-name` off parsed args, trimmed:
+ * `undefined` when absent, a {@link UsageError} naming the flag when repeated
+ * or not a single folder name.
+ *
+ * @internal exported for testing
+ */
+export function folderNameFlag(
+  argv: Arguments,
+  name: "folder-name" | "outbound-folder-name",
+): string | undefined {
+  const raw = singleValue(argv, name);
+  if (raw === undefined) return undefined;
+  const value = String(raw).trim();
+  if (!isBareFolderName(value))
+    throw new UsageError(
+      `--${name} takes a single folder name, not a path. Give the folder's ` +
+        "name alone, with no / or \\, at most " +
+        `${MAX_FOLDER_NAME_LENGTH} characters.`,
+    );
+  return value;
+}
+
+/** The last non-empty part of a directory path, on either separator. */
+function lastPathSegment(dirPath: string): string {
+  return (
+    dirPath
+      .split(/[/\\]+/)
+      .filter((part) => part.length > 0)
+      .at(-1) ?? ""
+  );
+}
+
+/**
+ * The folder name an invitation gives one filedrop directory: `chosen`, else
+ * the last part of `dirPath`. A path whose last part is not a single folder
+ * name (the filesystem root) is a {@link UsageError} naming `flag`.
+ */
+function invitationFolderName(
+  dirPath: string,
+  chosen: string | undefined,
+  field: string,
+  flag: string,
+): string {
+  if (chosen !== undefined) return chosen;
+  const name = lastPathSegment(dirPath);
+  if (!isBareFolderName(name))
+    throw new UsageError(
+      `${field} has no folder name for the invitation to give your partner. ` +
+        `Pass ${flag}=NAME with the name your partner knows the folder by.`,
+    );
+  return name;
+}
+
+/**
+ * The invitation endpoint for a complete sftp or filedrop configuration. An
+ * sftp endpoint names the server and its directory as the online path does. A
+ * filedrop endpoint names each folder by `names`, else by the last part of its
+ * path, never the path itself: the path is where this machine mounts the
+ * folder, which the partner's machine does not share.
+ */
+function offlineFileSyncEndpoint(
+  connection: SFTPConnectionConfig | FileDropConnectionConfig,
+  names: InvitationFolderNames,
+): ConnectionEndpoint {
+  if (connection.channel === "sftp") return endpointFromConnection(connection);
+  if (
+    connection.inboundPath === undefined ||
+    connection.outboundPath === undefined
+  )
+    return {
+      channel: "filedrop",
+      path: invitationFolderName(
+        connection.path ?? "",
+        names.folderName,
+        "connection.path",
+        "--folder-name",
+      ),
+    };
+  const inboundName = invitationFolderName(
+    connection.inboundPath,
+    names.folderName,
+    "connection.inbound_path",
+    "--folder-name",
+  );
+  const outboundName = invitationFolderName(
+    connection.outboundPath,
+    names.outboundFolderName,
+    "connection.outbound_path",
+    "--outbound-folder-name",
+  );
+  if (inboundName === outboundName)
+    throw new UsageError(
+      `the inbound and outbound folders would both be named "${inboundName}" ` +
+        "in the invitation, and your partner could not tell them apart. Pass " +
+        "--folder-name=NAME and --outbound-folder-name=NAME with two " +
+        "different names.",
+    );
+  return {
+    channel: "filedrop",
+    inboundPath: inboundName,
+    outboundPath: outboundName,
+  };
+}
+
+/**
+ * Warn for each folder-name flag this invitation did not use: both when it
+ * names no filedrop endpoint, `--outbound-folder-name` when the endpoint names
+ * one shared folder.
+ */
+function warnFolderNamesIgnored(
+  names: InvitationFolderNames,
+  endpoint: ConnectionEndpoint | undefined,
+  log: { warn: (message: string) => void },
+): void {
+  const filedrop = endpoint?.channel === "filedrop";
+  if (names.folderName !== undefined && !filedrop)
+    log.warn(
+      "--folder-name applies only to an offline invitation from a " +
+        "configuration whose connection is a filled-in filedrop block, so it " +
+        "was ignored.",
+    );
+  if (names.outboundFolderName === undefined) return;
+  if (!filedrop)
+    log.warn(
+      "--outbound-folder-name applies only to an offline invitation from a " +
+        "configuration whose connection is a filled-in filedrop block with " +
+        "inbound_path and outbound_path, so it was ignored.",
+    );
+  else if (endpoint.inboundPath === undefined)
+    log.warn(
+      "--outbound-folder-name applies only to a filedrop configuration " +
+        "with inbound_path and outbound_path, and this one names a single " +
+        "path, so it was ignored. Use --folder-name to name that folder.",
+    );
 }
 
 /**
@@ -393,6 +584,47 @@ function connectionStatingHost(
   throw new InternalConsistencyError(
     "a connection with no server host reached the invitation without a " +
       "create-mode provisioning call",
+  );
+}
+
+/**
+ * {@link connectionStatingHost} for a complete sftp or filedrop block: a
+ * create-mode sftp block always calls the endpoint, so the block read here
+ * states its `host`.
+ */
+function fileSyncConnectionStatingHost(
+  connection: FileSyncConnectionAwaitingAddress,
+): SFTPConnectionConfig | FileDropConnectionConfig {
+  if (connection.channel === "filedrop") return connection;
+  if (statesServerHost(connection) && connection.channel === "sftp")
+    return connection;
+  throw new InternalConsistencyError(
+    "an sftp connection with no server host reached the invitation without " +
+      "a create-mode provisioning call",
+  );
+}
+
+/**
+ * The line naming the folders a filedrop invitation gives the partner, and the
+ * flag that names them otherwise.
+ */
+function filedropFolderNamesNotice(
+  endpoint: Extract<ConnectionEndpoint, { channel: "filedrop" }>,
+): string {
+  const quoted = (name: string | undefined): string =>
+    `"${redactAndSanitizeForDisplay(name ?? "")}"`;
+  if (endpoint.inboundPath === undefined)
+    return (
+      `the invitation names the shared folder ${quoted(endpoint.path)}; ` +
+      "your partner points their configuration at their own copy of it. " +
+      "Pass --folder-name=NAME to give it another name."
+    );
+  return (
+    `the invitation names the inbound folder ${quoted(endpoint.inboundPath)} ` +
+    `and the outbound folder ${quoted(endpoint.outboundPath)}; your partner ` +
+    "points their configuration at their own copies of them. Pass " +
+    "--folder-name=NAME and --outbound-folder-name=NAME to give them other " +
+    "names."
   );
 }
 
@@ -594,8 +826,11 @@ export async function validateInvite(
   // stream is process.stdin, which is single-use, so this exclusivity is
   // critical: merging the modes such that two loadInputRows calls could both
   // run would read stdin twice and silently yield empty rows the second time.
-  if (resolved.mode === "online")
+  const folderNames = params.folderNames ?? {};
+  if (resolved.mode === "online") {
+    warnFolderNamesIgnored(folderNames, undefined, log);
     return validateOnlineInvite(params, resolved, lifetimeSeconds);
+  }
 
   // Offline: the server-block overrides (--server-* and --outbound-path) and the
   // connection-options overrides (timeouts, --max-reconnect-attempts, the
@@ -623,6 +858,7 @@ export async function validateInvite(
       configSource,
       lifetimeSeconds,
     );
+  warnFolderNamesIgnored(folderNames, undefined, log);
   return validateInviteFromInput(params, resolved, lifetimeSeconds);
 }
 
@@ -639,6 +875,9 @@ interface ValidateInviteParams {
   csvDelimiter?: string;
   /** The relay `--turn` / `--stun` name, applied on a webrtc URL (http://, https://, ws://, or wss://). */
   ownRelay?: InviterOwnRelay;
+  /** The folder names `--folder-name` / `--outbound-folder-name` give, applied
+   * on an offline invitation from a filedrop configuration. */
+  folderNames?: InvitationFolderNames;
   log: ReturnType<typeof getLogger>;
 }
 
@@ -1015,9 +1254,9 @@ async function validateInviteFromConfig(
 
   // A webrtc config names the coordination server and relay this invitation's
   // exchange runs on, so the acceptor is seeded from them as the online path's
-  // acceptor is. An sftp config names its server only when a create-mode
-  // provision block made it here; otherwise the file-sync channels keep a
-  // placeholder-tolerant block and name no endpoint.
+  // acceptor is. An sftp config with a create-mode provision block names the
+  // server the call returns. Any other sftp or filedrop block names its
+  // endpoint once no placeholder is left in it; a placeholder block names none.
   const configConnection =
     loadConfigWebRTCConnection(options.configFile) ??
     loadConfigProvisionedSFTPConnection(options.configFile);
@@ -1033,12 +1272,28 @@ async function validateInviteFromConfig(
       : provisionedAddress !== undefined
         ? connectionAtProvisionedAddress(configConnection, provisionedAddress)
         : connectionStatingHost(configConnection);
+  const fileSyncConnection =
+    connection?.channel !== "webrtc" && provisionedAddress === undefined
+      ? loadConfigCompleteFileSyncConnection(
+          options.configFile,
+          (block) =>
+            configPlaceholderFields(block, ["connection"]).length === 0,
+        )
+      : undefined;
   const connectionEndpoint =
     connection?.channel === "webrtc"
       ? offlineWebRTCEndpoint(connection)
       : connection !== undefined && provisionedAddress !== undefined
         ? endpointFromConnection(connection)
-        : undefined;
+        : fileSyncConnection !== undefined
+          ? offlineFileSyncEndpoint(
+              fileSyncConnectionStatingHost(fileSyncConnection),
+              params.folderNames ?? {},
+            )
+          : undefined;
+  warnFolderNamesIgnored(params.folderNames ?? {}, connectionEndpoint, log);
+  if (connectionEndpoint?.channel === "filedrop")
+    log.info(filedropFolderNamesNotice(connectionEndpoint));
   const webrtcConnection =
     connection?.channel === "webrtc" ? connection : undefined;
   if (webrtcConnection?.server.secure === false)
@@ -1241,6 +1496,10 @@ export async function handler(argv: Arguments): Promise<void> {
         turn: relayUrlFlag(argv, "turn"),
         stun: relayUrlFlag(argv, "stun"),
       };
+      const folderNames: InvitationFolderNames = {
+        folderName: folderNameFlag(argv, "folder-name"),
+        outboundFolderName: folderNameFlag(argv, "outbound-folder-name"),
+      };
       const positionals = (argv["args"] as Array<string> | undefined) ?? [];
       // This command sets unknown-options-as-args, so a mistyped `--flag` lands
       // in the positionals rather than being rejected by the top-level
@@ -1268,6 +1527,7 @@ export async function handler(argv: Arguments): Promise<void> {
         linkageStrategy,
         csvDelimiter,
         ownRelay,
+        folderNames,
         log,
       });
 

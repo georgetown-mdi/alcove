@@ -514,6 +514,38 @@ export function loadConfigProvisionedSFTPConnection(
   return connection?.channel === "sftp" ? connection : undefined;
 }
 
+/** An sftp or filedrop connection block whose create-mode server may still lack `host`. */
+export type FileSyncConnectionAwaitingAddress = Extract<
+  ConnectionConfigAwaitingAddress,
+  { channel: "sftp" | "filedrop" }
+>;
+
+/**
+ * The connection block of the config at `configPath` when it declares
+ * `channel: sftp` or `channel: filedrop` and `isComplete` accepts the raw
+ * block, validated through the connection schema, or `undefined` otherwise:
+ * an offline `invite` names a complete block's endpoint in its invitation,
+ * while a block `isComplete` refuses (one still holding a placeholder) stays
+ * unread and still mints. No `@path` reference is resolved.
+ *
+ * A complete block that fails the schema is a {@link UsageError}, so a split
+ * pair without retain mode is refused before an invitation names it.
+ */
+export function loadConfigCompleteFileSyncConnection(
+  configPath: string,
+  isComplete: (block: Record<string, unknown>) => boolean,
+): FileSyncConnectionAwaitingAddress | undefined {
+  const connection = loadConfigConnectionBlock(
+    configPath,
+    (block) =>
+      (block["channel"] === "sftp" || block["channel"] === "filedrop") &&
+      isComplete(block),
+  );
+  return connection?.channel === "sftp" || connection?.channel === "filedrop"
+    ? connection
+    : undefined;
+}
+
 function loadConfigConnectionBlock(
   configPath: string,
   wanted: (block: Record<string, unknown>) => boolean,
