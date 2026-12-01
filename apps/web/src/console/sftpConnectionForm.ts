@@ -305,12 +305,30 @@ export const SFTP_CREDENTIAL_CONSOLE_FILE_TITLE =
 
 /** That refusal's account of the fault and its remedy, which follows the
  * sentence saying what the console did not do. */
-export const SFTP_CREDENTIAL_CONSOLE_FILE_REMEDY =
+export const SFTP_CREDENTIAL_CONSOLE_FILE_FAULT =
   "The saved SFTP connection names a credential file that is one of the " +
   "console's own - your signing identity, the exchange's key file, or its " +
-  "configuration - and none of them is a server credential. Start over, " +
-  "choose Edit connection on the SFTP connection, and choose the file that " +
+  "configuration - and none of them is a server credential.";
+
+/** The step that fixes that fault in place, without its leading verb. */
+export const SFTP_CREDENTIAL_CONSOLE_FILE_EDIT_STEP =
+  "Edit connection on the SFTP connection, and choose the file that " +
   "holds your SFTP password or private key.";
+
+export const SFTP_CREDENTIAL_CONSOLE_FILE_REMEDY =
+  `${SFTP_CREDENTIAL_CONSOLE_FILE_FAULT} Start over, choose ` +
+  SFTP_CREDENTIAL_CONSOLE_FILE_EDIT_STEP;
+
+/** The refusal's account for a run over a minted pair, which takes its
+ * credential from the pair's alcove.yaml rather than the console's saved
+ * connection, so the console's Edit connection does not change the refused
+ * file. It follows the sentence saying what the console did not do. */
+export const SFTP_CREDENTIAL_CONSOLE_FILE_PAIR_REMEDY =
+  "alcove.yaml in your working folder names a credential file that is one " +
+  "of the console's own - your signing identity, the exchange's key file, " +
+  "or its configuration - and none of them is a server credential. Change " +
+  "the credential in its server block to the file that holds your SFTP " +
+  "password or private key.";
 
 /**
  * What the console says when a split pair names only its outbound half. It lands

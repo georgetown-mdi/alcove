@@ -14,7 +14,8 @@ import {
 } from "@jobContract/jobCreateRefusal";
 
 import {
-  SFTP_CREDENTIAL_CONSOLE_FILE_REMEDY,
+  SFTP_CREDENTIAL_CONSOLE_FILE_EDIT_STEP,
+  SFTP_CREDENTIAL_CONSOLE_FILE_FAULT,
   SFTP_CREDENTIAL_CONSOLE_FILE_TITLE,
 } from "./sftpConnectionForm";
 import { SIGNALING_SERVER_CHANGED_ALERT } from "./signalingServerModel";
@@ -137,10 +138,13 @@ export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
         case SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL:
           return {
             title: SFTP_CREDENTIAL_CONSOLE_FILE_TITLE,
-            message: `No invitation was created. ${SFTP_CREDENTIAL_CONSOLE_FILE_REMEDY}`,
+            message: `No invitation was created. ${SFTP_CREDENTIAL_CONSOLE_FILE_FAULT} Choose ${SFTP_CREDENTIAL_CONSOLE_FILE_EDIT_STEP}`,
           };
         case RENDEZVOUS_RETAIN_REQUIRED_REFUSAL:
-          return SPLIT_RENDEZVOUS_RETAIN_ALERT;
+          return {
+            ...SPLIT_RENDEZVOUS_RETAIN_ALERT,
+            message: `No invitation was created. ${SPLIT_RENDEZVOUS_RETAIN_ALERT.message}`,
+          };
         default:
           return INVITATION_CREATION_FAILED_ALERT;
       }

@@ -64,6 +64,7 @@ import {
   NEWER_KEY_FILE_TITLE,
 } from "@console/mountedConfiguration";
 import {
+  SFTP_CREDENTIAL_CONSOLE_FILE_PAIR_REMEDY,
   SFTP_CREDENTIAL_CONSOLE_FILE_REMEDY,
   SFTP_CREDENTIAL_CONSOLE_FILE_TITLE,
 } from "@console/sftpConnectionForm";
@@ -343,6 +344,9 @@ export interface FailureContext {
   seat?: ExchangeSeat;
   /** Whether the draft picked a signing identity location. */
   identityLocationPicked?: boolean;
+  /** Whether the run is an inviter's over the pair a console invitation's mint
+   * left, which takes its SFTP connection from that pair's alcove.yaml. */
+  mintedPairRun?: boolean;
   /** Whether this party's input read as a single column. */
   singleColumnInput?: boolean;
   /** Whether this side set a name for itself under the exchange-files card. */
@@ -448,6 +452,7 @@ type JobCreateRefusalFailure = Omit<RunFailure, "retry" | "category"> & {
 interface JobCreateRefusalContext {
   seat: ExchangeSeat;
   identityLocationPicked: boolean;
+  mintedPairRun: boolean;
 }
 
 /**
@@ -504,16 +509,23 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
     quickExchangeSftpFailure(SFTP_URL_DIRECTORY_REFUSAL),
   // An sftp run refused because the saved connection's credential file is one
   // of the console's own.
-  [SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL]: () => ({
+  // A run over a minted pair reads the credential from the pair's alcove.yaml,
+  // so the console's own connection is not what to edit.
+  [SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL]: ({ mintedPairRun }) => ({
     category: "config",
     title: SFTP_CREDENTIAL_CONSOLE_FILE_TITLE,
-    message: `The console did not start this exchange. ${SFTP_CREDENTIAL_CONSOLE_FILE_REMEDY}`,
+    message: `The console did not start this exchange. ${
+      mintedPairRun
+        ? SFTP_CREDENTIAL_CONSOLE_FILE_PAIR_REMEDY
+        : SFTP_CREDENTIAL_CONSOLE_FILE_REMEDY
+    }`,
   }),
   // A shared-folder run on a console with separate inbound and outbound
   // folders that does not keep every file.
   [RENDEZVOUS_RETAIN_REQUIRED_REFUSAL]: () => ({
     category: "config",
     ...SPLIT_RENDEZVOUS_RETAIN_ALERT,
+    message: `The console did not start this exchange. ${SPLIT_RENDEZVOUS_RETAIN_ALERT.message}`,
   }),
   // A minted invitation refused over the alcove.yaml and .alcove.key alcove
   // invite writes into the working folder; the folder is what has to change.
@@ -670,6 +682,7 @@ function failureContentFor(
     channel,
     seat = "inviter",
     identityLocationPicked = false,
+    mintedPairRun = false,
     singleColumnInput = false,
     thisSideNamed = false,
     sweepExchangeFiles = false,
@@ -710,6 +723,7 @@ function failureContentFor(
     return JOB_CREATE_REFUSAL_FAILURES[error.refusalReason]({
       seat,
       identityLocationPicked,
+      mintedPairRun,
     });
   // A console WebRTC accept that did not set the console to the invitation's
   // coordination server. A refused address is refused again on a retry; a
@@ -1815,6 +1829,8 @@ export function useInviterExchange({
           seat: "inviter",
           identityLocationPicked:
             receipts?.signing?.identityLocation !== undefined,
+          mintedPairRun:
+            channel === "sftp" && mountedConfigurationOpened !== true,
           singleColumnInput: minted.columns.length === 1,
           thisSideNamed: options?.peerId !== undefined,
           sweepExchangeFiles: runDiagnostics?.sweepExchangeFiles === true,

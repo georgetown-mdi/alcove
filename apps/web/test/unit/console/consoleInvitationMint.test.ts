@@ -407,7 +407,7 @@ describe("consoleInvitationMintAlert", () => {
         "No invitation was created. The saved SFTP connection names a " +
         "credential file that is one of the console's own - your signing " +
         "identity, the exchange's key file, or its configuration - and none " +
-        "of them is a server credential. Start over, choose Edit connection " +
+        "of them is a server credential. Choose Edit connection " +
         "on the SFTP connection, and choose the file that holds your SFTP " +
         "password or private key.",
     });
@@ -422,7 +422,7 @@ describe("consoleInvitationMintAlert", () => {
     ).toEqual({
       title: "This connection needs retain mode",
       message:
-        "This console uses separate inbound and outbound folders, which " +
+        "No invitation was created. This console uses separate inbound and outbound folders, which " +
         "need retain mode: nothing is deleted after it is read, so each " +
         "folder keeps what is written into it. Choose to keep every exchange " +
         'file under "How files are handled" to run a shared-folder exchange ' +
