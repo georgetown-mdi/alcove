@@ -46,8 +46,8 @@ function upperFirst(text: string): string {
 /**
  * The CLI's message, escaped, as a sentence of its own. The server fits the
  * message to {@link PARTNER_LABELLED_VALUE_BUDGET} keeping its end, and the
- * alert shows that much: a longer message loses its beginning, never the line
- * where the CLI writes its reason.
+ * alert shows that much: a longer message loses its beginning and keeps its
+ * end.
  */
 function cliMessageSentence(cliMessage: string | null): string {
   if (cliMessage === null) return "It gave no reason.";

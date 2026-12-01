@@ -261,7 +261,7 @@ describe("consoleInvitationMintAlert", () => {
     expect(message).toContain(sanitizeForDisplay("bad \u0007 input."));
   });
 
-  test("drops the beginning of a message longer than the bound, never its last line", () => {
+  test("keeps the end of a message longer than the bound and drops its beginning", () => {
     const reason = "error: the terms need an ssn column";
     const { message } = consoleInvitationMintAlert({
       kind: "cli-refused",

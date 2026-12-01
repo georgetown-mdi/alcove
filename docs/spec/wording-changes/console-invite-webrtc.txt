@@ -31,11 +31,10 @@
 - - -> It reads the terms from the configuration and checks the input against them, generates the shared secret, writes `.alcove.key` with the invitation's `expires`, and prints the token on stdout.
 - - -> The console takes the token only where stdout is one unpadded base64url run within core's `MAX_ENCODED_INVITATION_LENGTH`, and only where it decodes to the secret the key file holds.
 - - -> The configuration's bytes are left as the console wrote them.
-- - -> An invitation's `.alcove.key` is written by `alcove invite`, while for an acceptance, and for an SFTP or file-drop run in its workdir, the console server writes the key file itself.
 - - -> **A refusal leaves nothing it can remove.**
 - - -> Where the child exits non-zero, is killed past its 300-second budget, or prints anything else, the console removes both files from the data root and records no invitation.
 - - -> A non-zero exit answers `400` `{ "reason": "invitation-refused", "cliMessage", "filesLeft" }`: `cliMessage` is the end of what the child wrote on stderr, read from at most 8192 code units of it, with private-key blocks redacted and control characters replaced as for any partner-origin text, or `null` where it wrote nothing.
-- - -> The server fits it, label included, to core's `PARTNER_LABELLED_VALUE_BUDGET` (320) characters as the browser's escape renders them, a longer message losing its beginning behind a truncation marker, and the browser shows it to that same figure, so the message's last line is never the part cut.
+- - -> The server fits it, label included, to core's `PARTNER_LABELLED_VALUE_BUDGET` (320) characters as the browser's escape renders them, a longer message losing its beginning behind a truncation marker, and the browser shows it to that same figure, so the end of the message is kept.
 - - -> The browser escapes it where it shows it and states the console's own next step beside it, since a flag the message names is one the console set.
 - - -> The removal does not check what the two files hold, so a key file the operator puts in the working folder while the child runs is removed with the pair.
 - - -> Any other failure is `500` with an empty body.
