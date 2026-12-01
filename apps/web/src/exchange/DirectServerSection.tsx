@@ -11,6 +11,10 @@ import {
   connectionTuningProblems,
 } from "@console/connectionTuningModel";
 import {
+  SPLIT_RETAIN_REQUIRED_TITLE,
+  splitRendezvousRetainProblem,
+} from "@console/filedropRendezvousChoice";
+import {
   ZERO_SETUP_EXCHANGE_FILES,
   exchangeFilesProblems,
 } from "@console/exchangeFilesModel";
@@ -21,7 +25,6 @@ import { SftpConnectionCard } from "@console/SftpConnectionCard";
 import { SharedFolderExposureNotice } from "@console/SharedFolderExposureNotice";
 import { quickExchangeSftpRefusal } from "@console/quickExchangeSftpRefusal";
 import { splitDirectoryRetainProblem } from "@console/sftpConnectionChoice";
-import { splitRendezvousRetainProblem } from "@console/filedropRendezvousChoice";
 import styles from "@styles/app.module.css";
 
 import { directServerBlockedReason } from "./directExchangeModel";
@@ -248,7 +251,7 @@ export function DirectServerSection({
           role="alert"
           color="error"
           icon={<IconAlertTriangle aria-hidden />}
-          title="This connection needs retain mode"
+          title={SPLIT_RETAIN_REQUIRED_TITLE}
         >
           {splitDirectoryProblem}
         </Alert>

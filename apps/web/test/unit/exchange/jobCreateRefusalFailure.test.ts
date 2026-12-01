@@ -42,6 +42,7 @@ const TOKEN_CATEGORIES: Record<
   "working-folder-unwritable": { inviter: "exchange", acceptor: "exchange" },
   "coordination-server-changed": { inviter: "config", acceptor: "exchange" },
   "working-folder-invitation-absent": { inviter: "config", acceptor: "config" },
+  "rendezvous-retain-required": { inviter: "config", acceptor: "config" },
 };
 
 // The titles of the branches below the token copy that a token must not reach:

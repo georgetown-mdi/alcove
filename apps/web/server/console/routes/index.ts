@@ -6,6 +6,7 @@ import {
   MOUNTED_SIGNING_IDENTITY_MISMATCH_REFUSAL,
   MOUNTED_SIGNING_PATHS_UNCONVERTED_REFUSAL,
   OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL,
+  RENDEZVOUS_RETAIN_REQUIRED_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
   SFTP_FINGERPRINT_LIST_REFUSAL,
   SFTP_URL_DIRECTORY_REFUSAL,
@@ -125,6 +126,11 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   answering(OpenedConfigurationNotRunnableError, () =>
     refusalResponse(OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL),
   ),
+  // A filedrop run on a console with separate inbound and outbound folders
+  // that does not keep every file.
+  answering(JobRendezvousRetainRequiredError, () =>
+    refusalResponse(RENDEZVOUS_RETAIN_REQUIRED_REFUSAL),
+  ),
   // The working folder already holds an alcove.yaml or .alcove.key a webrtc
   // run would write when it starts, or that is not the run's invitation's:
   // the token says whether they are the pair an earlier exchange on this
@@ -157,14 +163,12 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
     jobJsonResponse({ error: error.detail }, 400),
   ),
   // A mounted input that names no regular file, a filedrop intent with no
-  // rendezvous directory configured, a filedrop intent on a split-provisioned
-  // console without retain mode, an sftp intent with no connection authored,
-  // a webrtc intent with no coordination server authored, or a signing
-  // identity location that names nothing in the secrets mount is a 400 (the
-  // manager left no workdir behind).
+  // rendezvous directory configured, an sftp intent with no connection
+  // authored, a webrtc intent with no coordination server authored, or a
+  // signing identity location that names nothing in the secrets mount is a
+  // 400 (the manager left no workdir behind).
   answering(JobInputNotFoundError, () => jobEmptyResponse(400)),
   answering(JobRendezvousUnavailableError, () => jobEmptyResponse(400)),
-  answering(JobRendezvousRetainRequiredError, () => jobEmptyResponse(400)),
   answering(SftpUnavailableError, () => jobEmptyResponse(400)),
   answering(SignalingServerUnavailableError, () => jobEmptyResponse(400)),
   answering(SigningIdentityLocationError, () => jobEmptyResponse(400)),

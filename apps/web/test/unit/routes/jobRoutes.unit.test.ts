@@ -1794,17 +1794,19 @@ describe("POST /api/jobs on a split-provisioned console", () => {
       manager;
   }
 
-  test("a filedrop intent without retain mode is an empty-bodied 400", async () => {
+  test("a filedrop intent without retain mode is a 400 naming the retain refusal", async () => {
     enableSplitRendezvous();
     const response = (await handlersOf(CreateRoute).POST({
       request: createRequest(validIntent()),
       params: {},
     })) as Response;
     // The documented rejection for the precondition, not the generic 500 a
-    // compose failure would be: the browser reads a 400 as an actionable
-    // local-configuration fault and says which control to turn on.
+    // compose failure would be: the browser reads the token and says which
+    // control to turn on.
     expect(response.status).toBe(400);
-    expect(await response.text()).toBe("");
+    expect(await response.json()).toEqual({
+      reason: "rendezvous-retain-required",
+    });
   });
 
   test("the same intent with retain mode is created (so the 400 was the retain gate)", async () => {

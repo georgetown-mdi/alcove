@@ -91,6 +91,11 @@ export const COORDINATION_SERVER_CHANGED_REFUSAL =
 export const WORKING_FOLDER_INVITATION_ABSENT_REFUSAL =
   "working-folder-invitation-absent";
 
+/** The token for a filedrop run on a console with separate inbound and
+ * outbound folders refused because the exchange does not keep every file,
+ * which that pair of folders requires. */
+export const RENDEZVOUS_RETAIN_REQUIRED_REFUSAL = "rendezvous-retain-required";
+
 /** Every refusal token a create rejection can name. The union, the allowlist
  * over a rejection's body, and the browser's copy table all derive from it, so
  * a token added here does not compile until that table gives it copy. */
@@ -110,6 +115,7 @@ const JOB_CREATE_REFUSAL_REASONS = [
   WORKING_FOLDER_UNWRITABLE_REFUSAL,
   COORDINATION_SERVER_CHANGED_REFUSAL,
   WORKING_FOLDER_INVITATION_ABSENT_REFUSAL,
+  RENDEZVOUS_RETAIN_REQUIRED_REFUSAL,
 ] as const;
 
 /** The refusal tokens a create rejection can name. */

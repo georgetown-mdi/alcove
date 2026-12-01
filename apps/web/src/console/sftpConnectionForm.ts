@@ -298,6 +298,20 @@ export const SPLIT_DIRECTORY_RETAIN_SUMMARY =
   "Its separate inbound and outbound directories need retain mode: choose " +
   "to keep every exchange file again to use this connection.";
 
+/** The title of the refusal of a run or an invitation whose SFTP connection
+ * names one of the console's own files as its credential. */
+export const SFTP_CREDENTIAL_CONSOLE_FILE_TITLE =
+  "The saved SFTP connection uses one of the console's own files";
+
+/** That refusal's account of the fault and its remedy, which follows the
+ * sentence saying what the console did not do. */
+export const SFTP_CREDENTIAL_CONSOLE_FILE_REMEDY =
+  "The saved SFTP connection names a credential file that is one of the " +
+  "console's own - your signing identity, the exchange's key file, or its " +
+  "configuration - and none of them is a server credential. Start over, " +
+  "choose Edit connection on the SFTP connection, and choose the file that " +
+  "holds your SFTP password or private key.";
+
 /**
  * What the console says when a split pair names only its outbound half. It lands
  * on the empty INBOUND field, the one the operator has to fill, and offers the

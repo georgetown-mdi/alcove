@@ -394,6 +394,41 @@ describe("consoleInvitationMintAlert", () => {
       }),
     ).toBe(SIGNALING_SERVER_CHANGED_ALERT);
   });
+
+  test("answers a console-owned SFTP credential with the guidance the run gives", () => {
+    expect(
+      consoleInvitationMintAlert({
+        kind: "console-state",
+        reason: "sftp-credential-console-file",
+      }),
+    ).toEqual({
+      title: "The saved SFTP connection uses one of the console's own files",
+      message:
+        "No invitation was created. The saved SFTP connection names a " +
+        "credential file that is one of the console's own - your signing " +
+        "identity, the exchange's key file, or its configuration - and none " +
+        "of them is a server credential. Start over, choose Edit connection " +
+        "on the SFTP connection, and choose the file that holds your SFTP " +
+        "password or private key.",
+    });
+  });
+
+  test("answers separate folders without retain mode with the run's own message", () => {
+    expect(
+      consoleInvitationMintAlert({
+        kind: "console-state",
+        reason: "rendezvous-retain-required",
+      }),
+    ).toEqual({
+      title: "This connection needs retain mode",
+      message:
+        "This console uses separate inbound and outbound folders, which " +
+        "need retain mode: nothing is deleted after it is read, so each " +
+        "folder keeps what is written into it. Choose to keep every exchange " +
+        'file under "How files are handled" to run a shared-folder exchange ' +
+        "here.",
+    });
+  });
 });
 
 describe("generateInvitation with the console's mint", () => {

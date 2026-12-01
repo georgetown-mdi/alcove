@@ -92,6 +92,17 @@ export const SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT =
   'keeps what is written into it. Choose to keep every exchange file under "How ' +
   'files are handled" to run a shared-folder exchange here.';
 
+/** The title of the alert stating that a run's separate inbound and outbound
+ * folders or directories need retain mode. */
+export const SPLIT_RETAIN_REQUIRED_TITLE = "This connection needs retain mode";
+
+/** The alert for a shared-folder run or invitation the console refused
+ * because its separate folders need retain mode. */
+export const SPLIT_RENDEZVOUS_RETAIN_ALERT = {
+  title: SPLIT_RETAIN_REQUIRED_TITLE,
+  message: SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT,
+};
+
 /**
  * Why this console's rendezvous cannot be used with the exchange's file-handling
  * choices as they stand -- a split rendezvous needs retain mode -- or undefined when

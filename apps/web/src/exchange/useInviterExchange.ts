@@ -39,6 +39,7 @@ import {
   MOUNTED_SIGNING_IDENTITY_MISMATCH_REFUSAL,
   MOUNTED_SIGNING_PATHS_UNCONVERTED_REFUSAL,
   OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL,
+  RENDEZVOUS_RETAIN_REQUIRED_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
   SFTP_FINGERPRINT_LIST_REFUSAL,
   SFTP_URL_DIRECTORY_REFUSAL,
@@ -63,6 +64,10 @@ import {
   NEWER_KEY_FILE_TITLE,
 } from "@console/mountedConfiguration";
 import {
+  SFTP_CREDENTIAL_CONSOLE_FILE_REMEDY,
+  SFTP_CREDENTIAL_CONSOLE_FILE_TITLE,
+} from "@console/sftpConnectionForm";
+import {
   SHARED_FOLDER_SYNC_STEP,
   TEMPORARY_CONNECTION_PROBLEM,
   consoleFailureForCause,
@@ -75,6 +80,7 @@ import {
 import { AcceptedSignalingServerUnsetError } from "@psi/jobClient/signalingServerClient";
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
 import { RunRelayWatch } from "@psi/transport/runRelayWatch";
+import { SPLIT_RENDEZVOUS_RETAIN_ALERT } from "@console/filedropRendezvousChoice";
 import { consoleJobColumnRefusalAlert } from "@psi/columnNames";
 import { consolePartnerCertificateRefusal } from "@console/partnerCertificateRefusal";
 import { createBrowserExchangeDriver } from "@psi/exchangeDriver";
@@ -500,14 +506,14 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
   // of the console's own.
   [SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL]: () => ({
     category: "config",
-    title: "The saved SFTP connection uses one of the console's own files",
-    message:
-      "The console did not start this exchange. The saved SFTP connection " +
-      "names a credential file that is one of the console's own - your " +
-      "signing identity, the exchange's key file, or its configuration - " +
-      "and none of them is a server credential. Start over, choose Edit " +
-      "connection on the SFTP connection, and choose the file that holds " +
-      "your SFTP password or private key.",
+    title: SFTP_CREDENTIAL_CONSOLE_FILE_TITLE,
+    message: `The console did not start this exchange. ${SFTP_CREDENTIAL_CONSOLE_FILE_REMEDY}`,
+  }),
+  // A shared-folder run on a console with separate inbound and outbound
+  // folders that does not keep every file.
+  [RENDEZVOUS_RETAIN_REQUIRED_REFUSAL]: () => ({
+    category: "config",
+    ...SPLIT_RENDEZVOUS_RETAIN_ALERT,
   }),
   // A minted invitation refused over the alcove.yaml and .alcove.key alcove
   // invite writes into the working folder; the folder is what has to change.
