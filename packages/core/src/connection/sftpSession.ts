@@ -47,12 +47,25 @@ import type { FileTransportClient } from "./fileSyncConnection";
 // reassigned after construction -- `log` when open() rebinds it to a peerId-named
 // logger, `role` at rendezvous), and `rawClient` is the raw, unwrapped transport
 // the host-key probe dials (set once in the connection constructor, never
-// reassigned).
+// reassigned). `hostKeyMismatchGuidance` is the front end's recovery step for
+// a mismatch, read when one is refused.
 interface SftpSessionDeps {
   log: () => ReturnType<typeof getLoggerForVerbosity>;
   role: () => string;
   rawClient: FileTransportClient;
+  hostKeyMismatchGuidance?: () => string | undefined;
 }
+
+/**
+ * The recovery step a host-key mismatch refusal states when the front end
+ * names none: the command line's configuration edit or interactive re-run.
+ */
+export const DEFAULT_HOST_KEY_MISMATCH_GUIDANCE =
+  `If the key was rotated, verify the new fingerprint ` +
+  `out-of-band, then add it to ` +
+  `connection.server.host_key_fingerprint (alongside or in ` +
+  `place of the old), or remove that field and re-run ` +
+  `interactively to re-establish trust on first use.`;
 
 /**
  * A refused host key, partitioned by WHO CHOSE THE BYTES of each fragment.
@@ -356,11 +369,8 @@ export class SftpSession {
                 details: [
                   `This may be a legitimate key rotation or an active attack. ` +
                     `Only the server administrator can disambiguate.`,
-                  `If the key was rotated, verify the new fingerprint ` +
-                    `out-of-band, then add it to ` +
-                    `connection.server.host_key_fingerprint (alongside or in ` +
-                    `place of the old), or remove that field and re-run ` +
-                    `interactively to re-establish trust on first use.`,
+                  this.deps.hostKeyMismatchGuidance?.() ??
+                    DEFAULT_HOST_KEY_MISMATCH_GUIDANCE,
                   pins.length === 1
                     ? `pinned fingerprint: ${pins[0]}`
                     : `pinned fingerprints: ${pins.join(", ")}`,

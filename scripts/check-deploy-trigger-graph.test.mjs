@@ -193,8 +193,9 @@ describe("holding the markdown negation against what the gate reads", () => {
     .map((pattern) => /^!(.+)\/\*\*\/\*\.md$/.exec(pattern)?.[1])
     .filter((prefix) => prefix !== undefined);
 
-  // The cross-runtime suite (matrix.build-cli in web_build_and_test.yaml) builds
-  // apps/cli even though the filter carries no apps/cli entry of its own.
+  // The cross-runtime and browser legs (matrix.build-cli in
+  // web_build_and_test.yaml) build apps/cli even though the filter carries no
+  // apps/cli entry of its own.
   const builtPrefixes = [
     ...gateFilterPaths
       .filter((pattern) => !pattern.startsWith("!") && pattern.endsWith("/**"))

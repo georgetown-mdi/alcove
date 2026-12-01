@@ -422,7 +422,20 @@ for sshd to authorize. Without an sshd they skip, as a missing prerequisite
 Linux sshd also needs its privilege-separation directory: run
 `sudo mkdir -p /run/sshd` once, as the CI legs do.
 
+The SFTP exchange cases (`browserSftpExchange.test.ts`) run a whole exchange
+between a browser party and the built `alcove` program in each seat, against the
+same sshd: the browser through the relay over its run connection
+(`apps/web/src/psi/transport/sftpRunConnection.ts`) and the web app's exchange
+lifecycle, the CLI over TCP. The runner's process starts the CLI party through
+a browser command (`apps/web/test/devServer/sftpCliParty.ts`), since a page
+cannot spawn a process. They live in the browser project rather than the interop
+suite because the browser party's SSH client takes the WebCrypto path only in a
+page. Without a built CLI they fail, naming the build to run, rather than skip:
+the run's prerequisite gate is shared by every project, so it cannot require
+the CLI build of this suite alone.
+
 ```sh
+npm run build -w apps/cli           # the CLI party is the built program
 npm run test:browser -w apps/web    # auto-starts, waits for, and stops the dev server
 ```
 

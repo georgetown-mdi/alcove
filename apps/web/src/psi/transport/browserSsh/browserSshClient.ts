@@ -40,11 +40,11 @@ export interface BrowserSshConnectOptions {
   /**
    * Stops the connection at any step, `onHostKey` included: it closes the relay
    * socket and rejects with the signal's reason, and nothing more reaches the
-   * server. The SSH library's own pending steps are not cancelled: one can
-   * still reject with nothing handling it, and once client authentication has
-   * begun the library can still sign with the client key, though the
-   * signature is never sent. It has no effect once the session is returned;
-   * close that with its own `close`.
+   * server. The SSH library's own pending steps are not cancelled, but their
+   * rejections are handled here; once client authentication has begun the
+   * library can still sign with the client key, though the signature is never
+   * sent. It has no effect once the session is returned; close that with its
+   * own `close`.
    */
   signal?: AbortSignal;
   /** @internal */
@@ -111,6 +111,45 @@ export function provideBufferGlobal(): void {
   if (scope.Buffer === undefined) scope.Buffer = Buffer;
 }
 
+/**
+ * Start the session's connect and handle its pending version read. The
+ * library sets `versionExchangePromise` before `connect` first yields and
+ * awaits it only once the key exchange starts, so a connect that fails or is
+ * disposed before then leaves it rejecting with nothing handling it
+ * (docs/spec/DEPENDENCY_PINS.md, Abort and the library's pending steps).
+ */
+function connectSession(
+  session: SshClientSession,
+  stream: SshRelayStream,
+): Promise<void> {
+  const connecting = session.connect(stream);
+  (
+    session as unknown as { versionExchangePromise?: Promise<unknown> }
+  ).versionExchangePromise?.catch(() => {});
+  return connecting;
+}
+
+/**
+ * Authenticate with the library's callback form, whose returned promise is
+ * the send of the request: the promise form starts that send without
+ * awaiting it, so a send on a session disposed mid-signature rejects with
+ * nothing handling it.
+ */
+function authenticateClient(
+  session: SshClientSession,
+  username: string,
+  key: NonExtractableEcdsaP256KeyPair,
+): Promise<boolean> {
+  return new Promise<boolean>((resolve, reject) => {
+    session
+      .authenticateClient({ username, publicKeys: [key] }, (error, result) => {
+        if (error === undefined) resolve(result === true);
+        else reject(error);
+      })
+      .catch(reject);
+  });
+}
+
 /** `work`, or a rejection with the signal's reason once it aborts. */
 function untilAborted<T>(
   work: Promise<T>,
@@ -167,17 +206,18 @@ export async function connectBrowserSsh(
   }> => {
     // After an abort the session is disposed, and a step called on it raises
     // an error nothing awaits, so each step first checks the signal.
-    await session.connect(stream);
+    await connectSession(session, stream);
     signal?.throwIfAborted();
     const serverAccepted = await session.authenticateServer();
     signal?.throwIfAborted();
     if (!serverAccepted || hostKey === undefined)
       throw new BrowserSshHostKeyRefusedError();
     const acceptedHostKey = hostKey;
-    const authenticated = await session.authenticateClient({
-      username: options.username,
-      publicKeys: [options.key],
-    });
+    const authenticated = await authenticateClient(
+      session,
+      options.username,
+      options.key,
+    );
     signal?.throwIfAborted();
     if (!authenticated)
       throw new BrowserSshAuthenticationRefusedError(options.username);

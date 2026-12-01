@@ -300,6 +300,27 @@ for (const [label, keyType] of SERVER_CHOSEN_KEY_TYPES) {
   });
 }
 
+test("the pinned-mismatch refusal states the front end's recovery step in place of the command line's", async () => {
+  const guidance = "Enter the new fingerprint in the exchange's settings.";
+  const conn = new FileSyncConnection(
+    hostKeyMockClient(hostKeyBlob("ssh-ed25519")),
+    { verbose: -1, hostKeyMismatchGuidance: guidance },
+  );
+  const rendered = sanitizeErrorForDisplay(
+    await conn
+      .open({
+        channel: "sftp",
+        server: { host: "sftp.example.org", hostKeyFingerprint: PIN },
+      })
+      .catch((e: unknown) => e),
+  );
+
+  expect(linksOf(rendered)).toContain(guidance);
+  expect(rendered).not.toContain("connection.server.host_key_fingerprint");
+  expect(rendered).not.toContain("re-run interactively");
+  expect(rendered).toContain("A changed key is never auto-accepted.");
+});
+
 // The configured host is the OTHER adversary-reachable fragment on the no-pin
 // refusal: on the acceptor route it is copied verbatim from the partner's
 // invitation endpoint, and the operator-config schema bounds it in neither

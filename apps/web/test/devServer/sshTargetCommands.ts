@@ -5,6 +5,17 @@ import { findSshd, startNativeSshdServer } from "@alcove/testkit/nativeSshd";
 import { SFTP_RELAY_PATH } from "@alcove/sftp-relay/protocol";
 import { attachSftpRelay } from "@alcove/sftp-relay";
 
+import {
+  cliSftpPartyOutcome,
+  startCliSftpParty,
+  stopCliSftpParty,
+} from "./sftpCliParty.ts";
+
+import type {
+  CliSftpPartyOutcome,
+  CliSftpPartyRequest,
+  CliSftpPartyStart,
+} from "./sftpCliParty.ts";
 import type {
   NativeSshdHostKeyType,
   NativeSshdServer,
@@ -18,9 +29,10 @@ import type { SftpRelay } from "@alcove/sftp-relay";
  * commands on the `browser` project (apps/web/vite.config.ts): a native sshd
  * (`@alcove/testkit/nativeSshd`) behind the SFTP relay (packages/sftp-relay),
  * attached in this process to a loopback HTTP server and admitting only the
- * page's own origin. A page cannot spawn sshd or authorize a key, so it asks
- * here. Loaded by Node's type stripping, not Vite: every relative import keeps
- * its `.ts` extension.
+ * page's own origin. A page cannot spawn sshd, authorize a key, or start the
+ * `alcove` party of an exchange against the target (./sftpCliParty.ts), so it
+ * asks here. Loaded by Node's type stripping, not Vite: every relative import
+ * keeps its `.ts` extension.
  */
 
 /** What the page asks for. */
@@ -40,6 +52,9 @@ export interface SshTarget {
   hostKeyFingerprints: Partial<Record<NativeSshdHostKeyType, string>>;
   /** The served directory, as an SFTP path. */
   remoteRoot: string;
+  /** Where sshd listens, for an invitation that names the server. */
+  serverHost: string;
+  serverPort: number;
 }
 
 interface RunningTarget {
@@ -88,6 +103,8 @@ async function startTarget(options: SshTargetOptions): Promise<SshTarget> {
     username: sshd.handle.usera.username,
     hostKeyFingerprints: sshd.handle.hostKeyFingerprints,
     remoteRoot: sshd.handle.remoteRoot,
+    serverHost: sshd.handle.host,
+    serverPort: sshd.handle.port,
   };
 }
 
@@ -121,4 +138,16 @@ export const sshTargetCommands = {
   ): Promise<void> => running(id).sshd.authorizeKey(line),
   stopSshTarget: (_context: unknown, id: number): Promise<void> =>
     stopTarget(id),
+  startCliSftpParty: (
+    _context: unknown,
+    targetId: number,
+    request: CliSftpPartyRequest,
+  ): Promise<CliSftpPartyStart> =>
+    startCliSftpParty(running(targetId).sshd.handle, request),
+  cliSftpPartyOutcome: (
+    _context: unknown,
+    id: number,
+  ): Promise<CliSftpPartyOutcome> => cliSftpPartyOutcome(id),
+  stopCliSftpParty: (_context: unknown, id: number): Promise<void> =>
+    stopCliSftpParty(id),
 };

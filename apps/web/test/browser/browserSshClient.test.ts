@@ -270,6 +270,93 @@ sshTest(
   },
 );
 
+/** Every rejection the page reports as unhandled while `work` runs, and for
+ * `settleMs` after it settles. */
+async function unhandledRejectionsDuring(
+  work: () => Promise<unknown>,
+  settleMs: number,
+): Promise<Array<unknown>> {
+  const unhandled: Array<unknown> = [];
+  const onUnhandled = (event: PromiseRejectionEvent) => {
+    unhandled.push(event.reason);
+    event.preventDefault();
+  };
+  window.addEventListener("unhandledrejection", onUnhandled);
+  try {
+    await work().catch(() => {});
+    await new Promise((resolve) => setTimeout(resolve, settleMs));
+    return unhandled;
+  } finally {
+    window.removeEventListener("unhandledrejection", onUnhandled);
+  }
+}
+
+sshTest(
+  "an abort as the client writes its version line leaves no unhandled rejection",
+  async () => {
+    const target = await startTarget();
+    const { key } = await authorizedKey(target);
+    const controller = new AbortController();
+    const reason = new Error("stopped");
+    let failure: unknown;
+    const unhandled = await unhandledRejectionsDuring(async () => {
+      failure = await connectBrowserSsh({
+        relayUrl: target.relayUrl,
+        username: target.username,
+        key,
+        onHostKey: () => true,
+        signal: controller.signal,
+        createSocket: (url) => {
+          const socket = new WebSocket(url);
+          const send = socket.send.bind(socket);
+          socket.send = (data) => {
+            controller.abort(reason);
+            send(data);
+          };
+          return socket;
+        },
+      }).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+    }, 500);
+    expect(failure).toBe(reason);
+    expect(unhandled).toEqual([]);
+    expect(signatures).toBe(0);
+  },
+);
+
+sshTest(
+  "an abort while the client key signs leaves no unhandled rejection",
+  async () => {
+    const target = await startTarget();
+    const { key } = await authorizedKey(target);
+    const controller = new AbortController();
+    const reason = new Error("stopped");
+    const counted = vi.mocked(crypto.subtle.sign).getMockImplementation()!;
+    vi.mocked(crypto.subtle.sign).mockImplementation((...args) => {
+      controller.abort(reason);
+      return counted(...args);
+    });
+    let failure: unknown;
+    const unhandled = await unhandledRejectionsDuring(async () => {
+      failure = await connectBrowserSsh({
+        relayUrl: target.relayUrl,
+        username: target.username,
+        key,
+        onHostKey: () => true,
+        signal: controller.signal,
+      }).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+    }, 500);
+    expect(failure).toBe(reason);
+    expect(signatures).toBe(1);
+    expect(unhandled).toEqual([]);
+  },
+);
+
 sshTest("names a key the server does not authorize", async () => {
   const target = await startTarget();
   const key = await NonExtractableEcdsaP256KeyPair.generate();
