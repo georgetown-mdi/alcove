@@ -13,6 +13,7 @@ import {
   FINGERPRINT_REGEX,
   IGNORE_FILES_OLDER_THAN_INFINITE,
   LinkageTermsSchema,
+  MAX_INVITATION_LIFETIME_SECONDS,
   MAX_NAME_LENGTH,
   MAX_RECONNECT_ATTEMPTS,
   MAX_SIGNALING_SERVER_URL_LENGTH,
@@ -546,6 +547,30 @@ export interface JobWebrtcExchangeIntent extends JobExchangeIntentBase {
   allowedRelays?: Array<string>;
 }
 
+/**
+ * The body of `POST /api/jobs/invitation`: the settings of a webrtc inviter's
+ * run, which the console composes into the working folder's `alcove.yaml`
+ * before `alcove invite` mints over it, and the invitation's lifetime. No
+ * secret: the CLI generates it. Contract: docs/spec/SERVER_JOB_API.md,
+ * "Invite invocation".
+ */
+export type JobWebrtcInvitationRequest = Omit<
+  JobWebrtcExchangeIntent,
+  | "mode"
+  | "sharedSecret"
+  | "inputCsv"
+  | "inputFile"
+  | "expectedPartnerDeduplicate"
+  | "mountedConfigurationOpened"
+  | "mountedConfigurationConverted"
+  | "side"
+> & {
+  side: "inviter";
+  inputFile: JobInputFileReference;
+  /** Seconds until the invitation expires, passed as `--expires-in`. */
+  lifetimeSeconds: number;
+};
+
 /** A coordination server as an invitation names it, with no scheme. */
 export interface JobSignalingServerEndpoint {
   host: string;
@@ -988,6 +1013,31 @@ export const jobExchangeIntentSchema: z.ZodType<JobExchangeIntent> = z
   // Matches core's pre-exchange `assertCertificateModeNamesLocalParty`, so the
   // job is refused before this party's payload crosses.
   .refine(certificateModeNamesThisParty, UNNAMED_CERTIFICATE_PARTY_ISSUE);
+
+/** Zod schema for a {@link JobWebrtcInvitationRequest}: the webrtc arm with
+ * no secret source and no inline input, an inviter's, and a lifetime within
+ * core's bound. */
+export const jobWebrtcInvitationRequestSchema: z.ZodType<JobWebrtcInvitationRequest> =
+  jobWebrtcExchangeIntentSchema
+    .omit({
+      mode: true,
+      sharedSecret: true,
+      inputCsv: true,
+      expectedPartnerDeduplicate: true,
+      mountedConfigurationOpened: true,
+      mountedConfigurationConverted: true,
+    })
+    .extend({
+      side: z.literal("inviter"),
+      inputFile: jobInputFileReferenceSchema,
+      lifetimeSeconds: z
+        .number()
+        .int()
+        .min(1)
+        .max(MAX_INVITATION_LIFETIME_SECONDS),
+    })
+    .strict()
+    .refine(certificateModeNamesThisParty, UNNAMED_CERTIFICATE_PARTY_ISSUE);
 
 const jobZeroSetupIntentCommonFields = {
   ...jobRunControlFields,

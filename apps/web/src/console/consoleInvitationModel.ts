@@ -1,0 +1,146 @@
+import {
+  PARTNER_LABELLED_VALUE_BUDGET,
+  clipToRenderedCostKeepingEnd,
+  sanitizeForDisplay,
+} from "@alcove/core";
+
+import {
+  COORDINATION_SERVER_CHANGED_REFUSAL,
+  WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
+  WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL,
+  WORKING_FOLDER_UNWRITABLE_REFUSAL,
+} from "@jobContract/jobCreateRefusal";
+
+import { SIGNALING_SERVER_CHANGED_ALERT } from "./signalingServerModel";
+
+import type { ConsoleInvitationRefusal } from "@psi/jobClient/consoleInvitationClient";
+import type { WorkingFolderExchangeFileName } from "@jobContract/consoleInvitation";
+
+/** The alert the create step shows for a mint that failed past its own
+ * checks, and for any answer it cannot read. */
+export const INVITATION_CREATION_FAILED_ALERT = {
+  title: "Could not create the invitation",
+  message:
+    "Something went wrong while creating the invitation. Your terms are unchanged - try again.",
+};
+
+/** What to do after the CLI refused, on the steps that set what it read. */
+const CHECK_SETTINGS_REMEDY =
+  "check the terms, the columns, and your input file";
+
+/** `files` as a sentence names them: "alcove.yaml and .alcove.key". */
+function namedFiles(files: ReadonlyArray<WorkingFolderExchangeFileName>): {
+  names: string;
+  pronoun: "it" | "them";
+} {
+  return {
+    names: files.join(" and "),
+    pronoun: files.length === 1 ? "it" : "them",
+  };
+}
+
+function upperFirst(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/**
+ * The CLI's message, escaped, as a sentence of its own. The server fits the
+ * message to {@link PARTNER_LABELLED_VALUE_BUDGET} keeping its end, and the
+ * alert shows that much: a longer message loses its beginning and keeps its
+ * end.
+ */
+function cliMessageSentence(cliMessage: string | null): string {
+  if (cliMessage === null) return "It gave no reason.";
+  const shown = upperFirst(
+    sanitizeForDisplay(
+      clipToRenderedCostKeepingEnd(cliMessage, PARTNER_LABELLED_VALUE_BUDGET),
+      { maxLength: PARTNER_LABELLED_VALUE_BUDGET },
+    ).trim(),
+  );
+  return /[.!?]$/.test(shown) ? shown : `${shown}.`;
+}
+
+/**
+ * The alert for a console invitation the server did not mint. The CLI's own
+ * message is escaped here, its one sink. Where the console could not remove
+ * the files the mint wrote, the alert names them and says to remove them.
+ */
+export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
+  title: string;
+  message: string;
+} {
+  switch (refusal.kind) {
+    case "cli-refused": {
+      const cli = cliMessageSentence(refusal.cliMessage);
+      if (refusal.filesLeft.length === 0)
+        return {
+          title: "The invitation was not created",
+          message:
+            "The CLI refused to create the invitation, and nothing was left " +
+            `in your working folder. ${cli} ${upperFirst(CHECK_SETTINGS_REMEDY)}, ` +
+            "then create the invitation again.",
+        };
+      const { names, pronoun } = namedFiles(refusal.filesLeft);
+      return {
+        title: "The invitation was not created",
+        message:
+          `The CLI refused to create the invitation. ${cli} The console ` +
+          `could not remove ${names} from your working folder. Remove ` +
+          `${pronoun}, ${CHECK_SETTINGS_REMEDY}, then create the invitation ` +
+          "again.",
+      };
+    }
+    case "busy":
+      return {
+        title: "The console is busy",
+        message:
+          "The console is running an exchange or creating another " +
+          "invitation, so no invitation was created. Let it finish, or " +
+          "discard the exchange from the recovery panel, then create the " +
+          "invitation again.",
+      };
+    case "console-state":
+      switch (refusal.reason) {
+        case WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL:
+          return {
+            title: "Your working folder already holds an exchange",
+            message:
+              "Your working folder already holds an alcove.yaml or " +
+              ".alcove.key, so no invitation was created. Move them out of " +
+              "the folder, then create the invitation again.",
+          };
+        case WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL:
+          return {
+            title: "Your working folder already holds an exchange",
+            message:
+              "Your working folder holds the alcove.yaml and .alcove.key of " +
+              "an exchange this console ran, so no invitation was created. " +
+              "Move them out of the folder, then create the invitation again.",
+          };
+        case WORKING_FOLDER_UNWRITABLE_REFUSAL:
+          return {
+            title: "The console could not write to your working folder",
+            message:
+              "The console could not write alcove.yaml into the working " +
+              "folder. Check that the folder is mounted writable, then " +
+              "create the invitation again.",
+          };
+        case COORDINATION_SERVER_CHANGED_REFUSAL:
+          return SIGNALING_SERVER_CHANGED_ALERT;
+        default:
+          return INVITATION_CREATION_FAILED_ALERT;
+      }
+    case "failed": {
+      if (refusal.filesLeft.length === 0)
+        return INVITATION_CREATION_FAILED_ALERT;
+      const { names, pronoun } = namedFiles(refusal.filesLeft);
+      return {
+        title: INVITATION_CREATION_FAILED_ALERT.title,
+        message:
+          "Something went wrong while creating the invitation, and the " +
+          `console could not remove ${names} from your working folder. ` +
+          `Remove ${pronoun}, then create the invitation again.`,
+      };
+    }
+  }
+}

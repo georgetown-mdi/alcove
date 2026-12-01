@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import {
+  DISPLAY_TRUNCATION_MARKER,
   WEB_APP_ADDRESS_REFUSED,
   getDefaultLinkageTerms,
   snakeizeKeys,
@@ -17,8 +18,10 @@ import {
 } from "@jobs/signalingServer";
 import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
+import { consoleInvitationMintAlert } from "@console/consoleInvitationModel";
 
 import { route as CreateRoute } from "../../../server/console/routes/index";
+import { route as InvitationRoute } from "../../../server/console/routes/invitation";
 import { route as JobRoute } from "../../../server/console/routes/$jobId/index";
 import { route as WebrtcRoute } from "../../../server/console/routes/webrtc";
 
@@ -28,8 +31,11 @@ import {
   TEST_SIGNALING_SERVER,
   VALID_SHARED_SECRET,
   awaitChildSettled,
+  inviteInputDir,
+  inviteStubEnv,
   tempDataRoot,
   validWebrtcIntent,
+  validWebrtcInvitationRequest,
 } from "../../utils/jobFixtures";
 
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -87,6 +93,7 @@ function seedManager(
     STUB_FD3_EVENTS: JSON.stringify([]),
     STUB_DELAY_MS: "5000",
   },
+  jobInputDir?: string,
 ): { manager: JobManager; root: string } {
   const root = tempDataRoot("routes-webrtc");
   roots.push(root);
@@ -96,6 +103,7 @@ function seedManager(
     dataRoot: root,
     binaryPath: STUB_CLI_PATH,
     childEnv,
+    ...(jobInputDir !== undefined ? { jobInputDir } : {}),
   });
   (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
     manager;
@@ -162,6 +170,34 @@ async function postJob(body: unknown): Promise<Response> {
     }),
     params: {},
   })) as Response;
+}
+
+async function postInvitation(body: unknown): Promise<Response> {
+  return (await handler(
+    InvitationRoute,
+    "POST",
+  )({
+    request: request("http://localhost/api/jobs/invitation", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+    params: {},
+  })) as Response;
+}
+
+/** Seed a manager whose stub CLI mints an invitation over the mounted input
+ * the request names. */
+async function seedMinting(
+  env?: Record<string, string>,
+): Promise<{ manager: JobManager; root: string }> {
+  const inputs = inviteInputDir((label) => {
+    const dir = tempDataRoot(label);
+    roots.push(dir);
+    fs.mkdirSync(dir, { recursive: true });
+    return dir;
+  });
+  return seedManager(env ?? (await inviteStubEnv()), inputs);
 }
 
 /** A loopback web app answering every request with `answer`; resolves to its
@@ -677,14 +713,14 @@ describe("POST /api/jobs on the webrtc channel", () => {
     expect(manager.occupiedSlotId()).toBeNull();
   });
 
-  test("composes an inviter's run with the console's own relay as url-only turn entries and its registrar", async () => {
-    const { manager, root } = seedManager();
+  test("an invitation states the console's own relay as url-only turn entries and its registrar", async () => {
+    const { manager, root } = await seedMinting();
     await manager.authorSignalingServer({
       address: TEST_SIGNALING_ADDRESS,
       ownRelay: OWN_RELAY,
     });
-    const response = await postJob(
-      validWebrtcIntent({
+    const response = await postInvitation(
+      validWebrtcInvitationRequest({
         signalingServer: {
           ...TEST_SIGNALING_SERVER,
           relay: { turn: OWN_RELAY.turn },
@@ -707,14 +743,14 @@ describe("POST /api/jobs on the webrtc channel", () => {
     });
   });
 
-  test("composes an inviter's run with the console's own WebSocket relay as websocket_relay, beside its turn entries and registrar", async () => {
-    const { manager, root } = seedManager();
+  test("an invitation states the console's own WebSocket relay as websocket_relay, beside its turn entries and registrar", async () => {
+    const { manager, root } = await seedMinting();
     await manager.authorSignalingServer({
       address: TEST_SIGNALING_ADDRESS,
       ownRelay: { ...OWN_RELAY, websocket: OWN_WEBSOCKET_RELAY },
     });
-    const response = await postJob(
-      validWebrtcIntent({
+    const response = await postInvitation(
+      validWebrtcInvitationRequest({
         signalingServer: {
           ...TEST_SIGNALING_SERVER,
           relay: {
@@ -742,14 +778,14 @@ describe("POST /api/jobs on the webrtc channel", () => {
     });
   });
 
-  test("composes an inviter's run with a WebSocket relay alone as websocket_relay and no turn entry", async () => {
-    const { manager, root } = seedManager();
+  test("an invitation states a WebSocket relay alone as websocket_relay and no turn entry", async () => {
+    const { manager, root } = await seedMinting();
     await manager.authorSignalingServer({
       address: TEST_SIGNALING_ADDRESS,
       ownRelay: { websocket: OWN_WEBSOCKET_RELAY },
     });
-    const response = await postJob(
-      validWebrtcIntent({
+    const response = await postInvitation(
+      validWebrtcInvitationRequest({
         signalingServer: {
           ...TEST_SIGNALING_SERVER,
           relay: { websocket: OWN_WEBSOCKET_RELAY },
@@ -783,15 +819,15 @@ describe("POST /api/jobs on the webrtc channel", () => {
       },
     ],
   ] as const)(
-    "refuses an inviter beside a WebSocket relay whose invitation %s, leaving nothing on disk",
+    "refuses an invitation beside a WebSocket relay whose request %s, leaving nothing on disk",
     async (_, relay) => {
-      const { manager, root } = seedManager();
+      const { manager, root } = await seedMinting();
       await manager.authorSignalingServer({
         address: TEST_SIGNALING_ADDRESS,
         ownRelay: { ...OWN_RELAY, websocket: OWN_WEBSOCKET_RELAY },
       });
-      const response = await postJob(
-        validWebrtcIntent({
+      const response = await postInvitation(
+        validWebrtcInvitationRequest({
           signalingServer: { ...TEST_SIGNALING_SERVER, relay },
         }),
       );
@@ -824,15 +860,15 @@ describe("POST /api/jobs on the webrtc channel", () => {
     ["names another relay", OTHER_RELAY],
     ["names the relay's registrar too", OWN_RELAY],
   ] as const)(
-    "refuses an inviter whose invitation %s, leaving nothing on disk",
+    "refuses an invitation whose request %s, leaving nothing on disk",
     async (_, relay) => {
-      const { manager, root } = seedManager();
+      const { manager, root } = await seedMinting();
       await manager.authorSignalingServer({
         address: TEST_SIGNALING_ADDRESS,
         ownRelay: OWN_RELAY,
       });
-      const response = await postJob(
-        validWebrtcIntent({
+      const response = await postInvitation(
+        validWebrtcInvitationRequest({
           signalingServer: {
             ...TEST_SIGNALING_SERVER,
             ...(relay !== undefined ? { relay } : {}),
@@ -844,13 +880,15 @@ describe("POST /api/jobs on the webrtc channel", () => {
     },
   );
 
-  test("composes no relay for an inviter's run while the console holds an accepted one", async () => {
-    const { manager, root } = seedManager();
+  test("composes no relay for an invitation while the console holds an accepted one", async () => {
+    const { manager, root } = await seedMinting();
     await manager.authorSignalingServer({
       address: TEST_SIGNALING_ADDRESS,
       invitationRelay: INVITATION_RELAY,
     });
-    expect((await postJob(validWebrtcIntent())).status).toBe(201);
+    expect((await postInvitation(validWebrtcInvitationRequest())).status).toBe(
+      201,
+    );
     const composed = parseYaml(
       fs.readFileSync(`${root}/alcove.yaml`, "utf8"),
     ) as { connection: Record<string, unknown> };
@@ -871,7 +909,6 @@ describe("POST /api/jobs on the webrtc channel", () => {
       INVITATION_RELAY,
       false,
     ],
-    ["an inviter naming a relay", "inviter", INVITATION_RELAY, true],
   ] as const)(
     "refuses %s, leaving nothing on disk",
     async (_, side, relay, held) => {
@@ -1120,6 +1157,282 @@ describe("POST /api/jobs on the webrtc channel and the working folder's files", 
     expect(fs.readdirSync(root).sort()).toEqual(
       [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key, retryId].sort(),
     );
+  });
+});
+
+describe("POST /api/jobs/invitation (an alcove invite mint)", () => {
+  /** A secret other than the one {@link inviteStubEnv} mints by default. */
+  const OTHER_SHARED_SECRET = `${"B".repeat(42)}A`;
+
+  async function minted(): Promise<{ token: string }> {
+    const response = await postInvitation(validWebrtcInvitationRequest());
+    expect(response.status).toBe(201);
+    return (await response.json()) as { token: string };
+  }
+
+  /** A webrtc inviter's run stating `sharedSecret`, the minted token's by
+   * default. */
+  function inviterRun(sharedSecret = VALID_SHARED_SECRET) {
+    return validWebrtcIntent({ side: "inviter", sharedSecret });
+  }
+
+  test("answers the token alcove invite printed, beside the key file it wrote over the console's alcove.yaml", async () => {
+    const env = await inviteStubEnv();
+    const { manager, root } = await seedMinting(env);
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    const body = await minted();
+    expect(body).toEqual({ token: env.STUB_INVITE_TOKEN });
+    expect(fs.readdirSync(root).sort()).toEqual(
+      [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key].sort(),
+    );
+    expect(fs.readFileSync(path.join(root, JOB_FILE_NAMES.key), "utf8")).toBe(
+      env.STUB_INVITE_KEY,
+    );
+    const config = fs.readFileSync(
+      path.join(root, JOB_FILE_NAMES.config),
+      "utf8",
+    );
+    expect(config).toMatch(/^#/m);
+    expect(
+      (parseYaml(config) as { connection: Record<string, unknown> }).connection,
+    ).toEqual({
+      channel: "webrtc",
+      server: { host: "peers.test", path: "/psi/" },
+      role: "inviter",
+    });
+    expect(manager.occupiedSlotId()).toBeNull();
+  });
+
+  test("the run stating the token's secret, and its retry after a discard, run over the minted files", async ({
+    signal,
+  }) => {
+    const { manager, root } = await seedMinting();
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    await minted();
+    const config = fs.readFileSync(path.join(root, JOB_FILE_NAMES.config));
+    const first = await postJob(inviterRun());
+    expect(first.status).toBe(201);
+    const { id } = (await first.json()) as { id: string };
+    await awaitChildSettled(
+      () => manager.getJob(id)?.terminal !== null,
+      signal,
+    );
+    await manager.deleteJob(id);
+    await awaitChildSettled(() => manager.occupiedSlotId() === null, signal);
+    expect(fs.readFileSync(path.join(root, JOB_FILE_NAMES.config))).toEqual(
+      config,
+    );
+    const retry = await postJob(inviterRun());
+    expect(retry.status).toBe(201);
+  });
+
+  test("a run stating another secret is refused over the minted files, which stay as they are", async () => {
+    const { manager, root } = await seedMinting();
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    await minted();
+    const key = fs.readFileSync(path.join(root, JOB_FILE_NAMES.key));
+    const refused = await postJob(inviterRun(OTHER_SHARED_SECRET));
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toEqual({
+      reason: "working-folder-console-exchange",
+    });
+    expect(fs.readFileSync(path.join(root, JOB_FILE_NAMES.key))).toEqual(key);
+    expect(manager.occupiedSlotId()).toBeNull();
+  });
+
+  test("a later mint replaces the earlier one's unchanged files", async () => {
+    const { manager, root } = await seedMinting();
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    await minted();
+    await minted();
+    expect(fs.readdirSync(root).sort()).toEqual(
+      [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key].sort(),
+    );
+  });
+
+  test("an inviter's run with no minted files is refused, and writes none", async () => {
+    const { manager, root } = await seedMinting();
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    const response = await postJob(inviterRun());
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      reason: "working-folder-invitation-absent",
+    });
+    expect(fs.readdirSync(root)).toEqual([]);
+    expect(manager.occupiedSlotId()).toBeNull();
+  });
+
+  test("an inviter's run whose minted files were moved out is refused, and writes none", async () => {
+    const { manager, root } = await seedMinting();
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    await minted();
+    fs.rmSync(path.join(root, JOB_FILE_NAMES.config));
+    fs.rmSync(path.join(root, JOB_FILE_NAMES.key));
+    const response = await postJob(inviterRun());
+    expect(await response.json()).toEqual({
+      reason: "working-folder-invitation-absent",
+    });
+    expect(fs.readdirSync(root)).toEqual([]);
+  });
+
+  test("after a restart, an inviter's run over the minted files is refused as the folder's files, which stay", async () => {
+    const env = await inviteStubEnv();
+    const { manager, root } = await seedMinting(env);
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    await minted();
+    await manager.shutdown();
+    const restarted = new JobManager({
+      dataRoot: root,
+      binaryPath: STUB_CLI_PATH,
+      childEnv: env,
+    });
+    (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
+      restarted;
+    await restarted.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    const response = await postJob(inviterRun());
+    expect(await response.json()).toEqual({
+      reason: "working-folder-configuration-present",
+    });
+    expect(fs.readFileSync(path.join(root, JOB_FILE_NAMES.key), "utf8")).toBe(
+      env.STUB_INVITE_KEY,
+    );
+  });
+
+  test("refuses a mint whose request names no coordination server before alcove invite runs", async () => {
+    const { manager, root } = await seedMinting();
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    const { signalingServer: _signalingServer, ...unnamed } =
+      validWebrtcInvitationRequest();
+    const response = await postInvitation(unnamed);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      reason: "coordination-server-changed",
+    });
+    // alcove invite writes .alcove.key, and the console writes alcove.yaml
+    // only just before it runs.
+    expect(fs.readdirSync(root)).toEqual([]);
+  });
+
+  test("refuses a mint over another exchange's file, leaving it as it is", async () => {
+    const { manager, root } = await seedMinting();
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    fs.writeFileSync(path.join(root, JOB_FILE_NAMES.config), "theirs\n");
+    const response = await postInvitation(validWebrtcInvitationRequest());
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      reason: "working-folder-configuration-present",
+    });
+    expect(fs.readdirSync(root)).toEqual([JOB_FILE_NAMES.config]);
+    expect(
+      fs.readFileSync(path.join(root, JOB_FILE_NAMES.config), "utf8"),
+    ).toBe("theirs\n");
+  });
+
+  test("refuses an invitation naming the accepted invitation's relay", async () => {
+    const { manager, root } = await seedMinting();
+    await manager.authorSignalingServer({
+      address: TEST_SIGNALING_ADDRESS,
+      invitationRelay: INVITATION_RELAY,
+    });
+    const response = await postInvitation(
+      validWebrtcInvitationRequest({
+        signalingServer: { ...TEST_SIGNALING_SERVER, relay: INVITATION_RELAY },
+      }),
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      reason: "coordination-server-changed",
+    });
+    expect(fs.readdirSync(root)).toEqual([]);
+  });
+
+  test("an alcove invite that exits non-zero leaves nothing in the working folder and answers its message, control characters replaced", async () => {
+    // The key is written before the exit, so the cleanup is what removes it.
+    const { manager, root } = await seedMinting({
+      ...(await inviteStubEnv()),
+      STUB_EXIT_CODE: "64",
+      STUB_STDERR:
+        "info: reading input\nerror: the terms \u001b[31mneed\u001b[0m an ssn column\n",
+    });
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    const response = await postInvitation(validWebrtcInvitationRequest());
+    expect(response.status).toBe(400);
+    const body = (await response.json()) as {
+      reason: string;
+      cliMessage: string;
+      filesLeft: Array<string>;
+    };
+    expect(body.reason).toBe("invitation-refused");
+    expect(body.filesLeft).toEqual([]);
+    expect(body.cliMessage).toMatch(/^the CLI last wrote on stderr: /);
+    expect(body.cliMessage).toContain("an ssn column");
+    expect(body.cliMessage).not.toContain("\u001b");
+    expect(fs.readdirSync(root)).toEqual([]);
+    expect(manager.occupiedSlotId()).toBeNull();
+  });
+
+  test("a refused mint's long stderr reaches the alert with its reason line whole and nothing cut after it", async () => {
+    const reason =
+      "error: the terms need an ssn column, which the input file does not have";
+    const { manager } = await seedMinting({
+      ...(await inviteStubEnv()),
+      STUB_EXIT_CODE: "64",
+      STUB_STDERR: `${"info: reading input\n".repeat(2000)}${reason}\n`,
+    });
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    const response = await postInvitation(validWebrtcInvitationRequest());
+    const body = (await response.json()) as { cliMessage: string };
+    const { message } = consoleInvitationMintAlert({
+      kind: "cli-refused",
+      cliMessage: body.cliMessage,
+      filesLeft: [],
+    });
+    const afterReason = message.slice(message.indexOf(reason) + reason.length);
+    expect(message).toContain(reason);
+    expect(afterReason).not.toContain(DISPLAY_TRUNCATION_MARKER);
+  });
+
+  test("an alcove invite that exits non-zero with nothing on stderr answers no message", async () => {
+    const { manager, root } = await seedMinting({ STUB_EXIT_CODE: "70" });
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    const response = await postInvitation(validWebrtcInvitationRequest());
+    expect(await response.json()).toEqual({
+      reason: "invitation-refused",
+      cliMessage: null,
+      filesLeft: [],
+    });
+    expect(fs.readdirSync(root)).toEqual([]);
+  });
+
+  test("a token whose secret is not the key file's mints nothing", async () => {
+    const { manager, root } = await seedMinting({
+      ...(await inviteStubEnv()),
+      STUB_INVITE_KEY: JSON.stringify({ sharedSecret: OTHER_SHARED_SECRET }),
+    });
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    const response = await postInvitation(validWebrtcInvitationRequest());
+    expect(response.status).toBe(500);
+    expect(await response.text()).toBe("");
+    expect(fs.readdirSync(root)).toEqual([]);
+  });
+
+  test.each([
+    ["a shared secret", { sharedSecret: VALID_SHARED_SECRET }],
+    ["inline input", { inputCsv: "ssn\n1\n" }],
+    ["an acceptor's side", { side: "acceptor" }],
+    ["no lifetime", { lifetimeSeconds: undefined }],
+    ["a lifetime past a year", { lifetimeSeconds: 366 * 24 * 60 * 60 }],
+    ["a fractional lifetime", { lifetimeSeconds: 1.5 }],
+  ])("refuses a request with %s before anything runs", async (_, overrides) => {
+    const { manager, root } = await seedMinting();
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    const response = await postInvitation({
+      ...validWebrtcInvitationRequest(),
+      ...overrides,
+    });
+    expect(response.status).toBe(400);
+    expect(await response.text()).toBe("");
+    expect(fs.readdirSync(root)).toEqual([]);
   });
 });
 

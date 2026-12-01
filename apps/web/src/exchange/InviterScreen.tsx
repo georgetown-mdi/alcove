@@ -18,6 +18,10 @@ import {
 } from "@alcove/core";
 
 import {
+  ConsoleInvitationMintError,
+  mintConsoleInvitation,
+} from "@psi/jobClient/consoleInvitationClient";
+import {
   InvitationFileError,
   NoSignalingAddressError,
   generateInvitation,
@@ -33,6 +37,7 @@ import {
   unnameableColumnsAlert,
 } from "@psi/columnNames";
 import { columnSamplesFromRows } from "@psi/columnSamples";
+import { consoleInvitationMintAlert } from "@console/consoleInvitationModel";
 import { createManagedExchange } from "@psi/managed/managedExchangeStore";
 import { deleteSftpConnection } from "@psi/jobClient/sftpAuthoringClient";
 import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
@@ -226,7 +231,12 @@ import { TopBar } from "./TopBar";
 import { YourFileSection } from "./YourFileSection";
 import { serverJobPeerWindowBody } from "./RunSurface";
 import { timelineSteps } from "./exchangeRun";
-import { useInviterExchange } from "./useInviterExchange";
+
+import {
+  consoleInvitationRequest,
+  inviterServerJobTransport,
+  useInviterExchange,
+} from "./useInviterExchange";
 
 import {
   RECURRING_SETUP_NOTE,
@@ -256,6 +266,7 @@ import type { RailStep } from "@psi/rail";
 
 import type {
   ConnectionEndpointRequest,
+  ConsoleInvitationMint,
   GeneratedInvitation,
   InvitationFileFailure,
 } from "@psi/invitation";
@@ -281,6 +292,7 @@ import type {
   SemanticType,
   Standardization,
   TransformRefusal,
+  WebRTCEndpoint,
 } from "@alcove/core";
 
 /** Stable empty inputs for {@link useNonEmptyRates} before a file is acquired,
@@ -1368,6 +1380,35 @@ export function InviterScreen() {
     return sourceFile !== undefined ? { file: sourceFile } : undefined;
   }
 
+  // The console's mint of a WebRTC invitation: the run's settings, as the run
+  // states them, go to POST /api/jobs/invitation, whose alcove invite child
+  // writes the key file and prints the token.
+  function consoleInvitationMint(
+    endpoint: WebRTCEndpoint,
+  ): ConsoleInvitationMint {
+    return async (prepared) => {
+      if (inputSource === undefined)
+        throw new Error("no input source for the console invitation");
+      const mintTransport = inviterServerJobTransport("webrtc", {
+        connectionEndpoint: endpoint,
+      });
+      return mintConsoleInvitation(
+        consoleInvitationRequest({
+          prepared,
+          inputSource,
+          ...(mintTransport.channel === "webrtc" &&
+          mintTransport.signalingServer !== undefined
+            ? { signalingServer: mintTransport.signalingServer }
+            : {}),
+          options: runOptions,
+          runDiagnostics: runDiagnosticsFields,
+          receipts: receiptsIntentFields(receipts),
+          ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
+        }),
+      );
+    };
+  }
+
   // Minting binds the invitation to the file's columns through generateInvitation --
   // re-parsing the retained File on the hosted build (the fail-closed parse
   // boundary), or the profiled columns on the console -- so the embedded terms and
@@ -1412,6 +1453,7 @@ export function InviterScreen() {
     // partner's own invitation already contains.
     let kitEndpoint: AcceptKitEndpoint | undefined;
     let location = invitationLocation(connection?.signaling);
+    let consoleMint: ConsoleInvitationMint | undefined;
     if (
       transport === "webrtc" &&
       continuesOpenedExchange &&
@@ -1475,9 +1517,11 @@ export function InviterScreen() {
         dispatch({ type: "mint-finished" });
         return;
       }
-      connectionEndpoint = webrtcEndpointForSignalingServer(current);
+      const shownEndpoint = webrtcEndpointForSignalingServer(current);
+      connectionEndpoint = shownEndpoint;
       if (current.webAppOrigin !== undefined)
         location = { ...location, origin: current.webAppOrigin };
+      consoleMint = consoleInvitationMint(shownEndpoint);
     } else if (transport === "sftp") {
       if (sftpConnection == null) return;
       // The create gate holds a split-directory connection whose retain mode was
@@ -1562,6 +1606,7 @@ export function InviterScreen() {
           ? { ownRelay: connection.ownRelay }
           : {}),
         defaultRelayOn: connection?.defaultRelayOn === true,
+        ...(consoleMint !== undefined ? { mint: consoleMint } : {}),
       });
       // The bilateral file-handling choices are captured beside the locator:
       // the lockless rendezvous from the options block the run itself holds
@@ -1591,6 +1636,11 @@ export function InviterScreen() {
         dispatch({
           type: "mint-failed",
           alert: invitationFileAlert(error.failure),
+        });
+      } else if (error instanceof ConsoleInvitationMintError) {
+        dispatch({
+          type: "mint-failed",
+          alert: consoleInvitationMintAlert(error.refusal),
         });
       } else if (error instanceof NoSignalingAddressError) {
         dispatch({

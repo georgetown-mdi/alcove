@@ -12,11 +12,13 @@ import {
   SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL,
   WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
   WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL,
+  WORKING_FOLDER_INVITATION_ABSENT_REFUSAL,
   WORKING_FOLDER_UNWRITABLE_REFUSAL,
 } from "@jobContract/jobCreateRefusal";
 import {
   ConsoleShuttingDownError,
   ExchangeBusyError,
+  InvitationMintBusyError,
   JobIntentUncomposableError,
   JobRendezvousRetainRequiredError,
   JobRendezvousUnavailableError,
@@ -87,6 +89,8 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
     jobJsonResponse({ id: error.activeJobId }, 409),
   ),
   answering(ConsoleShuttingDownError, () => jobEmptyResponse(503)),
+  // An invitation is being minted, which writes the working folder's files.
+  answering(InvitationMintBusyError, () => jobEmptyResponse(409)),
   answering(JobSigningIdentityExposedError, () =>
     refusalResponse(SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL),
   ),
@@ -122,18 +126,25 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
     refusalResponse(OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL),
   ),
   // The working folder already holds an alcove.yaml or .alcove.key a webrtc
-  // run would write when it starts: the token says whether they are the pair
-  // an earlier exchange on this console left. A folder that refused the write
-  // is a server-side 500, named so the operator is sent to the mount.
-  answering(WorkingFolderFilesRefusedError, (error) =>
-    error.fault === "present"
-      ? refusalResponse(
+  // run would write when it starts, or that is not the run's invitation's:
+  // the token says whether they are the pair an earlier exchange on this
+  // console left. An inviter's run finding neither file of its invitation's
+  // mint is refused by its own token. A folder that refused the write is a
+  // server-side 500, named so the operator is sent to the mount.
+  answering(WorkingFolderFilesRefusedError, (error) => {
+    switch (error.fault) {
+      case "present":
+        return refusalResponse(
           error.heldByConsoleExchange
             ? WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL
             : WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
-        )
-      : refusalResponse(WORKING_FOLDER_UNWRITABLE_REFUSAL, 500),
-  ),
+        );
+      case "absent":
+        return refusalResponse(WORKING_FOLDER_INVITATION_ABSENT_REFUSAL);
+      case "unwritable":
+        return refusalResponse(WORKING_FOLDER_UNWRITABLE_REFUSAL, 500);
+    }
+  }),
   // The invitation names a coordination server other than the one the
   // console holds, which a later change on another tab or a restart replaced
   // or forgot.
@@ -158,6 +169,17 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   answering(SignalingServerUnavailableError, () => jobEmptyResponse(400)),
   answering(SigningIdentityLocationError, () => jobEmptyResponse(400)),
 ];
+
+/** The answer {@link CREATE_ERROR_RESPONSES} gives `error`, or undefined
+ * where no row matches. Shared with the invitation mint, which refuses on the
+ * same console state. */
+export function createErrorResponse(error: unknown): Response | undefined {
+  for (const respond of CREATE_ERROR_RESPONSES) {
+    const response = respond(error);
+    if (response !== undefined) return response;
+  }
+  return undefined;
+}
 
 /**
  * `POST /api/jobs` -- create and start an exchange job from a typed intent.
@@ -221,13 +243,9 @@ export const route = defineJobRoute({
       try {
         id = await gate.manager.createJob(parsed.data);
       } catch (error) {
-        for (const respond of CREATE_ERROR_RESPONSES) {
-          const response = respond(error);
-          if (response !== undefined) return response;
-        }
         // Workdir creation or an input write failed (the manager has already
         // cleaned up); no internal detail crosses the boundary.
-        return jobEmptyResponse(500);
+        return createErrorResponse(error) ?? jobEmptyResponse(500);
       }
       return jobJsonResponse({ id }, 201);
     },

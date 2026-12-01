@@ -280,8 +280,9 @@ function composedAuthentication(
 
 /**
  * Serialize the CLI key file body. Only the shared secret is written; no
- * `expires` is stamped, so a server-driven job holds no invitation-token
- * lifetime of its own.
+ * `expires` is stamped, so a job whose key file the console writes holds no
+ * invitation-token lifetime of its own. A webrtc inviter's key file is the
+ * one `alcove invite` wrote, with the invitation's `expires`.
  *
  * @throws {Error} for an intent stating no secret -- a run of the opened
  *   configuration, which uses the key file beside it and composes none.

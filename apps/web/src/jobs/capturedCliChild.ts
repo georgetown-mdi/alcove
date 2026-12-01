@@ -1,14 +1,18 @@
 import { spawn } from "node:child_process";
 
-import { sanitizedChildEnv } from "./cliDriver";
+import { partnerOriginText } from "@alcove/core";
+
+import { retainRedactedTail, sanitizedChildEnv } from "./cliDriver";
 
 import type { ChildProcess } from "node:child_process";
+import type { PartnerOriginText } from "@alcove/core";
 
 /**
  * The one spawn boundary the console's short-lived CLI drivers cross: the
  * host-key probe ({@link ./sftpProbe}), the signing-identity fingerprint
  * ({@link ./signingIdentity}), the terms-proposal apply
- * ({@link ./termsProposal}), and the relay check ({@link ./relayCheck}). Each
+ * ({@link ./termsProposal}), the relay check ({@link ./relayCheck}), and the
+ * invitation mint ({@link ./inviteChild}). Each
  * is a request-scoped child that prints at most a single line and exits, so
  * all need the same three controls -- a no-shell argv
  * array, a capped stdout read, and a watchdog that bounds the child's lifetime
@@ -22,10 +26,12 @@ import type { ChildProcess } from "node:child_process";
  *
  * `spawn` with an argv ARRAY and `shell: false` is the same allowlisted-argv
  * discipline `runCliChild` uses, so no value a caller composes is ever an
- * interpretable token. stderr is drained and DISCARDED: it can name filesystem
- * paths inside the container and can contain bytes an untrusted server chose, so
- * nothing this boundary returns is derived from it, while draining keeps a chatty
- * child's pipe from filling and blocking it.
+ * interpretable token. stderr is drained and DISCARDED unless a caller passes
+ * `stderrTailCap`: it can name filesystem paths inside the container and can
+ * contain bytes an untrusted server chose, so a caller that shows it takes a
+ * bounded, redacted tail branded {@link PartnerOriginText}, whose one way to an
+ * operator labels, control-replaces and fits it. Draining keeps a chatty child's
+ * pipe from filling and blocking it.
  */
 
 /**
@@ -44,12 +50,18 @@ const CAPTURED_STDOUT_CAP = 4096;
  * - `timedOut`: the watchdog killed it (it outlived the caller's budget).
  * - `exited`: it ended on its own. `code` is its exit code, or null when a signal
  *   ended it; `stdout` is the captured text, or undefined when the read
- *   overflowed the cap.
+ *   overflowed the cap. `stderrTail` is present only for a caller that passed
+ *   `stderrTailCap`: the trimmed tail, or null when the child wrote none.
  */
 type CapturedChildOutcome =
   | { kind: "spawnFailed" }
   | { kind: "timedOut" }
-  | { kind: "exited"; code: number | null; stdout: string | undefined };
+  | {
+      kind: "exited";
+      code: number | null;
+      stdout: string | undefined;
+      stderrTail?: PartnerOriginText | null;
+    };
 
 /**
  * A request to end a captured child before its watchdog: `signal`'s abort
@@ -86,6 +98,9 @@ export function runCapturedCliChild(args: {
   sigtermMs: number;
   sigkillGraceMs: number;
   stdoutCap?: number;
+  /** Retain the last this-many code units of stderr, redacted, for the
+   * outcome's `stderrTail`; absent discards stderr. */
+  stderrTailCap?: number;
   stop?: CapturedChildStop;
 }): Promise<CapturedChildOutcome> {
   const stdoutCap = args.stdoutCap ?? CAPTURED_STDOUT_CAP;
@@ -116,7 +131,20 @@ export function runCapturedCliChild(args: {
         }
       });
     }
-    child.stderr?.resume();
+    const stderrTailCap = args.stderrTailCap;
+    const stderrTail =
+      stderrTailCap === undefined
+        ? undefined
+        : retainRedactedTail(child.stderr, stderrTailCap);
+    if (stderrTail === undefined) child.stderr?.resume();
+    const stderrTailField = ():
+      { stderrTail: PartnerOriginText | null } | Record<never, never> => {
+      if (stderrTail === undefined) return {};
+      const trimmed = stderrTail().trim();
+      return {
+        stderrTail: trimmed.length === 0 ? null : partnerOriginText(trimmed),
+      };
+    };
 
     let timedOut = false;
     let settled = false;
@@ -168,6 +196,7 @@ export function runCapturedCliChild(args: {
                 kind: "exited",
                 code,
                 stdout: stdoutOverflow ? undefined : stdout,
+                ...stderrTailField(),
               },
       );
     });

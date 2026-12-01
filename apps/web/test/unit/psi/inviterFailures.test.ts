@@ -623,7 +623,7 @@ describe("failureFor", () => {
   test.each([
     [
       WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL,
-      "an exchange this console started",
+      "another invitation this console created or accepted",
     ],
     [
       WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,

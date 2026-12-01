@@ -85,6 +85,12 @@ export const WORKING_FOLDER_UNWRITABLE_REFUSAL = "working-folder-unwritable";
 export const COORDINATION_SERVER_CHANGED_REFUSAL =
   "coordination-server-changed";
 
+/** The token for a webrtc inviter's run refused because neither the
+ * `alcove.yaml` nor the `.alcove.key` its invitation's mint left is in the
+ * working folder: the run writes neither. */
+export const WORKING_FOLDER_INVITATION_ABSENT_REFUSAL =
+  "working-folder-invitation-absent";
+
 /** Every refusal token a create rejection can name. The union, the allowlist
  * over a rejection's body, and the browser's copy table all derive from it, so
  * a token added here does not compile until that table gives it copy. */
@@ -103,6 +109,7 @@ const JOB_CREATE_REFUSAL_REASONS = [
   WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL,
   WORKING_FOLDER_UNWRITABLE_REFUSAL,
   COORDINATION_SERVER_CHANGED_REFUSAL,
+  WORKING_FOLDER_INVITATION_ABSENT_REFUSAL,
 ] as const;
 
 /** The refusal tokens a create rejection can name. */

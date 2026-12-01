@@ -877,28 +877,14 @@ function sanitizeValue(value: unknown): unknown {
 function attachStderrTail(child: ChildProcess): {
   read: () => CliRunDiagnostics;
 } {
-  let tail = "";
-  const redactor = createPrivateKeyStreamRedactor();
-  const retain = (text: string): void => {
-    if (text.length > 0) tail = (tail + text).slice(-STDERR_TAIL_CAP);
-  };
-  const stderr = child.stderr;
-  if (stderr !== null) {
-    stderr.setEncoding("utf8");
-    stderr.on("data", (chunk: string) => {
-      retain(redactor.push(chunk));
-    });
-    stderr.on("end", () => {
-      retain(redactor.close());
-    });
-  }
+  const tail = retainRedactedTail(child.stderr, STDERR_TAIL_CAP);
   // Trimmed, tested for emptiness and searched for the teardown clause HERE,
   // the last place the bytes are a plain string: past the brand nothing can
   // read a length, a boundary or a substring off them, and a run whose child
   // wrote nothing must carry no cause link rather than an empty one.
   return {
     read: () => {
-      const trimmed = tail.trim();
+      const trimmed = tail().trim();
       return {
         stderrTail: trimmed.length === 0 ? null : partnerOriginText(trimmed),
         transportTeardownOverran: trimmed.includes(
@@ -907,6 +893,33 @@ function attachStderrTail(child: ChildProcess): {
       };
     },
   };
+}
+
+/**
+ * Retain the last `cap` code units `stream` delivers, private-key material
+ * redacted from the stream before the window clips it
+ * ({@link attachStderrTail} states why that order). The read is untrimmed and
+ * RAW: escaping is the display sink's.
+ */
+export function retainRedactedTail(
+  stream: Readable | null,
+  cap: number,
+): () => string {
+  let tail = "";
+  const redactor = createPrivateKeyStreamRedactor();
+  const retain = (text: string): void => {
+    if (text.length > 0) tail = (tail + text).slice(-cap);
+  };
+  if (stream !== null) {
+    stream.setEncoding("utf8");
+    stream.on("data", (chunk: string) => {
+      retain(redactor.push(chunk));
+    });
+    stream.on("end", () => {
+      retain(redactor.close());
+    });
+  }
+  return () => tail;
 }
 
 /**

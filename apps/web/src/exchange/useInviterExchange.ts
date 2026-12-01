@@ -45,6 +45,7 @@ import {
   SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL,
   WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
   WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL,
+  WORKING_FOLDER_INVITATION_ABSENT_REFUSAL,
   WORKING_FOLDER_UNWRITABLE_REFUSAL,
   isJobCreateRefusalReason,
 } from "@jobContract/jobCreateRefusal";
@@ -55,6 +56,7 @@ import {
   RelayedTerminalError,
   createFetchJobApiClient,
   createServerJobExchangeDriver,
+  intentFor,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import {
   NEWER_KEY_FILE_REMEDY,
@@ -162,8 +164,17 @@ import type {
   ServerJobExchangeTransport,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ExchangeDriver } from "@psi/exchangeDriver";
-import type { GeneratedInvitation } from "@psi/invitation";
-import type { JobExchangeOptions } from "@jobContract/intentSchemas";
+
+import type {
+  ConsoleInvitationMintRequest,
+  GeneratedInvitation,
+} from "@psi/invitation";
+import type {
+  JobExchangeOptions,
+  JobSignalingServerEndpoint,
+  JobWebrtcInvitationRequest,
+} from "@jobContract/intentSchemas";
+
 import type { LoadedEnforcementRecords } from "@console/loadedConfig";
 import type { ReceiptsIntentFields } from "@psi/receiptsModel";
 import type { RunDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
@@ -509,8 +520,8 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
   [WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL]: () =>
     workingFolderHoldsExchangeFailure(
       "The console did not start this exchange. Your working folder " +
-        "holds alcove.yaml and .alcove.key from an exchange this console " +
-        "started with an earlier invitation. ",
+        "holds the alcove.yaml and .alcove.key of another invitation this " +
+        "console created or accepted. ",
     ),
   // A WebRTC run whose alcove.yaml and .alcove.key the working folder refused.
   // Nothing was written, so once the mount is fixed a retry of the same
@@ -550,6 +561,18 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
             "Start over, check the coordination server and relay, then " +
             "create a fresh invitation.",
         },
+  // A WebRTC invitation whose alcove.yaml and .alcove.key are both gone from
+  // the working folder: the run writes neither, so a retry refuses
+  // identically, and the folder is empty for a new invitation.
+  [WORKING_FOLDER_INVITATION_ABSENT_REFUSAL]: () => ({
+    category: "config",
+    title: "This invitation's files are not in your working folder",
+    message:
+      "The console did not start this exchange. The alcove.yaml and " +
+      ".alcove.key created with this invitation are no longer in your " +
+      "working folder. Start over, create a fresh invitation, and send your " +
+      "partner the new one.",
+  }),
   // A WebRTC run of the opened configuration whose file is no longer one the
   // console runs in place: the file has to be fixed and opened again.
   [OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL]: () => ({
@@ -1270,12 +1293,12 @@ export function inviterServerJobConfig({
   minted: Pick<
     GeneratedInvitation,
     | "linkageTerms"
-    | "sharedSecret"
     | "metadata"
     | "standardization"
     | "includeOwnColumns"
     | "includeMatchingKey"
-  >;
+  > &
+    Partial<Pick<GeneratedInvitation, "sharedSecret">>;
   inputSource: JobInputSource;
   transport: ServerJobExchangeTransport;
   /** The enforcement records a loaded configuration stated, forwarded unchanged.
@@ -1294,7 +1317,7 @@ export function inviterServerJobConfig({
     transport,
     side: "inviter",
     linkageTerms: minted.linkageTerms,
-    ...(mountedConfigurationOpened === true
+    ...(mountedConfigurationOpened === true || minted.sharedSecret === undefined
       ? {}
       : { sharedSecret: minted.sharedSecret }),
     inputSource,
@@ -1319,6 +1342,58 @@ export function inviterServerJobConfig({
       ? { mountedConfigurationConverted }
       : {}),
     ...loadedEnforcementRecords,
+  };
+}
+
+/**
+ * The body of the console's `POST /api/jobs/invitation`: the settings the
+ * run's intent states ({@link inviterServerJobConfig}), less any secret, and
+ * the lifetime, so the `alcove.yaml` the console writes before `alcove invite`
+ * mints over it is the one the run reads.
+ *
+ * @internal exported for testing
+ */
+export function consoleInvitationRequest({
+  prepared,
+  inputSource,
+  signalingServer,
+  ...choices
+}: {
+  prepared: ConsoleInvitationMintRequest;
+  inputSource: JobInputSource;
+  /** The server this page showed, for the console to refuse the mint unless
+   * it is the one it holds. */
+  signalingServer?: JobSignalingServerEndpoint;
+} & ServerJobRunChoices): JobWebrtcInvitationRequest {
+  if (inputSource.kind !== "workFile")
+    throw new Error("a console invitation reads a mounted input file");
+  const intent = intentFor(
+    inviterServerJobConfig({
+      minted: prepared,
+      inputSource,
+      transport: {
+        channel: "webrtc",
+        ...(signalingServer !== undefined ? { signalingServer } : {}),
+      },
+      ...choices,
+    }),
+  );
+  if (intent.channel !== "webrtc")
+    throw new Error("a console invitation is a webrtc one");
+  const {
+    mode: _mode,
+    sharedSecret: _sharedSecret,
+    inputCsv: _inputCsv,
+    expectedPartnerDeduplicate: _expectedPartnerDeduplicate,
+    mountedConfigurationOpened: _mountedConfigurationOpened,
+    mountedConfigurationConverted: _mountedConfigurationConverted,
+    ...settings
+  } = intent;
+  return {
+    ...settings,
+    side: "inviter",
+    inputFile: { name: inputSource.name },
+    lifetimeSeconds: prepared.lifetimeSeconds,
   };
 }
 

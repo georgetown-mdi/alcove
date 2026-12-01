@@ -1,9 +1,9 @@
 /**
- * The `alcove.yaml` and `.alcove.key` of a console webrtc exchange. The
- * console writes both into the working folder when the run starts, as
- * `alcove invite` writes them for an exchange `alcove exchange` runs later,
- * and the CLI rotates the key and records the partner's pin in them in place,
- * so the same folder runs the exchange again from the command line.
+ * The `alcove.yaml` and `.alcove.key` of a console webrtc exchange. For an
+ * invitation the console writes `alcove.yaml` and its `alcove invite` child
+ * writes the key; for an acceptance the console writes both when the run
+ * starts. The CLI rotates the key and records the partner's pin in them in
+ * place, so the same folder runs the exchange again from the command line.
  */
 
 import crypto from "node:crypto";
@@ -26,6 +26,8 @@ import { MAX_CONFIGURATION_FILE_BYTES } from "./configLoad";
 import { MAX_MOUNTED_KEY_FILE_BYTES } from "./mountedKeyFile";
 import { readBoundedMountedBytes } from "./boundedMountedFile";
 import { writeReplacing } from "./configHandBack";
+
+import type { WorkingFolderExchangeFileName } from "@jobContract/consoleInvitation";
 
 /** The paths of an exchange's configuration and key file. */
 export interface ExchangeFilePaths {
@@ -51,22 +53,32 @@ function digestOf(bytes: Buffer): string {
   return crypto.createHash("sha256").update(bytes).digest("hex");
 }
 
+/** Why a webrtc run's files refused it ({@link WorkingFolderFilesRefusedError}). */
+export type WorkingFolderFilesFault = "present" | "unwritable" | "absent";
+
+const WORKING_FOLDER_FILES_FAULT_MESSAGES: Record<
+  WorkingFolderFilesFault,
+  string
+> = {
+  present: "the working folder already holds an exchange configuration",
+  unwritable:
+    "the exchange configuration could not be written to the working folder",
+  absent: "the working folder holds neither file of the invitation's mint",
+};
+
 /**
- * Thrown when a webrtc run cannot write its files into the working folder:
- * `present` when an `alcove.yaml` or `.alcove.key` is already there,
- * `unwritable` when the folder refused the write. `heldByConsoleExchange` says
- * both files are there with the bytes an earlier exchange on this console
- * left. Nothing is left behind.
+ * Thrown when a webrtc run cannot run over or write its files in the working
+ * folder: `present` when an `alcove.yaml` or `.alcove.key` is already there
+ * and is not the run's own, `unwritable` when the folder refused the write,
+ * `absent` when an inviter's run finds neither file its invitation's mint
+ * left. `heldByConsoleExchange` says both files are there with the bytes an
+ * earlier exchange on this console left. Nothing is left behind.
  */
 export class WorkingFolderFilesRefusedError extends Error {
-  readonly fault: "present" | "unwritable";
+  readonly fault: WorkingFolderFilesFault;
   readonly heldByConsoleExchange: boolean;
-  constructor(fault: "present" | "unwritable", heldByConsoleExchange = false) {
-    super(
-      fault === "present"
-        ? "the working folder already holds an exchange configuration"
-        : "the exchange configuration could not be written to the working folder",
-    );
+  constructor(fault: WorkingFolderFilesFault, heldByConsoleExchange = false) {
+    super(WORKING_FOLDER_FILES_FAULT_MESSAGES[fault]);
     this.name = "WorkingFolderFilesRefusedError";
     this.fault = fault;
     this.heldByConsoleExchange = heldByConsoleExchange;
@@ -89,6 +101,25 @@ export function workingFolderExchangeFilePaths(
 export function workingFolderExchangeFilesPresent(dataRoot: string): boolean {
   const { configPath, keyPath } = workingFolderExchangeFilePaths(dataRoot);
   return jobPathPresent(configPath) || jobPathPresent(keyPath);
+}
+
+/** The names of the working folder's two exchange files that may still be
+ * there: taken by anything, a link included, or not known to be gone. */
+export function workingFolderExchangeFilesLeft(
+  dataRoot: string,
+): Array<WorkingFolderExchangeFileName> {
+  const { configPath, keyPath } = workingFolderExchangeFilePaths(dataRoot);
+  const mayRemain = (filePath: string): boolean => {
+    try {
+      return fs.lstatSync(filePath, { throwIfNoEntry: false }) !== undefined;
+    } catch {
+      return true;
+    }
+  };
+  return [
+    ...(mayRemain(configPath) ? [JOB_FILE_NAMES.config] : []),
+    ...(mayRemain(keyPath) ? [JOB_FILE_NAMES.key] : []),
+  ];
 }
 
 /** Remove `filePath` if present, leaving the caller's own error the one
@@ -152,6 +183,47 @@ export function createWorkingFolderExchangeFiles(
 }
 
 /**
+ * Write `config` into the working folder as `alcove.yaml`, owner-only and
+ * only where nothing is at either exchange file name, for `alcove invite` to
+ * mint over and write `.alcove.key` beside.
+ *
+ * @throws {WorkingFolderFilesRefusedError} when either name is taken or the
+ *   folder cannot be written.
+ */
+export function createWorkingFolderConfiguration(
+  dataRoot: string,
+  config: string,
+): void {
+  if (workingFolderExchangeFilesPresent(dataRoot))
+    throw new WorkingFolderFilesRefusedError("present");
+  const { configPath } = workingFolderExchangeFilePaths(dataRoot);
+  try {
+    createOwnerOnly(configPath, Buffer.from(config, "utf8"));
+  } catch (error) {
+    throw new WorkingFolderFilesRefusedError(
+      (error as NodeJS.ErrnoException).code === "EEXIST"
+        ? "present"
+        : "unwritable",
+    );
+  }
+}
+
+/** Remove both of the working folder's exchange file names, whatever is at
+ * them: for a mint that failed, whose files only it and its child wrote. */
+export function removeWorkingFolderExchangeFiles(dataRoot: string): void {
+  const { configPath, keyPath } = workingFolderExchangeFilePaths(dataRoot);
+  fs.rmSync(keyPath, { force: true });
+  fs.rmSync(configPath, { force: true });
+}
+
+/** The shared secret the working folder's `.alcove.key` holds, read without
+ * following a link, or undefined where no key file Alcove reads is there. */
+export function workingFolderKeySecret(dataRoot: string): string | undefined {
+  const key = readWorkingFolderExchangeFiles(dataRoot).key;
+  return key === undefined ? undefined : keyFileSecret(key);
+}
+
+/**
  * The working folder's pair on disk: each file's bytes where a regular
  * file within its size bound is at the name, read without following a link,
  * else undefined.
@@ -211,16 +283,19 @@ export function workingFolderExchangeFilesMatch(
 }
 
 function keyFileHoldsSecretOf(key: Buffer, invitation: string): boolean {
+  const secret = keyFileSecret(key);
+  return secret !== undefined && invitationIdOf(secret) === invitation;
+}
+
+function keyFileSecret(key: Buffer): string | undefined {
   let parsed: unknown;
   try {
     parsed = parseSensitiveJson(key.toString("utf8"), "key file");
   } catch {
-    return false;
+    return undefined;
   }
   const keyFile = KeyFileSchema.safeParse(parsed);
-  return (
-    keyFile.success && invitationIdOf(keyFile.data.sharedSecret) === invitation
-  );
+  return keyFile.success ? keyFile.data.sharedSecret : undefined;
 }
 
 /**

@@ -340,6 +340,7 @@ export {
   displayText,
   renderedDisplayCost,
   clipToRenderedCost,
+  clipToRenderedCostKeepingEnd,
   replaceControlCharactersForDisplay,
   trimPartialControlCharacterMarker,
   DISPLAY_TRUNCATION_MARKER,
@@ -380,6 +381,7 @@ export type { MessageWithOperatorText } from "./utils/operatorSuppliedText";
 export {
   partnerOriginText,
   errorWithPartnerCauseLinks,
+  PARTNER_LABELLED_VALUE_BUDGET,
 } from "./utils/partnerOriginText";
 export type { PartnerOriginText } from "./utils/partnerOriginText";
 // The delimiting grammar for a linkage-terms value named in an operator-facing
