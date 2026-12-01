@@ -6,7 +6,7 @@ title: "Signing Receipts in the Web App"
 
 _Status: open.
 The maintainer ruled that the hosted web app signs exchange receipts, one-off and recurring, as the CLI and console do under `signing.mode: certificate`.
-Parts 1 and 4 are settled and section 5 is built; parts 2 and 3 await the maintainer's ruling.
+Parts 1 and 4 state a choice and section 5 is built; parts 2 and 3 await the maintainer's ruling.
 The normative rows are in [PROTOCOL.md](../spec/PROTOCOL.md#signing-identity-and-certificate-pinning), [EXCHANGE_RECORD.md](../spec/EXCHANGE_RECORD.md#signed-receipt) and [CREDENTIAL_STORAGE.md](../spec/CREDENTIAL_STORAGE.md#browser-sftp-client-key); this note does not restate them.
 See [docs/notes/README.md](README.md)._
 
