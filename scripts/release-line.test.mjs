@@ -102,6 +102,16 @@ describe("whether a release tag is on the newest release line", () => {
     );
   });
 
+  it("moves latest down for a first final release below a published prerelease", () => {
+    expect(
+      releaseLine("v0.9.0", ["v1.0.0-rc.1", "v0.9.0"], noReleasesRead),
+    ).toEqual({
+      newest: true,
+      prerelease: false,
+      movesLatest: true,
+    });
+  });
+
   it("is a prerelease never on the newest line", () => {
     for (const tag of ["v0.9.0-beta.1", "v0.9.0-rc.1", "v10.0.0-rc.12"]) {
       for (const releases of [[], WITH_FINAL]) {

@@ -6,7 +6,9 @@
 // the `latest` and `latest-fips` image tags, and is marked the latest GitHub
 // Release. A tag on an older line, such as a hotfix of the previous major,
 // publishes everything else as any release does, and none of those three, so
-// production and `latest` never move back.
+// production and `latest` never move back to an older line. The one move down
+// is a first final release on a lower version than a prerelease that already
+// moved `latest`: once a final release exists, `latest` follows the newest final.
 //
 // The rule, read from the release tags the repository holds when the job runs:
 // the pushed tag is on the newest line when no release tag names a higher
