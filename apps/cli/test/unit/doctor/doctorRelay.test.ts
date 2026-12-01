@@ -199,9 +199,11 @@ function scriptedGathering(
     const answer = answers[server.urls as string];
     if (answer === "never")
       return new Promise((resolve) =>
-        signal.addEventListener("abort", () => resolve(false)),
+        signal.addEventListener("abort", () =>
+          resolve({ gathered: false, errorCodes: [] }),
+        ),
       );
-    return Promise.resolve(answer === true);
+    return Promise.resolve({ gathered: answer === true, errorCodes: [] });
   };
 }
 
@@ -740,7 +742,7 @@ test("the relay a run allocates on that gives none fails the check, with the run
     `${OWN_TURN} over TCP, the relay a run allocates on: ` +
       `${NO_RELAY_CANDIDATE_GATHERED} within 30 s.`,
   );
-  expect(own.meaning).toContain("the check cannot tell which");
+  expect(own.meaning).toContain("the reason is not reported");
   expect(own.meaning).toContain("alcove enroll-relay");
   const lines = verdictLines(report).join("\n");
   expect(lines).toContain(`FAIL: ${OWN_TURN} over TCP`);
@@ -843,31 +845,27 @@ test("a relay that has not answered when the bound expires is reported not reach
   });
 });
 
-test("a turn: relay not reached does not name a certificate, and a turns: relay does", async () => {
-  writeConfig(webrtcConnection({ turn: [{ url: OWN_TURN }] }));
-  const plain = await checkRelay({
-    configFile,
-    keyFile,
-    writeStatementLine: () => undefined,
-    gather: scriptedGathering({ [OWN_TURN]: false }, []),
-  });
-  writeConfig(webrtcConnection({ turn: [{ url: INVITATION_TURN }] }));
-  const tls = await checkRelay({
-    configFile,
-    keyFile,
-    writeStatementLine: () => undefined,
-    gather: scriptedGathering({ [INVITATION_TURN]: false }, []),
-  });
+test.each([OWN_TURN, INVITATION_TURN])(
+  "a failure whose reason is not reported names no cause at %s",
+  async (url) => {
+    writeConfig(
+      webrtcConnection({
+        turn: [{ url, username: "u", credential: "c" }],
+      }),
+    );
+    const report = await checkRelay({
+      configFile,
+      keyFile,
+      writeStatementLine: () => undefined,
+      gather: scriptedGathering({ [url]: false }, []),
+    });
 
-  expect(checkFor(plain, OWN_TURN).meaning).toContain(
-    "nothing on this host reached this relay, or the relay refused the " +
-      "credential; the reason is not reported",
-  );
-  expect(checkFor(plain, OWN_TURN).meaning).not.toContain("certificate");
-  expect(checkFor(tls, INVITATION_TURN).meaning).toContain(
-    "or it presented a certificate this host does not trust",
-  );
-});
+    expect(checkFor(report, url).meaning).toBe(
+      "this relay gave no relay address, and the reason is not reported, " +
+        "so the check cannot tell why.",
+    );
+  },
+);
 
 test("a gather that rejects ends the check with its error and aborts its signal", async () => {
   const signals: Array<AbortSignal> = [];

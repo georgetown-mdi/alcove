@@ -42,11 +42,55 @@ describe("relayCheckPlan", () => {
     expect(plan.contacted).toEqual({
       server: { source: "invitation", url: INVITATION_TURN },
       transport: "tls",
+      enrollsAtInvitationRegistrar: true,
     });
     expect(plan.notContacted).toEqual([]);
     expect(plan.leftOut.map((server) => server.url)).toEqual([OWN_TURN]);
     expect(plan.registrar).toEqual({ url: REGISTRAR, contacted: true });
   });
+
+  test.each<[string, Partial<WebRTCConnectionConfig>, boolean]>([
+    [
+      "an own TURN url, the run enrolling for the invitation's WebSocket relay",
+      {
+        turn: [{ url: OWN_TURN }],
+        invitationRelay: {
+          websocket: INVITATION_WEBSOCKET,
+          registrar: REGISTRAR,
+        },
+      },
+      false,
+    ],
+    [
+      "an own entry naming the invitation's TURN url, decided by the url",
+      {
+        turn: [{ url: INVITATION_TURN }],
+        invitationRelay: { turn: [INVITATION_TURN], registrar: REGISTRAR },
+      },
+      true,
+    ],
+    [
+      "the invitation's TURN url presented a static pair",
+      {
+        turn: [{ url: INVITATION_TURN, username: "u", credential: "c" }],
+        invitationRelay: { turn: [INVITATION_TURN], registrar: REGISTRAR },
+      },
+      false,
+    ],
+    [
+      "the invitation's TURN url with no registrar",
+      { invitationRelay: { turn: [INVITATION_TURN] } },
+      false,
+    ],
+  ])(
+    "whether a run enrolls on the first TURN url's account: %s",
+    (_label, extra, enrolls) => {
+      expect(
+        relayCheckPlan(connection(extra)).contacted
+          ?.enrollsAtInvitationRegistrar,
+      ).toBe(enrolls);
+    },
+  );
 
   test("refuses a connection listing no TURN url and no WebSocket relay", () => {
     expect(() => relayCheckPlan(connection({}))).toThrow(

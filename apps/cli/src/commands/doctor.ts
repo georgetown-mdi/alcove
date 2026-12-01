@@ -148,7 +148,12 @@ export async function checkRelay(
     minted === undefined
       ? configured
       : relayCheckConnection(minted.connection, minted.provider);
-  const plan = relayCheckPlan(connection, runRelayCredential, websocketDials);
+  const plan = relayCheckPlan(
+    connection,
+    runRelayCredential,
+    websocketDials,
+    minted,
+  );
   for (const line of relayHostStatementLines(
     relayHostStatement(plan, connection),
   ))

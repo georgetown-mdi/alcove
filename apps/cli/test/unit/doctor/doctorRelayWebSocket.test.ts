@@ -460,7 +460,7 @@ function gatheringFor(
 ): RelayCandidateGathering {
   return (server, signal) => {
     requests.push({ server, signal });
-    return Promise.resolve(answer);
+    return Promise.resolve({ gathered: answer, errorCodes: [] });
   };
 }
 

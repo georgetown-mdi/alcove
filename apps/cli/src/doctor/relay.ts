@@ -15,7 +15,7 @@ import {
   relayCheckPlan as relayCheckHostPlan,
   selectRunRelay,
   TURN_PROVIDER_NAMES,
-  turnRelayNotReachedMeaning,
+  TURN_RELAY_CAUSE_NOT_REPORTED_MEANING,
   turnUrlTransport,
   UsageError,
   WEBSOCKET_RELAY_LINE_BELOW,
@@ -30,6 +30,7 @@ import type {
   RelayCheckContact,
   RelayCheckHeadlineOptions,
   RelayCheckPlan as RelayCheckHostPlan,
+  RelayCheckWords,
   RelayCheckWebSocketRelay,
   RelayCredential,
   RelayTransport,
@@ -40,8 +41,10 @@ import type {
 } from "@alcove/core";
 import type { RTCIceServer } from "werift";
 
+import type { ProviderTurnRun } from "../connection/webrtc/providerTurn";
 import type { WebSocketRelayDial } from "../connection/webrtc/websocketRelayConnection";
 import { turnIceServer } from "../connection/webrtc/weriftPeer";
+import type { RelayCandidateAnswer } from "../connection/webrtc/weriftPeer";
 import { enrollAtInvitationRelay } from "../invitationRelayEnrollment";
 import type { InvitationRelayEnrollment } from "../invitationRelayEnrollment";
 import type { DoctorCheck, DoctorCheckRecord, DoctorReport } from "./verdict";
@@ -109,6 +112,8 @@ export function relayCheckAllLeftOutMessage(
 /** The TURN url the check asks, with what it presents there. */
 export interface RelayCheckTarget extends RelayCheckContact {
   iceServer: RTCIceServer;
+  /** The provider that minted the url's credential, where one did. */
+  mintedBy?: TurnProviderEntry["provider"];
 }
 
 /**
@@ -122,13 +127,16 @@ export interface RelayCheckPlan extends RelayCheckHostPlan {
 
 /**
  * Ask one relay for a relay address, resolving whether a relay candidate was
- * gathered by the time gathering ended or `signal` aborted
- * (`gatherRelayCandidate` in the CLI's werift peer).
+ * gathered by the time gathering ended or `signal` aborted, with the error
+ * codes the gathering reported (`gatherRelayCandidate` in the CLI's werift
+ * peer).
  */
 export type RelayCandidateGathering = (
   server: RTCIceServer,
   signal: AbortSignal,
-) => Promise<boolean>;
+) => Promise<RelayCandidateAnswer>;
+
+export type { RelayCandidateAnswer };
 
 /**
  * The connection the check applies to, refusing one it does not: one that is
@@ -175,7 +183,8 @@ export function relayCheckConnection(
  * What the check contacts for `connection` ({@link relayCheckHostPlan}), with
  * what it presents to the first TURN url, the entry's static pair or else the
  * credential the run mints, and to each WebSocket relay, the run's dial
- * (`webSocketRelayDialsFor`).
+ * (`webSocketRelayDialsFor`). `minted` is the mint `connection` holds, if
+ * any, which names the provider of a first TURN url it minted.
  *
  * @throws {Error} if the connection lists no relay, which
  *   {@link relayCheckConnection} refuses first, or if `websocketDials` is not
@@ -185,6 +194,7 @@ export function relayCheckPlan(
   connection: RunRelayConnection,
   runRelayCredential: RelayCredential | undefined,
   websocketDials: WebSocketRelayDial[] = [],
+  minted?: Pick<ProviderTurnRun, "provider" | "servers">,
 ): RelayCheckPlan {
   const plan = relayCheckHostPlan(connection);
   if (
@@ -197,12 +207,23 @@ export function relayCheckPlan(
       "relayCheckPlan: the WebSocket relay dials are not the plan's relays",
     );
   const { contacted, ...rest } = plan;
+  const mintedBy =
+    contacted !== undefined &&
+    minted?.servers.some(
+      (server) =>
+        server.url === contacted.server.url &&
+        server.username === contacted.server.username &&
+        server.credential === contacted.server.credential,
+    ) === true
+      ? minted.provider
+      : undefined;
   return {
     ...rest,
     ...(contacted !== undefined && {
       contacted: {
         ...contacted,
         iceServer: turnIceServer(contacted.server, runRelayCredential),
+        ...(mintedBy !== undefined && { mintedBy }),
       },
     }),
     websocketDials,
@@ -317,13 +338,26 @@ function registrarNotContactedRecord(plan: RelayCheckPlan): DoctorCheckRecord {
   });
 }
 
-function notReachedMeaning(
-  server: RunTurnServer,
-  transport: RelayTransport,
+/**
+ * The enrollment made before the check where a run enrolls on `target`'s
+ * account, and so where its outcome bears on that url; a run that dials the
+ * invitation's WebSocket relay enrolls for that relay alone.
+ */
+function enrollmentCovering(
+  target: RelayCheckContact,
   enrollment: RelayCheckEnrollment | undefined,
+): RelayCheckEnrollment | undefined {
+  return target.enrollsAtInvitationRegistrar ? enrollment : undefined;
+}
+
+function causeNotReportedMeaning(
+  target: RelayCheckContact,
+  runEnrollment: RelayCheckEnrollment | undefined,
 ): string {
-  const meaning = turnRelayNotReachedMeaning(transport);
+  const { server } = target;
+  const meaning = TURN_RELAY_CAUSE_NOT_REPORTED_MEANING;
   if (server.credential !== undefined) return meaning;
+  const enrollment = enrollmentCovering(target, runEnrollment);
   if (enrollment !== undefined)
     return enrollment.outcome.kind === "enrolled"
       ? meaning
@@ -334,30 +368,149 @@ function notReachedMeaning(
   return `${meaning} ${OWN_RELAY_REFUSES_UNTIL_ENROLLED}`;
 }
 
+/** The error code of a TURN relay refusing the credential (RFC 8656). */
+export const TURN_CREDENTIAL_REFUSED_CODE = 401;
+
+/** The error code of a TURN relay this host did not reach (W3C WebRTC). */
+export const TURN_SERVER_NOT_REACHED_CODE = 701;
+
+const TRUST_THE_NETWORK_CA =
+  "add its certificate authority to this machine's trust store, or name a " +
+  "file holding it in NODE_EXTRA_CA_CERTS";
+
+const RUN_AGAIN = "then run this check again.";
+
+/** What a TURN relay that refused the credential the check presented means. */
+function credentialRefusedWords(
+  target: RelayCheckTarget,
+  runEnrollment: RelayCheckEnrollment | undefined,
+): RelayCheckWords {
+  const { server, mintedBy } = target;
+  if (mintedBy !== undefined) {
+    const name = TURN_PROVIDER_NAMES[mintedBy];
+    return {
+      meaning:
+        "the relay answered and refused the username and credential " +
+        `${name} minted for this check, as it mints them for a run.`,
+      action:
+        `Check the connection.turn entry with provider: ${mintedBy}, and ` +
+        `the TURN key its key_id names in your ${name} account, ${RUN_AGAIN}`,
+    };
+  }
+  if (server.credential !== undefined)
+    return {
+      meaning:
+        "the relay answered and refused the username and credential the " +
+        "check presented, the ones a run presents there.",
+      action: `Check the username and credential configured for this relay, ${RUN_AGAIN}`,
+    };
+  const refused =
+    "the relay answered and refused the credential derived from the " +
+    "exchange's shared secret, the one a run presents there.";
+  const enrollment = enrollmentCovering(target, runEnrollment);
+  if (enrollment !== undefined)
+    return enrollment.outcome.kind === "enrolled"
+      ? {
+          meaning:
+            `${refused} The enrollment above succeeded, so the cause is at ` +
+            "the relay.",
+          action:
+            "Run this check again. If the relay still refuses the " +
+            "credential, ask your partner whether the relay their " +
+            "invitation names is working.",
+        }
+      : {
+          meaning:
+            `${refused} The likely cause is the failed enrollment above: ` +
+            RELAY_REFUSES_UNTIL_ENROLLED_AT_REGISTRAR,
+          action:
+            "Run this check again. If the relay still refuses the " +
+            "credential, ask your partner whether the relay registrar " +
+            "their invitation names is up, since either of you enrolling " +
+            "the exchange there lets the relay accept it.",
+        };
+  if (server.source === "invitation")
+    return {
+      meaning: `${refused} ${INVITATION_RELAY_REFUSES_UNTIL_ENROLLED}`,
+      action:
+        "Ask your partner to enroll this exchange's relay key at their " +
+        "relay's registrar by running alcove enroll-relay with their " +
+        `relay-owner token, which this side does not hold, ${RUN_AGAIN}`,
+    };
+  return {
+    meaning: `${refused} ${OWN_RELAY_REFUSES_UNTIL_ENROLLED}`,
+    action:
+      "Enroll this exchange's relay key at the relay's registrar with " +
+      `alcove enroll-relay, ${RUN_AGAIN}`,
+  };
+}
+
+/** What a TURN relay this host did not reach means. */
+function serverNotReachedWords(transport: RelayTransport): RelayCheckWords {
+  const reach =
+    "Check that this host can reach the relay and that the url names its " +
+    `address and port, ${RUN_AGAIN}`;
+  return transport === "tls"
+    ? {
+        meaning:
+          "nothing on this host reached this relay, or the relay presented " +
+          "a TLS certificate that does not verify on this host; the two are " +
+          "reported alike, so the check cannot tell which.",
+        action: `${reach} If this network intercepts TLS, ${TRUST_THE_NETWORK_CA}.`,
+      }
+    : {
+        meaning:
+          "nothing on this host reached this relay: the network blocked " +
+          "it, or nothing answered at that address and port.",
+        action: reach,
+      };
+}
+
 /**
- * The check record of the relay a run allocates on, given whether a relay
- * candidate came back, the enrollment made before it was asked, if any, and
+ * What the gathering's error codes say about a relay that gave no relay
+ * candidate, or `undefined` where they name no cause the check reports. Only
+ * the numeric codes are read: the event's text is the relay's.
+ */
+function turnFailureWords(
+  target: RelayCheckTarget,
+  errorCodes: ReadonlyArray<number>,
+  enrollment: RelayCheckEnrollment | undefined,
+): RelayCheckWords | undefined {
+  if (errorCodes.includes(TURN_CREDENTIAL_REFUSED_CODE))
+    return credentialRefusedWords(target, enrollment);
+  if (errorCodes.includes(TURN_SERVER_NOT_REACHED_CODE))
+    return serverNotReachedWords(target.transport);
+  return undefined;
+}
+
+/**
+ * The check record of the relay a run allocates on, given what it answered
+ * the gathering, the enrollment made before it was asked, if any, and
  * whether the run also dials a WebSocket relay.
  */
 function relayCheckRecord(
-  target: RelayCheckContact,
-  relayGathered: boolean,
+  target: RelayCheckTarget,
+  answer: RelayCandidateAnswer,
   boundMs: number = RELAY_CHECK_BOUND_MS,
   enrollment?: RelayCheckEnrollment,
   dialsWebSocketRelay = false,
 ): DoctorCheckRecord {
   const id = "turn_1";
   const { server, transport } = target;
-  if (relayGathered)
+  if (answer.gathered)
     return withHeadline({ id, status: "ok", url: server.url, transport });
+  const words = turnFailureWords(target, answer.errorCodes, enrollment) ?? {
+    meaning: causeNotReportedMeaning(target, enrollment),
+    action: RELAY_NOT_REACHED_REMEDY,
+  };
   return withHeadline(
     {
       id,
       status: "fail",
-      meaning: notReachedMeaning(server, transport, enrollment),
+      meaning: words.meaning,
       action: dialsWebSocketRelay
-        ? `${RELAY_NOT_REACHED_REMEDY} ${WEBSOCKET_RELAY_LINE_BELOW}`
-        : RELAY_NOT_REACHED_REMEDY,
+        ? `${words.action} ${WEBSOCKET_RELAY_LINE_BELOW}`
+        : words.action,
       url: server.url,
       transport,
     },
@@ -389,8 +542,6 @@ function laterUrlRecord(
   });
 }
 
-const WEBSOCKET_RELAY_RETRY = "then run this check again.";
-
 /** What a WebSocket relay's refusal of the proof means, and what to do. */
 function webSocketRefusalWords(
   relay: RelayCheckWebSocketRelay,
@@ -413,10 +564,6 @@ function webSocketRefusalWords(
 const WEBSOCKET_NOT_REACHED_MEANING = WEBSOCKET_RELAY_NOT_REACHED_MEANING;
 
 const WEBSOCKET_NOT_REACHED_ACTION = WEBSOCKET_RELAY_NOT_REACHED_ACTION;
-
-const TRUST_THE_NETWORK_CA =
-  "add its certificate authority to this machine's trust store, or name a " +
-  "file holding it in NODE_EXTRA_CA_CERTS";
 
 /**
  * The check record of the WebSocket relay at `position` (from 1) a run dials,
@@ -453,7 +600,7 @@ function webSocketRelayCheckRecord(
           "this host, as one does where the network intercepts TLS.",
         action:
           `If this network intercepts TLS, ${TRUST_THE_NETWORK_CA}, ` +
-          `${WEBSOCKET_RELAY_RETRY} Otherwise ask the relay's operator ` +
+          `${RUN_AGAIN} Otherwise ask the relay's operator ` +
           "whether its certificate is current and issued for its host.",
         url,
         outcome: "certificate_not_verified",

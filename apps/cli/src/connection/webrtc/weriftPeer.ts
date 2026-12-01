@@ -969,28 +969,47 @@ async function closePeer(peer: RTCPeerConnection): Promise<void> {
   }
 }
 
+/** What one TURN server answered the relay check's gathering. */
+export interface RelayCandidateAnswer {
+  /** Whether a relay candidate was among this side's when gathering ended. */
+  gathered: boolean;
+  /**
+   * The distinct error codes of the peer connection's `icecandidateerror`
+   * events, in arrival order.
+   */
+  errorCodes: ReadonlyArray<number>;
+}
+
 /**
  * Ask one TURN server for a relay address the way a run's ICE gathering does:
  * a peer connection listing `server` alone, werift's built-in STUN server
  * left out, gathering relay candidates only
  * so that a host candidate cannot be read as an answer, for a local offer. Resolves whether a relay candidate is among
- * this side's once gathering completes or `signal` aborts, and closes the
- * peer connection either way, so an abort ends a gather still in progress.
+ * this side's once gathering completes or `signal` aborts, with the error
+ * codes of the peer connection's `icecandidateerror` events until then, and
+ * closes the peer connection either way, so an abort ends a gather still in
+ * progress.
  *
- * It reads the gathered candidates and not werift's `icecandidateerror`, so a
- * relay that refused the allocation and one that never answered both resolve
- * `false`.
+ * Of each `icecandidateerror` it reads the numeric `errorCode` alone, never
+ * the `errorText`: the relay writes that text, and werift's masking of the
+ * TURN username and credential in it is not relied on
+ * (docs/spec/WEBRTC_STACK.md).
  */
 export async function gatherRelayCandidate(
   server: RTCIceServer,
   signal: AbortSignal,
-): Promise<boolean> {
-  if (signal.aborted) return false;
+): Promise<RelayCandidateAnswer> {
+  const errorCodes: Array<number> = [];
+  if (signal.aborted) return { gathered: false, errorCodes };
   const peer = await defaultPeerConnection({
     iceServers: [server],
     iceTransportPolicy: "relay",
     iceUseDefaultStunServer: false,
   });
+  peer.onicecandidateerror = ({ errorCode }) => {
+    if (Number.isSafeInteger(errorCode) && !errorCodes.includes(errorCode))
+      errorCodes.push(errorCode);
+  };
   let onAbort: (() => void) | undefined;
   try {
     const aborted = new Promise<"aborted">((resolve) => {
@@ -1019,7 +1038,10 @@ export async function gatherRelayCandidate(
     )
       await Promise.race([gatheringEnded, aborted]);
     const report = await readIceStats(peer);
-    return report?.localRelayGathered === true;
+    return {
+      gathered: report?.localRelayGathered === true,
+      errorCodes: [...errorCodes],
+    };
   } finally {
     if (onAbort !== undefined) signal.removeEventListener("abort", onAbort);
     await closePeer(peer);
