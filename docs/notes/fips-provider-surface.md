@@ -130,7 +130,7 @@ The middle category is where the taxonomy is certificate-specific rather than st
 
 The direction of travel tightens. A newer certified provider withdraws X25519's reprieve rather than extending it, so "wait for a newer certificate" is not a strategy that helps here.
 
-The runtime measurements agree with the tables, which is a useful cross-check that the intended module was loaded: under a fips-only configuration on 3.0.8 and 3.0.9, an X25519 `deriveBits` succeeds while the below-minimum RSA keygen and the MD5 digest fail beside it -- exactly the behaviour of an algorithm the module serves without approving. Those are the OpenSSL Project's from-source builds of those versions, and the version number is not what decides it: AWS's certified 3.0.8 module, read in the image while it was the pin, has no X25519 at all, where the Project's build of that same version serves it; nor does the certified `3.2.2-799901ad7ab41d45` module the image pins, read on 2026-10-08.
+The runtime measurements agree with the tables, which is a useful cross-check that the intended module was loaded: under a fips-only configuration on 3.0.8 and 3.0.9, an X25519 `deriveBits` succeeds while the MD5 digest fails beside it -- exactly the behaviour of an algorithm the module serves without approving. Those are the OpenSSL Project's from-source builds of those versions, and the version number is not what decides it: AWS's certified 3.0.8 module, read in the image while it was the pin, has no X25519 at all, where the Project's build of that same version serves it; nor does the certified `3.2.2-799901ad7ab41d45` module the image pins, read on 2026-10-08.
 
 ### A Table 13 row that does not say what it appears to say
 

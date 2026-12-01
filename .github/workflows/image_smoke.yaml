@@ -623,9 +623,9 @@ jobs:
       # process, the five Alcove call shapes (AES-256-GCM, HKDF-SHA-256,
       # HMAC-SHA-256, SHA-256, P-256 ECDH) and the rotation's value draw and
       # AES-KW wrap all succeed, and both an MD5 digest and a below-minimum RSA
-      # keygen -- which no FIPS provider serves -- fail beside them. The step
-      # above reads the same verdict through the exit status; this one is what
-      # puts the per-leg JSON transcript in the run log.
+      # keygen -- which no FIPS provider serves -- are refused by OpenSSL beside
+      # them. The step above reads the same verdict through the exit status;
+      # this one is what puts the per-leg JSON transcript in the run log.
       - name: Assert the shipped configuration engages the FIPS provider
         if: matrix.fips == 'true'
         run: |

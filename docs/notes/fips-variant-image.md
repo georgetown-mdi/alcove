@@ -366,7 +366,7 @@ entrypoint runs it before dispatching: a Node process under the image's own
 configuration, making Alcove's five call shapes and the rotation's value draw
 and AES-KW wrap, requiring every one of them to complete, and requiring
 `fips.so` mapped into that process beside an MD5 digest and a below-minimum RSA
-keygen that both fail. The preamble reads the probe's exit status and nothing else, and parses no
+keygen, both refused by OpenSSL. The preamble reads the probe's exit status and nothing else, and parses no
 text at all. That is by design rather than incidental. Reading `openssl list
 -providers` back with awk is the obvious way to write this line and it is wrong
 twice over: `openssl` on this base is the Amazon Linux CLI, a **different
