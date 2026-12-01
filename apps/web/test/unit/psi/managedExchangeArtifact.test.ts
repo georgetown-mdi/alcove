@@ -705,15 +705,6 @@ describe("a backup's webrtc connection outside the credential-free locator", () 
       },
     ],
     [
-      "ice_provision",
-      (connection) => {
-        connection.ice_provision = {
-          host: "ice.example.org",
-          auth: { username: "operator", password: credential },
-        };
-      },
-    ],
-    [
       "provider_options",
       (connection) => {
         connection.provider_options = { secret: credential };

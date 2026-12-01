@@ -696,6 +696,20 @@ describe("refusing what this app cannot hold", () => {
     },
   );
 
+  test("a webrtc connection stating ice_provision is refused as any unread key is", () => {
+    const message = refusal(
+      configTextHoldingKey("ice_provision", "connection"),
+    );
+
+    expect(message).toContain("connection.ice_provision");
+    expect(message).toBe(
+      refusal(configTextHoldingKey("zz_probe_key", "connection")).replace(
+        "zz_probe_key",
+        "ice_provision",
+      ),
+    );
+  });
+
   test("a key outside the schema under a nested block is refused, not trimmed", () => {
     // The blocks below the top level strip an unrecognized key on parse, so an
     // import that stored the parse result would hand the command line back a

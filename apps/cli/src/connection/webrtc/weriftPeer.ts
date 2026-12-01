@@ -618,37 +618,25 @@ export function brokerLocationFromConnection(
   };
 }
 
-/** The refusal of a webrtc connection that configures `ice_provision`. */
-export const ICE_PROVISION_REFUSAL =
-  "this webrtc connection configures `ice_provision`, which the CLI does " +
-  "not support: list the servers directly under `stun` and `turn` instead";
-
 /**
  * Resolve a webrtc connection's relay servers into the ICE server list the
  * peer connection is built with: the connection's own `stun`/`turn` entries
  * followed by the invitation's relay, per kind (`selectRunRelay`).
  *
- * An `iceProvision` block is refused rather than ignored: it names servers the
- * operator meant to use, and silently falling back to the built-in default
- * would be a downgrade they never chose.
- *
  * @param runRelayCredential The credential minted for this run
  *   (`relayCredentialForRun`), presented to every TURN url the invitation's
  *   relay names and to every own `turn` entry that sets no username or
  *   credential. Required when the selection holds either.
- * @throws {UsageError} if the connection configures `iceProvision`.
  * @throws {Error} if a TURN url that takes the run's credential is selected
  *   and no credential was supplied, which is a fault in the caller.
  */
 export function iceServersFromConnection(
   connection: Pick<
     WebRTCConnectionConfig,
-    "stun" | "turn" | "iceProvision" | "invitationRelay" | "allowedRelays"
+    "stun" | "turn" | "invitationRelay" | "allowedRelays"
   >,
   runRelayCredential?: RelayCredential,
 ): Array<RTCIceServer> {
-  if (connection.iceProvision !== undefined)
-    throw new UsageError(ICE_PROVISION_REFUSAL);
   const { stun, turn } = selectRunRelay(connection);
   const servers: Array<RTCIceServer> = [];
   if (stun !== undefined && stun.length > 0) {
@@ -749,7 +737,7 @@ export async function relayCredentialForRun(
 export function relayCredentialPerAttempt(
   connection: Pick<
     WebRTCConnectionConfig,
-    "stun" | "turn" | "iceProvision" | "invitationRelay" | "allowedRelays"
+    "stun" | "turn" | "invitationRelay" | "allowedRelays"
   >,
   sharedSecret: string,
   now: () => Date = () => new Date(),

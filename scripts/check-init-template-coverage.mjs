@@ -51,10 +51,6 @@ export const ALLOWED_OMISSIONS = new Map([
     "On-demand provisioning against a deployment's own endpoint, set up from that deployment's instructions and the reference.",
   ],
   [
-    "connection.ice_provision",
-    "A commercial ICE credential service, set up from that service's details and the reference.",
-  ],
-  [
     "connection.relay_registrar",
     "Only for a relay running the reference registrar; infra/relay/README.md sets it up.",
   ],

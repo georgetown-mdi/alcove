@@ -46,9 +46,6 @@ const UNAVAILABLE_TEXT: Record<RelayCheckUnavailableReason, string> = {
   "not-webrtc":
     "The alcove.yaml in your working folder is not a WebRTC exchange, so " +
     "there is no relay to check.",
-  "ice-provision":
-    "The alcove.yaml in your working folder sets connection.ice_provision, " +
-    "which the check does not test.",
   "no-relay":
     "The alcove.yaml in your working folder lists no TURN server and no " +
     "WebSocket relay, so there is no relay to check.",
@@ -83,7 +80,6 @@ export function relayCheckShowsUnavailable(offer: {
     case "no-relay":
     case "no-configuration":
     case "not-webrtc":
-    case "ice-provision":
       return false;
   }
 }

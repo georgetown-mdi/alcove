@@ -557,10 +557,9 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
     title: "The console did not run your alcove.yaml",
     message:
       "The alcove.yaml in your working folder is no longer a WebRTC " +
-      "configuration the console can run: it is gone, cannot be read, " +
-      "runs over another channel, or states connection.ice_provision. " +
-      "Start over: the console opens the configuration again and shows " +
-      "what it holds.",
+      "configuration the console can run: it is gone, cannot be read, or " +
+      "runs over another channel. Start over: the console opens the " +
+      "configuration again and shows what it holds.",
   }),
   // A run of the opened configuration refused over the key file beside it:
   // the folder has to be fixed.

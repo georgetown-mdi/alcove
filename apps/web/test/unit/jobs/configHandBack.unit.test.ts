@@ -20,13 +20,10 @@ import {
   readMountedConfiguration,
 } from "@jobs/configLoad";
 import {
-  HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
-  handBackConfigDocument,
-} from "@jobs/handoff";
-import {
   PREVIOUS_CONFIGURATION_FILE_NAME,
   jobConfigurationHandBackSchema,
 } from "@jobContract/intentSchemas";
+import { handBackConfigDocument } from "@jobs/handoff";
 import { trackScratchDirs } from "../../utils/jobFixtures";
 
 import type { ExchangeSpec } from "@alcove/core";
@@ -509,42 +506,6 @@ describe("the signing block a hand-back writes", () => {
     expect(readBack(dir).signing).toEqual({
       mode: "certificate",
       identityFile: "/data/.alcove-signing-identity.json",
-      partnerFingerprint: PARTNER_FINGERPRINT,
-    });
-  });
-
-  test("turning it on names the placeholder identity where a file the console does not run names none", () => {
-    const { server } = webrtcDocument().connection as Record<string, unknown>;
-    const dir = mountHolding(
-      webrtcDocument({
-        connection: {
-          channel: "webrtc",
-          role: "inviter",
-          server,
-          ice_provision: {
-            host: "ice.example.org",
-            auth: { bearer: "ice-bearer-token" },
-          },
-        },
-        signing: undefined,
-      }),
-    );
-    const opened = readBack(dir);
-    handBackMountedConfiguration(
-      dir,
-      {
-        ...unchangedHandBack(opened),
-        signing: {
-          mode: "certificate",
-          partnerFingerprint: PARTNER_FINGERPRINT,
-        },
-      },
-      undefined,
-      () => "/data/.alcove-signing-identity.json",
-    );
-    expect(readBack(dir).signing).toEqual({
-      mode: "certificate",
-      identityFile: HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
       partnerFingerprint: PARTNER_FINGERPRINT,
     });
   });

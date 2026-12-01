@@ -351,7 +351,7 @@ restricted to its credential-free locator subset: `server` locator fields only
 `invitation_relay` the invitation named (TURN and STUN urls, a WebSocket
 relay url with its exchange id, and a registrar url only, see
 [RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#the-invitations-relay-locator)), and no
-`turn`, `ice_provision`, or `provider_options` entries (a TURN entry holds
+`turn` or `provider_options` entries (a TURN entry holds
 relay credentials, and the provider map is opaque and `@`-file-pathed). An
 acceptor's record keeps `invitation_relay`, and each re-run relays through it
 (`beginManagedRendezvous`). The one field the block holds beside that subset

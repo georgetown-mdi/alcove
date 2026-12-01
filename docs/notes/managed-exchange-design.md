@@ -288,7 +288,7 @@ The import of an `alcove.yaml` serves an operator who would rather set an exchan
 What it accepts follows from what this browser can hold and run.
 
 - **Connection settings this browser cannot apply are refused.**
-  The record holds a webrtc connection as the credential-free locator this app composes, so a TURN credential, an ICE provisioning block or a PeerJS server key is refused rather than stored.
+  The record holds a webrtc connection as the credential-free locator this app composes, so a TURN credential or a PeerJS server key is refused rather than stored.
   An sftp connection is held whole because nothing here runs it: each setting goes back into the file Alcove runs.
 - **No secret is stored from the configuration.**
   A credential is held only as an `@path` reference, since this browser stores no secret value.

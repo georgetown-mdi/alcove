@@ -33,8 +33,8 @@
  *   top-level document field outside what a command-line configuration holds.
  *   Each is reachable only by importing a hand-crafted artifact, whose embedded
  *   document validates against the full exchange schema -- which can represent
- *   a TURN `credential`, a `provider_options` map, an `ice_provision` auth
- *   block, a PeerJS `server.key`/`server.username`, and a shared secret. A
+ *   a TURN `credential`, a `provider_options` map, a PeerJS
+ *   `server.key`/`server.username`, and a shared secret. A
  *   connection on a channel this app does not run exports like any other:
  *   exporting it is how the operator runs it, and an sftp `@path` reference it
  *   holds is written back as read, for the CLI to resolve

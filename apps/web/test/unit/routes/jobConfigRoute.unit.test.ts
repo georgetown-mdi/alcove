@@ -183,13 +183,11 @@ async function handBack(body: unknown): Promise<Response> {
 const WEBRTC_CREDENTIALS = {
   brokerKey: "fake-broker-key-for-tests",
   turnCredential: "fake-turn-credential-for-tests",
-  iceBearer: "fake-ice-bearer-for-tests",
   provisionPassword: "fake-provision-password-for-tests",
   providerOptionPath: "@/run/secrets/fake-provider-option",
 };
 
-/** Two webrtc documents between them stating every credential a webrtc
- * connection holds: TURN credentials and ICE provisioning cannot share one. */
+/** A webrtc document stating every credential a webrtc connection holds. */
 function webrtcDocuments(): Array<unknown> {
   const shared = {
     linkage_terms: snakeizeKeys(getDefaultLinkageTerms("County Health")),
@@ -221,18 +219,6 @@ function webrtcDocuments(): Array<unknown> {
         ],
         provider_options: {
           config_file: WEBRTC_CREDENTIALS.providerOptionPath,
-        },
-      },
-      ...shared,
-    },
-    {
-      connection: {
-        channel: "webrtc",
-        role: "inviter",
-        server,
-        ice_provision: {
-          host: "ice.example",
-          auth: { bearer: WEBRTC_CREDENTIALS.iceBearer },
         },
       },
       ...shared,

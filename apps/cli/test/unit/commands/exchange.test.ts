@@ -2519,17 +2519,17 @@ const LOCALLY_REFUSED_RUNS: Array<{
     says: "server `path` could move the signaling socket",
   },
   {
-    name: "whose webrtc connection sets ice_provision",
+    name: "whose webrtc connection states the retired ice_provision",
     seed: seedConfig({
       connection: {
         channel: "webrtc",
         role: "acceptor",
         server: WEBRTC_SERVER,
-        iceProvision: { host: "ice.example.org" },
+        ice_provision: { host: "ice.example.org" },
       },
       linkageTerms: minimalLinkageTerms,
     }),
-    says: "configures `ice_provision`, which the CLI does not support",
+    says: "a webrtc connection has no key ice_provision",
   },
   {
     name: "whose server.provision cannot form its wake call",

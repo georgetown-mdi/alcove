@@ -174,9 +174,6 @@ const webrtcRelayConnection = (variant: Variant) =>
     },
   });
 
-const webrtcIceProvisionConnection = (variant: Variant) =>
-  webrtcConnection(variant, { iceProvision: httpEndpoint(variant, "ice") });
-
 /** Every setting outside `connection`, the linkage terms' included. */
 function documentSettings(variant: Variant) {
   const defaults = getDefaultLinkageTerms("County Health");
@@ -242,7 +239,6 @@ test.each([
   ["filedrop with one folder", filedropConnection],
   ["filedrop with a folder pair", filedropPairConnection],
   ["webrtc with relay settings", webrtcRelayConnection],
-  ["webrtc with an ICE provisioning endpoint", webrtcIceProvisionConnection],
 ] as const)(
   "a %s configuration comes back from a load, an edit of every setting, and a save as edited",
   (_label, connection) => {

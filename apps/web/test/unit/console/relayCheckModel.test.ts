@@ -95,7 +95,6 @@ describe("relayCheckShowsUnavailable", () => {
     for (const reason of [
       "no-configuration",
       "not-webrtc",
-      "ice-provision",
       "no-relay",
     ] as const)
       expect(relayCheckShowsUnavailable({ reason })).toBe(false);

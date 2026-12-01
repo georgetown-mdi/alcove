@@ -437,17 +437,6 @@ test("a connection with neither STUN nor TURN resolves to no servers", () => {
   expect(iceServersFromConnection({ stun: [], turn: [] })).toEqual([]);
 });
 
-test("an ice_provision block is refused rather than silently ignored", () => {
-  // Ignoring it would fall back to the built-in default -- a downgrade the
-  // operator did not choose, on the one field that says they chose otherwise.
-  expect(() =>
-    iceServersFromConnection({ iceProvision: { host: "ice.example" } }),
-  ).toThrow(UsageError);
-  expect(() =>
-    iceServersFromConnection({ iceProvision: { host: "ice.example" } }),
-  ).toThrow(/ice_provision/);
-});
-
 // --- the configuration the peer connection is built with --------------------
 
 test("a configured list is passed through verbatim, with no warning", () => {

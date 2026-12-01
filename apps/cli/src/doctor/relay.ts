@@ -41,10 +41,7 @@ import type {
 import type { RTCIceServer } from "werift";
 
 import type { WebSocketRelayDial } from "../connection/webrtc/websocketRelayConnection";
-import {
-  ICE_PROVISION_REFUSAL,
-  turnIceServer,
-} from "../connection/webrtc/weriftPeer";
+import { turnIceServer } from "../connection/webrtc/weriftPeer";
 import { enrollAtInvitationRelay } from "../invitationRelayEnrollment";
 import type { InvitationRelayEnrollment } from "../invitationRelayEnrollment";
 import type { DoctorCheck, DoctorCheckRecord, DoctorReport } from "./verdict";
@@ -135,8 +132,8 @@ export type RelayCandidateGathering = (
 
 /**
  * The connection the check applies to, refusing one it does not: one that is
- * not webrtc, one the run itself refuses for `ice_provision`, one that lists
- * no relay a run contacts, and one that lists a WebSocket relay and no role.
+ * not webrtc, one that lists no relay a run contacts, and one that lists a
+ * WebSocket relay and no role.
  * Each is decided from the configuration alone, so it runs before a provider
  * entry is minted: the entry the run mints (`providerTurnEntryToMint`) counts
  * as a relay, and a provider entry `allowed_relays` leaves out is named by
@@ -151,8 +148,6 @@ export function relayCheckConnection(
 ): WebRTCConnectionConfig {
   if (connection.channel !== "webrtc")
     throw new UsageError(RELAY_CHECK_WEBRTC_ONLY);
-  if (connection.iceProvision !== undefined)
-    throw new UsageError(ICE_PROVISION_REFUSAL);
   const { turn, turnLeftOut, websocket, websocketLeftOut } =
     selectRunRelay(connection);
   const minted = providerTurnEntryToMint(connection) !== undefined;

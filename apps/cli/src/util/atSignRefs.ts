@@ -98,7 +98,7 @@ export function resolveAtSignRefs(obj: unknown): unknown {
  * those documented "`@`-file recommended" in docs/EXCHANGE_REFERENCE.md, all of which
  * live under `connection`: the SFTP `server.password`, `server.privateKey`, and
  * `server.privateKeyPassphrase`, the HTTP-auth `bearer` / `password` on the
- * `server.provision` and `iceProvision` endpoints, each WebRTC
+ * `server.provision` endpoint, each WebRTC
  * `turn[].credential`, a provider `turn` entry's `apiToken`, and the opaque
  * `providerOptions` map. Every other field
  * is left verbatim, so a free-text value with a literal leading `@` (`linkageTerms.identity`,
@@ -140,9 +140,8 @@ function resolveConnectionAtSignRefs(
       break;
     case "webrtc":
       // A WebRTC server has no password/privateKey -- only the provisioning
-      // endpoints' HTTP auth, the TURN credentials, and providerOptions.
+      // endpoint's HTTP auth, the TURN credentials, and providerOptions.
       resolveHttpAuthAtSignRefs(resolved.server.provision?.auth);
-      resolveHttpAuthAtSignRefs(resolved.iceProvision?.auth);
       if (resolved.turn !== undefined)
         for (const turn of resolved.turn)
           if (isTurnProviderEntry(turn))

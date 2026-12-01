@@ -237,11 +237,9 @@ service outright, so the row is unmeasured rather than negative.
 
 **Two operational catches, both predicted and both confirmed.**
 
-The first is the credential path. The configuration schema has a shape for
-exactly this, an ICE-provisioning endpoint returning time-limited STUN and TURN
-credentials, and the CLI refuses a connection that sets it rather than ignoring
-it ([CLI.md](../CLI.md#webrtc-exchanges),
-[EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#connectionturn)). So the
+The first is the credential path. No configuration field names an
+ICE-provisioning endpoint returning time-limited STUN and TURN credentials
+([EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#connectionturn)). So the
 managed credential had to be minted out of band, per exchange, and written into
 a static `turn` entry before the exchange started. That is the whole
 awkwardness, and it is what prices wiring the provisioning call: without it,

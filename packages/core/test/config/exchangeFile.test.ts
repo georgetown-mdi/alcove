@@ -350,7 +350,6 @@ const forbiddenWebrtcKeys = [
   "username",
   "key",
   "turn",
-  "iceProvision",
   "providerOptions",
   "provision",
 ];
@@ -435,8 +434,6 @@ test("connectionFromLocator: every credential-bearing webrtc key is rejected in 
     ["username", "someone"],
     ["key", "peerjs-secret"],
     ["turn", [{ urls: "turn:t.example.org" }]],
-    ["iceProvision", { mode: "static" }],
-    ["ice_provision", { mode: "static" }],
     ["providerOptions", { secure: true }],
     ["provider_options", { secure: true }],
     ["options", { debug: 3 }],

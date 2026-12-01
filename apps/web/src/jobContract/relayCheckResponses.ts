@@ -32,7 +32,6 @@ export type RelayCheckUnavailableReason =
   | "no-configuration"
   | "configuration-refused"
   | "not-webrtc"
-  | "ice-provision"
   | "no-relay"
   | "relays-left-out"
   | "key-file";
@@ -41,7 +40,6 @@ const REASON_MEMBERS: Record<RelayCheckUnavailableReason, true> = {
   "no-configuration": true,
   "configuration-refused": true,
   "not-webrtc": true,
-  "ice-provision": true,
   "no-relay": true,
   "relays-left-out": true,
   "key-file": true,
