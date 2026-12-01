@@ -14,8 +14,8 @@ credential from the shared secret
 and what a relay from the unmodified template logs, keeps, and does is stated
 in [infra/relay/README.md](../../infra/relay/README.md#what-a-relay-from-this-template-logs-keeps-and-does).
 The credential-service profile has no support: no configuration field names a
-credential-service endpoint. The relay measurement answered what a relay costs and whether it works; this
-record is the other half of the same decision -- what an organization can run, and what its
+credential-service endpoint. The relay measurement answered what a relay costs
+and whether it works; this record is the other half of the same decision -- what an organization can run, and what its
 partners' security and governance teams will accept relaying through. Nothing
 here is normative: the transport's ICE rules are in
 [WEBRTC_TRANSPORT.md](../spec/WEBRTC_TRANSPORT.md#ice), the confidentiality
