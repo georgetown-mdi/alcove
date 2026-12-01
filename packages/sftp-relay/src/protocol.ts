@@ -14,6 +14,11 @@ export const SFTP_RELAY_PATH = "/sftp";
  * packet of the 35,000 bytes RFC 4253 requires a peer to take, rounded up. */
 export const SFTP_RELAY_MAX_MESSAGE_BYTES = 64 * 1024;
 
+/** The most WebSocket frames `ws` takes for one message: one, so a message
+ * still arriving holds at most one fragment and one frame in progress
+ * (docs/spec/SFTP_RELAY.md, Forwarding). */
+export const SFTP_RELAY_MAX_MESSAGE_FRAGMENTS = 1;
+
 /** A direction's send buffer, in bytes, above which the relay stops reading
  * from that direction's source. */
 export const SFTP_RELAY_SEND_BUFFER_HIGH_BYTES = 1024 * 1024;
@@ -96,7 +101,8 @@ export const SftpRelayCloseCode = Object.freeze({
   goingAway: 1001,
   /** A text message: the relay forwards binary messages only. */
   textMessage: 1003,
-  /** A message in more fragments than `ws` allows, closed by `ws`. */
+  /** A message in more than {@link SFTP_RELAY_MAX_MESSAGE_FRAGMENTS}
+   * fragments, closed by `ws`. */
   tooManyFragments: 1008,
   /** A message above {@link SFTP_RELAY_MAX_MESSAGE_BYTES}, closed by `ws`. */
   messageTooBig: 1009,

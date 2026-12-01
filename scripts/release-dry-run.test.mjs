@@ -93,6 +93,9 @@ function cacheScope(spec) {
 const dryRun = document.jobs[DRY_RUN_JOB];
 const dryRunSteps = dryRun?.steps ?? [];
 
+const SFTP_RELAY_DOCKERFILE = "packages/sftp-relay/Dockerfile";
+const SFTP_RELAY_REPOSITORY = "ghcr.io/georgetown-mdi/alcove-sftp-relay";
+
 describe("the release workflow's dry run", () => {
   it("is triggered by a pushed release or prerelease tag and by a manual dispatch alone", () => {
     expect(Object.keys(document.on).sort()).toEqual([
@@ -184,10 +187,18 @@ describe("the release workflow's dry run", () => {
     const builds = dryRunSteps.filter((step) =>
       (step.uses ?? "").startsWith("docker/build-push-action@"),
     );
-    expect(builds.length).toBe(2);
+    expect(builds.length).toBe(3);
     for (const step of builds) {
       expect(step.with?.push).toBe(false);
     }
+  });
+
+  it("builds the SFTP relay image for both platforms", () => {
+    const relayBuilds = buildSteps(dryRunSteps).filter(
+      (step) => step.with?.file === SFTP_RELAY_DOCKERFILE,
+    );
+    expect(relayBuilds).toHaveLength(1);
+    expect(relayBuilds[0].with?.platforms).toBe("linux/amd64,linux/arm64");
   });
 
   it("pushes nothing to a registry from a dry-run build", () => {
@@ -308,5 +319,138 @@ describe("the Docker Hub copy's signature", () => {
     const releases = installers.map((step) => step.with?.["cosign-release"]);
     expect(releases[0]).toMatch(/^v\d+\.\d+\.\d+$/);
     expect(new Set(releases)).toEqual(new Set([releases[0]]));
+  });
+});
+
+// The SFTP relay's image is published to a ghcr.io package of its own by the
+// publish job, scanned with the other images before the login, then pushed,
+// signed and verified by its digest under the published identity, and
+// attested, before the job ends. check-release-signing.mjs holds the ordering
+// rule for every pushed image; this holds that the relay image is one of them,
+// under its own repository name. Whether the package grants this repository
+// write access is the owner's setting on ghcr.io, which nothing here can read.
+describe("the SFTP relay image's release", () => {
+  const steps = document.jobs.publish?.steps ?? [];
+  const published = publishedCertificatePair(
+    readFileSync(resolve(repoRoot, RELEASES_DOC), "utf8"),
+  );
+  const indexOf = (predicate) => steps.findIndex(predicate);
+  const isRelayBuild = (step) =>
+    (step.uses ?? "").startsWith("docker/build-push-action@") &&
+    step.with?.file === SFTP_RELAY_DOCKERFILE;
+
+  const push = indexOf(
+    (step) => isRelayBuild(step) && step.with?.push === true,
+  );
+  const pushId = steps[push]?.id;
+  const digestReference = `${SFTP_RELAY_REPOSITORY}@\${{ steps.${pushId}.outputs.digest }}`;
+  const relaySign = indexOf(
+    (step) =>
+      /\bcosign\s+sign(?![-\w])/.test(step.run ?? "") &&
+      (step.run ?? "").includes(digestReference),
+  );
+  const relayVerify = indexOf(
+    (step) =>
+      /\bcosign\s+verify(?![-\w])/.test(step.run ?? "") &&
+      (step.run ?? "").includes(digestReference),
+  );
+  const relayAttest = indexOf(
+    (step) =>
+      (step.uses ?? "").startsWith("actions/attest-build-provenance@") &&
+      step.with?.["subject-name"] === SFTP_RELAY_REPOSITORY,
+  );
+  const registryLogin = indexOf(
+    (step) =>
+      /^docker\/login-action@/.test(step.uses ?? "") &&
+      step.with?.registry === "ghcr.io",
+  );
+
+  it("builds the image from packages/sftp-relay/Dockerfile for both platforms and pushes it", () => {
+    expect(push).toBeGreaterThanOrEqual(0);
+    expect(pushId).toMatch(/^[A-Za-z_][\w-]*$/);
+    expect(steps[push].with?.platforms).toBe("linux/amd64,linux/arm64");
+    expect(steps[push].with?.context).toBe(".");
+  });
+
+  it("tags it in the relay's own ghcr.io package, under the default image's tag rules", () => {
+    const tags = steps[push]?.with?.tags ?? "";
+    const metaId = /^\$\{\{ steps\.([\w-]+)\.outputs\.tags \}\}$/.exec(
+      tags,
+    )?.[1];
+    expect(metaId).toBeDefined();
+    const relayMeta = steps.find((step) => step.id === metaId);
+    const defaultMeta = steps.find((step) => step.id === "meta");
+    expect(relayMeta?.uses).toBe(defaultMeta?.uses);
+    expect(relayMeta?.with?.images).toBe(SFTP_RELAY_REPOSITORY);
+    expect(defaultMeta?.with?.images).toBe("ghcr.io/georgetown-mdi/alcove");
+    expect(relayMeta?.with?.tags).toBe(defaultMeta?.with?.tags);
+    expect(relayMeta?.with?.flavor).toBe(defaultMeta?.with?.flavor);
+  });
+
+  it("builds from a Dockerfile whose every base is pinned by digest", () => {
+    const dockerfile = readFileSync(
+      resolve(repoRoot, SFTP_RELAY_DOCKERFILE),
+      "utf8",
+    );
+    const bases = [...dockerfile.matchAll(/^FROM\s+(\S+)/gm)].map(
+      (match) => match[1],
+    );
+    expect(bases.length).toBeGreaterThan(0);
+    for (const base of bases) {
+      expect(base).toMatch(/^[^@\s]+@sha256:[0-9a-f]{64}$/);
+    }
+  });
+
+  it("signs, verifies and attests the pushed image by its digest, in that order, before the job ends", () => {
+    expect(relaySign).toBeGreaterThan(push);
+    expect(relayVerify).toBeGreaterThan(relaySign);
+    expect(relayAttest).toBeGreaterThan(relayVerify);
+    expect(steps[relaySign].run).toMatch(
+      /\bcosign\s+sign\s+--yes\s+\\\s*\n\s*ghcr\.io\/georgetown-mdi\/alcove-sftp-relay@\$\{\{ steps\.[\w-]+\.outputs\.digest \}\}\s*$/,
+    );
+    expect(steps[relayAttest].with?.["subject-digest"]).toBe(
+      `\${{ steps.${pushId}.outputs.digest }}`,
+    );
+    const nextBuild = steps.findIndex(
+      (step, index) =>
+        index > push &&
+        (step.uses ?? "").startsWith("docker/build-push-action@"),
+    );
+    if (nextBuild !== -1) expect(nextBuild).toBeGreaterThan(relayAttest);
+  });
+
+  it("verifies the signature with the command docs/RELEASES.md publishes", () => {
+    const flags = certificateFlags(steps[relayVerify]?.run ?? "");
+    expect(published.identity).toBeDefined();
+    expect(published.issuer).toBeDefined();
+    expect(flags.identities).toEqual([published.identity]);
+    expect(flags.issuers).toEqual([published.issuer]);
+  });
+
+  it("scans a build of the image before the job logs in to ghcr.io", () => {
+    const scanBuild = indexOf(
+      (step) => isRelayBuild(step) && step.with?.push === false,
+    );
+    expect(scanBuild).toBeGreaterThanOrEqual(0);
+    expect(steps[scanBuild].with?.load).toBe(true);
+    const candidate = steps[scanBuild].with?.tags;
+    const scan = indexOf(
+      (step) =>
+        (step.uses ?? "").startsWith("aquasecurity/trivy-action@") &&
+        step.with?.["image-ref"] === candidate,
+    );
+    expect(scan).toBeGreaterThan(scanBuild);
+    expect(registryLogin).toBeGreaterThan(scan);
+    expect(steps[scan].with?.["exit-code"]).toBe("1");
+  });
+
+  it("names the relay's package in docs/RELEASES.md's verification commands", () => {
+    const doc = readFileSync(resolve(repoRoot, RELEASES_DOC), "utf8");
+    expect(doc).toMatch(
+      /cosign verify \\\n(?:\s+--certificate-[^\n]+\\\n){2}\s+ghcr\.io\/georgetown-mdi\/alcove-sftp-relay:X\.Y\.Z\n/,
+    );
+    expect(doc).toContain(
+      "gh attestation verify oci://ghcr.io/georgetown-mdi/alcove-sftp-relay@sha256:...",
+    );
   });
 });

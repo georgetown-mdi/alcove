@@ -51,7 +51,18 @@ Any other request is answered `403` and closed before the relay opens a TCP conn
 - **One write at a time.** The relay has at most one write to the target in flight. Messages that arrive meanwhile are copied into one pending buffer, written as one write once the write in flight completes; a close of either side writes the pending bytes before it ends the TCP connection.
 - **Binary only.** A text message closes the WebSocket with 1003 and ends the TCP connection.
 - **The per-message cap.** 65,536 bytes (`SFTP_RELAY_MAX_MESSAGE_BYTES`): an SSH packet of the 35,000 bytes RFC 4253 requires a peer to take, rounded up. A message above it is refused with 1009 before its payload is read.
+- **One frame a message.** A message in more than one WebSocket frame (`SFTP_RELAY_MAX_MESSAGE_FRAGMENTS`, 1) is refused: `ws` closes the WebSocket with 1008, and the relay ends the TCP connection and forwards none of the message. The web application's SFTP client sends each message as one frame ([Measured fragments](#measured-fragments)).
 - **Before the target accepts.** Messages that arrive while the TCP connection is opening are queued for it and count toward its send buffer.
+
+### Measured fragments
+
+Measured 2026-12-01 in the development container (Node v26.14.0, `ws` 8.23.0) through a probe outside the repository: Chromium 159.0.8154.6, its headless shell and its full build alike, sent binary messages to a `ws` server that takes one frame a message, so a message sent in fragments closed with 1008.
+
+- **The browser client's messages.** The web application's SFTP client sends each write in messages of at most 65,536 bytes, the per-message cap (`SSH_RELAY_MAX_MESSAGE_BYTES` in `apps/web/src/psi/transport/browserSsh/sshRelayStream.ts`).
+- **One message at a time.** Chromium sent each message of 1 to 98,304 bytes as one frame, 65,536 bytes included. It split the messages of 131,072 and 1,048,576 bytes.
+- **Back to back.** 64 messages of 65,536 bytes sent on one socket without waiting, 4,194,304 bytes buffered at the peak, each arrived as one frame.
+- **Other browsers.** Firefox 159.0 and Safari 26.6.2 split no message up to 4,194,304 bytes ([WEBSOCKET_RELAY.md](WEBSOCKET_RELAY.md#measured-fragments)). They were not measured against this relay.
+- **The client through the relay.** The browser suite runs the client in Chromium through the relay to an OpenSSH server, a write of 8 MiB among its cases ([Tests](#tests)).
 
 ## Backpressure
 
@@ -62,7 +73,7 @@ Each direction stops reading from its source while its destination's send buffer
 - **The queue's ceiling toward the browser.** The messages queued on the WebSocket count at most 1,115,146 bytes (`SFTP_RELAY_BROWSER_QUEUE_CEILING_BYTES`): the high mark, 1,048,576 bytes, plus the 64 KiB read that crossed it, 65,536 bytes, its 10-byte frame header, and the 1,024 bytes a queued message counts beside them. The relay holds the TCP connection in the same call that queues the read crossing the high mark, and a held connection is read no further, so nothing more is queued until the browser reads. The relay ends no connection on the size of that queue, since the hold keeps it within the ceiling.
 - **The bound.** The relay holds at most 18,219,278 bytes of memory for each direction of each connection, for bytes read from the source and not yet written into the destination's socket (`SFTP_RELAY_BUFFERED_BOUND_BYTES`). Toward the target that is the high mark, a partly read message with its 14-byte frame header, the 64 KiB read that crossed the mark, the unused capacity of the write in flight and of the pending buffer, each under the 64 KiB step the pending buffer grows in (`SFTP_RELAY_PENDING_GROWTH_BYTES`), and what the paused source socket reads ahead, counted as memory (`PAUSED_READ_AHEAD_BYTES` in `packages/websocket-relay/src/forwarding.ts`): Node reads on until its buffer reaches the 64 KiB high-water mark, in chunks of at least one byte each holding 256 bytes beyond its own (`READ_CHUNK_OVERHEAD_BYTES`, measured on Node v26.13 at about 219 bytes for one- and two-byte chunks and rounded up), plus the one read that crossed the mark. Toward the browser it is at most 18,023,690 bytes (`SFTP_RELAY_BROWSER_BOUND_BYTES`): the high mark, the 64 KiB read that crossed it with its 10-byte frame header and the 1,024 bytes a queued message counts beside them, and the same read-ahead.
 - **Any message size.** Toward the target the bound is in memory, not only in payload bytes, for messages of any size: a message behind the write in flight is copied into the pending buffer and has no write of its own, so a flood of 1-byte messages stops at the high mark like one of 64 KiB messages.
-- **A message in fragments.** The bound does not cover a message the browser sends in WebSocket fragments while `ws` assembles it, before the relay sees it. `ws` bounds that assembly by the per-message cap and by its default of 16,384 fragments a message, above which it closes the WebSocket with 1008. A message of 1-byte fragments held about 2 MB for each connection while it was assembled, measured on the standalone runner.
+- **A message in fragments.** A message in more than one frame is refused ([One frame a message](#forwarding)), so a message still arriving holds at most one fragment and one frame in progress, within the per-message cap.
 - **No termination.** A source held this way waits on its own TCP window and is not disconnected.
 - **A close while held.** A close the browser sends while the relay is holding it is not read until the target drains, or until the browser's TCP connection drops and the relay's next ping to it fails: no relay timer reads it. Until then the connection counts toward the connection cap, as it would had the browser sent no close.
 ## Closing
@@ -87,7 +98,7 @@ Each direction stops reading from its source while its destination's send buffer
 | 1000 | `targetClosed` | The target ended its connection normally. |
 | 1001 | `goingAway` | The relay is shutting down. |
 | 1003 | `textMessage` | The browser sent a text message. |
-| 1008 | `tooManyFragments` | A message in more fragments than `ws` allows, closed by `ws`. |
+| 1008 | `tooManyFragments` | A message in more than one frame, closed by `ws`. |
 | 1009 | `messageTooBig` | A message above the per-message cap, closed by `ws`. |
 | 4000 | `targetFailed` | The target's connection failed after it was accepted. |
 | 4001 | `targetUnreachable` | The target refused the connection or did not accept it in time. |
@@ -119,6 +130,7 @@ Each direction stops reading from its source while its destination's send buffer
 An unknown, repeated, valueless or missing flag, or a value of the wrong form, is refused before the relay starts, and the process exits 64.
 A bind the operating system refuses exits 69.
 The image (`packages/sftp-relay/Dockerfile`) runs the runner with `--host 0.0.0.0 --port 8080`, as the unprivileged `node` account, from one bundled file.
+A release publishes it as `ghcr.io/georgetown-mdi/alcove-sftp-relay` ([RELEASES.md](../RELEASES.md#sftp-relay-image)).
 
 ## Compatibility
 
@@ -126,8 +138,9 @@ The project does not run an SFTP relay: the operator of an SFTP server does ([Wh
 
 ## Tests
 
-- **Against the SFTP test server.** `apps/cli/test/integration/sftpRelay.test.ts` writes and reads a file over SFTP through the relay, and drives each `Origin` case, the fixed target, backpressure each way, each row of the close table but the connect timeout, the 1009 close, the close wait of a TCP end, the connection cap, and the pings. It measures what each direction holds for bytes read and not yet written, after each read and every 5 milliseconds, against the bound above, under messages of 64 KiB and under a flood of 1-byte messages, and checks that a flood leaves one write in flight. It checks that small and large messages reach the target byte for byte and in order ahead of a browser close and of a text message. It runs in the CLI integration suite, on each SFTP backend.
+- **Against the SFTP test server.** `apps/cli/test/integration/sftpRelay.test.ts` writes and reads a file over SFTP through the relay, and drives each `Origin` case, the fixed target, backpressure each way, each row of the close table but the connect timeout, the 1009 close, the 1008 close of a message in two fragments with none of it forwarded, the close wait of a TCP end, the connection cap, and the pings. It measures what each direction holds for bytes read and not yet written, after each read and every 5 milliseconds, against the bound above, under messages of 64 KiB and under a flood of 1-byte messages, and checks that a flood leaves one write in flight. It checks that small and large messages reach the target byte for byte and in order ahead of a browser close and of a text message. It runs in the CLI integration suite, on each SFTP backend.
 - **The connect timeout.** `packages/sftp-relay/test/relay.test.ts` drives the 4001 close of a target that does not accept in time in process, giving the relay a socket that never connects in place of its connection to the target: no loopback target leaves a TCP handshake incomplete reliably.
 - **The queue's ceiling.** `packages/sftp-relay/test/browserQueue.test.ts` pauses an in-memory browser while the target sends 4 MiB, in writes of 1,000 bytes, of 64 KiB, and of 1 MiB, and checks after each read the relay queues that the counted queue passes the high mark and never passes the ceiling.
 - **The runner.** `packages/sftp-relay/test/standaloneOptions.test.ts` and `standalone.test.ts` hold the flag parsing and the runner as a process.
-- **The image.** `.github/workflows/image_smoke.yaml` builds the image and forwards a message through it.
+- **The browser client.** `apps/web/test/browser/browserSftpClient.test.ts` and `browserSftpTransport.test.ts` run the web application's SFTP client in Chromium through the relay to an OpenSSH server, so a message the client sends in more than one frame fails them with 1008.
+- **The image.** `.github/workflows/image_smoke.yaml` builds the image and forwards a message through it. `.github/workflows/release.yaml` publishes it, and `scripts/release-dry-run.test.mjs` holds that it is scanned, signed, verified and attested ([RELEASES.md](../RELEASES.md#sftp-relay-image)).

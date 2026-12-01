@@ -21,6 +21,7 @@ import type {
 import {
   SFTP_RELAY_BUFFERED_BOUND_BYTES,
   SFTP_RELAY_MAX_MESSAGE_BYTES,
+  SFTP_RELAY_MAX_MESSAGE_FRAGMENTS,
   SFTP_RELAY_PATH,
   SFTP_RELAY_SEND_BUFFER_HIGH_BYTES,
   SftpRelayCloseCode,
@@ -45,8 +46,6 @@ const CASE_TIMEOUT_MS = 30_000;
 const SETTLE_MS = 200;
 const MESSAGE_BYTES = 64 * 1024;
 const BROWSER_WINDOW_BYTES = 4 * 1024 * 1024;
-// The fragments a message may have before ws closes the WebSocket with 1008.
-const WS_MAX_FRAGMENTS = 16_384;
 const PRESSURE_MS = 2_000;
 // Far above what the loopback socket buffers and the relay's bound hold
 // between them, and far below what an unbounded relay takes in PRESSURE_MS.
@@ -719,31 +718,28 @@ describe("close mapping", () => {
   );
 
   it(
-    "closes the WebSocket with 1008 on a message in more fragments than ws allows and ends the TCP connection",
+    "closes the WebSocket with 1008 on a message in two fragments, forwards none of it, and ends the TCP connection",
     async () => {
       const { socket, tcp } = await connected();
-      tcp.resume();
+      let forwarded = 0;
+      tcp.on("data", (chunk: Buffer) => {
+        forwarded += chunk.length;
+      });
       const ended = once(tcp, "end");
       const code = closeCode(socket);
-      let closed = false;
-      void code.then(() => {
-        closed = true;
-      });
       for (
         let fragment = 0;
-        fragment < WS_MAX_FRAGMENTS + 1 && !closed;
+        fragment <= SFTP_RELAY_MAX_MESSAGE_FRAGMENTS;
         fragment++
       ) {
-        const last = fragment === WS_MAX_FRAGMENTS;
-        if (socket.readyState !== WebSocket.OPEN) break;
         socket.send(Buffer.from([fragment & 0xff]), {
           binary: true,
-          fin: last,
+          fin: fragment === SFTP_RELAY_MAX_MESSAGE_FRAGMENTS,
         });
-        if (fragment % 1024 === 1023) await new Promise(setImmediate);
       }
       expect(await code).toBe(SftpRelayCloseCode.tooManyFragments);
       await ended;
+      expect(forwarded).toBe(0);
     },
     CASE_TIMEOUT_MS,
   );

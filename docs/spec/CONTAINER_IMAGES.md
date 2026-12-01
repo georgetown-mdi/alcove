@@ -4,7 +4,7 @@ title: "Container Image Composition and Pins"
 
 # Container image composition
 
-Two container images are built from this repository: the shipped CLI image
+This document covers two of the container images built from this repository: the shipped CLI image
 (`Dockerfile`) and the FIPS variant (`Dockerfile.fips`), published beside it under `-fips` tags. Both
 freeze their npm tree to the committed lockfile, pin their base image by digest,
 and install one reviewed set of OS packages each. This document records what
@@ -13,6 +13,11 @@ four properties of a built image that are measured by running it rather than by
 reading its instructions. How the npm dependencies whose internals Alcove uses
 are versioned and upgraded, and the per-stack upgrade checklists, are in
 [DEPENDENCY_PINS.md](DEPENDENCY_PINS.md).
+
+A release also publishes the SFTP relay's image (`packages/sftp-relay/Dockerfile`)
+as `ghcr.io/georgetown-mdi/alcove-sftp-relay`
+([RELEASES.md](../RELEASES.md#sftp-relay-image)), which this document does not
+cover; that Dockerfile pins its own base by digest.
 
 ## The Docker image's dependency freeze
 

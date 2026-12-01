@@ -837,6 +837,7 @@ describe("the release workflow's use of the answer", () => {
     expect(readers[MOVES_LATEST]).toEqual([
       "publish: Extract image metadata",
       "publish: Derive the FIPS variant's tags",
+      "publish: Extract the SFTP relay image's metadata",
       "dockerhub: Copy both images by digest and compare the digests read back",
     ]);
   });
