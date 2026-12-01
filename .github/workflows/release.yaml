@@ -60,13 +60,16 @@ jobs:
         run: npm run test:integration:backend-agnostic -w apps/cli
 
   # Whether the pushed tag is on the newest release line, decided from the
-  # repository's release tags by scripts/release-line.mjs. Three things read
-  # this one answer: the pages job's production deploy, the `latest` and
-  # `latest-fips` image tags, and the GitHub Release's Latest marker; a tag on
-  # an older line leaves each where it is. A prerelease is never on the newest
-  # line, and its second answer, `prerelease`, keeps the `X.Y` and `X.Y-fips`
-  # tags where they are, marks the GitHub Release as a prerelease, and lets
-  # the pages job deploy it. Every other job runs the same for either answer.
+  # repository's release tags by scripts/release-line.mjs. Two things read
+  # this answer: the pages job's production deploy and the GitHub Release's
+  # Latest marker; a tag on an older line leaves each where it is. A
+  # prerelease is never on the newest line, and its second answer,
+  # `prerelease`, keeps the `X.Y` and `X.Y-fips` tags where they are, marks
+  # the GitHub Release as a prerelease, and lets the pages job deploy it. The
+  # third, `moves_latest`, decides the `latest` and `latest-fips` image tags:
+  # the newest answer for a release, and for a prerelease whether the
+  # repository has no published final release and no higher release tag.
+  # Every other job runs the same for any answer.
   release-line:
     name: Decide whether the tag is on the newest release line
     if: ${{ github.event_name == 'push' }}
@@ -77,6 +80,7 @@ jobs:
     outputs:
       newest: ${{ steps.decide.outputs.newest }}
       prerelease: ${{ steps.decide.outputs.prerelease }}
+      moves_latest: ${{ steps.decide.outputs.moves_latest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -87,10 +91,13 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
+      # The token lists the repository's published releases for a prerelease
+      # tag; contents: read is all that needs, and a failed call fails the job.
       - name: Compare the tag with the repository's release tags
         id: decide
         env:
           ALCOVE_TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           node scripts/release-line.mjs >>"$GITHUB_OUTPUT"
@@ -402,10 +409,12 @@ jobs:
           docker run --rm --entrypoint node \
             alcove:fips-release-candidate /app/fips-probe/image-engagement.mjs
 
-      # `latest` only for a tag on the newest release line. The flavor turns off
-      # the action's own `latest` for a semver tag, so the release-line job's
-      # answer is the only thing that adds it. `X.Y` only for a release, never
-      # a prerelease, stated here rather than left to the action's own rule.
+      # `latest` only when the release-line job's moves_latest answer is true:
+      # a release on the newest line, or a prerelease while no final release is
+      # published. The flavor turns off the action's own `latest` for a semver
+      # tag, so that answer is the only thing that adds it. `X.Y` only for a
+      # release, never a prerelease, stated here rather than left to the
+      # action's own rule.
       - name: Extract image metadata
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -416,12 +425,12 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}},enable=${{ needs.release-line.outputs.prerelease == 'false' }}
-            type=raw,value=latest,enable=${{ needs.release-line.outputs.newest == 'true' }}
+            type=raw,value=latest,enable=${{ needs.release-line.outputs.moves_latest == 'true' }}
 
       # The variant's tags: the default image's with `-fips` appended, so an
       # operator with a FIPS obligation pulls the same version, major.minor or
       # floating reference under a suffix that names the posture, and
-      # `latest-fips` on the newest release line only, as `latest` is.
+      # `latest-fips` whenever `latest` moves.
       # Derived here rather than through a second metadata-action flavor, so what
       # the tags are is read off this file rather than off an action's rule for
       # which of them a suffix reaches. The `X.Y-fips` strip runs only when the
@@ -431,7 +440,7 @@ jobs:
         id: fips_meta
         env:
           ALCOVE_TAG: ${{ github.ref_name }}
-          ALCOVE_NEWEST_LINE: ${{ needs.release-line.outputs.newest }}
+          ALCOVE_MOVES_LATEST: ${{ needs.release-line.outputs.moves_latest }}
           ALCOVE_PRERELEASE: ${{ needs.release-line.outputs.prerelease }}
         run: |
           set -euo pipefail
@@ -442,7 +451,7 @@ jobs:
             if [ "${ALCOVE_PRERELEASE}" = "false" ]; then
               echo "ghcr.io/georgetown-mdi/alcove:${version%.*}-fips"
             fi
-            if [ "${ALCOVE_NEWEST_LINE}" = "true" ]; then
+            if [ "${ALCOVE_MOVES_LATEST}" = "true" ]; then
               echo "ghcr.io/georgetown-mdi/alcove:latest-fips"
             fi
             echo "ALCOVE_FIPS_TAGS"
@@ -471,8 +480,8 @@ jobs:
 
       # Each image is pushed, signed, verified and attested as a unit before the
       # next one is built, so a failure in the variant's build cannot leave the
-      # default image published -- under `latest`, which this push moves on the
-      # newest release line -- and unsigned, which is the state
+      # default image published -- under `latest`, which this push moves when
+      # the release-line job says so -- and unsigned, which is the state
       # docs/RELEASES.md's verification commands report as a release that cannot
       # be trusted. `npm run check:release-signing` is what holds that ordering.
       - name: Build and push
@@ -711,12 +720,13 @@ jobs:
       # Each image's version tag on ghcr.io and each of its tags on Docker Hub
       # are read back after the copy, and any that names a digest other than
       # the one the publish job signed fails the release. The floating `latest`
-      # tags are copied on the newest release line only, and the `X.Y` tags for
-      # a release only, never a prerelease, as on ghcr.io.
+      # tags are copied when the release-line job's moves_latest answer is
+      # true, and the `X.Y` tags for a release only, never a prerelease, as on
+      # ghcr.io.
       - name: Copy both images by digest and compare the digests read back
         env:
           ALCOVE_TAG: ${{ github.ref_name }}
-          ALCOVE_NEWEST_LINE: ${{ needs.release-line.outputs.newest }}
+          ALCOVE_MOVES_LATEST: ${{ needs.release-line.outputs.moves_latest }}
           ALCOVE_PRERELEASE: ${{ needs.release-line.outputs.prerelease }}
           DEFAULT_DIGEST: ${{ needs.publish.outputs.digest }}
           FIPS_DIGEST: ${{ needs.publish.outputs.fips_digest }}
@@ -741,7 +751,7 @@ jobs:
             if [ "${ALCOVE_PRERELEASE}" = "false" ]; then
               tags+=("${version%.*}${suffix}")
             fi
-            if [ "${ALCOVE_NEWEST_LINE}" = "true" ]; then
+            if [ "${ALCOVE_MOVES_LATEST}" = "true" ]; then
               tags+=("latest${suffix}")
             fi
             tag_args=()
