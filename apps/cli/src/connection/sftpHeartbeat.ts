@@ -1,4 +1,7 @@
-import { sanitizeErrorForDisplay } from "@alcove/core";
+import {
+  SFTP_HEARTBEAT_INTERVAL_MS,
+  sanitizeErrorForDisplay,
+} from "@alcove/core";
 
 /**
  * Keeps an idle SFTP session alive past a server's idle timeout with a periodic
@@ -7,10 +10,10 @@ import { sanitizeErrorForDisplay } from "@alcove/core";
  */
 
 /**
- * Milliseconds between beats: the longest an idle session goes without a
- * keepalive command. Half the tightest server idle timeout it must survive.
+ * Milliseconds between beats, core's figure, which the web app's browser SFTP
+ * transport also uses.
  */
-export const SFTP_HEARTBEAT_INTERVAL_MS = 60_000;
+export { SFTP_HEARTBEAT_INTERVAL_MS };
 
 /**
  * Idle milliseconds before TCP keepalive probes start on the SFTP socket

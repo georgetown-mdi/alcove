@@ -148,19 +148,29 @@ Each fails with a terminal `TransportOperationStalledError`.
 
 - **`list()`**: **16,384 READDIR round-trips** and **60 seconds** over the whole listing.
   The directory handle is closed on failure, and one the server returns after the deadline is closed when it arrives.
-- **`get()`**: **60 seconds** with no data, reset by each READ reply that holds data; an empty DATA reply is not progress.
-- **`put()`**: **60 seconds** with no acknowledged **64 KiB** chunk, the closing CLOSE included.
-  It does not retry a write the server refused.
+- **`get()`**: **60 seconds** with no data, reset by each READ reply that holds data, whichever of the READs in flight it answers; an empty DATA reply is not progress.
+- **`put()`**: **60 seconds** with no acknowledged **64 KiB** chunk, reset by each acknowledgement whichever of the WRITEs in flight it answers, the closing CLOSE included.
+  It does not retry a write the server refused, and a refused write fails the whole `put()`.
 - **`createExclusive()`, `rename()`, `delete()`, `safeDelete()`, `exists()`**: **60 seconds** for the whole operation, the follow-up STAT of an exclusive create included.
 
 The bounds only race: a request they abandon can still be answered, and its reply is then discarded.
+A `get()` or `put()` that fails abandons every request it has in flight, not only the one that failed.
 
 Its connect is bounded as the CLI's is, by `serverConnectTimeoutMs` (the dial's `readyTimeout`), in two windows.
 The first covers the relay socket, the key exchange, the host-key check, authentication and the `sftp` subsystem request; on expiry the transport closes the relay socket.
 The second covers SFTP's INIT and VERSION exchange.
 Either expiry rejects with a `BrowserSftpConnectTimeoutError`, a `TimeoutError` naming the phase.
 The transport makes one dial attempt, and `end()` closes the session and the relay socket at once without waiting on the server.
-It has no slow-operation warning, no heartbeat and no TCP keepalive, which a page cannot set.
+
+It sends the CLI's [SFTP session heartbeat](#sftp-session-heartbeat-and-tcp-keepalive) at the same interval, `SFTP_HEARTBEAT_INTERVAL_MS` in core:
+
+- A beat is one REALPATH of `.`, sent once the session has had no operation in flight for **60 seconds**, and every 60 seconds after while it stays idle.
+- An operation in flight, or a beat not yet answered, holds the next beat off; each operation's end restarts the idle interval.
+- A beat is bounded by the same 60-second deadline as `exists()`, and its outcome is discarded, so a failed beat fails no operation.
+- `end()` stops the beats.
+- How a browser delays the timers of a hidden tab, and so the beat, is unmeasured.
+
+It has no slow-operation warning and no TCP keepalive, which a page cannot set.
 
 ## SFTP session heartbeat and TCP keepalive
 

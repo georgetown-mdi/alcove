@@ -180,22 +180,37 @@ sshTest(
   },
 );
 
-sshTest(
-  "verifies an ECDSA P-256 host key through the library's verifier",
-  async () => {
-    const target = await startTarget({ hostKeyTypes: ["ecdsa-p256"] });
+sshTest.for([
+  ["ecdsa-p256", "ecdsa-sha2-nistp256", []],
+  ["ecdsa-p384", "ecdsa-sha2-nistp384", []],
+  ["ecdsa-p521", "ecdsa-sha2-nistp521", []],
+  ["rsa", "rsa-sha2-512", []],
+  ["rsa", "rsa-sha2-256", ["HostKeyAlgorithms rsa-sha2-256"]],
+] as const)(
+  "verifies an %s host key signing with %s through the library's verifier",
+  async ([hostKeyType, algorithm, extraDirectives]) => {
+    const target = await startTarget({
+      hostKeyTypes: [hostKeyType],
+      extraDirectives,
+    });
     const { key } = await authorizedKey(target);
+    let offered: string | undefined;
     const session = await connectBrowserSsh({
       relayUrl: target.relayUrl,
       username: target.username,
       key,
-      onHostKey: () => true,
+      onHostKey: (hostKey) => {
+        offered = hostKey.algorithm;
+        return true;
+      },
     });
     try {
-      expect(session.hostKey.algorithm).toBe("ecdsa-sha2-nistp256");
+      expect(offered).toBe(algorithm);
+      expect(session.hostKey.algorithm).toBe(algorithm);
       expect(await computeHostKeyFingerprint(session.hostKey.blob)).toBe(
-        target.hostKeyFingerprints["ecdsa-p256"],
+        target.hostKeyFingerprints[hostKeyType],
       );
+      expect(await sftpInit(session.channel)).toEqual({ type: 2, version: 3 });
     } finally {
       await session.close();
     }

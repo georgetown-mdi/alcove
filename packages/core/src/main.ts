@@ -166,6 +166,7 @@ export {
   fittedCauseLink,
   MAX_DIRECTORY_ENTRIES,
   MAX_LISTING_READDIR_BATCHES,
+  SFTP_HEARTBEAT_INTERVAL_MS,
   SFTP_PUT_PROGRESS_CHUNK_BYTES,
   SFTP_STALL_DEADLINE_MS,
 } from "./connection/transportOperationBounds";

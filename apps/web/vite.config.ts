@@ -131,12 +131,11 @@ const browserSshStubs = path.resolve(
  * The browser SSH client's stand-ins for three packages its SSH library
  * requires: `diffie-hellman`, called only for a finite-field key exchange the
  * client never offers; `node-rsa`, required undeclared on the library's Node
- * path; and `vscode-jsonrpc`'s main entry, which cannot load in a browser, for
- * the two of its modules the library uses. Every config that bundles for a
- * browser puts these in its `resolve.alias`, and the hosted and console build
- * configs install `hosted/moduleGraphGuard.ts`, which fails a build that
- * bundles the real `diffie-hellman` anyway. Exact matches, so
- * `vscode-jsonrpc/lib/...` still reaches the package.
+ * path; and `vscode-jsonrpc`, whose main entry cannot load in a browser, for
+ * owned code covering the events and cancellation classes the library uses.
+ * Every config that bundles for a browser puts these in its `resolve.alias`,
+ * and the hosted and console build configs install `hosted/moduleGraphGuard.ts`,
+ * which fails a build that bundles the real `diffie-hellman` anyway.
  */
 export const browserSshDependencyAliases = [
   {

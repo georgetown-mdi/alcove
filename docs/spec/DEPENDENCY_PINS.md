@@ -512,7 +512,7 @@ The web app's SSH client (`apps/web/src/psi/transport/browserSsh/`) runs its ses
 - **`node-rsa`.** `algorithms/node/nodeRsa.js` requires `node-rsa` inside a function, and the package does not declare it. A bundler still resolves it, so it is aliased to a stub as well.
 - **The `self` switch.** `algorithms/sshAlgorithms.js` picks its WebCrypto classes when `self` is an object and `crypto.subtle` exists, and otherwise requires its `algorithms/node/` classes. A production build bundles those Node modules but never loads them in a page.
 - **The negotiation message.** A failed negotiation rejects `connect()` with a plain `Error` reading `Failed <category> negotiation: Server (<list>) Client (<list>)` (`services/keyExchangeService.js`). `browserSshErrors.ts` reads it into `BrowserSshNoCommonAlgorithmError`. A reworded message reaches the caller as the library's own error, unnamed.
-- **`vscode-jsonrpc`.** The library uses only its `Emitter`, `Event`, `Disposable`, `CancellationToken` and `CancellationTokenSource`. The package's main entry reads a `Buffer` global when it loads, and requires `net`, `os` and `crypto`. So the browser configs alias the bare specifier to a module re-exporting the package's own `lib/events` and `lib/cancellation` (`browserSsh/stubs/vscodeJsonrpc.ts`). Whether to replace the package is open ([browser-sftp-proxy.md](../notes/browser-sftp-proxy.md#what-it-adds-to-the-browser-bundle)).
+- **`vscode-jsonrpc`.** The library uses only its `Emitter`, `Event`, `Disposable`, `CancellationToken` and `CancellationTokenSource`. The package's main entry reads a `Buffer` global when it loads, and requires `net`, `os` and `crypto`. So the browser configs alias the bare specifier to owned code (`browserSsh/stubs/vscodeJsonrpc.ts`), and no part of the package reaches a browser bundle. The owned classes behave as version 4.0.0's do, in what the library calls: an event's `thisArgs` and `disposables` arguments, a fire reaching the listeners subscribed when it starts, a listener added to a cancelled token called on a later turn, and a source's `dispose` cancelling. One difference: a listener's throw is written to the console in diagnostic mode only, where 4.0.0 always writes it. A library release that uses more of the package finds that part missing, so a bump checks what it uses (Re-verification on a bump, below).
 - **A bare `Buffer` global.** Several modules read `Buffer` without importing it, among them `algorithms/web/jsonWebKeyFormatter.js`, `sshChannel.js`, `sshClientSession.js` and `services/authenticationService.js`. The client installs the app's `buffer` on `globalThis` when the page has none (`provideBufferGlobal`). `apps/web` declares `buffer` at the library's major version, 5, and the browser configs set `resolve.dedupe: ["buffer"]`, so a bundle holds one copy. Dependabot ignores major updates of `buffer` (`.github/dependabot.yml`). `npm run check:nested-root-package` fails once the library's locked range for `buffer` admits a major above the one `apps/web` holds, and its message names the ignore entry to drop.
 - **The host-key blob.** The library hands a host key's bytes to `setPublicKeyBytes` as a view of a packet buffer it reuses. The owned Ed25519 key copies them.
 - **Abort and the library's pending steps.** Disposing a session does not cancel the library's own pending steps. An abort just after the version line rejects its version read, and the client handles that rejection by reading the session's private `versionExchangePromise`, which `connect()` sets before it returns. An abort once `authenticateClient` has started its un-awaited step can still sign with the client key; the send that would carry the signature throws on the disposed session, so nothing reaches the server. The client calls the callback form of `authenticateClient`, whose return value is that send, and handles its rejection. A release that renames the field or stops returning the send leaves the rejection unhandled again; the browser cases below fail on it.
@@ -520,20 +520,22 @@ The web app's SSH client (`apps/web/src/psi/transport/browserSsh/`) runs its ses
 ### Re-verification on a bump
 
 - Run `npx vitest run --project unit test/unit/psi/browserSsh test/unit/hostedModuleGraphGuard.test.ts` from `apps/web`. It covers:
-  - the stubs and the shim;
+  - the stubs and the owned `vscode-jsonrpc` classes;
   - the offered algorithm lists, read off the client's KEXINIT;
   - the named negotiation error against a scripted server;
   - the Ed25519 verifier and the non-extractable key;
   - the bundle without the `diffie-hellman` alias failing the guard;
-  - the client bundled with the browser aliases, holding one `buffer`, and loading in a context with `self` and no `process`.
+  - the client bundled with the browser aliases, holding one `buffer` and no module of `vscode-jsonrpc`, and loading in a context with `self` and no `process`.
 - The guard test also checks that the library is the only package in `package-lock.json` requiring `diffie-hellman`, since the alias hands every importer the stub.
+- List what the library's modules take from `vscode-jsonrpc` (their references to `vscode_jsonrpc_1` and `rpc`) and check that `browserSsh/stubs/vscodeJsonrpc.ts` provides each.
 - Run `npx vitest run --project browser test/browser/browserSshClient.test.ts` from `apps/web`, with OpenSSH's `sshd` installed. It drives a session through the relay to a real sshd:
-  - the host key exposed before any signature, ed25519 and ECDSA;
+  - the host key exposed before any signature;
+  - a session with each accepted host-key type: Ed25519, ECDSA over P-256, P-384 and P-521, and RSA signing with `rsa-sha2-512` or `rsa-sha2-256`;
   - authentication with a non-extractable P-256 key, and the `sftp` subsystem;
   - the named error against a server offering only finite-field Diffie-Hellman, or only `aes128-ctr`;
   - a test-only finite-field offer reaching the `diffie-hellman` stub in the pre-bundled library;
   - an abort as the client writes its version line, and one while the client key signs, each leaving no unhandled rejection.
-- Confirm the install stays clean: the package declares no install script, and ships no license file. `scripts/lib/bundleNotices.mjs` refuses a shipped bundle that inlines a package with no license file unless that file's `NO_LICENSE_FILE` lists it, so the first pull request that ships the client adds the entry.
+- Confirm the install stays clean: the package declares no install script, and ships no license file. `scripts/lib/bundleNotices.mjs` refuses a shipped bundle that inlines a package with no license file unless that file's `NO_LICENSE_FILE` lists it, as it lists this one, with the notice its package.json declares in `NOTICE`.
 
 ## The shipped images hold no package manager
 

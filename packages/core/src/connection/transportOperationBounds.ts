@@ -26,6 +26,13 @@ export const SFTP_STALL_DEADLINE_MS = 60_000;
  */
 export const SFTP_PUT_PROGRESS_CHUNK_BYTES = 64 * 1024;
 
+/**
+ * Milliseconds an SFTP session may sit idle before the transport sends a no-op
+ * SFTP command, so a server's idle timeout does not drop it: half the tightest
+ * server idle timeout it must survive. Fixed, not operator-configurable.
+ */
+export const SFTP_HEARTBEAT_INTERVAL_MS = 60_000;
+
 /** Maximum entries a transport directory listing enumerates, of any type. */
 export const MAX_DIRECTORY_ENTRIES = 8192;
 

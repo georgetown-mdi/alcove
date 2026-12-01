@@ -255,6 +255,9 @@ describe("the diffie-hellman chain over a real browser build", () => {
     expect(
       modules.filter((id) => /\/node_modules\/buffer\/index\.js$/.test(id)),
     ).toHaveLength(1);
+    expect(
+      modules.filter((id) => id.includes("/node_modules/vscode-jsonrpc/")),
+    ).toEqual([]);
     // A browser has `self` and `crypto.subtle` and no `process`; the library
     // chooses its WebCrypto classes there, and a Node class loaded anyway would
     // read `process` and throw.

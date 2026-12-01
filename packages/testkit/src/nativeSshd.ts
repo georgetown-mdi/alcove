@@ -21,7 +21,8 @@ export interface NativeSshdCredentials {
 }
 
 /** The host-key types the backend can serve. */
-export type NativeSshdHostKeyType = "ed25519" | "ecdsa-p256";
+export type NativeSshdHostKeyType =
+  "ed25519" | "ecdsa-p256" | "ecdsa-p384" | "ecdsa-p521" | "rsa";
 
 /** A running server's connection details, plain data a `provide` can pass. */
 export interface NativeSshdHandle {
@@ -284,6 +285,9 @@ function sshBannerReady(port: number, timeoutMs: number): Promise<boolean> {
 const KEYGEN_TYPE_ARGS: Record<NativeSshdHostKeyType, ReadonlyArray<string>> = {
   ed25519: ["-t", "ed25519"],
   "ecdsa-p256": ["-t", "ecdsa", "-b", "256"],
+  "ecdsa-p384": ["-t", "ecdsa", "-b", "384"],
+  "ecdsa-p521": ["-t", "ecdsa", "-b", "521"],
+  rsa: ["-t", "rsa", "-b", "3072"],
 };
 
 async function keygen(

@@ -32,16 +32,13 @@ import type { SftpOperation } from "./sftpErrors";
  */
 export const SFTP_MAX_READ_BYTES = 261_120;
 
-/** A DATA reply's bytes besides its data: type, request id, data length. */
-const DATA_REPLY_FRAMING_BYTES = 9;
-
 /**
  * The longest packet the client accepts, as its length field declares it:
- * the DATA reply to the largest READ the client sends. A longer declaration
- * ends the session before any of the packet is allocated.
+ * the longest OpenSSH's own `sftp` client accepts. A longer declaration ends
+ * the session before any of the packet is allocated. Basis:
+ * docs/spec/TRANSPORT_BOUNDS.md, Browser SFTP packet bound.
  */
-export const SFTP_MAX_INBOUND_PACKET_LENGTH =
-  SFTP_MAX_READ_BYTES + DATA_REPLY_FRAMING_BYTES;
+export const SFTP_MAX_INBOUND_PACKET_LENGTH = 262_144;
 
 /**
  * The longest packet the client sends, as its length field declares it:

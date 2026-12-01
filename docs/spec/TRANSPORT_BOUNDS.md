@@ -218,21 +218,24 @@ Each is the receiving engine's own call pattern:
 
 The web app's SFTP client (`apps/web/src/psi/transport/browserSsh/sftp/sftpClient.ts`) reassembles SFTP version 3 packets from the SSH channel's data itself; no page loads it yet.
 Each packet declares its own length in its first four bytes, up to 4 GiB, so without a cap a hostile SFTP server admin -- an adversary under the threat model (see [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#threat-model)) -- would choose the allocation.
-The client refuses a packet whose declared length exceeds **261,129 bytes** (`SFTP_MAX_INBOUND_PACKET_LENGTH`).
+The client refuses a packet whose declared length exceeds **262,144 bytes** (`SFTP_MAX_INBOUND_PACKET_LENGTH`).
 It checks the four length bytes before it allocates any of the packet, and ends the session with an `SftpPacketTooLargeError`: every outstanding request rejects with it, and the channel is closed.
 The cap is a fixed constant, for the same reason as the frame-size bound.
 
-**The value is the largest reply the client asks for.**
+**The value is the longest packet OpenSSH's own `sftp` client accepts.**
 
-- The largest reply is DATA answering the client's largest READ.
+- Driven on 2026-12-01 (OpenSSH 9.2p1's `sftp` on Debian 12, run as `sftp -b <batch> -D <server>` against a scripted server over its standard input and output), the client accepted a NAME reply declaring 262,144 bytes.
+  It ended the session on one declaring 262,145, 262,148, 300,000 or 1,048,576 bytes, with "Received message too long".
+  The client of other OpenSSH versions is not measured.
+- The largest reply the client asks for fits within the cap.
   The client asks for at most **261,120 bytes** in one READ (`SFTP_MAX_READ_BYTES`), and refuses a larger read before sending it.
 - 261,120 bytes is what OpenSSH's sftp-server returns for any larger READ.
   Driven on 2026-11-11 (OpenSSH 10.3p1's sftp-server on macOS, over its standard input and output), its `limits@openssh.com` reply gave a max-read-length of 261,120, and READs of 261,120, 261,121, 262,144 and 1,048,576 bytes each returned 261,120 bytes.
 - A DATA reply adds 9 bytes to its data: the type byte, the request id and the data's length.
-  So the cap is 261,120 + 9, the declared length of OpenSSH's reply to a full READ, which the browser suite reads from a real sshd (`apps/web/test/browser/browserSftpClient.test.ts`).
-- Every other reply the client draws is smaller.
-  The next largest is NAME: in the same probe the server sent at most 100 entries per READDIR reply, declaring 60,609 bytes for 100 names of 255 bytes, and 161,009 for 100 names of 765 bytes of UTF-8, which APFS admits.
-  A server sending many more entries in one reply than that is refused, not read.
+  So OpenSSH's reply to a full READ declares 261,129 bytes, which the browser suite reads from a real sshd (`apps/web/test/browser/browserSftpClient.test.ts`).
+- A NAME reply is not bounded by the READ size.
+  In the same 2026-11-11 probe the server sent at most 100 entries per READDIR reply, declaring 60,609 bytes for 100 names of 255 bytes, and 161,009 for 100 names of 765 bytes of UTF-8, which APFS admits.
+  A reply longer than the cap is refused, not read, as OpenSSH's own client refuses it.
 
 **Within the cap.**
 The client holds at most one partial packet: it hands each data event back to the SSH channel's window once the event's complete packets are dispatched.
@@ -247,8 +250,19 @@ It holds the CLI SFTP adapter's memory bounds at the same figures, read from cor
 
 - **Inbound frame size.**
   `get()` refuses a file once it holds more than the `maxBytes` its caller passes, with a `FrameSizeExceededError`, whatever size the listing reported.
-  Each READ asks for no more than one byte past the cap, so the transport holds at most `maxBytes` bytes of the file.
+  Its READs ask for disjoint ranges that together reach no more than one byte past the cap, and a reply holding that byte is refused whichever replies are still outstanding, so the transport holds at most `maxBytes` bytes of the file.
   The caller's cap is the one the [frame-size bound](#inbound-frame-size-bound) sets for the CLI.
+- **Requests in flight.**
+  `get()` and `put()` keep up to **32** READ or WRITE requests in flight (`SFTP_TRANSFER_WINDOW`), and take replies in any order.
+  `get()` sends one READ first and allows one more for each reply holding data, so a file one READ holds takes at most three READs; it asks again for the rest of a short reply's range, and the file ends at the lowest offset answered with end-of-file.
+  `put()` writes its 64 KiB chunks at their offsets, except under `flags: "a"`, where the server places each chunk at the end of the file in the order it takes them, so chunks go one at a time.
+  The window bounds the work a transfer puts on the server, not memory: what `get()` holds is bounded above, and `put()` holds its caller's data already.
+- **Why 32.**
+  Measured on 2026-12-01: a 4 MiB file written and read back through `BrowserSftpTransport` in Chromium, through the SFTP relay to OpenSSH 9.2p1's sshd on loopback, with each message from the relay delayed 0, 10 or 25 ms in the page; the median of three runs at each window.
+  With one request at a time the write took 2.7 to 3.9 s and the read 0.37 to 0.87 s.
+  At a 25 ms delay the write took 622, 365, 263, 184 and 229 ms at windows of 4, 8, 16, 32 and 64, and the read 437 to 451 ms at every window from 4 up.
+  32 gave the shortest write and the shortest read at that delay; at 0 and 10 ms the writes from window 8 up were within 50 ms of one another.
+  The run measured one machine and one browser, so the figure is the best of those measured, not an optimum.
 - **Directory listing.**
   `list()` reads one READDIR reply at a time and refuses more than **8,192 entries** (`MAX_DIRECTORY_ENTRIES`) or a name over **255 bytes** of UTF-8 (`MAX_FILE_NAME_BYTES`), with a `DirectoryListingBoundsError`, checking the entry count first as both CLI adapters do.
   One reply is itself bounded by the [packet bound](#browser-sftp-packet-bound).

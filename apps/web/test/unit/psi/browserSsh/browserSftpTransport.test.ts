@@ -8,6 +8,7 @@ import {
   MAX_DIRECTORY_ENTRIES,
   MAX_FILE_NAME_BYTES,
   MAX_LISTING_READDIR_BATCHES,
+  SFTP_HEARTBEAT_INTERVAL_MS,
   SFTP_PUT_PROGRESS_CHUNK_BYTES,
   SFTP_STALL_DEADLINE_MS,
   TransportOperationStalledError,
@@ -17,6 +18,7 @@ import {
 import {
   BrowserSftpConnectTimeoutError,
   BrowserSftpTransport,
+  SFTP_TRANSFER_WINDOW,
 } from "@psi/transport/browserSsh/browserSftpTransport";
 import {
   SftpFailureError,
@@ -195,6 +197,10 @@ class FakeSftp implements SftpOperations {
     });
   }
 
+  realpath(path: string): Promise<string> {
+    return this.request("realpath", [path], () => ROOT);
+  }
+
   end(): Promise<void> {
     return this.request("end", [], () => {});
   }
@@ -225,6 +231,7 @@ function harness(
       options: BrowserSshConnectOptions,
     ) => Promise<BrowserSshSftpSession>;
     startSftp?: () => Promise<SftpOperations>;
+    transferWindow?: number;
   } = {},
 ): Harness {
   const sftp = new FakeSftp();
@@ -249,6 +256,9 @@ function harness(
         };
       }),
     startSftp: overrides.startSftp ?? (() => Promise.resolve(sftp)),
+    ...(overrides.transferWindow === undefined
+      ? {}
+      : { transferWindow: overrides.transferWindow }),
   });
   return { transport, sftp, dials, disposed: () => disposals };
 }
@@ -265,8 +275,8 @@ const CONNECT_OPTIONS = {
   hostVerifier: acceptingVerifier,
 };
 
-async function connected(): Promise<Harness> {
-  const opened = harness();
+async function connected(transferWindow?: number): Promise<Harness> {
+  const opened = harness({ transferWindow });
   await opened.transport.connect(CONNECT_OPTIONS);
   return opened;
 }
@@ -290,6 +300,39 @@ async function pending(promise: Promise<unknown>): Promise<boolean> {
   );
   await vi.advanceTimersByTimeAsync(0);
   return !settled;
+}
+
+/** Each READ's offset and length, in the order the transport sent them. */
+function readsAsked(sftp: FakeSftp): Array<[number, number]> {
+  return sftp.calls
+    .filter((call) => call.operation === "read")
+    .map((call) => [call.args[1] as number, call.args[2] as number]);
+}
+
+/**
+ * Holds every READ until the case answers it from the file, the first or the
+ * last one sent of those still waiting.
+ */
+function withheldReplies(sftp: FakeSftp): {
+  waiting: () => number;
+  answerFirst: () => void;
+  answerLast: () => void;
+} {
+  const held: Array<() => void> = [];
+  sftp.readReply = (offset, length) =>
+    new Promise((resolve) =>
+      held.push(() => {
+        const file = [...sftp.files.values()][0];
+        resolve(
+          offset >= file.length ? null : file.slice(offset, offset + length),
+        );
+      }),
+    );
+  return {
+    waiting: () => held.length,
+    answerFirst: () => held.shift()!(),
+    answerLast: () => held.pop()!(),
+  };
 }
 
 beforeEach(() => {
@@ -590,7 +633,168 @@ describe("get", () => {
     sftp.files.set(`${ROOT}/m.json`, data);
     const read = await transport.get(`${ROOT}/m.json`, { maxBytes: 1 << 20 });
     expect(new Uint8Array(read)).toEqual(data);
-    expect(sftp.count("read")).toBe(4);
+    // Five reads cover the cap and the byte past it; the short reply at
+    // 2 * SFTP_MAX_READ_BYTES has the rest of its range asked for again.
+    expect(readsAsked(sftp)).toEqual([
+      [0, SFTP_MAX_READ_BYTES],
+      [SFTP_MAX_READ_BYTES, SFTP_MAX_READ_BYTES],
+      [2 * SFTP_MAX_READ_BYTES, SFTP_MAX_READ_BYTES],
+      [3 * SFTP_MAX_READ_BYTES, SFTP_MAX_READ_BYTES],
+      [4 * SFTP_MAX_READ_BYTES, (1 << 20) + 1 - 4 * SFTP_MAX_READ_BYTES],
+      [2 * SFTP_MAX_READ_BYTES + 10, SFTP_MAX_READ_BYTES - 10],
+    ]);
+  });
+
+  test("starts with one read and allows one more per reply holding data, up to the window", async () => {
+    const { transport, sftp } = await connected(4);
+    sftp.files.set(`${ROOT}/m.json`, bytes(10 * SFTP_MAX_READ_BYTES));
+    const replies = withheldReplies(sftp);
+    const reading = transport.get(`${ROOT}/m.json`, {
+      maxBytes: 10 * SFTP_MAX_READ_BYTES,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    const waiting = [replies.waiting()];
+    while (replies.waiting() > 0) {
+      replies.answerFirst();
+      await vi.advanceTimersByTimeAsync(0);
+      waiting.push(replies.waiting());
+    }
+    expect(waiting).toEqual([1, 2, 3, 4, 4, 4, 4, 4, 3, 2, 1, 0]);
+    expect((await reading).length).toBe(10 * SFTP_MAX_READ_BYTES);
+  });
+
+  test("assembles replies that arrive out of order", async () => {
+    const { transport, sftp } = await connected(4);
+    const data = new Uint8Array(10 * SFTP_MAX_READ_BYTES);
+    for (let index = 0; index < data.length; index++) data[index] = index % 251;
+    sftp.files.set(`${ROOT}/m.json`, data);
+    const replies = withheldReplies(sftp);
+    const reading = transport.get(`${ROOT}/m.json`, {
+      maxBytes: data.length,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    while (replies.waiting() > 0) {
+      replies.answerLast();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(replies.waiting()).toBeLessThanOrEqual(4);
+    }
+    expect(new Uint8Array(await reading)).toEqual(data);
+  });
+
+  test(`allows ${SFTP_TRANSFER_WINDOW} reads in flight by default`, async () => {
+    const { transport, sftp } = await connected();
+    const maxBytes = 2 * SFTP_TRANSFER_WINDOW * SFTP_MAX_READ_BYTES;
+    sftp.files.set(`${ROOT}/m.json`, bytes(maxBytes));
+    const replies = withheldReplies(sftp);
+    const reading = transport.get(`${ROOT}/m.json`, { maxBytes });
+    let most = 0;
+    await vi.advanceTimersByTimeAsync(0);
+    while (replies.waiting() > 0) {
+      most = Math.max(most, replies.waiting());
+      replies.answerFirst();
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(most).toBe(SFTP_TRANSFER_WINDOW);
+    expect((await reading).length).toBe(maxBytes);
+  });
+
+  test.each([0, 1.5, Number.NaN])(
+    "refuses a transfer window of %d",
+    (transferWindow) => {
+      expect(
+        () =>
+          new BrowserSftpTransport({
+            relayUrl: "wss://relay.test/sftp",
+            key: KEY,
+            transferWindow,
+          }),
+      ).toThrow(InternalConsistencyError);
+    },
+  );
+
+  test("ends the file at the lowest offset answered with end-of-file", async () => {
+    const { transport, sftp } = await connected(4);
+    const data = bytes(SFTP_MAX_READ_BYTES + 3);
+    sftp.files.set(`${ROOT}/m.json`, data);
+    const replies = withheldReplies(sftp);
+    const reading = transport.get(`${ROOT}/m.json`, {
+      maxBytes: 4 * SFTP_MAX_READ_BYTES,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    while (replies.waiting() > 0) {
+      replies.answerLast();
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(new Uint8Array(await reading)).toEqual(data);
+  });
+
+  test("asks again for the rest of a short reply and for the whole of an empty one", async () => {
+    const { transport, sftp } = await connected();
+    const data = bytes(3 * SFTP_MAX_READ_BYTES);
+    sftp.files.set(`${ROOT}/m.json`, data);
+    const shorted = new Set<number>();
+    sftp.readReply = (offset, length) => {
+      const file = sftp.files.get(`${ROOT}/m.json`)!;
+      if (offset >= file.length) return Promise.resolve(null);
+      if (offset === SFTP_MAX_READ_BYTES && !shorted.has(offset)) {
+        shorted.add(offset);
+        return Promise.resolve(new Uint8Array());
+      }
+      if (offset === 2 * SFTP_MAX_READ_BYTES)
+        return Promise.resolve(file.slice(offset, offset + 100));
+      return Promise.resolve(file.slice(offset, offset + length));
+    };
+    const read = await transport.get(`${ROOT}/m.json`, {
+      maxBytes: 3 * SFTP_MAX_READ_BYTES,
+    });
+    expect(new Uint8Array(read)).toEqual(data);
+    const asked = readsAsked(sftp);
+    expect(asked.filter(([offset]) => offset === SFTP_MAX_READ_BYTES)).toEqual([
+      [SFTP_MAX_READ_BYTES, SFTP_MAX_READ_BYTES],
+      [SFTP_MAX_READ_BYTES, SFTP_MAX_READ_BYTES],
+    ]);
+    expect(asked).toContainEqual([
+      2 * SFTP_MAX_READ_BYTES + 100,
+      SFTP_MAX_READ_BYTES - 100,
+    ]);
+  });
+
+  test("refuses a reply holding the byte past the cap before earlier replies arrive", async () => {
+    const { transport, sftp } = await connected();
+    const maxBytes = 2 * SFTP_MAX_READ_BYTES;
+    sftp.files.set(`${ROOT}/m.json`, bytes(maxBytes + 1));
+    const replies = withheldReplies(sftp);
+    const reading = failure(transport.get(`${ROOT}/m.json`, { maxBytes }));
+    await vi.advanceTimersByTimeAsync(0);
+    replies.answerFirst();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(readsAsked(sftp).slice(1)).toEqual([
+      [SFTP_MAX_READ_BYTES, SFTP_MAX_READ_BYTES],
+      [maxBytes, 1],
+    ]);
+    replies.answerLast();
+    expect(await reading).toBeInstanceOf(FrameSizeExceededError);
+    expect(replies.waiting()).toBe(1);
+    expect(sftp.closedHandles).toBe(1);
+  });
+
+  test(`with several reads in flight, fails once none brings data for ${SFTP_STALL_DEADLINE_MS} ms`, async () => {
+    const { transport, sftp } = await connected();
+    sftp.files.set(`${ROOT}/m.json`, bytes(4 * SFTP_MAX_READ_BYTES));
+    const replies = withheldReplies(sftp);
+    const reading = failure(
+      transport.get(`${ROOT}/m.json`, { maxBytes: 4 * SFTP_MAX_READ_BYTES }),
+    );
+    await vi.advanceTimersByTimeAsync(SFTP_STALL_DEADLINE_MS - 1);
+    replies.answerFirst();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(replies.waiting()).toBe(2);
+    await vi.advanceTimersByTimeAsync(SFTP_STALL_DEADLINE_MS - 1);
+    expect(await pending(reading)).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await reading).toBeInstanceOf(TransportOperationStalledError);
+    expect(replies.waiting()).toBe(2);
+    expect(sftp.closedHandles).toBe(1);
   });
 
   test("reads a file of exactly maxBytes and refuses one byte more, asking for no more than maxBytes + 1", async () => {
@@ -728,6 +932,130 @@ describe("put", () => {
     );
     await vi.advanceTimersByTimeAsync(SFTP_STALL_DEADLINE_MS);
     expect(await writing).toBeInstanceOf(TransportOperationStalledError);
+  });
+
+  test(`keeps ${SFTP_TRANSFER_WINDOW} writes in flight, acknowledged in any order, and closes after the last`, async () => {
+    const { transport, sftp } = await connected();
+    const acks: Array<() => void> = [];
+    sftp.writeReply = () => new Promise<void>((resolve) => acks.push(resolve));
+    const chunks = 2 * SFTP_TRANSFER_WINDOW + 1;
+    const writing = transport.put(
+      Buffer.from(bytes(chunks * SFTP_PUT_PROGRESS_CHUNK_BYTES)),
+      `${ROOT}/a.tmp`,
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    expect(acks).toHaveLength(SFTP_TRANSFER_WINDOW);
+    while (acks.length > 0) {
+      expect(sftp.count("close")).toBe(0);
+      acks.pop()!();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(acks.length).toBeLessThanOrEqual(SFTP_TRANSFER_WINDOW);
+    }
+    await writing;
+    expect(
+      sftp.calls
+        .filter((call) => call.operation === "write")
+        .map((call) => call.args[1]),
+    ).toEqual(
+      Array.from(
+        { length: chunks },
+        (_, index) => index * SFTP_PUT_PROGRESS_CHUNK_BYTES,
+      ),
+    );
+    expect(sftp.count("close")).toBe(1);
+  });
+
+  test("an append sends one write at a time", async () => {
+    const { transport, sftp } = await connected();
+    const acks: Array<() => void> = [];
+    sftp.writeReply = () => new Promise<void>((resolve) => acks.push(resolve));
+    const writing = transport.put(
+      Buffer.from(bytes(3 * SFTP_PUT_PROGRESS_CHUNK_BYTES)),
+      `${ROOT}/a.tmp`,
+      { flags: "a" },
+    );
+    for (let write = 1; write <= 3; write++) {
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sftp.count("write")).toBe(write);
+      expect(acks).toHaveLength(1);
+      acks.pop()!();
+    }
+    await writing;
+  });
+
+  test("a refused write fails the put, and its handle is closed", async () => {
+    const { transport, sftp } = await connected();
+    let writes = 0;
+    sftp.writeReply = () => {
+      writes += 1;
+      return writes === 2
+        ? Promise.reject(new SftpPermissionDeniedError("", { name: "write" }))
+        : never();
+    };
+    const error = await failure(
+      transport.put(
+        Buffer.from(bytes(4 * SFTP_PUT_PROGRESS_CHUNK_BYTES)),
+        `${ROOT}/a.tmp`,
+      ),
+    );
+    expect(error).toBeInstanceOf(SftpPermissionDeniedError);
+    expect(sftp.closedHandles).toBe(1);
+  });
+});
+
+describe("the idle heartbeat", () => {
+  test(`sends one path lookup after ${SFTP_HEARTBEAT_INTERVAL_MS} ms with no operation, and again after each interval`, async () => {
+    const { sftp } = await connected();
+    await vi.advanceTimersByTimeAsync(SFTP_HEARTBEAT_INTERVAL_MS - 1);
+    expect(sftp.count("realpath")).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sftp.calls.filter((call) => call.operation === "realpath")).toEqual([
+      { operation: "realpath", args: ["."] },
+    ]);
+    await vi.advanceTimersByTimeAsync(SFTP_HEARTBEAT_INTERVAL_MS);
+    expect(sftp.count("realpath")).toBe(2);
+  });
+
+  test("an operation restarts the idle interval", async () => {
+    const { transport, sftp } = await connected();
+    await vi.advanceTimersByTimeAsync(SFTP_HEARTBEAT_INTERVAL_MS - 10);
+    await transport.exists(`${ROOT}/a`);
+    await vi.advanceTimersByTimeAsync(SFTP_HEARTBEAT_INTERVAL_MS - 1);
+    expect(sftp.count("realpath")).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sftp.count("realpath")).toBe(1);
+  });
+
+  test("sends nothing while an operation is in flight", async () => {
+    const { transport, sftp } = await connected();
+    sftp.withheld.add("opendir");
+    const listing = failure(transport.list(ROOT));
+    await vi.advanceTimersByTimeAsync(SFTP_STALL_DEADLINE_MS - 1);
+    expect(sftp.count("realpath")).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await listing).toBeInstanceOf(TransportOperationStalledError);
+    await vi.advanceTimersByTimeAsync(SFTP_HEARTBEAT_INTERVAL_MS);
+    expect(sftp.count("realpath")).toBe(1);
+  });
+
+  test("a failed or withheld beat reaches no operation, and the beats go on", async () => {
+    const { transport, sftp } = await connected();
+    sftp.withheld.add("realpath");
+    await vi.advanceTimersByTimeAsync(SFTP_HEARTBEAT_INTERVAL_MS);
+    expect(sftp.count("realpath")).toBe(1);
+    await vi.advanceTimersByTimeAsync(
+      SFTP_STALL_DEADLINE_MS + SFTP_HEARTBEAT_INTERVAL_MS,
+    );
+    expect(sftp.count("realpath")).toBe(2);
+    sftp.withheld.delete("realpath");
+    expect(await transport.exists(`${ROOT}/a`)).toBe(false);
+  });
+
+  test("end stops the beats", async () => {
+    const { transport, sftp } = await connected();
+    await transport.end();
+    await vi.advanceTimersByTimeAsync(3 * SFTP_HEARTBEAT_INTERVAL_MS);
+    expect(sftp.count("realpath")).toBe(0);
   });
 });
 
