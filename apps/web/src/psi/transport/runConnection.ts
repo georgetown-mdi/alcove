@@ -2,8 +2,12 @@ import { getLogger } from "@alcove/core";
 
 import { openPeerMessageConnection } from "./peerMessageConnection";
 
+import type {
+  HandshakeRole,
+  MessageConnection,
+  PresentedHostKey,
+} from "@alcove/core";
 import type { DataConnection } from "peerjs";
-import type { MessageConnection } from "@alcove/core";
 import type Peer from "peerjs";
 import type { PeerCloseOutcome } from "./waitForPeerClose";
 import type { WebRtcPathFailure } from "./relayFallback";
@@ -23,9 +27,22 @@ export interface RunConnection {
    * Free what the transport holds beside `connection`, leaving `connection`
    * open. On the PeerJS path that is the broker registration, freed with
    * `disconnect`. A WebSocket relay connection holds nothing beside its
-   * socket, which `connection` owns. A throw is logged by the caller.
+   * socket, and an SFTP connection nothing beside its session, both of which
+   * `connection` owns. A throw is logged by the caller.
    */
   readonly release: () => void;
+  /**
+   * The handshake role the transport's rendezvous assigned this party, where
+   * the transport assigns one (file sync). The owner runs the key exchange and
+   * the exchange in it, in place of a role fixed before the connection opened.
+   */
+  readonly handshakeRole?: HandshakeRole;
+  /**
+   * The SFTP server's host key as this party observed and checked it, which
+   * the owner advertises in the authenticated terms exchange
+   * (docs/spec/SFTP_CONNECTION.md, Cross-party fingerprint reconciliation).
+   */
+  readonly observedHostKey?: PresentedHostKey;
 }
 
 /** What {@link openPeerRunConnection} takes beside the peer and its channel. */

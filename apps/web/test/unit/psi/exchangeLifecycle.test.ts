@@ -321,6 +321,96 @@ describe("runExchangeLifecycle", () => {
     expect(peer.disconnect).toHaveBeenCalled();
   });
 
+  test("runs in the role the connection's rendezvous assigned and advertises its observed host key", async () => {
+    const { mc } = makeFakeMc();
+    const observedHostKey = {
+      fingerprint: `SHA256:${"A".repeat(43)}`,
+      keyType: "ssh-ed25519",
+    };
+    const acquire: Acquire = () =>
+      Promise.resolve({
+        connection: mc,
+        release: () => {},
+        handshakeRole: "responder",
+        observedHostKey,
+        psi: Promise.resolve({} as PSILibrary),
+        prepared: STUB_PREPARED,
+      });
+    const s = seams();
+
+    await runExchangeLifecycle({
+      acquire,
+      signal: new AbortController().signal,
+      ...s,
+    });
+
+    expect(mockedAuthenticate).toHaveBeenCalledWith(
+      mc,
+      "responder",
+      SHARED_SECRET,
+      EXPIRES,
+    );
+    const [, role, , options] = mockedRunExchange.mock.calls[0];
+    expect(role).toBe("responder");
+    expect(options.observedHostKey).toEqual(observedHostKey);
+    options.onHostKeyDivergence?.("the two parties saw different keys");
+    expect(s.onWarning).toHaveBeenCalledWith(
+      "the two parties saw different keys",
+    );
+    expect(s.onResult).toHaveBeenCalledTimes(1);
+  });
+
+  test("a connection's assigned role wins over the role fixed at construction", async () => {
+    const { mc } = makeFakeMc();
+    const acquire: Acquire = () =>
+      Promise.resolve({
+        connection: mc,
+        release: () => {},
+        handshakeRole: "initiator",
+        psi: Promise.resolve({} as PSILibrary),
+        prepared: STUB_PREPARED,
+      });
+
+    await runExchangeLifecycle({
+      acquire,
+      exchangeRole: "responder",
+      signal: new AbortController().signal,
+      ...seams(),
+    });
+
+    expect(mockedRunExchange.mock.calls[0][1]).toBe("initiator");
+    expect(mockedRunExchange.mock.calls[0][3]).not.toHaveProperty(
+      "observedHostKey",
+    );
+  });
+
+  test("a run with no role from its connection or its owner fails before the key exchange and tears down", async () => {
+    const { mc, close } = makeFakeMc();
+    const release = vi.fn();
+    const acquire: Acquire = () =>
+      Promise.resolve({
+        connection: mc,
+        release,
+        psi: Promise.resolve({} as PSILibrary),
+        prepared: STUB_PREPARED,
+      });
+    const s = seams();
+
+    await runExchangeLifecycle({
+      acquire,
+      signal: new AbortController().signal,
+      ...s,
+    });
+
+    expect(mockedAuthenticate).not.toHaveBeenCalled();
+    expect(s.onError).toHaveBeenCalledWith({
+      category: "exchange",
+      error: expect.objectContaining({ name: "InternalConsistencyError" }),
+    });
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
   test.each([
     ["peer-closed", undefined],
     ["ceiling", FINAL_FRAME_UNCONFIRMED_WAIT_EXPIRED_WARNING],

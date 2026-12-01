@@ -248,6 +248,10 @@ interface Options {
   // The remedy sentence a refused rename of this party's own temp ends on.
   // Unset names the configuration key (DEFAULT_RENAME_REFUSED_GUIDANCE).
   renameRefusedGuidance?: string;
+  // The recovery step an SFTP host-key mismatch refusal states. Unset names
+  // the configuration edit and an interactive re-run
+  // (DEFAULT_HOST_KEY_MISMATCH_GUIDANCE).
+  hostKeyMismatchGuidance?: string;
   // The most payload bytes a JSON message may hold; a larger one is refused
   // before it is parsed. A run with a key exchange sets KEX_MESSAGE_MAX_BYTES,
   // since its JSON messages are the key exchange's. Unset leaves the frame
@@ -427,8 +431,8 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
   helloNames: AgreedHelloNames | undefined;
   handshakeRole: HandshakeRole | undefined;
   // The host key the SFTP server presented, or undefined where none was
-  // observed (filedrop, the browser SFTP path, a refused connection). Read
-  // after the handshake for cross-party fingerprint reconciliation.
+  // observed (filedrop, a refused connection). Read after the handshake for
+  // cross-party fingerprint reconciliation.
   get observedHostKey(): PresentedHostKey | undefined {
     return this.sftpSession.observedHostKey;
   }
@@ -581,6 +585,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
       log: () => this.log,
       role: () => this.role,
       rawClient: this.rawClient,
+      hostKeyMismatchGuidance: () => this.options.hostKeyMismatchGuidance,
     });
     this.rendezvous = new FileSyncRendezvous({
       responsibleFiles: this.responsibleFiles,

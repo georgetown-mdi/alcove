@@ -1,0 +1,246 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { tmpdir } from "node:os";
+
+import { CLI_IDENTITY, CLI_PARTY_CSV } from "../liveWebrtc/legTypes.ts";
+import {
+  cliEntry,
+  cliIsBuilt,
+  expectCliSucceeded,
+  fillInConnection,
+  invitationFrom,
+  pairsFromResultCsv,
+  resultFileIn,
+  sharedSecretIn,
+  startCli,
+} from "../interop/cliParty.ts";
+import { trackChild } from "../utils/childProcess.ts";
+
+import type { NativeSshdHandle } from "@alcove/testkit/nativeSshd";
+
+/**
+ * The `alcove` party of the browser SFTP exchange cases: the built
+ * command-line program, dialing the native sshd directly over TCP while the
+ * browser party reaches the same server through the SFTP relay
+ * (./sshTargetCommands.ts). Loaded by Node's type stripping: every relative
+ * import keeps its `.ts` extension.
+ */
+
+/** What the page asks the CLI party to do. */
+export interface CliSftpPartyRequest {
+  seat: "inviter" | "acceptor";
+  /** The browser party's invitation, which the acceptor seat accepts. */
+  invitation?: string;
+  /** The shared directory on the server, as an SFTP path. */
+  remotePath: string;
+}
+
+/** A CLI party whose exchange is running. */
+export interface CliSftpPartyStart {
+  id: number;
+  /** The invitation the inviter seat minted. */
+  invitation?: string;
+  /** The connection block the acceptor seat's own accept wrote. */
+  acceptedConnection?: string;
+}
+
+/** How the CLI party's exchange ended. */
+export interface CliSftpPartyOutcome {
+  exitCode: number | null;
+  killedOnDeadline: boolean;
+  /** The matched pairs its result file holds; null without one. */
+  pairs: Array<[number, number]> | null;
+  /** The next shared secret its key file holds; null on a failed run. */
+  nextSecret: string | null;
+  output: string;
+}
+
+/** A hard deadline on each `alcove` invocation, past the peer budget below. */
+const CLI_DEADLINE_MS = 180_000;
+
+/** The CLI party's wait for the browser party, and for each of its messages. */
+const PEER_TIMEOUT_MS = 120_000;
+
+/** Fast enough to keep the rounds moving against a loopback server. */
+const POLL_INTERVAL_MS = 200;
+
+interface RunningParty {
+  work: string;
+  ended: Promise<{ exitCode: number | null; killedOnDeadline: boolean }>;
+  output: () => string;
+  stop: () => Promise<void>;
+}
+
+const parties = new Map<number, RunningParty>();
+let nextId = 1;
+
+function connectionBlock(
+  sshd: NativeSshdHandle,
+  keyPath: string,
+  remotePath: string,
+): string {
+  return [
+    "connection:",
+    "  channel: sftp",
+    "  server:",
+    `    host: ${sshd.host}`,
+    `    port: ${sshd.port}`,
+    `    username: ${sshd.usera.username}`,
+    `    private_key: "@${keyPath}"`,
+    `    host_key_fingerprint: "${sshd.usera.hostKeyFingerprint}"`,
+    `    path: "${remotePath}"`,
+    "  options:",
+    `    poll_interval_ms: ${POLL_INTERVAL_MS}`,
+    `    peer_timeout_ms: ${PEER_TIMEOUT_MS}`,
+    `    inactivity_timeout_ms: ${PEER_TIMEOUT_MS}`,
+    "",
+  ].join("\n");
+}
+
+/** The configuration's connection block as the CLI wrote it. */
+function connectionBlockIn(configPath: string): string {
+  const lines = readFileSync(configPath, "utf8").split("\n");
+  const start = lines.findIndex((line) => line === "connection:");
+  if (start === -1) return "";
+  let end = start + 1;
+  while (end < lines.length && /^\s+\S/.test(lines[end])) end += 1;
+  return lines.slice(start, end).join("\n");
+}
+
+function spawnExchange(work: string): RunningParty {
+  const child = spawn(
+    process.execPath,
+    [cliEntry, "exchange", "input.csv", "results", "--no-record"],
+    { cwd: work, stdio: ["ignore", "pipe", "pipe"] },
+  );
+  const stopTracked = trackChild(child);
+  let output = "";
+  let killedOnDeadline = false;
+  child.stdout.setEncoding("utf8");
+  child.stderr.setEncoding("utf8");
+  child.stdout.on("data", (chunk: string) => (output += chunk));
+  child.stderr.on("data", (chunk: string) => (output += chunk));
+  child.on("error", (error: Error) => (output += `${error.message}\n`));
+  const deadline = setTimeout(() => {
+    killedOnDeadline = true;
+    child.kill("SIGKILL");
+  }, CLI_DEADLINE_MS);
+  const ended = new Promise<{
+    exitCode: number | null;
+    killedOnDeadline: boolean;
+  }>((resolve) => {
+    child.once("close", (exitCode) => {
+      clearTimeout(deadline);
+      resolve({ exitCode, killedOnDeadline });
+    });
+  });
+  return {
+    work,
+    ended,
+    output: () => output,
+    stop: async () => {
+      clearTimeout(deadline);
+      await stopTracked();
+      rmSync(work, { recursive: true, force: true });
+    },
+  };
+}
+
+/**
+ * Seat the CLI party, fill in the connection its configuration needs to
+ * reach `sshd` directly, and start its `alcove exchange`. The inviter seat
+ * mints an offline invitation, whose configuration names no endpoint; the
+ * acceptor seat accepts the browser party's, whose endpoint names the server.
+ */
+export async function startCliSftpParty(
+  sshd: NativeSshdHandle,
+  request: CliSftpPartyRequest,
+): Promise<CliSftpPartyStart> {
+  if (!cliIsBuilt)
+    throw new Error(
+      `The CLI party is the built program at ${cliEntry}, which is absent. ` +
+        "Run 'npm run build -w apps/cli' first.",
+    );
+  const work = mkdtempSync(path.join(tmpdir(), "alcove-browser-sftp-"));
+  const configPath = path.join(work, "alcove.yaml");
+  const keyPath = path.join(work, "usera_id_ed25519");
+  writeFileSync(path.join(work, "input.csv"), CLI_PARTY_CSV);
+  writeFileSync(keyPath, sshd.usera.privateKey, { mode: 0o600 });
+  try {
+    let invitation: string | undefined;
+    let acceptedConnection: string | undefined;
+    if (request.seat === "inviter") {
+      const invite = await startCli({
+        args: ["invite", "--identity", CLI_IDENTITY, "input.csv"],
+        cwd: work,
+        timeoutMs: CLI_DEADLINE_MS,
+      });
+      expectCliSucceeded(invite, "invite");
+      invitation = invitationFrom(invite);
+    } else {
+      if (request.invitation === undefined)
+        throw new Error("the acceptor seat needs the browser's invitation");
+      const accept = await startCli({
+        args: [
+          "accept",
+          "--identity",
+          CLI_IDENTITY,
+          "--consent-to-terms",
+          request.invitation,
+          "input.csv",
+        ],
+        cwd: work,
+        timeoutMs: CLI_DEADLINE_MS,
+      });
+      expectCliSucceeded(accept, "accept");
+      acceptedConnection = connectionBlockIn(configPath);
+    }
+    fillInConnection(
+      configPath,
+      connectionBlock(sshd, keyPath, request.remotePath),
+    );
+    const id = nextId++;
+    parties.set(id, spawnExchange(work));
+    return {
+      id,
+      ...(invitation !== undefined && { invitation }),
+      ...(acceptedConnection !== undefined && { acceptedConnection }),
+    };
+  } catch (error) {
+    rmSync(work, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+function running(id: number): RunningParty {
+  const party = parties.get(id);
+  if (party === undefined) throw new Error(`no CLI party ${id} is running`);
+  return party;
+}
+
+/** Wait for the CLI party's exchange to end and report what it did. */
+export async function cliSftpPartyOutcome(
+  id: number,
+): Promise<CliSftpPartyOutcome> {
+  const party = running(id);
+  const { exitCode, killedOnDeadline } = await party.ended;
+  const completed = exitCode === 0 && !killedOnDeadline;
+  return {
+    exitCode,
+    killedOnDeadline,
+    pairs: completed
+      ? pairsFromResultCsv(resultFileIn(path.join(party.work, "results")))
+      : null,
+    nextSecret: completed ? sharedSecretIn(party.work) : null,
+    output: party.output(),
+  };
+}
+
+/** Kill the CLI party if it is still running and remove its directory. */
+export async function stopCliSftpParty(id: number): Promise<void> {
+  const party = parties.get(id);
+  if (party === undefined) return;
+  parties.delete(id);
+  await party.stop();
+}

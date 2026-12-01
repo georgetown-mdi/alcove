@@ -8,7 +8,11 @@ import type {
   RunCompletion,
   StageDefinition,
 } from "./exchangeLifecycle";
-import type { PsiProgress, ResolvedMatching } from "@alcove/core";
+import type {
+  HandshakeRole,
+  PsiProgress,
+  ResolvedMatching,
+} from "@alcove/core";
 
 /** The typed lifecycle events a driver emits over a single run, plus the run's
  * {@link AbortSignal}. This is the whole surface a consumer sees: a driver runs
@@ -100,7 +104,10 @@ interface BrowserExchangeDriverConfig<
   TOutputs extends ExchangeOutputs = ExchangeOutputs,
 > {
   acquire: Acquire;
-  exchangeRole: "initiator" | "responder";
+  /** The handshake role where it is fixed before the connection opens; a
+   * driver whose connection's rendezvous assigns it omits this
+   * ({@link runExchangeLifecycle}). */
+  exchangeRole?: HandshakeRole;
   sharedSecret: string;
   expires?: string;
   generateOutput: GenerateOutput<TOutputs>;

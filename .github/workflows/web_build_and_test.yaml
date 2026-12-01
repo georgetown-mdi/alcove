@@ -277,8 +277,9 @@ jobs:
             web-suite: "true"
           # The cross-runtime suite drives the real `alcove` program against a
           # party built from this app's own exchange modules, so it needs the CLI
-          # built -- no other leg here does. It stands up no server and no
-          # browser: its whole world is a temporary file-drop directory.
+          # built, as the browser project's SFTP exchange cases below do. It
+          # stands up no server and no browser: its whole world is a temporary
+          # file-drop directory.
           #
           # It runs here AND on the CLI workflow's own leg: the drift it exists
           # to catch can land on either runtime, and each workflow's path scope
@@ -315,15 +316,22 @@ jobs:
           # projects lack, so a browser-only regression would otherwise ship
           # unnoticed. Both run on the PR gate and this workflow's push/deploy
           # path, so the deploy artifact is gated on them too.
+          #
+          # The browser project's SFTP exchange cases
+          # (apps/web/test/browser/browserSftpExchange.test.ts) run the built
+          # `alcove` program as the partner, and --shard may place that file in
+          # either leg, so both build the CLI.
           - suite: integration and browser, 1 of 2
             command: npm run test:integration:browser -w apps/web -- --shard=1/2
             web-suite: "true"
             build-web: "true"
+            build-cli: "true"
             playwright: "true"
           - suite: integration and browser, 2 of 2
             command: npm run test:integration:browser -w apps/web -- --shard=2/2
             web-suite: "true"
             build-web: "true"
+            build-cli: "true"
             playwright: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -345,7 +353,7 @@ jobs:
       - name: Assert the test-prerequisite gate is armed
         if: matrix.web-suite == 'true'
         run: test "${CI:-false}" != "false"
-      - name: Build the CLI for the cross-runtime suite
+      - name: Build the CLI for the cross-runtime and browser suites
         if: matrix.build-cli == 'true'
         run: npm run build -w apps/cli
       # The integration project's globalSetup

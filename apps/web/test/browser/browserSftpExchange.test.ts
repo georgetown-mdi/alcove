@@ -1,0 +1,473 @@
+/// <reference types="@vitest/browser-playwright/context" />
+
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { commands } from "vitest/browser";
+
+import {
+  AuthenticationError,
+  decodeInvitation,
+  prepareForExchange,
+} from "@alcove/core";
+// @ts-ignore this is really there
+import PSI from "@openmined/psi.js/psi_wasm_web";
+
+import {
+  BROWSER_HOST_KEY_MISMATCH_GUIDANCE,
+  browserSftpHostKeyProbe,
+  openSftpRunConnection,
+} from "@psi/transport/sftpRunConnection";
+import {
+  acceptorColumnsEditorState,
+  acceptorInitialColumnsState,
+  acceptorLaunchPayload,
+} from "@exchange/acceptorColumnsModel";
+import { NonExtractableEcdsaP256KeyPair } from "@psi/transport/browserSsh/nonExtractableEcdsaKey";
+import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
+import { generateInvitation } from "@psi/invitation";
+import { inviterExchangeDataSpec } from "@psi/authoring/advancedInviteTerms";
+import { prepareAcceptorExchange } from "@exchange/acceptorExchange";
+import { runExchangeLifecycle } from "@psi/exchangeLifecycle";
+
+import {
+  BROWSER_CSV,
+  BROWSER_IDENTITY,
+  BROWSER_PAIRS,
+  CLI_PAIRS,
+  readBrowserCsv,
+} from "../liveWebrtc/browserPeer";
+import { CLI_IDENTITY } from "../liveWebrtc/legTypes";
+
+import type {
+  CliSftpPartyOutcome,
+  CliSftpPartyRequest,
+  CliSftpPartyStart,
+} from "../devServer/sftpCliParty";
+import type {
+  ExchangeResult,
+  HandshakeRole,
+  PreparedExchange,
+  PresentedHostKey,
+  SFTPConnectionConfig,
+} from "@alcove/core";
+import type {
+  SshTarget,
+  SshTargetOptions,
+} from "../devServer/sshTargetCommands";
+import type { ExchangeFailure } from "@psi/exchangeLifecycle";
+import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+
+/**
+ * A browser party and the built `alcove` program completing one SFTP
+ * exchange against a native sshd: the browser through the SFTP relay over
+ * its run connection (src/psi/transport/sftpRunConnection.ts) and the web
+ * app's exchange lifecycle, the CLI over TCP. Both start in the runner's
+ * process (test/devServer/sshTargetCommands.ts). In this project the SSH
+ * library takes its WebCrypto path, the one the app ships; under Node it
+ * would take its Node one.
+ */
+
+declare module "vitest/internal/browser" {
+  interface BrowserCommands {
+    sshTargetAvailable: () => Promise<boolean>;
+    startSshTarget: (options: SshTargetOptions) => Promise<SshTarget>;
+    authorizeSshKey: (id: number, line: string) => Promise<void>;
+    stopSshTarget: (id: number) => Promise<void>;
+    startCliSftpParty: (
+      targetId: number,
+      request: CliSftpPartyRequest,
+    ) => Promise<CliSftpPartyStart>;
+    cliSftpPartyOutcome: (id: number) => Promise<CliSftpPartyOutcome>;
+    stopCliSftpParty: (id: number) => Promise<void>;
+  }
+}
+
+// Without an sshd these skip, and the run's prerequisite gate
+// (test/requireTestPrerequisites.ts) names it, failing the run in CI.
+const sshTest = test.skipIf(!(await commands.sshTargetAvailable()));
+
+/** A whole exchange over polled files, a cold WASM load on each side, and a
+ * Node process start for each CLI invocation. */
+const EXCHANGE_TEST_TIMEOUT_MS = 180_000;
+
+const WRONG_PIN = `SHA256:${"A".repeat(43)}`;
+
+const cleanups: Array<() => Promise<void>> = [];
+let signatures: number;
+
+beforeEach(() => {
+  signatures = 0;
+  const sign = crypto.subtle.sign.bind(crypto.subtle);
+  vi.spyOn(crypto.subtle, "sign").mockImplementation((...args) => {
+    signatures += 1;
+    return sign(...args);
+  });
+});
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+interface BrowserParty {
+  target: SshTarget;
+  key: NonExtractableEcdsaP256KeyPair;
+}
+
+async function browserParty(): Promise<BrowserParty> {
+  const target = await commands.startSshTarget({ origin: location.origin });
+  cleanups.push(() => commands.stopSshTarget(target.id));
+  const key = await NonExtractableEcdsaP256KeyPair.generate();
+  await commands.authorizeSshKey(target.id, await key.authorizedKeysLine());
+  return { target, key };
+}
+
+function serverFingerprint(target: SshTarget): string {
+  const fingerprint = target.hostKeyFingerprints.ed25519;
+  if (fingerprint === undefined)
+    throw new Error("the target started with no ed25519 host key");
+  return fingerprint;
+}
+
+/** The exchange's connection to the target, pinned to its ed25519 key
+ * unless `pin` says otherwise; `null` sets no pin. */
+function sftpConnection(
+  target: SshTarget,
+  pin: string | null = serverFingerprint(target),
+): SFTPConnectionConfig {
+  const hostKeyFingerprint = pin ?? undefined;
+  return {
+    channel: "sftp",
+    server: {
+      host: target.serverHost,
+      port: target.serverPort,
+      username: target.username,
+      path: target.remoteRoot,
+      ...(hostKeyFingerprint !== undefined && { hostKeyFingerprint }),
+    },
+    options: {
+      pollIntervalMs: 200,
+      peerTimeoutMs: 120_000,
+      inactivityTimeoutMs: 120_000,
+    },
+  };
+}
+
+async function startCliParty(
+  target: SshTarget,
+  request: Omit<CliSftpPartyRequest, "remotePath">,
+): Promise<CliSftpPartyStart> {
+  const started = await commands.startCliSftpParty(target.id, {
+    ...request,
+    remotePath: target.remoteRoot,
+  });
+  cleanups.push(() => commands.stopCliSftpParty(started.id));
+  return started;
+}
+
+/** What the browser party's run reported. */
+interface BrowserOutcome {
+  result?: ExchangeResult;
+  rotatedSecret?: string;
+  failure?: ExchangeFailure;
+  warnings: Array<string>;
+  handshakeRole?: HandshakeRole;
+  observedHostKey?: PresentedHostKey;
+}
+
+/** Run the browser party's half through the app's exchange lifecycle over
+ * its SFTP run connection, as a page's driver would. */
+async function runBrowserParty(
+  party: BrowserParty,
+  setup: { sharedSecret: string; expires?: string; prepared: PreparedExchange },
+): Promise<BrowserOutcome> {
+  const outcome: BrowserOutcome = { warnings: [] };
+  await runExchangeLifecycle({
+    acquire: async ({ signal }) => {
+      const run = await openSftpRunConnection({
+        connection: sftpConnection(party.target),
+        relayUrl: party.target.relayUrl,
+        key: party.key,
+        signal,
+      });
+      outcome.handshakeRole = run.handshakeRole;
+      outcome.observedHostKey = run.observedHostKey;
+      return {
+        ...run,
+        psi: PSI() as Promise<PSILibrary>,
+        prepared: setup.prepared,
+      };
+    },
+    sharedSecret: setup.sharedSecret,
+    ...(setup.expires !== undefined && { expires: setup.expires }),
+    signal: new AbortController().signal,
+    generateOutput: (result) => {
+      outcome.result = result;
+      return { kind: "withheld" };
+    },
+    onStages: () => {},
+    onStage: () => {},
+    onResult: (_outputs, completion) => {
+      outcome.rotatedSecret = completion.rotatedSecret;
+    },
+    onError: (failure) => {
+      outcome.failure = failure;
+    },
+    onWarning: (message) => outcome.warnings.push(message),
+  });
+  return outcome;
+}
+
+function matchedPairs(result: ExchangeResult | undefined) {
+  if (result?.associationTable === undefined) return [];
+  const [own, partner] = result.associationTable;
+  return own
+    .map((row, index): [number, number] => [row, partner[index]])
+    .sort((a, b) => a[0] - b[0]);
+}
+
+/** Both parties linked the same rows from their own sides, the browser read
+ * the CLI's identity and the server key it pinned, and both stored the same
+ * next secret in place of the invitation's. */
+function expectBothPartiesLinked(
+  browser: BrowserOutcome,
+  cli: CliSftpPartyOutcome,
+  target: SshTarget,
+  invitationSecret: string,
+): void {
+  if (browser.failure !== undefined)
+    throw new Error(
+      `the browser party failed: ${String(browser.failure.error)}\n` +
+        `CLI party output:\n${cli.output}`,
+    );
+  expect(cli, cli.output).toMatchObject({
+    exitCode: 0,
+    killedOnDeadline: false,
+  });
+  expect(browser.result?.partnerTerms.identity).toBe(CLI_IDENTITY);
+  expect(matchedPairs(browser.result)).toEqual(BROWSER_PAIRS);
+  expect(cli.pairs).toEqual(CLI_PAIRS);
+  expect(browser.rotatedSecret).toBe(cli.nextSecret);
+  expect(browser.rotatedSecret).not.toBe(invitationSecret);
+  expect(browser.handshakeRole).toBeDefined();
+  expect(browser.observedHostKey).toEqual({
+    fingerprint: serverFingerprint(target),
+    keyType: "ssh-ed25519",
+  });
+  expect(browser.warnings).toEqual([]);
+}
+
+describe("a browser party and the CLI complete one SFTP exchange", () => {
+  sshTest(
+    "the CLI invites and the browser accepts",
+    async () => {
+      const party = await browserParty();
+      const cli = await startCliParty(party.target, { seat: "inviter" });
+      const token = await decodeInvitation(cli.invitation ?? "");
+      const { rawRows, columns } = await readBrowserCsv(BROWSER_CSV);
+      const { edits } = acceptorLaunchPayload(
+        acceptorColumnsEditorState(
+          acceptorInitialColumnsState(columns),
+          token.linkageTerms,
+          rawRows,
+        ),
+      );
+      const prepared = prepareAcceptorExchange({
+        linkageTerms: token.linkageTerms,
+        acceptorName: BROWSER_IDENTITY,
+        edits,
+        rawRows,
+        columns,
+        deduplicate: false,
+      });
+
+      const browser = await runBrowserParty(party, {
+        sharedSecret: token.sharedSecret,
+        ...(token.expires !== undefined && { expires: token.expires }),
+        prepared,
+      });
+      expectBothPartiesLinked(
+        browser,
+        await commands.cliSftpPartyOutcome(cli.id),
+        party.target,
+        token.sharedSecret,
+      );
+    },
+    EXCHANGE_TEST_TIMEOUT_MS,
+  );
+
+  sshTest(
+    "the browser invites and the CLI accepts",
+    async () => {
+      const party = await browserParty();
+      const { target } = party;
+      const minted = await generateInvitation({
+        allowedRelays: undefined,
+        inviterName: BROWSER_IDENTITY,
+        file: new File([BROWSER_CSV], "input.csv", { type: "text/csv" }),
+        location: { origin: window.location.origin, signaling: undefined },
+        connectionEndpoint: {
+          channel: "sftp",
+          host: target.serverHost,
+          port: target.serverPort,
+          path: target.remoteRoot,
+        },
+      });
+      const cli = await startCliParty(target, {
+        seat: "acceptor",
+        invitation: minted.encoded,
+      });
+      // The CLI's own accept wrote the server the invitation names.
+      expect(cli.acceptedConnection).toContain("channel: sftp");
+      expect(cli.acceptedConnection).toContain(`port: ${target.serverPort}`);
+
+      const browser = await runBrowserParty(party, {
+        sharedSecret: minted.sharedSecret,
+        expires: minted.expires,
+        prepared: prepareForExchange(
+          inviterExchangeDataSpec(minted.linkageTerms, {
+            metadata: minted.metadata,
+            standardization: minted.standardization,
+            includeOwnColumns: minted.includeOwnColumns,
+          }),
+          BROWSER_IDENTITY,
+          minted.rawRows,
+          minted.columns,
+        ),
+      });
+      expectBothPartiesLinked(
+        browser,
+        await commands.cliSftpPartyOutcome(cli.id),
+        target,
+        minted.sharedSecret,
+      );
+    },
+    EXCHANGE_TEST_TIMEOUT_MS,
+  );
+});
+
+/** Every rejection the page reports as unhandled while `work` runs, and for
+ * half a second after it settles. */
+async function unhandledRejectionsDuring(
+  work: () => Promise<unknown>,
+): Promise<Array<unknown>> {
+  const unhandled: Array<unknown> = [];
+  const onUnhandled = (event: PromiseRejectionEvent) => {
+    unhandled.push(event.reason);
+    event.preventDefault();
+  };
+  window.addEventListener("unhandledrejection", onUnhandled);
+  try {
+    await work();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return unhandled;
+  } finally {
+    window.removeEventListener("unhandledrejection", onUnhandled);
+  }
+}
+
+describe("opening the run connection", () => {
+  sshTest(
+    "an abort mid-handshake rejects with its reason and leaves no unhandled rejection",
+    async () => {
+      const { target, key } = await browserParty();
+      const controller = new AbortController();
+      const reason = new Error("stopped");
+      const counted = vi.mocked(crypto.subtle.sign).getMockImplementation()!;
+      vi.mocked(crypto.subtle.sign).mockImplementation((...args) => {
+        controller.abort(reason);
+        return counted(...args);
+      });
+      let failure: unknown;
+      const unhandled = await unhandledRejectionsDuring(async () => {
+        failure = await openSftpRunConnection({
+          connection: sftpConnection(target),
+          relayUrl: target.relayUrl,
+          key,
+          signal: controller.signal,
+        }).then(
+          () => undefined,
+          (error: unknown) => error,
+        );
+      });
+      expect(failure).toBe(reason);
+      expect(signatures).toBe(1);
+      expect(unhandled).toEqual([]);
+    },
+  );
+
+  sshTest(
+    "an abort while waiting for the partner rejects with its reason and leaves no unhandled rejection",
+    async () => {
+      const { target, key } = await browserParty();
+      const controller = new AbortController();
+      const reason = new Error("stopped");
+      let failure: unknown;
+      const unhandled = await unhandledRejectionsDuring(async () => {
+        const opening = openSftpRunConnection({
+          connection: sftpConnection(target),
+          relayUrl: target.relayUrl,
+          key,
+          signal: controller.signal,
+        });
+        setTimeout(() => controller.abort(reason), 2_000);
+        failure = await opening.then(
+          () => undefined,
+          (error: unknown) => error,
+        );
+      });
+      expect(failure).toBe(reason);
+      expect(signatures).toBe(1);
+      expect(unhandled).toEqual([]);
+    },
+  );
+
+  sshTest(
+    "a server key matching no pin is refused with the browser's recovery step",
+    async () => {
+      const { target, key } = await browserParty();
+      const failure = await openSftpRunConnection({
+        connection: sftpConnection(target, WRONG_PIN),
+        relayUrl: target.relayUrl,
+        key,
+        signal: new AbortController().signal,
+      }).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      expect(failure).toBeInstanceOf(AuthenticationError);
+      const messages: Array<string> = [];
+      for (let link = failure; link instanceof Error; link = link.cause)
+        messages.push(link.message);
+      expect(messages).toContain(BROWSER_HOST_KEY_MISMATCH_GUIDANCE);
+      expect(messages.join("\n")).not.toContain("host_key_fingerprint");
+      expect(signatures).toBe(0);
+    },
+  );
+
+  sshTest(
+    "first use through the party's own relay probes the server's key and pins it on the operator's yes",
+    async () => {
+      const { target, key } = await browserParty();
+      let shown: PresentedHostKey | undefined;
+      const trust = await establishBrowserHostKeyTrust(
+        sftpConnection(target, null),
+        { attended: true, relay: "own" },
+        {
+          probe: browserSftpHostKeyProbe({ relayUrl: target.relayUrl, key }),
+          confirmPresentedKey: (presented) => {
+            shown = presented;
+            return Promise.resolve(true);
+          },
+          enterServerFingerprint: () =>
+            Promise.reject(new Error("not asked on the party's own relay")),
+        },
+      );
+      expect(shown).toEqual({
+        fingerprint: serverFingerprint(target),
+        keyType: "ssh-ed25519",
+      });
+      expect(trust.newPin).toBe(serverFingerprint(target));
+      expect(signatures).toBe(0);
+    },
+  );
+});

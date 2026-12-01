@@ -110,7 +110,8 @@ npm run test:interop     -w apps/web         # a real alcove process and a web p
 ```
 
 The interop suite drives the built CLI, so run `npm run build -w apps/cli` first;
-it skips itself otherwise.
+it skips itself otherwise. The browser suite's SFTP exchange cases drive it too,
+and fail without it.
 
 The native SFTP backends and hardened profiles, why the WebRTC, backend-agnostic,
 and interop suites are projects of their own, the console sentinel, the

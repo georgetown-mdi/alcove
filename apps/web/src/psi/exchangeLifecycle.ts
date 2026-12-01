@@ -25,6 +25,7 @@ import type {
   BuiltExchangeRecord,
   EntityClusterSummary,
   ExchangeResult,
+  HandshakeRole,
   MessageConnection,
   PreparedExchange,
   ProcessState,
@@ -345,10 +346,13 @@ interface RunExchangeLifecycleOptions<
   TOutputs extends ExchangeOutputs = ExchangeOutputs,
 > {
   acquire: Acquire;
-  /** This party's PSI handshake role: the web client is the `"initiator"`, the
-   * web server the `"responder"`. The same role drives the pre-exchange
-   * authenticated key exchange. */
-  exchangeRole: "initiator" | "responder";
+  /** This party's PSI handshake role where it is fixed before the connection
+   * opens (WebRTC: the inviter is the `"initiator"`, the acceptor the
+   * `"responder"`). The same role drives the pre-exchange authenticated key
+   * exchange. A connection whose rendezvous assigns the role
+   * ({@link RunConnection.handshakeRole}) is run in that role instead, and an
+   * owner of one omits this. */
+  exchangeRole?: HandshakeRole;
   /** The invitation's shared secret (base64url), fed to the authenticated key
    * exchange the owner runs against `mc` before `runExchange`. Both peers
    * must hold the same value; a mismatch fails the handshake closed and never
@@ -515,7 +519,7 @@ export async function runExchangeLifecycle<
     return;
   }
 
-  const { connection: mc, release, psi, prepared } = acquired;
+  const { connection: mc, release, psi, prepared, observedHostKey } = acquired;
   // The AEAD wrapper over `mc` once the handshake has produced it; closing it
   // closes `mc` beneath it.
   let secure: MessageConnection | undefined;
@@ -557,6 +561,17 @@ export async function runExchangeLifecycle<
     await teardown();
     return;
   }
+  const role = acquired.handshakeRole ?? exchangeRole;
+  if (role === undefined) {
+    await teardown();
+    emitError({
+      category: "exchange",
+      error: new InternalConsistencyError(
+        "the run has no handshake role: its connection assigned none and its owner fixed none",
+      ),
+    });
+    return;
+  }
   const onAbort = () => {
     void teardown();
   };
@@ -581,7 +596,7 @@ export async function runExchangeLifecycle<
     // spends no WASM load on a peer that fails authentication.
     const authenticated = await authenticateExchange(
       mc,
-      exchangeRole,
+      role,
       sharedSecret,
       expires,
     );
@@ -590,8 +605,16 @@ export async function runExchangeLifecycle<
     // library during acquire), the real WASM wait for the responder, overlapping
     // the wait for the peer's first PSI frame.
     const psiLibrary = await psi;
-    const result = await runExchange(secure, exchangeRole, prepared, {
+    const result = await runExchange(secure, role, prepared, {
       psiLibrary,
+      // Advertised only inside the authenticated terms exchange, which every
+      // run here is; the partner's view is reconciled against it.
+      ...(observedHostKey !== undefined && {
+        observedHostKey,
+        onHostKeyDivergence: emitRunNotice,
+        onPartnerHostKeyMalformed: () =>
+          log.debug("the partner advertised a malformed SFTP host key"),
+      }),
       rotation: {
         inputs: authenticated.nextSecretInputs,
         store: (nextSecret) => {
@@ -659,7 +682,7 @@ export async function runExchangeLifecycle<
     // even where the terms exchange stored one here.
     const error = withPartnerSecretNotSaved(
       caught,
-      exchangeRole,
+      role,
       rotatedSecret !== undefined,
       false,
     );
