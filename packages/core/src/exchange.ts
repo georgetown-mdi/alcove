@@ -141,7 +141,7 @@ import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
 import type { ExchangeSpec } from "./config/exchangeSpec.js";
 import type { PartnerPayload } from "./payloadExchange.js";
 import type { BuiltExchangeRecord } from "./records/exchangeRecord.js";
-import type { SigningIdentity } from "./records/signingIdentity.js";
+import type { SigningKeyHandle } from "./records/signingIdentity.js";
 import type { SigningConfig } from "./config/signing.js";
 import {
   assertCertificateModeNamesLocalParty,
@@ -1092,7 +1092,7 @@ export interface ExchangeResult {
   /**
    * The dual-signed record (Phase 2 of exchange receipts): the mutually-verifiable
    * receipt content plus both parties' certificates and signatures. Present only
-   * when a {@link RunExchangeOptions.signingIdentity} and
+   * when a {@link RunExchangeOptions.signer} and
    * {@link RunExchangeOptions.sessionKey} were supplied AND the signature exchange
    * completed; the caller persists it. Absent on the unsigned path (no signing
    * identity) -- the self-attested record path is unaffected. On a failed signature
@@ -1283,7 +1283,8 @@ export interface RunExchangeOptions {
    */
   onPartnerHostKeyMalformed?: () => void;
   /**
-   * This party's long-lived signing identity, from `signing.identity_file`. When
+   * This party's long-lived signer: its certificate and the key that signs
+   * for it, which the CLI imports from `signing.identity_file`. When
    * present (together with {@link sessionKey}), the signing step runs at the
    * conclusion of the exchange: both parties sign the same canonical receipt
    * content and swap signatures, yielding {@link ExchangeResult.signedReceipt}.
@@ -1292,10 +1293,10 @@ export interface RunExchangeOptions {
    * signing identity -- runs {@link runExchange} unchanged. The CLI threads it
    * only on the authenticated path, the only one that holds a session key.
    */
-  signingIdentity?: SigningIdentity;
+  signer?: SigningKeyHandle;
   /**
    * The pinned partner certificate fingerprint (`signing.partner_fingerprint`),
-   * consulted only when {@link signingIdentity} is present. The terms exchange
+   * consulted only when {@link signer} is present. The terms exchange
    * holds the certificate the partner presents there to this pin, and the
    * signature swap verifies the presented certificate against the value that
    * resolved to. Absent, the terms exchange adopts the partner's presented
@@ -1385,7 +1386,7 @@ export interface RunExchangeOptions {
    * The 32-byte session key from the authenticated key exchange, needed to derive
    * the per-exchange replay binder that the signed receipt commits to. Present only
    * on the authenticated path (the CLI discards it otherwise; the web has no key
-   * exchange). Required for the signing step: {@link signingIdentity} without it
+   * exchange). Required for the signing step: {@link signer} without it
    * leaves the step un-runnable, so the caller threads them together or not at all.
    */
   sessionKey?: Uint8Array<ArrayBuffer>;
@@ -1583,9 +1584,8 @@ export async function runExchange(
   // session key its binder derives from. Read as ONE predicate, here, so the
   // terms-time identity refusal below, the record build, and the swap itself all
   // gate on the same reading rather than on copies that could drift apart.
-  const { signingIdentity, sessionKey } = options;
-  const willSignReceipt =
-    signingIdentity !== undefined && sessionKey !== undefined;
+  const { signer, sessionKey } = options;
+  const willSignReceipt = signer !== undefined && sessionKey !== undefined;
 
   // Fail closed when certificate mode pins no partner and this run cannot
   // establish one: a run that signs in band pins at the terms exchange, while
@@ -1657,7 +1657,7 @@ export async function runExchange(
     // Presented only by a run that will sign: the same predicate the signing
     // step itself gates on, so a party holding no session key puts no
     // certificate on the wire.
-    willSignReceipt ? signingIdentity.certificate : undefined,
+    willSignReceipt ? signer.certificate : undefined,
     {
       // A run that can take a change on meets a changed partner `deduplicate`
       // as one it cannot continue under; without one, the invitation binding
@@ -1759,7 +1759,7 @@ export async function runExchange(
       conn,
       linkageTerms,
       partnerTerms,
-      signingIdentity.certificate,
+      signer.certificate,
     );
     resolvedPartnerFingerprint = await resolvePartnerCertificateOrAbort(conn, {
       partnerCertificate,
@@ -2235,7 +2235,7 @@ export async function runExchange(
         conn,
         linkageTerms,
         partnerTerms,
-        signingIdentity.certificate,
+        signer.certificate,
       );
       // The receipt content is built from the mutually-verifiable facts directly
       // -- the agreed-terms hash and session-keyed MACs of the two directional
@@ -2254,7 +2254,7 @@ export async function runExchange(
         sessionKey,
       );
       signedReceipt = await exchangeSignedReceipt(conn, handshakeRole, {
-        identity: signingIdentity,
+        signer,
         // The value the terms exchange resolved -- the pin on file, or the
         // fingerprint this run adopted there -- so one value governs the
         // terms-time comparison and this one.

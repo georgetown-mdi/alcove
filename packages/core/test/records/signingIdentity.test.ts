@@ -8,14 +8,17 @@ import {
   SigningError,
   assertCertificateAuthorizesIdentity,
   assertPartnerCertificateTrusted,
+  assertSigningKeyHandle,
   certificateAuthorizesIdentity,
   computeCertificateFingerprint,
+  createSigningCertificate,
   generateSigningIdentity,
   matchesPinnedFingerprint,
   parseCertificate,
   parseSigningIdentity,
   serializeCertificate,
   serializeSigningIdentity,
+  signingKeyHandleFromIdentity,
   verifyCertificateSelfSignature,
   verifyPresentedCertificate,
 } from "../../src/records/signingIdentity";
@@ -415,6 +418,125 @@ const V0_IDENTITY_FILE = {
   },
   certificate: V0_CERTIFICATE,
 };
+
+function nonExtractablePair(): Promise<CryptoKeyPair> {
+  return crypto.subtle.generateKey(ECDSA_P256, false, ["sign", "verify"]);
+}
+
+describe("signing key handle", () => {
+  test("a non-extractable private key refuses export and still signs", async () => {
+    const pair = await nonExtractablePair();
+    expect(pair.privateKey.extractable).toBe(false);
+    expect(pair.publicKey.extractable).toBe(true);
+    for (const format of ["jwk", "pkcs8"] as const)
+      await expect(
+        crypto.subtle.exportKey(format, pair.privateKey),
+      ).rejects.toMatchObject({ name: "InvalidAccessError" });
+    const message = new TextEncoder().encode("probe");
+    const signature = await crypto.subtle.sign(
+      { name: "ECDSA", hash: "SHA-256" },
+      pair.privateKey,
+      message,
+    );
+    expect(
+      await crypto.subtle.verify(
+        { name: "ECDSA", hash: "SHA-256" },
+        pair.publicKey,
+        signature,
+        message,
+      ),
+    ).toBe(true);
+  });
+
+  test("a certificate over a non-extractable pair parses as v1", async () => {
+    const pair = await nonExtractablePair();
+    const certificate = await createSigningCertificate(IDENTITY, pair);
+    const parsed = await parseCertificate(
+      JSON.parse(JSON.stringify(certificate)),
+    );
+    expect(parsed).toEqual(certificate);
+    expect(parsed.version).toBe(SIGNING_CERTIFICATE_VERSION);
+    expect(Object.keys(parsed).sort()).toEqual([
+      "algorithm",
+      "identity",
+      "publicKey",
+      "signature",
+      "version",
+    ]);
+    await assertSigningKeyHandle({ certificate, privateKey: pair.privateKey });
+  });
+
+  test("a certificate from a pair matches generation's for the same key", async () => {
+    const pair = await crypto.subtle.generateKey(ECDSA_P256, true, [
+      "sign",
+      "verify",
+    ]);
+    const certificate = await createSigningCertificate(IDENTITY, pair);
+    const jwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
+    const regenerated = await generateSigningIdentity(IDENTITY, {
+      privateKey: { kty: "EC", crv: "P-256", x: jwk.x!, y: jwk.y!, d: jwk.d! },
+    });
+    expect(regenerated.certificate.publicKey).toEqual(certificate.publicKey);
+    expect(await computeCertificateFingerprint(certificate)).toBe(
+      await computeCertificateFingerprint(regenerated.certificate),
+    );
+  });
+
+  test("refuses to certify an empty identity", async () => {
+    await expect(
+      createSigningCertificate("", await nonExtractablePair()),
+    ).rejects.toThrow(SigningError);
+  });
+
+  test("an identity file's key becomes a non-extractable handle that signs for its certificate", async () => {
+    const identity = await freshIdentity();
+    const handle = await signingKeyHandleFromIdentity(
+      await parseSigningIdentity(
+        JSON.parse(serializeSigningIdentity(identity)),
+      ),
+    );
+    expect(handle.certificate).toEqual(identity.certificate);
+    expect(handle.privateKey.extractable).toBe(false);
+    await expect(
+      crypto.subtle.exportKey("jwk", handle.privateKey),
+    ).rejects.toMatchObject({ name: "InvalidAccessError" });
+    await assertSigningKeyHandle(handle);
+  });
+
+  test("refuses a key on another curve", async () => {
+    const identity = await freshIdentity();
+    const p384 = await crypto.subtle.generateKey(
+      { name: "ECDSA", namedCurve: "P-384" },
+      false,
+      ["sign", "verify"],
+    );
+    await expect(
+      assertSigningKeyHandle({
+        certificate: identity.certificate,
+        privateKey: p384.privateKey,
+      }),
+    ).rejects.toThrow(/not on P-256/);
+  });
+
+  test("refuses a key without the sign usage", async () => {
+    const pair = await nonExtractablePair();
+    const certificate = await createSigningCertificate(IDENTITY, pair);
+    await expect(
+      assertSigningKeyHandle({ certificate, privateKey: pair.publicKey }),
+    ).rejects.toThrow(/does not permit signing/);
+  });
+
+  test("refuses a key that is not its certificate's", async () => {
+    const certificate = await createSigningCertificate(
+      IDENTITY,
+      await nonExtractablePair(),
+    );
+    const other = await nonExtractablePair();
+    await expect(
+      assertSigningKeyHandle({ certificate, privateKey: other.privateKey }),
+    ).rejects.toThrow(/does not match its certificate/);
+  });
+});
 
 describe("format-version enforcement", () => {
   test("a certificate from the previous format is rejected, not parsed", async () => {

@@ -21,7 +21,9 @@ import {
 } from "../../src/records/exchangeRecord";
 import {
   computeCertificateFingerprint,
+  createSigningCertificate,
   generateSigningIdentity,
+  signingKeyHandleFromIdentity,
 } from "../../src/records/signingIdentity";
 
 import type {
@@ -43,7 +45,7 @@ import type {
 import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
 import type {
   P256PrivateJwk,
-  SigningIdentity,
+  SigningKeyHandle,
 } from "../../src/records/signingIdentity";
 import type { HandshakeRole } from "../../src/types";
 
@@ -90,6 +92,9 @@ const outsider = await generateSigningIdentity("Party C", {
 const fingerprintA = await computeCertificateFingerprint(identityA.certificate);
 const fingerprintB = await computeCertificateFingerprint(identityB.certificate);
 const fingerprintC = await computeCertificateFingerprint(outsider.certificate);
+const signerA = await signingKeyHandleFromIdentity(identityA);
+const signerB = await signingKeyHandleFromIdentity(identityB);
+const outsiderSigner = await signingKeyHandleFromIdentity(outsider);
 
 const TERMS_HASH = "dGVybXNIYXNo";
 // The run binder both the receipt content and the exchange record for that run
@@ -110,9 +115,9 @@ function content(overrides: Partial<ReceiptContent> = {}): ReceiptContent {
  * the shared content bound to its own fingerprint and role. */
 async function signedRecord(
   shared: ReceiptContent = content(),
-  parties: { initiator: SigningIdentity; responder: SigningIdentity } = {
-    initiator: identityA,
-    responder: identityB,
+  parties: { initiator: SigningKeyHandle; responder: SigningKeyHandle } = {
+    initiator: signerA,
+    responder: signerB,
   },
 ): Promise<DualSignedRecord> {
   const [initiator, responder] = await Promise.all([
@@ -188,6 +193,37 @@ describe("verifyDualSignedRecord", () => {
     expect(report.initiator.identity).toBe("Party A");
   });
 
+  test("a receipt signed through a non-extractable key verifies beside one signed from an identity file", async () => {
+    const keyPair = await crypto.subtle.generateKey(
+      { name: "ECDSA", namedCurve: "P-256" },
+      false,
+      ["sign", "verify"],
+    );
+    const certificate = await createSigningCertificate("Party A", keyPair);
+    const nonExtractable: SigningKeyHandle = {
+      certificate,
+      privateKey: keyPair.privateKey,
+    };
+    expect(nonExtractable.privateKey.extractable).toBe(false);
+    const fingerprint = await computeCertificateFingerprint(certificate);
+
+    const report = await verifyDualSignedRecord(
+      await signedRecord(content(), {
+        initiator: nonExtractable,
+        responder: signerB,
+      }),
+      {
+        ...fullyAnchored,
+        localIdentity: { fingerprint, source: "resolved" },
+      },
+    );
+    expect(report.outcome).toBe("verified");
+    expect(report.initiator.signature).toBe("verified");
+    expect(report.responder.signature).toBe("verified");
+    expect(report.initiator.fingerprint).toBe(fingerprint);
+    expect(report.responder.fingerprint).toBe(fingerprintB);
+  });
+
   test("two pinned values anchor both slots for a verifier that was party to neither", async () => {
     // The general mechanism, and the only one open to a verifier with no signing
     // identity of its own: a fingerprint held out-of-band for each signer.
@@ -226,8 +262,8 @@ describe("verifyDualSignedRecord", () => {
     // single pin claim both and reach verified; each anchoring value claims at
     // most one slot, so the second is left for something else to anchor.
     const record = await signedRecord(content(), {
-      initiator: identityA,
-      responder: identityA,
+      initiator: signerA,
+      responder: signerA,
     });
     const report = await verifyDualSignedRecord(record, {
       pinnedFingerprints: [fingerprintA],
@@ -245,8 +281,8 @@ describe("verifyDualSignedRecord", () => {
     // would claim a slot each and a record with one signer behind both slots
     // would reach verified.
     const record = await signedRecord(content(), {
-      initiator: identityA,
-      responder: identityA,
+      initiator: signerA,
+      responder: signerA,
     });
     const report = await verifyDualSignedRecord(record, {
       pinnedFingerprints: [fingerprintA, fingerprintA],
@@ -263,8 +299,8 @@ describe("verifyDualSignedRecord", () => {
     // pin and the identity hold one digest, so they are one anchoring value
     // and claim one slot between them, not a slot each.
     const record = await signedRecord(content(), {
-      initiator: identityA,
-      responder: identityA,
+      initiator: signerA,
+      responder: signerA,
     });
     const report = await verifyDualSignedRecord(record, {
       pinnedFingerprints: [fingerprintA],
@@ -286,8 +322,8 @@ describe("verifyDualSignedRecord", () => {
     // true here, so nothing fails; what the dedup withholds is the second
     // anchor.
     const record = await signedRecord(content(), {
-      initiator: identityA,
-      responder: identityA,
+      initiator: signerA,
+      responder: signerA,
     });
     const report = await verifyDualSignedRecord(record, {
       pinnedFingerprints: [fingerprintA],
@@ -304,8 +340,8 @@ describe("verifyDualSignedRecord", () => {
     // unpadded fingerprint and its padded spelling are the same value; counting
     // them separately would anchor both slots of a repeated certificate.
     const record = await signedRecord(content(), {
-      initiator: identityA,
-      responder: identityA,
+      initiator: signerA,
+      responder: signerA,
     });
     const report = await verifyDualSignedRecord(record, {
       pinnedFingerprints: [fingerprintA, `${fingerprintA}=`],
@@ -444,8 +480,8 @@ describe("verifyDualSignedRecord", () => {
     // certificates' keys signed this content, which anyone can arrange. The pin
     // is what makes it evidence.
     const forged = await signedRecord(content(), {
-      initiator: outsider,
-      responder: outsider,
+      initiator: outsiderSigner,
+      responder: outsiderSigner,
     });
     const report = await verifyDualSignedRecord(forged, {
       expectedTermsHash: TERMS_HASH,
@@ -474,7 +510,7 @@ describe("verifyDualSignedRecord", () => {
   test("a bad signature fails that party alone", async () => {
     const record = await signedRecord();
     const other = await signReceiptContent(
-      identityA,
+      signerA,
       content({ binder: "ZGlmZmVyZW50" }),
       "initiator",
     );
@@ -634,8 +670,8 @@ describe("verifyDualSignedRecord", () => {
 
   test("two certificates cannot both claim one expected identity", async () => {
     const record = await signedRecord(content(), {
-      initiator: identityA,
-      responder: identityA,
+      initiator: signerA,
+      responder: signerA,
     });
     const report = await verifyDualSignedRecord(record, {
       ...fullyAnchored,
@@ -1009,8 +1045,8 @@ describe("decideSignedReceiptVerdict", () => {
     // slot matches the initiator's too: what leaves that slot unanchored is each
     // value claiming a single slot, not a pin that missed.
     const oneCertificate = await signedRecord(content(), {
-      initiator: identityA,
-      responder: identityA,
+      initiator: signerA,
+      responder: signerA,
     });
     const verdict = decideSignedReceiptVerdict(
       await verifyDualSignedRecord(oneCertificate, {

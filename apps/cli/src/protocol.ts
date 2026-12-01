@@ -53,7 +53,7 @@ import type {
   PreparedExchange,
   ExchangeBootstrapResult,
   ExchangeStageDefinition,
-  SigningIdentity,
+  SigningKeyHandle,
   ReleasableTermsRotation,
   HandshakeSecretKind,
   RotationHistoryEntry,
@@ -200,9 +200,10 @@ export interface AuthPersist extends Authentication {
  * a non-null value is meaningful only with a non-null `auth`.
  */
 export interface SigningPersist {
-  /** This party's long-lived signing identity (private key + certificate). */
-  identity: SigningIdentity;
-  /** The file {@link identity} was read from (`signing.identity_file`). */
+  /** This party's long-lived signer: the certificate and the private key
+   * imported from its signing identity file. */
+  signer: SigningKeyHandle;
+  /** The file {@link signer} was read from (`signing.identity_file`). */
   identityFilePath: string;
   /** The pinned partner certificate fingerprint (`signing.partner_fingerprint`);
    * absent means this run is a first authenticated contact, which adopts the
@@ -514,7 +515,7 @@ async function runExchangeStage(params: {
       // rejects a signing config on the no-auth path, so these three
       // travel together. Signing null leaves all three undefined and the
       // step skipped.
-      signingIdentity: signing?.identity,
+      signer: signing?.signer,
       partnerFingerprint: signing?.partnerFingerprint,
       sessionKey: signing !== null ? run.sessionKeyForReceipt : undefined,
       // Set by authenticateRun on the authenticated path only.
@@ -2063,7 +2064,7 @@ export interface RunProtocolOptions {
  * Also holds the run's machine-interface stream and the caller's
  * pre-terminal {@link FileSyncRuntimeOptions.onOutputComplete} hook.
  *
- * `signing` holds the signed-receipt inputs (this party's signing identity,
+ * `signing` holds the signed-receipt inputs (this party's signer,
  * the pinned partner fingerprint, and where to write the signed
  * receipt). Pass `null` (the default) to skip signing. Runs only on the
  * authenticated path, the only one holding the session key the receipt

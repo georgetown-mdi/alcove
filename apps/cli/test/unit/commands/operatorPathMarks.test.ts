@@ -12,6 +12,7 @@ import {
   EXCHANGE_RECORD_VERSION,
   generateSharedSecret,
   generateSigningIdentity,
+  signingKeyHandleFromIdentity,
   getDefaultLinkageTerms,
   getLogger,
   inferMetadata,
@@ -1036,11 +1037,19 @@ async function writeSignedRecord(filePath: string): Promise<void> {
       content,
       initiator: {
         certificate: initiator.certificate,
-        signature: await signReceiptContent(initiator, content, "initiator"),
+        signature: await signReceiptContent(
+          await signingKeyHandleFromIdentity(initiator),
+          content,
+          "initiator",
+        ),
       },
       responder: {
         certificate: responder.certificate,
-        signature: await signReceiptContent(responder, content, "responder"),
+        signature: await signReceiptContent(
+          await signingKeyHandleFromIdentity(responder),
+          content,
+          "responder",
+        ),
       },
     }),
   );

@@ -14,6 +14,7 @@ import { statesItsOwnNextStep } from "../../src/errors";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
+  signingKeyHandleFromIdentity,
   partnerCertificateCondition,
 } from "../../src/records/signingIdentity";
 import { MAX_TEXT_LENGTH } from "../../src/config/linkageTermsSchema";
@@ -65,6 +66,8 @@ const identityB = await generateSigningIdentity("Responder Co", {
 const identityElsewhere = await generateSigningIdentity("Elsewhere Co");
 const fingerprintA = await computeCertificateFingerprint(identityA.certificate);
 const fingerprintB = await computeCertificateFingerprint(identityB.certificate);
+const signerA = await signingKeyHandleFromIdentity(identityA);
+const signerB = await signingKeyHandleFromIdentity(identityB);
 const sessionKey = new Uint8Array(32).fill(11) as Uint8Array<ArrayBuffer>;
 
 /** Which fixtures each handshake seat runs with. */
@@ -74,12 +77,14 @@ function seat(role: HandshakeRole) {
         name: "Initiator Co",
         rows: clientRows,
         identity: identityA,
+        signer: signerA,
         partnerFingerprint: fingerprintB,
       }
     : {
         name: "Responder Co",
         rows: serverRows,
         identity: identityB,
+        signer: signerB,
         partnerFingerprint: fingerprintA,
       };
 }
@@ -191,7 +196,7 @@ describe("a first authenticated contact adopts the partner's certificate", () =>
         prepared("Initiator Co", clientRows),
         {
           psiLibrary,
-          signingIdentity: identityA,
+          signer: signerA,
           sessionKey,
           onPartnerCertificatePinned: (fingerprint) => {
             adopted.initiator.push(fingerprint);
@@ -204,7 +209,7 @@ describe("a first authenticated contact adopts the partner's certificate", () =>
         prepared("Responder Co", serverRows),
         {
           psiLibrary,
-          signingIdentity: identityB,
+          signer: signerB,
           sessionKey,
           onPartnerCertificatePinned: (fingerprint) => {
             adopted.responder.push(fingerprint);
@@ -242,7 +247,7 @@ describe("a first authenticated contact adopts the partner's certificate", () =>
         prepared("Initiator Co", clientRows),
         {
           psiLibrary,
-          signingIdentity: identityA,
+          signer: signerA,
           partnerFingerprint: fingerprintB,
           sessionKey,
           onPartnerCertificatePinned: (fingerprint) => {
@@ -256,7 +261,7 @@ describe("a first authenticated contact adopts the partner's certificate", () =>
         prepared("Responder Co", serverRows),
         {
           psiLibrary,
-          signingIdentity: identityB,
+          signer: signerB,
           partnerFingerprint: fingerprintA,
           sessionKey,
         },
@@ -283,7 +288,7 @@ describe("a recorder that cannot record the adopted pin stops the run", () => {
         prepared(partnerSeat.name, partnerSeat.rows),
         {
           psiLibrary,
-          signingIdentity: partnerSeat.identity,
+          signer: partnerSeat.signer,
           partnerFingerprint: partnerSeat.partnerFingerprint,
           sessionKey,
         },
@@ -294,7 +299,7 @@ describe("a recorder that cannot record the adopted pin stops the run", () => {
         prepared(refusing.name, refusing.rows),
         {
           psiLibrary,
-          signingIdentity: refusing.identity,
+          signer: refusing.signer,
           sessionKey,
           onPartnerCertificatePinned: async () => {
             await Promise.resolve();
@@ -345,7 +350,7 @@ describe("a certificate that does not verify under its own key is not adopted", 
         prepared(partnerSeat.name, partnerSeat.rows),
         {
           psiLibrary,
-          signingIdentity: partnerSeat.identity,
+          signer: partnerSeat.signer,
           sessionKey,
         },
       ).catch((reason: unknown) => reason);
@@ -355,7 +360,7 @@ describe("a certificate that does not verify under its own key is not adopted", 
         prepared(refusing.name, refusing.rows),
         {
           psiLibrary,
-          signingIdentity: refusing.identity,
+          signer: refusing.signer,
           sessionKey,
           onPartnerCertificatePinned: (fingerprint) => {
             adopted.push(fingerprint);
@@ -406,7 +411,7 @@ describe("a certificate bound away from the partner's agreed terms is not adopte
         prepared(partnerSeat.name, partnerSeat.rows),
         {
           psiLibrary,
-          signingIdentity: partnerSeat.identity,
+          signer: partnerSeat.signer,
           sessionKey,
         },
       ).catch((reason: unknown) => reason);
@@ -416,7 +421,7 @@ describe("a certificate bound away from the partner's agreed terms is not adopte
         prepared(refusing.name, refusing.rows),
         {
           psiLibrary,
-          signingIdentity: refusing.identity,
+          signer: refusing.signer,
           sessionKey,
           onPartnerCertificatePinned: (fingerprint) => {
             adopted.push(fingerprint);
@@ -480,7 +485,7 @@ describe("a certificate the wire format does not admit is refused at parse", () 
           prepared(partnerSeat.name, partnerSeat.rows),
           {
             psiLibrary,
-            signingIdentity: partnerSeat.identity,
+            signer: partnerSeat.signer,
             partnerFingerprint: partnerSeat.partnerFingerprint,
             sessionKey,
           },
@@ -491,7 +496,7 @@ describe("a certificate the wire format does not admit is refused at parse", () 
           prepared(refusing.name, refusing.rows),
           {
             psiLibrary,
-            signingIdentity: refusing.identity,
+            signer: refusing.signer,
             partnerFingerprint: refusing.partnerFingerprint,
             sessionKey,
           },
@@ -541,7 +546,7 @@ describe("a partner presenting no certificate is refused on either seat", () => 
         prepared(refusing.name, refusing.rows),
         {
           psiLibrary,
-          signingIdentity: refusing.identity,
+          signer: refusing.signer,
           partnerFingerprint: refusing.partnerFingerprint,
           sessionKey,
         },
@@ -596,7 +601,7 @@ describe("a configured pin that is not a fingerprint is refused, never matched",
           prepared(partnerSeat.name, partnerSeat.rows),
           {
             psiLibrary,
-            signingIdentity: partnerSeat.identity,
+            signer: partnerSeat.signer,
             partnerFingerprint: partnerSeat.partnerFingerprint,
             sessionKey,
           },
@@ -607,7 +612,7 @@ describe("a configured pin that is not a fingerprint is refused, never matched",
           prepared(refusing.name, refusing.rows),
           {
             psiLibrary,
-            signingIdentity: refusing.identity,
+            signer: refusing.signer,
             partnerFingerprint: pin,
             sessionKey,
             onPartnerCertificatePinned: (fingerprint) => {
@@ -669,7 +674,7 @@ describe("a run that does not sign in band presents no certificate", () => {
     // The certificate is spread on the same predicate the signing step gates
     // on, so a party holding no session key puts nothing on the wire and pins
     // nothing.
-    await noCertificate({ signingIdentity: identityA });
+    await noCertificate({ signer: signerA });
   });
 
   test("a session key with no signing identity sends none", async () => {

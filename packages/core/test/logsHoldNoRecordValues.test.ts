@@ -13,7 +13,10 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { prepareForExchange, runExchange } from "../src/exchange";
 import { createMessagePipe } from "../src/connection/messageConnection";
 import { payloadRow, payloadRowCount } from "../src/payloadExchange";
-import { generateSigningIdentity } from "../src/records/signingIdentity";
+import {
+  generateSigningIdentity,
+  signingKeyHandleFromIdentity,
+} from "../src/records/signingIdentity";
 import {
   getDiagnosticSink,
   getLogger,
@@ -111,6 +114,8 @@ const RECORD_VALUES = [...initiatorRows, ...responderRows].flatMap((row) =>
 
 const initiatorIdentity = await generateSigningIdentity("Initiator Co");
 const responderIdentity = await generateSigningIdentity("Responder Co");
+const initiatorSigner = await signingKeyHandleFromIdentity(initiatorIdentity);
+const responderSigner = await signingKeyHandleFromIdentity(responderIdentity);
 const sessionKey = new Uint8Array(32).fill(9) as Uint8Array<ArrayBuffer>;
 
 interface LogLine {
@@ -171,7 +176,7 @@ async function runBothParties(
       {
         psiLibrary,
         verbosity: 2,
-        signingIdentity: initiatorIdentity,
+        signer: initiatorSigner,
         sessionKey,
         ...extra,
       },
@@ -183,7 +188,7 @@ async function runBothParties(
       {
         psiLibrary,
         verbosity: 2,
-        signingIdentity: responderIdentity,
+        signer: responderSigner,
         sessionKey,
       },
     ),

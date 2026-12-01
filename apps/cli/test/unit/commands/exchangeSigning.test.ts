@@ -15,6 +15,11 @@ import {
   sanitizeErrorForDisplay,
 } from "@alcove/core";
 import type { SigningConfig, SigningIdentity } from "@alcove/core";
+import {
+  signReceiptContent,
+  verifyReceiptSignature,
+} from "@alcove/core/testing";
+import type { ReceiptContent } from "@alcove/core/testing";
 
 import { resolveSigningPersist } from "../../../src/commands/exchange";
 import { saveSigningIdentity } from "../../../src/signingIdentityFile";
@@ -76,8 +81,38 @@ test("loads the identity and pin for certificate mode", async () => {
   };
   const resolved = await resolveSigningPersist(config, "Party A", configPath());
   expect(resolved).not.toBeNull();
-  expect(resolved!.identity).toEqual(identity);
+  expect(resolved!.signer.certificate).toEqual(identity.certificate);
+  expect(resolved!.signer.privateKey.extractable).toBe(false);
   expect(resolved!.partnerFingerprint).toBe(fingerprint);
+});
+
+test("the identity file's signer signs a receipt that verifies under its certificate", async () => {
+  const identityPath = path.join(dir, "signing-identity.json");
+  saveSigningIdentity(identityPath, identity, { exclusive: true });
+  const resolved = await resolveSigningPersist(
+    { mode: "certificate", identityFile: identityPath },
+    "Party A",
+    configPath(),
+  );
+  const content: ReceiptContent = {
+    termsHash: "dGVybXNIYXNo",
+    initiatorToResponderPayload: "aTJyUGF5bG9hZA",
+    responderToInitiatorPayload: "cjJpUGF5bG9hZA",
+    binder: "YmluZGVy",
+  };
+  const signature = await signReceiptContent(
+    resolved!.signer,
+    content,
+    "initiator",
+  );
+  expect(
+    await verifyReceiptSignature(
+      identity.certificate,
+      content,
+      signature,
+      "initiator",
+    ),
+  ).toBe(true);
 });
 
 test("certificate mode with no identity file at the named path is a usage error", async () => {
@@ -158,7 +193,8 @@ test.skipIf(process.platform === "win32")(
         configPath(),
       );
       expect(resolved).not.toBeNull();
-      expect(resolved!.identity).toEqual(identity);
+      expect(resolved!.signer.certificate).toEqual(identity.certificate);
+      expect(resolved!.signer.privateKey.extractable).toBe(false);
       // The artifacts rather than an EACCES: a run with the privilege to ignore
       // the mode still has to leave the directory and the file as it found them.
       expect(fs.readdirSync(mount).sort()).toEqual(listing);

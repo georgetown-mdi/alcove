@@ -755,19 +755,23 @@ export type { SigningConfig } from "./config/signing";
 export {
   SIGNING_CERTIFICATE_VERSION,
   SIGNING_IDENTITY_VERSION,
+  assertSigningKeyHandle,
   certificateAuthorizesIdentity,
   certificateFromIdentityDocument,
   computeCertificateFingerprint,
+  createSigningCertificate,
   generateSigningIdentity,
   parseCertificate,
   parseSigningIdentity,
   serializeCertificate,
   serializeSigningIdentity,
+  signingKeyHandleFromIdentity,
 } from "./records/signingIdentity";
 export type {
   CertificateBody,
   SigningCertificate,
   SigningIdentity,
+  SigningKeyHandle,
 } from "./records/signingIdentity";
 export {
   derivedFieldSteps,

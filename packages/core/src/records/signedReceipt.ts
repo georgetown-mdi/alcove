@@ -16,7 +16,6 @@ import {
 } from "./signingIdentity.js";
 import {
   decodeEcdsaSignature,
-  importPrivateSigningKey,
   importPublicSigningKey,
   signWithP256,
   verifyWithP256,
@@ -28,7 +27,10 @@ import type { CanonicalValue } from "../utils/canonical.js";
 import type { CommittedPayload } from "./exchangeRecord.js";
 import type { FormatMigrations } from "../config/formatMigration.js";
 import type { LinkageTerms } from "../config/linkageTermsSchema.js";
-import type { SigningCertificate, SigningIdentity } from "./signingIdentity.js";
+import type {
+  SigningCertificate,
+  SigningKeyHandle,
+} from "./signingIdentity.js";
 import { InternalConsistencyError, ConnectionError } from "../errors.js";
 
 // Certificate-backed signed exchange receipts (the sign/exchange step): both
@@ -278,7 +280,7 @@ function receiptSignatureBytes(
 // --- Sign / verify -----------------------------------------------------------
 
 /**
- * Sign the receipt content with `identity`'s P-256 private key, returning
+ * Sign the receipt content with `signer`'s P-256 private key, returning
  * the unpadded base64url ECDSA signature over the signer-bound canonical
  * bytes (the shared content plus this signer's own certificate fingerprint
  * and handshake role, see {@link receiptSignatureBytes}). ECDSA signing is
@@ -286,20 +288,19 @@ function receiptSignatureBytes(
  * signatures; what reproduces across implementations is the signed bytes,
  * and therefore which signatures verify.
  *
- * @param identity  This party's signing identity.
+ * @param signer  This party's certificate and the key that signs for it.
  * @param content   The shared receipt content both parties sign.
  * @param signerRole  This signer's handshake role, bound into the signed
  *   bytes.
  */
 export async function signReceiptContent(
-  identity: SigningIdentity,
+  signer: SigningKeyHandle,
   content: ReceiptContent,
   signerRole: HandshakeRole,
 ): Promise<string> {
-  const fingerprint = await computeCertificateFingerprint(identity.certificate);
-  const key = await importPrivateSigningKey(identity.privateKey);
+  const fingerprint = await computeCertificateFingerprint(signer.certificate);
   return signWithP256(
-    key,
+    signer.privateKey,
     receiptSignatureBytes(content, fingerprint, signerRole),
   );
 }
@@ -599,11 +600,11 @@ async function verifyPartnerReceipt(
   return { certificate: wire.certificate, signature: wire.signature };
 }
 
-/** Inputs to {@link exchangeSignedReceipt}: this party's signing identity and the
+/** Inputs to {@link exchangeSignedReceipt}: this party's signer and the
  * pinned partner fingerprint, the partner's agreed-terms identity, plus the
  * locally-built receipt content. */
 export interface SignedReceiptExchangeInputs {
-  identity: SigningIdentity;
+  signer: SigningKeyHandle;
   /** The partner fingerprint the terms exchange resolved: the configured pin,
    * or the certificate adopted at first authenticated contact. A caller
    * passing none has verification fail closed. */
@@ -645,24 +646,19 @@ export async function exchangeSignedReceipt(
   handshakeRole: HandshakeRole,
   inputs: SignedReceiptExchangeInputs,
 ): Promise<DualSignedRecord> {
-  const {
-    identity,
-    pinnedFingerprint,
-    partnerIdentity,
-    content,
-    partnerTerms,
-  } = inputs;
+  const { signer, pinnedFingerprint, partnerIdentity, content, partnerTerms } =
+    inputs;
   // This party signs bytes bound to its OWN role; the partner's role is the
   // opposite, and its signature is verified against bytes bound to that role.
   const partnerRole: HandshakeRole =
     handshakeRole === "initiator" ? "responder" : "initiator";
-  const signature = await signReceiptContent(identity, content, handshakeRole);
+  const signature = await signReceiptContent(signer, content, handshakeRole);
   const localFrame: ReceiptWireMessage = {
-    certificate: identity.certificate,
+    certificate: signer.certificate,
     signature,
   };
   const localParty: SignedReceiptParty = {
-    certificate: identity.certificate,
+    certificate: signer.certificate,
     signature,
   };
 

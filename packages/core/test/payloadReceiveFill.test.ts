@@ -12,6 +12,7 @@ import { computeTermsHash } from "../src/records/exchangeRecord";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
+  signingKeyHandleFromIdentity,
 } from "../src/records/signingIdentity";
 import {
   createMessagePipe,
@@ -180,6 +181,9 @@ test("an unset receive list is filled from the partner's stated send set before 
 const inviterIdentity = await generateSigningIdentity("Inviter Co");
 const acceptorIdentity = await generateSigningIdentity("Acceptor Co");
 const elsewhereIdentity = await generateSigningIdentity("Elsewhere Co");
+const inviterSigner = await signingKeyHandleFromIdentity(inviterIdentity);
+const acceptorSigner = await signingKeyHandleFromIdentity(acceptorIdentity);
+const elsewhereSigner = await signingKeyHandleFromIdentity(elsewhereIdentity);
 const sessionKey = new Uint8Array(32).fill(7) as Uint8Array<ArrayBuffer>;
 
 test("a run refused at a terms-time check after the terms exchange records no fill", async () => {
@@ -188,19 +192,19 @@ test("a run refused at a terms-time check after the terms exchange records no fi
   );
   const refusals: Array<{
     label: string;
-    inviterSigns: typeof inviterIdentity;
+    inviterSigns: typeof inviterSigner;
     inviterPin: string;
   }> = [
     {
       label: "the partner's certificate is not the pinned one",
-      inviterSigns: inviterIdentity,
+      inviterSigns: inviterSigner,
       inviterPin: await computeCertificateFingerprint(
         elsewhereIdentity.certificate,
       ),
     },
     {
       label: "this party's certificate is bound to another name",
-      inviterSigns: elsewhereIdentity,
+      inviterSigns: elsewhereSigner,
       inviterPin: acceptorFingerprint,
     },
   ];
@@ -210,7 +214,7 @@ test("a run refused at a terms-time check after the terms exchange records no fi
       {
         metadata: sendsNothing,
         options: () => ({
-          signingIdentity: inviterSigns,
+          signer: inviterSigns,
           partnerFingerprint: inviterPin,
           sessionKey,
           onPayloadReceiveFilled: (columns) => {
@@ -220,7 +224,7 @@ test("a run refused at a terms-time check after the terms exchange records no fi
       },
       {
         metadata: sendsNote,
-        options: () => ({ signingIdentity: acceptorIdentity, sessionKey }),
+        options: () => ({ signer: acceptorSigner, sessionKey }),
       },
     );
     expect(inviterResult.status, label).toBe("rejected");
@@ -415,7 +419,7 @@ test("a declined send set stops both parties before any round, recording neither
       {
         metadata: sendsNothing,
         options: () => ({
-          signingIdentity: inviterIdentity,
+          signer: inviterSigner,
           sessionKey,
           onPartnerCertificatePinned: (fingerprint) => {
             pinned.push(fingerprint);
@@ -431,7 +435,7 @@ test("a declined send set stops both parties before any round, recording neither
       },
       {
         metadata: sendsNote,
-        options: () => ({ signingIdentity: acceptorIdentity, sessionKey }),
+        options: () => ({ signer: acceptorSigner, sessionKey }),
       },
     );
   expect(inviterResult.status).toBe("rejected");
