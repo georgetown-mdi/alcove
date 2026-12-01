@@ -6,10 +6,12 @@
 // succeeded" apart from "the call ran inside the provider". Three controls do
 // that, and the verdict below is computed from them rather than read off S2:
 //
-//   S3 attribution -- operations no FIPS provider serves (an MD5 digest, an RSA
-//     keygen below the FIPS minimum modulus) must FAIL in the same process that
-//     just did the AES call. Each is first run at baseline, so a control that
-//     cannot succeed even with no configuration counts for nothing.
+//   S3 attribution -- an operation no FIPS provider serves, an MD5 digest, must
+//     FAIL in the same process that just did the AES call. It is first run at
+//     baseline, so a control that cannot succeed even with no configuration
+//     counts for nothing. An RSA-1024 keygen through crypto.subtle is no
+//     control: under FIPS mode Node's own argument check refuses it before any
+//     provider is asked.
 //   S4 causal -- the provider is broken (its config MAC corrupted, then its
 //     module truncated) and the same AES call re-run. If the call survives a
 //     broken provider it was never dispatching through it.
@@ -166,20 +168,6 @@ async function x25519DeriveBits() {
   return { derived_bytes: bits.byteLength };
 }
 
-async function rsaKeygenBelowFipsMinimum() {
-  const pair = await crypto.subtle.generateKey(
-    {
-      name: "RSASSA-PKCS1-v1_5",
-      modulusLength: 1024,
-      publicExponent: new Uint8Array([0x01, 0x00, 0x01]),
-      hash: "SHA-256",
-    },
-    false,
-    ["sign", "verify"],
-  );
-  return { modulus_length: 1024, private_key_type: pair.privateKey.type };
-}
-
 function md5Digest() {
   return { hex: createHash("md5").update(AES_PLAINTEXT).digest("hex") };
 }
@@ -223,7 +211,6 @@ async function runChild(label, { callSetFips }) {
   record.maps_after_aes = fipsModuleMappings();
   record.get_fips_after_aes = currentFipsFlag();
   record.operations.x25519_derive_bits = await attempt(x25519DeriveBits);
-  record.operations.rsa1024_keygen = await attempt(rsaKeygenBelowFipsMinimum);
   record.operations.md5_digest = await attempt(async () => md5Digest());
   record.maps_at_exit = fipsModuleMappings();
 
@@ -500,9 +487,9 @@ function scenarioSummary(scenario) {
 // about what the provider carries.
 //
 // buildIndependent marks a control no FIPS provider serves whatever its build --
-// MD5 is never an approved algorithm, and a 1024-bit modulus is below the FIPS
-// minimum. Only those decide attribution: if one of them still works under the
-// fips-only configuration, the default provider is still reachable.
+// MD5 is never an approved algorithm. Only those decide attribution: if one of
+// them still works under the fips-only configuration, the default provider is
+// still reachable.
 //
 // X25519 is deliberately NOT build-independent. The 3.0.x provider carries
 // X25519 key exchange and the 3.5.x provider does not, so under 3.0.x its
@@ -513,11 +500,6 @@ const ATTRIBUTION_CONTROLS = [
   {
     operation: "md5_digest",
     name: "MD5 digest through node:crypto (never an approved algorithm)",
-    buildIndependent: true,
-  },
-  {
-    operation: "rsa1024_keygen",
-    name: "RSA-1024 keygen through crypto.subtle (below the FIPS minimum modulus)",
     buildIndependent: true,
   },
   {
@@ -589,7 +571,7 @@ function computeVerdict({ baseline, chosen, fipsOnly, breaks, mechanisms }) {
     return {
       verdict: "UNSETTLED",
       reason:
-        "no build-independent attribution control was usable: neither the MD5 digest nor the below-minimum RSA keygen succeeded even at baseline, so their failure under the fips-only configuration carries no information about the provider",
+        "no build-independent attribution control was usable: the MD5 digest did not succeed even at baseline, so its failure under the fips-only configuration carries no information about the provider",
       evidence,
     };
   }
@@ -1076,22 +1058,19 @@ function runDriver() {
             fips_module_mapped: moduleMapped(scenario),
             get_fips: fipsFlag(scenario),
             operations: Object.fromEntries(
-              [
-                "aes256gcm_round_trip",
-                "x25519_derive_bits",
-                "rsa1024_keygen",
-                "md5_digest",
-              ].map((operation) => {
-                const outcome = operationOutcome(scenario, operation);
-                return [
-                  operation,
-                  {
-                    ran: outcome.ran,
-                    ok: outcome.ok,
-                    error: errorLine(outcome.error) || null,
-                  },
-                ];
-              }),
+              ["aes256gcm_round_trip", "x25519_derive_bits", "md5_digest"].map(
+                (operation) => {
+                  const outcome = operationOutcome(scenario, operation);
+                  return [
+                    operation,
+                    {
+                      ran: outcome.ran,
+                      ok: outcome.ok,
+                      error: errorLine(outcome.error) || null,
+                    },
+                  ];
+                },
+              ),
             ),
           },
         ],

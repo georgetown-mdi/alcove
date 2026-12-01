@@ -11,15 +11,15 @@
 #     own configuration, so it exercises the same libcrypto the `node` that runs
 #     Alcove does, at the parameter shapes Alcove itself passes; it requires
 #     fips.so mapped into that process and an MD5 digest and a below-minimum RSA
-#     keygen failing beside the successful calls, so a success served by the
-#     default provider cannot read as engagement. The Amazon Linux `openssl` CLI
-#     answers for a different libcrypto and a different consumer, which is why
-#     nothing here consults it. WHICH module is serving is not read back at all:
-#     FIPS_MODULE_VERSION is baked into the image by a build that asserted the
-#     installed module reports exactly that string, so at run time it is a fact
-#     rather than a parse. An empty value is therefore a fact about the
-#     environment rather than about the image, and the report declines to name a
-#     module instead of naming an empty one.
+#     keygen refused by OpenSSL beside the successful calls, so a success served
+#     by the default provider cannot read as engagement. The Amazon Linux
+#     `openssl` CLI answers for a different libcrypto and a different consumer,
+#     which is why nothing here consults it. WHICH module is serving is not read
+#     back at all: FIPS_MODULE_VERSION is baked into the image by a build that
+#     asserted the installed module reports exactly that string, so at run time
+#     it is a fact rather than a parse. An empty value is therefore a fact about
+#     the environment rather than about the image, and the report declines to
+#     name a module instead of naming an empty one.
 #   the host kernel's FIPS mode -- /proc/sys/crypto/fips_enabled, which is the
 #     host kernel's file seen through the container's /proc. The image cannot
 #     set it: fips-mode-setup does not work inside a container, which AWS and

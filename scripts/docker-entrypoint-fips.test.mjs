@@ -257,15 +257,25 @@ describe("the engagement probe the image ships", () => {
     }
   });
 
+  // Attribution rests entirely on these two: an AES success while MD5 also
+  // succeeds is a default-provider success wearing the same face.
+  const CONTROLS = [
+    ["md5_digest", "an MD5 digest"],
+    ["rsa1024_keygen", "an RSA-1024 keygen"],
+  ];
+
   it("fails the run when a control no FIPS provider serves succeeded", () => {
-    // Attribution rests entirely on these two: an AES success while MD5 also
-    // succeeds is a default-provider success wearing the same face.
-    for (const [leg, phrase] of [
-      ["md5_digest", "an MD5 digest succeeded"],
-      ["rsa1024_keygen", "an RSA-1024 keygen succeeded"],
-    ]) {
+    for (const [leg, phrase] of CONTROLS) {
+      expect(
+        summary.failures.some((f) => f.startsWith(`${phrase} succeeded`)),
+      ).toBe(summary.operations[leg].ok);
+    }
+  });
+
+  it("passes a control only when OpenSSL refused it", () => {
+    for (const [leg, phrase] of CONTROLS) {
       expect(summary.failures.some((f) => f.startsWith(phrase))).toBe(
-        summary.operations[leg].ok,
+        !summary.operations[leg].refused_by_openssl,
       );
     }
   });
@@ -336,31 +346,117 @@ crypto.subtle.generateKey = async (algorithm, ...rest) => {
     ],
   ];
 
+  function runProbeWithPreload(preload) {
+    workdir = mkdtempSync(join(tmpdir(), "fips-probe-preload-"));
+    const preloadPath = join(workdir, "preload.mjs");
+    writeFileSync(preloadPath, `${preload}\n`);
+
+    const run = spawnSync(
+      process.execPath,
+      ["--import", pathToFileURL(preloadPath).href, PROBE],
+      { encoding: "utf8", cwd: repoRoot },
+    );
+    const runLine = run.stdout
+      .split("\n")
+      .find((l) => l.startsWith("IMAGE_ENGAGEMENT_JSON: "));
+    return {
+      status: run.status,
+      summary: JSON.parse(runLine.slice("IMAGE_ENGAGEMENT_JSON: ".length)),
+    };
+  }
+
   it.each(REFUSALS)(
     "fails the run when %s is refused",
     (_label, leg, preload) => {
-      workdir = mkdtempSync(join(tmpdir(), "fips-rotation-leg-"));
-      const preloadPath = join(workdir, "refuse.mjs");
-      writeFileSync(preloadPath, `${preload}\n`);
-
-      const refused = spawnSync(
-        process.execPath,
-        ["--import", pathToFileURL(preloadPath).href, PROBE],
-        { encoding: "utf8", cwd: repoRoot },
-      );
-      const refusedLine = refused.stdout
-        .split("\n")
-        .find((l) => l.startsWith("IMAGE_ENGAGEMENT_JSON: "));
-      const refusedSummary = JSON.parse(
-        refusedLine.slice("IMAGE_ENGAGEMENT_JSON: ".length),
-      );
+      const refused = runProbeWithPreload(preload);
       const phrase = ROTATION_LEGS.find(([key]) => key === leg)[1];
 
-      expect(refusedSummary.operations[leg].ok).toBe(false);
-      expect(refusedSummary.failures.some((f) => f.startsWith(phrase))).toBe(
+      expect(refused.summary.operations[leg].ok).toBe(false);
+      expect(refused.summary.failures.some((f) => f.startsWith(phrase))).toBe(
         true,
       );
-      expect(refusedSummary.verdict).toBe("NOT ENGAGED");
+      expect(refused.summary.verdict).toBe("NOT ENGAGED");
+      expect(refused.status).not.toBe(0);
+    },
+  );
+
+  // Outside the image both controls succeed. These make each one fail in the
+  // probe's own process, once with an error OpenSSL raised and once with an
+  // error Node raised before reaching OpenSSL, both real: a keygen below the
+  // default provider's own 512-bit minimum, a negative modulus Node's argument
+  // check rejects, and a digest name Node cannot resolve. The rebound export
+  // reaches the probe's named import through syncBuiltinESMExports.
+  const OPENSSL_RSA_REFUSAL = "modulusLength: 256";
+  const CONTROL_REFUSALS = [
+    {
+      leg: "rsa1024_keygen",
+      phrase: "an RSA-1024 keygen",
+      byOpenssl: `import crypto from "node:crypto";
+import { syncBuiltinESMExports } from "node:module";
+const generateKeyPair = crypto.generateKeyPair;
+crypto.generateKeyPair = (type, options, callback) =>
+  generateKeyPair(type, { ...options, ${OPENSSL_RSA_REFUSAL} }, callback);
+syncBuiltinESMExports();`,
+      byNode: `import crypto from "node:crypto";
+import { syncBuiltinESMExports } from "node:module";
+const generateKeyPair = crypto.generateKeyPair;
+crypto.generateKeyPair = (type, options, callback) =>
+  generateKeyPair(type, { ...options, modulusLength: -1 }, callback);
+syncBuiltinESMExports();`,
+    },
+    {
+      leg: "md5_digest",
+      phrase: "an MD5 digest",
+      byOpenssl: `import crypto from "node:crypto";
+import { syncBuiltinESMExports } from "node:module";
+const createHash = crypto.createHash;
+crypto.createHash = (algorithm, ...rest) => {
+  if (algorithm === "md5") {
+    crypto.generateKeyPairSync("rsa", { ${OPENSSL_RSA_REFUSAL} });
+  }
+  return createHash(algorithm, ...rest);
+};
+syncBuiltinESMExports();`,
+      byNode: `import crypto from "node:crypto";
+import { syncBuiltinESMExports } from "node:module";
+const createHash = crypto.createHash;
+crypto.createHash = (algorithm, ...rest) =>
+  createHash(algorithm === "md5" ? "no-such-digest" : algorithm, ...rest);
+syncBuiltinESMExports();`,
+    },
+  ];
+
+  it.each(CONTROL_REFUSALS)(
+    "counts $phrase refused by OpenSSL as the provider's refusal",
+    ({ leg, phrase, byOpenssl }) => {
+      const refused = runProbeWithPreload(byOpenssl);
+
+      expect(refused.summary.operations[leg]).toMatchObject({
+        ok: false,
+        refused_by_openssl: true,
+      });
+      expect(refused.summary.operations[leg].error).toContain("[ERR_OSSL_");
+      expect(refused.summary.failures.some((f) => f.startsWith(phrase))).toBe(
+        false,
+      );
+    },
+  );
+
+  it.each(CONTROL_REFUSALS)(
+    "fails the run when $phrase fails outside OpenSSL",
+    ({ leg, phrase, byNode }) => {
+      const refused = runProbeWithPreload(byNode);
+
+      expect(refused.summary.operations[leg]).toMatchObject({
+        ok: false,
+        refused_by_openssl: false,
+      });
+      expect(
+        refused.summary.failures.some((f) =>
+          f.startsWith(`${phrase} failed outside OpenSSL`),
+        ),
+      ).toBe(true);
+      expect(refused.summary.verdict).toBe("NOT ENGAGED");
       expect(refused.status).not.toBe(0);
     },
   );

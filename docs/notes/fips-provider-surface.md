@@ -66,7 +66,7 @@ The acceptance criterion here was to distinguish "the call succeeded" from "the 
 
 1. **The module is in the process.** `fips.so` appears in `/proc/self/maps`, checked after the crypto call because provider loading can be lazy.
 2. **The call succeeds while FIPS properties are required.** AES-256-GCM encrypt and decrypt at the product's call shape -- a raw-imported 256-bit key and a 12-byte IV, matching the envelope in `packages/core/src/connection/encryptedMessageConnection.ts` -- under a configuration that activates fips and base and, by design, does not activate default.
-3. **Operations no FIPS provider serves fail in that same process.** An MD5 digest and an RSA keygen below the FIPS minimum modulus both fail. Had either survived, the default provider would still be reachable and leg 2 would be unattributable.
+3. **An operation no FIPS provider serves fails in that same process.** An MD5 digest fails. Had it survived, the default provider would still be reachable and leg 2 would be unattributable. An RSA keygen below the FIPS minimum modulus through `crypto.subtle` fails too, but in Node's own argument check under FIPS mode, before any provider is asked, so it is not a control.
 4. **Breaking the provider stops the call.** With the `module-mac` in `fipsmodule.cnf` corrupted, and again with `fips.so` truncated, the AES call no longer runs.
 
 What happens on leg 4 is stronger than a failed call: Node **aborts during startup**.
@@ -130,7 +130,7 @@ The middle category is where the taxonomy is certificate-specific rather than st
 
 The direction of travel tightens. A newer certified provider withdraws X25519's reprieve rather than extending it, so "wait for a newer certificate" is not a strategy that helps here.
 
-The runtime measurements agree with the tables, which is a useful cross-check that the intended module was loaded: under a fips-only configuration on 3.0.8 and 3.0.9, an X25519 `deriveBits` succeeds while the below-minimum RSA keygen and the MD5 digest fail beside it -- exactly the behaviour of an algorithm the module serves without approving. Those are the OpenSSL Project's from-source builds of those versions, and the version number is not what decides it: AWS's certified 3.0.8 module, read in the image while it was the pin, has no X25519 at all, where the Project's build of that same version serves it; nor does the certified `3.2.2-799901ad7ab41d45` module the image pins, read on 2026-10-08.
+The runtime measurements agree with the tables, which is a useful cross-check that the intended module was loaded: under a fips-only configuration on 3.0.8 and 3.0.9, an X25519 `deriveBits` succeeds while the MD5 digest fails beside it -- exactly the behaviour of an algorithm the module serves without approving. Those are the OpenSSL Project's from-source builds of those versions, and the version number is not what decides it: AWS's certified 3.0.8 module, read in the image while it was the pin, has no X25519 at all, where the Project's build of that same version serves it; nor does the certified `3.2.2-799901ad7ab41d45` module the image pins, read on 2026-10-08.
 
 ### A Table 13 row that does not say what it appears to say
 

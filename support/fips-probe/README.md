@@ -108,16 +108,18 @@ instead, which is what it is designed to do.
   under fips that is also an absence under default is the listing command's, not
   the provider's.
 - `webcrypto-probe.mjs` -- question 3, described below.
-- `engagement.mjs` -- the same attribution legs as question 3, minus the causal
-  controls, asked of an image's OWN shipped configuration, as one module with no
-  output of its own. The probe above writes the configurations it measures,
-  which is what makes its verdict attributable and also why it cannot answer
-  this: it replaces the arrangement an operator gets. This replaces nothing and
-  reaches ENGAGED only when `fips.so` is mapped into the process, Alcove's five
-  call shapes -- AES-256-GCM, HKDF-SHA-256, HMAC-SHA-256, SHA-256 and P-256
-  ECDH -- and the shared-secret rotation's value draw and AES-KW wrap all
-  succeed, and an MD5 digest and a below-minimum RSA keygen both fail beside
-  them.
+- `engagement.mjs` -- the attribution legs of question 3, minus the causal
+  controls and plus an RSA-1024 keygen control, asked of an image's OWN shipped
+  configuration, as one module with no output of its own. The probe above
+  writes the configurations it measures, which is what makes its verdict
+  attributable and also why it cannot answer this: it replaces the arrangement
+  an operator gets. This replaces nothing and reaches ENGAGED only when
+  `fips.so` is mapped into the process, Alcove's five call shapes --
+  AES-256-GCM, HKDF-SHA-256, HMAC-SHA-256, SHA-256 and P-256 ECDH -- and the
+  shared-secret rotation's value draw and AES-KW wrap all succeed, and an MD5
+  digest and an RSA-1024 keygen, both through `node:crypto`, are refused beside
+  them. A refusal counts only when its error is one OpenSSL raised (an
+  `ERR_OSSL_` code), not one from Node's own argument checks.
 - `image-engagement.mjs` -- the gate around that module: no arguments, a JSON
   transcript and a verdict line on stdout, and an exit status the FIPS image's
   entrypoint and `image_smoke.yaml` both read. The two callers share one module
@@ -143,12 +145,14 @@ computes its own verdict rather than leaving the reading to a human:
 - **S2** repeats it with fips and base activated, default not activated, and
   `fips=yes` as the default property, recording `crypto.getFips()` and whether
   `fips.so` appears in `/proc/self/maps` after the call.
-- **S3** attempts, in that same process, operations no FIPS provider serves
-  whatever its build: an MD5 digest, which is never an approved algorithm, and
-  an RSA keygen below the FIPS minimum modulus. Those two decide attribution --
-  if either still succeeds under the fips-only configuration, the default
-  provider is still reachable and S2's success is unattributable. An X25519
-  `deriveBits` runs beside them as an observation rather than a control, because
+- **S3** attempts, in that same process, an operation no FIPS provider serves
+  whatever its build: an MD5 digest, which is never an approved algorithm. It
+  decides attribution -- if it still succeeds under the fips-only
+  configuration, the default provider is still reachable and S2's success is
+  unattributable. An RSA-1024 keygen through `crypto.subtle` is no such
+  control: under FIPS mode Node's own argument check refuses it before any
+  provider is asked, so its failure shows nothing about the provider. An X25519
+  `deriveBits` runs beside it as an observation rather than a control, because
   whether it survives is a property of the provider build: the 3.0.x provider
   carries X25519 key exchange and the 3.5.x provider does not. Every control is
   also run at baseline, so one that cannot succeed even unconfigured counts for

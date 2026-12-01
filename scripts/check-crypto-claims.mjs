@@ -144,9 +144,9 @@ export const NODE_CRYPTO_USES = [
   },
   {
     file: "support/fips-probe/engagement.mjs",
-    members: ["createHash", "getFips"],
+    members: ["createHash", "generateKeyPair", "getFips"],
     reason:
-      "the FIPS image's start-up probe: an MD5 digest it expects a FIPS provider to refuse, and the FIPS-mode reading it records",
+      "the FIPS image's start-up probe: an MD5 digest and an RSA-1024 keygen it expects a FIPS provider to refuse, and the FIPS-mode reading it records",
   },
 ];
 
