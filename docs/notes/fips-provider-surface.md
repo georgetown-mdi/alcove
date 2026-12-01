@@ -66,7 +66,7 @@ The acceptance criterion here was to distinguish "the call succeeded" from "the 
 
 1. **The module is in the process.** `fips.so` appears in `/proc/self/maps`, checked after the crypto call because provider loading can be lazy.
 2. **The call succeeds while FIPS properties are required.** AES-256-GCM encrypt and decrypt at the product's call shape -- a raw-imported 256-bit key and a 12-byte IV, matching the envelope in `packages/core/src/connection/encryptedMessageConnection.ts` -- under a configuration that activates fips and base and, by design, does not activate default.
-3. **Operations no FIPS provider serves fail in that same process.** An MD5 digest and an RSA keygen below the FIPS minimum modulus both fail. Had either survived, the default provider would still be reachable and leg 2 would be unattributable.
+3. **An operation no FIPS provider serves fails in that same process.** An MD5 digest fails. Had it survived, the default provider would still be reachable and leg 2 would be unattributable. An RSA keygen below the FIPS minimum modulus through `crypto.subtle` fails too, but in Node's own argument check under FIPS mode, before any provider is asked, so it is not a control.
 4. **Breaking the provider stops the call.** With the `module-mac` in `fipsmodule.cnf` corrupted, and again with `fips.so` truncated, the AES call no longer runs.
 
 What happens on leg 4 is stronger than a failed call: Node **aborts during startup**.

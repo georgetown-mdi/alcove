@@ -33,18 +33,21 @@
 //     wrap and unwrap. They gate like the product legs, but the draw's leg
 //     shows only that the call completes: it does not measure which generator
 //     produced the bytes.
-//   md5, rsa1024 -- an MD5 digest and an RSA keygen below the FIPS minimum
-//     modulus both FAIL in that same process. No FIPS provider serves either,
-//     whatever its build, so either one succeeding means the default provider
-//     is still reachable and the product and rotation legs are unattributable.
+//   md5, rsa1024 -- an MD5 digest and an RSA-1024 keygen, both through
+//     `node:crypto`, are refused by OpenSSL in that same process. No FIPS
+//     provider serves either, whatever its build, so either one succeeding
+//     means the default provider is still reachable and the product and
+//     rotation legs are unattributable. A refusal counts only when the error is
+//     OpenSSL's: `crypto.subtle` refuses RSA-1024 in Node's own argument check
+//     under FIPS mode, before any provider is asked, which shows nothing.
 //
 // ENGAGED requires all of them: the five product legs, the two rotation legs,
-// the mapping and both refusals. The product legs are the ones that decide
+// the mapping and both OpenSSL refusals. The product legs are the ones that decide
 // which primitives the scoped "dispatches into the validated module" claim may
 // name, so a leg is added here when such a claim is made of a primitive, not
 // the other way round.
 
-import { createHash, getFips } from "node:crypto";
+import { createHash, generateKeyPair, getFips } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 // The parameter shapes Alcove's own calls put on the wire:
@@ -72,10 +75,11 @@ const encoder = new TextEncoder();
 
 function describe(error) {
   if (!(error instanceof Error)) return String(error);
+  const code = typeof error.code === "string" ? ` [${error.code}]` : "";
   const stack = Array.isArray(error.opensslErrorStack)
     ? ` [openssl: ${error.opensslErrorStack.join(" | ")}]`
     : "";
-  return `${error.name}: ${error.message}${stack}`;
+  return `${error.name}${code}: ${error.message}${stack}`;
 }
 
 async function attempt(operation) {
@@ -84,6 +88,25 @@ async function attempt(operation) {
     return { ok: true, error: null };
   } catch (error) {
     return { ok: false, error: describe(error) };
+  }
+}
+
+// Node gives an error OpenSSL raised an `ERR_OSSL_` code; its own argument
+// checks use other codes, or none.
+function raisedByOpenssl(error) {
+  return typeof error?.code === "string" && error.code.startsWith("ERR_OSSL_");
+}
+
+async function attemptRefusal(operation) {
+  try {
+    await operation();
+    return { ok: true, error: null, refused_by_openssl: false };
+  } catch (error) {
+    return {
+      ok: false,
+      error: describe(error),
+      refused_by_openssl: raisedByOpenssl(error),
+    };
   }
 }
 
@@ -281,17 +304,15 @@ async function aesKwWrapRoundTrip() {
   }
 }
 
-async function rsaKeygenBelowFipsMinimum() {
-  await crypto.subtle.generateKey(
-    {
-      name: "RSASSA-PKCS1-v1_5",
-      modulusLength: 1024,
-      publicExponent: new Uint8Array([0x01, 0x00, 0x01]),
-      hash: "SHA-256",
-    },
-    false,
-    ["sign", "verify"],
-  );
+// Measured 2026-11-29 in arm64 builds of the image: under its own configuration
+// this throws `rsa routines::invalid modulus`, and with OPENSSL_CONF unset it
+// passes.
+function rsaKeygenBelowFipsMinimum() {
+  return new Promise((resolve, reject) => {
+    generateKeyPair("rsa", { modulusLength: 1024 }, (error) =>
+      error ? reject(error) : resolve(),
+    );
+  });
 }
 
 async function x25519DeriveBits() {
@@ -328,10 +349,10 @@ export async function measureEngagement() {
   }
 
   const mapped = fipsModuleMapped();
-  operations.md5_digest = await attempt(async () =>
+  operations.md5_digest = await attemptRefusal(async () =>
     createHash("md5").update("x").digest(),
   );
-  operations.rsa1024_keygen = await attempt(rsaKeygenBelowFipsMinimum);
+  operations.rsa1024_keygen = await attemptRefusal(rsaKeygenBelowFipsMinimum);
   // Build-dependent, so it gates nothing: the certified Amazon Linux 2023
   // module carries no X25519, while other FIPS builds do. Recorded because its
   // outcome is what decides whether the SSH key exchange has anything to
@@ -365,9 +386,12 @@ export async function measureEngagement() {
     ["md5_digest", "an MD5 digest"],
     ["rsa1024_keygen", "an RSA-1024 keygen"],
   ]) {
-    if (!operations[key].ok) continue;
+    const outcome = operations[key];
+    if (outcome.refused_by_openssl) continue;
     failures.push(
-      `${description} succeeded, which no FIPS provider serves: the default provider is still reachable and the successful product calls are not attributable to the FIPS provider`,
+      outcome.ok
+        ? `${description} succeeded, which no FIPS provider serves: the default provider is still reachable and the successful product calls are not attributable to the FIPS provider`
+        : `${description} failed outside OpenSSL (${outcome.error}), so it does not show a provider refusing it and the successful product calls are not attributable to the FIPS provider`,
     );
   }
 
