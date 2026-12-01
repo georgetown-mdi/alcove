@@ -141,7 +141,7 @@ What the operator chooses for themselves -- which proxy, one run by another orga
 - **Operator-run.**
   The party that runs the SFTP server, or the browser party's own organization, runs a fixed-target proxy at its network edge.
   - It matches how the other optional supporting services are run: by a party, who answers for it ([SHARED_RESPONSIBILITY.md](../SHARED_RESPONSIBILITY.md#third-party-supporting-services)).
-  - It needs a reference configuration, which the roadmap lists for version 1.1 ([ROADMAP.md](../ROADMAP.md#version-11); [DEPLOYMENT.md](../DEPLOYMENT.md#websocket-to-tcp-proxy)).
+  - It needs a reference configuration, which the roadmap lists for version 0.9.0 ([ROADMAP.md](../ROADMAP.md#version-090); [DEPLOYMENT.md](../DEPLOYMENT.md#websocket-to-tcp-proxy)).
   - A browser party accepting a partner's server depends on the partner having deployed a proxy, or on its own organization running one with that target.
 
 The recommendation, if the public application gets the path, is operator-run with a reference configuration; a console-container proxy only if a console workflow comes to need an in-tab SFTP client.
