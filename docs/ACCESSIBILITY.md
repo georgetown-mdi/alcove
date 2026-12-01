@@ -7,7 +7,8 @@ title: "Accessibility Self-Assessment"
 This document maps each WCAG 2.1 Level A and Level AA success criterion to the evidence the project holds for the public web application and the console.
 It is a self-assessment record kept by the project.
 It is not a conformance claim, an audit, or a Voluntary Product Accessibility Template (VPAT).
-The screen-reader passes and the VPAT come after the 1.0 release ([ROADMAP.md](ROADMAP.md)).
+A full screen-reader pass comes before the 0.9.0 release, and a second screen-reader pass over the screens the 1.0.0 review changes, during that review ([ROADMAP.md](ROADMAP.md)).
+A VPAT, generated from this self-assessment and kept current as the applications change, is planned for 0.9.0 ([ROADMAP.md](ROADMAP.md)).
 
 ## Scope
 
@@ -182,7 +183,7 @@ Those source checks read every file under `apps/web/src`, the console's cards in
 
 These are known and not yet closed:
 
-- **Screen-reader passes.** Each criterion above that rests on an accessible name or announcement is checked in the DOM, not heard through NVDA or VoiceOver. Those passes come after 1.0.
+- **Screen-reader passes.** Each criterion above that rests on an accessible name or announcement is checked in the DOM, not heard through NVDA or VoiceOver. A full pass comes before the 0.9.0 release, and a second screen-reader pass over the screens the 1.0.0 review changes comes during that review.
 
 ## Keeping this current
 

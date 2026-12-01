@@ -8,17 +8,25 @@ This document lists planned work, grouped by the release in which it is targeted
 
 Targeting is aspirational; the maintainers do not commit to a release date for any item below.
 
-## Pre-1.0
+## Version 0.9.0
 
-No work is listed as required before the 1.0 release.
+0.9.0 is the feature-complete release: all the work planned for any release goes into it. The user-facing work it waits on:
 
-## Version 1.1
+- Browser SFTP in the public web application: a browser party runs an SFTP exchange with a CLI party through the first-party relay
+- A published, signed image of the SFTP relay, the WebSocket-to-TCP proxy, so an operator need not build it from a checkout ([DEPLOYMENT.md](DEPLOYMENT.md#websocket-to-tcp-proxy))
+- Signed exchange receipts in the web application, one-off and recurring, so a browser party can pair with a CLI or console party that signs
+- Console invitations created by the CLI's `alcove invite`, so a console invitation can use a server provisioning endpoint as the CLI does, and console settings saved to the working folder's configuration file
+- Cloudflare TURN as a relay provider, with credentials minted from the operator's own Cloudflare account, in the CLI and the web application
+- `alcove doctor relay` reporting a refused credential, an unreachable relay, and a certificate failure as separate causes, each with its own action
+- Removal of the unused `connection.ice_provision` setting: a configuration that states it is refused at load
+- Fewer warnings: a warning shown only where the operator has something to do, and failure advice written the same way on every path that ends a run
+- On Matching keys, the action that switches to the built-in rules shown whenever the file's columns supply a built-in key, and the one-field key warning on the CLI's own displays
+- Faster and lighter large exchanges in the browser: the answering party's PSI step spread across workers, and fewer copies of each frame in memory
+- Screen-reader passes (NVDA on Windows, VoiceOver on a Mac) over the web application and the console, and a Voluntary Product Accessibility Template (VPAT) generated from the [accessibility self-assessment](ACCESSIBILITY.md) and kept current as the applications change
 
-- Screen-reader passes (NVDA, VoiceOver) over the web application, and a Voluntary Product Accessibility Template (VPAT) built on the [accessibility self-assessment](ACCESSIBILITY.md)
-- PSI-Sum
-- Browser SFTP in the public web application, after 1.0 unless there is time before it (the first-party relay it needs is built; the browser client is not)
-- A published image of the SFTP relay, the WebSocket-to-TCP proxy, which an operator builds from a checkout ([DEPLOYMENT.md](DEPLOYMENT.md#websocket-to-tcp-proxy))
-- Metadata classification
+## Version 1.0.0
+
+1.0.0 is 0.9.0 after a review by hand. The differences between them are what that review changes, mostly interface text, and a second screen-reader pass over the screens the review changed.
 
 ## Possible later work
 
