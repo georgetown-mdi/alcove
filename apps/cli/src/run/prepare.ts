@@ -146,9 +146,7 @@ interface WebRtcDial {
  *   (`relayCredentialPerAttempt`).
  * @param previousSharedSecret {@link rendezvousPreviousSecret} for the run.
  * @throws {UsageError} when the run holds no shared secret, when the connection
- *   names no role, when the server block cannot be resolved to a broker, or
- *   or when the connection sets `ice_provision` (via
- *   `iceServersFromConnection`).
+ *   names no role, or when the server block cannot be resolved to a broker.
  * @internal exported for testing
  */
 export function webRtcDialFrom(

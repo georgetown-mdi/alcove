@@ -260,7 +260,6 @@ describe("what the panel gets to render", () => {
     expect(parsed.connection.channel).toBe("webrtc");
     expect(parsed.connection).not.toHaveProperty("stun");
     expect(parsed.connection).not.toHaveProperty("turn");
-    expect(parsed.connection).not.toHaveProperty("iceProvision");
   });
 
   test("composing leaves the source record untouched", () => {

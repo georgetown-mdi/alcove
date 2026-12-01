@@ -25,9 +25,9 @@ import { isRelayRegistrarExchangeId } from "../relayRegistrarProof.js";
 // --- HTTP service authentication ---------------------------------------------
 
 /**
- * Authentication credentials for an HTTP service (`server.provision` or
- * `iceProvision`). Exactly one method may be specified; `username` and
- * `password` must appear together.
+ * Authentication credentials for an HTTP service (`server.provision`).
+ * Exactly one method may be specified; `username` and `password` must appear
+ * together.
  */
 export interface HttpAuth {
   /** Bearer token; @-file recommended. */
@@ -820,24 +820,6 @@ const TurnEntrySchema: z.ZodType<TurnEntry> = z.discriminatedUnion(
         : undefined,
   },
 );
-
-/**
- * A provisioning endpoint returning a combined set of ICE servers (STUN +
- * TURN) for the current exchange. Mutually exclusive with `stun` and `turn`.
- */
-interface IceProvision {
-  host: string;
-  port?: number;
-  path?: string;
-  auth?: HttpAuth;
-}
-
-const IceProvisionSchema: z.ZodType<IceProvision> = z.object({
-  host: z.string().min(1),
-  port: z.int().min(0).max(65535).optional(),
-  path: z.string().optional(),
-  auth: HttpAuthSchema.optional(),
-});
 
 // --- Options -----------------------------------------------------------------
 
@@ -1785,10 +1767,7 @@ export function hasMintedTurnEntry(
 
 // --- Connection config -------------------------------------------------------
 
-/**
- * Connection configuration for a WebRTC exchange. `stun` and `turn` are
- * mutually exclusive with `iceProvision`.
- */
+/** Connection configuration for a WebRTC exchange. */
 export interface WebRTCConnectionConfig {
   channel: "webrtc";
   server: WebRTCServer;
@@ -1852,11 +1831,6 @@ export interface WebRTCConnectionConfig {
    * one is set.
    */
   websocketRelay?: string;
-  /**
-   * ICE credential API returning combined STUN + TURN servers.
-   * Mutually exclusive with `stun` and `turn`.
-   */
-  iceProvision?: IceProvision;
   options?: SharedOptions;
   /**
    * Opaque key-value map passed verbatim to the underlying transport library.
@@ -1992,7 +1966,6 @@ const WebRTCConnectionConfigSchema = z.strictObject(
     allowedRelays: z.array(AllowedRelaySchema).optional(),
     relayRegistrar: RelayRegistrarSchema.optional(),
     websocketRelay: WebSocketRelayUrlSchema.optional(),
-    iceProvision: IceProvisionSchema.optional(),
     options: SharedOptionsSchema.optional(),
     providerOptions: z.record(z.string(), z.unknown()).optional(),
   },
@@ -2062,15 +2035,6 @@ const AwaitingAddressSchema: z.ZodType<ConnectionConfigAwaitingAddress> = z
     SFTPConnectionConfigSchema,
     FileDropConnectionConfigSchema,
   ])
-  .refine(
-    (conn) =>
-      !(
-        conn.channel === "webrtc" &&
-        conn.iceProvision !== undefined &&
-        (conn.stun !== undefined || conn.turn !== undefined)
-      ),
-    { message: "iceProvision is mutually exclusive with stun and turn" },
-  )
   // The registrar holds the key this party's own minted turn entries sign
   // with, so one named with no such entry registers a key no run presents.
   .refine(

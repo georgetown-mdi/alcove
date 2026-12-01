@@ -805,7 +805,7 @@ connection:
 *Required:* no  
 *Applies to:* `webrtc`
 
-STUN servers for ICE candidate gathering. Each entry is a `stun:` or `stuns:` URI that names a host. Refused, with an error naming the entry and the refused part but never the url: a scheme with no host (`stun:`), a user before the host (`stun:user@host`), a query string (`stun:host:3478?x=1`), a path (`stun:host:3478/x`), or a fragment (`stun:host:3478#x`). Mutually exclusive with `ice_provision`.
+STUN servers for ICE candidate gathering. Each entry is a `stun:` or `stuns:` URI that names a host. Refused, with an error naming the entry and the refused part but never the url: a scheme with no host (`stun:`), a user before the host (`stun:user@host`), a query string (`stun:host:3478?x=1`), a path (`stun:host:3478/x`), or a fragment (`stun:host:3478#x`).
 
 > **Honored by the CLI only.** A `stun` list replaces the CLI's built-in default; a run that lists no STUN url, including one that lists only `turn`, uses the default. The CLI queries only the first STUN url it lists ([the stated limit](spec/RELAY_CREDENTIALS.md#the-invitations-relay-locator)). The browser takes its servers from the exchange's own Connection settings ([WEB_APP.md](WEB_APP.md#connection-settings)), so these fields change nothing a browser gathers. The default, what it discloses, and the idiom for gathering host candidates only are in [CLI.md](CLI.md#stun-and-what-it-discloses).
 
@@ -822,7 +822,7 @@ connection:
 *Required:* no  
 *Applies to:* `webrtc`
 
-TURN servers for the case where a direct peer-to-peer connection cannot be established. Mutually exclusive with `ice_provision`.
+TURN servers for the case where a direct peer-to-peer connection cannot be established.
 
 The CLI passes these entries to its peer connection; the browser uses the exchange's own Connection settings instead ([WEB_APP.md](WEB_APP.md#connection-settings)). Which of the relays it lists, these and the [invitation's](#connectioninvitation_relay), a CLI run allocates on is [the stated limit](spec/RELAY_CREDENTIALS.md#the-invitations-relay-locator); [`allowed_relays`](#connectionallowed_relays) narrows them. What a relayed run has been verified to do, the certificate the CLI requires of a relay, and the refusals at run time are in [CLI.md](CLI.md#turn).
 
@@ -994,36 +994,9 @@ connection:
   websocket_relay: "wss://wsrelay.example.org/relay"
 ```
 
-### `connection.ice_provision`
-
-*Type:* object  
-*Required:* no  
-*Applies to:* `webrtc`
-
-A provisioning endpoint that returns a complete set of ICE servers - STUN and TURN combined - for the current exchange, in the API shape of commercial ICE credential services such as Twilio Network Traversal Service. Mutually exclusive with static `stun` and `turn`.
-
-Neither application calls the endpoint. The web client ignores the field; the CLI refuses a connection that sets it. List the servers directly under `stun` and `turn` instead.
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `host` | string | yes | Hostname of the ICE credential API |
-| `port` | integer | no | Port; defaults to 443 |
-| `path` | string | no | API path |
-| `auth` | object | no | Authentication credentials (see [HTTP service authentication](#http-service-authentication-auth)) |
-
-```yaml
-connection:
-  ice_provision:
-    host: nts.twilio.com
-    path: /v1/credentials/ice
-    auth:
-      username: your-twilio-account-sid
-      password: "@/run/secrets/twilio.key"
-```
-
 ### HTTP service authentication (`auth`)
 
-The `server.provision` and `ice_provision` objects each accept an optional `auth` sub-object. Exactly one authentication method may be specified. `username` and `password` must appear together; neither is valid alone.
+The `server.provision` object accepts an optional `auth` sub-object. Exactly one authentication method may be specified. `username` and `password` must appear together; neither is valid alone.
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -1901,7 +1874,6 @@ The cells:
 | `connection.turn` | carried | carried (its urls shown on the review step) | refused, except beside `connection.relay_registrar` (see that row and [MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#what-the-exports-write)) |
 | `connection.invitation_relay` | authored (recorded on accept) | carried (its turn urls shown on the review step) | carried (recorded on accept; the browser relays through it on each re-run) |
 | `connection.relay_registrar` | carried | carried with a notice (the enrollment step) | authored (enrolled under Relay registration; read from a file imported with its key file, refused in one imported alone) |
-| `connection.ice_provision` | refused | refused (opens; its run is withheld) | refused |
 | `connection.options.peer_timeout_ms` | authored | authored | refused |
 | `connection.options.inactivity_timeout_ms` | authored | authored | refused |
 | `connection.options.server_connect_timeout_ms` | authored | authored | refused |
@@ -1941,7 +1913,7 @@ A refused cell has one of these reasons:
 
 - **The web application stores no credential and connects with this browser's own settings**, so a connection setting outside the locator the invitation named is refused on import; which settings and why: [MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#the-connection-block-credential-free-by-composition).
 - **The console writes the sftp connection block whole from its own controls**, so a setting inside that block with no control cannot be written back and the file is refused rather than the setting dropped; which settings: [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#what-it-refuses).
-- **No application runs it.** [`connection.ice_provision`](#connectionice_provision) names an endpoint neither application calls, and `authentication.shared_secret` and `authentication.expires` belong in the key file beside the configuration, not in the configuration.
+- **It belongs in the key file.** `authentication.shared_secret` and `authentication.expires` belong in the key file beside the configuration, not in the configuration.
 
 ---
 

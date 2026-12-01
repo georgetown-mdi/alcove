@@ -817,8 +817,8 @@ What the import accepts:
 
 - **A file Alcove itself would load**, or a refusal naming the fields to fix.
 - **A connection this app can hold.** A webrtc connection may hold a rendezvous
-  address and its `allowed_relays`; a TURN credential, an ICE provisioning
-  block, or a PeerJS server key is refused by field name. A filedrop or sftp
+  address and its `allowed_relays`; a TURN credential or a PeerJS server key
+  is refused by field name. A filedrop or sftp
   connection is held whole.
 - **A `signing` block, unchanged.** The mode, `identity_file`, and
   `partner_fingerprint` are kept exactly as written, with no editor here; this

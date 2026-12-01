@@ -719,9 +719,12 @@ test("HttpAuth with bearer token is valid", () => {
 test("HttpAuth with username and password is valid", () => {
   const result = safeParseConnectionConfig({
     ...webrtcBase,
-    iceProvision: {
-      host: "nts.twilio.com",
-      auth: { username: "sid", password: "key" },
+    server: {
+      host: "api.peerjs.com",
+      provision: {
+        host: "api.example.org",
+        auth: { username: "sid", password: "key" },
+      },
     },
   });
   expect(result.success).toBe(true);
@@ -730,9 +733,12 @@ test("HttpAuth with username and password is valid", () => {
 test("HttpAuth with bearer and username together is rejected", () => {
   const result = safeParseConnectionConfig({
     ...webrtcBase,
-    iceProvision: {
-      host: "nts.twilio.com",
-      auth: { bearer: "tok", username: "sid", password: "key" },
+    server: {
+      host: "api.peerjs.com",
+      provision: {
+        host: "api.example.org",
+        auth: { bearer: "tok", username: "sid", password: "key" },
+      },
     },
   });
   expect(result.success).toBe(false);
@@ -1248,47 +1254,13 @@ test("SFTP host_key_fingerprint list mixing a literal and an @-file reference pa
   expect(result.success).toBe(true);
 });
 
-// --- WebRTC: iceProvision mutually exclusive with stun / turn -----------------
-
-test("iceProvision alone is valid", () => {
-  const result = safeParseConnectionConfig({
-    ...webrtcBase,
-    iceProvision: { host: "nts.twilio.com" },
-  });
-  expect(result.success).toBe(true);
-});
-
-test("stun and turn without iceProvision is valid", () => {
+test("stun and turn together are valid", () => {
   const result = safeParseConnectionConfig({
     ...webrtcBase,
     stun: ["stun:stun.example.org"],
     turn: [{ url: "turn:turn.example.org", username: "u", credential: "c" }],
   });
   expect(result.success).toBe(true);
-});
-
-test("iceProvision with stun is rejected", () => {
-  const result = safeParseConnectionConfig({
-    ...webrtcBase,
-    stun: ["stun:stun.example.org"],
-    iceProvision: { host: "nts.twilio.com" },
-  });
-  expect(result.success).toBe(false);
-  if (result.success) return;
-  const messages = result.error.issues.map((i) => i.message);
-  expect(messages.some((m) => m.includes("iceProvision"))).toBe(true);
-});
-
-test("iceProvision with turn is rejected", () => {
-  const result = safeParseConnectionConfig({
-    ...webrtcBase,
-    turn: [{ url: "turn:turn.example.org", username: "u", credential: "c" }],
-    iceProvision: { host: "nts.twilio.com" },
-  });
-  expect(result.success).toBe(false);
-  if (result.success) return;
-  const messages = result.error.issues.map((i) => i.message);
-  expect(messages.some((m) => m.includes("iceProvision"))).toBe(true);
 });
 
 // --- WebRTC: a key the member does not define --------------------------------
@@ -1923,15 +1895,12 @@ test("parses snake_case keys from disk", () => {
     channel: "webrtc",
     server: { host: "peerjs.example.org" },
     role: "acceptor",
-    ice_provision: {
-      host: "nts.twilio.com",
-      auth: { username: "sid", password: "key" },
-    },
+    options: { inactivity_timeout_ms: 90_000 },
   });
   expect(result.channel).toBe("webrtc");
   if (result.channel !== "webrtc") return;
   expect(result.role).toBe("acceptor");
-  expect(result.iceProvision?.host).toBe("nts.twilio.com");
+  expect(result.options?.inactivityTimeoutMs).toBe(90_000);
 });
 
 test("parses snake_case SFTP server keys from disk", () => {

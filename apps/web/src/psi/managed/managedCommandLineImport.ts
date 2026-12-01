@@ -61,7 +61,7 @@
  * a configuration on its channel holds ({@link ./managedCommandLineDocument.ts}):
  * a credential-free locator on webrtc, with its allowed relays, and on
  * filedrop, which keeps a TURN
- * credential or an ICE provisioning block from being stored here, and the
+ * credential from being stored here, and the
  * whole connection on sftp, whose record runs nowhere here. An sftp credential
  * is held as an `@path` reference and refused as a literal value. A shared
  * secret in the file is refused on the same terms: a secret comes in only from

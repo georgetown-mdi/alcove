@@ -161,9 +161,6 @@ export interface LoadedConfigurationResponse {
   folderPathSettings?: Array<string>;
   /** The block's own settings are not sent ({@link namesRelayRegistrar}). */
   relayRegistrarNamed?: true;
-  /** A webrtc file states `connection.ice_provision`, which no run here or
-   * on the command line supports; the block's own settings are not sent. */
-  iceProvisionNamed?: true;
   /** The identity file a webrtc configuration run in place signs with, as the
    * file spells it ({@link inPlaceSigningIdentityFile}). Absent where the file
    * names none, and for any other configuration. */
@@ -677,13 +674,6 @@ function namesRelayRegistrar(document: ExchangeSpec): boolean {
   );
 }
 
-function namesIceProvision(document: ExchangeSpec): boolean {
-  const { connection } = document;
-  return (
-    connection.channel === "webrtc" && connection.iceProvision !== undefined
-  );
-}
-
 /**
  * The TURN urls a run of a webrtc document relays through, listed as the CLI
  * lists them ({@link selectRunRelay}): the document's own `turn` entries'
@@ -944,9 +934,6 @@ function responseFor(document: ExchangeSpec): LoadedConfigurationResponse {
     ...(namesRelayRegistrar(document)
       ? { relayRegistrarNamed: true as const }
       : {}),
-    ...(namesIceProvision(document)
-      ? { iceProvisionNamed: true as const }
-      : {}),
   };
 }
 
@@ -1111,12 +1098,9 @@ type MountedWebrtcConnection = Extract<
   { channel: "webrtc" }
 >;
 
-/** Whether the console runs `document` in place: a webrtc document stating no
- * `connection.ice_provision`, whose run the command line refuses. */
+/** Whether the console runs `document` in place: a webrtc document. */
 export function runsInPlaceHere(document: ExchangeSpec): boolean {
-  return (
-    document.connection.channel === "webrtc" && !namesIceProvision(document)
-  );
+  return document.connection.channel === "webrtc";
 }
 
 /**
@@ -1137,8 +1121,7 @@ export function inPlaceSigningIdentityFile(
  * The mounted configuration a run here runs in place, read as it is now: the
  * bytes of a webrtc document, and the `signing.identity_file` it names where
  * it signs in `certificate` mode, as the file spells it. Undefined for any
- * other mount -- no file, one the console cannot open, another channel, or
- * one stating `connection.ice_provision`, whose run the command line refuses.
+ * other mount -- no file, one the console cannot open, or another channel.
  */
 export function mountedInPlaceConfiguration(
   dataRoot: string,

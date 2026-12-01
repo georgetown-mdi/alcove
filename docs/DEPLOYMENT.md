@@ -43,7 +43,7 @@ Not documented for any role: the ports and transports of a direct (non-relayed) 
 | Provisioning endpoint | HTTPS, 443 | Out, before each run, online invite, accept or quick exchange in start mode, once per invitation in create mode | A request to start or create the server, with optional credentials | [On-demand server provisioning](EXCHANGE_REFERENCE.md#on-demand-server-provisioning) |
 | Partner's computer | WebRTC data channel; ports not documented | Both, by ICE | The exchange, under application-layer encryption | -- |
 
-The CLI refuses [`connection.ice_provision`](EXCHANGE_REFERENCE.md#connectionice_provision), so it opens no link for it. To find which of these a failed run could not reach, see [When a WebRTC exchange does not connect](CLI.md#when-a-webrtc-exchange-does-not-connect) and [Checking the relay of a WebRTC exchange](CLI.md#checking-the-relay-of-a-webrtc-exchange).
+To find which of these a failed run could not reach, see [When a WebRTC exchange does not connect](CLI.md#when-a-webrtc-exchange-does-not-connect) and [Checking the relay of a WebRTC exchange](CLI.md#checking-the-relay-of-a-webrtc-exchange).
 
 ### Console
 

@@ -397,20 +397,22 @@ test("resolveExchangeSpecRefs resolves @path turn credentials and provision auth
   expect(conn.providerOptions?.key).toBe("WOPAQUE");
 });
 
-test("resolveExchangeSpecRefs resolves @path auth on a webrtc iceProvision endpoint", () => {
+test("resolveExchangeSpecRefs resolves an @path Basic password on a webrtc provision endpoint", () => {
   const spec = parseSpec({
     connection: {
       channel: "webrtc",
-      server: { host: "peer" },
-      ice_provision: {
-        host: "ice",
-        auth: { username: "u", password: atFile("ipw", "ICEPW\n") },
+      server: {
+        host: "peer",
+        provision: {
+          host: "prov",
+          auth: { username: "u", password: atFile("ppw", "PROVPW\n") },
+        },
       },
     },
   });
   const conn = resolveExchangeSpecRefs(spec)
     .connection as WebRTCConnectionConfig;
-  expect(conn.iceProvision?.auth?.password).toBe("ICEPW");
+  expect(conn.server.provision?.auth?.password).toBe("PROVPW");
 });
 
 test("resolveExchangeSpecRefs leaves a free-text field with a literal leading @ unchanged", () => {

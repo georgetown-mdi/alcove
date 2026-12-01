@@ -13,8 +13,8 @@ credential from the shared secret
 ([RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#the-invitations-relay-locator));
 and what a relay from the unmodified template logs, keeps, and does is stated
 in [infra/relay/README.md](../../infra/relay/README.md#what-a-relay-from-this-template-logs-keeps-and-does).
-The credential-service profile has no support: `ice_provision` is refused. The
-relay measurement answered what a relay costs and whether it works; this
+The credential-service profile has no support: no configuration field names a
+credential-service endpoint. The relay measurement answered what a relay costs and whether it works; this
 record is the other half of the same decision -- what an organization can run, and what its
 partners' security and governance teams will accept relaying through. Nothing
 here is normative: the transport's ICE rules are in
@@ -130,7 +130,7 @@ recognize in itself.
 
 | profile | you are here if | what it runs for Alcove |
 | --- | --- | --- |
-| **Credential service** | You already operate authenticated, internet-facing APIs, and one more is a platform team's ordinary work | An HTTPS endpoint that mints a per-exchange relay credential on request, in front of its own relay or a managed vendor's -- the [`ice_provision`](../EXCHANGE_REFERENCE.md#connectionice_provision) shape, which the CLI refuses today |
+| **Credential service** | You already operate authenticated, internet-facing APIs, and one more is a platform team's ordinary work | An HTTPS endpoint that mints a per-exchange relay credential on request, in front of its own relay or a managed vendor's; no configuration field names such an endpoint |
 | **Runbook relay** | You can run a VM from a runbook, keep it patched, and keep its certificate renewed | A persistent coturn from [`infra/relay/`](../../infra/relay/README.md): TLS on 443, shared-secret time-limited credentials, peer ranges denied |
 | **No relay of its own** | You run no server for this and would rather not | Direct or STUN-only paths, a partner's relay, or a managed relay it chooses |
 
@@ -479,8 +479,9 @@ browser's relay entry can come only from the deployment.
 
 ## Which shape helps each profile most
 
-- **Credential service:** support for the `ice_provision` endpoint in the CLI and
-  the web client, with an endpoint authentication an invitation can name
+- **Credential service:** a configuration field naming a credential-service
+  endpoint, supported in the CLI and the web client, with an endpoint
+  authentication an invitation can name
   without holding a credential. It serves recurring and browser parties with no
   operator in the loop, and it is where a runbook relay ends up once its
   partners block UDP.
@@ -512,7 +513,7 @@ browser's relay entry can come only from the deployment.
   from the shared secret
   ([RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#the-invitations-relay-locator)).
   How a credential-service endpoint would authenticate a partner is not
-  decided, and `ice_provision` is refused.
+  decided, and no configuration field names one.
 - **The browser-side relay entry**, a disclosure decision the relay record
   raises.
 - **Delivery at rendezvous**, which would be a protocol change and belongs to

@@ -167,8 +167,6 @@ export function relayCheckOffer(dataRoot: string): RelayCheckOffer {
   const { connection } = read.document;
   if (connection.channel !== "webrtc")
     return { kind: "unavailable", reason: "not-webrtc" };
-  if (connection.iceProvision !== undefined)
-    return { kind: "unavailable", reason: "ice-provision" };
   const { turn, turnLeftOut, websocket, websocketLeftOut } =
     selectRunRelay(connection);
   if ((turn ?? []).length === 0 && (websocket ?? []).length === 0)

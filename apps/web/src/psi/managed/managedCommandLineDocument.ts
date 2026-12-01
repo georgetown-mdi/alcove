@@ -15,9 +15,9 @@
  * a `signing` block, whose record is a configuration only unless its mode is
  * `none`). The shared
  * exchange-file schema is wider than both: it can represent a TURN
- * `credential`, a `provider_options` map, an `ice_provision` auth block, a
- * PeerJS `server.key`/`server.username`, and a shared secret, and the CLI
- * resolves an `@path` in the file it loads (`apps/cli/src/util/atSignRefs.ts`).
+ * `credential`, a `provider_options` map, a PeerJS
+ * `server.key`/`server.username`, and a shared secret, and the CLI resolves
+ * an `@path` in the file it loads (`apps/cli/src/util/atSignRefs.ts`).
  *
  * An sftp connection is held whole beyond its locator: a record on sftp runs
  * nowhere in this app, so every setting of its connection is only written back

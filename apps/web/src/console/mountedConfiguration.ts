@@ -82,9 +82,7 @@ export type MountedConfigurationState =
    * operator's choice to convert: until then the hand-off states those paths as
    * read, and a signed run is withheld while `signingPaths` names any
    * ({@link unconvertedSigningWithheldReason}). `relayEnrollment` is a file
-   * naming `connection.relay_registrar` ({@link RELAY_ENROLLMENT_NOTICE}),
-   * and `iceProvision` one stating `connection.ice_provision`, whose run is
-   * withheld ({@link ICE_PROVISION_RUN_WITHHELD}).
+   * naming `connection.relay_registrar` ({@link RELAY_ENROLLMENT_NOTICE}).
    * `keyFileFault` is why the `.alcove.key` beside the file would refuse its
    * run ({@link keyFileNotice}), and `newInvitation` the operator's choice to
    * create a new invitation from the file's settings instead
@@ -97,7 +95,6 @@ export type MountedConfigurationState =
       folderPaths?: Array<string>;
       converted?: true;
       relayEnrollment?: true;
-      iceProvision?: true;
       keyFileFault?: "absent" | "invalid" | "newer";
       newInvitation?: true;
       runsInPlace?: true;
@@ -380,26 +377,16 @@ export const RELAY_OWNER_ENROLLMENT_NOTICE =
   "derived from the exchange's shared secret. The key changes after every " +
   "run. Have your relay's owner register it before your partner connects.";
 
-/** Why the review step withholds the run of a configuration stating
- * `connection.ice_provision`, which the CLI refuses to run. */
-export const ICE_PROVISION_RUN_WITHHELD =
-  "Neither the console nor Alcove on the command line can run a " +
-  "configuration that states connection.ice_provision. List its servers " +
-  "under connection.stun and connection.turn in alcove.yaml instead, then " +
-  "open the configuration again.";
-
 /**
  * Why the review step withholds its run control, or undefined where nothing
- * open withholds it: a configuration stating `connection.ice_provision`, or
- * one it runs in place whose key file would refuse the run. Read off the
- * state the load derived once, so no run starts and then fails on it. The
- * steps can still be saved back.
+ * open withholds it: a configuration it runs in place whose key file would
+ * refuse the run. Read off the state the load derived once, so no run starts
+ * and then fails on it. The steps can still be saved back.
  */
 export function runWithheldReason(
   state: MountedConfigurationState,
 ): string | undefined {
   if (state.status !== "opened") return undefined;
-  if (state.iceProvision === true) return ICE_PROVISION_RUN_WITHHELD;
   if (state.runsInPlace === true && state.keyFileFault === "newer")
     return `${NEWER_KEY_FILE_TITLE}. ${NEWER_KEY_FILE_REMEDY}`;
   if (state.runsInPlace === true && state.keyFileFault !== undefined)
@@ -1104,9 +1091,6 @@ export function mountedConfigurationRead(answer: MountedConfigurationAnswer): {
             : {}),
           ...(answer.relayRegistrarNamed === true
             ? { relayEnrollment: true as const }
-            : {}),
-          ...(answer.iceProvisionNamed === true
-            ? { iceProvision: true as const }
             : {}),
           ...(answer.keyFileFault !== undefined
             ? { keyFileFault: answer.keyFileFault }

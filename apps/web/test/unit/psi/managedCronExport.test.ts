@@ -455,19 +455,6 @@ describe("a webrtc connection outside the credential-free locator subset", () =>
       "@/home/other/peerjs.token",
     ],
     [
-      "an ICE-provision auth block",
-      {
-        channel: "webrtc",
-        server: locatorServer,
-        iceProvision: {
-          host: "ice.example.org",
-          auth: { bearer: "@/home/other/ice.bearer" },
-        },
-      },
-      "ice_provision",
-      "@/home/other/ice.bearer",
-    ],
-    [
       "a PeerJS server key",
       {
         channel: "webrtc",
