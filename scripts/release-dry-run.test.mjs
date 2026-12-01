@@ -444,6 +444,20 @@ describe("the SFTP relay image's release", () => {
     expect(steps[scan].with?.["exit-code"]).toBe("1");
   });
 
+  it("hands its digest to the dockerhub job, which writes it to the run summary", () => {
+    expect(document.jobs.publish?.outputs?.sftp_relay_digest).toBe(
+      `\${{ steps.${pushId}.outputs.digest }}`,
+    );
+    const recorded = (document.jobs.dockerhub?.steps ?? []).filter(
+      (step) =>
+        step.env?.SFTP_RELAY_DIGEST ===
+        "${{ needs.publish.outputs.sftp_relay_digest }}",
+    );
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0].run).toContain('>>"$GITHUB_STEP_SUMMARY"');
+    expect(recorded[0].run).toContain(SFTP_RELAY_REPOSITORY);
+  });
+
   it("names the relay's package in docs/RELEASES.md's verification commands", () => {
     const doc = readFileSync(resolve(repoRoot, RELEASES_DOC), "utf8");
     expect(doc).toMatch(

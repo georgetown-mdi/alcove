@@ -116,6 +116,7 @@ license file and is not listed here.
 The container images this repository publishes also redistribute their base
 distributions' operating-system packages, which no entry above reaches. Those
 packages are listed beside this file, one list per image, in
-NOTICE-os-packages-default.tsv and NOTICE-os-packages-fips.tsv;
+NOTICE-os-packages-default.tsv, NOTICE-os-packages-fips.tsv and
+NOTICE-os-packages-sftp-relay.tsv;
 NOTICE-os-packages.md states where the corresponding source for them is
 published, and that the project makes no separate offer of source.

@@ -10,8 +10,8 @@ name: Image Smoke
 # runner's Docker so it can run it -- faster and simpler than the release job's
 # multi-arch build+push, since nothing is published here.
 #
-# The SFTP relay's image, which release.yaml does not yet publish, is built and
-# smoked by a job of its own.
+# The SFTP relay's image, which release.yaml also publishes at a version tag,
+# is built and smoked by a job of its own.
 #
 # A second job drives the restricted-egress recipe docs/DEPLOYMENT.md hands the
 # operator. It needs Docker and root on the same machine, which is what puts it
@@ -63,6 +63,7 @@ on:
       - "scripts/generate-os-package-attribution.mjs"
       - "NOTICE-os-packages-default.tsv"
       - "NOTICE-os-packages-fips.tsv"
+      - "NOTICE-os-packages-sftp-relay.tsv"
       # Both sides of the production-scope measurement below are read by this
       # one lister, so an edit to it moves what that step measures.
       - "scripts/list-node-modules-packages.mjs"
@@ -1021,9 +1022,10 @@ jobs:
   # server's operator runs in front of that server (docs/DEPLOYMENT.md,
   # WebSocket-to-TCP proxy). Built and run here as the smoke job does the
   # default image: its account, no package manager, a refused start, the
-  # Origin refusal and a forwarded message through the built image, and the
-  # vulnerability scan. Its behavior against the SFTP test server is the CLI
-  # integration suite's (apps/cli/test/integration/sftpRelay.test.ts).
+  # Origin refusal and a forwarded message through the built image, its OS-layer
+  # attribution list, and the vulnerability scan. Its behavior against the SFTP
+  # test server is the CLI integration suite's
+  # (apps/cli/test/integration/sftpRelay.test.ts).
   sftp_relay:
     name: Build and smoke the SFTP relay image
     runs-on: ubuntu-26.04
@@ -1146,6 +1148,28 @@ jobs:
       - name: Show the relay's log
         if: ${{ !cancelled() }}
         run: docker logs sftp-relay || true
+
+      # The image's OS-layer attribution list, compared as the smoke job
+      # compares the other two images' lists; that step's comment gives the
+      # limits.
+      - name: Compare the image's OS packages against its attribution list
+        id: attribution_check
+        run: node scripts/generate-os-package-attribution.mjs sftp-relay --image "$IMAGE" --check
+
+      # On a failed comparison, the list this image yields, as the artifact a
+      # regeneration commits from. It states no comparison between
+      # architectures, this job building amd64 only.
+      - name: Generate the attribution list from the image
+        if: ${{ failure() && steps.attribution_check.outcome == 'failure' }}
+        run: node scripts/generate-os-package-attribution.mjs sftp-relay --image "$IMAGE"
+      - name: Upload the generated attribution list
+        if: ${{ failure() && steps.attribution_check.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sftp-relay-os-packages
+          path: NOTICE-os-packages-sftp-relay.tsv
+          retention-days: 7
+          if-no-files-found: error
 
       - name: Scan the image for vulnerable packages
         if: ${{ !cancelled() }}

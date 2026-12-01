@@ -805,7 +805,7 @@ A pin counts only at the top level of the call's own options object, so a nested
 
 NOTICE covers the npm tree by construction and `npm sbom` reaches no OS package, so these lists are where a reviewer reads an image's OS layer.
 They come from a built image rather than a Dockerfile: the base image's own packages ship as surely as the ones an install instruction names, and no instruction names them.
-The query runs against the tag because neither Dockerfile names its final stage,
+The query runs against the tag because no image's Dockerfile names its final stage,
 and a `--target` query would measure a stage that predates the runtime stage's own installs, which on the default image is where `samba-client` arrives.
 The queries were run against both images at both architectures.
 The rpm query runs unchanged under the FIPS variant's fips-only OpenSSL configuration: rpm reads its database in C, and the configuration reaches only what dnf's Python hashes with.

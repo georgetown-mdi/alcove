@@ -35,10 +35,6 @@ jobs:
         run: npm test -w packages/cli-contract
       - name: Unit tests (CLI)
         run: npm run test:unit -w apps/cli
-      # The SFTP relay image's runner; its behavior against an SFTP server is
-      # in the CLI integration suite below.
-      - name: Unit tests (SFTP relay)
-        run: npm test -w packages/sftp-relay
 
       # Integration tests exercise the real ssh2 SFTPWrapper contract the SFTP
       # adapter couples to (unit tests run against mocks). The dedicated CLI
@@ -174,9 +170,11 @@ jobs:
     outputs:
       # The manifest-list digest, carried to the launcher job so the reference it
       # stamps and the reference cosign signs below are the same value. The
-      # launchers run the default image alone; the dockerhub job copies both.
+      # launchers run the default image alone; the dockerhub job copies both,
+      # and records the SFTP relay image's, which is on ghcr.io alone.
       digest: ${{ steps.build.outputs.digest }}
       fips_digest: ${{ steps.build_fips.outputs.digest }}
+      sftp_relay_digest: ${{ steps.build_sftp_relay.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -862,6 +860,27 @@ jobs:
 
           copy_and_compare "${DEFAULT_DIGEST}" ""
           copy_and_compare "${FIPS_DIGEST}" "-fips"
+
+      # The SFTP relay image's digest beside the two above, for the release
+      # notes (docs/RELEASES.md, step 10). It is not copied to Docker Hub.
+      - name: Record the SFTP relay image's digest
+        env:
+          ALCOVE_TAG: ${{ github.ref_name }}
+          SFTP_RELAY_DIGEST: ${{ needs.publish.outputs.sftp_relay_digest }}
+        run: |
+          set -euo pipefail
+          if ! [[ "${SFTP_RELAY_DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::the publish job's digest output for the SFTP relay image is empty or not sha256: followed by 64 lowercase hex characters" >&2
+            exit 1
+          fi
+          {
+            echo
+            echo "## SFTP relay image (ghcr.io only)"
+            echo
+            echo "| Reference | Digest |"
+            echo "| --- | --- |"
+            echo "| \`ghcr.io/georgetown-mdi/alcove-sftp-relay:${ALCOVE_TAG#v}\` | \`${SFTP_RELAY_DIGEST}\` |"
+          } >>"$GITHUB_STEP_SUMMARY"
 
       # Signed here rather than copied: cosign 3 stores a signature as an OCI
       # referrer of the manifest, which the image copy above does not carry

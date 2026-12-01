@@ -16,8 +16,9 @@ are versioned and upgraded, and the per-stack upgrade checklists, are in
 
 A release also publishes the SFTP relay's image (`packages/sftp-relay/Dockerfile`)
 as `ghcr.io/georgetown-mdi/alcove-sftp-relay`
-([RELEASES.md](../RELEASES.md#sftp-relay-image)), which this document does not
-cover; that Dockerfile pins its own base by digest.
+([RELEASES.md](../RELEASES.md#sftp-relay-image)), which this document covers
+only in [The OS-layer attribution lists](#the-os-layer-attribution-lists); that
+Dockerfile pins its own base by digest.
 
 ## The Docker image's dependency freeze
 
@@ -849,17 +850,20 @@ closure their helper scripts were written against.
 ### The OS-layer attribution lists
 
 One generated list per image sits beside `NOTICE`:
-[`NOTICE-os-packages-default.tsv`](../../NOTICE-os-packages-default.tsv) and
-[`NOTICE-os-packages-fips.tsv`](../../NOTICE-os-packages-fips.tsv). Each holds
+[`NOTICE-os-packages-default.tsv`](../../NOTICE-os-packages-default.tsv),
+[`NOTICE-os-packages-fips.tsv`](../../NOTICE-os-packages-fips.tsv) and, for the
+SFTP relay image (`packages/sftp-relay/Dockerfile`),
+[`NOTICE-os-packages-sftp-relay.tsv`](../../NOTICE-os-packages-sftp-relay.tsv).
+Each holds
 one tab-separated row per installed package -- package, version, declared
 license -- under a commented header stating the image, the base pin in force at
 generation, the query the rows came from, and the architectures compared.
 `NOTICE` covers this repository's npm tree by construction and `npm sbom`
-reaches no OS package, so these two files are where an image's OS layer is
-attributed. Both images carry them, with `NOTICE` and `NOTICE-os-packages.md`,
-in `/app/`.
+reaches no OS package, so these files are where an image's OS layer is
+attributed. The default and FIPS images carry them, with `NOTICE` and
+`NOTICE-os-packages.md`, in `/app/`; the SFTP relay image carries none of them.
 
-The relay image `infra/relay/Dockerfile` pins has a third list,
+The relay image `infra/relay/Dockerfile` pins has a list of its own,
 [`NOTICE-os-packages-relay.tsv`](../../NOTICE-os-packages-relay.tsv): package,
 version, source package, source version and homepage, with no licence column.
 It came from a host run of `dpkg-query` against the pinned digest on
@@ -885,12 +889,14 @@ tag.
   `/lib/apk/db/installed` agrees with that listing on every package's name,
   version and license on both architectures; the listing is what the generator
   parses.
+- SFTP relay image: the same `apk list --installed` query. Its Dockerfile pins
+  the default image's base digest and installs no package.
 - FIPS variant: `rpm -qa --qf "%{NAME}\t...\t%{LICENSE}\n"`, RPM 4.16.1.3 with
   dbpath `/var/lib/rpm`, on Amazon Linux 2023.12.20261127. The variant's
   fips-only OpenSSL configuration does not reach rpm, which reads its database
   in C; what it breaks is dnf's own Python, which hashes with blake2s.
-- Neither Dockerfile names its final stage, so a `--target` query cannot reach
-  the runtime layer and both images are queried by tag. On the default image
+- No Dockerfile of the three names its final stage, so a `--target` query
+  cannot reach the runtime layer and every image is queried by tag. On the default image
   that is the difference between measuring the image and measuring the builder:
   the runtime stage is where `apk add --no-cache samba-client` runs.
 - The rpm version column is `epoch:version-release`, the epoch written even
@@ -898,7 +904,7 @@ tag.
   none. The architecture column is read and dropped: it is the one field the two
   architectures of an image disagree on.
 
-**What was measured.** Both images built without a layer cache at both
+**What was measured.** The default and FIPS images built without a layer cache at both
 architectures, the FIPS variant on 2026-11-29 and the default image on
 2026-11-06. A first attempt with a warm cache reported an architecture
 difference that was a stale layer rather than a property of the image, so a
@@ -918,8 +924,8 @@ re-measurement builds with `--no-cache` or it measures the cache.
 
 **The limits.**
 
-- Neither list holds the Node.js runtime or the npm bundled with it. The default
-  image's base installs both outside apk, and the FIPS variant unpacks them from
+- No list holds the Node.js runtime or the npm bundled with it. The base the
+  default and SFTP relay images share installs both outside apk, and the FIPS variant unpacks them from
   the `nodejs.org` tarball `ARG NODE_VERSION` names, so neither package manager
   records either and no generated list names one. What holds each is the base
   digest and that tarball's committed hash above; a pin is not an attribution.

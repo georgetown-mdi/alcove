@@ -131,6 +131,7 @@ An unknown, repeated, valueless or missing flag, or a value of the wrong form, i
 A bind the operating system refuses exits 69.
 The image (`packages/sftp-relay/Dockerfile`) runs the runner with `--host 0.0.0.0 --port 8080`, as the unprivileged `node` account, from one bundled file.
 A release publishes it as `ghcr.io/georgetown-mdi/alcove-sftp-relay` ([RELEASES.md](../RELEASES.md#sftp-relay-image)).
+The published image is scanned when a release builds it, and the weekly scan of published images reads the Alcove image alone ([RELEASES.md](../RELEASES.md#image-vulnerability-scan)).
 
 ## Compatibility
 
