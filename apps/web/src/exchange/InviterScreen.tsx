@@ -200,6 +200,7 @@ import {
   webrtcLocatorFromEndpoint,
 } from "./manageOfferModel";
 import {
+  commandLineSftpServer,
   endpointRequestFor,
   exchangeFileInputFor,
   exchangeFileName,
@@ -274,8 +275,10 @@ import type { AlertContent } from "@components/csvIntake";
 import type { CliTransport } from "./saveExchangeModel";
 import type { CoverageInput } from "@components/useNonEmptyRates";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
+import type { JobCommandLineSftpServer } from "@jobContract/intentSchemas";
 import type { JobInputSource } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
+import type { Transport } from "@psi/transportChooser";
 
 import type { ColumnSamples } from "@psi/columnSamples";
 import type { ConfigurationSaveState } from "@console/mountedConfiguration";
@@ -1380,26 +1383,26 @@ export function InviterScreen() {
     return sourceFile !== undefined ? { file: sourceFile } : undefined;
   }
 
-  // The console's mint of a WebRTC invitation: the run's settings, as the run
+  // The console's mint of an invitation: the run's settings, as the run
   // states them, go to POST /api/jobs/invitation, whose alcove invite child
-  // writes the key file and prints the token.
+  // writes the key file and prints the token. A WebRTC one names the
+  // endpoint this page showed; a command-line run names its SFTP server.
   function consoleInvitationMint(
-    endpoint: WebRTCEndpoint,
+    channel: Exclude<Transport, "browser">,
+    endpoint?: WebRTCEndpoint,
+    commandLineServer?: JobCommandLineSftpServer,
   ): ConsoleInvitationMint {
     return async (prepared) => {
       if (inputSource === undefined)
         throw new Error("no input source for the console invitation");
-      const mintTransport = inviterServerJobTransport("webrtc", {
-        connectionEndpoint: endpoint,
-      });
       return mintConsoleInvitation(
         consoleInvitationRequest({
           prepared,
           inputSource,
-          ...(mintTransport.channel === "webrtc" &&
-          mintTransport.signalingServer !== undefined
-            ? { signalingServer: mintTransport.signalingServer }
-            : {}),
+          transport: inviterServerJobTransport(channel, {
+            ...(endpoint !== undefined ? { connectionEndpoint: endpoint } : {}),
+          }),
+          ...(commandLineServer !== undefined ? { commandLineServer } : {}),
           options: runOptions,
           runDiagnostics: runDiagnosticsFields,
           receipts: receiptsIntentFields(receipts),
@@ -1521,7 +1524,7 @@ export function InviterScreen() {
       connectionEndpoint = shownEndpoint;
       if (current.webAppOrigin !== undefined)
         location = { ...location, origin: current.webAppOrigin };
-      consoleMint = consoleInvitationMint(shownEndpoint);
+      consoleMint = consoleInvitationMint("webrtc", shownEndpoint);
     } else if (transport === "sftp") {
       if (sftpConnection == null) return;
       // The create gate holds a split-directory connection whose retain mode was
@@ -1562,6 +1565,15 @@ export function InviterScreen() {
       // asking the partner to match a name that is not the folder's.
       kitEndpoint = acceptKitEndpointForRendezvous(rendezvous);
     }
+    // A console SFTP or shared-folder run's invitation is minted by alcove
+    // invite over the alcove.yaml the console writes, which names the same
+    // connection; a run of the opened configuration sends no invitation.
+    if (
+      (transport === "sftp" || transport === "filedrop") &&
+      isConsoleBuild() &&
+      !continuesOpenedExchange
+    )
+      consoleMint = consoleInvitationMint(transport);
     // One value behind both partner-facing statements of the mode -- the
     // token's declaration and the accept kit's file-handling disclosure --
     // derived by the rule the mint applies: the options block the run itself
@@ -1704,6 +1716,11 @@ export function InviterScreen() {
     if (saveExchangeError(cliTransport, saveFields) !== undefined) return;
     const validation = reviewValidation(editor);
     if (!validation.canGenerate || validation.terms === undefined) return;
+    // On the console, alcove invite writes the pair into the working folder
+    // for the operator's own command-line run, and nothing is downloaded.
+    const workingFolder = isConsoleBuild() && cliTransport === "sftp";
+    const workingFolderInput = workingFolder ? consoleSource?.name : undefined;
+    if (workingFolder && workingFolderInput === undefined) return;
     dispatch({ type: "save-started" });
     try {
       const minted = await generateInvitation({
@@ -1719,7 +1736,27 @@ export function InviterScreen() {
         ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
         connectionEndpoint: endpointRequestFor(cliTransport, saveFields),
         allowedRelays: undefined,
+        ...(workingFolderInput !== undefined
+          ? {
+              mint: consoleInvitationMint(
+                "sftp",
+                undefined,
+                commandLineSftpServer(saveFields),
+              ),
+            }
+          : {}),
       });
+      if (workingFolderInput !== undefined) {
+        dispatch({
+          type: "exchange-file-saved",
+          saved: {
+            invitation: minted,
+            fileName: "alcove.yaml and .alcove.key",
+            workingFolderInput,
+          },
+        });
+        return;
+      }
       // Mint the config from the SAME invitation the code came from; a
       // ZodError here (a malformed locator the endpoint schema also rejects)
       // aborts before any download, so a code is never displayed with no file.
@@ -1738,6 +1775,11 @@ export function InviterScreen() {
         dispatch({
           type: "save-failed",
           alert: invitationFileAlert(error.failure),
+        });
+      } else if (error instanceof ConsoleInvitationMintError) {
+        dispatch({
+          type: "save-failed",
+          alert: consoleInvitationMintAlert(error.refusal),
         });
       } else {
         // The tag is read after the class test here too, for the reason the
@@ -2453,6 +2495,7 @@ export function InviterScreen() {
             saved={savedExchange}
             saving={saving}
             alert={saveAlert}
+            workingFolder={isConsoleBuild() && transport === "sftp"}
             onFields={(fields) =>
               dispatch({ type: "save-fields-changed", fields })
             }

@@ -17,6 +17,7 @@ import { UNREADABLE_HOST_PASTE } from "@console/sftpConnectionForm";
 import styles from "@styles/app.module.css";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { mintedInvitationResponse } from "./consoleMint";
 import { reachReviewCreate as reachSharedReviewCreate } from "./acceptFixtures";
 
 // The console SFTP connection-authoring flow: the operator drives PUT /api/jobs/sftp
@@ -218,6 +219,11 @@ function stubJobApi(options: StubOptions = {}): {
         }
         return Promise.resolve(jsonResponse(sftp));
       }
+      if (url === "/api/jobs/invitation" && method === "POST")
+        return mintedInvitationResponse(
+          typeof init?.body === "string" ? init.body : undefined,
+          { sftp },
+        );
       if (url === "/api/jobs")
         return Promise.resolve(jsonResponse({ id: "job-7" }, 201));
       if (url === "/api/jobs/job-7/events")
@@ -1281,8 +1287,9 @@ describe("console SFTP connection authoring", () => {
     ).toBeNull();
   });
 
-  test("the save-a-file alternative routes to the save surface", async () => {
-    stubJobApi();
+  test("the command-line alternative has the console write the files into the working folder", async () => {
+    const { captured } = stubJobApi();
+    const downloads = vi.spyOn(URL, "createObjectURL");
     app.render(createElement(InviterScreen));
     await reachReviewCreate();
     await page
@@ -1300,7 +1307,34 @@ describe("console SFTP connection authoring", () => {
     await page.getByRole("button", { name: "Create the invitation" }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
-      .toMatchTextContent("Save your exchange file");
+      .toMatchTextContent("Create your exchange files");
+
+    await userEvent.fill(
+      page.getByLabelText("SFTP server host"),
+      "sftp.example.org",
+    );
+    await userEvent.fill(page.getByLabelText("Remote directory"), "/drop");
+    await page.getByRole("button", { name: "Create exchange files" }).click();
+    await expect
+      .element(page.getByText("In your working folder", { exact: true }))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText("alcove exchange clients.csv"))
+      .toBeInTheDocument();
+
+    const minted = captured.filter(
+      (request) =>
+        request.url === "/api/jobs/invitation" && request.method === "POST",
+    );
+    expect(minted).toHaveLength(1);
+    const body = JSON.parse(minted[0].body ?? "{}") as Record<string, unknown>;
+    expect(body).toMatchObject({
+      channel: "sftp",
+      inputFile: { name: "clients.csv" },
+      commandLineServer: { host: "sftp.example.org", path: "/drop" },
+    });
+    expect(body).not.toHaveProperty("sharedSecret");
+    expect(downloads).not.toHaveBeenCalled();
   });
 });
 

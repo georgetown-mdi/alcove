@@ -15,7 +15,7 @@ import type {
   WorkingFolderExchangeFileName,
 } from "@jobContract/consoleInvitation";
 import type { JobCreateRefusalReason } from "@jobContract/jobCreateRefusal";
-import type { JobWebrtcInvitationRequest } from "@jobContract/intentSchemas";
+import type { JobInvitationRequest } from "@jobContract/intentSchemas";
 
 /**
  * Why the console minted no invitation:
@@ -90,13 +90,13 @@ function refusalOf(status: number, body: unknown): ConsoleInvitationRefusal {
 }
 
 /**
- * `POST /api/jobs/invitation`: have the console's `alcove invite` mint a
- * webrtc invitation over the settings `request` states.
+ * `POST /api/jobs/invitation`: have the console's `alcove invite` mint an
+ * invitation over the settings `request` states.
  *
  * @throws {ConsoleInvitationMintError} for any answer but a mint.
  */
 export async function mintConsoleInvitation(
-  request: JobWebrtcInvitationRequest,
+  request: JobInvitationRequest,
   fetchImpl: typeof fetch = fetch,
 ): Promise<MintedConsoleInvitation> {
   let response: Response;

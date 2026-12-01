@@ -287,6 +287,7 @@ function stubJobApi(options: StubOptions = {}): {
       if (url === "/api/jobs/invitation" && init?.method === "POST")
         return mintedInvitationResponse(
           typeof init.body === "string" ? init.body : undefined,
+          { sftp: options.sftp, rendezvous: options.rendezvous },
         );
       if (url === "/api/jobs")
         return Promise.resolve(

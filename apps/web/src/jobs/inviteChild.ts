@@ -1,12 +1,12 @@
 /**
- * The `alcove invite` child that mints a console WebRTC invitation: offline,
+ * The `alcove invite` child that mints a console invitation: offline,
  * over the `alcove.yaml` the console wrote into the working folder, as an
  * operator runs it there by hand. The CLI generates the shared secret, writes
  * `.alcove.key` beside the configuration, and prints the token on stdout.
  * Contract: docs/spec/SERVER_JOB_API.md, "Invite invocation".
  */
 
-import { MAX_ENCODED_INVITATION_LENGTH } from "@alcove/core";
+import { MAX_ENCODED_INVITATION_LENGTH, isBareFolderName } from "@alcove/core";
 
 import { runCapturedCliChild } from "./capturedCliChild";
 
@@ -47,25 +47,38 @@ export interface InviteChildArgs {
   lifetimeSeconds: number;
   /** The mounted input, joined under the server's input mount. */
   inputPath: string;
+  /** For a filedrop configuration, the names the invitation gives its
+   * folders: the console's own names for its mounts, each a single folder
+   * name ({@link isBareFolderName}). */
+  folderNames?: { folderName?: string; outboundFolderName?: string };
 }
 
 /**
- * The child's argv: a fixed template, every element a server constant or a
- * server-anchored path. The one client-derived value, the lifetime, is an
- * integer in a single `--expires-in=<N>s` token, and the input path's final
- * segment, admitted as a single safe name, is a positional.
+ * The child's argv: a fixed template, every element a server constant, a
+ * server-anchored path, or a folder name from the server's environment in a
+ * single `--folder-name=` token. The one client-derived value, the lifetime,
+ * is an integer in a single `--expires-in=<N>s` token, and the input path's
+ * final segment, admitted as a single safe name, is a positional.
  *
  * @internal exported for testing
  */
 export function inviteArgv(args: InviteChildArgs): Array<string> {
   if (!Number.isSafeInteger(args.lifetimeSeconds) || args.lifetimeSeconds < 1)
     throw new Error("an invitation lifetime is a positive whole number");
+  const { folderName, outboundFolderName } = args.folderNames ?? {};
+  for (const name of [folderName, outboundFolderName])
+    if (name !== undefined && !isBareFolderName(name))
+      throw new Error("an invitation folder name is a single folder name");
   return [
     args.binaryPath,
     "invite",
     `--config-file=${args.configPath}`,
     `--key-file=${args.keyPath}`,
     `--expires-in=${args.lifetimeSeconds}s`,
+    ...(folderName !== undefined ? [`--folder-name=${folderName}`] : []),
+    ...(outboundFolderName !== undefined
+      ? [`--outbound-folder-name=${outboundFolderName}`]
+      : []),
     args.inputPath,
   ];
 }

@@ -29,6 +29,9 @@ import {
   UsageError,
   isBareSignalingHost,
   isWebAppAddress,
+  MAX_FOLDER_NAME_LENGTH,
+  isBareFolderName,
+  lastPathSegment,
 } from "@alcove/core";
 import type {
   ConnectionConfig,
@@ -268,30 +271,6 @@ export interface InvitationFolderNames {
   outboundFolderName?: string;
 }
 
-/** The longest folder name an invitation gives a shared folder. */
-const MAX_FOLDER_NAME_LENGTH = 255;
-
-// C0 controls (which include NUL) and DEL.
-const FOLDER_NAME_CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
-
-/**
- * Whether `name` is a single folder name: no `/` or `\`, not `.` or `..`, no
- * control character, 1 to {@link MAX_FOLDER_NAME_LENGTH} characters. The
- * rule the console applies to `JOB_RENDEZVOUS_NAME`, so a name that crosses
- * into an invitation never holds part of a path.
- */
-function isBareFolderName(name: string): boolean {
-  return (
-    name.length > 0 &&
-    name.length <= MAX_FOLDER_NAME_LENGTH &&
-    name !== "." &&
-    name !== ".." &&
-    !name.includes("/") &&
-    !name.includes("\\") &&
-    !FOLDER_NAME_CONTROL_CHARACTER.test(name)
-  );
-}
-
 /**
  * Read `--folder-name` or `--outbound-folder-name` off parsed args, trimmed:
  * `undefined` when absent, a {@link UsageError} naming the flag when repeated
@@ -313,16 +292,6 @@ export function folderNameFlag(
         `${MAX_FOLDER_NAME_LENGTH} characters.`,
     );
   return value;
-}
-
-/** The last non-empty part of a directory path, on either separator. */
-function lastPathSegment(dirPath: string): string {
-  return (
-    dirPath
-      .split(/[/\\]+/)
-      .filter((part) => part.length > 0)
-      .at(-1) ?? ""
-  );
 }
 
 /**

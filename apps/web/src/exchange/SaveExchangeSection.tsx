@@ -6,12 +6,15 @@ import { dateTimeLabel } from "@psi/formatting";
 import styles from "@styles/app.module.css";
 
 import {
+  WORKING_FOLDER_CREDENTIAL_COPY,
+  WORKING_FOLDER_RUN_COPY,
   credentialAlertCopy,
   runCommand,
   saveCapabilityCopy,
   saveClosingCopy,
   saveExchangeError,
   saveLeadCopy,
+  workingFolderRunCommand,
 } from "./saveExchangeModel";
 import { CopyRow } from "./RunSurface";
 
@@ -26,6 +29,10 @@ import type { GeneratedInvitation } from "@psi/invitation";
 export interface SavedExchange {
   invitation: GeneratedInvitation;
   fileName: string;
+  /** For the console, whose `alcove invite` wrote the files into the
+   * working folder rather than a download: the input file the run command
+   * names. */
+  workingFolderInput?: string;
 }
 
 /**
@@ -37,6 +44,10 @@ export interface SavedExchange {
  * instructions. The linkage terms are sealed exactly as the browser path seals
  * them, so this surface authors WHERE the exchange runs and nothing about WHAT
  * is disclosed.
+ *
+ * On the console (`workingFolder`), Save has the console's `alcove invite`
+ * write `alcove.yaml` and `.alcove.key` into the working folder, and the
+ * surface names them there and the command to run, with no download.
  */
 export function SaveExchangeSection({
   transport,
@@ -44,6 +55,7 @@ export function SaveExchangeSection({
   saved,
   saving,
   alert,
+  workingFolder = false,
   onFields,
   onSave,
   onBack,
@@ -53,6 +65,7 @@ export function SaveExchangeSection({
   saved: SavedExchange | undefined;
   saving: boolean;
   alert: AlertContent | undefined;
+  workingFolder?: boolean;
   onFields: (fields: SaveExchangeFields) => void;
   onSave: () => void;
   onBack: () => void;
@@ -63,7 +76,11 @@ export function SaveExchangeSection({
       <button type="button" className={styles.backlink} onClick={onBack}>
         {"←"} Back to Review &amp; create
       </button>
-      <h1 tabIndex={-1}>Save your exchange file</h1>
+      <h1 tabIndex={-1}>
+        {workingFolder
+          ? "Create your exchange files"
+          : "Save your exchange file"}
+      </h1>
       <p>{saveLeadCopy(transport)}</p>
 
       {transport === "sftp" ? (
@@ -109,12 +126,16 @@ export function SaveExchangeSection({
       )}
 
       <Alert variant="light" color="info" role="note" mt="md">
-        {credentialAlertCopy(transport)}
+        {workingFolder
+          ? WORKING_FOLDER_CREDENTIAL_COPY
+          : credentialAlertCopy(transport)}
       </Alert>
 
-      <p className={`${styles.small} ${styles.sub}`}>
-        {saveCapabilityCopy(transport)}
-      </p>
+      {!workingFolder && (
+        <p className={`${styles.small} ${styles.sub}`}>
+          {saveCapabilityCopy(transport)}
+        </p>
+      )}
 
       {saved !== undefined && (
         <CopyRow
@@ -131,7 +152,7 @@ export function SaveExchangeSection({
           loading={saving}
           disabled={error !== undefined}
         >
-          Save exchange file
+          {workingFolder ? "Create exchange files" : "Save exchange file"}
         </Button>
       </div>
 
@@ -164,7 +185,11 @@ export function SaveExchangeSection({
               <div className={`${styles.fileName} ${styles.mono}`}>
                 {saved.fileName}
               </div>
-              <div className={styles.fileMeta}>Saved to your downloads</div>
+              <div className={styles.fileMeta}>
+                {saved.workingFolderInput !== undefined
+                  ? "In your working folder"
+                  : "Saved to your downloads"}
+              </div>
             </div>
           </div>
 
@@ -178,17 +203,30 @@ export function SaveExchangeSection({
             </strong>
           </p>
 
-          <p className={styles.small}>{saveClosingCopy(fields, transport)}</p>
-          <p className={styles.small}>
-            Run it with this one command. Save the invitation into a file named{" "}
-            <span className={styles.mono}>invitation.txt</span> beside the
-            exchange file - this keeps it out of your shell history, and the
-            command below reads it back with{" "}
-            <span className={styles.mono}>"@invitation.txt"</span>.
-          </p>
-          <div className={`${styles.codeBlock} ${styles.mono}`}>
-            {runCommand(saved.fileName)}
-          </div>
+          {saved.workingFolderInput !== undefined ? (
+            <>
+              <p className={styles.small}>{WORKING_FOLDER_RUN_COPY}</p>
+              <div className={`${styles.codeBlock} ${styles.mono}`}>
+                {workingFolderRunCommand(saved.workingFolderInput)}
+              </div>
+            </>
+          ) : (
+            <>
+              <p className={styles.small}>
+                {saveClosingCopy(fields, transport)}
+              </p>
+              <p className={styles.small}>
+                Run it with this one command. Save the invitation into a file
+                named <span className={styles.mono}>invitation.txt</span> beside
+                the exchange file - this keeps it out of your shell history, and
+                the command below reads it back with{" "}
+                <span className={styles.mono}>"@invitation.txt"</span>.
+              </p>
+              <div className={`${styles.codeBlock} ${styles.mono}`}>
+                {runCommand(saved.fileName)}
+              </div>
+            </>
+          )}
         </>
       )}
     </>

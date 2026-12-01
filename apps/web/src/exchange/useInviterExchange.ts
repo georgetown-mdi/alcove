@@ -170,9 +170,9 @@ import type {
   GeneratedInvitation,
 } from "@psi/invitation";
 import type {
+  JobCommandLineSftpServer,
   JobExchangeOptions,
-  JobSignalingServerEndpoint,
-  JobWebrtcInvitationRequest,
+  JobInvitationRequest,
 } from "@jobContract/intentSchemas";
 
 import type { LoadedEnforcementRecords } from "@console/loadedConfig";
@@ -509,9 +509,8 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
       "connection on the SFTP connection, and choose the file that holds " +
       "your SFTP password or private key.",
   }),
-  // A WebRTC run refused over the alcove.yaml and .alcove.key it writes into
-  // the working folder when it starts, as alcove invite does; the folder is
-  // what has to change.
+  // A minted invitation refused over the alcove.yaml and .alcove.key alcove
+  // invite writes into the working folder; the folder is what has to change.
   [WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL]: () =>
     workingFolderHoldsExchangeFailure(
       "The console did not start this exchange. Your working folder " +
@@ -523,7 +522,8 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
         "holds the alcove.yaml and .alcove.key of another invitation this " +
         "console created or accepted. ",
     ),
-  // A WebRTC run whose alcove.yaml and .alcove.key the working folder refused.
+  // A minted invitation whose alcove.yaml and .alcove.key the working folder
+  // refused.
   // Nothing was written, so once the mount is fixed a retry of the same
   // invitation starts: the create's 500 keeps the retryable `exchange`
   // category.
@@ -561,7 +561,7 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
             "Start over, check the coordination server and relay, then " +
             "create a fresh invitation.",
         },
-  // A WebRTC invitation whose alcove.yaml and .alcove.key are both gone from
+  // A minted invitation whose alcove.yaml and .alcove.key are both gone from
   // the working folder: the run writes neither, so a retry refuses
   // identically, and the folder is empty for a new invitation.
   [WORKING_FOLDER_INVITATION_ABSENT_REFUSAL]: () => ({
@@ -641,7 +641,7 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
   }),
 };
 
-/** The alert for a WebRTC run refused over the files already in the working
+/** The alert for a minted invitation refused over the files already in the working
  * folder, after the sentence saying which files they are. */
 function workingFolderHoldsExchangeFailure(
   whatIsThere: string,
@@ -1356,30 +1356,29 @@ export function inviterServerJobConfig({
 export function consoleInvitationRequest({
   prepared,
   inputSource,
-  signalingServer,
+  transport,
+  commandLineServer,
   ...choices
 }: {
   prepared: ConsoleInvitationMintRequest;
   inputSource: JobInputSource;
-  /** The server this page showed, for the console to refuse the mint unless
-   * it is the one it holds. */
-  signalingServer?: JobSignalingServerEndpoint;
-} & ServerJobRunChoices): JobWebrtcInvitationRequest {
+  /** The run's channel; a webrtc one names the server this page showed, for
+   * the console to refuse the mint unless it is the one it holds. */
+  transport: ServerJobExchangeTransport;
+  /** For an sftp invitation the operator runs from the command line, the
+   * server it names. */
+  commandLineServer?: JobCommandLineSftpServer;
+} & ServerJobRunChoices): JobInvitationRequest {
   if (inputSource.kind !== "workFile")
     throw new Error("a console invitation reads a mounted input file");
   const intent = intentFor(
     inviterServerJobConfig({
       minted: prepared,
       inputSource,
-      transport: {
-        channel: "webrtc",
-        ...(signalingServer !== undefined ? { signalingServer } : {}),
-      },
+      transport,
       ...choices,
     }),
   );
-  if (intent.channel !== "webrtc")
-    throw new Error("a console invitation is a webrtc one");
   const {
     mode: _mode,
     sharedSecret: _sharedSecret,
@@ -1389,12 +1388,20 @@ export function consoleInvitationRequest({
     mountedConfigurationConverted: _mountedConfigurationConverted,
     ...settings
   } = intent;
-  return {
-    ...settings,
-    side: "inviter",
+  const minted = {
+    side: "inviter" as const,
     inputFile: { name: inputSource.name },
     lifetimeSeconds: prepared.lifetimeSeconds,
   };
+  if (settings.channel === "sftp")
+    return {
+      ...settings,
+      ...minted,
+      ...(commandLineServer !== undefined ? { commandLineServer } : {}),
+    };
+  if (commandLineServer !== undefined)
+    throw new Error("a command-line run's server is an sftp one");
+  return { ...settings, ...minted };
 }
 
 /**

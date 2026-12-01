@@ -9,7 +9,7 @@ import {
 } from "@jobs/routeSupport";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
 import { INVITATION_REFUSED_REASON } from "@jobContract/consoleInvitation";
-import { jobWebrtcInvitationRequestSchema } from "@jobContract/intentSchemas";
+import { jobInvitationRequestSchema } from "@jobContract/intentSchemas";
 
 import { defineJobRoute } from "../jobRoute";
 
@@ -22,12 +22,12 @@ import type {
 } from "@jobContract/consoleInvitation";
 
 /**
- * `POST /api/jobs/invitation` -- mint a webrtc invitation through the CLI:
- * the console composes the run's `alcove.yaml` into the working folder and
- * runs `alcove invite` over it offline, which writes `.alcove.key` and prints
- * the token (docs/spec/SERVER_JOB_API.md, Invite invocation).
+ * `POST /api/jobs/invitation` -- mint an invitation through the CLI: the
+ * console composes the run's `alcove.yaml` into the working folder and runs
+ * `alcove invite` over it offline, which writes `.alcove.key` and prints the
+ * token (docs/spec/SERVER_JOB_API.md, Invite invocation).
  *
- * The body is a {@link JobWebrtcInvitationRequest}, read under the create's
+ * The body is a {@link JobInvitationRequest}, read under the create's
  * byte cap. `201 { token }`. A child that exited non-zero is a `400 { reason:
  * "invitation-refused", cliMessage, filesLeft }`, `filesLeft` naming the
  * exchange files the console could not remove after it. Any other failure
@@ -44,12 +44,12 @@ export const route = defineJobRoute({
       const body = await readJobRequestBody(request, MAX_JOB_BODY_BYTES);
       if (body.kind === "too-large") return jobEmptyResponse(413);
       if (body.kind === "invalid") return jobEmptyResponse(400);
-      const parsed = jobWebrtcInvitationRequestSchema.safeParse(body.value);
+      const parsed = jobInvitationRequestSchema.safeParse(body.value);
       if (!parsed.success) return jobEmptyResponse(400);
 
       let minted: MintedConsoleInvitation;
       try {
-        minted = await gate.manager.mintWebrtcInvitation(parsed.data);
+        minted = await gate.manager.mintInvitation(parsed.data);
       } catch (error) {
         if (error instanceof InvitationRefusedError) {
           const refused: InvitationRefusedBody = {

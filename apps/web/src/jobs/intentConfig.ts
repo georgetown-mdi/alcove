@@ -19,6 +19,7 @@ import type {
 import type { JobSftpServerEntry } from "@jobContract/sftpConnection";
 
 import type {
+  JobCommandLineSftpServer,
   JobExchangeIntent,
   JobExchangeOptions,
   JobFiledropExchangeIntent,
@@ -209,6 +210,32 @@ export function composeWebrtcConfigDocument(
 ): string {
   return serializeExchangeDocument(
     composeWebrtcConfigSpec(intent, signalingServer, identityFile),
+  );
+}
+
+/**
+ * The spec an sftp invitation for the operator's own command-line run is
+ * minted over: `server` names only where the server is, so the connection
+ * has no username or credential until the operator adds them. Every other
+ * block is composed as {@link composeSftpConfigSpec} composes it.
+ */
+export function composeCommandLineSftpConfigSpec(
+  intent: JobSftpExchangeIntent,
+  server: JobCommandLineSftpServer,
+  identityFile?: string,
+): ExchangeSpec {
+  const options = intentOptionsToFileSyncOptions(intent.options);
+  return assembledConfigSpec(
+    intent,
+    {
+      channel: "sftp",
+      server: {
+        host: server.host,
+        ...(server.path !== undefined ? { path: server.path } : {}),
+      },
+      ...(options !== undefined ? { options } : {}),
+    },
+    identityFile,
   );
 }
 

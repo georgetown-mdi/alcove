@@ -26,7 +26,7 @@ import {
 } from "@psi/invitation";
 import { SIGNALING_SERVER_CHANGED_ALERT } from "@console/signalingServerModel";
 import { consoleInvitationRequest } from "@exchange/useInviterExchange";
-import { jobWebrtcInvitationRequestSchema } from "@jobContract/intentSchemas";
+import { jobInvitationRequestSchema } from "@jobContract/intentSchemas";
 
 import { VALID_SHARED_SECRET } from "../../utils/jobFixtures";
 
@@ -93,7 +93,7 @@ async function refusalFor(
     consoleInvitationRequest({
       prepared: prepared(),
       inputSource: { kind: "workFile", name: "clients.csv" },
-      signalingServer: SIGNALING_SERVER,
+      transport: { channel: "webrtc", signalingServer: SIGNALING_SERVER },
     }),
     fetchImpl,
   ).catch((caught: unknown) => caught);
@@ -106,7 +106,7 @@ describe("consoleInvitationRequest", () => {
     const request = consoleInvitationRequest({
       prepared: prepared(),
       inputSource: { kind: "workFile", name: "clients.csv" },
-      signalingServer: SIGNALING_SERVER,
+      transport: { channel: "webrtc", signalingServer: SIGNALING_SERVER },
       options: { peerTimeoutMs: 120_000 },
     });
     expect(request).toMatchObject({
@@ -122,7 +122,7 @@ describe("consoleInvitationRequest", () => {
     expect(request).not.toHaveProperty("mode");
     expect(request).not.toHaveProperty("inputCsv");
     expect(
-      jobWebrtcInvitationRequestSchema.safeParse(request).error?.issues,
+      jobInvitationRequestSchema.safeParse(request).error?.issues,
     ).toBeUndefined();
   });
 
@@ -131,8 +131,85 @@ describe("consoleInvitationRequest", () => {
       consoleInvitationRequest({
         prepared: prepared(),
         inputSource: { kind: "inline", csv: CSV },
+        transport: { channel: "webrtc" },
       }),
     ).toThrow(/mounted input file/);
+  });
+
+  test.each(["sftp", "filedrop"] as const)(
+    "states a %s run's settings for the console to compose",
+    (channel) => {
+      const request = consoleInvitationRequest({
+        prepared: prepared(),
+        inputSource: { kind: "workFile", name: "clients.csv" },
+        transport: { channel },
+        options: {
+          retainFiles: true,
+          timestampInFilename: true,
+          locklessRendezvous: true,
+        },
+        csvDelimiter: ";",
+      });
+      expect(request).toMatchObject({
+        channel,
+        side: "inviter",
+        inputFile: { name: "clients.csv" },
+        options: {
+          retainFiles: true,
+          timestampInFilename: true,
+          locklessRendezvous: true,
+        },
+        csvDelimiter: ";",
+        lifetimeSeconds: 7200,
+      });
+      expect(request).not.toHaveProperty("sharedSecret");
+      expect(request).not.toHaveProperty("commandLineServer");
+      expect(
+        jobInvitationRequestSchema.safeParse(request).error?.issues,
+      ).toBeUndefined();
+    },
+  );
+
+  test("states the server of an sftp run from the command line", () => {
+    const request = consoleInvitationRequest({
+      prepared: prepared(),
+      inputSource: { kind: "workFile", name: "clients.csv" },
+      transport: { channel: "sftp" },
+      commandLineServer: { host: "sftp.example.org", path: "/exchange" },
+    });
+    expect(request).toMatchObject({
+      channel: "sftp",
+      commandLineServer: { host: "sftp.example.org", path: "/exchange" },
+    });
+    expect(
+      jobInvitationRequestSchema.safeParse(request).error?.issues,
+    ).toBeUndefined();
+    expect(() =>
+      consoleInvitationRequest({
+        prepared: prepared(),
+        inputSource: { kind: "workFile", name: "clients.csv" },
+        transport: { channel: "filedrop" },
+        commandLineServer: { host: "sftp.example.org" },
+      }),
+    ).toThrow(/sftp/);
+  });
+
+  test("refuses a command-line server holding a control character or empty", () => {
+    const base = consoleInvitationRequest({
+      prepared: prepared(),
+      inputSource: { kind: "workFile", name: "clients.csv" },
+      transport: { channel: "sftp" },
+    });
+    for (const commandLineServer of [
+      { host: "" },
+      { host: "sftp.example.org\nusername: x" },
+      { host: "sftp.example.org", path: "" },
+      { host: "sftp.example.org", username: "x" },
+    ])
+      expect(
+        jobInvitationRequestSchema.safeParse({ ...base, commandLineServer })
+          .success,
+      ).toBe(false);
   });
 });
 
@@ -142,7 +219,7 @@ describe("mintConsoleInvitation", () => {
     const request = consoleInvitationRequest({
       prepared: prepared(),
       inputSource: { kind: "workFile", name: "clients.csv" },
-      signalingServer: SIGNALING_SERVER,
+      transport: { channel: "webrtc", signalingServer: SIGNALING_SERVER },
     });
     expect(await mintConsoleInvitation(request, fetchImpl)).toEqual({
       token: "abc",

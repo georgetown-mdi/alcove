@@ -9,8 +9,10 @@ import {
   decodeInvitation,
   errorWithPartnerCauseLinks,
   getLogger,
+  isBareFolderName,
   sanitizeErrorForDisplay,
   sanitizeForDisplay,
+  serializeExchangeDocument,
 } from "@alcove/core";
 import { INTERNAL_FAULT_EXIT_CODE } from "@alcove/cli-contract";
 
@@ -58,9 +60,12 @@ import {
   workingFolderKeySecret,
 } from "./workingFolderExchangeFiles";
 import {
+  composeCommandLineSftpConfigSpec,
   composeConfigDocument,
+  composeFiledropConfigSpec,
   composeKeyFileDocument,
   composeSftpConfigDocument,
+  composeSftpConfigSpec,
   composeWebrtcConfigDocument,
 } from "./intentConfig";
 import { latestRunStampIn, runArtifactPaths } from "./runArtifacts";
@@ -139,9 +144,9 @@ import type {
   JobCreateIntent,
   JobExchangeIntent,
   JobInputFileReference,
+  JobInvitationRequest,
   JobSigningIdentityLocation,
   JobWebrtcExchangeIntent,
-  JobWebrtcInvitationRequest,
 } from "@jobContract/intentSchemas";
 
 import type { TermsProposalApplyResult } from "./termsProposal";
@@ -253,7 +258,7 @@ export class ExchangeBusyError extends Error {
 }
 
 /**
- * Thrown by {@link JobManager.mintWebrtcInvitation} while another mint runs,
+ * Thrown by {@link JobManager.mintInvitation} while another mint runs,
  * and by {@link JobManager.createJob} while one does: both write the working
  * folder's exchange files. The routes map it to a 409.
  */
@@ -265,7 +270,7 @@ export class InvitationMintBusyError extends Error {
 }
 
 /**
- * Thrown by {@link JobManager.mintWebrtcInvitation} when `alcove invite`
+ * Thrown by {@link JobManager.mintInvitation} when `alcove invite`
  * exited non-zero. `cliMessage` is the cause link naming what the CLI last
  * wrote on stderr, labelled, redacted, control-replaced and fitted, and raw
  * otherwise: the one sink showing it escapes it. Null where it wrote nothing.
@@ -284,7 +289,7 @@ export class InvitationRefusedError extends Error {
 const INVITATION_REFUSED_MESSAGE = "alcove invite created no invitation";
 
 /**
- * Thrown by {@link JobManager.mintWebrtcInvitation} when a mint failed past
+ * Thrown by {@link JobManager.mintInvitation} when a mint failed past
  * the CLI's own refusals and the console could not remove the exchange files
  * it left, which `filesLeft` names; the failure itself is the cause.
  */
@@ -585,7 +590,7 @@ interface JobView {
  */
 export interface WorkingFolderPair {
   /** Whether the pair is a console invitation's, which
-   * {@link JobManager.mintWebrtcInvitation} left, rather than the one an
+   * {@link JobManager.mintInvitation} left, rather than the one an
    * acceptor's run wrote. */
   minted: boolean;
   /** The invitation the pair belongs to ({@link invitationIdOf}). */
@@ -634,16 +639,17 @@ export interface JobRecord {
   partnerFingerprintPinnedAtCreation: boolean;
   /**
    * The configuration and key file the CLI was started with, or null for a
-   * zero-setup run, which has neither. A webrtc run's are the working
-   * folder's.
+   * zero-setup run, which has neither. A webrtc run's, and an inviter's run
+   * over its minted pair, are the working folder's.
    */
   exchangeFiles: ExchangeFilePaths | null;
-  /** For a webrtc run over the pair the console wrote, that pair; null for
-   * every other run, a run of the opened configuration among them, whose
+  /** For a run over the pair the console or its mint wrote, that pair; null
+   * for every other run, a run of the opened configuration among them, whose
    * files the console never removes. */
   workingFolderPair: WorkingFolderPair | null;
   /** Whether the run's configuration is the working folder's `alcove.yaml`,
-   * as every webrtc run's is, so what the CLI records in it stays there. */
+   * as every webrtc run's and every minted inviter's is, so what the CLI
+   * records in it stays there. */
   runsInWorkingFolder: boolean;
   status: JobStatus;
   events: Array<BufferedEvent>;
@@ -712,7 +718,12 @@ export interface JobRecord {
  * its duration, which bears on what else may be written there
  * ({@link JobManager.resolveSigningFingerprint}).
  */
-type ExchangeSlot = { channel: JobCreateIntent["channel"] } & (
+type ExchangeSlot = {
+  channel: JobCreateIntent["channel"];
+  /** Whether the run's configuration is the working folder's `alcove.yaml`
+   * ({@link JobRecord.runsInWorkingFolder}). */
+  runsInWorkingFolder: boolean;
+} & (
   | { phase: "starting"; id: string }
   | { phase: "active"; record: JobRecord; deleted: boolean }
 );
@@ -774,6 +785,16 @@ interface JobManagerOptions {
    */
   jobRendezvousProblem?: string;
   /**
+   * The names a filedrop invitation gives the shared folder and, on a split
+   * console, the outbound one (from {@link JobRendezvousProvisioning.locator}
+   * and `outboundLocator`), passed to `alcove invite` as `--folder-name` and
+   * `--outbound-folder-name`. Never derived from a request.
+   */
+  jobRendezvousFolderNames?: {
+    folderName?: string;
+    outboundFolderName?: string;
+  };
+  /**
    * The resolved secrets mount (from {@link useJobSecretsDir}) the operator
    * browses for an authored connection's file-reference credential -- no
    * data-root fallback, so absent when `JOB_SECRETS_DIR` is unset. Used only
@@ -824,6 +845,10 @@ export class JobManager {
   private readonly jobRendezvousDir: string | undefined;
   private readonly jobRendezvousOutboundDir: string | undefined;
   private readonly jobRendezvousProblem: string | undefined;
+  private readonly jobRendezvousFolderNames: {
+    folderName?: string;
+    outboundFolderName?: string;
+  };
   private readonly jobSecretsDir: string | undefined;
   private readonly credentialScratchDir: string | undefined;
   /**
@@ -926,6 +951,7 @@ export class JobManager {
     this.jobRendezvousDir = options.jobRendezvousDir;
     this.jobRendezvousOutboundDir = options.jobRendezvousOutboundDir;
     this.jobRendezvousProblem = options.jobRendezvousProblem;
+    this.jobRendezvousFolderNames = options.jobRendezvousFolderNames ?? {};
     this.jobSecretsDir = options.jobSecretsDir;
     this.credentialScratchDir = options.credentialScratchDir;
     this.childEnv = options.childEnv;
@@ -991,6 +1017,12 @@ export class JobManager {
         throw new SignalingServerChangedError();
       signalingServer = authored;
       pairToRunOver = this.workingFolderPairToRunOver(intent);
+    } else if (
+      intent.mode !== "zeroSetup" &&
+      intent.side === "inviter" &&
+      intent.mountedConfigurationOpened !== true
+    ) {
+      pairToRunOver = this.mintedPairToRunOver(intent);
     }
     if (intent.channel === "filedrop") {
       if (
@@ -1064,7 +1096,13 @@ export class JobManager {
       ) !== undefined
     )
       throw new JobSftpCredentialConsoleOwnedError();
-    this.slot = { phase: "starting", id, channel: intent.channel };
+    this.slot = {
+      phase: "starting",
+      id,
+      channel: intent.channel,
+      runsInWorkingFolder:
+        intent.channel === "webrtc" || pairToRunOver !== undefined,
+    };
 
     let workdir: string | null = null;
     let pairCreated: WorkingFolderPair | undefined;
@@ -1253,7 +1291,7 @@ export class JobManager {
   }
 
   /**
-   * The working folder's pair a webrtc create runs over, or undefined where
+   * The working folder's pair a create runs over, or undefined where
    * neither name is taken and the create writes a new pair. Only a retry of
    * the invitation whose run wrote the pair runs over it, and only while its
    * content is what this console recorded: the configuration's bytes as the
@@ -1264,7 +1302,7 @@ export class JobManager {
    *   this is not that retry.
    */
   private workingFolderPairToRunOver(
-    intent: JobWebrtcExchangeIntent,
+    intent: JobExchangeIntent,
   ): WorkingFolderPair | undefined {
     if (!workingFolderExchangeFilesPresent(this.dataRoot)) return undefined;
     const pair = this.workingFolderPair;
@@ -1285,7 +1323,7 @@ export class JobManager {
   }
 
   /**
-   * The pair a console invitation's mint left, which a webrtc inviter's run
+   * The pair a console invitation's mint left, which an inviter's run
    * and each retry run over ({@link workingFolderPairToRunOver}). The run
    * writes no pair of its own: on the console only `alcove invite` writes an
    * inviter's `.alcove.key`.
@@ -1293,9 +1331,7 @@ export class JobManager {
    * @throws {WorkingFolderFilesRefusedError} `absent` when neither file is
    *   there, and as {@link workingFolderPairToRunOver} throws otherwise.
    */
-  private mintedPairToRunOver(
-    intent: JobWebrtcExchangeIntent,
-  ): WorkingFolderPair {
+  private mintedPairToRunOver(intent: JobExchangeIntent): WorkingFolderPair {
     const pair = this.workingFolderPairToRunOver(intent);
     if (pair === undefined) throw new WorkingFolderFilesRefusedError("absent");
     return pair;
@@ -1354,12 +1390,12 @@ export class JobManager {
   }
 
   /**
-   * Mint a webrtc invitation as an operator does on the command line: compose
-   * the run's `alcove.yaml` into the working folder, then run an offline
-   * `alcove invite` over it, which generates the secret, writes `.alcove.key`
-   * beside it, and prints the token. The console builds neither the token nor
-   * the key. The pair is then held by its secret's digest, which a run
-   * stating the token's secret, and each retry, runs over.
+   * Mint an invitation as an operator does on the command line: compose the
+   * run's `alcove.yaml` into the working folder, then run an offline `alcove
+   * invite` over it, which generates the secret, writes `.alcove.key` beside
+   * it, and prints the token. The console builds neither the token nor the
+   * key. The pair is then held by its secret's digest, which a run stating
+   * the token's secret, and each retry, runs over.
    *
    * Refused while an exchange holds the slot or another mint runs, and with
    * the exchange files present, unless they are a minted pair no run has
@@ -1371,27 +1407,23 @@ export class JobManager {
    * @throws {InvitationFilesLeftError} when any other failure left files the
    *   console could not remove.
    */
-  async mintWebrtcInvitation(
-    request: JobWebrtcInvitationRequest,
+  async mintInvitation(
+    request: JobInvitationRequest,
   ): Promise<{ token: string }> {
     if (this.slot !== null) throw new ExchangeBusyError(this.slotId()!);
     if (this.shuttingDown) throw new ConsoleShuttingDownError();
     if (this.singleFlightsRunning.has("invite"))
       throw new InvitationMintBusyError();
-    const { lifetimeSeconds, ...settings } = request;
-    const intent: JobWebrtcExchangeIntent = { mode: "exchange", ...settings };
-    const authored = this.authoredSignalingServer;
-    if (authored === undefined) throw new SignalingServerUnavailableError();
-    if (
-      intent.signalingServer === undefined ||
-      !namesSignalingServer(intent.signalingServer, authored, "inviter")
-    )
-      throw new SignalingServerChangedError();
-    const identityPath = this.identityPathFor(intent);
+    const identityPath = resolveSigningIdentityPath({
+      dataRoot: this.dataRoot,
+      secretsDir: this.jobSecretsDir,
+      location: request.signing?.identityLocation,
+    });
+    const config = this.mintedConfiguration(request, identityPath);
     const inputPath = this.resolveWorkInputPath(request.inputFile);
-    const config = composedFromIntent(() =>
-      composeWebrtcConfigDocument(intent, authored, identityPath),
-    );
+    const folderNames =
+      request.channel === "filedrop" ? this.invitationFolderNames() : undefined;
+    const { lifetimeSeconds } = request;
     this.replaceUnusedMintedPair();
     if (workingFolderExchangeFilesPresent(this.dataRoot))
       throw new WorkingFolderFilesRefusedError(
@@ -1410,6 +1442,7 @@ export class JobManager {
           inputPath,
           lifetimeSeconds,
           stop,
+          folderNames,
         );
       } catch (error) {
         try {
@@ -1429,12 +1462,110 @@ export class JobManager {
     });
   }
 
+  /**
+   * The `alcove.yaml` a mint writes, composed from the request as the run's
+   * own configuration is: a webrtc one dials the coordination server the
+   * console holds and the page showed; an sftp one names the connection the
+   * console holds, or the command-line run's server; a filedrop one names
+   * the console's mounted shared folder.
+   */
+  private mintedConfiguration(
+    request: JobInvitationRequest,
+    identityPath: string,
+  ): string {
+    if (request.channel === "webrtc") {
+      const authored = this.authoredSignalingServer;
+      if (authored === undefined) throw new SignalingServerUnavailableError();
+      if (
+        request.signalingServer === undefined ||
+        !namesSignalingServer(request.signalingServer, authored, "inviter")
+      )
+        throw new SignalingServerChangedError();
+      const intent: JobWebrtcExchangeIntent = { mode: "exchange", ...request };
+      return composedFromIntent(() =>
+        composeWebrtcConfigDocument(intent, authored, identityPath),
+      );
+    }
+    if (request.channel === "sftp") {
+      const { commandLineServer, ...settings } = request;
+      const intent = { mode: "exchange" as const, ...settings };
+      if (commandLineServer !== undefined)
+        return composedFromIntent(() =>
+          serializeExchangeDocument(
+            composeCommandLineSftpConfigSpec(
+              intent,
+              commandLineServer,
+              identityPath,
+            ),
+          ),
+        );
+      const serverEntry = this.authoredSftpServer;
+      if (serverEntry === undefined) throw new SftpUnavailableError();
+      // Every run of the invitation uses the credential this alcove.yaml
+      // names, whatever connection the console holds by then.
+      if (
+        consoleOwnedCredentialField(
+          serverEntry,
+          { folder: this.dataRoot, secrets: this.jobSecretsDir },
+          [identityPath, signingIdentityPath(this.dataRoot)],
+        ) !== undefined
+      )
+        throw new JobSftpCredentialConsoleOwnedError();
+      return composedFromIntent(() =>
+        serializeExchangeDocument(
+          composeSftpConfigSpec(intent, serverEntry, identityPath),
+        ),
+      );
+    }
+    const rendezvousDir = this.jobRendezvousDir;
+    if (rendezvousDir === undefined || this.jobRendezvousProblem !== undefined)
+      throw new JobRendezvousUnavailableError();
+    if (
+      this.jobRendezvousOutboundDir !== undefined &&
+      request.options?.retainFiles !== true
+    )
+      throw new JobRendezvousRetainRequiredError();
+    const intent = { mode: "exchange" as const, ...request };
+    return composedFromIntent(() =>
+      serializeExchangeDocument(
+        composeFiledropConfigSpec(
+          intent,
+          rendezvousDir,
+          this.jobRendezvousOutboundDir,
+          identityPath,
+        ),
+      ),
+    );
+  }
+
+  /** The console's names for its shared folders that are single folder
+   * names, for `alcove invite` to give them in the invitation; a mount with
+   * none is named by the CLI's own rule. */
+  private invitationFolderNames(): {
+    folderName?: string;
+    outboundFolderName?: string;
+  } {
+    const { folderName, outboundFolderName } = this.jobRendezvousFolderNames;
+    return {
+      ...(folderName !== undefined && isBareFolderName(folderName)
+        ? { folderName }
+        : {}),
+      ...(outboundFolderName !== undefined &&
+      this.jobRendezvousOutboundDir !== undefined &&
+      isBareFolderName(outboundFolderName)
+        ? { outboundFolderName }
+        : {}),
+    };
+  }
+
   /** Run `alcove invite` over the `alcove.yaml` just written, check the token
    * it printed against the key it wrote, and hold the pair. */
   private async runInviteOverConfiguration(
     inputPath: string,
     lifetimeSeconds: number,
     stop: CapturedChildStop,
+    folderNames:
+      { folderName?: string; outboundFolderName?: string } | undefined,
   ): Promise<{ token: string }> {
     const paths = workingFolderExchangeFilePaths(this.dataRoot);
     const result = await runInviteChild({
@@ -1443,6 +1574,7 @@ export class JobManager {
       keyPath: paths.keyPath,
       lifetimeSeconds,
       inputPath,
+      ...(folderNames !== undefined ? { folderNames } : {}),
       cwd: this.dataRoot,
       ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
       stop,
@@ -1884,9 +2016,11 @@ export class JobManager {
     // beside it unless the run uses the one beside the opened configuration;
     // zero-setup writes NEITHER -- its connection rides argv and it has no
     // shared secret, so the workdir holds only input (when inline) and the run's
-    // own artifacts. A webrtc run writes neither there: it runs on the
-    // working folder's pair, the console's or the one the operator opened.
-    const runsInWorkingFolder = intent.channel === "webrtc";
+    // own artifacts. A webrtc run, and an inviter's run over its minted pair,
+    // writes neither there: it runs on the working folder's pair, the
+    // console's or the one the operator opened.
+    const runsInWorkingFolder =
+      intent.channel === "webrtc" || workingFolderPair !== undefined;
     let exchangeDocuments: ExchangeFilePaths | undefined;
     if (runsInWorkingFolder)
       exchangeDocuments = workingFolderExchangeFilePaths(this.dataRoot);
@@ -1928,7 +2062,8 @@ export class JobManager {
       buildJobHandoff(intent, serverEntry, {
         credentialPasted: this.authoredMaterializedCredentialPath !== undefined,
         filedropSplit: this.jobRendezvousOutboundDir !== undefined,
-        keyFileBesideConfiguration: mountedKeyPath !== undefined,
+        keyFileBesideConfiguration:
+          mountedKeyPath !== undefined || workingFolderPair !== undefined,
         ...(mountedDocument !== undefined
           ? {
               mountedDocument,
@@ -1975,6 +2110,7 @@ export class JobManager {
       record,
       deleted: false,
       channel: intent.channel,
+      runsInWorkingFolder,
     };
 
     // One value for the preflight's recovery copy and for what the child is told
@@ -2220,7 +2356,7 @@ export class JobManager {
   } {
     const running = this.activeSlotRecord();
     if (
-      (this.slot?.phase === "starting" && this.slot.channel === "webrtc") ||
+      (this.slot?.phase === "starting" && this.slot.runsInWorkingFolder) ||
       (running !== null &&
         running.runsInWorkingFolder &&
         running.terminal === null)

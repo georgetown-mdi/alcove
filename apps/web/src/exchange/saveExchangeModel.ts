@@ -7,6 +7,7 @@ import type {
   GeneratedInvitation,
 } from "@psi/invitation";
 import type { ExchangeFileConnection, ExchangeFileInput } from "@alcove/core";
+import type { JobCommandLineSftpServer } from "@jobContract/intentSchemas";
 import type { PartnerResult } from "./trustFooter";
 import type { Transport } from "@psi/transportChooser";
 
@@ -208,6 +209,19 @@ export function endpointRequestFor(
   return { channel: "filedrop", path: fields.sharedDirectory.trim() };
 }
 
+/** The SFTP server a console invitation for a command-line run names: the
+ * same host and directory {@link endpointRequestFor} reads. */
+export function commandLineSftpServer(
+  fields: SaveExchangeFields,
+): JobCommandLineSftpServer {
+  const endpoint = endpointRequestFor("sftp", fields);
+  if (endpoint.channel !== "sftp") throw new Error("an sftp endpoint");
+  return {
+    host: endpoint.host,
+    ...(endpoint.path !== undefined ? { path: endpoint.path } : {}),
+  };
+}
+
 /**
  * Assemble the exchange-file input from the minted invitation and the authored
  * locator. The connection holds the SAME host/path {@link endpointRequestFor}
@@ -245,6 +259,25 @@ export function exchangeFileInputFor(
       ? { includeMatchingKey: invitation.includeMatchingKey }
       : {}),
   };
+}
+
+/** The console's credential note: the `alcove.yaml` it writes into the
+ * working folder names the server and directory and no sign-in. */
+export const WORKING_FOLDER_CREDENTIAL_COPY =
+  "The console writes the server and directory into alcove.yaml in your " +
+  "working folder, and no username or credential. You add those before " +
+  "you run it.";
+
+/** What the operator does with the console's files before running them. */
+export const WORKING_FOLDER_RUN_COPY =
+  "Add your SSH username and your key or password (an @file reference) to " +
+  "the server block of alcove.yaml, then run this command from your " +
+  "working folder:";
+
+/** The run command for the files the console wrote into the working folder,
+ * which `alcove exchange` reads by default, naming the input file. */
+export function workingFolderRunCommand(inputName: string): string {
+  return `alcove exchange ${inputName}`;
 }
 
 /** The one copyable run command the surface offers, naming the JUST-minted

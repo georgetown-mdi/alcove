@@ -226,7 +226,22 @@ The container needs outbound access to the coordination server, to a STUN server
 
 The address and relay are held in memory, without credentials, until you clear them or restart. **Create the invitation** rereads them; if they changed since the page showed them, no invitation is created. A run uses the server and relay its invitation's `alcove.yaml` names. Contract: [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#the-coordination-server).
 
-**Create the invitation** runs `alcove invite`, as you would on the command line. The console writes your settings as `alcove.yaml` in your working folder, then runs `alcove invite` over that file and your input file, for the lifetime the review step sets. `alcove invite` writes `.alcove.key` beside it, readable only by the console's account, and prints the invitation the console shows you. Starting the run then runs `alcove exchange` on those two files. Until your partner connects, `.alcove.key` holds the invitation's shared secret; once they connect, the exchange replaces it and records your partner's pin in `alcove.yaml`, so the same folder runs again with `alcove exchange` ([Graduating to a scheduled run](#graduating-to-a-scheduled-run)).
+**Create the invitation** runs `alcove invite` over an `alcove.yaml` naming that server and relay ([Creating an invitation](#creating-an-invitation)).
+
+- **Accepting a WebRTC invitation writes the files when the run starts.** Discarding a run that never reached your partner removes both files, only if both are exactly as the run wrote them.
+- **An open SFTP or shared-folder configuration withholds this choice**; an open `webrtc` configuration selects it ([Opening a configuration from your folder](#opening-a-configuration-from-your-folder)).
+
+## Creating an invitation
+
+**Create the invitation** runs `alcove invite`, as you would on the command line, for an SFTP, shared-folder, or WebRTC exchange. The console writes your settings as `alcove.yaml` in your working folder, then runs `alcove invite` over that file and your input file, for the lifetime the review step sets. `alcove invite` writes `.alcove.key` beside it, readable only by the console's account, and prints the invitation the console shows you. Starting the run then runs `alcove exchange` on those two files. Until your partner connects, `.alcove.key` holds the invitation's shared secret; once they connect, the exchange replaces it and records your partner's pin in `alcove.yaml`, so the same folder runs again with `alcove exchange` ([Graduating to a scheduled run](#graduating-to-a-scheduled-run)).
+
+Every setting on the review steps reaches `alcove invite` through `alcove.yaml`, and the invitation names what `alcove invite` names for that file ([Offline invitation](CLI.md#offline-invitation)):
+
+- **SFTP:** the connection you authored, with its username and credential reference; the invitation names its host, port, and directory, never the username or credential.
+- **Shared folder:** the mounted shared folder, or the inbound and outbound pair. The console gives `alcove invite` each folder's name (`JOB_RENDEZVOUS_NAME`, or the mount point's last segment) as `--folder-name` and `--outbound-folder-name`, so the invitation names the folders as your partner knows them, never the container's paths.
+- **WebRTC:** the coordination server and relay ([Running a WebRTC exchange](#running-a-webrtc-exchange)).
+
+What `alcove invite` does with the files:
 
 - **When `alcove invite` refuses, no invitation is created.** The console removes the `alcove.yaml` it wrote and shows the end of what `alcove invite` said. Any option that message names is one the console sets from the review steps, so check the terms, the columns, and your input file, then create the invitation again. If the console could not remove a file it wrote, it names that file; remove it before you create the invitation again.
 - **The invitation expires as it does on the command line.** `.alcove.key` records when the invitation expires, and a run or a retry after that time is refused. Create a new invitation to continue.
@@ -235,8 +250,14 @@ The address and relay are held in memory, without credentials, until you clear t
 - **A working folder the console cannot write** stops the invitation before it is created.
 - **After a restart, trying again is refused**, since the console's record of the invitation was in memory. Run the folder with `alcove exchange`, or move the files out before you create a new invitation.
 - **Discarding a run leaves the invitation's files in the folder**, with its shared secret in `.alcove.key`, so you can still run it with `alcove exchange`. If no run changed them, the next invitation you create replaces them. **After your partner connected**, **Start over with a fresh invitation** is refused until you move them out.
-- **Accepting an invitation writes the files when the run starts.** Discarding a run that never reached your partner removes both files, only if both are exactly as the run wrote them.
-- **An open SFTP or shared-folder configuration withholds this choice**; an open `webrtc` configuration selects it ([Opening a configuration from your folder](#opening-a-configuration-from-your-folder)).
+
+### Running it in your own command-line tool
+
+On the SFTP card, **Run it in my own command-line tool instead** creates the same two files for you to run outside the console, with nothing downloaded. Enter the server's host and, optionally, its remote directory, then choose **Create exchange files**:
+
+- **The console writes `alcove.yaml` naming that host and directory**, with no username and no credential, and runs `alcove invite` over it, which writes `.alcove.key` beside it and prints the invitation. Send your partner the invitation shown.
+- **Add your SSH username and your key or password** (an `@file` reference) to the `server` block of `alcove.yaml`, then run the command the screen shows, `alcove exchange <your input file>`, from your working folder. If the run signs a receipt, set `signing.identity_file` to where your signing identity is on the machine that runs it: the file names the console's own path.
+- **The files are the console's last invitation**: the refusals above apply to them, and once you edit `alcove.yaml`, a new invitation is refused until you move both files out.
 
 A WebRTC exchange offers no file-handling settings and no check interval.
 
@@ -264,7 +285,7 @@ A WebRTC invitation from the web app or from `alcove invite` is accepted on the 
 - **The invitation's relay is used as `alcove accept` uses it**: its TURN and STUN servers, with a derived credential, and enrollment at its registrar before connecting when the run uses that relay ([the stated limit](spec/RELAY_CREDENTIALS.md#the-invitations-relay-locator)). With no relay named, a network that blocks direct connections stops the exchange.
 - **Allowed relays** appear where the invitation names a TURN server or WebSocket relay: **Set Allowed relays** takes one relay host per line, with a port where needed ([`connection.allowed_relays`](EXCHANGE_REFERENCE.md#connectionallowed_relays)). They start unset for every invitation, including after a reload. While set, the terms mark each of the invitation's relays kept or left out; **Continue** takes the list, and a retry over this invitation's files writes it into their `alcove.yaml`, removing `allowed_relays` when the field is empty.
 - **Starting the exchange sets the console to that server**, replacing your own coordination server and relay. Invitations you create afterwards use that server but not the invitation's relay, and offer no link until you set a web app's address again.
-- **The files go into your working folder**: `alcove.yaml` (with `role: acceptor`, the relay as `invitation_relay`, and any `allowed_relays`) and `.alcove.key`, under the rules in [Running a WebRTC exchange](#running-a-webrtc-exchange).
+- **The files go into your working folder**: `alcove.yaml` (with `role: acceptor`, the relay as `invitation_relay`, and any `allowed_relays`) and `.alcove.key`, under the rules in [Creating an invitation](#creating-an-invitation).
 
 The consent and columns steps are those of an SFTP or shared-folder invitation, without the file-handling settings, the check interval, or the leftover-file sweep.
 
@@ -361,10 +382,10 @@ Each run gets a folder of its own in your working folder (`JOB_DATA_ROOT`), name
 
 - `alcove-results-<time>.csv` -- the matched result. The download is saved under the same name.
 - `alcove-record-<time>.json` and `alcove-record-<time>.keys.json` -- the exchange record and its verification keys, for a run that disclosed, with `alcove-record-<time>.terms.json` holding both parties' agreed terms for `alcove verify-receipt`.
-- `.alcove.key` -- the shared secret, for a run that created or accepted an invitation. Your next run needs it, so copy it out before you discard the run (see [Graduating to a scheduled run](#graduating-to-a-scheduled-run)). A run of an opened configuration, and a WebRTC run, use the `.alcove.key` in your working folder instead, which discarding leaves alone.
+- `.alcove.key` -- the shared secret, for a run that accepted an SFTP or shared-folder invitation. Your next run needs it, so copy it out before you discard the run (see [Graduating to a scheduled run](#graduating-to-a-scheduled-run)). A run of an invitation the console created, a run of an opened configuration, and a WebRTC run use the `.alcove.key` in your working folder instead ([Creating an invitation](#creating-an-invitation)), which discarding leaves alone.
 - `alcove-receipt-<time>.json` -- the signed receipt, for a run that asked for one.
 - `run.log` -- the diagnostic log, for a run that recorded one.
-- `alcove.yaml` and `input.csv` -- the configuration the console composed (not for a WebRTC run), and your input when you supplied it inline rather than from the input directory.
+- `alcove.yaml` and `input.csv` -- the configuration the console composed (not for a WebRTC run or a run of an invitation the console created), and your input when you supplied it inline rather than from the input directory.
 
 Discarding a run deletes its folder. When the console can read the folder, the confirm lists which of these files it holds, the shared secret included, so you can copy out what you need. When that check gets no answer, check the folder yourself before discarding.
 

@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   isProtocolGrammarName,
+  lastPathSegment,
   pathsResolveToSameDir,
   renderedDisplayCost,
 } from "@alcove/core";
@@ -127,14 +128,6 @@ export function resolveJobRendezvousOutboundDir(
   env: NodeJS.ProcessEnv,
 ): string | undefined {
   return jobDirectory(env, "rendezvousOutboundDir");
-}
-
-/** The last non-empty segment of a directory path, on either separator, or the
- * empty string when it has none (the filesystem root). Separator-agnostic so a
- * path authored on Windows reduces the same way one authored on POSIX does. */
-function lastPathSegment(dirPath: string): string {
-  const segments = dirPath.split(/[/\\]+/).filter((part) => part.length > 0);
-  return segments.length > 0 ? segments[segments.length - 1] : "";
 }
 
 /** A bare folder name, or undefined when the value cannot be one. Not a security
