@@ -94,7 +94,7 @@ a restatement.
 | [vendored-broker-rewrite.md](vendored-broker-rewrite.md) | Keeping the vendored PeerJS broker rather than rewriting it | built |
 | [warning-inventory.md](warning-inventory.md) | Every site rendering the warning status, and its proposed disposition | open |
 | [wasm-parallel-evaluation.md](wasm-parallel-evaluation.md) | Parallelizing the WebAssembly PSI backend | built |
-| [web-receipt-signing.md](web-receipt-signing.md) | Signing receipts in the web app | open |
+| [web-receipt-signing.md](web-receipt-signing.md) | Signing receipts in the web app | built |
 | [web-server-runtime-role.md](web-server-runtime-role.md) | The web server's runtime role | built |
 | [web-websocket-transport.md](web-websocket-transport.md) | The WebSocket relay and the browser SFTP path | built |
 | [webrtc-frame-structure-envelope.md](webrtc-frame-structure-envelope.md) | The WebRTC inbound frame envelope | built |

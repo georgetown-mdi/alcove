@@ -743,11 +743,12 @@ describe("saved list route: delete is a fully supported, always-available action
 });
 
 describe("saved list route: a populated list imports a command-line configuration", () => {
-  /** Choose `bytes` as `name` in the one file input the surface renders. */
+  /** Choose `bytes` as `name` in the import control's file input, the one
+   * taking several files. */
   async function chooseFile(bytes: string, name: string): Promise<void> {
     await userEvent.upload(
       page.elementLocator(
-        document.querySelector('input[type="file"]') as HTMLElement,
+        document.querySelector('input[type="file"][multiple]') as HTMLElement,
       ),
       new File([bytes], name),
     );
@@ -761,7 +762,9 @@ describe("saved list route: a populated list imports a command-line configuratio
     await expect
       .element(page.getByRole("button", { name: "Import a file" }))
       .toBeInTheDocument();
-    expect(document.querySelectorAll('input[type="file"]')).toHaveLength(1);
+    expect(
+      document.querySelectorAll('input[type="file"][multiple]'),
+    ).toHaveLength(1);
   });
 
   test("an alcove.yaml lands beside the listed exchanges as a configuration only", async () => {
@@ -946,13 +949,13 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
 });
 
 describe("saved list route: an alcove.yaml imports with the .alcove.key beside it", () => {
-  /** Choose `files` in the one file input the surface renders, as one pick. */
+  /** Choose `files` in the import control's file input, as one pick. */
   async function chooseFiles(
     files: Array<{ bytes: string; name: string }>,
   ): Promise<void> {
     await userEvent.upload(
       page.elementLocator(
-        document.querySelector('input[type="file"]') as HTMLElement,
+        document.querySelector('input[type="file"][multiple]') as HTMLElement,
       ),
       files.map(({ bytes, name }) => new File([bytes], name)),
     );

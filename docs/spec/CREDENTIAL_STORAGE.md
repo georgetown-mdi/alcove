@@ -27,7 +27,9 @@ destination when the stream closes ([Result CSV output](#result-csv-output)), an
 opened in append mode and given the extended-ACL strip at that open
 ([macOS extended-ACL strip](#macos-extended-acl-strip)). The browser's SFTP
 client key is kept in browser storage, not a file, and is specified in
-[Browser SFTP client key](#browser-sftp-client-key). This document does not
+[Browser SFTP client key](#browser-sftp-client-key); the browser's signing
+identities are kept the same way, and are specified in
+[Browser signing identities](#browser-signing-identities). This document does not
 cover what the files contain or the threat model (see
 [SECURITY_DESIGN.md](../SECURITY_DESIGN.md)). Intended readers are security
 auditors and implementors.
@@ -651,6 +653,70 @@ the `authorized_keys` line imported as a P-256 key, and every export path
 refused); `apps/web/test/browser/managedSftpClientKey.test.ts` (the same in
 Chromium's IndexedDB, and the saved line accepted by OpenSSH's sshd with the key
 read back from the store).
+
+## Browser signing identities
+
+A browser party's receipt-signing identities are kept in browser storage, on
+the pattern of the SFTP client key above: each is a v1 signing certificate and
+the ECDSA P-256 private key that signs for it. The code is
+`apps/web/src/psi/signingIdentityStore.ts`; the model behind it is
+[web-receipt-signing.md](../notes/web-receipt-signing.md).
+
+- **Storage.** The certificate and the private key's `CryptoKey` are kept in
+  the `signingIdentities` object store of the managed-exchange IndexedDB
+  database, under the certificate's fingerprint. No exchange owns an identity:
+  deleting or clearing saved exchanges leaves it, and only its own delete
+  removes it. It is not part of any record and never enters the export
+  artifact.
+- **Made in the browser.** `createSigningIdentity` builds the command line's
+  identity file (`alcove-signing-identity/v1`) from a newly generated key, and
+  stores the private key imported from that file not extractable. The page
+  holds the file's text, the one readable copy of the private key, only to
+  offer it as a download, and drops it once the operator is done with the
+  offer or leaves the page. JavaScript cannot erase a string, so the text
+  stays in the page's memory until it is collected.
+- **Loaded from a file.** `loadSigningIdentityFile` reads the command line's
+  identity file through the sensitive JSON parse and states no part of the file
+  in a refusal. It refuses a file over `MAX_SIGNING_IDENTITY_FILE_BYTES`, one
+  of another format version, a damaged one, one whose private key is not its
+  certificate's, and one whose name the linkage terms cannot state. The key is
+  imported not extractable. Loading an identity already held replaces its
+  stored entry.
+- **Every read is checked.** A read from storage refuses an entry whose
+  private key is not a private `CryptoKey`, is extractable, or does not sign
+  for its certificate (`assertSigningKeyHandle`), and one whose certificate
+  does not parse or whose fingerprint is not the key it is stored under. The
+  list of identities shows a refused entry as unusable, with its delete.
+- **No export path.** Once the offer at creation is dropped, nothing reads the
+  private key: WebCrypto refuses `exportKey` and `wrapKey` on it.
+- **The file it writes.** The download takes the browser's default
+  permissions, not owner-only, and `alcove` warns when it loads an identity
+  file other users can read
+  ([SECURITY_DESIGN.md](../SECURITY_DESIGN.md#required-permissions)).
+- **What it exposes.** Script running in the application's origin, or anyone
+  who opens the browser profile in the browser, can sign as the identity, and
+  so sign receipts in its name; script in the origin can also read a new
+  identity's file while it is offered. Someone who reads the profile's files on
+  disk can read the private key, as for the SFTP client key above (measured in
+  Chromium for that key; not measured for this one).
+- **The list.** The hosted app's recurring-exchanges page lists each identity's
+  name and fingerprint, copies the fingerprint, and deletes the identity, with
+  the controls that make a new one or load one from a file. The console
+  withholds it: the console's browser does no exchange work, and the console's
+  identity is the container's file
+  ([console-signing-identity-custody.md](../notes/console-signing-identity-custody.md)).
+- **A stated limit: no exchange signs with a browser identity yet.** The
+  exchange screens' identity setting and signed-receipt offer use this store
+  when they are built.
+
+**Held by**: `apps/web/test/unit/psi/signingIdentityStore.test.ts` (a loaded
+identity file signs a receipt that verifies, every export path refused, a
+mismatched or damaged file refused, the offered file's fingerprint, and each
+refused stored entry); `apps/web/test/browser/signingIdentities.test.ts` (the
+same in Chromium's IndexedDB, and the list);
+`apps/web/test/interop/signingIdentityFileCli.test.ts` (a file the browser
+offers loads in the built `alcove` under the same fingerprint, and one
+`alcove` made loads in the browser).
 
 ## See also
 

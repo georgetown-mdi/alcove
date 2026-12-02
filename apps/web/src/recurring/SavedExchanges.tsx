@@ -32,6 +32,7 @@ import { RECURRING_SETUP_HREF } from "@exchange/recurringSetup";
 
 import { AppPage } from "@components/AppPage";
 import { AsyncConfirmButton } from "@components/AsyncConfirmButton";
+import { SigningIdentities } from "@components/SigningIdentities";
 import styles from "@styles/app.module.css";
 
 import {
@@ -202,7 +203,8 @@ export function SavedExchanges() {
 }
 
 /** The list surface itself: the loading loader, the exchanges, the designed empty
- * state, or the read-failed state, inside the shared page frame. Its prop type
+ * state, or the read-failed state, inside the shared page frame, with this
+ * browser's signing identities below once the read settles. Its prop type
  * excludes the `unavailable` case -- both routes intercept that ahead of it (the home
  * route to the quick path, the list route to its degrade message), so the surface never
  * receives it. */
@@ -227,6 +229,7 @@ function SavedExchangesSurface({
         ) : (
           <SavedExchangesList rows={load.rows} reload={reload} />
         )}
+        {load !== undefined && <SigningIdentities />}
       </main>
     </AppPage>
   );
