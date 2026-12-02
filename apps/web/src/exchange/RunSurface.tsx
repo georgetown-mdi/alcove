@@ -489,9 +489,20 @@ function NoResultFileInset({ outputs }: { outputs: NoResultFileOutputs }) {
 }
 
 /**
+ * What the download link names the receipt. The parenthetical states what the
+ * file holds rather than how freely it may be passed on: the unsigned envelope
+ * holds the partner's linkage terms in full -- their linkage fields and keys,
+ * cleaning steps, payload descriptions, and any legal-agreement purpose text
+ * (docs/spec/EXCHANGE_RECORD.md, "Receipt privacy properties").
+ */
+export const RECEIPT_DOWNLOAD_LABEL =
+  "Download signed receipt (holds your partner's linkage terms)";
+
+/**
  * Everything a completed run offers for download: the result file, or the inset
  * standing in its place for a run that produced none, followed by the disclosure
- * record and its verification keys when the run wrote them. Every surface that
+ * record and its verification keys when the run wrote them, and the signed
+ * receipt with both parties' fingerprints when the run signed one. Every surface that
  * reports a completed run renders this, so all of them offer the same set under
  * the same labels and caveats.
  *
@@ -555,18 +566,39 @@ export function RunDownloads({
           <RecordPurposeNote />
         </>
       )}
+      {outputs.receipt !== undefined && (
+        <>
+          <DownloadRow
+            label={RECEIPT_DOWNLOAD_LABEL}
+            href={outputs.receipt.receiptUrl}
+            fileName={outputs.receipt.receiptFileName}
+            onDownload={() => onDownload?.("receipt")}
+          />
+          <dl className={styles.small}>
+            <dt>Your fingerprint</dt>
+            <dd className={`${styles.mono} ${styles.wrapAnywhere}`}>
+              {outputs.receipt.ownFingerprint}
+            </dd>
+            <dt>Your partner&apos;s fingerprint</dt>
+            <dd className={`${styles.mono} ${styles.wrapAnywhere}`}>
+              {outputs.receipt.partnerFingerprint}
+            </dd>
+          </dl>
+        </>
+      )}
     </>
   );
 }
 
 /** One file a completed run offers for download. */
-export type RunDownloadItem = "result" | "record" | "keys";
+export type RunDownloadItem = "result" | "record" | "keys" | "receipt";
 
 /** The files `outputs` offers for download, in the order they are listed. */
 function offeredDownloads(outputs: RunOutputs): Array<RunDownloadItem> {
   return [
     ...(outputs.kind === "matched" ? (["result"] as const) : []),
     ...(outputs.record !== undefined ? (["record", "keys"] as const) : []),
+    ...(outputs.receipt !== undefined ? (["receipt"] as const) : []),
   ];
 }
 
@@ -606,6 +638,7 @@ const DOWNLOAD_ITEM_NAMES: Record<RunDownloadItem, string> = {
   result: "the result",
   record: "the record",
   keys: "the verification keys",
+  receipt: "the signed receipt",
 };
 
 /**

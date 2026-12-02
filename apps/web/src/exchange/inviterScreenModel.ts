@@ -9,6 +9,7 @@ import {
   RUN_DIAGNOSTICS_DEFAULT,
   runDiagnosticsAfterRetarget,
 } from "@psi/runDiagnosticsModel";
+import { BROWSER_SIGNING_OFF } from "@psi/browserSigning";
 import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
 
 import {
@@ -51,6 +52,7 @@ import type {
   JobRendezvousConfig,
   ProfiledJobInput,
 } from "@psi/jobClient/workInputClient";
+import type { BrowserSigningChoice } from "@psi/browserSigning";
 import type { InviterRunBasis } from "@psi/invitation";
 import type { ReceiptsDraft } from "@psi/receiptsModel";
 import type { RunDiagnosticsDraft } from "@psi/runDiagnosticsModel";
@@ -205,6 +207,8 @@ export interface InviterScreenState {
   /** The operator's receipt-signing and retention choices for the same run, held
    * beside the three drafts above for the same reasons. */
   receipts: ReceiptsDraft;
+  /** Whether a browser run signs a receipt, and with which identity. */
+  browserSigning: BrowserSigningChoice;
   /** The Allowed relays field in the review step's browser transport card, as
    * typed, one entry per line. It starts empty: nothing pre-fills it. Creating
    * the invitation commits its parse, which the minted invitation holds as
@@ -316,6 +320,7 @@ export const INVITER_SCREEN_INITIAL: InviterScreenState = {
   connectionTuning: CONNECTION_TUNING_DEFAULT,
   runDiagnostics: RUN_DIAGNOSTICS_DEFAULT,
   receipts: RECEIPTS_DEFAULT,
+  browserSigning: BROWSER_SIGNING_OFF,
   inviterAllowedRelays: "",
   allowedRelaysEdited: false,
   delimiterChoice: INITIAL_CSV_DELIMITER_CHOICE,
@@ -452,6 +457,9 @@ export type InviterScreenAction =
   | { type: "connection-tuning-chosen"; draft: ConnectionTuningDraft }
   | { type: "run-diagnostics-chosen"; draft: RunDiagnosticsDraft }
   | { type: "receipts-chosen"; draft: ReceiptsDraft }
+  /** The browser run's signed-receipt setting changed; a chosen identity
+   * sets the party name to the one its certificate states. */
+  | { type: "browser-signing-chosen"; choice: BrowserSigningChoice }
   /** The review step's Allowed relays field was typed in. */
   | { type: "allowed-relays-changed"; value: string }
   /** The field delimiter this party's file is read by was chosen. The screen
@@ -797,6 +805,15 @@ function applyAction(
       return { ...state, runDiagnostics: action.draft };
     case "receipts-chosen":
       return { ...state, receipts: action.draft };
+    case "browser-signing-chosen": {
+      const signs = { ...state, browserSigning: action.choice };
+      return action.choice.kind === "on" && action.choice.identity !== undefined
+        ? applyAction(signs, {
+            type: "name-changed",
+            name: action.choice.identity.name,
+          })
+        : signs;
+    }
     case "allowed-relays-changed":
       return {
         ...state,

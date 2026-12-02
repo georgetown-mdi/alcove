@@ -911,14 +911,13 @@ export function VerifyReceiptScreen() {
           <Stack gap="lg" mt="sm">
             <Text size="sm" c="dimmed">
               A signed receipt is the evidence against your partner: both
-              parties signed the same receipt content. Only an exchange run with
-              the command-line tool or the console writes one; an exchange run
-              in this browser app does not. Signatures alone prove only that the
-              holders of the two certificates inside it signed, and anyone can
-              make two certificates of their own. So each certificate must be
-              tied to a party you know by something outside the receipt. Enter
-              your partner&apos;s fingerprint, pinned out-of-band, and load your
-              own exported certificate for your side.
+              parties signed the same receipt content. Only an exchange both
+              parties chose to sign writes one. Signatures alone prove only that
+              the holders of the two certificates inside it signed, and anyone
+              can make two certificates of their own. So each certificate must
+              be tied to a party you know by something outside the receipt.
+              Enter your partner&apos;s fingerprint, pinned out-of-band, and
+              load your own exported certificate for your side.
             </Text>
             <FileDropzone
               kind="json"

@@ -99,6 +99,7 @@ import {
 import { receiptsIntentFields } from "@psi/receiptsModel";
 import { runDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
 
+import { browserSigner, browserSigningFingerprint } from "@psi/browserSigning";
 import {
   cleaningCoverageProblems,
   inviterCleaningAttention,
@@ -285,6 +286,7 @@ import type { JobInputSource } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 import type { Transport } from "@psi/transportChooser";
 
+import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { ColumnSamples } from "@psi/columnSamples";
 import type { ConfigurationSaveState } from "@console/mountedConfiguration";
 import type { DisclosureChoice } from "@psi/metadataEditing";
@@ -471,6 +473,7 @@ export function InviterScreen() {
     name,
     reading,
     receipts,
+    browserSigning,
     rendezvous,
     runDiagnostics,
     sanitizedNotice,
@@ -820,6 +823,7 @@ export function InviterScreen() {
     options: runOptions,
     runDiagnostics: runDiagnosticsFields,
     receipts: receiptsIntentFields(receipts),
+    signer: transport === "browser" ? browserSigner(browserSigning) : undefined,
     loadedEnforcementRecords,
     mountedConfigurationOpened: runsOpenedConfiguration(mountedConfiguration),
     mountedConfigurationConverted:
@@ -1072,6 +1076,7 @@ export function InviterScreen() {
   const [resumed, setResumed] = useState<{
     invitation: GeneratedInvitation;
     pending: PendingInvitation;
+    signer: BrowserSigningIdentity | undefined;
   }>();
   useEffect(() => {
     if (isConsoleBuild()) return;
@@ -1098,12 +1103,17 @@ export function InviterScreen() {
   }, [invitation]);
   const keepsPendingInvitation =
     chosenRunMode === "browser" && !demoActive && !isConsoleBuild();
+  const signingFingerprint =
+    transport === "browser"
+      ? browserSigningFingerprint(browserSigning)
+      : undefined;
   usePendingInvitationRecord({
     invitation: keepsPendingInvitation ? invitationMinted : undefined,
     context: {
       inviterName: editor?.draft.identity ?? "",
       fileName: acquired?.fileName ?? "",
       ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
+      ...(signingFingerprint !== undefined ? { signingFingerprint } : {}),
     },
     outputs,
     failure,
@@ -1929,6 +1939,7 @@ export function InviterScreen() {
         {...(resumed.pending.csvDelimiter !== undefined
           ? { csvDelimiter: resumed.pending.csvDelimiter }
           : {})}
+        {...(resumed.signer !== undefined ? { signer: resumed.signer } : {})}
         onLeave={() => {
           clearPendingInvitation();
           setPending(undefined);
@@ -2041,8 +2052,8 @@ export function InviterScreen() {
           pending !== undefined && (
             <ResumeInvitationOffer
               pending={pending}
-              onResume={(resumedOne) =>
-                setResumed({ invitation: resumedOne, pending })
+              onResume={(resumedOne, signer) =>
+                setResumed({ invitation: resumedOne, pending, signer })
               }
               onDiscard={() => {
                 clearPendingInvitation();
@@ -2204,6 +2215,10 @@ export function InviterScreen() {
                 inPlaceSigningIdentity={inPlaceSigningIdentity}
                 onReceipts={(draft) =>
                   dispatch({ type: "receipts-chosen", draft })
+                }
+                browserSigning={browserSigning}
+                onBrowserSigning={(choice) =>
+                  dispatch({ type: "browser-signing-chosen", choice })
                 }
                 onLifetime={(seconds) =>
                   applyEditor(editorWithLifetime(editor, seconds))

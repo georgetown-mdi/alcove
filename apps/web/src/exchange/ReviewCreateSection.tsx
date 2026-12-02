@@ -35,6 +35,7 @@ import {
   receiptsProblems,
   signingIdentityDivergence,
 } from "@psi/receiptsModel";
+import { browserSigningProblem } from "@psi/browserSigning";
 import { runDiagnosticsProblems } from "@psi/runDiagnosticsModel";
 
 import {
@@ -78,6 +79,7 @@ import styles from "@styles/app.module.css";
 import { ALLOWED_RELAYS_GUIDE_URL } from "./userGuide";
 import { DefaultRelayNotice } from "./DefaultRelayNotice";
 import { ExchangeConnectionSettings } from "./ExchangeConnectionSettings";
+import { SignedReceiptCard } from "./SignedReceiptCard";
 
 import {
   INVITER_RESET_STATEMENT,
@@ -90,6 +92,7 @@ import type {
   ConnectionSettingsText,
 } from "@recurring/managedConnectionSettingsModel";
 import type { SpineProblem, SpineTarget } from "@psi/inviterModel";
+import type { BrowserSigningChoice } from "@psi/browserSigning";
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { Transport } from "@psi/transportChooser";
 
@@ -150,6 +153,8 @@ export function ReviewCreateSection({
   receipts,
   inPlaceSigningIdentity,
   onReceipts,
+  browserSigning,
+  onBrowserSigning,
   onLifetime,
   onTransport,
   onAuthorConnection,
@@ -239,6 +244,10 @@ export function ReviewCreateSection({
    * with, which the receipts card shows. */
   inPlaceSigningIdentity?: InPlaceSigningIdentityShown;
   onReceipts: (draft: ReceiptsDraft) => void;
+  /** Whether a browser run signs a receipt, and with which identity: the
+   * hosted build's signed-receipt card, on the browser transport. */
+  browserSigning?: BrowserSigningChoice;
+  onBrowserSigning?: (choice: BrowserSigningChoice) => void;
   onLifetime: (seconds: number) => void;
   onTransport: (transport: Transport) => void;
   /** An in-app authored connection landed (its credential-free projection). */
@@ -408,12 +417,15 @@ export function ReviewCreateSection({
   const receiptsBlocked =
     exchangeFilesOffered &&
     receiptsProblems(receipts, termsIdentity).length > 0;
-  // Read only where this console conducts the run: a save-a-file or browser
-  // transport signs nothing here, so there is no identity of this console's to
-  // diverge from the terms.
-  const identityDivergence = !exchangeFilesOffered
-    ? undefined
-    : signingIdentityDivergence(receipts, termsIdentity);
+  // Read only where this console or this browser conducts the run: a
+  // save-a-file transport signs nothing here.
+  const offeredSigning =
+    !consoleBuild && transport === "browser" ? browserSigning : undefined;
+  const identityDivergence = exchangeFilesOffered
+    ? signingIdentityDivergence(receipts, termsIdentity)
+    : offeredSigning !== undefined
+      ? browserSigningProblem(offeredSigning, termsIdentity)
+      : undefined;
   const tuningCapabilities = connectionTuningCapabilitiesFor(transport);
   const connectionTuningBlocked =
     connectionSettingsEditable &&
@@ -702,6 +714,13 @@ export function ReviewCreateSection({
             onChange={onReceipts}
           />
         </>
+      )}
+      {offeredSigning !== undefined && (
+        <SignedReceiptCard
+          choice={offeredSigning}
+          partyName={termsIdentity}
+          onChoice={(choice) => onBrowserSigning?.(choice)}
+        />
       )}
       <h2>Exchange proposal</h2>
       <p className={`${styles.small} ${styles.sub}`}>

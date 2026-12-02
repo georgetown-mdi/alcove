@@ -1,5 +1,6 @@
 import { setColumnTypeForMatching } from "@psi/metadataEditing";
 
+import { BROWSER_SIGNING_OFF, browserSigner } from "@psi/browserSigning";
 import {
   RUN_DIAGNOSTICS_DEFAULT,
   runDiagnosticsAfterRetarget,
@@ -31,7 +32,13 @@ import type { AcceptorStep } from "./acceptorModel";
 import type { InvitationDecodeRefusal } from "./invitationDecodeRefusal";
 import type { ManageOfferState } from "./manageOfferModel";
 
-import type { Metadata, SemanticType, StandardizationStep } from "@alcove/core";
+import type {
+  Metadata,
+  SemanticType,
+  SigningKeyHandle,
+  StandardizationStep,
+} from "@alcove/core";
+import type { BrowserSigningChoice } from "@psi/browserSigning";
 
 import type {
   CleaningSettings,
@@ -116,6 +123,9 @@ export interface AcceptorLaunched {
   allowedRelays: ReadonlyArray<string> | undefined;
   ownRelay?: OwnRelay;
   defaultRelayOn: boolean;
+  /** The signing identity a browser run signs its receipt with, as the
+   * signed-receipt setting stood at launch; absent, it signs none. */
+  signer?: SigningKeyHandle;
 }
 
 /** The relays the review step committed: `allowedRelays` absent where its
@@ -233,6 +243,8 @@ export interface AcceptorScreenState {
   /** The operator's receipt-signing and retention choices for the same run, held
    * beside the three drafts above for the same reasons. */
   receipts: ReceiptsDraft;
+  /** Whether a browser run signs a receipt, and with which identity. */
+  browserSigning: BrowserSigningChoice;
   /** The console's own rendezvous mount, read before the terms are revealed.
    * Undefined off the console; a console filedrop accept is runnable only when
    * `configured` is true (the exchange runs against the mounted directory), and
@@ -296,6 +308,7 @@ export const ACCEPTOR_SCREEN_INITIAL: AcceptorScreenState = {
   connectionTuning: CONNECTION_TUNING_DEFAULT,
   runDiagnostics: RUN_DIAGNOSTICS_DEFAULT,
   receipts: RECEIPTS_DEFAULT,
+  browserSigning: BROWSER_SIGNING_OFF,
   rendezvous: undefined,
   heldSignalingServer: null,
   sftpInfo: undefined,
@@ -446,6 +459,9 @@ export type AcceptorScreenAction =
   | { type: "connection-tuning-chosen"; draft: ConnectionTuningDraft }
   | { type: "run-diagnostics-chosen"; draft: RunDiagnosticsDraft }
   | { type: "receipts-chosen"; draft: ReceiptsDraft }
+  /** The browser run's signed-receipt setting changed; a chosen identity
+   * sets the committed name to the one its certificate states. */
+  | { type: "browser-signing-chosen"; choice: BrowserSigningChoice }
   /** The managed-exchange deposit began, landed, or failed. */
   | { type: "manage-offer-started" }
   | { type: "manage-offer-deposited" }
@@ -507,6 +523,13 @@ export function acceptorSampleInUse(
   return state.launched !== undefined || state.acquired !== undefined
     ? state.acceptedSample
     : state.chosenSample;
+}
+
+function launchSigner(
+  choice: BrowserSigningChoice,
+): Pick<AcceptorLaunched, "signer"> {
+  const signer = browserSigner(choice);
+  return signer === undefined ? {} : { signer };
 }
 
 /** Apply one action to the acceptor console's state. */
@@ -760,6 +783,7 @@ export function acceptorScreenReducer(
             ownRelay: state.committedAllowedRelays.ownRelay,
           }),
           defaultRelayOn: state.committedAllowedRelays?.defaultRelayOn === true,
+          ...launchSigner(state.browserSigning),
         },
       };
     case "launch-discarded":
@@ -781,6 +805,15 @@ export function acceptorScreenReducer(
       return { ...state, runDiagnostics: action.draft };
     case "receipts-chosen":
       return { ...state, receipts: action.draft };
+    case "browser-signing-chosen":
+      return action.choice.kind === "on" && action.choice.identity !== undefined
+        ? {
+            ...state,
+            browserSigning: action.choice,
+            acceptorName: action.choice.identity.name,
+            committedName: action.choice.identity.name,
+          }
+        : { ...state, browserSigning: action.choice };
     case "manage-offer-started":
       return { ...state, manageOffer: { status: "depositing" } };
     case "manage-offer-deposited":

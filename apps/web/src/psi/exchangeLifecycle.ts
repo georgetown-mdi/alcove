@@ -13,6 +13,7 @@ import {
 import { authenticateExchange } from "./authenticateExchange";
 import { browserPsiEngineFactory } from "./workers/psiCryptoWorkerClient";
 import { openPeerRunConnection } from "./transport/runConnection";
+import { signedRunReceipt } from "./signedRunReceipt";
 import { withPartnerSecretNotSaved } from "./partnerSecretNotSaved";
 
 import type { DataConnection } from "peerjs";
@@ -31,9 +32,11 @@ import type {
   ProcessState,
   PsiProgress,
   ResolvedMatching,
+  SigningKeyHandle,
 } from "@alcove/core";
 import type { ExchangeErrorCategory } from "@alcove/cli-contract";
 import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { SignedRunReceipt } from "./signedRunReceipt";
 
 const log = getLogger("exchangeLifecycle");
 
@@ -227,6 +230,15 @@ export interface RecordDownloads {
   keysFileName: string;
 }
 
+/** A signed run's receipt download and the fingerprints it is signed under. */
+export interface ReceiptDownloads {
+  receiptUrl: string;
+  /** `alcove-receipt-<time>.json`, stamped as the record's files are. */
+  receiptFileName: string;
+  ownFingerprint: string;
+  partnerFingerprint: string;
+}
+
 /** Fields common to all three shapes of {@link ExchangeOutputs}. */
 interface ExchangeOutputsBase {
   /** The exchange-record downloads (the shareable record plus its private
@@ -236,6 +248,8 @@ interface ExchangeOutputsBase {
    * and a helper alike -- the helper's record is produced even though it does not
    * bind the result table. */
   record?: RecordDownloads;
+  /** The signed receipt, on a run that signed one. */
+  receipt?: ReceiptDownloads;
 }
 
 /** The name a result download is saved under where its outputs state none: an
@@ -309,9 +323,14 @@ export interface RunCompletion {
  * and return their URLs. May throw (classified as `"output"`); runs inside the
  * owner after the exchange and before teardown. `TOutputs` lets an owner return
  * a widened {@link ExchangeOutputs} (extra owner-local fields such as a matched
- * count) and receive the same type back in `onResult` without a cast. */
+ * count) and receive the same type back in `onResult` without a cast. `receipt`
+ * is the run's signed receipt, on a run that signed one. */
 export type GenerateOutput<TOutputs extends ExchangeOutputs = ExchangeOutputs> =
-  (result: ExchangeResult, prepared: PreparedExchange) => TOutputs;
+  (
+    result: ExchangeResult,
+    prepared: PreparedExchange,
+    receipt?: SignedRunReceipt,
+  ) => TOutputs;
 
 /** A failed run as the lifecycle reports it to its owner. */
 export interface ExchangeFailure {
@@ -364,6 +383,10 @@ interface RunExchangeLifecycleOptions<
    * before or during the handshake fails closed before any PSI frame. Undefined
    * for an unbounded credential, leaving the guards no-op. */
   expires?: string;
+  /** This party's signing identity. Given, the run signs a receipt with the
+   * partner, adopting the certificate the partner presents at the terms
+   * exchange; absent, it signs nothing. */
+  signer?: SigningKeyHandle;
   signal: AbortSignal;
   generateOutput: GenerateOutput<TOutputs>;
   onStages: (stages: Array<StageDefinition>) => void;
@@ -439,6 +462,7 @@ export async function runExchangeLifecycle<
     exchangeRole,
     sharedSecret,
     expires,
+    signer,
     signal,
     generateOutput,
     onStages,
@@ -621,6 +645,10 @@ export async function runExchangeLifecycle<
           rotatedSecret = nextSecret;
         },
       },
+      ...(signer !== undefined && {
+        signer,
+        sessionKey: authenticated.sessionKey,
+      }),
       // Run the PSI masking in Web Workers off the UI thread, so the tab stays
       // responsive and the WebRTC peer keepalives keep firing during a round.
       // runExchange disposes this engine on every exchange-end path
@@ -661,7 +689,11 @@ export async function runExchangeLifecycle<
     // user is not told to re-run a PSI exchange that in fact already completed.
     let outputs: TOutputs;
     try {
-      outputs = generateOutput(result, prepared);
+      const receipt =
+        result.signedReceipt === undefined
+          ? undefined
+          : await signedRunReceipt(result.signedReceipt, role);
+      outputs = generateOutput(result, prepared, receipt);
     } catch (error) {
       emitError({
         category: "output",

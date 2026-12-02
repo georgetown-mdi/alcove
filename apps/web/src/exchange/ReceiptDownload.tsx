@@ -4,7 +4,7 @@ import { askJobReceiptOffer } from "@psi/jobClient/jobReceipt";
 
 import styles from "@styles/app.module.css";
 
-import { DownloadRow } from "./RunSurface";
+import { DownloadRow, RECEIPT_DOWNLOAD_LABEL } from "./RunSurface";
 
 import type { JobReceiptOffer } from "@psi/jobClient/jobReceipt";
 
@@ -50,16 +50,6 @@ export const RECEIPT_UNANSWERED_NOTICE =
   "still be with the run's files on this console - reload this page to ask " +
   "again, and keep the run until you have the file, because discarding the run " +
   "removes the receipt along with the results.";
-
-/**
- * What the download link names the receipt. The parenthetical states what the
- * file holds rather than how freely it may be passed on: the unsigned envelope
- * holds the partner's linkage terms in full -- their linkage fields and keys,
- * cleaning steps, payload descriptions, and any legal-agreement purpose text
- * (docs/spec/EXCHANGE_RECORD.md, "Receipt privacy properties").
- */
-const RECEIPT_DOWNLOAD_LABEL =
-  "Download signed receipt (holds your partner's linkage terms)";
 
 /**
  * The signed receipt a console server-job run produced, offered on every

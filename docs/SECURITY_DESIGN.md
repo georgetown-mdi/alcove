@@ -1,7 +1,7 @@
 ---
 title: "Alcove Security Design"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-11-11"
+last_reviewed: "2026-12-02"
 ---
 
 # Alcove security
@@ -166,7 +166,7 @@ The invitation is confidential because it holds the setup secret an attacker nee
 
 The hosted inviter keeps the encoded invitation in the tab's session storage while the invitation can still be waited on, so a reload does not strand the partner:
 
-- **What is kept.** The encoded invitation, with its secret, and this party's own settings for the run: its name, the file's name, column names and row count, and its cleaning and disclosure choices. Nothing the partner sent, and no row of the file.
+- **What is kept.** The encoded invitation, with its secret, and this party's own settings for the run: its name, the file's name, column names and row count, and its cleaning and disclosure choices. For a run that signs a receipt, the fingerprint of the browser signing identity it signs with, never the key; a resume signs with that identity or, where this browser no longer holds it, does not start. Nothing the partner sent, and no row of the file.
 - **When it is removed.** When the run completes or fails in a way the same invitation cannot retry, when the operator discards it or starts over, and when the invitation expires while the inviter screen is open. An invitation that expires after the operator has left that screen is removed the next time the app loads or the inviter screen opens. An expired invitation is never offered.
 - **Exposure.** Session storage is scoped to the origin and the tab. Two browser behaviors may extend it, neither verified against a real browser: a browser that restores closed tabs or sessions may write session storage to disk, and a duplicated tab may receive a copy of it.
 
@@ -476,6 +476,8 @@ Trust in a partner's signing key is established by pinning its certificate finge
 **What the pin is anchored to depends on how it was obtained.** Both parties present their certificate to each other in band, during the authenticated setup step that opens every exchange, and a party holding no pin adopts the fingerprint presented there. On such a partnership the pin is authenticated by the channel the invitation and its shared secret travelled, and by nothing else: whoever could have substituted the invitation could have substituted the certificate that first contact pins, and every later exchange then verifies receipts against the substituted identity. The exchange tells the operator the fingerprint it pinned and asks them to compare it with the partner out of band, but nothing enforces that comparison.
 
 Pinning the partner's fingerprint before the first run -- the partner prints it with `alcove fingerprint`, reads it to the operator over a channel they trust, and the operator writes it into `signing.partner_fingerprint` -- restores the out-of-band anchor. The first run then holds the presented certificate to that value and refuses a partnership that does not match it. Take this posture where the receipt's non-repudiation matters to a third party. In both cases a later exchange whose partner certificate differs from the pin is a hard refusal, before any data crosses, and the pin on file is never overwritten by a run.
+
+The hosted web application has no pin setting: every exchange it signs adopts the partner's certificate at first contact, and its completion screen lists both fingerprints for that out-of-band comparison. A web party whose receipt must hold up for a third party compares the partner's fingerprint before relying on the receipt.
 
 The certificate is a small canonical-JSON document signed over its RFC 8785 bytes, not X.509, and no certificate authority is used. An authority-backed mode (an agency using its own CA) is not built; the certificate's `version` format discriminant and `algorithm` field leave room for it.
 

@@ -10,12 +10,15 @@ import {
   OperatorConfigError,
   PeerAbortError,
   UsageError,
+  computeCertificateFingerprint,
   describeResolvedRunShape,
   exchangeRecordFromFailure,
   generateSharedSecret,
+  generateSigningIdentity,
   getDefaultLinkageTerms,
   packCloseSentinel,
   runExchange,
+  signingKeyHandleFromIdentity,
   statesItsOwnNextStep,
 } from "@alcove/core";
 
@@ -60,6 +63,7 @@ import type Peer from "peerjs";
 
 import type {
   BuiltExchangeRecord,
+  DualSignedRecord,
   ExchangeResult,
   MessageConnection,
   PreparedExchange,
@@ -1681,6 +1685,97 @@ describe("runExchangeLifecycle", () => {
       [describeResolvedRunShape(shape).cardinalityNotice],
     ]);
     expect(s.onResolvedMatching.mock.calls).toEqual([[matchingOf(shape)]]);
+  });
+});
+
+describe("a run with a signing identity", () => {
+  beforeEach(() => {
+    mockedAuthenticate.mockImplementation((connection) =>
+      Promise.resolve(authenticatedOver(connection)),
+    );
+  });
+
+  function acquireStub(): Acquire {
+    const { mc } = makeFakeMc();
+    mockedOpen.mockResolvedValue(mc);
+    return makeResources().acquire;
+  }
+
+  test("passes the signer and the handshake's session key to runExchange, and no partner pin", async () => {
+    mockedRunExchange.mockResolvedValue(STUB_EXCHANGE_RESULT);
+    const ours = await generateSigningIdentity("Stand-in Party");
+    const signer = await signingKeyHandleFromIdentity(ours);
+
+    await runExchangeLifecycle({
+      acquire: acquireStub(),
+      exchangeRole: "initiator",
+      signer,
+      signal: new AbortController().signal,
+      ...seams(),
+    });
+
+    const options = mockedRunExchange.mock.calls[0]?.[3];
+    expect(options.signer).toBe(signer);
+    expect(options.sessionKey).toEqual(new Uint8Array(32));
+    expect(options).not.toHaveProperty("partnerFingerprint");
+  });
+
+  test("a run with none passes neither", async () => {
+    mockedRunExchange.mockResolvedValue(STUB_EXCHANGE_RESULT);
+    const s = seams();
+
+    await runExchangeLifecycle({
+      acquire: acquireStub(),
+      exchangeRole: "initiator",
+      signal: new AbortController().signal,
+      ...s,
+    });
+
+    const options = mockedRunExchange.mock.calls[0]?.[3];
+    expect(options).not.toHaveProperty("signer");
+    expect(options).not.toHaveProperty("sessionKey");
+    expect(s.generateOutput).toHaveBeenCalledWith(
+      STUB_EXCHANGE_RESULT,
+      STUB_PREPARED,
+      undefined,
+    );
+  });
+
+  test("hands the signed receipt to generateOutput with this role's fingerprint and the partner's", async () => {
+    const initiator = await generateSigningIdentity("Stand-in Party");
+    const responder = await generateSigningIdentity("Partner Party");
+    const signedReceipt = {
+      initiator: { certificate: initiator.certificate, signature: "x" },
+      responder: { certificate: responder.certificate, signature: "y" },
+    } as unknown as DualSignedRecord;
+    mockedRunExchange.mockResolvedValue({
+      ...STUB_EXCHANGE_RESULT,
+      signedReceipt,
+    });
+    const s = seams();
+
+    await runExchangeLifecycle({
+      acquire: acquireStub(),
+      exchangeRole: "responder",
+      signer: await signingKeyHandleFromIdentity(responder),
+      signal: new AbortController().signal,
+      ...s,
+    });
+
+    expect(s.generateOutput).toHaveBeenCalledWith(
+      expect.objectContaining({ signedReceipt }),
+      STUB_PREPARED,
+      {
+        record: signedReceipt,
+        ownFingerprint: await computeCertificateFingerprint(
+          responder.certificate,
+        ),
+        partnerFingerprint: await computeCertificateFingerprint(
+          initiator.certificate,
+        ),
+      },
+    );
+    expect(s.onResult).toHaveBeenCalledTimes(1);
   });
 });
 

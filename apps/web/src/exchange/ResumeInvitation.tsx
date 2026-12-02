@@ -3,8 +3,13 @@ import { useEffect, useId, useState } from "react";
 import { Alert, Button, FileButton, Group } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
+import {
+  RESUME_SIGNING_IDENTITY_MISSING_MESSAGE,
+  resumeSigning,
+} from "@psi/browserSigning";
 import { alertRoleFor } from "@theme";
 import { dateTimeLabel } from "@psi/formatting";
+import { getSigningIdentity } from "@psi/signingIdentityStore";
 import styles from "@styles/app.module.css";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
@@ -22,16 +27,21 @@ import { useBeforeUnloadPrompt } from "./useUnloadGuard";
 import { useInviterExchange } from "./useInviterExchange";
 
 import type { AlertContent } from "@components/csvIntake";
+import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { GeneratedInvitation } from "@psi/invitation";
 import type { PendingInvitation } from "./pendingInvitation";
+import type { ResumeSigning } from "@psi/browserSigning";
 
 /**
  * The offer, on the inviter's file step, to wait again on an invitation this
  * tab created before a reload: the partner's link still works for as long as
  * the invitation does, so choosing the same file again listens on it. The
  * file must have the columns, in order, and the number of rows of the file
- * the invitation was created from. When the invitation expires, the offer
- * removes the kept entry and gives way to a sentence saying so.
+ * the invitation was created from. An invitation created to sign its receipt
+ * resumes signing with the same identity, and where that identity is no
+ * longer in this browser the offer says so in place of the file choice. When
+ * the invitation expires, the offer removes the kept entry and gives way to a
+ * sentence saying so.
  */
 export function ResumeInvitationOffer({
   pending,
@@ -39,15 +49,34 @@ export function ResumeInvitationOffer({
   onDiscard,
 }: {
   pending: PendingInvitation;
-  onResume: (invitation: GeneratedInvitation) => void;
+  /** Run the invitation on the file chosen again, signing with `signer`
+   * where it is defined. */
+  onResume: (
+    invitation: GeneratedInvitation,
+    signer: BrowserSigningIdentity | undefined,
+  ) => void;
   onDiscard: () => void;
 }) {
   const headingId = useId();
   const [reading, setReading] = useState(false);
   const [alert, setAlert] = useState<AlertContent>();
   const [expired, setExpired] = useState(false);
-  const { fileName } = pending;
+  const [signing, setSigning] = useState<ResumeSigning>();
+  const { fileName, signingFingerprint } = pending;
   const { expires } = pending.invitation;
+
+  useEffect(() => {
+    let cancelled = false;
+    setSigning(undefined);
+    void resumeSigning(signingFingerprint, getSigningIdentity).then(
+      (resolved) => {
+        if (!cancelled) setSigning(resolved);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [signingFingerprint]);
 
   useEffect(
     () =>
@@ -60,12 +89,16 @@ export function ResumeInvitationOffer({
 
   async function readChosenFile(file: File | null) {
     if (file === null) return;
+    if (signing === undefined || signing.kind === "identity-missing") return;
     setReading(true);
     setAlert(undefined);
     try {
       const outcome = await resumeFromChosenFile(pending, file);
       if (outcome.kind === "resumed") {
-        onResume(outcome.invitation);
+        onResume(
+          outcome.invitation,
+          signing.kind === "signed" ? signing.identity : undefined,
+        );
         return;
       }
       if (outcome.kind === "expired") {
@@ -96,6 +129,8 @@ export function ResumeInvitationOffer({
     }
   }
 
+  const identityMissing = signing?.kind === "identity-missing";
+
   if (expired)
     return (
       <p className={styles.callout} role="status">
@@ -112,22 +147,40 @@ export function ResumeInvitationOffer({
         <span className={styles.mono}>
           {dateTimeLabel(new Date(pending.invitation.expires))}
         </span>
-        . To wait for your partner again, choose the file you created it from,{" "}
-        <span className={styles.mono}>{fileName}</span>. It must have the same
-        columns, in the same order, and the same number of rows.
+        {identityMissing ? (
+          "."
+        ) : (
+          <>
+            . To wait for your partner again, choose the file you created it
+            from, <span className={styles.mono}>{fileName}</span>. It must have
+            the same columns, in the same order, and the same number of rows.
+          </>
+        )}
       </p>
+      {identityMissing && (
+        <p className={styles.small}>
+          {RESUME_SIGNING_IDENTITY_MISSING_MESSAGE}
+        </p>
+      )}
       <Group>
-        <FileButton
-          accept=".csv,text/csv"
-          onChange={(file) => void readChosenFile(file)}
-          inputProps={{ "aria-label": `Choose ${fileName} again` }}
-        >
-          {(props) => (
-            <Button {...props} loading={reading}>
-              Choose the file again
-            </Button>
-          )}
-        </FileButton>
+        {!identityMissing && (
+          <FileButton
+            accept=".csv,text/csv"
+            onChange={(file) => void readChosenFile(file)}
+            disabled={signing === undefined}
+            inputProps={{ "aria-label": `Choose ${fileName} again` }}
+          >
+            {(props) => (
+              <Button
+                {...props}
+                loading={reading}
+                disabled={signing === undefined}
+              >
+                Choose the file again
+              </Button>
+            )}
+          </FileButton>
+        )}
         <Button variant="default" disabled={reading} onClick={onDiscard}>
           Discard the invitation
         </Button>
@@ -205,12 +258,16 @@ export function ResumedInvitationRun({
   inviterName,
   fileName,
   csvDelimiter,
+  signer,
   onLeave,
 }: {
   invitation: GeneratedInvitation;
   inviterName: string;
   fileName: string;
   csvDelimiter?: string;
+  /** The identity the invitation was created to sign its receipt with;
+   * absent, the run signs none. */
+  signer?: BrowserSigningIdentity;
   /** Leave this run for a fresh setup. */
   onLeave: () => void;
 }) {
@@ -229,6 +286,7 @@ export function ResumedInvitationRun({
     inputSource: undefined,
     sftpConfigured: false,
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
+    ...(signer !== undefined ? { signer: signer.handle } : {}),
   });
   usePendingInvitationRecord({
     invitation,
@@ -236,6 +294,9 @@ export function ResumedInvitationRun({
       inviterName,
       fileName,
       ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
+      ...(signer !== undefined
+        ? { signingFingerprint: signer.fingerprint }
+        : {}),
     },
     outputs,
     failure,

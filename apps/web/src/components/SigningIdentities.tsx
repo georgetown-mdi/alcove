@@ -375,44 +375,68 @@ function OutcomeAlert({
       );
     case "made":
       return (
-        <Alert
-          color={outcome.written ? "success" : "warn"}
-          role={alertRoleFor(outcome.written ? "success" : "warn")}
-          title={`Made "${outcome.identity.name}"`}
-          mb="sm"
-        >
-          {outcome.written ? (
-            <>
-              <p className={styles.small}>
-                Find the file in your browser&apos;s downloads. Keep it private:
-                anyone with it can sign as you.
-              </p>
-              <p className={styles.small}>
-                On the command line machine, make the file readable only by you,
-                set <code>signing.mode</code> to <code>certificate</code>, set{" "}
-                <code>signing.identity_file</code> to its path, and set{" "}
-                <code>linkage_terms.identity</code> in the configuration to
-                exactly &quot;{outcome.identity.name}&quot;.
-              </p>
-            </>
-          ) : (
-            <p className={styles.small}>
-              Save it to a file to use it in the command line app or another
-              browser. You can only do this now: Done, making or loading another
-              identity, or leaving this page discards it.
-            </p>
-          )}
-          <div className={styles.savedRowActions}>
-            <Button variant="default" onClick={onWrite}>
-              {outcome.written ? "Save again" : "Save to a file"}
-            </Button>
-            <Button variant="subtle" onClick={onDone}>
-              {outcome.written ? "Done" : "Done without saving"}
-            </Button>
-          </div>
-        </Alert>
+        <NewIdentityFileOffer
+          name={outcome.identity.name}
+          written={outcome.written}
+          onWrite={onWrite}
+          onDone={onDone}
+        />
       );
   }
+}
+
+/**
+ * The offer of a new identity's file: saving it, and how the command line
+ * uses it once saved. Shown until Done, which drops the file.
+ */
+export function NewIdentityFileOffer({
+  name,
+  written,
+  onWrite,
+  onDone,
+}: {
+  name: string;
+  written: boolean;
+  onWrite: () => void;
+  onDone: () => void;
+}) {
+  return (
+    <Alert
+      color={written ? "success" : "warn"}
+      role={alertRoleFor(written ? "success" : "warn")}
+      title={`Made "${name}"`}
+      mb="sm"
+    >
+      {written ? (
+        <>
+          <p className={styles.small}>
+            Find the file in your browser&apos;s downloads. Keep it private:
+            anyone with it can sign as you.
+          </p>
+          <p className={styles.small}>
+            On the command line machine, make the file readable only by you, set{" "}
+            <code>signing.mode</code> to <code>certificate</code>, set{" "}
+            <code>signing.identity_file</code> to its path, and set{" "}
+            <code>linkage_terms.identity</code> in the configuration to exactly
+            &quot;{name}&quot;.
+          </p>
+        </>
+      ) : (
+        <p className={styles.small}>
+          Save it to a file to use it in the command line app or another
+          browser. You can only do this now.
+        </p>
+      )}
+      <div className={styles.savedRowActions}>
+        <Button variant="default" onClick={onWrite}>
+          {written ? "Save again" : "Save to a file"}
+        </Button>
+        <Button variant="subtle" onClick={onDone}>
+          {written ? "Done" : "Done without saving"}
+        </Button>
+      </div>
+    </Alert>
+  );
 }
 
 function NewIdentityForm({

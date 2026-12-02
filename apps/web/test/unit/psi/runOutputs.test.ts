@@ -2,12 +2,19 @@ import { describe, expect, test } from "vitest";
 
 import { buildRunOutputs, failedRunRecordOffer } from "@psi/runOutputs";
 import {
+  getDefaultLinkageTerms,
+  serializeDualSignedRecord,
+} from "@alcove/core";
+import {
   minimalExchangeResult,
   minimalPreparedExchange,
 } from "@alcove/core/testing";
-import { getDefaultLinkageTerms } from "@alcove/core";
 
-import type { ExchangeResult, PreparedExchange } from "@alcove/core";
+import type {
+  DualSignedRecord,
+  ExchangeResult,
+  PreparedExchange,
+} from "@alcove/core";
 import type { ObjectUrls } from "@psi/runOutputs";
 
 // A recording ObjectUrls fake: each create hands out a distinct url (or throws
@@ -308,6 +315,33 @@ describe("buildRunOutputs", () => {
     expect(outputs.kind === "matched" && outputs.resultsUrl).toBe(created[0]);
     expect(created).toHaveLength(1);
     expect(revoked).toEqual([]);
+  });
+
+  test("a signed run offers its receipt under the record's stamp, with both fingerprints", async () => {
+    const { urls, created, blobs } = recordingUrls();
+    const record = { version: "alcove-signed-receipt/v1" } as DualSignedRecord;
+    const outputs = buildRunOutputs(
+      receivedResult(true),
+      prepared,
+      urls,
+      undefined,
+      { record, ownFingerprint: "own-fp", partnerFingerprint: "partner-fp" },
+    );
+
+    expect(outputs.receipt).toEqual({
+      receiptUrl: created[3],
+      receiptFileName: "alcove-receipt-2026-07-08T14-32-00-000Z.json",
+      ownFingerprint: "own-fp",
+      partnerFingerprint: "partner-fp",
+    });
+    expect(await blobs[3]?.text()).toBe(serializeDualSignedRecord(record));
+  });
+
+  test("an unsigned run offers no receipt", () => {
+    const { urls } = recordingUrls();
+    const outputs = buildRunOutputs(receivedResult(true), prepared, urls);
+
+    expect(outputs.receipt).toBeUndefined();
   });
 });
 

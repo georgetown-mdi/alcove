@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 
 import {
   CSV_LINE_BYTE_CEILING,
+  FINGERPRINT_REGEX,
   MAX_ENCODED_INVITATION_LENGTH,
   MAX_FILE_NAME_BYTES,
   MAX_TEXT_LENGTH,
@@ -36,8 +37,10 @@ import type { RunOutputs } from "@psi/runOutputs";
  * The invitation a browser inviter is waiting on, kept in this tab's
  * sessionStorage so a reload can wait on it again. It holds the encoded
  * invitation (and with it the shared secret) and this party's own settings for
- * the run, never a row of the file: a resume reads the file again. Every read
- * re-validates it, and removes an entry that is malformed or expired.
+ * the run, never a row of the file: a resume reads the file again. Of the
+ * signing identity a run signs with, it keeps the certificate's fingerprint
+ * alone, never key material. Every read re-validates it, and removes an entry
+ * that is malformed or expired.
  */
 
 const log = getLogger("pendingInvitation");
@@ -59,6 +62,18 @@ export interface PendingInvitation {
   rowCount: number;
   /** The field delimiter that file was read by; absent for a comma. */
   csvDelimiter?: string;
+  /** The fingerprint of the browser signing identity the run signs its
+   * receipt with; absent for a run that signs none. */
+  signingFingerprint?: string;
+}
+
+/** This party's own settings a kept invitation is written with. */
+export interface PendingInvitationContext {
+  inviterName: string;
+  fileName: string;
+  csvDelimiter?: string;
+  /** See {@link PendingInvitation.signingFingerprint}. */
+  signingFingerprint?: string;
 }
 
 interface StoredRecord {
@@ -77,6 +92,7 @@ interface StoredRecord {
   allowedRelays?: Array<string>;
   ownRelay?: OwnRelay;
   defaultRelayOn?: true;
+  signingFingerprint?: string;
 }
 
 function storage(): Storage | undefined {
@@ -93,7 +109,7 @@ function storage(): Storage | undefined {
  */
 export function writePendingInvitation(
   invitation: GeneratedInvitation,
-  context: { inviterName: string; fileName: string; csvDelimiter?: string },
+  context: PendingInvitationContext,
 ): void {
   const record: StoredRecord = {
     v: RECORD_VERSION,
@@ -125,6 +141,9 @@ export function writePendingInvitation(
       ? { ownRelay: invitation.ownRelay }
       : {}),
     ...(invitation.defaultRelayOn === true ? { defaultRelayOn: true } : {}),
+    ...(context.signingFingerprint !== undefined
+      ? { signingFingerprint: context.signingFingerprint }
+      : {}),
   };
   try {
     storage()?.setItem(STORAGE_KEY, JSON.stringify(record));
@@ -279,6 +298,7 @@ const STORED_MEMBERS: ReadonlySet<string> = new Set(
     allowedRelays: true,
     ownRelay: true,
     defaultRelayOn: true,
+    signingFingerprint: true,
   } satisfies Record<keyof StoredRecord, true>),
 );
 
@@ -342,7 +362,8 @@ function ownDeepLink(encoded: string): string | undefined {
  * the app can write: the encoded invitation by core's decoder, the deep link
  * by being the one this page builds, the name by a terms party identity, the
  * file name by 255 code points, the column names by the header line the CSV
- * read accepts, and each allowed relay by core's entry rule.
+ * read accepts, each allowed relay by core's entry rule, and the signing
+ * fingerprint by core's fingerprint form.
  */
 function storedRecordOf(value: unknown): StoredRecord | undefined {
   if (value === null || typeof value !== "object" || Array.isArray(value))
@@ -376,6 +397,13 @@ function storedRecordOf(value: unknown): StoredRecord | undefined {
   if (allowedRelays !== undefined && !isAllowedRelayList(allowedRelays))
     return undefined;
   if (fields.defaultRelayOn !== undefined && fields.defaultRelayOn !== true)
+    return undefined;
+  const { signingFingerprint } = fields;
+  if (
+    signingFingerprint !== undefined &&
+    (typeof signingFingerprint !== "string" ||
+      !FINGERPRINT_REGEX.test(signingFingerprint))
+  )
     return undefined;
   let ownRelay: OwnRelay | undefined;
   if (fields.ownRelay !== undefined) {
@@ -422,6 +450,7 @@ function storedRecordOf(value: unknown): StoredRecord | undefined {
     ...(allowedRelays !== undefined ? { allowedRelays } : {}),
     ...(ownRelay !== undefined ? { ownRelay } : {}),
     ...(fields.defaultRelayOn === true ? { defaultRelayOn: true } : {}),
+    ...(signingFingerprint !== undefined ? { signingFingerprint } : {}),
   };
 }
 
@@ -496,6 +525,9 @@ async function pendingInvitationOf(
     rowCount: stored.rowCount,
     ...(stored.csvDelimiter !== undefined
       ? { csvDelimiter: stored.csvDelimiter }
+      : {}),
+    ...(stored.signingFingerprint !== undefined
+      ? { signingFingerprint: stored.signingFingerprint }
       : {}),
   };
 }
@@ -648,7 +680,7 @@ export function usePendingInvitationRecord({
   /** The invitation to keep, or undefined where nothing is kept: no
    * invitation, or a run this record does not cover. */
   invitation: GeneratedInvitation | undefined;
-  context: { inviterName: string; fileName: string; csvDelimiter?: string };
+  context: PendingInvitationContext;
   outputs: RunOutputs | undefined;
   failure: RunFailure | undefined;
 }): void {

@@ -1,0 +1,372 @@
+/// <reference types="@vitest/browser-playwright/context" />
+/// <reference types="vite/client" />
+
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+
+import { createElement, useReducer } from "react";
+
+import "@mantine/core/styles.css";
+
+import {
+  computeCertificateFingerprint,
+  parseSigningIdentity,
+  serializeSigningIdentity,
+} from "@alcove/core";
+
+import {
+  IDENTITY_LIST_FAILED_MESSAGE,
+  NO_SIGNING_IDENTITY_PROBLEM,
+} from "@psi/browserSigning";
+import {
+  INVITER_SCREEN_INITIAL,
+  inviterScreenReducer,
+} from "@exchange/inviterScreenModel";
+import { RECEIPT_DOWNLOAD_LABEL, RunDownloads } from "@exchange/RunSurface";
+import {
+  createSigningIdentity,
+  deleteSigningIdentity,
+  listSigningIdentities,
+} from "@psi/signingIdentityStore";
+import { CONNECTION_TUNING_DEFAULT } from "@console/connectionTuningModel";
+import { EXCHANGE_FILES_DEFAULT } from "@console/exchangeFilesModel";
+import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
+import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
+import { ReviewCreateSection } from "@exchange/ReviewCreateSection";
+import { editorFromCsv } from "@psi/inviterEditor";
+
+import certVectorsRaw from "../../../../packages/core/test/vectors/signing-cert-vectors.json?raw";
+
+import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { captureDownloads } from "./captureDownloads";
+
+import type * as SigningIdentityStore from "@psi/signingIdentityStore";
+import type { AcquiredCsv } from "@psi/inviterEditor";
+import type { RunOutputs } from "@psi/runOutputs";
+import type { SigningIdentity } from "@alcove/core";
+
+/**
+ * The hosted invite's signed-receipt setting on the browser transport, in
+ * Chromium's IndexedDB: making, reusing and loading the identity that signs,
+ * the party name its certificate fills, the one sentence a different name
+ * gets, the one sentence a store that cannot be listed gets, and the receipt
+ * and fingerprints a signed run offers. The screen's own
+ * reducer holds the state, as on the invite screen.
+ */
+
+/** While set, the card's listing of stored identities rejects, as a store
+ * that cannot be read does. */
+const listing = vi.hoisted(() => ({ fails: false }));
+
+vi.mock("@psi/signingIdentityStore", async (importOriginal) => {
+  const actual = await importOriginal<typeof SigningIdentityStore>();
+  return {
+    ...actual,
+    listSigningIdentities: () =>
+      listing.fails
+        ? Promise.reject(new Error("the identity store could not be opened"))
+        : actual.listSigningIdentities(),
+  };
+});
+
+const csv: AcquiredCsv = {
+  fileName: "clients.csv",
+  sizeBytes: 1024,
+  rawRows: [
+    {
+      client_id: "1",
+      first_name: "Ann",
+      last_name: "Lee",
+      dob: "01/02/1990",
+      ssn4: "1234",
+    },
+  ],
+  columns: ["client_id", "first_name", "last_name", "dob", "ssn4"],
+  rowCount: 1,
+};
+
+/** A checked-in identity file written outside this build, whose name is one
+ * line, as a header states it. */
+const loadable = (() => {
+  const found = (
+    JSON.parse(certVectorsRaw) as {
+      vectors: Array<{ identityFile: SigningIdentity }>;
+    }
+  ).vectors.find(
+    ({ identityFile }) => !identityFile.certificate.identity.includes("\n"),
+  );
+  if (found === undefined) throw new Error("no one-line identity vector");
+  return found.identityFile;
+})();
+
+const RENAME = "Rename the party";
+
+/** The review step over the invite screen's reducer, with a control that
+ * types another party name, as the name field does. */
+function Harness() {
+  const [state, dispatch] = useReducer(inviterScreenReducer, undefined, () =>
+    inviterScreenReducer(INVITER_SCREEN_INITIAL, {
+      type: "file-acquired",
+      acquired: csv,
+      file: new File(["client_id\n1\n"], csv.fileName, { type: "text/csv" }),
+      editor: editorFromCsv("Dana Okafor", csv),
+    }),
+  );
+  if (state.editor === undefined) throw new Error("the harness read no file");
+  return createElement(
+    "div",
+    null,
+    createElement(
+      "button",
+      {
+        type: "button",
+        onClick: () => dispatch({ type: "name-changed", name: "Sam Rivera" }),
+      },
+      RENAME,
+    ),
+    createElement(ReviewCreateSection, {
+      editor: state.editor,
+      csv,
+      problems: [],
+      minting: false,
+      sftpConnection: null,
+      sftpSaveFilePreferred: false,
+      rendezvous: undefined,
+      exchangeFiles: EXCHANGE_FILES_DEFAULT,
+      onExchangeFiles: () => undefined,
+      connectionTuning: CONNECTION_TUNING_DEFAULT,
+      onConnectionTuning: () => undefined,
+      runDiagnostics: RUN_DIAGNOSTICS_DEFAULT,
+      onRunDiagnostics: () => undefined,
+      receipts: RECEIPTS_DEFAULT,
+      onReceipts: () => undefined,
+      browserSigning: state.browserSigning,
+      onBrowserSigning: (choice) =>
+        dispatch({ type: "browser-signing-chosen", choice }),
+      onLifetime: () => undefined,
+      onTransport: () => undefined,
+      onAuthorConnection: () => undefined,
+      onClearConnection: () => undefined,
+      onUseCliForSftp: () => undefined,
+      onRunHereForSftp: () => undefined,
+      onReset: () => undefined,
+      onCreate: () => undefined,
+      onNavigate: () => undefined,
+    }),
+  );
+}
+
+const createButton = () =>
+  page.getByRole("button", { name: "Create the invitation" });
+
+const makeButton = (name: string) =>
+  page.getByRole("button", { name: `Make a new identity for "${name}"` });
+
+/** The card's header, which states the setting while the card is closed. */
+const cardHeader = () => page.getByRole("button", { name: /^Signed receipt/ });
+
+/** Open the card and turn the signed receipt on. */
+async function turnSigningOn(): Promise<void> {
+  await userEvent.click(cardHeader());
+  await userEvent.click(page.getByRole("checkbox", { name: "Sign a receipt" }));
+}
+
+async function clearIdentities(): Promise<void> {
+  for (const entry of await listSigningIdentities())
+    await deleteSigningIdentity(
+      entry.kind === "usable" ? entry.identity.fingerprint : entry.storedUnder,
+    );
+}
+
+const app = createAppMount();
+
+beforeEach(async () => {
+  await clearIdentities();
+});
+
+afterEach(async () => {
+  listing.fails = false;
+  await flushPendingUpdates();
+  app.unmount();
+  await clearIdentities();
+});
+
+describe("the signed-receipt setting on the invite's review step", () => {
+  test("a signed receipt with no identity holds the create, and a new identity made for the party name releases it", async () => {
+    app.render(createElement(Harness));
+    await expect.element(createButton()).toBeEnabled();
+    await turnSigningOn();
+
+    await expect.element(createButton()).toBeDisabled();
+    expect(app.container.textContent).toContain(NO_SIGNING_IDENTITY_PROBLEM);
+
+    await userEvent.click(makeButton("Dana Okafor"));
+    await expect
+      .element(page.getByText('Made "Dana Okafor"'))
+      .toBeInTheDocument();
+    await expect.element(createButton()).toBeEnabled();
+    const [made] = await listSigningIdentities();
+    if (made.kind !== "usable") throw new Error("no identity was made");
+    await expect
+      .element(page.getByLabelText("Your fingerprint", { exact: true }))
+      .toHaveTextContent(made.identity.fingerprint);
+
+    const downloads = captureDownloads();
+    try {
+      await userEvent.click(
+        page.getByRole("button", { name: "Save to a file" }),
+      );
+      await downloads.settled();
+    } finally {
+      downloads.restore();
+    }
+    expect(downloads.captured).toHaveLength(1);
+    const written = await parseSigningIdentity(
+      JSON.parse(downloads.captured[0].text),
+    );
+    expect(await computeCertificateFingerprint(written.certificate)).toBe(
+      made.identity.fingerprint,
+    );
+
+    await userEvent.click(cardHeader());
+    await expect
+      .element(cardHeader().getByText('Signed as "Dana Okafor"'))
+      .toBeInTheDocument();
+
+    await userEvent.click(cardHeader());
+    await userEvent.click(
+      page.getByRole("checkbox", { name: "Sign a receipt" }),
+    );
+    await expect
+      .element(page.getByRole("button", { name: "Save to a file" }))
+      .not.toBeInTheDocument();
+    await expect.element(createButton()).toBeEnabled();
+    await userEvent.click(cardHeader());
+    await expect
+      .element(cardHeader().getByText("Off", { exact: true }))
+      .toBeInTheDocument();
+  });
+
+  test("reusing an identity in this browser fills the party name from its certificate, and a different name is one sentence that holds the create", async () => {
+    const { identity, file } =
+      await createSigningIdentity("County Health Dept");
+    file.discard();
+    app.render(createElement(Harness));
+    await turnSigningOn();
+
+    await userEvent.selectOptions(
+      page.getByRole("combobox", { name: "Sign as" }),
+      identity.fingerprint,
+    );
+    await expect.element(makeButton("County Health Dept")).toBeInTheDocument();
+    await expect.element(createButton()).toBeEnabled();
+
+    await userEvent.click(page.getByRole("button", { name: RENAME }));
+    await expect
+      .element(
+        page
+          .getByText(
+            'A different name needs a new identity: this one signs as "County Health Dept".',
+          )
+          .first(),
+      )
+      .toBeInTheDocument();
+    await expect.element(createButton()).toBeDisabled();
+    await expect.element(makeButton("Sam Rivera")).toBeInTheDocument();
+  });
+
+  test("a store that cannot be listed says so in one sentence, and a new identity can still be made", async () => {
+    listing.fails = true;
+    app.render(createElement(Harness));
+    await turnSigningOn();
+
+    await expect
+      .element(page.getByText(IDENTITY_LIST_FAILED_MESSAGE))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByRole("button", { name: "Load an identity from a file" }),
+      )
+      .toBeEnabled();
+
+    listing.fails = false;
+    await userEvent.click(makeButton("Dana Okafor"));
+    await expect
+      .element(page.getByText('Made "Dana Okafor"'))
+      .toBeInTheDocument();
+    await expect.element(createButton()).toBeEnabled();
+    await expect
+      .element(page.getByText(IDENTITY_LIST_FAILED_MESSAGE))
+      .not.toBeInTheDocument();
+  });
+
+  test("an identity loaded from a file signs, under the name its certificate states", async () => {
+    app.render(createElement(Harness));
+    await turnSigningOn();
+    await expect
+      .element(
+        page.getByRole("button", { name: "Load an identity from a file" }),
+      )
+      .toBeEnabled();
+
+    await userEvent.upload(
+      page.elementLocator(
+        document.querySelector('input[type="file"]') as HTMLElement,
+      ),
+      new File(
+        [serializeSigningIdentity(loadable)],
+        "alcove-signing-identity.json",
+      ),
+    );
+    const name = loadable.certificate.identity;
+    await expect.element(makeButton(name)).toBeInTheDocument();
+    await expect
+      .element(page.getByLabelText("Your fingerprint", { exact: true }))
+      .toHaveTextContent(
+        await computeCertificateFingerprint(loadable.certificate),
+      );
+    await expect.element(createButton()).toBeEnabled();
+    await userEvent.click(cardHeader());
+    await expect
+      .element(cardHeader().getByText(`Signed as "${name}"`))
+      .toBeInTheDocument();
+  });
+});
+
+describe("a signed run's downloads", () => {
+  test("offer the receipt and list both fingerprints", async () => {
+    const receiptUrl = URL.createObjectURL(
+      new Blob(["{}"], { type: "application/json" }),
+    );
+    const outputs: RunOutputs = {
+      kind: "matched",
+      resultsUrl: "blob:results",
+      matchedRecordCount: 1,
+      receipt: {
+        receiptUrl,
+        receiptFileName: "alcove-receipt-2026-07-08T14-32-00-000Z.json",
+        ownFingerprint: "A".repeat(43),
+        partnerFingerprint: "B".repeat(43),
+      },
+    };
+    app.render(createElement(RunDownloads, { outputs }));
+
+    const link = page.getByRole("link", { name: RECEIPT_DOWNLOAD_LABEL });
+    await expect
+      .element(link)
+      .toHaveAttribute(
+        "download",
+        "alcove-receipt-2026-07-08T14-32-00-000Z.json",
+      );
+    await expect.element(link).toHaveAttribute("href", receiptUrl);
+    await expect
+      .element(page.getByText("Your fingerprint"))
+      .toBeInTheDocument();
+    await expect.element(page.getByText("A".repeat(43))).toBeInTheDocument();
+    await expect
+      .element(page.getByText("Your partner's fingerprint"))
+      .toBeInTheDocument();
+    await expect.element(page.getByText("B".repeat(43))).toBeInTheDocument();
+    URL.revokeObjectURL(receiptUrl);
+  });
+});

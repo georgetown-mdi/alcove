@@ -2,27 +2,35 @@
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { createElement } from "react";
 
+import {
+  createSigningIdentity,
+  deleteSigningIdentity,
+  listSigningIdentities,
+} from "@psi/signingIdentityStore";
 import {
   readPendingInvitation,
   usePendingInvitationRecord,
   writePendingInvitation,
 } from "@exchange/pendingInvitation";
 import { PendingInvitationPrune } from "@exchange/PendingInvitationPrune";
+import { RESUME_SIGNING_IDENTITY_MISSING_MESSAGE } from "@psi/browserSigning";
 import { ResumeInvitationOffer } from "@exchange/ResumeInvitation";
 import { generateInvitation } from "@psi/invitation";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
+import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { GeneratedInvitation } from "@psi/invitation";
 import type { RunFailure } from "@exchange/useInviterExchange";
 
 // Each removal of the invitation kept for a resume, driven through the hook the
-// inviter screen keeps it with, one event at a time; and the app-start prune
-// that removes an expired entry on a route where that hook is not mounted.
+// inviter screen keeps it with, one event at a time; the app-start prune
+// that removes an expired entry on a route where that hook is not mounted; and
+// the resume offer, its expiry and the signing identity it resumes with.
 
 const PENDING_KEY = "alcove-pending-invitation";
 
@@ -35,17 +43,22 @@ afterEach(async () => {
   await flushPendingUpdates();
   app.unmount();
   window.sessionStorage.clear();
+  for (const entry of await listSigningIdentities())
+    await deleteSigningIdentity(
+      entry.kind === "usable" ? entry.identity.fingerprint : entry.storedUnder,
+    );
 });
+
+const CLIENTS_CSV = "first_name,last_name,dob\nAnn,Lee,1990-01-02\n";
+
+const clientsFile = () =>
+  new File([CLIENTS_CSV], "clients.csv", { type: "text/csv" });
 
 async function mint(lifetimeSeconds?: number): Promise<GeneratedInvitation> {
   return generateInvitation({
     allowedRelays: undefined,
     inviterName: "Dana Okafor",
-    file: new File(
-      ["first_name,last_name,dob\nAnn,Lee,1990-01-02\n"],
-      "clients.csv",
-      { type: "text/csv" },
-    ),
+    file: clientsFile(),
     location: {
       origin: window.location.origin,
       signaling: {
@@ -260,5 +273,87 @@ describe("the resume offer", () => {
       )
       .toBeInTheDocument();
     expect(kept()).toBeNull();
+  });
+});
+
+describe("the resume offer of an invitation created to sign", () => {
+  /** Keep an invitation, signed with `signingFingerprint` where given, and
+   * show its resume offer. */
+  async function offer(signingFingerprint?: string) {
+    writePendingInvitation(await mint(), {
+      inviterName: "Dana Okafor",
+      fileName: "clients.csv",
+      ...(signingFingerprint !== undefined ? { signingFingerprint } : {}),
+    });
+    const pending = await readPendingInvitation(new Date());
+    if (pending === undefined) throw new Error("no pending invitation");
+    const onResume =
+      vi.fn<
+        (
+          invitation: GeneratedInvitation,
+          signer: BrowserSigningIdentity | undefined,
+        ) => void
+      >();
+    app.render(
+      createElement(ResumeInvitationOffer, {
+        pending,
+        onResume,
+        onDiscard: () => undefined,
+      }),
+    );
+    await expect
+      .element(
+        page.getByRole("heading", { name: "Your invitation is still open" }),
+      )
+      .toBeInTheDocument();
+    return onResume;
+  }
+
+  const chooseAgain = () =>
+    page.getByRole("button", { name: "Choose the file again" });
+
+  async function chooseTheFileAgain() {
+    await expect.element(chooseAgain()).toBeEnabled();
+    await userEvent.upload(
+      page.getByLabelText("Choose clients.csv again"),
+      clientsFile(),
+    );
+  }
+
+  test("signs the resumed run with the identity it was created with", async () => {
+    const { identity, file } = await createSigningIdentity("Dana Okafor");
+    file.discard();
+    const onResume = await offer(identity.fingerprint);
+
+    await chooseTheFileAgain();
+    await vi.waitFor(() => expect(onResume).toHaveBeenCalledTimes(1));
+    expect(onResume.mock.calls[0][1]?.fingerprint).toBe(identity.fingerprint);
+  });
+
+  test("whose identity is gone from this browser says so and offers no file choice", async () => {
+    const { identity, file } = await createSigningIdentity("Dana Okafor");
+    file.discard();
+    await deleteSigningIdentity(identity.fingerprint);
+    const onResume = await offer(identity.fingerprint);
+
+    await expect
+      .element(page.getByText(RESUME_SIGNING_IDENTITY_MISSING_MESSAGE))
+      .toBeInTheDocument();
+    expect(chooseAgain().query()).toBeNull();
+    await expect
+      .element(page.getByRole("button", { name: "Discard the invitation" }))
+      .toBeEnabled();
+    expect(onResume).not.toHaveBeenCalled();
+  });
+
+  test("created without signing resumes unsigned", async () => {
+    const onResume = await offer();
+
+    await chooseTheFileAgain();
+    await vi.waitFor(() => expect(onResume).toHaveBeenCalledTimes(1));
+    expect(onResume.mock.calls[0][1]).toBeUndefined();
+    expect(
+      page.getByText(RESUME_SIGNING_IDENTITY_MISSING_MESSAGE).query(),
+    ).toBeNull();
   });
 });

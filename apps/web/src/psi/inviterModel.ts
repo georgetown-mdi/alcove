@@ -400,7 +400,9 @@ export interface InviterCreateGates {
   /** Why the signing identity and the name these terms state diverge, in the
    * console's own words, or undefined when they agree or nothing signs. Already
    * a complete sentence naming both values and both remedies, used as-is: the
-   * receipts card holds neither remedy, so the operator meets it here. */
+   * receipts card holds neither remedy, so the operator meets it here. On a
+   * browser run, why its signed receipt cannot start
+   * (`browserSigningProblem`). */
   signingIdentityDivergence: string | undefined;
   /** How many spine problems the draft holds; they are named last because the
    * cards above are collapsed disclosures whose own notice is invisible until

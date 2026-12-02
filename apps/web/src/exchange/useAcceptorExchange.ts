@@ -64,7 +64,7 @@ import type {
   GenerateOutput,
 } from "@psi/exchangeLifecycle";
 import type { AvailableRecordOffer, RunOutputs } from "@psi/runOutputs";
-import type { CSVRow, InvitationToken } from "@alcove/core";
+import type { CSVRow, InvitationToken, SigningKeyHandle } from "@alcove/core";
 import type {
   JobInputSource,
   JobRunStatus,
@@ -243,8 +243,11 @@ export interface AcceptorLaunch {
   runDiagnostics?: RunDiagnosticsIntentFields;
   /** The same step's receipt-signing and retention choices, fixed into the launch
    * for the same reason and unused on the browser path, which produces no CLI
-   * config and signs no receipt. */
+   * config and signs through `signer`. */
   receipts?: ReceiptsIntentFields;
+  /** The signing identity a browser run signs its receipt with; absent, it
+   * signs none. Unused on a server-job run. */
+  signer?: SigningKeyHandle;
   /** The field delimiter this party's file was read by at the consent gate,
    * written into its own result file so that file reads back the way its input
    * did, and composed into the config a server-job accept hands the CLI.
@@ -427,6 +430,8 @@ export function useAcceptorExchange({
         window.URL.revokeObjectURL(outputs.record.recordUrl);
         window.URL.revokeObjectURL(outputs.record.keysUrl);
       }
+      if (outputs.receipt !== undefined)
+        window.URL.revokeObjectURL(outputs.receipt.receiptUrl);
     };
   }, [outputs]);
 
@@ -466,7 +471,11 @@ export function useAcceptorExchange({
     // Output-generation half. The URLs the build creates are revoked when the
     // outputs are replaced or the console unmounts (effect above); a throw
     // mid-build revokes its own partial URLs (see buildRunOutputs).
-    const generateOutput: GenerateOutput<RunOutputs> = (result, prepared) => {
+    const generateOutput: GenerateOutput<RunOutputs> = (
+      result,
+      prepared,
+      receipt,
+    ) => {
       log.info("linkage complete, generating results and record files");
       return buildRunOutputs(
         result,
@@ -476,6 +485,7 @@ export function useAcceptorExchange({
           revoke: (url) => window.URL.revokeObjectURL(url),
         },
         current.csvDelimiter,
+        receipt,
       );
     };
 
@@ -569,6 +579,7 @@ export function useAcceptorExchange({
         exchangeRole: handshakeRoleForRendezvousRole("acceptor"),
         sharedSecret: token.sharedSecret,
         expires: token.expires,
+        ...(current.signer !== undefined && { signer: current.signer }),
         generateOutput,
       });
 

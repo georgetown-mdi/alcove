@@ -3,6 +3,7 @@ import {
   countIsPartnerReported,
   recordFileStamp,
   resultCsvDelimiter,
+  serializeDualSignedRecord,
   serializeExchangeRecord,
   serializeVerificationKeys,
   undeclaredColumnsForOwnResult,
@@ -16,6 +17,7 @@ import type {
 } from "@alcove/core";
 import type { ExchangeOutputs, RecordDownloads } from "./exchangeLifecycle";
 import type { JobExchangeRecordOffer } from "./jobClient/jobExchangeRecord";
+import type { SignedRunReceipt } from "./signedRunReceipt";
 
 /** The console run's downloadable artifacts: the lifecycle's outputs widened with
  * the matched-record count the completion header states. It counts the ROWS of a
@@ -47,7 +49,8 @@ export interface ObjectUrls {
 /**
  * Build the run's downloadable artifacts from the exchange result: the results
  * CSV (unless the terms withheld it) with its matched-row count, plus the
- * record pair when the audit exists.
+ * record pair when the audit exists, and the signed receipt where the run
+ * signed one.
  *
  * The results CSV holds this party's own
  * input columns beside the partner's where the prepared exchange selects them
@@ -73,6 +76,7 @@ export function buildRunOutputs(
   prepared: PreparedExchange,
   urls: ObjectUrls,
   csvDelimiter?: string,
+  receipt?: SignedRunReceipt,
 ): RunOutputs {
   const writeDelimiter = resultCsvDelimiter(csvDelimiter);
   const created: Array<string> = [];
@@ -138,6 +142,15 @@ export function buildRunOutputs(
     // collide.
     if (result.audit !== undefined)
       generated.record = recordDownloadsFor(result.audit, jsonUrl);
+    if (receipt !== undefined)
+      generated.receipt = {
+        receiptUrl: jsonUrl(serializeDualSignedRecord(receipt.record)),
+        receiptFileName: `alcove-receipt-${recordFileStamp(
+          result.audit?.record.createdAt ?? new Date().toISOString(),
+        )}.json`,
+        ownFingerprint: receipt.ownFingerprint,
+        partnerFingerprint: receipt.partnerFingerprint,
+      };
     return generated;
   } catch (error) {
     for (const url of created) urls.revoke(url);

@@ -4,14 +4,14 @@ title: "Signing Receipts in the Web App"
 
 # Signing receipts in the web app: the key, the certificate, and the pin
 
-_Status: built, for the core signer (section 5) and the browser's store of signing identities (parts 2 and 3).
+_Status: built, for the core signer (section 5), the browser's store of signing identities (parts 2 and 3), and the exchange screens' signed-receipt setting (stage 3b).
 The maintainer ruled that the hosted web app signs exchange receipts, one-off and recurring, as the CLI and console do under `signing.mode: certificate`.
 Every part states the maintainer's choice (owner ruling, 2026-12-01): parts 1 and 4 as a design review settled them and the maintainer ratified them, parts 2 and 3 as the maintainer ruled them.
-The exchange screens' controls and the saved exchange's record are not built.
+The browser's certificate-refusal and re-pin copy (stage 3c) and the saved exchange's record (stage 4) are not built.
 The normative rows are in [PROTOCOL.md](../spec/PROTOCOL.md#signing-identity-and-certificate-pinning), [EXCHANGE_RECORD.md](../spec/EXCHANGE_RECORD.md#signed-receipt) and [CREDENTIAL_STORAGE.md](../spec/CREDENTIAL_STORAGE.md#browser-signing-identities); this note does not restate them.
 See [docs/notes/README.md](README.md)._
 
-The web app signs nothing today.
+At `256e68cf8` the web app signed nothing.
 Its exchanges pass no signing identity to core (`packages/core/src/exchange.ts:1286-1295`, and the `runExchange` call at `apps/web/src/psi/exchangeLifecycle.ts:593`, which passes no signer, session key or pin).
 A CLI or console party that signs stops at the terms exchange against a web partner, with a remedy the web partner cannot follow (`packages/core/src/exchange/signingChecks.ts:266-273`).
 
@@ -309,7 +309,7 @@ The recurring exchange's receipt setting is in 4b rather than 3: offering it bef
 ## Not decided here
 
 - **What the FIPS claim says about a browser-signed receipt.**
-  Stage 3b states it, from [receipt-signing-fips-boundary.md](receipt-signing-fips-boundary.md#what-a-scoped-fips-claim-may-and-may-not-say-about-receipt-signing), which already says the browser build has no module beneath it.
+  Stage 3b stated it in [COMPLIANCE.md](../COMPLIANCE.md#where-an-unqualified-claim-fails), under the web application, from [receipt-signing-fips-boundary.md](receipt-signing-fips-boundary.md#what-a-scoped-fips-claim-may-and-may-not-say-about-receipt-signing), which already says the browser build has no module beneath it.
 
 ## See also
 
