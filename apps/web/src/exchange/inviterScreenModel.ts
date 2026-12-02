@@ -51,7 +51,7 @@ import type {
   JobRendezvousConfig,
   ProfiledJobInput,
 } from "@psi/jobClient/workInputClient";
-import type { GeneratedInvitation } from "@psi/invitation";
+import type { InviterRunBasis } from "@psi/invitation";
 import type { ReceiptsDraft } from "@psi/receiptsModel";
 import type { RunDiagnosticsDraft } from "@psi/runDiagnosticsModel";
 import type { SftpConnectionInfo } from "@psi/jobClient/serverJobExchangeDriver";
@@ -146,8 +146,10 @@ export interface InviterScreenState {
   reading: boolean;
   /** The matching-and-sharing step's live region. */
   announcement: string;
-  /** The minted invitation the partner accepts, and the value the live run dials on. */
-  invitation: GeneratedInvitation | undefined;
+  /** The minted invitation the partner accepts, and the value the live run
+   * dials on; for a console run of the opened configuration, the checked
+   * settings it runs, with no invitation. */
+  invitation: InviterRunBasis | undefined;
   /** The current invitation as the mint fixed it for the partner's accept kit: the
    * token's own locator and the run's retain-mode choice, so the sheet cannot
    * describe a regime the authoring controls moved to after the mint. Set only
@@ -411,7 +413,7 @@ export type InviterScreenAction =
   | {
       type: "invitation-minted";
       editor: InviterEditor;
-      invitation: GeneratedInvitation;
+      invitation: InviterRunBasis;
       acceptKitExchange?: AcceptKitExchange;
     }
   /** The mint was refused, and settled either way. */
@@ -854,8 +856,7 @@ function applyAction(
             state.sftpInfo?.connection != null,
             state.rendezvous?.configured === true,
             false,
-            true,
-            inPlace,
+            loaded.channel,
           ),
           conducted,
         )

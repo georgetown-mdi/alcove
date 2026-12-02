@@ -236,6 +236,20 @@ export class OpenedConfigurationNotRunnableError extends Error {
 }
 
 /**
+ * Thrown by {@link JobManager.createJob} when a run of the opened
+ * configuration, composed into the job's own folder, names another channel
+ * than the opened file: the run would use the key file of the exchange that
+ * file set up over its own channel. The route maps it to a 400 naming the
+ * refusal.
+ */
+export class OpenedConfigurationChannelError extends Error {
+  constructor() {
+    super("the run names another channel than the opened configuration");
+    this.name = "OpenedConfigurationChannelError";
+  }
+}
+
+/**
  * Thrown by {@link JobManager.authorSignalingServer} when a later `PUT` or a
  * `DELETE` of the coordination server took effect while this one read the
  * web app's published file: the later request decides the setting. The route
@@ -1085,6 +1099,14 @@ export class JobManager {
     const opened = runsOpenedConfiguration
       ? (inPlace ?? this.openedConfiguration)
       : undefined;
+    // The open keeps no document of a file the console runs in place, so an
+    // opened webrtc file is refused here as another channel too.
+    if (
+      inPlace === undefined &&
+      opened !== undefined &&
+      opened.document?.connection.channel !== intent.channel
+    )
+      throw new OpenedConfigurationChannelError();
     if (
       intent.mode !== "zeroSetup" &&
       intent.mountedConfigurationConverted !== true &&

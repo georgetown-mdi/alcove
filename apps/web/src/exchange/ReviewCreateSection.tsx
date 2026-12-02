@@ -101,6 +101,7 @@ import type {
 import type { ConnectionTuningDraft } from "@console/connectionTuningModel";
 import type { ExchangeFilesDraft } from "@console/exchangeFilesModel";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
+import type { OpenedChannel } from "@jobContract/disclosedConfiguration";
 import type { ReceiptsDraft } from "@psi/receiptsModel";
 import type { RunDiagnosticsDraft } from "@psi/runDiagnosticsModel";
 import type { SftpConnectionFormValues } from "@console/sftpConnectionForm";
@@ -129,8 +130,7 @@ export function ReviewCreateSection({
   sftpConnection,
   signalingServer,
   onSignalingServer,
-  configurationOpened = false,
-  openedRunsInPlace = false,
+  openedChannel,
   openedSignalingServer,
   openedRelayTurnUrls = [],
   openedAllowedRelays,
@@ -180,12 +180,10 @@ export function ReviewCreateSection({
   signalingServer?: SignalingServerProjection | null;
   /** The operator set or cleared the coordination server. */
   onSignalingServer?: (server: SignalingServerProjection | null) => void;
-  /** Whether a configuration from the mounted folder is open, which withholds
-   * WebRTC: its run writes an alcove.yaml of its own into that folder. */
-  configurationOpened?: boolean;
-  /** Whether that configuration is a webrtc one the run runs in place, which
-   * offers WebRTC for it. */
-  openedRunsInPlace?: boolean;
+  /** The channel of a configuration open from the mounted folder, the only
+   * transport offered while it is open; a webrtc one runs in place. Undefined
+   * where none is open. */
+  openedChannel?: OpenedChannel;
   /** The coordination server address that configuration names, shown in
    * place of the console's own server, which its run does not use. */
   openedSignalingServer?: string;
@@ -315,14 +313,15 @@ export function ReviewCreateSection({
     sftpConfigured,
     rendezvousConfigured,
     sftpSaveFilePreferred,
-    configurationOpened,
-    openedRunsInPlace,
+    openedChannel,
   );
+  const openedRunsInPlace = openedChannel === "webrtc";
   const transport = editor.transport ?? available.defaultTransport;
   const disabledFor = (candidate: Transport): boolean =>
     available.options.find((option) => option.transport === candidate)
       ?.disabled === true;
   const browserDisabled = disabledFor("browser");
+  const sftpDisabled = disabledFor("sftp");
   const filedropDisabled = disabledFor("filedrop");
   const webrtcOffered = available.options.some(
     (option) => option.transport === "webrtc",
@@ -352,33 +351,39 @@ export function ReviewCreateSection({
         ? { problem: rendezvous.problem }
         : {}),
     },
-    configurationOpened,
-    openedRunsInPlace,
+    openedChannel,
   );
   // An sftp exchange chosen to run here cannot be created until a connection is
   // set up: block the seal and say so, rather than minting a code with no
   // rendezvous.
   const connectionIncomplete = transport === "sftp" && sftpAuthoringRequired;
-  // Likewise a WebRTC exchange with no coordination server to name, or one
-  // chosen before a configuration was opened.
+  // Likewise a WebRTC exchange with no coordination server to name.
   // A run of an opened configuration in place dials the server its file names,
   // whatever the console holds.
   const showsOpenedServer =
     openedRunsInPlace && transport === "webrtc" && !webrtcDisabled;
   const coordinationServerHeld =
-    transport !== "webrtc"
+    transport !== "webrtc" || webrtcDisabled
       ? undefined
-      : webrtcDisabled
-        ? webrtcDescription
-        : showsOpenedServer
-          ? openedSignalingServer === undefined
-            ? OPENED_SIGNALING_SERVER_UNREADABLE.message
-            : undefined
-          : signalingServer === undefined
-            ? COORDINATION_SERVER_LOADING
-            : signalingServer === null
-              ? COORDINATION_SERVER_MISSING
-              : undefined;
+      : showsOpenedServer
+        ? openedSignalingServer === undefined
+          ? OPENED_SIGNALING_SERVER_UNREADABLE.message
+          : undefined
+        : signalingServer === undefined
+          ? COORDINATION_SERVER_LOADING
+          : signalingServer === null
+            ? COORDINATION_SERVER_MISSING
+            : undefined;
+  // A card disabled after it was chosen, as by opening a configuration on
+  // another channel, holds the create with the card's own reason.
+  const transportUnavailable = !disabledFor(transport)
+    ? undefined
+    : {
+        browser: browserDescription,
+        sftp: sftpDescription,
+        filedrop: filedropDescription,
+        webrtc: webrtcDescription,
+      }[transport];
   // The console conducts the run there, so its settings cards are offered
   // there and nowhere else: a browser exchange has no shared directory, and a
   // save-a-file transport hands the settings to the operator's own command
@@ -445,6 +450,7 @@ export function ReviewCreateSection({
     Object.keys(connectionSettings.errors).length > 0;
   const createStatus = inviterCreateStatus({
     runWithheld,
+    transportUnavailable,
     offlineBlocked,
     connectionIncomplete,
     coordinationServerHeld,
@@ -554,11 +560,12 @@ export function ReviewCreateSection({
           <Radio
             name="transport"
             checked={transport === "sftp"}
+            disabled={sftpDisabled}
             onChange={() => onTransport("sftp")}
             label={sftpLabel}
             description={sftpDescription}
           />
-          {transport === "sftp" && consoleBuild && (
+          {transport === "sftp" && consoleBuild && !sftpDisabled && (
             <SftpConnectionCard
               connection={sftpConnection ?? null}
               loadedForm={loadedSftpForm}

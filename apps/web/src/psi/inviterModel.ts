@@ -367,6 +367,10 @@ export interface InviterCreateGates {
    * one on a channel the console does not conduct. Already a complete sentence
    * naming the channel and both remedies, used as-is. */
   runWithheld: string | undefined;
+  /** Why the chosen transport's card is disabled, `undefined` where it is not:
+   * one chosen before a configuration on another channel was opened. The
+   * card's own description, used as-is. */
+  transportUnavailable: string | undefined;
   /** The device reports no network and the chosen transport begins a live run
    * (a save-a-file transport connects to nothing, so it is never held). */
   offlineBlocked: boolean;
@@ -443,6 +447,8 @@ export function inviterCreateStatus(
 ): InviterCreateStatus {
   if (gates.runWithheld !== undefined)
     return heldCreate(gates.runWithheld, gates.runWithheld);
+  if (gates.transportUnavailable !== undefined)
+    return heldCreate(gates.transportUnavailable, gates.transportUnavailable);
   if (gates.offlineBlocked)
     return heldCreate(OFFLINE_EXCHANGE_REASON, OFFLINE_EXCHANGE_REASON);
   if (gates.connectionIncomplete)

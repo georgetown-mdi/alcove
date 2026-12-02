@@ -38,6 +38,7 @@ import {
   MOUNTED_KEY_FILE_NEWER_REFUSAL,
   MOUNTED_SIGNING_IDENTITY_MISMATCH_REFUSAL,
   MOUNTED_SIGNING_PATHS_UNCONVERTED_REFUSAL,
+  OPENED_CONFIGURATION_CHANNEL_REFUSAL,
   OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL,
   RENDEZVOUS_RETAIN_REQUIRED_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
@@ -116,6 +117,7 @@ import { undeclaredColumnsRunNotice } from "@psi/runWarnings";
 import { PartnerSecretNotSavedError } from "@psi/partnerSecretNotSaved";
 import { buildRunOutputs } from "@psi/runOutputs";
 import { invitationUsable } from "@psi/formatting";
+import { mintedInvitation } from "@psi/invitation";
 import { selectExchangeDriver } from "@psi/exchangeDriverSelection";
 import { tooLargeReadingOf } from "@psi/managed/managedRun";
 
@@ -176,6 +178,7 @@ import type { ExchangeDriver } from "@psi/exchangeDriver";
 import type {
   ConsoleInvitationMintRequest,
   GeneratedInvitation,
+  InviterRunBasis,
 } from "@psi/invitation";
 import type {
   JobCommandLineSftpServer,
@@ -608,6 +611,18 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
       "configuration the console can run: it is gone, cannot be read, or " +
       "runs over another channel. Start over: the console opens the " +
       "configuration again and shows what it holds.",
+  }),
+  // A run of the opened configuration over another channel than the file's:
+  // the channel chosen on the review step is what has to change.
+  [OPENED_CONFIGURATION_CHANNEL_REFUSAL]: () => ({
+    category: "config",
+    title: "This run uses another channel than your alcove.yaml",
+    message:
+      "The console did not start this exchange. Your alcove.yaml connects " +
+      "over another channel than this run. Choose Start over, then under " +
+      "How will this exchange run, choose the channel your alcove.yaml names " +
+      "and start again. If this console cannot run that channel, choose " +
+      "Close this configuration to set up a new exchange.",
   }),
   // A run of the opened configuration refused over the key file beside it:
   // the folder has to be fixed.
@@ -1224,6 +1239,15 @@ export function coordinationServerUnreachableMessage(server: string): string {
   );
 }
 
+/** The invitation a browser run listens on. A run of the opened
+ * configuration has none, and only the console runs it. */
+function browserRunInvitation(basis: InviterRunBasis): GeneratedInvitation {
+  const minted = mintedInvitation(basis);
+  if (minted === undefined)
+    throw new Error("a run of the opened configuration reached the browser");
+  return minted;
+}
+
 /**
  * Register the inviter at the coordination server `minted` names. A
  * registration that server did not answer, where it is the one the
@@ -1495,7 +1519,7 @@ export function useInviterExchange({
   mountedConfigurationOpened,
   mountedConfigurationConverted,
 }: {
-  invitation: GeneratedInvitation | undefined;
+  invitation: InviterRunBasis | undefined;
   inviterName: string;
   /** The transport chosen at Review & create, driving which {@link ExchangeDriver}
    * this run builds. A live run only ever starts for a channel the selector maps
@@ -1639,7 +1663,7 @@ export function useInviterExchange({
     };
   }, [outputs]);
 
-  function start(minted: GeneratedInvitation) {
+  function start(minted: InviterRunBasis) {
     // Guard against re-entry: once a run is in flight its AbortController is
     // stored here, and starting a second would orphan the first's signal and
     // race two lifecycles on shared state. A deliberate restart (try again,
@@ -1687,6 +1711,7 @@ export function useInviterExchange({
       onPsiProgress,
       onRunNotice,
     }) => {
+      const token = browserRunInvitation(minted);
       const psi = loadPsiBackend(
         { loadWasm: () => PSI() as Promise<PSILibrary> },
         { isNode: false },
@@ -1738,7 +1763,7 @@ export function useInviterExchange({
       // atomic (the lifecycle's teardown only ever covers a returned
       // connection); the open below tears down its own failure.
       const relayPlan = await relayPlanForRun(
-        minted.sharedSecret,
+        token.sharedSecret,
         undefined,
         minted.allowedRelays,
         {
@@ -1750,14 +1775,14 @@ export function useInviterExchange({
       );
       const connection = await openRunConnectionWithRelayFallback({
         role: "inviter",
-        sharedSecret: minted.sharedSecret,
+        sharedSecret: token.sharedSecret,
         relays: relayPlan.websocketRelays,
         relayWatch: watch,
         signal,
         onCloseOutcome,
         onRunNotice,
         openWebRtc: async ({ signal: webRtcSignal, onPathFailed }) => {
-          const peer = await listenAtInvitationServer(minted, {
+          const peer = await listenAtInvitationServer(token, {
             signal: webRtcSignal,
             ...relayPlan,
             ...(onPathFailed !== undefined ? { onPathFailed } : {}),
@@ -1768,7 +1793,7 @@ export function useInviterExchange({
           const waitUntil = new Date(
             Math.min(
               Date.now() + DEFAULT_PEER_WAIT_TIMEOUT_MS,
-              Date.parse(minted.expires),
+              Date.parse(token.expires),
             ),
           );
           if (!signal.aborted) setListeningUntil(waitUntil);
@@ -1793,14 +1818,16 @@ export function useInviterExchange({
       return { ...connection, psi, prepared };
     };
 
-    const browserDriver = (): ExchangeDriver<RunOutputs> =>
-      createBrowserExchangeDriver<RunOutputs>({
+    const browserDriver = (): ExchangeDriver<RunOutputs> => {
+      const token = browserRunInvitation(minted);
+      return createBrowserExchangeDriver<RunOutputs>({
         acquire,
         exchangeRole: handshakeRoleForRendezvousRole("inviter"),
-        sharedSecret: minted.sharedSecret,
-        expires: minted.expires,
+        sharedSecret: token.sharedSecret,
+        expires: token.expires,
         generateOutput,
       });
+    };
 
     // Reached only for a server-job selection, which the selector never
     // produces for `browser`.
@@ -1809,7 +1836,7 @@ export function useInviterExchange({
         throw new Error("a browser exchange reached the server-job driver");
       return inviterServerJobTransport(
         channel,
-        minted,
+        mintedInvitation(minted) ?? {},
         mountedConfigurationOpened === true,
       );
     };
@@ -1955,11 +1982,13 @@ export function useInviterExchange({
   // failure must not re-run an exchange that already succeeded. Gated on the
   // invitation's expiry as well: re-listening on a lapsed credential cannot
   // succeed (no peer can pass it) and would keep the dead link advertised.
+  // A run of the opened configuration has no invitation to lapse.
   function tryAgain() {
+    const minted = mintedInvitation(invitation);
     if (
       invitation === undefined ||
       failure?.retry !== "offered" ||
-      !invitationUsable(invitation.expires, new Date())
+      (minted !== undefined && !invitationUsable(minted.expires, new Date()))
     )
       return;
     const retryInvitation = invitation;

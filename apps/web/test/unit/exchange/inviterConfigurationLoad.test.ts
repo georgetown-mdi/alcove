@@ -391,6 +391,7 @@ describe("every step the document covers is filled in", () => {
     );
     expect(withLists.mountedConfiguration).toEqual({
       status: "opened",
+      channel: "sftp",
       carriedThrough: ["added_setting"],
       warnings: ["connection.server.private_key"],
     });
@@ -615,6 +616,7 @@ describe("a webrtc configuration stating a relay opens to run in place", () => {
     expect(reason).toBeUndefined();
     const status = inviterCreateStatus({
       runWithheld: reason,
+      transportUnavailable: undefined,
       offlineBlocked: false,
       connectionIncomplete: false,
       coordinationServerHeld: undefined,
@@ -2034,6 +2036,7 @@ describe("an opened configuration that leaves payload.receive unset", () => {
     );
     const status = inviterCreateStatus({
       runWithheld: undefined,
+      transportUnavailable: undefined,
       offlineBlocked: false,
       connectionIncomplete: false,
       coordinationServerHeld: undefined,

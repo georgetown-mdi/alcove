@@ -28,6 +28,8 @@ import {
   JobRendezvousUnavailableError,
   JobSigningIdentityExposedError,
   MountedSigningPathsUnconvertedError,
+  OpenedConfigurationChannelError,
+  OpenedConfigurationNotRunnableError,
   SftpUnavailableError,
 } from "@jobs/jobManager";
 import {
@@ -74,6 +76,7 @@ import {
   validIntent,
   validLinkageTerms,
   validSftpIntent,
+  validWebrtcIntent,
   validZeroSetupIntent,
   validZeroSetupSftpIntent,
 } from "../../utils/jobFixtures";
@@ -2956,19 +2959,22 @@ function openedIntent(): JobFiledropExchangeIntent {
 // beside it: the CLI is pointed at that file, which it rotates in place, and
 // no secret is minted or written into the run's own folder.
 describe("the key file beside the opened configuration", () => {
-  /** A mounted working folder holding a configuration and, unless told
-   * otherwise, the given key-file body. */
-  function mountWith(keyFile: string | undefined): string {
+  /** A mounted working folder holding a configuration over `connection` and,
+   * unless told otherwise, the given key-file body. */
+  function mountWith(
+    keyFile: string | undefined,
+    connection: Record<string, unknown> = {
+      channel: "filedrop",
+      path: "/srv/exchange",
+    },
+  ): string {
     const root = tempDataRoot("opened-key");
     roots.push(root);
     fs.mkdirSync(root, { recursive: true });
     fs.writeFileSync(
       path.join(root, "alcove.yaml"),
       stringifyYaml(
-        snakeizeKeys({
-          connection: { channel: "filedrop", path: "/srv/exchange" },
-          linkageTerms: validLinkageTerms(),
-        }),
+        snakeizeKeys({ connection, linkageTerms: validLinkageTerms() }),
       ),
     );
     if (keyFile !== undefined)
@@ -3013,6 +3019,100 @@ describe("the key file beside the opened configuration", () => {
     ).toEqual({ sharedSecret: MOUNTED_SHARED_SECRET });
     expect(manager.getJobHandoff(id)?.keyFileBesideConfiguration).toBe(true);
   });
+
+  // The run composes the intent's channel into its own folder and runs it
+  // under the key file of the exchange the opened file set up over its own
+  // channel, so a run over another channel would wait for a partner who is
+  // not there.
+  test.each([
+    [
+      "sftp",
+      {
+        channel: "sftp",
+        server: { host: "sftp.partner.example", username: "county" },
+      },
+    ],
+    [
+      "webrtc",
+      {
+        channel: "webrtc",
+        role: "inviter",
+        server: { host: "broker.example", port: 443, secure: true },
+      },
+    ],
+  ] as const)(
+    "a filedrop run of an opened %s configuration is refused before anything is written",
+    async (_channel, connection) => {
+      const root = mountWith(
+        JSON.stringify({ sharedSecret: MOUNTED_SHARED_SECRET }),
+        connection,
+      );
+      const { manager, spawned } = capturingManager(root);
+      manager.openMountedConfiguration();
+      await expect(manager.createJob(openedIntent())).rejects.toThrow(
+        OpenedConfigurationChannelError,
+      );
+      expect(spawned).toHaveLength(0);
+      expect(manager.occupiedSlotId()).toBeNull();
+      expect(fs.readdirSync(root).sort()).toEqual([
+        ".alcove.key",
+        "alcove.yaml",
+      ]);
+    },
+  );
+
+  test("an sftp run of an opened filedrop configuration is refused before anything is written", async () => {
+    const root = mountWith(
+      JSON.stringify({ sharedSecret: MOUNTED_SHARED_SECRET }),
+    );
+    const { manager, spawned } = capturingManager(root);
+    armSftpConnection(manager);
+    manager.openMountedConfiguration();
+    const { sharedSecret: _omitted, ...intent } = validSftpIntent();
+    await expect(
+      manager.createJob({ ...intent, mountedConfigurationOpened: true }),
+    ).rejects.toThrow(OpenedConfigurationChannelError);
+    expect(spawned).toHaveLength(0);
+    expect(manager.occupiedSlotId()).toBeNull();
+    expect(fs.readdirSync(root).sort()).toEqual([".alcove.key", "alcove.yaml"]);
+  });
+
+  // A webrtc run of an opened file runs that file in place, which only a
+  // webrtc configuration permits.
+  test.each([
+    [
+      "sftp",
+      {
+        channel: "sftp",
+        server: { host: "sftp.partner.example", username: "county" },
+      },
+    ],
+    ["filedrop", { channel: "filedrop", path: "/srv/exchange" }],
+  ] as const)(
+    "a webrtc run of an opened %s configuration is refused before anything is written",
+    async (_channel, connection) => {
+      const root = mountWith(
+        JSON.stringify({ sharedSecret: MOUNTED_SHARED_SECRET }),
+        connection,
+      );
+      const { manager, spawned } = capturingManager(root);
+      manager.openMountedConfiguration();
+      await expect(
+        manager.createJob(
+          validWebrtcIntent({
+            sharedSecret: undefined,
+            mountedConfigurationOpened: true,
+          }),
+        ),
+      ).rejects.toThrow(OpenedConfigurationNotRunnableError);
+      expect(spawned).toHaveLength(0);
+      expect(manager.occupiedSlotId()).toBeNull();
+      expect(fs.readdirSync(root).sort()).toEqual([
+        ".alcove.key",
+        "alcove.yaml",
+      ]);
+    },
+  );
 
   test("the configuration the run loads states its max-age policy", async () => {
     // The run's CLI holds the key file beside the configuration to this

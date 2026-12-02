@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import { getDefaultLinkageTerms } from "@alcove/core";
 
 import {
+  CLOSE_CONFIGURATION_LABEL,
   CONFIGURATION_ALREADY_SAVED,
   CONFIGURATION_LOAD_SEALED,
   CONFIGURATION_READ_UNAVAILABLE,
@@ -33,6 +34,7 @@ import {
   mountedConfigurationNotices,
   mountedConfigurationOfferable,
   mountedConfigurationRead,
+  openedChannel,
   openedRelayTurnUrls,
   openedSignalingServer,
   openedWebrtcEndpoint,
@@ -149,9 +151,12 @@ describe("each answer lands the control in one state", () => {
     );
     expect(read.state).toEqual({
       status: "opened",
+      channel: "sftp",
       carriedThrough: [UNCOMPOSED_SETTING],
       warnings: ["connection.server.password"],
     });
+    expect(openedChannel(read.state)).toBe("sftp");
+    expect(openedChannel({ status: "absent" })).toBeUndefined();
     expect(read.loaded?.channel).toBe("sftp");
     expect(read.loaded?.sftpForm?.host).toBe("sftp.partner.example");
   });
@@ -315,6 +320,7 @@ describe("a webrtc configuration stating a relay", () => {
     );
     expect(read.state).toEqual({
       status: "opened",
+      channel: "webrtc",
       carriedThrough: ["authentication.token_max_age_days"],
       warnings: [],
       runsInPlace: true,
@@ -606,7 +612,7 @@ describe("the notices name the settings and say what happens to them", () => {
     expect(notices).toHaveLength(1);
     expect(notices[0]).toContain("shared folder");
     expect(notices[0]).toContain("JOB_RENDEZVOUS_DIR");
-    expect(notices[0]).toMatch(/review step/);
+    expect(notices[0]).toContain(`choose ${CLOSE_CONFIGURATION_LABEL}`);
   });
 
   test("a setting the input file cannot supply is named, not dropped", () => {
@@ -745,6 +751,7 @@ describe("a webrtc configuration stating no relay settings", () => {
   test("opens to run in place", () => {
     expect(state).toEqual({
       status: "opened",
+      channel: "webrtc",
       carriedThrough: ["authentication.token_max_age_days"],
       warnings: [],
       runsInPlace: true,

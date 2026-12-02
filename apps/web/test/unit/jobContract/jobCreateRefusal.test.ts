@@ -29,6 +29,7 @@ const SENT_TOKENS = [
   "mounted-signing-paths-unconverted",
   "mounted-signing-identity-mismatch",
   "opened-configuration-not-runnable",
+  "opened-configuration-channel",
   "sftp-credential-console-file",
   "working-folder-configuration-present",
   "working-folder-console-exchange",

@@ -58,6 +58,11 @@ export const MOUNTED_SIGNING_IDENTITY_MISMATCH_REFUSAL =
 export const OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL =
   "opened-configuration-not-runnable";
 
+/** The token for a run of the opened configuration refused because it names
+ * another channel than that configuration's, whose key file it would use. */
+export const OPENED_CONFIGURATION_CHANNEL_REFUSAL =
+  "opened-configuration-channel";
+
 /** The token for an sftp run refused because a credential file of the saved
  * connection is one of the console's own files. */
 export const SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL =
@@ -109,6 +114,7 @@ const JOB_CREATE_REFUSAL_REASONS = [
   MOUNTED_SIGNING_PATHS_UNCONVERTED_REFUSAL,
   MOUNTED_SIGNING_IDENTITY_MISMATCH_REFUSAL,
   OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL,
+  OPENED_CONFIGURATION_CHANNEL_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
   WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
   WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL,

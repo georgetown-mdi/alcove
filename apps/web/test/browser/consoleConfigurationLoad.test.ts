@@ -65,6 +65,21 @@ vi.mock("@psi/transport/rendezvous", async () =>
   (await import("./moduleMocks")).rendezvousMock(),
 );
 
+// Counts the mints, delegating each to the real one.
+const mintHarness = vi.hoisted(() => ({ mints: 0 }));
+vi.mock("@psi/invitation", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    generateInvitation: (params: unknown) => {
+      mintHarness.mints += 1;
+      return (actual.generateInvitation as (p: unknown) => Promise<unknown>)(
+        params,
+      );
+    },
+  };
+});
+
 const CONFIG_DOCUMENT = {
   channel: "sftp",
   server: { host: "sftp.partner.example", username: "county" },
@@ -163,6 +178,8 @@ function stubConfigRoute(
     sftp?: unknown;
     saveRefusal?: { error: string; reason?: string };
     createRefusal?: string;
+    /** The body `GET /api/jobs/rendezvous` answers, no mount by default. */
+    rendezvous?: unknown;
     /** The body `GET /api/jobs/config` answers once a save was written. */
     afterSave?: unknown;
     secretsEntries?: Array<{ name: string; kind: "dir" | "file" }>;
@@ -228,6 +245,8 @@ function stubConfigRoute(
       if (url === "/api/jobs/inputs/coverage") return json({ rates: [] });
       if (url === "/api/jobs/sftp")
         return json(mount.sftp ?? { configured: false });
+      if (url === "/api/jobs/rendezvous")
+        return json(mount.rendezvous ?? { configured: false });
       if (url === "/api/jobs") {
         createdBodies.push(JSON.parse(String(init?.body)) as unknown);
         writes.push("create");
@@ -277,6 +296,7 @@ afterEach(() => {
   serverAddresses.splice(0);
   writes.splice(0);
   configReads.splice(0);
+  mintHarness.mints = 0;
 });
 
 describe("the load offer on the file step", () => {
@@ -920,11 +940,24 @@ describe("the open configuration over the files it is derived across", () => {
       .toBeInTheDocument();
   });
 
-  test("a run started while it is open withholds both controls and sends no invitation", async () => {
+  /** Open a mounted configuration on `channel`, on a console with an SFTP
+   * connection and a shared folder, and reach its review step. */
+  async function reviewOpenedRun(
+    channel: "sftp" | "filedrop",
+    createRefusal?: string,
+  ): Promise<void> {
     stubConfigRoute(
       {
         status: 200,
-        body: openedBody({ ...CONFIG_DOCUMENT, metadata: STATED_COLUMNS }),
+        body: openedBody(
+          channel === "sftp"
+            ? { ...CONFIG_DOCUMENT, metadata: STATED_COLUMNS }
+            : {
+                channel: "filedrop",
+                linkageTerms: CONFIG_DOCUMENT.linkageTerms,
+                metadata: STATED_COLUMNS,
+              },
+        ),
       },
       {
         files: [CLIENTS_FILE],
@@ -934,6 +967,8 @@ describe("the open configuration over the files it is derived across", () => {
           port: 22,
           path: "/exchange",
         },
+        rendezvous: { configured: true, locator: "rendezvous-folder" },
+        ...(createRefusal !== undefined ? { createRefusal } : {}),
       },
     );
     app.render(createElement(InviterScreen));
@@ -949,9 +984,58 @@ describe("the open configuration over the files it is derived across", () => {
     await expect
       .element(page.getByText(OPENED_EXCHANGE_CONTINUES).first())
       .toBeInTheDocument();
+  }
+
+  /** Open the mounted sftp configuration, review its run, and start it. */
+  async function startOpenedSftpRun(createRefusal?: string): Promise<void> {
+    await reviewOpenedRun("sftp", createRefusal);
     await page
       .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
       .click();
+  }
+
+  test.each([
+    {
+      channel: "sftp",
+      offered: /Over SFTP, run here/,
+      withheld: /Over a shared folder, run here/,
+      runsOver: "your alcove.yaml runs over SFTP",
+    },
+    {
+      channel: "filedrop",
+      offered: /Over a shared folder, run here/,
+      withheld: /Over SFTP, run here/,
+      runsOver: "your alcove.yaml runs over a shared folder",
+    },
+  ] as const)(
+    "an open $channel configuration offers only its own channel on the review step",
+    async ({ channel, offered, withheld, runsOver }) => {
+      await reviewOpenedRun(channel);
+      await expect
+        .element(page.getByRole("radio", { name: offered }))
+        .toBeChecked();
+      await expect
+        .element(page.getByRole("radio", { name: offered }))
+        .toBeEnabled();
+      await expect
+        .element(page.getByRole("radio", { name: withheld }))
+        .toBeDisabled();
+      await expect
+        .element(page.getByRole("radio", { name: /Over WebRTC, run here/ }))
+        .toBeDisabled();
+      await expect
+        .element(page.getByText(runsOver).first())
+        .toBeInTheDocument();
+      await expect
+        .element(
+          page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }),
+        )
+        .toBeEnabled();
+    },
+  );
+
+  test("a run started while it is open withholds both controls and sends no invitation", async () => {
+    await startOpenedSftpRun();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Waiting for your partner");
@@ -963,6 +1047,7 @@ describe("the open configuration over the files it is derived across", () => {
       mountedConfigurationOpened: true,
     });
     expect(createdBodies[0]).not.toHaveProperty("sharedSecret");
+    expect(mintHarness.mints).toBe(0);
 
     // Back to the step the load sits on: the terms it filled are sealed, so
     // neither opening another configuration nor closing this one is offered.
@@ -978,6 +1063,25 @@ describe("the open configuration over the files it is derived across", () => {
     expect(
       page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }).query(),
     ).toBeNull();
+  });
+
+  test("a run refused over another channel says to start over and choose the file's channel", async () => {
+    await startOpenedSftpRun("opened-configuration-channel");
+    await expect
+      .element(
+        page
+          .getByText("This run uses another channel than your alcove.yaml")
+          .first(),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText(
+          /Choose Start over, then under How will this exchange run, choose the channel your alcove\.yaml names/,
+        ),
+      )
+      .toBeInTheDocument();
+    expect(mintHarness.mints).toBe(0);
   });
 });
 
