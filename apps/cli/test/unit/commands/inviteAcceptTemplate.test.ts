@@ -1,4 +1,7 @@
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { expect, test } from "vitest";
 
@@ -40,6 +43,24 @@ function filledAcceptCommand(instructions: string): string {
     .trim()
     .replace("<YOUR NAME, YOUR ORGANIZATION>", '"Agency B"')
     .replace("<YOUR PATH TO THE SHARED FOLDER>", "/srv/drop")
+    .replace("<INVITATION FILE>", "invitation.txt")
+    .replace("<INPUT_FILE>", "input.csv");
+  expect(filled).not.toMatch(/[<>]/);
+  return filled;
+}
+
+/** The split-pair template's accept command with each placeholder filled in
+ * as a partner would fill it. */
+function filledSplitCommand(instructions: string): string {
+  const command = instructions
+    .split("\n")
+    .find((line) => line.startsWith("  alcove accept "));
+  expect(command).toBeDefined();
+  const filled = (command ?? "")
+    .trim()
+    .replace("<YOUR NAME, YOUR ORGANIZATION>", '"Agency B"')
+    .replace("<YOUR PATH TO THE FOLDER YOU WRITE TO>", "/srv/out")
+    .replace("<YOUR PATH TO THE FOLDER YOU READ FROM>", "/srv/in")
     .replace("<INVITATION FILE>", "invitation.txt")
     .replace("<INPUT_FILE>", "input.csv");
   expect(filled).not.toMatch(/[<>]/);
@@ -91,18 +112,17 @@ test.skipIf(process.platform === "win32")(
     // the one this party reads from.
     expect(command).toBe(
       "  alcove accept --identity <YOUR NAME, YOUR ORGANIZATION> " +
-        '--outbound-path=<YOUR PATH TO THE "to-agency-a" FOLDER> ' +
+        "--outbound-path=<YOUR PATH TO THE FOLDER YOU WRITE TO> " +
         "--retain-files " +
-        'file://<YOUR PATH TO THE "to-agency-b" FOLDER> ' +
+        "file://<YOUR PATH TO THE FOLDER YOU READ FROM> " +
         '"@<INVITATION FILE>" <INPUT_FILE>',
     );
-    const filled = (command ?? "")
-      .trim()
-      .replace("<YOUR NAME, YOUR ORGANIZATION>", '"Agency B"')
-      .replace('<YOUR PATH TO THE "to-agency-a" FOLDER>', "/srv/out")
-      .replace('<YOUR PATH TO THE "to-agency-b" FOLDER>', "/srv/in")
-      .replace("<INVITATION FILE>", "invitation.txt")
-      .replace("<INPUT_FILE>", "input.csv");
+    expect(instructions.split("\n").slice(2)).toEqual([
+      "after saving the invitation printed above in <INVITATION FILE>.",
+      'They write to the folder named "to-agency-a" and read from the folder ' +
+        'named "to-agency-b".',
+    ]);
+    const filled = filledSplitCommand(instructions);
     const words = shellWords(filled);
     expect(words.slice(0, 5)).toEqual([
       "accept",
@@ -116,6 +136,45 @@ test.skipIf(process.platform === "win32")(
     if (resolved.mode !== "online") return;
     expect(resolved.url.pathname).toBe("/srv/in");
     expect(resolved.invitation).toBe("@invitation.txt");
+  },
+);
+
+test.skipIf(process.platform === "win32").each([
+  ["a$(touch PWNED)", "b`touch PWNED`"],
+  ['x" ; touch PWNED ; echo "', "plain"],
+])(
+  "a split shared-folder template keeps the inviter's folder names %j and %j out of the accept command",
+  (inboundPath, outboundPath) => {
+    const instructions = partnerAcceptInstructions({
+      url: new URL("file:///srv/drop"),
+      channel: "filedrop",
+      endpoint: { channel: "filedrop", inboundPath, outboundPath },
+    });
+    const lines = instructions.split("\n");
+    const command = lines.find((line) => line.startsWith("  alcove accept"));
+    expect(command).toBeDefined();
+    for (const forbidden of ["$(", "`", inboundPath, outboundPath])
+      expect(command).not.toContain(forbidden);
+    expect(
+      lines.some(
+        (line) =>
+          line.includes(`"${inboundPath}"`) &&
+          line.includes(`"${outboundPath}"`),
+      ),
+    ).toBe(true);
+
+    const dir = mkdtempSync(join(tmpdir(), "alcove-accept-template-"));
+    try {
+      const run = spawnSync(
+        "sh",
+        ["-c", `alcove() { :; }; ${filledSplitCommand(instructions)}`],
+        { cwd: dir, encoding: "utf8" },
+      );
+      expect(run.status, run.stderr).toBe(0);
+      expect(readdirSync(dir)).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   },
 );
 

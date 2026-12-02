@@ -1628,6 +1628,31 @@ test("validateInvite: a placeholder username or credential beside complete endpo
   }
 });
 
+test("validateInvite: a placeholder the schema rejects outside the endpoint fields mints with no endpoint", async () => {
+  const placeholderFingerprint = {
+    channel: "sftp",
+    server: {
+      host: "sftp.example.org",
+      path: "/exchanges/agency-b",
+      username: "agency-a",
+      host_key_fingerprint: "REPLACE_WITH_FP",
+    },
+  };
+  const { token } = await inviteFromConnection(placeholderFingerprint);
+  expect(token.connectionEndpoint).toBeUndefined();
+
+  // The same invalid value with no placeholder in it is still refused.
+  await expect(
+    inviteFromConnection({
+      ...placeholderFingerprint,
+      server: {
+        ...placeholderFingerprint.server,
+        host_key_fingerprint: "not-a-fingerprint",
+      },
+    }),
+  ).rejects.toThrow(UsageError);
+});
+
 test("validateInvite: a placeholder sftp or filedrop block names no endpoint", async () => {
   for (const connection of [
     {

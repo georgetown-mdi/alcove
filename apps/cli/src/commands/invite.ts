@@ -32,6 +32,7 @@ import {
   MAX_FOLDER_NAME_LENGTH,
   isBareFolderName,
   lastPathSegment,
+  safeParseConnectionConfigAwaitingAddress,
 } from "@alcove/core";
 import type {
   ConnectionConfig,
@@ -336,11 +337,17 @@ const INVITATION_ENDPOINT_FIELDS: ReadonlySet<string> = new Set([
  * Whether a raw sftp or filedrop connection block holds no placeholder in a
  * field its invitation endpoint is built from. A placeholder anywhere else,
  * such as the username or a credential, does not count: the endpoint never
- * names those fields.
+ * names those fields. A block holding a placeholder that the connection schema
+ * rejects is not complete either: it mints with no endpoint, where a block
+ * holding none is validated and refused.
  */
 function endpointFieldsComplete(block: Record<string, unknown>): boolean {
-  return configPlaceholderFields(block, ["connection"]).every(
-    (field) => !INVITATION_ENDPOINT_FIELDS.has(field),
+  const placeholders = configPlaceholderFields(block, ["connection"]);
+  if (placeholders.some((field) => INVITATION_ENDPOINT_FIELDS.has(field)))
+    return false;
+  return (
+    placeholders.length === 0 ||
+    safeParseConnectionConfigAwaitingAddress(block).success
   );
 }
 
@@ -2054,7 +2061,8 @@ export function partnerAcceptInstructions(
   return (
     "Your partner accepts and runs the exchange with:\n" +
     `${acceptCommand(partnerServerArgument(online.url, online.endpoint))}\n` +
-    `${invitationFileLine("invitation")}.`
+    `${invitationFileLine("invitation")}.` +
+    splitFolderLine(online.url, online.endpoint)
   );
 }
 
@@ -2084,20 +2092,47 @@ const SHARED_FOLDER_PLACEHOLDER = "file://<YOUR PATH TO THE SHARED FOLDER>";
  * folder by placeholder, or the SFTP server with any credentials embedded in
  * the URL stripped -- the partner supplies their own, and a password must not
  * reach the terminal or logs. A split filedrop endpoint names only its folders,
- * so the partner gives a path for each: the folder this party writes to in
- * the URL, the one it reads from as `--outbound-path`.
+ * so the partner gives a path for each: the folder they write to as
+ * `--outbound-path`, the one they read from in the URL. The inviter's folder
+ * names stay out of the command, which the partner pastes into a shell;
+ * {@link splitFolderLine} names them beside it.
  */
 function partnerServerArgument(
   url: URL,
   endpoint: ConnectionEndpoint | undefined,
 ): string {
   if (url.protocol !== "file:") return redactUrlCredentials(url);
-  if (endpoint?.channel !== "filedrop" || endpoint.inboundPath === undefined)
-    return SHARED_FOLDER_PLACEHOLDER;
-  const folder = (name: string | undefined): string =>
-    `<YOUR PATH TO THE "${redactAndSanitizeForDisplay(name ?? "")}" FOLDER>`;
+  if (!isSplitFiledropEndpoint(endpoint)) return SHARED_FOLDER_PLACEHOLDER;
   return (
-    `--outbound-path=${folder(endpoint.inboundPath)} --retain-files ` +
-    `file://${folder(endpoint.outboundPath)}`
+    "--outbound-path=<YOUR PATH TO THE FOLDER YOU WRITE TO> --retain-files " +
+    "file://<YOUR PATH TO THE FOLDER YOU READ FROM>"
+  );
+}
+
+function isSplitFiledropEndpoint(
+  endpoint: ConnectionEndpoint | undefined,
+): endpoint is ConnectionEndpoint & {
+  channel: "filedrop";
+  inboundPath: string;
+} {
+  return endpoint?.channel === "filedrop" && endpoint.inboundPath !== undefined;
+}
+
+/**
+ * The line, after the accept command, naming the two folders of a split
+ * filedrop endpoint as the inviter calls them, or nothing for any other
+ * invitation. The names are the inviter's text, so they appear here and never
+ * in the command line.
+ */
+function splitFolderLine(
+  url: URL,
+  endpoint: ConnectionEndpoint | undefined,
+): string {
+  if (url.protocol !== "file:" || !isSplitFiledropEndpoint(endpoint)) return "";
+  const named = (name: string | undefined): string =>
+    `"${redactAndSanitizeForDisplay(name ?? "")}"`;
+  return (
+    `\nThey write to the folder named ${named(endpoint.inboundPath)} and ` +
+    `read from the folder named ${named(endpoint.outboundPath)}.`
   );
 }
