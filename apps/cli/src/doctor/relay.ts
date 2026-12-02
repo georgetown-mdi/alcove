@@ -368,8 +368,8 @@ function causeNotReportedMeaning(
   return `${meaning} ${OWN_RELAY_REFUSES_UNTIL_ENROLLED}`;
 }
 
-/** The error code of a TURN relay refusing the credential (RFC 8656). */
-export const TURN_CREDENTIAL_REFUSED_CODE = 401;
+/** The error codes of a TURN relay refusing the credential (RFC 8656). */
+export const TURN_CREDENTIAL_REFUSED_CODES: ReadonlyArray<number> = [401, 441];
 
 /** The error code of a TURN relay this host did not reach (W3C WebRTC). */
 export const TURN_SERVER_NOT_REACHED_CODE = 701;
@@ -476,7 +476,7 @@ function turnFailureWords(
   errorCodes: ReadonlyArray<number>,
   enrollment: RelayCheckEnrollment | undefined,
 ): RelayCheckWords | undefined {
-  if (errorCodes.includes(TURN_CREDENTIAL_REFUSED_CODE))
+  if (errorCodes.some((code) => TURN_CREDENTIAL_REFUSED_CODES.includes(code)))
     return credentialRefusedWords(target, enrollment);
   if (errorCodes.includes(TURN_SERVER_NOT_REACHED_CODE))
     return serverNotReachedWords(target.transport);

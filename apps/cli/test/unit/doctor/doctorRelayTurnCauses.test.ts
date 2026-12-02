@@ -9,7 +9,6 @@ import type { RTCIceServer } from "werift";
 import { checkRelay, relayHandler } from "../../../src/commands/doctor";
 import {
   RELAY_NOT_REACHED_REMEDY,
-  TURN_CREDENTIAL_REFUSED_CODE,
   TURN_SERVER_NOT_REACHED_CODE,
 } from "../../../src/doctor/relay";
 import type { RelayCandidateGathering } from "../../../src/doctor/relay";
@@ -97,6 +96,9 @@ vi.mock("werift", () => ({
 }));
 
 snapshotDiagnosticSinkAndLevel();
+
+const UNAUTHORIZED_CODE = 401;
+const WRONG_CREDENTIALS_CODE = 441;
 
 const SECRET = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM";
 const OWN_TURN = "turn:own-relay.example.org:3478?transport=tcp";
@@ -220,7 +222,7 @@ describe("a refused credential, error code 401", () => {
   test("names the static username and credential of the entry", async () => {
     writeConnection({ turn: [{ url: OWN_TURN, ...STATIC_PAIR }] });
 
-    const check = await turnCheck([TURN_CREDENTIAL_REFUSED_CODE]);
+    const check = await turnCheck([UNAUTHORIZED_CODE]);
 
     expect(check).toMatchObject({
       status: "fail",
@@ -238,9 +240,7 @@ describe("a refused credential, error code 401", () => {
   test("at a relay of one's own, enroll the relay key there", async () => {
     writeConnection({ turn: [{ url: OWN_TURN }] });
 
-    await expect(
-      turnCheck([TURN_CREDENTIAL_REFUSED_CODE]),
-    ).resolves.toMatchObject({
+    await expect(turnCheck([UNAUTHORIZED_CODE])).resolves.toMatchObject({
       status: "fail",
       meaning: `${REFUSED_DERIVED} ${OWN_RELAY_ENROLL}`,
       action:
@@ -252,9 +252,7 @@ describe("a refused credential, error code 401", () => {
   test("at the invitation's relay with no registrar, the partner enrolls", async () => {
     writeConnection({ invitation_relay: { turn: [INVITATION_TURN] } });
 
-    await expect(
-      turnCheck([TURN_CREDENTIAL_REFUSED_CODE]),
-    ).resolves.toMatchObject({
+    await expect(turnCheck([UNAUTHORIZED_CODE])).resolves.toMatchObject({
       status: "fail",
       meaning:
         `${REFUSED_DERIVED} This relay refuses the credential derived from ` +
@@ -274,10 +272,7 @@ describe("a refused credential, error code 401", () => {
     });
 
     await expect(
-      turnCheck(
-        [TURN_CREDENTIAL_REFUSED_CODE],
-        [jsonResponse(409, { error: "no" })],
-      ),
+      turnCheck([UNAUTHORIZED_CODE], [jsonResponse(409, { error: "no" })]),
     ).resolves.toMatchObject({
       status: "fail",
       meaning:
@@ -299,10 +294,7 @@ describe("a refused credential, error code 401", () => {
     });
 
     await expect(
-      turnCheck(
-        [TURN_CREDENTIAL_REFUSED_CODE],
-        [registrationAnswer(null, LAPSES_AT)],
-      ),
+      turnCheck([UNAUTHORIZED_CODE], [registrationAnswer(null, LAPSES_AT)]),
     ).resolves.toMatchObject({
       status: "fail",
       meaning:
@@ -319,9 +311,64 @@ describe("a refused credential, error code 401", () => {
     writeConnection({ turn: [{ url: OWN_TURN }] });
 
     await expect(
-      turnCheck([TURN_SERVER_NOT_REACHED_CODE, TURN_CREDENTIAL_REFUSED_CODE]),
+      turnCheck([TURN_SERVER_NOT_REACHED_CODE, UNAUTHORIZED_CODE]),
     ).resolves.toMatchObject({
       meaning: `${REFUSED_DERIVED} ${OWN_RELAY_ENROLL}`,
+    });
+  });
+});
+
+describe("a refused credential, error code 441", () => {
+  test("names the static username and credential of the entry as a 401 does", async () => {
+    writeConnection({ turn: [{ url: OWN_TURN, ...STATIC_PAIR }] });
+
+    const check = await turnCheck([WRONG_CREDENTIALS_CODE]);
+
+    expect(check).toMatchObject({
+      status: "fail",
+      url: OWN_TURN,
+      meaning:
+        "the relay answered and refused the username and credential the " +
+        "check presented, the ones a run presents there.",
+      action:
+        "Check the username and credential configured for this relay, " +
+        "then run this check again.",
+    });
+  });
+
+  test("at a relay of one's own, gives the words a 401 gets", async () => {
+    writeConnection({ turn: [{ url: OWN_TURN }] });
+
+    await expect(turnCheck([WRONG_CREDENTIALS_CODE])).resolves.toMatchObject({
+      status: "fail",
+      meaning: `${REFUSED_DERIVED} ${OWN_RELAY_ENROLL}`,
+      action:
+        "Enroll this exchange's relay key at the relay's registrar with " +
+        "alcove enroll-relay, then run this check again.",
+    });
+  });
+
+  test("outranks a 701 the same gathering reported", async () => {
+    writeConnection({ turn: [{ url: OWN_TURN }] });
+
+    await expect(
+      turnCheck([TURN_SERVER_NOT_REACHED_CODE, WRONG_CREDENTIALS_CODE]),
+    ).resolves.toMatchObject({
+      meaning: `${REFUSED_DERIVED} ${OWN_RELAY_ENROLL}`,
+    });
+  });
+
+  test("names the provider that minted the credential", async () => {
+    writeConnection({ turn: [CLOUDFLARE_ENTRY] });
+
+    await expect(
+      turnCheck([WRONG_CREDENTIALS_CODE], [minted()]),
+    ).resolves.toMatchObject({
+      status: "fail",
+      url: MINTED_443,
+      meaning:
+        "the relay answered and refused the username and credential " +
+        "Cloudflare minted for this check, as it mints them for a run.",
     });
   });
 });
@@ -421,7 +468,7 @@ describe("an enrollment a run makes for the invitation's WebSocket relay alone",
     "a 401 at one's own TURN relay, the enrollment %s, gives the own relay's words",
     async (_label, answer) => {
       await expect(
-        turnCheck([TURN_CREDENTIAL_REFUSED_CODE], [answer()]),
+        turnCheck([UNAUTHORIZED_CODE], [answer()]),
       ).resolves.toMatchObject({
         status: "fail",
         url: OWN_TURN,
@@ -464,7 +511,7 @@ describe("a credential a provider minted, error code 401", () => {
     writeConnection({ turn: [CLOUDFLARE_ENTRY] });
 
     await expect(
-      turnCheck([TURN_CREDENTIAL_REFUSED_CODE], [minted()]),
+      turnCheck([UNAUTHORIZED_CODE], [minted()]),
     ).resolves.toMatchObject({
       status: "fail",
       url: MINTED_443,
@@ -485,7 +532,7 @@ describe("a credential a provider minted, error code 401", () => {
     });
 
     await expect(
-      turnCheck([TURN_CREDENTIAL_REFUSED_CODE], [minted()]),
+      turnCheck([UNAUTHORIZED_CODE], [minted()]),
     ).resolves.toMatchObject({
       status: "fail",
       url: OWN_TURN,
@@ -509,7 +556,7 @@ test("a relay candidate gathered is ok whatever error codes came with it", async
     gather: () =>
       Promise.resolve({
         gathered: true,
-        errorCodes: [TURN_CREDENTIAL_REFUSED_CODE],
+        errorCodes: [UNAUTHORIZED_CODE],
       }),
   });
 
@@ -561,7 +608,7 @@ test.each([
   async (_label, connection, mints) => {
     writeConnection(connection);
     if (mints) fetchSpy.mockImplementation(() => Promise.resolve(minted()));
-    fakePeer.codes = [TURN_CREDENTIAL_REFUSED_CODE];
+    fakePeer.codes = [UNAUTHORIZED_CODE];
     const logFile = path.join(dir, "doctor.log");
 
     const human = await runHandler({ "log-level": "debug" });
