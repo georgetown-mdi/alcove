@@ -7,6 +7,7 @@
 import { selectExchangeDriver } from "./exchangeDriverSelection";
 
 import type { DeploymentProfile } from "@utils/clientConfig";
+import type { OpenedChannel } from "@jobContract/disclosedConfiguration";
 
 import type { ExchangeDriverSelection } from "./exchangeDriverSelection";
 
@@ -106,18 +107,16 @@ const CONSOLE_TRANSPORT_ORDER: ReadonlyArray<Transport> = [
  * `sftpConfigured` means authored-and-complete; an unconfigured SFTP card still
  * offers to run here with `authoringRequired` set. `sftpSaveFilePreferred` runs
  * SFTP through the operator's own command-line tool instead.
- * `configurationOpened` disables `webrtc`, whose run writes an `alcove.yaml`
- * of its own into the folder the open configuration was read from, unless
- * `openedRunsInPlace`: the open configuration is a webrtc one, which the run
- * runs as it is.
+ * `openedChannel` is the channel of a configuration open from the working
+ * folder: job create refuses a run of it over any other channel, so every
+ * other card is disabled and the default is that channel's card.
  */
 export function availableTransports(
   consoleBuild: boolean,
   sftpConfigured: boolean,
   rendezvousConfigured: boolean,
   sftpSaveFilePreferred = false,
-  configurationOpened = false,
-  openedRunsInPlace = false,
+  openedChannel?: OpenedChannel,
 ): AvailableTransports {
   const profile: DeploymentProfile = consoleBuild ? "console" : "hosted";
   const order = consoleBuild ? CONSOLE_TRANSPORT_ORDER : HOSTED_TRANSPORT_ORDER;
@@ -126,7 +125,7 @@ export function availableTransports(
       consoleBuild &&
       (transport === "browser" ||
         (transport === "filedrop" && !rendezvousConfigured) ||
-        (transport === "webrtc" && configurationOpened && !openedRunsInPlace));
+        (openedChannel !== undefined && transport !== openedChannel));
     const runMode: TransportRunMode = selectExchangeDriver(
       transport,
       profile,
@@ -140,13 +139,15 @@ export function availableTransports(
       !sftpSaveFilePreferred;
     return { transport, disabled, runMode, authoringRequired };
   });
-  const defaultTransport: Transport = consoleBuild
-    ? sftpConfigured
-      ? "sftp"
-      : rendezvousConfigured
-        ? "filedrop"
-        : "sftp"
-    : "browser";
+  const defaultTransport: Transport = !consoleBuild
+    ? "browser"
+    : openedChannel !== undefined
+      ? openedChannel
+      : sftpConfigured
+        ? "sftp"
+        : rendezvousConfigured
+          ? "filedrop"
+          : "sftp";
   return { options, defaultTransport };
 }
 
@@ -220,8 +221,28 @@ function capabilityNoteFor(
         ? `${joinNouns(cli)} exchanges save a file for the command-line tool`
         : `This console saves a file for the command-line tool to run ${joinNouns(cli)} exchanges`,
     );
-  parts.push("no exchange runs in this browser tab");
+  parts.push(
+    parts.length > 0
+      ? "no exchange runs in this browser tab"
+      : "No exchange runs in this browser tab",
+  );
   return `${parts.join("; ")}.`;
+}
+
+const OPENED_CHANNEL_NOUN: Record<OpenedChannel, string> = {
+  sftp: "SFTP",
+  filedrop: "a shared folder",
+  webrtc: "WebRTC",
+};
+
+/** Why a card is disabled while a configuration on another channel is open. */
+function openedChannelOnlyReason(openedChannel: OpenedChannel): string {
+  return (
+    "Unavailable while a configuration from your folder is open: your " +
+    `alcove.yaml runs over ${OPENED_CHANNEL_NOUN[openedChannel]}. To use ` +
+    "this channel, choose Close this configuration on the first step and " +
+    "set up a new exchange."
+  );
 }
 
 /** The Review & create transport-chooser copy for the deployment. Hosted keeps
@@ -229,9 +250,10 @@ function capabilityNoteFor(
  * On the console (`consoleBuild`) Browser is disabled as out of scope; filedrop
  * runs here when `rendezvousConfigured`; SFTP runs here reading the file on the
  * console when `sftpConfigured`, else inviting the operator to author a
- * connection unless `sftpSaveFilePreferred`; WebRTC runs here, unless a
- * configuration from the folder is open. Both the SFTP copy and the
- * capability note derive from {@link availableTransports}. */
+ * connection unless `sftpSaveFilePreferred`; WebRTC runs here. While a
+ * configuration from the folder is open, every card but its channel's states
+ * why it is disabled. Both the SFTP copy and the capability note derive from
+ * {@link availableTransports}. */
 interface TransportChooserCopy {
   browserLabel: string;
   browserDescription: string;
@@ -264,16 +286,14 @@ export function transportChooserCopy(
   rendezvousConfigured: boolean,
   sftpSaveFilePreferred = false,
   rendezvousShape: RendezvousShape = {},
-  configurationOpened = false,
-  openedRunsInPlace = false,
+  openedChannel?: OpenedChannel,
 ): TransportChooserCopy {
   const available = availableTransports(
     consoleBuild,
     sftpConfigured,
     rendezvousConfigured,
     sftpSaveFilePreferred,
-    configurationOpened,
-    openedRunsInPlace,
+    openedChannel,
   );
   const sftpOption = available.options.find(
     (option) => option.transport === "sftp",
@@ -281,6 +301,14 @@ export function transportChooserCopy(
   const sftpRunsHere = sftpOption?.runMode === "server-job";
   const sftpAuthoringRequired = sftpOption?.authoringRequired === true;
   const filedropRunsHere = consoleBuild && rendezvousConfigured;
+  const otherChannelReason =
+    consoleBuild && openedChannel !== undefined
+      ? openedChannelOnlyReason(openedChannel)
+      : undefined;
+  const openedChannelDisables = (
+    transport: OpenedChannel,
+  ): string | undefined =>
+    transport === openedChannel ? undefined : otherChannelReason;
   return {
     browserLabel: "Live, in this browser",
     browserDescription: consoleBuild
@@ -289,32 +317,36 @@ export function transportChooserCopy(
     filedropLabel: filedropRunsHere
       ? "Over a shared folder, run here"
       : "Over a shared folder, run by the command-line tool",
-    filedropDescription: filedropRunsHere
-      ? rendezvousShape.split === true
-        ? "Runs the exchange here against the two shared folders mounted on this console: it reads your partner's files out of one and writes yours into the other. That needs retain mode, so choose to keep every exchange file in the settings below. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation and runs their half against the same two folders."
-        : "Runs the exchange here against the shared folder mounted on this console. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation and runs their half against the same shared folder."
-      : consoleBuild
-        ? // The console's own reason wins where it has one: an incoherent pair
-          // reports itself unconfigured, and the generic mount-a-directory
-          // message would otherwise tell an operator who already mounted two
-          // to add a third.
-          (rendezvousShape.problem ??
-          "Unavailable: mount a shared folder and set JOB_RENDEZVOUS_DIR to it to run a shared-folder exchange here.")
-        : "Saves an exchange file the command-line tool runs against a folder both parties can reach.",
+    filedropDescription:
+      openedChannelDisables("filedrop") ??
+      (filedropRunsHere
+        ? rendezvousShape.split === true
+          ? "Runs the exchange here against the two shared folders mounted on this console: it reads your partner's files out of one and writes yours into the other. That needs retain mode, so choose to keep every exchange file in the settings below. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation and runs their half against the same two folders."
+          : "Runs the exchange here against the shared folder mounted on this console. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation and runs their half against the same shared folder."
+        : consoleBuild
+          ? // The console's own reason wins where it has one: an incoherent pair
+            // reports itself unconfigured, and the generic mount-a-directory
+            // message would otherwise tell an operator who already mounted two
+            // to add a third.
+            (rendezvousShape.problem ??
+            "Unavailable: mount a shared folder and set JOB_RENDEZVOUS_DIR to it to run a shared-folder exchange here.")
+          : "Saves an exchange file the command-line tool runs against a folder both parties can reach."),
     sftpLabel: sftpRunsHere
       ? "Over SFTP, run here"
       : "Over SFTP, run by the Alcove command-line tool",
-    sftpDescription: sftpRunsHere
-      ? sftpAuthoringRequired
-        ? "Runs the exchange here over an SFTP connection you set up below. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation."
-        : "Runs the exchange here through the SFTP connection set up on this machine. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation."
-      : "Saves an exchange file that runs the command-line tool over your SFTP server. Your partner accepts with the same invitation.",
+    sftpDescription:
+      openedChannelDisables("sftp") ??
+      (sftpRunsHere
+        ? sftpAuthoringRequired
+          ? "Runs the exchange here over an SFTP connection you set up below. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation."
+          : "Runs the exchange here through the SFTP connection set up on this machine. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation."
+        : "Saves an exchange file that runs the command-line tool over your SFTP server. Your partner accepts with the same invitation."),
     webrtcLabel: "Over WebRTC, run here",
-    webrtcDescription: openedRunsInPlace
-      ? "Runs the alcove.yaml you opened here, connecting to your partner through the coordination server and any relay it names, shown below. Your file is read on this console, not uploaded from your browser."
-      : configurationOpened
-        ? "Unavailable while a configuration from your folder is open: this exchange writes its own alcove.yaml into your folder. Close the configuration on the first step to set the exchange up here."
-        : "Runs the exchange here, connecting to your partner through the coordination server you set below, and through the relay you set there when a direct connection fails. Your partner accepts in the Alcove web app or with the command-line tool. Your file is read on this console, not uploaded from your browser.",
+    webrtcDescription:
+      openedChannel === "webrtc"
+        ? "Runs the alcove.yaml you opened here, connecting to your partner through the coordination server and any relay it names, shown below. Your file is read on this console, not uploaded from your browser."
+        : (openedChannelDisables("webrtc") ??
+          "Runs the exchange here, connecting to your partner through the coordination server you set below, and through the relay you set there when a direct connection fails. Your partner accepts in the Alcove web app or with the command-line tool. Your file is read on this console, not uploaded from your browser."),
     capabilityNote: capabilityNoteFor(consoleBuild, available),
   };
 }

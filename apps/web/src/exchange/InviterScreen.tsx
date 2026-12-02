@@ -167,6 +167,7 @@ import {
   inPlaceSigningIdentityShown,
   inPlaceSigningIdentityWithheldReason,
   openedAllowedRelays,
+  openedChannel,
   openedRelayTurnUrls,
   openedSignalingServer,
   openedWebrtcEndpoint,
@@ -655,14 +656,13 @@ export function InviterScreen() {
     sftpInfo === undefined ? undefined : sftpInfo.connection;
   const sftpConfigured = sftpConnection != null;
   const rendezvousConfigured = rendezvous?.configured === true;
-  const configurationOpened = mountedConfiguration.status === "opened";
+  const configurationChannel = openedChannel(mountedConfiguration);
   const available = availableTransports(
     isConsoleBuild(),
     sftpConfigured,
     rendezvousConfigured,
     sftpSaveFilePreferred,
-    configurationOpened,
-    openedRunsInPlace,
+    configurationChannel,
   );
   const transport = editor?.transport ?? available.defaultTransport;
   // How the chosen transport runs, from the chooser's own policy (which offers a
@@ -2149,8 +2149,7 @@ export function InviterScreen() {
                 sftpConnection={sftpConnection}
                 signalingServer={signalingServer}
                 onSignalingServer={setSignalingServer}
-                configurationOpened={configurationOpened}
-                openedRunsInPlace={openedRunsInPlace}
+                openedChannel={configurationChannel}
                 openedSignalingServer={openedSignalingServer(
                   mountedConfiguration,
                 )}

@@ -85,6 +85,7 @@ import {
   transportRunMode,
 } from "@psi/transportChooser";
 
+import { CLOSE_CONFIGURATION_LABEL } from "@console/mountedConfiguration";
 import { COORDINATION_SERVER_MISSING } from "@console/signalingServerModel";
 import { OFFLINE_EXCHANGE_REASON } from "@psi/offlineExchangeGate";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
@@ -809,8 +810,17 @@ describe("the create gate and the two sentences that state it", () => {
   const RUN_WITHHELD =
     "The console cannot run a webrtc configuration opened from your " +
     "folder.";
+  const TRANSPORT_UNAVAILABLE = transportChooserCopy(
+    true,
+    true,
+    true,
+    false,
+    {},
+    "sftp",
+  ).filedropDescription;
   const clearGates: InviterCreateGates = {
     runWithheld: undefined,
+    transportUnavailable: undefined,
     offlineBlocked: false,
     connectionIncomplete: false,
     coordinationServerHeld: undefined,
@@ -839,6 +849,12 @@ describe("the create gate and the two sentences that state it", () => {
       gates: { ...clearGates, runWithheld: RUN_WITHHELD },
       statusLine: RUN_WITHHELD,
       announcement: RUN_WITHHELD,
+    },
+    {
+      gate: "transportUnavailable",
+      gates: { ...clearGates, transportUnavailable: TRANSPORT_UNAVAILABLE },
+      statusLine: TRANSPORT_UNAVAILABLE,
+      announcement: TRANSPORT_UNAVAILABLE,
     },
     {
       gate: "offlineBlocked",
@@ -1381,13 +1397,18 @@ describe("availableTransports matrix", () => {
       for (const sftpConfigured of [false, true])
         for (const rendezvous of [false, true])
           for (const saveFilePreferred of [false, true])
-            for (const configurationOpened of [false, true]) {
+            for (const opened of [
+              undefined,
+              "sftp",
+              "filedrop",
+              "webrtc",
+            ] as const) {
               const available = availableTransports(
                 consoleBuild,
                 sftpConfigured,
                 rendezvous,
                 saveFilePreferred,
-                configurationOpened,
+                opened,
               );
               expect(
                 available.options.map((option) => option.transport).sort(),
@@ -1404,23 +1425,89 @@ describe("availableTransports matrix", () => {
     }
   });
 
-  test("the console runs WebRTC here, withheld while a configuration is open", () => {
+  test("the console runs WebRTC here, withheld while another configuration is open", () => {
     const open = new Map(
-      availableTransports(true, false, false, false, false).options.map(
-        (option) => [option.transport, option],
-      ),
+      availableTransports(true, false, false, false).options.map((option) => [
+        option.transport,
+        option,
+      ]),
     );
     expect(open.get("webrtc")).toMatchObject({
       disabled: false,
       runMode: "server-job",
       authoringRequired: false,
     });
-    const opened = availableTransports(true, true, false, false, true);
+    const opened = availableTransports(true, true, false, false, "sftp");
     expect(transportOffered(opened, "webrtc")).toBe(false);
     expect(opened.defaultTransport).toBe("sftp");
     expect(
       transportOffered(availableTransports(false, false, false), "webrtc"),
     ).toBe(false);
+  });
+
+  // The cards offered while a configuration is open, by its channel, against
+  // a console with an SFTP connection and a shared folder: job create refuses
+  // a run of it over any other channel.
+  test.each([
+    {
+      opened: undefined,
+      offered: ["sftp", "filedrop", "webrtc"],
+      defaultTransport: "sftp",
+    },
+    { opened: "sftp", offered: ["sftp"], defaultTransport: "sftp" },
+    { opened: "filedrop", offered: ["filedrop"], defaultTransport: "filedrop" },
+    { opened: "webrtc", offered: ["webrtc"], defaultTransport: "webrtc" },
+  ] as const)(
+    "an open $opened configuration offers only its own channel",
+    ({ opened, offered, defaultTransport }) => {
+      const available = availableTransports(true, true, true, false, opened);
+      const enabled = available.options
+        .filter((option) => !option.disabled)
+        .map((option) => option.transport);
+      expect(enabled).toEqual(offered);
+      expect(available.defaultTransport).toBe(defaultTransport);
+      expect(transportOffered(available, available.defaultTransport)).toBe(
+        true,
+      );
+    },
+  );
+
+  test("the default is an enabled card wherever any card is enabled", () => {
+    for (const sftpConfigured of [false, true])
+      for (const rendezvous of [false, true])
+        for (const saveFilePreferred of [false, true])
+          for (const opened of [
+            undefined,
+            "sftp",
+            "filedrop",
+            "webrtc",
+          ] as const) {
+            const available = availableTransports(
+              true,
+              sftpConfigured,
+              rendezvous,
+              saveFilePreferred,
+              opened,
+            );
+            if (available.options.some((option) => !option.disabled))
+              expect(
+                transportOffered(available, available.defaultTransport),
+              ).toBe(true);
+          }
+  });
+
+  test("an open shared-folder configuration with no folder mounted offers no card", () => {
+    const available = availableTransports(true, true, false, false, "filedrop");
+    expect(available.options.every((option) => option.disabled)).toBe(true);
+    expect(available.defaultTransport).toBe("filedrop");
+  });
+
+  test("a hosted build ignores an open configuration", () => {
+    expect(
+      availableTransports(false, false, false, false, "sftp").options.map(
+        (option) => option.disabled,
+      ),
+    ).toEqual([false, false, false]);
   });
 
   test("console with a rendezvous mount and no sftp server defaults to filedrop", () => {
@@ -1475,13 +1562,57 @@ describe("transport chooser copy by deployment", () => {
     expect(copy.webrtcDescription).toContain("through the relay you set there");
     expect(copy.webrtcDescription).not.toContain("Direct connections only");
     expect(copy.capabilityNote).toContain("WebRTC exchanges here");
-    const opened = transportChooserCopy(true, false, true, false, {}, true);
+    const opened = transportChooserCopy(true, false, true, false, {}, "sftp");
     expect(opened.webrtcDescription).toContain(
       "Unavailable while a configuration from your folder is open",
     );
     expect(
       transportChooserCopy(false, false, false).capabilityNote,
     ).not.toContain("WebRTC");
+  });
+
+  test("an open configuration's channel keeps its copy, and every other card says how to change channel", () => {
+    const sftp = transportChooserCopy(true, true, true, false, {}, "sftp");
+    expect(sftp.sftpDescription).toContain("Runs the exchange here");
+    for (const description of [
+      sftp.filedropDescription,
+      sftp.webrtcDescription,
+    ]) {
+      expect(description).toContain("your alcove.yaml runs over SFTP");
+      expect(description).toContain(CLOSE_CONFIGURATION_LABEL);
+    }
+    expect(sftp.capabilityNote).toBe(
+      "This console runs SFTP exchanges here; no exchange runs in this browser tab.",
+    );
+
+    const filedrop = transportChooserCopy(
+      true,
+      true,
+      true,
+      false,
+      {},
+      "filedrop",
+    );
+    expect(filedrop.filedropDescription).toContain("Runs the exchange here");
+    expect(filedrop.sftpDescription).toContain(
+      "your alcove.yaml runs over a shared folder",
+    );
+
+    const webrtc = transportChooserCopy(true, true, true, false, {}, "webrtc");
+    expect(webrtc.webrtcDescription).toContain(
+      "Runs the alcove.yaml you opened",
+    );
+    expect(webrtc.sftpDescription).toContain(
+      "your alcove.yaml runs over WebRTC",
+    );
+    expect(webrtc.filedropDescription).toContain(
+      "your alcove.yaml runs over WebRTC",
+    );
+
+    expect(
+      transportChooserCopy(true, true, false, false, {}, "filedrop")
+        .capabilityNote,
+    ).toBe("No exchange runs in this browser tab.");
   });
 
   test("a console build without a rendezvous mount names JOB_RENDEZVOUS_DIR", () => {

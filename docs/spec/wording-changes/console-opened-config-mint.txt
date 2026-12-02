@@ -4,4 +4,3 @@
 - - -> The key file belongs to the exchange the opened file sets up over its own channel.
 - - -> An sftp or filedrop run whose `channel` is not the channel of the configuration the server holds open, or that runs while a `webrtc` configuration is open, is refused before anything is written with `400` `{ "reason": "opened-configuration-channel" }`.
 - - -> The check reads the configuration the server recorded at the last open; a run posted while the server records none, as after a restart, is not compared.
-- - -> The browser mints no invitation for such a run, as `alcove exchange` makes none: it runs the same checks of the settings against the input file that a mint runs, and sends the run with no secret.

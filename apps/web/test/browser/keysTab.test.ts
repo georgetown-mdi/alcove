@@ -396,6 +396,7 @@ describe("KeysTab: the built-in rule choice and the less certain mark", () => {
   /** A configuration open on the console, whose run continues its exchange. */
   const OPENED_MOUNTED_CONFIGURATION: MountedConfigurationState = {
     status: "opened",
+    channel: "sftp",
     carriedThrough: [],
     warnings: [],
   };

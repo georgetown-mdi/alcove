@@ -15,11 +15,14 @@ import type {
   MountedConfigurationAnswer,
 } from "@psi/jobClient/mountedConfigClient";
 import type {
+  InPlaceSigningIdentity,
+  OpenedChannel,
+} from "@jobContract/disclosedConfiguration";
+import type {
   JobChannel,
   JobConfigurationHandBack,
 } from "@jobContract/intentSchemas";
 import type { ReceiptsDraft, ReceiptsSigningMode } from "@psi/receiptsModel";
-import type { InPlaceSigningIdentity } from "@jobContract/disclosedConfiguration";
 import type { LoadedAuthoringState } from "./loadedConfig";
 import type { WebRTCEndpoint } from "@alcove/core";
 import type { WorkingFolderCommandLines } from "@psi/dockerRunCommand";
@@ -63,9 +66,10 @@ export type MountedConfigurationState =
   /** The read did not answer, and the offer stands so the operator can retry. */
   | { status: "unavailable" }
   /** The configuration is open, and these are the notices beside it.
-   * `transportUnavailable` is the channel the file runs over where this console
-   * has nothing to run it over, so the transport stays where the review step
-   * had it; `notApplied` names the settings the operator's own input file could
+   * `channel` is the channel the file states, the only one the review step
+   * offers while it is open. `transportUnavailable` is that channel where this
+   * console has nothing to run it over, so the transport stays where the
+   * review step had it; `notApplied` names the settings the operator's own input file could
    * not supply and `notCovered` the settings whose own column set does not
    * reach every column that file has, both settled once the held terms reach
    * it. `runsInPlace` is a webrtc file the console runs in place
@@ -89,6 +93,7 @@ export type MountedConfigurationState =
    * ({@link withNewInvitation}). */
   | {
       status: "opened";
+      channel: OpenedChannel;
       carriedThrough: Array<string>;
       warnings: Array<string>;
       signingPaths?: Array<string>;
@@ -179,6 +184,14 @@ export const OPENED_NO_ALLOWED_RELAYS =
  * where it lists some. */
 export const OPENED_ALLOWED_RELAYS_ONLY =
   "The run uses only relay servers on this list.";
+
+/** The channel the opened configuration states, or undefined for any other
+ * state. */
+export function openedChannel(
+  state: MountedConfigurationState,
+): OpenedChannel | undefined {
+  return state.status === "opened" ? state.channel : undefined;
+}
 
 /** Whether the opened configuration runs in place. */
 export function opensInPlace(state: MountedConfigurationState): boolean {
@@ -1073,6 +1086,7 @@ export function mountedConfigurationRead(answer: MountedConfigurationAnswer): {
       return {
         state: {
           status: "opened",
+          channel: loaded.channel,
           carriedThrough: [
             ...new Set([
               ...answer.carriedThrough,

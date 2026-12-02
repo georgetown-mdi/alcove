@@ -856,8 +856,7 @@ function applyAction(
             state.sftpInfo?.connection != null,
             state.rendezvous?.configured === true,
             false,
-            true,
-            inPlace,
+            loaded.channel,
           ),
           conducted,
         )

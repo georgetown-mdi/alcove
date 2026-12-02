@@ -600,13 +600,11 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
     category: "config",
     title: "This run uses another channel than your alcove.yaml",
     message:
-      "The console did not start this exchange. It continues the exchange " +
-      "your alcove.yaml set up, under the .alcove.key beside it, and your " +
-      "alcove.yaml connects over another channel than this run. Under How " +
-      "will this exchange run, choose the channel your alcove.yaml names, " +
-      "then start the run again. If this console cannot run that channel, " +
-      "start over and choose Close this configuration to set up a new " +
-      "exchange.",
+      "The console did not start this exchange. Your alcove.yaml connects " +
+      "over another channel than this run. Choose Start over, then under " +
+      "How will this exchange run, choose the channel your alcove.yaml names " +
+      "and start again. If this console cannot run that channel, choose " +
+      "Close this configuration to set up a new exchange.",
   }),
   // A run of the opened configuration refused over the key file beside it:
   // the folder has to be fixed.
