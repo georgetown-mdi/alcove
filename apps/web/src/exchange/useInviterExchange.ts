@@ -224,8 +224,9 @@ export interface RunFailure {
    * off. The inviter's seat offers a fresh invitation beside its retry. */
   defaultRelayOff?: true;
   /** Set when the SFTP server's host key matched none of the exchange's pins.
-   * The fix is in this party's connection settings, so the seat offers no
-   * fresh invitation. */
+   * The fix is in this party's SFTP connection, so each seat offers one way
+   * back to where it is set -- the inviter's Review & create, the acceptor's
+   * columns step -- and no fresh invitation or start-over. */
   hostKeyMismatch?: true;
   /** Set when a file with this side's name appeared while the partner never
    * arrived, so both sides likely set the same name. The seat offers its way

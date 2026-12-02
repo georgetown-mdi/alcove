@@ -86,9 +86,8 @@ export class BrowserSshPasswordNotOfferedError extends Error {
   override readonly name = "BrowserSshPasswordNotOfferedError";
   constructor(readonly username: string) {
     super(
-      `The SFTP server does not accept a password for user ${username}, ` +
-        "and this browser can sign in to it only with a password. " +
-        "Run this exchange with the command-line tool, which signs in with a key.",
+      `The SFTP server does not accept a password for user ${username}. ` +
+        "Run this exchange with the command-line tool.",
     );
   }
 }

@@ -29,7 +29,8 @@ export interface BrowserSshHostKey {
 
 /**
  * What the client signs in with: a non-extractable key, or a password typed at
- * the run, which is held only for the session's sign-in.
+ * the run, which is held in memory for the transport's lifetime (one run) and
+ * never written anywhere.
  */
 export type BrowserSshCredential =
   | { key: NonExtractableEcdsaP256KeyPair; password?: undefined }

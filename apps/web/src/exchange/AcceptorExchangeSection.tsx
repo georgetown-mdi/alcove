@@ -6,6 +6,7 @@ import {
   BROWSER_RUN_KEEP_OPEN_BODY,
   FailureAlert,
   FailureRecoveryButton,
+  HOST_KEY_MISMATCH_RECOVERY_LABEL,
   ReattachNotice,
   SERVER_JOB_KEEP_OPEN_BODY,
   leftBehindConfirm,
@@ -42,8 +43,10 @@ import type { RunFailure } from "./useInviterExchange";
  * with its one concrete way forward -- an acceptor seat cannot mint, so every
  * non-retryable recovery is a link to the quick path to paste a fresh
  * invitation, and a config fault returns to the confirm-columns step. A fault
- * no settings change resolves takes the fresh-invitation link instead. No
- * failure clears any operator input.
+ * no settings change resolves takes the fresh-invitation link instead. An
+ * SFTP server key matching no pin returns to the confirm-columns step too,
+ * where this party's SFTP connection is set, and offers no fresh invitation.
+ * No failure clears any operator input.
  */
 export function AcceptorExchangeSection({
   invitation,
@@ -98,8 +101,10 @@ export function AcceptorExchangeSection({
    * run's alert. */
   reattaching: boolean;
   onTryAgain: () => void;
-  /** Return to the confirm-columns step with every setting intact -- a prepare-time
-   * config failure's recovery, since the acceptor fixes its own settings there. */
+  /** Return to the confirm-columns step with every setting intact -- the
+   * recovery of a prepare-time config failure and of an SFTP server key
+   * matching no pin, since the acceptor sets its own settings and its SFTP
+   * connection there. */
   onFixColumns: () => void;
   /** Discard the current server-job exchange (cancel-if-running + DELETE), fired as
    * the operator leaves for a fresh invitation (the start-over link) or a new
@@ -150,12 +155,13 @@ export function AcceptorExchangeSection({
     (failure?.category === "config" &&
       failure.settingsCannotResolve !== true) ||
     (failure?.sharedName === true && retryable);
-  // A server key matching no pin is fixed in this party's connection
-  // settings; a fresh invitation names the same server.
+  // A server key matching no pin is fixed in this party's SFTP connection,
+  // set on the columns step; a fresh invitation names the same server.
+  const connectionCanResolve = failure?.hostKeyMismatch === true;
   const offersFreshInvitation =
     failure !== undefined &&
     !retryable &&
-    failure.hostKeyMismatch !== true &&
+    !connectionCanResolve &&
     (failure.category === "security" ||
       failure.category === "exchange" ||
       (failure.category === "config" && !columnsCanResolve));
@@ -225,6 +231,14 @@ export function AcceptorExchangeSection({
           {columnsCanResolve && (
             <FailureRecoveryButton
               label="Back to your columns"
+              onAct={onFixColumns}
+              recordConfirm={recordConfirm}
+              folder={discardFolder}
+            />
+          )}
+          {connectionCanResolve && (
+            <FailureRecoveryButton
+              label={HOST_KEY_MISMATCH_RECOVERY_LABEL}
               onAct={onFixColumns}
               recordConfirm={recordConfirm}
               folder={discardFolder}

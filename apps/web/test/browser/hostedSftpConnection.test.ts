@@ -225,4 +225,32 @@ describe("the first-use check of the server's key", () => {
       error: { message: expect.stringContaining("was not trusted") },
     });
   });
+
+  test("answers no to a question a newer one replaces, and asks the newer", async () => {
+    const REPLACING: PresentedHostKey = {
+      fingerprint: "SHA256:8tX0b0Uq3sYw7hN2v1kQm5rLcZpG9dJfE4aRiOyTnWs",
+      keyType: "ecdsa-sha2-nistp256",
+    };
+    app.render(createElement(Harness));
+    await flushPendingUpdates();
+    const first = confirm(PRESENTED);
+    const dialog = page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
+    await expect.element(dialog).toMatchTextContent(PRESENTED.fingerprint);
+    const second = confirm(REPLACING);
+    await expect(first).resolves.toBe(false);
+    await expect.element(dialog).toMatchTextContent(REPLACING.fingerprint);
+    await dialog.getByRole("button", { name: "Trust this key" }).click();
+    await expect(second).resolves.toBe(true);
+  });
+
+  test("answers no to an open question when the page holding it unmounts", async () => {
+    app.render(createElement(Harness));
+    await flushPendingUpdates();
+    const asked = confirm(PRESENTED);
+    await expect
+      .element(page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE }))
+      .toBeVisible();
+    app.unmount();
+    await expect(asked).resolves.toBe(false);
+  });
 });

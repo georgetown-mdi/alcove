@@ -732,7 +732,7 @@ offers loads in the built `alcove` under the same fingerprint, and one
 A one-off browser SFTP run signs in with a password typed at the run, and the
 web application writes it nowhere.
 
-- **Apart from the connection.** The password is not a field of the SFTP
+- **Apart from the connection.** The typed password is never put in the SFTP
   connection (`SFTPConnectionConfig`), which a page may keep or save. It goes
   to the SFTP transport beside the connection (`BrowserSftpTransportOptions`
   in `apps/web/src/psi/transport/browserSsh/browserSftpTransport.ts`), and the

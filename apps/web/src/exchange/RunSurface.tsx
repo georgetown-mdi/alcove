@@ -935,6 +935,14 @@ export function untakenRecordConfirm(
 }
 
 /**
+ * The one recovery either seat offers when the SFTP server's key matched no
+ * pin: back to the step where this party's SFTP connection, and the
+ * fingerprint the alert asks for, is set.
+ */
+export const HOST_KEY_MISMATCH_RECOVERY_LABEL =
+  "Change the connection settings";
+
+/**
  * One recovery a failure surface offers -- Try again, Start over, Back to
  * your columns -- with the confirm the console's discard hazard calls for.
  *
