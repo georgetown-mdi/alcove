@@ -7,10 +7,33 @@
  * host-key verification, The browser SFTP path.
  */
 
-import { HOST_KEY_FINGERPRINT_REGEX, UsageError } from "@alcove/core";
+import {
+  HOST_KEY_FINGERPRINT_REGEX,
+  UsageError,
+  markStatesItsOwnNextStep,
+} from "@alcove/core";
 
 import type { PresentedHostKey, SFTPConnectionConfig } from "@alcove/core";
 import type { SftpRelayForExchange } from "../sftpRelaySetting";
+
+/**
+ * The operator's answer to the first-use question gave no pin: they declined
+ * the presented key, or entered no fingerprint or text that is not one. A
+ * run started again asks again. The message states the next step
+ * (`markStatesItsOwnNextStep`).
+ */
+export class BrowserHostKeyFirstUseRefusedError extends UsageError {
+  constructor(message: string) {
+    super(message);
+    markStatesItsOwnNextStep(this);
+  }
+}
+
+/** The server a first-use question is about, as the connection names it. */
+export type BrowserHostKeyServer = Pick<
+  SFTPConnectionConfig["server"],
+  "host" | "port"
+>;
 
 /** Where the SFTP relay a run dials came from. */
 export type BrowserSftpRelaySource = Extract<
@@ -32,8 +55,14 @@ export interface BrowserHostKeyTrustDeps {
    * `FileSyncConnection.probeHostKeyFingerprint` over the browser transport.
    */
   probe: (connection: SFTPConnectionConfig) => Promise<PresentedHostKey>;
-  /** Show the presented key; resolves true only on the operator's yes. */
-  confirmPresentedKey: (presented: PresentedHostKey) => Promise<boolean>;
+  /**
+   * Show the key `server` presented; resolves true only on the operator's
+   * yes.
+   */
+  confirmPresentedKey: (
+    presented: PresentedHostKey,
+    server: BrowserHostKeyServer,
+  ) => Promise<boolean>;
   /**
    * Ask for the server's fingerprint as its administrator gives it; resolves
    * undefined when the operator cancels.
@@ -63,9 +92,10 @@ export interface BrowserHostKeyTrust {
  * returned connection is a copy; `connection` is not changed.
  *
  * @throws {UsageError} when a pin is given as a file reference (an `@` entry),
- *   which only the command line resolves; when no pin is set and the run is
- *   unattended, the operator declines or cancels, or the entered text is not a
- *   fingerprint.
+ *   which only the command line resolves, or when no pin is set and the run is
+ *   unattended.
+ * @throws {BrowserHostKeyFirstUseRefusedError} when the operator declines or
+ *   cancels, or the entered text is not a fingerprint.
  * @throws what `deps.probe` throws when it reads no key.
  */
 export async function establishBrowserHostKeyTrust(
@@ -108,8 +138,11 @@ async function confirmedPresentedKey(
   deps: BrowserHostKeyTrustDeps,
 ): Promise<string> {
   const presented = await deps.probe(connection);
-  if (!(await deps.confirmPresentedKey(presented)))
-    throw new UsageError(
+  const { host, port } = connection.server;
+  const server: BrowserHostKeyServer =
+    port === undefined ? { host } : { host, port };
+  if (!(await deps.confirmPresentedKey(presented, server)))
+    throw new BrowserHostKeyFirstUseRefusedError(
       "The server's host key was not trusted. Check its fingerprint with the " +
         "server's administrator, then run the exchange again.",
     );
@@ -121,12 +154,12 @@ async function enteredFingerprint(
 ): Promise<string> {
   const entered = (await deps.enterServerFingerprint())?.trim();
   if (entered === undefined || entered === "")
-    throw new UsageError(
+    throw new BrowserHostKeyFirstUseRefusedError(
       "No host key fingerprint was entered. Ask the server's administrator " +
         "for its SHA256 fingerprint, then run the exchange again.",
     );
   if (!HOST_KEY_FINGERPRINT_REGEX.test(entered))
-    throw new UsageError(
+    throw new BrowserHostKeyFirstUseRefusedError(
       "The text entered is not a host key fingerprint. Enter it as the " +
         "server's administrator gives it, for example SHA256: followed by 43 " +
         "characters.",

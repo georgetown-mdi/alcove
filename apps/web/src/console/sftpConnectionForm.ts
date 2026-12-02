@@ -156,7 +156,7 @@ const SIGNING_FINGERPRINT_SHAPE = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
  * comma nor whitespace is in the base64 alphabet a fingerprint is written in, so
  * either separates two entries without ambiguity.
  */
-function hostKeyFingerprintEntries(value: string): Array<string> {
+export function hostKeyFingerprintEntries(value: string): Array<string> {
   return value.split(/[\s,]+/).filter((entry) => entry !== "");
 }
 
@@ -216,8 +216,8 @@ export function hostPasted(
   };
 }
 
-// What the console says when the host field holds more than a bare host.
-const BARE_HOST_REQUIREMENT =
+/** What the form says when the host field holds more than a bare host. */
+export const BARE_HOST_REQUIREMENT =
   "Enter just the server address (like sftp.example.org) - not a full URL " +
   "or login details.";
 
@@ -628,7 +628,7 @@ export function sftpFormError(
 
 /** The fingerprint field's error message, or undefined when every entry it holds
  * is a valid literal OpenSSH SHA256 host-key fingerprint. */
-function fingerprintErrorFor(
+export function fingerprintErrorFor(
   value: string,
   singleFingerprint: boolean,
 ): string | undefined {

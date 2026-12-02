@@ -25,12 +25,14 @@ import {
   SftpNoSuchFileError,
   SftpSessionClosedError,
 } from "./sftp/sftpErrors";
+import { BrowserSftpPasswordMissingError } from "./browserSftpSignInRefusal";
 import { Buffer } from "./sshLibrary";
 import { SftpOpenFlags } from "./sftp/sftpPacket";
 import { connectBrowserSsh } from "./browserSshClient";
 
 import type {
   BrowserSshConnectOptions,
+  BrowserSshCredential,
   BrowserSshHostKey,
   BrowserSshSftpSession,
 } from "./browserSshClient";
@@ -41,7 +43,6 @@ import type {
   PutOptions,
   PutSource,
 } from "@alcove/core";
-import type { NonExtractableEcdsaP256KeyPair } from "./nonExtractableEcdsaKey";
 import type { SftpChannel } from "./sftp/sftpClient";
 
 /**
@@ -75,12 +76,13 @@ export type SftpOperations = Pick<
  */
 export const SFTP_TRANSFER_WINDOW = 32;
 
-/** What {@link BrowserSftpTransport} needs beyond the connection config. */
-export interface BrowserSftpTransportOptions {
+/**
+ * What {@link BrowserSftpTransport} needs beyond the connection config, with
+ * the key or the password it signs in with.
+ */
+export type BrowserSftpTransportOptions = BrowserSshCredential & {
   /** The SFTP relay's `ws:` or `wss:` url, which fixes the server. */
   relayUrl: string;
-  /** The key the transport authenticates with. */
-  key: NonExtractableEcdsaP256KeyPair;
   /** @internal */
   dial?: (options: BrowserSshConnectOptions) => Promise<BrowserSshSftpSession>;
   /** @internal */
@@ -89,7 +91,7 @@ export interface BrowserSftpTransportOptions {
   stallDeadlineMs?: number;
   /** @internal */
   transferWindow?: number;
-}
+};
 
 /** The connect deadline ran out before an SFTP session was established. */
 export class BrowserSftpConnectTimeoutError extends TimeoutError {
@@ -485,9 +487,10 @@ export class BrowserSftpTransport implements FileTransportClient {
 
   /**
    * Dial the relay, check the host key with `options.hostVerifier` (the
-   * file-sync connection's pin check), authenticate and start SFTP. The
-   * server is the relay's; `host`, `port` and any password or private key in
-   * `options` are not read. The handshake and the protocol start are each
+   * file-sync connection's pin check), sign in with this transport's key or
+   * password and start SFTP. The server is the relay's; `host`, `port` and
+   * any password or private key in `options` are not read. The handshake and
+   * the protocol start are each
    * bounded by `options.readyTimeout`.
    */
   async connect(options: Record<string, unknown>): Promise<void> {
@@ -513,6 +516,11 @@ export class BrowserSftpTransport implements FileTransportClient {
       throw new UsageError(
         "The SFTP connection names no username. Set the account to sign in as.",
       );
+    const credential: BrowserSshCredential =
+      this.options.key === undefined
+        ? { password: this.options.password }
+        : { key: this.options.key };
+    if (credential.password === "") throw new BrowserSftpPasswordMissingError();
     const hostVerifier = options["hostVerifier"];
     if (typeof hostVerifier !== "function")
       throw new InternalConsistencyError(
@@ -535,9 +543,9 @@ export class BrowserSftpTransport implements FileTransportClient {
     let ssh: BrowserSshSftpSession;
     try {
       ssh = await this.dial({
+        ...credential,
         relayUrl: this.options.relayUrl,
         username,
-        key: this.options.key,
         onHostKey: (hostKey: BrowserSshHostKey) =>
           new Promise<boolean>((resolve) => verify(hostKey.blob, resolve)),
         signal: handshake.signal,

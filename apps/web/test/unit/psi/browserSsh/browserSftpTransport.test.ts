@@ -27,11 +27,13 @@ import {
   SftpPermissionDeniedError,
   SftpSessionClosedError,
 } from "@psi/transport/browserSsh/sftp/sftpErrors";
+import { BrowserSftpPasswordMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { SFTP_MAX_READ_BYTES } from "@psi/transport/browserSsh/sftp/sftpClient";
 import { SftpOpenFlags } from "@psi/transport/browserSsh/sftp/sftpPacket";
 
 import type {
   BrowserSshConnectOptions,
+  BrowserSshCredential,
   BrowserSshSftpSession,
 } from "@psi/transport/browserSsh/browserSshClient";
 import type { NonExtractableEcdsaP256KeyPair } from "@psi/transport/browserSsh/nonExtractableEcdsaKey";
@@ -246,14 +248,15 @@ function harness(
     ) => Promise<BrowserSshSftpSession>;
     startSftp?: () => Promise<SftpOperations>;
     transferWindow?: number;
+    credential?: BrowserSshCredential;
   } = {},
 ): Harness {
   const sftp = new FakeSftp();
   const dials: Array<BrowserSshConnectOptions> = [];
   let disposals = 0;
   const transport = new BrowserSftpTransport({
+    ...(overrides.credential ?? { key: KEY }),
     relayUrl: "wss://relay.test/sftp",
-    key: KEY,
     dial:
       overrides.dial ??
       (async (options) => {
@@ -375,6 +378,25 @@ describe("connect", () => {
       key: KEY,
     });
     expect(seen).toEqual([HOST_KEY.blob]);
+  });
+
+  test("dials with the password a password transport holds, and no key", async () => {
+    const { transport, dials } = harness({
+      credential: { password: "typed at the run" },
+    });
+    await transport.connect(CONNECT_OPTIONS);
+    expect(dials[0]?.password).toBe("typed at the run");
+    expect(dials[0]?.key).toBeUndefined();
+  });
+
+  test("refuses an empty password before dialing", async () => {
+    const { transport, dials } = harness({ credential: { password: "" } });
+    const refusal = transport.connect(CONNECT_OPTIONS);
+    await expect(refusal).rejects.toBeInstanceOf(UsageError);
+    await expect(refusal).rejects.toBeInstanceOf(
+      BrowserSftpPasswordMissingError,
+    );
+    expect(dials).toEqual([]);
   });
 
   test("a host key the verifier refuses fails the dial", async () => {

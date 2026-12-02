@@ -727,6 +727,33 @@ refused make or load);
 offers loads in the built `alcove` under the same fingerprint, and one
 `alcove` made loads in the browser).
 
+## Browser SFTP run password
+
+A one-off browser SFTP run signs in with a password typed at the run, and the
+web application writes it nowhere.
+
+- **Apart from the connection.** The typed password is never put in the SFTP
+  connection (`SFTPConnectionConfig`), which a page may keep or save. It goes
+  to the SFTP transport beside the connection (`BrowserSftpTransportOptions`
+  in `apps/web/src/psi/transport/browserSsh/browserSftpTransport.ts`), and the
+  hosted form holds it apart from the connection's values
+  (`HostedSftpConnectionFields`, `apps/web/src/exchange/`).
+- **The field.** It is a password input with `autocomplete="new-password"`, as
+  the console's pasted credential field is, since the value is the SFTP
+  server's password and never one the browser saved for this site. Whether a
+  browser's password manager still offers to save it is not measured.
+- **A key-only server.** A server that takes no password is told apart from a
+  refused password by the methods its authentication failure names, and its
+  message points to the command-line tool. The client sends the password as
+  its first sign-in request, once the server's host key has passed, so a
+  key-only server receives it before its failure names its methods (measured
+  against an ssh2 server with dev-tunnels-ssh 3.12.42).
+
+**Held by**: `apps/web/test/browser/browserSshClient.test.ts` (password
+sign-in, a refused password, and a key-only server, against OpenSSH's sshd);
+`apps/web/test/browser/hostedSftpConnection.test.ts` (the typed password absent
+from the connection, the URL, cookies, and both storages).
+
 ## See also
 
 - [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#key-file-security) - what these files protect, and the operator-facing permissions, warnings, and remediation

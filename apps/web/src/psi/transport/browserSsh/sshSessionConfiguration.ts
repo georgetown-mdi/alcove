@@ -24,12 +24,17 @@ function present<T extends SshAlgorithm>(
   return algorithm;
 }
 
+/** How the client signs in: with a key, or with a password typed at the run. */
+export type BrowserSshAuthenticationMethod = "publickey" | "password";
+
 /**
  * The browser client's session configuration. It offers no finite-field
  * Diffie-Hellman (the bundle's `diffie-hellman` is a stub that throws), no
- * `none` algorithm, no key-exchange guess, and only public-key authentication.
+ * `none` algorithm, no key-exchange guess, and one authentication method.
  */
-export function createBrowserSshConfiguration(): SshSessionConfiguration {
+export function createBrowserSshConfiguration(
+  authenticationMethod: BrowserSshAuthenticationMethod = "publickey",
+): SshSessionConfiguration {
   const config = new SshSessionConfiguration(true);
   const { keyExchange, publicKey, encryption, hmac } = SshAlgorithms;
 
@@ -70,11 +75,11 @@ export function createBrowserSshConfiguration(): SshSessionConfiguration {
     SshProtocolExtensionNames.serverSignatureAlgorithms,
   );
   // The library types the list with a const enum, which isolatedModules
-  // cannot reference; "publickey" is its value.
+  // cannot reference; "publickey" and "password" are its values.
   config.authenticationMethods.splice(
     0,
     Infinity,
-    "publickey" as (typeof config.authenticationMethods)[number],
+    authenticationMethod as (typeof config.authenticationMethods)[number],
   );
   config.enableKeyExchangeGuess = false;
   return config;

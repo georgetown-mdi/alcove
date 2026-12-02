@@ -2,7 +2,10 @@ import { describe, expect, test, vi } from "vitest";
 
 import { UsageError } from "@alcove/core";
 
-import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
+import {
+  BrowserHostKeyFirstUseRefusedError,
+  establishBrowserHostKeyTrust,
+} from "@psi/transport/browserSsh/browserHostKeyTrust";
 
 import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import type { SFTPConnectionConfig } from "@alcove/core";
@@ -128,24 +131,42 @@ describe("establishBrowserHostKeyTrust", () => {
       { attended: true, relay: "own" },
       steps,
     );
-    expect(steps.confirmPresentedKey).toHaveBeenCalledWith({
-      fingerprint: PRESENTED,
-      keyType: "ssh-ed25519",
-    });
+    expect(steps.confirmPresentedKey).toHaveBeenCalledWith(
+      { fingerprint: PRESENTED, keyType: "ssh-ed25519" },
+      { host: "sftp.example.org" },
+    );
     expect(trust.newPin).toBe(PRESENTED);
     expect(trust.connection.server.hostKeyFingerprint).toBe(PRESENTED);
     expect(connection.server.hostKeyFingerprint).toBeUndefined();
     expect(steps.enterServerFingerprint).not.toHaveBeenCalled();
   });
 
+  test("through the party's own relay, names the server's port where the connection sets one", async () => {
+    const steps = deps({ confirm: true });
+    const connection = sftpConnection();
+    await establishBrowserHostKeyTrust(
+      { ...connection, server: { ...connection.server, port: 2222 } },
+      { attended: true, relay: "own" },
+      steps,
+    );
+    expect(steps.confirmPresentedKey).toHaveBeenCalledWith(expect.anything(), {
+      host: "sftp.example.org",
+      port: 2222,
+    });
+  });
+
   test("through the party's own relay, a no pins nothing", async () => {
-    await expect(
-      establishBrowserHostKeyTrust(
-        sftpConnection(),
-        { attended: true, relay: "own" },
-        deps({ confirm: false }),
-      ),
-    ).rejects.toThrow(/was not trusted\. Check its fingerprint/);
+    const refusal = establishBrowserHostKeyTrust(
+      sftpConnection(),
+      { attended: true, relay: "own" },
+      deps({ confirm: false }),
+    );
+    await expect(refusal).rejects.toThrow(
+      /was not trusted\. Check its fingerprint/,
+    );
+    await expect(refusal).rejects.toBeInstanceOf(
+      BrowserHostKeyFirstUseRefusedError,
+    );
   });
 
   test("through the invitation's relay, pins the entered fingerprint and never the presented key", async () => {
@@ -177,13 +198,15 @@ describe("establishBrowserHostKeyTrust", () => {
   ])(
     "through the invitation's relay, refuses %s",
     async (_name, entered, message) => {
-      await expect(
-        establishBrowserHostKeyTrust(
-          sftpConnection(),
-          { attended: true, relay: "invitation" },
-          deps({ entered }),
-        ),
-      ).rejects.toThrow(message);
+      const refusal = establishBrowserHostKeyTrust(
+        sftpConnection(),
+        { attended: true, relay: "invitation" },
+        deps({ entered }),
+      );
+      await expect(refusal).rejects.toThrow(message);
+      await expect(refusal).rejects.toBeInstanceOf(
+        BrowserHostKeyFirstUseRefusedError,
+      );
     },
   );
 });

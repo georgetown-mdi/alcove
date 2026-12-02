@@ -935,6 +935,13 @@ export function untakenRecordConfirm(
 }
 
 /**
+ * The one recovery either seat offers when the fix for a browser SFTP run's
+ * failure is in this party's SFTP connection (`RunFailure.changeSftpConnection`):
+ * back to the step where that connection is set.
+ */
+export const CHANGE_SFTP_CONNECTION_LABEL = "Change the SFTP connection";
+
+/**
  * One recovery a failure surface offers -- Try again, Start over, Back to
  * your columns -- with the confirm the console's discard hazard calls for.
  *

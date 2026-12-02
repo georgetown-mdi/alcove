@@ -1040,6 +1040,7 @@ function AcceptorInvitationScreen({
     if (failure === undefined) return;
     const relaunchable =
       failure.retry === "offered" ||
+      failure.changeSftpConnection === true ||
       (failure.category === "config" && failure.settingsCannotResolve !== true);
     if (
       !relaunchable ||

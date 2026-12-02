@@ -161,6 +161,12 @@ describe("the browser SSH configuration", () => {
     expect(config.enableKeyExchangeGuess).toBe(false);
   });
 
+  test("offers password sign-in alone when the run signs in with a password", () => {
+    expect(
+      createBrowserSshConfiguration("password").authenticationMethods,
+    ).toEqual(["password"]);
+  });
+
   test("puts only ECDH key exchanges in the KEXINIT it sends", async () => {
     const socket = scriptedServer({
       ...OPENSSH_DEFAULTS,

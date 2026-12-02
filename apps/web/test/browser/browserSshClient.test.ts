@@ -12,6 +12,8 @@ import {
   BrowserSshAuthenticationRefusedError,
   BrowserSshHostKeyRefusedError,
   BrowserSshNoCommonAlgorithmError,
+  BrowserSshPasswordNotOfferedError,
+  BrowserSshPasswordRefusedError,
   BrowserSshUnsupportedKeyExchangeError,
 } from "@psi/transport/browserSsh/browserSshErrors";
 import {
@@ -42,6 +44,7 @@ import type { SshChannel } from "@psi/transport/browserSsh/sshLibrary";
 declare module "vitest/internal/browser" {
   interface BrowserCommands {
     sshTargetAvailable: () => Promise<boolean>;
+    sshPasswordTargetAvailable: () => Promise<boolean>;
     startSshTarget: (options: SshTargetOptions) => Promise<SshTarget>;
     authorizeSshKey: (id: number, line: string) => Promise<void>;
     stopSshTarget: (id: number) => Promise<void>;
@@ -51,6 +54,12 @@ declare module "vitest/internal/browser" {
 // Without an sshd these skip, and the run's prerequisite gate
 // (test/requireTestPrerequisites.ts) names it, failing the run in CI.
 const sshTest = test.skipIf(!(await commands.sshTargetAvailable()));
+
+// A native sshd takes a password on Linux only (`nativeSshdPasswordSupported`
+// in @alcove/testkit/nativeSshd), where CI's browser legs run.
+const passwordTest = test.skipIf(
+  !(await commands.sshPasswordTargetAvailable()),
+);
 
 /** How long a refused negotiation may take to reject: no hang. */
 const NEGOTIATION_FAILURE_BOUND_MS = 5_000;
@@ -384,6 +393,63 @@ sshTest("names a key the server does not authorize", async () => {
     }),
   ).rejects.toBeInstanceOf(BrowserSshAuthenticationRefusedError);
 });
+
+const TEST_PASSWORD = "example-test-password";
+
+passwordTest(
+  "signs in with a password the server accepts and starts sftp, signing nothing",
+  async () => {
+    const target = await startTarget({ password: TEST_PASSWORD });
+    const session = await connectBrowserSsh({
+      relayUrl: target.relayUrl,
+      username: target.username,
+      password: TEST_PASSWORD,
+      onHostKey: () => true,
+    });
+    try {
+      await expect(sftpInit(session.channel)).resolves.toEqual({
+        type: 2,
+        version: 3,
+      });
+    } finally {
+      await session.close();
+    }
+    expect(signatures).toBe(0);
+  },
+);
+
+passwordTest("names a password the server refuses", async () => {
+  const target = await startTarget({ password: TEST_PASSWORD });
+  const failure = connectBrowserSsh({
+    relayUrl: target.relayUrl,
+    username: target.username,
+    password: "not-the-password",
+    onHostKey: () => true,
+  });
+  await expect(failure).rejects.toBeInstanceOf(BrowserSshPasswordRefusedError);
+  await expect(failure).rejects.toThrow(
+    `refused the password for user ${target.username}`,
+  );
+});
+
+sshTest(
+  "points a password sign-in on a server that takes only keys to the command-line tool",
+  async () => {
+    const target = await startTarget();
+    const failure = connectBrowserSsh({
+      relayUrl: target.relayUrl,
+      username: target.username,
+      password: TEST_PASSWORD,
+      onHostKey: () => true,
+    });
+    await expect(failure).rejects.toBeInstanceOf(
+      BrowserSshPasswordNotOfferedError,
+    );
+    await expect(failure).rejects.toThrow(
+      "Run this exchange with the command-line tool",
+    );
+  },
+);
 
 sshTest.each([
   {

@@ -1,0 +1,123 @@
+import { describe, expect, test } from "vitest";
+
+import { AuthenticationError, markStatesItsOwnNextStep } from "@alcove/core";
+
+import {
+  BrowserSshPasswordNotOfferedError,
+  BrowserSshPasswordRefusedError,
+} from "@psi/transport/browserSsh/browserSshErrors";
+import {
+  HOST_KEY_MISMATCH_TITLE,
+  SFTP_KEY_NOT_TRUSTED_TITLE,
+  SFTP_SIGN_IN_REFUSED_TITLE,
+  failureFor,
+} from "@exchange/useInviterExchange";
+import { BROWSER_HOST_KEY_MISMATCH_GUIDANCE } from "@psi/transport/browserSsh/browserHostKeyMismatch";
+import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/browserHostKeyTrust";
+import { BrowserSftpPasswordMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
+import { TEMPORARY_CONNECTION_PROBLEM } from "@console/consoleFailureCause";
+
+// A browser SFTP run whose server key matched no pin, or that stopped before
+// signing in: the alert names the refusal, not a dead invitation or a
+// temporary connection problem, and states the browser's own step.
+
+const SEATS = ["inviter", "acceptor"] as const;
+
+function mismatch(): AuthenticationError {
+  return markStatesItsOwnNextStep(
+    new AuthenticationError(
+      "The SFTP server's host key SHA256:presented matches no pinned key.",
+      { cause: new Error(BROWSER_HOST_KEY_MISMATCH_GUIDANCE) },
+    ),
+  );
+}
+
+describe("a browser SFTP host-key mismatch", () => {
+  test.each(SEATS)(
+    "takes its own title and recovery step in the %s's alert, with no retry",
+    (seat) => {
+      const failure = failureFor("security", mismatch(), { seat });
+      expect(failure.title).toBe(HOST_KEY_MISMATCH_TITLE);
+      expect(failure.message).toContain(BROWSER_HOST_KEY_MISMATCH_GUIDANCE);
+      expect(failure.changeSftpConnection).toBe(true);
+      expect(failure.retry).toBe("withheld");
+    },
+  );
+
+  test("leaves another self-explaining security refusal its invitation title", () => {
+    const refusal = markStatesItsOwnNextStep(
+      new AuthenticationError(
+        "This invitation has expired. Ask for a new one.",
+      ),
+    );
+    const failure = failureFor("security", refusal, { seat: "acceptor" });
+    expect(failure.title).toBe("This invitation can no longer be used");
+    expect(failure.changeSftpConnection).toBeUndefined();
+  });
+});
+
+describe("a browser SFTP sign-in refusal", () => {
+  const refusals = [
+    {
+      name: "a refused password",
+      error: () => new BrowserSshPasswordRefusedError("ana"),
+      title: SFTP_SIGN_IN_REFUSED_TITLE,
+      retry: "withheld",
+      changeSftpConnection: true,
+      stepOutsideApp: undefined,
+    },
+    {
+      name: "an empty password",
+      error: () => new BrowserSftpPasswordMissingError(),
+      title: SFTP_SIGN_IN_REFUSED_TITLE,
+      retry: "withheld",
+      changeSftpConnection: true,
+      stepOutsideApp: undefined,
+    },
+    {
+      name: "a server that takes no password",
+      error: () => new BrowserSshPasswordNotOfferedError("ana"),
+      title: SFTP_SIGN_IN_REFUSED_TITLE,
+      retry: "withheld",
+      changeSftpConnection: undefined,
+      stepOutsideApp: true,
+    },
+    {
+      name: "a declined first-use question",
+      error: () =>
+        new BrowserHostKeyFirstUseRefusedError(
+          "The server's host key was not trusted. Check its fingerprint with " +
+            "the server's administrator, then run the exchange again.",
+        ),
+      title: SFTP_KEY_NOT_TRUSTED_TITLE,
+      retry: "offered",
+      changeSftpConnection: undefined,
+      stepOutsideApp: undefined,
+    },
+  ] as const;
+
+  for (const refusal of refusals)
+    test.each(SEATS)(
+      `${refusal.name} leads the %s's alert with its own message and step`,
+      (seat) => {
+        const error = refusal.error();
+        const failure = failureFor("exchange", error, { seat });
+        expect(failure.title).toBe(refusal.title);
+        expect(failure.message).toBe(error.message);
+        expect(failure.message).not.toContain(TEMPORARY_CONNECTION_PROBLEM);
+        expect(failure.reportedCause).toBeUndefined();
+        expect(failure.retry).toBe(refusal.retry);
+        expect(failure.changeSftpConnection).toBe(refusal.changeSftpConnection);
+        expect(failure.stepOutsideApp).toBe(refusal.stepOutsideApp);
+      },
+    );
+
+  test("names the command-line app where the server takes no password", () => {
+    const failure = failureFor(
+      "exchange",
+      new BrowserSshPasswordNotOfferedError("ana"),
+      { seat: "inviter" },
+    );
+    expect(failure.message).toContain("command-line tool");
+  });
+});
