@@ -259,7 +259,9 @@ describe("the first-use check of the server's key", () => {
     await expect.element(dialog).toMatchTextContent(PRESENTED.keyType);
     await expect.element(dialog).toMatchTextContent(HOST_KEY_TRUST_EFFECT);
     await expect.element(dialog.getByText("sftp.example.org")).toBeVisible();
-    await expect.element(dialog.getByText("22", { exact: true })).toBeVisible();
+    await expect
+      .element(dialog.getByText("Port", { exact: true }))
+      .not.toBeInTheDocument();
     await dialog.getByRole("button", { name: button }).click();
     await expect.element(dialog).not.toBeInTheDocument();
     return outcome;

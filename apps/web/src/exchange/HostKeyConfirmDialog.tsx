@@ -23,9 +23,6 @@ export const HOST_KEY_TRUST_EFFECT =
   "Trusting it lets this run sign in to the server. The key is used for " +
   "this run only and is not saved.";
 
-/** The port an SFTP connection that names none connects to. */
-const SFTP_DEFAULT_PORT = 22;
-
 interface Pending {
   presented: PresentedHostKey;
   server: BrowserHostKeyServer;
@@ -98,10 +95,12 @@ export function useHostKeyConfirmation(): {
             <dd className={`${styles.mono} ${styles.wrapLongText}`}>
               {sanitizeForDisplay(pending.server.host)}
             </dd>
-            <dt>Port</dt>
-            <dd className={styles.mono}>
-              {pending.server.port ?? SFTP_DEFAULT_PORT}
-            </dd>
+            {pending.server.port !== undefined && (
+              <>
+                <dt>Port</dt>
+                <dd className={styles.mono}>{pending.server.port}</dd>
+              </>
+            )}
             <dt>Key type</dt>
             <dd className={styles.mono}>
               {sanitizeForDisplay(pending.presented.keyType)}

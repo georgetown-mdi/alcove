@@ -337,7 +337,7 @@ The page that runs this path is a later stage, the browser SFTP driver.
   With no pin, a scheduled run, which has no one to ask, refuses before contacting the server, as a non-interactive CLI run does.
   Through an SFTP relay the party set itself, an attended run probes as the CLI does, with core's capture verifier through the hook, shows the fingerprint and key type, and pins the key on the operator's yes.
   The question is a dialog (`useHostKeyConfirmation`, `apps/web/src/exchange/HostKeyConfirmDialog.tsx`), and closing it answers no; the page that asks with it is a later stage, with the browser SFTP driver.
-  The dialog names the server's host and port, and says that trusting the key lets the run sign in and that the key is used for that run only and not saved, as a one-off exchange keeps its pin.
+  The dialog names the server's host, and its port when the SFTP connection states one, and says that trusting the key lets the run sign in and that the key is pinned only in the copy of the connection `establishBrowserHostKeyTrust` returns for that run, and is not saved.
   Through the relay the invitation names, the run does not probe: that relay's operator, not the invitation, chooses the server it connects to, so the first key it shows is never pinned.
   The operator enters the server's fingerprint as its administrator gives it, checked against `HOST_KEY_FINGERPRINT_REGEX`, and the connect then checks the server against it.
   That is the CLI's out-of-band pin (`--server-host-key-fingerprint`), required on this route because the invitation has no expected key.

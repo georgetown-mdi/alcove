@@ -31,8 +31,7 @@ import type { RunFailure } from "./useInviterExchange";
 /** What the alert says beside {@link CHANGE_SFTP_CONNECTION_LABEL}, which goes
  * back to the columns step, where the acceptor's SFTP connection is set. */
 export const CHANGE_SFTP_CONNECTION_ACCEPTOR_BODY =
-  "Your invitation stays valid until it expires, and Change the SFTP " +
-  "connection takes you back to the step where you set the SFTP connection.";
+  "The invitation stays valid until it expires.";
 
 /**
  * The acceptor's run/completion work column, re-using the shared run furniture
