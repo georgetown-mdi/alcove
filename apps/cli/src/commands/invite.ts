@@ -650,13 +650,13 @@ function filedropFolderNamesNotice(
   if (endpoint.inboundPath === undefined)
     return (
       `the invitation names the shared folder ${quoted(endpoint.path)}; ` +
-      "your partner points their configuration at their own copy of it. " +
+      "your partner uses their own copy of it. " +
       "Pass --folder-name=NAME to give it another name."
     );
   return (
     `the invitation names the inbound folder ${quoted(endpoint.inboundPath)} ` +
     `and the outbound folder ${quoted(endpoint.outboundPath)}; your partner ` +
-    "points their configuration at their own copies of them. Pass " +
+    "uses their own copies of them. Pass " +
     "--folder-name=NAME and --outbound-folder-name=NAME to give them other " +
     "names."
   );
