@@ -262,9 +262,10 @@ describe("managed exchange detail configuration", () => {
 
     await expect
       .element(
-        page.getByText("your partner cannot re-invite you onto different", {
-          exact: false,
-        }),
+        page.getByText(
+          "Only your partner can re-invite, and only on the same terms",
+          { exact: false },
+        ),
       )
       .toBeInTheDocument();
     expect(
@@ -547,15 +548,18 @@ describe("managed exchange detail schedule entry", () => {
     await expect
       .element(page.getByText("results-granted", { exact: false }).first())
       .toBeInTheDocument();
-    const grantNote = page.getByText("so keep results-granted readable only", {
-      exact: false,
-    });
+    const grantNote = page.getByText(
+      "Runs read input.csv from results-granted",
+      {
+        exact: false,
+      },
+    );
     await expect.element(grantNote).toBeInTheDocument();
     expect(grantNote.element().textContent).toContain(
-      "including its shared secret",
+      "a backup there with the shared secret",
     );
     expect(grantNote.element().textContent).toContain(
-      "delete any other backup",
+      "keep the folder readable only by you",
     );
     await page
       .getByRole("button", { name: "Choose a different folder" })
@@ -885,7 +889,7 @@ describe("managed exchange detail schedule entry", () => {
     // save is withheld until it is fixed -- an unusable cadence must not reach
     // the store write as a generic failure after the click.
     await expect
-      .element(page.getByText("clock difference", { exact: false }))
+      .element(page.getByText("absorbs the clock difference", { exact: false }))
       .toBeInTheDocument();
     await expect
       .element(page.getByRole("button", { name: "Save settings" }))
@@ -1191,14 +1195,16 @@ describe("managed exchange detail run schedule", () => {
 
     await expect
       .element(
-        page.getByText("never runs this exchange on its own", { exact: false }),
+        page.getByText("does not run this exchange on its own", {
+          exact: false,
+        }),
       )
       .toBeInTheDocument();
     // The cadence is editable, in the local-fields form below, and the section
     // names where rather than implying it is nowhere.
     await expect
       .element(
-        page.getByText("Change it under Local settings below", {
+        page.getByText("Change the schedule under Local settings below", {
           exact: false,
         }),
       )
@@ -1215,7 +1221,7 @@ describe("managed exchange detail run schedule", () => {
 
     await expect
       .element(
-        page.getByText("no run of it can happen with nobody present", {
+        page.getByText("no run can happen with nobody present", {
           exact: false,
         }),
       )
@@ -1325,7 +1331,7 @@ describe("managed exchange detail run schedule", () => {
       .toBeInTheDocument();
     await expect
       .element(
-        page.getByText("Put this period's extract at that file's name", {
+        page.getByText("Put this period's file in place", {
           exact: false,
         }),
       )
@@ -1967,7 +1973,7 @@ describe("managed exchange detail recent runs, partner schedule, and relay secti
     await expect
       .element(
         page.getByText(
-          `The last ${String(MAX_RECENT_RUNS)} runs are kept here`,
+          `The last ${String(MAX_RECENT_RUNS)} runs, newest first.`,
           {
             exact: false,
           },
@@ -2145,14 +2151,14 @@ describe("managed exchange detail accounting of disclosures", () => {
 
     await expect
       .element(
-        page.getByText("this browser's own record of the run", {
+        page.getByText("Each run that sent your columns files a record here", {
           exact: false,
         }),
       )
       .toBeInTheDocument();
     await expect
       .element(
-        page.getByText("It is not signed, so it cannot prove", {
+        page.getByText("Records are unsigned and cannot prove", {
           exact: false,
         }),
       )
@@ -2179,16 +2185,15 @@ describe("managed exchange detail accounting of disclosures", () => {
 
     await expect
       .element(
-        page.getByText(
-          "This browser's copy of the accounting is empty: no run of this exchange has filed a disclosure here.",
-          { exact: false },
-        ),
+        page.getByText("No run has filed a disclosure here yet.", {
+          exact: false,
+        }),
       )
       .toBeInTheDocument();
     await expect
       .element(
         page.getByText(
-          "an exchange imported from a backup file arrives without the accounting kept on the device it came from",
+          "An exchange imported from a backup does not bring its earlier device's accounting",
           { exact: false },
         ),
       )
@@ -2202,9 +2207,7 @@ describe("managed exchange detail accounting of disclosures", () => {
       page.getByRole("button", { name: /Export this accounting/ }).query(),
     ).toBeNull();
     expect(
-      page
-        .getByText("Export it if you need to keep it", { exact: false })
-        .query(),
+      page.getByText("Export it to keep a copy", { exact: false }).query(),
     ).toBeNull();
   });
 
@@ -2232,17 +2235,14 @@ describe("managed exchange detail accounting of disclosures", () => {
 
       await expect
         .element(
-          page.getByText(
-            "no run of this exchange has filed a disclosure here",
-            {
-              exact: false,
-            },
-          ),
+          page.getByText("The last run did not complete.", {
+            exact: false,
+          }),
         )
         .toBeInTheDocument();
       await expect
         .element(
-          page.getByText("not a record that nothing was sent", {
+          page.getByText("does not show that nothing was sent", {
             exact: false,
           }),
         )
@@ -2263,7 +2263,7 @@ describe("managed exchange detail accounting of disclosures", () => {
       // one this run must not get.
       expect(
         page
-          .getByText("That is not necessarily the exchange's whole history", {
+          .getByText("No run has filed a disclosure here yet", {
             exact: false,
           })
           .query(),
@@ -2290,7 +2290,7 @@ describe("managed exchange detail accounting of disclosures", () => {
       .toBeInTheDocument();
     expect(
       page
-        .getByText("no run of this exchange has filed a disclosure here", {
+        .getByText("No run has filed a disclosure here yet", {
           exact: false,
         })
         .query(),
@@ -2299,22 +2299,21 @@ describe("managed exchange detail accounting of disclosures", () => {
     // reaches an empty copy after a run has filed one.
     await expect
       .element(
-        page.getByText(
-          "This browser's copy of the accounting is empty, while the run history above records a completed run",
-          { exact: false },
-        ),
-      )
-      .toBeInTheDocument();
-    await expect
-      .element(
-        page.getByText('destroyed by "Start a fresh accounting"', {
+        page.getByText("This accounting is empty although a run completed", {
           exact: false,
         }),
       )
       .toBeInTheDocument();
     await expect
       .element(
-        page.getByText("restored from an export or backup file", {
+        page.getByText("It may have been cleared", {
+          exact: false,
+        }),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText("restored from a file without its accounting", {
           exact: false,
         }),
       )
@@ -2413,9 +2412,7 @@ describe("managed exchange detail accounting of disclosures", () => {
       .element(page.getByText("1 disclosure recorded in this browser."))
       .toBeInTheDocument();
     await expect
-      .element(
-        page.getByText("Export it if you need to keep it", { exact: false }),
-      )
+      .element(page.getByText("Export it to keep a copy", { exact: false }))
       .toBeInTheDocument();
   });
 
@@ -2531,15 +2528,13 @@ describe("managed exchange detail accounting of disclosures", () => {
       page.getByRole("button", { name: /Export this accounting/ }).query(),
     ).toBeNull();
     expect(
-      page
-        .getByText("Export it if you need to keep it", { exact: false })
-        .query(),
+      page.getByText("Export it to keep a copy", { exact: false }).query(),
     ).toBeNull();
     // The rest of the footer stands: a record file downloaded at a run's
     // completion is still checkable, which is the only remedy this state has.
     await expect
       .element(
-        page.getByText("This accounting is kept in this browser", {
+        page.getByText("Kept in this browser and removed with the exchange", {
           exact: false,
         }),
       )
@@ -3610,7 +3605,9 @@ describe("the results a scheduled run left for this visit", () => {
     // The same figures in both places, composed once: the two alerts differ in
     // where they stand, not in what they say.
     expect(
-      page.getByText("108,000,000 matched pairs", { exact: false }).elements(),
+      page
+        .getByText("could match up to 108,000,000 rows", { exact: false })
+        .elements(),
     ).toHaveLength(2);
   });
 

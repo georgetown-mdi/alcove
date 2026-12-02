@@ -88,7 +88,9 @@ describe("the between-visit notification control", () => {
   test("a browser refusing notifications leaves nothing to press", async () => {
     mount("blocked");
     await vi.waitFor(() => {
-      expect(renderedText()).toContain("blocking notifications for this app");
+      expect(renderedText()).toContain(
+        "This browser blocks notifications for this app",
+      );
     });
 
     expect(app.container.querySelector("button")).toBeNull();

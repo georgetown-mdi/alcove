@@ -468,7 +468,7 @@ describe("a re-invite of an exchange enrolled at a relay registrar", () => {
     expect(stored.sharedSecret).toBe(rotated.sharedSecret);
     expect(stored.relayRegistrationPendingReason).toBe("reinvite");
     expect(relayRegistrationPendingLine(stored)).toContain(
-      "Enroll the exchange again with the relay-owner token",
+      "Enroll again under Relay registration with the relay-owner token",
     );
 
     const nextRun = registrarAnswering([200]);

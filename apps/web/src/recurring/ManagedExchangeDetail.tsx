@@ -70,8 +70,6 @@ import {
   MAX_SCHEDULE_WINDOW_HOURS,
   MIN_SCHEDULE_WINDOW_HOURS,
   SECRET_EXPIRES_BETWEEN_RUNS_TITLE,
-  WORKING_FOLDER_GRANT_NOTE,
-  WORKING_FOLDER_SCOPE_NOTE,
   WORKING_FOLDER_UNSUPPORTED_NOTE,
   buildScheduleFromEntry,
   cadenceAgainstTokenBound,
@@ -424,11 +422,9 @@ function ConfigurationView({
         <ConfigRowItem key={row.label} row={row} />
       ))}
       <p className={`${styles.small} ${styles.sub}`}>
-        Re-inviting refreshes the partnership with a new secret on these same
-        terms; it does not change them. What you can change here is under{" "}
-        {CHANGE_TERMS_TITLE} below. To change anything else, set up a{" "}
-        <Link to="/exchange">new exchange</Link> and remove this one if you no
-        longer want it.
+        Re-inviting gives the exchange a new secret on the same terms. What you
+        can change is under {CHANGE_TERMS_TITLE} below; for anything else, set
+        up a <Link to="/exchange">new exchange</Link>.
       </p>
       {canReinvite ? (
         <>
@@ -467,12 +463,9 @@ function ConfigurationView({
         </>
       ) : (
         <p className={styles.small}>
-          Only your partner can re-invite, and your partner cannot re-invite you
-          onto different terms. What you can change here is under{" "}
-          {CHANGE_TERMS_TITLE} below. To change anything else, your partner sets
-          up a new exchange with those terms and sends you its invitation -
-          accept it and you can save it as a new recurring exchange, then remove
-          this one if you no longer want it.
+          Only your partner can re-invite, and only on the same terms. What you
+          can change is under {CHANGE_TERMS_TITLE} below; for anything else,
+          your partner sets up a new exchange and sends you its invitation.
         </p>
       )}
     </div>
@@ -623,7 +616,7 @@ function LocalFieldsEditor({
       <LocalLabelField draft={draft} />
       <Checkbox
         label="Run this exchange on an agreed schedule"
-        description="Off by default. Enter the cadence and window you agreed on with your partner; each of you enters it on your own machine, and nothing about it is sent anywhere."
+        description="Enter the cadence and window you agreed on with your partner. It is never sent anywhere."
         checked={scheduleEnabled}
         onChange={(event) => {
           setScheduleEnabled(event.currentTarget.checked);
@@ -832,7 +825,7 @@ function ScheduleEntryFieldset({
         label="Each window stays open (hours)"
         stepUnit="hour"
         fieldName="window length"
-        description="Both of you must be running during the same window, so a wide window is what absorbs the difference between your two clocks and the slack of two independently-kept machines."
+        description="Both of you must be running during the same window; a wider window allows for clock differences."
         value={fields.windowHours}
         min={MIN_SCHEDULE_WINDOW_HOURS}
         max={MAX_SCHEDULE_WINDOW_HOURS}
@@ -845,9 +838,8 @@ function ScheduleEntryFieldset({
       />
       {resolved !== undefined && (
         <p className={`${styles.small} ${styles.sub}`}>
-          The first window opens {resolved}. Check that against what you agreed
-          on: your partner enters the same moment on their own clock, and every
-          later window is counted from it.
+          The first window opens {resolved}. Check it matches what you agreed;
+          later windows are counted from it.
         </p>
       )}
     </>
@@ -864,8 +856,10 @@ function ScheduleEntryFieldset({
  * work in front of it.
  *
  * A browser that cannot grant a folder says so rather than offering a control
- * that would fail, and the folder's own reach -- everything in it, readable and
- * writable while the grant stands -- is stated where the folder is chosen.
+ * that would fail. With no folder chosen, the page's folder prompt
+ * (`WorkingFolderPrompt`) states what the folder is for and its reach, so
+ * this field adds only its button; once one is chosen, it states what runs do
+ * there.
  */
 function WorkingFolderGrantField({
   grant,
@@ -899,10 +893,6 @@ function WorkingFolderGrantField({
   return (
     <div className={styles.callout}>
       <h3 className={styles.eyebrow}>Folder</h3>
-      <p className={styles.small}>{WORKING_FOLDER_GRANT_NOTE}</p>
-      <p className={`${styles.small} ${styles.sub}`}>
-        {WORKING_FOLDER_SCOPE_NOTE}
-      </p>
       {grant.kind === "granted" && (
         <p className={`${styles.small} ${styles.sub}`}>
           {workingFolderGrantedNote(grant.name)}
@@ -1004,9 +994,7 @@ function RunSchedule({ record }: { record: ManagedExchangeRecord }) {
         </p>
       )}
       <p className={`${styles.small} ${styles.sub}`}>
-        This schedule is what you and your partner agreed on out of band; it is
-        kept only in this browser and is never sent anywhere. Change it under
-        Local settings below.
+        Change the schedule under Local settings below.
       </p>
       <h3 className={styles.eyebrow}>Copy this schedule for your partner</h3>
       <p className={`${styles.small} ${styles.sub}`}>
@@ -1069,9 +1057,7 @@ function RunHistory({
       ) : (
         <>
           <p className={`${styles.small} ${styles.sub}`}>
-            The last {MAX_RECENT_RUNS} runs are kept here, newest first. Every
-            run that sent your columns files its disclosure in the accounting
-            below, whether or not it finished, and warns you if it cannot.
+            The last {MAX_RECENT_RUNS} runs, newest first.
           </p>
           <ol aria-label="Recent runs" className={styles.runHistoryList}>
             {entries.map((entry, index) => (
@@ -1248,8 +1234,7 @@ function ClearParkedResultsControl({
     >
       <p>{CLEAR_PARKED_RESULTS_NOTE}</p>
       <p className={`${styles.small} ${styles.sub}`}>
-        Download anything you still want before clearing: this browser holds no
-        other copy of results kept here.
+        Download anything you still want first.
       </p>
     </AsyncConfirmButton>
   );
@@ -1365,15 +1350,9 @@ function DisclosureAccountingView({
     <div className={styles.callout}>
       <h2 className={styles.eyebrow}>Accounting of disclosures</h2>
       <p className={styles.small}>
-        Every run that sent your columns files its own record here, whether or
-        not it finished, and warns you if it cannot. Each record states who you
-        disclosed to, under which agreement and for what purpose, the categories
-        of data that moved each way, how many records you exposed, and the size
-        of the result when both sides received it. A run that stopped after
-        sending is marked, and states that delivery to your partner is not
-        confirmed. Each entry is this browser&apos;s own record of the run,
-        built from what both sides already hold. It is not signed, so it cannot
-        prove to anyone else what was sent.
+        Each run that sent your columns files a record here, even if it did not
+        finish. Records are unsigned and cannot prove to anyone else what was
+        sent.
       </p>
       <UnfiledDisclosureNotice
         read={unfiledRead}
@@ -1442,16 +1421,10 @@ function DisclosureAccountingView({
         </>
       )}
       <p className={`${styles.small} ${styles.sub}`}>
-        This accounting is kept in this browser and is removed with the
-        exchange.{" "}
-        {entries.length > 0 && (
-          <>
-            Export it if you need to keep it, or hand an auditor a run record
-            file you downloaded when that run finished.{" "}
-          </>
-        )}
-        To check a record file you saved, open the{" "}
-        <Link to="/verify">verify page</Link> and drop it in.
+        Kept in this browser and removed with the exchange.{" "}
+        {entries.length > 0 && <>Export it to keep a copy. </>}
+        To check a saved run record, open the{" "}
+        <Link to="/verify">verify page</Link>.
       </p>
     </div>
   );
@@ -1698,35 +1671,22 @@ function EmptyAccountingNotice({
   if (completedRunOnRecord)
     return (
       <p className={styles.small}>
-        This browser&apos;s copy of the accounting is empty, while the run
-        history above records a completed run - so it is not an account of
-        everything this exchange has disclosed. Records filed here are destroyed
-        by &quot;Start a fresh accounting&quot;, and an exchange restored from
-        an export or backup file arrives without the accounting kept on the
-        device it came from. Each run that sends your columns files its record
-        here, whether or not it finishes.
+        This accounting is empty although a run completed, so it does not cover
+        everything this exchange disclosed. It may have been cleared, or the
+        exchange restored from a file without its accounting.
       </p>
     );
   if (lastRunMayHaveSent)
     return (
       <p className={styles.small}>
-        This browser&apos;s copy of the accounting is empty: no run of this
-        exchange has filed a disclosure here. The run history above records a
-        run that did not complete. {DELIVERY_NOT_RECORDED}, and an empty copy is
-        not a record that nothing was sent: a run that stops after sending files
-        its record here, but that filing can itself fail, and an exchange
-        imported from a backup file arrives without the accounting kept on the
-        device it came from.
+        The last run did not complete. {DELIVERY_NOT_RECORDED}; an empty
+        accounting does not show that nothing was sent.
       </p>
     );
   return (
     <p className={styles.small}>
-      This browser&apos;s copy of the accounting is empty: no run of this
-      exchange has filed a disclosure here. That is not necessarily the
-      exchange&apos;s whole history: an exchange imported from a backup file
-      arrives without the accounting kept on the device it came from. Each run
-      that sends your columns will file its record here, whether or not it
-      finishes.
+      No run has filed a disclosure here yet. An exchange imported from a backup
+      does not bring its earlier device&apos;s accounting.
     </p>
   );
 }

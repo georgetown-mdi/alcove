@@ -471,9 +471,8 @@ export function termsChangeTakenOnFailure(
 export const RUN_OUTCOME_UNSAVED_NOTE = {
   title: "This run's success was not saved",
   message:
-    "The exchange completed and your results are below, but this browser " +
-    "could not save that this run succeeded, so this exchange may still show " +
-    "its previous run. Download your results before you leave this page.",
+    "Your results are below, but this exchange may still show its previous " +
+    "run. Download them before you leave this page.",
 } as const;
 
 /** The shortfall state for an input whose whole header read as ONE column: the

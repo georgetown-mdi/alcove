@@ -210,7 +210,7 @@ describe("home route: conditional on a stored exchange existing", () => {
       page.getByRole("button", { name: "Import a file" }).query(),
     ).toBeNull();
     expect(
-      page.getByText("You have none saved yet.", { exact: false }).query(),
+      page.getByText("You have none yet.", { exact: false }).query(),
     ).toBeNull();
     expect(page.getByRole("button", { name: "Run" }).query()).toBeNull();
   });
@@ -270,7 +270,7 @@ describe("saved list route: the always-list surface", () => {
     // The empty state explains what a managed exchange is and offers create,
     // accept, and the standing import affordance.
     await expect
-      .element(page.getByText("You have none saved yet.", { exact: false }))
+      .element(page.getByText("You have none yet.", { exact: false }))
       .toBeInTheDocument();
     await expect
       .element(page.getByRole("link", { name: "Set up a recurring exchange" }))
@@ -358,10 +358,9 @@ describe("saved list route: the always-list surface", () => {
     await expect
       .element(
         page.getByText(
-          "If you can't connect to your partner, your IT team can give you " +
-            "a relay server address. Enter it under Connection settings " +
-            "when you create or accept an invitation, or on a saved " +
-            "exchange's page.",
+          "Can't connect to your partner? Ask your IT team for a relay " +
+            "server address and enter it under Connection settings on an " +
+            "invitation or a saved exchange's page.",
         ),
       )
       .toBeInTheDocument();
@@ -555,7 +554,7 @@ describe("saved list route: delete is a fully supported, always-available action
 
     // The row is gone and the empty state stands in its place.
     await expect
-      .element(page.getByText("You have none saved yet.", { exact: false }))
+      .element(page.getByText("You have none yet.", { exact: false }))
       .toBeInTheDocument();
     expect(page.getByText("Riverbend quarterly").query()).toBeNull();
   });
@@ -576,19 +575,9 @@ describe("saved list route: delete is a fully supported, always-available action
     await expect
       .element(
         page.getByText(
-          "Any backup file of this exchange you hold stays in your custody",
-          {
-            exact: false,
-          },
-        ),
-      )
-      .toBeInTheDocument();
-    await expect
-      .element(
-        page.getByText(
-          "Until your partner removes their copy of this exchange or replaces it " +
-            "with a new invitation, anyone who can read the file can run this " +
-            "exchange as you.",
+          "Until your partner removes their copy or replaces it with a new " +
+            "invitation, anyone who can read a backup file of this exchange " +
+            "can run it as you. Delete any you no longer need.",
           { exact: false },
         ),
       )
@@ -625,17 +614,15 @@ describe("saved list route: delete is a fully supported, always-available action
         page
           .getByRole("dialog")
           .getByText(
-            "After a scheduled run, this app wrote a backup of this " +
-              'exchange to the folder "Riverbend exchange" as ' +
-              '"folder-backed-up-backup.alcove.json". Removing the exchange ' +
-              "here leaves that file in place.",
+            'Removing leaves the backup "folder-backed-up-backup.alcove.json" ' +
+              'in the folder "Riverbend exchange".',
             { exact: false },
           ),
       )
       .toBeInTheDocument();
     expect(
       page
-        .getByText("Any backup file of this exchange you hold", {
+        .getByText("a backup file of this exchange can run it as you", {
           exact: false,
         })
         .query(),
@@ -654,12 +641,9 @@ describe("saved list route: delete is a fully supported, always-available action
       .toBeInTheDocument();
     expect(
       page
-        .getByText(
-          "Any backup file of this exchange you hold stays in your custody",
-          {
-            exact: false,
-          },
-        )
+        .getByText("a backup file of this exchange can run it as you", {
+          exact: false,
+        })
         .query(),
     ).toBeNull();
   });
@@ -740,7 +724,7 @@ describe("saved list route: delete is a fully supported, always-available action
       .click();
 
     await expect
-      .element(page.getByText("You have none saved yet.", { exact: false }))
+      .element(page.getByText("You have none yet.", { exact: false }))
       .toBeInTheDocument();
     expect(page.getByText("Riverbend quarterly").query()).toBeNull();
   });
@@ -786,7 +770,7 @@ describe("signing identities: a new identity's file offer outlives a list reload
 
     await removeFirstExchange();
     await expect
-      .element(page.getByText("You have none saved yet.", { exact: false }))
+      .element(page.getByText("You have none yet.", { exact: false }))
       .toBeInTheDocument();
 
     await expect

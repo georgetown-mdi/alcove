@@ -108,10 +108,8 @@ describe("manage-exchange offer store gate", () => {
     await expect
       .element(
         page.getByText(
-          "Each later run reads its input from input.csv in a folder you " +
-            "choose on this exchange's page after you save it. On that page " +
-            "you can run it yourself or schedule it to run while the Alcove " +
-            "app is open.",
+          "After saving, its page lets you choose a folder for each run's " +
+            "input.csv and set a schedule.",
           { exact: true },
         ),
       )

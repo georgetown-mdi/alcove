@@ -29,12 +29,11 @@ export function installOffer(options: {
 
 /** The sentence beside each install offer. */
 export const INSTALL_OFFER_COPY: Record<InstallOffer, string> = {
-  installedRuntime:
-    "This page is the installed Alcove app, so it runs this exchange at each window while it is open.",
+  installedRuntime: "This page is the installed Alcove app.",
   installedFromThisPage:
-    "Alcove is installed. Open it from your computer's apps and open this exchange there: this browser tab does not run it on its own.",
+    "Alcove is installed. Open it from your computer's apps and open this exchange there.",
   button:
-    "Install Alcove as an app on this computer. The installed app runs this exchange at each window while it is open; this browser tab does not.",
+    "Install Alcove as an app on this computer. The installed app runs this exchange at each window while it is open.",
   instructions:
     "To install Alcove, open your browser's menu and choose to install it; scheduled runs need a desktop browser such as Chrome or Edge.",
 };
@@ -167,7 +166,7 @@ const SIGNALING_LINES: Record<SignalingReadiness, Omit<ReadinessLine, "id">> = {
   noAnswer: {
     ok: false,
     message:
-      "This browser could not connect to the coordination server. Check your network connection and try again; if it still cannot connect, ask your IT team whether this network blocks it.",
+      "This browser could not connect to the coordination server. Check your network and try again, or ask your IT team whether this network blocks it.",
   },
   offline: {
     ok: false,

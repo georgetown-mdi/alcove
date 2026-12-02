@@ -294,12 +294,11 @@ describe("savedExchangeRow backup state", () => {
 });
 
 describe("removedBackupNote", () => {
-  const STILL_RUNS =
-    "Until your partner removes their copy of this exchange or replaces it " +
-    "with a new invitation, anyone who can read the file can run this " +
-    "exchange as you.";
+  const UNTIL_PARTNER_REPLACES_COPY =
+    "Until your partner removes their copy or replaces it with a new " +
+    "invitation, anyone who can read";
 
-  test("names the folder and file a scheduled run wrote, and says this app wrote it", () => {
+  test("names the folder and file a scheduled run wrote, and that removing leaves it", () => {
     expect(
       removedBackupNote(true, {
         kind: "folder",
@@ -307,10 +306,9 @@ describe("removedBackupNote", () => {
         fileName: "riverbend-backup.alcove.json",
       }),
     ).toBe(
-      "After a scheduled run, this app wrote a backup of this exchange to " +
-        'the folder "Riverbend exchange" as "riverbend-backup.alcove.json". ' +
-        "Removing the exchange here leaves that file in place. Delete it " +
-        `yourself if you no longer want it. ${STILL_RUNS}`,
+      'Removing leaves the backup "riverbend-backup.alcove.json" in the ' +
+        `folder "Riverbend exchange". ${UNTIL_PARTNER_REPLACES_COPY} it can ` +
+        "run this exchange as you, so delete it if you no longer need it.",
     );
   });
 
@@ -321,16 +319,15 @@ describe("removedBackupNote", () => {
         fileName: "riverbend-backup.alcove.json",
       }),
     ).toContain(
-      "wrote a backup of this exchange to your working folder as " +
-        '"riverbend-backup.alcove.json".',
+      'Removing leaves the backup "riverbend-backup.alcove.json" in your ' +
+        "working folder.",
     );
   });
 
   test("keeps the held-file wording for any other backup, and says nothing without one", () => {
     expect(removedBackupNote(true, undefined)).toBe(
-      "Any backup file of this exchange you hold stays in your custody. " +
-        "Delete it yourself " +
-        `if you no longer want it. ${STILL_RUNS}`,
+      `${UNTIL_PARTNER_REPLACES_COPY} a backup file of this exchange can run ` +
+        "it as you. Delete any you no longer need.",
     );
     expect(removedBackupNote(false, undefined)).toBeUndefined();
   });
@@ -852,9 +849,9 @@ describe("the pending relay key registration", () => {
       }),
     );
     expect(line).toMatch(/^Relay key registration pending since /);
-    expect(line).toContain("retries it before connecting");
+    expect(line).toContain("the next run retries it");
     expect(line).toContain(
-      "enroll the exchange again with the relay-owner token",
+      "enroll again under Relay registration with the relay-owner token",
     );
   });
 
@@ -876,11 +873,10 @@ describe("the pending relay key registration", () => {
         relayRegistrationPendingReason: "reinvite",
       }),
     );
-    expect(line).toMatch(/^Relay key registration unconfirmed since /);
-    expect(line).toContain("no run can register it");
+    expect(line).toMatch(/^Relay key not confirmed since /);
     expect(line).toContain(
-      "Enroll the exchange again with the relay-owner token under Relay " +
-        "registration, ticking Replace the key the relay holds for this exchange",
+      "Enroll again under Relay registration with the relay-owner token, " +
+        "ticking Replace the key the relay holds for this exchange",
     );
     expect(line).not.toContain("retries");
   });
@@ -888,10 +884,8 @@ describe("the pending relay key registration", () => {
   test("a record naming no registrar with a pending registration names enrollment, and the list row shows it", () => {
     const imported = record({ relayRegistrationPendingSince: PENDING_SINCE });
     const line = relayRegistrationPendingLine(imported);
-    expect(line).toMatch(/^Relay key registration unconfirmed since /);
-    expect(line).toContain(
-      "Enroll the exchange under Relay registration to register it.",
-    );
+    expect(line).toMatch(/^Relay key not confirmed since /);
+    expect(line).toContain("Enroll the exchange under Relay registration.");
     expect(line).not.toContain("retries");
     expect(
       savedExchangeRow(imported, undefined, NOW).relayRegistrationLine,

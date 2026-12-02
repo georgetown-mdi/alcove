@@ -4,9 +4,7 @@
  *
  * Opt-in only, and the copy states what the app does rather than urging: the
  * browser's permission prompt follows the operator's press of the control
- * ({@link ../psi/managed/betweenVisitNotifier.ts}). Every state names the same
- * standing fact -- what a scheduled run leaves is at the next visit either way --
- * so a refusal costs the head start and not the result.
+ * ({@link ../psi/managed/betweenVisitNotifier.ts}).
  */
 
 import type { BetweenVisitNotificationState } from "@psi/managed/betweenVisitNotifier";
@@ -40,10 +38,8 @@ export function betweenVisitNotificationDisplay(
   if (state === "blocked")
     return {
       note:
-        "This browser is blocking notifications for this app, so nothing is " +
-        "shown between visits. What each scheduled run leaves is still here " +
-        "the next time you open the app. To turn notifications on, allow them " +
-        "for this site in your browser's settings.",
+        "This browser blocks notifications for this app. To turn them on, " +
+        "allow them for this site in your browser's settings.",
     };
   if (state === "on")
     return {
@@ -54,13 +50,9 @@ export function betweenVisitNotificationDisplay(
     };
   return {
     note:
-      "Scheduled runs happen while you are away, and what each one leaves is " +
-      "here the next time you open this app. Turn on notifications to hear " +
-      "sooner about a run that finished, needs you, or did not happen. A " +
-      "notification names the exchange by its label and shows the next " +
-      "window's time and how many windows it has missed in a row; your " +
-      "operating system may show it on a locked screen or mirror it to your " +
-      "other devices.",
+      "Turn on notifications to hear when a scheduled run finishes, needs " +
+      "you, or does not happen. They show the exchange's label and may appear " +
+      "on a locked screen or your other devices.",
     action: { label: "Notify me between visits", turnsOn: true },
   };
 }

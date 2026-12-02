@@ -384,7 +384,7 @@ export function refusedColumnsSentence(
 
 /**
  * The operator-facing alert for a recurring-exchange save refused over a column
- * name: the identification, then what it cost and what to do. Replaces the
+ * name: the identification, then what to do. Replaces the
  * generic "try again" copy, which is wrong here -- the same document refuses
  * identically however many times it is saved.
  */
@@ -397,10 +397,8 @@ export function savedExchangeColumnRefusalAlert(
   return {
     title: "Could not save this recurring exchange",
     message:
-      `${refusedColumnsSentence(refused)} A recurring exchange stores your ` +
-      `column names, so it was not stored. Your one-off exchange is ` +
-      `unaffected. Fix the header row in your file, then set the exchange up ` +
-      `again to save it.`,
+      `${refusedColumnsSentence(refused)} Fix the header row in your file, ` +
+      `then set the exchange up again. Your one-off exchange is unaffected.`,
   };
 }
 

@@ -82,19 +82,15 @@ export function stunExportLine(
       : [];
   if (named.length > 0)
     return (
-      "A command-line run of this exchange uses the STUN servers the " +
-      `invitation names (${named.map((url) => sanitizeForDisplay(url)).join(", ")}) to ` +
-      "discover the public address of the machine it runs on. Each learns " +
-      "that address and that a session is happening; none learns exchange " +
-      "content."
+      "A command-line run uses the invitation's STUN servers " +
+      `(${named.map((url) => sanitizeForDisplay(url)).join(", ")}), which ` +
+      "learn this machine's public address and that a session is happening."
     );
   return (
-    "This exchange names no STUN server, so a command-line run uses the " +
-    `built-in default (${CLI_BUILT_IN_STUN_URI}) to discover the public ` +
-    "address of the machine it runs on. That server learns the address and " +
-    "that a session is happening; it learns no exchange content. Add a " +
-    `stun entry to the connection in ${configFileName} to use your own ` +
-    "server instead."
+    "A command-line run uses the built-in STUN default " +
+    `(${CLI_BUILT_IN_STUN_URI}), which learns this machine's public address ` +
+    `and that a session is happening. Add a stun entry in ${configFileName} ` +
+    "to use your own."
   );
 }
 
@@ -184,9 +180,9 @@ export function runElsewhereNotice(scheduleOn: boolean): string {
  * the run replaces the secret a download then holds. Names every context a run
  * can be in, since the operator reading it may not have started it. */
 export const RUN_IN_FLIGHT_EXPORT_NOTE =
-  "This exchange is running right now - in this browser, in another tab, or " +
-  "on its schedule. A download now holds the shared secret that run " +
-  "replaces, so download it again once the run ends.";
+  "This exchange is running now (here, in another tab, or on its schedule). " +
+  "Download again once it ends: the run replaces the shared secret a " +
+  "download now holds.";
 
 /** What neither export takes with it, shown beside both: the accounting of
  * disclosures is kept in this browser and is in no exported file. */

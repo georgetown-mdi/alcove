@@ -357,7 +357,7 @@ function failureLabel(entry: ManagedExchangeLastRun): string | undefined {
 
 /** The disclosure line for a succeeded run. */
 const SUCCEEDED_DISCLOSURE =
-  "Disclosed the agreed terms (shown above). The run's own record states exactly what it disclosed; it is filed in the accounting of disclosures below, and was offered to download when the run completed.";
+  "Disclosed the agreed terms; the accounting of disclosures below records exactly what this run sent.";
 
 /** The disclosure line for a run that provably stopped before any data left this
  * party (a no-show, or a failure that fired before the data exchange began). */
@@ -383,7 +383,7 @@ export const DELIVERY_NOT_RECORDED =
  * bookkeeping cannot prove whether data reached the partner. It asserts neither
  * way and points at the accounting of disclosures, where a run files its record
  * once it has sent. */
-const OUTCOME_UNCERTAIN = `The run did not complete. ${DELIVERY_NOT_RECORDED}; check the accounting of disclosures below, where a run that sent your columns files its record.`;
+const OUTCOME_UNCERTAIN = `The run did not complete. ${DELIVERY_NOT_RECORDED}; check the accounting of disclosures below.`;
 
 /**
  * Whether a failed run's bookkeeping proves it stopped before the data exchange

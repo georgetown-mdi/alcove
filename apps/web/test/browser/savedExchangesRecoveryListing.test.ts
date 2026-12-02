@@ -475,12 +475,9 @@ describe("recovery listing: the delete confirm's custody notes", () => {
     await page.getByRole("button", { name: "Remove" }).first().click();
     await expect
       .element(
-        page.getByText(
-          "Any backup file of this exchange you hold stays in your custody",
-          {
-            exact: false,
-          },
-        ),
+        page.getByText("a backup file of this exchange can run it as you", {
+          exact: false,
+        }),
       )
       .toBeInTheDocument();
   });
@@ -505,8 +502,8 @@ describe("recovery listing: the delete confirm's custody notes", () => {
         page
           .getByRole("dialog")
           .getByText(
-            "this app wrote a backup of this exchange to the folder " +
-              '"Riverbend exchange" as "folder-backed-up-backup.alcove.json"',
+            'Removing leaves the backup "folder-backed-up-backup.alcove.json" ' +
+              'in the folder "Riverbend exchange"',
             { exact: false },
           ),
       )
@@ -522,12 +519,9 @@ describe("recovery listing: the delete confirm's custody notes", () => {
       .toBeInTheDocument();
     expect(
       page
-        .getByText(
-          "Any backup file of this exchange you hold stays in your custody",
-          {
-            exact: false,
-          },
-        )
+        .getByText("a backup file of this exchange can run it as you", {
+          exact: false,
+        })
         .query(),
     ).toBeNull();
   });
@@ -574,7 +568,7 @@ describe("recovery listing: the delete confirm's custody notes", () => {
     await expect
       .element(
         dialog.getByText(
-          "its accounting of disclosures cannot be read or exported, and is removed with the exchange",
+          "Its accounting of disclosures cannot be read, so it cannot be exported first.",
           { exact: false },
         ),
       )
@@ -584,12 +578,9 @@ describe("recovery listing: the delete confirm's custody notes", () => {
     ).toBeNull();
     await expect
       .element(
-        dialog.getByText(
-          "Any backup file of this exchange you hold stays in your custody",
-          {
-            exact: false,
-          },
-        ),
+        dialog.getByText("a backup file of this exchange can run it as you", {
+          exact: false,
+        }),
       )
       .toBeInTheDocument();
   });

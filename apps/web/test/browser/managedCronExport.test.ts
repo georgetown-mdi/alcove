@@ -241,11 +241,18 @@ describe("the command-line export hands over two files", () => {
       .element(page.getByText("Register-ScheduledTask", { exact: false }))
       .toBeInTheDocument();
     expect(app.container.textContent).toContain(CRONTAB_ACCOUNT_NOTE);
-    expect(app.container.textContent).toContain(PASTED_TEXT_ESCAPING_NOTE);
-    expect(app.container.textContent).toContain(CRON_PERCENT_NOTE);
-    expect(app.container.textContent).toContain(
+    // The quoting, cron and Docker rules are cited, not restated.
+    expect(app.container.textContent).not.toContain(PASTED_TEXT_ESCAPING_NOTE);
+    expect(app.container.textContent).not.toContain(CRON_PERCENT_NOTE);
+    expect(app.container.textContent).not.toContain(
       FOLDER_OWNED_BY_IMAGE_ACCOUNT_NOTE,
     );
+    await expect
+      .element(page.getByRole("link", { name: "Editing the scheduled lines" }))
+      .toHaveAttribute(
+        "href",
+        "https://data-bridge.org/docs/MANAGED_EXCHANGE#editing-the-scheduled-lines",
+      );
   });
 });
 
@@ -482,20 +489,18 @@ describe("the export leaves the backup indicator exactly where it was", () => {
 
     await expect
       .element(
-        page.getByText("Downloading them does not change the backup state", {
-          exact: false,
-        }),
+        page.getByText(
+          "To run this exchange on a schedule from the command line",
+          { exact: false },
+        ),
       )
       .toBeInTheDocument();
-    // And the backup panel above says which file that is.
+    // And the backup panel above says which file this browser imports.
     await expect
       .element(
-        page.getByText(
-          "The backup file is the one this browser restores from",
-          {
-            exact: false,
-          },
-        ),
+        page.getByText("Import this file to bring the exchange back", {
+          exact: false,
+        }),
       )
       .toBeInTheDocument();
   });

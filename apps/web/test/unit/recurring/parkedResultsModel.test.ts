@@ -262,28 +262,28 @@ describe("the warning a projected result size raises", () => {
 
   test("names both declared counts, the pairs they project, and the bound", () => {
     const warning = projectedResultSizeWarning(declaring(12_000, 9_000), false);
-    expect(warning).toContain("12,000 records");
-    expect(warning).toContain("9,000");
-    expect(warning).toContain("108,000,000 matched pairs");
+    expect(warning).toContain("12,000 of your records");
+    expect(warning).toContain("9,000 of your partner's");
+    expect(warning).toContain("108,000,000 rows");
     expect(warning).toContain("200.0 MB this browser keeps");
     expect(warning).toContain("nothing here");
   });
 
-  test("states the figure as the most the terms allow, not what the run will match", () => {
+  test("states the figure as an upper bound, not what the run will match", () => {
     // The projection is the worst case: it reaches the bound while a narrower
     // result of the same pair count still fits, so the warning may not read as
     // a prediction of the next run.
     const warning = projectedResultSizeWarning(declaring(12_000, 9_000), false);
-    expect(warning).toContain("the most these terms allow");
-    expect(warning).toContain("may leave a result that fits");
+    expect(warning).toContain("could match up to");
+    expect(warning).toContain("might leave nothing here");
   });
 
   test("offers the folder grant as the remedy, and names the grant where one is held", () => {
     expect(projectedResultSizeWarning(declaring(over, over), false)).toContain(
-      "Choose a folder for this exchange's results",
+      "Choose a folder for this exchange",
     );
     const granted = projectedResultSizeWarning(declaring(over, over), true);
-    expect(granted).toContain("folder you chose");
+    expect(granted).toContain("Results written to your folder");
     expect(granted).not.toContain("Choose a folder");
   });
 
@@ -323,51 +323,33 @@ describe("what the operator is told about keeping results here", () => {
     // The folder is where a scheduled run writes; this statement is what
     // happens whenever the granted folder cannot be written to.
     expect(PARKED_RESULTS_SCHEDULE_NOTE).toContain(
-      "Whenever the folder you chose cannot be written to",
+      "When your folder cannot be written to",
     );
   });
 
-  test("the schedule-entry statement names the content, the reach, and both removals", () => {
+  test("the schedule-entry statement names the content and the reach", () => {
     // Every existing statement about what a managed exchange keeps at rest says
     // "never a row value". This one is the exception, so it has to say what it
     // is rather than leaning on that.
     expect(PARKED_RESULTS_SCHEDULE_NOTE).toContain("matched rows");
     expect(PARKED_RESULTS_SCHEDULE_NOTE).toContain("unencrypted");
-    expect(PARKED_RESULTS_SCHEDULE_NOTE).toContain(
-      "any script running on this site",
-    );
+    expect(PARKED_RESULTS_SCHEDULE_NOTE).toContain("any script on this site");
     expect(PARKED_RESULTS_SCHEDULE_NOTE).toContain("disk");
-    expect(PARKED_RESULTS_SCHEDULE_NOTE).toContain(days);
-    expect(PARKED_RESULTS_SCHEDULE_NOTE).toContain("removing the exchange");
   });
 
-  test("the collection statement names the same retention the store enforces", () => {
+  test("the collection statement names the retention the store enforces and the clear", () => {
+    // The clear control stands beside this statement, so it names the clear as
+    // the removal the operator can take now.
     expect(PARKED_RESULTS_RETENTION_NOTE).toContain(days);
-    expect(PARKED_RESULTS_RETENTION_NOTE).toContain("removing this exchange");
+    expect(PARKED_RESULTS_RETENTION_NOTE).toContain("Clear them");
   });
 
-  test.each([
-    ["the schedule-entry statement", PARKED_RESULTS_SCHEDULE_NOTE],
-    ["the collection statement", PARKED_RESULTS_RETENTION_NOTE],
-  ])("%s names the clear as a removal the operator can take now", (_, note) => {
-    // The control stands beside both statements, so a list of what removes
-    // these results that omitted it would send the operator to the retention or
-    // to removing the exchange for something one click does.
-    expect(note).toContain("Clearing what is kept here");
+  test("the schedule note states the retention, since the section holding results is not shown at that decision", () => {
+    // The section names the results unencrypted on its own, since it stands
+    // with the schedule off too.
+    expect(PARKED_RESULTS_SCHEDULE_NOTE).toContain(days);
+    expect(PARKED_RESULTS_RETENTION_NOTE).toContain("unencrypted");
   });
-
-  test.each([
-    ["the schedule-entry statement", PARKED_RESULTS_SCHEDULE_NOTE],
-    ["the collection statement", PARKED_RESULTS_RETENTION_NOTE],
-  ])(
-    "%s names a run that leaves results as the removal, not any run at all",
-    (_name, note) => {
-      // Only a run that writes to this exchange's kept results applies the
-      // retention to them; a run that parks nothing leaves them where they are.
-      expect(note).toContain("your next visit to this page");
-      expect(note).toContain("a later run that leaves results of its own");
-    },
-  );
 
   test("the unreadable statement says what is stored is unknown, not that results are", () => {
     expect(UNREADABLE_PARKED_RESULTS_NOTE).toContain(
@@ -400,23 +382,18 @@ describe("what the operator is told about keeping results here", () => {
   });
 
   test("the clear statement names everything that goes and what stays", () => {
-    expect(CLEAR_PARKED_RESULTS_NOTE).toContain("results kept in this browser");
-    expect(CLEAR_PARKED_RESULTS_NOTE).toContain("notes saying where results");
     expect(CLEAR_PARKED_RESULTS_NOTE).toContain(
-      "states recorded where results",
+      "everything scheduled runs left here",
     );
-    expect(CLEAR_PARKED_RESULTS_NOTE).toContain("stay there");
+    expect(CLEAR_PARKED_RESULTS_NOTE).toContain("results kept in this browser");
+    expect(CLEAR_PARKED_RESULTS_NOTE).toContain("Results in your folder");
     expect(CLEAR_PARKED_RESULTS_NOTE).toContain("accounting of disclosures");
     expect(CLEAR_PARKED_RESULTS_NOTE).toContain("cannot be undone");
   });
 
   test("the empty state says nothing was left, not that nothing is known", () => {
     expect(NO_PARKED_RESULTS_NOTE).toContain(
-      "No scheduled run has left anything here",
+      "No scheduled run has left results here",
     );
-    // Both routes a run's results can take, so the empty state is read against
-    // what a run would do rather than as a bare blank.
-    expect(NO_PARKED_RESULTS_NOTE).toContain("folder you chose");
-    expect(NO_PARKED_RESULTS_NOTE).toContain("leaves the results here");
   });
 });

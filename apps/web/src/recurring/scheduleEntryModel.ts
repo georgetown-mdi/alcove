@@ -550,7 +550,7 @@ export function cadenceAgainstTokenBound(
     tokenMaxAgeDays === 1 ? "1 day" : `${String(tokenMaxAgeDays)} days`;
   const cadence =
     intervalDays === 1 ? "every day" : `every ${String(intervalDays)} days`;
-  return `This exchange must run within ${bound}, but a run window opens only ${cadence}. The shared secret would expire before the next window, and you would have to re-invite your partner. Shorten the cadence, or raise the days of inactivity.`;
+  return `This exchange must run within ${bound}, but a run window opens only ${cadence}. Shorten the cadence, or raise the days of inactivity.`;
 }
 
 /** The title over {@link cadenceAgainstTokenBound}'s message. */
@@ -588,13 +588,9 @@ export function workingFolderGrant(
  * the one input file name and the gesture rule plainly, because the grant has
  * to be taken while the operator is here rather than when the run happens. */
 export const WORKING_FOLDER_GRANT_NOTE =
-  `Choose the folder this exchange works in. Each run reads its input from ` +
-  `the file named ${MANAGED_INPUT_FILE_NAME} in that folder, so put each ` +
-  `period's data there under that name. A run that happens with nobody ` +
-  `present writes its results beside it, one file per run, named by this ` +
-  `exchange's label and the run's date and time, so later runs do not ` +
-  `overwrite earlier ones. Your browser only lets you choose a folder while ` +
-  `you are here, so choose it now; the run itself never asks.`;
+  `Each run reads ${MANAGED_INPUT_FILE_NAME} from this folder, and runs ` +
+  `with nobody present write their results there. Your browser lets you ` +
+  `choose the folder only while you are on this page.`;
 
 /** What the operator is told where this browser cannot take a folder grant at
  * all, so the choice is not presented as one they declined to make. */
@@ -603,18 +599,15 @@ export const WORKING_FOLDER_UNSUPPORTED_NOTE =
   "each time you run this exchange, and no run can happen with nobody present.";
 
 /** What the operator is told about a folder they have granted: what runs read
- * and write there, including the secret-bearing backup each run replaces, and
- * that it stands until they change it. */
+ * and write there, including the secret-bearing backup, and what ends the
+ * site's access to it. */
 export function workingFolderGrantedNote(name: string): string {
   return (
-    `Runs read ${MANAGED_INPUT_FILE_NAME} from ${name} and write their ` +
-    `results there. Each scheduled run that succeeds also writes a backup ` +
-    `of this exchange there, including its shared secret, in place of the one ` +
-    `the previous run wrote, so keep ${name} readable only by you on this ` +
-    `device, and delete any other backup of this exchange there once you no ` +
-    `longer need it. Runs keep using that folder until you choose another or ` +
-    `stop using it, and removing this exchange also ends this site's access ` +
-    `to it.`
+    `Runs read ${MANAGED_INPUT_FILE_NAME} from ${name} and write results ` +
+    `there, and this site can read and write every file in it. Each ` +
+    `successful scheduled run also saves a backup there with the shared ` +
+    `secret, so keep the folder readable only by you, holding nothing else. ` +
+    `Removing this exchange ends this site's access to it.`
   );
 }
 
@@ -622,10 +615,6 @@ export function workingFolderGrantedNote(name: string): string {
  * request so the operator grants it knowing a secret-bearing backup lands
  * there and the site can reach everything in it. */
 export const WORKING_FOLDER_SCOPE_NOTE =
-  "After each scheduled run that succeeds, a backup of this exchange, " +
-  "including its shared secret, is written into this folder in place of the " +
-  "one the previous run wrote, so choose one only you can read on this " +
-  "device, use it for nothing else, and delete any other backup of this " +
-  "exchange there once you no longer need it. While you allow it, this site " +
-  "can read and write every file in the folder you choose, including files " +
-  "this exchange does not use.";
+  "Choose a folder only you can read that holds nothing else: this site can " +
+  "read and write every file in it, and each successful scheduled run saves " +
+  "a backup there with the shared secret.";

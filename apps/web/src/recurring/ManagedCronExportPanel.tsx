@@ -95,11 +95,8 @@ export function ManagedCronExportPanel({
         ) : (
           <>
             <p className={styles.small}>
-              To run this exchange on a schedule from the command line, download
-              the two files <span className={styles.mono}>alcove exchange</span>{" "}
-              opens, put them in a folder on the machine that will run the
-              schedule, and schedule the command there. Downloading them does
-              not change the backup state above.
+              To run this exchange on a schedule from the command line, follow
+              these steps. Copy the folder to the machine that will run it.
             </p>
             <p className={styles.calloutLead}>
               {runElsewhereNotice(state.fromAgreedSchedule)}
@@ -125,9 +122,8 @@ export function ManagedCronExportPanel({
                   </li>
                 </ul>
                 <p className={styles.small}>
-                  Save the key file so only you can read it, and never send it
-                  over an unencrypted channel. The command line&apos;s rules for
-                  keeping its key file apply to it. See{" "}
+                  Keep the key file where only you can read it and never send it
+                  unencrypted. See{" "}
                   <Anchor
                     inherit
                     href={KEY_FILE_SECURITY_DOC_URL}
@@ -184,18 +180,16 @@ export function ManagedCronExportPanel({
               )}
               <li>
                 {state.fromAgreedSchedule
-                  ? "These files do not include the schedule you agreed on with " +
-                    "your partner. On the command line, the cron entry or " +
-                    "scheduled task sets the schedule" +
+                  ? "These files hold no schedule: " +
                     (state.lines.kind === "shown"
-                      ? ", and the lines above use the agreed one"
-                      : "") +
-                    ". Each run waits for your partner until " +
-                    "the agreed window closes, then stops."
-                  : "These files do not include the schedule you agreed on with " +
-                    "your partner. On the command line, the cron entry or " +
-                    "scheduled task sets the schedule, so set it to the " +
-                    "window your partner expects."}
+                      ? "the cron entry or scheduled task above uses the " +
+                        "agreed one."
+                      : "set the cron entry or scheduled task to the agreed " +
+                        "one.") +
+                    " Each run waits for your partner until the window " +
+                    "closes, then stops."
+                  : "These files hold no schedule: set the cron entry or " +
+                    "scheduled task to the window your partner expects."}
               </li>
             </ul>
           </>
@@ -221,11 +215,9 @@ function ShownRunSteps({
           Put your input file in that folder
         </p>
         <p className={styles.small}>
-          The command below reads input.csv from the folder it runs in and
-          writes each run&apos;s result into that folder as
-          alcove-results-&lt;time&gt;.csv, with the same time as that run&apos;s
-          exchange record. Name your file to match, or change the name in the
-          command.
+          The command reads input.csv from its folder and writes each result
+          there as alcove-results-&lt;time&gt;.csv. Name your file to match, or
+          change the name in the command.
         </p>
       </li>
       <li>

@@ -175,13 +175,12 @@ export function ManageExchangeOffer({
     <div className={styles.callout}>
       <p className={styles.calloutLead}>Save as a recurring exchange</p>
       <p className={styles.small}>
-        Save this exchange&apos;s terms and shared secret in this browser to run
-        it again with the same partner, without a new invitation. Skip this for
-        a one-off exchange: nothing is saved.
+        Save this exchange in this browser to run it again with the same
+        partner, without a new invitation.
       </p>
       <p className={`${styles.small} ${styles.sub}`}>
         {workingDirectoryGrantSupported()
-          ? `Each later run reads its input from ${MANAGED_INPUT_FILE_NAME} in a folder you choose on this exchange's page after you save it. On that page you can run it yourself or schedule it to run while the Alcove app is open.`
+          ? `After saving, its page lets you choose a folder for each run's ${MANAGED_INPUT_FILE_NAME} and set a schedule.`
           : "You will choose your input file for each run. This browser cannot give a site a folder to read it from."}
       </p>
       <TextInput

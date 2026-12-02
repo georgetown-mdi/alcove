@@ -162,7 +162,7 @@ describe("a re-read of the accounting shows that it is under way", () => {
 
     await expect
       .element(
-        page.getByText("no run of this exchange has filed a disclosure here", {
+        page.getByText("No run has filed a disclosure here yet", {
           exact: false,
         }),
       )
@@ -198,7 +198,7 @@ describe("a re-read of the accounting shows that it is under way", () => {
 
     await expect
       .element(
-        page.getByText("no run of this exchange has filed a disclosure here", {
+        page.getByText("No run has filed a disclosure here yet", {
           exact: false,
         }),
       )

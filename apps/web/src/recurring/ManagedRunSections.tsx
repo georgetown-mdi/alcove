@@ -92,10 +92,9 @@ export function BackupPanel({
         )}
       </div>
       <p className={styles.small}>
-        The backup file is the one this browser restores from: import it here to
-        bring this exchange back. It holds this exchange&apos;s secret in plain
-        text - keep it somewhere only you can read, and never send it over an
-        unencrypted channel.
+        Import this file to bring the exchange back. It contains the shared
+        secret in plain text, so keep it where only you can read it and never
+        send it unencrypted.
       </p>
       <p className={styles.small}>{runElsewhereNotice(scheduleOn)}</p>
       <p className={styles.small}>{EXPORT_LEAVES_ACCOUNTING_NOTE}</p>

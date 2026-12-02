@@ -146,23 +146,19 @@ export function relayRegistrationPendingLine(
   const since = dateTimeLabel(new Date(pendingSince));
   if (record.relayRegistrar === undefined)
     return (
-      `Relay key registration unconfirmed since ${since}: no registrar has ` +
-      "confirmed the relay key of this exchange's current secret. Enroll the " +
-      "exchange under Relay registration to register it."
+      `Relay key not confirmed since ${since}. Enroll the exchange under ` +
+      "Relay registration."
     );
   if (record.relayRegistrationPendingReason === "reinvite")
     return (
-      `Relay key registration unconfirmed since ${since}: the registrar did ` +
-      "not confirm the key of the secret the re-invite made, and no run can " +
-      "register it. Enroll the exchange again with the relay-owner token " +
-      "under Relay registration, ticking Replace the key the relay holds " +
-      "for this exchange."
+      `Relay key not confirmed since ${since}. Enroll again under Relay ` +
+      "registration with the relay-owner token, ticking Replace the key the " +
+      "relay holds for this exchange."
     );
   return (
-    `Relay key registration pending since ${since}; the next run through ` +
-    "this exchange's relay retries it before connecting. If the registrar " +
-    "refuses it, enroll the exchange again with the relay-owner token under " +
-    "Relay registration."
+    `Relay key registration pending since ${since}; the next run retries ` +
+    "it. If the registrar refuses it, enroll again under Relay registration " +
+    "with the relay-owner token."
   );
 }
 
@@ -361,12 +357,12 @@ function backupFor(local: ManagedLocalState | undefined): SavedExchangeBackup {
   return { kind: "backup-needed" };
 }
 
-/** The line both backup notes end on: a rotation clears the backup marker, so
- * a marked file holds the stored secret, the one the partner's copy uses. */
-const REMOVED_BACKUP_STILL_RUNS =
-  "Until your partner removes their copy of this exchange or replaces it " +
-  "with a new invitation, anyone who can read the file can run this " +
-  "exchange as you.";
+/** The clause both backup notes open their warning with: a rotation clears the
+ * backup marker, so a marked file holds the stored secret, the one the
+ * partner's copy uses. */
+const UNTIL_PARTNER_REPLACES_COPY =
+  "Until your partner removes their copy or replaces it with a new " +
+  "invitation, anyone who can read";
 
 /**
  * The remove confirmation's note on the backup the removal leaves behind:
@@ -385,16 +381,15 @@ export function removedBackupNote(
         ? "your working folder"
         : `the folder "${folderBackup.folderName}"`;
     return (
-      `After a scheduled run, this app wrote a backup of this exchange to ` +
-      `${folder} as "${folderBackup.fileName}". Removing the exchange here ` +
-      "leaves that file in place. Delete it yourself if you no longer want " +
-      `it. ${REMOVED_BACKUP_STILL_RUNS}`
+      `Removing leaves the backup "${folderBackup.fileName}" in ${folder}. ` +
+      `${UNTIL_PARTNER_REPLACES_COPY} it can run this exchange as you, so ` +
+      "delete it if you no longer need it."
     );
   }
   if (!backedUp) return undefined;
   return (
-    "Any backup file of this exchange you hold stays in your custody. Delete " +
-    `it yourself if you no longer want it. ${REMOVED_BACKUP_STILL_RUNS}`
+    `${UNTIL_PARTNER_REPLACES_COPY} a backup file of this exchange can run ` +
+    "it as you. Delete any you no longer need."
   );
 }
 

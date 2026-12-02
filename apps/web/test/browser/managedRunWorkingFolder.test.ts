@@ -96,7 +96,7 @@ describe("an exchange holding no working folder", () => {
     await expect
       .element(
         page
-          .getByText("a backup of this exchange, including its shared secret", {
+          .getByText("saves a backup there with the shared secret", {
             exact: false,
           })
           .first(),

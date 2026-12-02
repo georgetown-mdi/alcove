@@ -142,7 +142,7 @@ describe("changing a saved exchange's terms", () => {
     }
   });
 
-  test("tells the operator a run in progress keeps its columns when columns are saved under its lock", async () => {
+  test("confirms the save when columns are saved under a run's lock", async () => {
     const record = runnableManagedExchangeOrRefuse(
       await createManagedExchange(savedExchange()),
     );
@@ -163,9 +163,6 @@ describe("changing a saved exchange's terms", () => {
       ]);
 
       renderSection(runnableManagedExchangeOrRefuse(stored!), onChanged);
-      expect(SENT_COLUMNS_SAVED_TEXT).toContain(
-        "a run already in progress keeps the columns it started with",
-      );
       await expect
         .element(page.getByText(SENT_COLUMNS_SAVED_TEXT))
         .toBeInTheDocument();

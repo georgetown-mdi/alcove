@@ -11,14 +11,15 @@ describe("betweenVisitNotificationDisplay", () => {
     expect(betweenVisitNotificationDisplay("unsupported")).toBeUndefined();
   });
 
-  test("the opt-in names what is gained, not what is lost", () => {
+  test("the opt-in names what notifications report and where they may appear", () => {
     const display = betweenVisitNotificationDisplay("off");
 
     expect(display?.action).toEqual({
       label: "Notify me between visits",
       turnsOn: true,
     });
-    expect(display?.note).toContain("next time you open this app");
+    expect(display?.note).toContain("finishes, needs you, or does not happen");
+    expect(display?.note).toContain("locked screen");
   });
 
   test("an operator who opted in can turn it back off", () => {
@@ -33,6 +34,6 @@ describe("betweenVisitNotificationDisplay", () => {
 
     expect(display?.action).toBeUndefined();
     expect(display?.note).toContain("browser's settings");
-    expect(display?.note).toContain("next time you open the app");
+    expect(display?.note).toContain("blocks notifications");
   });
 });

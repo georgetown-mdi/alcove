@@ -216,10 +216,9 @@ describe("the relay registration section", () => {
 
     await expect
       .element(
-        page.getByText(
-          "Enroll the exchange under Relay registration to register it.",
-          { exact: false },
-        ),
+        page.getByText("Enroll the exchange under Relay registration.", {
+          exact: false,
+        }),
       )
       .toBeInTheDocument();
   });
