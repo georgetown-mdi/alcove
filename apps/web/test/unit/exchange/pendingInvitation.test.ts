@@ -6,6 +6,8 @@ import {
   CSV_LINE_BYTE_CEILING,
   MAX_ENCODED_INVITATION_LENGTH,
   MAX_TEXT_LENGTH,
+  computeCertificateFingerprint,
+  generateSigningIdentity,
 } from "@alcove/core";
 
 import {
@@ -88,6 +90,35 @@ describe("the invitation kept for a resume", () => {
     expect(pending?.invitation).toEqual(rest);
     expect(pending?.inviterName).toBe(context.inviterName);
     expect(pending?.fileName).toBe(context.fileName);
+  });
+
+  test("keeps the signing identity's fingerprint and no key material", async () => {
+    const identity = await generateSigningIdentity("County Health Dept");
+    const signingFingerprint = await computeCertificateFingerprint(
+      identity.certificate,
+    );
+    writePendingInvitation(await mint(), { ...context, signingFingerprint });
+
+    const stored = JSON.parse(storage.getItem(STORAGE_KEY) ?? "") as Record<
+      string,
+      unknown
+    >;
+    expect(stored.signingFingerprint).toBe(signingFingerprint);
+    const text = storage.getItem(STORAGE_KEY) ?? "";
+    expect(text).not.toContain(identity.privateKey.d);
+    expect(text).not.toContain(identity.certificate.publicKey.x);
+    expect(text).not.toContain(identity.certificate.signature);
+
+    const pending = await readPendingInvitation(new Date());
+    expect(pending?.signingFingerprint).toBe(signingFingerprint);
+  });
+
+  test("an invitation written without signing reads back with no fingerprint", async () => {
+    writePendingInvitation(await mint(), context);
+    expect(storage.getItem(STORAGE_KEY)).not.toContain("signingFingerprint");
+    const pending = await readPendingInvitation(new Date());
+    expect(pending).toBeDefined();
+    expect(pending).not.toHaveProperty("signingFingerprint");
   });
 
   test("keeps the matched-key choice the mint decided", async () => {
@@ -364,6 +395,14 @@ describe("the invitation kept for a resume", () => {
         }),
     ],
     ["holds a switch written off", (entry) => (entry.defaultRelayOn = false)],
+    [
+      "holds a signing fingerprint not in the fingerprint form",
+      (entry) => (entry.signingFingerprint = "not-a-fingerprint"),
+    ],
+    [
+      "holds a signing fingerprint that is not a string",
+      (entry) => (entry.signingFingerprint = 7),
+    ],
     [
       "holds an allowed relay twice",
       (entry) =>

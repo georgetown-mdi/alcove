@@ -1,7 +1,7 @@
 ---
 title: "Alcove Security Design"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-11-11"
+last_reviewed: "2026-12-02"
 ---
 
 # Alcove security
@@ -166,7 +166,7 @@ The invitation is confidential because it holds the setup secret an attacker nee
 
 The hosted inviter keeps the encoded invitation in the tab's session storage while the invitation can still be waited on, so a reload does not strand the partner:
 
-- **What is kept.** The encoded invitation, with its secret, and this party's own settings for the run: its name, the file's name, column names and row count, and its cleaning and disclosure choices. Nothing the partner sent, and no row of the file.
+- **What is kept.** The encoded invitation, with its secret, and this party's own settings for the run: its name, the file's name, column names and row count, and its cleaning and disclosure choices. For a run that signs a receipt, the fingerprint of the browser signing identity it signs with, never the key; a resume signs with that identity or, where this browser no longer holds it, does not start. Nothing the partner sent, and no row of the file.
 - **When it is removed.** When the run completes or fails in a way the same invitation cannot retry, when the operator discards it or starts over, and when the invitation expires while the inviter screen is open. An invitation that expires after the operator has left that screen is removed the next time the app loads or the inviter screen opens. An expired invitation is never offered.
 - **Exposure.** Session storage is scoped to the origin and the tab. Two browser behaviors may extend it, neither verified against a real browser: a browser that restores closed tabs or sessions may write session storage to disk, and a duplicated tab may receive a copy of it.
 

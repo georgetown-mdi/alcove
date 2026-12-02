@@ -1,7 +1,7 @@
 /// <reference types="@vitest/browser-playwright/context" />
 /// <reference types="vite/client" />
 
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { createElement, useReducer } from "react";
@@ -15,6 +15,10 @@ import {
 } from "@alcove/core";
 
 import {
+  IDENTITY_LIST_FAILED_MESSAGE,
+  NO_SIGNING_IDENTITY_PROBLEM,
+} from "@psi/browserSigning";
+import {
   INVITER_SCREEN_INITIAL,
   inviterScreenReducer,
 } from "@exchange/inviterScreenModel";
@@ -26,7 +30,6 @@ import {
 } from "@psi/signingIdentityStore";
 import { CONNECTION_TUNING_DEFAULT } from "@console/connectionTuningModel";
 import { EXCHANGE_FILES_DEFAULT } from "@console/exchangeFilesModel";
-import { NO_SIGNING_IDENTITY_PROBLEM } from "@psi/browserSigning";
 import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
 import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
 import { ReviewCreateSection } from "@exchange/ReviewCreateSection";
@@ -37,6 +40,7 @@ import certVectorsRaw from "../../../../packages/core/test/vectors/signing-cert-
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { captureDownloads } from "./captureDownloads";
 
+import type * as SigningIdentityStore from "@psi/signingIdentityStore";
 import type { AcquiredCsv } from "@psi/inviterEditor";
 import type { RunOutputs } from "@psi/runOutputs";
 import type { SigningIdentity } from "@alcove/core";
@@ -45,9 +49,25 @@ import type { SigningIdentity } from "@alcove/core";
  * The hosted invite's signed-receipt setting on the browser transport, in
  * Chromium's IndexedDB: making, reusing and loading the identity that signs,
  * the party name its certificate fills, the one sentence a different name
- * gets, and the receipt and fingerprints a signed run offers. The screen's own
+ * gets, the one sentence a store that cannot be listed gets, and the receipt
+ * and fingerprints a signed run offers. The screen's own
  * reducer holds the state, as on the invite screen.
  */
+
+/** While set, the card's listing of stored identities rejects, as a store
+ * that cannot be read does. */
+const listing = vi.hoisted(() => ({ fails: false }));
+
+vi.mock("@psi/signingIdentityStore", async (importOriginal) => {
+  const actual = await importOriginal<typeof SigningIdentityStore>();
+  return {
+    ...actual,
+    listSigningIdentities: () =>
+      listing.fails
+        ? Promise.reject(new Error("the identity store could not be opened"))
+        : actual.listSigningIdentities(),
+  };
+});
 
 const csv: AcquiredCsv = {
   fileName: "clients.csv",
@@ -165,6 +185,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  listing.fails = false;
   await flushPendingUpdates();
   app.unmount();
   await clearIdentities();
@@ -252,6 +273,31 @@ describe("the signed-receipt setting on the invite's review step", () => {
       .toBeInTheDocument();
     await expect.element(createButton()).toBeDisabled();
     await expect.element(makeButton("Sam Rivera")).toBeInTheDocument();
+  });
+
+  test("a store that cannot be listed says so in one sentence, and a new identity can still be made", async () => {
+    listing.fails = true;
+    app.render(createElement(Harness));
+    await turnSigningOn();
+
+    await expect
+      .element(page.getByText(IDENTITY_LIST_FAILED_MESSAGE))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByRole("button", { name: "Load an identity from a file" }),
+      )
+      .toBeEnabled();
+
+    listing.fails = false;
+    await userEvent.click(makeButton("Dana Okafor"));
+    await expect
+      .element(page.getByText('Made "Dana Okafor"'))
+      .toBeInTheDocument();
+    await expect.element(createButton()).toBeEnabled();
+    await expect
+      .element(page.getByText(IDENTITY_LIST_FAILED_MESSAGE))
+      .not.toBeInTheDocument();
   });
 
   test("an identity loaded from a file signs, under the name its certificate states", async () => {

@@ -22,6 +22,12 @@ export const BROWSER_SIGNING_OFF: BrowserSigningChoice = { kind: "off" };
 export const NO_SIGNING_IDENTITY_PROBLEM =
   "Choose the identity that signs your receipt, or turn the signed receipt off.";
 
+/** What the signed-receipt setting says when the identities stored in this
+ * browser cannot be listed. */
+export const IDENTITY_LIST_FAILED_MESSAGE =
+  "The signing identities stored in this browser could not be read, so " +
+  "reload the page to try again.";
+
 /** Why a signing exchange cannot start: its party name is not the one the
  * chosen identity's certificate states. */
 export function signingNameProblem(identityName: string): string {
@@ -44,9 +50,55 @@ export function browserSigningProblem(
   return undefined;
 }
 
+/** How an invitation resumed after a reload signs its receipt. */
+export type ResumeSigning =
+  | { kind: "unsigned" }
+  | { kind: "signed"; identity: BrowserSigningIdentity }
+  /** The identity it was created to sign with is not in this browser, or
+   * its stored entry cannot be read: the run does not start. */
+  | { kind: "identity-missing" };
+
+/** What the resume offer says in place of the file choice when the signing
+ * identity is missing. */
+export const RESUME_SIGNING_IDENTITY_MISSING_MESSAGE =
+  "The signing identity this invitation was created to sign with is no " +
+  "longer in this browser, so discard the invitation and create a new one.";
+
+/**
+ * How a kept invitation created to sign with the identity whose fingerprint
+ * is `fingerprint` signs when resumed, reading that identity through
+ * `readIdentity`. An invitation created without signing resumes unsigned; one
+ * created with signing never does.
+ */
+export async function resumeSigning(
+  fingerprint: string | undefined,
+  readIdentity: (
+    fingerprint: string,
+  ) => Promise<BrowserSigningIdentity | undefined>,
+): Promise<ResumeSigning> {
+  if (fingerprint === undefined) return { kind: "unsigned" };
+  let identity: BrowserSigningIdentity | undefined;
+  try {
+    identity = await readIdentity(fingerprint);
+  } catch {
+    return { kind: "identity-missing" };
+  }
+  return identity === undefined || identity.fingerprint !== fingerprint
+    ? { kind: "identity-missing" }
+    : { kind: "signed", identity };
+}
+
 /** The key handle a run signs with, or `undefined` where it signs nothing. */
 export function browserSigner(
   choice: BrowserSigningChoice,
 ): SigningKeyHandle | undefined {
   return choice.kind === "on" ? choice.identity?.handle : undefined;
+}
+
+/** The fingerprint of the identity a run signs with, or `undefined` where it
+ * signs nothing. */
+export function browserSigningFingerprint(
+  choice: BrowserSigningChoice,
+): string | undefined {
+  return choice.kind === "on" ? choice.identity?.fingerprint : undefined;
 }

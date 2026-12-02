@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import {
   computeCertificateFingerprint,
@@ -9,7 +9,9 @@ import {
   BROWSER_SIGNING_OFF,
   NO_SIGNING_IDENTITY_PROBLEM,
   browserSigner,
+  browserSigningFingerprint,
   browserSigningProblem,
+  resumeSigning,
   signingNameProblem,
 } from "../../../src/psi/browserSigning.js";
 import { signedRunReceipt } from "../../../src/psi/signedRunReceipt.js";
@@ -54,7 +56,61 @@ describe("browserSigningProblem", () => {
     const choice = { kind: "on", identity: IDENTITY } as const;
     expect(browserSigningProblem(choice, "County Health Dept")).toBe(undefined);
     expect(browserSigner(choice)).toBe(HANDLE);
+    expect(browserSigningFingerprint(choice)).toBe(IDENTITY.fingerprint);
   });
+
+  test("an exchange that signs nothing, or has no identity chosen, keeps no fingerprint", () => {
+    expect(browserSigningFingerprint(BROWSER_SIGNING_OFF)).toBe(undefined);
+    expect(browserSigningFingerprint({ kind: "on", identity: undefined })).toBe(
+      undefined,
+    );
+  });
+});
+
+describe("resumeSigning", () => {
+  test("an invitation created without signing resumes unsigned, reading no identity", async () => {
+    const read = vi.fn(() => Promise.resolve(IDENTITY));
+    await expect(resumeSigning(undefined, read)).resolves.toEqual({
+      kind: "unsigned",
+    });
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  test("an identity still in this browser signs the resumed run", async () => {
+    const read = vi.fn(() => Promise.resolve(IDENTITY));
+    await expect(resumeSigning(IDENTITY.fingerprint, read)).resolves.toEqual({
+      kind: "signed",
+      identity: IDENTITY,
+    });
+    expect(read).toHaveBeenCalledWith(IDENTITY.fingerprint);
+  });
+
+  test.each<
+    [
+      string,
+      (fingerprint: string) => Promise<BrowserSigningIdentity | undefined>,
+    ]
+  >([
+    ["is gone from this browser", () => Promise.resolve(undefined)],
+    [
+      "fails its check or the store read",
+      () =>
+        Promise.reject(
+          new Error("the stored signing key is not a private key"),
+        ),
+    ],
+    [
+      "comes back under another fingerprint",
+      () => Promise.resolve({ ...IDENTITY, fingerprint: "g".repeat(43) }),
+    ],
+  ])(
+    "an identity that %s holds the resume rather than running unsigned",
+    async (_, read) => {
+      await expect(resumeSigning(IDENTITY.fingerprint, read)).resolves.toEqual({
+        kind: "identity-missing",
+      });
+    },
+  );
 });
 
 describe("signedRunReceipt", () => {

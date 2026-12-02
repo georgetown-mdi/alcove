@@ -15,6 +15,10 @@ import {
 import { alertRoleFor } from "@theme";
 
 import {
+  IDENTITY_LIST_FAILED_MESSAGE,
+  browserSigningProblem,
+} from "@psi/browserSigning";
+import {
   MAX_SIGNING_IDENTITY_FILE_BYTES,
   OVERSIZE_IDENTITY_FILE_MESSAGE,
   SigningIdentityRefusedError,
@@ -22,7 +26,6 @@ import {
   listSigningIdentities,
   loadSigningIdentityFile,
 } from "@psi/signingIdentityStore";
-import { browserSigningProblem } from "@psi/browserSigning";
 import styles from "@styles/app.module.css";
 
 import { DisclosureSection } from "../components/DisclosureSection";
@@ -75,6 +78,7 @@ export function SignedReceiptCard({
   );
   const [made, setMade] = useState<{ name: string; written: boolean }>();
   const [refusal, setRefusal] = useState<string>();
+  const [listFailed, setListFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const offer = useRef<SigningIdentityFileOffer | undefined>(undefined);
   const unmounted = useRef(false);
@@ -84,13 +88,16 @@ export function SignedReceiptCard({
     void listSigningIdentities().then(
       (entries) => {
         if (unmounted.current) return;
+        setListFailed(false);
         setIdentities(
           entries.flatMap((entry) =>
             entry.kind === "usable" ? [entry.identity] : [],
           ),
         );
       },
-      () => undefined,
+      () => {
+        if (!unmounted.current) setListFailed(true);
+      },
     );
   }, []);
 
@@ -188,7 +195,7 @@ export function SignedReceiptCard({
       <Stack gap="md" mt="sm">
         <Checkbox
           label="Sign a receipt"
-          description="You and your partner both sign it, and anyone can check it later. Your partner must sign too."
+          description="You and your partner both sign it. The exchange stops if your partner does not sign."
           checked={choice.kind === "on"}
           onChange={(event) => {
             if (event.currentTarget.checked) {
@@ -221,6 +228,11 @@ export function SignedReceiptCard({
                 if (picked !== undefined) choose(picked);
               }}
             />
+            {listFailed && (
+              <Text size="sm" c="error">
+                {IDENTITY_LIST_FAILED_MESSAGE}
+              </Text>
+            )}
             {chosen !== undefined && (
               <Group gap="xs" wrap="nowrap" align="center">
                 <Text
