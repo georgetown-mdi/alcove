@@ -610,6 +610,9 @@ describe("the release workflow's use of the answer", () => {
     );
   const DEFAULT_DIGEST = `sha256:${"a".repeat(64)}`;
   const FIPS_DIGEST = `sha256:${"b".repeat(64)}`;
+  const SFTP_RELAY_DIGEST = `sha256:${"c".repeat(64)}`;
+  const HUB_REPOSITORY = "docker.io/gumdi/alcove";
+  const HUB_RELAY_REPOSITORY = "docker.io/gumdi/alcove-sftp-relay";
   // docker answers an inspect with the digest the copy was made from, and
   // logs each tag a create names.
   const dockerStubs = [
@@ -617,13 +620,13 @@ describe("the release workflow's use of the answer", () => {
     '  if [ "$3" = "create" ]; then',
     '    for argument in "$@"; do echo "$argument"; done >>"$ALCOVE_DOCKER_LOG"',
     '  elif [ "$3" = "inspect" ]; then',
-    `    case "$4" in *-fips) echo "${FIPS_DIGEST}" ;; *) echo "${DEFAULT_DIGEST}" ;; esac`,
+    `    case "$4" in *alcove-sftp-relay*) echo "${SFTP_RELAY_DIGEST}" ;; *-fips) echo "${FIPS_DIGEST}" ;; *) echo "${DEFAULT_DIGEST}" ;; esac`,
     "  fi",
     "}",
     "jq() { cat; }",
     "",
   ].join("\n");
-  const copiedFor = (tag, answer) => {
+  const copiedFor = (tag, answer, repository = HUB_REPOSITORY) => {
     const scratch = mkdtempSync(join(tmpdir(), "release-line-hub-"));
     const log = join(scratch, "docker");
     writeFileSync(log, "");
@@ -632,21 +635,40 @@ describe("the release workflow's use of the answer", () => {
         PATH: process.env.PATH,
         GITHUB_STEP_SUMMARY: join(scratch, "summary"),
         GHCR_REPOSITORY: "ghcr.io/georgetown-mdi/alcove",
-        DOCKERHUB_REPOSITORY: "docker.io/gumdi/alcove",
+        DOCKERHUB_REPOSITORY: HUB_REPOSITORY,
+        SFTP_RELAY_GHCR_REPOSITORY: "ghcr.io/georgetown-mdi/alcove-sftp-relay",
+        SFTP_RELAY_DOCKERHUB_REPOSITORY: HUB_RELAY_REPOSITORY,
         ALCOVE_DOCKER_LOG: log,
         ALCOVE_TAG: tag,
         ...answerEnv(answer),
         DEFAULT_DIGEST,
         FIPS_DIGEST,
+        SFTP_RELAY_DIGEST,
       },
     });
     const copied = readFileSync(log, "utf8")
       .split("\n")
-      .filter((line) => line.startsWith("docker.io/gumdi/alcove:"))
-      .map((line) => line.slice("docker.io/gumdi/alcove:".length));
+      .filter((line) => line.startsWith(`${repository}:`))
+      .map((line) => line.slice(`${repository}:`.length));
     rmSync(scratch, { recursive: true, force: true });
     return copied;
   };
+
+  it("copies the SFTP relay image to Docker Hub under the default image's tags", () => {
+    for (const [tag, answer] of [
+      ["v1.4.3", NEWEST_RELEASE],
+      ["v1.4.3", OLDER_RELEASE],
+      ["v0.9.0-beta.1", PRERELEASE_STAYING],
+      ["v0.9.0-beta.1", PRERELEASE_MOVING],
+      ["v1.4.3", NO_ANSWER],
+    ]) {
+      const relayTags = copiedFor(tag, answer, HUB_RELAY_REPOSITORY);
+      expect(relayTags.length).toBeGreaterThan(0);
+      expect(relayTags).toEqual(
+        copiedFor(tag, answer).filter((copied) => !copied.endsWith("-fips")),
+      );
+    }
+  });
 
   it("copies `latest` to Docker Hub only on the moves_latest answer, and `X.Y` only for a release", () => {
     const dockerhub = document.jobs.dockerhub;
@@ -838,7 +860,7 @@ describe("the release workflow's use of the answer", () => {
       "publish: Extract image metadata",
       "publish: Derive the FIPS variant's tags",
       "publish: Extract the SFTP relay image's metadata",
-      "dockerhub: Copy both images by digest and compare the digests read back",
+      "dockerhub: Copy each image by digest and compare the digests read back",
     ]);
   });
 });

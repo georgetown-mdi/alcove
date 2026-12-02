@@ -130,8 +130,8 @@ Each direction stops reading from its source while its destination's send buffer
 An unknown, repeated, valueless or missing flag, or a value of the wrong form, is refused before the relay starts, and the process exits 64.
 A bind the operating system refuses exits 69.
 The image (`packages/sftp-relay/Dockerfile`) runs the runner with `--host 0.0.0.0 --port 8080`, as the unprivileged `node` account, from one bundled file.
-A release publishes it as `ghcr.io/georgetown-mdi/alcove-sftp-relay` ([RELEASES.md](../RELEASES.md#sftp-relay-image)).
-The published image is scanned when a release builds it, and the weekly scan of published images reads the Alcove image alone ([RELEASES.md](../RELEASES.md#image-vulnerability-scan)).
+A release publishes it as `docker.io/gumdi/alcove-sftp-relay` and `ghcr.io/georgetown-mdi/alcove-sftp-relay`, the same image under the same digest ([RELEASES.md](../RELEASES.md#sftp-relay-image)).
+The weekly scan of published images reads its `latest` tag beside the Alcove image's, from the first release that publishes it ([RELEASES.md](../RELEASES.md#image-vulnerability-scan)).
 
 ## Compatibility
 

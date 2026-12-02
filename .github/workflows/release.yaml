@@ -170,8 +170,8 @@ jobs:
     outputs:
       # The manifest-list digest, carried to the launcher job so the reference it
       # stamps and the reference cosign signs below are the same value. The
-      # launchers run the default image alone; the dockerhub job copies both,
-      # and records the SFTP relay image's, which is on ghcr.io alone.
+      # launchers run the default image alone; the dockerhub job copies all
+      # three.
       digest: ${{ steps.build.outputs.digest }}
       fips_digest: ${{ steps.build_fips.outputs.digest }}
       sftp_relay_digest: ${{ steps.build_sftp_relay.outputs.digest }}
@@ -628,8 +628,7 @@ jobs:
 
       # The SFTP relay's image, in a ghcr.io package of its own, signed,
       # verified and attested under the same identity as the two above. It
-      # passes no labels, so the image keeps the ones its Dockerfile sets. Not
-      # copied to Docker Hub.
+      # passes no labels, so the image keeps the ones its Dockerfile sets.
       - name: Build and push the SFTP relay image
         id: build_sftp_relay
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -752,14 +751,14 @@ jobs:
           fi
           gh release upload "$ALCOVE_TAG" launcher-assets/* --clobber
 
-  # Docker Hub serves the same two images, signed, so a pull from either
+  # Docker Hub serves the same three images, signed, so a pull from either
   # registry is verified where it is pulled. Each is copied from the manifest
   # ghcr.io received, by the digest the publish job signed and attested, never
   # rebuilt, and is then signed in place on Docker Hub under the same release
   # identity. A job of its own, so a failed copy or signature is re-run without
   # rebuilding or moving the ghcr.io tags.
   dockerhub:
-    name: Copy and sign both images on Docker Hub
+    name: Copy and sign the images on Docker Hub
     needs: [publish, release-line]
     if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-24.04
@@ -776,6 +775,8 @@ jobs:
     env:
       GHCR_REPOSITORY: ghcr.io/georgetown-mdi/alcove
       DOCKERHUB_REPOSITORY: docker.io/gumdi/alcove
+      SFTP_RELAY_GHCR_REPOSITORY: ghcr.io/georgetown-mdi/alcove-sftp-relay
+      SFTP_RELAY_DOCKERHUB_REPOSITORY: docker.io/gumdi/alcove-sftp-relay
     steps:
       # Ahead of the first write to Docker Hub, for the reason the publish job
       # installs it ahead of its first push.
@@ -805,17 +806,25 @@ jobs:
       # the one the publish job signed fails the release. The floating `latest`
       # tags are copied when the release-line job's moves_latest answer is
       # true, and the `X.Y` tags for a release only, never a prerelease, as on
-      # ghcr.io.
-      - name: Copy both images by digest and compare the digests read back
+      # ghcr.io. Every digest is checked before the first copy, so a missing
+      # one leaves Docker Hub untouched.
+      - name: Copy each image by digest and compare the digests read back
         env:
           ALCOVE_TAG: ${{ github.ref_name }}
           ALCOVE_MOVES_LATEST: ${{ needs.release-line.outputs.moves_latest }}
           ALCOVE_PRERELEASE: ${{ needs.release-line.outputs.prerelease }}
           DEFAULT_DIGEST: ${{ needs.publish.outputs.digest }}
           FIPS_DIGEST: ${{ needs.publish.outputs.fips_digest }}
+          SFTP_RELAY_DIGEST: ${{ needs.publish.outputs.sftp_relay_digest }}
         run: |
           set -euo pipefail
           version="${ALCOVE_TAG#v}"
+          for digest in "${DEFAULT_DIGEST}" "${FIPS_DIGEST}" "${SFTP_RELAY_DIGEST}"; do
+            if ! [[ "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::a publish job digest output is empty or not sha256: followed by 64 lowercase hex characters" >&2
+              exit 1
+            fi
+          done
           {
             echo "## Docker Hub copy"
             echo
@@ -824,12 +833,10 @@ jobs:
           } >>"$GITHUB_STEP_SUMMARY"
 
           copy_and_compare() {
-            digest="$1"
-            suffix="$2"
-            if ! [[ "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-              echo "::error::the publish job's digest output for the ${version}${suffix} image is empty or not sha256: followed by 64 lowercase hex characters" >&2
-              exit 1
-            fi
+            ghcr_repository="$1"
+            dockerhub_repository="$2"
+            digest="$3"
+            suffix="$4"
             tags=("${version}${suffix}")
             if [ "${ALCOVE_PRERELEASE}" = "false" ]; then
               tags+=("${version%.*}${suffix}")
@@ -838,14 +845,14 @@ jobs:
               tags+=("latest${suffix}")
             fi
             tag_args=()
-            references=("${GHCR_REPOSITORY}:${tags[0]}")
+            references=("${ghcr_repository}:${tags[0]}")
             for tag in "${tags[@]}"; do
-              tag_args+=(--tag "${DOCKERHUB_REPOSITORY}:${tag}")
-              references+=("${DOCKERHUB_REPOSITORY}:${tag}")
+              tag_args+=(--tag "${dockerhub_repository}:${tag}")
+              references+=("${dockerhub_repository}:${tag}")
             done
 
             docker buildx imagetools create "${tag_args[@]}" \
-              "${GHCR_REPOSITORY}@${digest}"
+              "${ghcr_repository}@${digest}"
 
             for reference in "${references[@]}"; do
               read_back=$(docker buildx imagetools inspect "${reference}" \
@@ -858,47 +865,31 @@ jobs:
             done
           }
 
-          copy_and_compare "${DEFAULT_DIGEST}" ""
-          copy_and_compare "${FIPS_DIGEST}" "-fips"
-
-      # The SFTP relay image's digest beside the two above, for the release
-      # notes (docs/RELEASES.md, step 10). It is not copied to Docker Hub.
-      - name: Record the SFTP relay image's digest
-        env:
-          ALCOVE_TAG: ${{ github.ref_name }}
-          SFTP_RELAY_DIGEST: ${{ needs.publish.outputs.sftp_relay_digest }}
-        run: |
-          set -euo pipefail
-          if ! [[ "${SFTP_RELAY_DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "::error::the publish job's digest output for the SFTP relay image is empty or not sha256: followed by 64 lowercase hex characters" >&2
-            exit 1
-          fi
-          {
-            echo
-            echo "## SFTP relay image (ghcr.io only)"
-            echo
-            echo "| Reference | Digest |"
-            echo "| --- | --- |"
-            echo "| \`ghcr.io/georgetown-mdi/alcove-sftp-relay:${ALCOVE_TAG#v}\` | \`${SFTP_RELAY_DIGEST}\` |"
-          } >>"$GITHUB_STEP_SUMMARY"
+          copy_and_compare "${GHCR_REPOSITORY}" "${DOCKERHUB_REPOSITORY}" "${DEFAULT_DIGEST}" ""
+          copy_and_compare "${GHCR_REPOSITORY}" "${DOCKERHUB_REPOSITORY}" "${FIPS_DIGEST}" "-fips"
+          copy_and_compare "${SFTP_RELAY_GHCR_REPOSITORY}" "${SFTP_RELAY_DOCKERHUB_REPOSITORY}" "${SFTP_RELAY_DIGEST}" ""
 
       # Signed here rather than copied: cosign 3 stores a signature as an OCI
       # referrer of the manifest, which the image copy above does not carry
       # (docs/notes/cosign-keyless-signing.md). Until this step finishes a
       # Docker Hub tag names a manifest with no signature there, so verification
       # fails closed, a failure here fails the job, and a re-run signs.
-      - name: Sign both images on Docker Hub
+      - name: Sign each image on Docker Hub
         env:
           DEFAULT_DIGEST: ${{ needs.publish.outputs.digest }}
           FIPS_DIGEST: ${{ needs.publish.outputs.fips_digest }}
+          SFTP_RELAY_DIGEST: ${{ needs.publish.outputs.sftp_relay_digest }}
         run: |
           set -euo pipefail
-          for digest in "${DEFAULT_DIGEST}" "${FIPS_DIGEST}"; do
-            if ! [[ "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+          for reference in \
+            "${DOCKERHUB_REPOSITORY}@${DEFAULT_DIGEST}" \
+            "${DOCKERHUB_REPOSITORY}@${FIPS_DIGEST}" \
+            "${SFTP_RELAY_DOCKERHUB_REPOSITORY}@${SFTP_RELAY_DIGEST}"; do
+            if ! [[ "${reference#*@}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
               echo "::error::a publish job digest output is empty or not sha256: followed by 64 lowercase hex characters" >&2
               exit 1
             fi
-            cosign sign --yes "${DOCKERHUB_REPOSITORY}@${digest}"
+            cosign sign --yes "${reference}"
           done
 
       # The command docs/RELEASES.md publishes, run against each Docker Hub
@@ -906,17 +897,21 @@ jobs:
       # release before it is published. The `--certificate-` arguments are the
       # published literals, held to that document by
       # `npm run check:release-signing`.
-      - name: Verify both signatures on Docker Hub
+      - name: Verify each signature on Docker Hub
         env:
           DEFAULT_DIGEST: ${{ needs.publish.outputs.digest }}
           FIPS_DIGEST: ${{ needs.publish.outputs.fips_digest }}
+          SFTP_RELAY_DIGEST: ${{ needs.publish.outputs.sftp_relay_digest }}
         run: |
           set -euo pipefail
-          for digest in "${DEFAULT_DIGEST}" "${FIPS_DIGEST}"; do
+          for reference in \
+            "${DOCKERHUB_REPOSITORY}@${DEFAULT_DIGEST}" \
+            "${DOCKERHUB_REPOSITORY}@${FIPS_DIGEST}" \
+            "${SFTP_RELAY_DOCKERHUB_REPOSITORY}@${SFTP_RELAY_DIGEST}"; do
             cosign verify \
               --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
               --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-              "${DOCKERHUB_REPOSITORY}@${digest}"
+              "${reference}"
           done
 
   # The hosted app's build and its suites, the same gate a push to staging

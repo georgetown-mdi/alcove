@@ -42,6 +42,9 @@ check off it. Beside them:
   runs, which `broker_core_build.yaml` archives, signs, and publishes;
 - `release-line.mjs`, the newest-release-line decision `release.yaml` reads
   before it deploys production or moves the `latest` image tags;
+- `release-publishes-image.mjs`, the decision `image_smoke.yaml`'s weekly scan
+  of the published SFTP relay image makes, from the release tags' workflows,
+  on whether a release has published it yet;
 - `hosted-site-manifest.mjs`, the hosted web application's manifest writer,
   which `release.yaml` runs on the builds it deploys and a partner runs to
   compare a served site against the signed manifest;

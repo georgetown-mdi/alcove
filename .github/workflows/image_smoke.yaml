@@ -1654,3 +1654,86 @@ jobs:
             echo "lockfile bump on the default branch has already cleared stands here"
             echo "until a release is cut (docs/RELEASES.md)."
           } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The published SFTP relay image's `latest` tag, scanned as the job above
+  # scans the Alcove image's, on the same triggers. Until a release tag's
+  # release workflow names the relay's package, no release has published it:
+  # the first step says so on the summary and the pull and scan are skipped.
+  # Once one does, a tag that cannot be pulled fails the job.
+  published_sftp_relay_image:
+    name: Scan the published SFTP relay image
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      PACKAGE: ghcr.io/georgetown-mdi/alcove-sftp-relay
+      IMAGE: ghcr.io/georgetown-mdi/alcove-sftp-relay:latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Pinned for the same reason as the published-image job above: the
+      # decision runs on the runner's Node, and its script is dependency-free.
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+
+      # The tags release.yaml runs on, each read at its own commit. What counts
+      # as a release tag is the script's, held to release.yaml's tag filters by
+      # scripts/release-publishes-image.test.mjs.
+      - name: Decide whether a release has published the SFTP relay image
+        id: released
+        run: |
+          set -euo pipefail
+          git fetch --quiet --no-tags --depth=1 origin '+refs/tags/v*:refs/tags/v*'
+          node scripts/release-publishes-image.mjs "$PACKAGE" "$IMAGE"
+
+      - name: Pull the published SFTP relay image
+        if: steps.released.outputs.published == 'true'
+        run: |
+          set -euo pipefail
+          docker pull "$IMAGE"
+          docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE"
+
+      # The inputs the published Alcove image's scan above passes.
+      - name: Scan the published SFTP relay image for vulnerable packages
+        id: published_sftp_relay_vulnerability_scan
+        if: steps.released.outputs.published == 'true'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ghcr.io/georgetown-mdi/alcove-sftp-relay:latest
+          scanners: vuln
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          trivyignores: .github/trivyignore.yaml
+          exit-code: "1"
+          format: table
+          output: trivy-published-sftp-relay-image.txt
+
+      - name: Record the published SFTP relay image's scan in the run summary
+        if: ${{ !cancelled() && steps.released.outputs.published == 'true' }}
+        env:
+          SCAN_OUTCOME: ${{ steps.published_sftp_relay_vulnerability_scan.outcome }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Published SFTP relay image vulnerability scan"
+            echo
+            echo "Gate outcome: **$SCAN_OUTCOME**. Fixable HIGH and CRITICAL vulnerabilities in the OS and language packages of \`$IMAGE\`, with the exceptions in \`.github/trivyignore.yaml\` applied."
+            echo
+            if [ -s trivy-published-sftp-relay-image.txt ]; then
+              echo '```'
+              cat trivy-published-sftp-relay-image.txt
+              echo '```'
+            else
+              echo "The scanner left no report."
+            fi
+            echo
+            echo "The tag is published only from a version tag, so a finding a base or"
+            echo "lockfile bump on the default branch has already cleared stands here"
+            echo "until a release is cut (docs/RELEASES.md)."
+          } | tee -a "$GITHUB_STEP_SUMMARY"
