@@ -29,11 +29,14 @@ before proceeding -- its Session lifecycle section defines this state.
    rounds, its PR, a handoff its item needs -- is part of the branch and is
    taken, not skipped.
    For a run already under way -- a benchmark, a stress test, a host handoff --
-   it is the run's result. The only thing not started is a new board item.
+   it is the run's result, unless that result is hours away: the session is
+   not held for it, and reports the run as step 4 says
+   (`.claude/orchestration/ruleset.md`, Decisions, briefs and reporting).
+   The only thing not started is a new board item.
 3. Keep the continuation brief current as each branch lands.
 4. When everything started has concluded, report in a few lines: each branch
-   and its PR, and what waits on the owner -- a host step, a ruling -- with
-   what it waits on. A branch that cannot reach its conclusion without the
+   and its PR, each run whose result is hours away with its result path, and
+   what waits on the owner -- a host step, a ruling -- with what it waits on. A branch that cannot reach its conclusion without the
    owner -- a step-back trigger, a failure nobody can diagnose -- is parked as
    a Decision item and reported as waiting on that ruling; anything else
    unfinished is finished first, not reported. Say the session is ready for
