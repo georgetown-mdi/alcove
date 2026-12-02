@@ -142,6 +142,7 @@ test.skipIf(process.platform === "win32")(
 test.skipIf(process.platform === "win32").each([
   ["a$(touch PWNED)", "b`touch PWNED`"],
   ['x" ; touch PWNED ; echo "', "plain"],
+  ["it's", "$HOME and $PATH"],
 ])(
   "a split shared-folder template keeps the inviter's folder names %j and %j out of the accept command",
   (inboundPath, outboundPath) => {
@@ -158,8 +159,8 @@ test.skipIf(process.platform === "win32").each([
     expect(
       lines.some(
         (line) =>
-          line.includes(`"${inboundPath}"`) &&
-          line.includes(`"${outboundPath}"`),
+          line.includes(`"${inboundPath.replaceAll('"', '\\"')}"`) &&
+          line.includes(`"${outboundPath.replaceAll('"', '\\"')}"`),
       ),
     ).toBe(true);
 
@@ -203,3 +204,22 @@ test.skipIf(process.platform === "win32").each(TEMPLATES)(
     ).toBeDefined();
   },
 );
+
+test("a split shared-folder template escapes a folder name's control characters and quotes on the folder line", () => {
+  const instructions = partnerAcceptInstructions({
+    url: new URL("file:///srv/drop"),
+    channel: "filedrop",
+    endpoint: {
+      channel: "filedrop",
+      inboundPath: "a\nforged line",
+      outboundPath: 'x" and read from the folder named "y',
+    },
+  });
+  expect(instructions).toContain(String.raw`"a\x0aforged line"`);
+  expect(instructions).toContain(
+    String.raw`"x\" and read from the folder named \"y"`,
+  );
+  expect(
+    instructions.split("\n").some((line) => line.startsWith("forged line")),
+  ).toBe(false);
+});

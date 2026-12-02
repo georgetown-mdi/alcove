@@ -2130,7 +2130,7 @@ function splitFolderLine(
 ): string {
   if (url.protocol !== "file:" || !isSplitFiledropEndpoint(endpoint)) return "";
   const named = (name: string | undefined): string =>
-    `"${redactAndSanitizeForDisplay(name ?? "")}"`;
+    `"${redactAndSanitizeForDisplay(name ?? "").replaceAll('"', '\\"')}"`;
   return (
     `\nThey write to the folder named ${named(endpoint.inboundPath)} and ` +
     `read from the folder named ${named(endpoint.outboundPath)}.`
