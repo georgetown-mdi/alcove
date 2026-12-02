@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import { getDefaultLinkageTerms } from "@alcove/core";
 
 import {
+  CLOSE_CONFIGURATION_LABEL,
   CONFIGURATION_ALREADY_SAVED,
   CONFIGURATION_LOAD_SEALED,
   CONFIGURATION_READ_UNAVAILABLE,
@@ -606,7 +607,7 @@ describe("the notices name the settings and say what happens to them", () => {
     expect(notices).toHaveLength(1);
     expect(notices[0]).toContain("shared folder");
     expect(notices[0]).toContain("JOB_RENDEZVOUS_DIR");
-    expect(notices[0]).toMatch(/review step/);
+    expect(notices[0]).toContain(`choose ${CLOSE_CONFIGURATION_LABEL}`);
   });
 
   test("a setting the input file cannot supply is named, not dropped", () => {

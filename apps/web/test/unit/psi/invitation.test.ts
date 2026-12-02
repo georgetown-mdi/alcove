@@ -28,11 +28,13 @@ import {
   ACCEPT_ROUTE_PATH,
   InvitationFileError,
   NoSignalingAddressError,
+  checkInviterSettings,
   deepLinkFor,
   generateInvitation,
   invitationSignalingAddress,
   invitationWebrtcEndpoint,
   isDemoSiteInvitationLink,
+  mintedInvitation,
   tokenFromInput,
   webrtcEndpointFromAddress,
 } from "../../../src/psi/invitation.js";
@@ -2180,5 +2182,66 @@ describe("tokenFromInput", () => {
       `\u2028${encoded.slice(60)}\u00a0`;
     const decoded = await decodeInvitation(tokenFromInput(wrapped));
     expect(decoded.sharedSecret).toBe(sharedSecret);
+  });
+});
+
+describe("a run of the opened configuration checks the settings and mints nothing", () => {
+  test("the checks return the terms and rows a mint over the same file returns", async () => {
+    const settings = {
+      allowedRelays: undefined,
+      inviterName: "County Health Dept",
+    };
+    const checked = await checkInviterSettings({
+      ...settings,
+      file: csvStream(PARTIAL_CSV),
+    });
+    const minted = await generateInvitation({
+      ...settings,
+      file: csvStream(PARTIAL_CSV),
+      location,
+    });
+    expect(checked).not.toHaveProperty("sharedSecret");
+    expect(checked).not.toHaveProperty("encoded");
+    expect(checked.linkageTerms).toStrictEqual(minted.linkageTerms);
+    expect(checked.rawRows).toStrictEqual(minted.rawRows);
+    expect(checked.columns).toStrictEqual(minted.columns);
+  });
+
+  test("a file the mint refuses is refused by the checks the same way", async () => {
+    const base = getDefaultLinkageTerms(
+      "Org",
+      inferMetadata(["ssn", "ssn4", "first_name", "last_name", "dob"], []),
+    );
+    const ssn4Key = base.linkageKeys.find((k) =>
+      k.elements.some((e) => e.field === "ssn4"),
+    );
+    expect(ssn4Key).toBeDefined();
+    await expect(
+      checkInviterSettings({
+        allowedRelays: undefined,
+        inviterName: "Org",
+        file: csvStream(NO_SSN_CSV),
+        linkageTerms: { ...base, linkageKeys: [ssn4Key!] },
+      }),
+    ).rejects.toBeInstanceOf(InvitationFileError);
+  });
+
+  test("the run's basis names no minted invitation", async () => {
+    const checked = await checkInviterSettings({
+      allowedRelays: undefined,
+      inviterName: "Org",
+      file: csvStream(PARTIAL_CSV),
+    });
+    expect(
+      mintedInvitation({ ...checked, continuesOpenedExchange: true }),
+    ).toBeUndefined();
+    const minted = await generateInvitation({
+      allowedRelays: undefined,
+      inviterName: "Org",
+      file: csvStream(PARTIAL_CSV),
+      location,
+    });
+    expect(mintedInvitation(minted)).toBe(minted);
+    expect(mintedInvitation(undefined)).toBeUndefined();
   });
 });

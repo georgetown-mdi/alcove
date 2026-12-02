@@ -5,6 +5,7 @@ import {
   MOUNTED_KEY_FILE_NEWER_REFUSAL,
   MOUNTED_SIGNING_IDENTITY_MISMATCH_REFUSAL,
   MOUNTED_SIGNING_PATHS_UNCONVERTED_REFUSAL,
+  OPENED_CONFIGURATION_CHANNEL_REFUSAL,
   OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL,
   RENDEZVOUS_RETAIN_REQUIRED_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
@@ -27,6 +28,7 @@ import {
   JobSigningIdentityExposedError,
   MountedSigningIdentityMismatchError,
   MountedSigningPathsUnconvertedError,
+  OpenedConfigurationChannelError,
   OpenedConfigurationNotRunnableError,
   SftpUnavailableError,
   SignalingServerChangedError,
@@ -125,6 +127,9 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   ),
   answering(OpenedConfigurationNotRunnableError, () =>
     refusalResponse(OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL),
+  ),
+  answering(OpenedConfigurationChannelError, () =>
+    refusalResponse(OPENED_CONFIGURATION_CHANNEL_REFUSAL),
   ),
   // A filedrop run on a console with separate inbound and outbound folders
   // that does not keep every file.

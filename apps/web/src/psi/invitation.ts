@@ -105,27 +105,14 @@ export function invitationSignalingAddress(
 }
 
 /**
- * An invitation composed from the inviter's file: the shareable token
- * ({@link encoded}, {@link deepLink}), its secret and expiry, and the terms and
- * parsed rows the inviter's own run uses. Only the token is shared.
+ * The inviter's run settings, checked against its file by
+ * {@link checkInviterSettings}: the terms and parsed rows the run uses, and
+ * this party's own settings narrowed to those terms.
  */
-export interface GeneratedInvitation {
-  /** The encoded invitation string -- the bare-string copy artifact. */
-  encoded: string;
+export interface CheckedInviterSettings {
   /**
-   * Deep-link URL `<origin>/accept#<encoded>`. The token is in the fragment so
-   * it is never sent to the server (docs/SECURITY_DESIGN.md, "Invitation
-   * contents and confidentiality").
-   */
-  deepLink: string;
-  /** The secret inside `encoded`, from which the inviter derives its
-   * rendezvous peer id. Never sent to a backend. */
-  sharedSecret: string;
-  /** The token's expiry (ISO 8601), for the key exchange's expiry checks. */
-  expires: string;
-  /**
-   * The terms embedded in the token. The inviter's run must use this object,
-   * or the terms-compatibility check with the partner fails.
+   * The terms the run uses. A minted invitation embeds this object, and the
+   * run must use it, or the terms-compatibility check with the partner fails.
    */
   linkageTerms: LinkageTerms;
   /** The parsed rows {@link linkageTerms} was derived from, so the inviter's
@@ -155,8 +142,6 @@ export interface GeneratedInvitation {
    * {@link includeOwnColumns}. Never in the token.
    */
   includeMatchingKey?: true;
-  /** Where the token sends the partner: the endpoint inside {@link encoded}. */
-  connectionEndpoint?: ConnectionEndpoint;
   /** The relays this exchange may use, as given to the mint; absent where it
    * restricts none. The run and a save as a recurring exchange read them from
    * here. Never in the token. */
@@ -167,6 +152,52 @@ export interface GeneratedInvitation {
   /** The exchange turned on the relay server the build offers switched
    * off. */
   defaultRelayOn?: true;
+}
+
+/**
+ * An invitation composed from the inviter's file: the shareable token
+ * ({@link encoded}, {@link deepLink}), its secret and expiry, and the checked
+ * settings the inviter's own run uses. Only the token is shared.
+ */
+export interface GeneratedInvitation extends CheckedInviterSettings {
+  /** The encoded invitation string -- the bare-string copy artifact. */
+  encoded: string;
+  /**
+   * Deep-link URL `<origin>/accept#<encoded>`. The token is in the fragment so
+   * it is never sent to the server (docs/SECURITY_DESIGN.md, "Invitation
+   * contents and confidentiality").
+   */
+  deepLink: string;
+  /** The secret inside `encoded`, from which the inviter derives its
+   * rendezvous peer id. Never sent to a backend. */
+  sharedSecret: string;
+  /** The token's expiry (ISO 8601), for the key exchange's expiry checks. */
+  expires: string;
+  /** Where the token sends the partner: the endpoint inside {@link encoded}. */
+  connectionEndpoint?: ConnectionEndpoint;
+}
+
+/**
+ * A console run of the opened configuration: it continues the exchange that
+ * file set up, under the key file beside it on the server, so it has the
+ * checked settings and no invitation, as `alcove exchange` runs that file.
+ */
+export interface OpenedExchangeRun extends CheckedInviterSettings {
+  continuesOpenedExchange: true;
+}
+
+/** What an inviter's run starts from: the invitation it minted, or the opened
+ * configuration it continues. */
+export type InviterRunBasis = GeneratedInvitation | OpenedExchangeRun;
+
+/** The invitation `basis` minted, or undefined for a run of the opened
+ * configuration, which has none. */
+export function mintedInvitation(
+  basis: InviterRunBasis | undefined,
+): GeneratedInvitation | undefined {
+  if (basis === undefined || "continuesOpenedExchange" in basis)
+    return undefined;
+  return basis;
 }
 
 /** The checked settings {@link generateInvitation} hands a
@@ -399,23 +430,9 @@ export function invitationDeclaresRetainedFiles(params: {
   return retainsFiles || endpointRequiresRetainedFiles(connectionEndpoint);
 }
 
-/**
- * Generate a single-use invitation from the inviter's CSV or profiled columns:
- * a new shared secret, the linkage terms, and the endpoint, encoded and as a
- * deep link, or the token a console's `mint` returns. The inviter's own run
- * must use the returned terms and rows. Every refusal is raised before the
- * secret is generated.
- *
- * @throws {InvitationFileError} when the file is unreadable, unlinkable, has an
- *                               unnamed column, or sends a column whose name is
- *                               too long.
- * @throws {UsageError} (from core) when authored `payload.send` does not match
- *                      the metadata's disclosed set, or a transform expands one
- *                      value into several match candidates.
- * @throws {StandardizationTermsError} (from core) when the reconciled
- *                      standardization still contradicts the terms.
- */
-export async function generateInvitation(params: {
+/** The inviter's settings {@link checkInviterSettings} checks against its
+ * file. */
+export interface InviterSettingsInput {
   inviterName: string;
   /** The inviter's CSV. Exactly one of `file` or `profiledColumns` is set. */
   file?: InvitationCSVInput;
@@ -424,10 +441,6 @@ export async function generateInvitation(params: {
   /** Column names the console profiled server-side, bound without reading a
    * file in the browser; `rawRows` is then empty. */
   profiledColumns?: Array<string>;
-  location: InvitationLocation;
-  /** Lifetime in seconds, default {@link INVITATION_LIFETIME_SECONDS}, bounded
-   * by {@link assertInvitationLifetimeSeconds}. */
-  lifetimeSeconds?: number;
   /**
    * Authored terms (`buildAdvancedTerms`), embedded as written apart from an
    * unset `payload.send`, and re-checked for satisfiability against the file;
@@ -441,25 +454,12 @@ export async function generateInvitation(params: {
   /** The inviter's authored standardization, used in the satisfiability
    * re-check and returned reconciled. Omitted on the quick path. */
   standardization?: Standardization;
-  /** The token's endpoint; webrtc when omitted. */
-  connectionEndpoint?: ConnectionEndpointRequest;
-  /**
-   * The inviter's resolved `retain_files` for a file-sync exchange, declared on
-   * the token as `inviterRetainsFiles` so the partner sees it before
-   * consenting. A split-directory endpoint declares it regardless
-   * ({@link invitationDeclaresRetainedFiles}); the token schema refuses it on
-   * webrtc.
-   */
-  retainsFiles?: boolean;
   /** Which of the inviter's own columns its result file includes, narrowed
    * against the emitted terms and returned. Omitted on the quick path. */
   includeOwnColumns?: OwnColumnsChoice;
   /** Whether the inviter's result file names the key each pair matched on,
    * narrowed against the emitted terms and returned. Omitted is off. */
   includeMatchingKey?: boolean;
-  /** Reads the default relay in use; {@link defaultRelayInUse} of
-   * `defaultRelayOn` when omitted. */
-  defaultRelay?: () => DefaultRelaySetting | undefined;
   /** The exchange's own relay, which a webrtc locator names; none when
    * omitted. Returned. */
   ownRelay?: OwnRelay;
@@ -469,36 +469,161 @@ export async function generateInvitation(params: {
   /**
    * The relays this exchange may use (`turnUrlIsAllowed` in core): a webrtc
    * locator names no TURN url they leave out. Returned as
-   * {@link GeneratedInvitation.allowedRelays}. `undefined` restricts nothing.
-   * Required, so a caller holding a list cannot drop it by leaving it out.
+   * {@link CheckedInviterSettings.allowedRelays}. `undefined` restricts
+   * nothing. Required, so a caller holding a list cannot drop it by leaving
+   * it out.
    */
   allowedRelays: ReadonlyArray<string> | undefined;
-  /**
-   * The console's mint: given, the token and its secret come from the
-   * console's `alcove invite` rather than this browser, and the endpoint is
-   * the one the CLI names. Every check here still runs first.
-   */
-  mint?: ConsoleInvitationMint;
-}): Promise<GeneratedInvitation> {
+}
+
+/**
+ * Generate a single-use invitation from the inviter's CSV or profiled columns:
+ * a new shared secret, the linkage terms, and the endpoint, encoded and as a
+ * deep link, or the token a console's `mint` returns. The inviter's own run
+ * must use the returned terms and rows. Every refusal is raised before the
+ * secret is generated.
+ *
+ * @throws as {@link checkInviterSettings} throws.
+ */
+export async function generateInvitation(
+  params: InviterSettingsInput & {
+    location: InvitationLocation;
+    /** Lifetime in seconds, default {@link INVITATION_LIFETIME_SECONDS},
+     * bounded by {@link assertInvitationLifetimeSeconds}. */
+    lifetimeSeconds?: number;
+    /** The token's endpoint; webrtc when omitted. */
+    connectionEndpoint?: ConnectionEndpointRequest;
+    /**
+     * The inviter's resolved `retain_files` for a file-sync exchange, declared
+     * on the token as `inviterRetainsFiles` so the partner sees it before
+     * consenting. A split-directory endpoint declares it regardless
+     * ({@link invitationDeclaresRetainedFiles}); the token schema refuses it
+     * on webrtc.
+     */
+    retainsFiles?: boolean;
+    /** Reads the default relay in use; {@link defaultRelayInUse} of
+     * `defaultRelayOn` when omitted. */
+    defaultRelay?: () => DefaultRelaySetting | undefined;
+    /**
+     * The console's mint: given, the token and its secret come from the
+     * console's `alcove invite` rather than this browser, and the endpoint is
+     * the one the CLI names. Every check here still runs first.
+     */
+    mint?: ConsoleInvitationMint;
+  },
+): Promise<GeneratedInvitation> {
+  const {
+    location,
+    lifetimeSeconds = INVITATION_LIFETIME_SECONDS,
+    connectionEndpoint = { channel: "webrtc" },
+    retainsFiles = false,
+  } = params;
+
+  assertInvitationLifetimeSeconds(lifetimeSeconds);
+
+  const settings = await checkInviterSettings(params);
+  const { linkageTerms } = settings;
+
+  if (params.mint !== undefined) {
+    const minted = await params.mint({
+      linkageTerms,
+      ...(settings.metadata !== undefined
+        ? { metadata: settings.metadata }
+        : {}),
+      ...(settings.standardization !== undefined
+        ? { standardization: settings.standardization }
+        : {}),
+      ...(settings.includeOwnColumns !== undefined
+        ? { includeOwnColumns: settings.includeOwnColumns }
+        : {}),
+      ...(settings.includeMatchingKey !== undefined
+        ? { includeMatchingKey: settings.includeMatchingKey }
+        : {}),
+      lifetimeSeconds,
+    });
+    const token = await decodeInvitation(minted.token);
+    if (token.expires === undefined)
+      throw new Error("the console minted an invitation with no expiry");
+    return {
+      ...settings,
+      encoded: minted.token,
+      deepLink: deepLinkFor(location.origin, minted.token),
+      sharedSecret: token.sharedSecret,
+      expires: token.expires,
+      linkageTerms: token.linkageTerms,
+      ...(token.connectionEndpoint !== undefined
+        ? { connectionEndpoint: token.connectionEndpoint }
+        : {}),
+    };
+  }
+
+  // encodeInvitation re-checks that the expiry is in the future.
+  const expires = invitationExpires(lifetimeSeconds, Date.now());
+  const sharedSecret = generateSharedSecret();
+  const declaresRetainedFiles = invitationDeclaresRetainedFiles({
+    connectionEndpoint,
+    retainsFiles,
+  });
+  const resolvedEndpoint = resolveConnectionEndpoint(
+    connectionEndpoint,
+    location,
+    params.defaultRelay ??
+      (() =>
+        defaultRelayInUse(undefined, () => params.defaultRelayOn === true)),
+    params.allowedRelays,
+    params.ownRelay,
+  );
+  const token: InvitationToken = {
+    version: "1",
+    linkageTerms,
+    sharedSecret,
+    expires,
+    connectionEndpoint: resolvedEndpoint,
+    ...(declaresRetainedFiles ? { inviterRetainsFiles: true } : {}),
+  };
+
+  const encoded = await encodeInvitation(token);
+  return {
+    ...settings,
+    encoded,
+    deepLink: deepLinkFor(location.origin, encoded),
+    sharedSecret,
+    expires,
+    connectionEndpoint: resolvedEndpoint,
+  };
+}
+
+/**
+ * Check the inviter's settings against its CSV or profiled columns, as a mint
+ * does before it generates a secret, and return the terms and rows its run
+ * uses: {@link generateInvitation}'s checks, with no invitation. A console
+ * run of the opened configuration runs these, since it sends no invitation.
+ *
+ * @throws {InvitationFileError} when the file is unreadable, unlinkable, has an
+ *                               unnamed column, or sends a column whose name is
+ *                               too long.
+ * @throws {UsageError} (from core) when authored `payload.send` does not match
+ *                      the metadata's disclosed set, or a transform expands one
+ *                      value into several match candidates.
+ * @throws {StandardizationTermsError} (from core) when the reconciled
+ *                      standardization still contradicts the terms.
+ */
+export async function checkInviterSettings(
+  params: InviterSettingsInput,
+): Promise<CheckedInviterSettings> {
   const {
     inviterName,
     file,
     csvDelimiter,
     profiledColumns,
-    location,
-    lifetimeSeconds = INVITATION_LIFETIME_SECONDS,
-    connectionEndpoint = { channel: "webrtc" },
-    retainsFiles = false,
     includeOwnColumns = "none",
   } = params;
 
   // Exactly one input source; neither or both is misuse.
   if ((file === undefined) === (profiledColumns === undefined))
     throw new Error(
-      "generateInvitation requires exactly one of file or profiledColumns",
+      "the inviter's settings need exactly one of file or profiledColumns",
     );
-
-  assertInvitationLifetimeSeconds(lifetimeSeconds);
 
   // An unreadable file or a row-level parse fault aborts with the typed
   // failure before anything is minted.
@@ -628,73 +753,13 @@ export async function generateInvitation(params: {
     ...(params.ownRelay !== undefined && { ownRelay: params.ownRelay }),
     ...(params.defaultRelayOn === true && { defaultRelayOn: true as const }),
   };
-  if (params.mint !== undefined) {
-    const minted = await params.mint({
-      linkageTerms,
-      ...(params.metadata !== undefined ? { metadata: params.metadata } : {}),
-      ...(standardization !== undefined ? { standardization } : {}),
-      ...ownSettings,
-      lifetimeSeconds,
-    });
-    const token = await decodeInvitation(minted.token);
-    if (token.expires === undefined)
-      throw new Error("the console minted an invitation with no expiry");
-    return {
-      encoded: minted.token,
-      deepLink: deepLinkFor(location.origin, minted.token),
-      sharedSecret: token.sharedSecret,
-      expires: token.expires,
-      linkageTerms: token.linkageTerms,
-      rawRows,
-      columns,
-      metadata: params.metadata,
-      standardization,
-      ...ownSettings,
-      ...(token.connectionEndpoint !== undefined
-        ? { connectionEndpoint: token.connectionEndpoint }
-        : {}),
-      ...runRelays,
-    };
-  }
-
-  // encodeInvitation re-checks that the expiry is in the future.
-  const expires = invitationExpires(lifetimeSeconds, Date.now());
-  const sharedSecret = generateSharedSecret();
-  const declaresRetainedFiles = invitationDeclaresRetainedFiles({
-    connectionEndpoint,
-    retainsFiles,
-  });
-  const resolvedEndpoint = resolveConnectionEndpoint(
-    connectionEndpoint,
-    location,
-    params.defaultRelay ??
-      (() =>
-        defaultRelayInUse(undefined, () => params.defaultRelayOn === true)),
-    params.allowedRelays,
-    params.ownRelay,
-  );
-  const token: InvitationToken = {
-    version: "1",
-    linkageTerms,
-    sharedSecret,
-    expires,
-    connectionEndpoint: resolvedEndpoint,
-    ...(declaresRetainedFiles ? { inviterRetainsFiles: true } : {}),
-  };
-
-  const encoded = await encodeInvitation(token);
   return {
-    encoded,
-    deepLink: deepLinkFor(location.origin, encoded),
-    sharedSecret,
-    expires,
     linkageTerms,
     rawRows,
     columns,
     metadata: params.metadata,
     standardization,
     ...ownSettings,
-    connectionEndpoint: resolvedEndpoint,
     ...runRelays,
   };
 }

@@ -216,11 +216,10 @@ export function openedAllowedRelays(
 }
 
 /**
- * The endpoint the invitation of a run in place names: the coordination
- * server address the opened configuration names, read as a URL. Undefined
- * where there is none, or it is not a `ws://` or `wss://` address with a host.
- * The run dials the file's own server and the invitation is never sent, so
- * this only lets the mint name the server the run uses.
+ * The endpoint a run in place dials: the coordination server address the
+ * opened configuration names, read as a URL. Undefined where there is none,
+ * or it is not a `ws://` or `wss://` address with a host, and the review step
+ * then starts no run.
  */
 export function openedWebrtcEndpoint(
   address: string | undefined,
@@ -812,8 +811,9 @@ const RECORDS_WITH_NO_CONTROL: ReadonlyArray<
 const TRANSPORT_UNAVAILABLE_NOTICE: Record<UnofferedChannel, string> = {
   filedrop:
     "This configuration runs over a shared folder, and this console has " +
-    "none mounted. Mount one and set JOB_RENDEZVOUS_DIR to run it here, or " +
-    "choose how this exchange runs on the review step below.",
+    "none mounted. Mount one and set JOB_RENDEZVOUS_DIR to run it here. To " +
+    `exchange over another channel, choose ${CLOSE_CONFIGURATION_LABEL} ` +
+    "and set up a new exchange.",
 };
 
 /** A list of setting names as a sentence fragment, in the file's own spelling. */

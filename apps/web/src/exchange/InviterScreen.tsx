@@ -24,8 +24,10 @@ import {
 import {
   InvitationFileError,
   NoSignalingAddressError,
+  checkInviterSettings,
   generateInvitation,
   invitationDeclaresRetainedFiles,
+  mintedInvitation,
 } from "@psi/invitation";
 import {
   emptyColumnPositions,
@@ -270,6 +272,8 @@ import type {
   ConsoleInvitationMint,
   GeneratedInvitation,
   InvitationFileFailure,
+  InviterRunBasis,
+  InviterSettingsInput,
 } from "@psi/invitation";
 import type { AlertContent } from "@components/csvIntake";
 import type { CliTransport } from "./saveExchangeModel";
@@ -728,6 +732,7 @@ export function InviterScreen() {
     runsOpenedConfiguration(mountedConfiguration) &&
     runWithheldReason(mountedConfiguration) === undefined &&
     chosenRunMode === "server-job";
+  const invitationMinted = mintedInvitation(invitation);
   // Whether the terms this draft builds are still the ones the opened
   // configuration built when they reached the file the step holds, compared
   // rather than tracked through edits, so an undone change clears it.
@@ -944,15 +949,16 @@ export function InviterScreen() {
   // this browser's setting since the invitation was created moves nothing.
   // Declining is simply not pressing Manage, so there is no discard path here.
   async function manageExchange(choices: ManageOfferChoices) {
+    const minted = mintedInvitation(invitation);
     if (
-      invitation === undefined ||
+      minted === undefined ||
       editor === undefined ||
       rotatedSecret === undefined
     )
       return;
     dispatch({ type: "manage-offer-started" });
     try {
-      const endpoint = invitation.connectionEndpoint;
+      const endpoint = minted.connectionEndpoint;
       if (endpoint?.channel !== "webrtc")
         throw new Error("the invitation names no webrtc endpoint");
       const connection = webrtcLocatorFromEndpoint({
@@ -966,27 +972,27 @@ export function InviterScreen() {
           {
             documentParts: {
               side: "inviter",
-              linkageTerms: invitation.linkageTerms,
-              ...(invitation.metadata !== undefined
-                ? { metadata: invitation.metadata }
+              linkageTerms: minted.linkageTerms,
+              ...(minted.metadata !== undefined
+                ? { metadata: minted.metadata }
                 : {}),
-              ...(invitation.standardization !== undefined
-                ? { standardization: invitation.standardization }
+              ...(minted.standardization !== undefined
+                ? { standardization: minted.standardization }
                 : {}),
-              ...(invitation.includeOwnColumns !== undefined
-                ? { includeOwnColumns: invitation.includeOwnColumns }
+              ...(minted.includeOwnColumns !== undefined
+                ? { includeOwnColumns: minted.includeOwnColumns }
                 : {}),
-              ...(invitation.includeMatchingKey !== undefined
-                ? { includeMatchingKey: invitation.includeMatchingKey }
+              ...(minted.includeMatchingKey !== undefined
+                ? { includeMatchingKey: minted.includeMatchingKey }
                 : {}),
               ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
             },
             connection,
-            allowedRelays: invitation.allowedRelays,
-            ...(invitation.ownRelay !== undefined
-              ? { ownRelay: invitation.ownRelay }
+            allowedRelays: minted.allowedRelays,
+            ...(minted.ownRelay !== undefined
+              ? { ownRelay: minted.ownRelay }
               : {}),
-            defaultRelayOn: invitation.defaultRelayOn === true,
+            defaultRelayOn: minted.defaultRelayOn === true,
             rotatedSecret,
             choices,
           },
@@ -1005,7 +1011,7 @@ export function InviterScreen() {
       // The alert names the column out of the document's own metadata, which is
       // what the refused parse read; a failure no column explains leaves the
       // generic copy standing.
-      const refused = refusedColumnNames(invitation.metadata);
+      const refused = refusedColumnNames(minted.metadata);
       dispatch({
         type: "manage-offer-failed",
         refusal:
@@ -1093,7 +1099,7 @@ export function InviterScreen() {
   const keepsPendingInvitation =
     chosenRunMode === "browser" && !demoActive && !isConsoleBuild();
   usePendingInvitationRecord({
-    invitation: keepsPendingInvitation ? invitation : undefined,
+    invitation: keepsPendingInvitation ? invitationMinted : undefined,
     context: {
       inviterName: editor?.draft.identity ?? "",
       fileName: acquired?.fileName ?? "",
@@ -1106,8 +1112,9 @@ export function InviterScreen() {
   // A hosted invitation minted from the sample is noted in this browser, so
   // the accept screen in another of its tabs offers the sample partner file.
   useEffect(() => {
-    if (invitation === undefined || !demoActive || isConsoleBuild()) return;
-    void recordSampleInvitation(invitation.encoded, invitation.expires);
+    const minted = mintedInvitation(invitation);
+    if (minted === undefined || !demoActive || isConsoleBuild()) return;
+    void recordSampleInvitation(minted.encoded, minted.expires);
   }, [invitation, demoActive]);
 
   // The live exchange itself, armed exactly where the guard above disarms and
@@ -1463,11 +1470,11 @@ export function InviterScreen() {
       // A run of the opened configuration runs its file in place, so the
       // settings on these steps are saved into it first, as an operator edits
       // alcove.yaml before running alcove exchange. The run dials the server
-      // the file names; the invitation is never sent, and names that server.
-      const endpoint = openedWebrtcEndpoint(
-        openedSignalingServer(mountedConfiguration),
-      );
-      if (endpoint === undefined) {
+      // the file names.
+      if (
+        openedWebrtcEndpoint(openedSignalingServer(mountedConfiguration)) ===
+        undefined
+      ) {
         dispatch({
           type: "mint-failed",
           alert: {
@@ -1498,7 +1505,6 @@ export function InviterScreen() {
         return;
       }
       if (saved.unchanged !== true) await openMountedConfiguration();
-      connectionEndpoint = endpoint;
     } else if (transport === "webrtc") {
       // The endpoint names the coordination server the console run dials and
       // the relay it uses. The link opens in the web app the server was found
@@ -1598,26 +1604,37 @@ export function InviterScreen() {
     );
     dispatch({ type: "mint-started" });
     try {
-      const minted = await generateInvitation({
+      const settings: InviterSettingsInput = {
         inviterName: editor.draft.identity,
         ...source,
-        location,
-        lifetimeSeconds: editor.draft.lifetimeSeconds,
         linkageTerms: validation.terms,
         metadata: editor.draft.metadata,
         standardization: editor.draft.standardization,
         includeOwnColumns: editor.draft.includeOwnColumns ?? "none",
         includeMatchingKey: editor.draft.includeMatchingKey === true,
         ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
-        ...(connectionEndpoint !== undefined ? { connectionEndpoint } : {}),
-        retainsFiles: declaresRetainedFiles,
         allowedRelays: allowedRelaysCommitted,
         ...(connection?.ownRelay !== undefined
           ? { ownRelay: connection.ownRelay }
           : {}),
         defaultRelayOn: connection?.defaultRelayOn === true,
-        ...(consoleMint !== undefined ? { mint: consoleMint } : {}),
-      });
+      };
+      // A run of the opened configuration runs under the key file beside it,
+      // as alcove exchange runs that file, so nothing mints an invitation for
+      // it: alcove invite refuses a folder whose key file is already there.
+      const minted: InviterRunBasis = continuesOpenedExchange
+        ? {
+            ...(await checkInviterSettings(settings)),
+            continuesOpenedExchange: true,
+          }
+        : await generateInvitation({
+            ...settings,
+            location,
+            lifetimeSeconds: editor.draft.lifetimeSeconds,
+            ...(connectionEndpoint !== undefined ? { connectionEndpoint } : {}),
+            retainsFiles: declaresRetainedFiles,
+            ...(consoleMint !== undefined ? { mint: consoleMint } : {}),
+          });
       // The bilateral file-handling choices are captured beside the locator:
       // the lockless rendezvous from the options block the run itself holds
       // rather than from the raw toggles -- retain mode's implication of it
@@ -1959,7 +1976,7 @@ export function InviterScreen() {
           rows={inviterLedgerRows(
             editor,
             transport,
-            savedExchange?.invitation.expires ?? invitation?.expires,
+            savedExchange?.invitation.expires ?? invitationMinted?.expires,
             outputs === undefined ? undefined : ledgerOutcomeOf(outputs),
           ).map((row) => ({
             label: row.label,
@@ -2431,7 +2448,9 @@ export function InviterScreen() {
               }
               shareLink={
                 transport !== "webrtc" ||
-                new URL(invitation.deepLink).origin !== window.location.origin
+                (invitationMinted !== undefined &&
+                  new URL(invitationMinted.deepLink).origin !==
+                    window.location.origin)
               }
               webAppPartner={transport === "webrtc"}
               onDownloadAcceptKit={

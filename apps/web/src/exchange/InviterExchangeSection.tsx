@@ -9,6 +9,7 @@ import { dateTimeLabel, invitationUsable } from "@psi/formatting";
 import { OPENED_EXCHANGE_CONTINUES } from "@console/mountedConfiguration";
 import { RelayCheckPanel } from "@console/RelayCheckPanel";
 import { TermsChangeRecovery } from "@console/TermsChangeRecovery";
+import { mintedInvitation } from "@psi/invitation";
 import styles from "@styles/app.module.css";
 
 import { isConsoleBuild } from "@utils/clientConfig";
@@ -39,7 +40,7 @@ import { useJobExchangeRecordOffer } from "./useJobExchangeRecordOffer";
 
 import type { AvailableRecordOffer, RunOutputs } from "@psi/runOutputs";
 import type { ExchangeRun } from "./exchangeRun";
-import type { GeneratedInvitation } from "@psi/invitation";
+import type { InviterRunBasis } from "@psi/invitation";
 import type { JobRunStatus } from "@psi/jobClient/serverJobExchangeDriver";
 import type { RunFailure } from "./useInviterExchange";
 import type { RunRelayWatch } from "@psi/transport/runRelayWatch";
@@ -93,7 +94,7 @@ export function InviterExchangeSection({
   onReviewAppliedTerms,
   onAbandon,
 }: {
-  invitation: GeneratedInvitation;
+  invitation: InviterRunBasis;
   /** The name the inviter gave, which signs the message offered for a
    * browser partner. */
   inviterName: string;
@@ -132,9 +133,8 @@ export function InviterExchangeSection({
    * the tab is holding rather than a browser listener. */
   serverJob: boolean;
   /** Whether the run continues the exchange the opened configuration set up,
-   * under the key file beside it. The invitation this screen holds is then
-   * never sent: the share block gives way to a line saying so, and a retry
-   * does not wait on that invitation's expiry. */
+   * under the key file beside it. The screen then holds no invitation: the
+   * share block gives way to a line saying so. */
   continuesOpenedExchange?: boolean;
   /** Whether that run uses the working folder's own alcove.yaml, where a
    * partner terms change it stops on leaves its proposal. */
@@ -222,11 +222,12 @@ export function InviterExchangeSection({
 
   // A retry is genuine only while the invitation can still be accepted:
   // re-listening on a lapsed credential cannot succeed, so an expired
-  // exchange failure routes to start-over and stops advertising the link.
+  // exchange failure routes to start-over and stops advertising the link. A
+  // run of the opened configuration has no invitation to lapse.
+  const minted = mintedInvitation(invitation);
   const retryable =
     failure?.retry === "offered" &&
-    (continuesOpenedExchange ||
-      invitationUsable(invitation.expires, new Date()));
+    (minted === undefined || invitationUsable(minted.expires, new Date()));
 
   // Every non-retryable failure except output (whose exchange already succeeded, so
   // nothing here may invite a re-run) offers exactly one recovery: a fresh invitation
@@ -309,9 +310,12 @@ export function InviterExchangeSection({
           {failure.partnerNoShow === true && (
             <p>
               {retryable
-                ? "Your invitation can still be accepted until " +
-                  dateTimeLabel(new Date(invitation.expires)) +
-                  ". Agree on a time with your partner, then choose Keep waiting."
+                ? (minted === undefined
+                    ? ""
+                    : "Your invitation can still be accepted until " +
+                      dateTimeLabel(new Date(minted.expires)) +
+                      ". ") +
+                  "Agree on a time with your partner, then choose Keep waiting."
                 : "Your invitation has expired. Start over with a fresh " +
                   "invitation and send it to your partner."}
             </p>
@@ -351,14 +355,14 @@ export function InviterExchangeSection({
         failure === undefined &&
         !recovering && <p>{OPENED_EXCHANGE_CONTINUES}</p>}
       {phase === "share" &&
-        !continuesOpenedExchange &&
+        minted !== undefined &&
         (failure === undefined || retryable) &&
         !recovering && (
           <>
             <h2>Share this invitation</h2>
             {shareLink && (
               <LimitedReachAlert
-                link={invitation.deepLink}
+                link={minted.deepLink}
                 partnerAcceptsByCli={partnerAcceptsByCli}
               />
             )}
@@ -380,10 +384,7 @@ export function InviterExchangeSection({
               </p>
             )}
             {shareLink && (
-              <CopyRow
-                label="Invitation as a link"
-                value={invitation.deepLink}
-              />
+              <CopyRow label="Invitation as a link" value={minted.deepLink} />
             )}
             {!partnerAcceptsByCli && (
               <CopyRow
@@ -391,11 +392,11 @@ export function InviterExchangeSection({
                 hint="The link with a note on what it is, when it expires, and where to practice first"
                 value={invitationMessage({
                   inviterName,
-                  deepLink: invitation.deepLink,
-                  expires: invitation.expires,
-                  practiceOrigin: practiceOriginFor(invitation.deepLink),
+                  deepLink: minted.deepLink,
+                  expires: minted.expires,
+                  practiceOrigin: practiceOriginFor(minted.deepLink),
                 })}
-                previewOf={invitation.deepLink}
+                previewOf={minted.deepLink}
                 noun="message"
               />
             )}
@@ -404,7 +405,7 @@ export function InviterExchangeSection({
                 label="Invitation as text"
                 noun="invitation"
                 hint="Your partner accepts with this same text, whichever transport they run"
-                value={invitation.encoded}
+                value={minted.encoded}
               />
             )}
             {webAppPartner && (
@@ -437,7 +438,7 @@ export function InviterExchangeSection({
               <strong>
                 This invitation expires{" "}
                 <span className={styles.mono}>
-                  {dateTimeLabel(new Date(invitation.expires))}
+                  {dateTimeLabel(new Date(minted.expires))}
                 </span>
                 .
               </strong>
