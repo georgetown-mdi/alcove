@@ -1,0 +1,2 @@
+- A refused credential, where an error code is 401. -> A refused credential, where an error code is 401 or 441.
+- A relay not reached, where an error code is 701 and none is 401. -> A relay not reached, where an error code is 701 and none is 401 or 441.
