@@ -183,29 +183,22 @@ export function scheduleDescription(schedule: RunSchedule | undefined): string {
 
 /**
  * What the operator checks before using lines composed from `schedule`: the
- * times are UTC, and, on an interval cron cannot state, how the cron line
- * counts days and the Task Scheduler start date. Undefined without a
- * schedule.
+ * times are UTC, and, on an interval cron cannot state, the Task Scheduler
+ * start date. Undefined without a schedule.
  */
 export function scheduleNote(
   schedule: RunSchedule | undefined,
 ): string | undefined {
   if (schedule === undefined) return undefined;
   const utc =
-    "These lines start at the time your exchange is agreed to open, in UTC. " +
-    "cron and Task Scheduler read the time in the machine's own time zone, " +
-    "so on a machine not set to UTC change the hour to that zone's time";
+    "These times are in UTC. On a machine not set to UTC, change the hour to " +
+    "its time zone";
   if (cronStatesInterval(schedule))
     return (
       utc +
       (schedule.intervalDays === WEEK_DAYS
-        ? ", and the weekday where that change crosses midnight."
+        ? ", and the weekday if that crosses midnight."
         : ".")
     );
-  return (
-    utc +
-    ", and the Task Scheduler start date where that change crosses " +
-    "midnight. The cron line runs daily and starts the exchange only on " +
-    "the days counted from the first window."
-  );
+  return utc + ", and the Task Scheduler start date if that crosses midnight.";
 }

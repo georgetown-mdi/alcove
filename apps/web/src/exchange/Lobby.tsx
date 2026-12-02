@@ -56,9 +56,9 @@ const CONSOLE_RELAY_POINTER =
 /** Where a hosted user enters a relay: each exchange's Connection
  * settings. */
 export const HOSTED_RELAY_POINTER =
-  "If you can't connect to your partner, your IT team can give you a relay " +
-  "server address. Enter it under Connection settings when you create or " +
-  "accept an invitation, or on a saved exchange's page.";
+  "Can't connect to your partner? Ask your IT team for a relay server " +
+  "address and enter it under Connection settings on an invitation or a " +
+  "saved exchange's page.";
 
 /**
  * The quick path's screen: two primary actions side by side -- invite a partner to a

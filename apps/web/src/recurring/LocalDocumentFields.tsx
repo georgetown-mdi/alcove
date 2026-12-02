@@ -26,7 +26,8 @@ import type { LocalFieldsDraft } from "./useLocalFieldsDraft";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
 
 /** What the own-columns and matched-key controls say they do and do not
- * change. */
+ * change, stated once: under the own-columns choice where it is offered,
+ * otherwise under the matched-key box. */
 const RESULT_FILE_STORED_NOTICE =
   "This changes only the result file written for you. Your partner is sent " +
   "nothing extra, and their own result file is untouched.";
@@ -83,6 +84,12 @@ export function LocalDocumentFields({
     draft.delimiterRecheck === undefined
       ? undefined
       : delimiterRecheckNote(draft.delimiterRecheck);
+  const matchingKeyNote =
+    draft.matchingKeyWithheld !== undefined
+      ? MATCHING_KEY_STORED_WITHHELD_COPY[draft.matchingKeyWithheld]
+      : draft.ownColumnsOffered
+        ? undefined
+        : RESULT_FILE_STORED_NOTICE;
   return (
     <>
       {draft.ownColumnsOffered && (
@@ -108,11 +115,9 @@ export function LocalDocumentFields({
         onChange={(event) => draft.editMatchingKey(event.currentTarget.checked)}
         mt="sm"
       />
-      <p className={`${styles.small} ${styles.sub}`}>
-        {draft.matchingKeyWithheld !== undefined
-          ? MATCHING_KEY_STORED_WITHHELD_COPY[draft.matchingKeyWithheld]
-          : RESULT_FILE_STORED_NOTICE}
-      </p>
+      {matchingKeyNote !== undefined && (
+        <p className={`${styles.small} ${styles.sub}`}>{matchingKeyNote}</p>
+      )}
       <CsvDelimiterField
         choice={draft.delimiter}
         onChange={draft.editDelimiter}

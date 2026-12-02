@@ -518,9 +518,8 @@ describe("scheduleView", () => {
       false,
       NOW,
     );
-    expect(view?.attendanceNote).toMatch(/passes without a run/i);
     expect(view?.attendanceNote).toMatch(
-      /never runs this exchange on its own/i,
+      /does not run this exchange on its own/i,
     );
   });
 
@@ -749,7 +748,7 @@ describe("scheduleView's copy for the partner", () => {
         "Repeats: every 7 days",
         "Each window stays open: 3 hours",
         "",
-        "On your side, enter that window as the first one, converted to your own clock, with the same repeat and length. Then have your side running while each window is open: in a browser, the installed Alcove app left running with this exchange saved and its working folder chosen; on the command line, a scheduled alcove exchange run that starts inside the window.",
+        "Enter that window as your first, on your own clock, with the same repeat and length. During each window, have your side running: the installed Alcove app with this exchange and its folder chosen, or a scheduled alcove exchange run that starts in the window.",
       ].join("\n"),
     );
   });

@@ -62,42 +62,27 @@ const RETENTION_PHRASE = `${String(PARKED_RESULTS_RETENTION_DAYS)} days`;
  * What the operator is told about parked results BEFORE they schedule anything,
  * shown with the cadence fields. It states the disclosure plainly -- row values
  * at rest, unencrypted, in reach of any script on this site and of whoever holds
- * the disk -- and everything that removes them, because the schedule is the
- * decision that starts producing them.
+ * the disk -- because the schedule is the decision that starts producing them.
+ * How long they stay is stated once, in the section that holds them
+ * ({@link PARKED_RESULTS_RETENTION_NOTE}).
  */
 export const PARKED_RESULTS_SCHEDULE_NOTE =
-  `Whenever the folder you chose cannot be written to, a scheduled run keeps ` +
-  `its results in this browser and this exchange's page offers them at your ` +
-  `next visit. Those results ` +
-  `are the matched rows themselves - the identifiers that matched and the ` +
-  `values your partner disclosed - kept unencrypted in browser storage, where ` +
-  `any script running on this site and anyone who can read this machine's disk ` +
-  `can read them. After ${RETENTION_PHRASE} they are no longer offered, and ` +
-  `your next visit to this page deletes them, as does a later run that leaves ` +
-  `results of its own; until one of those happens the bytes stay on disk. ` +
-  `Clearing what is kept here removes them at once, as does removing the ` +
-  `exchange.`;
+  "When your folder cannot be written to, a scheduled run keeps its results " +
+  "in this browser: the matched rows, unencrypted, readable by any script on " +
+  "this site and anyone who can read this disk.";
 
-/** What the section holding parked results says about them: where they are, how
- * long they stay, and what removes them. */
+/** What the section holding parked results says about them: that they are
+ * unencrypted, which this section states even with the schedule off, how long
+ * they stay, and the control that removes them sooner. */
 export const PARKED_RESULTS_RETENTION_NOTE =
-  `Results from a run nobody was present for are written to the folder you ` +
-  `chose, and kept in this browser where there is no such folder or it could ` +
-  `not be written to. What is kept here is the matched rows, unencrypted in ` +
-  `browser storage; after ${RETENTION_PHRASE} they are no longer offered, and ` +
-  `your next visit to this page deletes them, as does a later run that leaves ` +
-  `results of its own. Until one of those happens the bytes stay on disk. ` +
-  `Clearing what is kept here removes them at once, as does removing this ` +
-  `exchange.`;
+  `Results kept here are unencrypted and offered for ${RETENTION_PHRASE}. ` +
+  `Clear them to delete them sooner.`;
 
 /** The empty state: no scheduled run has left anything here. Stated against the
  * schedule rather than as a bare blank, so an operator whose runs are not
  * producing results reads it as the fact it is. */
 export const NO_PARKED_RESULTS_NOTE =
-  "No scheduled run has left anything here. A run that happens with nobody " +
-  "present writes its results to the folder you chose and says here where " +
-  "they went, or, without such a folder, leaves the results here for you to " +
-  "collect.";
+  "No scheduled run has left results here yet.";
 
 /** The state a value this build cannot read presents as. It offers no recovery:
  * unlike an accounting of disclosures, there is no reading of these bytes the app
@@ -263,32 +248,26 @@ export function projectedResultSizeWarning(
   if (factors === undefined || !projectionOverParkedBound(factors))
     return undefined;
   return (
-    `Your last scheduled run declared ${formatCount(factors.local)} ` +
-    `records against your partner's ${formatCount(factors.partner)}, and ` +
-    `the terms let every record on each side match every record on the other: ` +
-    `up to ${formatCount(projectedPairs(factors))} matched pairs, one ` +
-    `row each. A result ` +
-    `that size is more than the ${PARKED_SIZE_PHRASE} this browser keeps, so ` +
-    `a run with nobody present would leave nothing here. That is the most ` +
-    `these terms allow rather than what the next run will match: a run that ` +
-    `matches fewer records may leave a result that fits. ` +
+    `A run on these terms could match up to ` +
+    `${formatCount(projectedPairs(factors))} rows ` +
+    `(${formatCount(factors.local)} of your records against ` +
+    `${formatCount(factors.partner)} of your partner's), more than the ` +
+    `${PARKED_SIZE_PHRASE} this browser keeps, so a run with nobody present ` +
+    `might leave nothing here. ` +
     (folderGranted
-      ? `Results written to the folder you chose are not held to that size; ` +
-        `a run that cannot write there leaves nothing.`
-      : `Choose a folder for this exchange's results: results written there ` +
-        `are not held to that size.`)
+      ? `Results written to your folder have no such limit.`
+      : `Choose a folder for this exchange: results written there have no ` +
+        `such limit.`)
   );
 }
 
 /** What the control that clears what this browser kept says it does, shown beside
- * it. It names everything that goes, because a note of a result written to the
+ * it. It says everything goes, because a note of a result written to the
  * granted folder goes with the rows it is not holding. */
 export const CLEAR_PARKED_RESULTS_NOTE =
-  "Clearing removes everything this exchange's scheduled runs left here: the " +
-  "results kept in this browser, the notes saying where results were written, " +
-  "and the states recorded where results were not kept. The results already in " +
-  "a folder you chose stay there, and the runs themselves stay in the " +
-  "accounting of disclosures. It cannot be undone.";
+  "This clears everything scheduled runs left here, including results kept " +
+  "in this browser. Results in your folder and the accounting of disclosures " +
+  "stay. It cannot be undone.";
 
 /**
  * The parked runs as rows, newest run first -- the order a returning operator

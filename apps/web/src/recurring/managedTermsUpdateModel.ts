@@ -19,17 +19,15 @@ export const CHANGE_TERMS_TITLE = "Change terms";
 export const SENT_COLUMNS_LABEL = "Columns you send";
 
 export const SENT_COLUMNS_TEXT =
-  "Choose which of your columns this exchange sends your partner for matched " +
-  "records. Saving changes the terms your next run states. Your partner's " +
-  "next run asks them about the change, or stops where nobody is there to " +
-  "answer, unless they applied a terms update from you first.";
+  "Choose which of your columns your partner receives for matched records. " +
+  "Their next run asks them about the change, unless they applied a terms " +
+  "update from you first.";
 
 export const SAVE_SENT_COLUMNS_LABEL = "Save columns";
 
 export const SENT_COLUMNS_SAVED_TEXT =
-  "Saved. Your next run sends these columns; a run already in progress keeps " +
-  "the columns it started with. Make a terms update and send it to your " +
-  "partner to apply before then.";
+  "Saved. Your next run sends these columns. Send your partner a terms " +
+  "update to apply before then.";
 
 /** Why a column used to match offers no send choice. */
 export const MATCHING_COLUMN_NOTE =
@@ -54,20 +52,17 @@ export const SENT_COLUMNS_FAILURE_TEXT =
 export const SEND_TERMS_UPDATE_LABEL = "Send a terms update";
 
 export const SEND_TERMS_UPDATE_TEXT =
-  "A terms update states this exchange's linkage terms and the names of the " +
-  "columns you send, and no secret. Your partner applies it on this " +
-  "exchange's page in this app, or with alcove apply on the command line. " +
-  "A partner who does not apply it is asked about the change at their next " +
-  "run.";
+  "A terms update lists the linkage terms and the columns you send, with no " +
+  "secret. Your partner applies it on this exchange's page or with alcove " +
+  "apply.";
 
 export const MAKE_TERMS_UPDATE_LABEL = "Make a terms update";
 
 export const TERMS_UPDATE_COPY_LABEL = "Terms update";
 
 export const TERMS_UPDATE_COPY_HINT =
-  "Send all of it to your partner, over any channel that delivers it " +
-  "unchanged. A run between you replaces the secret it was made under, so " +
-  "make a new one if a run happens before your partner applies it.";
+  "Send all of it to your partner, unchanged. If a run happens before they " +
+  "apply it, make a new one.";
 
 export const TERMS_UPDATE_NOT_MADE_TEXT =
   "The terms update could not be made. Reload the page and try again.";
@@ -86,18 +81,16 @@ export const TERMS_UPDATE_WITHHELD_TEXT = {
 export const APPLY_TERMS_UPDATE_LABEL = "Apply a terms update";
 
 export const APPLY_TERMS_UPDATE_TEXT =
-  "Paste a terms update your partner made, in this app or with alcove " +
-  "update. It is checked against this exchange's shared secret, and the " +
-  "change it makes is shown before anything is saved.";
+  "Paste a terms update from your partner. You see the change before " +
+  "anything is saved.";
 
 export const TERMS_UPDATE_INPUT_LABEL = "Terms update from your partner";
 
 export const READ_TERMS_UPDATE_LABEL = "Check update";
 
 export const TERMS_UPDATE_CHANGE_TEXT =
-  "Your partner's terms in this update differ from the ones this exchange " +
-  "holds, as shown below. Accept to save them to this exchange; your next " +
-  "run uses them. Decline to leave the exchange as it is.";
+  "Your partner's terms differ, as shown below. Accept to use them from " +
+  "your next run, or Decline to keep the exchange as it is.";
 
 export const TERMS_UPDATE_NO_CHANGE_TEXT =
   "Your partner's terms in this update match the ones this exchange holds. " +

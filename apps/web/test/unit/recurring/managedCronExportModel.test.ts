@@ -379,12 +379,10 @@ describe("the line naming the STUN servers a command-line run contacts", () => {
   test("names the built-in default and what it learns where the invitation names no STUN server", () => {
     const { composed } = exportableState(managedRecord());
     expect(stunExportLine(composed.connection, composed.config.fileName)).toBe(
-      "This exchange names no STUN server, so a command-line run uses the " +
-        `built-in default (${CLI_BUILT_IN_STUN_URI}) to discover the public ` +
-        "address of the machine it runs on. That server learns the address " +
-        "and that a session is happening; it learns no exchange content. " +
-        "Add a stun entry to the connection in alcove.yaml to use your own " +
-        "server instead.",
+      "A command-line run uses the built-in STUN default " +
+        `(${CLI_BUILT_IN_STUN_URI}), which learns this machine's public ` +
+        "address and that a session is happening. Add a stun entry in " +
+        "alcove.yaml to use your own.",
     );
   });
 
@@ -397,11 +395,10 @@ describe("the line naming the STUN servers a command-line run contacts", () => {
     );
     const line = stunExportLine(composed.connection, composed.config.fileName);
     expect(line).toBe(
-      "A command-line run of this exchange uses the STUN servers the " +
-        "invitation names (stun:stun.partner.example.org:3478, " +
-        "stun:stun2.partner.example.org:3478) to discover the public " +
-        "address of the machine it runs on. Each learns that address and " +
-        "that a session is happening; none learns exchange content.",
+      "A command-line run uses the invitation's STUN servers " +
+        "(stun:stun.partner.example.org:3478, " +
+        "stun:stun2.partner.example.org:3478), which learn this machine's " +
+        "public address and that a session is happening.",
     );
     expect(line).not.toContain(CLI_BUILT_IN_STUN_URI);
   });

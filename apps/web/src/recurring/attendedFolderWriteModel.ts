@@ -40,10 +40,9 @@ export function attendedFolderWriteNote(
     case "ungranted":
       return {
         message:
-          `The results were not written to ${folder}: this browser has not ` +
-          `allowed this site to write there. Download them above instead. ` +
-          `Choosing the folder again on this exchange's page lets later runs ` +
-          `write there.`,
+          `The results were not written to ${folder}: this browser did not ` +
+          `allow it. Download them above, and choose the folder again so ` +
+          `later runs can write there.`,
         failed: true,
       };
     case "write-failed":

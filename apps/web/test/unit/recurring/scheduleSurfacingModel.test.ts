@@ -282,17 +282,16 @@ describe("the attendance note branches on the runtime", () => {
     expect(note).toMatch(/installed/i);
     expect(note).toMatch(/nobody present/i);
     // Bounded by what the runtime can actually promise: an app that is closed
-    // when a window opens meets nothing.
-    expect(note).toMatch(/while the app is closed passes without a run/i);
+    // when a window opens meets nothing, so the note says "while it is open".
+    expect(note).toMatch(/while it is open/i);
   });
 
   test("an ordinary tab promises no run and names the operator's own move", () => {
     const note = scheduleAttendanceNote(false);
-    expect(note).toMatch(/passes without a run/i);
     expect(note).toMatch(/run this exchange/i);
     // No assurance that something ran, or will run, while nobody is here -- the
     // installed app is named as the way to get that, not implied to be in force.
-    expect(note).toMatch(/never runs this exchange on its own/i);
+    expect(note).toMatch(/does not run this exchange on its own/i);
     expect(note).not.toMatch(/automatically|by itself|unattended/i);
   });
 
@@ -422,11 +421,10 @@ describe("an input file that has not changed since the last run", () => {
       lastRun("succeeded"),
       at("2026-07-10T09:15:00.000Z"),
     );
-    expect(note).toMatch(/July 10, 2026.*9:15 AM UTC/);
     expect(note).toMatch(/July 14, 2026.*12:00 PM UTC/);
     // Warn and guide: what is true, then the one move that clears it.
     expect(note).toMatch(/link the same data again/);
-    expect(note).toMatch(/Put this period's extract at that file's name/);
+    expect(note).toMatch(/Put this period.s file in place/);
     expect(UNCHANGED_INPUT_TITLE).toMatch(/has not changed since the last run/);
   });
 

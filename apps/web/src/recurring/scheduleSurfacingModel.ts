@@ -195,12 +195,10 @@ export function partnerScheduleText(
     `${PARTNER_SCHEDULE_REPEATS_LABEL}${every}`,
     `${PARTNER_SCHEDULE_WINDOW_LABEL}${lifetimeNoun(schedule.windowSeconds)}`,
     "",
-    "On your side, enter that window as the first one, converted to your own " +
-      "clock, with the same repeat and length. Then have your side running " +
-      "while each window is open: in a browser, the installed Alcove app left " +
-      "running with this exchange saved and its working folder chosen; on the " +
-      "command line, a scheduled alcove exchange run that starts inside the " +
-      "window.",
+    "Enter that window as your first, on your own clock, with the same " +
+      "repeat and length. During each window, have your side running: the " +
+      "installed Alcove app with this exchange and its folder chosen, or a " +
+      "scheduled alcove exchange run that starts in the window.",
   ].join("\n");
 }
 
@@ -212,7 +210,7 @@ export function partnerScheduleText(
  * does not arrive leaves the window a benign miss.
  */
 const SCHEDULE_ATTENDANCE_NOTE_INSTALLED =
-  "This app is installed, so it runs this exchange itself at each agreed window while it is open, with nobody present. A window that opens while the app is closed passes without a run, so leave it running (or launch it at sign-in) if you want the schedule met unattended.";
+  "This installed app runs this exchange at each window while it is open, with nobody present. Leave it running, or launch it at sign-in.";
 
 /**
  * What an ORDINARY browser tab does with an agreed schedule: nothing on its
@@ -222,7 +220,7 @@ const SCHEDULE_ATTENDANCE_NOTE_INSTALLED =
  * the way out: stating a limit, not withholding a capability.
  */
 const SCHEDULE_ATTENDANCE_NOTE_TAB =
-  "This is an ordinary browser tab, which never runs this exchange on its own: a window that opens passes without a run unless you run it here. Come back during a window and run this exchange, or install this app and leave it running to have it run in each window for you.";
+  "This browser tab does not run this exchange on its own. Run it here during each window, or install the app.";
 
 /**
  * The attendance note for the runtime the operator is actually looking at. The
@@ -245,7 +243,7 @@ export function scheduleAttendanceNote(installedRuntime: boolean): string {
  * the run surface and the local settings both offer.
  */
 export const SCHEDULE_INPUT_RESELECTION_NOTE =
-  "This browser holds no folder for this exchange, so no run of it can happen with nobody present: reading the input needs you here. Choose the folder on this page where your browser offers it, or run this exchange yourself while a window is open.";
+  "No folder is chosen, so no run can happen with nobody present. Choose the folder where your browser offers it, or run this exchange yourself during a window.";
 
 /** The title over the unchanged-input note. It states the file's condition, not a
  * verdict on the data: whether last period's extract is the right one to link
@@ -278,7 +276,6 @@ export function unchangedInputNote(
     return undefined;
   const ranAtMs = parseStoredInstant(lastRun.at);
   if (Number.isNaN(ranAtMs) || inputModifiedAtMs >= ranAtMs) return undefined;
-  const changed = dateTimeLabel(new Date(inputModifiedAtMs));
   const ran = dateTimeLabel(new Date(ranAtMs));
-  return `Your input file was last changed ${changed}, before this exchange's last successful run on ${ran}, so the next run would link the same data again. Put this period's extract at that file's name before the next window opens.`;
+  return `The last successful run was on ${ran}, so the next run would link the same data again. Put this period's file in place before the next window opens.`;
 }

@@ -509,12 +509,11 @@ export function DeleteExchangeButton({
       {configurationOnly ? (
         <>
           <p>
-            Remove {named}? This removes the settings this browser holds for it.
-            It cannot be undone here.
+            Remove the settings for {named} from this browser? This cannot be
+            undone here.
           </p>
           <p className={`${styles.small} ${styles.sub}`}>
-            The exchange itself runs from the alcove.yaml and .alcove.key on the
-            machine you run it from. Removing it here changes nothing there, and
+            The alcove.yaml and .alcove.key it runs from are not changed, and
             your partner is not notified.
           </p>
         </>
@@ -522,20 +521,16 @@ export function DeleteExchangeButton({
         <>
           {unopenable ? (
             <p>
-              Remove {named}? This removes everything this browser holds for it
-              - the terms, the shared secret, its run history, its accounting of
-              disclosures, and any results a scheduled run left here - in one
-              step. It cannot be undone here. Part of its saved state cannot be
-              read, so its accounting of disclosures cannot be read or exported,
-              and is removed with the exchange.
+              Remove {named}? Everything this browser holds for it is deleted,
+              and this cannot be undone here. Its accounting of disclosures
+              cannot be read, so it cannot be exported first.
             </p>
           ) : (
             <p>
-              Remove {named}? This removes everything this browser holds for it
-              - the terms, the shared secret, its run history, its accounting of
-              disclosures, and any results a scheduled run left here for you to
-              download - in one step. It cannot be undone here. Download those
-              results and export the accounting first if you need to keep them.
+              Remove {named}? This deletes its terms, shared secret, run
+              history, accounting of disclosures, and kept results from this
+              browser, and cannot be undone here. Download the results and
+              export the accounting first if you need them.
             </p>
           )}
           <p className={`${styles.small} ${styles.sub}`}>
@@ -560,10 +555,8 @@ function SavedExchangesEmpty() {
   return (
     <>
       <p className={styles.sub}>
-        A recurring exchange is a saved partnership with someone you exchange
-        with again and again: its terms and a rotating shared secret are stored
-        in this browser, so you can run it without a new invitation each time.
-        You have none saved yet.
+        A recurring exchange is saved in this browser so you can run it again
+        with the same partner, without a new invitation. You have none yet.
       </p>
       <p>
         <Button component="a" href={RECURRING_SETUP_HREF}>

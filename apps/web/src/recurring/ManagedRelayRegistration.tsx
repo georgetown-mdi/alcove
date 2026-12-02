@@ -47,15 +47,12 @@ import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchange
 export const RELAY_REGISTRATION_TITLE = "Relay registration";
 
 const RELAY_REGISTRATION_TEXT =
-  "If this exchange's TURN relay runs the Alcove relay " +
-  "registrar, enroll this exchange there once. Each run that relays through " +
-  "that relay then registers the relay key derived from the exchange's new " +
-  "shared secret, so the relay accepts only the current key.";
+  "If this exchange's TURN relay runs the Alcove relay registrar, enroll the " +
+  "exchange there once. Runs then keep the relay's key current.";
 
 const TOKEN_TEXT =
-  "The relay-owner token is sent to the registrar with this one request and " +
-  "is not kept. Leave it empty when the registrar already holds this " +
-  "exchange's current key, as after enrolling it from the command line.";
+  "Sent to the registrar once and not kept. Leave it empty if the registrar " +
+  "already has this exchange's current key.";
 
 const STOPPED_TEXT =
   "Runs of this exchange no longer register a relay key. The registrar " +

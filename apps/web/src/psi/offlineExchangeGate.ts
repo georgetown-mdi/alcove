@@ -10,10 +10,8 @@
  * reachable (see `apps/web/src/utils/networkStatus.ts`).
  *
  * Those surfaces span every channel Alcove runs, so the sentence names the
- * network the run needs rather than a connection to the partner, which only one
- * of them makes, and states the simultaneity all of them share.
+ * network rather than a connection to the partner, which only one of them
+ * makes.
  */
 export const OFFLINE_EXCHANGE_REASON =
-  "This device is offline, so an exchange cannot run: it needs the network for " +
-  "the whole run - to your partner's browser, an agreed server, or a shared " +
-  "folder - and your partner has to be running their side at the same time.";
+  "This device is offline, so an exchange cannot run.";

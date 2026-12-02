@@ -1,22 +1,27 @@
+import { Anchor } from "@mantine/core";
+
 import { CopyableCode } from "@components/CopyableCode";
+import { PROJECT_SITE_URL } from "@components/projectLinks";
 import styles from "@styles/app.module.css";
 
 import {
   CRONTAB_ACCOUNT_NOTE,
-  CRON_PERCENT_NOTE,
   EXCHANGE_FOLDER_PLACEHOLDER,
-  FOLDER_OWNED_BY_IMAGE_ACCOUNT_NOTE,
   INSTALLED_ALCOVE_PLACEHOLDER,
-  PASTED_TEXT_ESCAPING_NOTE,
 } from "./scheduledRunCommand";
 import { PodmanLines } from "./PodmanLines";
 
 import type { ShownScheduledRunLines } from "./managedCronExportModel";
 
+/** The guide's rules for editing the lines: quoting a pasted path, the
+ * scheduler's PATH, and the Docker lines' account option. */
+const EDITING_SCHEDULED_LINES_DOC_URL = `${PROJECT_SITE_URL}/docs/MANAGED_EXCHANGE#editing-the-scheduled-lines`;
+
 /**
  * The schedule lines of a managed exchange's command-line export: the image's
  * cron and Task Scheduler lines where every path can be mounted, the cron line
- * for an installed Alcove, and what to set and check in them.
+ * for an installed Alcove, and what to set in them, with the rest of the rules
+ * for editing them in the guide.
  */
 export function ScheduledRunLinesView({
   lines,
@@ -62,14 +67,19 @@ export function ScheduledRunLinesView({
         ariaLabel="cron schedule line for an installed Alcove"
       />
       <p className={styles.small}>
-        Set {EXCHANGE_FOLDER_PLACEHOLDER} to the folder you saved the files in,
-        and {INSTALLED_ALCOVE_PLACEHOLDER} to where Alcove is installed. Each
-        run adds to exchange.log in that folder. {PASTED_TEXT_ESCAPING_NOTE}{" "}
-        {CRON_PERCENT_NOTE} {CRONTAB_ACCOUNT_NOTE}
-        {dockerShown &&
-          " A scheduled job does not use your shell's PATH, so check that " +
-            "/usr/bin/docker is where Docker is installed (command -v docker). " +
-            FOLDER_OWNED_BY_IMAGE_ACCOUNT_NOTE}
+        Set {EXCHANGE_FOLDER_PLACEHOLDER} to the folder holding the files, and{" "}
+        {INSTALLED_ALCOVE_PLACEHOLDER} to where Alcove is installed.{" "}
+        {CRONTAB_ACCOUNT_NOTE} For a path with special characters
+        {dockerShown && ", and for the Docker lines"}, see{" "}
+        <Anchor
+          inherit
+          href={EDITING_SCHEDULED_LINES_DOC_URL}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Editing the scheduled lines
+        </Anchor>
+        .
       </p>
       <PodmanLines lines={lines} />
       {lines.scheduleNote !== undefined && (

@@ -64,8 +64,11 @@ them, checks the relays its runs list with the settings as last saved
 
 A saved exchange keeps its own **Allowed relays**, under Local settings on its
 page. Its runs connect through and enroll at only the relays an entry names, and
-a re-invite names only those relays. With no list set, its runs use every relay
-they list. The entry form and the matching are those of
+a re-invite names only those relays. A run still registers each new key at its
+own relay's registrar whatever the list keeps. Your partner's side can still
+connect through a relay the list leaves out, and the list covers relay servers
+only: the STUN servers a run lists are still contacted. With no list set, its
+runs use every relay they list. The entry form and the matching are those of
 [`connection.allowed_relays`](EXCHANGE_REFERENCE.md#connectionallowed_relays),
 and the controls those of [Allowed relays](WEB_APP.md#allowed-relays).
 
@@ -168,9 +171,11 @@ A scheduled exchange's page has a **Keep it running** section:
 The service worker caches the app shell and the build's static assets, so with
 no connection the app still opens, lists the recurring exchanges, and shows each
 one's page. Running or starting an exchange does not work offline, and each
-control that would open a live run says so. The quick path's entries stay open,
-since reading an invitation and writing an exchange file for the command line
-reach no partner.
+control that would open a live run says so. A run needs the network for its
+whole length, to reach your partner's browser, an agreed server, or a shared
+folder, while your partner runs their side at the same time. The quick path's
+entries stay open, since reading an invitation and writing an exchange file for
+the command line reach no partner.
 
 Every screen is cached each time the app loads with a connection, so all of them
 open offline afterwards. A screen whose code is still missing says so: open it
@@ -305,8 +310,7 @@ write everything in that folder (see
 The app reads only `input.csv` there and lists nothing (see [The input file each
 run](#the-input-file-each-run)). Removing the exchange drops the grant.
 
-Results kept in the browser, as the page states where you schedule the exchange
-and where you collect them:
+Results kept in the browser:
 
 - **Are stored unencrypted.** The file holds the matched identifiers and the
   payload values the partner disclosed, readable by any script running on the
@@ -331,7 +335,9 @@ its disclosure, and the next visit shows the state beside the run's date.
 Once an exchange has run, the app projects the largest result a further run on
 the same terms could produce, the two parties' declared record counts
 multiplied, and warns where you enter the schedule and in the run history when
-that is above what this browser keeps. The remedy is the folder grant ([the
+that is above what this browser keeps. That is the most the terms allow, not
+what the next run will match: a run that matches fewer records may leave a
+result that fits. The remedy is the folder grant ([the
 arithmetic](spec/MANAGED_EXCHANGE_RECORD.md#the-parked-results-of-a-scheduled-run)).
 
 Each run writes its own file, named by the exchange's label and the run's date
@@ -415,11 +421,13 @@ shown at your next visit.
 
 The app never asks for notification permission on its own: the prompt follows a
 press of **Notify me between visits**, shown with the recurring exchanges and
-only in the installed app. Each notification names the exchange by its label. A
-denied permission, a dismissed prompt, a browser with no notification support,
-and never turning it on all mean nothing is shown between visits, and every
-state is reported at the next visit; a denial is reported where the control was,
-naming the browser settings that undo it. Turning it off is the same control.
+only in the installed app. Each notification names the exchange by its label and
+shows the next window's time and how many windows have been missed in a row.
+The operating system may show it on a locked screen or mirror it to your other
+devices. A denied permission, a dismissed prompt, a browser with no
+notification support, and never turning it on all mean nothing is shown between
+visits, and every state is reported at the next visit; a denial is reported
+where the control was, naming the browser settings that undo it. Turning it off is the same control.
 The choice is a device preference kept in this browser, not part of an exchange
 or its export.
 
@@ -590,9 +598,10 @@ uncertain disclosure line.
 
 Last period's extract left in the folder reads, satisfies every agreed key, and
 links last period's rows again. Where the input file's last-changed time is
-earlier than the exchange's last successful run, the schedule section states
-both times and says to put this period's extract at that name before the next
-window opens. Every way of replacing the file listed above changes that time.
+earlier than the exchange's last successful run, the schedule section says the
+file has not changed since that run, states the run's time, and says to put
+this period's file in place before the next window opens. Every way of
+replacing the file listed above changes that time.
 The note blocks nothing: the run control, the cadence, and the unattended
 windows stay as they are. It shows nothing where the time cannot be read, where
 the exchange has no successful run, or where the exchange has no schedule.
@@ -714,7 +723,33 @@ discloses](CLI.md#stun-and-what-it-discloses)).
 
 The two files are the command line's working copy, not a backup: every run there
 rewrites `.alcove.key`. Downloading them does not change the exchange's backup
-state, and the panel says so.
+state.
+
+#### Editing the scheduled lines
+
+The panel's lines name placeholders: set `/path/to/your/exchange-folder` to the
+folder holding the two files, and `/path/to/alcove` to where Alcove is
+installed. Each run appends to `exchange.log` in that folder.
+
+- **Add a cron line with `crontab -e` as the account that will run the
+  schedule**, not with `sudo`: a line in root's crontab runs Alcove as root.
+- **A path or name pasted between double quotes** in a Linux or macOS command
+  takes a `\` before each `$`, backtick, `\`, or `"`, and each `!` is replaced
+  with `"\!"`, quotes included. In PowerShell, put a backtick before each `$`,
+  backtick, or typographic double quote instead; a `"` cannot be pasted there.
+- **A folder in a `--mount` option** cannot hold a `,` or a `"`.
+- **In a cron line**, write each `%` in a path as `\%`.
+- **A scheduled job does not use your shell's `PATH`**, so check that
+  `/usr/bin/docker` is where Docker is installed (`command -v docker`).
+- **A folder owned by the image's account** (you ran `chown 1000:1000` on it)
+  needs no `--user` option: leave it out of the Docker command and the cron
+  line.
+- **The times are in UTC**, from the time the exchange is agreed to open. cron
+  and Task Scheduler read the machine's own time zone, so on a machine not set
+  to UTC, change the hour to that zone's time, and the weekday or Task Scheduler
+  start date where that change crosses midnight. For a schedule cron cannot
+  state, the cron line runs daily and starts the exchange only on the days
+  counted from the first window.
 
 ### When your relay runs a registrar
 
@@ -747,7 +782,9 @@ again before the next run connects. If it still fails, the run stops before
 contacting your partner and says why. Where the registrar refused, enroll the
 exchange again with the relay-owner token, choosing to replace the key it holds.
 A fresh invitation whose registration was not confirmed needs the same, and is
-not tried again. While a registration is pending, the recurring list and the
+not tried again: no run can register the key that invitation made. A
+registration pending with no registrar enrolled waits for you to enroll the
+exchange. While a registration is pending, the recurring list and the
 exchange's page say since when and what to do ([the pending
 registration](spec/MANAGED_EXCHANGE_RECORD.md#the-pending-relay-registration)).
 
@@ -1258,7 +1295,9 @@ exchange's page, below its run history.
   says no result file was written.
 - **A run that stopped before sending is not in it.** Nothing was disclosed; the
   run history says what happened.
-- **It is exportable** as a CSV, one row per run.
+- **It is exportable** as a CSV, one row per run. A run's own record file,
+  offered to download when the run completes, can also go to an auditor, and
+  the verify page checks one.
 - **It stays in this browser, and is removed with the exchange.** Nothing prunes
   it, and it is not in the backup file. Export it before removing or handing off
   the exchange.
@@ -1442,8 +1481,8 @@ writes a new backup there without asking:
   folder's name and the file name, and no backup notification fires for that
   run.
 - **What you are told.** Where the folder is chosen and once it is granted, the
-  exchange says the file holds the shared secret, and asks for a folder only you
-  can read and for other backups there to be deleted once no longer needed.
+  exchange says the file holds the shared secret and asks for a folder only you
+  can read.
 
 The exchange still asks for a backup, at the next visit and in the notification,
 when it has no working folder; the browser would ask before letting the app use

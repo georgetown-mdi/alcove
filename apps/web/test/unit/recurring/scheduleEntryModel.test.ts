@@ -337,10 +337,11 @@ describe("a cadence weighed against the max-token-age bound", () => {
     const problem = cadenceAgainstTokenBound(30, 7);
     expect(problem).toMatch(/must run within 7 days/i);
     expect(problem).toMatch(/every 30 days/);
-    // It names the recovery rather than leaving the operator with a warning they
-    // cannot act on.
-    expect(problem).toMatch(/re-invite your partner/i);
-    expect(problem).toMatch(/shorten the cadence/i);
+    // It names the settings that clear it rather than leaving the operator with
+    // a warning they cannot act on.
+    expect(problem).toMatch(
+      /Shorten the cadence, or raise the days of inactivity/,
+    );
   });
 
   test("a cadence exactly at the bound is reported too", () => {
@@ -546,17 +547,15 @@ describe("the working-folder grant the surfaces offer", () => {
   });
 
   test("states why the grant is taken while the operator is here rather than when the run happens", () => {
-    expect(WORKING_FOLDER_GRANT_NOTE).toContain("nobody");
-    expect(WORKING_FOLDER_GRANT_NOTE).toContain("choose it now");
-    expect(WORKING_FOLDER_GRANT_NOTE).toContain("never asks");
-    // Successive runs accumulate rather than overwrite, which is what the
-    // run-stamped name buys the operator.
-    expect(WORKING_FOLDER_GRANT_NOTE).toContain("do not overwrite");
+    expect(WORKING_FOLDER_GRANT_NOTE).toContain("nobody present");
+    expect(WORKING_FOLDER_GRANT_NOTE).toContain(
+      "only while you are on this page",
+    );
   });
 
   test("names the one file each run reads from the folder", () => {
     expect(WORKING_FOLDER_GRANT_NOTE).toContain(
-      `the file named ${MANAGED_INPUT_FILE_NAME} in that folder`,
+      `Each run reads ${MANAGED_INPUT_FILE_NAME} from this folder`,
     );
     expect(workingFolderGrantedNote("Riverbend results")).toContain(
       `Runs read ${MANAGED_INPUT_FILE_NAME} from Riverbend results`,
@@ -565,25 +564,15 @@ describe("the working-folder grant the surfaces offer", () => {
 
   test("states the reach of the folder where the folder is chosen", () => {
     expect(WORKING_FOLDER_SCOPE_NOTE).toContain("read and write every file");
-    expect(WORKING_FOLDER_SCOPE_NOTE).toContain("use it for nothing else");
+    expect(WORKING_FOLDER_SCOPE_NOTE).toContain("holds nothing else");
   });
 
   test("tells the operator before and after the grant that the folder receives the shared secret", () => {
-    expect(WORKING_FOLDER_SCOPE_NOTE).toContain("including its shared secret");
+    expect(WORKING_FOLDER_SCOPE_NOTE).toContain("with the shared secret");
     expect(WORKING_FOLDER_SCOPE_NOTE).toContain("only you can read");
-    expect(WORKING_FOLDER_SCOPE_NOTE).toContain("delete any other backup");
     const granted = workingFolderGrantedNote("Riverbend results");
-    expect(granted).toContain("including its shared secret");
+    expect(granted).toContain("with the shared secret");
     expect(granted).toContain("readable only by you");
-    expect(granted).toContain("delete any other backup");
-  });
-
-  test("tells the operator each run's backup replaces the previous run's", () => {
-    for (const note of [
-      WORKING_FOLDER_SCOPE_NOTE,
-      workingFolderGrantedNote("Riverbend results"),
-    ])
-      expect(note).toContain("in place of the one the previous run wrote");
   });
 
   test("names the folder in force, and what ends it", () => {
@@ -591,7 +580,7 @@ describe("the working-folder grant the surfaces offer", () => {
       "Riverbend results",
     );
     expect(workingFolderGrantedNote("Riverbend results")).toContain(
-      "removing this exchange",
+      "Removing this exchange ends this site's access",
     );
   });
 

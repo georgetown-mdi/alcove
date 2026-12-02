@@ -272,14 +272,9 @@ export function ManagedRunSurface({ id }: { id: string }) {
               <div className={styles.callout}>
                 <p className={styles.calloutLead}>Back up this exchange.</p>
                 <p className={styles.small}>
-                  This run rotated the shared secret, so your previous backup is
-                  now out of date. Download an updated backup to keep it
-                  current.
-                </p>
-                <p className={styles.small}>
-                  The backup file holds the exchange&apos;s secret in plain
-                  text. Keep it somewhere only you can read, and never send it
-                  over an unencrypted channel.
+                  This run changed the shared secret, so your backup is out of
+                  date. Download a new one: it holds the secret in plain text,
+                  so keep it where only you can read it.
                 </p>
                 {exportFailed && (
                   <Alert
