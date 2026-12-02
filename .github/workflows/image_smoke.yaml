@@ -1673,28 +1673,22 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The tags release.yaml runs on, each read at its own commit.
+      # Pinned for the same reason as the published-image job above: the
+      # decision runs on the runner's Node, and its script is dependency-free.
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+
+      # The tags release.yaml runs on, each read at its own commit. What counts
+      # as a release tag is the script's, held to release.yaml's tag filters by
+      # scripts/release-publishes-image.test.mjs.
       - name: Decide whether a release has published the SFTP relay image
         id: released
         run: |
           set -euo pipefail
           git fetch --quiet --no-tags --depth=1 origin '+refs/tags/v*:refs/tags/v*'
-          published=false
-          while read -r tag; do
-            [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$ ]] || continue
-            if git grep -q -F -e "$PACKAGE" "$tag" -- .github/workflows/release.yaml; then
-              echo "Release tag $tag publishes $PACKAGE."
-              published=true
-            fi
-          done < <(git tag --list 'v*')
-          echo "published=$published" >>"$GITHUB_OUTPUT"
-          if [ "$published" = false ]; then
-            {
-              echo "## Published SFTP relay image vulnerability scan"
-              echo
-              echo "Not run: no release tag's release workflow publishes \`$PACKAGE\`, so no release has published it yet. This job scans \`$IMAGE\` from the first release that does."
-            } | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
+          node scripts/release-publishes-image.mjs "$PACKAGE" "$IMAGE"
 
       - name: Pull the published SFTP relay image
         if: steps.released.outputs.published == 'true'
