@@ -62,21 +62,22 @@ const RETENTION_PHRASE = `${String(PARKED_RESULTS_RETENTION_DAYS)} days`;
  * What the operator is told about parked results BEFORE they schedule anything,
  * shown with the cadence fields. It states the disclosure plainly -- row values
  * at rest, unencrypted, in reach of any script on this site and of whoever holds
- * the disk -- because the schedule is the decision that starts producing them.
- * How long they stay is stated once, in the section that holds them
- * ({@link PARKED_RESULTS_RETENTION_NOTE}).
+ * the disk -- and how long they stay, because the schedule is the decision that
+ * starts producing them and the section holding them is not shown at it.
  */
 export const PARKED_RESULTS_SCHEDULE_NOTE =
   "When your folder cannot be written to, a scheduled run keeps its results " +
-  "in this browser: the matched rows, unencrypted, readable by any script on " +
-  "this site and anyone who can read this disk.";
+  `in this browser for at least ${RETENTION_PHRASE}: the matched rows, ` +
+  "unencrypted, readable by any script on this site and anyone who can read " +
+  "this disk.";
 
 /** What the section holding parked results says about them: that they are
  * unencrypted, which this section states even with the schedule off, how long
  * they stay, and the control that removes them sooner. */
 export const PARKED_RESULTS_RETENTION_NOTE =
-  `Results kept here are unencrypted and offered for ${RETENTION_PHRASE}. ` +
-  `Clear them to delete them sooner.`;
+  `Results kept here are unencrypted. They stay at least ${RETENTION_PHRASE}, ` +
+  `then go at your next visit or the next run that keeps results. Clear them ` +
+  `to remove them now.`;
 
 /** The empty state: no scheduled run has left anything here. Stated against the
  * schedule rather than as a bare blank, so an operator whose runs are not

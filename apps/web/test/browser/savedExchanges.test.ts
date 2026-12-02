@@ -770,7 +770,7 @@ describe("signing identities: a new identity's file offer outlives a list reload
 
     await removeFirstExchange();
     await expect
-      .element(page.getByText("You have none saved yet.", { exact: false }))
+      .element(page.getByText("You have none yet.", { exact: false }))
       .toBeInTheDocument();
 
     await expect

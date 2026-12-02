@@ -356,7 +356,8 @@ function failureLabel(entry: ManagedExchangeLastRun): string | undefined {
 }
 
 /** The disclosure line for a succeeded run. */
-const SUCCEEDED_DISCLOSURE = "Disclosed the agreed terms.";
+const SUCCEEDED_DISCLOSURE =
+  "Disclosed the agreed terms; the accounting of disclosures below records exactly what this run sent.";
 
 /** The disclosure line for a run that provably stopped before any data left this
  * party (a no-show, or a failure that fired before the data exchange began). */

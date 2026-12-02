@@ -427,7 +427,8 @@ The operating system may show it on a locked screen or mirror it to your other
 devices. A denied permission, a dismissed prompt, a browser with no
 notification support, and never turning it on all mean nothing is shown between
 visits, and every state is reported at the next visit; a denial is reported
-where the control was, naming the browser settings that undo it. Turning it off is the same control.
+where the control was, naming the browser settings that undo it. Turning it
+off is the same control.
 The choice is a device preference kept in this browser, not part of an exchange
 or its export.
 

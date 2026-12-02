@@ -604,9 +604,10 @@ export const WORKING_FOLDER_UNSUPPORTED_NOTE =
 export function workingFolderGrantedNote(name: string): string {
   return (
     `Runs read ${MANAGED_INPUT_FILE_NAME} from ${name} and write results ` +
-    `there. Each successful scheduled run also saves a backup there with the ` +
-    `shared secret, so keep the folder readable only by you. Removing this ` +
-    `exchange ends this site's access to it.`
+    `there, and this site can read and write every file in it. Each ` +
+    `successful scheduled run also saves a backup there with the shared ` +
+    `secret, so keep the folder readable only by you, holding nothing else. ` +
+    `Removing this exchange ends this site's access to it.`
   );
 }
 

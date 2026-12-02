@@ -96,7 +96,7 @@ export function ManagedCronExportPanel({
           <>
             <p className={styles.small}>
               To run this exchange on a schedule from the command line, follow
-              these steps on the machine that will run it.
+              these steps. Copy the folder to the machine that will run it.
             </p>
             <p className={styles.calloutLead}>
               {runElsewhereNotice(state.fromAgreedSchedule)}

@@ -565,6 +565,9 @@ describe("the working-folder grant the surfaces offer", () => {
   test("states the reach of the folder where the folder is chosen", () => {
     expect(WORKING_FOLDER_SCOPE_NOTE).toContain("read and write every file");
     expect(WORKING_FOLDER_SCOPE_NOTE).toContain("holds nothing else");
+    expect(workingFolderGrantedNote("Riverbend results")).toContain(
+      "read and write every file",
+    );
   });
 
   test("tells the operator before and after the grant that the folder receives the shared secret", () => {

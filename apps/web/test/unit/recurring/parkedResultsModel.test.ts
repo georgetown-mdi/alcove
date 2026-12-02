@@ -344,11 +344,10 @@ describe("what the operator is told about keeping results here", () => {
     expect(PARKED_RESULTS_RETENTION_NOTE).toContain("Clear them");
   });
 
-  test("the two statements state the retention once between them", () => {
-    // Both render on the page once a schedule is on, so the retention is in one.
-    // The section holding the results names them unencrypted on its own, since
-    // it stands with the schedule off too.
-    expect(PARKED_RESULTS_SCHEDULE_NOTE).not.toContain(days);
+  test("the schedule note states the retention, since the section holding results is not shown at that decision", () => {
+    // The section names the results unencrypted on its own, since it stands
+    // with the schedule off too.
+    expect(PARKED_RESULTS_SCHEDULE_NOTE).toContain(days);
     expect(PARKED_RESULTS_RETENTION_NOTE).toContain("unencrypted");
   });
 

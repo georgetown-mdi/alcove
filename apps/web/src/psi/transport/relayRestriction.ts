@@ -135,8 +135,8 @@ const SAVED_AS_RECURRING_KEEPS_LIST =
  */
 export const EXCHANGE_ALLOWED_RELAYS_SCOPE =
   "Runs connect and enroll only through these relays, and invitations this " +
-  "exchange creates name only these. Your partner may still use others, and " +
-  "STUN servers are still contacted.";
+  `exchange creates name only these; ${REGISTRAR_STILL_ENROLLED} Your ` +
+  "partner may still use others, and STUN servers are still contacted.";
 
 /**
  * What an accepted invitation's allowed relays decide, and what they do not:
