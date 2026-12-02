@@ -160,9 +160,25 @@ describe("loading the command line's identity file", () => {
     const load = loadSigningIdentityFile(mismatched);
     await expect(load).rejects.toBeInstanceOf(SigningIdentityRefusedError);
     await expect(load).rejects.toThrow(
-      "This file's private key does not belong to its certificate, so " +
-        "receipts it signs would not verify. Choose the file as Alcove " +
-        "wrote it, or make a new identity.",
+      "This file's private key is damaged or does not match its " +
+        "certificate. Choose the identity file the key was made with, or " +
+        "make a new identity.",
+    );
+    expect(writeCount()).toBe(0);
+    expect(await listSigningIdentities()).toEqual([]);
+  });
+
+  test("a file whose private key cannot be decoded is refused as damaged or mismatched, and nothing is stored", async () => {
+    const ours = await generateSigningIdentity("County Health Dept");
+    const damaged = serializeSigningIdentity({
+      ...ours,
+      privateKey: { ...ours.privateKey, d: "A".repeat(43) },
+    });
+
+    const load = loadSigningIdentityFile(damaged);
+    await expect(load).rejects.toBeInstanceOf(SigningIdentityRefusedError);
+    await expect(load).rejects.toThrow(
+      /private key is damaged or does not match its certificate/,
     );
     expect(writeCount()).toBe(0);
     expect(await listSigningIdentities()).toEqual([]);

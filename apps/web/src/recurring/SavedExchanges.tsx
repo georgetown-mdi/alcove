@@ -91,14 +91,17 @@ import type { SavedExchangesLoad } from "./savedExchangesLoad";
 
 /** Run the managed-exchange home load on mount and on demand, cancelling its state
  * write if the component unmounts before the reads settle. Returns the current
- * {@link SavedExchangesLoad} (or `undefined` while a read is in flight) and a
+ * {@link SavedExchangesLoad} (or `undefined` while a read is in flight), the last
+ * load that settled (kept through a reload, `undefined` only before the first), and a
  * `reload` that re-runs the load -- the delete affordance calls it so a delete that
  * removes the offending record recovers a now-readable list to the normal surface. */
 function useSavedExchangesLoad(): {
   load: SavedExchangesLoad | undefined;
+  settled: SavedExchangesLoad | undefined;
   reload: () => void;
 } {
   const [load, setLoad] = useState<SavedExchangesLoad>();
+  const [settled, setSettled] = useState<SavedExchangesLoad>();
   const [nonce, setNonce] = useState(0);
   useEffect(() => {
     let live = true;
@@ -108,7 +111,9 @@ function useSavedExchangesLoad(): {
       listLocalState: listManagedLocalState,
       now: Date.now,
     }).then((result) => {
-      if (live) setLoad(result);
+      if (!live) return;
+      setLoad(result);
+      setSettled(result);
     });
     return () => {
       live = false;
@@ -118,7 +123,7 @@ function useSavedExchangesLoad(): {
     setLoad(undefined);
     setNonce((current) => current + 1);
   }, []);
-  return { load, reload };
+  return { load, settled, reload };
 }
 
 /**
@@ -131,16 +136,18 @@ function useSavedExchangesLoad(): {
  * browser cannot store recurring exchanges) likewise renders the quick path, with no
  * scary banner on landing; a `failed` store (it opened but its records cannot be read)
  * renders the read-failed surface, never the quick path -- records likely exist, and
- * silently showing the lobby would hide that.
+ * silently showing the lobby would hide that. A reload keeps the route the last
+ * settled load chose, so the list surface stays mounted while it runs.
  *
  * The canonical always-list route is `/saved` ({@link SavedExchanges}); a visitor
  * whose browser was evicted lands here on the quick path, and the quick path links to
  * `/saved` so the empty state's restore-from-backup affordance stays discoverable.
  */
 export function SavedExchangesHome() {
-  const { load, reload } = useSavedExchangesLoad();
+  const { load, settled, reload } = useSavedExchangesLoad();
+  const routedOn = load ?? settled;
 
-  if (load === undefined)
+  if (routedOn === undefined)
     return (
       <AppPage>
         <main className={styles.lobby}>
@@ -149,11 +156,17 @@ export function SavedExchangesHome() {
       </AppPage>
     );
   if (
-    load.kind === "unavailable" ||
-    (load.kind === "ready" && load.rows.length === 0)
+    routedOn.kind === "unavailable" ||
+    (routedOn.kind === "ready" && routedOn.rows.length === 0)
   )
     return <Lobby />;
-  return <SavedExchangesSurface load={load} reload={reload} />;
+  return (
+    <SavedExchangesSurface
+      load={load === undefined ? undefined : routedOn}
+      reload={reload}
+      storeUsable
+    />
+  );
 }
 
 /** How long a store read runs before its loader shows: a read that settles
@@ -195,25 +208,35 @@ function DelayedLoader() {
  * Each row joins its record to the local sibling state, for its backup marker.
  */
 export function SavedExchanges() {
-  const { load, reload } = useSavedExchangesLoad();
+  const { load, settled, reload } = useSavedExchangesLoad();
 
   if (load?.kind === "unavailable") return <StorageUnavailable />;
 
-  return <SavedExchangesSurface load={load} reload={reload} />;
+  return (
+    <SavedExchangesSurface
+      load={load}
+      reload={reload}
+      storeUsable={settled !== undefined && settled.kind !== "unavailable"}
+    />
+  );
 }
 
 /** The list surface itself: the loading loader, the exchanges, the designed empty
  * state, or the read-failed state, inside the shared page frame, with this
- * browser's signing identities below once the read settles. Its prop type
+ * browser's signing identities below once `storeUsable`: a load has settled on a
+ * store this browser can open. The identities stay mounted through a reload, which
+ * would otherwise discard a new identity's file offer. Its prop type
  * excludes the `unavailable` case -- both routes intercept that ahead of it (the home
  * route to the quick path, the list route to its degrade message), so the surface never
  * receives it. */
 function SavedExchangesSurface({
   load,
   reload,
+  storeUsable,
 }: {
   load: Exclude<SavedExchangesLoad, { kind: "unavailable" }> | undefined;
   reload: () => void;
+  storeUsable: boolean;
 }) {
   return (
     <AppPage>
@@ -229,7 +252,7 @@ function SavedExchangesSurface({
         ) : (
           <SavedExchangesList rows={load.rows} reload={reload} />
         )}
-        {load !== undefined && <SigningIdentities />}
+        {storeUsable && <SigningIdentities />}
       </main>
     </AppPage>
   );

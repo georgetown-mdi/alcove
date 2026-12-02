@@ -120,9 +120,13 @@ export const UNUSABLE_STORED_IDENTITY_MESSAGE =
   "This identity's saved key cannot be used. Delete it, then load it again " +
   "from its file or make a new identity.";
 
+/** The refusal of an identity file over {@link MAX_SIGNING_IDENTITY_FILE_BYTES}. */
+export const OVERSIZE_IDENTITY_FILE_MESSAGE =
+  "This file is too large to be a signing identity file.";
+
 const REFUSALS = {
   emptyName: "Enter a name for the identity.",
-  oversize: "This file is too large to be a signing identity file.",
+  oversize: OVERSIZE_IDENTITY_FILE_MESSAGE,
   notJson:
     "This file is not a signing identity file. Choose the " +
     `${SIGNING_IDENTITY_FILE_NAME} file Alcove wrote.`,
@@ -133,10 +137,10 @@ const REFUSALS = {
   malformed:
     "This signing identity file is damaged or was edited, so it cannot be " +
     "used. Choose the file as Alcove wrote it, or make a new identity.",
-  mismatched:
-    "This file's private key does not belong to its certificate, so " +
-    "receipts it signs would not verify. Choose the file as Alcove wrote " +
-    "it, or make a new identity.",
+  unusableKey:
+    "This file's private key is damaged or does not match its " +
+    "certificate. Choose the identity file the key was made with, or make " +
+    "a new identity.",
 } as const;
 
 /** The refusal of a name the terms cannot state, or `undefined` for one they
@@ -265,7 +269,7 @@ async function readIdentityFile(source: string): Promise<SigningIdentity> {
     return await parseSigningIdentity(document);
   } catch (error) {
     throw new SigningIdentityRefusedError(
-      error instanceof ZodError ? REFUSALS.malformed : REFUSALS.mismatched,
+      error instanceof ZodError ? REFUSALS.malformed : REFUSALS.unusableKey,
     );
   }
 }
@@ -274,7 +278,7 @@ async function readIdentityFile(source: string): Promise<SigningIdentity> {
  * Load the command line's identity file from its text and store the identity
  * with its private key imported not extractable. A file whose private key is
  * not its certificate's is refused, as is one whose name the terms cannot
- * state. Loading an identity already held stores nothing.
+ * state. Loading an identity already held replaces its stored entry.
  *
  * @throws {SigningIdentityRefusedError}
  */

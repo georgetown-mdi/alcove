@@ -137,7 +137,7 @@ describe("the identity in IndexedDB", () => {
           privateKey: b.identityFile.privateKey,
         }),
       ),
-    ).rejects.toThrow(/does not belong to its certificate/);
+    ).rejects.toThrow(/damaged or does not match its certificate/);
     expect(await listSigningIdentities()).toEqual([]);
   });
 });
@@ -236,20 +236,18 @@ describe("the list", () => {
         page
           .getByRole("alert")
           .getByText(
-            "This file's private key does not belong to its certificate, so " +
-              "receipts it signs would not verify. Choose the file as Alcove " +
-              "wrote it, or make a new identity.",
+            "This file's private key is damaged or does not match its " +
+              "certificate. Choose the identity file the key was made with, " +
+              "or make a new identity.",
           ),
       )
       .toBeInTheDocument();
 
-    await userEvent.upload(
-      input(),
-      new File(
-        [serializeSigningIdentity(a.identityFile)],
-        "alcove-signing-identity.json",
-      ),
+    const identityFile = new File(
+      [serializeSigningIdentity(a.identityFile)],
+      "alcove-signing-identity.json",
     );
+    await userEvent.upload(input(), identityFile);
     await expect
       .element(
         page.getByText(`Loaded "${a.identityFile.certificate.identity}".`),
@@ -259,6 +257,20 @@ describe("the list", () => {
       .element(
         page.getByText(
           await computeCertificateFingerprint(a.identityFile.certificate),
+        ),
+      )
+      .toBeInTheDocument();
+
+    // A file picker fires no change for the file its input already holds, so
+    // the input is cleared after each load for the same file to load again.
+    expect(
+      (document.querySelector('input[type="file"]') as HTMLInputElement).value,
+    ).toBe("");
+    await userEvent.upload(input(), identityFile);
+    await expect
+      .element(
+        page.getByText(
+          `"${a.identityFile.certificate.identity}" is already in this browser.`,
         ),
       )
       .toBeInTheDocument();

@@ -26,6 +26,10 @@ import {
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
 import {
+  deleteSigningIdentity,
+  listSigningIdentities,
+} from "@psi/signingIdentityStore";
+import {
   encodeManagedExchangeArtifact,
   serializeManagedExchangeArtifact,
 } from "@psi/managed/managedExchangeArtifact";
@@ -739,6 +743,77 @@ describe("saved list route: delete is a fully supported, always-available action
       .element(page.getByText("You have none saved yet.", { exact: false }))
       .toBeInTheDocument();
     expect(page.getByText("Riverbend quarterly").query()).toBeNull();
+  });
+});
+
+describe("signing identities: a new identity's file offer outlives a list reload", () => {
+  afterEach(async () => {
+    for (const entry of await listSigningIdentities())
+      await deleteSigningIdentity(
+        entry.kind === "usable"
+          ? entry.identity.fingerprint
+          : entry.storedUnder,
+      );
+  });
+
+  /** Make an identity through the section and wait for its file offer. */
+  async function makeIdentity(): Promise<void> {
+    await userEvent.fill(
+      page.getByRole("textbox", { name: "Name or agency" }),
+      "County Health Dept",
+    );
+    await userEvent.click(
+      page.getByRole("button", { name: "Make a new identity" }),
+    );
+    await expect
+      .element(page.getByRole("button", { name: "Save to a file" }))
+      .toBeInTheDocument();
+  }
+
+  /** Remove the first listed exchange, which reloads the list. */
+  async function removeFirstExchange(): Promise<void> {
+    await page.getByRole("button", { name: "Remove" }).first().click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Remove" })
+      .click();
+  }
+
+  test("the list route keeps the offer through a delete's reload", async () => {
+    await createRunnableExchange(newExchange({ label: "Riverbend quarterly" }));
+    app.render(createElement(SavedExchanges));
+    await makeIdentity();
+
+    await removeFirstExchange();
+    await expect
+      .element(page.getByText("You have none saved yet.", { exact: false }))
+      .toBeInTheDocument();
+
+    await expect
+      .element(page.getByText('Made "County Health Dept"'))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Save to a file" }))
+      .toBeInTheDocument();
+  });
+
+  test("the home route keeps the offer through a delete's reload", async () => {
+    await createRunnableExchange(newExchange({ label: "Riverbend quarterly" }));
+    await createRunnableExchange(newExchange({ label: "Lakeside monthly" }));
+    app.render(createElement(SavedExchangesHome));
+    await makeIdentity();
+
+    await removeFirstExchange();
+    await expect
+      .poll(() => page.getByRole("button", { name: "Run" }).all().length)
+      .toBe(1);
+
+    await expect
+      .element(page.getByText('Made "County Health Dept"'))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Save to a file" }))
+      .toBeInTheDocument();
   });
 });
 

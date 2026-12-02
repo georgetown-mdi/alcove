@@ -12,6 +12,7 @@ import { alertRoleFor } from "@theme";
 
 import {
   MAX_SIGNING_IDENTITY_FILE_BYTES,
+  OVERSIZE_IDENTITY_FILE_MESSAGE,
   SigningIdentityRefusedError,
   UNUSABLE_STORED_IDENTITY_MESSAGE,
   createSigningIdentity,
@@ -62,6 +63,7 @@ export function SigningIdentities() {
   const [outcome, setOutcome] = useState<Outcome>(NO_OUTCOME);
   const [busy, setBusy] = useState(false);
   const offer = useRef<SigningIdentityFileOffer | undefined>(undefined);
+  const resetFileChoice = useRef<() => void>(null);
 
   const reload = useCallback(() => {
     void listSigningIdentities().then(
@@ -107,11 +109,12 @@ export function SigningIdentities() {
 
   function load(file: File | null) {
     if (file === null) return;
+    resetFileChoice.current?.();
     if (file.size > MAX_SIGNING_IDENTITY_FILE_BYTES) {
       finishOffer();
       setOutcome({
         kind: "refused",
-        message: "This file is too large to be a signing identity file.",
+        message: OVERSIZE_IDENTITY_FILE_MESSAGE,
       });
       return;
     }
@@ -140,8 +143,9 @@ export function SigningIdentities() {
         Signing identities
       </h2>
       <p className={`${styles.small} ${styles.sub}`}>
-        A signing identity signs your exchange receipts. Your partner checks
-        them against its fingerprint.
+        Signing identities are kept in this browser. Send an identity&apos;s
+        fingerprint to each partner. To use a new identity in the command line
+        app, save it to a file when you make it.
       </p>
       {unreadable ? (
         <Alert color="error" role={alertRoleFor("error")} mb="sm">
@@ -179,6 +183,7 @@ export function SigningIdentities() {
       <FileButton
         accept="application/json,.json"
         onChange={load}
+        resetRef={resetFileChoice}
         disabled={busy}
       >
         {(props) => (
@@ -291,7 +296,7 @@ function OutcomeAlert({
     case "made":
       return (
         <Alert
-          color="success"
+          color={outcome.written ? "success" : "warn"}
           title={`Made "${outcome.identity.name}"`}
           mb="sm"
         >
