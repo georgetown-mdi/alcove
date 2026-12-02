@@ -7,17 +7,20 @@ import type {
 
 /** The password field's description. */
 export const RUN_PASSWORD_DESCRIPTION =
-  "Used for this run only. It is not saved.";
+  "Used for this run only. Alcove does not save it.";
 
 /** The fingerprint field's description. */
 export const SERVER_FINGERPRINT_DESCRIPTION =
-  "Optional. Leave it blank to check the server's key when the exchange runs.";
+  "Optional. It starts with SHA256:. Separate several with commas. Leave it " +
+  "blank to check the server's key when the exchange runs.";
 
 /**
  * The SFTP connection a one-off browser run uses, and the password it signs
  * in with. The password is its own prop so the caller can hold it apart from
- * the connection values; the field asks the browser not to fill or save it.
- * Where `fixed`, a started exchange took them, and nothing changes.
+ * the connection values. Its field is `new-password`, as the console's pasted
+ * credential is: the value is the SFTP server's password, never one the
+ * browser saved for this site. Where `fixed`, a started exchange took them,
+ * and nothing changes.
  */
 export function HostedSftpConnectionFields({
   values,
@@ -80,7 +83,8 @@ export function HostedSftpConnectionFields({
         value={password}
         error={passwordError}
         readOnly={fixed}
-        autoComplete="off"
+        autoComplete="new-password"
+        visibilityToggleFocusable
         onChange={(event) => onPasswordChange(event.currentTarget.value)}
       />
       <TextInput

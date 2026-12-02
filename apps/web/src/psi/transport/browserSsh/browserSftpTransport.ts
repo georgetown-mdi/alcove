@@ -25,6 +25,7 @@ import {
   SftpNoSuchFileError,
   SftpSessionClosedError,
 } from "./sftp/sftpErrors";
+import { BrowserSftpPasswordMissingError } from "./browserSftpSignInRefusal";
 import { Buffer } from "./sshLibrary";
 import { SftpOpenFlags } from "./sftp/sftpPacket";
 import { connectBrowserSsh } from "./browserSshClient";
@@ -519,10 +520,7 @@ export class BrowserSftpTransport implements FileTransportClient {
       this.options.key === undefined
         ? { password: this.options.password }
         : { key: this.options.key };
-    if (credential.password === "")
-      throw new UsageError(
-        "No password was entered for the SFTP server. Enter it, then run the exchange again.",
-      );
+    if (credential.password === "") throw new BrowserSftpPasswordMissingError();
     const hostVerifier = options["hostVerifier"];
     if (typeof hostVerifier !== "function")
       throw new InternalConsistencyError(

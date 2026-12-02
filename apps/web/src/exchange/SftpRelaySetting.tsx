@@ -20,7 +20,15 @@ export const SFTP_RELAY_INTRO =
 
 /** The line where the stored setting cannot be read. */
 export const SFTP_RELAY_UNREADABLE =
-  "This browser's SFTP relay setting could not be read. Set it again.";
+  "This browser's SFTP relay setting could not be read. Choose Change to " +
+  "set it again, or Remove to clear it.";
+
+/** The refusal of a Save with no url, where a setting is stored to remove. */
+export const SFTP_RELAY_BLANK_SAVE_STORED =
+  "Enter the SFTP relay url. To clear the setting, choose Cancel, then Remove.";
+
+/** The refusal of a Save with no url, where none is stored. */
+export const SFTP_RELAY_BLANK_SAVE = "Enter the SFTP relay url.";
 
 function summaryOf(setting: SftpRelayRead): string {
   switch (setting.kind) {
@@ -36,6 +44,7 @@ function summaryOf(setting: SftpRelayRead): string {
 /**
  * This browser's own SFTP relay, kept in its storage for every exchange on
  * this site: one line until the user opens it, then the url field with Save.
+ * Save refuses a blank url; Remove is the one way to clear the setting.
  * `onChange` gets the setting as it stands after each save or removal.
  */
 export function SftpRelaySetting({
@@ -79,6 +88,14 @@ export function SftpRelaySetting({
       const entry = parseSftpRelayUrl(text);
       if (!entry.ok) {
         setError(entry.message);
+        return;
+      }
+      if (entry.url === undefined) {
+        setError(
+          setting.kind === "none"
+            ? SFTP_RELAY_BLANK_SAVE
+            : SFTP_RELAY_BLANK_SAVE_STORED,
+        );
         return;
       }
       if (!store(entry.url)) return;

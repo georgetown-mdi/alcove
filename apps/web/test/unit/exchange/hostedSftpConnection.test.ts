@@ -34,6 +34,21 @@ describe("hostedSftpConnectionErrors", () => {
       Object.keys(hostedSftpConnectionErrors({ ...FILLED, ...change })),
     ).toEqual([field]);
   });
+
+  test.each(["1e1", "0x16", "22.0", "+22", "-22"])(
+    "refuses the port %s, which is not decimal digits",
+    (port) => {
+      expect(hostedSftpConnectionErrors({ ...FILLED, port })).toEqual({
+        port: "Enter a port number between 1 and 65535.",
+      });
+    },
+  );
+
+  test("takes a port of decimal digits around which spaces were typed", () => {
+    expect(hostedSftpConnectionErrors({ ...FILLED, port: " 2222 " })).toEqual(
+      {},
+    );
+  });
 });
 
 describe("hostedSftpConnection", () => {

@@ -17,18 +17,28 @@ import {
 } from "@exchange/hostedSftpConnection";
 import {
   HOST_KEY_CONFIRM_TITLE,
+  HOST_KEY_TRUST_EFFECT,
   useHostKeyConfirmation,
 } from "@exchange/HostKeyConfirmDialog";
 import {
+  SFTP_RELAY_BLANK_SAVE,
+  SFTP_RELAY_BLANK_SAVE_STORED,
   SFTP_RELAY_UNREADABLE,
   SftpRelaySetting,
 } from "@exchange/SftpRelaySetting";
+import {
+  readSftpRelaySetting,
+  writeSftpRelaySetting,
+} from "@psi/transport/sftpRelaySetting";
 import { HostedSftpConnectionFields } from "@exchange/HostedSftpConnectionFields";
 import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
-import { readSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
+import type {
+  BrowserHostKeyServer,
+  BrowserHostKeyTrustDeps,
+} from "@psi/transport/browserSsh/browserHostKeyTrust";
 import type { HostedSftpConnectionValues } from "@exchange/hostedSftpConnection";
 import type { PresentedHostKey } from "@alcove/core";
 import type { SftpRelayRead } from "@psi/transport/sftpRelaySetting";
@@ -94,7 +104,12 @@ describe("the hosted SFTP connection form", () => {
     const passwordField = page.getByLabelText("Password", { exact: true });
     await userEvent.fill(passwordField, password);
     await expect.element(passwordField).toHaveAttribute("type", "password");
-    await expect.element(passwordField).toHaveAttribute("autocomplete", "off");
+    await expect
+      .element(passwordField)
+      .toHaveAttribute("autocomplete", "new-password");
+    await expect
+      .element(page.getByRole("button", { name: "Toggle password visibility" }))
+      .toHaveAttribute("tabindex", "0");
 
     expect(seen.password).toBe(password);
     const connection = hostedSftpConnection(seen.values);
@@ -154,10 +169,49 @@ describe("this browser's own SFTP relay", () => {
     expect(localStorage.getItem(RELAY_STORAGE_KEY)).toBeNull();
   });
 
-  test("says so where the stored setting cannot be read", async () => {
+  test("refuses a blank Save where none is set, and stores nothing", async () => {
+    renderSetting();
+    await page.getByRole("button", { name: "Set the SFTP relay" }).click();
+    await userEvent.fill(
+      page.getByRole("textbox", { name: "SFTP relay url" }),
+      "   ",
+    );
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect
+      .element(page.getByRole("alert"))
+      .toHaveTextContent(SFTP_RELAY_BLANK_SAVE);
+    expect(localStorage.getItem(RELAY_STORAGE_KEY)).toBeNull();
+  });
+
+  test("refuses a blank Save over a stored relay, pointing to Remove, and keeps the relay", async () => {
+    writeSftpRelaySetting("wss://relay.example.org/sftp");
+    const changes: Array<SftpRelayRead> = [];
+    renderSetting((setting) => changes.push(setting));
+    await page.getByRole("button", { name: "Change SFTP relay" }).click();
+    await userEvent.clear(
+      page.getByRole("textbox", { name: "SFTP relay url" }),
+    );
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect
+      .element(page.getByRole("alert"))
+      .toHaveTextContent(SFTP_RELAY_BLANK_SAVE_STORED);
+    expect(readSftpRelaySetting()).toEqual({
+      kind: "set",
+      url: "wss://relay.example.org/sftp",
+    });
+    expect(changes).toEqual([]);
+  });
+
+  test("says so where the stored setting cannot be read, naming the controls it offers", async () => {
     localStorage.setItem(RELAY_STORAGE_KEY, "{not json");
     renderSetting();
     await expect.element(page.getByText(SFTP_RELAY_UNREADABLE)).toBeVisible();
+    await expect
+      .element(page.getByRole("button", { name: "Change SFTP relay" }))
+      .toBeVisible();
+    await expect
+      .element(page.getByRole("button", { name: "Remove SFTP relay" }))
+      .toBeVisible();
   });
 });
 
@@ -167,7 +221,9 @@ describe("the first-use check of the server's key", () => {
     keyType: "ssh-ed25519",
   };
 
-  let confirm: (presented: PresentedHostKey) => Promise<boolean>;
+  const SERVER: BrowserHostKeyServer = { host: "sftp.example.org" };
+
+  let confirm: BrowserHostKeyTrustDeps["confirmPresentedKey"];
 
   function Harness() {
     const confirmation = useHostKeyConfirmation();
@@ -188,7 +244,7 @@ describe("the first-use check of the server's key", () => {
       { attended: true, relay: "own" },
       {
         probe: () => Promise.resolve(PRESENTED),
-        confirmPresentedKey: (presented) => confirm(presented),
+        confirmPresentedKey: (presented, server) => confirm(presented, server),
         enterServerFingerprint: () =>
           Promise.reject(new Error("not asked through the party's own relay")),
       },
@@ -201,12 +257,15 @@ describe("the first-use check of the server's key", () => {
     const dialog = page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
     await expect.element(dialog).toMatchTextContent(PRESENTED.fingerprint);
     await expect.element(dialog).toMatchTextContent(PRESENTED.keyType);
+    await expect.element(dialog).toMatchTextContent(HOST_KEY_TRUST_EFFECT);
+    await expect.element(dialog.getByText("sftp.example.org")).toBeVisible();
+    await expect.element(dialog.getByText("22", { exact: true })).toBeVisible();
     await dialog.getByRole("button", { name: button }).click();
     await expect.element(dialog).not.toBeInTheDocument();
     return outcome;
   }
 
-  test("pins the key the server presented on the operator's yes", async () => {
+  test("pins the key the server presented on the operator's yes, for the run only", async () => {
     const outcome = await trustThroughDialog("Trust this key");
     expect(outcome).toMatchObject({
       value: {
@@ -216,6 +275,26 @@ describe("the first-use check of the server's key", () => {
         },
       },
     });
+    expect(persistedText()).not.toContain(PRESENTED.fingerprint);
+  });
+
+  test("wraps a fingerprint and a server name wider than the dialog", async () => {
+    const fingerprint = `SHA256:${"W".repeat(200)}`;
+    const host = `sftp-${"long".repeat(50)}.example.org`;
+    app.render(createElement(Harness));
+    await flushPendingUpdates();
+    const asked = confirm({ ...PRESENTED, fingerprint }, { host });
+    const dialog = page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
+    for (const text of [fingerprint, host]) {
+      const shown = dialog.getByText(text, { exact: true });
+      await expect.element(shown).toBeVisible();
+      const element = shown.element();
+      expect(element.scrollWidth, text).toBeLessThanOrEqual(
+        element.clientWidth,
+      );
+    }
+    await dialog.getByRole("button", { name: "Do not trust it" }).click();
+    await expect(asked).resolves.toBe(false);
   });
 
   test("pins nothing and refuses the run on the operator's no", async () => {
@@ -233,10 +312,10 @@ describe("the first-use check of the server's key", () => {
     };
     app.render(createElement(Harness));
     await flushPendingUpdates();
-    const first = confirm(PRESENTED);
+    const first = confirm(PRESENTED, SERVER);
     const dialog = page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
     await expect.element(dialog).toMatchTextContent(PRESENTED.fingerprint);
-    const second = confirm(REPLACING);
+    const second = confirm(REPLACING, SERVER);
     await expect(first).resolves.toBe(false);
     await expect.element(dialog).toMatchTextContent(REPLACING.fingerprint);
     await dialog.getByRole("button", { name: "Trust this key" }).click();
@@ -246,7 +325,7 @@ describe("the first-use check of the server's key", () => {
   test("answers no to an open question when the page holding it unmounts", async () => {
     app.render(createElement(Harness));
     await flushPendingUpdates();
-    const asked = confirm(PRESENTED);
+    const asked = confirm(PRESENTED, SERVER);
     await expect
       .element(page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE }))
       .toBeVisible();

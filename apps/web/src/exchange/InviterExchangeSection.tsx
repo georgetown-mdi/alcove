@@ -20,10 +20,10 @@ import { inviterRelayCheckShown } from "./inviterRelayCheckModel";
 
 import {
   BROWSER_RUN_KEEP_OPEN_BODY,
+  CHANGE_SFTP_CONNECTION_LABEL,
   CopyRow,
   FailureAlert,
   FailureRecoveryButton,
-  HOST_KEY_MISMATCH_RECOVERY_LABEL,
   ReattachNotice,
   SERVER_JOB_KEEP_OPEN_BODY,
   browserListeningBody,
@@ -54,10 +54,10 @@ export const REPLACE_INVITATION_BODY =
   "To change the terms or the relays, replace this invitation. Its link " +
   "stops working, and you go back to Review & create with your choices kept.";
 
-/** What the alert says beside the host-key mismatch's recovery, which goes
+/** What the alert says beside {@link CHANGE_SFTP_CONNECTION_LABEL}, which goes
  * back to Review & create, where the inviter's SFTP connection is set. */
-export const HOST_KEY_MISMATCH_INVITER_BODY =
-  "Changing the connection settings replaces this invitation: its link " +
+export const CHANGE_SFTP_CONNECTION_INVITER_BODY =
+  "Changing the SFTP connection replaces this invitation: its link " +
   "stops working, and you go back to Review & create with your choices " +
   "kept. Send your partner the new invitation.";
 
@@ -237,9 +237,10 @@ export function InviterExchangeSection({
       invitationUsable(invitation.expires, new Date()));
 
   // Every non-retryable failure except output (whose exchange already succeeded, so
-  // nothing here may invite a re-run) offers exactly one recovery back to Review &
-  // create with every input intact: a fresh invitation via start-over, or, for a
-  // server key matching no pin, the SFTP connection set there.
+  // nothing here may invite a re-run) and one whose step is outside this app offers
+  // exactly one recovery back to Review & create with every input intact: a fresh
+  // invitation via start-over, or, where the fix is in the SFTP connection, that
+  // connection set there.
   //
   // Once the partner's changed terms are applied to the mounted configuration,
   // the terms-change recovery's own control is the way forward: starting over
@@ -257,13 +258,14 @@ export function InviterExchangeSection({
   // An unanswered coordination server also offers a fresh invitation beside
   // the retry: changing it and starting over names a server that answers,
   // where waiting on the same one may never. So do a shared name and this
-  // site's relay server left off, both set on Review & create. A server key
-  // matching no pin takes its own way back there instead: a fresh invitation
-  // alone pins the same key.
-  const connectionCanResolve = failure?.hostKeyMismatch === true;
+  // site's relay server left off, both set on Review & create. A fix in the
+  // SFTP connection takes its own way back there instead: a fresh invitation
+  // alone pins the same key and signs in the same way.
+  const connectionCanResolve = failure?.changeSftpConnection === true;
   const offersStartOver =
     failure !== undefined &&
     !connectionCanResolve &&
+    failure.stepOutsideApp !== true &&
     (!retryable ||
       failure.coordinationServerUnreachable === true ||
       failure.defaultRelayOff === true ||
@@ -354,9 +356,9 @@ export function InviterExchangeSection({
           )}
           {connectionCanResolve && (
             <>
-              <p>{HOST_KEY_MISMATCH_INVITER_BODY}</p>
+              <p>{CHANGE_SFTP_CONNECTION_INVITER_BODY}</p>
               <FailureRecoveryButton
-                label={HOST_KEY_MISMATCH_RECOVERY_LABEL}
+                label={CHANGE_SFTP_CONNECTION_LABEL}
                 onAct={onStartOver}
                 recordConfirm={recordConfirm}
                 folder={discardFolder}

@@ -20,6 +20,7 @@ import {
   isBrowserHostKeyMismatch,
 } from "./browserSsh/browserHostKeyMismatch";
 import { BrowserSftpTransport } from "./browserSsh/browserSftpTransport";
+import { browserSftpSignInRecovery } from "./browserSsh/browserSftpSignInRefusal";
 
 import type {
   FileTransportClient,
@@ -130,8 +131,13 @@ export async function openSftpRunConnection(
     await abandon();
     if (signal.aborted) throw signal.reason as Error;
     // Marked so the alert shows the refusal and its browser step in place of
-    // its fixed partner-verification copy (`hasRecoveryHint`).
-    if (isBrowserHostKeyMismatch(error)) markStatesItsOwnNextStep(error);
+    // its fixed partner-verification or temporary-connection copy
+    // (`hasRecoveryHint`).
+    if (
+      isBrowserHostKeyMismatch(error) ||
+      (error instanceof Error && browserSftpSignInRecovery(error) !== undefined)
+    )
+      markStatesItsOwnNextStep(error);
     throw error;
   } finally {
     signal.removeEventListener("abort", onAbort);

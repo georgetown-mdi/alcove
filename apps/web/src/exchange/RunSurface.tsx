@@ -935,12 +935,11 @@ export function untakenRecordConfirm(
 }
 
 /**
- * The one recovery either seat offers when the SFTP server's key matched no
- * pin: back to the step where this party's SFTP connection, and the
- * fingerprint the alert asks for, is set.
+ * The one recovery either seat offers when the fix for a browser SFTP run's
+ * failure is in this party's SFTP connection (`RunFailure.changeSftpConnection`):
+ * back to the step where that connection is set.
  */
-export const HOST_KEY_MISMATCH_RECOVERY_LABEL =
-  "Change the connection settings";
+export const CHANGE_SFTP_CONNECTION_LABEL = "Change the SFTP connection";
 
 /**
  * One recovery a failure surface offers -- Try again, Start over, Back to

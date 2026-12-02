@@ -81,6 +81,7 @@ import { AcceptedSignalingServerUnsetError } from "@psi/jobClient/signalingServe
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
 import { RunRelayWatch } from "@psi/transport/runRelayWatch";
 import { SPLIT_RENDEZVOUS_RETAIN_ALERT } from "@console/filedropRendezvousChoice";
+import { browserSftpSignInRecovery } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { consoleJobColumnRefusalAlert } from "@psi/columnNames";
 import { consolePartnerCertificateRefusal } from "@console/partnerCertificateRefusal";
 import { createBrowserExchangeDriver } from "@psi/exchangeDriver";
@@ -223,11 +224,16 @@ export interface RunFailure {
   /** Set when the connection did not open with this site's relay server
    * off. The inviter's seat offers a fresh invitation beside its retry. */
   defaultRelayOff?: true;
-  /** Set when the SFTP server's host key matched none of the exchange's pins.
-   * The fix is in this party's SFTP connection, so each seat offers one way
-   * back to where it is set -- the inviter's Review & create, the acceptor's
-   * columns step -- and no fresh invitation or start-over. */
-  hostKeyMismatch?: true;
+  /** Set when the fix for a browser SFTP run's failure is in this party's
+   * SFTP connection: a server key matching none of the exchange's pins, or a
+   * password missing or refused. Each seat offers one way back to where it is
+   * set -- the inviter's Review & create, the acceptor's columns step -- and
+   * no retry, fresh invitation, or start-over. */
+  changeSftpConnection?: true;
+  /** Set when the failure's own message states a step outside this
+   * application, as for an SFTP server that takes no password. The seat
+   * offers no action. */
+  stepOutsideApp?: true;
   /** Set when a file with this side's name appeared while the partner never
    * arrived, so both sides likely set the same name. The seat offers its way
    * back to the settings, where that name is set, beside its retry. */
@@ -246,16 +252,22 @@ export type RetryDisposition = "offered" | "withheld";
  * internal fault (docs/spec/CLI_EVENTS.md, "The internal-fault code"), whether
  * the console relayed it or core raised it in this tab on the browser channel:
  * a fault in Alcove itself, which a retry re-runs the whole exchange to reach
- * again.
+ * again. Withheld too where the alert's own action or step replaces it
+ * (`changeSftpConnection`, `stepOutsideApp`): running unchanged meets the
+ * same refusal.
  */
 function retryDispositionFor(
-  category: ExchangeErrorCategory,
+  content: Omit<RunFailure, "retry">,
   error: unknown,
 ): RetryDisposition {
   const internalFault =
     error instanceof InternalConsistencyError ||
     (error instanceof RelayedTerminalError && error.internalFault);
-  return category === "exchange" && !internalFault ? "offered" : "withheld";
+  const replacedByOwnStep =
+    content.changeSftpConnection === true || content.stepOutsideApp === true;
+  return content.category === "exchange" && !internalFault && !replacedByOwnStep
+    ? "offered"
+    : "withheld";
 }
 
 /**
@@ -367,7 +379,7 @@ export function failureFor(
   const content = failureContentFor(...args);
   return {
     ...content,
-    retry: retryDispositionFor(content.category, args[1]),
+    retry: retryDispositionFor(content, args[1]),
   };
 }
 
@@ -995,6 +1007,24 @@ function failureContentFor(
       settingsCannotResolve: true,
       ...reportedCauseFields(relayedReport(error)),
     };
+  // A browser SFTP run stopped before signing in, by a refusal composed from
+  // local values that states its own next step: shown as the alert's message,
+  // with the one recovery that step allows. A declined first-use question is
+  // asked again by a retry, so it takes the retryable category.
+  const signInRecovery = browserSftpSignInRecovery(error);
+  if (signInRecovery !== undefined)
+    return {
+      category: signInRecovery === "retry" ? "exchange" : category,
+      title:
+        signInRecovery === "retry"
+          ? SFTP_KEY_NOT_TRUSTED_TITLE
+          : SFTP_SIGN_IN_REFUSED_TITLE,
+      message: sanitizedFailureMessage(error),
+      ...(signInRecovery === "change-connection" && {
+        changeSftpConnection: true as const,
+      }),
+      ...(signInRecovery === "none" && { stepOutsideApp: true as const }),
+    };
   if (category === "config") {
     // A prepare-time fault in the operator's OWN config, safe to show because
     // an OperatorConfigError's message names only local content (the
@@ -1038,7 +1068,7 @@ function failureContentFor(
         category,
         title: HOST_KEY_MISMATCH_TITLE,
         message: sanitizedFailureMessage(error),
-        hostKeyMismatch: true,
+        changeSftpConnection: true,
       };
     // A tagged credential/expiry error's message is composed only from local
     // values and holds its own recovery guidance (core's recovery-hint
@@ -1167,6 +1197,14 @@ function failureContentFor(
 
 /** The alert's title when the SFTP server's host key matched no pin. */
 export const HOST_KEY_MISMATCH_TITLE = "The SFTP server's key does not match";
+
+/** The alert's title when the operator's first-use answer gave no pin. */
+export const SFTP_KEY_NOT_TRUSTED_TITLE =
+  "The SFTP server's key was not trusted";
+
+/** The alert's title when a browser SFTP run's password sign-in failed. */
+export const SFTP_SIGN_IN_REFUSED_TITLE =
+  "Could not sign in to the SFTP server";
 
 /**
  * What the run's alert says when the coordination server the invitation's

@@ -27,6 +27,7 @@ import {
   SftpPermissionDeniedError,
   SftpSessionClosedError,
 } from "@psi/transport/browserSsh/sftp/sftpErrors";
+import { BrowserSftpPasswordMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { SFTP_MAX_READ_BYTES } from "@psi/transport/browserSsh/sftp/sftpClient";
 import { SftpOpenFlags } from "@psi/transport/browserSsh/sftp/sftpPacket";
 
@@ -390,8 +391,10 @@ describe("connect", () => {
 
   test("refuses an empty password before dialing", async () => {
     const { transport, dials } = harness({ credential: { password: "" } });
-    await expect(transport.connect(CONNECT_OPTIONS)).rejects.toBeInstanceOf(
-      UsageError,
+    const refusal = transport.connect(CONNECT_OPTIONS);
+    await expect(refusal).rejects.toBeInstanceOf(UsageError);
+    await expect(refusal).rejects.toBeInstanceOf(
+      BrowserSftpPasswordMissingError,
     );
     expect(dials).toEqual([]);
   });

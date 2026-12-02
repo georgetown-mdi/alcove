@@ -4,9 +4,9 @@ import styles from "@styles/app.module.css";
 
 import {
   BROWSER_RUN_KEEP_OPEN_BODY,
+  CHANGE_SFTP_CONNECTION_LABEL,
   FailureAlert,
   FailureRecoveryButton,
-  HOST_KEY_MISMATCH_RECOVERY_LABEL,
   ReattachNotice,
   SERVER_JOB_KEEP_OPEN_BODY,
   leftBehindConfirm,
@@ -28,6 +28,12 @@ import type { ExchangeRun } from "./exchangeRun";
 import type { JobRunStatus } from "@psi/jobClient/serverJobExchangeDriver";
 import type { RunFailure } from "./useInviterExchange";
 
+/** What the alert says beside {@link CHANGE_SFTP_CONNECTION_LABEL}, which goes
+ * back to the columns step, where the acceptor's SFTP connection is set. */
+export const CHANGE_SFTP_CONNECTION_ACCEPTOR_BODY =
+  "Your invitation stays valid until it expires, and Change the SFTP " +
+  "connection takes you back to the step where you set the SFTP connection.";
+
 /**
  * The acceptor's run/completion work column, re-using the shared run furniture
  * ({@link RunSurface}) with the acceptor's own vocabulary. Unlike the
@@ -43,10 +49,11 @@ import type { RunFailure } from "./useInviterExchange";
  * with its one concrete way forward -- an acceptor seat cannot mint, so every
  * non-retryable recovery is a link to the quick path to paste a fresh
  * invitation, and a config fault returns to the confirm-columns step. A fault
- * no settings change resolves takes the fresh-invitation link instead. An
- * SFTP server key matching no pin returns to the confirm-columns step too,
- * where this party's SFTP connection is set, and offers no fresh invitation.
- * No failure clears any operator input.
+ * no settings change resolves takes the fresh-invitation link instead. A
+ * failure fixed in this party's SFTP connection returns to the confirm-columns
+ * step too, where that connection is set, and offers no fresh invitation; one
+ * whose step is outside this app offers no action. No failure clears any
+ * operator input.
  */
 export function AcceptorExchangeSection({
   invitation,
@@ -102,8 +109,8 @@ export function AcceptorExchangeSection({
   reattaching: boolean;
   onTryAgain: () => void;
   /** Return to the confirm-columns step with every setting intact -- the
-   * recovery of a prepare-time config failure and of an SFTP server key
-   * matching no pin, since the acceptor sets its own settings and its SFTP
+   * recovery of a prepare-time config failure and of one fixed in the SFTP
+   * connection, since the acceptor sets its own settings and its SFTP
    * connection there. */
   onFixColumns: () => void;
   /** Discard the current server-job exchange (cancel-if-running + DELETE), fired as
@@ -155,13 +162,14 @@ export function AcceptorExchangeSection({
     (failure?.category === "config" &&
       failure.settingsCannotResolve !== true) ||
     (failure?.sharedName === true && retryable);
-  // A server key matching no pin is fixed in this party's SFTP connection,
-  // set on the columns step; a fresh invitation names the same server.
-  const connectionCanResolve = failure?.hostKeyMismatch === true;
+  // A failure fixed in this party's SFTP connection is fixed on the columns
+  // step; a fresh invitation names the same server.
+  const connectionCanResolve = failure?.changeSftpConnection === true;
   const offersFreshInvitation =
     failure !== undefined &&
     !retryable &&
     !connectionCanResolve &&
+    failure.stepOutsideApp !== true &&
     (failure.category === "security" ||
       failure.category === "exchange" ||
       (failure.category === "config" && !columnsCanResolve));
@@ -237,12 +245,15 @@ export function AcceptorExchangeSection({
             />
           )}
           {connectionCanResolve && (
-            <FailureRecoveryButton
-              label={HOST_KEY_MISMATCH_RECOVERY_LABEL}
-              onAct={onFixColumns}
-              recordConfirm={recordConfirm}
-              folder={discardFolder}
-            />
+            <>
+              <p>{CHANGE_SFTP_CONNECTION_ACCEPTOR_BODY}</p>
+              <FailureRecoveryButton
+                label={CHANGE_SFTP_CONNECTION_LABEL}
+                onAct={onFixColumns}
+                recordConfirm={recordConfirm}
+                folder={discardFolder}
+              />
+            </>
           )}
         </FailureAlert>
       )}

@@ -485,7 +485,7 @@ describe("opening the run connection", () => {
           BROWSER_HOST_KEY_MISMATCH_GUIDANCE,
         );
         expect(alert.title, seat).toBe(HOST_KEY_MISMATCH_TITLE);
-        expect(alert.hostKeyMismatch, seat).toBe(true);
+        expect(alert.changeSftpConnection, seat).toBe(true);
         expect(alert.message, seat).not.toContain("fresh invitation");
       }
     },

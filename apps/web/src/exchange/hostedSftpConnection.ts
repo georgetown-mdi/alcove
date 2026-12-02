@@ -38,6 +38,9 @@ export const EMPTY_HOSTED_SFTP_CONNECTION: HostedSftpConnectionValues = {
   hostKeyFingerprint: "",
 };
 
+/** A port as typed: `Number` alone also reads "1e1" and "0x16". */
+const DECIMAL_DIGITS = /^[0-9]+$/;
+
 /** Each field's error, where it has one. */
 export type HostedSftpConnectionErrors = Partial<
   Record<keyof HostedSftpConnectionValues, string>
@@ -52,7 +55,7 @@ export function hostedSftpConnectionErrors(
   if (host === "") errors.host = "Enter the SFTP server address.";
   else if (!isBareSftpHost(host)) errors.host = BARE_HOST_REQUIREMENT;
   const port = values.port.trim();
-  if (port !== "" && !isSftpPort(Number(port)))
+  if (port !== "" && !(DECIMAL_DIGITS.test(port) && isSftpPort(Number(port))))
     errors.port = "Enter a port number between 1 and 65535.";
   if (values.username.trim() === "")
     errors.username = "Enter the username for the SFTP account.";
