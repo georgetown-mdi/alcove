@@ -150,9 +150,12 @@ export function AcceptorExchangeSection({
     (failure?.category === "config" &&
       failure.settingsCannotResolve !== true) ||
     (failure?.sharedName === true && retryable);
+  // A server key matching no pin is fixed in this party's connection
+  // settings; a fresh invitation names the same server.
   const offersFreshInvitation =
     failure !== undefined &&
     !retryable &&
+    failure.hostKeyMismatch !== true &&
     (failure.category === "security" ||
       failure.category === "exchange" ||
       (failure.category === "config" && !columnsCanResolve));

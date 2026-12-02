@@ -1,0 +1,99 @@
+import { PasswordInput, Stack, TextInput } from "@mantine/core";
+
+import type {
+  HostedSftpConnectionErrors,
+  HostedSftpConnectionValues,
+} from "./hostedSftpConnection";
+
+/** The password field's description. */
+export const RUN_PASSWORD_DESCRIPTION =
+  "Used for this run only. It is not saved.";
+
+/** The fingerprint field's description. */
+export const SERVER_FINGERPRINT_DESCRIPTION =
+  "Optional. Leave it blank to check the server's key when the exchange runs.";
+
+/**
+ * The SFTP connection a one-off browser run uses, and the password it signs
+ * in with. The password is its own prop so the caller can hold it apart from
+ * the connection values; the field asks the browser not to fill or save it.
+ * Where `fixed`, a started exchange took them, and nothing changes.
+ */
+export function HostedSftpConnectionFields({
+  values,
+  errors,
+  onChange,
+  password,
+  passwordError,
+  onPasswordChange,
+  fixed = false,
+}: {
+  values: HostedSftpConnectionValues;
+  errors: HostedSftpConnectionErrors;
+  onChange: (change: Partial<HostedSftpConnectionValues>) => void;
+  password: string;
+  passwordError?: string;
+  onPasswordChange: (password: string) => void;
+  fixed?: boolean;
+}) {
+  return (
+    <Stack gap="sm">
+      <TextInput
+        label="SFTP server"
+        description="For example: sftp.example.org"
+        value={values.host}
+        error={errors.host}
+        readOnly={fixed}
+        autoComplete="off"
+        onChange={(event) => onChange({ host: event.currentTarget.value })}
+      />
+      <TextInput
+        label="Port"
+        description="Optional. 22 when blank."
+        inputMode="numeric"
+        value={values.port}
+        error={errors.port}
+        readOnly={fixed}
+        autoComplete="off"
+        onChange={(event) => onChange({ port: event.currentTarget.value })}
+      />
+      <TextInput
+        label="Directory"
+        description="Optional. The account's home directory when blank."
+        value={values.path}
+        error={errors.path}
+        readOnly={fixed}
+        autoComplete="off"
+        onChange={(event) => onChange({ path: event.currentTarget.value })}
+      />
+      <TextInput
+        label="Username"
+        value={values.username}
+        error={errors.username}
+        readOnly={fixed}
+        autoComplete="off"
+        onChange={(event) => onChange({ username: event.currentTarget.value })}
+      />
+      <PasswordInput
+        label="Password"
+        description={RUN_PASSWORD_DESCRIPTION}
+        value={password}
+        error={passwordError}
+        readOnly={fixed}
+        autoComplete="off"
+        onChange={(event) => onPasswordChange(event.currentTarget.value)}
+      />
+      <TextInput
+        label="Server fingerprint"
+        description={SERVER_FINGERPRINT_DESCRIPTION}
+        value={values.hostKeyFingerprint}
+        error={errors.hostKeyFingerprint}
+        readOnly={fixed}
+        autoComplete="off"
+        onChange={(event) =>
+          onChange({ hostKeyFingerprint: event.currentTarget.value })
+        }
+      />
+    </Stack>
+  );
+}

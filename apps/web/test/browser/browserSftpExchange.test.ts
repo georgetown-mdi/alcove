@@ -12,6 +12,10 @@ import {
 import PSI from "@openmined/psi.js/psi_wasm_web";
 
 import {
+  HOST_KEY_MISMATCH_TITLE,
+  failureFor,
+} from "@exchange/useInviterExchange";
+import {
   acceptorColumnsEditorState,
   acceptorInitialColumnsState,
   acceptorLaunchPayload,
@@ -24,7 +28,6 @@ import { BROWSER_HOST_KEY_MISMATCH_GUIDANCE } from "@psi/transport/browserSsh/br
 import { BrowserSftpTransport } from "@psi/transport/browserSsh/browserSftpTransport";
 import { NonExtractableEcdsaP256KeyPair } from "@psi/transport/browserSsh/nonExtractableEcdsaKey";
 import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
-import { failureFor } from "@exchange/useInviterExchange";
 import { generateInvitation } from "@psi/invitation";
 import { inviterExchangeDataSpec } from "@psi/authoring/advancedInviteTerms";
 import { prepareAcceptorExchange } from "@exchange/acceptorExchange";
@@ -481,7 +484,8 @@ describe("opening the run connection", () => {
         expect(alert.message, seat).toContain(
           BROWSER_HOST_KEY_MISMATCH_GUIDANCE,
         );
-        expect(alert.title, seat).not.toBe("Could not verify your partner");
+        expect(alert.title, seat).toBe(HOST_KEY_MISMATCH_TITLE);
+        expect(alert.hostKeyMismatch, seat).toBe(true);
         expect(alert.message, seat).not.toContain("fresh invitation");
       }
     },

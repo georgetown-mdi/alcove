@@ -87,6 +87,7 @@ import { createBrowserExchangeDriver } from "@psi/exchangeDriver";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
 import { hasRecoveryHint } from "@psi/authenticateExchange";
 import { inviterExchangeDataSpec } from "@psi/authoring/advancedInvite";
+import { isBrowserHostKeyMismatch } from "@psi/transport/browserSsh/browserHostKeyMismatch";
 import { listenAsInviter } from "@psi/transport/rendezvous";
 import { openOneShotPeerConnection } from "@psi/exchangeLifecycle";
 import { openRunConnectionWithRelayFallback } from "@psi/transport/relayFallback";
@@ -222,6 +223,10 @@ export interface RunFailure {
   /** Set when the connection did not open with this site's relay server
    * off. The inviter's seat offers a fresh invitation beside its retry. */
   defaultRelayOff?: true;
+  /** Set when the SFTP server's host key matched none of the exchange's pins.
+   * The fix is in this party's connection settings, so the seat offers no
+   * fresh invitation. */
+  hostKeyMismatch?: true;
   /** Set when a file with this side's name appeared while the partner never
    * arrived, so both sides likely set the same name. The seat offers its way
    * back to the settings, where that name is set, beside its retry. */
@@ -1025,6 +1030,15 @@ function failureContentFor(
         message: consolePartnerCertificateRefusal(relayed) ?? relayed,
       };
     }
+    // A browser SFTP run's server key matched no pin: the invitation is
+    // still good, and the refusal states the browser's own next step.
+    if (isBrowserHostKeyMismatch(error))
+      return {
+        category,
+        title: HOST_KEY_MISMATCH_TITLE,
+        message: sanitizedFailureMessage(error),
+        hostKeyMismatch: true,
+      };
     // A tagged credential/expiry error's message is composed only from local
     // values and holds its own recovery guidance (core's recovery-hint
     // contract, preserved across authenticateExchange's re-wrap), so it is
@@ -1149,6 +1163,9 @@ function failureContentFor(
     ),
   };
 }
+
+/** The alert's title when the SFTP server's host key matched no pin. */
+export const HOST_KEY_MISMATCH_TITLE = "The SFTP server's key does not match";
 
 /**
  * What the run's alert says when the coordination server the invitation's

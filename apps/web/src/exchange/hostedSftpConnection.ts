@@ -1,0 +1,101 @@
+/**
+ * The hosted app's SFTP connection form: the server, port, directory and
+ * username a one-off browser SFTP run connects with, and the server's
+ * fingerprint where the operator has it. The password is not among these
+ * values, which a page may keep between steps: it is typed at the run and
+ * held apart from them (`HostedSftpConnectionFields`).
+ */
+
+import { isBareSftpHost, isSftpPort } from "@alcove/core";
+
+import {
+  BARE_HOST_REQUIREMENT,
+  fingerprintErrorFor,
+  hostKeyFingerprintEntries,
+} from "@console/sftpConnectionForm";
+
+import type { SFTPConnectionConfig } from "@alcove/core";
+
+/** The form's field values, as typed. */
+export interface HostedSftpConnectionValues {
+  host: string;
+  port: string;
+  /** The directory both parties exchange through; blank is the account's
+   * home directory. */
+  path: string;
+  username: string;
+  /** One fingerprint, or several separated by commas or spaces; blank to
+   * check the server's key at the run. */
+  hostKeyFingerprint: string;
+}
+
+/** The form before the operator types anything. */
+export const EMPTY_HOSTED_SFTP_CONNECTION: HostedSftpConnectionValues = {
+  host: "",
+  port: "",
+  path: "",
+  username: "",
+  hostKeyFingerprint: "",
+};
+
+/** Each field's error, where it has one. */
+export type HostedSftpConnectionErrors = Partial<
+  Record<keyof HostedSftpConnectionValues, string>
+>;
+
+/** The errors `values` hold; empty when the connection can be built. */
+export function hostedSftpConnectionErrors(
+  values: HostedSftpConnectionValues,
+): HostedSftpConnectionErrors {
+  const errors: HostedSftpConnectionErrors = {};
+  const host = values.host.trim();
+  if (host === "") errors.host = "Enter the SFTP server address.";
+  else if (!isBareSftpHost(host)) errors.host = BARE_HOST_REQUIREMENT;
+  const port = values.port.trim();
+  if (port !== "" && !isSftpPort(Number(port)))
+    errors.port = "Enter a port number between 1 and 65535.";
+  if (values.username.trim() === "")
+    errors.username = "Enter the username for the SFTP account.";
+  if (hostKeyFingerprintEntries(values.hostKeyFingerprint).length > 0) {
+    const fingerprintError = fingerprintErrorFor(
+      values.hostKeyFingerprint,
+      false,
+    );
+    if (fingerprintError !== undefined)
+      errors.hostKeyFingerprint = fingerprintError;
+  }
+  return errors;
+}
+
+/**
+ * The SFTP connection `values` describe, with no credential in it, or
+ * undefined while a field has an error. With no fingerprint the connection
+ * has no pin, so its first use checks the server's key with the operator
+ * (`establishBrowserHostKeyTrust`).
+ */
+export function hostedSftpConnection(
+  values: HostedSftpConnectionValues,
+): SFTPConnectionConfig | undefined {
+  if (Object.keys(hostedSftpConnectionErrors(values)).length > 0)
+    return undefined;
+  const port = values.port.trim();
+  const path = values.path.trim();
+  const fingerprints = hostKeyFingerprintEntries(values.hostKeyFingerprint);
+  return {
+    channel: "sftp",
+    server: {
+      host: values.host.trim(),
+      ...(port !== "" && { port: Number(port) }),
+      ...(path !== "" && { path }),
+      username: values.username.trim(),
+      ...(fingerprints.length > 0 && { hostKeyFingerprint: fingerprints }),
+    },
+  };
+}
+
+/** The password field's error, where the run cannot start without one. */
+export function runPasswordError(password: string): string | undefined {
+  return password === ""
+    ? "Enter the password for the SFTP account."
+    : undefined;
+}
