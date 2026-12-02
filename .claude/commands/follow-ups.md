@@ -63,7 +63,7 @@ It is the session's last step: the board alone holds the state afterwards.
    whole-body rule in `.claude/pm/ruleset.md`, Filing and updating items. A
    shortlist action line the session did not take -- a handoff brief not
    written, a Decision item not filed -- is written on its item as a dated
-   line, "Brief owed since <date>: write, schedule or drop." or "Decision item
+   line, "Brief owed since <date>: write or schedule." or "Decision item
    owed since <date>: write, schedule or drop.", keeping the date of such a
    line already there, and listed in the report as a docket entry for the next
    session.
