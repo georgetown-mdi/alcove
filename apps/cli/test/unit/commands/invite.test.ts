@@ -1583,6 +1583,76 @@ test("validateInvite: a complete split config without retain mode is refused bef
     );
 });
 
+test("validateInvite: a placeholder username or credential beside complete endpoint fields names the endpoint", async () => {
+  const placeholderUsername = await inviteFromConnection({
+    channel: "sftp",
+    server: {
+      host: "sftp.example.org",
+      port: 2222,
+      path: "/exchanges/agency-b",
+      username: "REPLACE_WITH_SSH_USERNAME",
+    },
+  });
+  expect(placeholderUsername.token.connectionEndpoint).toEqual({
+    channel: "sftp",
+    host: "sftp.example.org",
+    port: 2222,
+    path: "/exchanges/agency-b",
+  });
+
+  for (const credential of [
+    { password: "REPLACE_WITH_SSH_PASSWORD" },
+    { private_key: "@/REPLACE_WITH_KEY_FILE" },
+    {
+      private_key: "@/run/secrets/key",
+      private_key_passphrase: "REPLACE_WITH_PASSPHRASE",
+    },
+  ]) {
+    const { token } = await inviteFromConnection({
+      channel: "sftp",
+      server: {
+        host: "sftp.example.org",
+        inbound_path: "/exchanges/to-a",
+        outbound_path: "/exchanges/to-b",
+        username: "REPLACE_WITH_SSH_USERNAME",
+        ...credential,
+      },
+      options: RETAIN_TRIO,
+    });
+    expect(token.connectionEndpoint).toEqual({
+      channel: "sftp",
+      host: "sftp.example.org",
+      inboundPath: "/exchanges/to-a",
+      outboundPath: "/exchanges/to-b",
+    });
+  }
+});
+
+test("validateInvite: a placeholder the schema rejects outside the endpoint fields mints with no endpoint", async () => {
+  const placeholderFingerprint = {
+    channel: "sftp",
+    server: {
+      host: "sftp.example.org",
+      path: "/exchanges/agency-b",
+      username: "agency-a",
+      host_key_fingerprint: "REPLACE_WITH_FP",
+    },
+  };
+  const { token } = await inviteFromConnection(placeholderFingerprint);
+  expect(token.connectionEndpoint).toBeUndefined();
+
+  // The same invalid value with no placeholder in it is still refused.
+  await expect(
+    inviteFromConnection({
+      ...placeholderFingerprint,
+      server: {
+        ...placeholderFingerprint.server,
+        host_key_fingerprint: "not-a-fingerprint",
+      },
+    }),
+  ).rejects.toThrow(UsageError);
+});
+
 test("validateInvite: a placeholder sftp or filedrop block names no endpoint", async () => {
   for (const connection of [
     {
@@ -1593,13 +1663,28 @@ test("validateInvite: a placeholder sftp or filedrop block names no endpoint", a
         path: "REPLACE_WITH_SHARED_DIRECTORY",
       },
     },
-    // A filled-in host is not enough while another field is still a placeholder.
+    // A complete username does not make up for a placeholder host or path.
+    {
+      channel: "sftp",
+      server: { host: "REPLACE_WITH_SFTP_HOST", username: "agency-a" },
+    },
     {
       channel: "sftp",
       server: {
         host: "sftp.example.org",
-        username: "REPLACE_WITH_SSH_USERNAME",
+        path: "REPLACE_WITH_SHARED_DIRECTORY",
+        username: "agency-a",
       },
+    },
+    {
+      channel: "sftp",
+      server: {
+        host: "sftp.example.org",
+        inbound_path: "/exchanges/to-a",
+        outbound_path: "/REPLACE_WITH_SHARED_DIRECTORY",
+        username: "agency-a",
+      },
+      options: RETAIN_TRIO,
     },
     { channel: "filedrop", path: "/REPLACE_WITH_SHARED_DIRECTORY" },
     // A placeholder block is not validated, so a split without retain mode
@@ -1818,23 +1903,133 @@ test("validateInvite: the offline-infer path declares nothing, even under --reta
   expect(token.inviterRetainsFiles).toBeUndefined();
 });
 
-test("validateInvite: online filedrop emits the shared-path endpoint", async () => {
+/** An online invite over `url`, with the warnings and notices it logged. */
+async function onlineInvite(
+  url: URL,
+  extra: {
+    options?: Partial<CommonBootstrapOptions>;
+    folderNames?: { folderName?: string; outboundFolderName?: string };
+  } = {},
+) {
   const { input, options } = onlineFixture();
+  const log = getLogger(`invite-online-folder-test-${optionsCounter++}`);
+  log.setLevel("silent");
+  const warnSpy = vi.spyOn(log, "warn");
+  const infoSpy = vi.spyOn(log, "info");
   const ready = await validateInvite({
-    resolved: {
-      mode: "online",
-      url: platformFileUrl("/mnt/share/drop"),
-      input,
-    },
-    options,
+    resolved: { mode: "online", url, input },
+    options: { ...options, ...extra.options },
     acceptTimeout: 900,
-    log: silentLog,
+    ...(extra.folderNames !== undefined
+      ? { folderNames: extra.folderNames }
+      : {}),
+    log,
   });
-  const token = await decodeInvitation(ready.invitation);
+  return {
+    ready,
+    token: await decodeInvitation(ready.invitation),
+    warnings: warnSpy.mock.calls.map((call) => String(call[0])),
+    infos: infoSpy.mock.calls.map((call) => String(call[0])),
+  };
+}
+
+test("validateInvite: online filedrop names the shared folder by the last part of its path", async () => {
+  const { ready, token, infos } = await onlineInvite(
+    platformFileUrl("/mnt/share/drop"),
+  );
   expect(token.connectionEndpoint).toEqual({
     channel: "filedrop",
-    path: platformAbsolutePath("/mnt/share/drop"),
+    path: "drop",
   });
+  expect(infos.some((line) => line.includes('shared folder "drop"'))).toBe(
+    true,
+  );
+  // The inviter's own run still uses its full path.
+  if (ready.mode !== "online" || ready.connection.channel !== "filedrop")
+    throw new Error("expected an online filedrop invite");
+  expect(ready.connection.path).toBe(platformAbsolutePath("/mnt/share/drop"));
+
+  const named = await onlineInvite(platformFileUrl("/mnt/share/drop"), {
+    folderNames: { folderName: "Agency exchange" },
+  });
+  expect(named.token.connectionEndpoint).toEqual({
+    channel: "filedrop",
+    path: "Agency exchange",
+  });
+  expect(named.warnings.filter((line) => line.includes("folder-name"))).toEqual(
+    [],
+  );
+});
+
+test("validateInvite: an online filedrop split pair names both folders, never their paths", async () => {
+  const split = {
+    outboundPath: platformAbsolutePath("/mnt/share/to-agency-b"),
+    retainFiles: true,
+  };
+  const { token } = await onlineInvite(
+    platformFileUrl("/mnt/share/to-agency-a"),
+    { options: split },
+  );
+  expect(token.connectionEndpoint).toEqual({
+    channel: "filedrop",
+    inboundPath: "to-agency-a",
+    outboundPath: "to-agency-b",
+  });
+  expect(token.inviterRetainsFiles).toBe(true);
+
+  const named = await onlineInvite(platformFileUrl("/mnt/in/alcove"), {
+    options: {
+      ...split,
+      outboundPath: platformAbsolutePath("/mnt/out/alcove"),
+    },
+    folderNames: { folderName: "from-a", outboundFolderName: "to-a" },
+  });
+  expect(named.token.connectionEndpoint).toEqual({
+    channel: "filedrop",
+    inboundPath: "from-a",
+    outboundPath: "to-a",
+  });
+});
+
+test("validateInvite: online filedrop refusals name the URL and --outbound-path", async () => {
+  await expect(onlineInvite(platformFileUrl("/"))).rejects.toThrow(
+    /^the URL's path has no folder name.*--folder-name=NAME/,
+  );
+  await expect(
+    onlineInvite(platformFileUrl("/mnt/in/alcove"), {
+      options: {
+        outboundPath: platformAbsolutePath("/mnt/out/alcove"),
+        retainFiles: true,
+      },
+    }),
+  ).rejects.toThrow(/--folder-name=NAME and --outbound-folder-name=NAME/);
+});
+
+test("validateInvite: a folder name on an online sftp or single-folder invite is reported ignored", async () => {
+  const sftp = await onlineInvite(new URL("sftp://host/drop"), {
+    folderNames: { folderName: "drop", outboundFolderName: "out" },
+  });
+  expect(sftp.token.connectionEndpoint).toEqual({
+    channel: "sftp",
+    host: "host",
+    path: "/drop",
+  });
+  expect(
+    sftp.warnings.filter((line) => line.includes("folder-name applies only")),
+  ).toHaveLength(2);
+
+  const single = await onlineInvite(platformFileUrl("/mnt/share"), {
+    folderNames: { outboundFolderName: "out" },
+  });
+  expect(single.token.connectionEndpoint).toEqual({
+    channel: "filedrop",
+    path: "share",
+  });
+  expect(
+    single.warnings.some((line) =>
+      line.startsWith("--outbound-folder-name applies only to a filedrop"),
+    ),
+  ).toBe(true);
 });
 
 test("validateInvite: a split online invite emits the pair verbatim, acceptor mirror-swaps", async () => {
