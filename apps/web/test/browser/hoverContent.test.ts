@@ -26,7 +26,12 @@ afterEach(async () => {
   app.unmount();
 });
 
-function mountTooltip(overrides: { interactive?: boolean } = {}) {
+/** Renders the tooltip and waits for its trigger to be on the page. The root
+ * commits a render after `render` returns, so a Tab pressed before the commit
+ * finds no stop in the test frame and moves focus out of it. */
+async function mountTooltip(
+  overrides: { interactive?: boolean } = {},
+): Promise<void> {
   app.render(
     createElement(
       "div",
@@ -44,6 +49,9 @@ function mountTooltip(overrides: { interactive?: boolean } = {}) {
       ),
     ),
   );
+  await expect
+    .element(page.getByRole("button", { name: "Info" }))
+    .toBeInTheDocument();
 }
 
 // The cleaning preview's badges show their detail only in a tooltip, so each
@@ -88,7 +96,7 @@ test("the cleaning preview's badges open their detail from the keyboard", async 
 });
 
 test("Escape dismisses a tooltip its trigger's focus opened", async () => {
-  mountTooltip();
+  await mountTooltip();
   await userEvent.tab();
   await expect.element(page.getByRole("tooltip")).toBeVisible();
   await userEvent.keyboard("{Escape}");
@@ -111,13 +119,13 @@ async function restPointerOnTooltip(): Promise<void> {
 }
 
 test("a tooltip stays open while the pointer moves onto it and rests there", async () => {
-  mountTooltip();
+  await mountTooltip();
   await restPointerOnTooltip();
   await expect.element(page.getByRole("tooltip")).toBeVisible();
 });
 
 test("without the theme's setting, the same move closes the tooltip", async () => {
-  mountTooltip({ interactive: false });
+  await mountTooltip({ interactive: false });
   await restPointerOnTooltip();
   expect(page.getByRole("tooltip").query()).toBeNull();
 });
