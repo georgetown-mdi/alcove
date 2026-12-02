@@ -72,6 +72,7 @@ import {
   resolveAcceptPositionals,
   validateAccept,
 } from "../../../src/commands/accept";
+import { validateInvite } from "../../../src/commands/invite";
 import { INVITATION_BROKER_ADDRESS_REFUSED } from "../../../src/connection/webrtc/brokerClient";
 import { decodeAndValidateInvitation } from "../../../src/invitationDecode";
 import {
@@ -3105,6 +3106,106 @@ describe("online accept: invitation-endpoint split directories", () => {
         fileURLToPath(platformFileUrl("/mnt/to-agency-b")),
       );
       expect(connection.outboundPath).toBe("/mnt/to-agency-a");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("validateAccept: an online split filedrop invitation resolves to the acceptor's own folders", async () => {
+    // The invitation an online `alcove invite file://... --outbound-path`
+    // mints names both folders without their paths; the acceptor's URL and
+    // --outbound-path locate them.
+    const inviter = onlineSplitFixture();
+    const acceptor = onlineSplitFixture();
+    try {
+      const minted = await validateInvite({
+        resolved: {
+          mode: "online",
+          url: platformFileUrl("/mnt/inviter/to-agency-a"),
+          input: inviter.input,
+        },
+        options: testOptions({
+          configFile: inviter.configFile,
+          keyFile: inviter.keyFile,
+          identity: "Agency A",
+          outboundPath: platformAbsolutePath("/mnt/inviter/to-agency-b"),
+          retainFiles: true,
+        }),
+        acceptTimeout: 900,
+        log: silentLog,
+      });
+      const resolved = {
+        mode: "online" as const,
+        url: platformFileUrl("/mnt/acceptor/from-agency-a"),
+        invitation: minted.invitation,
+        input: acceptor.input,
+      };
+      const options = testOptions({
+        configFile: acceptor.configFile,
+        keyFile: acceptor.keyFile,
+      });
+
+      const refusal = await validateAccept({
+        resolved,
+        options,
+        log: silentLog,
+      }).catch((error: unknown) => error);
+      expect(refusal).toBeInstanceOf(UsageError);
+      expect((refusal as UsageError).message).toContain(
+        'give the path of your "to-agency-b" folder in the URL and pass ' +
+          '--outbound-path with the absolute path of your "to-agency-a" folder',
+      );
+
+      const ready = await validateAccept({
+        resolved,
+        options: {
+          ...options,
+          outboundPath: platformAbsolutePath("/mnt/acceptor/to-agency-a"),
+          retainFiles: true,
+        },
+        log: silentLog,
+      });
+      expect(ready.mode).toBe("online");
+      if (ready.mode !== "online") return;
+      const { connection } = ready;
+      if (connection.channel !== "filedrop")
+        throw new Error("expected filedrop");
+      expect(connection.inboundPath).toBe(
+        platformAbsolutePath("/mnt/acceptor/from-agency-a"),
+      );
+      expect(connection.outboundPath).toBe(
+        platformAbsolutePath("/mnt/acceptor/to-agency-a"),
+      );
+      expect(connection.options?.retainFiles).toBe(true);
+    } finally {
+      fs.rmSync(inviter.dir, { recursive: true, force: true });
+      fs.rmSync(acceptor.dir, { recursive: true, force: true });
+    }
+  });
+
+  test("validateAccept: online takes a single named filedrop folder from the URL", async () => {
+    const { dir, input, configFile, keyFile } = onlineSplitFixture();
+    try {
+      const encoded = await encodeInvitation(
+        sampleToken(FUTURE(), { channel: "filedrop", path: "agency-exchange" }),
+      );
+      const ready = await validateAccept({
+        resolved: {
+          mode: "online",
+          url: platformFileUrl("/mnt/my-share"),
+          invitation: encoded,
+          input,
+        },
+        options: testOptions({ configFile, keyFile }),
+        log: silentLog,
+      });
+      expect(ready.mode).toBe("online");
+      if (ready.mode !== "online") return;
+      const { connection } = ready;
+      if (connection.channel !== "filedrop")
+        throw new Error("expected filedrop");
+      expect(connection.path).toBe(platformAbsolutePath("/mnt/my-share"));
+      expect(connection.inboundPath).toBeUndefined();
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

@@ -72,6 +72,53 @@ test.each(TEMPLATES)(
   },
 );
 
+test.skipIf(process.platform === "win32")(
+  "a split shared-folder accept template has the partner give a path for each named folder",
+  () => {
+    const instructions = partnerAcceptInstructions({
+      url: new URL("file:///srv/to-agency-a"),
+      channel: "filedrop",
+      endpoint: {
+        channel: "filedrop",
+        inboundPath: "to-agency-a",
+        outboundPath: "to-agency-b",
+      },
+    });
+    const command = instructions
+      .split("\n")
+      .find((line) => line.startsWith("  alcove accept "));
+    // The partner reads from the folder this party writes to, and writes to
+    // the one this party reads from.
+    expect(command).toBe(
+      "  alcove accept --identity <YOUR NAME, YOUR ORGANIZATION> " +
+        '--outbound-path=<YOUR PATH TO THE "to-agency-a" FOLDER> ' +
+        "--retain-files " +
+        'file://<YOUR PATH TO THE "to-agency-b" FOLDER> ' +
+        '"@<INVITATION FILE>" <INPUT_FILE>',
+    );
+    const filled = (command ?? "")
+      .trim()
+      .replace("<YOUR NAME, YOUR ORGANIZATION>", '"Agency B"')
+      .replace('<YOUR PATH TO THE "to-agency-a" FOLDER>', "/srv/out")
+      .replace('<YOUR PATH TO THE "to-agency-b" FOLDER>', "/srv/in")
+      .replace("<INVITATION FILE>", "invitation.txt")
+      .replace("<INPUT_FILE>", "input.csv");
+    const words = shellWords(filled);
+    expect(words.slice(0, 5)).toEqual([
+      "accept",
+      "--identity",
+      "Agency B",
+      "--outbound-path=/srv/out",
+      "--retain-files",
+    ]);
+    const resolved = resolveAcceptPositionals(words.slice(5));
+    expect(resolved.mode).toBe("online");
+    if (resolved.mode !== "online") return;
+    expect(resolved.url.pathname).toBe("/srv/in");
+    expect(resolved.invitation).toBe("@invitation.txt");
+  },
+);
+
 test.skipIf(process.platform === "win32").each(TEMPLATES)(
   "following the $name accept template draws no command-line credential notice",
   ({ online }) => {

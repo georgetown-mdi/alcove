@@ -247,23 +247,24 @@ export function builder(cmd: Argv): Argv {
     .option("folder-name", {
       type: "string",
       describe:
-        "offline invitation from a filedrop configuration only: the name the " +
-        "invitation gives the shared folder (the inbound folder of an " +
-        "inbound_path/outbound_path pair), in place of the last part of its " +
-        "path. A single folder name, with no / or \\.",
+        "invitation over a file:// URL or from a filedrop configuration " +
+        "only: the name the invitation gives the shared folder (the inbound " +
+        "folder of an inbound/outbound pair), in place of the last part of " +
+        "its path. A single folder name, with no / or \\.",
     })
     .option("outbound-folder-name", {
       type: "string",
       describe:
-        "offline invitation from a filedrop configuration with inbound_path " +
-        "and outbound_path only: the name the invitation gives the outbound " +
-        "folder, in place of the last part of outbound_path.",
+        "invitation over a file:// URL with --outbound-path, or from a " +
+        "filedrop configuration with inbound_path and outbound_path, only: " +
+        "the name the invitation gives the outbound folder, in place of the " +
+        "last part of its path.",
     });
 }
 
 /**
- * The names an offline invitation gives a filedrop configuration's folders in
- * place of the last part of each path, from `--folder-name` and
+ * The names an invitation gives a filedrop connection's folders in place of
+ * the last part of each path, from `--folder-name` and
  * `--outbound-folder-name`.
  */
 export interface InvitationFolderNames {
@@ -316,17 +317,80 @@ function invitationFolderName(
 }
 
 /**
+ * The connection fields, as dotted config paths, an sftp or filedrop
+ * invitation endpoint is built from: the server's host, port, and directory or
+ * directory pair, and each filedrop folder, whose last part names it.
+ */
+const INVITATION_ENDPOINT_FIELDS: ReadonlySet<string> = new Set([
+  "connection.server.host",
+  "connection.server.port",
+  "connection.server.path",
+  "connection.server.inbound_path",
+  "connection.server.outbound_path",
+  "connection.path",
+  "connection.inbound_path",
+  "connection.outbound_path",
+]);
+
+/**
+ * Whether a raw sftp or filedrop connection block holds no placeholder in a
+ * field its invitation endpoint is built from. A placeholder anywhere else,
+ * such as the username or a credential, does not count: the endpoint never
+ * names those fields.
+ */
+function endpointFieldsComplete(block: Record<string, unknown>): boolean {
+  return configPlaceholderFields(block, ["connection"]).every(
+    (field) => !INVITATION_ENDPOINT_FIELDS.has(field),
+  );
+}
+
+/**
+ * Where the operator set each folder of a filedrop connection, as a refusal
+ * names it: the configuration's fields, or the URL and `--outbound-path`.
+ */
+interface FiledropFolderSources {
+  path: string;
+  inboundPath: string;
+  outboundPath: string;
+}
+
+const CONFIG_FOLDER_SOURCES: FiledropFolderSources = {
+  path: "connection.path",
+  inboundPath: "connection.inbound_path",
+  outboundPath: "connection.outbound_path",
+};
+
+const URL_FOLDER_SOURCES: FiledropFolderSources = {
+  path: "the URL's path",
+  inboundPath: "the URL's path",
+  outboundPath: "--outbound-path",
+};
+
+/**
  * The invitation endpoint for a complete sftp or filedrop configuration. An
  * sftp endpoint names the server and its directory as the online path does. A
- * filedrop endpoint names each folder by `names`, else by the last part of its
- * path, never the path itself: the path is where this machine mounts the
- * folder, which the partner's machine does not share.
+ * filedrop endpoint is {@link filedropInvitationEndpoint}'s.
  */
 function offlineFileSyncEndpoint(
   connection: SFTPConnectionConfig | FileDropConnectionConfig,
   names: InvitationFolderNames,
 ): ConnectionEndpoint {
-  if (connection.channel === "sftp") return endpointFromConnection(connection);
+  return connection.channel === "sftp"
+    ? endpointFromConnection(connection)
+    : filedropInvitationEndpoint(connection, names, CONFIG_FOLDER_SOURCES);
+}
+
+/**
+ * The invitation endpoint for a filedrop connection, offline or online: each
+ * folder named by `names`, else by the last part of its path, never the path
+ * itself, which is where this machine mounts the folder and which the
+ * partner's machine does not share.
+ */
+function filedropInvitationEndpoint(
+  connection: FileDropConnectionConfig,
+  names: InvitationFolderNames,
+  sources: FiledropFolderSources,
+): ConnectionEndpoint {
   if (
     connection.inboundPath === undefined ||
     connection.outboundPath === undefined
@@ -336,20 +400,20 @@ function offlineFileSyncEndpoint(
       path: invitationFolderName(
         connection.path ?? "",
         names.folderName,
-        "connection.path",
+        sources.path,
         "--folder-name",
       ),
     };
   const inboundName = invitationFolderName(
     connection.inboundPath,
     names.folderName,
-    "connection.inbound_path",
+    sources.inboundPath,
     "--folder-name",
   );
   const outboundName = invitationFolderName(
     connection.outboundPath,
     names.outboundFolderName,
-    "connection.outbound_path",
+    sources.outboundPath,
     "--outbound-folder-name",
   );
   if (inboundName === outboundName)
@@ -379,22 +443,23 @@ function warnFolderNamesIgnored(
   const filedrop = endpoint?.channel === "filedrop";
   if (names.folderName !== undefined && !filedrop)
     log.warn(
-      "--folder-name applies only to an offline invitation from a " +
-        "configuration whose connection is a filled-in filedrop block, so it " +
-        "was ignored.",
+      "--folder-name applies only to an invitation over a file:// URL, or " +
+        "to an offline invitation from a configuration whose connection is a " +
+        "filled-in filedrop block, so it was ignored.",
     );
   if (names.outboundFolderName === undefined) return;
   if (!filedrop)
     log.warn(
-      "--outbound-folder-name applies only to an offline invitation from a " +
+      "--outbound-folder-name applies only to an invitation over a file:// " +
+        "URL with --outbound-path, or to an offline invitation from a " +
         "configuration whose connection is a filled-in filedrop block with " +
         "inbound_path and outbound_path, so it was ignored.",
     );
   else if (endpoint.inboundPath === undefined)
     log.warn(
-      "--outbound-folder-name applies only to a filedrop configuration " +
-        "with inbound_path and outbound_path, and this one names a single " +
-        "path, so it was ignored. Use --folder-name to name that folder.",
+      "--outbound-folder-name applies only to a filedrop invitation with an " +
+        "inbound and an outbound folder, and this one names a single folder, " +
+        "so it was ignored. Use --folder-name to name that folder.",
     );
 }
 
@@ -719,6 +784,8 @@ type InviteReady =
       url: URL;
       output?: string;
       connection: InviterConnectionConfig;
+      /** The locator the invitation names, which the partner's accept template follows. */
+      connectionEndpoint: ConnectionEndpoint;
       /** Values behind the connection's `@path` references; the connection keeps the references. */
       credentials: ResolvedConnectionCredentials;
       dataSpec: ResolvedDataSpec;
@@ -796,10 +863,8 @@ export async function validateInvite(
   // critical: merging the modes such that two loadInputRows calls could both
   // run would read stdin twice and silently yield empty rows the second time.
   const folderNames = params.folderNames ?? {};
-  if (resolved.mode === "online") {
-    warnFolderNamesIgnored(folderNames, undefined, log);
+  if (resolved.mode === "online")
     return validateOnlineInvite(params, resolved, lifetimeSeconds);
-  }
 
   // Offline: the server-block overrides (--server-* and --outbound-path) and the
   // connection-options overrides (timeouts, --max-reconnect-attempts, the
@@ -845,7 +910,7 @@ interface ValidateInviteParams {
   /** The relay `--turn` / `--stun` name, applied on a webrtc URL (http://, https://, ws://, or wss://). */
   ownRelay?: InviterOwnRelay;
   /** The folder names `--folder-name` / `--outbound-folder-name` give, applied
-   * on an offline invitation from a filedrop configuration. */
+   * on an invitation over a file:// URL or from a filedrop configuration. */
   folderNames?: InvitationFolderNames;
   log: ReturnType<typeof getLogger>;
 }
@@ -998,6 +1063,23 @@ async function validateOnlineInvite(
     log,
   );
 
+  // The credential-free locator the acceptor seeds its connection from, built
+  // from the post-override `connection`, so a `--server-port` or
+  // `--outbound-path` override is reflected. On webrtc it is all the acceptor
+  // needs to reach this party's own coordination server; a filedrop folder is
+  // named, never located, as on the offline path.
+  const connectionEndpoint =
+    connection.channel === "filedrop"
+      ? filedropInvitationEndpoint(
+          connection,
+          params.folderNames ?? {},
+          URL_FOLDER_SOURCES,
+        )
+      : invitationEndpoint(connection, { turn: "--turn", stun: "--stun" });
+  warnFolderNamesIgnored(params.folderNames ?? {}, connectionEndpoint, log);
+  if (connectionEndpoint.channel === "filedrop")
+    log.info(filedropFolderNamesNotice(connectionEndpoint));
+
   // --accept-timeout is this run's arrival budget unconditionally, since it
   // is always set (by the flag or its default), so a --peer-timeout typed
   // here does not bound this wait. It is not discarded either: when the
@@ -1043,18 +1125,7 @@ async function validateOnlineInvite(
     lifetimeSeconds,
     {
       linkageTerms: dataSpec.linkageTerms,
-      // Embed the credential-free locator for the connection this invite is
-      // using, so the acceptor seeds its connection block from it (the same path
-      // web-originated invitations exercise) rather than reconstructing it by
-      // hand. On webrtc that locator is all the acceptor needs to reach this
-      // party's own coordination server. Derived from the post-override
-      // `connection`, so a `--server-port` or `--outbound-path` override is
-      // reflected; holds no credentials by construction (see
-      // endpointFromConnection).
-      connectionEndpoint: invitationEndpoint(connection, {
-        turn: "--turn",
-        stun: "--stun",
-      }),
+      connectionEndpoint,
       // Declare retain mode where this invite's own connection runs it, so the
       // acceptor is told before consenting that the exchange leaves a permanent
       // transcript. Read from the post-override connection, so `--retain-files`
@@ -1076,6 +1147,7 @@ async function validateOnlineInvite(
     url,
     output,
     connection,
+    connectionEndpoint,
     credentials,
     dataSpec,
     prepared,
@@ -1225,7 +1297,7 @@ async function validateInviteFromConfig(
   // exchange runs on, so the acceptor is seeded from them as the online path's
   // acceptor is. An sftp config with a create-mode provision block names the
   // server the call returns. Any other sftp or filedrop block names its
-  // endpoint once no placeholder is left in it; a placeholder block names none.
+  // endpoint once no placeholder is left in a field the endpoint names.
   const configConnection =
     loadConfigWebRTCConnection(options.configFile) ??
     loadConfigProvisionedSFTPConnection(options.configFile);
@@ -1245,8 +1317,7 @@ async function validateInviteFromConfig(
     connection?.channel !== "webrtc" && provisionedAddress === undefined
       ? loadConfigCompleteFileSyncConnection(
           options.configFile,
-          (block) =>
-            configPlaceholderFields(block, ["connection"]).length === 0,
+          endpointFieldsComplete,
         )
       : undefined;
   const connectionEndpoint =
@@ -1503,6 +1574,7 @@ export async function handler(argv: Arguments): Promise<void> {
           printInvitation(ready.invitation, {
             url: ready.url,
             channel: ready.connection.channel,
+            endpoint: ready.connectionEndpoint,
           });
           // The validity contract goes before the wait is announced, and not at
           // exit: a SIGINT exits through the signal handler's process.exit
@@ -1899,6 +1971,15 @@ function remainingPhrase(minutes: number): string {
   return unit(minutes, "minute");
 }
 
+/** What an online invitation's accept template is written from. */
+interface OnlineInvitationTemplateSource {
+  url: URL;
+  channel: ConnectionConfig["channel"];
+  /** The endpoint the invitation names; a split filedrop pair adds the
+   * partner's `--outbound-path` to the template. */
+  endpoint?: ConnectionEndpoint;
+}
+
 /**
  * Print the invitation string (to stdout, so it is captured even at a quiet log
  * level) with the usage instructions for the partner. An online file-sync
@@ -1916,7 +1997,7 @@ function remainingPhrase(minutes: number): string {
  */
 function printInvitation(
   invitation: string,
-  online: { url: URL; channel: ConnectionConfig["channel"] } | undefined,
+  online: OnlineInvitationTemplateSource | undefined,
 ): void {
   const log = getLogger("invite");
   const webAppOrigin =
@@ -1945,7 +2026,7 @@ function printInvitation(
  * @internal exported for testing
  */
 export function partnerAcceptInstructions(
-  online: { url: URL; channel: ConnectionConfig["channel"] } | undefined,
+  online: OnlineInvitationTemplateSource | undefined,
 ): string {
   const acceptCommand = (serverArgument?: string) =>
     `  alcove accept ${IDENTITY_PLACEHOLDER} ` +
@@ -1972,7 +2053,7 @@ export function partnerAcceptInstructions(
     );
   return (
     "Your partner accepts and runs the exchange with:\n" +
-    `${acceptCommand(partnerServerArgument(online.url))}\n` +
+    `${acceptCommand(partnerServerArgument(online.url, online.endpoint))}\n` +
     `${invitationFileLine("invitation")}.`
   );
 }
@@ -2002,10 +2083,21 @@ const SHARED_FOLDER_PLACEHOLDER = "file://<YOUR PATH TO THE SHARED FOLDER>";
  * The server argument an online file-sync accept template names: the shared
  * folder by placeholder, or the SFTP server with any credentials embedded in
  * the URL stripped -- the partner supplies their own, and a password must not
- * reach the terminal or logs.
+ * reach the terminal or logs. A split filedrop endpoint names only its folders,
+ * so the partner gives a path for each: the folder this party writes to in
+ * the URL, the one it reads from as `--outbound-path`.
  */
-function partnerServerArgument(url: URL): string {
-  return url.protocol === "file:"
-    ? SHARED_FOLDER_PLACEHOLDER
-    : redactUrlCredentials(url);
+function partnerServerArgument(
+  url: URL,
+  endpoint: ConnectionEndpoint | undefined,
+): string {
+  if (url.protocol !== "file:") return redactUrlCredentials(url);
+  if (endpoint?.channel !== "filedrop" || endpoint.inboundPath === undefined)
+    return SHARED_FOLDER_PLACEHOLDER;
+  const folder = (name: string | undefined): string =>
+    `<YOUR PATH TO THE "${redactAndSanitizeForDisplay(name ?? "")}" FOLDER>`;
+  return (
+    `--outbound-path=${folder(endpoint.inboundPath)} --retain-files ` +
+    `file://${folder(endpoint.outboundPath)}`
+  );
 }
