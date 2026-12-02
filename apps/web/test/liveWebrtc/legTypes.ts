@@ -37,6 +37,10 @@ export const CLI_PARTY_CSV =
   "Carol,Lee,1985-07-16\n" +
   "Dave,Kim,1978-11-30\n";
 
+/** The name {@link CLI_PARTY_CSV} has in the console leg's working folder, the
+ * mounted input an inviter's mint and run read. */
+export const CONSOLE_INPUT_FILE_NAME = "console-input.csv";
+
 /** What the Node side has standing once the leg has started: a broker listening
  * on its own origin, and an `alcove invite` waiting at it. */
 export interface LiveLegStart {

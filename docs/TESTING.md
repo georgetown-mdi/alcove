@@ -624,7 +624,9 @@ own page's origin instead.
 `consoleExchange.test.ts` puts the console in the CLI's place: the built
 console server, with the broker authored through `PUT /api/jobs/webrtc`, runs a
 webrtc job whose CLI child meets the browser peer, once in each seat. Where the
-browser invites, the app's listen registers at its build's own signaling
+console invites, it mints the invitation through `POST /api/jobs/invitation`
+over an input in its working folder, as the app does, before the job is
+created. Where the browser invites, the app's listen registers at its build's own signaling
 address, which on the test page is the page's origin, so the harness hands the
 PeerJS constructor the broker's location instead; that is the one piece of the
 seat that is not the app's.
