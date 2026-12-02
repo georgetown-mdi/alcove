@@ -1,6 +1,8 @@
 import {
   BrowserSshAuthenticationRefusedError,
   BrowserSshHostKeyRefusedError,
+  BrowserSshPasswordNotOfferedError,
+  BrowserSshPasswordRefusedError,
   BrowserSshSubsystemRefusedError,
   noCommonAlgorithmError,
 } from "./browserSshErrors";
@@ -25,12 +27,19 @@ export interface BrowserSshHostKey {
   blob: Uint8Array<ArrayBuffer>;
 }
 
+/**
+ * What the client signs in with: a non-extractable key, or a password typed at
+ * the run, which is held only for the session's sign-in.
+ */
+export type BrowserSshCredential =
+  | { key: NonExtractableEcdsaP256KeyPair; password?: undefined }
+  | { password: string; key?: undefined };
+
 /** What {@link connectBrowserSsh} needs. */
-export interface BrowserSshConnectOptions {
+export type BrowserSshConnectOptions = BrowserSshCredential & {
   /** The SFTP relay's `ws:` or `wss:` url. */
   relayUrl: string;
   username: string;
-  key: NonExtractableEcdsaP256KeyPair;
   /**
    * Decides whether to continue with this server. Called once, after the key
    * exchange has verified the server holds the key and before the client
@@ -49,7 +58,7 @@ export interface BrowserSshConnectOptions {
   signal?: AbortSignal;
   /** @internal */
   createSocket?: (url: string) => RelaySocket;
-}
+};
 
 /**
  * A host-key verifier in the shape core's file-sync connection installs as
@@ -129,6 +138,29 @@ function connectSession(
   return connecting;
 }
 
+/** SSH_MSG_USERAUTH_FAILURE (RFC 4252, section 5.1). */
+const USERAUTH_FAILURE_MESSAGE_TYPE = 51;
+
+/**
+ * A client session that keeps the sign-in methods the server's last
+ * authentication failure named, which tell a refused password from a server
+ * that takes none.
+ */
+class BrowserSshClientSession extends SshClientSession {
+  methodsServerOffered: ReadonlyArray<string> | undefined;
+
+  protected override handleMessage(
+    ...args: Parameters<SshClientSession["handleMessage"]>
+  ): ReturnType<SshClientSession["handleMessage"]> {
+    const [message] = args;
+    if (message.messageType === USERAUTH_FAILURE_MESSAGE_TYPE)
+      this.methodsServerOffered = (
+        message as { methodNames?: ReadonlyArray<string> }
+      ).methodNames;
+    return super.handleMessage(...args);
+  }
+}
+
 /**
  * Authenticate with the library's callback form, whose returned promise is
  * the send of the request: the promise form starts that send without
@@ -138,16 +170,33 @@ function connectSession(
 function authenticateClient(
   session: SshClientSession,
   username: string,
-  key: NonExtractableEcdsaP256KeyPair,
+  credential: BrowserSshCredential,
 ): Promise<boolean> {
+  const credentials =
+    credential.key === undefined
+      ? { username, password: credential.password }
+      : { username, publicKeys: [credential.key] };
   return new Promise<boolean>((resolve, reject) => {
     session
-      .authenticateClient({ username, publicKeys: [key] }, (error, result) => {
+      .authenticateClient(credentials, (error, result) => {
         if (error === undefined) resolve(result === true);
         else reject(error);
       })
       .catch(reject);
   });
+}
+
+/** The error for a sign-in the server refused. */
+function signInRefusal(
+  session: BrowserSshClientSession,
+  username: string,
+  credential: BrowserSshCredential,
+): Error {
+  if (credential.key !== undefined)
+    return new BrowserSshAuthenticationRefusedError(username);
+  return session.methodsServerOffered?.includes("password") === false
+    ? new BrowserSshPasswordNotOfferedError(username)
+    : new BrowserSshPasswordRefusedError(username);
 }
 
 /** `work`, or a rejection with the signal's reason once it aborts. */
@@ -168,10 +217,10 @@ function untilAborted<T>(
 
 /**
  * Connect to an SFTP server through the SFTP relay, check its host key with
- * the caller, authenticate with a non-extractable key, and start the `sftp`
- * subsystem. Rejects with a named error from ./browserSshErrors.ts when the
- * server offers no algorithm in common, the host key or the client key is
- * refused, the subsystem is refused, or the relay closes, and with the
+ * the caller, sign in with the non-extractable key or the password, and start
+ * the `sftp` subsystem. Rejects with a named error from ./browserSshErrors.ts
+ * when the server offers no algorithm in common, the host key or the sign-in
+ * is refused, the subsystem is refused, or the relay closes, and with the
  * signal's reason when `options.signal` aborts first.
  */
 export async function connectBrowserSsh(
@@ -185,7 +234,11 @@ export async function connectBrowserSsh(
     options.createSocket,
     signal,
   );
-  const session = new SshClientSession(createBrowserSshConfiguration());
+  const session = new BrowserSshClientSession(
+    createBrowserSshConfiguration(
+      options.key === undefined ? "password" : "publickey",
+    ),
+  );
   let hostKey: BrowserSshHostKey | undefined;
   session.onAuthenticating((event) => {
     if (event.authenticationType !== SshAuthenticationType.serverPublicKey)
@@ -216,11 +269,10 @@ export async function connectBrowserSsh(
     const authenticated = await authenticateClient(
       session,
       options.username,
-      options.key,
+      options,
     );
     signal?.throwIfAborted();
-    if (!authenticated)
-      throw new BrowserSshAuthenticationRefusedError(options.username);
+    if (!authenticated) throw signInRefusal(session, options.username, options);
     const channel = await session.openChannel("session");
     signal?.throwIfAborted();
     const request = new CommandRequestMessage();

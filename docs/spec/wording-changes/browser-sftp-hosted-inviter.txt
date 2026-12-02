@@ -1,0 +1,5 @@
+- - -> **The sign-in methods a refusal names.**
+- - -> A refused sign-in resolves `authenticateClient` with `false` and keeps no reason.
+- - -> The client reads the methods the server's `SSH_MSG_USERAUTH_FAILURE` names by overriding the session's protected `handleMessage` (`BrowserSshClientSession`, `browserSshClient.ts`), so a password run tells a refused password from a server that takes none.
+- - -> A release that renames that method, or stops reading `methodNames` into the message, reports every refused password as a wrong one; the browser cases below fail on it.
+- - -> password sign-in against an sshd that accepts it (on Linux only, see [TESTING.md](../TESTING.md#browser-suite)), a refused password, and a server that takes no password;

@@ -1,7 +1,11 @@
 import { createServer } from "node:http";
 import { once } from "node:events";
 
-import { findSshd, startNativeSshdServer } from "@alcove/testkit/nativeSshd";
+import {
+  findSshd,
+  nativeSshdPasswordSupported,
+  startNativeSshdServer,
+} from "@alcove/testkit/nativeSshd";
 import { SFTP_RELAY_PATH } from "@alcove/sftp-relay/protocol";
 import { attachSftpRelay } from "@alcove/sftp-relay";
 
@@ -41,6 +45,8 @@ export interface SshTargetOptions {
   origin: string;
   hostKeyTypes?: ReadonlyArray<NativeSshdHostKeyType>;
   extraDirectives?: ReadonlyArray<string>;
+  /** Also accept this password for {@link SshTarget.username}. */
+  password?: string;
 }
 
 /** A started target, as the page sees it. */
@@ -83,6 +89,7 @@ async function startTarget(options: SshTargetOptions): Promise<SshTarget> {
     ...(options.extraDirectives === undefined
       ? {}
       : { extraDirectives: options.extraDirectives }),
+    ...(options.password === undefined ? {} : { password: options.password }),
   });
   const server = createServer((_request, response) => {
     response.writeHead(404).end();
@@ -127,6 +134,8 @@ async function stopTarget(id: number): Promise<void> {
 /** The commands, by the names the page calls them. */
 export const sshTargetCommands = {
   sshTargetAvailable: (): boolean => sshTargetAvailable(),
+  sshPasswordTargetAvailable: (): boolean =>
+    sshTargetAvailable() && nativeSshdPasswordSupported(),
   startSshTarget: (
     _context: unknown,
     options: SshTargetOptions,

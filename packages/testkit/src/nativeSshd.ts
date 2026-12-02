@@ -122,6 +122,80 @@ export interface NativeSshdOptions {
    * by `sshd -t` before the server starts.
    */
   extraDirectives?: ReadonlyArray<string>;
+  /**
+   * Also accept password sign-in for the OS user, with this password; key
+   * sign-in is unchanged. Linux only, with a C compiler and `openssl` on the
+   * PATH ({@link nativeSshdPasswordSupported}).
+   */
+  password?: string;
+}
+
+/**
+ * Whether {@link startNativeSshdServer} can accept a password here. An
+ * unprivileged sshd cannot read the system's shadow file, so a library
+ * preloaded into it answers sshd's `getspnam` for the OS user with the
+ * password's crypt(3) hash; `LD_PRELOAD` and `getspnam` are glibc's.
+ */
+export function nativeSshdPasswordSupported(): boolean {
+  return process.platform === "linux";
+}
+
+// The preloaded library: `getspnam` for the one named user returns the hash
+// from the environment, with no aging, so sshd's password check runs
+// against it. Every other name gets the lookup an unprivileged process
+// gets anyway, none.
+const SHADOW_ENTRY_SHIM_SOURCE = `#define _GNU_SOURCE
+#include <shadow.h>
+#include <stdlib.h>
+#include <string.h>
+static struct spwd entry;
+struct spwd *getspnam(const char *name) {
+  const char *user = getenv("ALCOVE_SSHD_PASSWORD_USER");
+  const char *hash = getenv("ALCOVE_SSHD_PASSWORD_CRYPT");
+  if (user == NULL || hash == NULL || strcmp(name, user) != 0) return NULL;
+  memset(&entry, 0, sizeof entry);
+  entry.sp_namp = (char *)user;
+  entry.sp_pwdp = (char *)hash;
+  entry.sp_lstchg = entry.sp_min = entry.sp_max = -1;
+  entry.sp_warn = entry.sp_inact = entry.sp_expire = -1;
+  return &entry;
+}
+`;
+
+/**
+ * The environment an sshd that accepts `password` for `user` runs with:
+ * the shim built into `workDir`, and the password's SHA-512 crypt hash.
+ */
+async function passwordSignInEnvironment(
+  workDir: string,
+  user: string,
+  password: string,
+): Promise<NodeJS.ProcessEnv> {
+  if (!nativeSshdPasswordSupported())
+    throw new Error(
+      "A native sshd accepts a password only on Linux (nativeSshdPasswordSupported).",
+    );
+  if (password === "" || /[\r\n]/.test(password))
+    throw new Error("the sshd password must be one non-empty line");
+  const sourcePath = path.join(workDir, "shadow_entry_shim.c");
+  const libraryPath = path.join(workDir, "shadow_entry_shim.so");
+  await fsp.writeFile(sourcePath, SHADOW_ENTRY_SHIM_SOURCE);
+  await execFileAsync("cc", [
+    "-shared",
+    "-fPIC",
+    "-o",
+    libraryPath,
+    sourcePath,
+  ]);
+  const hashing = execFileAsync("openssl", ["passwd", "-6", "-stdin"]);
+  hashing.child.stdin?.end(`${password}\n`);
+  const { stdout } = await hashing;
+  return {
+    ...process.env,
+    LD_PRELOAD: libraryPath,
+    ALCOVE_SSHD_PASSWORD_USER: user,
+    ALCOVE_SSHD_PASSWORD_CRYPT: stdout.trim(),
+  };
 }
 
 // A modern, narrow crypto policy. Every entry intersects what the
@@ -368,7 +442,8 @@ interface NativeAttempt {
  * current OS user (an unprivileged sshd cannot authenticate a user that
  * does not exist), share one served directory. Authenticates by public key
  * rather than password, since password auth as the current user needs
- * PAM/shadow; the in-process backend covers password auth instead.
+ * PAM/shadow; the in-process backend covers password auth instead, and the
+ * `password` option adds it on Linux for a client only sshd can exercise.
  *
  * The hardened profiles layer additional sshd directives onto that same
  * backend, each run against the unchanged conformance suite.
@@ -465,6 +540,11 @@ export async function startNativeSshdServer(
       );
     const hostKeyFingerprint = hostKeyFingerprints[hostKeyTypes[0]!]!;
 
+    const sshdEnvironment =
+      options.password === undefined
+        ? undefined
+        : await passwordSignInEnvironment(workDir, osUser, options.password);
+
     const authorizedKeysPath = path.join(workDir, "authorized_keys");
     // One key per line with an explicit separator, rather than relying on
     // ssh-keygen's .pub files always including a trailing newline.
@@ -490,7 +570,7 @@ export async function startNativeSshdServer(
       ...hostKeyPaths.map((keyPath) => `HostKey ${keyPath}`),
       "LogLevel ERROR",
       "UsePAM no",
-      "PasswordAuthentication no",
+      `PasswordAuthentication ${options.password === undefined ? "no" : "yes"}`,
       "KbdInteractiveAuthentication no",
       "PubkeyAuthentication yes",
       `AuthorizedKeysFile ${authorizedKeysPath}`,
@@ -564,6 +644,7 @@ export async function startNativeSshdServer(
       // it forks off); -e logs to stderr, captured for diagnostics.
       const child = spawn(sshd, ["-D", "-e", "-f", configPath], {
         stdio: ["ignore", "ignore", "pipe"],
+        ...(sshdEnvironment !== undefined && { env: sshdEnvironment }),
       });
       child.stderr?.on("data", (chunk) => (stderr.value += String(chunk)));
 

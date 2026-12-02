@@ -67,6 +67,32 @@ export class BrowserSshAuthenticationRefusedError extends Error {
   }
 }
 
+/** The server offers password sign-in and refused the password given. */
+export class BrowserSshPasswordRefusedError extends Error {
+  override readonly name = "BrowserSshPasswordRefusedError";
+  constructor(readonly username: string) {
+    super(
+      `The SFTP server refused the password for user ${username}. ` +
+        "Check the username and password, then run the exchange again.",
+    );
+  }
+}
+
+/**
+ * The server does not offer password sign-in, the one way this browser signs
+ * in for a one-off run.
+ */
+export class BrowserSshPasswordNotOfferedError extends Error {
+  override readonly name = "BrowserSshPasswordNotOfferedError";
+  constructor(readonly username: string) {
+    super(
+      `The SFTP server does not accept a password for user ${username}, ` +
+        "and this browser can sign in to it only with a password. " +
+        "Run this exchange with the command-line tool, which signs in with a key.",
+    );
+  }
+}
+
 /** The server refused the `sftp` subsystem on an open session channel. */
 export class BrowserSshSubsystemRefusedError extends Error {
   override readonly name = "BrowserSshSubsystemRefusedError";

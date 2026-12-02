@@ -6,17 +6,19 @@
  */
 
 import {
-  AuthenticationError,
   DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
   FileSyncConnection,
   InternalConsistencyError,
   KEX_MESSAGE_MAX_BYTES,
-  causeChainSome,
   fromEventConnection,
   getLogger,
   markStatesItsOwnNextStep,
 } from "@alcove/core";
 
+import {
+  BROWSER_HOST_KEY_MISMATCH_GUIDANCE,
+  isBrowserHostKeyMismatch,
+} from "./browserSsh/browserHostKeyMismatch";
 import { BrowserSftpTransport } from "./browserSsh/browserSftpTransport";
 
 import type {
@@ -26,31 +28,24 @@ import type {
 } from "@alcove/core";
 import type { BrowserHostKeyTrustDeps } from "./browserSsh/browserHostKeyTrust";
 import type { BrowserSftpTransportOptions } from "./browserSsh/browserSftpTransport";
-import type { NonExtractableEcdsaP256KeyPair } from "./browserSsh/nonExtractableEcdsaKey";
+import type { BrowserSshCredential } from "./browserSsh/browserSshClient";
 import type { RunConnection } from "./runConnection";
 
 const log = getLogger("sftpRunConnection");
 
 /**
- * The recovery step a browser party is given when the server's host key
- * matches none of the exchange's pins, in place of the command line's.
+ * Where a browser SFTP connection dials, and the key or the password it signs
+ * in with.
  */
-export const BROWSER_HOST_KEY_MISMATCH_GUIDANCE =
-  "If the server's administrator confirms the key was changed, enter the " +
-  "new fingerprint in the exchange's connection settings, then run the " +
-  "exchange again.";
-
-/** Where a browser SFTP connection dials, and the key it signs in with. */
-export interface BrowserSftpEndpoint {
+export type BrowserSftpEndpoint = BrowserSshCredential & {
   /** The SFTP relay's `ws:` or `wss:` url, which fixes the server. */
   relayUrl: string;
-  key: NonExtractableEcdsaP256KeyPair;
   /** @internal */
   transport?: (options: BrowserSftpTransportOptions) => FileTransportClient;
-}
+};
 
 /** What {@link openSftpRunConnection} takes. */
-export interface SftpRunConnectionOptions extends BrowserSftpEndpoint {
+export type SftpRunConnectionOptions = BrowserSftpEndpoint & {
   /**
    * The exchange's SFTP connection, with the pin its connect checks the
    * server against (`establishBrowserHostKeyTrust`).
@@ -58,28 +53,15 @@ export interface SftpRunConnectionOptions extends BrowserSftpEndpoint {
   connection: SFTPConnectionConfig;
   /** Stops the open at any step; the open then rejects with its reason. */
   signal: AbortSignal;
-}
-
-/**
- * Whether `error` is core's host-key mismatch refusal stating
- * {@link BROWSER_HOST_KEY_MISMATCH_GUIDANCE} on its cause chain.
- */
-function statesBrowserHostKeyStep(
-  error: unknown,
-): error is AuthenticationError {
-  return (
-    error instanceof AuthenticationError &&
-    causeChainSome(
-      error,
-      (link) =>
-        link instanceof Error &&
-        link.message === BROWSER_HOST_KEY_MISMATCH_GUIDANCE,
-    )
-  );
-}
+};
 
 function transportFor(endpoint: BrowserSftpEndpoint): FileTransportClient {
-  const options = { relayUrl: endpoint.relayUrl, key: endpoint.key };
+  const options: BrowserSftpTransportOptions = {
+    ...(endpoint.key === undefined
+      ? { password: endpoint.password }
+      : { key: endpoint.key }),
+    relayUrl: endpoint.relayUrl,
+  };
   return endpoint.transport?.(options) ?? new BrowserSftpTransport(options);
 }
 
@@ -149,7 +131,7 @@ export async function openSftpRunConnection(
     if (signal.aborted) throw signal.reason as Error;
     // Marked so the alert shows the refusal and its browser step in place of
     // its fixed partner-verification copy (`hasRecoveryHint`).
-    if (statesBrowserHostKeyStep(error)) markStatesItsOwnNextStep(error);
+    if (isBrowserHostKeyMismatch(error)) markStatesItsOwnNextStep(error);
     throw error;
   } finally {
     signal.removeEventListener("abort", onAbort);

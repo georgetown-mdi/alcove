@@ -422,6 +422,13 @@ for sshd to authorize. Without an sshd they skip, as a missing prerequisite
 Linux sshd also needs its privilege-separation directory: run
 `sudo mkdir -p /run/sshd` once, as the CI legs do.
 
+The password sign-in cases start sshd with the testkit's `password` option. An
+sshd running as an ordinary user cannot read the system's shadow file, so the
+option builds a small library with `cc` and preloads it into sshd, answering
+sshd's `getspnam` lookup for the current user with the password's hash from
+`openssl passwd -6`. `LD_PRELOAD` and `getspnam` are glibc's, so these cases
+skip on any host but Linux.
+
 The SFTP exchange cases (`browserSftpExchange.test.ts`) run a whole exchange
 between a browser party and the built `alcove` program in each seat, against the
 same sshd: the browser through the relay over its run connection

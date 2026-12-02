@@ -12,15 +12,15 @@ import {
 import PSI from "@openmined/psi.js/psi_wasm_web";
 
 import {
-  BROWSER_HOST_KEY_MISMATCH_GUIDANCE,
-  browserSftpHostKeyProbe,
-  openSftpRunConnection,
-} from "@psi/transport/sftpRunConnection";
-import {
   acceptorColumnsEditorState,
   acceptorInitialColumnsState,
   acceptorLaunchPayload,
 } from "@exchange/acceptorColumnsModel";
+import {
+  browserSftpHostKeyProbe,
+  openSftpRunConnection,
+} from "@psi/transport/sftpRunConnection";
+import { BROWSER_HOST_KEY_MISMATCH_GUIDANCE } from "@psi/transport/browserSsh/browserHostKeyMismatch";
 import { BrowserSftpTransport } from "@psi/transport/browserSsh/browserSftpTransport";
 import { NonExtractableEcdsaP256KeyPair } from "@psi/transport/browserSsh/nonExtractableEcdsaKey";
 import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
