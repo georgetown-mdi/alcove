@@ -30,7 +30,7 @@ docker build -f packages/sftp-relay/Dockerfile -t alcove-sftp-relay .
 
 Built from the repository root.
 `npm run build -w packages/sftp-relay` bundles the runner and every module it reaches into `dist/sftp-relay.mjs`, the one file the image runs.
-A release publishes the image as `ghcr.io/georgetown-mdi/alcove-sftp-relay`, signed and attested; how to verify it is in [docs/RELEASES.md](../../docs/RELEASES.md#sftp-relay-image).
+A release publishes the image as `docker.io/gumdi/alcove-sftp-relay` and `ghcr.io/georgetown-mdi/alcove-sftp-relay`, signed and attested; how to verify it is in [docs/RELEASES.md](../../docs/RELEASES.md#sftp-relay-image).
 
 ## Tests
 

@@ -1,5 +1,7 @@
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -228,9 +230,11 @@ describe("the release workflow's dry run", () => {
 
 // The Docker Hub copy is signed in place: the dockerhub job copies each image,
 // signs the copy by its docker.io digest reference under the release identity,
-// and verifies it there with the command docs/RELEASES.md publishes. What this
-// cannot see is whether the signature cosign writes on Docker Hub is one
-// `cosign verify` finds there; the verify step is what a real release fails on.
+// and verifies it there with the command docs/RELEASES.md publishes. The sign
+// and verify steps are run under a cosign stub, so what is held is the
+// references they pass. What this cannot see is whether the signature cosign
+// writes on Docker Hub is one `cosign verify` finds there; the verify step is
+// what a real release fails on.
 describe("the Docker Hub copy's signature", () => {
   const dockerhub = document.jobs.dockerhub;
   const steps = dockerhub?.steps ?? [];
@@ -238,7 +242,24 @@ describe("the Docker Hub copy's signature", () => {
   const COPIED_DIGESTS = {
     DEFAULT_DIGEST: "${{ needs.publish.outputs.digest }}",
     FIPS_DIGEST: "${{ needs.publish.outputs.fips_digest }}",
+    SFTP_RELAY_DIGEST: "${{ needs.publish.outputs.sftp_relay_digest }}",
   };
+  const REPOSITORIES = {
+    GHCR_REPOSITORY: "ghcr.io/georgetown-mdi/alcove",
+    DOCKERHUB_REPOSITORY: "docker.io/gumdi/alcove",
+    SFTP_RELAY_GHCR_REPOSITORY: SFTP_RELAY_REPOSITORY,
+    SFTP_RELAY_DOCKERHUB_REPOSITORY: "docker.io/gumdi/alcove-sftp-relay",
+  };
+  const DIGESTS = {
+    DEFAULT_DIGEST: `sha256:${"a".repeat(64)}`,
+    FIPS_DIGEST: `sha256:${"b".repeat(64)}`,
+    SFTP_RELAY_DIGEST: `sha256:${"c".repeat(64)}`,
+  };
+  const EXPECTED_REFERENCES = [
+    `docker.io/gumdi/alcove@${DIGESTS.DEFAULT_DIGEST}`,
+    `docker.io/gumdi/alcove@${DIGESTS.FIPS_DIGEST}`,
+    `docker.io/gumdi/alcove-sftp-relay@${DIGESTS.SFTP_RELAY_DIGEST}`,
+  ];
   const published = publishedCertificatePair(
     readFileSync(resolve(repoRoot, RELEASES_DOC), "utf8"),
   );
@@ -252,12 +273,27 @@ describe("the Docker Hub copy's signature", () => {
     (step.uses ?? "").startsWith("sigstore/cosign-installer@");
   const cosignInstall = indexOf(isCosignInstall);
 
-  /** Whether a step's run covers both copied digests, by their env names. */
-  function coversEveryDigest(step) {
-    for (const [name, value] of Object.entries(COPIED_DIGESTS)) {
-      expect(step.env?.[name]).toBe(value);
-      expect(step.run).toContain(`"\${${name}}"`);
-    }
+  /**
+   * The step's run under bash, with cosign stubbed to log its last argument,
+   * the reference. Returns the exit status and the references logged.
+   */
+  function referencesCosignIsGiven(step, digests) {
+    const scratch = mkdtempSync(join(tmpdir(), "release-dockerhub-"));
+    const log = join(scratch, "cosign");
+    writeFileSync(log, "");
+    const stub = 'cosign() { echo "${@: -1}" >>"$ALCOVE_COSIGN_LOG"; }\n';
+    const result = spawnSync("bash", ["-c", stub + step.run], {
+      env: {
+        PATH: process.env.PATH,
+        ALCOVE_COSIGN_LOG: log,
+        ...REPOSITORIES,
+        ...digests,
+      },
+      encoding: "utf8",
+    });
+    const references = readFileSync(log, "utf8").split("\n").filter(Boolean);
+    rmSync(scratch, { recursive: true, force: true });
+    return { status: result.status, references };
   }
 
   it("copies the images by the digests the publish job signed", () => {
@@ -265,25 +301,38 @@ describe("the Docker Hub copy's signature", () => {
     expect(steps[imageCopy].env).toMatchObject(COPIED_DIGESTS);
   });
 
-  it("signs both docker.io digest references after the image copy and before the verify step", () => {
+  it("signs each docker.io digest reference after the image copy and before the verify step", () => {
     expect(imageCopy).toBeGreaterThanOrEqual(0);
     expect(sign).toBeGreaterThan(imageCopy);
     expect(sign).toBeLessThan(verify);
     const step = steps[sign];
-    expect(step.run).toMatch(
-      /\bcosign\s+sign\s+--yes\s+"\$\{DOCKERHUB_REPOSITORY\}@\$\{digest\}"/,
-    );
+    expect(step.run).toMatch(/\bcosign\s+sign\s+--yes\s+"\$\{reference\}"/);
     expect(step.run).toContain("set -euo pipefail");
-    expect(step.run).toContain("^sha256:[0-9a-f]{64}$");
-    coversEveryDigest(step);
+    expect(step.env).toEqual(COPIED_DIGESTS);
+    expect(referencesCosignIsGiven(step, DIGESTS)).toEqual({
+      status: 0,
+      references: EXPECTED_REFERENCES,
+    });
+  });
+
+  it("fails on a missing digest output rather than signing a bare repository", () => {
+    const { status, references } = referencesCosignIsGiven(steps[sign], {
+      ...DIGESTS,
+      SFTP_RELAY_DIGEST: "",
+    });
+    expect(status).not.toBe(0);
+    expect(references).toEqual(EXPECTED_REFERENCES.slice(0, 2));
   });
 
   it("verifies each signature on Docker Hub after it is made", () => {
     expect(sign).toBeGreaterThan(imageCopy);
     expect(verify).toBeGreaterThan(sign);
     const step = steps[verify];
-    expect(step.run).toContain('"${DOCKERHUB_REPOSITORY}@${digest}"');
-    coversEveryDigest(step);
+    expect(step.env).toEqual(COPIED_DIGESTS);
+    expect(referencesCosignIsGiven(step, DIGESTS)).toEqual({
+      status: 0,
+      references: EXPECTED_REFERENCES,
+    });
     const flags = certificateFlags(step.run);
     expect(published.identity).toBeDefined();
     expect(published.issuer).toBeDefined();
@@ -291,11 +340,8 @@ describe("the Docker Hub copy's signature", () => {
     expect(flags.issuers).toEqual([published.issuer]);
   });
 
-  it("names the two repositories the copy runs between", () => {
-    expect(dockerhub?.env).toEqual({
-      GHCR_REPOSITORY: "ghcr.io/georgetown-mdi/alcove",
-      DOCKERHUB_REPOSITORY: "docker.io/gumdi/alcove",
-    });
+  it("names the repositories the copy runs between", () => {
+    expect(dockerhub?.env).toEqual(REPOSITORIES);
   });
 
   it("installs Cosign before anything is written to Docker Hub", () => {
@@ -325,9 +371,10 @@ describe("the Docker Hub copy's signature", () => {
 // The SFTP relay's image is published to a ghcr.io package of its own by the
 // publish job, scanned with the other images before the login, then pushed,
 // signed and verified by its digest under the published identity, and
-// attested, before the job ends. check-release-signing.mjs holds the ordering
-// rule for every pushed image; this holds that the relay image is one of them,
-// under its own repository name. Whether the package grants this repository
+// attested, before the job ends, and then copied to Docker Hub with the Alcove
+// images. check-release-signing.mjs holds the ordering rule for every pushed
+// image; this holds that the relay image is one of them, under its own
+// repository name. Whether the package grants this repository
 // write access is the owner's setting on ghcr.io, which nothing here can read.
 describe("the SFTP relay image's release", () => {
   const steps = document.jobs.publish?.steps ?? [];
@@ -444,25 +491,33 @@ describe("the SFTP relay image's release", () => {
     expect(steps[scan].with?.["exit-code"]).toBe("1");
   });
 
-  it("hands its digest to the dockerhub job, which writes it to the run summary", () => {
+  it("hands its digest to the dockerhub job, which copies it to Docker Hub", () => {
     expect(document.jobs.publish?.outputs?.sftp_relay_digest).toBe(
       `\${{ steps.${pushId}.outputs.digest }}`,
     );
-    const recorded = (document.jobs.dockerhub?.steps ?? []).filter(
-      (step) =>
-        step.env?.SFTP_RELAY_DIGEST ===
-        "${{ needs.publish.outputs.sftp_relay_digest }}",
+    const copy = (document.jobs.dockerhub?.steps ?? []).find((step) =>
+      /\bimagetools\s+create\b/.test(step.run ?? ""),
     );
-    expect(recorded).toHaveLength(1);
-    expect(recorded[0].run).toContain('>>"$GITHUB_STEP_SUMMARY"');
-    expect(recorded[0].run).toContain(SFTP_RELAY_REPOSITORY);
+    expect(copy?.env?.SFTP_RELAY_DIGEST).toBe(
+      "${{ needs.publish.outputs.sftp_relay_digest }}",
+    );
+    expect(copy?.run).toContain(
+      'copy_and_compare "${SFTP_RELAY_GHCR_REPOSITORY}" "${SFTP_RELAY_DOCKERHUB_REPOSITORY}" "${SFTP_RELAY_DIGEST}" ""',
+    );
   });
 
-  it("names the relay's package in docs/RELEASES.md's verification commands", () => {
+  it("names the relay's package on both registries in docs/RELEASES.md's verification commands", () => {
     const doc = readFileSync(resolve(repoRoot, RELEASES_DOC), "utf8");
-    expect(doc).toMatch(
-      /cosign verify \\\n(?:\s+--certificate-[^\n]+\\\n){2}\s+ghcr\.io\/georgetown-mdi\/alcove-sftp-relay:X\.Y\.Z\n/,
-    );
+    for (const repository of [
+      "docker\\.io\\/gumdi\\/alcove-sftp-relay",
+      "ghcr\\.io\\/georgetown-mdi\\/alcove-sftp-relay",
+    ]) {
+      expect(doc).toMatch(
+        new RegExp(
+          `cosign verify \\\\\\n(?:\\s+--certificate-[^\\n]+\\\\\\n){2}\\s+${repository}:X\\.Y\\.Z\\n`,
+        ),
+      );
+    }
     expect(doc).toContain(
       "gh attestation verify oci://ghcr.io/georgetown-mdi/alcove-sftp-relay@sha256:...",
     );

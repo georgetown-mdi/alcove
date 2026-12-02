@@ -15,7 +15,7 @@ are versioned and upgraded, and the per-stack upgrade checklists, are in
 [DEPENDENCY_PINS.md](DEPENDENCY_PINS.md).
 
 A release also publishes the SFTP relay's image (`packages/sftp-relay/Dockerfile`)
-as `ghcr.io/georgetown-mdi/alcove-sftp-relay`
+as `docker.io/gumdi/alcove-sftp-relay` and `ghcr.io/georgetown-mdi/alcove-sftp-relay`
 ([RELEASES.md](../RELEASES.md#sftp-relay-image)), which this document covers
 only in [The OS-layer attribution lists](#the-os-layer-attribution-lists); that
 Dockerfile pins its own base by digest.

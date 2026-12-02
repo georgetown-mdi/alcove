@@ -146,12 +146,12 @@ Three settings make a deployment:
 - **The allowlist.** `--allowed-origin` names the origin of a web application whose pages may use the relay, once for each, such as `https://alcove.example.org`. An upgrade from any other origin, or with none, is refused before the relay opens a connection to the server. The relay refuses to start on an entry not written as a browser sends it, and names the form it expects.
 - **TLS in front.** The relay terminates no TLS. Put it behind a reverse proxy that does, on 443, so a browser dials `wss://`.
 
-Each release publishes the image at `ghcr.io/georgetown-mdi/alcove-sftp-relay`, signed and attested like the Alcove images. Verify the version you pull with the commands in [RELEASES.md](RELEASES.md#sftp-relay-image), then run it with the two settings:
+Each release publishes the image at `docker.io/gumdi/alcove-sftp-relay` and `ghcr.io/georgetown-mdi/alcove-sftp-relay`, the same image under the same digest, signed and attested like the Alcove images. The command below names the Docker Hub copy; where Docker Hub is refused, put the ghcr.io name in its place. Verify the version you pull with the commands in [RELEASES.md](RELEASES.md#sftp-relay-image), then run it with the two settings:
 
 ```sh
 docker run -d --name alcove-sftp-relay --restart unless-stopped \
   -p 127.0.0.1:8080:8080 \
-  ghcr.io/georgetown-mdi/alcove-sftp-relay:X.Y.Z \
+  docker.io/gumdi/alcove-sftp-relay:X.Y.Z \
   --target sftp.internal.example.org:22 \
   --allowed-origin https://alcove.example.org
 ```

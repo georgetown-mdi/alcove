@@ -54,6 +54,10 @@ const HUB_THROUGH_SCRIPT = new Map([
 // `${file} ${job} ${step name}` -> the registry the step pulls from instead.
 const NOT_HUB = new Map([
   ["image_smoke.yaml published_image Pull the published image", "ghcr.io"],
+  [
+    "image_smoke.yaml published_sftp_relay_image Pull the published SFTP relay image",
+    "ghcr.io",
+  ],
 ]);
 
 // The emulator and builder images the setup steps pass, pinned by stage name
