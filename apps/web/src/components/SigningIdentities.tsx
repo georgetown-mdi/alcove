@@ -275,15 +275,6 @@ function IdentityRow({
   entry: SigningIdentityListing;
   onDeleted: () => void;
 }) {
-  const [copyStatus, setCopyStatus] = useState("");
-  const statusTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(statusTimer.current), []);
-  function announceCopied() {
-    setCopyStatus("Copied");
-    window.clearTimeout(statusTimer.current);
-    statusTimer.current = window.setTimeout(() => setCopyStatus(""), COPIED_MS);
-  }
-
   const storedUnder =
     entry.kind === "usable" ? entry.identity.fingerprint : entry.storedUnder;
   return (
@@ -316,21 +307,24 @@ function IdentityRow({
           <>
             <CopyButton value={entry.identity.fingerprint} timeout={COPIED_MS}>
               {({ copied, copy }) => (
-                <Button
-                  variant="default"
-                  onClick={() => {
-                    copy();
-                    announceCopied();
-                  }}
-                  aria-label={`${copied ? "Copied" : "Copy"} fingerprint of ${entry.identity.name}`}
-                >
-                  {copied ? "Copied" : "Copy fingerprint"}
-                </Button>
+                <>
+                  <Button
+                    variant="default"
+                    onClick={copy}
+                    aria-label={`${copied ? "Copied" : "Copy"} fingerprint of ${entry.identity.name}`}
+                  >
+                    {copied ? "Copied" : "Copy fingerprint"}
+                  </Button>
+                  <VisuallyHidden
+                    role="status"
+                    aria-live="polite"
+                    aria-atomic="true"
+                  >
+                    {copied ? "Copied" : ""}
+                  </VisuallyHidden>
+                </>
               )}
             </CopyButton>
-            <VisuallyHidden role="status" aria-live="polite" aria-atomic="true">
-              {copyStatus}
-            </VisuallyHidden>
           </>
         )}
         <AsyncConfirmButton
@@ -390,12 +384,13 @@ function OutcomeAlert({
           {outcome.written ? (
             <>
               <p className={styles.small}>
-                Your browser was sent the file. Keep it private: anyone with it
-                can sign as you.
+                Find the file in your browser&apos;s downloads. Keep it private:
+                anyone with it can sign as you.
               </p>
               <p className={styles.small}>
                 On the command line machine, make the file readable only by you,
-                set <code>signing.identity_file</code> to its path, and set{" "}
+                set <code>signing.mode</code> to <code>certificate</code>, set{" "}
+                <code>signing.identity_file</code> to its path, and set{" "}
                 <code>linkage_terms.identity</code> in the configuration to
                 exactly &quot;{outcome.identity.name}&quot;.
               </p>

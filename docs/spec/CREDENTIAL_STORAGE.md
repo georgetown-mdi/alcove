@@ -708,9 +708,10 @@ the ECDSA P-256 private key that signs for it. The code is
 - **The list.** The hosted app's recurring-exchanges page lists each identity's
   name and fingerprint, copies the fingerprint, and deletes the identity, with
   the controls that make a new one or load one from a file. An unusable entry
-  is listed by the key it is stored under. The console
-  withholds it: the console's browser does no exchange work, and the console's
-  identity is the container's file
+  is listed by the key it is stored under. A load that replaces an unusable
+  entry before the list's first read reports the identity as already in this
+  browser. The console withholds it: the console's browser does no exchange
+  work, and the console's identity is the container's file
   ([console-signing-identity-custody.md](../notes/console-signing-identity-custody.md)).
 - **A stated limit: no exchange signs with a browser identity yet.** The
   exchange screens' identity setting and signed-receipt offer use this store

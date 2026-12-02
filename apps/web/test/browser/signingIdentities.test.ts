@@ -1,7 +1,7 @@
 /// <reference types="@vitest/browser-playwright/context" />
 /// <reference types="vite/client" />
 
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { createElement } from "react";
@@ -248,7 +248,7 @@ describe("the list", () => {
     expect(written.fingerprint).toBe(fingerprint);
     await expect
       .element(
-        page.getByText("Your browser was sent the file.", { exact: false }),
+        page.getByText("Find the file in your browser", { exact: false }),
       )
       .toBeInTheDocument();
     await expect
@@ -421,20 +421,53 @@ describe("the list", () => {
   });
 
   test("copying a fingerprint is announced", async () => {
-    app.render(createElement(SigningIdentities));
-    await makeIdentity("County Health Dept");
-    await userEvent.click(
-      page.getByRole("button", {
-        name: /fingerprint of County Health Dept$/,
-      }),
-    );
-    await expect
-      .element(
-        page
-          .getByRole("list", { name: "Signing identities" })
-          .getByRole("status"),
-      )
-      .toHaveTextContent("Copied");
+    const writeText = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValue(undefined);
+    try {
+      app.render(createElement(SigningIdentities));
+      await makeIdentity("County Health Dept");
+      await userEvent.click(
+        page.getByRole("button", {
+          name: /fingerprint of County Health Dept$/,
+        }),
+      );
+      await expect
+        .element(
+          page
+            .getByRole("list", { name: "Signing identities" })
+            .getByRole("status"),
+        )
+        .toHaveTextContent("Copied");
+    } finally {
+      writeText.mockRestore();
+    }
+  });
+
+  test("a copy the browser refuses is not announced", async () => {
+    const writeText = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockRejectedValue(new Error("clipboard write refused"));
+    try {
+      app.render(createElement(SigningIdentities));
+      await makeIdentity("County Health Dept");
+      await userEvent.click(
+        page.getByRole("button", {
+          name: /fingerprint of County Health Dept$/,
+        }),
+      );
+      await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
+      await flushPendingUpdates();
+      await expect
+        .element(
+          page
+            .getByRole("list", { name: "Signing identities" })
+            .getByRole("status"),
+        )
+        .toBeEmptyDOMElement();
+    } finally {
+      writeText.mockRestore();
+    }
   });
 
   test("an unusable entry shows the key it is stored under, and a load that replaces it reports the load", async () => {
