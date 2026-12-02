@@ -24,6 +24,7 @@ import {
   UNTAKEN_RECORD_CONFIRM_TITLE,
   completionClusterReport,
   completionOutcome,
+  leftBehindConfirm,
   untakenRecordConfirm,
 } from "@exchange/RunSurface";
 import {
@@ -441,5 +442,18 @@ describe("untakenRecordConfirm", () => {
     // A browser run has no console job, so its recoveries destroy no record
     // anywhere and nothing was ever asked about one.
     expect(untakenRecordConfirm(undefined)).toBeUndefined();
+  });
+});
+
+describe("leaving a browser run with downloads not taken", () => {
+  test("names a signed receipt not yet downloaded", () => {
+    expect(leftBehindConfirm(["receipt"])?.body).toBe(
+      "You have not downloaded the signed receipt. It is kept only on this " +
+        "page, and leaving the page discards it. Download it first, or leave " +
+        "without it.",
+    );
+    expect(leftBehindConfirm(["keys", "receipt"])?.body).toContain(
+      "You have not downloaded the verification keys or the signed receipt.",
+    );
   });
 });

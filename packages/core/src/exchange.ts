@@ -1284,13 +1284,13 @@ export interface RunExchangeOptions {
   onPartnerHostKeyMalformed?: () => void;
   /**
    * This party's long-lived signer: its certificate and the key that signs
-   * for it, which the CLI imports from `signing.identity_file`. When
+   * for it, which the CLI imports from `signing.identity_file` and the web app
+   * reads from its browser identity store. When
    * present (together with {@link sessionKey}), the signing step runs at the
    * conclusion of the exchange: both parties sign the same canonical receipt
    * content and swap signatures, yielding {@link ExchangeResult.signedReceipt}.
-   * Absent (the default) skips the step entirely, so the unsigned-record path --
-   * the web app (which holds no signing identity) and a CLI exchange without a
-   * signing identity -- runs {@link runExchange} unchanged. The CLI threads it
+   * Absent (the default) skips the step entirely, so an exchange without a
+   * signing identity runs {@link runExchange} unchanged. Both apps thread it
    * only on the authenticated path, the only one that holds a session key.
    */
   signer?: SigningKeyHandle;
@@ -2206,11 +2206,10 @@ export async function runExchange(
     // parties sign the SAME canonical receipt content (the agreed-terms hash and
     // the two directional payload MACs, plus a session-derived binder) and swap
     // signatures over the live channel, producing one dual-signed record. Gated
-    // on a signing identity AND a session key both being present, so the
-    // unsigned-record path -- the web app (no signing identity) and a CLI
-    // exchange without one -- runs this function unchanged. Placed after the
-    // payload exchange so the receipt commits to the full result, payloads
-    // included.
+    // on a signing identity AND a session key both being present, so an
+    // exchange without a signing identity runs this function unchanged. Placed
+    // after the payload exchange so the receipt commits to the full result,
+    // payloads included.
     //
     // A failure here is NOT swallowed: a fingerprint-pin or signature failure is
     // a security event that terminates the exchange (exchangeSignedReceipt

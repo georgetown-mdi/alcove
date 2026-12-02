@@ -12,6 +12,7 @@ import type {
   HandshakeRole,
   PsiProgress,
   ResolvedMatching,
+  SigningKeyHandle,
 } from "@alcove/core";
 
 /** The typed lifecycle events a driver emits over a single run, plus the run's
@@ -110,6 +111,8 @@ interface BrowserExchangeDriverConfig<
   exchangeRole?: HandshakeRole;
   sharedSecret: string;
   expires?: string;
+  /** This party's signing identity, on a run that signs a receipt. */
+  signer?: SigningKeyHandle;
   generateOutput: GenerateOutput<TOutputs>;
 }
 
@@ -121,8 +124,14 @@ interface BrowserExchangeDriverConfig<
 export function createBrowserExchangeDriver<
   TOutputs extends ExchangeOutputs = ExchangeOutputs,
 >(config: BrowserExchangeDriverConfig<TOutputs>): ExchangeDriver<TOutputs> {
-  const { acquire, exchangeRole, sharedSecret, expires, generateOutput } =
-    config;
+  const {
+    acquire,
+    exchangeRole,
+    sharedSecret,
+    expires,
+    signer,
+    generateOutput,
+  } = config;
   return {
     run: ({
       signal,
@@ -140,6 +149,7 @@ export function createBrowserExchangeDriver<
         exchangeRole,
         sharedSecret,
         expires,
+        ...(signer !== undefined && { signer }),
         generateOutput,
         signal,
         onStages,

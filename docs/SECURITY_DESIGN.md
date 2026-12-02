@@ -477,6 +477,8 @@ Trust in a partner's signing key is established by pinning its certificate finge
 
 Pinning the partner's fingerprint before the first run -- the partner prints it with `alcove fingerprint`, reads it to the operator over a channel they trust, and the operator writes it into `signing.partner_fingerprint` -- restores the out-of-band anchor. The first run then holds the presented certificate to that value and refuses a partnership that does not match it. Take this posture where the receipt's non-repudiation matters to a third party. In both cases a later exchange whose partner certificate differs from the pin is a hard refusal, before any data crosses, and the pin on file is never overwritten by a run.
 
+The hosted web application has no pin setting: every exchange it signs adopts the partner's certificate at first contact, and its completion screen lists both fingerprints for that out-of-band comparison. A web party whose receipt must hold up for a third party compares the partner's fingerprint before relying on the receipt.
+
 The certificate is a small canonical-JSON document signed over its RFC 8785 bytes, not X.509, and no certificate authority is used. An authority-backed mode (an agency using its own CA) is not built; the certificate's `version` format discriminant and `algorithm` field leave room for it.
 
 ## Canonical encoding

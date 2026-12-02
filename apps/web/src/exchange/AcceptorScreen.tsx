@@ -121,6 +121,7 @@ import { splitRendezvousRetainProblem } from "@console/filedropRendezvousChoice"
 import styles from "@styles/app.module.css";
 
 import { PASTE_INVITATION_FIELD_ID } from "@psi/invitation";
+import { browserSigningProblem } from "@psi/browserSigning";
 
 import {
   ALLOWED_RELAYS_GUIDE_URL,
@@ -177,6 +178,7 @@ import { AcceptorExchangeSection } from "./AcceptorExchangeSection";
 import { DefaultRelayNotice } from "./DefaultRelayNotice";
 import { ExchangeConnectionSettings } from "./ExchangeConnectionSettings";
 import { ExchangeRelayCheck } from "./ExchangeRelayCheck";
+import { SignedReceiptCard } from "./SignedReceiptCard";
 import { WorkShell } from "./WorkShell";
 import { createdFromSampleInThisBrowser } from "./sampleInvitationRecord";
 import { samplePartnerFile } from "./sampleData";
@@ -330,6 +332,7 @@ function AcceptorInvitationScreen({
     parseAlert,
     parsing,
     receipts,
+    browserSigning,
     rejectionMessage,
     rendezvous,
     runDiagnostics,
@@ -967,6 +970,7 @@ function AcceptorInvitationScreen({
           : { ...runDiagnostics, sweepExchangeFiles: false },
       ),
       receipts: receiptsIntentFields(receipts),
+      ...(launched.signer !== undefined ? { signer: launched.signer } : {}),
       ...(committedCsvDelimiter !== undefined
         ? { csvDelimiter: committedCsvDelimiter }
         : {}),
@@ -1928,7 +1932,15 @@ function AcceptorInvitationScreen({
                       }
                     />
                   </>
-                ) : undefined
+                ) : consoleBuild ? undefined : (
+                  <SignedReceiptCard
+                    choice={browserSigning}
+                    partyName={committedName}
+                    onChoice={(choice) =>
+                      dispatch({ type: "browser-signing-chosen", choice })
+                    }
+                  />
+                )
               }
               exchangeFilesBlocked={
                 acceptServerJob &&
@@ -1952,7 +1964,9 @@ function AcceptorInvitationScreen({
               signingIdentityDivergence={
                 acceptServerJob
                   ? signingIdentityDivergence(receipts, committedName)
-                  : undefined
+                  : consoleBuild
+                    ? undefined
+                    : browserSigningProblem(browserSigning, committedName)
               }
               splitDirectoryProblem={splitDirectoryProblem}
               onMetadataChange={changeMetadata}

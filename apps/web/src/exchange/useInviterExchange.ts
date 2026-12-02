@@ -154,6 +154,7 @@ import {
 import type { DataConnection } from "peerjs";
 import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
 import type Peer from "peerjs";
+import type { SigningKeyHandle } from "@alcove/core";
 
 import type {
   Acquire,
@@ -1515,6 +1516,7 @@ export function useInviterExchange({
   options,
   runDiagnostics,
   receipts,
+  signer,
   loadedEnforcementRecords,
   mountedConfigurationOpened,
   mountedConfigurationConverted,
@@ -1548,9 +1550,12 @@ export function useInviterExchange({
    * intent unchanged; unused on the browser path for the same reason. */
   runDiagnostics?: RunDiagnosticsIntentFields;
   /** The review step's receipt-signing and retention choices, forwarded to the
-   * intent unchanged; unused on the browser path, which produces no CLI config and
-   * signs no receipt. */
+   * intent unchanged; unused on the browser path, which produces no CLI config
+   * and signs through `signer`. */
   receipts?: ReceiptsIntentFields;
+  /** The signing identity a browser run signs its receipt with; absent, it
+   * signs none. Unused on a server-job run. */
+  signer?: SigningKeyHandle;
   /** The enforcement records a configuration opened from the mount stated,
    * forwarded to the intent unchanged; unused on the browser path, which
    * composes no configuration. */
@@ -1660,6 +1665,8 @@ export function useInviterExchange({
         window.URL.revokeObjectURL(outputs.record.recordUrl);
         window.URL.revokeObjectURL(outputs.record.keysUrl);
       }
+      if (outputs.receipt !== undefined)
+        window.URL.revokeObjectURL(outputs.receipt.receiptUrl);
     };
   }, [outputs]);
 
@@ -1687,7 +1694,11 @@ export function useInviterExchange({
     // Output-generation half. The URLs the build creates are revoked when the
     // outputs are replaced or the console unmounts (effect above); a throw
     // mid-build revokes its own partial URLs (see buildRunOutputs).
-    const generateOutput: GenerateOutput<RunOutputs> = (result, prepared) => {
+    const generateOutput: GenerateOutput<RunOutputs> = (
+      result,
+      prepared,
+      receipt,
+    ) => {
       log.info("linkage complete, generating results and record files");
       return buildRunOutputs(
         result,
@@ -1697,6 +1708,7 @@ export function useInviterExchange({
           revoke: (url) => window.URL.revokeObjectURL(url),
         },
         csvDelimiter,
+        receipt,
       );
     };
 
@@ -1825,6 +1837,7 @@ export function useInviterExchange({
         exchangeRole: handshakeRoleForRendezvousRole("inviter"),
         sharedSecret: token.sharedSecret,
         expires: token.expires,
+        ...(signer !== undefined && { signer }),
         generateOutput,
       });
     };

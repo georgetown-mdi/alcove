@@ -21,7 +21,11 @@ import type {
   AcceptorScreenAction,
   AcceptorScreenState,
 } from "@exchange/acceptorScreenModel";
-import type { LinkageTerms, RelayLocator } from "@alcove/core";
+import type {
+  LinkageTerms,
+  RelayLocator,
+  SigningKeyHandle,
+} from "@alcove/core";
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { AcceptorAcquiredCsv } from "@exchange/acceptorColumnsModel";
 import type { AlertContent } from "@components/csvIntake";
@@ -523,6 +527,45 @@ describe("whether the launch may proceed", () => {
     );
     expect(state.committedDeduplicate).toBe(true);
     expect(state.fieldErrors).toEqual({});
+  });
+
+  test("choosing a signing identity commits the name it signs as, and the launch signs with it", () => {
+    const handle = {} as SigningKeyHandle;
+    const identity = {
+      fingerprint: "f".repeat(43),
+      name: "County Health Dept",
+      handle,
+    };
+    const state = accepted(
+      { type: "browser-signing-chosen", choice: { kind: "on", identity } },
+      {
+        type: "exchange-launched",
+        edits: { metadata: [], standardization: [] },
+      },
+    );
+    expect(state.acceptorName).toBe("County Health Dept");
+    expect(state.committedName).toBe("County Health Dept");
+    expect(state.launched?.signer).toBe(handle);
+  });
+
+  test("a launch with the signed receipt on but no identity, or off, signs nothing", () => {
+    const noIdentity = accepted(
+      {
+        type: "browser-signing-chosen",
+        choice: { kind: "on", identity: undefined },
+      },
+      {
+        type: "exchange-launched",
+        edits: { metadata: [], standardization: [] },
+      },
+    );
+    expect(noIdentity.committedName).toBe("Sam Rivera");
+    expect(noIdentity.launched).not.toHaveProperty("signer");
+    const off = accepted({
+      type: "exchange-launched",
+      edits: { metadata: [], standardization: [] },
+    });
+    expect(off.launched).not.toHaveProperty("signer");
   });
 
   test("discarding the launch clears the run and the offer", () => {

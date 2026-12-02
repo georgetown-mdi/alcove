@@ -27,6 +27,7 @@ import type { AcquiredCsv } from "@psi/inviterEditor";
 import type { AlertContent } from "@components/csvIntake";
 import type { GeneratedInvitation } from "@psi/invitation";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
+import type { SigningKeyHandle } from "@alcove/core";
 
 // Headers chosen from inferMetadata's exact-match alias table, as the inviter
 // model's own fixture is: four linkage types, one identifier, and one
@@ -132,6 +133,35 @@ describe("what the terms declare", () => {
     });
     expect(state.name).toBe("Sam Rivera");
     expect(state.editor).toBeUndefined();
+  });
+
+  test("choosing a signing identity sets the party name to the one it signs as", () => {
+    const identity = {
+      fingerprint: "f".repeat(43),
+      name: "County Health Dept",
+      handle: {} as SigningKeyHandle,
+    };
+    const state = withFile("Dana Okafor", {
+      type: "browser-signing-chosen",
+      choice: { kind: "on", identity },
+    });
+    expect(state.browserSigning).toEqual({ kind: "on", identity });
+    expect(state.name).toBe("County Health Dept");
+    expect(state.editor?.draft.identity).toBe("County Health Dept");
+  });
+
+  test("turning the signed receipt on or off with no identity leaves the name", () => {
+    const on = withFile("Dana Okafor", {
+      type: "browser-signing-chosen",
+      choice: { kind: "on", identity: undefined },
+    });
+    expect(on.editor?.draft.identity).toBe("Dana Okafor");
+    const off = inviterScreenReducer(on, {
+      type: "browser-signing-chosen",
+      choice: { kind: "off" },
+    });
+    expect(off.browserSigning).toEqual({ kind: "off" });
+    expect(off.editor?.draft.identity).toBe("Dana Okafor");
   });
 
   test("a column's disclosure choice is written to the draft and announces", () => {

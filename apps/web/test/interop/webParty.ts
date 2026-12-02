@@ -26,9 +26,11 @@ import { HarnessFileDropClient } from "./fileDropTransport";
 
 import type {
   CSVRow,
+  ExchangeResult,
   HandshakeRole,
   MessageConnection,
   PreparedExchange,
+  SigningKeyHandle,
 } from "@alcove/core";
 import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
 
@@ -47,6 +49,9 @@ export interface WebPartySetup {
   prepared: PreparedExchange;
   sharedSecret: string;
   expires?: string;
+  /** The identity a signing party signs its receipt with, from this browser's
+   * store; absent, the party signs nothing. */
+  signer?: SigningKeyHandle;
 }
 
 /** What a web party mints when it holds the inviter seat: its own setup plus the
@@ -151,6 +156,10 @@ export interface WebPartyOutcome {
   pairs: Array<[number, number]>;
   /** The next shared secret the terms exchange stored, base64url. */
   nextSecret: string | undefined;
+  /** The role the rendezvous gave this party in the handshake. */
+  handshakeRole: HandshakeRole;
+  /** The whole result, for a test that builds the app's downloads from it. */
+  result: ExchangeResult;
 }
 
 /** The matched pairs an exchange result holds, ordered so two parties'
@@ -222,7 +231,11 @@ export async function exchangeOver(
   handshakeRole: HandshakeRole,
   setup: WebPartySetup,
 ): Promise<WebPartyOutcome> {
-  const { connection: secure, nextSecretInputs } = await authenticateExchange(
+  const {
+    connection: secure,
+    nextSecretInputs,
+    sessionKey,
+  } = await authenticateExchange(
     transport,
     handshakeRole,
     setup.sharedSecret,
@@ -244,10 +257,15 @@ export async function exchangeOver(
         nextSecret = stored;
       },
     },
+    // What runExchangeLifecycle passes a run given a signer: the handshake's
+    // session key beside it, and no partner pin.
+    ...(setup.signer !== undefined && { signer: setup.signer, sessionKey }),
   });
   return {
     partnerIdentity: result.partnerTerms.identity,
     pairs: matchedPairs(result.associationTable),
     nextSecret,
+    handshakeRole,
+    result,
   };
 }

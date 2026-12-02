@@ -96,6 +96,7 @@ import {
   guidedKeysAnnouncement,
   resetToRecommended,
 } from "@psi/inviterEditor";
+import { browserSigner } from "@psi/browserSigning";
 import { receiptsIntentFields } from "@psi/receiptsModel";
 import { runDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
 
@@ -471,6 +472,7 @@ export function InviterScreen() {
     name,
     reading,
     receipts,
+    browserSigning,
     rendezvous,
     runDiagnostics,
     sanitizedNotice,
@@ -820,6 +822,7 @@ export function InviterScreen() {
     options: runOptions,
     runDiagnostics: runDiagnosticsFields,
     receipts: receiptsIntentFields(receipts),
+    signer: transport === "browser" ? browserSigner(browserSigning) : undefined,
     loadedEnforcementRecords,
     mountedConfigurationOpened: runsOpenedConfiguration(mountedConfiguration),
     mountedConfigurationConverted:
@@ -2204,6 +2207,10 @@ export function InviterScreen() {
                 inPlaceSigningIdentity={inPlaceSigningIdentity}
                 onReceipts={(draft) =>
                   dispatch({ type: "receipts-chosen", draft })
+                }
+                browserSigning={browserSigning}
+                onBrowserSigning={(choice) =>
+                  dispatch({ type: "browser-signing-chosen", choice })
                 }
                 onLifetime={(seconds) =>
                   applyEditor(editorWithLifetime(editor, seconds))

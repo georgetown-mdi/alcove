@@ -1,0 +1,302 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import {
+  Alert,
+  Button,
+  Checkbox,
+  CopyButton,
+  FileButton,
+  Group,
+  NativeSelect,
+  Stack,
+  Text,
+} from "@mantine/core";
+
+import { alertRoleFor } from "@theme";
+
+import {
+  MAX_SIGNING_IDENTITY_FILE_BYTES,
+  OVERSIZE_IDENTITY_FILE_MESSAGE,
+  SigningIdentityRefusedError,
+  createSigningIdentity,
+  listSigningIdentities,
+  loadSigningIdentityFile,
+} from "@psi/signingIdentityStore";
+import { browserSigningProblem } from "@psi/browserSigning";
+import styles from "@styles/app.module.css";
+
+import { DisclosureSection } from "../components/DisclosureSection";
+import { NewIdentityFileOffer } from "../components/SigningIdentities";
+import { triggerBlobDownload } from "../components/blobDownload";
+
+import type {
+  BrowserSigningIdentity,
+  SigningIdentityFileOffer,
+} from "@psi/signingIdentityStore";
+import type { BrowserSigningChoice } from "@psi/browserSigning";
+
+/** How long a copied fingerprint's button says so. */
+const COPIED_MS = 1500;
+
+function failureMessage(error: unknown): string {
+  return error instanceof SigningIdentityRefusedError
+    ? error.message
+    : "This browser could not save the identity. Nothing was saved; try again.";
+}
+
+function summaryOf(choice: BrowserSigningChoice): string {
+  if (choice.kind === "off") return "Off";
+  return choice.identity === undefined
+    ? "No identity chosen"
+    : `Signed as "${choice.identity.name}"`;
+}
+
+/**
+ * The signed receipt of an exchange this browser runs, and the identity that
+ * signs it: one already in this browser, a new one, or one loaded from a
+ * file, all through the browser's identity store. Choosing an identity sets
+ * the exchange's party name to the one its certificate states, through
+ * `onChoice`. A new identity is named `partyName`, and its file is offered
+ * until Done, another make or load, or the card unmounting.
+ */
+export function SignedReceiptCard({
+  choice,
+  partyName,
+  onChoice,
+}: {
+  choice: BrowserSigningChoice;
+  /** The party name the exchange's terms state. */
+  partyName: string;
+  onChoice: (choice: BrowserSigningChoice) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [identities, setIdentities] = useState<Array<BrowserSigningIdentity>>(
+    [],
+  );
+  const [made, setMade] = useState<{ name: string; written: boolean }>();
+  const [refusal, setRefusal] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const offer = useRef<SigningIdentityFileOffer | undefined>(undefined);
+  const unmounted = useRef(false);
+  const resetFileChoice = useRef<() => void>(null);
+
+  const reload = useCallback(() => {
+    void listSigningIdentities().then(
+      (entries) => {
+        if (unmounted.current) return;
+        setIdentities(
+          entries.flatMap((entry) =>
+            entry.kind === "usable" ? [entry.identity] : [],
+          ),
+        );
+      },
+      () => undefined,
+    );
+  }, []);
+
+  useEffect(() => {
+    unmounted.current = false;
+    reload();
+    return () => {
+      unmounted.current = true;
+      offer.current?.discard();
+      offer.current = undefined;
+    };
+  }, [reload]);
+
+  function replaceOffer(next: SigningIdentityFileOffer | undefined) {
+    offer.current?.discard();
+    offer.current = next;
+  }
+
+  function choose(identity: BrowserSigningIdentity) {
+    onChoice({ kind: "on", identity });
+  }
+
+  function make() {
+    setRefusal(undefined);
+    setBusy(true);
+    void createSigningIdentity(partyName)
+      .then(
+        (created) => {
+          if (unmounted.current) {
+            created.file.discard();
+            return;
+          }
+          replaceOffer(created.file);
+          setMade({ name: created.identity.name, written: false });
+          choose(created.identity);
+        },
+        (error: unknown) => setRefusal(failureMessage(error)),
+      )
+      .finally(() => {
+        setBusy(false);
+        reload();
+      });
+  }
+
+  function load(file: File | null) {
+    if (file === null) return;
+    resetFileChoice.current?.();
+    if (file.size > MAX_SIGNING_IDENTITY_FILE_BYTES) {
+      setRefusal(OVERSIZE_IDENTITY_FILE_MESSAGE);
+      return;
+    }
+    setRefusal(undefined);
+    setBusy(true);
+    void file
+      .text()
+      .then(loadSigningIdentityFile)
+      .then(
+        ({ identity }) => {
+          if (unmounted.current) return;
+          replaceOffer(undefined);
+          setMade(undefined);
+          choose(identity);
+        },
+        (error: unknown) => setRefusal(failureMessage(error)),
+      )
+      .finally(() => {
+        setBusy(false);
+        reload();
+      });
+  }
+
+  function writeFile() {
+    const current = offer.current;
+    if (current === undefined || made === undefined) return;
+    triggerBlobDownload(
+      current.fileName,
+      current.contents(),
+      "application/json",
+    );
+    setMade({ ...made, written: true });
+  }
+
+  const chosen = choice.kind === "on" ? choice.identity : undefined;
+  const nameProblem =
+    chosen === undefined ? undefined : browserSigningProblem(choice, partyName);
+
+  return (
+    <DisclosureSection
+      label="Signed receipt"
+      summary={summaryOf(choice)}
+      open={open}
+      onToggle={setOpen}
+      headingOrder={2}
+    >
+      <Stack gap="md" mt="sm">
+        <Checkbox
+          label="Sign a receipt"
+          description="You and your partner both sign it, and anyone can check it later. Your partner must sign too."
+          checked={choice.kind === "on"}
+          onChange={(event) => {
+            if (event.currentTarget.checked) {
+              onChoice({ kind: "on", identity: undefined });
+              return;
+            }
+            replaceOffer(undefined);
+            setMade(undefined);
+            setRefusal(undefined);
+            onChoice({ kind: "off" });
+          }}
+        />
+        {choice.kind === "on" && (
+          <>
+            <NativeSelect
+              label="Sign as"
+              value={chosen?.fingerprint ?? ""}
+              data={[
+                { value: "", label: "Choose an identity", disabled: true },
+                ...identities.map((identity) => ({
+                  value: identity.fingerprint,
+                  label: `${identity.name} (${identity.fingerprint.slice(0, 8)})`,
+                })),
+              ]}
+              onChange={(event) => {
+                const picked = identities.find(
+                  (identity) =>
+                    identity.fingerprint === event.currentTarget.value,
+                );
+                if (picked !== undefined) choose(picked);
+              }}
+            />
+            {chosen !== undefined && (
+              <Group gap="xs" wrap="nowrap" align="center">
+                <Text
+                  size="sm"
+                  className={`${styles.mono} ${styles.wrapAnywhere}`}
+                  aria-label="Your fingerprint"
+                >
+                  {chosen.fingerprint}
+                </Text>
+                <CopyButton value={chosen.fingerprint} timeout={COPIED_MS}>
+                  {({ copied, copy }) => (
+                    <Button
+                      variant="default"
+                      size="compact-xs"
+                      onClick={copy}
+                      aria-label={
+                        copied
+                          ? "Your fingerprint copied"
+                          : "Copy your fingerprint"
+                      }
+                    >
+                      {copied ? "Copied" : "Copy"}
+                    </Button>
+                  )}
+                </CopyButton>
+              </Group>
+            )}
+            {nameProblem !== undefined && (
+              <Text size="sm" c="error">
+                {nameProblem}
+              </Text>
+            )}
+            <Group gap="sm">
+              <Button
+                variant="default"
+                disabled={busy || partyName === ""}
+                onClick={make}
+              >
+                {`Make a new identity for "${partyName}"`}
+              </Button>
+              <FileButton
+                accept="application/json,.json"
+                onChange={load}
+                resetRef={resetFileChoice}
+                disabled={busy}
+              >
+                {(props) => (
+                  <Button variant="default" disabled={busy} {...props}>
+                    Load an identity from a file
+                  </Button>
+                )}
+              </FileButton>
+            </Group>
+            {made !== undefined && (
+              <NewIdentityFileOffer
+                name={made.name}
+                written={made.written}
+                onWrite={writeFile}
+                onDone={() => {
+                  replaceOffer(undefined);
+                  setMade(undefined);
+                }}
+              />
+            )}
+            {refusal !== undefined && (
+              <Alert
+                color="error"
+                role={alertRoleFor("error")}
+                title="The identity was not added"
+              >
+                {refusal}
+              </Alert>
+            )}
+          </>
+        )}
+      </Stack>
+    </DisclosureSection>
+  );
+}

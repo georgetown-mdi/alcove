@@ -713,9 +713,14 @@ the ECDSA P-256 private key that signs for it. The code is
   browser. The console withholds it: the console's browser does no exchange
   work, and the console's identity is the container's file
   ([console-signing-identity-custody.md](../notes/console-signing-identity-custody.md)).
-- **A stated limit: no exchange signs with a browser identity yet.** The
-  exchange screens' identity setting and signed-receipt offer use this store
-  when they are built.
+- **Signing an exchange.** The hosted app's invite and accept screens offer a
+  signed receipt on an exchange run in the browser, with an identity made,
+  chosen from this store, or loaded from a file through the same calls as the
+  list. The run signs with the stored `CryptoKey`, which is not extractable.
+  The console withholds the setting, for the reason above.
+- **A stated limit: a recurring exchange does not sign yet.** Its stored
+  record keeps no identity and no partner pin, so a scheduled run signs no
+  receipt.
 
 **Held by**: `apps/web/test/unit/psi/signingIdentityStore.test.ts` (a loaded
 identity file signs a receipt that verifies, every export path refused, a
@@ -725,7 +730,13 @@ and each refused stored entry); `apps/web/test/browser/signingIdentities.test.ts
 refused make or load);
 `apps/web/test/interop/signingIdentityFileCli.test.ts` (a file the browser
 offers loads in the built `alcove` under the same fingerprint, and one
-`alcove` made loads in the browser).
+`alcove` made loads in the browser);
+`apps/web/test/browser/signedReceiptCard.test.ts` (an exchange's identity
+made, reused, or loaded in Chromium, the party name it sets, and the sentence a
+different name gets); `apps/web/test/interop/cliWebSignedReceipt.test.ts` (a
+web party signing with a stored identity and the built `alcove` complete a
+signed exchange with either side inviting, and both receipts pass
+`alcove verify-receipt`).
 
 ## Browser SFTP run password
 
