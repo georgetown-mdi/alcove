@@ -19,15 +19,18 @@ import {
 } from "@alcove/core/testing";
 
 import {
-  SIGNING_IDENTITY_STORE_NAME,
-  openManagedExchangeDatabase,
-} from "@psi/managed/managedExchangeStore";
-import {
+  MAX_SIGNING_IDENTITY_FILE_BYTES,
+  OVERSIZE_IDENTITY_FILE_MESSAGE,
+  UNUSABLE_STORED_IDENTITY_MESSAGE,
   deleteSigningIdentity,
   getSigningIdentity,
   listSigningIdentities,
   loadSigningIdentityFile,
 } from "@psi/signingIdentityStore";
+import {
+  SIGNING_IDENTITY_STORE_NAME,
+  openManagedExchangeDatabase,
+} from "@psi/managed/managedExchangeStore";
 import { SigningIdentities } from "@components/SigningIdentities";
 
 import certVectorsRaw from "../../../../packages/core/test/vectors/signing-cert-vectors.json?raw";
@@ -71,6 +74,77 @@ async function rawStored(fingerprint: string): Promise<unknown> {
   } finally {
     db.close();
   }
+}
+
+/** Store `value` under `storedUnder` as is, on its own connection. */
+async function putRaw(storedUnder: string, value: unknown): Promise<void> {
+  const db = await openManagedExchangeDatabase();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(
+        SIGNING_IDENTITY_STORE_NAME,
+        "readwrite",
+      );
+      transaction
+        .objectStore(SIGNING_IDENTITY_STORE_NAME)
+        .put(value, storedUnder);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/** The fingerprint of the stored identity named `name`. */
+async function fingerprintNamed(name: string): Promise<string> {
+  for (const entry of await listSigningIdentities())
+    if (entry.kind === "usable" && entry.identity.name === name)
+      return entry.identity.fingerprint;
+  throw new Error(`no identity named ${name} is stored`);
+}
+
+/** Make an identity named `name` through the section and wait for its offer. */
+async function makeIdentity(name: string): Promise<void> {
+  await userEvent.fill(
+    page.getByRole("textbox", { name: "Name or agency" }),
+    name,
+  );
+  await userEvent.click(
+    page.getByRole("button", { name: "Make a new identity" }),
+  );
+  await expect.element(page.getByText(`Made "${name}"`)).toBeInTheDocument();
+}
+
+/** Press the offer's save control and read back the file it wrote. */
+async function saveOffered(): Promise<{
+  fileName: string;
+  fingerprint: string;
+}> {
+  const downloads = captureDownloads();
+  try {
+    await userEvent.click(
+      page.getByRole("button", { name: /^Save (to a file|again)$/ }),
+    );
+    await downloads.settled();
+  } finally {
+    downloads.restore();
+  }
+  expect(downloads.captured).toHaveLength(1);
+  const written = await parseSigningIdentity(
+    JSON.parse(downloads.captured[0].text),
+  );
+  return {
+    fileName: downloads.captured[0].fileName,
+    fingerprint: await computeCertificateFingerprint(written.certificate),
+  };
+}
+
+/** The section's file input. */
+function fileInput() {
+  return page.elementLocator(
+    document.querySelector('input[type="file"]') as HTMLElement,
+  );
 }
 
 async function clearIdentities(): Promise<void> {
@@ -149,16 +223,7 @@ describe("the list", () => {
       .element(page.getByText("This browser holds no signing identities."))
       .toBeInTheDocument();
 
-    await userEvent.fill(
-      page.getByRole("textbox", { name: "Name or agency" }),
-      "County Health Dept",
-    );
-    await userEvent.click(
-      page.getByRole("button", { name: "Make a new identity" }),
-    );
-    await expect
-      .element(page.getByText('Made "County Health Dept"'))
-      .toBeInTheDocument();
+    await makeIdentity("County Health Dept");
 
     const [entry] = await listSigningIdentities();
     expect(entry.kind).toBe("usable");
@@ -168,33 +233,35 @@ describe("the list", () => {
     await expect
       .element(
         page.getByRole("button", {
-          name: "Copy the fingerprint of County Health Dept",
+          name: "Copy fingerprint of County Health Dept",
         }),
       )
       .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("textbox", { name: "Name or agency" }))
+      .toHaveValue("");
 
-    const downloads = captureDownloads();
-    try {
-      await userEvent.click(
-        page.getByRole("button", { name: "Save to a file" }),
-      );
-      await downloads.settled();
-    } finally {
-      downloads.restore();
-    }
-    expect(downloads.captured).toHaveLength(1);
-    expect(downloads.captured[0].fileName).toBe("alcove-signing-identity.json");
-    const written = await parseSigningIdentity(
-      JSON.parse(downloads.captured[0].text),
+    const written = await saveOffered();
+    expect(written.fileName).toBe(
+      "alcove-signing-identity-County-Health-Dept.json",
     );
-    expect(await computeCertificateFingerprint(written.certificate)).toBe(
-      fingerprint,
-    );
+    expect(written.fingerprint).toBe(fingerprint);
+    await expect
+      .element(
+        page.getByText("Your browser was sent the file.", { exact: false }),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText('to exactly "County Health Dept".', { exact: false }),
+      )
+      .toBeInTheDocument();
 
     await userEvent.click(page.getByRole("button", { name: "Done" }));
-    expect(
-      page.getByRole("button", { name: "Save to a file" }).query(),
-    ).toBeNull();
+    expect(page.getByRole("button", { name: "Save again" }).query()).toBeNull();
+    expect(document.activeElement).toBe(
+      page.getByRole("heading", { name: "Signing identities" }).element(),
+    );
 
     await userEvent.click(page.getByRole("button", { name: "Delete" }));
     await userEvent.click(
@@ -213,10 +280,7 @@ describe("the list", () => {
         page.getByRole("button", { name: "Load an identity from a file" }),
       )
       .toBeEnabled();
-    const input = () =>
-      page.elementLocator(
-        document.querySelector('input[type="file"]') as HTMLElement,
-      );
+    const input = fileInput;
     const [b, a] = certVectors;
 
     await userEvent.upload(
@@ -274,5 +338,144 @@ describe("the list", () => {
         ),
       )
       .toBeInTheDocument();
+  });
+
+  test("a refused make or load keeps the offer of the identity made before it, and only a make that succeeds or Done ends it", async () => {
+    app.render(createElement(SigningIdentities));
+    await makeIdentity("County Health Dept");
+    const first = await fingerprintNamed("County Health Dept");
+    const nameField = page.getByRole("textbox", { name: "Name or agency" });
+    const saveControl = page.getByRole("button", { name: "Save to a file" });
+    await expect
+      .element(page.getByRole("button", { name: "Done without saving" }))
+      .toBeInTheDocument();
+
+    await userEvent.click(
+      page.getByRole("button", { name: "Make a new identity" }),
+    );
+    await expect.element(nameField).toHaveAttribute("aria-invalid", "true");
+    await expect
+      .element(page.getByText("Enter a name for the identity."))
+      .toBeInTheDocument();
+    expect(document.activeElement).toBe(nameField.element());
+    expect(page.getByText("The identity was not added").query()).toBeNull();
+    await expect.element(saveControl).toBeInTheDocument();
+
+    await userEvent.upload(
+      fileInput(),
+      new File(["x".repeat(MAX_SIGNING_IDENTITY_FILE_BYTES + 1)], "large.json"),
+    );
+    await expect
+      .element(
+        page.getByRole("alert").getByText(OVERSIZE_IDENTITY_FILE_MESSAGE),
+      )
+      .toBeInTheDocument();
+    await expect.element(saveControl).toBeInTheDocument();
+
+    await userEvent.upload(
+      fileInput(),
+      new File(["{ not json"], "damaged.json"),
+    );
+    await expect
+      .element(
+        page
+          .getByRole("alert")
+          .getByText("This file is not a signing identity file.", {
+            exact: false,
+          }),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText('Made "County Health Dept"'))
+      .toBeInTheDocument();
+    expect((await saveOffered()).fingerprint).toBe(first);
+
+    await makeIdentity("Lakeside Clinic");
+    expect(page.getByText('Made "County Health Dept"').query()).toBeNull();
+    expect(page.getByText("The identity was not added").query()).toBeNull();
+    expect((await saveOffered()).fingerprint).toBe(
+      await fingerprintNamed("Lakeside Clinic"),
+    );
+
+    await makeIdentity("Riverbend Hospital");
+    await userEvent.click(
+      page.getByRole("button", { name: "Done without saving" }),
+    );
+    expect(page.getByText('Made "Riverbend Hospital"').query()).toBeNull();
+    expect(saveControl.query()).toBeNull();
+    expect(document.activeElement).toBe(
+      page.getByRole("heading", { name: "Signing identities" }).element(),
+    );
+  });
+
+  test("a name the field refuses clears once it is edited", async () => {
+    app.render(createElement(SigningIdentities));
+    const nameField = page.getByRole("textbox", { name: "Name or agency" });
+    await userEvent.click(
+      page.getByRole("button", { name: "Make a new identity" }),
+    );
+    await expect.element(nameField).toHaveAttribute("aria-invalid", "true");
+    await userEvent.fill(nameField, "County Health Dept");
+    await expect.element(nameField).not.toHaveAttribute("aria-invalid", "true");
+    expect(page.getByText("Enter a name for the identity.").query()).toBeNull();
+  });
+
+  test("copying a fingerprint is announced", async () => {
+    app.render(createElement(SigningIdentities));
+    await makeIdentity("County Health Dept");
+    await userEvent.click(
+      page.getByRole("button", {
+        name: /fingerprint of County Health Dept$/,
+      }),
+    );
+    await expect
+      .element(
+        page
+          .getByRole("list", { name: "Signing identities" })
+          .getByRole("status"),
+      )
+      .toHaveTextContent("Copied");
+  });
+
+  test("an unusable entry shows the key it is stored under, and a load that replaces it reports the load", async () => {
+    const [, a] = certVectors;
+    const fingerprint = await computeCertificateFingerprint(
+      a.identityFile.certificate,
+    );
+    await putRaw(fingerprint, {
+      certificate: a.identityFile.certificate,
+      privateKey: "not a key",
+    });
+    app.render(createElement(SigningIdentities));
+    await expect
+      .element(page.getByText(UNUSABLE_STORED_IDENTITY_MESSAGE))
+      .toBeInTheDocument();
+    await expect.element(page.getByText(fingerprint)).toBeInTheDocument();
+
+    await userEvent.click(page.getByRole("button", { name: "Delete" }));
+    await expect
+      .element(
+        page
+          .getByRole("dialog")
+          .getByText("Delete this identity? It cannot be undone here."),
+      )
+      .toBeInTheDocument();
+    await userEvent.click(
+      page.getByRole("dialog").getByRole("button", { name: "Cancel" }),
+    );
+
+    await userEvent.upload(
+      fileInput(),
+      new File(
+        [serializeSigningIdentity(a.identityFile)],
+        "alcove-signing-identity.json",
+      ),
+    );
+    await expect
+      .element(
+        page.getByText(`Loaded "${a.identityFile.certificate.identity}".`),
+      )
+      .toBeInTheDocument();
+    expect(page.getByText(UNUSABLE_STORED_IDENTITY_MESSAGE).query()).toBeNull();
   });
 });

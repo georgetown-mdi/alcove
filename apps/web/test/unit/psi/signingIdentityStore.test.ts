@@ -30,6 +30,7 @@ import {
   getSigningIdentity,
   listSigningIdentities,
   loadSigningIdentityFile,
+  signingIdentityFileName,
 } from "@psi/signingIdentityStore";
 
 import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
@@ -259,6 +260,14 @@ describe("loading the command line's identity file", () => {
 });
 
 describe("making a new identity", () => {
+  test.each([
+    ["County Health Dept", "alcove-signing-identity-County-Health-Dept.json"],
+    ["Département 7 / Nord", "alcove-signing-identity-D-partement-7-Nord.json"],
+    ["保健所", SIGNING_IDENTITY_FILE_NAME],
+  ])("offers the file for %j as %s", (name, fileName) => {
+    expect(signingIdentityFileName(name)).toBe(fileName);
+  });
+
   test("stores the key not extractable and offers the command line's file with the same fingerprint", async () => {
     const { identity, file } = await createSigningIdentity(
       "  County Health Dept ",
@@ -269,7 +278,9 @@ describe("making a new identity", () => {
     await expectExportRefused(
       stored(identity.fingerprint)?.privateKey as CryptoKey,
     );
-    expect(file.fileName).toBe(SIGNING_IDENTITY_FILE_NAME);
+    expect(file.fileName).toBe(
+      "alcove-signing-identity-County-Health-Dept.json",
+    );
 
     const written = await parseSigningIdentity(JSON.parse(file.contents()));
     expect(await computeCertificateFingerprint(written.certificate)).toBe(

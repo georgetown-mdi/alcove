@@ -6,6 +6,7 @@ import {
   CopyButton,
   FileButton,
   TextInput,
+  VisuallyHidden,
 } from "@mantine/core";
 
 import { alertRoleFor } from "@theme";
@@ -26,6 +27,8 @@ import styles from "@styles/app.module.css";
 import { AsyncConfirmButton } from "./AsyncConfirmButton";
 import { triggerBlobDownload } from "./blobDownload";
 
+import type { Ref } from "react";
+
 import type {
   BrowserSigningIdentity,
   SigningIdentityFileOffer,
@@ -35,14 +38,22 @@ import type {
 /** The heading's id, which names the section's list. */
 const HEADING_ID = "signing-identities-heading";
 
-/** What the last make or load left to say. */
+/** How long a copied fingerprint's button and announcement say so. */
+const COPIED_MS = 1500;
+
+/** What the last make or load that succeeded left to say. */
 type Outcome =
   | { kind: "none" }
   | { kind: "made"; identity: BrowserSigningIdentity; written: boolean }
-  | { kind: "loaded"; name: string; added: boolean }
-  | { kind: "refused"; message: string };
+  | { kind: "loaded"; name: string; added: boolean };
 
 const NO_OUTCOME: Outcome = { kind: "none" };
+
+/** The outcome to show beside a new action: a made identity's offer stays
+ * until an action succeeds, any other outcome is cleared. */
+function keepOffer(current: Outcome): Outcome {
+  return current.kind === "made" ? current : NO_OUTCOME;
+}
 
 function refusalMessage(error: unknown): string {
   return error instanceof SigningIdentityRefusedError
@@ -54,16 +65,23 @@ function refusalMessage(error: unknown): string {
  * The signing identities this browser holds: each one's name and
  * fingerprint, with a copy of the fingerprint and a delete, and the controls
  * that make a new identity or load one from the command line's identity file.
- * A new identity's file is offered until the operator is done with it, then
- * discarded, also when the section unmounts.
+ * A new identity's file is offered until Done, a make or load that succeeds,
+ * or the section unmounting; a refused or failed make or load leaves it
+ * offered, its alert shown beside the refusal.
  */
 export function SigningIdentities() {
   const [listing, setListing] = useState<Array<SigningIdentityListing>>();
   const [unreadable, setUnreadable] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(NO_OUTCOME);
+  const [refusal, setRefusal] = useState<string>();
+  const [name, setName] = useState("");
+  const [nameError, setNameError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const offer = useRef<SigningIdentityFileOffer | undefined>(undefined);
+  const unmounted = useRef(false);
   const resetFileChoice = useRef<() => void>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
 
   const reload = useCallback(() => {
     void listSigningIdentities().then(
@@ -76,54 +94,82 @@ export function SigningIdentities() {
   }, []);
 
   useEffect(() => {
+    unmounted.current = false;
     reload();
-    return () => offer.current?.discard();
+    return () => {
+      unmounted.current = true;
+      offer.current?.discard();
+      offer.current = undefined;
+    };
   }, [reload]);
 
-  function finishOffer() {
+  function replaceOffer(next: SigningIdentityFileOffer | undefined) {
     offer.current?.discard();
-    offer.current = undefined;
+    offer.current = next;
   }
 
-  function run(step: () => Promise<Outcome>) {
-    finishOffer();
-    setOutcome(NO_OUTCOME);
+  function settle() {
+    setBusy(false);
+    reload();
+  }
+
+  function make() {
+    setRefusal(undefined);
+    setNameError(undefined);
+    setOutcome(keepOffer);
     setBusy(true);
-    void step()
-      .then(setOutcome, (error: unknown) =>
-        setOutcome({ kind: "refused", message: refusalMessage(error) }),
+    void createSigningIdentity(name)
+      .then(
+        (made) => {
+          if (unmounted.current) {
+            made.file.discard();
+            return;
+          }
+          replaceOffer(made.file);
+          setOutcome({ kind: "made", identity: made.identity, written: false });
+          setName("");
+        },
+        (error: unknown) => {
+          if (error instanceof SigningIdentityRefusedError) {
+            setNameError(error.message);
+            nameInput.current?.focus();
+          } else setRefusal(refusalMessage(error));
+        },
       )
-      .finally(() => {
-        setBusy(false);
-        reload();
-      });
-  }
-
-  function make(name: string) {
-    run(async () => {
-      const made = await createSigningIdentity(name);
-      offer.current = made.file;
-      return { kind: "made", identity: made.identity, written: false };
-    });
+      .finally(settle);
   }
 
   function load(file: File | null) {
     if (file === null) return;
     resetFileChoice.current?.();
+    setNameError(undefined);
+    setOutcome(keepOffer);
     if (file.size > MAX_SIGNING_IDENTITY_FILE_BYTES) {
-      finishOffer();
-      setOutcome({
-        kind: "refused",
-        message: OVERSIZE_IDENTITY_FILE_MESSAGE,
-      });
+      setRefusal(OVERSIZE_IDENTITY_FILE_MESSAGE);
       return;
     }
-    run(async () => {
-      const { identity, added } = await loadSigningIdentityFile(
-        await file.text(),
-      );
-      return { kind: "loaded", name: identity.name, added };
-    });
+    setRefusal(undefined);
+    setBusy(true);
+    const unusableBefore = new Set(
+      (listing ?? []).flatMap((entry) =>
+        entry.kind === "unusable" ? [entry.storedUnder] : [],
+      ),
+    );
+    void file
+      .text()
+      .then(loadSigningIdentityFile)
+      .then(
+        ({ identity, added }) => {
+          replaceOffer(undefined);
+          setOutcome({
+            kind: "loaded",
+            name: identity.name,
+            added: added || unusableBefore.has(identity.fingerprint),
+          });
+        },
+        (error: unknown) => setRefusal(refusalMessage(error)),
+      )
+      .finally(settle);
   }
 
   function writeFile() {
@@ -139,7 +185,12 @@ export function SigningIdentities() {
 
   return (
     <section className={styles.importSection} aria-labelledby={HEADING_ID}>
-      <h2 id={HEADING_ID} className={styles.lobbyHelpHeading}>
+      <h2
+        id={HEADING_ID}
+        ref={heading}
+        tabIndex={-1}
+        className={styles.lobbyHelpHeading}
+      >
         Signing identities
       </h2>
       <p className={`${styles.small} ${styles.sub}`}>
@@ -175,11 +226,32 @@ export function SigningIdentities() {
         outcome={outcome}
         onWrite={writeFile}
         onDone={() => {
-          finishOffer();
+          replaceOffer(undefined);
           setOutcome(NO_OUTCOME);
+          heading.current?.focus();
         }}
       />
-      <NewIdentityForm busy={busy} onMake={make} />
+      {refusal !== undefined && (
+        <Alert
+          color="error"
+          role={alertRoleFor("error")}
+          title="The identity was not added"
+          mb="sm"
+        >
+          {refusal}
+        </Alert>
+      )}
+      <NewIdentityForm
+        name={name}
+        error={nameError}
+        inputRef={nameInput}
+        busy={busy}
+        onNameChange={(value) => {
+          setName(value);
+          setNameError(undefined);
+        }}
+        onMake={make}
+      />
       <FileButton
         accept="application/json,.json"
         onChange={load}
@@ -203,39 +275,63 @@ function IdentityRow({
   entry: SigningIdentityListing;
   onDeleted: () => void;
 }) {
+  const [copyStatus, setCopyStatus] = useState("");
+  const statusTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(statusTimer.current), []);
+  function announceCopied() {
+    setCopyStatus("Copied");
+    window.clearTimeout(statusTimer.current);
+    statusTimer.current = window.setTimeout(() => setCopyStatus(""), COPIED_MS);
+  }
+
   const storedUnder =
     entry.kind === "usable" ? entry.identity.fingerprint : entry.storedUnder;
-  const named =
-    entry.kind === "usable" ? `"${entry.identity.name}"` : "this identity";
   return (
     <li className={styles.savedRow}>
       <div className={styles.savedRowMain}>
         {entry.kind === "usable" ? (
           <>
             <span className={styles.savedRowLabel}>{entry.identity.name}</span>
-            <span className={`${styles.small} ${styles.mono}`}>
+            <span
+              className={`${styles.small} ${styles.mono} ${styles.wrapAnywhere}`}
+            >
               {entry.identity.fingerprint}
             </span>
           </>
         ) : (
-          <span className={styles.small}>
-            {UNUSABLE_STORED_IDENTITY_MESSAGE}
-          </span>
+          <>
+            <span
+              className={`${styles.small} ${styles.mono} ${styles.wrapAnywhere}`}
+            >
+              {entry.storedUnder}
+            </span>
+            <span className={styles.small}>
+              {UNUSABLE_STORED_IDENTITY_MESSAGE}
+            </span>
+          </>
         )}
       </div>
       <div className={styles.savedRowActions}>
         {entry.kind === "usable" && (
-          <CopyButton value={entry.identity.fingerprint} timeout={1500}>
-            {({ copied, copy }) => (
-              <Button
-                variant="default"
-                onClick={copy}
-                aria-label={`Copy the fingerprint of ${entry.identity.name}`}
-              >
-                {copied ? "Copied" : "Copy fingerprint"}
-              </Button>
-            )}
-          </CopyButton>
+          <>
+            <CopyButton value={entry.identity.fingerprint} timeout={COPIED_MS}>
+              {({ copied, copy }) => (
+                <Button
+                  variant="default"
+                  onClick={() => {
+                    copy();
+                    announceCopied();
+                  }}
+                  aria-label={`${copied ? "Copied" : "Copy"} fingerprint of ${entry.identity.name}`}
+                >
+                  {copied ? "Copied" : "Copy fingerprint"}
+                </Button>
+              )}
+            </CopyButton>
+            <VisuallyHidden role="status" aria-live="polite" aria-atomic="true">
+              {copyStatus}
+            </VisuallyHidden>
+          </>
         )}
         <AsyncConfirmButton
           triggerLabel="Delete"
@@ -249,8 +345,9 @@ function IdentityRow({
           }}
         >
           <p>
-            Delete {named}? This browser can no longer sign with it. It cannot
-            be undone here.
+            {entry.kind === "usable"
+              ? `Delete "${entry.identity.name}"? This browser can no longer sign with it. It cannot be undone here.`
+              : "Delete this identity? It cannot be undone here."}
           </p>
           <p className={`${styles.small} ${styles.sub}`}>
             If you saved its file, you can load it again. Otherwise a new
@@ -274,17 +371,6 @@ function OutcomeAlert({
   switch (outcome.kind) {
     case "none":
       return null;
-    case "refused":
-      return (
-        <Alert
-          color="error"
-          role={alertRoleFor("error")}
-          title="The identity was not added"
-          mb="sm"
-        >
-          {outcome.message}
-        </Alert>
-      );
     case "loaded":
       return (
         <Alert color="success" mb="sm">
@@ -297,20 +383,36 @@ function OutcomeAlert({
       return (
         <Alert
           color={outcome.written ? "success" : "warn"}
+          role={alertRoleFor(outcome.written ? "success" : "warn")}
           title={`Made "${outcome.identity.name}"`}
           mb="sm"
         >
-          <p className={styles.small}>
-            {outcome.written
-              ? "The file is in your downloads. Keep it private: anyone with it can sign as you."
-              : "Save it to a file to use it in the command line app or another browser. You can only do this now."}
-          </p>
+          {outcome.written ? (
+            <>
+              <p className={styles.small}>
+                Your browser was sent the file. Keep it private: anyone with it
+                can sign as you.
+              </p>
+              <p className={styles.small}>
+                On the command line machine, make the file readable only by you,
+                set <code>signing.identity_file</code> to its path, and set{" "}
+                <code>linkage_terms.identity</code> in the configuration to
+                exactly &quot;{outcome.identity.name}&quot;.
+              </p>
+            </>
+          ) : (
+            <p className={styles.small}>
+              Save it to a file to use it in the command line app or another
+              browser. You can only do this now: Done, making or loading another
+              identity, or leaving this page discards it.
+            </p>
+          )}
           <div className={styles.savedRowActions}>
             <Button variant="default" onClick={onWrite}>
               {outcome.written ? "Save again" : "Save to a file"}
             </Button>
             <Button variant="subtle" onClick={onDone}>
-              Done
+              {outcome.written ? "Done" : "Done without saving"}
             </Button>
           </div>
         </Alert>
@@ -319,25 +421,34 @@ function OutcomeAlert({
 }
 
 function NewIdentityForm({
+  name,
+  error,
+  inputRef,
   busy,
+  onNameChange,
   onMake,
 }: {
+  name: string;
+  error: string | undefined;
+  inputRef: Ref<HTMLInputElement>;
   busy: boolean;
-  onMake: (name: string) => void;
+  onNameChange: (name: string) => void;
+  onMake: () => void;
 }) {
-  const [name, setName] = useState("");
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        onMake(name);
+        onMake();
       }}
     >
       <TextInput
+        ref={inputRef}
         label="Name or agency"
-        description="The party name your exchanges state."
+        description="The name your partner sees in the exchange terms."
         value={name}
-        onChange={(event) => setName(event.currentTarget.value)}
+        error={error}
+        onChange={(event) => onNameChange(event.currentTarget.value)}
       />
       <Button type="submit" mt="sm" disabled={busy}>
         Make a new identity

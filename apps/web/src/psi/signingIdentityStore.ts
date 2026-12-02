@@ -32,6 +32,7 @@ import {
   requestPersistentStorage,
   runTransaction,
 } from "./managed/managedExchangeStore";
+import { exchangeLabelFileFragment } from "./parkedResults";
 
 import type {
   SigningCertificate,
@@ -61,7 +62,8 @@ export type SigningIdentityListing =
 /**
  * The command line's identity file for an identity made in this browser,
  * offered for writing once. Its text holds the private key, so the page
- * discards it once the operator has written it or turned it down.
+ * discards it once the operator is done with it or makes or loads another
+ * identity.
  */
 export interface SigningIdentityFileOffer {
   /** The file name the download suggests. */
@@ -97,9 +99,20 @@ export class SigningIdentityRefusedError extends Error {
   }
 }
 
-/** The file name a new identity's file is offered under: the command line's
- * own example name. */
+/** The command line's own example name for an identity file, offered for a
+ * name that reduces to no file-name fragment. */
 export const SIGNING_IDENTITY_FILE_NAME = "alcove-signing-identity.json";
+
+/** The file name a new identity's file is offered under:
+ * `alcove-signing-identity-<name>.json`, the name reduced by
+ * {@link exchangeLabelFileFragment}, or {@link SIGNING_IDENTITY_FILE_NAME}
+ * where it reduces to nothing. */
+export function signingIdentityFileName(name: string): string {
+  const fragment = exchangeLabelFileFragment(name);
+  return fragment === ""
+    ? SIGNING_IDENTITY_FILE_NAME
+    : `alcove-signing-identity-${fragment}.json`;
+}
 
 /**
  * The largest identity file read: the name at the terms' cap with every code
@@ -128,8 +141,8 @@ const REFUSALS = {
   emptyName: "Enter a name for the identity.",
   oversize: OVERSIZE_IDENTITY_FILE_MESSAGE,
   notJson:
-    "This file is not a signing identity file. Choose the " +
-    `${SIGNING_IDENTITY_FILE_NAME} file Alcove wrote.`,
+    "This file is not a signing identity file. Choose the signing identity " +
+    "file Alcove wrote.",
   otherVersion:
     "This signing identity file was written by a different version of " +
     "Alcove, which this page cannot read. Make a new identity, or load a " +
@@ -221,7 +234,7 @@ export async function createSigningIdentity(
   return {
     identity,
     file: {
-      fileName: SIGNING_IDENTITY_FILE_NAME,
+      fileName: signingIdentityFileName(identity.name),
       contents: () => {
         if (document === undefined)
           throw new Error("the identity file was discarded");

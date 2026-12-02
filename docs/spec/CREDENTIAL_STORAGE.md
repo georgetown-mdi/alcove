@@ -672,9 +672,13 @@ the ECDSA P-256 private key that signs for it. The code is
   identity file (`alcove-signing-identity/v1`) from a newly generated key, and
   stores the private key imported from that file not extractable. The page
   holds the file's text, the one readable copy of the private key, only to
-  offer it as a download, and drops it once the operator is done with the
-  offer or leaves the page. JavaScript cannot erase a string, so the text
-  stays in the page's memory until it is collected.
+  offer it as a download named `alcove-signing-identity-<name>.json`, the name
+  reduced by `exchangeLabelFileFragment`, or `alcove-signing-identity.json`
+  where the name reduces to nothing. It drops the text when the operator
+  presses Done, when a later make or load succeeds, or when the operator
+  leaves the page; a make or load that is refused or fails leaves it offered.
+  JavaScript cannot erase a string, so the text stays in the page's memory
+  until it is collected.
 - **Loaded from a file.** `loadSigningIdentityFile` reads the command line's
   identity file through the sensitive JSON parse and states no part of the file
   in a refusal. It refuses a file over `MAX_SIGNING_IDENTITY_FILE_BYTES`, one
@@ -696,12 +700,15 @@ the ECDSA P-256 private key that signs for it. The code is
 - **What it exposes.** Script running in the application's origin, or anyone
   who opens the browser profile in the browser, can sign as the identity, and
   so sign receipts in its name; script in the origin can also read a new
-  identity's file while it is offered. Someone who reads the profile's files on
-  disk can read the private key, as for the SFTP client key above (measured in
-  Chromium for that key; not measured for this one).
+  identity's file while it is offered, and for up to 60 seconds after each
+  save, through the download's object URL (`REVOKE_DELAY_MS` in
+  `apps/web/src/components/blobDownload.ts`). Someone who reads the profile's
+  files on disk can read the private key, as for the SFTP client key above
+  (measured in Chromium for that key; not measured for this one).
 - **The list.** The hosted app's recurring-exchanges page lists each identity's
   name and fingerprint, copies the fingerprint, and deletes the identity, with
-  the controls that make a new one or load one from a file. The console
+  the controls that make a new one or load one from a file. An unusable entry
+  is listed by the key it is stored under. The console
   withholds it: the console's browser does no exchange work, and the console's
   identity is the container's file
   ([console-signing-identity-custody.md](../notes/console-signing-identity-custody.md)).
@@ -711,9 +718,10 @@ the ECDSA P-256 private key that signs for it. The code is
 
 **Held by**: `apps/web/test/unit/psi/signingIdentityStore.test.ts` (a loaded
 identity file signs a receipt that verifies, every export path refused, a
-mismatched or damaged file refused, the offered file's fingerprint, and each
-refused stored entry); `apps/web/test/browser/signingIdentities.test.ts` (the
-same in Chromium's IndexedDB, and the list);
+mismatched or damaged file refused, the offered file's name and fingerprint,
+and each refused stored entry); `apps/web/test/browser/signingIdentities.test.ts`
+(the same in Chromium's IndexedDB, and the list, with the offer kept through a
+refused make or load);
 `apps/web/test/interop/signingIdentityFileCli.test.ts` (a file the browser
 offers loads in the built `alcove` under the same fingerprint, and one
 `alcove` made loads in the browser).
