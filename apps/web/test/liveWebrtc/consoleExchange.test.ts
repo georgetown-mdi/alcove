@@ -7,6 +7,10 @@ import { commands } from "vitest/browser";
 import { decodeInvitation, snakeizeKeys } from "@alcove/core";
 
 import {
+  acceptedSignalingServer,
+  webrtcEndpointForSignalingServer,
+} from "@console/signalingServerModel";
+import {
   acceptorColumnsEditorState,
   acceptorInitialColumnsState,
   acceptorLaunchPayload,
@@ -16,13 +20,14 @@ import {
   acceptorWebrtcTransport,
 } from "@exchange/useAcceptorExchange";
 import {
+  consoleInvitationRequest,
   inviterServerJobConfig,
   inviterServerJobTransport,
 } from "@exchange/useInviterExchange";
-import { acceptedSignalingServer } from "@console/signalingServerModel";
 import { generateInvitation } from "@psi/invitation";
 import { intentFor } from "@psi/jobClient/serverJobExchangeDriver";
 import { jobExchangeIntentSchema } from "@jobContract/intentSchemas";
+import { mintConsoleInvitation } from "@psi/jobClient/consoleInvitationClient";
 import { prepareAcceptedInvitation } from "@psi/acceptInvitation";
 
 import {
@@ -34,7 +39,11 @@ import {
   readBrowserCsv,
   runBrowserAcceptor,
 } from "./browserPeer";
-import { CLI_IDENTITY, CLI_PARTY_CSV } from "./legTypes";
+import {
+  CLI_IDENTITY,
+  CLI_PARTY_CSV,
+  CONSOLE_INPUT_FILE_NAME,
+} from "./legTypes";
 
 import type {
   ConsoleAnswer,
@@ -59,11 +68,14 @@ import type { SignalingAddress } from "@psi/transport/signalingAddress";
  * The Node side -- the standalone broker and the console server -- runs behind
  * the vitest browser commands in `legCommands.ts`, and its failures have the
  * leg's environment prefix, as the CLI leg's do (`liveExchange.test.ts`). The
- * console is reached as its browser reaches it: `PUT /api/jobs/webrtc`, then
- * `POST /api/jobs`. The intent is composed by the app's own server-job
- * config and transport helpers and checked against the console's intent
- * schema; the accept sets the console's server through the app's own
- * {@link acceptorWebrtcTransport}, its request forwarded to the console by a
+ * console is reached as its browser reaches it: `PUT /api/jobs/webrtc`, for
+ * an inviter `POST /api/jobs/invitation`, then `POST /api/jobs`. The intent is
+ * composed by the app's own server-job config and transport helpers and
+ * checked against the console's intent schema; the inviter's invitation is
+ * minted by the console's `alcove invite` through the app's own
+ * {@link consoleInvitationRequest} and {@link mintConsoleInvitation}, and the
+ * accept sets the console's server through the app's own
+ * {@link acceptorWebrtcTransport}, each request forwarded to the console by a
  * command, since the page cannot reach the console's origin.
  */
 
@@ -71,6 +83,7 @@ declare module "vitest/internal/browser" {
   interface BrowserCommands {
     startConsoleWebrtcLeg: () => Promise<ConsoleLegStart>;
     putConsoleSignalingServer: (body: string) => Promise<ConsoleAnswer>;
+    postConsoleInvitation: (body: string) => Promise<ConsoleAnswer>;
     createConsoleWebrtcJob: (
       intent: JobWebrtcExchangeIntent,
     ) => Promise<string>;
@@ -93,6 +106,13 @@ const CONSOLE_IDENTITY = CLI_IDENTITY;
  * read. */
 const CONSOLE_INPUT = { kind: "inline", csv: CLI_PARTY_CSV } as const;
 
+/** The same input as the console's mounted file, which a console mint
+ * reads. */
+const CONSOLE_INPUT_FILE = {
+  kind: "workFile",
+  name: CONSOLE_INPUT_FILE_NAME,
+} as const;
+
 /** The webrtc intent the app posts for a server-job config, parsed by the
  * console's own intent schema, so a schema change fails this test where it is
  * made. */
@@ -105,14 +125,30 @@ function webrtcIntent(
   return intent;
 }
 
+/** A fetch that hands the app's request body to `send`, which forwards it to
+ * the one console route it reaches. */
+function forwardedToConsole(
+  send: (body: string) => Promise<ConsoleAnswer>,
+): typeof fetch {
+  return async (_input, init) => {
+    const answer = await send(String(init?.body));
+    return new Response(answer.body, {
+      status: answer.status,
+      headers: { "content-type": "application/json" },
+    });
+  };
+}
+
 /** A fetch that forwards the app's `PUT /api/jobs/webrtc` to the console. */
-const consoleFetch: typeof fetch = async (_input, init) => {
-  const answer = await commands.putConsoleSignalingServer(String(init?.body));
-  return new Response(answer.body, {
-    status: answer.status,
-    headers: { "content-type": "application/json" },
-  });
-};
+const consoleFetch = forwardedToConsole((body) =>
+  commands.putConsoleSignalingServer(body),
+);
+
+/** A fetch that forwards the app's `POST /api/jobs/invitation` to the
+ * console. */
+const consoleMintFetch = forwardedToConsole((body) =>
+  commands.postConsoleInvitation(body),
+);
 
 /** The authored coordination server as an address an invitation names. */
 function authoredAddress(started: ConsoleLegStart): SignalingAddress {
@@ -192,11 +228,26 @@ describe("a console webrtc job invites and a browser peer accepts", () => {
   test("the console job and the browser peer resolve the same intersection", async () => {
     const started = leg();
     const { columns } = await readBrowserCsv(CLI_PARTY_CSV);
+    // The console's `alcove invite` mints the invitation and writes the pair
+    // the run reads, naming the server the console holds.
+    const shownEndpoint = webrtcEndpointForSignalingServer(started.signaling);
     const minted = await generateInvitation({
       allowedRelays: undefined,
       inviterName: CONSOLE_IDENTITY,
       profiledColumns: columns,
       location: locationFor(started),
+      connectionEndpoint: shownEndpoint,
+      mint: (prepared) =>
+        mintConsoleInvitation(
+          consoleInvitationRequest({
+            prepared,
+            inputSource: CONSOLE_INPUT_FILE,
+            transport: inviterServerJobTransport("webrtc", {
+              connectionEndpoint: shownEndpoint,
+            }),
+          }),
+          consoleMintFetch,
+        ),
     });
     // The invitation names the authored server and no relay: the run
     // connects directly or not at all.
@@ -204,12 +255,13 @@ describe("a console webrtc job invites and a browser peer accepts", () => {
     expect((await decodeInvitation(minted.encoded)).connectionEndpoint).toEqual(
       { channel: "webrtc", host, port, path },
     );
+    expect((await commands.consoleWorkingFolderFiles()).keyPresent).toBe(true);
 
     await commands.createConsoleWebrtcJob(
       webrtcIntent(
         inviterServerJobConfig({
           minted,
-          inputSource: CONSOLE_INPUT,
+          inputSource: CONSOLE_INPUT_FILE,
           transport: inviterServerJobTransport("webrtc", minted),
         }),
       ),

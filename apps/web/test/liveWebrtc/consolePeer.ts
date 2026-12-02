@@ -19,7 +19,11 @@ import {
 } from "../integration/prodServer.ts";
 import { cliEntry, pairsFromResultText } from "../interop/cliParty.ts";
 
-import { LEG_ENVIRONMENT_FAILURE } from "./legTypes.ts";
+import {
+  CLI_PARTY_CSV,
+  CONSOLE_INPUT_FILE_NAME,
+  LEG_ENVIRONMENT_FAILURE,
+} from "./legTypes.ts";
 
 import type {
   ConsoleAnswer,
@@ -32,10 +36,12 @@ import type { ChildProcess } from "node:child_process";
 /**
  * The console party of the live WebRTC leg: the built console server, with the
  * job API on, running a webrtc job through its own CLI driver. The test reaches
- * it the way the console's browser does -- `PUT /api/jobs/webrtc`, then
- * `POST /api/jobs` -- and reads the run back through the job's status, events
- * and result routes, so what is exercised is the server's composition of the
- * run, not a configuration the harness wrote.
+ * it the way the console's browser does -- `PUT /api/jobs/webrtc`, for an
+ * inviter `POST /api/jobs/invitation`, then `POST /api/jobs` -- and reads the
+ * run back through the job's status, events and result routes, so what is
+ * exercised is the server's composition of the run, not a configuration the
+ * harness wrote. The working folder holds {@link CLI_PARTY_CSV} as the mounted
+ * input {@link CONSOLE_INPUT_FILE_NAME}.
  */
 
 /** The console party's budget for the whole job: the wait for the browser
@@ -59,6 +65,9 @@ export interface ConsoleParty {
   /** Send `body` as a `PUT /api/jobs/webrtc`, resolving the console's
    * answer. */
   putSignalingServer: (body: string) => Promise<ConsoleAnswer>;
+  /** Send `body` as a `POST /api/jobs/invitation`, resolving the console's
+   * answer. */
+  postInvitation: (body: string) => Promise<ConsoleAnswer>;
   /** Create the webrtc job from `intent`, resolving its id. */
   createJob: (intent: unknown) => Promise<string>;
   /** The working folder's `alcove.yaml` and whether a `.alcove.key` is
@@ -133,6 +142,7 @@ export async function startConsoleParty(
   };
 
   try {
+    writeFileSync(path.join(dataRoot, CONSOLE_INPUT_FILE_NAME), CLI_PARTY_CSV);
     const port = await getFreePort();
     const origin = `http://127.0.0.1:${port}`;
     const spawned = await spawnConsoleServer(port, {
@@ -160,6 +170,15 @@ export async function startConsoleParty(
     const putSignalingServer = async (body: string): Promise<ConsoleAnswer> => {
       const response = await fetch(`${origin}/api/jobs/webrtc`, {
         method: "PUT",
+        headers: { "content-type": "application/json" },
+        body,
+      });
+      return { status: response.status, body: await response.text() };
+    };
+
+    const postInvitation = async (body: string): Promise<ConsoleAnswer> => {
+      const response = await fetch(`${origin}/api/jobs/invitation`, {
+        method: "POST",
         headers: { "content-type": "application/json" },
         body,
       });
@@ -266,6 +285,7 @@ export async function startConsoleParty(
     return {
       signaling: projection,
       putSignalingServer,
+      postInvitation,
       createJob,
       workingFolderFiles,
       openConfiguration,
