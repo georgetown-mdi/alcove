@@ -651,7 +651,7 @@ describe("the import this surface offers works from the read-failed state", () =
       .toBeInTheDocument();
     await userEvent.upload(
       page.elementLocator(
-        document.querySelector('input[type="file"]') as HTMLElement,
+        document.querySelector('input[type="file"][multiple]') as HTMLElement,
       ),
       new File([bytes], "alcove-backup-2026-07-14.json", {
         type: "application/json",

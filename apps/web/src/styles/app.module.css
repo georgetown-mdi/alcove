@@ -94,6 +94,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A long unbroken value, such as a fingerprint, wrapped to a narrow row. */
+.wrapAnywhere {
+  overflow-wrap: anywhere;
+}
+
 .eyebrow {
   font-size: 12px;
   font-weight: 650;

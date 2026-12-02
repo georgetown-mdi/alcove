@@ -143,11 +143,19 @@ export const MANAGED_EXCHANGE_RESULTS_STORE_NAME = "results";
  */
 export const MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME = "sftpClientKeys";
 
+/**
+ * The object store holding this browser's signing identities, each a
+ * certificate and its non-extractable private key, keyed by the certificate's
+ * fingerprint. No exchange owns one, so deleting or clearing exchanges leaves
+ * it. Its shape is governed by {@link ../signingIdentityStore.ts}.
+ */
+export const SIGNING_IDENTITY_STORE_NAME = "signingIdentities";
+
 /** The database schema version this build opens. Bump only for an IndexedDB
  * structural migration (a new object store or index), never for a change to the
  * record's own `schemaVersion`, which the record schema governs.
  * @internal */
-export const IDB_VERSION = 2;
+export const IDB_VERSION = 3;
 
 /**
  * Open (creating or upgrading) the managed-exchange database. The records store is
@@ -176,6 +184,8 @@ export function openManagedExchangeDatabase(): Promise<IDBDatabase> {
         db.createObjectStore(MANAGED_EXCHANGE_RESULTS_STORE_NAME);
       if (!db.objectStoreNames.contains(MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME))
         db.createObjectStore(MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME);
+      if (!db.objectStoreNames.contains(SIGNING_IDENTITY_STORE_NAME))
+        db.createObjectStore(SIGNING_IDENTITY_STORE_NAME);
     };
     request.onsuccess = () => {
       const db = request.result;

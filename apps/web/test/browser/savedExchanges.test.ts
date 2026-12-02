@@ -26,6 +26,10 @@ import {
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
 import {
+  deleteSigningIdentity,
+  listSigningIdentities,
+} from "@psi/signingIdentityStore";
+import {
   encodeManagedExchangeArtifact,
   serializeManagedExchangeArtifact,
 } from "@psi/managed/managedExchangeArtifact";
@@ -742,12 +746,84 @@ describe("saved list route: delete is a fully supported, always-available action
   });
 });
 
+describe("signing identities: a new identity's file offer outlives a list reload", () => {
+  afterEach(async () => {
+    for (const entry of await listSigningIdentities())
+      await deleteSigningIdentity(
+        entry.kind === "usable"
+          ? entry.identity.fingerprint
+          : entry.storedUnder,
+      );
+  });
+
+  /** Make an identity through the section and wait for its file offer. */
+  async function makeIdentity(): Promise<void> {
+    await userEvent.fill(
+      page.getByRole("textbox", { name: "Name or agency" }),
+      "County Health Dept",
+    );
+    await userEvent.click(
+      page.getByRole("button", { name: "Make a new identity" }),
+    );
+    await expect
+      .element(page.getByRole("button", { name: "Save to a file" }))
+      .toBeInTheDocument();
+  }
+
+  /** Remove the first listed exchange, which reloads the list. */
+  async function removeFirstExchange(): Promise<void> {
+    await page.getByRole("button", { name: "Remove" }).first().click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Remove" })
+      .click();
+  }
+
+  test("the list route keeps the offer through a delete's reload", async () => {
+    await createRunnableExchange(newExchange({ label: "Riverbend quarterly" }));
+    app.render(createElement(SavedExchanges));
+    await makeIdentity();
+
+    await removeFirstExchange();
+    await expect
+      .element(page.getByText("You have none saved yet.", { exact: false }))
+      .toBeInTheDocument();
+
+    await expect
+      .element(page.getByText('Made "County Health Dept"'))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Save to a file" }))
+      .toBeInTheDocument();
+  });
+
+  test("the home route keeps the offer through a delete's reload", async () => {
+    await createRunnableExchange(newExchange({ label: "Riverbend quarterly" }));
+    await createRunnableExchange(newExchange({ label: "Lakeside monthly" }));
+    app.render(createElement(SavedExchangesHome));
+    await makeIdentity();
+
+    await removeFirstExchange();
+    await expect
+      .poll(() => page.getByRole("button", { name: "Run" }).all().length)
+      .toBe(1);
+
+    await expect
+      .element(page.getByText('Made "County Health Dept"'))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Save to a file" }))
+      .toBeInTheDocument();
+  });
+});
+
 describe("saved list route: a populated list imports a command-line configuration", () => {
-  /** Choose `bytes` as `name` in the one file input the surface renders. */
+  /** Choose `bytes` as `name` in the import control's file input, the one
+   * taking several files. */
   async function chooseFile(bytes: string, name: string): Promise<void> {
     await userEvent.upload(
       page.elementLocator(
-        document.querySelector('input[type="file"]') as HTMLElement,
+        document.querySelector('input[type="file"][multiple]') as HTMLElement,
       ),
       new File([bytes], name),
     );
@@ -761,7 +837,9 @@ describe("saved list route: a populated list imports a command-line configuratio
     await expect
       .element(page.getByRole("button", { name: "Import a file" }))
       .toBeInTheDocument();
-    expect(document.querySelectorAll('input[type="file"]')).toHaveLength(1);
+    expect(
+      document.querySelectorAll('input[type="file"][multiple]'),
+    ).toHaveLength(1);
   });
 
   test("an alcove.yaml lands beside the listed exchanges as a configuration only", async () => {
@@ -946,13 +1024,13 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
 });
 
 describe("saved list route: an alcove.yaml imports with the .alcove.key beside it", () => {
-  /** Choose `files` in the one file input the surface renders, as one pick. */
+  /** Choose `files` in the import control's file input, as one pick. */
   async function chooseFiles(
     files: Array<{ bytes: string; name: string }>,
   ): Promise<void> {
     await userEvent.upload(
       page.elementLocator(
-        document.querySelector('input[type="file"]') as HTMLElement,
+        document.querySelector('input[type="file"][multiple]') as HTMLElement,
       ),
       files.map(({ bytes, name }) => new File([bytes], name)),
     );
