@@ -4,10 +4,12 @@ import { startStandaloneBroker } from "../utils/standaloneBroker.ts";
 
 import { CLI_IDENTITY, LEG_ENVIRONMENT_FAILURE } from "./legTypes.ts";
 import { startCliInviter, startCliRelayInviter } from "./cliPeer.ts";
+import { makeSignedCliParty } from "./signedCliPeer.ts";
 import { startConsoleParty } from "./consolePeer.ts";
 import { startLiveRelay } from "./liveRelay.ts";
 
 import type {
+  BrowserReceiptFiles,
   ConsoleAnswer,
   ConsoleJobOutcome,
   ConsoleLegStart,
@@ -17,10 +19,15 @@ import type {
   LiveRelayLegOutcome,
   LiveRelayLegStart,
   LiveRelayObservations,
+  MadeIdentityFile,
+  ReceiptVerification,
+  SignedCliOutcome,
+  SignedLegStart,
 } from "./legTypes.ts";
 import type { CliInviter } from "./cliPeer.ts";
 import type { ConsoleParty } from "./consolePeer.ts";
 import type { LiveRelay } from "./liveRelay.ts";
+import type { SignedCliParty } from "./signedCliPeer.ts";
 import type { StandaloneBroker } from "../utils/standaloneBroker.ts";
 
 /**
@@ -36,8 +43,10 @@ import type { StandaloneBroker } from "../utils/standaloneBroker.ts";
  *
  * The state below is per vitest node process. The leg's broker, the signaling
  * probe's broker (`signalingProbe.test.ts`), the console leg's broker
- * (`consoleExchange.test.ts`) and the relay case's broker
- * (`relayUnused.test.ts`) are held apart, so no file stops another's broker.
+ * (`consoleExchange.test.ts`), the relay case's broker
+ * (`relayUnused.test.ts`) and the signed leg's broker
+ * (`signedScreensExchange.test.ts`) are held apart, so no file stops another's
+ * broker.
  */
 
 let broker: StandaloneBroker | undefined;
@@ -48,6 +57,8 @@ let consoleParty: ConsoleParty | undefined;
 let relayBroker: StandaloneBroker | undefined;
 let relay: LiveRelay | undefined;
 let relayInviter: CliInviter | undefined;
+let signedBroker: StandaloneBroker | undefined;
+let signedParty: SignedCliParty | undefined;
 
 /**
  * Start the broker on its own loopback origin, then an `alcove invite` waiting
@@ -183,6 +194,39 @@ async function stopRelayLeg(): Promise<void> {
 }
 
 /**
+ * Start the broker on its own loopback origin and make a signing CLI party's
+ * identity, which takes the seat the browser party leaves.
+ */
+async function startSignedLeg(): Promise<SignedLegStart> {
+  await stopSignedLeg();
+  signedBroker = await startStandaloneBroker(LEG_ENVIRONMENT_FAILURE);
+  signedParty = await makeSignedCliParty({
+    port: signedBroker.port,
+    path: signedBroker.path,
+  });
+  return {
+    signalingUrl: `ws://127.0.0.1:${signedBroker.port}${signedBroker.path}`,
+    readinessBody: signedBroker.readinessBody,
+    expectedReadinessBody: READINESS_BODY,
+    cliFingerprint: signedParty.fingerprint,
+  };
+}
+
+function runningSignedParty(): SignedCliParty {
+  if (signedParty === undefined)
+    throw new Error("no signing CLI party is ready; the leg was never started");
+  return signedParty;
+}
+
+/** Stop the signing CLI party and the broker. Idempotent. */
+async function stopSignedLeg(): Promise<void> {
+  const running = [signedParty?.stop(), signedBroker?.stop()];
+  signedParty = undefined;
+  signedBroker = undefined;
+  await Promise.all(running);
+}
+
+/**
  * The commands `test.browser.commands` registers. Each takes the browser
  * command context, which this leg does not read: the processes are the Node
  * side's own, not the page's.
@@ -225,4 +269,22 @@ export const liveWebrtcLegCommands = {
     Promise.resolve(relayLegObservations()),
   liveRelayLegOutcome: (): Promise<LiveRelayLegOutcome> => relayLegOutcome(),
   stopLiveRelayLeg: (): Promise<void> => stopRelayLeg(),
+  startSignedWebrtcLeg: (): Promise<SignedLegStart> => startSignedLeg(),
+  signingIdentityFile: (
+    _context: unknown,
+    name: string,
+  ): Promise<MadeIdentityFile> => runningSignedParty().identityFileFor(name),
+  startSignedCliInviter: (): Promise<string> => runningSignedParty().invite(),
+  startSignedCliAcceptor: (
+    _context: unknown,
+    invitation: string,
+  ): Promise<void> => runningSignedParty().accept(invitation),
+  signedCliOutcome: (): Promise<SignedCliOutcome> =>
+    runningSignedParty().outcome(),
+  verifyBrowserReceipt: (
+    _context: unknown,
+    files: BrowserReceiptFiles,
+  ): Promise<ReceiptVerification> =>
+    runningSignedParty().verifyBrowserReceipt(files),
+  stopSignedWebrtcLeg: (): Promise<void> => stopSignedLeg(),
 };

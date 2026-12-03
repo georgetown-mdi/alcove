@@ -67,16 +67,16 @@ export const CLI_ACCEPT_TIMEOUT_MS = 240_000;
  * Hard deadline on the process, past the budget above so a run that hangs is
  * reported as killed rather than absorbed into the budget's own expiry.
  */
-const CLI_DEADLINE_MS = 300_000;
+export const CLI_DEADLINE_MS = 300_000;
 
 /** Longest to wait for the relay case's CLI party to reach the relay. Its
  * dial starts with its rendezvous, so this bounds a run that failed to start
  * rather than a slow one. */
 const RELAY_HELLO_TIMEOUT_MS = 60_000;
 
-/** A STUN address nothing answers on, so the relay case's parties gather host
- * candidates only and contact no server off this machine. */
-const UNREACHABLE_STUN = "stun:127.0.0.1:9";
+/** A STUN address nothing answers on, so a CLI party configured with it
+ * gathers host candidates only and contacts no server off this machine. */
+export const UNREACHABLE_STUN = "stun:127.0.0.1:9";
 
 /** The message fragment the close wait is measured from: the CLI writes it
  * immediately before the transport close that drains to acknowledgement and
@@ -100,15 +100,18 @@ export interface CliInviter {
 
 /** What is spawned: this process's own `node` running the built CLI entry,
  * which a test overrides to drive a spawn that does not happen. */
-interface CliProgram {
+export interface CliProgram {
   executable: string;
   entry: string;
 }
 
-const BUILT_CLI: CliProgram = { executable: process.execPath, entry: cliEntry };
+export const BUILT_CLI: CliProgram = {
+  executable: process.execPath,
+  entry: cliEntry,
+};
 
 /** One spawned `alcove` invocation and what it has written so far. */
-interface SpawnedCli {
+export interface SpawnedCli {
   child: ChildProcessByStdio<null, Readable, Readable>;
   stdout: () => string;
   /** stdout and stderr interleaved in arrival order. */
@@ -160,7 +163,7 @@ function readPairs(
   }
 }
 
-function requireBuiltCli(program: CliProgram): void {
+export function requireBuiltCli(program: CliProgram): void {
   if (!existsSync(program.entry))
     throw new Error(
       `${LEG_ENVIRONMENT_FAILURE} the CLI party is the built program at ` +
@@ -170,7 +173,7 @@ function requireBuiltCli(program: CliProgram): void {
 
 /** Spawn `alcove <args>` in `cwd`, killed at `deadlineMs`, with `env` added
  * to this process's environment. */
-function spawnCli(
+export function spawnCli(
   program: CliProgram,
   args: Array<string>,
   options: { cwd: string; deadlineMs: number; env?: NodeJS.ProcessEnv },
@@ -231,7 +234,7 @@ function spawnCli(
 
 /** Wait for `run` to end and report what it did, its result file read from
  * `outputPath`. */
-async function outcomeOf(
+export async function outcomeOf(
   run: SpawnedCli,
   outputPath: string,
 ): Promise<LiveLegCliOutcome> {
@@ -353,7 +356,7 @@ export async function startCliInviter(
 /** Run one short `alcove <args>` to its exit and resolve with its stdout,
  * rejecting with a {@link LEG_ENVIRONMENT_FAILURE} message unless it exits 0
  * within {@link INVITATION_TIMEOUT_MS}. */
-async function runCliToExit(
+export async function runCliToExit(
   program: CliProgram,
   args: Array<string>,
   cwd: string,
@@ -389,11 +392,12 @@ async function runCliToExit(
   }
 }
 
-/** The relay case's connection block: a webrtc inviter at the broker, with
- * `relayUrl` as its own WebSocket relay. */
-function relayCaseConnectionBlock(
+/** The connection block of a webrtc inviter at `broker` over `ws://`,
+ * gathering host candidates only, with `relayUrl` as its own WebSocket relay
+ * when given. */
+function inviterConnectionBlock(
   broker: { port: number; path: string },
-  relayUrl: string,
+  relayUrl?: string,
 ): string {
   return [
     "connection:",
@@ -406,11 +410,67 @@ function relayCaseConnectionBlock(
     "    secure: false",
     "  stun:",
     `    - ${UNREACHABLE_STUN}`,
-    `  websocket_relay: ${relayUrl}`,
+    ...(relayUrl === undefined ? [] : [`  websocket_relay: ${relayUrl}`]),
     "  options:",
     `    peer_timeout_ms: ${CLI_ACCEPT_TIMEOUT_MS}`,
     "",
   ].join("\n");
+}
+
+/**
+ * Write an inviter configuration the way an operator writes it and mint its
+ * invitation: a first `alcove invite` writes `configPath` with a connection
+ * block to fill in, whose invitation and key are discarded; the connection
+ * block for `broker` (and `relayUrl`, when given) goes in; `editConfiguration`
+ * may change the file; and the second `alcove invite` mints from it, writing
+ * `keyPath`.
+ *
+ * Rejects with a {@link LEG_ENVIRONMENT_FAILURE} message when an invite fails
+ * or prints nothing that looks like an invitation.
+ */
+export async function mintFromInviterConfiguration(options: {
+  program: CliProgram;
+  work: string;
+  inputPath: string;
+  configPath: string;
+  keyPath: string;
+  broker: { port: number; path: string };
+  relayUrl?: string;
+  editConfiguration?: (configPath: string) => void;
+}): Promise<string> {
+  const { program, work, inputPath, configPath, keyPath } = options;
+  await runCliToExit(
+    program,
+    [
+      "invite",
+      inputPath,
+      "--config-file",
+      configPath,
+      "--key-file",
+      path.join(work, "discarded.key"),
+      "--identity",
+      CLI_IDENTITY,
+    ],
+    work,
+  );
+  fillInConnection(
+    configPath,
+    inviterConnectionBlock(options.broker, options.relayUrl),
+  );
+  options.editConfiguration?.(configPath);
+  const invitation = (
+    await runCliToExit(
+      program,
+      ["invite", inputPath, "--config-file", configPath, "--key-file", keyPath],
+      work,
+    )
+  ).trim();
+  if (!INVITATION_SHAPE.test(invitation))
+    throw new Error(
+      `${LEG_ENVIRONMENT_FAILURE} 'alcove invite' printed no invitation ` +
+        `from ${configPath}`,
+    );
+  return invitation;
 }
 
 /**
@@ -449,40 +509,15 @@ export async function startCliRelayInviter(
   };
 
   try {
-    await runCliToExit(
+    const invitation = await mintFromInviterConfiguration({
       program,
-      [
-        "invite",
-        inputPath,
-        "--config-file",
-        configPath,
-        "--key-file",
-        path.join(work, "discarded.key"),
-        "--identity",
-        CLI_IDENTITY,
-      ],
       work,
-    );
-    fillInConnection(configPath, relayCaseConnectionBlock(broker, relay.url));
-    const invitation = (
-      await runCliToExit(
-        program,
-        [
-          "invite",
-          inputPath,
-          "--config-file",
-          configPath,
-          "--key-file",
-          keyPath,
-        ],
-        work,
-      )
-    ).trim();
-    if (!INVITATION_SHAPE.test(invitation))
-      throw new Error(
-        `${LEG_ENVIRONMENT_FAILURE} 'alcove invite' printed no invitation ` +
-          `from ${configPath}`,
-      );
+      inputPath,
+      configPath,
+      keyPath,
+      broker,
+      relayUrl: relay.url,
+    });
     const { sharedSecret } = await decodeInvitation(invitation);
     relay.enroll(
       await deriveRelayExchangeId(sharedSecret),

@@ -657,6 +657,21 @@ the browser party's race closed with 1000 every socket the relay had not
 already closed. The leg tells the two parties' sockets apart at the relay by
 the `Origin` header a browser sends and the CLI's client does not.
 
+`signedScreensExchange.test.ts` runs a signed exchange through the web app's
+own invite and accept screens, once in each seat, against a CLI party with
+`signing.mode: certificate` and no partner pin. The browser party is driven as
+a user drives it: inviting, it makes a new identity on the review step, saves
+its file, and names the broker in the invitation's Connection settings;
+accepting, it opens the CLI party's invitation and loads an identity file
+`alcove fingerprint` wrote. Only the router is stubbed, as across the browser
+suite. Both receipts go to `alcove verify-receipt`, and each names both
+parties: the CLI party's with its own configuration, and the browser party's
+with the receipt, record, keys and result the completion screen offered, the
+identity file, and the partner fingerprint the screen listed. The browser
+party's signed receipt verifies; its record's verdict stays incomplete on one
+check, the agreed-terms hash, which needs a terms file the completion screen
+does not offer, and the test holds that as the only check left unrun.
+
 A cross-origin broker is what lets the leg answer whether that broker needs a
 CORS header for the browser peer. It does not: PeerJS asks the broker for an id
 over HTTP only when constructed without one, and Alcove always supplies the id

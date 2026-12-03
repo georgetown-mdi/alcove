@@ -181,3 +181,64 @@ export interface ConsoleJobOutcome {
    * here quotes. */
   events: string;
 }
+
+/** What the Node side of the signed leg has standing: the broker on its own
+ * origin, and a signing CLI party whose identity is made. */
+export interface SignedLegStart {
+  /** The broker as a coordination server address, which the browser
+   * inviter's Connection settings name. */
+  signalingUrl: string;
+  /** What the broker's readiness endpoint answered, held against
+   * `expectedReadinessBody` as {@link LiveLegStart} holds it. */
+  readinessBody: string;
+  expectedReadinessBody: string;
+  /** The CLI party's certificate fingerprint. */
+  cliFingerprint: string;
+}
+
+/** What `alcove verify-receipt` made of a receipt. */
+export interface ReceiptVerification {
+  exitCode: number | null;
+  output: string;
+}
+
+/** How the signing CLI party's run ended, and what its receipt holds. */
+export interface SignedCliOutcome {
+  cli: LiveLegCliOutcome;
+  /** Its `alcove.yaml` after the run, which holds the partner certificate it
+   * adopted at first contact. */
+  configuration: string;
+  /** The identities its receipt's two certificates state, initiator first;
+   * null when the run did not complete. */
+  receiptParties: [string, string] | null;
+  /** `alcove verify-receipt` over its record, input, result and receipt;
+   * null when the run did not complete. */
+  verification: ReceiptVerification | null;
+}
+
+/** A signing identity file `alcove fingerprint` wrote, and the fingerprint
+ * it printed for it. */
+export interface MadeIdentityFile {
+  text: string;
+  fingerprint: string;
+}
+
+/** A file the completion screen offered, as its link downloads it. */
+export interface DownloadedFile {
+  fileName: string;
+  text: string;
+}
+
+/** What the browser party's holder checks its receipt with: the receipt,
+ * record, verification keys and result the completion screen offered, its
+ * input, the identity file that signed, and the partner's fingerprint the
+ * completion screen listed. */
+export interface BrowserReceiptFiles {
+  receipt: DownloadedFile;
+  record: DownloadedFile;
+  keys: DownloadedFile;
+  result: DownloadedFile;
+  input: string;
+  identityFile: string;
+  partnerFingerprint: string;
+}
