@@ -32,8 +32,8 @@ const WEB_FAILURE_REMEDIES: {
 } = {
   // A no-show is stated by this app's own copy (PartnerNoShowError).
   "partner-never-arrived": undefined,
-  // A shared folder belongs to a file-sync channel, which this app does not
-  // run, as do the two other file-sync kinds below.
+  // The file-sync kinds, this one and two below, reach this app only on its
+  // SFTP inviter's run, which shows core's sentence without a remedy.
   "folder-missing": undefined,
   // The host is escaped: webFailureMessage adds the remedy after escaping.
   "relay-registrar-unreachable": (cause) =>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { Alert, Button } from "@mantine/core";
+import { Alert, Button, PasswordInput } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
 
 import { describeResolvedMatching } from "@alcove/core";
@@ -35,6 +35,7 @@ import {
 import { RunSectionTail, useRunHeadingFocus } from "./RunSectionTail";
 import { reattachHeading, runReattachView } from "./reattachedRunState";
 import { InviterRelayCheck } from "./InviterRelayCheck";
+import { RUN_PASSWORD_DESCRIPTION } from "./HostedSftpConnectionFields";
 import { useBeforeUnloadPrompt } from "./useUnloadGuard";
 import { useDiscardFolder } from "./discardFolder";
 import { useJobExchangeRecordOffer } from "./useJobExchangeRecordOffer";
@@ -96,6 +97,7 @@ export function InviterExchangeSection({
   relayWatch,
   resumableAfterReload = false,
   resumed = false,
+  runPassword,
   onTryAgain,
   onStartOver,
   onReplaceInvitation,
@@ -180,6 +182,9 @@ export function InviterExchangeSection({
   /** Whether this run waits again on an invitation created before a reload,
    * which heads the share screen as a wait rather than a fresh invitation. */
   resumed?: boolean;
+  /** The password of a browser SFTP run, typed again in the alert where the
+   * server refused it or none was entered. Omitted on every other run. */
+  runPassword?: { value: string; onChange: (password: string) => void };
   onTryAgain: () => void;
   onStartOver: () => void;
   /** Discard the invitation while it waits for the partner, so its link no
@@ -261,8 +266,10 @@ export function InviterExchangeSection({
   // where waiting on the same one may never. So do a shared name and this
   // site's relay server left off, both set on Review & create. A fix in the
   // SFTP connection takes its own way back there instead: a fresh invitation
-  // alone pins the same key and signs in the same way.
-  const connectionCanResolve = failure?.changeSftpConnection === true;
+  // alone pins the same key and signs in the same way. A refused password is
+  // typed again beside the retry, and a wrong username is changed there too.
+  const connectionCanResolve =
+    failure?.changeSftpConnection === true || failure?.retypePassword === true;
   const offersStartOver =
     failure !== undefined &&
     !connectionCanResolve &&
@@ -335,6 +342,21 @@ export function InviterExchangeSection({
                   "invitation and send it to your partner."}
             </p>
           )}
+          {retryable &&
+            failure.retypePassword === true &&
+            runPassword !== undefined && (
+              <PasswordInput
+                label="Password"
+                description={RUN_PASSWORD_DESCRIPTION}
+                value={runPassword.value}
+                autoComplete="new-password"
+                visibilityToggleFocusable
+                mb="sm"
+                onChange={(event) =>
+                  runPassword.onChange(event.currentTarget.value)
+                }
+              />
+            )}
           {retryable && (
             <FailureRecoveryButton
               label={

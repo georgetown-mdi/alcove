@@ -57,29 +57,47 @@ describe("a browser SFTP host-key mismatch", () => {
 });
 
 describe("a browser SFTP sign-in refusal", () => {
+  // The inviter types its password at the run, so a missing or refused one is
+  // typed again beside a retry on the same invitation; the acceptor's is set on
+  // its columns step, where the alert sends it.
+  const passwordStep = {
+    inviter: {
+      retry: "offered",
+      changeSftpConnection: undefined,
+      retypePassword: true,
+    },
+    acceptor: {
+      retry: "withheld",
+      changeSftpConnection: true,
+      retypePassword: undefined,
+    },
+  } as const;
+  const sameForBothSeats = <T>(step: T) => ({ inviter: step, acceptor: step });
+
   const refusals = [
     {
       name: "a refused password",
       error: () => new BrowserSshPasswordRefusedError("ana"),
       title: SFTP_SIGN_IN_REFUSED_TITLE,
-      retry: "withheld",
-      changeSftpConnection: true,
+      step: passwordStep,
       stepOutsideApp: undefined,
     },
     {
       name: "an empty password",
       error: () => new BrowserSftpPasswordMissingError(),
       title: SFTP_SIGN_IN_REFUSED_TITLE,
-      retry: "withheld",
-      changeSftpConnection: true,
+      step: passwordStep,
       stepOutsideApp: undefined,
     },
     {
       name: "a server that takes no password",
       error: () => new BrowserSshPasswordNotOfferedError("ana"),
       title: SFTP_SIGN_IN_REFUSED_TITLE,
-      retry: "withheld",
-      changeSftpConnection: undefined,
+      step: sameForBothSeats({
+        retry: "withheld",
+        changeSftpConnection: undefined,
+        retypePassword: undefined,
+      }),
       stepOutsideApp: true,
     },
     {
@@ -90,8 +108,11 @@ describe("a browser SFTP sign-in refusal", () => {
             "the server's administrator, then run the exchange again.",
         ),
       title: SFTP_KEY_NOT_TRUSTED_TITLE,
-      retry: "offered",
-      changeSftpConnection: undefined,
+      step: sameForBothSeats({
+        retry: "offered",
+        changeSftpConnection: undefined,
+        retypePassword: undefined,
+      }),
       stepOutsideApp: undefined,
     },
   ] as const;
@@ -102,12 +123,14 @@ describe("a browser SFTP sign-in refusal", () => {
       (seat) => {
         const error = refusal.error();
         const failure = failureFor("exchange", error, { seat });
+        const step = refusal.step[seat];
         expect(failure.title).toBe(refusal.title);
         expect(failure.message).toBe(error.message);
         expect(failure.message).not.toContain(TEMPORARY_CONNECTION_PROBLEM);
         expect(failure.reportedCause).toBeUndefined();
-        expect(failure.retry).toBe(refusal.retry);
-        expect(failure.changeSftpConnection).toBe(refusal.changeSftpConnection);
+        expect(failure.retry).toBe(step.retry);
+        expect(failure.changeSftpConnection).toBe(step.changeSftpConnection);
+        expect(failure.retypePassword).toBe(step.retypePassword);
         expect(failure.stepOutsideApp).toBe(refusal.stepOutsideApp);
       },
     );

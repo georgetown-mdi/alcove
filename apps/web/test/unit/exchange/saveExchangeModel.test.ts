@@ -110,7 +110,7 @@ describe("copy is transport-specific", () => {
     expect(saveLeadCopy("sftp")).toContain("over SFTP");
     expect(saveLeadCopy("filedrop")).toContain("over a shared folder");
     expect(saveCapabilityCopy("sftp")).toContain("Alcove command-line tool");
-    expect(saveCapabilityCopy("sftp")).toContain("does not run SFTP");
+    expect(saveCapabilityCopy("sftp")).toContain("not in this browser");
     expect(saveCapabilityCopy("filedrop")).toContain(
       "does not run shared-folder",
     );

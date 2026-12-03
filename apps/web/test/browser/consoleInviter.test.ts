@@ -1846,7 +1846,7 @@ describe("console inviter names its transport in How it runs", () => {
         sftp: { configured: true, host: "sftp.example.gov", port: 2222 },
       },
       card: "Over SFTP, run here",
-      label: "SFTP (command-line tool)",
+      label: "SFTP",
       topBarNote: "SFTP",
     },
     {

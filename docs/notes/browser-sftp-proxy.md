@@ -24,12 +24,12 @@ See [docs/notes/README.md](README.md)._
 
 A browser cannot open a raw TCP connection, so a browser party that wants to reach an SFTP server needs a WebSocket-to-TCP proxy between them
 ([COMMUNICATION.md](../COMMUNICATION.md#websocket-to-tcp-proxy)).
-The browser SFTP client is built, and no page loads it yet.
-The proxy is, as the first-party SFTP relay ([SFTP_RELAY.md](../spec/SFTP_RELAY.md)), with no page that uses it:
+The browser SFTP client is built, and the hosted inviter's page loads it on its first SFTP run.
+The proxy is, as the first-party SFTP relay ([SFTP_RELAY.md](../spec/SFTP_RELAY.md)):
 
-- The public web application runs WebRTC exchanges only.
-  For the SFTP and shared-folder channels it writes an exchange file the command line application runs
-  (`selectExchangeDriver` in `apps/web/src/psi/exchangeDriverSelection.ts` returns `save-file` for `sftp` on a hosted build).
+- The public web application runs WebRTC exchanges, and an SFTP exchange as the inviter, through the party's own relay
+  (`selectExchangeDriver` in `apps/web/src/psi/exchangeDriverSelection.ts` returns `browser` for `sftp` on a hosted build).
+  For a shared-folder exchange, or an SFTP one the operator chooses to run in the command line application, it writes an exchange file.
 - The console runs an SFTP exchange as a server job: its server spawns the CLI, which opens the socket itself
   (the same function returns `server-job` for `sftp` on a console build; [web-server-runtime-role.md](web-server-runtime-role.md#the-console-profile-where-the-server-does-run-an-exchange)).
 - The only SSH client in the repository is the CLI's, built on `ssh2` and `ssh2-sftp-client`

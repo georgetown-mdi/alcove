@@ -8,6 +8,7 @@ import {
   decodeInvitation,
   prepareForExchange,
 } from "@alcove/core";
+import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
 
@@ -60,6 +61,7 @@ import type {
 } from "../devServer/sshTargetCommands";
 import type { BrowserSftpTransportOptions } from "@psi/transport/browserSsh/browserSftpTransport";
 import type { ExchangeFailure } from "@psi/exchangeLifecycle";
+import type { GeneratedInvitation } from "@psi/invitation";
 import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
 
 /**
@@ -75,6 +77,7 @@ import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
 declare module "vitest/internal/browser" {
   interface BrowserCommands {
     sshTargetAvailable: () => Promise<boolean>;
+    sshPasswordTargetAvailable: () => Promise<boolean>;
     startSshTarget: (options: SshTargetOptions) => Promise<SshTarget>;
     authorizeSshKey: (id: number, line: string) => Promise<void>;
     stopSshTarget: (id: number) => Promise<void>;
@@ -94,6 +97,19 @@ const sshTest = test.skipIf(!(await commands.sshTargetAvailable()));
 /** A whole exchange over polled files, a cold WASM load on each side, and a
  * Node process start for each CLI invocation. */
 const EXCHANGE_TEST_TIMEOUT_MS = 180_000;
+
+// A native sshd takes a password on Linux only, so the password run skips
+// elsewhere.
+const passwordTest = test.skipIf(
+  !(await commands.sshPasswordTargetAvailable()),
+);
+
+const TEST_PASSWORD = "example-test-password";
+
+const INVITATION_RELAY_URL = "wss://sftp-relay.example.org/sftp";
+
+/** The CLI party's peer wait (test/devServer/sftpCliParty.ts). */
+const CLI_PEER_TIMEOUT_MS = 120_000;
 
 const WRONG_PIN = `SHA256:${"A".repeat(43)}`;
 
@@ -184,7 +200,13 @@ interface BrowserOutcome {
  * its SFTP run connection, as a page's driver would. */
 async function runBrowserParty(
   party: BrowserParty,
-  setup: { sharedSecret: string; expires?: string; prepared: PreparedExchange },
+  setup: {
+    sharedSecret: string;
+    expires?: string;
+    prepared: PreparedExchange;
+    password?: string;
+    psi?: () => Promise<PSILibrary>;
+  },
 ): Promise<BrowserOutcome> {
   const outcome: BrowserOutcome = { warnings: [] };
   await runExchangeLifecycle({
@@ -192,14 +214,16 @@ async function runBrowserParty(
       const run = await openSftpRunConnection({
         connection: sftpConnection(party.target),
         relayUrl: party.target.relayUrl,
-        key: party.key,
+        ...(setup.password === undefined
+          ? { key: party.key }
+          : { password: setup.password }),
         signal,
       });
       outcome.handshakeRole = run.handshakeRole;
       outcome.observedHostKey = run.observedHostKey;
       return {
         ...run,
-        psi: PSI() as Promise<PSILibrary>,
+        psi: setup.psi?.() ?? (PSI() as Promise<PSILibrary>),
         prepared: setup.prepared,
       };
     },
@@ -221,6 +245,40 @@ async function runBrowserParty(
     onWarning: (message) => outcome.warnings.push(message),
   });
   return outcome;
+}
+
+/** The browser party's invitation to an exchange on `target`, naming
+ * `relayUrl` where given. */
+function inviteAsBrowser(
+  target: SshTarget,
+  relayUrl?: string,
+): Promise<GeneratedInvitation> {
+  return generateInvitation({
+    allowedRelays: undefined,
+    inviterName: BROWSER_IDENTITY,
+    file: new File([BROWSER_CSV], "input.csv", { type: "text/csv" }),
+    location: { origin: window.location.origin, signaling: undefined },
+    connectionEndpoint: {
+      channel: "sftp",
+      host: target.serverHost,
+      port: target.serverPort,
+      path: target.remoteRoot,
+      ...(relayUrl !== undefined && { relayUrl }),
+    },
+  });
+}
+
+function inviterPrepared(minted: GeneratedInvitation): PreparedExchange {
+  return prepareForExchange(
+    inviterExchangeDataSpec(minted.linkageTerms, {
+      metadata: minted.metadata,
+      standardization: minted.standardization,
+      includeOwnColumns: minted.includeOwnColumns,
+    }),
+    BROWSER_IDENTITY,
+    minted.rawRows,
+    minted.columns,
+  );
 }
 
 function matchedPairs(result: ExchangeResult | undefined) {
@@ -306,18 +364,7 @@ describe("a browser party and the CLI complete one SFTP exchange", () => {
     async () => {
       const party = await browserParty();
       const { target } = party;
-      const minted = await generateInvitation({
-        allowedRelays: undefined,
-        inviterName: BROWSER_IDENTITY,
-        file: new File([BROWSER_CSV], "input.csv", { type: "text/csv" }),
-        location: { origin: window.location.origin, signaling: undefined },
-        connectionEndpoint: {
-          channel: "sftp",
-          host: target.serverHost,
-          port: target.serverPort,
-          path: target.remoteRoot,
-        },
-      });
+      const minted = await inviteAsBrowser(target);
       const cli = await startCliParty(target, {
         seat: "acceptor",
         invitation: minted.encoded,
@@ -329,16 +376,7 @@ describe("a browser party and the CLI complete one SFTP exchange", () => {
       const browser = await runBrowserParty(party, {
         sharedSecret: minted.sharedSecret,
         expires: minted.expires,
-        prepared: prepareForExchange(
-          inviterExchangeDataSpec(minted.linkageTerms, {
-            metadata: minted.metadata,
-            standardization: minted.standardization,
-            includeOwnColumns: minted.includeOwnColumns,
-          }),
-          BROWSER_IDENTITY,
-          minted.rawRows,
-          minted.columns,
-        ),
+        prepared: inviterPrepared(minted),
       });
       expectBothPartiesLinked(
         browser,
@@ -346,6 +384,94 @@ describe("a browser party and the CLI complete one SFTP exchange", () => {
         target,
         minted.sharedSecret,
       );
+    },
+    EXCHANGE_TEST_TIMEOUT_MS,
+  );
+
+  // The hosted inviter's run: a password typed at the run, and a version-2
+  // invitation naming the party's relay, which the CLI accepts and does not
+  // read. A token takes only a wss: relay url and the suites' relay serves
+  // ws:, so the token names a stand-in the browser does not dial.
+  passwordTest(
+    "the browser invites by password, naming its relay, and the CLI accepts",
+    async () => {
+      const target = await commands.startSshTarget({
+        origin: location.origin,
+        password: TEST_PASSWORD,
+      });
+      cleanups.push(() => commands.stopSshTarget(target.id));
+      const party = {
+        target,
+        key: await NonExtractableEcdsaP256KeyPair.generate(),
+      };
+      const minted = await inviteAsBrowser(target, INVITATION_RELAY_URL);
+      const token = await decodeInvitation(minted.encoded);
+      expect(token.version).toBe("2");
+      expect(token.connectionEndpoint).toMatchObject({
+        channel: "sftp",
+        relayUrl: INVITATION_RELAY_URL,
+      });
+      const cli = await startCliParty(target, {
+        seat: "acceptor",
+        invitation: minted.encoded,
+      });
+      expect(cli.acceptedConnection).toContain("channel: sftp");
+      expect(cli.acceptedConnection).not.toContain(INVITATION_RELAY_URL);
+
+      const browser = await runBrowserParty(party, {
+        sharedSecret: minted.sharedSecret,
+        expires: minted.expires,
+        prepared: inviterPrepared(minted),
+        password: TEST_PASSWORD,
+      });
+      expectBothPartiesLinked(
+        browser,
+        await commands.cliSftpPartyOutcome(cli.id),
+        target,
+        minted.sharedSecret,
+      );
+    },
+    EXCHANGE_TEST_TIMEOUT_MS,
+  );
+});
+
+describe("a browser party that fails after authentication", () => {
+  sshTest(
+    "marks the exchange aborted, so the CLI partner stops at once rather than at its peer timeout",
+    async () => {
+      const party = await browserParty();
+      const { target } = party;
+      const minted = await inviteAsBrowser(target);
+      const cli = await startCliParty(target, {
+        seat: "acceptor",
+        invitation: minted.encoded,
+      });
+
+      const started = Date.now();
+      const browser = await runBrowserParty(party, {
+        sharedSecret: minted.sharedSecret,
+        expires: minted.expires,
+        prepared: inviterPrepared(minted),
+        // The library load is awaited only once the key exchange is done, so
+        // its failure is a fault past authentication.
+        psi: () => {
+          const failed = Promise.reject(
+            new Error("the PSI library did not load"),
+          );
+          failed.catch(() => {});
+          return failed;
+        },
+      });
+      expect(browser.failure).toBeDefined();
+      expect(browser.result).toBeUndefined();
+
+      const outcome = await commands.cliSftpPartyOutcome(cli.id);
+      expect(outcome, outcome.output).toMatchObject({
+        exitCode: PARTNER_REFUSED_EXIT_CODE,
+        killedOnDeadline: false,
+      });
+      expect(outcome.pairs).toBeNull();
+      expect(Date.now() - started).toBeLessThan(CLI_PEER_TIMEOUT_MS);
     },
     EXCHANGE_TEST_TIMEOUT_MS,
   );

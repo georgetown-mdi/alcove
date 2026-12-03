@@ -14,8 +14,9 @@ import type { ExchangeDriverSelection } from "./exchangeDriverSelection";
 /**
  * The transport an exchange runs over, chosen at Review & create. `browser`
  * runs the live WebRTC exchange in this tab; `sftp` and `filedrop` are the two
- * command-line transports whose Create routes to the save-exchange-file surface
- * instead of listening for a partner; `webrtc` is the console's WebRTC
+ * file-sync transports, which the command-line tool runs from a saved exchange
+ * file, the console runs itself, and, for `sftp`, a hosted build runs in this
+ * tab; `webrtc` is the console's WebRTC
  * exchange, which the command-line tool runs on the console. The value is
  * editor state so it survives a trip into a Customize tab and reflects into
  * the ledger's How-it-runs row and the review answers.
@@ -25,7 +26,7 @@ export type Transport = "browser" | "sftp" | "filedrop" | "webrtc";
 /** The ledger's How-it-runs row phrasing for each {@link Transport}. */
 export const TRANSPORT_LEDGER_LABELS: Record<Transport, string> = {
   browser: "Browser",
-  sftp: "SFTP (command-line tool)",
+  sftp: "SFTP",
   filedrop: "Shared folder (command-line tool)",
   webrtc: "WebRTC (command-line tool)",
 };
@@ -33,7 +34,7 @@ export const TRANSPORT_LEDGER_LABELS: Record<Transport, string> = {
 /** The review answers-table phrasing for each {@link Transport}. */
 export const TRANSPORT_ANSWER_LABELS: Record<Transport, string> = {
   browser: "Live, in this browser",
-  sftp: "SFTP (command-line tool)",
+  sftp: "SFTP",
   filedrop: "Shared folder (command-line tool)",
   webrtc: "WebRTC (command-line tool)",
 };
@@ -47,10 +48,9 @@ export const TRANSPORT_RAIL_NOTES: Record<Transport, string> = {
   webrtc: "WebRTC",
 };
 
-/** Whether a transport is one the command-line tool runs from a saved exchange
- * file -- the discriminant Create branches on: such a transport mints nothing
- * and routes to the save surface where the build saves a file, and the browser
- * must never listen for it. A type guard so a narrowed transport reaches the
+/** Whether a transport is one the command-line tool can run from a saved
+ * exchange file: where the build saves a file for it, Create mints nothing and
+ * routes to the save surface. A type guard so a narrowed transport reaches the
  * save surface's file-sync model. `webrtc` is not one: the console runs it. */
 export function isCliTransport(
   transport: Transport,
@@ -209,7 +209,9 @@ function capabilityNoteFor(
   available: AvailableTransports,
 ): string {
   if (!consoleBuild)
-    return "This browser runs live exchanges only; SFTP and shared-folder exchanges run in the Alcove command-line tool.";
+    return transportNounsByRunMode(available, "browser").includes("SFTP")
+      ? "This browser runs live and SFTP exchanges; shared-folder exchanges run in the Alcove command-line tool."
+      : "This browser runs live exchanges only; SFTP and shared-folder exchanges run in the Alcove command-line tool.";
   const here = transportNounsByRunMode(available, "server-job");
   const cli = transportNounsByRunMode(available, "save-file");
   const parts: Array<string> = [];
@@ -245,8 +247,9 @@ function openedChannelOnlyReason(openedChannel: OpenedChannel): string {
   );
 }
 
-/** The Review & create transport-chooser copy for the deployment. Hosted keeps
- * browser-only phrasing and saves the two command-line exchanges for the CLI.
+/** The Review & create transport-chooser copy for the deployment. Hosted runs
+ * SFTP in this tab unless `sftpSaveFilePreferred`, and saves a shared-folder
+ * exchange for the CLI.
  * On the console (`consoleBuild`) Browser is disabled as out of scope; filedrop
  * runs here when `rendezvousConfigured`; SFTP runs here reading the file on the
  * console when `sftpConfigured`, else inviting the operator to author a
@@ -299,6 +302,7 @@ export function transportChooserCopy(
     (option) => option.transport === "sftp",
   );
   const sftpRunsHere = sftpOption?.runMode === "server-job";
+  const sftpRunsInBrowser = sftpOption?.runMode === "browser";
   const sftpAuthoringRequired = sftpOption?.authoringRequired === true;
   const filedropRunsHere = consoleBuild && rendezvousConfigured;
   const otherChannelReason =
@@ -333,14 +337,18 @@ export function transportChooserCopy(
           : "Saves an exchange file the command-line tool runs against a folder both parties can reach."),
     sftpLabel: sftpRunsHere
       ? "Over SFTP, run here"
-      : "Over SFTP, run by the Alcove command-line tool",
+      : sftpRunsInBrowser
+        ? "Over SFTP, in this browser"
+        : "Over SFTP, run by the Alcove command-line tool",
     sftpDescription:
       openedChannelDisables("sftp") ??
-      (sftpRunsHere
-        ? sftpAuthoringRequired
-          ? "Runs the exchange here over an SFTP connection you set up below. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation."
-          : "Runs the exchange here through the SFTP connection set up on this machine. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation."
-        : "Saves an exchange file that runs the command-line tool over your SFTP server. Your partner accepts with the same invitation."),
+      (sftpRunsInBrowser
+        ? "Runs the exchange in this tab, through your organization's SFTP relay to your SFTP server. Your partner accepts with the command-line tool. Keep this tab open until the exchange finishes."
+        : sftpRunsHere
+          ? sftpAuthoringRequired
+            ? "Runs the exchange here over an SFTP connection you set up below. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation."
+            : "Runs the exchange here through the SFTP connection set up on this machine. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation."
+          : "Saves an exchange file that runs the command-line tool over your SFTP server. Your partner accepts with the same invitation."),
     webrtcLabel: "Over WebRTC, run here",
     webrtcDescription:
       openedChannel === "webrtc"

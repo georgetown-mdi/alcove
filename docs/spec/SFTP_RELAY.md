@@ -108,6 +108,7 @@ Each direction stops reading from its source while its destination's send buffer
 
 - **Connections.** The relay holds at most 64 connections at once (`SFTP_RELAY_MAX_CONNECTIONS`), each counted from its upgrade until both its WebSocket and its TCP connection have closed. An upgrade above it is answered `503` and closed before the WebSocket opens.
 - **No quota for each address.** Behind a front every connection arrives from the front's address, so a per-address bound is the front's.
+- **The server sees the relay's address.** The relay opens its own TCP connection to the target for each WebSocket, so the SFTP server sees every relayed party, and every client that passes the `Origin` check, as the relay host's address. A source-based control on the server, such as an auto-ban or a firewall rule admitting only partners, acts on the relay as a whole.
 - **No idle bound.** The relay closes no connection for silence; the SFTP server's own bounds apply to an idle session.
 - **Pings.** The relay pings each WebSocket every 30 seconds (`SFTP_RELAY_PING_INTERVAL_MS`), so a front's idle timeout does not cut a silent SSH session.
 - **The control frame limit.** The relay counts at most 60 control frames from one WebSocket between two of its pings (`SFTP_RELAY_MAX_CONTROL_FRAMES`), counted as the WebSocket relay counts them ([WEBSOCKET_RELAY.md](WEBSOCKET_RELAY.md#keepalive)). A WebSocket past the limit is closed with 4002 and its TCP connection ended, dropped if it sends another control frame while the relay waits on its close, and its control frames after that are ignored. A browser sends no ping and answers each of the relay's.
@@ -135,7 +136,7 @@ The weekly scan of published images reads its `latest` tag beside the Alcove ima
 
 ## Compatibility
 
-The project does not run an SFTP relay: the operator of an SFTP server does ([What it is](#what-it-is)), and no browser SFTP client uses it yet. The rule of [RELEASES.md, Project-run services](../RELEASES.md#compatibility-policy) binds a relay the project runs, so it would bind this one if the project ran it. The relay reads no version and has none to read: its contract with a browser is the path, the `Origin` check, binary messages only and the per-message cap, and the SSH it forwards negotiates its own version and algorithms between the browser and the SFTP server.
+The project does not run an SFTP relay: the operator of an SFTP server does ([What it is](#what-it-is)), and the hosted web app's SFTP inviter dials it. The rule of [RELEASES.md, Project-run services](../RELEASES.md#compatibility-policy) binds a relay the project runs, so it would bind this one if the project ran it. The relay reads no version and has none to read: its contract with a browser is the path, the `Origin` check, binary messages only and the per-message cap, and the SSH it forwards negotiates its own version and algorithms between the browser and the SFTP server.
 
 ## Tests
 

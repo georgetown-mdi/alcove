@@ -57,6 +57,7 @@ import type {
   ExchangeOutputs,
 } from "../../../src/psi/exchangeLifecycle.js";
 import type { AuthenticatedExchange } from "../../../src/psi/authenticateExchange.js";
+import type { RunAbortMarker } from "../../../src/psi/transport/runConnection.js";
 
 import type { DataConnection } from "peerjs";
 import type Peer from "peerjs";
@@ -2000,5 +2001,137 @@ describe("runExchangeLifecycle over a WebSocket relay connection", () => {
     expect(s.onWarning).not.toHaveBeenCalled();
     expect(socket.closedWith).toBe(1000);
     expect(release).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the authenticated abort marker", () => {
+  beforeEach(() => {
+    mockedAuthenticate.mockImplementation((connection) =>
+      Promise.resolve(authenticatedOver(connection)),
+    );
+    mockedRunExchange.mockResolvedValue(STUB_EXCHANGE_RESULT);
+  });
+
+  function markerRun() {
+    const { mc } = makeFakeMc();
+    const abortMarker = {
+      arm: vi.fn((): Promise<void> => Promise.resolve()),
+      write: vi.fn((): Promise<void> => Promise.resolve()),
+      seal: vi.fn(),
+    } satisfies RunAbortMarker;
+    const acquire: Acquire = () =>
+      Promise.resolve({
+        connection: mc,
+        release: () => {},
+        handshakeRole: "responder",
+        abortMarker,
+        psi: Promise.resolve({} as PSILibrary),
+        prepared: STUB_PREPARED,
+      });
+    return { acquire, abortMarker };
+  }
+
+  test("is armed with the session key once authenticated and sealed after a completed run, never written", async () => {
+    const { acquire, abortMarker } = markerRun();
+    const s = seams();
+
+    await runExchangeLifecycle({
+      acquire,
+      signal: new AbortController().signal,
+      ...s,
+    });
+
+    expect(s.onResult).toHaveBeenCalledTimes(1);
+    expect(abortMarker.arm).toHaveBeenCalledWith(
+      authenticatedOver({} as MessageConnection).sessionKey,
+      "responder",
+    );
+    expect(abortMarker.write).not.toHaveBeenCalled();
+    expect(abortMarker.seal).toHaveBeenCalledTimes(1);
+  });
+
+  test("is written when the exchange fails after authentication, before the session closes", async () => {
+    const { acquire, abortMarker } = markerRun();
+    mockedRunExchange.mockRejectedValue(new Error("the PSI round failed"));
+    const s = seams();
+
+    await runExchangeLifecycle({
+      acquire,
+      signal: new AbortController().signal,
+      ...s,
+    });
+
+    expect(s.onError).toHaveBeenCalledTimes(1);
+    expect(abortMarker.write).toHaveBeenCalledTimes(1);
+    expect(abortMarker.seal).toHaveBeenCalledTimes(1);
+    expect(abortMarker.write.mock.invocationCallOrder[0]).toBeLessThan(
+      abortMarker.seal.mock.invocationCallOrder[0],
+    );
+  });
+
+  test("is not armed or written when authentication fails", async () => {
+    const { acquire, abortMarker } = markerRun();
+    mockedAuthenticate.mockRejectedValue(
+      new AuthenticationError("the key exchange failed"),
+    );
+
+    await runExchangeLifecycle({
+      acquire,
+      signal: new AbortController().signal,
+      ...seams(),
+    });
+
+    expect(abortMarker.arm).not.toHaveBeenCalled();
+    expect(abortMarker.write).not.toHaveBeenCalled();
+  });
+
+  test("is not written when the operator cancels the run", async () => {
+    const { acquire, abortMarker } = markerRun();
+    const controller = new AbortController();
+    mockedRunExchange.mockImplementation(() => {
+      controller.abort();
+      return Promise.reject(new ConnectionError("connection closed", "closed"));
+    });
+
+    await runExchangeLifecycle({
+      acquire,
+      signal: controller.signal,
+      ...seams(),
+    });
+
+    expect(abortMarker.arm).toHaveBeenCalledTimes(1);
+    expect(abortMarker.write).not.toHaveBeenCalled();
+  });
+
+  test("is not written in answer to the partner's own abort", async () => {
+    const { acquire, abortMarker } = markerRun();
+    mockedRunExchange.mockRejectedValue(
+      new Error("the round stopped", { cause: new PeerAbortError() }),
+    );
+
+    await runExchangeLifecycle({
+      acquire,
+      signal: new AbortController().signal,
+      ...seams(),
+    });
+
+    expect(abortMarker.write).not.toHaveBeenCalled();
+  });
+
+  test("is not written when only the local results file fails", async () => {
+    const { acquire, abortMarker } = markerRun();
+    const s = seams();
+    s.generateOutput.mockImplementation(() => {
+      throw new Error("the results file could not be built");
+    });
+
+    await runExchangeLifecycle({
+      acquire,
+      signal: new AbortController().signal,
+      ...s,
+    });
+
+    expect(s.onError).toHaveBeenCalledTimes(1);
+    expect(abortMarker.write).not.toHaveBeenCalled();
   });
 });

@@ -72,7 +72,10 @@ function alertButtons(): Array<string> {
   );
 }
 
-function renderInviter(failure: RunFailure) {
+function renderInviter(
+  failure: RunFailure,
+  runPassword?: { value: string; onChange: (password: string) => void },
+) {
   const onStartOver = vi.fn();
   const onTryAgain = vi.fn();
   const invitation: Pick<
@@ -97,6 +100,7 @@ function renderInviter(failure: RunFailure) {
       jobId: undefined,
       reattached: undefined,
       reattaching: false,
+      ...(runPassword !== undefined && { runPassword }),
       onTryAgain,
       onStartOver,
       onReplaceInvitation: onStartOver,
@@ -173,23 +177,29 @@ describe("a host-key mismatch's recovery", () => {
 });
 
 describe("a sign-in refusal's recovery", () => {
+  // The inviter types its password at the run, so its alert takes the
+  // password again beside a retry on the same invitation.
+  const PASSWORD_INVITER_BUTTONS = ["Try again", CHANGE_SFTP_CONNECTION_LABEL];
   const refusals: ReadonlyArray<{
     name: string;
     error: () => Error;
     title: string;
     buttons: ReadonlyArray<string>;
+    inviterButtons?: ReadonlyArray<string>;
   }> = [
     {
       name: "a refused password",
       error: () => new BrowserSshPasswordRefusedError("ana"),
       title: SFTP_SIGN_IN_REFUSED_TITLE,
       buttons: [CHANGE_SFTP_CONNECTION_LABEL],
+      inviterButtons: PASSWORD_INVITER_BUTTONS,
     },
     {
       name: "an empty password",
       error: () => new BrowserSftpPasswordMissingError(),
       title: SFTP_SIGN_IN_REFUSED_TITLE,
       buttons: [CHANGE_SFTP_CONNECTION_LABEL],
+      inviterButtons: PASSWORD_INVITER_BUTTONS,
     },
     {
       name: "a server that takes no password",
@@ -210,21 +220,22 @@ describe("a sign-in refusal's recovery", () => {
   ];
 
   for (const refusal of refusals) {
-    test(`for ${refusal.name} in the inviter's alert offers ${refusal.buttons.join(", ") || "no action"}`, async () => {
+    const inviterButtons = refusal.inviterButtons ?? refusal.buttons;
+    test(`for ${refusal.name} in the inviter's alert offers ${inviterButtons.join(", ") || "no action"}`, async () => {
       const error = refusal.error();
       const { onStartOver, onTryAgain } = renderInviter(
         failureFor("exchange", error, { seat: "inviter" }),
       );
       await expect.element(page.getByText(refusal.title)).toBeVisible();
       await expect.element(page.getByText(error.message)).toBeVisible();
-      expect(alertButtons()).toEqual(refusal.buttons);
-      for (const button of refusal.buttons)
+      expect(alertButtons()).toEqual(inviterButtons);
+      for (const button of inviterButtons)
         await page.getByRole("button", { name: button }).click();
       expect(onStartOver).toHaveBeenCalledTimes(
-        refusal.buttons.includes(CHANGE_SFTP_CONNECTION_LABEL) ? 1 : 0,
+        inviterButtons.includes(CHANGE_SFTP_CONNECTION_LABEL) ? 1 : 0,
       );
       expect(onTryAgain).toHaveBeenCalledTimes(
-        refusal.buttons.includes("Try again") ? 1 : 0,
+        inviterButtons.includes("Try again") ? 1 : 0,
       );
     });
 
@@ -247,4 +258,39 @@ describe("a sign-in refusal's recovery", () => {
       expect(onAbandon).not.toHaveBeenCalled();
     });
   }
+
+  test("a refused password is typed again in the inviter's alert and retried on the same invitation", async () => {
+    const onChange = vi.fn();
+    const { onStartOver, onTryAgain } = renderInviter(
+      failureFor("exchange", new BrowserSshPasswordRefusedError("ana"), {
+        seat: "inviter",
+      }),
+      { value: "", onChange },
+    );
+
+    const password = page.getByLabelText("Password", { exact: true });
+    await expect.element(password).toBeVisible();
+    await password.fill("the-new-password");
+    expect(onChange).toHaveBeenLastCalledWith("the-new-password");
+    await page.getByRole("button", { name: "Try again" }).click();
+    expect(onTryAgain).toHaveBeenCalledTimes(1);
+    expect(onStartOver).not.toHaveBeenCalled();
+  });
+
+  test("a declined first-use question asks for no password", async () => {
+    renderInviter(
+      failureFor(
+        "exchange",
+        new BrowserHostKeyFirstUseRefusedError("The key was not trusted."),
+        { seat: "inviter" },
+      ),
+      { value: "", onChange: () => {} },
+    );
+    await expect
+      .element(page.getByText(SFTP_KEY_NOT_TRUSTED_TITLE))
+      .toBeVisible();
+    expect(
+      app.container.querySelector('[role="alert"] input[type="password"]'),
+    ).toBeNull();
+  });
 });

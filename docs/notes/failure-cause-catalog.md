@@ -88,7 +88,7 @@ Every part follows one shape:
 - The raise site throws an error whose message is core's sentence, tagged with the cause, the facts the message states today as its fields. The kind is added to `packages/cli-contract/src/failureCauses.ts` and the table in [CLI_EVENTS.md](../spec/CLI_EVENTS.md#the-failure-cause), additive under `v: 1`.
 - The CLI states its remedy through `failureRemedy`, so stderr and the `error` event's `message` show the remedy on its own line beneath core's sentence rather than at the end of it. `recoveryHint` stays set, since `nextStepBeneathFailure` returns the remedy.
 - An error marked by `markStatesItsOwnNextStep` keeps the mark, which also keeps the key-file state line and the generic post-handshake advice from printing beneath it.
-- The console binds the remedy in `consoleFailureCause.ts`, and the public web app in `exchange/webFailureRemedy.ts`, applied where it shows a core error's message. A file-sync failure reaches the CLI and the console only, since the public web app conducts WebRTC exchanges alone (`CLAUDE.md`, Applications).
+- The console binds the remedy in `consoleFailureCause.ts`, and the public web app in `exchange/webFailureRemedy.ts`, applied where it shows a core error's message. A file-sync failure reaches the CLI, the console, and the public web app's SFTP inviter (`CLAUDE.md`, Applications); `webFailureRemedy.ts` binds no file-sync remedy, so that run shows core's sentence alone.
 
 The parts:
 

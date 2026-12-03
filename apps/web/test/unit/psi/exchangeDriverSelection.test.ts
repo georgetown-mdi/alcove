@@ -25,7 +25,7 @@ const SFTP_CONFIGURED: ReadonlyArray<boolean> = [false, true];
 //   filedrop + hosted  (any sftp)            -> save-file
 //   sftp     + console + server configured   -> server-job
 //   sftp     + console + none configured     -> server-job (runs here once authored)
-//   sftp     + hosted  (any sftp)            -> save-file
+//   sftp     + hosted  (any sftp)            -> browser
 //   webrtc   + console (any sftp)            -> server-job
 //   webrtc   + hosted  (never offered)       -> browser
 const EXPECTED: Record<
@@ -44,7 +44,7 @@ const EXPECTED: Record<
     console: { false: "server-job", true: "server-job" },
   },
   sftp: {
-    hosted: { false: "save-file", true: "save-file" },
+    hosted: { false: "browser", true: "browser" },
     console: { false: "server-job", true: "server-job" },
   },
   webrtc: {
@@ -79,12 +79,12 @@ describe("selectExchangeDriver", () => {
     );
   });
 
-  test("sftp on a hosted build always saves a file", () => {
+  test("sftp on a hosted build saves a file only when the operator prefers it", () => {
     for (const configured of SFTP_CONFIGURED)
       for (const preferred of [false, true])
         expect(
           selectExchangeDriver("sftp", "hosted", configured, preferred).kind,
-        ).toBe("save-file");
+        ).toBe(preferred ? "save-file" : "browser");
   });
 
   test("the sftp-configured flag never changes a non-sftp routing", () => {
@@ -97,9 +97,9 @@ describe("selectExchangeDriver", () => {
 });
 
 describe("sftpConnectionAvailability", () => {
-  test("hosted always saves a file", () => {
-    expect(sftpConnectionAvailability("hosted", false)).toBe("saveFileOnly");
-    expect(sftpConnectionAvailability("hosted", true)).toBe("saveFileOnly");
+  test("hosted runs sftp in this tab", () => {
+    expect(sftpConnectionAvailability("hosted", false)).toBe("inBrowser");
+    expect(sftpConnectionAvailability("hosted", true)).toBe("inBrowser");
   });
 
   test("console runs here when configured, else needs authoring", () => {

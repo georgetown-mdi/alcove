@@ -155,9 +155,10 @@ The canonical-form rule catches every other rewrite the parser makes, such as an
 **Who sets it, and what it can do.**
 
 - **The partner.** The url in the token is remote partner content, judged at decode and at mint.
-  It is never dialed by this build: no browser SFTP transport exists yet, and the CLI and the console connect to the server over TCP and do not read it.
-- **The browser party.** A setting for the party's own SFTP relay url is part of the browser SFTP transport, which is not built yet.
-  That transport is to keep the url in that browser's local storage for the origin (`apps/web/src/psi/transport/sftpRelaySetting.ts` holds the storage functions), set it from a screen the transport adds, and judge it at entry and again each time it is read; where one is set it replaces the invitation's (`sftpRelayForExchange`), and where the stored value cannot be read, neither is chosen.
+  This build never dials the url of a token it accepts: the web app accepts no `sftp` invitation, and the CLI and the console connect to the server over TCP and do not read it.
+- **The browser party.** The hosted web app's SFTP run keeps the party's own SFTP relay url in that browser's local storage for the origin (`apps/web/src/psi/transport/sftpRelaySetting.ts`), set from the SFTP card on Review & create, and judges it at entry and again each time it is read.
+  An inviter's run dials that url, and the invitation it writes names it in `relayUrl`, so the token is version 2; where the stored value cannot be read, no url is set and the invitation is not created.
+  `sftpRelayForExchange` chooses the party's own url over an invitation's, and where the stored value cannot be read, neither; it serves a browser that accepts an `sftp` invitation, which this build does not.
 
 **What the relay sees.**
 The relay forwards the bytes of each connection unread, and SSH runs end to end through it.
@@ -170,7 +171,7 @@ The protection holds only for a party that holds the server's expected host key;
 - The url names a host the partner chose, so a browser party dials a WebSocket host chosen by remote content, as it does the coordination server a webrtc endpoint names.
 - The rule is a denylist of characters plus the canonical form, not an allowlist of host spellings.
 
-**Held by**: `packages/core/test/config/sftpRelayUrl.test.ts`; `packages/core/test/config/invitation.test.ts` ("decodeInvitation refuses a relay url as %s: %s", "a token declaring version 1 beside a relay url is refused naming the field"); `apps/web/test/unit/psi/sftpRelaySetting.test.ts`; `apps/cli/test/unit/commands/accept.test.ts` ("validateAccept: offline accepts it and seeds a connection that names no relay").
+**Held by**: `packages/core/test/config/sftpRelayUrl.test.ts`; `packages/core/test/config/invitation.test.ts` ("decodeInvitation refuses a relay url as %s: %s", "a token declaring version 1 beside a relay url is refused naming the field"); `apps/web/test/unit/psi/sftpRelaySetting.test.ts`; `apps/web/test/browser/exchange.test.ts` ("names the party's relay in the invitation, runs here, and takes a refused password again on the same invitation"); `apps/web/test/browser/browserSftpExchange.test.ts` ("the browser invites by password, naming its relay, and the CLI accepts"); `apps/cli/test/unit/commands/accept.test.ts` ("validateAccept: offline accepts it and seeds a connection that names no relay").
 
 ### Cross-field rules
 

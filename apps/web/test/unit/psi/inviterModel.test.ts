@@ -1240,8 +1240,8 @@ describe("transport choice", () => {
     },
     {
       transport: "sftp",
-      ledger: "SFTP (command-line tool)",
-      answer: "SFTP (command-line tool)",
+      ledger: "SFTP",
+      answer: "SFTP",
       cli: true,
     },
     {
@@ -1281,9 +1281,7 @@ describe("transport choice", () => {
     expect(transportRow(inviterLedgerRows(editor, "filedrop")).value).toBe(
       "Shared folder (command-line tool)",
     );
-    expect(transportRow(answersRows(editor, csv, "sftp")).value).toBe(
-      "SFTP (command-line tool)",
-    );
+    expect(transportRow(answersRows(editor, csv, "sftp")).value).toBe("SFTP");
   });
 
   test("a sealed session refuses the transport mutator", () => {
@@ -1305,7 +1303,7 @@ describe("availableTransports matrix", () => {
     );
   }
 
-  test("hosted offers all three live/CLI, none disabled, defaulting to browser", () => {
+  test("hosted offers all three, none disabled, SFTP in the tab, defaulting to browser", () => {
     for (const remotes of [false, true]) {
       const available = availableTransports(false, remotes, false);
       expect(available.defaultTransport).toBe("browser");
@@ -1316,7 +1314,7 @@ describe("availableTransports matrix", () => {
       });
       expect(byTransport.get("sftp")).toMatchObject({
         disabled: false,
-        runMode: "save-file",
+        runMode: "browser",
       });
       expect(byTransport.get("filedrop")).toMatchObject({
         disabled: false,
@@ -1536,7 +1534,7 @@ describe("transport chooser copy by deployment", () => {
     expect(copy.filedropDescription).toContain("Saves an exchange file");
     expect(copy.browserDescription).toContain("Your browsers connect directly");
     expect(copy.capabilityNote).toBe(
-      "This browser runs live exchanges only; SFTP and shared-folder exchanges run in the Alcove command-line tool.",
+      "This browser runs live and SFTP exchanges; shared-folder exchanges run in the Alcove command-line tool.",
     );
   });
 
@@ -1645,12 +1643,25 @@ describe("transport chooser copy by deployment", () => {
     expect(copy.filedropDescription).not.toContain("mount a shared folder");
   });
 
-  test("a hosted build keeps SFTP a command-line save", () => {
+  test("a hosted build runs SFTP in this tab through the party's relay", () => {
     const copy = transportChooserCopy(false, false, false);
+    expect(copy.sftpLabel).toBe("Over SFTP, in this browser");
+    expect(copy.sftpDescription).toContain("Runs the exchange in this tab");
+    expect(copy.sftpDescription).toContain("SFTP relay");
+    expect(copy.sftpDescription).toContain(
+      "Your partner accepts with the command-line tool",
+    );
+  });
+
+  test("a hosted save-a-file choice returns SFTP to the command-line copy", () => {
+    const copy = transportChooserCopy(false, false, false, true);
     expect(copy.sftpLabel).toBe(
       "Over SFTP, run by the Alcove command-line tool",
     );
     expect(copy.sftpDescription).toContain("Saves an exchange file");
+    expect(copy.capabilityNote).toBe(
+      "This browser runs live exchanges only; SFTP and shared-folder exchanges run in the Alcove command-line tool.",
+    );
   });
 
   test("an unconfigured console SFTP invites authoring, run here", () => {

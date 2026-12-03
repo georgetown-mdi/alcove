@@ -54,8 +54,8 @@ describe("establishBrowserHostKeyTrust", () => {
       new UsageError(
         "The server's host key fingerprint is given as a file reference, " +
           "which the browser cannot read. Enter the fingerprint itself, a " +
-          "SHA256: value, in the exchange's connection settings, then run " +
-          "the exchange again.",
+          "SHA256: value, as the SFTP server's fingerprint, then run the " +
+          "exchange again.",
       ),
     );
     expect(steps.probe).not.toHaveBeenCalled();
