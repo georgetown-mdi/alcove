@@ -13,14 +13,12 @@ import { stringify as stringifyYaml } from "yaml";
 
 import { FINGERPRINT_REGEX, parseSensitiveYaml } from "@alcove/core";
 
-import { fillInConnection } from "../interop/cliParty.ts";
-
 import {
   BUILT_CLI,
   CLI_ACCEPT_TIMEOUT_MS,
   CLI_DEADLINE_MS,
-  INVITATION_SHAPE,
   UNREACHABLE_STUN,
+  mintFromInviterConfiguration,
   outcomeOf,
   requireBuiltCli,
   runCliToExit,
@@ -81,26 +79,6 @@ export interface SignedCliParty {
   /** Kill the run if it is still going, and remove the working directory.
    * Idempotent. */
   stop: () => Promise<void>;
-}
-
-/** The webrtc connection block of the inviting seat, at `broker` over
- * `ws://`, gathering host candidates only. */
-function inviterConnectionBlock(broker: BrokerLocation): string {
-  return [
-    "connection:",
-    "  channel: webrtc",
-    "  role: inviter",
-    "  server:",
-    "    host: 127.0.0.1",
-    `    port: ${broker.port}`,
-    `    path: ${broker.path}`,
-    "    secure: false",
-    "  stun:",
-    `    - ${UNREACHABLE_STUN}`,
-    "  options:",
-    `    peer_timeout_ms: ${CLI_ACCEPT_TIMEOUT_MS}`,
-    "",
-  ].join("\n");
 }
 
 function readConfig(configPath: string): Record<string, unknown> {
@@ -262,44 +240,15 @@ export async function makeSignedCliParty(
       return { text: readFileSync(identityFile, "utf8"), fingerprint: made };
     },
     invite: async () => {
-      // A first invite writes the configuration with a connection block to
-      // fill in; its invitation and key are discarded, and the second mints
-      // from the filled-in, signing configuration.
-      await runCliToExit(
+      const invitation = await mintFromInviterConfiguration({
         program,
-        [
-          "invite",
-          inputPath,
-          "--config-file",
-          configPath,
-          "--key-file",
-          path.join(work, "discarded.key"),
-          "--identity",
-          CLI_IDENTITY,
-        ],
         work,
-      );
-      fillInConnection(configPath, inviterConnectionBlock(broker));
-      signWith(configPath, identityPath);
-      const invitation = (
-        await runCliToExit(
-          program,
-          [
-            "invite",
-            inputPath,
-            "--config-file",
-            configPath,
-            "--key-file",
-            keyPath,
-          ],
-          work,
-        )
-      ).trim();
-      if (!INVITATION_SHAPE.test(invitation))
-        throw new Error(
-          `${LEG_ENVIRONMENT_FAILURE} 'alcove invite' printed no invitation ` +
-            `from ${configPath}`,
-        );
+        inputPath,
+        configPath,
+        keyPath,
+        broker,
+        editConfiguration: () => signWith(configPath, identityPath),
+      });
       startExchange();
       return invitation;
     },

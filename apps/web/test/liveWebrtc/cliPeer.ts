@@ -84,7 +84,7 @@ export const UNREACHABLE_STUN = "stun:127.0.0.1:9";
 const CLOSING_CONNECTION_LINE = "closing connection";
 
 /** An invitation is the one base64url run long enough to be a token. */
-export const INVITATION_SHAPE = /^[A-Za-z0-9_-]{200,}$/;
+const INVITATION_SHAPE = /^[A-Za-z0-9_-]{200,}$/;
 
 /** An `alcove` inviter that has printed its invitation and is waiting for the
  * partner. */
@@ -392,11 +392,12 @@ export async function runCliToExit(
   }
 }
 
-/** The relay case's connection block: a webrtc inviter at the broker, with
- * `relayUrl` as its own WebSocket relay. */
-function relayCaseConnectionBlock(
+/** The connection block of a webrtc inviter at `broker` over `ws://`,
+ * gathering host candidates only, with `relayUrl` as its own WebSocket relay
+ * when given. */
+function inviterConnectionBlock(
   broker: { port: number; path: string },
-  relayUrl: string,
+  relayUrl?: string,
 ): string {
   return [
     "connection:",
@@ -409,11 +410,67 @@ function relayCaseConnectionBlock(
     "    secure: false",
     "  stun:",
     `    - ${UNREACHABLE_STUN}`,
-    `  websocket_relay: ${relayUrl}`,
+    ...(relayUrl === undefined ? [] : [`  websocket_relay: ${relayUrl}`]),
     "  options:",
     `    peer_timeout_ms: ${CLI_ACCEPT_TIMEOUT_MS}`,
     "",
   ].join("\n");
+}
+
+/**
+ * Write an inviter configuration the way an operator writes it and mint its
+ * invitation: a first `alcove invite` writes `configPath` with a connection
+ * block to fill in, whose invitation and key are discarded; the connection
+ * block for `broker` (and `relayUrl`, when given) goes in; `editConfiguration`
+ * may change the file; and the second `alcove invite` mints from it, writing
+ * `keyPath`.
+ *
+ * Rejects with a {@link LEG_ENVIRONMENT_FAILURE} message when an invite fails
+ * or prints nothing that looks like an invitation.
+ */
+export async function mintFromInviterConfiguration(options: {
+  program: CliProgram;
+  work: string;
+  inputPath: string;
+  configPath: string;
+  keyPath: string;
+  broker: { port: number; path: string };
+  relayUrl?: string;
+  editConfiguration?: (configPath: string) => void;
+}): Promise<string> {
+  const { program, work, inputPath, configPath, keyPath } = options;
+  await runCliToExit(
+    program,
+    [
+      "invite",
+      inputPath,
+      "--config-file",
+      configPath,
+      "--key-file",
+      path.join(work, "discarded.key"),
+      "--identity",
+      CLI_IDENTITY,
+    ],
+    work,
+  );
+  fillInConnection(
+    configPath,
+    inviterConnectionBlock(options.broker, options.relayUrl),
+  );
+  options.editConfiguration?.(configPath);
+  const invitation = (
+    await runCliToExit(
+      program,
+      ["invite", inputPath, "--config-file", configPath, "--key-file", keyPath],
+      work,
+    )
+  ).trim();
+  if (!INVITATION_SHAPE.test(invitation))
+    throw new Error(
+      `${LEG_ENVIRONMENT_FAILURE} 'alcove invite' printed no invitation ` +
+        `from ${configPath}`,
+    );
+  return invitation;
 }
 
 /**
@@ -452,40 +509,15 @@ export async function startCliRelayInviter(
   };
 
   try {
-    await runCliToExit(
+    const invitation = await mintFromInviterConfiguration({
       program,
-      [
-        "invite",
-        inputPath,
-        "--config-file",
-        configPath,
-        "--key-file",
-        path.join(work, "discarded.key"),
-        "--identity",
-        CLI_IDENTITY,
-      ],
       work,
-    );
-    fillInConnection(configPath, relayCaseConnectionBlock(broker, relay.url));
-    const invitation = (
-      await runCliToExit(
-        program,
-        [
-          "invite",
-          inputPath,
-          "--config-file",
-          configPath,
-          "--key-file",
-          keyPath,
-        ],
-        work,
-      )
-    ).trim();
-    if (!INVITATION_SHAPE.test(invitation))
-      throw new Error(
-        `${LEG_ENVIRONMENT_FAILURE} 'alcove invite' printed no invitation ` +
-          `from ${configPath}`,
-      );
+      inputPath,
+      configPath,
+      keyPath,
+      broker,
+      relayUrl: relay.url,
+    });
     const { sharedSecret } = await decodeInvitation(invitation);
     relay.enroll(
       await deriveRelayExchangeId(sharedSecret),
