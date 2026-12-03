@@ -67,9 +67,8 @@ const RETENTION_PHRASE = `${String(PARKED_RESULTS_RETENTION_DAYS)} days`;
  */
 export const PARKED_RESULTS_SCHEDULE_NOTE =
   "When your folder cannot be written to, a scheduled run keeps its results " +
-  `in this browser for at least ${RETENTION_PHRASE}: the matched rows, ` +
-  "unencrypted, readable by any script on this site and anyone who can read " +
-  "this disk.";
+  `in this browser for at least ${RETENTION_PHRASE}: the unencrypted matched rows, ` +
+  "readable by any script on this site and anyone who can read this disk.";
 
 /** What the section holding parked results says about them: that they are
  * unencrypted, which this section states even with the schedule off, how long
@@ -149,9 +148,8 @@ function parkedSummary(entry: ParkedRunResults): string {
   if (entry.fallback === undefined) return ready;
   return entry.fallback === "ungranted"
     ? `${ready} The folder you chose could not be written to without asking ` +
-        `you, and a run with nobody present cannot ask, so the results were ` +
-        `kept here instead. Choose the folder again on this exchange's page ` +
-        `so later runs can write there.`
+        `you, so the results were kept here. Choose the folder again so later ` +
+        `runs can write there.`
     : `${ready} Writing to the folder you chose failed, so the results were ` +
         `kept here instead. Check that the folder still exists and has room, ` +
         `or choose a different one.`;
@@ -169,13 +167,11 @@ const TOO_LARGE_FOLDER_REMEDY: Record<ParkedResultsFallback | "none", string> =
       "No folder is chosen for this exchange's results. Choose a folder, and " +
       "a run of any size writes them there instead.",
     ungranted:
-      "The folder you chose could not be written to without asking you, and " +
-      "a run with nobody present cannot ask. Choose the folder again on this " +
-      "exchange's page, and a run of any size writes there instead.",
+      "The folder you chose could not be written to without asking you. " +
+      "Choose it again so a run of any size writes there.",
     "write-failed":
-      "Writing to the folder you chose failed. Check that the folder still " +
-      "exists and has room, or choose a different one. A run of any size then " +
-      "writes there instead.",
+      "Writing to the folder you chose failed. Check that it exists and has " +
+      "room, or choose another, so a run of any size writes there.",
   };
 
 /** What a row says about a run whose results were larger than this browser keeps:
@@ -191,8 +187,8 @@ function tooLargeSummary(entry: TooLargeRunResults): string {
       : `${matched}, ${size} of results`;
   return (
     `${opening} - more than the ${PARKED_SIZE_PHRASE} this browser keeps, so ` +
-    `none of them were kept here and none were cut down to fit. The run itself ` +
-    `completed and filed its disclosure. ` +
+    `none were kept or cut down to fit. The run completed and filed its ` +
+    `disclosure. ` +
     TOO_LARGE_FOLDER_REMEDY[entry.fallback ?? "none"]
   );
 }
@@ -233,10 +229,9 @@ function latestPairTableFactors(
  * it does not: the figures behind the projection, what would become of such a
  * result, and the folder grant that takes one of any size.
  *
- * Shown where the operator enters the schedule, while they are present to act on
- * it, and in the run history, so a visit that is not editing the schedule meets it
- * too -- both before the run it speaks about, which is the only time either is
- * worth saying. The projection is the worst case (see
+ * Shown where the operator enters the schedule, beside the folder field, while
+ * they are present to act on it and before the run it speaks about. The
+ * projection is the worst case (see
  * {@link ../psi/resultSizeProjection.ts}): it reaches the bound while a narrower
  * result of the same pair count still fits, so it warns rather than predicts.
  */

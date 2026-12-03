@@ -241,9 +241,7 @@ describe("a record a newer version saved", () => {
     );
     expect(LATER_VERSION_RECORDS_CAUSE).toBe(
       "One or more exchanges were saved by a newer version of this app. " +
-        "Nothing is wrong with them. Reload this page to read them (a run " +
-        "under way ends). If they still show, they open once the newer " +
-        "version is back.",
+        "Reload this page to read them (a run under way ends).",
     );
     expect(LATER_VERSION_RECORD_NOTE).not.toContain("rolled back");
     expect(LATER_VERSION_RECORDS_CAUSE).not.toContain("rolled back");

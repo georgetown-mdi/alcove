@@ -150,17 +150,16 @@ describe("a run held in another context", () => {
 });
 
 describe("what neither export takes with it", () => {
-  test("names the accounting of disclosures beside both downloads", async () => {
+  test("names the accounting of disclosures once, for both downloads", async () => {
     const note =
-      "This exchange's accounting of disclosures stays in this browser and " +
-      "is not included in this download. To keep a copy of it, export the " +
-      "accounting as CSV.";
+      "Neither this backup nor the command-line files include the accounting " +
+      "of disclosures. To keep a copy of it, export the accounting as CSV.";
     const created = await createManagedExchange(newExchange());
     app.render(createElement(ManagedRunSurface, { id: created.id }));
     await openDisclosure(EXPORT_PANEL);
     await expect.element(cliDownloadButton()).toBeEnabled();
 
-    expect(page.getByText(note).elements()).toHaveLength(2);
+    expect(page.getByText(note).elements()).toHaveLength(1);
     expect(
       document.getElementById(MANAGED_BACKUP_SECTION_ID)?.textContent,
     ).toContain(note);

@@ -303,7 +303,7 @@ function SavedExchangesList({
                   })
                 }
               >
-                {runnableRow(row) ? "Run" : "Open"}
+                Open exchange
               </Button>
               <DeleteExchangeButton
                 id={row.id}
@@ -373,9 +373,9 @@ function StorageUnavailable() {
   );
 }
 
-/** Whether the row's exchange runs in this browser, which is what decides
- * between the Run and Open actions: a configuration-only record runs on the
- * command line, so it opens instead. */
+/** Whether the row's exchange runs in this browser, which decides whether its
+ * Open exchange button is the filled one: a configuration-only record runs on
+ * the command line. */
 function runnableRow(row: SavedExchangeRow): boolean {
   return !row.configurationOnly;
 }

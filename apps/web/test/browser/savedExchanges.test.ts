@@ -185,7 +185,7 @@ describe("home route: conditional on a stored exchange existing", () => {
       .element(page.getByText("Riverbend quarterly"))
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole("button", { name: "Run" }))
+      .element(page.getByRole("button", { name: "Open exchange" }))
       .toBeInTheDocument();
   });
 
@@ -212,7 +212,9 @@ describe("home route: conditional on a stored exchange existing", () => {
     expect(
       page.getByText("You have none yet.", { exact: false }).query(),
     ).toBeNull();
-    expect(page.getByRole("button", { name: "Run" }).query()).toBeNull();
+    expect(
+      page.getByRole("button", { name: "Open exchange" }).query(),
+    ).toBeNull();
   });
 });
 
@@ -260,7 +262,7 @@ describe("saved list route: the always-list surface", () => {
       .element(page.getByText("Riverbend quarterly"))
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole("button", { name: "Run" }))
+      .element(page.getByRole("button", { name: "Open exchange" }))
       .toBeInTheDocument();
   });
 
@@ -301,7 +303,9 @@ describe("saved list route: the always-list surface", () => {
       .toBeInTheDocument();
 
     // No stale run rows leak into the empty state.
-    expect(page.getByRole("button", { name: "Run" }).query()).toBeNull();
+    expect(
+      page.getByRole("button", { name: "Open exchange" }).query(),
+    ).toBeNull();
   });
 
   test("the empty state's create link points at the invite flow, accept at the accept flow", async () => {
@@ -789,7 +793,9 @@ describe("signing identities: a new identity's file offer outlives a list reload
 
     await removeFirstExchange();
     await expect
-      .poll(() => page.getByRole("button", { name: "Run" }).all().length)
+      .poll(
+        () => page.getByRole("button", { name: "Open exchange" }).all().length,
+      )
       .toBe(1);
 
     await expect
@@ -939,7 +945,7 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
       .toBeInTheDocument();
     await expect
       .element(
-        page.getByText('"Riverbend quarterly" has the same terms', {
+        page.getByText('"Riverbend quarterly" has this backup\'s terms', {
           exact: false,
         }),
       )
@@ -979,7 +985,7 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
       .element(page.getByText(LIVE_COPY_IMPORT_TITLE))
       .toBeInTheDocument();
     await expect
-      .element(page.getByText("2 exchanges in the list", { exact: false }))
+      .element(page.getByText("2 saved exchanges", { exact: false }))
       .toBeInTheDocument();
     await expect
       .element(

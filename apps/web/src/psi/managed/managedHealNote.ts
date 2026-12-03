@@ -21,17 +21,15 @@ const BEHIND_SECOND_COPY_STEP =
 
 /** The live note of the side that kept the previous secret, the one ahead. */
 const AHEAD_RUN_NOTE =
-  "The last run stopped before your partner saved the new secret, so this " +
-  "run used the secret from before that run, and both sides have saved a " +
-  "new secret. If neither of you had a run stop partway, ask your partner " +
-  `whether they ran this exchange from another copy. ${AHEAD_SECOND_COPY_STEP}`;
+  "This run recovered from the last run, cut off before your partner saved " +
+  "the new secret. If no run stopped partway, ask your partner whether they " +
+  `ran another copy. ${AHEAD_SECOND_COPY_STEP}`;
 
 /** The live note of the side whose partner kept it, the one behind. */
 const BEHIND_RUN_NOTE =
-  "Your partner still had the secret from before your last run stopped, so " +
-  "this run used it, and both sides have saved a new secret. If no run of " +
-  "yours stopped partway, check whether this exchange also runs from " +
-  `another copy. ${BEHIND_SECOND_COPY_STEP}`;
+  "This run recovered from your last run, which stopped partway. If none of " +
+  "yours did, check whether this exchange also runs from another copy. " +
+  BEHIND_SECOND_COPY_STEP;
 
 /**
  * The note a run states once both sides saved the next secret: the ahead
@@ -57,13 +55,10 @@ export function recordedHealNote(
   side: ManagedExchangeSide | undefined,
 ): string {
   return side === "acceptor"
-    ? "The run before this one stopped before your partner saved the new " +
-        "secret, so this run used the secret from before that run, and both " +
-        "sides saved a new secret. If neither of you had a run stop partway, " +
-        "ask your partner whether they ran this exchange from another copy. " +
-        AHEAD_SECOND_COPY_STEP
-    : "Your partner still had the secret from before the run before this " +
-        "one stopped, so this run used it, and both sides saved a new " +
-        "secret. If no run of yours stopped partway, check whether this " +
-        `exchange also runs from another copy. ${BEHIND_SECOND_COPY_STEP}`;
+    ? "This run recovered from the one before, cut off before your partner " +
+        "saved the new secret. If no run stopped partway, ask your partner " +
+        `whether they ran another copy. ${AHEAD_SECOND_COPY_STEP}`
+    : "This run recovered from your run before it, which stopped partway. " +
+        "If none of yours did, check whether this exchange also runs from " +
+        `another copy. ${BEHIND_SECOND_COPY_STEP}`;
 }

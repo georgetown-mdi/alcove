@@ -253,9 +253,9 @@ export function ManagedExchangeDetail({
   } = host;
   // The last run's own declared counts are what a projection of the next run's
   // result size is drawn from, and they are kept beside what that run left. The
-  // warning they raise is shown twice: where the schedule is entered, and in the
-  // run history for a visit that is not editing it. The size bound only binds an
-  // unattended run, so both are withheld once the schedule is off.
+  // warning they raise is shown where the schedule is entered, beside the folder
+  // that lifts the bound. The size bound only binds an unattended run, so it is
+  // withheld once the schedule is off.
   const scheduled = record.schedule !== undefined;
   const parked =
     parkedResultsRead?.kind === "parked"
@@ -276,7 +276,7 @@ export function ManagedExchangeDetail({
     <>
       <RunSchedule record={record} />
       {scheduled && !isConsoleBuild() && <KeepRunningSection record={record} />}
-      <RunHistory record={record} resultSizeWarning={resultSizeWarning} />
+      <RunHistory record={record} />
       <ParkedResultsView
         read={parkedResultsRead}
         scheduled={scheduled}
@@ -1017,17 +1017,7 @@ function RunSchedule({ record }: { record: ManagedExchangeRecord }) {
  * that stopped before disclosing never enters the accounting. A
  * saved-but-never-run exchange renders the plain empty state.
  */
-function RunHistory({
-  record,
-  resultSizeWarning,
-}: {
-  record: ManagedExchangeRecord;
-  /** What a further run projects for the size of its result, where that is more
-   * than this browser keeps. It stands here as well as at schedule entry so a
-   * visit that is not editing the schedule still meets it before the run it
-   * speaks about. */
-  resultSizeWarning: string | undefined;
-}) {
+function RunHistory({ record }: { record: ManagedExchangeRecord }) {
   const entries = runHistoryEntries(record);
   const heldUpdate = heldAppUpdateLine(record);
   const relayRefusal = defaultRelayRefusalLine(record);
@@ -1039,16 +1029,6 @@ function RunHistory({
       )}
       {relayRefusal !== undefined && (
         <p className={`${styles.small} ${styles.sub}`}>{relayRefusal}</p>
-      )}
-      {resultSizeWarning !== undefined && (
-        <Alert
-          color="warn"
-          title="The next run's results could exceed what this browser keeps"
-          mt="sm"
-          mb="sm"
-        >
-          {resultSizeWarning}
-        </Alert>
       )}
       {entries.length === 0 ? (
         <p className={styles.small}>
@@ -1480,9 +1460,7 @@ function UnfiledDisclosureNotice({
         >
           <p>
             A run of this exchange disclosed your columns and its record was not
-            saved to the accounting below. The note of which run it was cannot
-            be read by this version of the app, so the run is not named here.
-            The accounting below is short at least one entry.
+            saved, so the accounting below is missing at least one entry.
           </p>
           {read.migrationFailure !== undefined && (
             <p>{sanitizeErrorForDisplay(read.migrationFailure)}</p>
@@ -1497,13 +1475,7 @@ function UnfiledDisclosureNotice({
         >
           <p>
             A run of this exchange disclosed your columns and its record was not
-            saved to the accounting below. The note of which run it was is from
-            a newer version of this app than this page is running, so the run is
-            not named here. The accounting below is short at least one entry.
-          </p>
-          <p>
-            Reload this page to see which run (a run under way ends). If this
-            shows again, the run is named once the newer version is back.
+            saved. Reload this page to see which run (a run under way ends).
           </p>
         </Alert>
       )}
@@ -1524,10 +1496,8 @@ function UnfiledDisclosureNotice({
           mt="sm"
         >
           <p>
-            Each run below disclosed your columns and its record was not saved
-            to the accounting, so the accounting is not a complete account of
-            what this exchange has disclosed. An accounting exported now will be
-            missing these runs.
+            Each run below disclosed your columns, and its record is missing
+            from the accounting and any export of it.
           </p>
           {rows.map((row) => (
             <div key={row.key} className={styles.dlRow}>
@@ -1569,21 +1539,13 @@ function UnrecordedRunAlert({ onShown }: { onShown: () => void }) {
       mt="sm"
     >
       <p>
-        At least one run of this exchange disclosed your columns, and this
-        browser&apos;s storage would take neither its record nor a note of which
-        run it was. The accounting below has no entry for it, and there is
-        nothing left to add: record the disclosure in your own compliance
-        material.
+        A run disclosed your columns but has no entry in the accounting below.
+        Record it in your compliance material, and free storage space if this
+        browser is low on it.
       </p>
       <p>
-        The run history above keeps only the last {MAX_RECENT_RUNS} runs, so the
-        run this is about may not be named there. The other place to look is
-        this browser&apos;s diagnostic log, where the run reported the failure
-        as it happened, for as long as this browser keeps that log.
-      </p>
-      <p>
-        The run&apos;s record could not be stored. If this browser is low on
-        storage, free space on this device so the next run can file its record.
+        To find the run, check the run history above, which keeps only the last{" "}
+        {MAX_RECENT_RUNS} runs, or this browser&apos;s diagnostic log.
       </p>
     </Alert>
   );
@@ -1711,14 +1673,8 @@ function UnavailableAccountingNotice({
   return (
     <Alert color="info" title="This accounting could not be read right now">
       <p>
-        The disclosure records stored for this exchange could not be read from
-        this browser&apos;s storage, so they are not shown. This does not mean
-        nothing was disclosed, and nothing stored here has been changed or
-        deleted.
-      </p>
-      <p>
-        A tab running an older version of this app can hold that storage for a
-        while. Close any other tab this app is open in, then try again.
+        This does not mean nothing was disclosed, and nothing stored was
+        changed. Close any other tab this app is open in, then try again.
       </p>
       <Button variant="default" mt="sm" onClick={onRetryRead}>
         Try reading it again
@@ -1775,17 +1731,9 @@ function StalePageAccountingNotice({
         title="This page is running an older version of Alcove"
       >
         <p>
-          The disclosure records stored for this exchange were filed by a newer
-          version of this app than this page is running, so they are not shown
-          here. Nothing is wrong with them, and nothing stored here has been
-          changed or deleted.
-        </p>
-        <p>
-          Runs started from this page file no record here either: this version
-          cannot add to what a newer one wrote. Reload this page to use the
-          current version, which reads these records and files again (a run
-          under way ends). If this shows again, these records are read once the
-          newer version is back.
+          This exchange&apos;s disclosure records were filed by a newer version,
+          and runs from this page file none here. Reload to use the current
+          version (a run under way ends).
         </p>
       </Alert>
       {stored !== undefined && (
@@ -1883,10 +1831,7 @@ function UnreadableAccountingRecovery({
         {migrationFailure !== undefined && (
           <p>{sanitizeErrorForDisplay(migrationFailure)}</p>
         )}
-        <p>
-          Until it is cleared, this exchange cannot add to it either: every run
-          still discloses, and none of them files a record here.
-        </p>
+        <p>Until it is cleared, runs still disclose but file no record here.</p>
         {stored !== undefined ? (
           <p>
             The records themselves are still stored, in the form the app that
@@ -1907,8 +1852,7 @@ function UnreadableAccountingRecovery({
       {stored !== undefined && (
         <p className={`${styles.small} ${styles.sub}`}>
           The downloaded file is the stored form of this accounting, for your
-          own records. It is not a run&apos;s record file, and this app version
-          cannot read it back or check it.
+          own records. This app cannot read it back.
         </p>
       )}
       <AsyncConfirmButton
@@ -1941,9 +1885,8 @@ function UnreadableAccountingRecovery({
           be undone.
         </p>
         <p className={`${styles.small} ${styles.sub}`}>
-          The exchange itself is kept: its agreed terms, its shared secret, its
-          schedule, and its run history are untouched. Its next completed run
-          files the first entry of the new accounting.
+          The exchange and its terms, secret, schedule, and run history are
+          kept; its next completed run starts the new accounting.
         </p>
         {stored !== undefined ? (
           <>

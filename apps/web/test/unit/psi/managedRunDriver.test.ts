@@ -689,14 +689,14 @@ describe("runManagedExchangeInBrowser", () => {
         "this side used its previous secret",
         "acceptor",
         { local: "previous", partner: "current" } as const,
-        "The last run stopped before your partner saved the new secret",
+        "This run recovered from the last run, cut off before your partner saved the new secret",
         ["stored", "partner stored", "noted"],
       ],
       [
         "the partner used its previous secret",
         "inviter",
         { local: "current", partner: "previous" } as const,
-        "Your partner still had the secret from before your last run stopped",
+        "This run recovered from your last run, which stopped partway",
         ["stored", "noted"],
       ],
     ] as const)(

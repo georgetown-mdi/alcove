@@ -54,10 +54,9 @@ const ELSEWHERE_CHANNEL_ROW_LABELS: Record<ManagedElsewhereChannel, string> = {
 /** What a configuration-only exchange on this app's own channel leads with: the
  * absent key file is the whole reason it does not run here. */
 const KEY_FILE_ELSEWHERE_LEAD =
-  "This exchange was imported from a command-line configuration, without the " +
-  ".alcove.key file it runs under. Its settings are editable here and export " +
-  "back to an alcove.yaml you run with Alcove; it does not run in this " +
-  "browser.";
+  "This exchange was imported without its .alcove.key, so it does not run " +
+  "in this browser. Edit its settings here and run the downloaded " +
+  "alcove.yaml with Alcove.";
 
 /** The list row's status for a configuration-only exchange on this app's own
  * channel. */
@@ -98,9 +97,9 @@ function unrunnablePartsSentences(
     `This configuration states ${unrunnablePartNames(record).join(", ")}, ` +
     "which this app cannot run: " +
     parts.map((part) => UNRUNNABLE_PART_REASONS[part]).join("; ") +
-    ". The alcove.yaml you download states " +
-    (one ? "it" : "each") +
-    " as your file does."
+    ". The downloaded alcove.yaml keeps " +
+    (one ? "it" : "them") +
+    " as written."
   );
 }
 
@@ -134,11 +133,9 @@ export function configurationOnlyLead(record: ManagedExchangeRecord): string {
           `${parts} Its other settings are editable here; run the exchange ` +
           "with Alcove.";
   const channelLead =
-    `This configuration runs over ${ELSEWHERE_CHANNEL_NAMES[channel]}. This ` +
-    "app runs only live exchanges in the browser (channel: webrtc), so it " +
-    "cannot run this one: run it with Alcove on the command line. Its " +
-    "settings are editable here, and the alcove.yaml you download below is " +
-    "the file to run.";
+    `This configuration uses ${ELSEWHERE_CHANNEL_NAMES[channel]}, which this ` +
+    "app cannot run. Edit its settings here and run the downloaded " +
+    "alcove.yaml with Alcove on the command line.";
   return parts === undefined ? channelLead : `${channelLead} ${parts}`;
 }
 
@@ -227,14 +224,7 @@ export function heldSettingsNotice(
   const sentence = heldSettingsSentence(record);
   if (sentence === undefined) return undefined;
   const one = heldSettings(record).length === 1;
-  return (
-    sentence +
-    " The alcove.yaml you download states " +
-    (one ? "it" : "each") +
-    " as your file does; edit " +
-    (one ? "it" : "them") +
-    " in that file."
-  );
+  return `${sentence} Edit ${one ? "it" : "them"} in the downloaded alcove.yaml.`;
 }
 
 /**
@@ -252,13 +242,11 @@ export function fileReferenceNotice(
   return (
     "This configuration names " +
     (one ? "a file" : "files") +
-    " with @ and a path: " +
+    " with @ and a path (" +
     fields.join(", ") +
-    ". This browser does not open " +
-    (one ? "it" : "them") +
-    ". The alcove.yaml you download keeps each reference as your file wrote " +
-    "it, and Alcove reads the file it names on the machine that runs the " +
-    "exchange, so check that each path is right there before you run it."
+    "), which this browser does not open. Check " +
+    (one ? "the path" : "each path") +
+    " on the machine that runs the exchange."
   );
 }
 
@@ -276,10 +264,7 @@ export function fileReferenceExportNote(
     "The file keeps " +
     fields.join(", ") +
     " as " +
-    (one ? "an @ reference" : "@ references") +
-    ", and Alcove reads the file " +
-    (one ? "it names" : "each names") +
-    " on the machine that runs it."
+    (one ? "an @ reference." : "@ references.")
   );
 }
 

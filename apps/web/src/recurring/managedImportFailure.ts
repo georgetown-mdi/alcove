@@ -56,11 +56,9 @@ export const UNREADABLE_IMPORT_REASON =
  * the cause the operator has no way to see, so it is named first, with the two
  * remedies that close a version gap; the file's own possible faults follow. */
 export const UNRECOGNIZED_IMPORT_REASON =
-  "This app does not recognize what the backup file holds. It may have been " +
-  "exported by a newer version of this app than this page is running: reload " +
-  "this page to use the current version, or export the backup again from the " +
-  "device that wrote this file. Otherwise check that you chose the backup file " +
-  "you exported and that it was not modified.";
+  "This backup file is not recognized, possibly from a newer version of this " +
+  "app. Reload this page, export it again, or check it is the file you " +
+  "exported.";
 
 /**
  * Which refusal an import error is shown as. A command-line configuration this
@@ -99,9 +97,9 @@ export const BACKUP_NOT_PAIR_REASON =
 
 /** The pair import's key file is over the cap, refused before it is read. */
 export const OVERSIZE_KEY_FILE_REASON =
-  "The key file is larger than a .alcove.key can be. Choose the " +
-  ".alcove.key Alcove wrote beside this alcove.yaml and import the two " +
-  "again. Nothing was imported.";
+  "This key file is too large to be a .alcove.key, so nothing was imported. " +
+  "Choose the one Alcove wrote beside this alcove.yaml and import both " +
+  "again.";
 
 /**
  * Which refusal an alcove.yaml imported with its `.alcove.key` is shown as,
@@ -139,9 +137,9 @@ function unreadableHeldReason(
   what: string,
 ): string {
   return (
-    `${heldName(label)} is in this browser with ${secret}, but part of its ` +
-    "saved state cannot be read, so it cannot be opened. Remove it from the " +
-    `list, then import ${what} again.`
+    `${heldName(label)} is in this browser with ${secret} but cannot be ` +
+    "opened: part of its saved state is unreadable. Remove it from the list, " +
+    `then import ${what} again.`
   );
 }
 
@@ -159,11 +157,9 @@ export function alreadyHeldImportReason(
       "these files",
     );
   return (
-    `${heldName(label)} already runs in this browser with the secret this ` +
-    ".alcove.key holds, so nothing was imported. Open it from the list. If " +
-    "the command line runs it on a schedule too, stop one of the two: each " +
-    "run changes the shared secret, and the copy that falls behind can no " +
-    "longer connect to your partner."
+    `${heldName(label)} already runs here with this key, so nothing was ` +
+    "imported. If the command line also schedules it, stop one: the copy " +
+    "that falls behind cannot connect."
   );
 }
 
@@ -230,41 +226,32 @@ function listedOrders(
 export function liveCopyImportReason(
   copies: ReadonlyArray<ManagedStoredCopy>,
 ): string {
-  const separate =
-    " If this is a separate exchange with the same terms, add the backup as a " +
-    "new exchange.";
+  const separate = " If it is a separate exchange, add it as a new one.";
   if (copies.length === 1) {
     const [{ label, state, order }] = copies;
-    const named = label === "" ? "An exchange in the list" : `"${label}"`;
+    const named = label === "" ? "an exchange in the list" : `"${label}"`;
     if (state === "configuration-only")
       return (
-        `${named} holds a configuration without its key file and has the ` +
-        "same terms and the same side as this backup. Nothing was imported. " +
-        "If the backup is of that exchange, replace the saved copy with it." +
+        `Nothing was imported: ${named} has this backup's terms and side but ` +
+        "no key file. If the backup is of that exchange, replace the saved " +
+        "copy with it." +
         separate
       );
     const found =
-      `${named} has the same terms and the same side as this backup, with a ` +
-      "different secret. Nothing was imported.";
+      `Nothing was imported: ${named} has this backup's terms and side, ` +
+      "with a different secret.";
     if (order === "import-newer")
       return (
-        `${found} This backup is newer than the saved copy: replace the ` +
-        "saved copy with it, and the saved copy's run history and accounting " +
-        "of disclosures are kept." +
+        `${found} This backup is newer: replace the saved copy with it, ` +
+        "keeping its run history and accounting." +
         separate
       );
     if (order === "import-older")
-      return (
-        `${found} This backup is older than the saved copy, so keep the ` +
-        "saved copy." +
-        separate
-      );
+      return `${found} This backup is older, so keep the saved copy.${separate}`;
     return (
-      `${found} If the exchange ran on ` +
-      "another device since the saved copy last ran here, this backup is the " +
-      "newer one: replace the saved copy with it, and the saved copy's run " +
-      "history and accounting of disclosures are kept. If this backup is " +
-      "older than the saved copy, keep the saved copy." +
+      `${found} If it ran elsewhere since it last ran here, replace the ` +
+      "saved copy with this backup, keeping its run history and accounting; " +
+      "otherwise keep the saved copy." +
       separate
     );
   }
@@ -272,25 +259,20 @@ export function liveCopyImportReason(
   const orders = listedOrders(copies, "This backup is");
   if (copies.every(({ state }) => state === "runs-here"))
     return (
-      `${copies.length} exchanges in the list${names} have the same terms ` +
-      "and the same side as this backup, with different secrets. Nothing was " +
-      "imported. If the exchange ran on another device since one of them " +
-      "last ran here, this backup is the newer one: replace that saved copy " +
-      "with it, and its run history and accounting of disclosures are kept. " +
-      "If this backup is older, keep the saved copies." +
+      `Nothing was imported: ${copies.length} saved exchanges${names} have ` +
+      "this backup's terms and side. If it is newer than one, replace that " +
+      "copy, keeping its run history and accounting; otherwise keep them." +
       orders +
       separate
     );
   const runsHere = copies.some(({ state }) => state === "runs-here");
   return (
-    `${copies.length} exchanges in the list${names} have the same terms and ` +
-    "the same side as this backup, and none holds its secret. Nothing was " +
-    "imported. If the backup is of one of them, replace that saved copy with " +
-    "it." +
+    `Nothing was imported: ${copies.length} saved exchanges${names} have ` +
+    "this backup's terms and side, and none has its secret. If the backup is " +
+    "of one of them, replace that copy." +
     (runsHere
-      ? " Replace one that runs here only if the exchange ran on another " +
-        "device since it last ran here: its run history and accounting of " +
-        "disclosures are kept."
+      ? " Replace one that runs here only if it ran elsewhere since it last " +
+        "ran here; its run history and accounting are kept."
       : "") +
     orders +
     separate
@@ -339,55 +321,46 @@ export const STORED_COPY_IMPORT_TITLE =
 export function storedCopyImportReason(
   copies: ReadonlyArray<ManagedStoredCopy>,
 ): string {
-  const separate =
-    " If this is a separate exchange with the same terms, add these files as " +
-    "a new one.";
+  const separate = " If they are a separate exchange, add them as a new one.";
   if (copies.length === 1) {
     const [{ label, state, order }] = copies;
-    const named = label === "" ? "An exchange in the list" : `"${label}"`;
+    const named = label === "" ? "an exchange in the list" : `"${label}"`;
     if (state === "configuration-only")
       return (
-        `${named} holds a configuration without its key file and has the ` +
-        "same terms and the same side as these files - this key file may be " +
-        "the one it lacks. Nothing was imported. If they belong to it, " +
-        "complete it with these files." +
+        `Nothing was imported: ${named} has these files' terms and side but ` +
+        "no key file. If they belong to it, complete it with these files." +
         separate
       );
     const found =
-      `${named} runs in this browser and has the same terms and the same ` +
-      "side as these files, with a different secret. Nothing was imported.";
+      `Nothing was imported: ${named} runs here with these files' terms and ` +
+      "side, and a different secret.";
     if (order === "import-newer")
       return (
-        `${found} These files are newer than the saved copy: replace the ` +
-        "saved copy with them, and its run history and accounting of " +
-        "disclosures are kept." +
+        `${found} These files are newer: replace the saved copy with them, ` +
+        "keeping its run history and accounting." +
         separate
       );
     if (order === "import-older")
       return (
-        `${found} These files are older than the saved copy, so cancel to ` +
-        "keep the saved copy." +
+        `${found} These files are older, so cancel to keep the saved copy.` +
         separate
       );
     return (
-      `${found} ` +
-      "If the exchange ran from these files since the saved copy last ran " +
-      "here, they are the newer copy: replace the saved copy with them, and " +
-      "its run history and accounting of disclosures are kept. If these " +
-      "files are older than the saved copy, cancel to keep the saved copy." +
+      `${found} If it ran from these files since it last ran here, replace ` +
+      "the saved copy with them, keeping its run history and accounting; " +
+      "otherwise cancel." +
       separate
     );
   }
   const runsHere = copies.some(({ state }) => state === "runs-here");
   return (
-    `${copies.length} exchanges in the list` +
-    `${listedNames(copies.map(({ label }) => label))} have the same terms ` +
-    "and the same side as these files, and none holds their secret. Nothing " +
-    "was imported. If they belong to one of them, choose it below." +
+    `Nothing was imported: ${copies.length} saved exchanges` +
+    `${listedNames(copies.map(({ label }) => label))} have these files' ` +
+    "terms and side, and none has their secret. If they belong to one, " +
+    "choose it below." +
     (runsHere
-      ? " Replace one that runs here only if the exchange ran from these " +
-        "files since it last ran here: its run history and accounting of " +
-        "disclosures are kept."
+      ? " Replace one that runs here only if it ran from these files since " +
+        "it last ran here; its run history and accounting are kept."
       : "") +
     listedOrders(copies, "These files are") +
     separate

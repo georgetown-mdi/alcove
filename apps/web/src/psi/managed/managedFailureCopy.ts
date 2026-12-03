@@ -213,10 +213,9 @@ export const UNEXPLAINED_FAILURE_TITLE =
  * notification is read away from the exchange's page.
  */
 export const SINGLE_COLUMN_DELIMITER_REMEDY =
-  "Its fields may be separated by a character other than the one this " +
-  "exchange reads it with. Save the input file with that separator, or " +
-  'change "How your file separates fields" in this exchange\'s local ' +
-  "settings to your file's separator.";
+  "Its fields may use a different separator. Save the file with this " +
+  'exchange\'s separator, or change "How your file separates fields" in ' +
+  "this exchange's local settings.";
 
 /** The title over a refusal of a partner's set larger than this browser can
  * match; shared by the one-shot exchange, a managed run's alert, and the
@@ -276,10 +275,9 @@ export const PARTNER_SECRET_NOT_SAVED_PROBLEM =
  * "The previous secret"). Only an acceptor keeps one, so the step is the
  * acceptor's. */
 export const PARTNER_SECRET_NOT_SAVED_KEPT_REMEDY =
-  "This device also kept the earlier secret your partner still holds, so " +
-  "the next run can still reach them. If your partner's device can save " +
-  "the new secret this time, you are back in step. If runs keep missing " +
-  "your partner or stopping, ask your partner to re-invite you.";
+  "This device kept the earlier secret your partner has, so the next run " +
+  "can still reach them. If runs keep missing your partner or stopping, ask " +
+  "your partner to re-invite you.";
 
 /** The title of the alert for a rotation this device could not save: a run's
  * own and the standing condition it raised. */
@@ -338,10 +336,9 @@ export const TERMS_DIFFERENCE_PROBLEM: Record<
  * the words the next-visit alert and the between-visit notification both
  * state it in. */
 export const PARTNER_REFUSED_TERMS_REMEDY =
-  "Agree on the linkage terms with your partner: to have them take on yours, " +
-  "choose Make a terms update under Change terms on this exchange's page " +
-  "and send it to them to apply, or apply an update they make with theirs, " +
-  "then run the exchange again.";
+  "Agree on the linkage terms with your partner: choose Make a terms update " +
+  "under Change terms on this exchange's page to send yours, or apply " +
+  "theirs, then run again.";
 
 /** The title over a run whose partner sent nothing for the partner-silence
  * bound during matching; shared by the one-shot exchange and a managed run's

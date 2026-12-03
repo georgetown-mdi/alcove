@@ -334,8 +334,8 @@ its disclosure, and the next visit shows the state beside the run's date.
 
 Once an exchange has run, the app projects the largest result a further run on
 the same terms could produce, the two parties' declared record counts
-multiplied, and warns where you enter the schedule and in the run history when
-that is above what this browser keeps. That is the most the terms allow, not
+multiplied, and warns where you enter the schedule, beside the folder field,
+when that is above what this browser keeps. That is the most the terms allow, not
 what the next run will match: a run that matches fewer records may leave a
 result that fits. The remedy is the folder grant ([the
 arithmetic](spec/MANAGED_EXCHANGE_RECORD.md#the-parked-results-of-a-scheduled-run)).
@@ -696,9 +696,10 @@ The export only writes files: the exchange here stays runnable, with its
 schedule and backup state unchanged. It stays available while a run of the
 exchange is in progress, with a note that the run is about to change the
 secret the key file holds, so you download again once it ends. Every run, here
-or from the files, replaces the shared secret,
-so the panel says to import the exchange again to use it here after running it
-elsewhere, and, on an exchange scheduled here, to turn the schedule here off;
+or from the files, replaces the shared secret, so the backup panel beside it
+says, for both downloads, to import the exchange again to use it here after
+running it elsewhere, and, on an exchange scheduled here, to turn the schedule
+here off;
 otherwise whichever copy runs second fails to connect ([Desync detection and
 recovery](#desync-detection-and-recovery)). Importing the newer `alcove.yaml`
 and `.alcove.key` brings the current secret back, replacing the copy here in
@@ -709,7 +710,8 @@ Two things are not in the files:
 
 - **The schedule.** The command line does not read it; the cron entry or
   scheduled task is the schedule there, set to the window the partner expects.
-- **The accounting of disclosures**, which stays in this browser.
+- **The accounting of disclosures**, which stays in this browser. The backup
+  panel says so once for both downloads.
 
 A recurring web exchange's configuration names no STUN server. In the browser
 its runs use the STUN servers its Connection settings or its invitation name,
@@ -845,8 +847,8 @@ The secret is kept only in this browser's stored copy of the exchange. The
 import marks the exchange as restored, and it shows as needing a backup until
 you export one.
 
-A configuration imported alone **does not run in this browser**: it is listed
-with Open in place of Run, and its page says why. A webrtc configuration has no
+A configuration imported alone **does not run in this browser**: its row in the
+list says so, and its page says why. A webrtc configuration has no
 secret here; this browser runs no sftp or filedrop exchange; and it produces no
 signed receipt, which a `signing` block in `certificate` or `session-derived`
 mode asks for. Importing a configuration changes nothing on the other machine.
@@ -954,9 +956,10 @@ it](#a-standing-condition-outlives-the-run-that-raised-it)).
 
 A run that heals a cut rotation this way is always reported, on both sides,
 once both have saved the new secret, and in the run history: the side that kept
-the secret says the run before stopped before the partner saved the new secret,
-and the other side says its partner still had the secret from before that run
-stopped. Each adds that if no run stopped partway, the exchange may also be
+the secret says the run recovered from one cut off before the partner saved the
+new secret, and the other side says it recovered from its own run that stopped
+partway. The run used the secret from before the cut run, and both sides saved
+a new secret in it. Each adds that if no run stopped partway, the exchange may also be
 running from another copy, and that a fresh invitation then leaves only one copy
 running, so a heal cannot hide a copy of the exchange used elsewhere. The
 kept secret is not in a backup or a command-line export, so a copy moved that
@@ -1317,8 +1320,11 @@ above the entries:
   accounting. Adding the same run twice does not double an entry.
 - **Where no record was kept**, nothing can add the entry; record that
   disclosure in your own compliance material.
-- **Where this version cannot read the run's record**, the page says so; record
-  that run in your own compliance material too.
+- **Where this version cannot read the note of which run it was**, the page
+  states only that the accounting is missing at least one entry, without
+  naming the run; record that run in your own compliance material too. A note
+  a newer version wrote names its run after a reload to the current version,
+  or once the newer version is deployed again.
 - **It is removed with the exchange**, and it is not in the backup file.
 
 Filing can fail again for the same reason, most often an accounting this version
@@ -1393,8 +1399,8 @@ its row as it does on the usual list. A damaged one does not open, and offers
 its remove. The one a newer version wrote neither opens nor offers a remove.
 Scheduled runs of the others go on.
 
-If a reload shows the same message, the page says the exchange opens once the
-newer version is back. Take the stored-records download if it is
+If a reload shows the same message, the newer version is not deployed now, and
+the records are read once it is back. Take the stored-records download if it is
 offered, and do not leave the exchange running, since every run discloses and
 files nothing. Removing the exchange is then the only way out this build
 offers, and the downloaded records stay intact. A saved exchange a newer version

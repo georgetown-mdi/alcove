@@ -162,9 +162,10 @@ type ManagedCronExportPanelState<TComposed extends ManagedCommandLineConfig> =
     };
 
 /**
- * The notice beside each export, the backup and the command-line files:
- * running the exchange elsewhere rotates its secret, so this browser's copy
- * runs again only once the newer files are imported. Where this copy has a
+ * The notice in the backup panel, for both exports there and in the
+ * command-line panel beside it: running the exchange elsewhere rotates its
+ * secret, so this browser's copy runs again only once the newer files are
+ * imported. Where this copy has a
  * schedule on, its runs would rotate the secret too, so the notice also says
  * to turn the schedule off here.
  */
@@ -184,12 +185,12 @@ export const RUN_IN_FLIGHT_EXPORT_NOTE =
   "Download again once it ends: the run replaces the shared secret a " +
   "download now holds.";
 
-/** What neither export takes with it, shown beside both: the accounting of
- * disclosures is kept in this browser and is in no exported file. */
+/** What neither export takes with it, shown once in the backup panel beside
+ * the command-line panel: the accounting of disclosures is kept in this
+ * browser and is in no exported file. */
 export const EXPORT_LEAVES_ACCOUNTING_NOTE =
-  "This exchange's accounting of disclosures stays in this browser and is " +
-  "not included in this download. To keep a copy of it, export the " +
-  "accounting as CSV.";
+  "Neither this backup nor the command-line files include the accounting " +
+  "of disclosures. To keep a copy of it, export the accounting as CSV.";
 
 /** The lines running `composed` on `schedule`, from `image`. */
 function scheduledRunLines(

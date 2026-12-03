@@ -116,11 +116,9 @@ export function managedStandingConditionView(
         tier,
         title: "This exchange was restored from a backup or key file",
         message:
-          `A run on ${when} could not verify your partner, and this exchange ` +
-          "was restored from a backup or key file since its last successful " +
-          "run. A restored copy can hold an older secret your partnership " +
-          "no longer uses, which would explain the failure. " +
-          `Re-invite your partner to reconnect. ${STANDS_UNTIL}`,
+          `A run on ${when} could not verify your partner; this restored ` +
+          "copy may have an older secret. " +
+          `Re-invite your partner. ${STANDS_UNTIL}`,
         clearance: "acknowledge",
       };
     default:
@@ -128,11 +126,9 @@ export function managedStandingConditionView(
         tier,
         title: "A run failed and has not been explained",
         message:
-          `A run on ${when} connected but could not verify your partner, and ` +
-          "nothing on this device explains why. That can be an ordinary " +
-          "problem on your partner's side, or a sign someone is interfering. " +
-          "Confirm with your partner before you re-invite them. " +
-          STANDS_UNTIL,
+          `A run on ${when} could not verify your partner: an ordinary ` +
+          "problem on their side, or a sign someone is interfering. Confirm " +
+          `with your partner before you re-invite. ${STANDS_UNTIL}`,
         clearance: "confirmation",
       };
   }

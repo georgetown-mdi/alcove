@@ -152,7 +152,7 @@ describe("the recurring-exchange list with no network", () => {
       .element(page.getByText("Riverbend quarterly"))
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole("button", { name: "Run" }))
+      .element(page.getByRole("button", { name: "Open exchange" }))
       .toBeInTheDocument();
   });
 });

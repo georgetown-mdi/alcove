@@ -238,11 +238,9 @@ describe("betweenVisitNotice: the window an answer held back", () => {
     expect(notice?.body).toBe(
       "Riverbend quarterly skipped a scheduled run because on " +
         `${dateTimeLabel(new Date("2026-07-13T10:00:00.000Z"))} you answered ` +
-        '"Something does not add up" about a failed run, and scheduled runs ' +
-        "stay stopped until you clear that answer. Once your partner " +
-        "confirms on a channel you trust, open this exchange from Recurring " +
-        'exchanges in this app and choose "Partner confirmed on another ' +
-        'channel", or remove the exchange.',
+        '"Something does not add up" about a failed run. Once your partner ' +
+        "confirms on a trusted channel, open it in Recurring exchanges and " +
+        'choose "Partner confirmed on another channel", or remove it.',
     );
   });
 
@@ -263,7 +261,7 @@ describe("betweenVisitNotice: the window an answer held back", () => {
     expect(notice?.body).not.toContain(
       dateTimeLabel(new Date("2026-07-13T09:00:00.000Z")),
     );
-    expect(notice?.body).toContain("from Recurring exchanges in this app");
+    expect(notice?.body).toContain("open it in Recurring exchanges");
     expect(notice?.body).toContain(`"${COMPROMISE_ACKNOWLEDGE_LABEL}"`);
   });
 
@@ -381,7 +379,7 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
     expect(notice?.title).toBe(alertTitle("terms-shortfall"));
     expect(notice?.body).toContain("was read as a single column");
     expect(notice?.body).toContain(SINGLE_COLUMN_DELIMITER_REMEDY);
-    expect(notice?.body).not.toContain("covers every agreed key");
+    expect(notice?.body).not.toContain("use a file that can");
   });
 
   test("a shortfall with no stamped reading keeps the agreed-keys copy", () => {
@@ -393,7 +391,7 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
       now: NOW,
     });
 
-    expect(notice?.body).toContain("covers every agreed key");
+    expect(notice?.body).toContain("use a file that can");
     expect(notice?.body).not.toContain(SINGLE_COLUMN_DELIMITER_REMEDY);
   });
 
@@ -742,7 +740,7 @@ describe("betweenVisitNotice: a partner terms change the run did not take on", (
 
   test("with a proposal stored, asks the operator to apply or decline it", () => {
     expect(notice(stored)?.kind).toBe("terms-change");
-    expect(notice(stored)?.body).toContain("apply or decline it");
+    expect(notice(stored)?.body).toContain("apply or decline the change");
   });
 
   test("with none stored, says the change was declined and names no apply", () => {

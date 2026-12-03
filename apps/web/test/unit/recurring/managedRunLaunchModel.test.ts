@@ -89,12 +89,6 @@ import type { ManagedLocalState } from "@psi/managed/managedLocalState";
 
 const NOW = Date.parse("2026-07-14T12:00:00.000Z");
 
-// What every failure message that sends the operator to a re-invite says the
-// re-invite does, for either side to read.
-const REINVITE_EFFECT =
-  "the exchange keeps your terms, gets a new secret, and uses the " +
-  "coordination server the new invitation names.";
-
 function failed(
   failureKind: ManagedExchangeLastRun["failureKind"],
 ): ManagedExchangeLastRun {
@@ -298,7 +292,7 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     );
     expect(failure.kind).toBe("input");
     expect(failure.recovery).toBe("retry");
-    expect(failure.message).toContain('the folder "Riverbend exchange"');
+    expect(failure.message).toContain('The folder "Riverbend exchange"');
     expect(failure.message).toContain(
       `no file named ${MANAGED_INPUT_FILE_NAME}`,
     );
@@ -326,15 +320,11 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
       expect(refused.kind).toBe("input");
       expect(refused.recovery).toBe("retry");
       expect(refused.message).toContain(
-        "this site was not allowed to edit this exchange's folder, so the " +
-          "input file was not read",
+        "This site was not allowed to edit the folder, so your file was not " +
+          "read",
       );
-      const chooseAgain = refused.message.indexOf(
-        "Choose the folder again on this exchange's page",
-      );
-      const runAgain = refused.message.indexOf(
-        "run this exchange again and allow access if your browser asks",
-      );
+      const chooseAgain = refused.message.indexOf("Choose the folder again");
+      const runAgain = refused.message.indexOf("run again and allow access");
       expect(chooseAgain).toBeGreaterThanOrEqual(0);
       expect(runAgain).toBeGreaterThan(chooseAgain);
       expect(refused.message).not.toMatch(
@@ -345,7 +335,7 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     const unparsed = inputFailureOf(new Error("Unexpected quote in field"));
     expect(unparsed.kind).toBe("input");
     expect(unparsed.message).toContain(
-      "is missing, could not be read, or does not have the columns",
+      "is missing, unreadable, or lacks the columns",
     );
     expect(unparsed.message).not.toMatch(/allowed to edit|Unexpected quote/);
   });
@@ -368,15 +358,13 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
       expect(lapsed.kind).toBe("input");
       expect(lapsed.recovery).toBe("retry");
       expect(lapsed.message).toContain(
-        "this site's permission to read this exchange's folder lapsed, so " +
-          "the input file was not read",
+        "This site's permission to read the folder lapsed, so your file was " +
+          "not read",
       );
-      expect(lapsed.message).toContain("run it attended");
-      expect(lapsed.message).toContain(
-        "choose the folder again on this exchange's page",
-      );
+      expect(lapsed.message).toContain("Run it yourself");
+      expect(lapsed.message).toContain("choose the folder again");
       expect(lapsed.message).not.toMatch(
-        /allowed to edit|browser asks|missing|does not have the columns/,
+        /allowed to edit|allow access|missing|lacks the columns/,
       );
     }
   });
@@ -428,8 +416,7 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
       };
     };
     const permissionCopy =
-      "this site was not allowed to edit this exchange's folder, so the " +
-      "input file was not read";
+      "This site was not allowed to edit the folder, so your file was not read";
 
     const onDeclined = await failureOf(() => Promise.resolve("denied"));
     expect(onDeclined.requested).toEqual(["readwrite"]);
@@ -448,7 +435,7 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     );
     expect(onFileRead.requested).toEqual(["readwrite"]);
     expect(onFileRead.failure.message).toContain(
-      "is missing, could not be read, or does not have the columns",
+      "is missing, unreadable, or lacks the columns",
     );
     expect(onFileRead.failure.message).not.toMatch(/allowed to edit/);
   });
@@ -477,7 +464,7 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
       expect(failure.recovery).toBe("restate");
       expect(managedRunRetryable(failure)).toBe(false);
       expect(failure.message).not.toMatch(/ssn/);
-      expect(failure.message).toMatch(/every linkage key/);
+      expect(failure.message).toMatch(/every agreed linkage key/);
     }
   });
 
@@ -500,7 +487,7 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     expect(failure.kind).toBe("terms-shortfall");
     expect(failure.recovery).toBe("restate");
     expect(failure.message).toMatch(/read as a single column/);
-    expect(failure.message).toMatch(/separated by a character other than/);
+    expect(failure.message).toMatch(/may use a different separator/);
     // The state still attests what this run did not do, as every pre-connection
     // state does.
     expect(failure.message).toMatch(/nothing left this device/);
@@ -544,7 +531,7 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     if (!("message" in plain))
       throw new Error("expected the shortfall alert state");
     expect(plain.message).not.toMatch(/single column/);
-    expect(plain.message).toMatch(/every linkage key/);
+    expect(plain.message).toMatch(/every agreed linkage key/);
   });
 
   test("a run in progress elsewhere is the benign already-running state", () => {
@@ -589,7 +576,7 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     // The wait reached the coordination server, so the copy attests to the
     // party's records, not to everything the device sent.
     expect(failure.message).toMatch(
-      /^This run waited for your partner and they never connected, so nothing was exchanged and none of your records left this device\. /,
+      /^Your partner did not connect, so nothing was exchanged and none of your records left this device\. /,
     );
     expect(failure.message).not.toMatch(/nothing left this device/i);
     expect(failure.message).not.toMatch(/temporary connection problem/);
@@ -613,8 +600,7 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     );
     expect(failure.kind).toBe("missed");
     expect(failure.message).toMatch(/keeps happening/i);
-    expect(failure.message).toMatch(/re-invite your partner to reconnect/i);
-    expect(failure.message).toContain(REINVITE_EFFECT);
+    expect(failure.message).toMatch(/re-invite your partner\./i);
     expect(failure.message).not.toMatch(/only replaces/i);
   });
 
@@ -630,9 +616,8 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     );
     expect(failure.kind).toBe("missed");
     expect(failure.message).toContain(
-      "run this exchange again when they are ready. If you ran this exchange " +
-        "elsewhere, import it again here to make it runnable. If they were " +
-        "running their side",
+      "run it again. If you ran this exchange elsewhere, import it again " +
+        "here to make it runnable. If this keeps happening",
     );
     expect(failure.message.indexOf("import it again")).toBeLessThan(
       failure.message.indexOf("re-invite"),
@@ -735,12 +720,10 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     expect(failure.kind).toBe("custody-unreadable");
     expect(managedRunRetryable(failure)).toBe(false);
     expect(failure.message).toMatch(
-      /stored copy is no longer one this page can run/,
+      /stored copy was deleted, replaced, or holds only a configuration/,
     );
     expect(failure.message).toMatch(/holds only a configuration/);
-    expect(failure.message).toMatch(
-      /reload the list and open the exchange again/i,
-    );
+    expect(failure.message).toMatch(/reload the list and open it again/i);
     expect(failure.message).toMatch(/nothing left this device/i);
   });
 
@@ -759,11 +742,9 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     expect(managedRunRetryable(failure)).toBe(false);
     expect(failure.title).toMatch(/stored copy can no longer be run/i);
     expect(failure.message).toMatch(
-      /stored copy is no longer one this page can run/,
+      /stored copy was deleted, replaced, or holds only a configuration/,
     );
-    expect(failure.message).toMatch(
-      /reload the list and open the exchange again/i,
-    );
+    expect(failure.message).toMatch(/reload the list and open it again/i);
     expect(failure.message).toMatch(/nothing left this device/i);
   });
 
@@ -782,11 +763,9 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     expect(managedRunRetryable(failure)).toBe(false);
     expect(failure.title).toMatch(/stored copy can no longer be run/i);
     expect(failure.message).toMatch(
-      /stored copy is no longer one this page can run/,
+      /stored copy was deleted, replaced, or holds only a configuration/,
     );
-    expect(failure.message).toMatch(
-      /reload the list and open the exchange again/i,
-    );
+    expect(failure.message).toMatch(/reload the list and open it again/i);
     expect(failure.message).toMatch(/nothing left this device/i);
   });
 
@@ -1136,12 +1115,10 @@ describe("classifyManagedRunFailure: a no-show read against standing desync evid
       const failure = classify(true);
       expect(failure.kind).toBe("storage");
       expect(failure.message).toBe(
-        "The last run connected but could not save its updated secret on " +
-          "this device. Your partner saved the new secret and kept the one " +
-          "that run used, so the next run can still reach them. If runs keep " +
-          "missing your partner or stopping, re-invite your partner; the " +
-          "exchange keeps your terms, gets a new secret, and uses the " +
-          "coordination server the new invitation names.",
+        "The last run could not save its new secret on this device. Your " +
+          "partner saved the new secret and kept the one that run used, so " +
+          "the next run can still reach them. If runs keep missing your " +
+          "partner or stopping, re-invite your partner.",
       );
       expect(failure.recovery).toBe("reinvite");
       expect(failure.reinvite).toBe("if-runs-keep-failing");
@@ -1150,7 +1127,7 @@ describe("classifyManagedRunFailure: a no-show read against standing desync evid
     test("keeps the re-invite otherwise, and at the next visit", () => {
       const failure = classify(false);
       expect(failure.kind).toBe("storage");
-      expect(failure.message).toMatch(/Re-invite your partner to reconnect;/);
+      expect(failure.message).toMatch(/Re-invite your partner\.$/);
       expect(failure.reinvite).toBeUndefined();
       expect(managedRunFailureFromRecord(afterRun, undefined, NOW)).toEqual(
         failure,
@@ -1284,7 +1261,7 @@ describe("classifyManagedRunFailure: the recorded tiers from the record's bookke
     );
     expect(failure.kind).toBe("storage");
     expect(failure.recovery).toBe("reinvite");
-    expect(failure.message).toContain(REINVITE_EFFECT);
+    expect(failure.message).toMatch(/re-invite your partner/i);
     expect(failure.message).not.toMatch(/attack|tamper|impersonat/i);
   });
 
@@ -1325,7 +1302,7 @@ describe("classifyManagedRunFailure: the recorded tiers from the record's bookke
     );
     expect(failure.kind).toBe("imported");
     expect(failure.recovery).toBe("reinvite");
-    expect(failure.message).toContain(REINVITE_EFFECT);
+    expect(failure.message).toMatch(/re-invite your partner/i);
     expect(failure.message).not.toMatch(/attack|tamper|impersonat/i);
   });
 
@@ -1341,7 +1318,7 @@ describe("classifyManagedRunFailure: the recorded tiers from the record's bookke
     expect(failure.recovery).toBe("confirm");
     // The lead directs to the out-of-band confirmation, not a bare re-invite.
     expect(failure.message).toMatch(/confirm with your partner/i);
-    expect(failure.message).toMatch(/do not just re-invite/i);
+    expect(failure.message).toMatch(/before you re-invite/i);
   });
 
   test("a transport drop is the retryable transport state, never attack framing", () => {
@@ -1407,7 +1384,6 @@ describe("classifyManagedRunFailure: the derived benign tiers take this run's bo
     );
     expect(before.kind).toBe("custody-unreadable");
     expect(before.message).toMatch(/nothing left this device/i);
-    expect(before.message).toMatch(/partner was not contacted/i);
 
     // Both routes to the tier: this run's own custody refusal, which the error-read
     // guard already declines past the boundary, and the tier derived from the
@@ -1556,8 +1532,8 @@ describe("managedRunFailureFromRecord: the next-visit tier (no live launch)", ()
     expect(failure.recovery).toBe("restate");
     expect(managedRunRetryable(failure)).toBe(false);
     expect(managedRunReinvites(failure)).toBe(false);
-    expect(failure.message).toMatch(/every linkage key/);
-    expect(failure.message).toMatch(/not a connection problem/i);
+    expect(failure.message).toMatch(/every agreed linkage key/);
+    expect(failure.message).toMatch(/Use a file that can/);
     // Benign, exactly as the consent tier is: no desync or attack framing.
     expect(failure.message).not.toMatch(/attack|tamper|desync|impersonat/i);
   });
@@ -1584,7 +1560,7 @@ describe("managedRunFailureFromRecord: the next-visit tier (no live launch)", ()
     );
     expect(failure.kind).toBe("storage");
     expect(failure.recovery).toBe("reinvite");
-    expect(failure.message).toMatch(/could not save its updated secret/);
+    expect(failure.message).toMatch(/could not save its new secret/);
   });
 
   test("a stored unreadable custody entry shows its own tier at the next visit", () => {
@@ -1601,7 +1577,7 @@ describe("managedRunFailureFromRecord: the next-visit tier (no live launch)", ()
     );
     expect(failure.kind).toBe("custody-unreadable");
     expect(failure.recovery).not.toBe("reinvite");
-    expect(failure.message).not.toMatch(/could not save its updated secret/);
+    expect(failure.message).not.toMatch(/could not save its new secret/);
   });
 
   test("a lapsed record shows the expiry tier naming the real lapsed instant", () => {
@@ -1724,9 +1700,8 @@ describe("managedReinviteRecoveryCopy", () => {
     // The second record, the remove instruction, and the affordance that performs it
     // -- the operator acts from this copy without a separate lookup.
     expect(copy.body.join(" ")).toMatch(/second/i);
-    expect(copy.body.join(" ")).toMatch(/remove this superseded exchange/i);
+    expect(copy.body.join(" ")).toMatch(/remove this one/i);
     expect(copy.body.join(" ")).toMatch(/Remove button/);
-    expect(copy.body.join(" ")).toMatch(/recurring exchanges/i);
   });
 
   test("the inviter is told the fresh invitation names this exchange's coordination server", () => {
@@ -1986,7 +1961,7 @@ describe("a rotation in flight across a crash", () => {
     expect(failure.recovery).toBe("reinvite");
     expect(managedRunReinvites(failure)).toBe(true);
     expect(failure.message).toMatch(/re-invite your partner/i);
-    expect(failure.message).toContain(REINVITE_EFFECT);
+    expect(failure.message).toMatch(/re-invite your partner/i);
     // Plain re-invite copy, never the confirmation framing.
     expect(failure.message).not.toMatch(/interfer|trusted channel/i);
   });

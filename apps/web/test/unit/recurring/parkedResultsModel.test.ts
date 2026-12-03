@@ -160,7 +160,7 @@ describe("the row shown for a run written to the granted folder", () => {
     expect(ungranted).toContain("ready to download");
     expect(ungranted).toContain("without asking you");
     expect(ungranted).toContain(
-      "Choose the folder again on this exchange's page",
+      "Choose the folder again so later runs can write there",
     );
 
     const failed = parkedResultsRows(written("write-failed"))[0].summary;
@@ -198,8 +198,7 @@ describe("the row shown for a run too large to keep", () => {
     expect(summary).toContain("4,000,000 matched records");
     expect(summary).toContain("210.0 MB");
     expect(summary).toContain("200.0 MB this browser keeps");
-    expect(summary).toContain("none of them were kept here");
-    expect(summary).toContain("none were cut down to fit");
+    expect(summary).toContain("none were kept or cut down to fit");
     expect(summary).toContain("Choose a folder");
   });
 
@@ -213,7 +212,7 @@ describe("the row shown for a run too large to keep", () => {
     const summary = parkedResultsRows(tooLarge(undefined, "ungranted"))[0]
       .summary;
     expect(summary).toContain("could not be written to without asking you");
-    expect(summary).toContain("Choose the folder again");
+    expect(summary).toContain("Choose it again");
     expect(summary).not.toContain("No folder is chosen");
   });
 
@@ -221,13 +220,13 @@ describe("the row shown for a run too large to keep", () => {
     const summary = parkedResultsRows(tooLarge(undefined, "write-failed"))[0]
       .summary;
     expect(summary).toContain("Writing to the folder you chose failed");
-    expect(summary).toContain("still exists and has room");
+    expect(summary).toContain("exists and has room");
     expect(summary).not.toContain("Choose a folder");
   });
 
   test("states the run itself as standing, so it is not read as a failed run", () => {
     expect(parkedResultsRows(tooLarge())[0].summary).toContain(
-      "The run itself completed and filed its disclosure",
+      "The run completed and filed its disclosure",
     );
   });
 

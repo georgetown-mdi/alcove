@@ -60,16 +60,14 @@ export const SAVED_EXCHANGES_FAILED_LEAD =
 /** The cause the read-failed surface states for a damaged record, or one
  * from an earlier version whose conversion failed. */
 export const UNREADABLE_RECORDS_CAUSE =
-  "One or more stored records is unreadable - damaged, or from an earlier " +
-  "app version this one could not convert. Remove the record below to " +
+  "One or more stored records cannot be read. Remove each one below to " +
   "recover the rest, or import a backup file.";
 
 /** The cause the read-failed surface states for a record a newer version of
  * the app saved. */
 export const LATER_VERSION_RECORDS_CAUSE =
-  "One or more exchanges were saved by a newer version of this app. Nothing " +
-  "is wrong with them. Reload this page to read them (a run under way ends). " +
-  "If they still show, they open once the newer version is back.";
+  "One or more exchanges were saved by a newer version of this app. Reload " +
+  "this page to read them (a run under way ends).";
 
 /** One row in the read-failed recovery listing: the stored key the delete acts on,
  * a display label (the operator's label, "(unnamed exchange)" when empty, or

@@ -150,9 +150,8 @@ function ConfigurationRows({ record }: { record: ManagedExchangeRecord }) {
         <ConfigRowItem key={row.label} row={row} />
       ))}
       <p className={`${styles.small} ${styles.sub}`}>
-        These agreed terms are fixed for this partnership and are not editable
-        here. To exchange on different terms, agree on them with your partner
-        and set the exchange up again.
+        These terms are fixed. To change them, agree with your partner and set
+        the exchange up again.
       </p>
     </div>
   );
@@ -203,10 +202,9 @@ function ConfigurationExportPanel({
     <div className={styles.callout}>
       <h2 className={styles.eyebrow}>Run it from the command line</h2>
       <p className={styles.small}>
-        Download the configuration into the folder holding this exchange&apos;s{" "}
+        Download the configuration to the folder with this exchange&apos;s{" "}
         <span className={styles.mono}>.alcove.key</span> and your input file,
-        then run the command there. The file holds the agreed terms and where
-        the exchange connects, and no secret.
+        then run the command there. The file has no secret.
       </p>
       {credentialNote !== undefined && (
         <p className={styles.small}>{credentialNote}</p>
@@ -231,11 +229,9 @@ function ConfigurationExportPanel({
       ) : (
         <>
           <p className={styles.small}>
-            The command reads input.csv from the folder it runs in and writes
-            each run&apos;s result into that folder as
-            alcove-results-&lt;time&gt;.csv, with the same time as that
-            run&apos;s exchange record. Name your file to match, or change the
-            name in the command.
+            The command reads input.csv from its folder and writes each result
+            there as alcove-results-&lt;time&gt;.csv. Name your file to match,
+            or change the name in the command.
           </p>
           {lines.dockerLinesNotice !== undefined && (
             <p className={styles.small}>{lines.dockerLinesNotice}</p>

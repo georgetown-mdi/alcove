@@ -12,11 +12,9 @@ import { getManagedExchange } from "@psi/managed/managedExchangeStore";
 import styles from "@styles/app.module.css";
 
 import {
-  EXPORT_LEAVES_ACCOUNTING_NOTE,
   RUN_IN_FLIGHT_EXPORT_NOTE,
   invitationRegistrarExportLine,
   managedCronExportPanelState,
-  runElsewhereNotice,
   stunExportLine,
 } from "./managedCronExportModel";
 import { RunCommandLines } from "./RunCommandLines";
@@ -96,10 +94,8 @@ export function ManagedCronExportPanel({
           <>
             <p className={styles.small}>
               To run this exchange on a schedule from the command line, follow
-              these steps. Copy the folder to the machine that will run it.
-            </p>
-            <p className={styles.calloutLead}>
-              {runElsewhereNotice(state.fromAgreedSchedule)}
+              these steps and copy the folder to the machine that will run it.
+              These are the files the command line runs from, not a backup.
             </p>
             <ol className={styles.handoffSteps}>
               <li>
@@ -134,7 +130,6 @@ export function ManagedCronExportPanel({
                   </Anchor>
                   .
                 </p>
-                <p className={styles.small}>{EXPORT_LEAVES_ACCOUNTING_NOTE}</p>
                 {failed && (
                   <Alert
                     role="alert"

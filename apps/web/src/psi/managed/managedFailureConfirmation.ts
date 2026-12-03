@@ -173,12 +173,10 @@ export function routeConfirmationReply(
 export const COMPROMISE_RESPONSE_TITLE = "Treat this as a possible compromise";
 
 export const COMPROMISE_RESPONSE_MESSAGE =
-  "Because your partner could not confirm a genuine failure on their side, treat " +
-  "this exchange's secret as exposed. Do not re-invite on the channel you just " +
-  "used - a fresh invitation there would hand a new secret to whoever is " +
-  "interfering. Stop, and follow your organization's process for a suspected " +
-  "compromise: reach your partner through a different trusted channel to confirm " +
-  "what happened before re-establishing this exchange.";
+  "Your partner could not confirm the failure: treat this exchange's secret as " +
+  "exposed. Do not re-invite on the channel you used; follow your " +
+  "organization's process for a suspected compromise, and confirm what " +
+  "happened with your partner on a different trusted channel first.";
 
 /** The response is the record's own and stands until an act clears it, so the page
  * states how long the operator is looking at it for, and what this exchange does
@@ -214,6 +212,5 @@ export const COMPROMISE_RESPONSE_UNSAVED_TITLE = "Your answer was not saved";
 /** What an unsaved response holds: this page until the operator leaves it or
  * starts a run, and nothing past that. */
 export const COMPROMISE_RESPONSE_UNSAVED_REASON =
-  "This device could not record your answer. It holds here until you leave " +
-  "this page or start a run. Answer again the next time this exchange asks. " +
-  "If it still will not save, remove the exchange.";
+  "It lasts until you leave this page or start a run. Answer again next " +
+  "time this exchange asks; if it will not save, remove the exchange.";
