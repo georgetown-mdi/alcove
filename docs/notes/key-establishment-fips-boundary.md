@@ -563,8 +563,9 @@ What each row rests on:
 
 ### The dated wait
 
-As of 2026-10-28, the hybrid key exchange and dual signing wait on three
-runtimes. Each wait ends on its own trigger:
+As of 2026-10-28, the hybrid key exchange and dual signing wait on the three
+runtimes that failed at ML-KEM-768 and ML-DSA-65. Each wait ends on its own
+trigger:
 
 - **The `-fips` image's validated module.** The trigger is a FIPS provider the
   image can ship whose validation covers ML-KEM-1024 and ML-DSA-87. Whether the
@@ -577,9 +578,10 @@ runtimes. Each wait ends on its own trigger:
   next check starts there.
 
 When a trigger fires, that runtime is measured again with the calls above,
-driven with ML-KEM-1024 and ML-DSA-87. Node and Chromium passed only at
-ML-KEM-768 and ML-DSA-65, so they are measured again at ML-KEM-1024 and
-ML-DSA-87 too. The hybrid key exchange and dual signing are reconsidered once
+driven with ML-KEM-1024 and ML-DSA-87. Node and Chromium were measured only
+at ML-KEM-768 and ML-DSA-65, so they are measured at ML-KEM-1024 and
+ML-DSA-87 when the first trigger fires. The hybrid key exchange and dual
+signing are reconsidered once
 every runtime passes.
 
 The signal to watch, as of 2026-10-29, is the
