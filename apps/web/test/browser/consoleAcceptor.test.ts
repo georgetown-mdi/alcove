@@ -39,6 +39,7 @@ import {
   UNDESCRIBABLE_RECORD_LEAD,
 } from "@exchange/RecordDownload";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { CONSOLE_ACCEPT_CHECK_BODY } from "@exchange/AcceptorExchangeSection";
 import { COORDINATION_SERVER_CHANGED_REFUSAL } from "@jobContract/jobCreateRefusal";
 import { RETAIN_MODE_BILATERAL_NOTICE } from "@console/exchangeFilesModel";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
@@ -648,14 +649,19 @@ describe("console acceptor of a webrtc invitation", () => {
     await expect
       .element(
         page.getByText(
-          "If the reason is your columns or input file, choose Back to your columns. If it is the invitation, ask your partner for a new one.",
+          "If the reason is your columns or input file, choose Back to your columns. If it is the invitation, ask your partner for a new invitation, then choose Start over with a fresh invitation to accept it.",
           { exact: false },
         ),
       )
       .toBeInTheDocument();
-    await expect
-      .element(page.getByText("Start over with a fresh invitation"))
-      .toBeInTheDocument();
+    const refusalButtons = Array.from(
+      document.querySelectorAll('[role="alert"] button, [role="alert"] a'),
+      (control) => control.textContent.trim(),
+    );
+    expect(refusalButtons).toEqual([
+      "Back to your columns",
+      "Start over with a fresh invitation",
+    ]);
     expect(page.getByRole("button", { name: "Try again" }).query()).toBeNull();
     await page.getByRole("button", { name: "Back to your columns" }).click();
     await expect
@@ -676,12 +682,12 @@ describe("console acceptor of a webrtc invitation", () => {
     await reachAcceptStart();
 
     await expect
-      .element(page.getByText("The invitation was not accepted"))
+      .element(page.getByText("The exchange did not start"))
       .toBeInTheDocument();
     await expect
       .element(
         page.getByText(
-          "the console could not remove alcove.yaml and .alcove.key from your working folder. Remove them,",
+          "The console could not remove alcove.yaml and .alcove.key from your working folder. Remove them,",
           { exact: false },
         ),
       )
@@ -957,6 +963,9 @@ interface AcceptStubOptions {
   /** When set, the first `POST /api/jobs` is a 400 refusal with this reason,
    * or this body; later ones create the run. */
   createRefusalOnce?: string | { reason: string; [key: string]: unknown };
+  /** When set, the first `POST /api/jobs` is held until `releaseCreate()`,
+   * as while the console's `alcove accept` runs inside the create. */
+  holdCreate?: boolean;
   /** When set, the first `POST /api/jobs` is a 500 with this body; later
    * ones create the run. */
   createFailureOnce?: Record<string, unknown>;
@@ -976,6 +985,7 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
   hasEventStream: () => boolean;
   resolveProbe: () => void;
   releaseDeletes: () => void;
+  releaseCreate: () => void;
 } {
   const captured: Array<{
     url: string;
@@ -995,6 +1005,11 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
   let signalingSupersededPending = options.signalingSupersededOnce === true;
   let createRefusalPending = options.createRefusalOnce;
   let createFailurePending = options.createFailureOnce;
+  let releaseCreateGate: (() => void) | undefined;
+  const createGate = new Promise<void>((resolve) => {
+    releaseCreateGate = resolve;
+  });
+  let createHeld = options.holdCreate === true;
   let releaseDeletes: (() => void) | undefined;
   const deleteGate = new Promise<void>((resolve) => {
     releaseDeletes = resolve;
@@ -1074,6 +1089,10 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
           createFailurePending = undefined;
           return Promise.resolve(jsonResponse(failure, 500));
         }
+        if (createHeld) {
+          createHeld = false;
+          return createGate.then(() => jsonResponse({ id: "job-7" }, 201));
+        }
         return Promise.resolve(
           options.conflict !== undefined
             ? jsonResponse({ id: options.conflict.jobId }, 409)
@@ -1144,6 +1163,7 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
     hasEventStream: () => sse !== undefined,
     resolveProbe: () => releaseProbe?.(),
     releaseDeletes: () => releaseDeletes?.(),
+    releaseCreate: () => releaseCreateGate?.(),
   };
 }
 
@@ -1389,6 +1409,26 @@ describe("console acceptor server-job keep-open callout", () => {
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Exchange complete");
     expect(page.getByText(SERVER_JOB_KEEP_OPEN_BODY).query()).toBeNull();
+  });
+});
+
+describe("console acceptor WebRTC accept before the run exists", () => {
+  test("tells the operator to stay while the create is pending, and shows the keep-open copy once it returns a job", async () => {
+    const api = stubServerJobAccept({ holdCreate: true });
+    window.location.hash = await encodeToken(WEBRTC_ENDPOINT);
+    app.render(createElement(AcceptorScreen));
+    await reachAcceptStart();
+
+    await expect
+      .element(page.getByText(CONSOLE_ACCEPT_CHECK_BODY))
+      .toBeInTheDocument();
+    expect(page.getByText(SERVER_JOB_KEEP_OPEN_BODY).query()).toBeNull();
+
+    api.releaseCreate();
+    await expect
+      .element(page.getByText(SERVER_JOB_KEEP_OPEN_BODY))
+      .toBeInTheDocument();
+    expect(page.getByText(CONSOLE_ACCEPT_CHECK_BODY).query()).toBeNull();
   });
 });
 

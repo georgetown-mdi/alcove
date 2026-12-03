@@ -173,7 +173,8 @@ const ACCEPTANCE_NOT_ACCEPTED_TITLE = "The invitation was not accepted";
  */
 const ACCEPTANCE_REFUSED_REMEDY =
   "If the reason is your columns or input file, choose Back to your " +
-  "columns. If it is the invitation, ask your partner for a new one.";
+  "columns. If it is the invitation, ask your partner for a new invitation, " +
+  "then choose Start over with a fresh invitation to accept it.";
 
 /**
  * The alert for a console WebRTC acceptance `alcove accept` refused. The
@@ -205,19 +206,19 @@ export function consoleAcceptanceRefusedAlert(
 
 /**
  * The alert for a console WebRTC acceptance that failed past `alcove
- * accept`'s own refusals, after which the console could not remove the
- * files the CLI wrote: it names them and says to remove them.
+ * accept`'s own refusals, or whose exchange did not start after it, and after
+ * which the console could not remove the files the CLI wrote: it names them
+ * and says to remove them.
  */
 export function consoleAcceptanceFilesLeftAlert(
   filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
 ): { title: string; message: string } {
   const { names, pronoun } = namedFiles(filesLeft);
   return {
-    title: ACCEPTANCE_NOT_ACCEPTED_TITLE,
+    title: "The exchange did not start",
     message:
-      "Something went wrong while accepting the invitation, and the " +
-      `console could not remove ${names} from your working folder. Remove ` +
-      `${pronoun}, then choose Back to your columns and start the exchange ` +
-      "again.",
+      `The console could not remove ${names} from your working folder. ` +
+      `Remove ${pronoun}, then choose Back to your columns and start the ` +
+      "exchange again.",
   };
 }

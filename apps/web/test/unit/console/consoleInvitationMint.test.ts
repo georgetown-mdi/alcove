@@ -449,7 +449,8 @@ describe("the console acceptance's alerts", () => {
         "expired at 2020-01-01T00:00:00.000Z; ask your partner for a new " +
         "invitation. If the reason is your columns or input file, choose " +
         "Back to your columns. If it is the invitation, ask your partner for " +
-        "a new one.",
+        "a new invitation, then choose Start over with a fresh invitation to " +
+        "accept it.",
     });
   });
 
@@ -462,16 +463,16 @@ describe("the console acceptance's alerts", () => {
         "console could not remove alcove.yaml and .alcove.key from your " +
         "working folder; remove them first. If the reason is your columns " +
         "or input file, choose Back to your columns. If it is the " +
-        "invitation, ask your partner for a new one.",
+        "invitation, ask your partner for a new invitation, then choose " +
+        "Start over with a fresh invitation to accept it.",
     );
   });
 
   test("any other failure names the files the console could not remove", () => {
     expect(consoleAcceptanceFilesLeftAlert([".alcove.key"])).toEqual({
-      title: "The invitation was not accepted",
+      title: "The exchange did not start",
       message:
-        "Something went wrong while accepting the invitation, and the " +
-        "console could not remove .alcove.key from your working folder. " +
+        "The console could not remove .alcove.key from your working folder. " +
         "Remove it, then choose Back to your columns and start the exchange " +
         "again.",
     });
