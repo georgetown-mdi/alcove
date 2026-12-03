@@ -67,16 +67,16 @@ export const CLI_ACCEPT_TIMEOUT_MS = 240_000;
  * Hard deadline on the process, past the budget above so a run that hangs is
  * reported as killed rather than absorbed into the budget's own expiry.
  */
-const CLI_DEADLINE_MS = 300_000;
+export const CLI_DEADLINE_MS = 300_000;
 
 /** Longest to wait for the relay case's CLI party to reach the relay. Its
  * dial starts with its rendezvous, so this bounds a run that failed to start
  * rather than a slow one. */
 const RELAY_HELLO_TIMEOUT_MS = 60_000;
 
-/** A STUN address nothing answers on, so the relay case's parties gather host
- * candidates only and contact no server off this machine. */
-const UNREACHABLE_STUN = "stun:127.0.0.1:9";
+/** A STUN address nothing answers on, so a CLI party configured with it
+ * gathers host candidates only and contacts no server off this machine. */
+export const UNREACHABLE_STUN = "stun:127.0.0.1:9";
 
 /** The message fragment the close wait is measured from: the CLI writes it
  * immediately before the transport close that drains to acknowledgement and
@@ -84,7 +84,7 @@ const UNREACHABLE_STUN = "stun:127.0.0.1:9";
 const CLOSING_CONNECTION_LINE = "closing connection";
 
 /** An invitation is the one base64url run long enough to be a token. */
-const INVITATION_SHAPE = /^[A-Za-z0-9_-]{200,}$/;
+export const INVITATION_SHAPE = /^[A-Za-z0-9_-]{200,}$/;
 
 /** An `alcove` inviter that has printed its invitation and is waiting for the
  * partner. */
@@ -100,15 +100,18 @@ export interface CliInviter {
 
 /** What is spawned: this process's own `node` running the built CLI entry,
  * which a test overrides to drive a spawn that does not happen. */
-interface CliProgram {
+export interface CliProgram {
   executable: string;
   entry: string;
 }
 
-const BUILT_CLI: CliProgram = { executable: process.execPath, entry: cliEntry };
+export const BUILT_CLI: CliProgram = {
+  executable: process.execPath,
+  entry: cliEntry,
+};
 
 /** One spawned `alcove` invocation and what it has written so far. */
-interface SpawnedCli {
+export interface SpawnedCli {
   child: ChildProcessByStdio<null, Readable, Readable>;
   stdout: () => string;
   /** stdout and stderr interleaved in arrival order. */
@@ -160,7 +163,7 @@ function readPairs(
   }
 }
 
-function requireBuiltCli(program: CliProgram): void {
+export function requireBuiltCli(program: CliProgram): void {
   if (!existsSync(program.entry))
     throw new Error(
       `${LEG_ENVIRONMENT_FAILURE} the CLI party is the built program at ` +
@@ -170,7 +173,7 @@ function requireBuiltCli(program: CliProgram): void {
 
 /** Spawn `alcove <args>` in `cwd`, killed at `deadlineMs`, with `env` added
  * to this process's environment. */
-function spawnCli(
+export function spawnCli(
   program: CliProgram,
   args: Array<string>,
   options: { cwd: string; deadlineMs: number; env?: NodeJS.ProcessEnv },
@@ -231,7 +234,7 @@ function spawnCli(
 
 /** Wait for `run` to end and report what it did, its result file read from
  * `outputPath`. */
-async function outcomeOf(
+export async function outcomeOf(
   run: SpawnedCli,
   outputPath: string,
 ): Promise<LiveLegCliOutcome> {
@@ -353,7 +356,7 @@ export async function startCliInviter(
 /** Run one short `alcove <args>` to its exit and resolve with its stdout,
  * rejecting with a {@link LEG_ENVIRONMENT_FAILURE} message unless it exits 0
  * within {@link INVITATION_TIMEOUT_MS}. */
-async function runCliToExit(
+export async function runCliToExit(
   program: CliProgram,
   args: Array<string>,
   cwd: string,
