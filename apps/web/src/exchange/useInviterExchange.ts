@@ -218,6 +218,11 @@ export interface RunFailure {
    * seat whose config recovery returns to its settings offers a fresh start
    * instead. */
   settingsCannotResolve?: true;
+  /** Set on a `config` failure whose cause may be this party's settings or
+   * the invitation itself, as for an acceptance `alcove accept` refused. The
+   * acceptor's seat offers a fresh invitation beside its way back to the
+   * columns. */
+  invitationMayResolve?: true;
   /** Set when the partner never connected in the time this page waited. The
    * seat offers its retry as "Keep waiting", on the same invitation. */
   partnerNoShow?: true;

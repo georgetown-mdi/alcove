@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
+  AcceptanceFilesLeftError,
   AcceptanceRefusedError,
   ConsoleShuttingDownError,
   ExchangeBusyError,
@@ -193,6 +194,15 @@ describe("POST /api/jobs maps each create error to its answer", () => {
         cliMessage: "the CLI last wrote on stderr: expired",
         filesLeft: [".alcove.key"],
       }),
+    ],
+    [
+      "acceptance files left",
+      new AcceptanceFilesLeftError(
+        ["alcove.yaml"],
+        new Error("disk full at /data/x"),
+      ),
+      500,
+      JSON.stringify({ filesLeft: ["alcove.yaml"] }),
     ],
     [
       "signing identity location",

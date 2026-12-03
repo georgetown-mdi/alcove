@@ -171,7 +171,8 @@ export function AcceptorExchangeSection({
     failure.stepOutsideApp !== true &&
     (failure.category === "security" ||
       failure.category === "exchange" ||
-      (failure.category === "config" && !columnsCanResolve));
+      (failure.category === "config" &&
+        (!columnsCanResolve || failure.invitationMayResolve === true)));
 
   // The h1 takes focus on mount: the acceptor pressed "Start the exchange",
   // whose button unmounts, and the console host does not drive focus for this

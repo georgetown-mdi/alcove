@@ -13,10 +13,13 @@ import {
 
 import {
   ConsoleInvitationMintError,
+  acceptanceFilesLeftOf,
   mintConsoleInvitation,
 } from "@psi/jobClient/consoleInvitationClient";
 import {
   INVITATION_CREATION_FAILED_ALERT,
+  consoleAcceptanceFilesLeftAlert,
+  consoleAcceptanceRefusedAlert,
   consoleInvitationMintAlert,
 } from "@console/consoleInvitationModel";
 import {
@@ -428,6 +431,66 @@ describe("consoleInvitationMintAlert", () => {
         'file under "How files are handled" to run a shared-folder exchange ' +
         "here.",
     });
+  });
+});
+
+describe("the console acceptance's alerts", () => {
+  test("a refusal states the CLI's message and both next steps", () => {
+    expect(
+      consoleAcceptanceRefusedAlert(
+        "the CLI last wrote on stderr: invitation expired at 2020-01-01T00:00:00.000Z; ask your partner for a new invitation",
+        [],
+      ),
+    ).toEqual({
+      title: "The invitation was not accepted",
+      message:
+        "The CLI refused to accept the invitation, and nothing was left in " +
+        "your working folder. The CLI last wrote on stderr: invitation " +
+        "expired at 2020-01-01T00:00:00.000Z; ask your partner for a new " +
+        "invitation. If the reason is your columns or input file, choose " +
+        "Back to your columns. If it is the invitation, ask your partner for " +
+        "a new one.",
+    });
+  });
+
+  test("a refusal names the files the console could not remove", () => {
+    expect(
+      consoleAcceptanceRefusedAlert(null, ["alcove.yaml", ".alcove.key"])
+        .message,
+    ).toBe(
+      "The CLI refused to accept the invitation. It gave no reason. The " +
+        "console could not remove alcove.yaml and .alcove.key from your " +
+        "working folder; remove them first. If the reason is your columns " +
+        "or input file, choose Back to your columns. If it is the " +
+        "invitation, ask your partner for a new one.",
+    );
+  });
+
+  test("any other failure names the files the console could not remove", () => {
+    expect(consoleAcceptanceFilesLeftAlert([".alcove.key"])).toEqual({
+      title: "The invitation was not accepted",
+      message:
+        "Something went wrong while accepting the invitation, and the " +
+        "console could not remove .alcove.key from your working folder. " +
+        "Remove it, then choose Back to your columns and start the exchange " +
+        "again.",
+    });
+  });
+
+  test.each<[string, unknown, ReadonlyArray<string>]>([
+    [
+      "the files a failure names that it knows",
+      { filesLeft: [".alcove.key", "secrets.txt", "alcove.yaml"] },
+      ["alcove.yaml", ".alcove.key"],
+    ],
+    [
+      "a refusal token beside a files list",
+      { reason: "working-folder-unwritable", filesLeft: ["alcove.yaml"] },
+      [],
+    ],
+    ["an empty body", null, []],
+  ])("reads %s off a create's 500", (_, body, filesLeft) => {
+    expect(acceptanceFilesLeftOf(body)).toEqual(filesLeft);
   });
 });
 

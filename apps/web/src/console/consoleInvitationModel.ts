@@ -163,10 +163,17 @@ export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
   }
 }
 
-/** What to do after `alcove accept` refused, on the step that set what it
- * read. */
-const CHECK_ACCEPTANCE_REMEDY =
-  "choose Back to your columns to check your columns and your input file";
+const ACCEPTANCE_NOT_ACCEPTED_TITLE = "The invitation was not accepted";
+
+/**
+ * What to do after `alcove accept` refused. Its exit code does not tell an
+ * invitation it refuses for itself (expired, damaged, from a newer Alcove)
+ * from an input or choice of this party's: both exit 64. So both steps are
+ * offered, and the CLI's message says which applies.
+ */
+const ACCEPTANCE_REFUSED_REMEDY =
+  "If the reason is your columns or input file, choose Back to your " +
+  "columns. If it is the invitation, ask your partner for a new one.";
 
 /**
  * The alert for a console WebRTC acceptance `alcove accept` refused. The
@@ -178,22 +185,39 @@ export function consoleAcceptanceRefusedAlert(
   cliMessage: string | null,
   filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
 ): { title: string; message: string } {
-  const title = "The invitation was not accepted";
   const cli = cliMessageSentence(cliMessage);
   if (filesLeft.length === 0)
     return {
-      title,
+      title: ACCEPTANCE_NOT_ACCEPTED_TITLE,
       message:
         "The CLI refused to accept the invitation, and nothing was left in " +
-        `your working folder. ${cli} ${upperFirst(CHECK_ACCEPTANCE_REMEDY)}, ` +
-        "then start the exchange again.",
+        `your working folder. ${cli} ${ACCEPTANCE_REFUSED_REMEDY}`,
     };
   const { names, pronoun } = namedFiles(filesLeft);
   return {
-    title,
+    title: ACCEPTANCE_NOT_ACCEPTED_TITLE,
     message:
       `The CLI refused to accept the invitation. ${cli} The console could ` +
-      `not remove ${names} from your working folder. Remove ${pronoun}, ` +
-      `then ${CHECK_ACCEPTANCE_REMEDY}, and start the exchange again.`,
+      `not remove ${names} from your working folder; remove ${pronoun} ` +
+      `first. ${ACCEPTANCE_REFUSED_REMEDY}`,
+  };
+}
+
+/**
+ * The alert for a console WebRTC acceptance that failed past `alcove
+ * accept`'s own refusals, after which the console could not remove the
+ * files the CLI wrote: it names them and says to remove them.
+ */
+export function consoleAcceptanceFilesLeftAlert(
+  filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
+): { title: string; message: string } {
+  const { names, pronoun } = namedFiles(filesLeft);
+  return {
+    title: ACCEPTANCE_NOT_ACCEPTED_TITLE,
+    message:
+      "Something went wrong while accepting the invitation, and the " +
+      `console could not remove ${names} from your working folder. Remove ` +
+      `${pronoun}, then choose Back to your columns and start the exchange ` +
+      "again.",
   };
 }

@@ -51,6 +51,13 @@ export interface InvitationFailedBody {
   filesLeft: Array<WorkingFolderExchangeFileName>;
 }
 
+/** The `500` body of a webrtc acceptance's create that failed past
+ * `alcove accept`'s own refusals, where the console could not remove the
+ * exchange files it left, shaped as {@link InvitationFailedBody}. */
+export interface AcceptanceFailedBody {
+  filesLeft: Array<WorkingFolderExchangeFileName>;
+}
+
 /** A minted invitation: the token `alcove invite` printed. */
 export interface MintedConsoleInvitation {
   token: string;

@@ -16,15 +16,19 @@ import {
   putSignalingServer,
 } from "@psi/jobClient/signalingServerClient";
 import {
+  JobAcceptanceFilesLeftError,
   JobAcceptanceRefusedError,
   createFetchJobApiClient,
   createServerJobExchangeDriver,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import {
+  consoleAcceptanceFilesLeftAlert,
+  consoleAcceptanceRefusedAlert,
+} from "@console/consoleInvitationModel";
+import {
   discardServerJob,
   writeAttachment,
 } from "@psi/jobClient/consoleJobAttachment";
-import { consoleAcceptanceRefusedAlert } from "@console/consoleInvitationModel";
 import { createBrowserExchangeDriver } from "@psi/exchangeDriver";
 import { dialAsAcceptor } from "@psi/transport/rendezvous";
 import { openOneShotPeerConnection } from "@psi/exchangeLifecycle";
@@ -724,6 +728,15 @@ export function useAcceptorExchange({
         setFailure({
           category: "config",
           ...consoleAcceptanceRefusedAlert(error.cliMessage, error.filesLeft),
+          invitationMayResolve: true,
+          retry: "withheld",
+        });
+        return;
+      }
+      if (error instanceof JobAcceptanceFilesLeftError) {
+        setFailure({
+          category: "config",
+          ...consoleAcceptanceFilesLeftAlert(error.filesLeft),
           retry: "withheld",
         });
         return;

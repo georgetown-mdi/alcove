@@ -24,6 +24,10 @@ import {
   readJsonOrNull,
 } from "@psi/jobClient/jobApiBody";
 import {
+  acceptanceFilesLeftOf,
+  acceptanceRefusalOf,
+} from "@psi/jobClient/consoleInvitationClient";
+import {
   isJobCreateRefusalReason,
   isZeroSetupSftpRefusalReason,
 } from "@jobContract/jobCreateRefusal";
@@ -32,7 +36,6 @@ import {
   stampOfResultPath,
 } from "@jobContract/runArtifactNames";
 import { SWEEP_CONTROL_LABEL } from "@psi/runDiagnosticsModel";
-import { acceptanceRefusalOf } from "@psi/jobClient/consoleInvitationClient";
 import { jobCreateIntentSchema } from "@jobContract/intentSchemas";
 import { jobRecordDownloads } from "@psi/jobClient/jobExchangeRecord";
 import { refusedColumnNames } from "@psi/columnNames";
@@ -362,6 +365,20 @@ export class JobAcceptanceRefusedError extends JobApiRequestError {
 }
 
 /**
+ * A console acceptance's create that failed past `alcove accept`'s own
+ * refusals, after which the console could not remove the exchange files
+ * `filesLeft` names.
+ */
+export class JobAcceptanceFilesLeftError extends JobApiRequestError {
+  constructor(
+    readonly filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
+  ) {
+    super(500, "the console could not remove a failed acceptance's files");
+    this.name = "JobAcceptanceFilesLeftError";
+  }
+}
+
+/**
  * The pre-POST refusal for an intent the console's own schema would reject over a
  * column name: raised in the browser, which holds the intent it is about to send,
  * so the operator meets a diagnostic naming the column rather than the job API's
@@ -527,7 +544,8 @@ export function createFetchJobApiClient(
         // A refused (400) or failed (500) body may hold `{ reason }`; an
         // empty body reads as no reason. The token selects fixed console
         // copy; nothing else from the body is displayed, bar a refused
-        // acceptance's CLI message, which its one sink escapes.
+        // acceptance's CLI message, which its one sink escapes, and the
+        // fixed names of the files a failed acceptance left.
         const body = await readJsonOrNull(
           response,
           MAX_JOB_STATUS_RESPONSE_BYTES,
@@ -539,6 +557,10 @@ export function createFetchJobApiClient(
             acceptance.cliMessage,
             acceptance.filesLeft,
           );
+        const filesLeft =
+          response.status === 500 ? acceptanceFilesLeftOf(body) : [];
+        if (filesLeft.length > 0)
+          throw new JobAcceptanceFilesLeftError(filesLeft);
         throw new JobApiRequestError(
           response.status,
           `POST /api/jobs failed with status ${response.status}`,

@@ -354,6 +354,22 @@ export class AcceptanceRefusedError extends Error {
 
 const ACCEPTANCE_REFUSED_MESSAGE = "alcove accept wrote no configuration";
 
+/**
+ * Thrown by {@link JobManager.createJob} when a webrtc acceptance failed past
+ * `alcove accept`'s own refusals and the console could not remove the
+ * exchange files it left, which `filesLeft` names; the failure itself is the
+ * cause.
+ */
+export class AcceptanceFilesLeftError extends Error {
+  constructor(
+    readonly filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
+    cause: unknown,
+  ) {
+    super("the failed acceptance's files could not be removed", { cause });
+    this.name = "AcceptanceFilesLeftError";
+  }
+}
+
 /** What a refused child last wrote on stderr, as the cause link
  * {@link InvitationRefusedError.cliMessage} describes, or null where it wrote
  * nothing. */
@@ -378,6 +394,16 @@ function withFilesLeft(
   return error instanceof InvitationRefusedError
     ? new InvitationRefusedError(error.cliMessage, filesLeft)
     : new InvitationFilesLeftError(filesLeft, error);
+}
+
+/** `error`, a failed acceptance's, naming the exchange files left after it. */
+function withAcceptanceFilesLeft(
+  error: unknown,
+  filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
+): Error {
+  return error instanceof AcceptanceRefusedError
+    ? new AcceptanceRefusedError(error.cliMessage, filesLeft)
+    : new AcceptanceFilesLeftError(filesLeft, error);
 }
 
 /** Thrown when a spawn is requested after {@link JobManager.shutdown}; a 503. */
@@ -1258,8 +1284,10 @@ export class JobManager {
           "createJob cleanup reached with a spawned child; refusing to free the slot",
         );
       this.slot = null;
-      if (pairCreated !== undefined)
-        this.removeUnchangedPair(pairCreated, "failed to start");
+      const reported =
+        pairCreated !== undefined
+          ? this.withCreatedPairRemoved(error, pairCreated)
+          : error;
       if (workdir !== null)
         await removeWorkdir(workdir).catch((cleanupError: unknown) => {
           log.warn(
@@ -1267,7 +1295,7 @@ export class JobManager {
             sanitizeErrorForDisplay(cleanupError),
           );
         });
-      throw error;
+      throw reported;
     }
   }
 
@@ -1470,9 +1498,12 @@ export class JobManager {
    * console composes neither file. The pair is refused unless its connection
    * names the coordination server and relay the console holds, which a change
    * on another tab may have replaced. Where no pair results, nothing is left
-   * in the working folder, unless the removal fails, which a refusal names.
+   * in the working folder, unless the removal fails, which the error thrown
+   * names.
    *
    * @throws {AcceptanceRefusedError} when `alcove accept` exited non-zero.
+   * @throws {AcceptanceFilesLeftError} when any other failure left files the
+   *   console could not remove.
    * @throws {SignalingServerChangedError} when the invitation names another
    *   server or relay than the console holds.
    * @throws {JobIntentUncomposableError} when core refuses the configuration
@@ -1585,7 +1616,7 @@ export class JobManager {
   }
 
   /** `error`, an acceptance's that left no pair, once the files its child
-   * wrote are removed; a refusal names those the removal left. */
+   * wrote are removed, or naming those the removal left. */
   private withAcceptedFilesRemoved(error: unknown): unknown {
     try {
       removeWorkingFolderExchangeFiles(this.dataRoot);
@@ -1595,12 +1626,41 @@ export class JobManager {
         "Could not remove alcove.yaml and .alcove.key from the working folder after an acceptance:",
         sanitizeErrorForDisplay(cleanupError),
       );
-      return error instanceof AcceptanceRefusedError
-        ? new AcceptanceRefusedError(
-            error.cliMessage,
-            workingFolderExchangeFilesLeft(this.dataRoot),
-          )
-        : error;
+      return withAcceptanceFilesLeft(
+        error,
+        workingFolderExchangeFilesLeft(this.dataRoot),
+      );
+    }
+  }
+
+  /** `error`, a create's that failed to start after its acceptance wrote
+   * `pair`, once that pair is removed where unchanged, or naming the files
+   * the removal left. */
+  private withCreatedPairRemoved(
+    error: unknown,
+    pair: WorkingFolderPair,
+  ): unknown {
+    try {
+      if (
+        !removeUnchangedWorkingFolderExchangeFiles(
+          this.dataRoot,
+          pair.written,
+        ) &&
+        workingFolderExchangeFilesPresent(this.dataRoot)
+      )
+        log.info(
+          "Left alcove.yaml and .alcove.key in the working folder after an exchange failed to start: they changed since the acceptance wrote them.",
+        );
+      return error;
+    } catch (cleanupError) {
+      log.warn(
+        "Could not remove alcove.yaml and .alcove.key from the working folder after an exchange failed to start:",
+        sanitizeErrorForDisplay(cleanupError),
+      );
+      return withAcceptanceFilesLeft(
+        error,
+        workingFolderExchangeFilesLeft(this.dataRoot),
+      );
     }
   }
 

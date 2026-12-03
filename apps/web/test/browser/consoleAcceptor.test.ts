@@ -620,7 +620,7 @@ describe("console acceptor of a webrtc invitation", () => {
     ).toHaveLength(2);
   });
 
-  test("an invitation the console's alcove accept refuses shows the CLI's reason and leads back to the columns", async () => {
+  test("an invitation the console's alcove accept refuses shows the CLI's reason and offers the columns and a fresh invitation", async () => {
     expectConsole(
       "error",
       "JobAcceptanceRefusedError: alcove accept refused the invitation",
@@ -646,8 +646,52 @@ describe("console acceptor of a webrtc invitation", () => {
       )
       .toBeInTheDocument();
     await expect
+      .element(
+        page.getByText(
+          "If the reason is your columns or input file, choose Back to your columns. If it is the invitation, ask your partner for a new one.",
+          { exact: false },
+        ),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText("Start over with a fresh invitation"))
+      .toBeInTheDocument();
+    expect(page.getByRole("button", { name: "Try again" }).query()).toBeNull();
+    await page.getByRole("button", { name: "Back to your columns" }).click();
+    await expect
+      .element(page.getByRole("button", { name: "Start the exchange" }))
+      .toBeInTheDocument();
+  });
+
+  test("an acceptance whose files the console could not remove names them and leads back to the columns", async () => {
+    expectConsole(
+      "error",
+      "JobAcceptanceFilesLeftError: the console could not remove a failed acceptance's files",
+    );
+    stubServerJobAccept({
+      createFailureOnce: { filesLeft: ["alcove.yaml", ".alcove.key"] },
+    });
+    window.location.hash = await encodeToken(WEBRTC_ENDPOINT);
+    app.render(createElement(AcceptorScreen));
+    await reachAcceptStart();
+
+    await expect
+      .element(page.getByText("The invitation was not accepted"))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText(
+          "the console could not remove alcove.yaml and .alcove.key from your working folder. Remove them,",
+          { exact: false },
+        ),
+      )
+      .toBeInTheDocument();
+    await expect
       .element(page.getByRole("button", { name: "Back to your columns" }))
       .toBeInTheDocument();
+    expect(
+      page.getByText("Start over with a fresh invitation").query(),
+    ).toBeNull();
     expect(page.getByRole("button", { name: "Try again" }).query()).toBeNull();
   });
 
@@ -913,6 +957,9 @@ interface AcceptStubOptions {
   /** When set, the first `POST /api/jobs` is a 400 refusal with this reason,
    * or this body; later ones create the run. */
   createRefusalOnce?: string | { reason: string; [key: string]: unknown };
+  /** When set, the first `POST /api/jobs` is a 500 with this body; later
+   * ones create the run. */
+  createFailureOnce?: Record<string, unknown>;
 }
 
 // The full same-origin job API a console server-job accept drives: a mounted
@@ -947,6 +994,7 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
   let firstProbeHeld = false;
   let signalingSupersededPending = options.signalingSupersededOnce === true;
   let createRefusalPending = options.createRefusalOnce;
+  let createFailurePending = options.createFailureOnce;
   let releaseDeletes: (() => void) | undefined;
   const deleteGate = new Promise<void>((resolve) => {
     releaseDeletes = resolve;
@@ -1020,6 +1068,11 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
               400,
             ),
           );
+        }
+        if (createFailurePending !== undefined) {
+          const failure = createFailurePending;
+          createFailurePending = undefined;
+          return Promise.resolve(jsonResponse(failure, 500));
         }
         return Promise.resolve(
           options.conflict !== undefined

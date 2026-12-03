@@ -1,4 +1,5 @@
 import {
+  AcceptanceFilesLeftError,
   AcceptanceRefusedError,
   ConsoleShuttingDownError,
   ExchangeBusyError,
@@ -54,7 +55,10 @@ import { jobCreateIntentSchema } from "@jobContract/intentSchemas";
 
 import { defineJobRoute } from "../jobRoute";
 
-import type { AcceptanceRefusedBody } from "@jobContract/consoleInvitation";
+import type {
+  AcceptanceFailedBody,
+  AcceptanceRefusedBody,
+} from "@jobContract/consoleInvitation";
 import type { JobCreateRefusalReason } from "@jobContract/jobCreateRefusal";
 import type { MountedKeyFileFault } from "@jobs/mountedKeyFile";
 
@@ -106,6 +110,12 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
       filesLeft: [...error.filesLeft],
     };
     return jobJsonResponse(refused, 400);
+  }),
+  // Any other failure of an acceptance after which the console could not
+  // remove the files its child wrote: the names, and nothing of the failure.
+  answering(AcceptanceFilesLeftError, (error) => {
+    const failed: AcceptanceFailedBody = { filesLeft: [...error.filesLeft] };
+    return jobJsonResponse(failed, 500);
   }),
   answering(JobSigningIdentityExposedError, () =>
     refusalResponse(SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL),

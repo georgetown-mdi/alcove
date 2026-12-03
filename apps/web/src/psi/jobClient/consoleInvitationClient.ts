@@ -87,6 +87,15 @@ export function acceptanceRefusalOf(body: unknown):
   };
 }
 
+/** The files a failed acceptance left, read off a create's `500` body
+ * holding no refusal token, or empty where it names none. */
+export function acceptanceFilesLeftOf(
+  body: unknown,
+): ReadonlyArray<WorkingFolderExchangeFileName> {
+  if (!isRecord(body) || body.reason !== undefined) return [];
+  return filesLeftOf(body.filesLeft);
+}
+
 function refusalOf(status: number, body: unknown): ConsoleInvitationRefusal {
   if (status === 409) return { kind: "busy" };
   if (!isRecord(body)) return FAILED;
