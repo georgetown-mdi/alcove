@@ -201,7 +201,7 @@ describe("the inviter's create action", () => {
     // the operator's own tool: no listener, no dial, nothing this device's
     // connectivity decides.
     await page
-      .getByLabelText("Over SFTP, run by the Alcove command-line tool")
+      .getByLabelText("Over a shared folder, run by the command-line tool")
       .click();
 
     await expect

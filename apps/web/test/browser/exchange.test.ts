@@ -13,11 +13,14 @@ import "@mantine/core/styles.css";
 
 import {
   COUNT_ONLY_DISCLOSURE_STATEMENT,
+  DEFAULT_PEER_TIMEOUT_MS,
   OperatorConfigError,
   assertTransformsCompile,
   decodeInvitation,
   describeResolvedMatching,
+  failureCauseSentence,
   getDefaultLinkageTerms,
+  markFailureCause,
   markStatesItsOwnNextStep,
 } from "@alcove/core";
 import { minimalPreparedExchange } from "@alcove/core/testing";
@@ -37,6 +40,13 @@ import { InvitationFileError } from "@psi/invitation";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { stagesFor } from "@exchange/exchangeRun";
 import styles from "@styles/app.module.css";
+
+import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/browserHostKeyTrust";
+import { BrowserSshPasswordRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
+import { RETRY_PASSWORD_LABEL } from "@exchange/InviterExchangeSection";
+import { SFTP_SIGN_IN_REFUSED_TITLE } from "@exchange/useInviterExchange";
+import { runPasswordError } from "@exchange/hostedSftpConnection";
+import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
 // The ledger and demotion-notice expectations derive their form from this
 // function, so they pin that those sinks have the same form step 2's chips do,
@@ -97,6 +107,32 @@ vi.mock("@psi/invitation", async (importOriginal) => {
           ),
   };
 });
+
+// The hosted SFTP run's connection, which loads by dynamic import: the probe
+// presents a fixed key, and the open records what the run signs in with and
+// stops there, so nothing dials.
+const PRESENTED_KEY = {
+  fingerprint: `SHA256:${"B".repeat(43)}`,
+  keyType: "ssh-ed25519",
+};
+const sftpRunHarness = vi.hoisted(() => ({
+  probedWith: [] as Array<unknown>,
+  openedWith: [] as Array<Record<string, unknown>>,
+}));
+vi.mock("@psi/transport/sftpRunConnection", () => ({
+  browserSftpHostKeyProbe: (endpoint: unknown) => {
+    sftpRunHarness.probedWith.push(endpoint);
+    return () =>
+      Promise.resolve({
+        fingerprint: `SHA256:${"B".repeat(43)}`,
+        keyType: "ssh-ed25519",
+      });
+  },
+  openSftpRunConnection: (options: Record<string, unknown>) => {
+    sftpRunHarness.openedWith.push(options);
+    return Promise.reject(new Error("the test stops at the open"));
+  },
+}));
 
 // Defer or fail the CSV parse per-test to observe in-flight state (the
 // Continue gate, the abort signal) and the read-failure path, which a real
@@ -213,6 +249,20 @@ async function createSealedInvitation() {
 async function reachReviewCreate() {
   app.render(createElement(InviterScreen));
   await reachSharedReviewCreate({ console: false });
+}
+
+// A hosted build runs SFTP in this tab unless the operator saves a file for
+// their own command-line tool, which reaches the save surface.
+async function chooseSftpSaveFile() {
+  await page.getByLabelText("Over SFTP, in this browser").click();
+  await page
+    .getByRole("button", { name: "Run it in my own command-line tool instead" })
+    .click();
+  await expect
+    .element(
+      page.getByLabelText("Over SFTP, run by the Alcove command-line tool"),
+    )
+    .toBeChecked();
 }
 
 // The refusals the mint's transform check raises, built by driving the real
@@ -831,7 +881,7 @@ describe("inviter screen", () => {
     await expect
       .element(
         page.getByText(
-          "This browser runs live exchanges only; SFTP and shared-folder",
+          "This browser runs live exchanges and SFTP exchanges you invite your partner to;",
           { exact: false },
         ),
       )
@@ -2039,9 +2089,7 @@ describe("inviter screen", () => {
     // The second mint boundary, whose refusal has to read the same: a
     // command-line transport mints nothing at Create and everything at Save.
     await reachReviewCreate();
-    await page
-      .getByLabelText("Over SFTP, run by the Alcove command-line tool")
-      .click();
+    await chooseSftpSaveFile();
     await page.getByRole("button", { name: "Create the invitation" }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
@@ -2160,9 +2208,7 @@ describe("inviter screen", () => {
       "exchange file save failed: UsageError",
     );
     await reachReviewCreate();
-    await page
-      .getByLabelText("Over SFTP, run by the Alcove command-line tool")
-      .click();
+    await chooseSftpSaveFile();
     await page.getByRole("button", { name: "Create the invitation" }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
@@ -2994,13 +3040,11 @@ describe("inviter screen", () => {
 
     // Choosing the SFTP transport reflects in the ledger's How it runs row and
     // the answers table before Create.
-    await page
-      .getByLabelText("Over SFTP, run by the Alcove command-line tool")
-      .click();
+    await chooseSftpSaveFile();
     const ledger = document.querySelector(
       'aside[aria-label="This exchange"]',
     ) as Element;
-    expect(ledger.textContent).toContain("SFTP (command-line tool)");
+    expect(ledger.textContent).toContain("SFTP");
 
     // Create seals the terms and routes to the save surface, and the browser
     // NEVER started a run for a command-line transport.
@@ -3021,7 +3065,7 @@ describe("inviter screen", () => {
     await expect
       .element(
         page.getByText(
-          "This browser does not run SFTP exchanges; this file runs in the",
+          "This file runs the SFTP exchange in the Alcove command-line tool",
           { exact: false },
         ),
       )
@@ -3035,9 +3079,7 @@ describe("inviter screen", () => {
     const downloads = captureDownloads();
     try {
       await reachReviewCreate();
-      await page
-        .getByLabelText("Over SFTP, run by the Alcove command-line tool")
-        .click();
+      await chooseSftpSaveFile();
       await page.getByRole("button", { name: "Create the invitation" }).click();
       await expect
         .element(page.getByRole("heading", { level: 1 }))
@@ -3212,9 +3254,7 @@ describe("inviter screen", () => {
 
   test("the hosted save surface offers no partner accept kit", async () => {
     await reachReviewCreate();
-    await page
-      .getByLabelText("Over SFTP, run by the Alcove command-line tool")
-      .click();
+    await chooseSftpSaveFile();
     await page.getByRole("button", { name: "Create the invitation" }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
@@ -3228,9 +3268,7 @@ describe("inviter screen", () => {
     const downloads = captureDownloads();
     try {
       await reachReviewCreate();
-      await page
-        .getByLabelText("Over SFTP, run by the Alcove command-line tool")
-        .click();
+      await chooseSftpSaveFile();
       await page.getByRole("button", { name: "Create the invitation" }).click();
       await userEvent.fill(
         page.getByLabelText("SFTP server host"),
@@ -3515,5 +3553,282 @@ describe("exchange screen at a narrow viewport", () => {
       .toBeInTheDocument();
     await expect.element(reveal).toHaveAttribute("aria-expanded", "true");
     expect(document.querySelector(`.${styles.revealArea}`)).toBe(revealArea);
+  });
+});
+
+describe("a hosted SFTP invite run in this tab", () => {
+  const RELAY_URL = "wss://sftp-relay.riverbend.example.gov/sftp";
+  const PASSWORD = "first-typed-password";
+  const RETYPED = "second-typed-password";
+
+  afterEach(() => {
+    writeSftpRelaySetting(undefined);
+    sftpRunHarness.probedWith.length = 0;
+    sftpRunHarness.openedWith.length = 0;
+  });
+
+  /** Run a captured run's acquire up to its open, trusting the key the probe
+   * presents when the screen asks, and return what the open was given. */
+  async function acquireUpToTheOpen(index: number) {
+    const opened = sftpRunHarness.openedWith.length;
+    const acquired = lifecycleCall(index)
+      .acquire({
+        signal: new AbortController().signal,
+        onCloseOutcome: () => {},
+        onStage: () => {},
+        onPsiProgress: () => {},
+        onStages: () => {},
+        onRunNotice: () => {},
+      })
+      .catch((error: unknown) => error);
+    await page.getByRole("button", { name: "Trust this key" }).click();
+    expect(await acquired).toEqual(new Error("the test stops at the open"));
+    expect(sftpRunHarness.openedWith).toHaveLength(opened + 1);
+    return sftpRunHarness.openedWith[opened];
+  }
+
+  /** Set this browser's SFTP relay, fill the connection and the password,
+   * create the invitation, and return the run it starts. */
+  async function createHostedSftpInvitation() {
+    await reachReviewCreate();
+    await page.getByLabelText("Over SFTP, in this browser").click();
+    const create = page.getByRole("button", { name: "Create the invitation" });
+    await expect.element(create).toBeDisabled();
+    await expect
+      .element(
+        page
+          .getByText("Set the SFTP relay above to create the invitation.")
+          .last(),
+      )
+      .toBeInTheDocument();
+
+    await page.getByRole("button", { name: "Set the SFTP relay" }).click();
+    await userEvent.fill(page.getByLabelText("SFTP relay url"), RELAY_URL);
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await userEvent.fill(
+      page.getByLabelText("SFTP server", { exact: true }),
+      "sftp.riverbend.example.gov",
+    );
+    await userEvent.fill(page.getByLabelText("Directory"), "/exchanges/alcove");
+    await userEvent.fill(page.getByLabelText("Username"), "ana");
+    await expect.element(create).toBeDisabled();
+    await expect
+      .element(
+        page
+          .getByText("Enter the password above to create the invitation.")
+          .last(),
+      )
+      .toBeInTheDocument();
+    await userEvent.fill(
+      page.getByLabelText("Password", { exact: true }),
+      PASSWORD,
+    );
+    await create.click();
+
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Your invitation is ready");
+    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
+    return lifecycleCall(0);
+  }
+
+  /** Every string this origin keeps in storage, with the page's URL. */
+  function storedAndAddressed(): string {
+    const stored = [localStorage, sessionStorage].flatMap((storage) =>
+      Array.from({ length: storage.length }, (_, index) => {
+        const key = storage.key(index) ?? "";
+        return `${key}=${storage.getItem(key) ?? ""}`;
+      }),
+    );
+    return [...stored, location.href].join("\n");
+  }
+
+  test("names the party's relay in the invitation, runs here, and takes a refused password again on the same invitation", async () => {
+    expectConsole(
+      "error",
+      /^BrowserSshPasswordRefusedError: The SFTP server refused the password/,
+    );
+    const first = await createHostedSftpInvitation();
+
+    await page.getByRole("button", { name: "Show full invitation" }).click();
+    const encoded = (
+      document.querySelector(`.${styles.revealArea}`) as HTMLTextAreaElement
+    ).value;
+    const token = await decodeInvitation(encoded);
+    expect(token.version).toBe("2");
+    expect(token.connectionEndpoint).toEqual({
+      channel: "sftp",
+      host: "sftp.riverbend.example.gov",
+      path: "/exchanges/alcove",
+      relayUrl: RELAY_URL,
+    });
+    expect(encoded).not.toContain(PASSWORD);
+    expect(storedAndAddressed()).not.toContain(PASSWORD);
+
+    // The run signs in by the typed password alone, through the party's own
+    // relay, with the key the operator trusted pinned, and waits for the
+    // partner no longer than the core peer wait.
+    const opened = await acquireUpToTheOpen(0);
+    expect(sftpRunHarness.probedWith).toEqual([
+      { relayUrl: RELAY_URL, password: PASSWORD },
+    ]);
+    expect(opened).toMatchObject({
+      relayUrl: RELAY_URL,
+      password: PASSWORD,
+      connection: {
+        channel: "sftp",
+        server: {
+          host: "sftp.riverbend.example.gov",
+          path: "/exchanges/alcove",
+          username: "ana",
+          hostKeyFingerprint: PRESENTED_KEY.fingerprint,
+        },
+      },
+    });
+    expect(opened).not.toHaveProperty("key");
+    // The peer wait is the run's one option: no side name, retained or swept
+    // files, or direct writes, which the web app binds no remedy for.
+    const { options } = opened.connection as {
+      options: { peerTimeoutMs: number };
+    };
+    expect(Object.keys(options)).toEqual(["peerTimeoutMs"]);
+    expect(options.peerTimeoutMs).toBeGreaterThan(0);
+    expect(options.peerTimeoutMs).toBeLessThanOrEqual(DEFAULT_PEER_TIMEOUT_MS);
+
+    first.onError({
+      category: "exchange",
+      error: new BrowserSshPasswordRefusedError("ana"),
+    });
+    await expect
+      .element(page.getByText(SFTP_SIGN_IN_REFUSED_TITLE))
+      .toBeInTheDocument();
+    const retype = page
+      .getByRole("alert")
+      .getByLabelText(RETRY_PASSWORD_LABEL, { exact: true });
+    await expect.element(retype).toHaveValue("");
+    await userEvent.fill(retype, RETYPED);
+    await page.getByRole("button", { name: "Try again" }).click();
+
+    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
+    expect(lifecycleCall(1).sharedSecret).toBe(first.sharedSecret);
+    expect(await acquireUpToTheOpen(1)).toMatchObject({ password: RETYPED });
+    expect(storedAndAddressed()).not.toContain(RETYPED);
+  });
+
+  /** Raise `fail` and wait for the alert's `action`, returning every value
+   * the alert's password field held from its first render on. A mutation
+   * record keeps the attribute value it replaced, so a value an effect cleared
+   * after the first render is among them whenever the effect ran. */
+  async function retryPasswordsThrough(fail: () => void, action: string) {
+    const records: Array<MutationRecord> = [];
+    const observer = new MutationObserver((batch) => records.push(...batch));
+    observer.observe(document.body, {
+      subtree: true,
+      attributes: true,
+      attributeOldValue: true,
+      attributeFilter: ["value"],
+    });
+    fail();
+    await expect
+      .element(page.getByRole("button", { name: action }))
+      .toBeInTheDocument();
+    records.push(...observer.takeRecords());
+    observer.disconnect();
+    const field = page
+      .getByRole("alert")
+      .getByLabelText(RETRY_PASSWORD_LABEL, { exact: true })
+      .element() as HTMLInputElement;
+    return [
+      field.getAttribute("value"),
+      field.value,
+      ...records
+        .filter((record) => record.target === field)
+        .map((record) => record.oldValue),
+    ];
+  }
+
+  // The password is dropped when a run ends, so a retry after any failure
+  // takes it again, and its action waits until it is typed.
+  const noShowCause = {
+    kind: "partner-never-arrived",
+    channel: "sftp",
+    waitedMs: DEFAULT_PEER_TIMEOUT_MS,
+  } as const;
+  const retryableFailures = [
+    {
+      name: "a declined host key",
+      error: () =>
+        new BrowserHostKeyFirstUseRefusedError(
+          "The server's host key was not trusted.",
+        ),
+      console: /^UsageError: The server's host key was not trusted\.$/,
+      action: "Try again",
+    },
+    {
+      name: "a partner that never arrived",
+      error: () =>
+        markFailureCause(
+          new Error(failureCauseSentence(noShowCause)),
+          noShowCause,
+        ),
+      console: /^Error: Your partner did not /,
+      action: "Keep waiting",
+    },
+    {
+      name: "a dropped session",
+      error: () => new Error("The SFTP session closed."),
+      console: /^Error: The SFTP session closed\.$/,
+      action: "Try again",
+    },
+    {
+      name: "a refused password",
+      error: () => new BrowserSshPasswordRefusedError("ana"),
+      console: /^BrowserSshPasswordRefusedError: /,
+      action: "Try again",
+    },
+  ] as const;
+
+  for (const { name, error, console: logged, action } of retryableFailures)
+    test(`after ${name}, ${action} takes the password again and runs with it`, async () => {
+      expectConsole("error", logged);
+      const first = await createHostedSftpInvitation();
+      expect(await acquireUpToTheOpen(0)).toMatchObject({ password: PASSWORD });
+
+      // From the first render that shows the failure, the field is empty, so
+      // no press of the retry can carry the earlier password.
+      const held = await retryPasswordsThrough(
+        () => first.onError({ category: "exchange", error: error() }),
+        action,
+      );
+      expect(held.filter((value) => value !== null && value !== "")).toEqual(
+        [],
+      );
+      const password = page
+        .getByRole("alert")
+        .getByLabelText(RETRY_PASSWORD_LABEL, { exact: true });
+      const retry = page.getByRole("button", { name: action });
+      const missing = runPasswordError("") ?? "";
+      await retry.click();
+      await expect.element(page.getByText(missing)).toBeVisible();
+      expect(lifecycleCalls).toHaveLength(1);
+      await userEvent.fill(password, RETYPED);
+      expect(page.getByText(missing).query()).toBeNull();
+      await retry.click();
+
+      await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
+      expect(lifecycleCall(1).sharedSecret).toBe(first.sharedSecret);
+      expect(await acquireUpToTheOpen(1)).toMatchObject({ password: RETYPED });
+    });
+
+  test("saves an SFTP exchange file instead when the operator chooses their own command-line tool", async () => {
+    await reachReviewCreate();
+    await chooseSftpSaveFile();
+    expect(page.getByLabelText("Password", { exact: true }).query()).toBeNull();
+    await page
+      .getByRole("button", { name: "Run it in this browser instead" })
+      .click();
+    await expect
+      .element(page.getByLabelText("Over SFTP, in this browser"))
+      .toBeChecked();
   });
 });

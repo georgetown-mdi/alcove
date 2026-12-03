@@ -1,8 +1,9 @@
 /**
  * The run connection of a browser SFTP exchange: core's file-sync connection
  * over the browser SFTP transport, which reaches the server through its SFTP
- * relay (docs/spec/SFTP_CONNECTION.md, The browser SFTP path). No page opens
- * one yet.
+ * relay (docs/spec/SFTP_CONNECTION.md, The browser SFTP path). The hosted
+ * inviter loads it on demand, so a page that runs no SFTP exchange does not
+ * load the SSH client.
  */
 
 import {
@@ -10,6 +11,7 @@ import {
   FileSyncConnection,
   InternalConsistencyError,
   KEX_MESSAGE_MAX_BYTES,
+  deriveAbortToken,
   fromEventConnection,
   getLogger,
   markStatesItsOwnNextStep,
@@ -24,6 +26,7 @@ import { browserSftpSignInRecovery } from "./browserSsh/browserSftpSignInRefusal
 
 import type {
   FileTransportClient,
+  HandshakeRole,
   PresentedHostKey,
   SFTPConnectionConfig,
 } from "@alcove/core";
@@ -55,6 +58,10 @@ export type SftpRunConnectionOptions = BrowserSftpEndpoint & {
   /** Stops the open at any step; the open then rejects with its reason. */
   signal: AbortSignal;
 };
+
+function partnerRole(role: HandshakeRole): HandshakeRole {
+  return role === "initiator" ? "responder" : "initiator";
+}
 
 function transportFor(endpoint: BrowserSftpEndpoint): FileTransportClient {
   const options: BrowserSftpTransportOptions = {
@@ -126,6 +133,17 @@ export async function openSftpRunConnection(
       release: () => {},
       handshakeRole,
       ...(observedHostKey !== undefined && { observedHostKey }),
+      abortMarker: {
+        arm: async (sessionKey, role) => {
+          const [selfToken, peerToken] = await Promise.all([
+            deriveAbortToken(sessionKey, role),
+            deriveAbortToken(sessionKey, partnerRole(role)),
+          ]);
+          fileSync.armAbort(selfToken, peerToken);
+        },
+        write: () => fileSync.writeAbortMarker().catch(() => {}),
+        seal: () => fileSync.sealAbort(),
+      },
     };
   } catch (error) {
     await abandon();

@@ -317,7 +317,7 @@ As net-new security behavior layered on the host-key control, this reconciliatio
 
 **The browser SFTP path.**
 A browser party reaches an SFTP server through an [SFTP relay](INVITATION_TOKEN.md#the-sftp-relay-url), with SSH running end to end through it, and its host-key rules are the CLI's above apart from the differences stated here.
-The page that runs this path is a later stage, the browser SFTP driver.
+The hosted web app's inviter runs this path, through the party's own relay; no page accepts an `sftp` invitation in the browser, and no recurring exchange runs it.
 
 - **The check.**
   The browser SSH client (`apps/web/src/psi/transport/browserSsh/browserSshClient.ts`) passes the server's host key to its `onHostKey` hook after the key exchange has verified that the server has the key, and before it signs anything; a `false` answer ends the session there, so no credential is presented.
@@ -336,14 +336,14 @@ The page that runs this path is a later stage, the browser SFTP driver.
   An empty `host_key_fingerprint` list, which the CLI rejects at parse, is treated here as no pin.
   With no pin, a scheduled run, which has no one to ask, refuses before contacting the server, as a non-interactive CLI run does.
   Through an SFTP relay the party set itself, an attended run probes as the CLI does, with core's capture verifier through the hook, shows the fingerprint and key type, and pins the key on the operator's yes.
-  The question is a dialog (`useHostKeyConfirmation`, `apps/web/src/exchange/HostKeyConfirmDialog.tsx`), and closing it answers no; the page that asks with it is a later stage, with the browser SFTP driver.
+  The question is a dialog (`useHostKeyConfirmation`, `apps/web/src/exchange/HostKeyConfirmDialog.tsx`), and closing it answers no; the hosted inviter's SFTP run asks with it when its connection has no pin.
   The dialog names the server's host, and its port when the SFTP connection states one, and says that trusting the key lets the run sign in and that the key is pinned only in the copy of the connection `establishBrowserHostKeyTrust` returns for that run, and is not saved.
   Through the relay the invitation names, the run does not probe: that relay's operator, not the invitation, chooses the server it connects to, so the first key it shows is never pinned.
   The operator enters the server's fingerprint as its administrator gives it, checked against `HOST_KEY_FINGERPRINT_REGEX`, and the connect then checks the server against it.
   That is the CLI's out-of-band pin (`--server-host-key-fingerprint`), required on this route because the invitation has no expected key.
 - **A pin given as a file reference is refused by name.**
   The CLI resolves a `host_key_fingerprint` entry that starts with `@` by reading the named file (`apps/cli/src/util/atSignRefs.ts`), and a browser keeps such a value as text and never resolves it ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md)).
-  `establishBrowserHostKeyTrust` refuses, before contacting the server, an exchange any entry of whose `host_key_fingerprint` starts with `@`, saying the fingerprint is given as a file reference the browser cannot read and that the operator should enter the fingerprint itself, a `SHA256:` value, in the exchange's connection settings.
+  `establishBrowserHostKeyTrust` refuses, before contacting the server, an exchange any entry of whose `host_key_fingerprint` starts with `@`, saying the fingerprint is given as a file reference the browser cannot read and that the operator should enter the fingerprint itself, a `SHA256:` value, as the SFTP server's fingerprint, then run the exchange again.
   Without that refusal the connect would compare the server's key with the literal path and report a mismatch.
 - **The refusal's recovery step.**
   A mismatch is refused with core's message and the browser's own recovery step in place of the CLI's: if the server's administrator confirms the key was changed, enter the new fingerprint in the SFTP connection, then run the exchange again.
@@ -358,7 +358,10 @@ The page that runs this path is a later stage, the browser SFTP driver.
 - **A refused sign-in.**
   Each refusal that stops a run before it signs in is marked as stating its own next step (`markStatesItsOwnNextStep`), as a mismatch is, and both seats' alerts show its message in place of the copy for a temporary connection problem (`browserSftpSignInRecovery` in `apps/web/src/psi/transport/browserSsh/browserSftpSignInRefusal.ts`).
   An empty or refused password takes the title "Could not sign in to the SFTP server" and the mismatch's one action, since the fix is in the SFTP connection.
-  A server that takes no password takes the same title and no action, since its message names the command-line tool.
+  The inviter's alert also takes the password again beside Try again, on the same invitation, since the password is typed at the run.
+  A server that takes no password takes the same title.
+  The acceptor's alert offers no action, since its message names the command-line tool.
+  The inviter's shows its own message in place of the refusal's, saying the invitation cannot run in the browser, and offers "Start over with a fresh invitation", from which an exchange file saved for the command-line tool comes with a new invitation.
   A first-use question the operator declined, cancelled, or answered with text that is not a fingerprint takes the title "The SFTP server's key was not trusted" and Try again, which asks it again.
 - **The observed key is advertised.**
   The run connection returns `FileSyncConnection.observedHostKey`, and the web exchange lifecycle passes it to `runExchange`, as the CLI does in `apps/cli/src/protocol.ts`, so a browser party advertises the key it observed and warns on a divergence from its partner's.

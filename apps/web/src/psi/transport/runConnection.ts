@@ -43,6 +43,27 @@ export interface RunConnection {
    * (docs/spec/SFTP_CONNECTION.md, Cross-party fingerprint reconciliation).
    */
   readonly observedHostKey?: PresentedHostKey;
+  /**
+   * The authenticated abort marker of a file-sync connection, which tells a
+   * waiting partner this party stopped on a fault
+   * (docs/spec/CHANNEL_SECURITY.md, Authenticated abort marker). A live
+   * channel has none: its close already tells the partner.
+   */
+  readonly abortMarker?: RunAbortMarker;
+}
+
+/** What {@link RunConnection.abortMarker} offers the owner. */
+export interface RunAbortMarker {
+  /** Arm the marker from the key exchange's session key, in this party's
+   * handshake role. */
+  arm: (
+    sessionKey: Uint8Array<ArrayBuffer>,
+    role: HandshakeRole,
+  ) => Promise<void>;
+  /** Write this party's marker; best-effort, and it never rejects. */
+  write: () => Promise<void>;
+  /** Declare that no marker is coming, so the close does not wait for one. */
+  seal: () => void;
 }
 
 /** What {@link openPeerRunConnection} takes beside the peer and its channel. */

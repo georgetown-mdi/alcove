@@ -2,6 +2,8 @@ import {
   InternalConsistencyError,
   LinkageTermsUnsatisfiableError,
   OperatorConfigError,
+  PeerAbortError,
+  causeChainSome,
   classifyFailure,
   describeResolvedRunShape,
   exchangeRecordFromFailure,
@@ -483,6 +485,7 @@ export async function runExchangeLifecycle<
     (...args: TArgs) => {
       if (!signal.aborted) fn(...args);
     };
+  const aborted = () => signal.aborted;
   const emitStages = ifLive(onStages);
   const emitStage = ifLive(onStage);
   let reportedResult = false;
@@ -543,7 +546,14 @@ export async function runExchangeLifecycle<
     return;
   }
 
-  const { connection: mc, release, psi, prepared, observedHostKey } = acquired;
+  const {
+    connection: mc,
+    release,
+    psi,
+    prepared,
+    observedHostKey,
+    abortMarker,
+  } = acquired;
   // The AEAD wrapper over `mc` once the handshake has produced it; closing it
   // closes `mc` beneath it.
   let secure: MessageConnection | undefined;
@@ -555,6 +565,9 @@ export async function runExchangeLifecycle<
   const teardown = async () => {
     if (toreDown) return;
     toreDown = true;
+    // A marker written on a fault has already decided; otherwise the close
+    // would wait out the marker's grace before ending the session.
+    abortMarker?.seal();
     try {
       // Flushing close: waits for the peer to take the final outbound frame
       // and detaches the transport listeners. On a run that reported its
@@ -605,6 +618,9 @@ export async function runExchangeLifecycle<
   // is held here for the owner, which deposits it only where the operator
   // keeps the exchange.
   let rotatedSecret: string | undefined;
+  // Whether a failure now writes the abort marker: from the key exchange
+  // until the exchange itself completes.
+  let abortMarkerLive = false;
   try {
     // Authenticate the peer before any PSI frame is sent: the P-256 key exchange
     // fails closed on a wrong secret or tampered/malformed frame, so an
@@ -625,6 +641,10 @@ export async function runExchangeLifecycle<
       expires,
     );
     secure = authenticated.connection;
+    if (abortMarker !== undefined) {
+      await abortMarker.arm(authenticated.sessionKey, role);
+      abortMarkerLive = true;
+    }
     // Resolves before runExchange: instant for the initiator (it loaded the
     // library during acquire), the real WASM wait for the responder, overlapping
     // the wait for the peer's first PSI frame.
@@ -684,6 +704,7 @@ export async function runExchangeLifecycle<
         ? { onPartnerProgress: emitPartnerProgress }
         : {}),
     });
+    abortMarkerLive = false;
     // The privacy-sensitive exchange has succeeded here. A failure building the
     // local results file is an "output" failure, never an "exchange" one, so the
     // user is not told to re-run a PSI exchange that in fact already completed.
@@ -709,6 +730,14 @@ export async function runExchangeLifecycle<
       );
     emitResult(outputs, { rotatedSecret });
   } catch (caught) {
+    // As the CLI does: a fault past the key exchange tells a waiting partner
+    // at once. Not on a cancel, and not echoing the partner's own abort.
+    if (
+      abortMarkerLive &&
+      !aborted() &&
+      !causeChainSome(caught, (link) => link instanceof PeerAbortError)
+    )
+      await abortMarker?.write();
     const record = recordFromFailure(caught);
     // A failed run hands its owner no next secret, so this side kept none
     // even where the terms exchange stored one here.

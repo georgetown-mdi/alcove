@@ -6,6 +6,7 @@ import PSI from "@openmined/psi.js/psi_wasm_web";
 import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+  DEFAULT_PEER_TIMEOUT_MS,
   InternalConsistencyError,
   LinkageTermsUnsatisfiableError,
   PSI_SET_REFUSED_ABORT_REASON,
@@ -13,6 +14,7 @@ import {
   PeerAbortError,
   RoundCapacityError,
   assertFirstRoundWithinSetMaximum,
+  failureCauseOf,
   getLogger,
   handshakeRoleForRendezvousRole,
   isPartnerProtocolRefusal,
@@ -86,6 +88,7 @@ import { browserSftpSignInRecovery } from "@psi/transport/browserSsh/browserSftp
 import { consoleJobColumnRefusalAlert } from "@psi/columnNames";
 import { consolePartnerCertificateRefusal } from "@console/partnerCertificateRefusal";
 import { createBrowserExchangeDriver } from "@psi/exchangeDriver";
+import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
 import { hasRecoveryHint } from "@psi/authenticateExchange";
 import { inviterExchangeDataSpec } from "@psi/authoring/advancedInvite";
@@ -155,10 +158,12 @@ import {
   timeOfDayLabel,
 } from "./exchangeRun";
 
+import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import type { DataConnection } from "peerjs";
 import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
 import type Peer from "peerjs";
-import type { SigningKeyHandle } from "@alcove/core";
+
+import type { SFTPConnectionConfig, SigningKeyHandle } from "@alcove/core";
 
 import type {
   Acquire,
@@ -238,11 +243,15 @@ export interface RunFailure {
    * off. The inviter's seat offers a fresh invitation beside its retry. */
   defaultRelayOff?: true;
   /** Set when the fix for a browser SFTP run's failure is in this party's
-   * SFTP connection: a server key matching none of the exchange's pins, or a
-   * password missing or refused. Each seat offers one way back to where it is
+   * SFTP connection: a server key matching none of the exchange's pins, or, on
+   * the acceptor's seat, a password missing or refused. Each seat offers one way back to where it is
    * set -- the inviter's Review & create, the acceptor's columns step -- and
    * no retry, fresh invitation, or start-over. */
   changeSftpConnection?: true;
+  /** Set on the inviter's browser SFTP run when its password was missing or
+   * refused. Beside its retry on the same invitation, the seat offers a way
+   * back to the SFTP connection, where the username is set. */
+  passwordRefused?: true;
   /** Set when the failure's own message states a step outside this
    * application, as for an SFTP server that takes no password. The seat
    * offers no action. */
@@ -1052,6 +1061,23 @@ function failureContentFor(
   // with the one recovery that step allows. A declined first-use question is
   // asked again by a retry, so it takes the retryable category.
   const signInRecovery = browserSftpSignInRecovery(error);
+  // The inviter's password is typed at the run, so a missing or refused one
+  // is typed again in the alert and the run retried on the same invitation.
+  if (signInRecovery === "change-connection" && seat === "inviter")
+    return {
+      category: "exchange",
+      title: SFTP_SIGN_IN_REFUSED_TITLE,
+      message: sanitizedFailureMessage(error),
+      passwordRefused: true,
+    };
+  // This browser signs in only with a password, so the inviter's way on is a
+  // fresh invitation saved for the command-line tool.
+  if (signInRecovery === "none" && seat === "inviter")
+    return {
+      category: "config",
+      title: SFTP_SIGN_IN_REFUSED_TITLE,
+      message: SFTP_NO_PASSWORD_INVITER_MESSAGE,
+    };
   if (signInRecovery !== undefined)
     return {
       category: signInRecovery === "retry" ? "exchange" : category,
@@ -1151,9 +1177,17 @@ function failureContentFor(
     };
   }
   // The partner never arrived in the time this page waited: nothing connected,
-  // so nothing was sent, and the same invitation can be waited on again.
-  if (error instanceof PartnerNoShowError) {
-    const until = timeOfDayLabel(error.waitedUntil ?? new Date());
+  // so nothing was sent, and the same invitation can be waited on again. The
+  // inviter's SFTP run states it as core's file-sync cause.
+  const fileSyncNoShow =
+    seat === "inviter" &&
+    !(error instanceof RelayedTerminalError) &&
+    failureCauseOf(error)?.kind === "partner-never-arrived";
+  if (error instanceof PartnerNoShowError || fileSyncNoShow) {
+    const until = timeOfDayLabel(
+      (error instanceof PartnerNoShowError ? error.waitedUntil : undefined) ??
+        new Date(),
+    );
     return seat === "inviter"
       ? {
           category: "exchange",
@@ -1257,6 +1291,14 @@ export const SFTP_KEY_NOT_TRUSTED_TITLE =
 /** The alert's title when a browser SFTP run's password sign-in failed. */
 export const SFTP_SIGN_IN_REFUSED_TITLE =
   "Could not sign in to the SFTP server";
+
+/** The inviter's alert when the SFTP server takes no password. */
+export const SFTP_NO_PASSWORD_INVITER_MESSAGE =
+  "The SFTP server does not accept a password for this account, and this " +
+  "browser signs in only with a password, so this invitation cannot run " +
+  "here. Start over with a fresh invitation and choose Run it in my own " +
+  "command-line tool instead: the exchange file you save comes with a new " +
+  "invitation to send your partner.";
 
 /**
  * What the run's alert says when the coordination server the invitation's
@@ -1528,6 +1570,23 @@ export function consoleInvitationRequest({
   return { ...settings, ...minted };
 }
 
+/** What a hosted SFTP run connects with, read each time a run starts. */
+export interface HostedSftpRun {
+  /** The SFTP connection, with no credential in it. */
+  connection: SFTPConnectionConfig;
+  /** This party's own SFTP relay, which the invitation names. */
+  relayUrl: string;
+  /** The password typed for this run, held in memory only. */
+  password: string;
+  /** Drops the typed password. Called beside the update that records the
+   * run's failure or its outputs, so the render that first shows either has
+   * no password left to retry with. */
+  dropPassword: () => void;
+  /** Asks the operator whether to trust a server key seen for the first
+   * time. */
+  confirmPresentedKey: BrowserHostKeyTrustDeps["confirmPresentedKey"];
+}
+
 /**
  * The run half of the inviter console, started the moment the invitation is
  * minted: listen on the invitation's derived id, run the exchange when the
@@ -1556,6 +1615,7 @@ export function useInviterExchange({
   loadedEnforcementRecords,
   mountedConfigurationOpened,
   mountedConfigurationConverted,
+  hostedSftp,
 }: {
   invitation: InviterRunBasis | undefined;
   inviterName: string;
@@ -1605,6 +1665,8 @@ export function useInviterExchange({
    * own folders and signing identity, forwarded to the intent; unused on the
    * browser path for the same reason. */
   mountedConfigurationConverted?: boolean;
+  /** A hosted SFTP run's connection; unused on every other run. */
+  hostedSftp?: HostedSftpRun;
 }): {
   run: ExchangeRun;
   outputs: RunOutputs | undefined;
@@ -1751,15 +1813,12 @@ export function useInviterExchange({
     // The inviter is the PSI responder: it must attach its inbound listener
     // before the WASM library resolves, so `psi` stays a pending promise here
     // and the lifecycle awaits it late (after the message connection opens).
-    const acquire: Acquire = async ({
+    const prepareRun = async ({
       signal,
-      onCloseOutcome,
-      onStage,
       onStages,
       onPsiProgress,
       onRunNotice,
-    }) => {
-      const token = browserRunInvitation(minted);
+    }: Parameters<Acquire>[0]) => {
       const psi = loadPsiBackend(
         { loadWasm: () => PSI() as Promise<PSILibrary> },
         { isNode: false },
@@ -1796,6 +1855,13 @@ export function useInviterExchange({
       onStages(stagesFor(prepared));
       const undeclaredNotice = undeclaredColumnsRunNotice(prepared);
       if (undeclaredNotice !== undefined) onRunNotice(undeclaredNotice);
+      return { psi, prepared };
+    };
+
+    const acquire: Acquire = async (context) => {
+      const { signal, onCloseOutcome, onStage, onRunNotice } = context;
+      const token = browserRunInvitation(minted);
+      const { psi, prepared } = await prepareRun(context);
 
       onStage(WAITING_STAGE_ID);
       const relaySources = {
@@ -1866,8 +1932,64 @@ export function useInviterExchange({
       return { ...connection, psi, prepared };
     };
 
+    // A hosted SFTP run: first use checks the server's key with the operator,
+    // then the run signs in with the password typed for it and meets the
+    // partner in the shared directory, which assigns the handshake role. The
+    // SSH client loads here, on the first SFTP run, and on no other visit.
+    const sftpAcquire: Acquire = async (context) => {
+      const { signal, onStage } = context;
+      if (hostedSftp === undefined)
+        throw new InternalConsistencyError(
+          "an SFTP run reached the browser with no connection",
+        );
+      const token = browserRunInvitation(minted);
+      const { psi, prepared } = await prepareRun(context);
+      onStage(WAITING_STAGE_ID);
+      const { openSftpRunConnection, browserSftpHostKeyProbe } =
+        await import("@psi/transport/sftpRunConnection");
+      const endpoint = {
+        relayUrl: hostedSftp.relayUrl,
+        password: hostedSftp.password,
+      };
+      const { connection } = await establishBrowserHostKeyTrust(
+        hostedSftp.connection,
+        { attended: true, relay: "own" },
+        {
+          probe: browserSftpHostKeyProbe(endpoint),
+          confirmPresentedKey: hostedSftp.confirmPresentedKey,
+          enterServerFingerprint: () => Promise.resolve(undefined),
+        },
+      );
+      signal.throwIfAborted();
+      const waitUntil = Math.min(
+        Date.now() + DEFAULT_PEER_TIMEOUT_MS,
+        Date.parse(token.expires),
+      );
+      setListeningUntil(new Date(waitUntil));
+      const opened = await openSftpRunConnection({
+        ...endpoint,
+        connection: {
+          ...connection,
+          options: {
+            ...connection.options,
+            peerTimeoutMs: Math.max(1, waitUntil - Date.now()),
+          },
+        },
+        signal,
+      });
+      return { ...opened, psi, prepared };
+    };
+
     const browserDriver = (): ExchangeDriver<RunOutputs> => {
       const token = browserRunInvitation(minted);
+      if (channel === "sftp")
+        return createBrowserExchangeDriver<RunOutputs>({
+          acquire: sftpAcquire,
+          sharedSecret: token.sharedSecret,
+          expires: token.expires,
+          ...(signer !== undefined && { signer }),
+          generateOutput,
+        });
       return createBrowserExchangeDriver<RunOutputs>({
         acquire,
         exchangeRole: handshakeRoleForRendezvousRole("inviter"),
@@ -1955,6 +2077,7 @@ export function useInviterExchange({
         }),
       );
       setRun((current) => runWithFailure(current));
+      hostedSftp?.dropPassword();
     };
 
     const runEvents = buildRunEvents({
@@ -1964,7 +2087,10 @@ export function useInviterExchange({
       client: jobApiClient,
       raiseFailure,
       setRun,
-      setOutputs,
+      setOutputs: (next) => {
+        setOutputs(next);
+        hostedSftp?.dropPassword();
+      },
       setRotatedSecret,
       setWarnings,
       setReattached,
@@ -1985,6 +2111,7 @@ export function useInviterExchange({
         whenDiagnostic(() => console.error(error));
         setFailure(failureFor("exchange", error));
         setRun((current) => runWithFailure(current));
+        hostedSftp?.dropPassword();
         return;
       }
       await driver.run(runEvents);

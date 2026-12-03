@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { Alert, Button } from "@mantine/core";
+import { Alert, Button, PasswordInput } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
 
 import { describeResolvedMatching } from "@alcove/core";
@@ -35,6 +35,7 @@ import {
 import { RunSectionTail, useRunHeadingFocus } from "./RunSectionTail";
 import { reattachHeading, runReattachView } from "./reattachedRunState";
 import { InviterRelayCheck } from "./InviterRelayCheck";
+import { runPasswordError } from "./hostedSftpConnection";
 import { useBeforeUnloadPrompt } from "./useUnloadGuard";
 import { useDiscardFolder } from "./discardFolder";
 import { useJobExchangeRecordOffer } from "./useJobExchangeRecordOffer";
@@ -61,6 +62,13 @@ export const CHANGE_SFTP_CONNECTION_INVITER_BODY =
   "Changing the SFTP connection replaces this invitation: its link " +
   "stops working, and you go back to Review & create with your choices " +
   "kept. Send your partner the new invitation.";
+
+/** The label of the password field beside a browser SFTP run's retry. */
+export const RETRY_PASSWORD_LABEL = "SFTP password";
+
+/** Why the retry asks for the password again. */
+export const RETRY_PASSWORD_DESCRIPTION =
+  "Alcove does not keep it after a run ends. Enter it again for the next run.";
 
 /**
  * The inviter's post-create work column, through the run's three phases: the
@@ -96,6 +104,7 @@ export function InviterExchangeSection({
   relayWatch,
   resumableAfterReload = false,
   resumed = false,
+  runPassword,
   onTryAgain,
   onStartOver,
   onReplaceInvitation,
@@ -180,6 +189,9 @@ export function InviterExchangeSection({
   /** Whether this run waits again on an invitation created before a reload,
    * which heads the share screen as a wait rather than a fresh invitation. */
   resumed?: boolean;
+  /** The password of a browser SFTP run, dropped when a run ends and typed
+   * again beside the alert's retry. Omitted on every other run. */
+  runPassword?: { value: string; onChange: (password: string) => void };
   onTryAgain: () => void;
   onStartOver: () => void;
   /** Discard the invitation while it waits for the partner, so its link no
@@ -261,8 +273,14 @@ export function InviterExchangeSection({
   // where waiting on the same one may never. So do a shared name and this
   // site's relay server left off, both set on Review & create. A fix in the
   // SFTP connection takes its own way back there instead: a fresh invitation
-  // alone pins the same key and signs in the same way.
-  const connectionCanResolve = failure?.changeSftpConnection === true;
+  // alone pins the same key and signs in the same way. A refused password is
+  // typed again beside the retry, and a wrong username is changed there too.
+  const connectionCanResolve =
+    failure?.changeSftpConnection === true || failure?.passwordRefused === true;
+  // A browser SFTP run's password is dropped when the run ends, so every retry
+  // takes it again, and a press without one says so instead of running.
+  const retryTakesPassword = retryable && runPassword !== undefined;
+  const [retryPasswordError, setRetryPasswordError] = useState<string>();
   const offersStartOver =
     failure !== undefined &&
     !connectionCanResolve &&
@@ -335,12 +353,37 @@ export function InviterExchangeSection({
                   "invitation and send it to your partner."}
             </p>
           )}
+          {retryTakesPassword && (
+            <PasswordInput
+              label={RETRY_PASSWORD_LABEL}
+              description={RETRY_PASSWORD_DESCRIPTION}
+              value={runPassword.value}
+              error={retryPasswordError}
+              errorProps={{ role: "alert" }}
+              autoComplete="new-password"
+              visibilityToggleFocusable
+              mb="sm"
+              onChange={(event) => {
+                runPassword.onChange(event.currentTarget.value);
+                setRetryPasswordError(undefined);
+              }}
+            />
+          )}
           {retryable && (
             <FailureRecoveryButton
               label={
                 failure.partnerNoShow === true ? "Keep waiting" : "Try again"
               }
-              onAct={onTryAgain}
+              onAct={() => {
+                const missing = retryTakesPassword
+                  ? runPasswordError(runPassword.value)
+                  : undefined;
+                if (missing !== undefined) {
+                  setRetryPasswordError(missing);
+                  return;
+                }
+                onTryAgain();
+              }}
               recordConfirm={recordConfirm}
               folder={discardFolder}
             />

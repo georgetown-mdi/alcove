@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import {
   Alert,
   Button,
+  Group,
   NativeSelect,
   Radio,
   Stack,
@@ -79,6 +80,8 @@ import styles from "@styles/app.module.css";
 import { ALLOWED_RELAYS_GUIDE_URL } from "./userGuide";
 import { DefaultRelayNotice } from "./DefaultRelayNotice";
 import { ExchangeConnectionSettings } from "./ExchangeConnectionSettings";
+import { HostedSftpConnectionFields } from "./HostedSftpConnectionFields";
+import { SftpRelaySetting } from "./SftpRelaySetting";
 import { SignedReceiptCard } from "./SignedReceiptCard";
 
 import {
@@ -109,7 +112,13 @@ import type { ReceiptsDraft } from "@psi/receiptsModel";
 import type { RunDiagnosticsDraft } from "@psi/runDiagnosticsModel";
 import type { SftpConnectionFormValues } from "@console/sftpConnectionForm";
 import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
+import type { SftpRelayRead } from "@psi/transport/sftpRelaySetting";
 import type { SignalingServerProjection } from "@jobContract/signalingServer";
+
+import type {
+  HostedSftpConnectionErrors,
+  HostedSftpConnectionValues,
+} from "./hostedSftpConnection";
 
 /**
  * Step 3 of the inviter spine: the review-time decisions (lifetime and
@@ -122,8 +131,9 @@ import type { SignalingServerProjection } from "@jobContract/signalingServer";
  * exchange file for the command-line tool. On a console build, choosing SFTP
  * shows the authored connection's locator under the card: the exchange runs here
  * through that connection, and the connection material stays on the console.
- * The console also offers WebRTC, run here through the coordination server set
- * under its card.
+ * On a hosted build, choosing SFTP shows this browser's SFTP relay and the
+ * connection fields, for a run in this tab. The console also offers WebRTC,
+ * run here through the coordination server set under its card.
  */
 export function ReviewCreateSection({
   editor,
@@ -161,6 +171,7 @@ export function ReviewCreateSection({
   onClearConnection,
   onUseCliForSftp,
   onRunHereForSftp,
+  hostedSftp,
   onReset,
   onCreate,
   onNavigate,
@@ -258,6 +269,21 @@ export function ReviewCreateSection({
   onUseCliForSftp: () => void;
   /** The operator undid the save-a-file choice to author a connection here. */
   onRunHereForSftp: () => void;
+  /** The hosted build's SFTP run in this tab, shown in the SFTP card: the
+   * connection fields, the password, and this browser's SFTP relay. Absent
+   * where SFTP does not run in this tab. */
+  hostedSftp?: {
+    values: HostedSftpConnectionValues;
+    errors: HostedSftpConnectionErrors;
+    password: string;
+    /** Why Create holds the run, naming the relay or the first field to
+     * fill in or correct; undefined once all are set. */
+    held: string | undefined;
+    fixed: boolean;
+    onChange: (change: Partial<HostedSftpConnectionValues>) => void;
+    onPasswordChange: (password: string) => void;
+    onRelayChange: (setting: SftpRelayRead) => void;
+  };
   onReset: () => void;
   onCreate: () => void;
   onNavigate: (target: SpineTarget) => void;
@@ -366,6 +392,7 @@ export function ReviewCreateSection({
   // set up: block the seal and say so, rather than minting a code with no
   // rendezvous.
   const connectionIncomplete = transport === "sftp" && sftpAuthoringRequired;
+  const hostedSftpHeld = transport === "sftp" ? hostedSftp?.held : undefined;
   // Likewise a WebRTC exchange with no coordination server to name.
   // A run of an opened configuration in place dials the server its file names,
   // whatever the console holds.
@@ -465,6 +492,7 @@ export function ReviewCreateSection({
     transportUnavailable,
     offlineBlocked,
     connectionIncomplete,
+    hostedSftpHeld,
     coordinationServerHeld,
     connectionSettingsBlocked,
     allowedRelaysBlocked,
@@ -590,6 +618,49 @@ export function ReviewCreateSection({
               onRunHere={onRunHereForSftp}
             />
           )}
+          {transport === "sftp" &&
+            !consoleBuild &&
+            makesInvitation &&
+            (hostedSftp === undefined ? (
+              sftpSaveFilePreferred && (
+                <Group mt="xs">
+                  <Button
+                    variant="default"
+                    size="xs"
+                    className={styles.wrapLabel}
+                    onClick={onRunHereForSftp}
+                  >
+                    Run it in this browser instead
+                  </Button>
+                </Group>
+              )
+            ) : (
+              <Stack gap="md" mt="xs">
+                {!hostedSftp.fixed && (
+                  <SftpRelaySetting onChange={hostedSftp.onRelayChange} />
+                )}
+                <HostedSftpConnectionFields
+                  values={hostedSftp.values}
+                  errors={hostedSftp.errors}
+                  onChange={hostedSftp.onChange}
+                  password={hostedSftp.password}
+                  onPasswordChange={hostedSftp.onPasswordChange}
+                  fixed={hostedSftp.fixed}
+                />
+                {!hostedSftp.fixed && (
+                  <Group>
+                    <Button
+                      variant="default"
+                      size="xs"
+                      className={styles.wrapLabel}
+                      onClick={onUseCliForSftp}
+                    >
+                      Run it in my own command-line tool instead
+                    </Button>
+                  </Group>
+                )}
+              </Stack>
+            ))}
         </div>
         <div
           className={
@@ -753,52 +824,56 @@ export function ReviewCreateSection({
                 : "Check your answers before saving your changes"}
           </caption>
           <tbody>
-            {answersRows(editor, csv, transport, { makesInvitation }).map(
-              (row) => (
-                <tr key={row.label}>
-                  <th scope="row">{row.label}</th>
-                  <td className={row.mono === true ? styles.mono : undefined}>
-                    {row.value}
-                    {row.notes?.map((note, index) => (
-                      <div
-                        key={index}
-                        className={`${styles.small} ${styles.sub}`}
-                      >
-                        {note.keyNames !== undefined && (
-                          <ul>
-                            {note.keyNames.map((name, nameIndex) => (
-                              <li key={nameIndex}>{name}</li>
-                            ))}
-                          </ul>
-                        )}
-                        <p>{note.statement}</p>
-                      </div>
-                    ))}
-                  </td>
-                  <td className={styles.answersChange}>
-                    {row.changeTarget !== undefined ? (
-                      <button
-                        type="button"
-                        className={styles.stepLink}
-                        onClick={() =>
-                          onNavigate(row.changeTarget as SpineTarget)
-                        }
-                      >
-                        Change
-                        <span className={styles.visuallyHidden}>
-                          {" "}
-                          {row.label.toLowerCase()}
-                        </span>
-                      </button>
-                    ) : row.setAbove === true ? (
-                      <span className={styles.setAbove}>
-                        Set above on this step
+            {answersRows(
+              editor,
+              csv,
+              transport,
+              transportRunMode(available, transport),
+              { makesInvitation },
+            ).map((row) => (
+              <tr key={row.label}>
+                <th scope="row">{row.label}</th>
+                <td className={row.mono === true ? styles.mono : undefined}>
+                  {row.value}
+                  {row.notes?.map((note, index) => (
+                    <div
+                      key={index}
+                      className={`${styles.small} ${styles.sub}`}
+                    >
+                      {note.keyNames !== undefined && (
+                        <ul>
+                          {note.keyNames.map((name, nameIndex) => (
+                            <li key={nameIndex}>{name}</li>
+                          ))}
+                        </ul>
+                      )}
+                      <p>{note.statement}</p>
+                    </div>
+                  ))}
+                </td>
+                <td className={styles.answersChange}>
+                  {row.changeTarget !== undefined ? (
+                    <button
+                      type="button"
+                      className={styles.stepLink}
+                      onClick={() =>
+                        onNavigate(row.changeTarget as SpineTarget)
+                      }
+                    >
+                      Change
+                      <span className={styles.visuallyHidden}>
+                        {" "}
+                        {row.label.toLowerCase()}
                       </span>
-                    ) : null}
-                  </td>
-                </tr>
-              ),
-            )}
+                    </button>
+                  ) : row.setAbove === true ? (
+                    <span className={styles.setAbove}>
+                      Set above on this step
+                    </span>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>

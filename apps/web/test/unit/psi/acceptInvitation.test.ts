@@ -331,10 +331,21 @@ describe("prepareAcceptedInvitation", () => {
         // flow. The sftp-configured flag is false as the accept path passes it: an
         // accepted sftp endpoint still resolves to server-job (the connection is
         // authored before launch), so this stays in lockstep with the guard.
+        //
+        // The one exception: a hosted build runs SFTP in the tab for the
+        // inviter only, so the accept guard still refuses a hosted SFTP
+        // endpoint the selector would drive in the browser.
+        const inviterOnly = channel === "sftp" && profile === "hosted";
         const drivenLive =
+          !inviterOnly &&
           selectExchangeDriver(ENDPOINT_TRANSPORT[channel], profile, false)
             .kind !== "save-file";
         expect(admitted).toBe(drivenLive);
+        if (inviterOnly)
+          expect(
+            selectExchangeDriver(ENDPOINT_TRANSPORT[channel], profile, false)
+              .kind,
+          ).toBe("browser");
       });
     }
   }

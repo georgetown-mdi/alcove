@@ -123,6 +123,7 @@ import {
   siteSignalingServerText,
 } from "@recurring/managedConnectionSettingsModel";
 import { ownRelayRead } from "@psi/transport/ownRelaySetting";
+import { readSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 import { runListsRelay } from "@psi/transport/runRelayPlan";
 
 import {
@@ -236,6 +237,14 @@ import { TopBar } from "./TopBar";
 import { YourFileSection } from "./YourFileSection";
 import { serverJobPeerWindowBody } from "./RunSurface";
 import { timelineSteps } from "./exchangeRun";
+import { useHostKeyConfirmation } from "./HostKeyConfirmDialog";
+
+import {
+  EMPTY_HOSTED_SFTP_CONNECTION,
+  hostedSftpConnection,
+  hostedSftpConnectionErrors,
+  hostedSftpCreateHeld,
+} from "./hostedSftpConnection";
 
 import {
   consoleInvitationRequest,
@@ -298,7 +307,14 @@ import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
 import type { SignalingServerProjection } from "@jobContract/signalingServer";
 
 import type {
+  HostedSftpConnectionErrors,
+  HostedSftpConnectionValues,
+} from "./hostedSftpConnection";
+
+import type {
   CSVRow,
+  SFTPConnectionConfig,
+  SFTPEndpoint,
   SemanticType,
   Standardization,
   TransformRefusal,
@@ -402,6 +418,20 @@ function transformRefusalAlert(refusal: TransformRefusal): AlertContent {
           "they declare.",
       };
   }
+}
+
+/** The SFTP connection fields' errors, for the fields typed in so far: an
+ * empty required field holds the create without an error under it. */
+function typedFieldErrors(
+  values: HostedSftpConnectionValues,
+): HostedSftpConnectionErrors {
+  const errors = hostedSftpConnectionErrors(values);
+  return Object.fromEntries(
+    Object.entries(errors).filter(
+      ([field]) =>
+        values[field as keyof HostedSftpConnectionValues].trim() !== "",
+    ),
+  );
 }
 
 // Exhaustive over Section (the Record keying enforces it), so a history entry
@@ -780,6 +810,27 @@ export function InviterScreen() {
   // for a saved exchange. A `server-job` run mode runs live too -- the console
   // performs it -- so it drives the hook exactly as `browser` does.
   const runsLive = chosenRunMode !== "save-file";
+  // A hosted SFTP run in this tab: the connection typed on its card, this
+  // browser's own SFTP relay, and the password, which is kept only in this
+  // state and dropped when the run ends. Create takes the connection and the
+  // relay; the run reads the password each time it starts.
+  const hostedSftpOffered =
+    !isConsoleBuild() && transport === "sftp" && chosenRunMode === "browser";
+  const [hostedSftpValues, setHostedSftpValues] =
+    useState<HostedSftpConnectionValues>(EMPTY_HOSTED_SFTP_CONNECTION);
+  const [sftpPassword, setSftpPassword] = useState("");
+  const [sftpRelay, setSftpRelay] = useState(readSftpRelaySetting);
+  const [committedHostedSftp, setCommittedHostedSftp] = useState<{
+    connection: SFTPConnectionConfig;
+    relayUrl: string;
+  }>();
+  const hostedSftpHeld = hostedSftpCreateHeld(
+    hostedSftpValues,
+    sftpPassword,
+    sftpRelay.kind === "set",
+  );
+  const { confirmPresentedKey, dialog: hostKeyDialog } =
+    useHostKeyConfirmation();
   // Which tuning controls the chosen transport can hold: the SFTP session mode
   // applies only where a session exists.
   const tuningCapabilities = connectionTuningCapabilitiesFor(transport);
@@ -831,6 +882,14 @@ export function InviterScreen() {
       mountedConfiguration.status === "opened" &&
       mountedConfiguration.converted === true,
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
+    ...(committedHostedSftp !== undefined && {
+      hostedSftp: {
+        ...committedHostedSftp,
+        password: sftpPassword,
+        dropPassword: () => setSftpPassword(""),
+        confirmPresentedKey,
+      },
+    }),
   });
 
   // The coverage input, unified across builds: the browser's parsed rows on the
@@ -938,6 +997,7 @@ export function InviterScreen() {
     // and DELETE, which also frees the console's single slot for the fresh
     // create. A no-op on a browser run.
     abandonRun();
+    setSftpPassword("");
     dispatch({ type: "started-over" });
     // The coordination server may have changed since this page read it, as
     // a run refused for naming another server reports.
@@ -1101,8 +1161,10 @@ export function InviterScreen() {
     setPending(undefined);
     setPendingElsewhere(false);
   }, [invitation]);
+  // A WebRTC invitation alone: a hosted SFTP run's password is not kept, so a
+  // reload has nothing to sign in with.
   const keepsPendingInvitation =
-    chosenRunMode === "browser" && !demoActive && !isConsoleBuild();
+    transport === "browser" && !demoActive && !isConsoleBuild();
   const signingFingerprint =
     transport === "browser"
       ? browserSigningFingerprint(browserSigning)
@@ -1539,6 +1601,20 @@ export function InviterScreen() {
       if (current.webAppOrigin !== undefined)
         location = { ...location, origin: current.webAppOrigin };
       consoleMint = consoleInvitationMint("webrtc", shownEndpoint);
+    } else if (transport === "sftp" && hostedSftpOffered) {
+      const sftp = hostedSftpConnection(hostedSftpValues);
+      if (sftp === undefined || sftpRelay.kind !== "set" || sftpPassword === "")
+        return;
+      const { host, port, path } = sftp.server;
+      const located: SFTPEndpoint = {
+        channel: "sftp",
+        host,
+        ...(port !== undefined && { port }),
+        ...(path !== undefined && { path }),
+      };
+      connectionEndpoint = { ...located, relayUrl: sftpRelay.url };
+      kitEndpoint = located;
+      setCommittedHostedSftp({ connection: sftp, relayUrl: sftpRelay.url });
     } else if (transport === "sftp") {
       if (sftpConnection == null) return;
       // The create gate holds a split-directory connection whose retain mode was
@@ -1987,6 +2063,7 @@ export function InviterScreen() {
           rows={inviterLedgerRows(
             editor,
             transport,
+            chosenRunMode,
             savedExchange?.invitation.expires ?? invitationMinted?.expires,
             outputs === undefined ? undefined : ledgerOutcomeOf(outputs),
           ).map((row) => ({
@@ -2243,6 +2320,26 @@ export function InviterScreen() {
                     preferred: false,
                   })
                 }
+                {...(hostedSftpOffered
+                  ? {
+                      hostedSftp: {
+                        values: hostedSftpValues,
+                        errors: typedFieldErrors(hostedSftpValues),
+                        password: sftpPassword,
+                        held: hostedSftpHeld,
+                        fixed: minting || invitation !== undefined,
+                        onChange: (
+                          change: Partial<HostedSftpConnectionValues>,
+                        ) =>
+                          setHostedSftpValues((values) => ({
+                            ...values,
+                            ...change,
+                          })),
+                        onPasswordChange: setSftpPassword,
+                        onRelayChange: setSftpRelay,
+                      },
+                    }
+                  : {})}
                 onReset={() =>
                   dispatch({
                     type: "editor-replaced",
@@ -2494,6 +2591,14 @@ export function InviterScreen() {
               listeningUntil={listeningUntil}
               relayWatch={relayWatch}
               resumableAfterReload={keepsPendingInvitation}
+              {...(committedHostedSftp !== undefined && transport === "sftp"
+                ? {
+                    runPassword: {
+                      value: sftpPassword,
+                      onChange: setSftpPassword,
+                    },
+                  }
+                : {})}
               onTryAgain={tryAgain}
               onStartOver={startOver}
               onReplaceInvitation={startOver}
@@ -2540,6 +2645,7 @@ export function InviterScreen() {
             {editorAnnouncement}
           </p>
         </VisuallyHidden>
+        {hostKeyDialog}
       </div>
     </WorkShell>
   );

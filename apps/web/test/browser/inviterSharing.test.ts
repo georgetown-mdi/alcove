@@ -393,7 +393,11 @@ describe("column-name isolation: what the wrapper does not contain", () => {
     ]);
     app.render(
       createElement(Ledger, {
-        rows: inviterLedgerRows(editorSendingUnrecognized(acquired), "browser"),
+        rows: inviterLedgerRows(
+          editorSendingUnrecognized(acquired),
+          "browser",
+          "browser",
+        ),
       }),
     );
     await expect

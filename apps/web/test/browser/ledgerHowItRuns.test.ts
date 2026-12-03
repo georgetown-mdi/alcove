@@ -44,7 +44,7 @@ describe("the ledger's How it runs tooltip", () => {
     await expect
       .element(page.getByRole("tooltip"))
       .toHaveTextContent(
-        "How the exchange runs: live between your two browsers, or through files on an SFTP server or shared folder using the command-line tool.",
+        "How the exchange runs: live between your two browsers, or through files on an SFTP server or shared folder, and whether this browser or the command-line tool runs it.",
       );
   });
 

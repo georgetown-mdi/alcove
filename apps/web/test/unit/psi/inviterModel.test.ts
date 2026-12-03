@@ -103,9 +103,9 @@ import {
   referenceCsv,
 } from "../../utils/referenceFanOutConfiguration";
 
+import type { Transport, TransportRunMode } from "@psi/transportChooser";
 import type { AcquiredCsv } from "@psi/inviterEditor";
 import type { InviterCreateGates } from "@psi/inviterModel";
-import type { Transport } from "@psi/transportChooser";
 
 import type { FieldValueCoverage } from "@psi/workers/nonEmptyAggregate";
 
@@ -209,7 +209,7 @@ function twoIdentifierEditor(): ReturnType<typeof editorFromCsv> {
 }
 
 function ledgerValue(editor: ReturnType<typeof editorFromCsv>, label: string) {
-  const row = inviterLedgerRows(editor, "browser").find(
+  const row = inviterLedgerRows(editor, "browser", "browser").find(
     (entry) => entry.label === label,
   );
   if (row === undefined) throw new Error(`no ledger row labeled ${label}`);
@@ -317,7 +317,7 @@ describe("spine derivation from the read file", () => {
   });
 
   test("before a file is read, every ledger row is the placeholder", () => {
-    for (const row of inviterLedgerRows(undefined, "browser")) {
+    for (const row of inviterLedgerRows(undefined, "browser", "browser")) {
       expect(row.value).toBeUndefined();
       expect(row.muted).toBeUndefined();
     }
@@ -330,15 +330,20 @@ describe("spine derivation from the read file", () => {
     const marked = (rows: ReturnType<typeof inviterLedgerRows>) =>
       rows.filter((row) => row.shareBar === true).map((row) => row.label);
     const subset = ["You will send", "Matched on", "Expires"];
-    expect(marked(inviterLedgerRows(undefined, "browser"))).toEqual(subset);
+    expect(marked(inviterLedgerRows(undefined, "browser", "browser"))).toEqual(
+      subset,
+    );
     expect(
-      marked(inviterLedgerRows(editorFromCsv("Dana", csv), "browser")),
+      marked(
+        inviterLedgerRows(editorFromCsv("Dana", csv), "browser", "browser"),
+      ),
     ).toEqual(subset);
     // Settled (outcome present): the labels hold, so the subset does too.
     expect(
       marked(
         inviterLedgerRows(
           editorFromCsv("Dana", csv),
+          "browser",
           "browser",
           "2026-07-08T19:32:00.000Z",
           { kind: "matched", matchedRecordCount: 3 },
@@ -616,7 +621,7 @@ describe("review and create", () => {
       seededSending("Dana Okafor", csv, "program_code"),
       86400,
     );
-    const rows = answersRows(editor, csv, "browser");
+    const rows = answersRows(editor, csv, "browser", "browser");
     const byLabel = new Map(rows.map((row) => [row.label, row]));
     expect(byLabel.get("Your name or agency")?.value).toBe("Dana Okafor");
     expect(byLabel.get("Your name or agency")?.changeTarget).toBe("file");
@@ -645,7 +650,10 @@ describe("review and create", () => {
 
   test("check-your-answers states no legal agreement as optional, and an attached one by its reference", () => {
     const editor = editorFromCsv("Dana", csv);
-    const none = rowOf(answersRows(editor, csv, "browser"), "Legal agreement");
+    const none = rowOf(
+      answersRows(editor, csv, "browser", "browser"),
+      "Legal agreement",
+    );
     expect(none.value).toBe(NO_LEGAL_AGREEMENT);
     expect(none.mono).toBe(false);
     expect(none.changeTarget).toBe("agreement");
@@ -656,14 +664,17 @@ describe("review and create", () => {
       expirationDate: "2027-01-01",
       expirationDateIncomplete: false,
     });
-    const row = rowOf(answersRows(attached, csv, "browser"), "Legal agreement");
+    const row = rowOf(
+      answersRows(attached, csv, "browser", "browser"),
+      "Legal agreement",
+    );
     expect(row.value).toBe("MOU-2025-0042");
     expect(row.mono).toBe(true);
   });
 
   test("check-your-answers restates a count-only method", () => {
     const editor = editorWithAlgorithm(editorFromCsv("Dana", csv), "psi-c");
-    const row = answersRows(editor, csv, "browser").find(
+    const row = answersRows(editor, csv, "browser", "browser").find(
       (entry) => entry.label === "Matching method",
     );
     expect(row?.value).toBe("Reveal only the count (psi-c)");
@@ -673,7 +684,7 @@ describe("review and create", () => {
     const editor = editorWithKeyed(editorFromCsv("Dana", csv), (draft) =>
       addElement(addKey(removeAllKeys(draft), "first_name"), 0, "last_name"),
     );
-    const rows = answersRows(editor, csv, "browser");
+    const rows = answersRows(editor, csv, "browser", "browser");
     expect(rows.flatMap((row) => row.notes ?? [])).toEqual([]);
     expect(rowOf(rows, "Linkage strategy").value).toBe("Cascade");
     expect(rowOf(rows, "Matching keys").value).toBe("1 key, tried in order");
@@ -684,7 +695,7 @@ describe("review and create", () => {
     (algorithm) => {
       const editor = conditionKeysEditor(algorithm);
       const notes = rowOf(
-        answersRows(editor, csv, "browser"),
+        answersRows(editor, csv, "browser", "browser"),
         "Matching keys",
       ).notes;
       const keyName = buildAdvancedTerms(editor.draft).linkageKeys[1].name;
@@ -702,7 +713,7 @@ describe("review and create", () => {
     expect(validateAdvancedInvite(editor.draft, editor.seed).errors).toEqual(
       {},
     );
-    const rows = answersRows(editor, csv, "browser");
+    const rows = answersRows(editor, csv, "browser", "browser");
     expect(statements(rowOf(rows, "Matching method"))).toEqual([
       COUNT_ONLY_DISCLOSURE_STATEMENT,
       CONSENT_FACTS.countOnlyResult.note,
@@ -720,7 +731,7 @@ describe("review and create", () => {
       conditionKeysEditor("psi-c"),
       "inviter",
     );
-    const rows = answersRows(editor, csv, "browser");
+    const rows = answersRows(editor, csv, "browser", "browser");
     expect(statements(rowOf(rows, "Results go to"))).toEqual([]);
     expect(statements(rowOf(rows, "Matching method"))).toContain(
       CONSENT_FACTS.countOnlyInputChoice.note,
@@ -732,7 +743,7 @@ describe("review and create", () => {
       conditionKeysEditor("psi"),
       "single-pass",
     );
-    const rows = answersRows(editor, csv, "browser");
+    const rows = answersRows(editor, csv, "browser", "browser");
     expect(rowOf(rows, "Linkage strategy").value).toBe("Single-pass");
     expect(statements(rowOf(rows, "Linkage strategy"))).toEqual([
       SINGLE_PASS_TERMS_STATEMENT,
@@ -746,7 +757,7 @@ describe("review and create", () => {
       conditionKeysEditor("psi-c"),
       "single-pass",
     );
-    const rows = answersRows(editor, csv, "browser");
+    const rows = answersRows(editor, csv, "browser", "browser");
     expect(statements(rowOf(rows, "Linkage strategy"))).toEqual([
       COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
     ]);
@@ -766,7 +777,7 @@ describe("review and create", () => {
 
   test("a run that makes no invitation restates no duration", () => {
     const editor = editorFromCsv("Dana Okafor", csv);
-    const labels = answersRows(editor, csv, "browser", {
+    const labels = answersRows(editor, csv, "browser", "browser", {
       makesInvitation: false,
     }).map((row) => row.label);
     expect(labels).not.toContain("Invitation duration");
@@ -777,6 +788,7 @@ describe("review and create", () => {
     const editor = editorFromCsv("Dana", csv);
     const rows = inviterLedgerRows(
       editor,
+      "browser",
       "browser",
       "2026-07-08T19:32:00.000Z",
     );
@@ -818,11 +830,13 @@ describe("the create gate and the two sentences that state it", () => {
     {},
     "sftp",
   ).filedropDescription;
+  const HOSTED_SFTP_HELD = "Set the SFTP relay above to create the invitation.";
   const clearGates: InviterCreateGates = {
     runWithheld: undefined,
     transportUnavailable: undefined,
     offlineBlocked: false,
     connectionIncomplete: false,
+    hostedSftpHeld: undefined,
     coordinationServerHeld: undefined,
     connectionSettingsBlocked: false,
     allowedRelaysBlocked: false,
@@ -867,6 +881,12 @@ describe("the create gate and the two sentences that state it", () => {
       gates: { ...clearGates, connectionIncomplete: true },
       statusLine: "Set up the SFTP connection above to continue.",
       announcement: "Set up the SFTP connection above before you can create.",
+    },
+    {
+      gate: "hostedSftpHeld",
+      gates: { ...clearGates, hostedSftpHeld: HOSTED_SFTP_HELD },
+      statusLine: HOSTED_SFTP_HELD,
+      announcement: HOSTED_SFTP_HELD,
     },
     {
       gate: "coordinationServerHeld",
@@ -1234,56 +1254,75 @@ describe("transport choice", () => {
   test.each([
     {
       transport: "browser",
+      runMode: "browser",
       ledger: "Browser",
       answer: "Live, in this browser",
       cli: false,
     },
     {
       transport: "sftp",
+      runMode: "browser",
+      ledger: "SFTP, in this browser",
+      answer: "SFTP, in this browser",
+      cli: true,
+    },
+    {
+      transport: "sftp",
+      runMode: "save-file",
+      ledger: "SFTP (command-line tool)",
+      answer: "SFTP (command-line tool)",
+      cli: true,
+    },
+    {
+      transport: "sftp",
+      runMode: "server-job",
       ledger: "SFTP (command-line tool)",
       answer: "SFTP (command-line tool)",
       cli: true,
     },
     {
       transport: "filedrop",
+      runMode: "save-file",
       ledger: "Shared folder (command-line tool)",
       answer: "Shared folder (command-line tool)",
       cli: true,
     },
     {
       transport: "webrtc",
+      runMode: "server-job",
       ledger: "WebRTC (command-line tool)",
       answer: "WebRTC (command-line tool)",
       cli: false,
     },
   ] satisfies Array<{
     transport: Transport;
+    runMode: TransportRunMode;
     ledger: string;
     answer: string;
     cli: boolean;
   }>)(
-    "choosing $transport names it in the ledger and answers",
-    ({ transport, ledger, answer, cli }) => {
+    "choosing $transport run as $runMode names it in the ledger and answers",
+    ({ transport, runMode, ledger, answer, cli }) => {
       const editor = editorWithTransport(editorFromCsv("Dana", csv), transport);
       expect(editor.transport).toBe(transport);
       expect(isCliTransport(transport)).toBe(cli);
-      expect(transportRow(inviterLedgerRows(editor, transport)).value).toBe(
-        ledger,
-      );
-      expect(transportRow(answersRows(editor, csv, transport)).value).toBe(
-        answer,
-      );
+      expect(
+        transportRow(inviterLedgerRows(editor, transport, runMode)).value,
+      ).toBe(ledger);
+      expect(
+        transportRow(answersRows(editor, csv, transport, runMode)).value,
+      ).toBe(answer);
     },
   );
 
   test("the rows name the transport they are given over an unset editor", () => {
     const editor = editorFromCsv("Dana", csv);
-    expect(transportRow(inviterLedgerRows(editor, "filedrop")).value).toBe(
-      "Shared folder (command-line tool)",
-    );
-    expect(transportRow(answersRows(editor, csv, "sftp")).value).toBe(
-      "SFTP (command-line tool)",
-    );
+    expect(
+      transportRow(inviterLedgerRows(editor, "filedrop", "save-file")).value,
+    ).toBe("Shared folder (command-line tool)");
+    expect(
+      transportRow(answersRows(editor, csv, "sftp", "browser")).value,
+    ).toBe("SFTP, in this browser");
   });
 
   test("a sealed session refuses the transport mutator", () => {
@@ -1305,7 +1344,7 @@ describe("availableTransports matrix", () => {
     );
   }
 
-  test("hosted offers all three live/CLI, none disabled, defaulting to browser", () => {
+  test("hosted offers all three, none disabled, SFTP in the tab, defaulting to browser", () => {
     for (const remotes of [false, true]) {
       const available = availableTransports(false, remotes, false);
       expect(available.defaultTransport).toBe("browser");
@@ -1316,7 +1355,7 @@ describe("availableTransports matrix", () => {
       });
       expect(byTransport.get("sftp")).toMatchObject({
         disabled: false,
-        runMode: "save-file",
+        runMode: "browser",
       });
       expect(byTransport.get("filedrop")).toMatchObject({
         disabled: false,
@@ -1536,7 +1575,7 @@ describe("transport chooser copy by deployment", () => {
     expect(copy.filedropDescription).toContain("Saves an exchange file");
     expect(copy.browserDescription).toContain("Your browsers connect directly");
     expect(copy.capabilityNote).toBe(
-      "This browser runs live exchanges only; SFTP and shared-folder exchanges run in the Alcove command-line tool.",
+      "This browser runs live exchanges and SFTP exchanges you invite your partner to; shared-folder exchanges run in the Alcove command-line tool.",
     );
   });
 
@@ -1645,12 +1684,28 @@ describe("transport chooser copy by deployment", () => {
     expect(copy.filedropDescription).not.toContain("mount a shared folder");
   });
 
-  test("a hosted build keeps SFTP a command-line save", () => {
+  test("a hosted build runs SFTP in this tab through the party's relay", () => {
     const copy = transportChooserCopy(false, false, false);
+    expect(copy.sftpLabel).toBe("Over SFTP, in this browser");
+    expect(copy.sftpDescription).toContain("Runs the exchange in this tab");
+    expect(copy.sftpDescription).toContain("SFTP relay");
+    expect(copy.sftpDescription).toContain(
+      "signing in with your account's password",
+    );
+    expect(copy.sftpDescription).toContain(
+      "Your partner accepts with the command-line tool",
+    );
+  });
+
+  test("a hosted save-a-file choice returns SFTP to the command-line copy, and the capability note still states what this browser can run", () => {
+    const copy = transportChooserCopy(false, false, false, true);
     expect(copy.sftpLabel).toBe(
       "Over SFTP, run by the Alcove command-line tool",
     );
     expect(copy.sftpDescription).toContain("Saves an exchange file");
+    expect(copy.capabilityNote).toBe(
+      "This browser runs live exchanges and SFTP exchanges you invite your partner to; shared-folder exchanges run in the Alcove command-line tool.",
+    );
   });
 
   test("an unconfigured console SFTP invites authoring, run here", () => {
@@ -1684,11 +1739,12 @@ describe("transport chooser copy by deployment", () => {
 
 describe("after the exchange completes", () => {
   function outcomeRow(
-    outcome: Parameters<typeof inviterLedgerRows>[3],
+    outcome: Parameters<typeof inviterLedgerRows>[4],
     label: string,
   ) {
     const rows = inviterLedgerRows(
       editorFromCsv("Dana", csv),
+      "browser",
       "browser",
       "2026-07-08T19:32:00.000Z",
       outcome,

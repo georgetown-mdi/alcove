@@ -4,9 +4,14 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { page } from "vitest/browser";
 
-import { createElement } from "react";
+import { createElement, useState } from "react";
 
-import { AuthenticationError, markStatesItsOwnNextStep } from "@alcove/core";
+import {
+  AuthenticationError,
+  failureCauseSentence,
+  markFailureCause,
+  markStatesItsOwnNextStep,
+} from "@alcove/core";
 
 import "@mantine/core/styles.css";
 
@@ -21,10 +26,13 @@ import {
 import {
   CHANGE_SFTP_CONNECTION_INVITER_BODY,
   InviterExchangeSection,
+  RETRY_PASSWORD_DESCRIPTION,
+  RETRY_PASSWORD_LABEL,
 } from "@exchange/InviterExchangeSection";
 import {
   HOST_KEY_MISMATCH_TITLE,
   SFTP_KEY_NOT_TRUSTED_TITLE,
+  SFTP_NO_PASSWORD_INVITER_MESSAGE,
   SFTP_SIGN_IN_REFUSED_TITLE,
   failureFor,
 } from "@exchange/useInviterExchange";
@@ -33,6 +41,7 @@ import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/br
 import { BrowserSftpPasswordMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { CHANGE_SFTP_CONNECTION_LABEL } from "@exchange/RunSurface";
 import { initialRun } from "@exchange/exchangeRun";
+import { runPasswordError } from "@exchange/hostedSftpConnection";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
@@ -72,8 +81,12 @@ function alertButtons(): Array<string> {
   );
 }
 
-function renderInviter(failure: RunFailure) {
+/** Render the inviter's section on `failure`. With `runPassword`, it is a
+ * browser SFTP run whose password the page holds in state, starting empty, and
+ * each retry records the password it was given. */
+function renderInviter(failure: RunFailure, { runPassword = false } = {}) {
   const onStartOver = vi.fn();
+  const retriedWith: Array<string | undefined> = [];
   const onTryAgain = vi.fn();
   const invitation: Pick<
     GeneratedInvitation,
@@ -83,8 +96,9 @@ function renderInviter(failure: RunFailure) {
     deepLink: "https://psi.data-bridge.org/accept#TOKEN",
     expires: EXPIRES,
   };
-  app.render(
-    createElement(InviterExchangeSection, {
+  function Section() {
+    const [password, setPassword] = useState("");
+    return createElement(InviterExchangeSection, {
       invitation: invitation as GeneratedInvitation,
       inviterName: "County Health Department",
       run: initialRun("inviter"),
@@ -97,14 +111,21 @@ function renderInviter(failure: RunFailure) {
       jobId: undefined,
       reattached: undefined,
       reattaching: false,
-      onTryAgain,
+      ...(runPassword && {
+        runPassword: { value: password, onChange: setPassword },
+      }),
+      onTryAgain: () => {
+        retriedWith.push(runPassword ? password : undefined);
+        onTryAgain();
+      },
       onStartOver,
       onReplaceInvitation: onStartOver,
       onReviewAppliedTerms: () => {},
       onAbandon: () => {},
-    }),
-  );
-  return { onStartOver, onTryAgain };
+    });
+  }
+  app.render(createElement(Section));
+  return { onStartOver, onTryAgain, retriedWith };
 }
 
 function renderAcceptor(failure: RunFailure) {
@@ -173,29 +194,40 @@ describe("a host-key mismatch's recovery", () => {
 });
 
 describe("a sign-in refusal's recovery", () => {
+  // The inviter types its password at the run, so its alert takes the
+  // password again beside a retry on the same invitation, and where the
+  // server takes no password it starts over with a fresh invitation.
+  const PASSWORD_INVITER_BUTTONS = ["Try again", CHANGE_SFTP_CONNECTION_LABEL];
+  const START_OVER_LABEL = "Start over with a fresh invitation";
   const refusals: ReadonlyArray<{
     name: string;
     error: () => Error;
     title: string;
     buttons: ReadonlyArray<string>;
+    inviterButtons?: ReadonlyArray<string>;
+    inviterMessage?: string;
   }> = [
     {
       name: "a refused password",
       error: () => new BrowserSshPasswordRefusedError("ana"),
       title: SFTP_SIGN_IN_REFUSED_TITLE,
       buttons: [CHANGE_SFTP_CONNECTION_LABEL],
+      inviterButtons: PASSWORD_INVITER_BUTTONS,
     },
     {
       name: "an empty password",
       error: () => new BrowserSftpPasswordMissingError(),
       title: SFTP_SIGN_IN_REFUSED_TITLE,
       buttons: [CHANGE_SFTP_CONNECTION_LABEL],
+      inviterButtons: PASSWORD_INVITER_BUTTONS,
     },
     {
       name: "a server that takes no password",
       error: () => new BrowserSshPasswordNotOfferedError("ana"),
       title: SFTP_SIGN_IN_REFUSED_TITLE,
       buttons: [],
+      inviterButtons: [START_OVER_LABEL],
+      inviterMessage: SFTP_NO_PASSWORD_INVITER_MESSAGE,
     },
     {
       name: "a declined first-use question",
@@ -210,21 +242,27 @@ describe("a sign-in refusal's recovery", () => {
   ];
 
   for (const refusal of refusals) {
-    test(`for ${refusal.name} in the inviter's alert offers ${refusal.buttons.join(", ") || "no action"}`, async () => {
+    const inviterButtons = refusal.inviterButtons ?? refusal.buttons;
+    test(`for ${refusal.name} in the inviter's alert offers ${inviterButtons.join(", ") || "no action"}`, async () => {
       const error = refusal.error();
       const { onStartOver, onTryAgain } = renderInviter(
         failureFor("exchange", error, { seat: "inviter" }),
       );
       await expect.element(page.getByText(refusal.title)).toBeVisible();
-      await expect.element(page.getByText(error.message)).toBeVisible();
-      expect(alertButtons()).toEqual(refusal.buttons);
-      for (const button of refusal.buttons)
+      await expect
+        .element(page.getByText(refusal.inviterMessage ?? error.message))
+        .toBeVisible();
+      expect(alertButtons()).toEqual(inviterButtons);
+      for (const button of inviterButtons)
         await page.getByRole("button", { name: button }).click();
       expect(onStartOver).toHaveBeenCalledTimes(
-        refusal.buttons.includes(CHANGE_SFTP_CONNECTION_LABEL) ? 1 : 0,
+        inviterButtons.includes(CHANGE_SFTP_CONNECTION_LABEL) ||
+          inviterButtons.includes(START_OVER_LABEL)
+          ? 1
+          : 0,
       );
       expect(onTryAgain).toHaveBeenCalledTimes(
-        refusal.buttons.includes("Try again") ? 1 : 0,
+        inviterButtons.includes("Try again") ? 1 : 0,
       );
     });
 
@@ -247,4 +285,88 @@ describe("a sign-in refusal's recovery", () => {
       expect(onAbandon).not.toHaveBeenCalled();
     });
   }
+});
+
+describe("a browser SFTP run's retry takes the password again", () => {
+  // The password is dropped when a run ends, so every retry of the inviter's
+  // SFTP run asks for it beside the action, which waits until it is typed.
+  const noShowCause = {
+    kind: "partner-never-arrived",
+    channel: "sftp",
+    waitedMs: 60 * 60 * 1000,
+  } as const;
+  const failures = [
+    {
+      name: "a refused password",
+      error: () => new BrowserSshPasswordRefusedError("ana"),
+      action: "Try again",
+    },
+    {
+      name: "a declined first-use question",
+      error: () =>
+        new BrowserHostKeyFirstUseRefusedError("The key was not trusted."),
+      action: "Try again",
+    },
+    {
+      name: "a partner that never arrived",
+      error: () =>
+        markFailureCause(
+          new Error(failureCauseSentence(noShowCause)),
+          noShowCause,
+        ),
+      action: "Keep waiting",
+    },
+    {
+      name: "a dropped session",
+      error: () => new Error("The SFTP session closed."),
+      action: "Try again",
+    },
+  ] as const;
+
+  for (const { name, error, action } of failures)
+    test(`after ${name}, ${action} asks for the password and retries with it`, async () => {
+      const { onTryAgain, retriedWith } = renderInviter(
+        failureFor("exchange", error(), { seat: "inviter" }),
+        { runPassword: true },
+      );
+      const password = page
+        .getByRole("alert")
+        .getByLabelText(RETRY_PASSWORD_LABEL, { exact: true });
+      const retry = page.getByRole("button", { name: action });
+      const missing = runPasswordError("") ?? "";
+      await expect.element(password).toHaveValue("");
+      await expect
+        .element(page.getByText(RETRY_PASSWORD_DESCRIPTION))
+        .toBeVisible();
+      await expect.element(retry).toBeEnabled();
+
+      await retry.click();
+      await expect
+        .element(page.getByRole("alert").getByText(missing))
+        .toBeVisible();
+      expect(onTryAgain).not.toHaveBeenCalled();
+      await password.fill("the-new-password");
+      expect(page.getByText(missing).query()).toBeNull();
+      await password.fill("");
+      await retry.click();
+      await expect.element(page.getByText(missing)).toBeVisible();
+      expect(onTryAgain).not.toHaveBeenCalled();
+      await password.fill("the-new-password");
+      await retry.click();
+      expect(onTryAgain).toHaveBeenCalledTimes(1);
+      expect(retriedWith).toEqual(["the-new-password"]);
+    });
+
+  test("a run with no password, such as a WebRTC one, asks for none", async () => {
+    const { onTryAgain } = renderInviter(
+      failureFor("exchange", new Error("The connection closed."), {
+        seat: "inviter",
+      }),
+    );
+    expect(
+      app.container.querySelector('[role="alert"] input[type="password"]'),
+    ).toBeNull();
+    await page.getByRole("button", { name: "Try again" }).click();
+    expect(onTryAgain).toHaveBeenCalledTimes(1);
+  });
 });

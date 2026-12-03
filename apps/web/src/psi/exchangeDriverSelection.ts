@@ -2,8 +2,9 @@ import type { DeploymentProfile } from "@utils/clientConfig";
 import type { Transport } from "./transportChooser";
 
 /**
- * How a chosen channel runs in a given build. `browser` runs the live WebRTC
- * exchange in this tab; `server-job` runs a filedrop, sftp or webrtc exchange
+ * How a chosen channel runs in a given build. `browser` runs the live
+ * exchange in this tab, over WebRTC or, on a hosted build, over SFTP through
+ * the party's own SFTP relay; `server-job` runs a filedrop, sftp or webrtc exchange
  * through the console's job API; `save-file` mints an exchange file the
  * operator runs with the command-line tool. The console consumes this at two
  * call sites: the Create branch, which routes `save-file` to the save surface
@@ -21,19 +22,18 @@ export type ExchangeDriverSelection =
  * - `authoringRequired`: a console build offers to run SFTP here but no connection
  *   is authored yet -- the card reveals the authoring form rather than silently
  *   degrading to save-a-file.
- * - `saveFileOnly`: a hosted build never runs SFTP here; it only saves an exchange
- *   file for the command-line tool.
+ * - `inBrowser`: a hosted build runs SFTP in this tab, with the connection
+ *   entered on the card.
  */
-type SftpConnectionAvailability =
-  "runHere" | "authoringRequired" | "saveFileOnly";
+type SftpConnectionAvailability = "runHere" | "authoringRequired" | "inBrowser";
 
-/** The SFTP availability for a build: hosted always saves a file; a console runs
+/** The SFTP availability for a build: hosted runs it in this tab; a console runs
  * it here when a connection is configured, else it needs one authored first. */
 export function sftpConnectionAvailability(
   profile: DeploymentProfile,
   sftpConfigured: boolean,
 ): SftpConnectionAvailability {
-  if (profile !== "console") return "saveFileOnly";
+  if (profile !== "console") return "inBrowser";
   return sftpConfigured ? "runHere" : "authoringRequired";
 }
 
@@ -45,8 +45,8 @@ export function sftpConnectionAvailability(
  * (`sftpConfigured`) -- and, when none is authored yet, STILL resolves to a
  * server-job (it runs here once the operator authors one), unless the operator
  * chose to save a file for their own command-line tool instead
- * (`sftpSaveFilePreferred`). A hosted build always saves a file. Browser always
- * runs live.
+ * (`sftpSaveFilePreferred`). A hosted build runs sftp in this tab unless the
+ * operator chose to save a file. Browser always runs live.
  *
  * The `channel` switch is exhaustive over {@link Transport} with no default: a
  * new channel makes this fail to compile rather than silently falling through
@@ -67,7 +67,10 @@ export function selectExchangeDriver(
         ? { kind: "server-job" }
         : { kind: "save-file" };
     case "sftp": {
-      if (profile !== "console") return { kind: "save-file" };
+      if (profile !== "console")
+        return sftpSaveFilePreferred
+          ? { kind: "save-file" }
+          : { kind: "browser" };
       if (sftpConfigured) return { kind: "server-job" };
       return sftpSaveFilePreferred
         ? { kind: "save-file" }

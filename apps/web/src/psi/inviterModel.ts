@@ -37,7 +37,7 @@ import { isSilentEmpty } from "./workers/nonEmptyAggregate";
 
 import { OFFLINE_EXCHANGE_REASON } from "./offlineExchangeGate";
 
-import { TRANSPORT_ANSWER_LABELS } from "./transportChooser";
+import { transportAnswerLabel } from "./transportChooser";
 
 import {
   HIGHEST_PRECISION_UNAVAILABLE_PROBLEM,
@@ -67,7 +67,7 @@ import type { FieldValueCoverage } from "./workers/nonEmptyAggregate";
 
 import type { AcquiredCsv, InviterEditor } from "./inviterEditor";
 
-import type { Transport } from "./transportChooser";
+import type { Transport, TransportRunMode } from "./transportChooser";
 
 /** One quiet fact for the Customize menu; `target` is the tab the
  * fact's label opens. `tone` colors the fact only when the surface needs
@@ -376,6 +376,10 @@ export interface InviterCreateGates {
   offlineBlocked: boolean;
   /** An SFTP exchange chosen to run here has no connection authored yet. */
   connectionIncomplete: boolean;
+  /** Why an SFTP exchange run in this browser cannot be created yet, naming
+   * the relay or the first field to fill in or correct, `undefined` when it
+   * can. Already a complete sentence, used as-is. */
+  hostedSftpHeld: string | undefined;
   /** Why a WebRTC exchange chosen to run here cannot be created yet, with no
    * coordination server set or with the choice withheld, `undefined` when
    * neither. Already a complete sentence, used as-is. */
@@ -458,6 +462,8 @@ export function inviterCreateStatus(
       "Set up the SFTP connection above to continue.",
       "Set up the SFTP connection above before you can create.",
     );
+  if (gates.hostedSftpHeld !== undefined)
+    return heldCreate(gates.hostedSftpHeld, gates.hostedSftpHeld);
   if (gates.coordinationServerHeld !== undefined)
     return heldCreate(
       gates.coordinationServerHeld,
@@ -580,12 +586,13 @@ function answersDisclosures(terms: LinkageTerms): {
 /** The check-your-answers table: the full proposal restated before the point
  * of no return, each row's Change link navigating to the spine step or
  * Customize tab that owns the term. `transport` is the one the chooser shows
- * as selected. `makesInvitation` false is a run that makes no invitation,
- * which has no duration to restate. */
+ * as selected, and `runMode` how this build runs it. `makesInvitation` false
+ * is a run that makes no invitation, which has no duration to restate. */
 export function answersRows(
   editor: InviterEditor,
   csv: AcquiredCsv,
   transport: Transport,
+  runMode: TransportRunMode,
   { makesInvitation = true }: { makesInvitation?: boolean } = {},
 ): Array<AnswersRow> {
   const sent = disclosedColumnNames(editor.draft.metadata);
@@ -662,7 +669,7 @@ export function answersRows(
       : []),
     {
       label: "How it runs",
-      value: TRANSPORT_ANSWER_LABELS[transport],
+      value: transportAnswerLabel(transport, runMode),
       setAbove: true,
     },
   ];

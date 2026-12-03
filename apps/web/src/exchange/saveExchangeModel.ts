@@ -97,13 +97,15 @@ export function saveRailNote(transport: CliTransport): string {
   return TRANSPORT_RAIL_NOTES[transport];
 }
 
-/** The explicit channel-capability statement: the browser does not run this
- * transport's exchanges; the file runs in the command-line tool. */
+/** The explicit channel-capability statement: the file runs in the
+ * command-line tool. A hosted browser runs SFTP itself, so an SFTP file is the
+ * operator's choice rather than the browser's limit. */
 export function saveCapabilityCopy(transport: CliTransport): string {
-  const noun = transport === "sftp" ? "SFTP" : "shared-folder";
+  if (transport === "sftp")
+    return "This file runs the SFTP exchange in the Alcove command-line tool, not in this browser.";
   return (
-    `This browser does not run ${noun} exchanges; this file runs in the ` +
-    "Alcove command-line tool."
+    "This browser does not run shared-folder exchanges; this file runs in " +
+    "the Alcove command-line tool."
   );
 }
 

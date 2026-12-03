@@ -1,7 +1,8 @@
 // The hosted web app's remedy for each cause in core's failure-cause catalog,
 // for a failure this browser raised and shows with core's sentence. Total over
 // FailureCauseKind, so a cause core adds fails to compile here until bound;
-// `undefined` binds a kind whose failure this app states in copy of its own.
+// `undefined` binds a kind whose failure this app states in copy of its own,
+// or one its runs do not meet.
 
 import {
   MATCHES_OVER_LIMIT_REMEDY,
@@ -30,10 +31,10 @@ const WEB_FAILURE_REMEDIES: {
   readonly [K in FailureCauseKind]:
     ((cause: FailureCauseOfKind<K>) => string) | undefined;
 } = {
-  // A no-show is stated by this app's own copy (PartnerNoShowError).
+  // A no-show is stated by this app's own copy, on a WebRTC run and on the
+  // SFTP inviter's run alike (failureContentFor in useInviterExchange.ts).
   "partner-never-arrived": undefined,
-  // A shared folder belongs to a file-sync channel, which this app does not
-  // run, as do the two other file-sync kinds below.
+  // Raised only by the command-line tool's local-filesystem client.
   "folder-missing": undefined,
   // The host is escaped: webFailureMessage adds the remedy after escaping.
   "relay-registrar-unreachable": (cause) =>
@@ -49,6 +50,9 @@ const WEB_FAILURE_REMEDIES: {
   "partner-stopped-at-matching": () => PARTNER_STOPPED_AT_MATCHING_REMEDY,
   // Stated by this app's own copy, by seat (partnerCertificateStopCopy).
   "partner-refused-certificate": undefined,
+  // Not met by this app's SFTP run: it sets no side name and writes no message
+  // without a rename (exchange.test.ts pins its options), and its transport
+  // reports a cut-off rename as stalled (browserSftpTransport.test.ts).
   "message-write-unconfirmed": undefined,
   "shared-name-at-entry": undefined,
   // A handshake timeout is stated by this app's connection copy.

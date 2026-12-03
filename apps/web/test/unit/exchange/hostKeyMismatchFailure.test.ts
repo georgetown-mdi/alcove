@@ -9,6 +9,7 @@ import {
 import {
   HOST_KEY_MISMATCH_TITLE,
   SFTP_KEY_NOT_TRUSTED_TITLE,
+  SFTP_NO_PASSWORD_INVITER_MESSAGE,
   SFTP_SIGN_IN_REFUSED_TITLE,
   failureFor,
 } from "@exchange/useInviterExchange";
@@ -57,30 +58,49 @@ describe("a browser SFTP host-key mismatch", () => {
 });
 
 describe("a browser SFTP sign-in refusal", () => {
+  // The inviter types its password at the run, so a missing or refused one is
+  // typed again beside a retry on the same invitation; the acceptor's is set on
+  // its columns step, where the alert sends it.
+  const passwordStep = {
+    inviter: {
+      retry: "offered",
+      changeSftpConnection: undefined,
+      passwordRefused: true,
+    },
+    acceptor: {
+      retry: "withheld",
+      changeSftpConnection: true,
+      passwordRefused: undefined,
+    },
+  } as const;
+  const sameForBothSeats = <T>(step: T) => ({ inviter: step, acceptor: step });
+
   const refusals = [
     {
       name: "a refused password",
       error: () => new BrowserSshPasswordRefusedError("ana"),
       title: SFTP_SIGN_IN_REFUSED_TITLE,
-      retry: "withheld",
-      changeSftpConnection: true,
+      step: passwordStep,
       stepOutsideApp: undefined,
     },
     {
       name: "an empty password",
       error: () => new BrowserSftpPasswordMissingError(),
       title: SFTP_SIGN_IN_REFUSED_TITLE,
-      retry: "withheld",
-      changeSftpConnection: true,
+      step: passwordStep,
       stepOutsideApp: undefined,
     },
     {
       name: "a server that takes no password",
       error: () => new BrowserSshPasswordNotOfferedError("ana"),
       title: SFTP_SIGN_IN_REFUSED_TITLE,
-      retry: "withheld",
-      changeSftpConnection: undefined,
+      step: sameForBothSeats({
+        retry: "withheld",
+        changeSftpConnection: undefined,
+        passwordRefused: undefined,
+      }),
       stepOutsideApp: true,
+      seats: ["acceptor"],
     },
     {
       name: "a declined first-use question",
@@ -90,24 +110,29 @@ describe("a browser SFTP sign-in refusal", () => {
             "the server's administrator, then run the exchange again.",
         ),
       title: SFTP_KEY_NOT_TRUSTED_TITLE,
-      retry: "offered",
-      changeSftpConnection: undefined,
+      step: sameForBothSeats({
+        retry: "offered",
+        changeSftpConnection: undefined,
+        passwordRefused: undefined,
+      }),
       stepOutsideApp: undefined,
     },
   ] as const;
 
   for (const refusal of refusals)
-    test.each(SEATS)(
+    test.each("seats" in refusal ? refusal.seats : SEATS)(
       `${refusal.name} leads the %s's alert with its own message and step`,
       (seat) => {
         const error = refusal.error();
         const failure = failureFor("exchange", error, { seat });
+        const step = refusal.step[seat];
         expect(failure.title).toBe(refusal.title);
         expect(failure.message).toBe(error.message);
         expect(failure.message).not.toContain(TEMPORARY_CONNECTION_PROBLEM);
         expect(failure.reportedCause).toBeUndefined();
-        expect(failure.retry).toBe(refusal.retry);
-        expect(failure.changeSftpConnection).toBe(refusal.changeSftpConnection);
+        expect(failure.retry).toBe(step.retry);
+        expect(failure.changeSftpConnection).toBe(step.changeSftpConnection);
+        expect(failure.passwordRefused).toBe(step.passwordRefused);
         expect(failure.stepOutsideApp).toBe(refusal.stepOutsideApp);
       },
     );
@@ -116,8 +141,27 @@ describe("a browser SFTP sign-in refusal", () => {
     const failure = failureFor(
       "exchange",
       new BrowserSshPasswordNotOfferedError("ana"),
-      { seat: "inviter" },
+      { seat: "acceptor" },
     );
     expect(failure.message).toContain("command-line tool");
+  });
+
+  // The inviter's invitation cannot run in this browser, so its alert offers
+  // the start-over that leads to a file saved for the command-line tool.
+  test("sends the inviter to a fresh invitation where the server takes no password", () => {
+    const failure = failureFor(
+      "exchange",
+      new BrowserSshPasswordNotOfferedError("ana"),
+      { seat: "inviter" },
+    );
+    expect(failure).toMatchObject({
+      category: "config",
+      title: SFTP_SIGN_IN_REFUSED_TITLE,
+      message: SFTP_NO_PASSWORD_INVITER_MESSAGE,
+      retry: "withheld",
+    });
+    expect(failure.stepOutsideApp).toBeUndefined();
+    expect(failure.changeSftpConnection).toBeUndefined();
+    expect(failure.passwordRefused).toBeUndefined();
   });
 });

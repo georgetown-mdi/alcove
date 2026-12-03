@@ -11,6 +11,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 ### Added
 
 - The SFTP relay, which an SFTP server's operator runs so a browser can reach that server, is published as a container image at `docker.io/gumdi/alcove-sftp-relay` and `ghcr.io/georgetown-mdi/alcove-sftp-relay`, signed with Cosign and with build provenance attested. See `docs/DEPLOYMENT.md` and `docs/RELEASES.md`.
+- The hosted web app runs an SFTP exchange as the inviter, in the browser, through an SFTP relay the party's organization runs; the partner accepts with the CLI. Such an invitation names the relay, which makes it version 2: 0.9.0-beta.1 and later read it, 0.1.0 refuses it, and a malformed relay address refuses the whole invitation, in the CLI as well. See `docs/WEB_APP.md` and `docs/spec/INVITATION_TOKEN.md`.
 - The web app signs exchange receipts: both parties sign, with a signing identity the browser makes, keeps, or loads from a command line identity file, and the completion screen offers the receipt with both parties' fingerprints. A recurring exchange's scheduled runs do not sign yet. See `docs/WEB_APP.md`.
 
 ## [0.9.0-beta.1] - 2026-11-11

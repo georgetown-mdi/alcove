@@ -13,6 +13,9 @@ import {
   webRemedyForCause,
 } from "@exchange/webFailureRemedy";
 
+import { TEMPORARY_CONNECTION_PROBLEM } from "@console/consoleFailureCause";
+import { failureFor } from "@exchange/useInviterExchange";
+
 const SPLIT =
   "Split the input into smaller files and run one exchange for each.";
 
@@ -71,4 +74,21 @@ test("a failure with no cause, or a cause this app states in its own copy, is re
   });
   expect(webRemedyForCause({ kind: "partner-never-arrived" })).toBeUndefined();
   expect(webFailureMessage(noShow)).toBe(sanitizeErrorForDisplay(noShow));
+});
+
+// The file-sync cause the inviter's SFTP run meets takes this app's no-show
+// copy, whose step is Keep waiting on the same invitation.
+test("a partner that never arrived on the SFTP inviter's run is stated as a no-show, with Keep waiting", () => {
+  const cause = {
+    kind: "partner-never-arrived",
+    channel: "sftp",
+    waitedMs: 60 * 60 * 1000,
+  } as const;
+  const error = markFailureCause(new Error(failureCauseSentence(cause)), cause);
+  const failure = failureFor("exchange", error, { seat: "inviter" });
+  expect(failure.title).toBe("Your partner did not connect");
+  expect(failure.message).toContain("so this page stopped waiting");
+  expect(failure.partnerNoShow).toBe(true);
+  expect(failure.retry).toBe("offered");
+  expect(failure.message).not.toContain(TEMPORARY_CONNECTION_PROBLEM);
 });

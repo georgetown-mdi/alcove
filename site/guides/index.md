@@ -22,13 +22,13 @@ You and your partner do not have to use the same app. The inviter makes the kind
 | --- | --- | --- | --- |
 | Web app | Web app | Either of you | **Live, in this browser** |
 | Web app | Console | Either of you | Web app: **Live, in this browser**. Console: the WebRTC channel. |
-| Web app | Command line | Either of you | Web app: **Live, in this browser**; the partner runs `alcove accept` on the link. Command line: [Invite a partner](./cli-invite.md#if-your-partner-uses-the-console-or-the-web-app) on the WebRTC channel. |
+| Web app | Command line | Either of you | Web app: **Live, in this browser**, or **Over SFTP, in this browser**; the partner runs `alcove accept` on the link. Command line: [Invite a partner](./cli-invite.md#if-your-partner-uses-the-console-or-the-web-app) on the WebRTC channel. |
 | Console | Console | Either of you | Any channel |
 | Console | Command line | Either of you | Console: any channel; the partner accepts with `alcove accept` ([Accept an invitation](./cli-accept.md)). Command line: [Invite a partner](./cli-invite.md#if-your-partner-uses-the-console-or-the-web-app) on the WebRTC channel; over SFTP or a shared folder, the console partner usually invites. |
 | Command line | Command line | Either of you | Any channel |
 
 > [!NOTE]
-> The web app runs only WebRTC exchanges. The web app and the console run only an invitation that names its server, shared folder or coordination server; from the command line, that is one made as [If your partner uses the console or the web app](./cli-invite.md#if-your-partner-uses-the-console-or-the-web-app) shows.
+> The web app runs WebRTC exchanges, and SFTP exchanges in which it invites a command line partner. The web app and the console run only an invitation that names its server, shared folder or coordination server; from the command line, that is one made as [If your partner uses the console or the web app](./cli-invite.md#if-your-partner-uses-the-console-or-the-web-app) shows.
 
 ## How an exchange works
 

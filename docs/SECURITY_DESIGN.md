@@ -407,7 +407,7 @@ A recurring SFTP exchange saved in the browser has its own key pair, which the b
 - **What the browser does not let them do.** The private key is created so that the browser never hands it out: no page or script can export or copy it.
 - **What reading the disk gives.** Someone who reads the profile's files directly, from a disk image, a profile backup, or a second account with access, can recover the private key and use it from another machine. Chromium stores the key's bytes unencrypted in its browser storage files.
 - **What bounds it.** Removing the exchange removes the key from the browser. Removing the key from the server's account refuses any later login with it, from a copy too; that is the remedy for a suspected exposure.
-- **A stated limit.** No page saves an SFTP exchange with a key yet; the page that runs a browser SFTP exchange is a later stage.
+- **A stated limit.** No page saves an SFTP exchange with a key yet; the hosted inviter's one-off SFTP run signs in with a password typed for that run, and no key.
 
 How the key is generated and stored: [CREDENTIAL_STORAGE.md](spec/CREDENTIAL_STORAGE.md#browser-sftp-client-key).
 

@@ -96,6 +96,31 @@ export function hostedSftpConnection(
   };
 }
 
+/**
+ * Why Create holds a hosted SFTP run, naming the relay or the SFTP card's
+ * first field still to fill in or correct, in the card's reading order; the
+ * sentence names the action, as it is also announced apart from the button.
+ * Undefined when the run can be created.
+ */
+export function hostedSftpCreateHeld(
+  values: HostedSftpConnectionValues,
+  password: string,
+  relaySet: boolean,
+): string | undefined {
+  if (!relaySet) return "Set the SFTP relay above to create the invitation.";
+  const errors = hostedSftpConnectionErrors(values);
+  const correct = "Correct the SFTP connection above to create the invitation.";
+  if (values.host.trim() === "")
+    return "Enter the SFTP server above to create the invitation.";
+  if (errors.host !== undefined || errors.port !== undefined) return correct;
+  if (errors.username !== undefined)
+    return "Enter the username above to create the invitation.";
+  if (password === "")
+    return "Enter the password above to create the invitation.";
+  if (errors.hostKeyFingerprint !== undefined) return correct;
+  return undefined;
+}
+
 /** The password field's error, where the run cannot start without one. */
 export function runPasswordError(password: string): string | undefined {
   return password === ""
