@@ -1,0 +1,1 @@
+- A row the registrar revokes is dropped at once, and a lapsed row is dropped only when a later enrollment without a token arrives. -> A row the registrar revokes is dropped at once, and a lapsed row stays held until the registrar next adds a row enrolled without a token.
