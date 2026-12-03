@@ -296,10 +296,11 @@ Projected non-test changed lines, estimated from the call sites above and the si
 - **Stage 2, the core signer over a key handle: about 300.**
   Core about 200, the CLI about 50, spec and docs about 50.
   No split.
-- **Stage 3, browser identity, controls and re-pinning: about 1,750, split in three.**
+- **Stage 3, browser identity, controls and re-pinning: about 1,750 for 3a to 3c, split in four.**
   - **3a, about 700:** the browser's identity store, making a new identity and offering its file, loading a CLI identity file, and the list of identities.
   - **3b, about 500:** the signed-receipt offer and the per-exchange identity setting on invite and accept, one-off and recurring, the party name from the certificate, and the receipt details with both fingerprints.
   - **3c, about 550:** the browser's copy for the certificate refusals, the absent and divergent reasons first, with Retry withheld, and the re-pin copy in the browser, the CLI and the console.
+  - **3d, not sized:** the identity file load on a resumed invitation, and the certificate file the Verify page takes.
 - **Stage 4, the saved exchange: about 1,150, split in two.**
   - **4a, about 750:** the record's signing block and partner pin, the next record version (`alcove-managed-exchange/v7`, `docs/RELEASES.md:234`) and its migration step, lifting the refusal of a secret beside a signing block (`docs/spec/MANAGED_EXCHANGE_RECORD.md:162-169`), the import and export of the block, and a scheduled run that signs and files its receipt.
   - **4b, about 400:** a recurring exchange's receipt setting and partner fingerprint setting, the list's state for a pin the partner no longer matches, the import's statement of which key this browser signs with, and the docs the item names.

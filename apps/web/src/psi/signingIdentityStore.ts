@@ -165,6 +165,25 @@ export function signingIdentityFailureMessage(error: unknown): string {
     : "This browser could not save the identity. Nothing was saved; try again.";
 }
 
+/** What a resumed invitation's identity file refused says to do next: a new
+ * identity cannot sign that invitation. */
+export const RESUME_IDENTITY_FILE_STEP =
+  "Load this invitation's identity file, or discard the invitation.";
+
+/** {@link signingIdentityFailureMessage} for the identity file a resumed
+ * invitation needs: a refusal's first sentence, then
+ * {@link RESUME_IDENTITY_FILE_STEP}. */
+export function resumeIdentityFailureMessage(error: unknown): string {
+  if (!(error instanceof SigningIdentityRefusedError))
+    return signingIdentityFailureMessage(error);
+  const firstSentenceEnd = error.message.indexOf(". ");
+  const firstSentence =
+    firstSentenceEnd === -1
+      ? error.message
+      : error.message.slice(0, firstSentenceEnd + 1);
+  return `${firstSentence} ${RESUME_IDENTITY_FILE_STEP}`;
+}
+
 /** The refusal of a name the terms cannot state, or `undefined` for one they
  * can. */
 function nameRefusal(name: string): string | undefined {
@@ -296,18 +315,22 @@ async function readIdentityFile(source: string): Promise<SigningIdentity> {
   }
 }
 
+/** Refuse a document whose name the terms cannot state. */
+function refuseUnusableName(document: SigningIdentity): void {
+  if (nameRefusal(document.certificate.identity) !== undefined)
+    throw new SigningIdentityRefusedError(
+      "This identity's name cannot be used in an exchange. Make a new " +
+        "identity instead.",
+    );
+}
+
 /** The identity document in `source`, refused as
  * {@link loadSigningIdentityFile} refuses it. */
 async function readLoadableIdentityFile(
   source: string,
 ): Promise<SigningIdentity> {
   const document = await readIdentityFile(source);
-  const refusal = nameRefusal(document.certificate.identity);
-  if (refusal !== undefined)
-    throw new SigningIdentityRefusedError(
-      "This identity's name cannot be used in an exchange. Make a new " +
-        "identity instead.",
-    );
+  refuseUnusableName(document);
   return document;
 }
 
@@ -355,11 +378,12 @@ export async function loadExpectedSigningIdentityFile(
   source: string,
   fingerprint: string,
 ): Promise<ExpectedSigningIdentityLoad> {
-  const document = await readLoadableIdentityFile(source);
+  const document = await readIdentityFile(source);
   if (
     (await computeCertificateFingerprint(document.certificate)) !== fingerprint
   )
     return { kind: "other-identity" };
+  refuseUnusableName(document);
   return { kind: "loaded", ...(await storeLoadedIdentity(document)) };
 }
 

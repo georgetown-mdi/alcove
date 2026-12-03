@@ -7,14 +7,15 @@ import { page, userEvent } from "vitest/browser";
 import { createElement } from "react";
 
 import {
-  RESUME_OTHER_IDENTITY_MESSAGE,
-  RESUME_SIGNING_IDENTITY_MISSING_MESSAGE,
-} from "@psi/browserSigning";
-import {
+  RESUME_IDENTITY_FILE_STEP,
   createSigningIdentity,
   deleteSigningIdentity,
   listSigningIdentities,
 } from "@psi/signingIdentityStore";
+import {
+  RESUME_OTHER_IDENTITY_MESSAGE,
+  RESUME_SIGNING_IDENTITY_MISSING_MESSAGE,
+} from "@psi/browserSigning";
 import {
   readPendingInvitation,
   usePendingInvitationRecord,
@@ -434,6 +435,36 @@ describe("the resume offer of an invitation created to sign", () => {
     await expect
       .element(refusal)
       .toMatchTextContent(/does not match its certificate/);
+    await expect.element(refusal).toMatchTextContent(RESUME_IDENTITY_FILE_STEP);
+    await expect
+      .element(refusal)
+      .not.toMatchTextContent(/make a new identity/i);
+    expect(await storedFingerprints()).toEqual([]);
+    await expect.element(loadIdentityButton()).toBeEnabled();
+  });
+
+  test("whose identity is gone says a file the browser cannot read could not be read, storing nothing", async () => {
+    const { identity, contents } = await goneIdentity("Dana Okafor");
+    await offer(identity.fingerprint);
+    const read = vi
+      .spyOn(File.prototype, "text")
+      .mockRejectedValue(new Error("the file is gone"));
+
+    try {
+      await loadIdentityFile(contents);
+      const refusal = page
+        .getByRole("alert")
+        .filter({ hasText: "The identity was not added" });
+      await expect
+        .element(refusal)
+        .toMatchTextContent(
+          "This browser could not read that file. Choose it again, or " +
+            "discard the invitation.",
+        );
+      await expect.element(refusal).not.toMatchTextContent(/could not save/);
+    } finally {
+      read.mockRestore();
+    }
     expect(await storedFingerprints()).toEqual([]);
     await expect.element(loadIdentityButton()).toBeEnabled();
   });

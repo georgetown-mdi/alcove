@@ -6,9 +6,10 @@ import { IconAlertCircle } from "@tabler/icons-react";
 import {
   MAX_SIGNING_IDENTITY_FILE_BYTES,
   OVERSIZE_IDENTITY_FILE_MESSAGE,
+  RESUME_IDENTITY_FILE_STEP,
   getSigningIdentity,
   loadExpectedSigningIdentityFile,
-  signingIdentityFailureMessage,
+  resumeIdentityFailureMessage,
 } from "@psi/signingIdentityStore";
 import {
   RESUME_OTHER_IDENTITY_MESSAGE,
@@ -156,15 +157,27 @@ export function ResumeInvitationOffer({
     if (file.size > MAX_SIGNING_IDENTITY_FILE_BYTES) {
       setIdentityRefusal({
         title: "The identity was not added",
-        message: OVERSIZE_IDENTITY_FILE_MESSAGE,
+        message: `${OVERSIZE_IDENTITY_FILE_MESSAGE} ${RESUME_IDENTITY_FILE_STEP}`,
       });
       return;
     }
     setIdentityRefusal(undefined);
     setLoadingIdentity(true);
     try {
+      let source: string;
+      try {
+        source = await file.text();
+      } catch {
+        setIdentityRefusal({
+          title: "The identity was not added",
+          message:
+            "This browser could not read that file. Choose it again, or " +
+            "discard the invitation.",
+        });
+        return;
+      }
       const loaded = await loadExpectedSigningIdentityFile(
-        await file.text(),
+        source,
         signingFingerprint,
       );
       if (loaded.kind === "other-identity") {
@@ -176,7 +189,7 @@ export function ResumeInvitationOffer({
     } catch (error) {
       setIdentityRefusal({
         title: "The identity was not added",
-        message: signingIdentityFailureMessage(error),
+        message: resumeIdentityFailureMessage(error),
       });
     } finally {
       setLoadingIdentity(false);
