@@ -71,8 +71,10 @@ Run only when the owner invokes this command; never start the docket unasked.
    ruling. The gathered lines left become docket items, broken out by session;
    the closing-list lines left each get their own message after the last
    decision item, headed "Ratification N of M" and laid out as the Present
-   section sets out, with its score and both lenses' reasons, and the owner's
-   word on each is recorded the same way as a ruling.
+   section sets out, with its score and both lenses' reasons, its
+   best-user-experience option, and its as-built option priced by what it
+   leaves users with, never "No cost"; the owner's word on each is recorded
+   the same way as a ruling.
 2. Drop any item the owner has already ruled on, in this session or in a board
    item or repository file. To find such a ruling, run
    `node .claude/scripts/find-rulings.mjs <the decision's 2-3 subject words>`
@@ -119,7 +121,10 @@ Each message holds exactly one item and ends the turn:
   the best user experience, even one that redesigns the approach, priced
   against what merged code already provides.
 - One recommended option, with its reason in a sentence or two, argued as
-  `.claude/product-principles.md` sets out.
+  `.claude/product-principles.md` sets out. Recommending the cheaper option
+  takes a user or product reason besides its cost; with none, recommend the
+  option that adds most for users, or say the choice is close. "Cheap to add
+  later" is a reason to add it now, a guard excepted.
 
 An option the ruleset's proposal rule covers (`.claude/orchestration/ruleset.md`,
 Decisions, briefs and reporting) carries that rule's line; an item whose such
