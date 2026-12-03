@@ -1,6 +1,6 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { page, userEvent } from "vitest/browser";
 
@@ -9,7 +9,12 @@ import { createElement } from "react";
 // Load Mantine's stylesheet so components render with their real geometry.
 import "@mantine/core/styles.css";
 
-import { decodeInvitation, sanitizeForDisplay } from "@alcove/core";
+import {
+  computeCertificateFingerprint,
+  decodeInvitation,
+  generateSigningIdentity,
+  sanitizeForDisplay,
+} from "@alcove/core";
 
 import {
   NO_RECORD_CONFIRM_BODY,
@@ -41,8 +46,13 @@ import {
   SWEEP_CONFIRMATION_LABEL,
   SWEEP_CONTROL_LABEL,
 } from "@psi/runDiagnosticsModel";
+import {
+  readPendingInvitation,
+  writePendingInvitation,
+} from "@exchange/pendingInvitation";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { RECEIPT_MISSING_LEAD } from "@exchange/ReceiptDownload";
+import { generateInvitation } from "@psi/invitation";
 import styles from "@styles/app.module.css";
 
 import {
@@ -779,6 +789,99 @@ describe("console inviter transports and sample data", () => {
         ),
       )
       .toBeDisabled();
+  });
+});
+
+// The console signs with the CLI's identity file, through the receipts card the
+// run here composes, and its browser does no exchange work: no browser signing
+// identity is offered on any of its invite screens.
+describe("console inviter browser signing identity", () => {
+  /** The controls of a browser signing identity on the page, by name. */
+  function browserIdentityControls(): Array<string> {
+    const controls = {
+      "Signed receipt": page.getByRole("button", { name: /^Signed receipt/ }),
+      "Sign a receipt": page.getByRole("checkbox", { name: "Sign a receipt" }),
+      "Load an identity from a file": page.getByRole("button", {
+        name: "Load an identity from a file",
+      }),
+      "Load the identity file": page.getByRole("button", {
+        name: "Load the identity file",
+      }),
+      "Save certificate": page.getByRole("button", {
+        name: "Save certificate",
+      }),
+      "Signing identities": page.getByRole("heading", {
+        name: "Signing identities",
+      }),
+    };
+    return Object.entries(controls).flatMap(([name, control]) =>
+      control.query() === null ? [] : [name],
+    );
+  }
+
+  test("the review step offers the receipts card and no browser identity", async () => {
+    stubJobApi({
+      sftp: { configured: false },
+      rendezvous: {
+        configured: true,
+        locator: "rendezvous-folder",
+        folderName: "rendezvous-folder",
+      },
+    });
+    app.render(createElement(InviterScreen));
+    await reachReviewCreate();
+    await expect
+      .element(
+        page.getByRole("button", { name: /^Receipts and record keeping/ }),
+      )
+      .toBeInTheDocument();
+    expect(browserIdentityControls()).toEqual([]);
+  });
+
+  test("an invitation this tab kept to sign is not offered back, nor its identity file asked for", async () => {
+    const signing = await generateSigningIdentity("Dana Okafor");
+    writePendingInvitation(
+      await generateInvitation({
+        allowedRelays: undefined,
+        inviterName: "Dana Okafor",
+        file: new File(
+          ["first_name,last_name,dob\nAnn,Lee,1990-01-02\n"],
+          "clients.csv",
+          { type: "text/csv" },
+        ),
+        location: {
+          origin: window.location.origin,
+          signaling: {
+            host: window.location.hostname,
+            port: 443,
+            path: "/api/",
+            secure: true,
+          },
+        },
+      }),
+      {
+        inviterName: "Dana Okafor",
+        fileName: "clients.csv",
+        signingFingerprint: await computeCertificateFingerprint(
+          signing.certificate,
+        ),
+      },
+    );
+    onTestFinished(() => window.sessionStorage.clear());
+    expect(await readPendingInvitation(new Date())).toBeDefined();
+
+    stubJobApi({ listing: { configured: true, files: [CLIENTS_FILE] } });
+    app.render(createElement(InviterScreen));
+    await expect
+      .element(page.getByRole("button", { name: "Select clients.csv" }))
+      .toBeInTheDocument();
+    await flushPendingUpdates();
+    expect(
+      page
+        .getByRole("heading", { name: "Your invitation is still open" })
+        .query(),
+    ).toBeNull();
+    expect(browserIdentityControls()).toEqual([]);
   });
 });
 

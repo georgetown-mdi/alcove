@@ -28,6 +28,12 @@ import {
 
 import { buildExchangeRecord, signReceiptContent } from "@alcove/core/testing";
 
+import {
+  createSigningIdentity,
+  deleteSigningIdentity,
+  getSigningIdentity,
+  signingCertificateFile,
+} from "@psi/signingIdentityStore";
 import { VerifyReceiptScreen } from "@exchange/VerifyReceiptScreen";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -1117,6 +1123,147 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
           .first(),
       )
       .toBeInTheDocument();
+  });
+
+  test("a receipt signed with a browser identity reaches the signed verified verdict with the certificate the web app saves", async () => {
+    const { record, keys } = await buildFixture();
+    const made = await createSigningIdentity(LOCAL_IDENTITY);
+    made.file.discard();
+    onTestFinished(() => deleteSigningIdentity(made.identity.fingerprint));
+    const signer = (await getSigningIdentity(made.identity.fingerprint))
+      ?.handle;
+    if (signer === undefined) throw new Error("the identity was not stored");
+    expect(signer.privateKey.extractable).toBe(false);
+    const partner = await generateSigningIdentity(PARTNER_IDENTITY);
+    const content: ReceiptContent = {
+      termsHash: record.termsHash,
+      initiatorToResponderPayload: "aTJyUGF5bG9hZA",
+      responderToInitiatorPayload: "cjJpUGF5bG9hZA",
+      binder: RECEIPT_BINDER,
+    };
+    const signed: DualSignedRecord = {
+      version: SIGNED_RECEIPT_VERSION,
+      content,
+      initiator: {
+        certificate: signer.certificate,
+        signature: await signReceiptContent(signer, content, "initiator"),
+      },
+      responder: {
+        certificate: partner.certificate,
+        signature: await signReceiptContent(
+          await signingKeyHandleFromIdentity(partner),
+          content,
+          "responder",
+        ),
+      },
+    };
+    const saved = signingCertificateFile(made.identity);
+    await mountVerifyScreen();
+
+    await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
+    await uploadAt(
+      1,
+      jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
+    );
+    await userEvent.click(
+      page.getByRole("button", {
+        name: "Check the partner's signatures with the signed receipt",
+      }),
+    );
+    await uploadTo(
+      "Signed receipt",
+      jsonFile("alcove-receipt-x.json", serializeDualSignedRecord(signed)),
+    );
+    await userEvent.fill(
+      page.getByLabelText("Your partner's certificate fingerprint"),
+      await computeCertificateFingerprint(partner.certificate),
+    );
+    await uploadTo(
+      "Your exported certificate",
+      jsonFile(saved.fileName, saved.contents),
+    );
+    await userEvent.click(
+      page.getByRole("button", { name: "Verify with the signed receipt" }),
+    );
+
+    await expect
+      .element(page.getByText("Signed receipt verified"))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText("Is the certificate you supplied as your own"))
+      .toBeInTheDocument();
+  });
+
+  test("another browser identity's saved certificate does not verify a receipt the first identity signed", async () => {
+    const { record, keys } = await buildFixture();
+    const first = await createSigningIdentity(LOCAL_IDENTITY);
+    first.file.discard();
+    onTestFinished(() => deleteSigningIdentity(first.identity.fingerprint));
+    const second = await createSigningIdentity("Party C");
+    second.file.discard();
+    onTestFinished(() => deleteSigningIdentity(second.identity.fingerprint));
+    const signer = (await getSigningIdentity(first.identity.fingerprint))
+      ?.handle;
+    if (signer === undefined) throw new Error("the identity was not stored");
+    const partner = await generateSigningIdentity(PARTNER_IDENTITY);
+    const content: ReceiptContent = {
+      termsHash: record.termsHash,
+      initiatorToResponderPayload: "aTJyUGF5bG9hZA",
+      responderToInitiatorPayload: "cjJpUGF5bG9hZA",
+      binder: RECEIPT_BINDER,
+    };
+    const signed: DualSignedRecord = {
+      version: SIGNED_RECEIPT_VERSION,
+      content,
+      initiator: {
+        certificate: signer.certificate,
+        signature: await signReceiptContent(signer, content, "initiator"),
+      },
+      responder: {
+        certificate: partner.certificate,
+        signature: await signReceiptContent(
+          await signingKeyHandleFromIdentity(partner),
+          content,
+          "responder",
+        ),
+      },
+    };
+    const other = signingCertificateFile(second.identity);
+    await mountVerifyScreen();
+
+    await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
+    await uploadAt(
+      1,
+      jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
+    );
+    await userEvent.click(
+      page.getByRole("button", {
+        name: "Check the partner's signatures with the signed receipt",
+      }),
+    );
+    await uploadTo(
+      "Signed receipt",
+      jsonFile("alcove-receipt-x.json", serializeDualSignedRecord(signed)),
+    );
+    await userEvent.fill(
+      page.getByLabelText("Your partner's certificate fingerprint"),
+      await computeCertificateFingerprint(partner.certificate),
+    );
+    await uploadTo(
+      "Your exported certificate",
+      jsonFile(other.fileName, other.contents),
+    );
+    await userEvent.click(
+      page.getByRole("button", { name: "Verify with the signed receipt" }),
+    );
+
+    await expect
+      .element(page.getByText("Signed receipt verification failed"))
+      .toBeInTheDocument();
+    expect(page.getByText("Signed receipt verified").query()).toBeNull();
+    expect(
+      page.getByText("Is the certificate you supplied as your own").query(),
+    ).toBeNull();
   });
 
   // A run whose receipt holds the partner's terms and whose operator pastes only

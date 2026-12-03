@@ -155,8 +155,9 @@ const MALFORMED_SIGNED_RECORD_MESSAGE =
 
 const MALFORMED_CERTIFICATE_MESSAGE =
   "This is not a usable signing certificate. Check that you loaded the " +
-  "certificate you exported with 'alcove fingerprint --export-certificate', " +
-  "and that it has not been edited since. Its own self-signature must verify.";
+  "certificate you saved from the web app or exported with 'alcove " +
+  "fingerprint --export-certificate', and that it has not been edited " +
+  "since. Its own self-signature must verify.";
 
 // The identity file is refused rather than mined for the certificate beside the
 // key: the key is what makes the file worth protecting, and nothing this page
@@ -164,9 +165,9 @@ const MALFORMED_CERTIFICATE_MESSAGE =
 // leaves the operator somewhere to go.
 const SIGNING_IDENTITY_MESSAGE =
   "This is a signing identity file, which holds your private signing key. " +
-  "Nothing here needs it and this page never uses one: export your public " +
-  "certificate with 'alcove fingerprint --export-certificate <path>' and load " +
-  "that instead.";
+  "Nothing here needs it and this page never uses one: load your public " +
+  "certificate instead, saved with Save certificate in the web app or " +
+  "exported with 'alcove fingerprint --export-certificate <path>'.";
 
 /**
  * The message for a chosen file whose read failed -- moved, deleted, or its

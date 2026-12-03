@@ -946,7 +946,7 @@ export function VerifyReceiptScreen() {
             <FileDropzone
               kind="json"
               label="Your exported certificate"
-              hint="The public certificate for your side of the exchange. Whoever ran your side with the command-line tool or the console exports it with 'alcove fingerprint --export-certificate' and gives it to you. Not a signing identity file: nothing here signs, so this page never imports or uses a private key."
+              hint="The public certificate for your side of the exchange. If your side signed in the web app, choose Save certificate beside its identity under Signing identities on the recurring exchanges page of the browser that signed. Whoever ran your side with the command-line tool or the console exports it with 'alcove fingerprint --export-certificate' and gives it to you. Not a signing identity file: nothing here signs, so this page never imports or uses a private key."
               chosenName={certificate?.file.name}
               onFile={(file) => void onCertificateFile(file)}
             />

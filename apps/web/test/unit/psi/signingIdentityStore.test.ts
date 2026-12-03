@@ -8,6 +8,7 @@ import {
   generateSigningIdentity,
   getDefaultLinkageTerms,
   parseSigningIdentity,
+  serializeCertificate,
   serializeSigningIdentity,
   signingKeyHandleFromIdentity,
   verifyDualSignedRecord,
@@ -23,13 +24,19 @@ import {
 } from "@psi/managed/managedExchangeStore";
 import {
   MAX_SIGNING_IDENTITY_FILE_BYTES,
+  RESUME_IDENTITY_FILE_STEP,
+  SIGNING_CERTIFICATE_FILE_NAME,
   SIGNING_IDENTITY_FILE_NAME,
   SigningIdentityRefusedError,
   createSigningIdentity,
   deleteSigningIdentity,
   getSigningIdentity,
   listSigningIdentities,
+  loadExpectedSigningIdentityFile,
   loadSigningIdentityFile,
+  resumeIdentityFailureMessage,
+  signingCertificateFile,
+  signingIdentityFailureMessage,
   signingIdentityFileName,
 } from "@psi/signingIdentityStore";
 
@@ -256,6 +263,160 @@ describe("loading the command line's identity file", () => {
     await expect(
       getSigningIdentity(first.identity.fingerprint),
     ).resolves.toMatchObject({ fingerprint: first.identity.fingerprint });
+  });
+});
+
+describe("loading the identity file a resumed invitation signs with", () => {
+  test("the file for that fingerprint is stored as a load stores it", async () => {
+    const file = await commandLineIdentityFile("County Health Dept");
+    const fingerprint = await computeCertificateFingerprint(
+      (await parseSigningIdentity(JSON.parse(file))).certificate,
+    );
+
+    const loaded = await loadExpectedSigningIdentityFile(file, fingerprint);
+
+    expect(loaded.kind).toBe("loaded");
+    if (loaded.kind === "loaded") {
+      expect(loaded.added).toBe(true);
+      expect(loaded.identity.fingerprint).toBe(fingerprint);
+      await expectExportRefused(loaded.identity.handle.privateKey);
+    }
+    await expect(getSigningIdentity(fingerprint)).resolves.toMatchObject({
+      fingerprint,
+    });
+  });
+
+  test("another identity's file stores nothing", async () => {
+    const expected = await generateSigningIdentity("County Health Dept");
+    const file = await commandLineIdentityFile("County Health Dept");
+
+    await expect(
+      loadExpectedSigningIdentityFile(
+        file,
+        await computeCertificateFingerprint(expected.certificate),
+      ),
+    ).resolves.toEqual({ kind: "other-identity" });
+    expect(writeCount()).toBe(0);
+  });
+
+  test("another identity's file whose name the terms cannot state is another identity's, not a name refusal", async () => {
+    const expected = await generateSigningIdentity("County Health Dept");
+    const file = await commandLineIdentityFile("County\u202eHealth");
+
+    await expect(
+      loadExpectedSigningIdentityFile(
+        file,
+        await computeCertificateFingerprint(expected.certificate),
+      ),
+    ).resolves.toEqual({ kind: "other-identity" });
+    expect(writeCount()).toBe(0);
+  });
+
+  test("the expected identity's file whose name the terms cannot state is refused, and nothing is stored", async () => {
+    const file = await commandLineIdentityFile("County\u202eHealth");
+    const fingerprint = await computeCertificateFingerprint(
+      (await parseSigningIdentity(JSON.parse(file))).certificate,
+    );
+
+    await expect(
+      loadExpectedSigningIdentityFile(file, fingerprint),
+    ).rejects.toThrow(/name cannot be used in an exchange/);
+    expect(writeCount()).toBe(0);
+  });
+
+  test("a file whose private key is not its certificate's is refused as a load refuses it, and nothing is stored", async () => {
+    const ours = await generateSigningIdentity("County Health Dept");
+    const other = await generateSigningIdentity("County Health Dept");
+
+    await expect(
+      loadExpectedSigningIdentityFile(
+        serializeSigningIdentity({ ...ours, privateKey: other.privateKey }),
+        await computeCertificateFingerprint(ours.certificate),
+      ),
+    ).rejects.toThrow(/does not match its certificate/);
+    expect(writeCount()).toBe(0);
+  });
+});
+
+describe("what a refused identity file says", () => {
+  async function refusals(): Promise<Array<Error>> {
+    const document = JSON.parse(
+      await commandLineIdentityFile("County Health Dept"),
+    ) as Record<string, unknown>;
+    const sources = [
+      "{ not json",
+      JSON.stringify({ ...document, version: "alcove-signing-identity/v2" }),
+      JSON.stringify({ ...document, privateKey: { kty: "EC" } }),
+      JSON.stringify({
+        ...document,
+        privateKey: {
+          ...(document.privateKey as object),
+          d: "A".repeat(43),
+        },
+      }),
+      await commandLineIdentityFile("County\u202eHealth"),
+      "x".repeat(MAX_SIGNING_IDENTITY_FILE_BYTES + 1),
+    ];
+    const errors: Array<Error> = [];
+    for (const source of sources) {
+      const error = await loadSigningIdentityFile(source).then(
+        () => undefined,
+        (refusal: unknown) => refusal,
+      );
+      expect(error).toBeInstanceOf(SigningIdentityRefusedError);
+      errors.push(error as Error);
+    }
+    return errors;
+  }
+
+  test("on the resume screen, each refusal's first sentence is followed by loading the invitation's file, never by making a new identity", async () => {
+    const errors = await refusals();
+    expect(errors).toHaveLength(6);
+    for (const error of errors) {
+      const message = resumeIdentityFailureMessage(error);
+      expect(message.endsWith(` ${RESUME_IDENTITY_FILE_STEP}`)).toBe(true);
+      expect(message.toLowerCase()).not.toContain("make a new identity");
+      expect(message.startsWith(error.message.split(". ")[0])).toBe(true);
+    }
+    expect(RESUME_IDENTITY_FILE_STEP).toBe(
+      "Load this invitation's identity file, or discard the invitation.",
+    );
+  });
+
+  test("on the signing card, each refusal keeps its own text", async () => {
+    for (const error of await refusals())
+      expect(signingIdentityFailureMessage(error)).toBe(error.message);
+  });
+
+  test("a failure that is not a refusal says the same on both screens", () => {
+    const error = new Error("quota exceeded");
+    expect(resumeIdentityFailureMessage(error)).toBe(
+      signingIdentityFailureMessage(error),
+    );
+  });
+});
+
+describe("an identity's certificate file", () => {
+  test("is the certificate as the command line exports it, with no private key", async () => {
+    const { identity, file } =
+      await createSigningIdentity("County Health Dept");
+    file.discard();
+
+    const saved = signingCertificateFile(identity);
+
+    expect(saved.fileName).toBe("alcove-certificate-County-Health-Dept.json");
+    expect(saved.contents).toBe(
+      serializeCertificate(identity.handle.certificate),
+    );
+    expect(saved.contents).not.toContain("privateKey");
+  });
+
+  test("is named for the command line's export where the name reduces to nothing", async () => {
+    const { identity, file } = await createSigningIdentity("保健所");
+    file.discard();
+    expect(signingCertificateFile(identity).fileName).toBe(
+      SIGNING_CERTIFICATE_FILE_NAME,
+    );
   });
 });
 

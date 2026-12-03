@@ -23,6 +23,7 @@ import {
   parseSensitiveJson,
   parseSigningIdentity,
   reasonTermsCannotStateIdentity,
+  serializeCertificate,
   serializeSigningIdentity,
   signingKeyHandleFromIdentity,
 } from "@alcove/core";
@@ -156,6 +157,33 @@ const REFUSALS = {
     "a new identity.",
 } as const;
 
+/** What a make or load that failed says: its refusal, or that nothing was
+ * saved where the browser could not store it. */
+export function signingIdentityFailureMessage(error: unknown): string {
+  return error instanceof SigningIdentityRefusedError
+    ? error.message
+    : "This browser could not save the identity. Nothing was saved; try again.";
+}
+
+/** What a resumed invitation's identity file refused says to do next: a new
+ * identity cannot sign that invitation. */
+export const RESUME_IDENTITY_FILE_STEP =
+  "Load this invitation's identity file, or discard the invitation.";
+
+/** {@link signingIdentityFailureMessage} for the identity file a resumed
+ * invitation needs: a refusal's first sentence, then
+ * {@link RESUME_IDENTITY_FILE_STEP}. */
+export function resumeIdentityFailureMessage(error: unknown): string {
+  if (!(error instanceof SigningIdentityRefusedError))
+    return signingIdentityFailureMessage(error);
+  const firstSentenceEnd = error.message.indexOf(". ");
+  const firstSentence =
+    firstSentenceEnd === -1
+      ? error.message
+      : error.message.slice(0, firstSentenceEnd + 1);
+  return `${firstSentence} ${RESUME_IDENTITY_FILE_STEP}`;
+}
+
 /** The refusal of a name the terms cannot state, or `undefined` for one they
  * can. */
 function nameRefusal(name: string): string | undefined {
@@ -287,6 +315,38 @@ async function readIdentityFile(source: string): Promise<SigningIdentity> {
   }
 }
 
+/** Refuse a document whose name the terms cannot state. */
+function refuseUnusableName(document: SigningIdentity): void {
+  if (nameRefusal(document.certificate.identity) !== undefined)
+    throw new SigningIdentityRefusedError(
+      "This identity's name cannot be used in an exchange. Make a new " +
+        "identity instead.",
+    );
+}
+
+/** The identity document in `source`, refused as
+ * {@link loadSigningIdentityFile} refuses it. */
+async function readLoadableIdentityFile(
+  source: string,
+): Promise<SigningIdentity> {
+  const document = await readIdentityFile(source);
+  refuseUnusableName(document);
+  return document;
+}
+
+/** Store the identity a read file holds, its key imported not extractable
+ * and checked against its certificate. */
+async function storeLoadedIdentity(
+  document: SigningIdentity,
+): Promise<LoadedSigningIdentity> {
+  const handle = await signingKeyHandleFromIdentity(document);
+  const identity = await checkedIdentity(
+    document.certificate,
+    handle.privateKey,
+  );
+  return { identity, added: await storeIdentity(identity) };
+}
+
 /**
  * Load the command line's identity file from its text and store the identity
  * with its private key imported not extractable. A file whose private key is
@@ -298,19 +358,63 @@ async function readIdentityFile(source: string): Promise<SigningIdentity> {
 export async function loadSigningIdentityFile(
   source: string,
 ): Promise<LoadedSigningIdentity> {
+  return await storeLoadedIdentity(await readLoadableIdentityFile(source));
+}
+
+/** What {@link loadExpectedSigningIdentityFile} returns. */
+export type ExpectedSigningIdentityLoad =
+  | ({ kind: "loaded" } & LoadedSigningIdentity)
+  /** The file holds another identity, and nothing was stored. */
+  | { kind: "other-identity" };
+
+/**
+ * Load the identity file for the identity whose certificate fingerprint is
+ * `fingerprint`, refused and stored as {@link loadSigningIdentityFile} refuses
+ * and stores it. A file holding any other identity stores nothing.
+ *
+ * @throws {SigningIdentityRefusedError}
+ */
+export async function loadExpectedSigningIdentityFile(
+  source: string,
+  fingerprint: string,
+): Promise<ExpectedSigningIdentityLoad> {
   const document = await readIdentityFile(source);
-  const refusal = nameRefusal(document.certificate.identity);
-  if (refusal !== undefined)
-    throw new SigningIdentityRefusedError(
-      "This identity's name cannot be used in an exchange. Make a new " +
-        "identity instead.",
-    );
-  const handle = await signingKeyHandleFromIdentity(document);
-  const identity = await checkedIdentity(
-    document.certificate,
-    handle.privateKey,
-  );
-  return { identity, added: await storeIdentity(identity) };
+  if (
+    (await computeCertificateFingerprint(document.certificate)) !== fingerprint
+  )
+    return { kind: "other-identity" };
+  refuseUnusableName(document);
+  return { kind: "loaded", ...(await storeLoadedIdentity(document)) };
+}
+
+/** The certificate file of an identity, which holds no private key: what a
+ * partner or the Verify page reads as this party's exported certificate. */
+export interface SigningCertificateFile {
+  /** The file name the download suggests. */
+  fileName: string;
+  /** The file's text, `alcove-signing-cert/v1` as the command line's
+   * `--export-certificate` writes it. */
+  contents: string;
+}
+
+/** The command line's own name for an exported certificate, offered for a
+ * name that reduces to no file-name fragment. */
+export const SIGNING_CERTIFICATE_FILE_NAME = "alcove-certificate.json";
+
+/** The certificate file of `identity`, named
+ * `alcove-certificate-<name>.json` as {@link signingIdentityFileName} reduces
+ * the name, or {@link SIGNING_CERTIFICATE_FILE_NAME}. */
+export function signingCertificateFile(
+  identity: BrowserSigningIdentity,
+): SigningCertificateFile {
+  const fragment = exchangeLabelFileFragment(identity.name);
+  return {
+    fileName:
+      fragment === ""
+        ? SIGNING_CERTIFICATE_FILE_NAME
+        : `alcove-certificate-${fragment}.json`,
+    contents: serializeCertificate(identity.handle.certificate),
+  };
 }
 
 /**
