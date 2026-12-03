@@ -61,6 +61,7 @@ import {
   removeWorkingFolderExchangeFiles,
   replaceWorkingFolderConfiguration,
   setWorkingFolderAllowedRelays,
+  workingFolderConnection,
   workingFolderExchangeFileDigests,
   workingFolderExchangeFilePaths,
   workingFolderExchangeFilesLeft,
@@ -156,18 +157,19 @@ import type {
   JobTerminalState,
 } from "./cliDriver";
 import type {
+  JobAcceptanceIntent,
   JobConfigurationHandBack,
   JobCreateIntent,
   JobExchangeIntent,
   JobInputFileReference,
   JobInvitationRequest,
   JobSigningIdentityLocation,
-  JobWebrtcAcceptanceIntent,
   JobWebrtcExchangeIntent,
 } from "@jobContract/intentSchemas";
 
 import type { TermsProposalApplyResult } from "./termsProposal";
 
+import type { AcceptedConnection, ConfigurationEdit } from "./intentConfig";
 import type {
   ExchangeFileDigests,
   ExchangeFilePaths,
@@ -185,7 +187,6 @@ import type { RelayCheckOffer, RelayCheckResult } from "./relayCheck";
 import type { AcceptChildResult } from "./acceptChild";
 import type { AuthoredSignalingServer } from "./signalingServer";
 import type { CapturedChildStop } from "./capturedCliChild";
-import type { ConfigurationEdit } from "./intentConfig";
 import type { CredentialFileField } from "@jobContract/connectionPathFields";
 import type { JobFolderView } from "@jobContract/jobFolderContents";
 import type { JobHandoff } from "@jobContract/jobHandoff";
@@ -232,6 +233,19 @@ export class SignalingServerChangedError extends Error {
   constructor() {
     super("the webrtc intent names another coordination server");
     this.name = "SignalingServerChangedError";
+  }
+}
+
+/**
+ * Thrown by {@link JobManager.createJob} when an sftp acceptance's invitation
+ * names another host, port, or directory than the authored connection, which
+ * a change since the accept set it up may have replaced. The route maps it to
+ * a 400 naming the refusal.
+ */
+export class SftpConnectionChangedError extends Error {
+  constructor() {
+    super("the sftp invitation names another server than the console holds");
+    this.name = "SftpConnectionChangedError";
   }
 }
 
@@ -338,7 +352,7 @@ export class InvitationFilesLeftError extends Error {
 }
 
 /**
- * Thrown by {@link JobManager.createJob} when a webrtc acceptance's
+ * Thrown by {@link JobManager.createJob} when an acceptance's
  * `alcove accept` exited non-zero, carrying the CLI's message and the files
  * left as {@link InvitationRefusedError} does.
  */
@@ -355,7 +369,7 @@ export class AcceptanceRefusedError extends Error {
 const ACCEPTANCE_REFUSED_MESSAGE = "alcove accept wrote no configuration";
 
 /**
- * Thrown by {@link JobManager.createJob} when a webrtc acceptance failed past
+ * Thrown by {@link JobManager.createJob} when an acceptance failed past
  * `alcove accept`'s own refusals and the console could not remove the
  * exchange files it left, which `filesLeft` names; the failure itself is the
  * cause.
@@ -678,7 +692,7 @@ interface JobView {
 
 /**
  * The working folder's `alcove.yaml` and `.alcove.key` a console invitation's
- * mint or a webrtc acceptance wrote, which every retry of that invitation
+ * mint or an acceptance wrote, which every retry of that invitation
  * runs over.
  */
 export interface WorkingFolderPair {
@@ -975,8 +989,9 @@ export class JobManager {
    * connection and the invitations it belongs to.
    */
   private authoredMaterializedCredentialPath: string | undefined;
-  /** The pasted credential the `alcove.yaml` of a mint in progress names. */
-  private mintingCredentialPath: string | undefined;
+  /** The pasted credential the `alcove.yaml` of a mint or an acceptance in
+   * progress names. */
+  private pendingPairCredentialPath: string | undefined;
   /**
    * The coordination server a webrtc job dials, held in memory. Set by
    * {@link authorSignalingServer} and cleared by
@@ -1099,11 +1114,13 @@ export class JobManager {
       inPlaceIdentityFile = mounted.certificateIdentityFile;
     } else if (isAcceptanceIntent(intent)) {
       // `alcove accept` writes the acceptance's pair, whose connection is
-      // held against this server once it is written; a retry runs over the
+      // held against the console's once it is written; a retry runs over the
       // pair its first create wrote.
-      signalingServer = this.authoredSignalingServer;
-      if (signalingServer === undefined)
-        throw new SignalingServerUnavailableError();
+      if (intent.channel === "webrtc") {
+        signalingServer = this.authoredSignalingServer;
+        if (signalingServer === undefined)
+          throw new SignalingServerUnavailableError();
+      }
       const accepted = acceptedInvitationIdOf(intent.invitation);
       pairToRunOver = this.workingFolderPairToRunOver(
         (pair) => pair.acceptedInvitation === accepted,
@@ -1229,11 +1246,22 @@ export class JobManager {
       id,
       channel: intent.channel,
       runsInWorkingFolder:
-        intent.channel === "webrtc" || pairToRunOver !== undefined,
+        intent.channel === "webrtc" ||
+        pairToRunOver !== undefined ||
+        isAcceptanceIntent(intent),
     };
 
     let workdir: string | null = null;
     let pairCreated: WorkingFolderPair | undefined;
+    // Held from the accept until the run holds its pair, so clearing the
+    // connection meanwhile leaves the credential that pair's file names.
+    const acceptanceCredentialPath =
+      isAcceptanceIntent(intent) &&
+      intent.channel === "sftp" &&
+      pairToRunOver === undefined
+        ? this.authoredMaterializedCredentialPath
+        : undefined;
+    this.pendingPairCredentialPath = acceptanceCredentialPath;
     try {
       // Resolve the mounted input before creating the workdir, inside the try so a
       // rejection frees the slot and leaves nothing on disk.
@@ -1245,15 +1273,14 @@ export class JobManager {
       if (pairToRunOver !== undefined && intent.channel === "webrtc")
         this.setPairAllowedRelays(pairToRunOver, intent.allowedRelays);
       if (isAcceptanceIntent(intent) && workingFolderPair === undefined) {
-        if (signalingServer === undefined || mountedInputPath === undefined)
-          throw new Error(
-            "an acceptance reached its files without a server or an input",
-          );
+        if (mountedInputPath === undefined)
+          throw new Error("an acceptance reached its files without an input");
         pairCreated = await this.acceptIntoWorkingFolder(
           intent,
-          signalingServer,
+          this.acceptedConnection(intent, signalingServer, serverEntry),
           identityPath,
           mountedInputPath,
+          acceptanceCredentialPath,
         );
         workingFolderPair = pairCreated;
       }
@@ -1296,6 +1323,9 @@ export class JobManager {
           );
         });
       throw reported;
+    } finally {
+      this.pendingPairCredentialPath = undefined;
+      this.releasePastedCredential(acceptanceCredentialPath);
     }
   }
 
@@ -1489,36 +1519,64 @@ export class JobManager {
     if (config !== undefined) pair.latest = { ...pair.latest, config };
   }
 
+  /** The connection the console holds for an acceptance on `intent`'s
+   * channel, which {@link createJob} resolved before claiming the slot. */
+  private acceptedConnection(
+    intent: JobAcceptanceIntent,
+    signalingServer: AuthoredSignalingServer | undefined,
+    serverEntry: JobSftpServerEntry | undefined,
+  ): AcceptedConnection {
+    if (intent.channel === "webrtc" && signalingServer !== undefined)
+      return { channel: "webrtc", signalingServer };
+    if (intent.channel === "sftp" && serverEntry !== undefined)
+      return { channel: "sftp", serverEntry };
+    if (intent.channel === "filedrop" && this.jobRendezvousDir !== undefined)
+      return {
+        channel: "filedrop",
+        rendezvousPath: this.jobRendezvousDir,
+        ...(this.jobRendezvousOutboundDir !== undefined
+          ? { outboundRendezvousPath: this.jobRendezvousOutboundDir }
+          : {}),
+      };
+    throw new Error("an acceptance reached its files without its connection");
+  }
+
   /**
-   * Accept a webrtc invitation as an operator does on the command line: run
+   * Accept an invitation as an operator does on the command line: run
    * `alcove accept --consent-to-terms --no-run` over it, which decodes and
    * checks the invitation and writes the working folder's `alcove.yaml` and
    * `.alcove.key`, then set this party's choices that command takes no flag
-   * for in that `alcove.yaml` ({@link acceptanceConfigurationEdits}). The
-   * console composes neither file. The pair is refused unless its connection
-   * names the coordination server and relay the console holds, which a change
-   * on another tab may have replaced. Where no pair results, nothing is left
-   * in the working folder, unless the removal fails, which the error thrown
+   * for, and the connection the console holds where the invitation's endpoint
+   * leaves it to the operator, in that `alcove.yaml`
+   * ({@link acceptanceConfigurationEdits}). The console composes neither file.
+   * The pair is refused where the connection the CLI wrote contradicts the
+   * one the console holds ({@link acceptedEndpointRefusal}), which a change on
+   * another tab may have replaced. Where no pair results, nothing is left in
+   * the working folder, unless the removal fails, which the error thrown
    * names.
    *
    * @throws {AcceptanceRefusedError} when `alcove accept` exited non-zero.
    * @throws {AcceptanceFilesLeftError} when any other failure left files the
    *   console could not remove.
-   * @throws {SignalingServerChangedError} when the invitation names another
-   *   server or relay than the console holds.
+   * @throws {SignalingServerChangedError} when a webrtc invitation names
+   *   another server or relay than the console holds.
+   * @throws {SftpConnectionChangedError} when an sftp invitation names another
+   *   server or directory than the authored connection.
    * @throws {JobIntentUncomposableError} when core refuses the configuration
-   *   with this party's choices set in it.
+   *   with this party's choices set in it, or a filedrop invitation's folders
+   *   are not the shape of the console's.
    * @throws {WorkingFolderFilesRefusedError} when either name is taken or the
    *   configuration cannot be replaced.
    */
   private async acceptIntoWorkingFolder(
-    intent: JobWebrtcAcceptanceIntent,
-    signalingServer: AuthoredSignalingServer,
+    intent: JobAcceptanceIntent,
+    connection: AcceptedConnection,
     identityPath: string,
     inputPath: string,
+    pastedCredentialPath: string | undefined,
   ): Promise<WorkingFolderPair> {
     const edits = composedFromIntent(() =>
-      acceptanceConfigurationEdits(intent, signalingServer, identityPath),
+      acceptanceConfigurationEdits(intent, connection, identityPath),
     );
     if (workingFolderExchangeFilesPresent(this.dataRoot))
       throw new WorkingFolderFilesRefusedError("present");
@@ -1551,8 +1609,9 @@ export class JobManager {
           return this.acceptedPair(
             result,
             intent.invitation,
-            signalingServer,
+            connection,
             edits,
+            pastedCredentialPath,
           );
         } catch (error) {
           throw this.withAcceptedFilesRemoved(error);
@@ -1564,12 +1623,13 @@ export class JobManager {
   }
 
   /** The pair an accept child that exited 0 wrote, with `edits` set in its
-   * `alcove.yaml`, once its connection is held against `signalingServer`. */
+   * `alcove.yaml`, once its connection is held against `held`. */
   private acceptedPair(
     result: AcceptChildResult,
     invitation: string,
-    signalingServer: AuthoredSignalingServer,
+    held: AcceptedConnection,
     edits: ReadonlyArray<ConfigurationEdit>,
+    pastedCredentialPath: string | undefined,
   ): WorkingFolderPair {
     if (result.kind === "refused")
       throw new AcceptanceRefusedError(
@@ -1577,6 +1637,11 @@ export class JobManager {
       );
     if (result.kind === "failed")
       throw new Error("alcove accept did not complete");
+    const refusal = acceptedEndpointRefusal(
+      workingFolderConnection(this.dataRoot),
+      held,
+    );
+    if (refusal !== undefined) throw refusal;
     const config = editedWorkingFolderConfiguration(this.dataRoot, edits);
     const { connection } = composedFromIntent(() =>
       parseExchangeSpec(
@@ -1584,21 +1649,22 @@ export class JobManager {
       ),
     );
     if (
-      connection.channel !== "webrtc" ||
-      !namesSignalingServer(
-        {
-          host: connection.server.host,
-          ...(connection.server.port !== undefined
-            ? { port: connection.server.port }
-            : {}),
-          path: connection.server.path ?? "/",
-          ...(connection.invitationRelay !== undefined
-            ? { relay: connection.invitationRelay }
-            : {}),
-        },
-        signalingServer,
-        "acceptor",
-      )
+      held.channel === "webrtc" &&
+      (connection.channel !== "webrtc" ||
+        !namesSignalingServer(
+          {
+            host: connection.server.host,
+            ...(connection.server.port !== undefined
+              ? { port: connection.server.port }
+              : {}),
+            path: connection.server.path ?? "/",
+            ...(connection.invitationRelay !== undefined
+              ? { relay: connection.invitationRelay }
+              : {}),
+          },
+          held.signalingServer,
+          "acceptor",
+        ))
     )
       throw new SignalingServerChangedError();
     replaceWorkingFolderConfiguration(this.dataRoot, config);
@@ -1612,6 +1678,7 @@ export class JobManager {
       acceptedInvitation: acceptedInvitationIdOf(invitation),
       written,
       latest: written,
+      ...(pastedCredentialPath !== undefined ? { pastedCredentialPath } : {}),
     };
   }
 
@@ -1714,7 +1781,7 @@ export class JobManager {
             this.workingFolderPair.invitation,
           ),
       );
-    this.mintingCredentialPath = pastedCredentialPath;
+    this.pendingPairCredentialPath = pastedCredentialPath;
     try {
       return await this.mintOverConfiguration(
         config,
@@ -1724,7 +1791,7 @@ export class JobManager {
         pastedCredentialPath,
       );
     } finally {
-      this.mintingCredentialPath = undefined;
+      this.pendingPairCredentialPath = undefined;
       this.releasePastedCredential(pastedCredentialPath);
     }
   }
@@ -2067,9 +2134,9 @@ export class JobManager {
   }
 
   /** Drop the authored connection's materialized pasted credential, if it holds
-   * one, deleting it unless a held pair or a mint in progress names it
-   * ({@link releasePastedCredential}). A no-op for a file-reference credential
-   * (the operator's own file is never touched). */
+   * one, deleting it unless a held pair or a mint or an acceptance in progress
+   * names it ({@link releasePastedCredential}). A no-op for a file-reference
+   * credential (the operator's own file is never touched). */
   private discardMaterializedCredential(): void {
     const released = this.authoredMaterializedCredentialPath;
     this.authoredMaterializedCredentialPath = undefined;
@@ -2077,13 +2144,14 @@ export class JobManager {
   }
 
   /** Delete the pasted credential at `filePath` unless the authored
-   * connection, the held pair, or a mint in progress still names it. */
+   * connection, the held pair, or a mint or an acceptance in progress still
+   * names it. */
   private releasePastedCredential(filePath: string | undefined): void {
     if (
       filePath === undefined ||
       filePath === this.authoredMaterializedCredentialPath ||
       filePath === this.workingFolderPair?.pastedCredentialPath ||
-      filePath === this.mintingCredentialPath
+      filePath === this.pendingPairCredentialPath
     )
       return;
     removeSftpCredentialFile(filePath);
@@ -2365,14 +2433,16 @@ export class JobManager {
     // beside it unless the run uses the one beside the opened configuration;
     // zero-setup writes NEITHER -- its connection rides argv and it has no
     // shared secret, so the workdir holds only input (when inline) and the run's
-    // own artifacts. A webrtc run, and an inviter's run over its minted pair,
-    // writes neither there: it runs on the working folder's pair, the
-    // console's or the one the operator opened.
+    // own artifacts. A webrtc run, an acceptance, and an inviter's run over
+    // its minted pair write neither there: each runs on the working folder's
+    // pair, the console's or the one the operator opened.
     const runsInWorkingFolder =
       intent.channel === "webrtc" || workingFolderPair !== undefined;
     let exchangeDocuments: ExchangeFilePaths | undefined;
     if (runsInWorkingFolder)
       exchangeDocuments = workingFolderExchangeFilePaths(this.dataRoot);
+    else if (isAcceptanceIntent(intent))
+      throw new Error("an acceptance reached its run without its pair");
     else if (intent.mode !== "zeroSetup")
       exchangeDocuments = await this.writeExchangeDocuments(
         intent,
@@ -3763,11 +3833,62 @@ function liveJobView(record: JobRecord): JobView {
 }
 
 /** An exchange whose configuration is composed into its workdir. A webrtc
- * exchange runs on the working folder's files instead. */
+ * exchange and an acceptance run on the working folder's files instead. */
 type WorkdirComposedExchangeIntent = Exclude<
   JobExchangeIntent,
-  JobWebrtcExchangeIntent | JobWebrtcAcceptanceIntent
+  JobWebrtcExchangeIntent | JobAcceptanceIntent
 >;
+
+const DEFAULT_SFTP_PORT = 22;
+
+/**
+ * The refusal of the connection `alcove accept` wrote from an sftp or filedrop
+ * invitation's endpoint, read as its YAML states it, against the one the
+ * console holds: an sftp server whose host, port, or directories are not the
+ * authored connection's, or shared folders split where the console's are one,
+ * or one where they are split. A shared folder's name is not compared: the
+ * mount names the folder on this host. Undefined for a webrtc acceptance,
+ * whose server is held after the parse.
+ */
+function acceptedEndpointRefusal(
+  written: Record<string, unknown> | undefined,
+  held: AcceptedConnection,
+): Error | undefined {
+  if (held.channel === "webrtc") return undefined;
+  if (held.channel === "sftp") {
+    const server = written?.server;
+    const entry = held.serverEntry;
+    const matches =
+      written?.channel === "sftp" &&
+      typeof server === "object" &&
+      server !== null &&
+      "host" in server &&
+      server.host === entry.host &&
+      ("port" in server ? server.port : DEFAULT_SFTP_PORT) ===
+        (entry.port ?? DEFAULT_SFTP_PORT) &&
+      ("path" in server ? server.path : undefined) === entry.path &&
+      ("inbound_path" in server ? server.inbound_path : undefined) ===
+        entry.inboundPath &&
+      ("outbound_path" in server ? server.outbound_path : undefined) ===
+        entry.outboundPath;
+    return matches ? undefined : new SftpConnectionChangedError();
+  }
+  if (written?.channel !== "filedrop")
+    return new JobIntentUncomposableError(
+      "connection: the invitation names no shared folder",
+    );
+  const writtenSplit = written.inbound_path !== undefined;
+  const heldSplit = held.outboundRendezvousPath !== undefined;
+  if (writtenSplit && !heldSplit)
+    return new JobIntentUncomposableError(
+      "connection: the invitation names separate inbound and outbound folders, and this console mounts one shared folder",
+    );
+  if (!writtenSplit && heldSplit)
+    return new JobIntentUncomposableError(
+      "connection: the invitation names one shared folder, and this console mounts separate inbound and outbound folders",
+    );
+  return undefined;
+}
 
 /**
  * Compose the CLI config document for the intent's channel: filedrop

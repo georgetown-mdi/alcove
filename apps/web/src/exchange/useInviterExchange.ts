@@ -43,6 +43,7 @@ import {
   OPENED_CONFIGURATION_CHANNEL_REFUSAL,
   OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL,
   RENDEZVOUS_RETAIN_REQUIRED_REFUSAL,
+  SFTP_CONNECTION_CHANGED_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
   SFTP_FINGERPRINT_LIST_REFUSAL,
   SFTP_URL_DIRECTORY_REFUSAL,
@@ -608,6 +609,18 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
             "Start over, check the coordination server and relay, then " +
             "create a fresh invitation.",
         },
+  // An SFTP accept whose invitation names another server or directory than
+  // the connection the console holds: it was changed since the accept set it
+  // up.
+  [SFTP_CONNECTION_CHANGED_REFUSAL]: () => ({
+    category: "config",
+    title: "The SFTP connection changed",
+    message:
+      "The console did not start this exchange. The SFTP connection set on " +
+      "this console is not the server this invitation names. Set up the " +
+      "connection to that server, then start the exchange again.",
+    changeSftpConnection: true,
+  }),
   // A minted invitation whose alcove.yaml and .alcove.key are both gone from
   // the working folder: the run writes neither, so a retry refuses
   // identically, and the folder is empty for a new invitation.

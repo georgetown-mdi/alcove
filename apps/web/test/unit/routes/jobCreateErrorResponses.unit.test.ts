@@ -14,6 +14,7 @@ import {
   MountedSigningPathsUnconvertedError,
   OpenedConfigurationChannelError,
   OpenedConfigurationNotRunnableError,
+  SftpConnectionChangedError,
   SftpUnavailableError,
   SignalingServerChangedError,
   SignalingServerUnavailableError,
@@ -166,6 +167,12 @@ describe("POST /api/jobs maps each create error to its answer", () => {
       new SignalingServerChangedError(),
       400,
       reason("coordination-server-changed"),
+    ],
+    [
+      "sftp connection changed",
+      new SftpConnectionChangedError(),
+      400,
+      reason("sftp-connection-changed"),
     ],
     [
       "uncomposable intent",

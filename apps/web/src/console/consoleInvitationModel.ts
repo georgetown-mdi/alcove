@@ -177,7 +177,7 @@ const ACCEPTANCE_REFUSED_REMEDY =
   "then choose Start over with a fresh invitation to accept it.";
 
 /**
- * The alert for a console WebRTC acceptance `alcove accept` refused. The
+ * The alert for a console acceptance `alcove accept` refused. The
  * CLI's own message is escaped here, its one sink. Where the console could
  * not remove the files the CLI wrote, the alert names them and says to
  * remove them.
@@ -205,7 +205,7 @@ export function consoleAcceptanceRefusedAlert(
 }
 
 /**
- * The alert for a console WebRTC acceptance that failed past `alcove
+ * The alert for a console acceptance that failed past `alcove
  * accept`'s own refusals, or whose exchange did not start after it, and after
  * which the console could not remove the files the CLI wrote: it names them
  * and says to remove them.

@@ -1179,7 +1179,7 @@ describe("what a voided commit can still compose", () => {
     if (state.consoleSource === undefined || state.columnsState === undefined)
       return undefined;
     return acceptorServerJobConfig({
-      token: invitation.token,
+      encoded: invitation.encoded,
       acceptorName: "Sam Rivera",
       // No rows: they only infer the date input format, which this sequence does
       // not measure.

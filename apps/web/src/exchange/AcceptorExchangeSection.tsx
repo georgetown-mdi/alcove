@@ -179,12 +179,9 @@ export function AcceptorExchangeSection({
       (failure.category === "config" &&
         (!columnsCanResolve || failure.invitationMayResolve === true)));
 
-  // A console WebRTC accept runs `alcove accept` inside the create, and the
-  // job has no record to recover until that create returns its id.
-  const checkingInvitation =
-    serverJob &&
-    jobId === undefined &&
-    invitation.endpoint.channel === "webrtc";
+  // A console accept runs `alcove accept` inside the create, and the job has
+  // no record to recover until that create returns its id.
+  const checkingInvitation = serverJob && jobId === undefined;
 
   // The h1 takes focus on mount: the acceptor pressed "Start the exchange",
   // whose button unmounts, and the console host does not drive focus for this

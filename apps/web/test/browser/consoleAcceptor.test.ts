@@ -1915,9 +1915,11 @@ describe("console acceptor recoveries against the run's exchange record", () => 
 
 describe("console acceptor's own deduplicate", () => {
   test("the console runs the value the consent gate committed", async () => {
-    // This party's own side reaches the intent the console conducts the
+    // This party's own side reaches the acceptance the console conducts the
     // exchange from, so the run presents the value that passed the consent
     // gate rather than the closed default an accept with no control derives.
+    // The invitation's own declared side is the console's `alcove accept`'s
+    // to read off the invitation, so the body states none.
     const api = stubServerJobAccept();
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
     app.render(createElement(AcceptorScreen));
@@ -1932,13 +1934,11 @@ describe("console acceptor's own deduplicate", () => {
     const create = api.captured.find(
       (request) => request.url === "/api/jobs" && request.method === "POST",
     );
-    const intent = JSON.parse(String(create?.body)) as {
-      linkageTerms: { deduplicate: boolean };
-      expectedPartnerDeduplicate?: boolean;
-    };
-    expect(intent.linkageTerms.deduplicate).toBe(true);
-    // The invitation's own declared side is untouched by this party's control.
-    expect(intent.expectedPartnerDeduplicate).toBe(false);
+    const intent = JSON.parse(String(create?.body)) as Record<string, unknown>;
+    expect(intent.deduplicate).toBe(true);
+    expect(typeof intent.invitation).toBe("string");
+    expect(intent).not.toHaveProperty("linkageTerms");
+    expect(intent).not.toHaveProperty("expectedPartnerDeduplicate");
   });
 });
 

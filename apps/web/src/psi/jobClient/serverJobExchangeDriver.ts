@@ -63,12 +63,12 @@ import type {
   StageDefinition,
 } from "../exchangeLifecycle";
 import type {
+  JobAcceptanceIntent,
   JobCreateIntent,
   JobExchangeIntent,
   JobExchangeOptions,
   JobExchangeSide,
   JobSignalingServerEndpoint,
-  JobWebrtcAcceptanceIntent,
   JobZeroSetupIntent,
   JobZeroSetupLinkageStrategy,
 } from "@jobContract/intentSchemas";
@@ -199,11 +199,11 @@ export interface ServerJobExchangeDriverConfig {
 }
 
 /**
- * The inputs of a console WebRTC acceptance, which the console runs through
+ * The inputs of a console acceptance, which the console runs through
  * `alcove accept`: the invitation as the partner sent it in place of the
  * terms and secret decoded from it, this party's label and `deduplicate`,
  * and the run's own choices as {@link ServerJobExchangeDriverConfig} states
- * them. Mapped onto a {@link JobWebrtcAcceptanceIntent} by
+ * them. Mapped onto a {@link JobAcceptanceIntent} by
  * {@link acceptanceIntentFor}.
  */
 export interface ServerJobAcceptanceDriverConfig extends Omit<
@@ -217,7 +217,7 @@ export interface ServerJobAcceptanceDriverConfig extends Omit<
   | "mountedConfigurationOpened"
   | "mountedConfigurationConverted"
 > {
-  transport: Extract<ServerJobExchangeTransport, { channel: "webrtc" }>;
+  transport: ServerJobExchangeTransport;
   side: "acceptor";
   /** The encoded invitation. */
   invitation: string;
@@ -1411,7 +1411,7 @@ export function relayedTerminalErrorOf(
  */
 export function intentFor(
   config: ServerJobExchangeDriverConfig,
-): Exclude<JobExchangeIntent, JobWebrtcAcceptanceIntent> {
+): Exclude<JobExchangeIntent, JobAcceptanceIntent> {
   const {
     transport,
     side,
@@ -1476,14 +1476,15 @@ export function intentFor(
 }
 
 /**
- * Build the {@link JobWebrtcAcceptanceIntent} a console acceptance POSTs: the
- * invitation, this party's label and choices, and the relays the run may use.
+ * Build the {@link JobAcceptanceIntent} a console acceptance POSTs: the
+ * invitation, this party's label and choices, and, on webrtc, the relays the
+ * run may use.
  *
  * @internal
  */
 export function acceptanceIntentFor(
   config: ServerJobAcceptanceDriverConfig,
-): JobWebrtcAcceptanceIntent {
+): JobAcceptanceIntent {
   const {
     transport,
     invitation,
@@ -1499,9 +1500,8 @@ export function acceptanceIntentFor(
     runDiagnostics,
     receipts,
   } = config;
-  return {
-    channel: "webrtc",
-    side: "acceptor",
+  const shared = {
+    side: "acceptor" as const,
     invitation,
     identity,
     deduplicate,
@@ -1512,13 +1512,24 @@ export function acceptanceIntentFor(
     ...(includeMatchingKey !== undefined ? { includeMatchingKey } : {}),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
     ...(options !== undefined ? { options } : {}),
-    ...(transport.allowedRelays !== undefined
-      ? { allowedRelays: [...transport.allowedRelays] }
-      : {}),
     ...runDiagnostics,
     ...receipts,
     eventStream: true,
   };
+  switch (transport.channel) {
+    case "sftp":
+      return { channel: "sftp", ...shared };
+    case "filedrop":
+      return { channel: "filedrop", ...shared };
+    case "webrtc":
+      return {
+        channel: "webrtc",
+        ...shared,
+        ...(transport.allowedRelays !== undefined
+          ? { allowedRelays: [...transport.allowedRelays] }
+          : {}),
+      };
+  }
 }
 
 /** The construction-time inputs a zero-setup server-job driver needs. The

@@ -40,8 +40,8 @@ export interface AcceptableInvitation {
    * ({@link endpointDrivableHere}). An SFTP endpoint contains only its
    * credential-free locator; the operator authors the rest in the console. */
   endpoint: WebRTCEndpoint | FileDropEndpoint | SFTPEndpoint;
-  /** The invitation as it was decoded, which a console WebRTC acceptance
-   * hands the console for `alcove accept` to read. */
+  /** The invitation as it was decoded, which a console acceptance hands the
+   * console for `alcove accept` to read. */
   encoded: string;
 }
 

@@ -5,7 +5,6 @@ import PSI from "@openmined/psi.js/psi_wasm_web";
 
 import {
   assertFirstRoundWithinSetMaximum,
-  deriveAcceptedLinkageTerms,
   getLogger,
   handshakeRoleForRendezvousRole,
   loadPsiBackend,
@@ -70,12 +69,11 @@ import type {
   GenerateOutput,
 } from "@psi/exchangeLifecycle";
 import type { AvailableRecordOffer, RunOutputs } from "@psi/runOutputs";
-import type { CSVRow, InvitationToken, SigningKeyHandle } from "@alcove/core";
+import type { CSVRow, SigningKeyHandle } from "@alcove/core";
 import type {
   JobInputSource,
   JobRunStatus,
   ServerJobAcceptanceDriverConfig,
-  ServerJobExchangeDriverConfig,
   ServerJobExchangeTransport,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { RunFailure, ServerJobRunChoices } from "./useInviterExchange";
@@ -115,38 +113,28 @@ function transportForEndpointChannel(
 
 /** The inputs {@link acceptorServerJobConfig} assembles a driver config from. */
 type AcceptorServerJobArgs = {
-  token: InvitationToken;
-  /** The invitation `token` was decoded from, which a WebRTC acceptance
-   * states. */
-  encoded?: string;
+  /** The invitation as the partner sent it. */
+  encoded: string;
   acceptorName: string;
   edits: AcceptorDataEdits;
   inputSource: JobInputSource;
   transport: ServerJobExchangeTransport;
   /** Whether several of THIS party's records may match one of the partner's, as
-   * the accepting operator set it at the seat. It rides the terms the console
-   * hands the CLI, so the run the console conducts presents the value the
-   * operator consented to. */
+   * the accepting operator set it at the seat. The console's `alcove accept`
+   * writes it into this party's terms, so the run the console conducts
+   * presents the value the operator consented to. */
   deduplicate: boolean;
 } & ServerJobRunChoices;
 
 /**
  * Assemble the driver config for a console server-job accept -- a file-drop,
- * SFTP or WebRTC exchange the console runs on this party's behalf. The SFTP
- * arm has no connection field: the console reads the operator-authored
- * connection off `GET /api/jobs/sftp`, so no host, credential, or fingerprint
+ * SFTP or WebRTC exchange the console runs on this party's behalf -- as an
+ * acceptance ({@link ServerJobAcceptanceDriverConfig}): the invitation as
+ * `encoded`, this party's name and `deduplicate`, and its choices, from which
+ * the console's `alcove accept` writes the working folder's `alcove.yaml` and
+ * `.alcove.key`. No arm has a connection field: the console holds the
+ * connection the operator set up, so no host, credential, or fingerprint
  * transits the browser.
- *
- * The WebRTC arm is an acceptance ({@link ServerJobAcceptanceDriverConfig}):
- * the invitation as `encoded`, this party's name and `deduplicate`, and its
- * choices, from which the console's `alcove accept` writes the working
- * folder's `alcove.yaml` and `.alcove.key`.
- *
- * On the other arms `linkageTerms` are the acceptor's OWN-PERSPECTIVE terms
- * ({@link deriveAcceptedLinkageTerms}, the same derivation
- * {@link acceptorExchangeDataSpec} applies on the browser path), never the raw
- * inviter-perspective `token.linkageTerms`, which would run the acceptor under
- * the wrong identity and output direction.
  *
  * The confirm-columns `edits` are threaded into the config so the CLI honors
  * them rather than inferring metadata from the CSV column names.
@@ -156,16 +144,7 @@ type AcceptorServerJobArgs = {
  *
  * @internal
  */
-export function acceptorServerJobConfig(
-  args: AcceptorServerJobArgs & {
-    transport: Exclude<ServerJobExchangeTransport, { channel: "webrtc" }>;
-  },
-): ServerJobExchangeDriverConfig;
-export function acceptorServerJobConfig(
-  args: AcceptorServerJobArgs & { encoded: string },
-): ServerJobExchangeDriverConfig | ServerJobAcceptanceDriverConfig;
 export function acceptorServerJobConfig({
-  token,
   encoded,
   acceptorName,
   edits,
@@ -176,54 +155,22 @@ export function acceptorServerJobConfig({
   options,
   runDiagnostics,
   receipts,
-}: AcceptorServerJobArgs):
-  ServerJobExchangeDriverConfig | ServerJobAcceptanceDriverConfig {
-  if (transport.channel === "webrtc") {
-    if (encoded === undefined)
-      throw new Error("a console WebRTC acceptance states its invitation");
-    if (inputSource.kind !== "workFile")
-      throw new Error("a console WebRTC acceptance reads a mounted input file");
-    return {
-      transport,
-      side: "acceptor",
-      invitation: encoded,
-      identity: acceptorName,
-      deduplicate,
-      inputSource,
-      metadata: edits.metadata,
-      standardization: edits.standardization,
-      ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
-      ...(options !== undefined ? { options } : {}),
-      ...(runDiagnostics !== undefined ? { runDiagnostics } : {}),
-      ...(receipts !== undefined ? { receipts } : {}),
-    };
-  }
+}: AcceptorServerJobArgs): ServerJobAcceptanceDriverConfig {
+  if (inputSource.kind !== "workFile")
+    throw new Error("a console acceptance reads a mounted input file");
   return {
     transport,
     side: "acceptor",
+    invitation: encoded,
+    identity: acceptorName,
+    deduplicate,
+    inputSource,
+    metadata: edits.metadata,
+    standardization: edits.standardization,
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
     ...(options !== undefined ? { options } : {}),
     ...(runDiagnostics !== undefined ? { runDiagnostics } : {}),
     ...(receipts !== undefined ? { receipts } : {}),
-    linkageTerms: deriveAcceptedLinkageTerms(
-      token.linkageTerms,
-      acceptorName,
-      deduplicate,
-    ),
-    sharedSecret: token.sharedSecret,
-    inputSource,
-    metadata: edits.metadata,
-    standardization: edits.standardization,
-    // The terms-side enforcement, mirrored from the invitation's declared
-    // `deduplicate` for the INVITER's own side exactly as the browser accept path
-    // does (prepareAcceptorExchange -> prepared.expectedPartnerDeduplicate). The
-    // console runs this config through `alcove exchange` at a separate
-    // invocation, so a binding held only in the browser's memory would bind
-    // nothing there; including it makes the CLI refuse an inviter presenting a
-    // value this acceptance did not consent to. Read off the token's own terms,
-    // never the derived acceptor perspective above, whose `deduplicate` is this
-    // party's own side and binds the inviter to nothing.
-    expectedPartnerDeduplicate: token.linkageTerms.deduplicate,
   };
 }
 
@@ -654,8 +601,7 @@ export function useAcceptorExchange({
       };
 
     // The console performs the server-job exchange: the driver POSTs the
-    // acceptor's OWN-PERSPECTIVE terms and the shared secret, or for a WebRTC
-    // acceptance the invitation itself, with the input source to the job API,
+    // invitation itself, with the input source, to the job API,
     // and maps the server's event stream onto the same lifecycle
     // events. It owns no peer connection or PSI library, so `acquire`/`generateOutput`
     // and the dial go unused on this path. The input source is a
@@ -670,7 +616,6 @@ export function useAcceptorExchange({
       const transport = await serverJobTransport();
       return createServerJobExchangeDriver({
         ...acceptorServerJobConfig({
-          token,
           encoded: invitation.encoded,
           acceptorName,
           edits,

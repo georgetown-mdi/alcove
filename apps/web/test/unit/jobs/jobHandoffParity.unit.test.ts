@@ -162,7 +162,7 @@ function maximalExchangeIntent(): JobSftpExchangeIntent {
     metadata: MAXIMAL_METADATA,
     standardization: MAXIMAL_STANDARDIZATION,
     expectedPartnerDeduplicate: false,
-    side: "acceptor",
+    side: "inviter",
     options: MAXIMAL_OPTIONS,
     eventStream: true,
     diagnosticRun: true,

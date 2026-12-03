@@ -57,9 +57,11 @@ import {
   acceptedConfigDocument,
   testSftpServerEntry,
   testSplitSftpServerEntry,
+  validFiledropAcceptanceIntent,
   validInputFileIntent,
   validIntent,
   validLinkageTerms,
+  validSftpAcceptanceIntent,
   validSftpIntent,
   validWebrtcAcceptanceIntent,
   validWebrtcIntent,
@@ -68,7 +70,7 @@ import {
 } from "../../utils/jobFixtures";
 
 import type {
-  JobWebrtcAcceptanceIntent,
+  JobAcceptanceIntent,
   JobWebrtcExchangeIntent,
 } from "@jobContract/intentSchemas";
 import type {
@@ -77,7 +79,8 @@ import type {
   Standardization,
   StandardizationStep,
 } from "@alcove/core";
-import type { AuthoredSignalingServer } from "@jobs/signalingServer";
+import type { AcceptedConnection } from "@jobs/intentConfig";
+import type { JobSftpServerEntry } from "@jobContract/sftpConnection";
 
 // The intent schema is the ONLY channel from the client into a CLI invocation.
 // These pin its injection-closure: unknown/injection-shaped values are rejected,
@@ -826,7 +829,7 @@ describe("a webrtc run's allowed relays", () => {
         validWebrtcAcceptanceIntent(
           allowedRelays !== undefined ? { allowedRelays } : {},
         ),
-        SERVER,
+        { channel: "webrtc", signalingServer: SERVER },
         { relay: invitationRelay },
       );
       const parsed = safeParseExchangeSpec(parseYaml(document));
@@ -871,10 +874,10 @@ describe("a webrtc run's allowed relays", () => {
 
 /** The `alcove.yaml` the stub's `accept` writes, as
  * {@link acceptedConfigDocument} describes it, with the edits an
- * acceptance of `intent` over `server` makes. */
+ * acceptance of `intent` over `held` makes. */
 function acceptedWith(
-  intent: JobWebrtcAcceptanceIntent,
-  server: AuthoredSignalingServer,
+  intent: JobAcceptanceIntent,
+  held: AcceptedConnection,
   written: Parameters<typeof acceptedConfigDocument>[0] = {},
   identityFile?: string,
 ): string {
@@ -884,7 +887,7 @@ function acceptedWith(
     (doc) => {
       for (const { path, value } of acceptanceConfigurationEdits(
         intent,
-        server,
+        held,
         identityFile,
       ))
         doc.setIn([...path], value);
@@ -893,7 +896,10 @@ function acceptedWith(
 }
 
 describe("the edits an acceptance makes to the alcove.yaml alcove accept wrote", () => {
-  const SERVER = { host: "peers.test", path: "/psi/", secure: true };
+  const SERVER: AcceptedConnection = {
+    channel: "webrtc",
+    signalingServer: { host: "peers.test", path: "/psi/", secure: true },
+  };
 
   test("are none where the intent states no choice and the server takes TLS", () => {
     expect(
@@ -953,10 +959,13 @@ describe("the edits an acceptance makes to the alcove.yaml alcove accept wrote",
       acceptedWith(
         validWebrtcAcceptanceIntent(),
         {
-          host: "127.0.0.1",
-          port: 9000,
-          path: "/",
-          secure: false,
+          channel: "webrtc",
+          signalingServer: {
+            host: "127.0.0.1",
+            port: 9000,
+            path: "/",
+            secure: false,
+          },
         },
         { server: { host: "127.0.0.1", port: 9000, path: "/" } },
       ),
@@ -982,6 +991,130 @@ describe("the edits an acceptance makes to the alcove.yaml alcove accept wrote",
       mode: "certificate",
       identity_file: "/data/identity.json",
     });
+  });
+
+  test("set the authored sftp connection in place of the block with the placeholder username", () => {
+    const serverEntry: JobSftpServerEntry = {
+      host: "sftp.partner.test",
+      port: 2222,
+      path: "/exchange",
+      username: "linkage",
+      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+      privateKey: "@/run/secrets/partner-key",
+    };
+    const document = acceptedWith(
+      validSftpAcceptanceIntent({ options: { pollIntervalMs: 5000 } }),
+      { channel: "sftp", serverEntry },
+      {
+        connection: {
+          channel: "sftp",
+          server: {
+            host: "sftp.partner.test",
+            port: 2222,
+            path: "/exchange",
+            username: "REPLACE_WITH_SSH_USERNAME",
+          },
+        },
+      },
+    );
+    const spec = safeParseExchangeSpec(parseYaml(document));
+    expect(spec.success).toBe(true);
+    const doc = parseYaml(document) as {
+      connection: Record<string, unknown>;
+    };
+    expect(doc.connection).toEqual({
+      channel: "sftp",
+      server: {
+        host: "sftp.partner.test",
+        port: 2222,
+        path: "/exchange",
+        username: "linkage",
+        host_key_fingerprint: TEST_HOST_KEY_FINGERPRINT,
+        private_key: "@/run/secrets/partner-key",
+      },
+      options: { poll_interval_ms: 5000 },
+    });
+  });
+
+  test.each([
+    [
+      "one shared folder",
+      { channel: "filedrop", path: "exchange" },
+      { channel: "filedrop", rendezvousPath: "/rendezvous" } as const,
+      { channel: "filedrop", path: "/rendezvous" },
+    ],
+    [
+      "a split pair",
+      {
+        channel: "filedrop",
+        inboundPath: "to-acceptor",
+        outboundPath: "to-inviter",
+        options: {
+          retainFiles: true,
+          locklessRendezvous: true,
+          timestampInFilename: true,
+        },
+      },
+      {
+        channel: "filedrop",
+        rendezvousPath: "/inbound",
+        outboundRendezvousPath: "/outbound",
+      } as const,
+      {
+        channel: "filedrop",
+        inbound_path: "/inbound",
+        outbound_path: "/outbound",
+        options: {
+          retain_files: true,
+          lockless_rendezvous: true,
+          timestamp_in_filename: true,
+        },
+      },
+    ],
+  ])(
+    "set the mounted folders in place of the folder names a filedrop invitation states, for %s",
+    (_, connection, held, expected) => {
+      const document = acceptedWith(validFiledropAcceptanceIntent(), held, {
+        connection,
+      });
+      expect(safeParseExchangeSpec(parseYaml(document)).success).toBe(true);
+      expect(
+        (parseYaml(document) as { connection: unknown }).connection,
+      ).toEqual(expected);
+    },
+  );
+});
+
+describe("sftp and filedrop acceptance intents", () => {
+  test.each([
+    ["sftp", validSftpAcceptanceIntent()],
+    ["filedrop", validFiledropAcceptanceIntent()],
+  ] as const)("admit an %s acceptance", (_, intent) => {
+    for (const schema of [jobExchangeIntentSchema, jobCreateIntentSchema])
+      expect(schema.safeParse(intent).success).toBe(true);
+  });
+
+  test.each([
+    ["relays", { allowedRelays: ["relay.example.org"] }],
+    ["a shared secret", { sharedSecret: "A".repeat(43) }],
+    ["linkage terms", { linkageTerms: validLinkageTerms() }],
+  ])("refuse an acceptance stating %s", (_, overrides) => {
+    for (const intent of [
+      validSftpAcceptanceIntent(),
+      validFiledropAcceptanceIntent(),
+    ])
+      for (const schema of [jobExchangeIntentSchema, jobCreateIntentSchema])
+        expect(schema.safeParse({ ...intent, ...overrides }).success).toBe(
+          false,
+        );
+  });
+
+  test("refuse an acceptor's run stating its terms in place of its invitation", () => {
+    for (const intent of [
+      validSftpIntent({ side: "acceptor" }),
+      validIntent({ side: "acceptor" }),
+    ])
+      expect(jobExchangeIntentSchema.safeParse(intent).success).toBe(false);
   });
 });
 
@@ -1044,10 +1177,14 @@ describe("jobExchangeIntentSchema rejects injection-shaped intents", () => {
   });
 
   test("admits only the two sides, and admits an intent stating none", () => {
-    for (const side of ["inviter", "acceptor"])
-      expect(
-        jobExchangeIntentSchema.safeParse({ ...validIntent(), side }).success,
-      ).toBe(true);
+    expect(
+      jobExchangeIntentSchema.safeParse({ ...validIntent(), side: "inviter" })
+        .success,
+    ).toBe(true);
+    expect(
+      jobExchangeIntentSchema.safeParse(validFiledropAcceptanceIntent())
+        .success,
+    ).toBe(true);
     expect(
       jobExchangeIntentSchema.safeParse({ ...validIntent(), side: "auditor" })
         .success,
