@@ -3,6 +3,7 @@ import type { Arguments } from "yargs";
 import {
   COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   endpointRequiresRetainedFiles,
+  failureCauseOf,
   firstLinkBehindTransportWraps,
   getLogger,
   InternalConsistencyError,
@@ -28,6 +29,7 @@ import {
   runsSinglePassLink,
   safeParseConnectionConfig,
   UsageError,
+  withTimeout,
 } from "@alcove/core";
 import type {
   BuiltInLinkageRuleSet,
@@ -38,6 +40,7 @@ import type {
   ExchangeDataSpec,
   FileDropConnectionConfig,
   FileSyncOptions,
+  FolderMissingCode,
   LinkageStrategy,
   LinkageTerms,
   Metadata,
@@ -53,6 +56,7 @@ import {
   persistFilledPayloadReceive,
   saveConfig,
 } from "./config";
+import { checkFiledropDirectory } from "./connection/localFSClient";
 import { outcomeLineWriter } from "./exchangeOutcome";
 import {
   configAppearedLateStep,
@@ -74,6 +78,7 @@ import {
 } from "./hostKeyTrust";
 import { checkInputFitsMainThreadHeap } from "./inputHeapCheck";
 import { openInputSource } from "./util/dataIo";
+import { InputNotFoundError } from "./util/exit";
 import { singleValue } from "./util/flags";
 import {
   isNoHealSaveFailure,
@@ -406,9 +411,17 @@ export function applyEndpointSplitDirectories(
     /* eslint-disable no-restricted-syntax -- both folder names come from the partner's invitation, so they keep the escape. */
     throw new UsageError(
       `the invitation names your folders "${inboundPath}" and ` +
-        `"${outboundPath}" without their paths; give the path of your ` +
-        `"${inboundPath}" folder in the URL and pass --outbound-path with the ` +
-        `absolute path of your "${outboundPath}" folder, and --retain-files.`,
+        `"${outboundPath}" without their paths. ` +
+        (urlConnection.channel === "sftp"
+          ? `Run again with your URL's path naming "${inboundPath}" on the ` +
+            `server, and --outbound-path=<YOUR PATH TO "${outboundPath}"> ` +
+            "--retain-files."
+          : "Run again with the path of each on this computer in place of " +
+            "the URL: " +
+            ownSplitFolderArguments(
+              `<YOUR PATH TO "${inboundPath}">`,
+              `<YOUR PATH TO "${outboundPath}">`,
+            )),
     );
     /* eslint-enable no-restricted-syntax */
   }
@@ -447,15 +460,132 @@ export function applyEndpointSplitDirectories(
   return { connection: result, endpointDirectories: directories };
 }
 
+/**
+ * The arguments that name an online acceptor's own folders for a split
+ * filedrop invitation, typed in place of the URL: the folder it reads from as
+ * the URL, the folder it writes to as `--outbound-path`, and the retain mode a
+ * split pair requires.
+ */
+export function ownSplitFolderArguments(
+  readFrom: string,
+  writeTo: string,
+): string {
+  return `--outbound-path=${writeTo} --retain-files file://${readFrom}`;
+}
+
+/** {@link ownSplitFolderArguments} with a placeholder for each folder. */
+export const OWN_SPLIT_FOLDER_ARGUMENTS_TEMPLATE = ownSplitFolderArguments(
+  "<YOUR PATH TO THE FOLDER YOU READ FROM>",
+  "<YOUR PATH TO THE FOLDER YOU WRITE TO>",
+);
+
+/**
+ * Whether `folderPath` is written as a network path: two leading separators
+ * of either kind, which Windows opens as a UNC path on the host it names.
+ * Decided by the text alone, the same on every platform.
+ *
+ * @internal exported for testing
+ */
+export function isNetworkFolderPath(folderPath: string): boolean {
+  return /^[/\\]{2}/.test(folderPath);
+}
+
+/**
+ * The refusal for a filedrop folder pair taken from the invitation when either
+ * folder is not on this computer, checked before the terms are shown: the pair
+ * is the inviter's own paths, which name this computer's folders only where
+ * both parties mount the share at the same place. Undefined when neither
+ * folder is refused. Each folder goes through the run's own check
+ * ({@link checkFiledropDirectory}) under the run's deadline, `deadlineMs`, and
+ * the refusal takes its exit code from what that check reports: 66
+ * ({@link InputNotFoundError}) for nothing at the path, 64
+ * ({@link UsageError}) for something other than a folder. A check that
+ * outlasts the deadline, or fails otherwise, is left to the run.
+ *
+ * A folder written as a network path ({@link isNetworkFolderPath}) is not
+ * opened: opening it would contact a host the partner chose before the
+ * operator has agreed to anything. The run checks it after consent.
+ *
+ * `runs` is whether the acceptance goes on to run the exchange. An acceptance
+ * that does not run is shown the refusal as a warning, so its steps name what
+ * to do before `alcove exchange` rather than asking to run the accept again,
+ * which the key file it writes would refuse.
+ */
+export async function endpointFoldersRefusal(
+  directories: EndpointDirectories,
+  deadlineMs: number,
+  runs = true,
+): Promise<InputNotFoundError | UsageError | undefined> {
+  const { inboundPath, outboundPath } = directories;
+  // Both checks at once, so a stalled mount holds the acceptance for one
+  // deadline rather than one per folder.
+  const checked = await Promise.all(
+    [inboundPath, outboundPath].map(
+      async (
+        folderPath,
+      ): Promise<Array<{ folderPath: string; code: FolderMissingCode }>> => {
+        if (isNetworkFolderPath(folderPath)) return [];
+        try {
+          await withTimeout(
+            checkFiledropDirectory(folderPath),
+            deadlineMs,
+            `timed out checking ${folderPath} after ${deadlineMs} ms`,
+          );
+          return [];
+        } catch (err) {
+          const cause = failureCauseOf(err);
+          return cause?.kind === "folder-missing"
+            ? [{ folderPath, code: cause.code }]
+            : [];
+        }
+      },
+    ),
+  );
+  const problems = checked.flat();
+  if (problems.length === 0) return undefined;
+  // Both paths come from the partner's invitation, composed raw for the
+  // display sink to escape.
+  const stated = problems
+    .map(({ folderPath, code }) =>
+      code === "ENOENT"
+        ? `"${folderPath}" does not exist`
+        : `"${folderPath}" does not name a folder`,
+    )
+    .join(" and ");
+  const allAbsent = problems.every(({ code }) => code === "ENOENT");
+  const steps = runs
+    ? "Run again with your own folders in place of the URL: " +
+      OWN_SPLIT_FOLDER_ARGUMENTS_TEMPLATE +
+      (allAbsent
+        ? `. ${
+            problems.length === 1
+              ? "If the shared folder should be at that same path on this " +
+                "computer, mount it there and run again."
+              : "If the shared folders should be at those same paths on this " +
+                "computer, mount them there and run again."
+          }`
+        : "")
+    : "Before running 'alcove exchange', " +
+      (allAbsent
+        ? `mount the shared ${problems.length === 1 ? "folder at that path" : "folders at those paths"}, or edit`
+        : "edit") +
+      " the configuration's connection block to name your own folders.";
+  const message =
+    `this invitation names "${inboundPath}" as the folder you read from and ` +
+    `"${outboundPath}" as the folder you write to, and on this computer ` +
+    `${stated}. ${steps}`;
+  return allAbsent ? new InputNotFoundError(message) : new UsageError(message);
+}
+
 // --- connection -> endpoint (producer) --------------------------------------
 
 /**
- * The credential-free connection-endpoint producer lives in @alcove/core (one
- * definition shared with the web mint layer, next to the endpoint schemas);
- * re-exported here so the CLI's invitation call sites keep importing it from
- * this module. Its EndpointSourceConnectionConfig parameter is structurally the
- * CLI's ProtocolConnectionConfig (both narrow ConnectionConfig to the three
- * channels an exchange runs on), so the invite-side callers pass their
+ * The credential-free connection-endpoint producer lives in @alcove/core, next
+ * to the endpoint schemas; re-exported here so the CLI's invitation call sites
+ * keep importing it from this module. Its EndpointSourceConnectionConfig
+ * parameter is structurally the CLI's ProtocolConnectionConfig less filedrop,
+ * whose invitation names its folders (filedropInvitationEndpoint in
+ * commands/invite.ts), so the invite-side callers pass an sftp or webrtc
  * connection unchanged.
  */
 export { endpointFromConnection } from "@alcove/core";

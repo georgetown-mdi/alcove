@@ -250,13 +250,15 @@ function logAcceptanceRunsExchange(
 }
 
 /**
- * The directory pair an acceptance takes from the invitation's endpoint, and
+ * The directory pair an acceptance takes from the invitation's endpoint,
  * whether this acceptance runs the exchange in it now (online) or records it in
- * the configuration it writes for a later `alcove exchange` (offline).
+ * the configuration it writes for a later `alcove exchange` (offline), and
+ * whether the pair takes the place of the path in the acceptance's own URL.
  */
 export interface EndpointDirectoriesOnSurface {
   directories: EndpointDirectories;
   runsExchange: boolean;
+  replacesUrlPath: boolean;
 }
 
 /**
@@ -284,47 +286,60 @@ function logEndpointDirectoryLines(
  * both, and says what confirming does with them: online, the run reads and
  * writes exchange files there and the configuration keeps them (a fresh one
  * records them, a kept one already holds them); offline, the configuration it
- * writes records them for `alcove exchange`.
+ * writes records them for `alcove exchange`. Where the pair takes the place of
+ * the URL's path, it says so, and where a prompt follows names the arguments
+ * that use the operator's own directories instead.
  */
 function logEndpointDirectories(
   emit: ConsentSurfaceSink,
-  { directories, runsExchange }: EndpointDirectoriesOnSurface,
+  { directories, runsExchange, replacesUrlPath }: EndpointDirectoriesOnSurface,
   promptFollows: boolean,
 ): void {
+  const inPlaceOfUrlPath = replacesUrlPath
+    ? ", in place of the path in your URL"
+    : "";
+  // With no prompt the acceptance goes on to write its configuration (and,
+  // offline, its key file, which refuses a second acceptance), so only an edit
+  // to that configuration changes the directories.
+  const ownDirectories =
+    replacesUrlPath && promptFollows
+      ? "To use your own directories, decline and run again with your URL " +
+        "naming the directory you read from, --outbound-path naming the one " +
+        "you write to, and --retain-files."
+      : "To use your own directories, edit the configuration's connection " +
+        "block before " +
+        (runsExchange && !promptFollows
+          ? "the next 'alcove exchange'."
+          : "running 'alcove exchange'.");
   if (runsExchange) {
     emit(
       "This acceptance runs the exchange in the two directories this " +
-        "invitation names, in place of the path in your URL:",
+        `invitation names${inPlaceOfUrlPath}:`,
     );
     logEndpointDirectoryLines(emit, directories);
     emit(
       promptFollows
         ? "  Confirming runs the exchange in these directories, and your " +
-            "configuration keeps them for later exchanges. To use your own " +
-            "directories, decline and run again with --outbound-path."
+            `configuration keeps them for later exchanges. ${ownDirectories}`
         : "  This run reads and writes the exchange files in these " +
             "directories, and your configuration keeps them for later " +
             "exchanges; --consent-to-terms recorded that consent in advance. " +
-            "To use your own directories, run again with --outbound-path.",
+            ownDirectories,
     );
     return;
   }
   emit(
     "The configuration this acceptance writes uses the two directories this " +
-      "invitation names:",
+      `invitation names${inPlaceOfUrlPath}:`,
   );
   logEndpointDirectoryLines(emit, directories);
   emit(
     promptFollows
       ? "  Confirming records these directories in your configuration, where " +
-          "'alcove exchange' reads and writes the exchange files. To use your " +
-          "own directories, edit the configuration's connection block before " +
-          "running 'alcove exchange'."
+          `'alcove exchange' reads and writes the exchange files. ${ownDirectories}`
       : "  This acceptance records these directories in your configuration, " +
           "where 'alcove exchange' reads and writes the exchange files; " +
-          "--consent-to-terms recorded that consent in advance. To use your " +
-          "own directories, edit the configuration's connection block before " +
-          "running 'alcove exchange'.",
+          `--consent-to-terms recorded that consent in advance. ${ownDirectories}`,
   );
 }
 

@@ -17,13 +17,16 @@ import type { ConnectionConfig } from "./connection.js";
  * Channels are named one by one rather than aliasing
  * {@link ConnectionConfig} (the allowlist convention in CONTRIBUTING.md),
  * so a channel added to that union is rejected here until its locator
- * fields are decided. Mirrors the CLI's `ProtocolConnectionConfig`; the
- * check that the two stay in step lives where both are visible
- * (apps/cli/test/unit/protocolEndpointParity.test.ts).
+ * fields are decided. A filedrop connection is not one: its path is where
+ * this machine mounts the folder, which the partner's machine does not
+ * share, so a filedrop invitation names its folders by name and its producer
+ * is the inviting app's own. Mirrors the CLI's `ProtocolConnectionConfig`
+ * less filedrop; the check that the two stay in step lives where both are
+ * visible (apps/cli/test/unit/protocolEndpointParity.test.ts).
  */
 export type EndpointSourceConnectionConfig = Extract<
   ConnectionConfig,
-  { channel: "sftp" | "filedrop" | "webrtc" }
+  { channel: "sftp" | "webrtc" }
 >;
 
 /**
@@ -144,62 +147,37 @@ export function endpointFromConnection(
     };
   }
 
-  if (connection.channel === "webrtc") {
-    const { server } = connection;
-    requireFits("connection host", server.host, MAX_ENDPOINT_HOST_LENGTH);
-    requireFits("connection path", server.path, MAX_ENDPOINT_PATH_LENGTH);
-    const relay = relayLocatorFromOwnRelay({
-      turn: turnServerEntries(connection.turn)
-        .filter(
-          (entry) =>
-            entry.username === undefined &&
-            entry.credential === undefined &&
-            turnUrlIsAllowed(entry.url, connection.allowedRelays),
-        )
-        .map((entry) => entry.url),
-      stun: connection.stun,
-      websocket:
-        connection.websocketRelay !== undefined &&
-        webSocketRelayUrlIsAllowed(
-          connection.websocketRelay,
-          connection.allowedRelays,
-        )
-          ? connection.websocketRelay
-          : undefined,
-      websocketExchangeId: connection.relayRegistrar?.exchangeId,
-    });
-    return {
-      channel: "webrtc",
-      host: server.host,
-      port: reachablePort(server.port),
-      // The signaling mount point, dropped when blank (see the doc comment); a
-      // dead branch for the CLI's callers, which never mint an empty one.
-      path:
-        server.path !== undefined && server.path !== ""
-          ? server.path
-          : undefined,
-      ...(relay !== undefined ? { relay } : {}),
-    };
-  }
-
-  // filedrop: the locator is the directory only -- no host/port/credentials.
-  requireFits("connection path", connection.path, MAX_ENDPOINT_PATH_LENGTH);
-  requireFits("inbound_path", connection.inboundPath, MAX_ENDPOINT_PATH_LENGTH);
-  requireFits(
-    "outbound_path",
-    connection.outboundPath,
-    MAX_ENDPOINT_PATH_LENGTH,
-  );
-  if (connection.inboundPath !== undefined)
-    // Split-directory connection: emit the pair verbatim (swapped by the
-    // acceptor, as in the sftp branch above).
-    return {
-      channel: "filedrop",
-      inboundPath: connection.inboundPath,
-      outboundPath: connection.outboundPath,
-    };
+  const { server } = connection;
+  requireFits("connection host", server.host, MAX_ENDPOINT_HOST_LENGTH);
+  requireFits("connection path", server.path, MAX_ENDPOINT_PATH_LENGTH);
+  const relay = relayLocatorFromOwnRelay({
+    turn: turnServerEntries(connection.turn)
+      .filter(
+        (entry) =>
+          entry.username === undefined &&
+          entry.credential === undefined &&
+          turnUrlIsAllowed(entry.url, connection.allowedRelays),
+      )
+      .map((entry) => entry.url),
+    stun: connection.stun,
+    websocket:
+      connection.websocketRelay !== undefined &&
+      webSocketRelayUrlIsAllowed(
+        connection.websocketRelay,
+        connection.allowedRelays,
+      )
+        ? connection.websocketRelay
+        : undefined,
+    websocketExchangeId: connection.relayRegistrar?.exchangeId,
+  });
   return {
-    channel: "filedrop",
-    path: connection.path,
+    channel: "webrtc",
+    host: server.host,
+    port: reachablePort(server.port),
+    // The signaling mount point, dropped when blank (see the doc comment); a
+    // dead branch for the CLI's callers, which never mint an empty one.
+    path:
+      server.path !== undefined && server.path !== "" ? server.path : undefined,
+    ...(relay !== undefined ? { relay } : {}),
   };
 }

@@ -4,7 +4,15 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 import type { Arguments } from "yargs";
 import logLibrary from "loglevel";
 import YAML from "yaml";
@@ -2968,6 +2976,8 @@ function onlineSplitFixture(): {
 describe("online accept: invitation-endpoint split directories", () => {
   test("validateAccept: online auto-applies a split endpoint's mirror-swapped directories", async () => {
     const { dir, input, configFile, keyFile } = onlineSplitFixture();
+    // Server paths, absent from this computer: an sftp pair is not looked for
+    // locally.
     const endpoint: ConnectionEndpoint = {
       channel: "sftp",
       host: "inviter-host",
@@ -3066,8 +3076,8 @@ describe("online accept: invitation-endpoint split directories", () => {
       expect(refusal).toBeInstanceOf(UsageError);
       const { message } = refusal as UsageError;
       expect(message).toContain(
-        'pass --outbound-path with the absolute path of your "to-agency-a" ' +
-          "folder",
+        '--outbound-path=<YOUR PATH TO "to-agency-a"> --retain-files ' +
+          'file://<YOUR PATH TO "to-agency-b">',
       );
       expect(message).not.toContain("must be an absolute path");
       expect(fs.existsSync(configFile)).toBe(false);
@@ -3152,8 +3162,8 @@ describe("online accept: invitation-endpoint split directories", () => {
       }).catch((error: unknown) => error);
       expect(refusal).toBeInstanceOf(UsageError);
       expect((refusal as UsageError).message).toContain(
-        'give the path of your "to-agency-b" folder in the URL and pass ' +
-          '--outbound-path with the absolute path of your "to-agency-a" folder',
+        '--outbound-path=<YOUR PATH TO "to-agency-a"> --retain-files ' +
+          'file://<YOUR PATH TO "to-agency-b">',
       );
 
       const ready = await validateAccept({
@@ -3213,12 +3223,16 @@ describe("online accept: invitation-endpoint split directories", () => {
 
   test("validateAccept: online grafts a filedrop endpoint giving absolute paths", async () => {
     const { dir, input, configFile, keyFile } = onlineSplitFixture();
+    const fromInviter = path.join(dir, "from-inviter");
+    const toInviter = path.join(dir, "to-inviter");
+    fs.mkdirSync(fromInviter);
+    fs.mkdirSync(toInviter);
     try {
       const encoded = await encodeInvitation(
         splitEndpointToken(FUTURE(), {
           channel: "filedrop",
-          inboundPath: "/mnt/share/from-inviter",
-          outboundPath: "/mnt/share/to-inviter",
+          inboundPath: fromInviter,
+          outboundPath: toInviter,
         }),
       );
       const ready = await validateAccept({
@@ -3236,9 +3250,70 @@ describe("online accept: invitation-endpoint split directories", () => {
       const { connection } = ready;
       if (connection.channel !== "filedrop")
         throw new Error("expected filedrop");
-      expect(connection.inboundPath).toBe("/mnt/share/to-inviter");
-      expect(connection.outboundPath).toBe("/mnt/share/from-inviter");
+      expect(connection.inboundPath).toBe(toInviter);
+      expect(connection.outboundPath).toBe(fromInviter);
       expect(connection.options?.retainFiles).toBe(true);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("validateAccept: online refuses a filedrop endpoint's absolute pair absent from this computer", async () => {
+    const { dir, input, configFile, keyFile } = onlineSplitFixture();
+    try {
+      const encoded = await encodeInvitation(
+        splitEndpointToken(FUTURE(), {
+          channel: "filedrop",
+          inboundPath: path.join(dir, "from-inviter"),
+          outboundPath: path.join(dir, "to-inviter"),
+        }),
+      );
+      const refusal = await validateAccept({
+        resolved: {
+          mode: "online",
+          url: platformFileUrl("/mnt/ignored"),
+          invitation: encoded,
+          input,
+        },
+        options: testOptions({ configFile, keyFile }),
+        log: silentLog,
+      }).catch((error: unknown) => error);
+      expect(refusal).toBeInstanceOf(InputNotFoundError);
+      expect((refusal as Error).message).toContain(
+        "--outbound-path=<YOUR PATH TO THE FOLDER YOU WRITE TO> " +
+          "--retain-files file://<YOUR PATH TO THE FOLDER YOU READ FROM>",
+      );
+      expect(fs.existsSync(configFile)).toBe(false);
+      expect(fs.existsSync(keyFile)).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("validateAccept: online refuses an absent filedrop pair before asking for the identity", async () => {
+    const { dir, input, configFile, keyFile } = onlineSplitFixture();
+    try {
+      const encoded = await encodeInvitation(
+        splitEndpointToken(FUTURE(), {
+          channel: "filedrop",
+          inboundPath: path.join(dir, "from-inviter"),
+          outboundPath: path.join(dir, "to-inviter"),
+        }),
+      );
+      const askIdentity = vi.fn().mockResolvedValue("Agency B");
+      const refusal = await validateAccept({
+        resolved: {
+          mode: "online",
+          url: platformFileUrl("/mnt/ignored"),
+          invitation: encoded,
+          input,
+        },
+        options: testOptions({ configFile, keyFile, identity: undefined }),
+        askIdentity,
+        log: silentLog,
+      }).catch((error: unknown) => error);
+      expect(refusal).toBeInstanceOf(InputNotFoundError);
+      expect(askIdentity).not.toHaveBeenCalled();
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -4459,10 +4534,14 @@ const DECLINE_LINE = "invitation declined; no files were written";
 describe("handler: an acceptance names the directories its invitation supplies", () => {
   stdinIsTerminalForEachTest();
 
-  // The inviter's pair; this party reads where the inviter writes and writes
-  // where the inviter reads.
-  const inviterIn = platformAbsolutePath("/srv/exchange/inviter-in");
-  const inviterOut = platformAbsolutePath("/srv/exchange/inviter-out");
+  // The inviter's pair, both folders on this computer; this party reads where
+  // the inviter writes and writes where the inviter reads.
+  const share = fs.mkdtempSync(path.join(tmpdir(), "alcove-accept-share-"));
+  afterAll(() => fs.rmSync(share, { recursive: true, force: true }));
+  const inviterIn = path.join(share, "inviter-in");
+  const inviterOut = path.join(share, "inviter-out");
+  fs.mkdirSync(inviterIn);
+  fs.mkdirSync(inviterOut);
   const splitEndpoint: ConnectionEndpoint = {
     channel: "filedrop",
     inboundPath: inviterIn,
@@ -4477,6 +4556,9 @@ describe("handler: an acceptance names the directories its invitation supplies",
   const outboundLine =
     "  outbound directory, where you write your files: " +
     pathAsDisplayed(inviterIn);
+  const ownDirectoriesStep =
+    "run again with your URL naming the directory you read from, " +
+    "--outbound-path naming the one you write to, and --retain-files.";
   const url = platformFileUrl("/mnt/share").href;
 
   test("handler: both directories are shown before the question, which states the run", async () => {
@@ -4503,7 +4585,7 @@ describe("handler: an acceptance names the directories its invitation supplies",
         outboundLine,
         "  Confirming runs the exchange in these directories, and your " +
           "configuration keeps them for later exchanges. To use your own " +
-          "directories, decline and run again with --outbound-path.",
+          `directories, decline and ${ownDirectoriesStep}`,
       ]);
       expect(heading).toBeLessThan(atPrompt!.indexOf(SURFACE_HEADING));
       // Repeated as the last lines before the question, so the paths are on
@@ -4615,11 +4697,272 @@ describe("handler: an acceptance names the directories its invitation supplies",
         outboundLine,
       ]);
       expect(heading).toBeLessThan(started);
-      expect(lines[heading + 3]).toContain(
-        "--consent-to-terms recorded that consent in advance",
+      expect(lines[heading + 3]).toBe(
+        "  This run reads and writes the exchange files in these " +
+          "directories, and your configuration keeps them for later " +
+          "exchanges; --consent-to-terms recorded that consent in advance. " +
+          "To use your own directories, edit the configuration's connection " +
+          "block before the next 'alcove exchange'.",
       );
     } finally {
       runOnlineBootstrapMock.mockReset();
+      fs.rmSync(fixture.dir, { recursive: true, force: true });
+    }
+  });
+
+  test("handler: an online acceptance under --no-run and --consent-to-terms says to edit the configuration it writes", async () => {
+    const fixture = offlineAcceptFixture();
+    try {
+      const encoded = await encodeInvitation(
+        splitEndpointToken(FUTURE(), splitEndpoint),
+      );
+      const { stderrWrites } = await runOfflineAcceptCapturingStdio({
+        encoded,
+        fixture,
+        url,
+        flags: { run: false, "consent-to-terms": true },
+      });
+      expect(promptConfirmMock).not.toHaveBeenCalled();
+      const lines = stderrLines(stderrWrites);
+      const heading = lines.indexOf(
+        "The configuration this acceptance writes uses the two directories " +
+          "this invitation names, in place of the path in your URL:",
+      );
+      expect(heading).toBeGreaterThanOrEqual(0);
+      expect(lines[heading + 3]).toBe(
+        "  This acceptance records these directories in your configuration, " +
+          "where 'alcove exchange' reads and writes the exchange files; " +
+          "--consent-to-terms recorded that consent in advance. To use your " +
+          "own directories, edit the configuration's connection block before " +
+          "running 'alcove exchange'.",
+      );
+      expect(fs.existsSync(fixture.keyFile)).toBe(true);
+    } finally {
+      fs.rmSync(fixture.dir, { recursive: true, force: true });
+    }
+  });
+
+  test("handler: an online acceptance under --no-run says the pair replaces its URL's path", async () => {
+    const fixture = offlineAcceptFixture();
+    try {
+      const encoded = await encodeInvitation(
+        splitEndpointToken(FUTURE(), splitEndpoint),
+      );
+      let atPrompt: Array<string> | undefined;
+      await runOfflineAcceptCapturingStdio({
+        encoded,
+        fixture,
+        url,
+        flags: { run: false },
+        onPrompt: (stderrWrites) => {
+          atPrompt = stderrLines([...stderrWrites]);
+          return false;
+        },
+      });
+      expect(atPrompt).toBeDefined();
+      const heading = atPrompt!.indexOf(
+        "The configuration this acceptance writes uses the two directories " +
+          "this invitation names, in place of the path in your URL:",
+      );
+      expect(heading).toBeGreaterThanOrEqual(0);
+      expect(atPrompt![heading + 3]).toBe(
+        "  Confirming records these directories in your configuration, where " +
+          "'alcove exchange' reads and writes the exchange files. To use your " +
+          `own directories, decline and ${ownDirectoriesStep}`,
+      );
+    } finally {
+      fs.rmSync(fixture.dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("handler: an online acceptance stops before its terms when the invitation's folders are absent", () => {
+  stdinIsTerminalForEachTest();
+
+  const ownFoldersArguments =
+    "--outbound-path=<YOUR PATH TO THE FOLDER YOU WRITE TO> --retain-files " +
+    "file://<YOUR PATH TO THE FOLDER YOU READ FROM>";
+
+  async function acceptWithFolders(params: {
+    missing: "inbound" | "outbound";
+    flags?: Record<string, unknown>;
+  }): Promise<void> {
+    const fixture = offlineAcceptFixture();
+    // The inviter's pair; the acceptor reads from the inviter's outbound.
+    const inviterIn = path.join(fixture.dir, "inviter-in");
+    const inviterOut = path.join(fixture.dir, "inviter-out");
+    const absent = params.missing === "inbound" ? inviterOut : inviterIn;
+    fs.mkdirSync(params.missing === "inbound" ? inviterIn : inviterOut);
+    const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
+    const exit = captureProcessExit();
+    const stdio = captureStdio();
+    try {
+      const encoded = await encodeInvitation(
+        splitEndpointToken(FUTURE(), {
+          channel: "filedrop",
+          inboundPath: inviterIn,
+          outboundPath: inviterOut,
+        }),
+      );
+      await expect(
+        acceptHandler({
+          _: [],
+          $0: "alcove",
+          identity: "Agency B",
+          args: [platformFileUrl("/mnt/share").href, encoded, fixture.input],
+          "config-file": fixture.configFile,
+          "key-file": fixture.keyFile,
+          record: false,
+          ...params.flags,
+        } as unknown as Arguments),
+      ).rejects.toThrow("exit:66");
+      expect(exit).toHaveBeenCalledWith(66);
+      const stderr = stdio.stderrWrites.join("");
+      expect(stderr).toContain(
+        `"${pathAsDisplayed(inviterOut)}" as the folder you read from and ` +
+          `"${pathAsDisplayed(inviterIn)}" as the folder you write to, and on ` +
+          `this computer "${pathAsDisplayed(absent)}" does not exist.`,
+      );
+      expect(stderr).toContain(ownFoldersArguments);
+      expect(stderr).not.toContain(SURFACE_HEADING);
+      expect(promptConfirmMock).not.toHaveBeenCalled();
+      expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+      expect(fs.existsSync(fixture.configFile)).toBe(false);
+      expect(fs.existsSync(fixture.keyFile)).toBe(false);
+    } finally {
+      stdio.restore();
+      exit.mockRestore();
+      runOnlineBootstrapMock.mockReset();
+      fs.rmSync(fixture.dir, { recursive: true, force: true });
+    }
+  }
+
+  test.each(["inbound", "outbound"] as const)(
+    "handler: a missing %s folder stops an interactive acceptance with exit 66",
+    async (missing) => {
+      await acceptWithFolders({ missing });
+    },
+  );
+
+  test.each(["inbound", "outbound"] as const)(
+    "handler: a missing %s folder stops an acceptance under --consent-to-terms with exit 66",
+    async (missing) => {
+      await acceptWithFolders({
+        missing,
+        flags: { "consent-to-terms": true },
+      });
+    },
+  );
+
+  test("handler: a missing folder under --no-run is a warning, and the acceptance goes on to its terms", async () => {
+    const fixture = offlineAcceptFixture();
+    const inviterIn = path.join(fixture.dir, "inviter-in");
+    const inviterOut = path.join(fixture.dir, "inviter-out");
+    fs.mkdirSync(inviterIn);
+    try {
+      const encoded = await encodeInvitation(
+        splitEndpointToken(FUTURE(), {
+          channel: "filedrop",
+          inboundPath: inviterIn,
+          outboundPath: inviterOut,
+        }),
+      );
+      const { stderrWrites } = await runOfflineAcceptCapturingStdio({
+        encoded,
+        fixture,
+        url: platformFileUrl("/mnt/share").href,
+        flags: { run: false },
+        onPrompt: () => false,
+      });
+      expect(promptConfirmMock).toHaveBeenCalledTimes(1);
+      const stderr = stderrWrites.join("");
+      const warning = stderr.indexOf(
+        `on this computer "${pathAsDisplayed(inviterOut)}" does not exist. ` +
+          "Before running 'alcove exchange', mount the shared folder at " +
+          "that path, or edit the configuration's connection block to name " +
+          "your own folders.",
+      );
+      expect(stderr).not.toContain("Run again");
+      expect(warning).toBeGreaterThanOrEqual(0);
+      expect(warning).toBeLessThan(stderr.indexOf(SURFACE_HEADING));
+      expect(stderr).toContain(DECLINE_LINE);
+    } finally {
+      promptConfirmMock.mockReset();
+      fs.rmSync(fixture.dir, { recursive: true, force: true });
+    }
+  });
+
+  test("handler: a folder check that never settles does not hold the acceptance past its deadline", async () => {
+    const fixture = offlineAcceptFixture();
+    const inviterIn = path.join(fixture.dir, "inviter-in");
+    const inviterOut = path.join(fixture.dir, "inviter-out");
+    const stalled = [inviterIn, inviterOut];
+    const realAccess = fs.promises.access.bind(fs.promises);
+    const access = vi
+      .spyOn(fs.promises, "access")
+      .mockImplementation((target, mode) =>
+        stalled.includes(String(target))
+          ? new Promise<void>(() => undefined)
+          : realAccess(target, mode),
+      );
+    try {
+      const encoded = await encodeInvitation(
+        splitEndpointToken(FUTURE(), {
+          channel: "filedrop",
+          inboundPath: inviterIn,
+          outboundPath: inviterOut,
+        }),
+      );
+      const { stderrWrites } = await runOfflineAcceptCapturingStdio({
+        encoded,
+        fixture,
+        url: platformFileUrl("/mnt/share").href,
+        flags: { "connection-timeout": "1s" },
+        onPrompt: () => false,
+      });
+      const checked = access.mock.calls.map(([target]) => String(target));
+      for (const folder of stalled) expect(checked).toContain(folder);
+      expect(promptConfirmMock).toHaveBeenCalledTimes(1);
+      expect(stderrWrites.join("")).toContain(DECLINE_LINE);
+    } finally {
+      access.mockRestore();
+      promptConfirmMock.mockReset();
+      fs.rmSync(fixture.dir, { recursive: true, force: true });
+    }
+  });
+
+  test("handler: a pair written as network paths is not opened before the terms", async () => {
+    const fixture = offlineAcceptFixture();
+    const inviterIn = "//partner.example/share/inviter-in";
+    const inviterOut = "\\\\partner.example\\share\\inviter-out";
+    const networkPaths = [inviterIn, inviterOut];
+    const access = vi.spyOn(fs.promises, "access");
+    const stat = vi.spyOn(fs.promises, "stat");
+    try {
+      const encoded = await encodeInvitation(
+        splitEndpointToken(FUTURE(), {
+          channel: "filedrop",
+          inboundPath: inviterIn,
+          outboundPath: inviterOut,
+        }),
+      );
+      const { stderrWrites } = await runOfflineAcceptCapturingStdio({
+        encoded,
+        fixture,
+        url: platformFileUrl("/mnt/share").href,
+        onPrompt: () => false,
+      });
+      expect(promptConfirmMock).toHaveBeenCalledTimes(1);
+      expect(stderrWrites.join("")).toContain(DECLINE_LINE);
+      const opened = [...access.mock.calls, ...stat.mock.calls].map(
+        ([target]) => String(target),
+      );
+      for (const networkPath of networkPaths)
+        expect(opened).not.toContain(networkPath);
+    } finally {
+      access.mockRestore();
+      stat.mockRestore();
+      promptConfirmMock.mockReset();
       fs.rmSync(fixture.dir, { recursive: true, force: true });
     }
   });

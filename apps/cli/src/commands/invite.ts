@@ -136,6 +136,7 @@ import {
   loadInputRows,
   logOnlineBootstrapOutcome,
   looksLikeUrl,
+  OWN_SPLIT_FOLDER_ARGUMENTS_TEMPLATE,
   parseLinkageStrategyFlag,
   prepareForOnlineExchange,
   runOnlineBootstrap,
@@ -2103,10 +2104,7 @@ function partnerServerArgument(
 ): string {
   if (url.protocol !== "file:") return redactUrlCredentials(url);
   if (!isSplitFiledropEndpoint(endpoint)) return SHARED_FOLDER_PLACEHOLDER;
-  return (
-    "--outbound-path=<YOUR PATH TO THE FOLDER YOU WRITE TO> --retain-files " +
-    "file://<YOUR PATH TO THE FOLDER YOU READ FROM>"
-  );
+  return OWN_SPLIT_FOLDER_ARGUMENTS_TEMPLATE;
 }
 
 function isSplitFiledropEndpoint(

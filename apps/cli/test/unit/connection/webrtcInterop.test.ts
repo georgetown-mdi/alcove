@@ -136,11 +136,9 @@ describe("the locator a CLI inviter mints from its URL", () => {
       // the partner's own client fills in from a default of its own, which is
       // exactly the divergence a shared vector exists to pin -- so the mint is
       // compared as a whole object, not field by field.
-      expect(
-        endpointFromConnection(
-          inviterConnectionFromURL(new URL(inviteUrl), {}),
-        ),
-      ).toEqual(endpoint);
+      const connection = inviterConnectionFromURL(new URL(inviteUrl), {});
+      if (connection.channel !== "webrtc") throw new Error("expected webrtc");
+      expect(endpointFromConnection(connection)).toEqual(endpoint);
     },
   );
 

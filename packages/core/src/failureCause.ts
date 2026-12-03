@@ -830,8 +830,8 @@ const SENTENCES: {
     ".",
   "folder-missing": ({ path, code }) =>
     code === "ENOENT"
-      ? `The shared folder ${path} does not exist (ENOENT).`
-      : `The shared folder path ${path} does not name a folder (ENOTDIR).`,
+      ? `The folder ${path} does not exist (ENOENT).`
+      : `The path ${path} does not name a folder (ENOTDIR).`,
   "relay-registrar-unreachable": relayRegistrarUnreachableSentence,
   "partner-stopped-responding": ({ silentMs }) =>
     "Your partner stopped responding during matching: nothing arrived from " +
