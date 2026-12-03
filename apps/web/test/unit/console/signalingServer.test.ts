@@ -630,7 +630,7 @@ describe("the coordination server a console accept dials", () => {
       });
   });
 
-  test("is set on the console with the invitation's relay, and named to the create", async () => {
+  test("is set on the console with the invitation's relay, which the create does not name", async () => {
     const accepted = acceptedSignalingServer(
       { ...ENDPOINT, relay: RELAY },
       null,
@@ -651,10 +651,7 @@ describe("the coordination server a console accept dials", () => {
       address: "wss://signal.example.org:8443/api/",
       invitationRelay: RELAY,
     });
-    expect(transport).toEqual({
-      channel: "webrtc",
-      signalingServer: accepted.signalingServer,
-    });
+    expect(transport).toEqual({ channel: "webrtc" });
   });
 
   test("names the review's allowed relays to the create, and not to the console's server setting", async () => {
@@ -680,7 +677,6 @@ describe("the coordination server a console accept dials", () => {
     });
     expect(transport).toEqual({
       channel: "webrtc",
-      signalingServer: accepted.signalingServer,
       allowedRelays: ["relay.example.org"],
     });
   });

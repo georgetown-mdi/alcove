@@ -13,6 +13,7 @@ import {
   FINGERPRINT_REGEX,
   IGNORE_FILES_OLDER_THAN_INFINITE,
   LinkageTermsSchema,
+  MAX_ENCODED_INVITATION_LENGTH,
   MAX_INVITATION_LIFETIME_SECONDS,
   MAX_NAME_LENGTH,
   MAX_RECONNECT_ATTEMPTS,
@@ -531,11 +532,11 @@ export interface JobWebrtcExchangeIntent extends JobExchangeIntentBase {
   channel: "webrtc";
   side: JobExchangeSide;
   /**
-   * The coordination server the invitation names, which the create refuses
-   * unless it is the one the console holds, so the run dials the server the
-   * partner was sent to; an acceptor's names the console's relay too. Compared
-   * only: nothing in it is composed. Optional in the schema so a create naming
-   * none is refused with a reason rather than as a malformed body.
+   * The coordination server an inviter's invitation names, which the mint
+   * refuses unless it is the one the console holds, so the run dials the
+   * server the partner was sent to. Compared only: nothing in it is composed.
+   * Optional in the schema so a create naming none is refused with a reason
+   * rather than as a malformed body.
    */
   signalingServer?: JobSignalingServerEndpoint;
   /**
@@ -545,6 +546,45 @@ export interface JobWebrtcExchangeIntent extends JobExchangeIntentBase {
    * states its own.
    */
   allowedRelays?: Array<string>;
+}
+
+/**
+ * A webrtc acceptance: the invitation as the partner sent it, which the
+ * console's server hands `alcove accept` to write the working folder's
+ * `alcove.yaml` and `.alcove.key` from, and this party's choices. The terms,
+ * secret, coordination server and relay are the invitation's, read by the CLI
+ * rather than stated here. Contract: docs/spec/SERVER_JOB_API.md, "Accept
+ * invocation".
+ */
+export interface JobWebrtcAcceptanceIntent extends Omit<
+  JobExchangeIntentBase,
+  | "linkageTerms"
+  | "sharedSecret"
+  | "inputCsv"
+  | "inputFile"
+  | "expectedPartnerDeduplicate"
+  | "mountedConfigurationOpened"
+  | "mountedConfigurationConverted"
+  | "side"
+> {
+  channel: "webrtc";
+  side: "acceptor";
+  /** The encoded invitation, unpadded base64url. */
+  invitation: string;
+  /** This party's label in the agreed terms, `alcove accept --identity`. */
+  identity: string;
+  /** Whether several of this party's records may match one of the
+   * partner's; absent keeps the `false` `alcove accept` writes. */
+  deduplicate?: boolean;
+  inputFile: JobInputFileReference;
+  allowedRelays?: Array<string>;
+  linkageTerms?: undefined;
+  sharedSecret?: undefined;
+  inputCsv?: undefined;
+  expectedPartnerDeduplicate?: undefined;
+  mountedConfigurationOpened?: undefined;
+  mountedConfigurationConverted?: undefined;
+  signalingServer?: undefined;
 }
 
 /**
@@ -628,7 +668,10 @@ export interface JobSignalingServerEndpoint {
  * job-create intent".
  */
 export type JobExchangeIntent =
-  JobFiledropExchangeIntent | JobSftpExchangeIntent | JobWebrtcExchangeIntent;
+  | JobFiledropExchangeIntent
+  | JobSftpExchangeIntent
+  | JobWebrtcExchangeIntent
+  | JobWebrtcAcceptanceIntent;
 
 /**
  * The CLI's `--linkage-strategy` value: `cascade` (the default, one PSI round
@@ -845,6 +888,22 @@ const jobRunControlFields = {
   sweepExchangeFiles: z.boolean().optional(),
 };
 
+/** An `--identity` value: free text under the label rules above, with no
+ * control or text-direction character, or private key material. */
+const jobIdentityLabelSchema = z
+  .string()
+  .min(1)
+  .check(maxCodeUnits(MAX_IDENTITY_LENGTH))
+  .refine((label) => !IDENTITY_CONTROL_CHAR_PATTERN.test(label), {
+    message: IDENTITY_CONTROL_CHAR_MESSAGE,
+  })
+  .refine((label) => !IDENTITY_DIRECTION_CHAR_PATTERN.test(label), {
+    message: IDENTITY_DIRECTION_CHAR_MESSAGE,
+  })
+  .refine((label) => !holdsPrivateKeyMaterial(label), {
+    message: IDENTITY_PRIVATE_KEY_MESSAGE,
+  });
+
 const jobExchangeIntentCommonFields = {
   ...jobRunControlFields,
   linkageTerms: LinkageTermsSchema,
@@ -938,10 +997,70 @@ const jobWebrtcExchangeIntentSchema = z
   })
   .strict();
 
+/** An encoded invitation: unpadded base64url within core's length bound, so
+ * the file it is written to holds nothing else. */
+const jobEncodedInvitationSchema = z
+  .string()
+  .min(1)
+  .check(maxCodeUnits(MAX_ENCODED_INVITATION_LENGTH))
+  .regex(
+    /^[A-Za-z0-9_-]+$/,
+    "invitation must be an encoded invitation (unpadded base64url)",
+  );
+
+const jobWebrtcAcceptanceIntentSchema = jobWebrtcExchangeIntentSchema
+  .omit({
+    linkageTerms: true,
+    sharedSecret: true,
+    inputCsv: true,
+    expectedPartnerDeduplicate: true,
+    mountedConfigurationOpened: true,
+    mountedConfigurationConverted: true,
+    signalingServer: true,
+  })
+  .extend({
+    side: z.literal("acceptor"),
+    invitation: jobEncodedInvitationSchema,
+    identity: jobIdentityLabelSchema,
+    deduplicate: z.boolean().optional(),
+    inputFile: jobInputFileReferenceSchema,
+  })
+  .strict();
+
+/**
+ * The webrtc arm: an acceptance where the body states an `invitation`, a run
+ * otherwise, each parsed by its own strict schema so a refusal names that
+ * schema's fields. A pipe, since a discriminated union takes one member per
+ * `channel`.
+ */
+const jobWebrtcIntentSchema = z
+  .looseObject({ mode: z.literal("exchange"), channel: z.literal("webrtc") })
+  .pipe(
+    z.transform(
+      (
+        value,
+        ctx,
+      ): z.output<
+        | typeof jobWebrtcExchangeIntentSchema
+        | typeof jobWebrtcAcceptanceIntentSchema
+      > => {
+        const parsed = (
+          "invitation" in value
+            ? jobWebrtcAcceptanceIntentSchema
+            : jobWebrtcExchangeIntentSchema
+        ).safeParse(value);
+        if (parsed.success) return parsed.data;
+        for (const issue of parsed.error.issues)
+          ctx.issues.push({ ...issue, input: undefined });
+        return z.NEVER;
+      },
+    ),
+  );
+
 const jobExchangeChannelUnion = z.discriminatedUnion("channel", [
   jobFiledropExchangeIntentSchema,
   jobSftpExchangeIntentSchema,
-  jobWebrtcExchangeIntentSchema,
+  jobWebrtcIntentSchema,
 ]);
 
 /** Whether exactly one of `inputCsv` and `inputFile` is present. */
@@ -954,11 +1073,14 @@ function hasExactlyOneInputSource(intent: {
 
 /** Whether exactly one of `sharedSecret` and `mountedConfigurationOpened: true`
  * is present; the latter run reads the key file beside the opened
- * configuration. */
+ * configuration. An acceptance states neither, and its arm refuses both: its
+ * secret is the invitation's. */
 function hasExactlyOneSecretSource(intent: {
   sharedSecret?: unknown;
   mountedConfigurationOpened?: unknown;
+  invitation?: unknown;
 }): boolean {
+  if (intent.invitation !== undefined) return true;
   return (
     (intent.sharedSecret !== undefined) !==
     (intent.mountedConfigurationOpened === true)
@@ -968,10 +1090,44 @@ function hasExactlyOneSecretSource(intent: {
 /** The {@link hasExactlyOneSecretSource} refusal, shared by both union levels. */
 const SECRET_SOURCE_ISSUE = {
   message:
-    "exactly one of sharedSecret or mountedConfigurationOpened: true must be " +
-    "set: a run of the opened configuration uses the key file beside it",
+    "exactly one of sharedSecret, invitation, or mountedConfigurationOpened: " +
+    "true must be set: a run of the opened configuration uses the key file " +
+    "beside it",
   path: ["sharedSecret"],
 };
+
+/** Whether a webrtc acceptor's intent is an acceptance or a run of the
+ * opened configuration: the file any other acceptor run would use is the one
+ * `alcove accept` writes, which only an acceptance runs. */
+function acceptorRunsAcceptedConfiguration(intent: {
+  channel: string;
+  side?: string;
+  invitation?: unknown;
+  mountedConfigurationOpened?: unknown;
+}): boolean {
+  return (
+    intent.channel !== "webrtc" ||
+    intent.side !== "acceptor" ||
+    intent.invitation !== undefined ||
+    intent.mountedConfigurationOpened === true
+  );
+}
+
+/** The {@link acceptorRunsAcceptedConfiguration} refusal, shared by both
+ * union levels. */
+const ACCEPTOR_RUN_ISSUE = {
+  message:
+    "a webrtc acceptor states its invitation, or runs the opened " +
+    "configuration with mountedConfigurationOpened: true",
+  path: ["invitation"],
+};
+
+/** Whether `intent` is a webrtc acceptance, which states its invitation. */
+export function isAcceptanceIntent(
+  intent: JobCreateIntent,
+): intent is JobWebrtcAcceptanceIntent {
+  return intent.channel === "webrtc" && "invitation" in intent;
+}
 
 /** Whether a run of the opened configuration names no `allowedRelays`: it
  * runs that file, whose `connection.allowed_relays` decides. */
@@ -1016,10 +1172,11 @@ function withDefaultExchangeMode(raw: unknown): unknown {
  */
 function certificateModeNamesThisParty(intent: {
   signing?: { mode: string };
-  linkageTerms: LinkageTerms;
+  linkageTerms?: LinkageTerms;
+  identity?: string;
 }): boolean {
   if (intent.signing?.mode !== "certificate") return true;
-  return (intent.linkageTerms.identity ?? "").trim() !== "";
+  return (intent.linkageTerms?.identity ?? intent.identity ?? "").trim() !== "";
 }
 
 /** The {@link certificateModeNamesThisParty} refusal, shared by both union levels. */
@@ -1033,10 +1190,11 @@ const UNNAMED_CERTIFICATE_PARTY_ISSUE = {
 };
 
 /**
- * Zod schema for a {@link JobExchangeIntent}. Both arms are strict, so an
+ * Zod schema for a {@link JobExchangeIntent}. Every arm is strict, so an
  * unmodeled field fails the parse, and union-level refines require one input
- * source, one secret source, no allowed relays beside an opened
- * configuration, and a named party under certificate signing.
+ * source, one secret source, a webrtc acceptor's invitation or opened
+ * configuration, no allowed relays beside an opened configuration, and a
+ * named party under certificate signing.
  * Contract: docs/spec/SERVER_JOB_API.md, "The exchange intent".
  */
 export const jobExchangeIntentSchema: z.ZodType<JobExchangeIntent> = z
@@ -1045,6 +1203,7 @@ export const jobExchangeIntentSchema: z.ZodType<JobExchangeIntent> = z
     message: "exactly one of inputCsv or inputFile must be set",
   })
   .refine(hasExactlyOneSecretSource, SECRET_SOURCE_ISSUE)
+  .refine(acceptorRunsAcceptedConfiguration, ACCEPTOR_RUN_ISSUE)
   .refine(
     opensNoAllowedRelaysOverConfiguration,
     OPENED_CONFIGURATION_ALLOWED_RELAYS_ISSUE,
@@ -1123,22 +1282,8 @@ const jobZeroSetupIntentCommonFields = {
   eventStream: z.boolean().optional(),
   linkageStrategy: z.enum(["cascade", "single-pass"]).optional(),
   deduplicate: z.boolean().optional(),
-  // Free text, so it takes the label rules above: no leading `-`, control or
-  // text-direction character, or private key material.
-  identity: z
-    .string()
-    .min(1)
-    .check(maxCodeUnits(MAX_IDENTITY_LENGTH))
+  identity: jobIdentityLabelSchema
     .regex(/^[^-]/, "identity must not begin with '-'")
-    .refine((label) => !IDENTITY_CONTROL_CHAR_PATTERN.test(label), {
-      message: IDENTITY_CONTROL_CHAR_MESSAGE,
-    })
-    .refine((label) => !IDENTITY_DIRECTION_CHAR_PATTERN.test(label), {
-      message: IDENTITY_DIRECTION_CHAR_MESSAGE,
-    })
-    .refine((label) => !holdsPrivateKeyMaterial(label), {
-      message: IDENTITY_PRIVATE_KEY_MESSAGE,
-    })
     .optional(),
   csvDelimiter: jobCsvDelimiterSchema.optional(),
 };
@@ -1194,6 +1339,11 @@ export const jobCreateIntentSchema: z.ZodType<JobCreateIntent> = z
   .refine(
     (intent) => intent.mode !== "exchange" || hasExactlyOneSecretSource(intent),
     SECRET_SOURCE_ISSUE,
+  )
+  .refine(
+    (intent) =>
+      intent.mode !== "exchange" || acceptorRunsAcceptedConfiguration(intent),
+    ACCEPTOR_RUN_ISSUE,
   )
   .refine(
     (intent) =>

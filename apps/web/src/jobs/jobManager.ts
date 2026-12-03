@@ -1,4 +1,7 @@
+import fs from "node:fs";
 import { isDeepStrictEqual } from "node:util";
+import os from "node:os";
+import path from "node:path";
 
 import { ZodError } from "zod";
 
@@ -10,6 +13,8 @@ import {
   errorWithPartnerCauseLinks,
   getLogger,
   isBareFolderName,
+  parseExchangeSpec,
+  parseSensitiveYaml,
   sanitizeErrorForDisplay,
   sanitizeForDisplay,
   serializeExchangeDocument,
@@ -24,6 +29,7 @@ import {
 import {
   CONFIGURATION_CHANGED_SAVE_REFUSAL,
   JOB_FILE_NAMES,
+  isAcceptanceIntent,
 } from "@jobContract/intentSchemas";
 import {
   runArtifactNames,
@@ -47,11 +53,13 @@ import {
 } from "./partnerPinNotice";
 import {
   WorkingFolderFilesRefusedError,
+  acceptedInvitationIdOf,
   createWorkingFolderConfiguration,
-  createWorkingFolderExchangeFiles,
+  editedWorkingFolderConfiguration,
   invitationIdOf,
   removeUnchangedWorkingFolderExchangeFiles,
   removeWorkingFolderExchangeFiles,
+  replaceWorkingFolderConfiguration,
   setWorkingFolderAllowedRelays,
   workingFolderExchangeFileDigests,
   workingFolderExchangeFilePaths,
@@ -62,6 +70,7 @@ import {
   workingFolderServerCredentials,
 } from "./workingFolderExchangeFiles";
 import {
+  acceptanceConfigurationEdits,
   composeCommandLineSftpConfigSpec,
   composeConfigDocument,
   composeFiledropConfigSpec,
@@ -73,6 +82,7 @@ import {
 import { latestRunStampIn, runArtifactPaths } from "./runArtifacts";
 import { readJobFolderContents } from "./jobFolder";
 import { resolveAuthoredSignalingServer } from "./signalingServer";
+import { runAcceptChild } from "./acceptChild";
 import { runInviteChild } from "./inviteChild";
 
 import { JobInputNotFoundError, jobInputFilePath } from "./workInputs";
@@ -152,6 +162,7 @@ import type {
   JobInputFileReference,
   JobInvitationRequest,
   JobSigningIdentityLocation,
+  JobWebrtcAcceptanceIntent,
   JobWebrtcExchangeIntent,
 } from "@jobContract/intentSchemas";
 
@@ -171,8 +182,10 @@ import type {
   OpenedMountedConfiguration,
 } from "./configLoad";
 import type { RelayCheckOffer, RelayCheckResult } from "./relayCheck";
+import type { AcceptChildResult } from "./acceptChild";
 import type { AuthoredSignalingServer } from "./signalingServer";
 import type { CapturedChildStop } from "./capturedCliChild";
+import type { ConfigurationEdit } from "./intentConfig";
 import type { CredentialFileField } from "@jobContract/connectionPathFields";
 import type { JobFolderView } from "@jobContract/jobFolderContents";
 import type { JobHandoff } from "@jobContract/jobHandoff";
@@ -324,6 +337,55 @@ export class InvitationFilesLeftError extends Error {
   }
 }
 
+/**
+ * Thrown by {@link JobManager.createJob} when a webrtc acceptance's
+ * `alcove accept` exited non-zero, carrying the CLI's message and the files
+ * left as {@link InvitationRefusedError} does.
+ */
+export class AcceptanceRefusedError extends Error {
+  constructor(
+    readonly cliMessage: string | null,
+    readonly filesLeft: ReadonlyArray<WorkingFolderExchangeFileName> = [],
+  ) {
+    super(ACCEPTANCE_REFUSED_MESSAGE);
+    this.name = "AcceptanceRefusedError";
+  }
+}
+
+const ACCEPTANCE_REFUSED_MESSAGE = "alcove accept wrote no configuration";
+
+/**
+ * Thrown by {@link JobManager.createJob} when a webrtc acceptance failed past
+ * `alcove accept`'s own refusals and the console could not remove the
+ * exchange files it left, which `filesLeft` names; the failure itself is the
+ * cause.
+ */
+export class AcceptanceFilesLeftError extends Error {
+  constructor(
+    readonly filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
+    cause: unknown,
+  ) {
+    super("the failed acceptance's files could not be removed", { cause });
+    this.name = "AcceptanceFilesLeftError";
+  }
+}
+
+/** What a refused child last wrote on stderr, as the cause link
+ * {@link InvitationRefusedError.cliMessage} describes, or null where it wrote
+ * nothing. */
+function refusalCliMessage(
+  message: string,
+  stderrTail: PartnerOriginText | null,
+): string | null {
+  return stderrTail === null
+    ? null
+    : (rawChainLinks(
+        errorWithPartnerCauseLinks(message, STDERR_CAUSE_LABEL, stderrTail, {
+          keep: "end",
+        }),
+      )[1] ?? null);
+}
+
 /** `error`, a failed mint's, naming the exchange files left after it. */
 function withFilesLeft(
   error: unknown,
@@ -332,6 +394,16 @@ function withFilesLeft(
   return error instanceof InvitationRefusedError
     ? new InvitationRefusedError(error.cliMessage, filesLeft)
     : new InvitationFilesLeftError(filesLeft, error);
+}
+
+/** `error`, a failed acceptance's, naming the exchange files left after it. */
+function withAcceptanceFilesLeft(
+  error: unknown,
+  filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
+): Error {
+  return error instanceof AcceptanceRefusedError
+    ? new AcceptanceRefusedError(error.cliMessage, filesLeft)
+    : new AcceptanceFilesLeftError(filesLeft, error);
 }
 
 /** Thrown when a spawn is requested after {@link JobManager.shutdown}; a 503. */
@@ -606,16 +678,19 @@ interface JobView {
 
 /**
  * The working folder's `alcove.yaml` and `.alcove.key` a console invitation's
- * mint or a webrtc acceptor's run wrote, which every retry of that invitation
+ * mint or a webrtc acceptance wrote, which every retry of that invitation
  * runs over.
  */
 export interface WorkingFolderPair {
   /** Whether the pair is a console invitation's, which
    * {@link JobManager.mintInvitation} left, rather than the one an
-   * acceptor's run wrote. */
+   * acceptance wrote. */
   minted: boolean;
   /** The invitation the pair belongs to ({@link invitationIdOf}). */
   invitation: string;
+  /** For an acceptance's pair, a digest of the encoded invitation it was
+   * accepted from ({@link acceptedInvitationIdOf}), which a retry states. */
+  acceptedInvitation?: string;
   /** The bytes written when the pair was created. */
   written: ExchangeFileDigests;
   /** The bytes when the pair was created, a retry set its allowed relays, or
@@ -1022,23 +1097,22 @@ export class JobManager {
         throw new OpenedConfigurationNotRunnableError();
       inPlace = { source: mounted.source, document: undefined };
       inPlaceIdentityFile = mounted.certificateIdentityFile;
-    } else if (intent.channel === "webrtc" && intent.side === "inviter") {
+    } else if (isAcceptanceIntent(intent)) {
+      // `alcove accept` writes the acceptance's pair, whose connection is
+      // held against this server once it is written; a retry runs over the
+      // pair its first create wrote.
+      signalingServer = this.authoredSignalingServer;
+      if (signalingServer === undefined)
+        throw new SignalingServerUnavailableError();
+      const accepted = acceptedInvitationIdOf(intent.invitation);
+      pairToRunOver = this.workingFolderPairToRunOver(
+        (pair) => pair.acceptedInvitation === accepted,
+      );
+    } else if (intent.channel === "webrtc") {
       // The minted pair's alcove.yaml names the coordination server the
       // invitation sends the partner to, which the run dials whatever the
       // console holds now.
       pairToRunOver = this.mintedPairToRunOver(intent);
-    } else if (intent.channel === "webrtc") {
-      const authored = this.authoredSignalingServer;
-      if (authored === undefined && intent.signalingServer === undefined)
-        throw new SignalingServerUnavailableError();
-      if (
-        authored === undefined ||
-        intent.signalingServer === undefined ||
-        !namesSignalingServer(intent.signalingServer, authored, intent.side)
-      )
-        throw new SignalingServerChangedError();
-      signalingServer = authored;
-      pairToRunOver = this.workingFolderPairToRunOver(intent);
     } else if (
       intent.mode !== "zeroSetup" &&
       intent.side === "inviter" &&
@@ -1170,15 +1244,16 @@ export class JobManager {
       let workingFolderPair = pairToRunOver;
       if (pairToRunOver !== undefined && intent.channel === "webrtc")
         this.setPairAllowedRelays(pairToRunOver, intent.allowedRelays);
-      if (
-        intent.channel === "webrtc" &&
-        !runsOpenedConfiguration &&
-        workingFolderPair === undefined
-      ) {
-        pairCreated = this.createWorkingFolderPair(
+      if (isAcceptanceIntent(intent) && workingFolderPair === undefined) {
+        if (signalingServer === undefined || mountedInputPath === undefined)
+          throw new Error(
+            "an acceptance reached its files without a server or an input",
+          );
+        pairCreated = await this.acceptIntoWorkingFolder(
           intent,
           signalingServer,
           identityPath,
+          mountedInputPath,
         );
         workingFolderPair = pairCreated;
       }
@@ -1209,8 +1284,10 @@ export class JobManager {
           "createJob cleanup reached with a spawned child; refusing to free the slot",
         );
       this.slot = null;
-      if (pairCreated !== undefined)
-        this.removeUnchangedPair(pairCreated, "failed to start");
+      const reported =
+        pairCreated !== undefined
+          ? this.withCreatedPairRemoved(error, pairCreated)
+          : error;
       if (workdir !== null)
         await removeWorkdir(workdir).catch((cleanupError: unknown) => {
           log.warn(
@@ -1218,7 +1295,7 @@ export class JobManager {
             sanitizeErrorForDisplay(cleanupError),
           );
         });
-      throw error;
+      throw reported;
     }
   }
 
@@ -1347,16 +1424,17 @@ export class JobManager {
   /**
    * The working folder's pair a create runs over, or undefined where
    * neither name is taken and the create writes a new pair. Only a retry of
-   * the invitation whose run wrote the pair runs over it, and only while its
-   * content is what this console recorded: the configuration's bytes as the
-   * latest run over it left them, and a key file with either those bytes or
-   * the invitation's original secret. Anything else at either name refuses.
+   * the invitation whose mint or acceptance wrote the pair, which `belongs`
+   * tells, runs over it, and only while its content is what this console
+   * recorded: the configuration's bytes as the latest run over it left them,
+   * and a key file with either those bytes or the invitation's original
+   * secret. Anything else at either name refuses.
    *
    * @throws {WorkingFolderFilesRefusedError} when either name is taken and
    *   this is not that retry.
    */
   private workingFolderPairToRunOver(
-    intent: JobExchangeIntent,
+    belongs: (pair: WorkingFolderPair) => boolean,
   ): WorkingFolderPair | undefined {
     if (!workingFolderExchangeFilesPresent(this.dataRoot)) return undefined;
     const pair = this.workingFolderPair;
@@ -1367,12 +1445,7 @@ export class JobManager {
         pair.latest,
         pair.invitation,
       );
-    if (
-      heldByConsoleExchange &&
-      intent.sharedSecret !== undefined &&
-      invitationIdOf(intent.sharedSecret) === pair.invitation
-    )
-      return pair;
+    if (heldByConsoleExchange && belongs(pair)) return pair;
     throw new WorkingFolderFilesRefusedError("present", heldByConsoleExchange);
   }
 
@@ -1386,7 +1459,12 @@ export class JobManager {
    *   there, and as {@link workingFolderPairToRunOver} throws otherwise.
    */
   private mintedPairToRunOver(intent: JobExchangeIntent): WorkingFolderPair {
-    const pair = this.workingFolderPairToRunOver(intent);
+    const { sharedSecret } = intent;
+    const pair = this.workingFolderPairToRunOver(
+      (held) =>
+        sharedSecret !== undefined &&
+        invitationIdOf(sharedSecret) === held.invitation,
+    );
     if (pair === undefined) throw new WorkingFolderFilesRefusedError("absent");
     return pair;
   }
@@ -1412,35 +1490,178 @@ export class JobManager {
   }
 
   /**
-   * Compose a webrtc acceptor's configuration and key file and write them into
-   * the working folder, where `alcove accept` writes them, never over anything
-   * already at either name.
+   * Accept a webrtc invitation as an operator does on the command line: run
+   * `alcove accept --consent-to-terms --no-run` over it, which decodes and
+   * checks the invitation and writes the working folder's `alcove.yaml` and
+   * `.alcove.key`, then set this party's choices that command takes no flag
+   * for in that `alcove.yaml` ({@link acceptanceConfigurationEdits}). The
+   * console composes neither file. The pair is refused unless its connection
+   * names the coordination server and relay the console holds, which a change
+   * on another tab may have replaced. Where no pair results, nothing is left
+   * in the working folder, unless the removal fails, which the error thrown
+   * names.
    *
+   * @throws {AcceptanceRefusedError} when `alcove accept` exited non-zero.
+   * @throws {AcceptanceFilesLeftError} when any other failure left files the
+   *   console could not remove.
+   * @throws {SignalingServerChangedError} when the invitation names another
+   *   server or relay than the console holds.
+   * @throws {JobIntentUncomposableError} when core refuses the configuration
+   *   with this party's choices set in it.
    * @throws {WorkingFolderFilesRefusedError} when either name is taken or the
-   *   folder cannot be written.
+   *   configuration cannot be replaced.
    */
-  private createWorkingFolderPair(
-    intent: JobWebrtcExchangeIntent,
-    signalingServer: AuthoredSignalingServer | undefined,
+  private async acceptIntoWorkingFolder(
+    intent: JobWebrtcAcceptanceIntent,
+    signalingServer: AuthoredSignalingServer,
     identityPath: string,
-  ): WorkingFolderPair {
-    if (signalingServer === undefined || intent.sharedSecret === undefined)
-      throw new Error(
-        "a webrtc run reached its files without a server or a secret",
-      );
-    const config = composedFromIntent(() =>
-      composeWebrtcConfigDocument(intent, signalingServer, identityPath),
+    inputPath: string,
+  ): Promise<WorkingFolderPair> {
+    const edits = composedFromIntent(() =>
+      acceptanceConfigurationEdits(intent, signalingServer, identityPath),
     );
-    const written = createWorkingFolderExchangeFiles(this.dataRoot, {
-      config,
-      key: composeKeyFileDocument(intent),
+    if (workingFolderExchangeFilesPresent(this.dataRoot))
+      throw new WorkingFolderFilesRefusedError("present");
+    return this.runStoppableChild(async (stop) => {
+      const invitationDir = fs.mkdtempSync(
+        path.join(os.tmpdir(), "alcove-accept-"),
+      );
+      try {
+        const invitationPath = path.join(invitationDir, "invitation");
+        fs.writeFileSync(invitationPath, intent.invitation, {
+          flag: "wx",
+          mode: 0o600,
+        });
+        const paths = workingFolderExchangeFilePaths(this.dataRoot);
+        const result = await runAcceptChild({
+          binaryPath: this.binaryPath,
+          configPath: paths.configPath,
+          keyPath: paths.keyPath,
+          invitationPath,
+          inputPath,
+          identity: intent.identity,
+          ...(intent.csvDelimiter !== undefined
+            ? { csvDelimiter: intent.csvDelimiter }
+            : {}),
+          cwd: this.dataRoot,
+          ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
+          stop,
+        });
+        try {
+          return this.acceptedPair(
+            result,
+            intent.invitation,
+            signalingServer,
+            edits,
+          );
+        } catch (error) {
+          throw this.withAcceptedFilesRemoved(error);
+        }
+      } finally {
+        fs.rmSync(invitationDir, { recursive: true, force: true });
+      }
     });
+  }
+
+  /** The pair an accept child that exited 0 wrote, with `edits` set in its
+   * `alcove.yaml`, once its connection is held against `signalingServer`. */
+  private acceptedPair(
+    result: AcceptChildResult,
+    invitation: string,
+    signalingServer: AuthoredSignalingServer,
+    edits: ReadonlyArray<ConfigurationEdit>,
+  ): WorkingFolderPair {
+    if (result.kind === "refused")
+      throw new AcceptanceRefusedError(
+        refusalCliMessage(ACCEPTANCE_REFUSED_MESSAGE, result.stderrTail),
+      );
+    if (result.kind === "failed")
+      throw new Error("alcove accept did not complete");
+    const config = editedWorkingFolderConfiguration(this.dataRoot, edits);
+    const { connection } = composedFromIntent(() =>
+      parseExchangeSpec(
+        parseSensitiveYaml(config, "the accepted exchange configuration"),
+      ),
+    );
+    if (
+      connection.channel !== "webrtc" ||
+      !namesSignalingServer(
+        {
+          host: connection.server.host,
+          ...(connection.server.port !== undefined
+            ? { port: connection.server.port }
+            : {}),
+          path: connection.server.path ?? "/",
+          ...(connection.invitationRelay !== undefined
+            ? { relay: connection.invitationRelay }
+            : {}),
+        },
+        signalingServer,
+        "acceptor",
+      )
+    )
+      throw new SignalingServerChangedError();
+    replaceWorkingFolderConfiguration(this.dataRoot, config);
+    const secret = workingFolderKeySecret(this.dataRoot);
+    const written = workingFolderExchangeFileDigests(this.dataRoot);
+    if (secret === undefined || written === undefined)
+      throw new Error("alcove accept wrote no key file");
     return {
       minted: false,
-      invitation: invitationIdOf(intent.sharedSecret),
+      invitation: invitationIdOf(secret),
+      acceptedInvitation: acceptedInvitationIdOf(invitation),
       written,
       latest: written,
     };
+  }
+
+  /** `error`, an acceptance's that left no pair, once the files its child
+   * wrote are removed, or naming those the removal left. */
+  private withAcceptedFilesRemoved(error: unknown): unknown {
+    try {
+      removeWorkingFolderExchangeFiles(this.dataRoot);
+      return error;
+    } catch (cleanupError) {
+      log.warn(
+        "Could not remove alcove.yaml and .alcove.key from the working folder after an acceptance:",
+        sanitizeErrorForDisplay(cleanupError),
+      );
+      return withAcceptanceFilesLeft(
+        error,
+        workingFolderExchangeFilesLeft(this.dataRoot),
+      );
+    }
+  }
+
+  /** `error`, a create's that failed to start after its acceptance wrote
+   * `pair`, once that pair is removed where unchanged, or naming the files
+   * the removal left. */
+  private withCreatedPairRemoved(
+    error: unknown,
+    pair: WorkingFolderPair,
+  ): unknown {
+    try {
+      if (
+        !removeUnchangedWorkingFolderExchangeFiles(
+          this.dataRoot,
+          pair.written,
+        ) &&
+        workingFolderExchangeFilesPresent(this.dataRoot)
+      )
+        log.info(
+          "Left alcove.yaml and .alcove.key in the working folder after an exchange failed to start: they changed since the acceptance wrote them.",
+        );
+      return error;
+    } catch (cleanupError) {
+      log.warn(
+        "Could not remove alcove.yaml and .alcove.key from the working folder after an exchange failed to start:",
+        sanitizeErrorForDisplay(cleanupError),
+      );
+      return withAcceptanceFilesLeft(
+        error,
+        workingFolderExchangeFilesLeft(this.dataRoot),
+      );
+    }
   }
 
   /**
@@ -1565,7 +1786,10 @@ export class JobManager {
         !namesSignalingServer(request.signalingServer, authored, "inviter")
       )
         throw new SignalingServerChangedError();
-      const intent: JobWebrtcExchangeIntent = { mode: "exchange", ...request };
+      const intent: JobWebrtcExchangeIntent & { side: "inviter" } = {
+        mode: "exchange",
+        ...request,
+      };
       return composedFromIntent(() =>
         composeWebrtcConfigDocument(intent, authored, identityPath),
       );
@@ -1667,16 +1891,7 @@ export class JobManager {
     });
     if (result.kind === "refused")
       throw new InvitationRefusedError(
-        result.stderrTail === null
-          ? null
-          : (rawChainLinks(
-              errorWithPartnerCauseLinks(
-                INVITATION_REFUSED_MESSAGE,
-                STDERR_CAUSE_LABEL,
-                result.stderrTail,
-                { keep: "end" },
-              ),
-            )[1] ?? null),
+        refusalCliMessage(INVITATION_REFUSED_MESSAGE, result.stderrTail),
       );
     if (result.kind === "failed")
       throw new Error("alcove invite did not complete");
@@ -3262,11 +3477,11 @@ function namesSignalingServer(
   side: JobWebrtcExchangeIntent["side"],
 ): boolean {
   const defaultPort = authored.secure ? 443 : 80;
-  const path = named.path.endsWith("/") ? named.path : `${named.path}/`;
+  const namedPath = named.path.endsWith("/") ? named.path : `${named.path}/`;
   return (
     named.host === authored.host &&
     (named.port ?? defaultPort) === (authored.port ?? defaultPort) &&
-    path === authored.path &&
+    namedPath === authored.path &&
     isDeepStrictEqual(
       named.relay,
       side === "acceptor"
@@ -3551,7 +3766,7 @@ function liveJobView(record: JobRecord): JobView {
  * exchange runs on the working folder's files instead. */
 type WorkdirComposedExchangeIntent = Exclude<
   JobExchangeIntent,
-  JobWebrtcExchangeIntent
+  JobWebrtcExchangeIntent | JobWebrtcAcceptanceIntent
 >;
 
 /**

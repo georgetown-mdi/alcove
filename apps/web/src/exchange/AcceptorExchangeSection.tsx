@@ -33,6 +33,11 @@ import type { RunFailure } from "./useInviterExchange";
 export const CHANGE_SFTP_CONNECTION_ACCEPTOR_BODY =
   "The invitation stays valid until it expires.";
 
+/** The callout body while the console checks a WebRTC invitation against the
+ * operator's file, before the run exists: leaving the page then loses it. */
+export const CONSOLE_ACCEPT_CHECK_BODY =
+  "The console is checking the invitation against your file.";
+
 /**
  * The acceptor's run/completion work column, re-using the shared run furniture
  * ({@link RunSurface}) with the acceptor's own vocabulary. Unlike the
@@ -171,7 +176,15 @@ export function AcceptorExchangeSection({
     failure.stepOutsideApp !== true &&
     (failure.category === "security" ||
       failure.category === "exchange" ||
-      (failure.category === "config" && !columnsCanResolve));
+      (failure.category === "config" &&
+        (!columnsCanResolve || failure.invitationMayResolve === true)));
+
+  // A console WebRTC accept runs `alcove accept` inside the create, and the
+  // job has no record to recover until that create returns its id.
+  const checkingInvitation =
+    serverJob &&
+    jobId === undefined &&
+    invitation.endpoint.channel === "webrtc";
 
   // The h1 takes focus on mount: the acceptor pressed "Start the exchange",
   // whose button unmounts, and the console host does not drive focus for this
@@ -223,15 +236,6 @@ export function AcceptorExchangeSection({
               folder={discardFolder}
             />
           )}
-          {offersFreshInvitation && (
-            <FailureRecoveryButton
-              label="Start over with a fresh invitation"
-              onAct={onAbandon}
-              to="/quick"
-              recordConfirm={recordConfirm}
-              folder={discardFolder}
-            />
-          )}
           {/* A prepare-time fault in this party's own settings, or a name it
               likely shares with its partner: the acceptor changes it on the
               confirm-columns step with every input intact. */}
@@ -239,6 +243,15 @@ export function AcceptorExchangeSection({
             <FailureRecoveryButton
               label="Back to your columns"
               onAct={onFixColumns}
+              recordConfirm={recordConfirm}
+              folder={discardFolder}
+            />
+          )}
+          {offersFreshInvitation && (
+            <FailureRecoveryButton
+              label="Start over with a fresh invitation"
+              onAct={onAbandon}
+              to="/quick"
               recordConfirm={recordConfirm}
               folder={discardFolder}
             />
@@ -264,7 +277,9 @@ export function AcceptorExchangeSection({
       {phase === "running" && failure === undefined && !recovering && (
         <div className={styles.callout}>
           <p className={styles.calloutLead}>Keep this tab open.</p>
-          {serverJob ? (
+          {checkingInvitation ? (
+            <p className={styles.small}>{CONSOLE_ACCEPT_CHECK_BODY}</p>
+          ) : serverJob ? (
             <>
               <p className={styles.small}>{SERVER_JOB_KEEP_OPEN_BODY}</p>
               <p className={styles.small}>

@@ -24,6 +24,7 @@ import type {
   JobExchangeOptions,
   JobFiledropExchangeIntent,
   JobSftpExchangeIntent,
+  JobWebrtcAcceptanceIntent,
   JobWebrtcExchangeIntent,
 } from "@jobContract/intentSchemas";
 import type { AuthoredSignalingServer } from "./signalingServer";
@@ -147,27 +148,25 @@ export function composeSftpConfigSpec(
 }
 
 /**
- * Compose the validated exchange spec a webrtc job runs under: the connection
- * dials the operator-authored coordination server with `role` set from the
- * intent's `side`. An acceptor's run states the accepted invitation's relay
- * as `invitation_relay`, as `alcove accept` writes it, and no relay of its
- * own. An inviter's run states the console's own relay, where one is set, as
- * `turn` entries holding only a url, whose credential the run mints from the
- * shared secret, its WebSocket relay as `websocket_relay`, and its registrar
- * as `relay_registrar`; the invitation names those urls as `alcove invite`
- * names them. The intent's `allowedRelays` are stated as `allowed_relays`, so
- * a later run of the file in the working folder lists the same relays. Every
- * other block is composed as on the sftp path.
+ * Compose the validated exchange spec an inviter's webrtc job runs under,
+ * which `alcove invite` mints over: the connection dials the operator-authored
+ * coordination server as the `inviter`, and states the console's own relay,
+ * where one is set, as `turn` entries holding only a url, whose credential the
+ * run mints from the shared secret, its WebSocket relay as `websocket_relay`,
+ * and its registrar as `relay_registrar`; the invitation names those urls as
+ * `alcove invite` names them. The intent's `allowedRelays` are stated as
+ * `allowed_relays`, so a later run of the file in the working folder lists
+ * the same relays. Every other block is composed as on the sftp path. An
+ * acceptor's file is the one `alcove accept` writes
+ * ({@link acceptanceConfigurationEdits}).
  */
 function composeWebrtcConfigSpec(
-  intent: JobWebrtcExchangeIntent,
+  intent: JobWebrtcExchangeIntent & { side: "inviter" },
   signalingServer: AuthoredSignalingServer,
   identityFile?: string,
 ): ExchangeSpec {
   const options = intentOptionsToFileSyncOptions(intent.options);
-  const { host, port, path, secure, invitationRelay, ownRelay } =
-    signalingServer;
-  const inviterRelay = intent.side === "inviter" ? ownRelay : undefined;
+  const { host, port, path, secure, ownRelay: inviterRelay } = signalingServer;
   return assembledConfigSpec(
     intent,
     {
@@ -179,9 +178,6 @@ function composeWebrtcConfigSpec(
         ...(secure ? {} : { secure: false }),
       },
       role: intent.side,
-      ...(intent.side === "acceptor" && invitationRelay !== undefined
-        ? { invitationRelay }
-        : {}),
       ...(inviterRelay?.turn !== undefined
         ? { turn: inviterRelay.turn.map((url) => ({ url })) }
         : {}),
@@ -204,13 +200,64 @@ function composeWebrtcConfigSpec(
  * writes, guidance comments included, since it is written into the working
  * folder for the command line to run again. */
 export function composeWebrtcConfigDocument(
-  intent: JobWebrtcExchangeIntent,
+  intent: JobWebrtcExchangeIntent & { side: "inviter" },
   signalingServer: AuthoredSignalingServer,
   identityFile?: string,
 ): string {
   return serializeExchangeDocument(
     composeWebrtcConfigSpec(intent, signalingServer, identityFile),
   );
+}
+
+/** A key of `alcove.yaml`, as its snake_case path, and the value set there. */
+export interface ConfigurationEdit {
+  path: ReadonlyArray<string>;
+  value: unknown;
+}
+
+/**
+ * The edits a webrtc acceptance makes to the `alcove.yaml` `alcove accept`
+ * wrote: each of this party's choices the command takes no flag for, at the
+ * key the console's own composition states it under (connection options
+ * one key each, so an option the operator left unset keeps what the CLI
+ * wrote), and `connection.server.secure: false` where the coordination server
+ * the console holds takes no TLS, which an invitation's endpoint does not
+ * state.
+ * The label and the delimiter are flags ({@link ./acceptChild}), and a choice
+ * the intent leaves unset is no edit, so the file keeps what the CLI wrote.
+ * `identityFile` is as in {@link composeConfigDocument}.
+ */
+export function acceptanceConfigurationEdits(
+  intent: JobWebrtcAcceptanceIntent,
+  signalingServer: AuthoredSignalingServer,
+  identityFile?: string,
+): Array<ConfigurationEdit> {
+  const options = intentOptionsToFileSyncOptions(intent.options);
+  const signing = composedSigning(intent, identityFile);
+  const choices: Array<[ReadonlyArray<string>, unknown]> = [
+    [["linkage_terms", "deduplicate"], intent.deduplicate],
+    [["metadata"], intent.metadata],
+    [["standardization"], intent.standardization],
+    [["include_own_columns"], intent.includeOwnColumns],
+    [["include_matching_key"], intent.includeMatchingKey],
+    [["retention_disposition"], intent.retentionDisposition],
+    [["authentication", "token_max_age_days"], intent.tokenMaxAgeDays],
+    [["signing"], signing],
+    [["connection", "allowed_relays"], intent.allowedRelays],
+    ...Object.entries(
+      snakeizeKeys(options ?? {}) as Record<string, unknown>,
+    ).map(([key, value]): [ReadonlyArray<string>, unknown] => [
+      ["connection", "options", key],
+      value,
+    ]),
+    [
+      ["connection", "server", "secure"],
+      signalingServer.secure ? undefined : false,
+    ],
+  ];
+  return choices
+    .filter(([, value]) => value !== undefined)
+    .map(([path, value]) => ({ path, value: snakeizeKeys(value) }));
 }
 
 /**
@@ -242,7 +289,7 @@ export function composeCommandLineSftpConfigSpec(
 /** The spec `connection` and the intent's own blocks compose, validated
  * through core's {@link ExchangeSpecSchema}. */
 function assembledConfigSpec(
-  intent: JobExchangeIntent,
+  intent: Exclude<JobExchangeIntent, JobWebrtcAcceptanceIntent>,
   connection: ExchangeSpec["connection"],
   identityFile: string | undefined,
 ): ExchangeSpec {

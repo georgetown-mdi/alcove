@@ -30,10 +30,12 @@ import {
   TEST_SIGNALING_ADDRESS,
   TEST_SIGNALING_SERVER,
   VALID_SHARED_SECRET,
+  acceptStubEnv,
   awaitChildSettled,
   inviteInputDir,
   inviteStubEnv,
   tempDataRoot,
+  validWebrtcAcceptanceIntent,
   validWebrtcIntent,
   validWebrtcInvitationRequest,
 } from "../../utils/jobFixtures";
@@ -198,6 +200,25 @@ async function seedMinting(
     return dir;
   });
   return seedManager(env ?? (await inviteStubEnv()), inputs);
+}
+
+/** Seed a manager whose stub CLI accepts an invitation, writing the files
+ * `accepted` describes, over the mounted input, then runs as `childEnv`
+ * says: by default waiting without reaching a handshake. */
+function seedAccepting(
+  accepted: Parameters<typeof acceptStubEnv>[0] = {},
+  childEnv: Record<string, string> = {
+    STUB_FD3_EVENTS: JSON.stringify([]),
+    STUB_DELAY_MS: "5000",
+  },
+): { manager: JobManager; root: string } {
+  const inputs = inviteInputDir((label) => {
+    const dir = tempDataRoot(label);
+    roots.push(dir);
+    fs.mkdirSync(dir, { recursive: true });
+    return dir;
+  });
+  return seedManager({ ...acceptStubEnv(accepted), ...childEnv }, inputs);
 }
 
 /** A loopback web app answering every request with `answer`; resolves to its
@@ -590,11 +611,9 @@ describe("PUT/GET/DELETE /api/jobs/webrtc (the coordination server)", () => {
 });
 
 describe("POST /api/jobs on the webrtc channel", () => {
-  test("with no coordination server authored or named is an empty 400 leaving nothing on disk", async () => {
-    const { manager, root } = seedManager();
-    const response = await postJob(
-      validWebrtcIntent({ signalingServer: undefined }),
-    );
+  test("an acceptance with no coordination server authored is an empty 400 leaving nothing on disk", async () => {
+    const { manager, root } = seedAccepting();
+    const response = await postJob(validWebrtcAcceptanceIntent());
     expect(response.status).toBe(400);
     expect(await response.text()).toBe("");
     expect(fs.readdirSync(root)).toEqual([]);
@@ -602,20 +621,15 @@ describe("POST /api/jobs on the webrtc channel", () => {
   });
 
   test.each([
-    ["another server", { host: "elsewhere.test", path: "/psi/" }, true],
-    ["another port", { host: "peers.test", port: 8443, path: "/psi/" }, true],
-    ["another path", { host: "peers.test", path: "/" }, true],
-    ["no server", undefined, true],
-    ["a server while the console holds none", TEST_SIGNALING_SERVER, false],
+    ["another server", { host: "elsewhere.test", path: "/psi/" }],
+    ["another port", { host: "peers.test", port: 8443, path: "/psi/" }],
+    ["another path", { host: "peers.test", path: "/" }],
   ])(
     "refuses an invitation naming %s, leaving nothing on disk",
-    async (_, signalingServer, authored) => {
-      const { manager, root } = seedManager();
-      if (authored)
-        await manager.authorSignalingServer({
-          address: TEST_SIGNALING_ADDRESS,
-        });
-      const response = await postJob(validWebrtcIntent({ signalingServer }));
+    async (_, server) => {
+      const { manager, root } = seedAccepting({ server });
+      await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+      const response = await postJob(validWebrtcAcceptanceIntent());
       expect(response.status).toBe(400);
       expect(await response.json()).toEqual({
         reason: "coordination-server-changed",
@@ -625,10 +639,10 @@ describe("POST /api/jobs on the webrtc channel", () => {
     },
   );
 
-  test("composes the authored server with the intent's side and no relay", async () => {
-    const { manager, root } = seedManager();
+  test("runs over the alcove.yaml alcove accept wrote, dialing the authored server as the acceptor", async () => {
+    const { manager, root } = seedAccepting();
     await manager.authorSignalingServer({ address: "wss://peers.test/psi" });
-    const response = await postJob(validWebrtcIntent({ side: "acceptor" }));
+    const response = await postJob(validWebrtcAcceptanceIntent());
     expect(response.status).toBe(201);
     const { id } = (await response.json()) as { id: string };
     const composed = parseYaml(
@@ -647,18 +661,13 @@ describe("POST /api/jobs on the webrtc channel", () => {
     expect(handoff?.template).not.toHaveProperty("yaml");
   });
 
-  test("composes an acceptor's run with the accepted invitation's relay, as alcove accept writes it", async () => {
-    const { manager, root } = seedManager();
+  test("runs an acceptance naming the relay the console holds", async () => {
+    const { manager, root } = seedAccepting({ relay: INVITATION_RELAY });
     await manager.authorSignalingServer({
       address: TEST_SIGNALING_ADDRESS,
       invitationRelay: INVITATION_RELAY,
     });
-    const response = await postJob(
-      validWebrtcIntent({
-        side: "acceptor",
-        signalingServer: { ...TEST_SIGNALING_SERVER, relay: INVITATION_RELAY },
-      }),
-    );
+    const response = await postJob(validWebrtcAcceptanceIntent());
     expect(response.status).toBe(201);
     const composed = parseYaml(
       fs.readFileSync(`${root}/alcove.yaml`, "utf8"),
@@ -671,18 +680,14 @@ describe("POST /api/jobs on the webrtc channel", () => {
     });
   });
 
-  test("composes an acceptor's run with the allowed relays its review committed", async () => {
-    const { manager, root } = seedManager();
+  test("writes the allowed relays its review committed into the accepted alcove.yaml", async () => {
+    const { manager, root } = seedAccepting({ relay: INVITATION_RELAY });
     await manager.authorSignalingServer({
       address: TEST_SIGNALING_ADDRESS,
       invitationRelay: INVITATION_RELAY,
     });
     const response = await postJob(
-      validWebrtcIntent({
-        side: "acceptor",
-        signalingServer: { ...TEST_SIGNALING_SERVER, relay: INVITATION_RELAY },
-        allowedRelays: ["Relay.Test:3478"],
-      }),
+      validWebrtcAcceptanceIntent({ allowedRelays: ["Relay.Test:3478"] }),
     );
     expect(response.status).toBe(201);
     const composed = parseYaml(
@@ -695,6 +700,47 @@ describe("POST /api/jobs on the webrtc channel", () => {
       invitation_relay: INVITATION_RELAY,
       allowed_relays: ["relay.test:3478"],
     });
+  });
+
+  test("an alcove accept that exits non-zero leaves nothing in the working folder and answers its message", async () => {
+    const { manager, root } = seedAccepting(
+      {},
+      {
+        STUB_ACCEPT_EXIT_CODE: "65",
+        STUB_ACCEPT_STDERR:
+          "error: the invitation \u001b[31mexpired\u001b[0m on 2026-07-01\n",
+      },
+    );
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    const response = await postJob(validWebrtcAcceptanceIntent());
+    expect(response.status).toBe(400);
+    const body = (await response.json()) as {
+      reason: string;
+      cliMessage: string;
+      filesLeft: Array<string>;
+    };
+    expect(body.reason).toBe("acceptance-refused");
+    expect(body.filesLeft).toEqual([]);
+    expect(body.cliMessage).toMatch(/^the CLI last wrote on stderr: /);
+    expect(body.cliMessage).toContain("on 2026-07-01");
+    expect(body.cliMessage).not.toContain("\u001b");
+    expect(fs.readdirSync(root)).toEqual([]);
+    expect(manager.occupiedSlotId()).toBeNull();
+  });
+
+  test("an alcove accept that exits non-zero with nothing on stderr answers no message", async () => {
+    const { manager, root } = seedAccepting(
+      {},
+      { STUB_ACCEPT_EXIT_CODE: "70" },
+    );
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    const response = await postJob(validWebrtcAcceptanceIntent());
+    expect(await response.json()).toEqual({
+      reason: "acceptance-refused",
+      cliMessage: null,
+      filesLeft: [],
+    });
+    expect(fs.readdirSync(root)).toEqual([]);
   });
 
   test("refuses allowed relays beside a run of the opened configuration, leaving nothing on disk", async () => {
@@ -839,15 +885,13 @@ describe("POST /api/jobs on the webrtc channel", () => {
     },
   );
 
-  test("composes no own relay for an acceptor's run", async () => {
-    const { manager, root } = seedManager();
+  test("adds no own relay to an acceptance's alcove.yaml", async () => {
+    const { manager, root } = seedAccepting();
     await manager.authorSignalingServer({
       address: TEST_SIGNALING_ADDRESS,
       ownRelay: OWN_RELAY,
     });
-    expect(
-      (await postJob(validWebrtcIntent({ side: "acceptor" }))).status,
-    ).toBe(201);
+    expect((await postJob(validWebrtcAcceptanceIntent())).status).toBe(201);
     const composed = parseYaml(
       fs.readFileSync(`${root}/alcove.yaml`, "utf8"),
     ) as { connection: Record<string, unknown> };
@@ -896,36 +940,20 @@ describe("POST /api/jobs on the webrtc channel", () => {
   });
 
   test.each([
-    [
-      "an acceptor naming no relay while one is held",
-      "acceptor",
-      undefined,
-      true,
-    ],
-    ["an acceptor naming another relay", "acceptor", OTHER_RELAY, true],
-    [
-      "an acceptor naming a relay while none is held",
-      "acceptor",
-      INVITATION_RELAY,
-      false,
-    ],
+    ["names no relay while one is held", undefined, true],
+    ["names another relay", OTHER_RELAY, true],
+    ["names a relay while none is held", INVITATION_RELAY, false],
   ] as const)(
-    "refuses %s, leaving nothing on disk",
-    async (_, side, relay, held) => {
-      const { manager, root } = seedManager();
+    "refuses an acceptance whose invitation %s, leaving nothing on disk",
+    async (_, relay, held) => {
+      const { manager, root } = seedAccepting(
+        relay !== undefined ? { relay } : {},
+      );
       await manager.authorSignalingServer({
         address: TEST_SIGNALING_ADDRESS,
         ...(held ? { invitationRelay: INVITATION_RELAY } : {}),
       });
-      const response = await postJob(
-        validWebrtcIntent({
-          side,
-          signalingServer: {
-            ...TEST_SIGNALING_SERVER,
-            ...(relay !== undefined ? { relay } : {}),
-          },
-        }),
-      );
+      const response = await postJob(validWebrtcAcceptanceIntent());
       expect(response.status).toBe(400);
       expect(await response.json()).toEqual({
         reason: "coordination-server-changed",
@@ -995,24 +1023,20 @@ describe("POST /api/jobs on the webrtc channel", () => {
   });
 
   test("takes the scheme's default port and a path without its slash as the held server's", async () => {
-    const { manager } = seedManager();
+    const { manager } = seedAccepting({
+      server: { host: "peers.test", port: 443, path: "/psi" },
+    });
     await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
-    const response = await postJob(
-      validWebrtcIntent({
-        signalingServer: { host: "peers.test", port: 443, path: "/psi" },
-      }),
-    );
+    const response = await postJob(validWebrtcAcceptanceIntent());
     expect(response.status).toBe(201);
   });
 
-  test("states secure: false for a ws:// server", async () => {
-    const { manager, root } = seedManager();
+  test("states secure: false for a ws:// server, which an invitation does not state", async () => {
+    const { manager, root } = seedAccepting({
+      server: { host: "127.0.0.1", port: 9000, path: "/" },
+    });
     await manager.authorSignalingServer({ address: "ws://127.0.0.1:9000/" });
-    const response = await postJob(
-      validWebrtcIntent({
-        signalingServer: { host: "127.0.0.1", port: 9000, path: "/" },
-      }),
-    );
+    const response = await postJob(validWebrtcAcceptanceIntent());
     expect(response.status).toBe(201);
     const composed = parseYaml(
       fs.readFileSync(`${root}/alcove.yaml`, "utf8"),
@@ -1046,13 +1070,50 @@ describe("POST /api/jobs on the webrtc channel", () => {
     expect(response.status).toBe(400);
     expect(fs.readdirSync(root)).toEqual([JOB_FILE_NAMES.key]);
   });
+
+  test.each([
+    ["a shared secret", { sharedSecret: VALID_SHARED_SECRET }],
+    [
+      "linkage terms",
+      { linkageTerms: getDefaultLinkageTerms("Accepting Org") },
+    ],
+    ["inline input", { inputCsv: "ssn\n1\n" }],
+    ["no input file", { inputFile: undefined }],
+    ["no label", { identity: undefined }],
+    ["an inviter's side", { side: "inviter" }],
+    ["a coordination server", { signalingServer: TEST_SIGNALING_SERVER }],
+    ["an invitation that is not base64url", { invitation: "an invitation" }],
+    ["a run of the opened configuration", { mountedConfigurationOpened: true }],
+  ])(
+    "refuses an acceptance with %s before alcove accept runs",
+    async (_, overrides) => {
+      const { manager, root } = seedAccepting();
+      await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+      const response = await postJob({
+        ...validWebrtcAcceptanceIntent(),
+        ...overrides,
+      });
+      expect(response.status).toBe(400);
+      expect(await response.text()).toBe("");
+      expect(fs.readdirSync(root)).toEqual([]);
+    },
+  );
+
+  test("refuses an acceptor's run that states no invitation", async () => {
+    const { manager, root } = seedAccepting();
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    const response = await postJob(validWebrtcIntent({ side: "acceptor" }));
+    expect(response.status).toBe(400);
+    expect(await response.text()).toBe("");
+    expect(fs.readdirSync(root)).toEqual([]);
+  });
 });
 
 describe("POST /api/jobs on the webrtc channel and the working folder's files", () => {
   test("writes alcove.yaml and .alcove.key into the working folder when the run starts", async () => {
-    const { manager, root } = seedManager();
+    const { manager, root } = seedAccepting();
     await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
-    const response = await postJob(validWebrtcIntent());
+    const response = await postJob(validWebrtcAcceptanceIntent());
     expect(response.status).toBe(201);
     const { id } = (await response.json()) as { id: string };
     expect(fs.readdirSync(root).sort()).toEqual(
@@ -1061,7 +1122,7 @@ describe("POST /api/jobs on the webrtc channel and the working folder's files", 
     expect(
       JSON.parse(fs.readFileSync(path.join(root, JOB_FILE_NAMES.key), "utf8")),
     ).toEqual({ sharedSecret: VALID_SHARED_SECRET });
-    // Written as alcove invite writes it, guidance comments included.
+    // As alcove accept wrote it, guidance comments included.
     expect(
       fs.readFileSync(path.join(root, JOB_FILE_NAMES.config), "utf8"),
     ).toMatch(/^#/m);
@@ -1074,10 +1135,10 @@ describe("POST /api/jobs on the webrtc channel and the working folder's files", 
   test.each([JOB_FILE_NAMES.config, JOB_FILE_NAMES.key])(
     "refuses with the reason alone when %s is already there",
     async (name) => {
-      const { manager, root } = seedManager();
+      const { manager, root } = seedAccepting();
       await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
       fs.writeFileSync(path.join(root, name), "another exchange's file\n");
-      const response = await postJob(validWebrtcIntent());
+      const response = await postJob(validWebrtcAcceptanceIntent());
       expect(response.status).toBe(400);
       expect(await response.text()).toBe(
         JSON.stringify({ reason: "working-folder-configuration-present" }),
@@ -1093,16 +1154,24 @@ describe("POST /api/jobs on the webrtc channel and the working folder's files", 
   test("refuses a fresh invitation over the files an earlier exchange on this console left", async ({
     signal,
   }) => {
-    const { manager, root } = seedManager({
-      STUB_KEY_FILE: JSON.stringify({ sharedSecret: "C".repeat(42) + "A" }),
-      STUB_FD3_EVENTS: JSON.stringify([
-        { v: 1, type: "stage", id: "confirming protocol", label: "Confirming" },
-        { v: 1, type: "error", category: "exchange", message: "dropped" },
-      ]),
-      STUB_EXIT_CODE: "69",
-    });
+    const { manager, root } = seedAccepting(
+      {},
+      {
+        STUB_KEY_FILE: JSON.stringify({ sharedSecret: "C".repeat(42) + "A" }),
+        STUB_FD3_EVENTS: JSON.stringify([
+          {
+            v: 1,
+            type: "stage",
+            id: "confirming protocol",
+            label: "Confirming",
+          },
+          { v: 1, type: "error", category: "exchange", message: "dropped" },
+        ]),
+        STUB_EXIT_CODE: "69",
+      },
+    );
     await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
-    const first = await postJob(validWebrtcIntent());
+    const first = await postJob(validWebrtcAcceptanceIntent());
     const { id } = (await first.json()) as { id: string };
     await awaitChildSettled(
       () => manager.getJob(id)?.terminal !== null,
@@ -1113,7 +1182,7 @@ describe("POST /api/jobs on the webrtc channel and the working folder's files", 
     expect(fs.existsSync(path.join(root, JOB_FILE_NAMES.key))).toBe(true);
 
     const fresh = await postJob(
-      validWebrtcIntent({ sharedSecret: "B".repeat(42) + "A" }),
+      validWebrtcAcceptanceIntent({ invitation: "T3RoZXItaW52aXRhdGlvbg" }),
     );
     expect(fresh.status).toBe(400);
     expect(await fresh.text()).toBe(
@@ -1122,17 +1191,18 @@ describe("POST /api/jobs on the webrtc channel and the working folder's files", 
   });
 
   test.skipIf(process.getuid?.() === 0)(
-    "a working folder that refuses the write is a 500 naming the reason alone, leaving nothing behind",
+    "a working folder alcove accept cannot write is its refusal, leaving nothing behind",
     async () => {
-      const { manager, root } = seedManager();
+      const { manager, root } = seedAccepting();
       await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
       fs.chmodSync(root, 0o500);
       try {
-        const response = await postJob(validWebrtcIntent());
-        expect(response.status).toBe(500);
-        expect(await response.text()).toBe(
-          JSON.stringify({ reason: "working-folder-unwritable" }),
-        );
+        const response = await postJob(validWebrtcAcceptanceIntent());
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({
+          reason: "acceptance-refused",
+          filesLeft: [],
+        });
         expect(fs.readdirSync(root)).toEqual([]);
         expect(manager.occupiedSlotId()).toBeNull();
       } finally {
@@ -1144,14 +1214,14 @@ describe("POST /api/jobs on the webrtc channel and the working folder's files", 
   test("a run discarded while it waits takes its unchanged files, so a retry writes them again", async ({
     signal,
   }) => {
-    const { manager, root } = seedManager();
+    const { manager, root } = seedAccepting();
     await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
-    const first = await postJob(validWebrtcIntent());
+    const first = await postJob(validWebrtcAcceptanceIntent());
     const { id } = (await first.json()) as { id: string };
     await manager.deleteJob(id);
     await awaitChildSettled(() => manager.occupiedSlotId() === null, signal);
     expect(fs.readdirSync(root)).toEqual([]);
-    const retry = await postJob(validWebrtcIntent());
+    const retry = await postJob(validWebrtcAcceptanceIntent());
     expect(retry.status).toBe(201);
     const { id: retryId } = (await retry.json()) as { id: string };
     expect(fs.readdirSync(root).sort()).toEqual(
@@ -1438,11 +1508,11 @@ describe("POST /api/jobs/invitation (an alcove invite mint)", () => {
 
 describe("DELETE /api/jobs/:jobId on the webrtc channel", () => {
   test("keeps the authored coordination server for the next create", async () => {
-    seedManager();
+    seedAccepting();
     expect((await putWebrtc({ address: "wss://peers.test/psi" })).status).toBe(
       200,
     );
-    const created = await postJob(validWebrtcIntent());
+    const created = await postJob(validWebrtcAcceptanceIntent());
     expect(created.status).toBe(201);
     const { id } = (await created.json()) as { id: string };
     expect(await getWebrtc()).toMatchObject({ configured: true });

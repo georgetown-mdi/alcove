@@ -31,10 +31,30 @@ export interface InvitationRefusedBody {
   filesLeft: Array<WorkingFolderExchangeFileName>;
 }
 
+/** The refusal a webrtc acceptance's create answers when `alcove accept`
+ * exited non-zero; the body holds the CLI's message beside it
+ * ({@link AcceptanceRefusedBody}). Contract: docs/spec/SERVER_JOB_API.md,
+ * Endpoints, `POST /api/jobs`. */
+export const ACCEPTANCE_REFUSED_REASON = "acceptance-refused";
+
+/** A refused acceptance's body, shaped as {@link InvitationRefusedBody}. */
+export interface AcceptanceRefusedBody {
+  reason: typeof ACCEPTANCE_REFUSED_REASON;
+  cliMessage: string | null;
+  filesLeft: Array<WorkingFolderExchangeFileName>;
+}
+
 /** The body of a mint that failed past the CLI's own refusals, where the
  * console could not remove the exchange files it left; any other such
  * failure is an empty `500`. */
 export interface InvitationFailedBody {
+  filesLeft: Array<WorkingFolderExchangeFileName>;
+}
+
+/** The `500` body of a webrtc acceptance's create that failed past
+ * `alcove accept`'s own refusals, where the console could not remove the
+ * exchange files it left, shaped as {@link InvitationFailedBody}. */
+export interface AcceptanceFailedBody {
   filesLeft: Array<WorkingFolderExchangeFileName>;
 }
 

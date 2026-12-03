@@ -39,6 +39,7 @@ import {
   UNDESCRIBABLE_RECORD_LEAD,
 } from "@exchange/RecordDownload";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { CONSOLE_ACCEPT_CHECK_BODY } from "@exchange/AcceptorExchangeSection";
 import { COORDINATION_SERVER_CHANGED_REFUSAL } from "@jobContract/jobCreateRefusal";
 import { RETAIN_MODE_BILATERAL_NOTICE } from "@console/exchangeFilesModel";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
@@ -343,10 +344,11 @@ describe("console acceptor of a webrtc invitation", () => {
     ).toBeNull();
   });
 
-  test("sets the console to the invitation's server and relay, then creates a run naming them", async () => {
+  test("sets the console to the invitation's server and relay, then creates an acceptance of the invitation", async () => {
     const relay = { turn: ["turn:relay.example.org:3478"] };
     const api = stubServerJobAccept();
-    window.location.hash = await encodeToken({ ...WEBRTC_ENDPOINT, relay });
+    const encoded = await encodeToken({ ...WEBRTC_ENDPOINT, relay });
+    window.location.hash = encoded;
     app.render(createElement(AcceptorScreen));
     await expect
       .element(page.getByText("The run uses the relay", { exact: false }))
@@ -377,22 +379,28 @@ describe("console acceptor of a webrtc invitation", () => {
       (request) => request.url === "/api/jobs" && request.method === "POST",
     );
     expect(createIndex).toBeGreaterThan(api.captured.indexOf(put!));
-    const intent = JSON.parse(String(api.captured[createIndex]?.body)) as {
-      channel: string;
-      side: string;
-      signalingServer: unknown;
-      options?: unknown;
-    };
-    expect(intent.channel).toBe("webrtc");
-    expect(intent.side).toBe("acceptor");
-    expect(intent.signalingServer).toEqual({
-      host: "127.0.0.1",
-      port: 3000,
-      path: "/api/",
-      relay,
+    const intent = JSON.parse(
+      String(api.captured[createIndex]?.body),
+    ) as Record<string, unknown>;
+    // The console's `alcove accept` reads the terms, the secret, and the
+    // server off the invitation itself, so the create states none of them.
+    expect(intent).toMatchObject({
+      channel: "webrtc",
+      side: "acceptor",
+      invitation: encoded,
+      identity: "Sam Alvarez",
+      deduplicate: false,
+      inputFile: { name: "cohort.csv" },
     });
-    expect(intent.options).toBeUndefined();
-    expect(intent).not.toHaveProperty("allowedRelays");
+    for (const absent of [
+      "linkageTerms",
+      "sharedSecret",
+      "signalingServer",
+      "expectedPartnerDeduplicate",
+      "options",
+      "allowedRelays",
+    ])
+      expect(intent).not.toHaveProperty(absent);
 
     // The console keeps the rotated secret in the working folder, so the
     // recurring-save offer, whose /saved link is gated out of the console
@@ -500,10 +508,11 @@ describe("console acceptor of a webrtc invitation", () => {
   test("the review offers Allowed relays for an invitation naming only a WebSocket relay, and a list leaving it out reaches the run's create", async () => {
     const WEBSOCKET_URL = "wss://ws.partner.example.net/relay";
     const api = stubServerJobAccept();
-    window.location.hash = await encodeToken({
+    const encoded = await encodeToken({
       ...WEBRTC_ENDPOINT,
       relay: { websocket: WEBSOCKET_URL },
     });
+    window.location.hash = encoded;
     app.render(createElement(AcceptorScreen));
     await expect
       .element(page.getByText(ALLOWED_RELAYS_UNSET_SUMMARY))
@@ -532,7 +541,7 @@ describe("console acceptor of a webrtc invitation", () => {
     expect(JSON.parse(String(create?.body))).toMatchObject({
       channel: "webrtc",
       side: "acceptor",
-      signalingServer: { relay: { websocket: WEBSOCKET_URL } },
+      invitation: encoded,
       allowedRelays: ["partner.example.net"],
     });
   });
@@ -610,6 +619,86 @@ describe("console acceptor of a webrtc invitation", () => {
           request.url === "/api/jobs/webrtc" && request.method === "PUT",
       ),
     ).toHaveLength(2);
+  });
+
+  test("an invitation the console's alcove accept refuses shows the CLI's reason and offers the columns and a fresh invitation", async () => {
+    expectConsole(
+      "error",
+      "JobAcceptanceRefusedError: alcove accept refused the invitation",
+    );
+    stubServerJobAccept({
+      createRefusalOnce: {
+        reason: "acceptance-refused",
+        cliMessage:
+          "the CLI last wrote on stderr: this CSV has no column of type ssn",
+        filesLeft: [],
+      },
+    });
+    window.location.hash = await encodeToken(WEBRTC_ENDPOINT);
+    app.render(createElement(AcceptorScreen));
+    await reachAcceptStart();
+
+    await expect
+      .element(page.getByText("The invitation was not accepted"))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText("this CSV has no column of type ssn", { exact: false }),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText(
+          "If the reason is your columns or input file, choose Back to your columns. If it is the invitation, ask your partner for a new invitation, then choose Start over with a fresh invitation to accept it.",
+          { exact: false },
+        ),
+      )
+      .toBeInTheDocument();
+    const refusalButtons = Array.from(
+      document.querySelectorAll('[role="alert"] button, [role="alert"] a'),
+      (control) => control.textContent.trim(),
+    );
+    expect(refusalButtons).toEqual([
+      "Back to your columns",
+      "Start over with a fresh invitation",
+    ]);
+    expect(page.getByRole("button", { name: "Try again" }).query()).toBeNull();
+    await page.getByRole("button", { name: "Back to your columns" }).click();
+    await expect
+      .element(page.getByRole("button", { name: "Start the exchange" }))
+      .toBeInTheDocument();
+  });
+
+  test("an acceptance whose files the console could not remove names them and leads back to the columns", async () => {
+    expectConsole(
+      "error",
+      "JobAcceptanceFilesLeftError: the console could not remove a failed acceptance's files",
+    );
+    stubServerJobAccept({
+      createFailureOnce: { filesLeft: ["alcove.yaml", ".alcove.key"] },
+    });
+    window.location.hash = await encodeToken(WEBRTC_ENDPOINT);
+    app.render(createElement(AcceptorScreen));
+    await reachAcceptStart();
+
+    await expect
+      .element(page.getByText("The exchange did not start"))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText(
+          "The console could not remove alcove.yaml and .alcove.key from your working folder. Remove them,",
+          { exact: false },
+        ),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Back to your columns" }))
+      .toBeInTheDocument();
+    expect(
+      page.getByText("Start over with a fresh invitation").query(),
+    ).toBeNull();
+    expect(page.getByRole("button", { name: "Try again" }).query()).toBeNull();
   });
 
   test("offers Try again when the server changed between setting it and creating the run", async () => {
@@ -871,9 +960,15 @@ interface AcceptStubOptions {
   /** When true, the first `PUT /api/jobs/webrtc` is a 409, as when another
    * tab changed the server meanwhile; later ones set it. */
   signalingSupersededOnce?: boolean;
-  /** When set, the first `POST /api/jobs` is a 400 refusal with this reason;
-   * later ones create the run. */
-  createRefusalOnce?: string;
+  /** When set, the first `POST /api/jobs` is a 400 refusal with this reason,
+   * or this body; later ones create the run. */
+  createRefusalOnce?: string | { reason: string; [key: string]: unknown };
+  /** When set, the first `POST /api/jobs` is held until `releaseCreate()`,
+   * as while the console's `alcove accept` runs inside the create. */
+  holdCreate?: boolean;
+  /** When set, the first `POST /api/jobs` is a 500 with this body; later
+   * ones create the run. */
+  createFailureOnce?: Record<string, unknown>;
 }
 
 // The full same-origin job API a console server-job accept drives: a mounted
@@ -890,6 +985,7 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
   hasEventStream: () => boolean;
   resolveProbe: () => void;
   releaseDeletes: () => void;
+  releaseCreate: () => void;
 } {
   const captured: Array<{
     url: string;
@@ -908,6 +1004,12 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
   let firstProbeHeld = false;
   let signalingSupersededPending = options.signalingSupersededOnce === true;
   let createRefusalPending = options.createRefusalOnce;
+  let createFailurePending = options.createFailureOnce;
+  let releaseCreateGate: (() => void) | undefined;
+  const createGate = new Promise<void>((resolve) => {
+    releaseCreateGate = resolve;
+  });
+  let createHeld = options.holdCreate === true;
   let releaseDeletes: (() => void) | undefined;
   const deleteGate = new Promise<void>((resolve) => {
     releaseDeletes = resolve;
@@ -973,9 +1075,23 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
       }
       if (url === "/api/jobs") {
         if (createRefusalPending !== undefined) {
-          const reason = createRefusalPending;
+          const refusal = createRefusalPending;
           createRefusalPending = undefined;
-          return Promise.resolve(jsonResponse({ reason }, 400));
+          return Promise.resolve(
+            jsonResponse(
+              typeof refusal === "string" ? { reason: refusal } : refusal,
+              400,
+            ),
+          );
+        }
+        if (createFailurePending !== undefined) {
+          const failure = createFailurePending;
+          createFailurePending = undefined;
+          return Promise.resolve(jsonResponse(failure, 500));
+        }
+        if (createHeld) {
+          createHeld = false;
+          return createGate.then(() => jsonResponse({ id: "job-7" }, 201));
         }
         return Promise.resolve(
           options.conflict !== undefined
@@ -1047,6 +1163,7 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
     hasEventStream: () => sse !== undefined,
     resolveProbe: () => releaseProbe?.(),
     releaseDeletes: () => releaseDeletes?.(),
+    releaseCreate: () => releaseCreateGate?.(),
   };
 }
 
@@ -1292,6 +1409,26 @@ describe("console acceptor server-job keep-open callout", () => {
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Exchange complete");
     expect(page.getByText(SERVER_JOB_KEEP_OPEN_BODY).query()).toBeNull();
+  });
+});
+
+describe("console acceptor WebRTC accept before the run exists", () => {
+  test("tells the operator to stay while the create is pending, and shows the keep-open copy once it returns a job", async () => {
+    const api = stubServerJobAccept({ holdCreate: true });
+    window.location.hash = await encodeToken(WEBRTC_ENDPOINT);
+    app.render(createElement(AcceptorScreen));
+    await reachAcceptStart();
+
+    await expect
+      .element(page.getByText(CONSOLE_ACCEPT_CHECK_BODY))
+      .toBeInTheDocument();
+    expect(page.getByText(SERVER_JOB_KEEP_OPEN_BODY).query()).toBeNull();
+
+    api.releaseCreate();
+    await expect
+      .element(page.getByText(SERVER_JOB_KEEP_OPEN_BODY))
+      .toBeInTheDocument();
+    expect(page.getByText(CONSOLE_ACCEPT_CHECK_BODY).query()).toBeNull();
   });
 });
 
