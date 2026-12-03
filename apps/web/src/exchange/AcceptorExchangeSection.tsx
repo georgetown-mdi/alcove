@@ -36,8 +36,7 @@ export const CHANGE_SFTP_CONNECTION_ACCEPTOR_BODY =
 /** The callout body while the console checks a WebRTC invitation against the
  * operator's file, before the run exists: leaving the page then loses it. */
 export const CONSOLE_ACCEPT_CHECK_BODY =
-  "Stay on this page while the console checks the invitation against your " +
-  "file.";
+  "The console is checking the invitation against your file.";
 
 /**
  * The acceptor's run/completion work column, re-using the shared run furniture
