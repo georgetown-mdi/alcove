@@ -2,6 +2,9 @@ import { expect, test } from "vitest";
 import {
   failureCauseSentence,
   markFailureCause,
+  PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
+  PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
+  PeerAbortError,
   setOverLimitError,
   type FailureCause,
   type FailureCauseKind,
@@ -125,6 +128,10 @@ const SAMPLES: {
     },
   ],
   "partner-stopped-at-matching": [{ kind: "partner-stopped-at-matching" }],
+  "partner-refused-certificate": [
+    { kind: "partner-refused-certificate", certificate: "absent" },
+    { kind: "partner-refused-certificate", certificate: "divergent" },
+  ],
   "message-write-unconfirmed": [
     { kind: "message-write-unconfirmed", failure: "rename-unconfirmed" },
     { kind: "message-write-unconfirmed", failure: "sequence-spent", seq: 4 },
@@ -254,6 +261,39 @@ test("a partner stop at matching and an unconfirmed write state core's remedy be
       "new exchange fresh.",
   );
 });
+
+test.each([
+  [
+    PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
+    SAMPLES["partner-refused-certificate"][0],
+    "Your partner stopped the exchange because they sign receipts and this " +
+      "exchange does not.\n" +
+      'To sign too, set signing.mode to "certificate" and ' +
+      "signing.identity_file to your signing identity ('alcove fingerprint' " +
+      "makes one), then run again.",
+  ],
+  [
+    PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
+    SAMPLES["partner-refused-certificate"][1],
+    "Your partner stopped the exchange because they have a different " +
+      "signing fingerprint on file for you.\n" +
+      "If your partner pinned another of your signing identities, set " +
+      "signing.identity_file to it; otherwise send them the fingerprint " +
+      "'alcove fingerprint' prints, to replace the one they hold. Then run " +
+      "again.",
+  ],
+])(
+  "a partner's refusal of this party's certificate (%s) states the remedy, not the generic partner step",
+  (reason, cause, expected) => {
+    // Built as core's abort read builds it: the partner abort marks its own
+    // next step, so only the catalog remedy follows it.
+    const err = markFailureCause(
+      new PeerAbortError(undefined, reason, failureCauseSentence(cause)),
+      cause,
+    );
+    expect(renderFailureForOperator(err)).toBe(expected);
+  },
+);
 
 test("a file of this side's name at entry names peer_id and the sweep flag", () => {
   expect(rendered(SAMPLES["shared-name-at-entry"][0])).toBe(

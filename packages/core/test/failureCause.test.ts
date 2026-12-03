@@ -238,6 +238,10 @@ const SAMPLES: {
     },
   ],
   "partner-stopped-at-matching": [{ kind: "partner-stopped-at-matching" }],
+  "partner-refused-certificate": [
+    { kind: "partner-refused-certificate", certificate: "absent" },
+    { kind: "partner-refused-certificate", certificate: "divergent" },
+  ],
   "message-write-unconfirmed": [
     { kind: "message-write-unconfirmed", failure: "rename-unconfirmed" },
     { kind: "message-write-unconfirmed", failure: "write-incomplete" },
@@ -345,6 +349,14 @@ describe("the failure-cause catalog", () => {
     expect(
       failureCauseSentence(SAMPLES["partner-stopped-at-matching"][0]),
     ).toBe("Matching could not start because your partner's run stopped.");
+    expect(
+      SAMPLES["partner-refused-certificate"].map((cause) =>
+        failureCauseSentence(cause),
+      ),
+    ).toEqual([
+      "Your partner stopped the exchange because they sign receipts and this exchange does not.",
+      "Your partner stopped the exchange because they have a different signing fingerprint on file for you.",
+    ]);
     expect(
       SAMPLES["message-write-unconfirmed"].map((cause) =>
         failureCauseSentence(cause),
@@ -957,6 +969,14 @@ describe("failureCauseFromUntrusted", () => {
         problem: "expired",
         expires: "2026-07-08T19:32:00Z",
       },
+    ],
+    [
+      "a refused certificate off the list",
+      { kind: "partner-refused-certificate", certificate: "unverified" },
+    ],
+    [
+      "a refused certificate with no state",
+      { kind: "partner-refused-certificate" },
     ],
     [
       "a message write failure off the list",

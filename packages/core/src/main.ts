@@ -62,6 +62,7 @@ export type {
   IgnoredUnansweredHello,
   MatchesOverLimitFailure,
   MessageWriteUnconfirmedFailure,
+  PartnerRefusedCertificateState,
   RelayRegistrarUnreachableFailure,
   RoundSetScope,
   SetOverLimitFailure,

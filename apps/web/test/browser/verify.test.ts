@@ -1101,7 +1101,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .element(page.getByText("Signed receipt verified"))
       .toBeInTheDocument();
     await expect
-      .element(page.getByText("Matches the fingerprint you pinned out-of-band"))
+      .element(page.getByText("Matches the fingerprint you pinned"))
       .toBeInTheDocument();
     await expect
       .element(page.getByText("Is the certificate you supplied as your own"))
@@ -1435,7 +1435,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .element(page.getByText("Signed receipt incomplete"))
       .toBeInTheDocument();
     await expect
-      .element(page.getByText("Matches the fingerprint you pinned out-of-band"))
+      .element(page.getByText("Matches the fingerprint you pinned"))
       .toBeInTheDocument();
   });
 

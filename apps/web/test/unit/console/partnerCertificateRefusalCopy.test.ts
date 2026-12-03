@@ -19,6 +19,9 @@ import { failureFor } from "@exchange/useInviterExchange";
 
 const REFUSALS = Object.entries(PARTNER_CERTIFICATE_REFUSAL_MESSAGES);
 
+const inviterCopy = (failureText: string) =>
+  consolePartnerCertificateRefusal(failureText, "inviter");
+
 /** The configuration keys core's messages prescribe an edit of, none of which
  * names anything a console operator holds. */
 const CONFIGURATION_KEYS = [
@@ -30,24 +33,17 @@ describe("the register covers every refusal core raises", () => {
   test("all five have console copy", () => {
     expect(REFUSALS).toHaveLength(5);
     for (const [kind, message] of REFUSALS)
-      expect(
-        consolePartnerCertificateRefusal(message),
-        `no console copy for ${kind}`,
-      ).toBeDefined();
+      expect(inviterCopy(message), `no console copy for ${kind}`).toBeDefined();
   });
 
   test("each refusal takes its own copy", () => {
-    const copy = REFUSALS.map(([, message]) =>
-      consolePartnerCertificateRefusal(message),
-    );
+    const copy = REFUSALS.map(([, message]) => inviterCopy(message));
     expect(new Set(copy).size).toBe(REFUSALS.length);
   });
 
   test("a failure that is none of them takes no copy", () => {
     expect(
-      consolePartnerCertificateRefusal(
-        "the partner's signed receipt does not verify",
-      ),
+      inviterCopy("the partner's signed receipt does not verify"),
     ).toBeUndefined();
   });
 });
@@ -78,10 +74,8 @@ describe("the refusal is found in the text the relay delivers", () => {
     // The relayed text is a whole rendered cause chain, so the refusal arrives
     // beside whatever wrapped it.
     const wrapped = `the exchange failed\ncaused by: ${PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent}`;
-    expect(consolePartnerCertificateRefusal(wrapped)).toBe(
-      consolePartnerCertificateRefusal(
-        PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
-      ),
+    expect(inviterCopy(wrapped)).toBe(
+      inviterCopy(PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent),
     );
   });
 });
@@ -89,7 +83,7 @@ describe("the refusal is found in the text the relay delivers", () => {
 describe("the console's copy states the cause and a step the operator holds", () => {
   test("it names no configuration key", () => {
     for (const [kind, message] of REFUSALS) {
-      const copy = consolePartnerCertificateRefusal(message)!;
+      const copy = inviterCopy(message)!;
       for (const key of CONFIGURATION_KEYS)
         expect(copy, `${kind} names ${key}`).not.toContain(key);
     }
@@ -101,7 +95,7 @@ describe("the console's copy states the cause and a step the operator holds", ()
     // terms-time pin resolution).
     for (const [kind, message] of REFUSALS)
       expect(
-        consolePartnerCertificateRefusal(message),
+        inviterCopy(message),
         `${kind} does not say the data stayed here`,
       ).toMatch(/sent none of your data/);
   });
@@ -110,10 +104,7 @@ describe("the console's copy states the cause and a step the operator holds", ()
     // The two remedies a console operator holds: a value the partner sends,
     // and the receipts card's own controls.
     const byKind = Object.fromEntries(
-      REFUSALS.map(([kind, message]) => [
-        kind,
-        consolePartnerCertificateRefusal(message)!,
-      ]),
+      REFUSALS.map(([kind, message]) => [kind, inviterCopy(message)!]),
     );
     const runUnsigned =
       "'No receipt - the ordinary unsigned record only' under 'What this " +
@@ -132,9 +123,7 @@ describe("the console's copy states the cause and a step the operator holds", ()
 
   test("the divergent copy names where a partner in either app finds its value", () => {
     // The partner may sign in the web app, where no command prints it.
-    const copy = consolePartnerCertificateRefusal(
-      PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
-    );
+    const copy = inviterCopy(PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent);
     expect(copy).toContain(
       "the command line prints it with 'alcove fingerprint', and the web app " +
         "shows it under 'Signed receipt'",
@@ -149,9 +138,7 @@ describe("the console's copy states the cause and a step the operator holds", ()
     (kind) => {
       // The signing identity file holds the partner's private key; the
       // fingerprint is the only value the console takes from a partner.
-      const copy = consolePartnerCertificateRefusal(
-        PARTNER_CERTIFICATE_REFUSAL_MESSAGES[kind],
-      );
+      const copy = inviterCopy(PARTNER_CERTIFICATE_REFUSAL_MESSAGES[kind]);
       expect(copy).toContain(
         "to make a new one and send you only its fingerprint",
       );
@@ -162,14 +149,45 @@ describe("the console's copy states the cause and a step the operator holds", ()
   test("the unreadable copy asks for a version check before a new identity", () => {
     // Two builds that differ can each make a certificate the other cannot
     // read, and a new identity from the same build does not change that.
-    const copy = consolePartnerCertificateRefusal(
-      PARTNER_CERTIFICATE_REFUSAL_MESSAGES.unreadable,
-    )!;
+    const copy = inviterCopy(PARTNER_CERTIFICATE_REFUSAL_MESSAGES.unreadable)!;
     const versionCheck = copy.indexOf(
       "Ask your partner to check that you both run the same Alcove version",
     );
     expect(versionCheck).toBeGreaterThan(-1);
     expect(versionCheck).toBeLessThan(copy.indexOf("make a new one"));
+  });
+});
+
+describe("each seat's copy names that seat's way back", () => {
+  // A refusal offers no retry: the inviter starts over, and the acceptor's
+  // failure drops the invitation, so it needs a new one from its partner.
+  test.each(REFUSALS)("the %s copy", (_, message) => {
+    const inviter = consolePartnerCertificateRefusal(message, "inviter")!;
+    const acceptor = consolePartnerCertificateRefusal(message, "acceptor")!;
+    expect(inviter).toMatch(/start over\b/);
+    expect(inviter).toMatch(/run the exchange again\.$/);
+    expect(inviter).not.toContain("new invitation");
+    expect(acceptor).toMatch(
+      /ask your partner for a new invitation(,| and) choose Start over with a fresh invitation/,
+    );
+    expect(acceptor).not.toContain("run the exchange again");
+  });
+
+  test("the acceptor seat shows its own copy for a relayed refusal", () => {
+    const failure = failureFor(
+      "security",
+      new RelayedSelfExplainingError(
+        PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
+      ),
+      { seat: "acceptor" },
+    );
+    expect(failure.message).toBe(
+      consolePartnerCertificateRefusal(
+        PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
+        "acceptor",
+      ),
+    );
+    expect(failure.retry).toBe("withheld");
   });
 });
 
@@ -183,9 +201,7 @@ describe("the seat shows the console's copy", () => {
     );
     expect(failure.title).toBe("The exchange stopped on a trust check");
     expect(failure.message).toBe(
-      consolePartnerCertificateRefusal(
-        PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
-      ),
+      inviterCopy(PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent),
     );
     expect(failure.message).not.toContain("signing.partner_fingerprint");
   });

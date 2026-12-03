@@ -468,6 +468,9 @@ import {
   parseAgreedTerms,
   markStatesItsOwnNextStep,
   statesItsOwnNextStep,
+  failureCauseSentence,
+  markFailureCause,
+  PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
 } from "@alcove/core";
 import {
   InvitationTermDivergenceError,
@@ -4988,6 +4991,47 @@ test(
         "simulated receipt pin mismatch",
       );
       throw new Error(`outer wrap: ${inner.message}`, { cause: inner });
+    }) as never);
+
+    const [resultA, resultB] = await Promise.allSettled([
+      runSigningParty(keyFileA, "test-a"),
+      runSigningParty(keyFileB, "test-b"),
+    ]);
+    expect(resultA.status).toBe("rejected");
+    expect(resultB.status).toBe("rejected");
+    expect(mockState.runExchangeEntries).toBe(2);
+
+    expect(
+      mockState.warnings.some((m) => m.includes(MISSING_RECEIPT_WARNING)),
+    ).toBe(false);
+  },
+);
+
+test(
+  "a partner's refusal of this party's certificate does not warn about a missing receipt",
+  { timeout: BOTH_ARMED_HANG_BACKSTOP_MS + 5_000 },
+  async () => {
+    // The refusal states its own cause; the advisory would send the operator
+    // to the transport instead.
+    const keyFileA = path.join(tmpDir, "a.key");
+    const keyFileB = path.join(tmpDir, "b.key");
+    saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
+    saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
+
+    vi.mocked(runExchange).mockImplementation((async () => {
+      await awaitBothArmed();
+      const cause = {
+        kind: "partner-refused-certificate",
+        certificate: "divergent",
+      } as const;
+      throw markFailureCause(
+        new PeerAbortError(
+          undefined,
+          PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
+          failureCauseSentence(cause),
+        ),
+        cause,
+      );
     }) as never);
 
     const [resultA, resultB] = await Promise.allSettled([

@@ -567,7 +567,7 @@ const RECEIPT_SIGNATURE_WORD: Record<ReceiptSignatureStatus, string> = {
   failed: "DOES NOT VERIFY",
 };
 const ANCHORED_CERTIFICATE_WORD: Record<AnchoredCertificateStatus, string> = {
-  "partner-pin": "matches a fingerprint you pinned out-of-band",
+  "partner-pin": "matches a fingerprint you pinned",
   "local-identity": "is your own signing identity's certificate",
 };
 
@@ -595,7 +595,7 @@ function unanchoredCertificateWord(
 // This command's words for each anchoring source, for the sentence
 // `anchorsPhrase` assembles them into.
 const ANCHOR_SOURCE_PHRASE: Record<AnchoredCertificateStatus, string> = {
-  "partner-pin": "a fingerprint you pinned out-of-band",
+  "partner-pin": "a fingerprint you pinned",
   "local-identity": "your own signing identity",
 };
 const ASSERTED_IDENTITY_WORD: Record<AssertedIdentityStatus, string> = {

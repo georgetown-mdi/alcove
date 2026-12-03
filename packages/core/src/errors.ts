@@ -631,13 +631,17 @@ export class PeerAbortError extends ConnectionError {
    */
   readonly partnerReason: string | undefined;
 
-  constructor(options?: ErrorOptions, partnerReason?: string) {
-    super(
-      "Your partner stopped the exchange. Their run shows the reason; " +
-        "contact them.",
-      "transport",
-      options,
-    );
+  /**
+   * @param message - The account of the stop where the reason states one
+   *   (a catalog cause's sentence); a generic one by default.
+   */
+  constructor(
+    options?: ErrorOptions,
+    partnerReason?: string,
+    message = "Your partner stopped the exchange. Their run shows the " +
+      "reason; contact them.",
+  ) {
+    super(message, "transport", options);
     this.name = "PeerAbortError";
     this.partnerReason = partnerReason;
     annotate(this, STATES_OWN_NEXT_STEP, true);

@@ -976,6 +976,7 @@ function failureContentFor(
       ? consoleFailureForCause(error.failureCause, {
           thisSideNamed,
           deleteModeSweep: sweepExchangeFiles && !retainFiles,
+          seat,
         })
       : undefined;
   if (
@@ -985,10 +986,12 @@ function failureContentFor(
   ) {
     const cause = error.failureCause;
     return {
-      // The partner's run stopped, the shared secret is unusable, or the
-      // folder needs cleaning: a retry and a settings change both meet it
-      // again.
+      // The partner's run stopped, the partner refused this side's
+      // certificate, the shared secret is unusable, or the folder needs
+      // cleaning: neither a retry nor a settings change on this run gets past
+      // it.
       ...(cause.kind === "partner-stopped-at-matching" ||
+      cause.kind === "partner-refused-certificate" ||
       cause.kind === "shared-secret-unusable" ||
       cause.kind === "message-write-unconfirmed"
         ? { category: "config" as const, settingsCannotResolve: true as const }
@@ -1090,7 +1093,7 @@ function failureContentFor(
       return {
         category,
         title: "The exchange stopped on a trust check",
-        message: consolePartnerCertificateRefusal(relayed) ?? relayed,
+        message: consolePartnerCertificateRefusal(relayed, seat) ?? relayed,
       };
     }
     // The same refusals raised in this browser take its own copy, which names

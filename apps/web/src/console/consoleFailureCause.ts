@@ -32,12 +32,15 @@ import {
   PEER_TIMEOUT_LABEL,
 } from "./connectionTuningModel";
 import { EXCHANGE_FILES_HEADING, PEER_ID_LABEL } from "./exchangeFilesModel";
+import { RUN_SIGNED, consoleStartOverStep } from "./partnerCertificateRefusal";
 
 import type {
   FailureCause,
   FailureCauseKind,
   FailureCauseOfKind,
 } from "@alcove/core";
+
+import type { ExchangeSeat } from "@exchange/exchangeRun";
 
 /** A catalog cause as the console states it: a title, and its remedy. */
 interface ConsoleFailureRemedy {
@@ -51,7 +54,13 @@ interface ConsoleRunContext {
   readonly thisSideNamed?: boolean;
   /** The run cleared leftover files at entry in delete mode, not retain mode. */
   readonly deleteModeSweep?: boolean;
+  /** The screen that ran the exchange; the inviter's where unset. */
+  readonly seat?: ExchangeSeat;
 }
+
+// The receipts card's heading over this party's own fingerprint, as labelled.
+const OWN_FINGERPRINT_HEADING =
+  "'Your fingerprint, to share with your partner'";
 
 const WAIT_SETTING =
   `"${PEER_TIMEOUT_LABEL}" under ${CONNECTION_TUNING_HEADING} sets how ` +
@@ -213,6 +222,19 @@ const CONSOLE_FAILURE_REMEDIES: {
     title: PARTNER_STOP_AT_MATCHING_START_TITLE,
     remedy: PARTNER_STOPPED_AT_MATCHING_REMEDY,
   }),
+  "partner-refused-certificate": ({ certificate }, { seat = "inviter" }) =>
+    certificate === "absent"
+      ? {
+          title: "Your partner signs receipts",
+          remedy: `To sign too, ${consoleStartOverStep(seat, RUN_SIGNED)}.`,
+        }
+      : {
+          title: "Your partner has a different fingerprint for you",
+          remedy:
+            `Send your partner the fingerprint under ${OWN_FINGERPRINT_HEADING}, ` +
+            "for them to replace the one they hold, then " +
+            `${consoleStartOverStep(seat)}.`,
+        },
   "message-write-unconfirmed": () => ({
     title: "A message may or may not have reached your partner",
     remedy: CLEAN_DIRECTORY_RESTART_REMEDY,

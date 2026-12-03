@@ -1214,7 +1214,7 @@ A receipt from a run with `--no-record` is always the **not checked** case, on a
 
 #### A verified verdict needs both certificates anchored
 
-`SIGNED RECEIPT VERIFIED` is reached only when something outside the record anchors **each** of its two certificates, and the pairing ran and passed. It names what anchored each, for example: `something outside the receipt anchors each certificate: the initiator's by your own signing identity, and the responder's by a fingerprint you pinned out-of-band`. Two sources anchor a certificate:
+`SIGNED RECEIPT VERIFIED` is reached only when something outside the record anchors **each** of its two certificates, and the pairing ran and passed. It names what anchored each, for example: `something outside the receipt anchors each certificate: the initiator's by your own signing identity, and the responder's by a fingerprint you pinned`. Two sources anchor a certificate:
 
 - **Your own signing identity**, from `--identity-file`, else `signing.identity_file` in `--config-file`; the command computes the fingerprint itself. With neither, your certificate is left unanchored and the verdict is `INCOMPLETE` (exit 66). Only the certificate half of the file is read and nothing is written, so a read-only mount works. A file named with `--identity-file` that matches neither certificate fails the run; one from the config is reported instead.
 - **A pinned fingerprint.** Repeat `--partner-fingerprint` to pin both signers, as a verifier who was party to no exchange does; a third value is refused. Each value anchors at most one certificate, and your own fingerprint pinned beside your identity anchors only one.
@@ -1284,6 +1284,8 @@ The pin is authenticated by the channel the shared secret travelled: after a `--
 A later exchange verifies the presented certificate against the pin and prints nothing on a match; it writes the exchange record, its verification keys, and the signed receipt. A different certificate ends the run before any linkage key or payload row is sent, leaving `signing.partner_fingerprint` unchanged. A partner who made a new identity, or moved between the command line and the web app without keeping its identity file, is the usual cause; replace `signing.partner_fingerprint` with the new fingerprint they send you.
 
 A partner who presents no certificate also ends the run before anything is sent. Ask them to sign: `signing.mode: certificate` on the command line, or **Sign a receipt** turned on under **Signed receipt** in the web app.
+
+When your partner's run refuses your certificate, your run reports which refusal it was, exits 76, and states the fix: set `signing.mode: certificate` with a `signing.identity_file` where they sign and you do not, or, where they pinned another fingerprint, point `signing.identity_file` at the identity they pinned or send them the one `alcove fingerprint` prints.
 
 ### Check a receipt
 

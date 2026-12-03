@@ -13,8 +13,11 @@ import {
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
   PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
   PARTNER_CERTIFICATE_UNRECORDED_ABORT_REASON,
+  PSI_SET_TOO_LARGE_ABORT_REASON,
+  throwIfPartnerAbort,
 } from "../../src/partnerAbortFrame";
 import { PeerAbortError, statesItsOwnNextStep } from "../../src/errors";
+import { failureCauseOf, failureCauseSentence } from "../../src/failureCause";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
@@ -877,21 +880,24 @@ describe("every terms-time pin refusal states its own next step and condition", 
 
 describe("the partner of an absent or divergent refusal reads which stop it was", () => {
   // A display layer maps each of the two to copy of its own, so the partner's
-  // error has to hold the reason as this build's constant.
+  // error has to hold the reason as this build's constant, and the catalog
+  // cause a supervisor of the command line reads.
   const stops = [
     {
       label: "no certificate presented",
       reason: PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
+      certificate: "absent",
       partnerSigns: false,
       refusingPin: (role: HandshakeRole) => seat(role).partnerFingerprint,
     },
     {
       label: "a certificate other than the one pinned",
       reason: PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
+      certificate: "divergent",
       partnerSigns: true,
       refusingPin: () => fingerprintElsewhere,
     },
-  ];
+  ] as const;
   for (const stop of stops)
     for (const refusingRole of ["initiator", "responder"] as const)
       test(`${stop.label}, refused by the ${refusingRole}`, async () => {
@@ -929,5 +935,34 @@ describe("the partner of an absent or divergent refusal reads which stop it was"
         expect((partnerError as PeerAbortError).partnerReason).toBe(
           stop.reason,
         );
+        const cause = {
+          kind: "partner-refused-certificate",
+          certificate: stop.certificate,
+        } as const;
+        expect(failureCauseOf(partnerError)).toEqual(cause);
+        expect((partnerError as PeerAbortError).message).toBe(
+          failureCauseSentence(cause),
+        );
       });
+});
+
+test("a partner abort with any other reason holds no catalog cause", () => {
+  let raised: unknown;
+  try {
+    throwIfPartnerAbort({
+      decision: "abort",
+      abortReasons: [PSI_SET_TOO_LARGE_ABORT_REASON],
+    });
+  } catch (err) {
+    raised = err;
+  }
+  expect(raised).toBeInstanceOf(PeerAbortError);
+  expect((raised as PeerAbortError).partnerReason).toBe(
+    PSI_SET_TOO_LARGE_ABORT_REASON,
+  );
+  expect(failureCauseOf(raised)).toBeUndefined();
+  expect((raised as PeerAbortError).message).toBe(
+    "Your partner stopped the exchange. Their run shows the reason; " +
+      "contact them.",
+  );
 });

@@ -201,6 +201,20 @@ export type SharedSecretUnusableFailure =
     };
 
 /**
+ * What a partner refused in this party's signing certificate: none presented
+ * where the partner signs receipts (`absent`), or one other than the
+ * certificate the partner pinned for this party (`divergent`).
+ */
+export const PARTNER_REFUSED_CERTIFICATE_STATES = [
+  "absent",
+  "divergent",
+] as const;
+
+/** One of {@link PARTNER_REFUSED_CERTIFICATE_STATES}. */
+export type PartnerRefusedCertificateState =
+  (typeof PARTNER_REFUSED_CERTIFICATE_STATES)[number];
+
+/**
  * What a message-write-unconfirmed cause found on a file-sync connection:
  *
  * - `rename-unconfirmed`: renaming the message's file into place was cut off
@@ -281,6 +295,11 @@ export type FailureCause =
       /** The partner's first message of matching was its local-fault abort. */
       readonly kind: "partner-stopped-at-matching";
     }
+  | {
+      /** The partner stopped the exchange over this party's certificate. */
+      readonly kind: "partner-refused-certificate";
+      readonly certificate: PartnerRefusedCertificateState;
+    }
   | ({
       /** A file-sync message write may or may not have reached the partner. */
       readonly kind: "message-write-unconfirmed";
@@ -324,6 +343,7 @@ export const FAILURE_CAUSE_KINDS = [
   "matches-over-limit",
   "shared-secret-unusable",
   "partner-stopped-at-matching",
+  "partner-refused-certificate",
   "message-write-unconfirmed",
   "shared-name-at-entry",
   "key-exchange-timed-out",
@@ -576,6 +596,10 @@ const FROM_UNTRUSTED: {
   "partner-stopped-at-matching": () => ({
     kind: "partner-stopped-at-matching",
   }),
+  "partner-refused-certificate": ({ certificate }) =>
+    oneOf(PARTNER_REFUSED_CERTIFICATE_STATES, certificate)
+      ? { kind: "partner-refused-certificate", certificate }
+      : undefined,
   "message-write-unconfirmed": ({ failure, seq }) => {
     if (failure === "rename-unconfirmed" || failure === "write-incomplete")
       return { kind: "message-write-unconfirmed", failure };
@@ -831,6 +855,12 @@ const SENTENCES: {
           : "."),
   "partner-stopped-at-matching": () =>
     "Matching could not start because your partner's run stopped.",
+  "partner-refused-certificate": ({ certificate }) =>
+    certificate === "absent"
+      ? "Your partner stopped the exchange because they sign receipts and " +
+        "this exchange does not."
+      : "Your partner stopped the exchange because they have a different " +
+        "signing fingerprint on file for you.",
   "message-write-unconfirmed": (cause) =>
     cause.failure === "sequence-spent"
       ? `Cannot send: sequence number ${cause.seq} was spent on a write the ` +

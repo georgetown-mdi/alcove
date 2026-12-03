@@ -146,6 +146,17 @@ describe("the stream field", () => {
     });
   });
 
+  it("copies which certificate the partner refused and nothing else", () => {
+    const tagged = Object.assign(
+      { kind: "partner-refused-certificate", certificate: "absent" } as const,
+      { extra: "not a fact" },
+    );
+    expect(failureCauseStreamField(tagged)).toEqual({
+      kind: "partner-refused-certificate",
+      certificate: "absent",
+    });
+  });
+
   it("escapes a registrar host and copies only its failure class's facts", () => {
     const host = "relay\u001b[2J.example.org";
     const cause = Object.assign(
