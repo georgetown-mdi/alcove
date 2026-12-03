@@ -999,7 +999,7 @@ export const ONE_FIELD_KEY_COPY = {
     mayUse:
       "Some of the matching keys may use one field, so your partner could " +
       "guess values and learn which are in your file. Open Matching " +
-      "strategies to see which keys may use one field.",
+      "strategies to see which ones.",
   },
 } as const satisfies Record<
   "keyLine" | "termsLine",
