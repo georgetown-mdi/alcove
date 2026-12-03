@@ -15,7 +15,8 @@ import {
   displayText,
 } from "../utils/sanitizeForDisplay.js";
 import { linkageKeyIsLessCertain } from "./lessCertainKey.js";
-import { linkageKeyUsesOneField } from "./oneFieldKey.js";
+import { linkageKeyOneFieldMark } from "./oneFieldKey.js";
+import type { OneFieldKeyMark } from "./oneFieldKey.js";
 import { missingFieldConditionStatement } from "./consentFacts.js";
 import {
   admitsMissingFieldConditionType,
@@ -359,12 +360,13 @@ export interface InvitationKeySummary {
    */
   lessCertainHeaderMarker?: Displayable;
   /**
-   * Whether the key's elements could all read one input column under the
-   * default binding (`linkageKeyUsesOneField`), so a partner could test
-   * guessed values of that column against this party's file. A surface
-   * marks it with `ONE_FIELD_KEY_COPY` (`consentFacts.ts`).
+   * Set when the key's elements could all read one input column under the
+   * default binding (`linkageKeyOneFieldMark`), so a partner could test
+   * guessed values of that column against this party's file; undefined
+   * otherwise. A surface shows the line `ONE_FIELD_KEY_COPY` (`consentFacts.ts`)
+   * has for the mark.
    */
-  oneField: boolean;
+  oneField: OneFieldKeyMark | undefined;
   /**
    * The line stating the key's missing-field condition
    * (`missingFieldConditionStatement`, consentFacts.ts), present only for a
@@ -1172,7 +1174,7 @@ function summarizeKey(
     lessCertainHeaderMarker: lessCertain
       ? displayText`(less certain)`
       : undefined,
-    oneField: linkageKeyUsesOneField(key, fields),
+    oneField: linkageKeyOneFieldMark(key, fields),
     ...(condition !== undefined && { condition }),
   };
 }

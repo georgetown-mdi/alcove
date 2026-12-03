@@ -12,8 +12,9 @@ import type { LinkageField, LinkageKey } from "../config/linkageTermsSchema.js";
  * and learn which of them the other party's file holds (docs/SECURITY_DESIGN.md,
  * Threat model). A party's own standardization can bind two such fields to
  * different columns, and the key is still marked. Every surface that marks
- * keys reads this one test, with `ONE_FIELD_KEY_COPY` (consentFacts.ts); the
- * mark warns and never refuses a key.
+ * keys reads this one test through {@link linkageKeyOneFieldMark}, with
+ * `ONE_FIELD_KEY_COPY` (consentFacts.ts); the mark warns and never refuses a
+ * key.
  */
 export function linkageKeyUsesOneField(
   key: Pick<LinkageKey, "elements">,
@@ -30,4 +31,39 @@ export function linkageKeyUsesOneField(
   return first.some((column) =>
     rest.every((candidates) => candidates.includes(column)),
   );
+}
+
+/**
+ * How a surface words the mark on a key {@link linkageKeyUsesOneField} marks:
+ * `uses` when its elements name one distinct field, however often and under
+ * whatever alias; `mayUse` when they name more than one, which a party's own
+ * standardization can bind to different columns. Indexes
+ * `ONE_FIELD_KEY_COPY` (consentFacts.ts).
+ */
+export type OneFieldKeyMark = "uses" | "mayUse";
+
+/** The mark on `key`, or undefined for a key that is not marked. */
+export function linkageKeyOneFieldMark(
+  key: Pick<LinkageKey, "elements">,
+  fields: ReadonlyArray<Pick<LinkageField, "name" | "type">>,
+): OneFieldKeyMark | undefined {
+  if (!linkageKeyUsesOneField(key, fields)) return undefined;
+  const namedFields = new Set(key.elements.map((element) => element.field));
+  return namedFields.size === 1 ? "uses" : "mayUse";
+}
+
+/**
+ * The mark one line covering every key in `marks` takes: `uses` when every
+ * marked key is `uses`, `mayUse` when any is `mayUse`, since a key that uses
+ * one field also may, and undefined when no key is marked.
+ */
+export function oneFieldTermsMark(
+  marks: Iterable<OneFieldKeyMark | undefined>,
+): OneFieldKeyMark | undefined {
+  let combined: OneFieldKeyMark | undefined;
+  for (const mark of marks) {
+    if (mark === "mayUse") return "mayUse";
+    if (mark === "uses") combined = "uses";
+  }
+  return combined;
 }

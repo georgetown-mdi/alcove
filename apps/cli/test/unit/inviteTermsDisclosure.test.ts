@@ -14,6 +14,7 @@ import {
   getLogger,
   inferMetadata,
   missingFieldConditionStatement,
+  ONE_FIELD_KEY_COPY,
   summarizeInvitation,
 } from "@alcove/core";
 import { COUNT_ONLY_PROBE_TERMS } from "@alcove/core/testing";
@@ -22,7 +23,10 @@ import type { LinkageTerms } from "@alcove/core";
 import { validateInvite } from "../../src/commands/invite";
 import { saveConfig } from "../../src/config";
 import { renderExchangeDisclosure } from "../../src/exchangeDisclosure";
-import { displayInvitation } from "../../src/invitationDisplay";
+import {
+  displayInvitation,
+  ONE_FIELD_NOTE_LABEL,
+} from "../../src/invitationDisplay";
 import { singlePassDisclosureNotice } from "../../src/onlineBootstrap";
 
 const HEADING = "What these terms disclose:";
@@ -221,6 +225,26 @@ test("a count-only block for a sole receiver leaves out the reported-count line"
     `    ${CONSENT_FACTS.countOnlyReportedCount.note}`,
   );
   expect(block).toContain(`    ${COUNT_ONLY_DECLARED_STRATEGY_STATEMENT}`);
+});
+
+test("a key on one field states the one-field line the partner is shown, and no other key does", async () => {
+  const terms = defaultTerms();
+  const ssn = terms.linkageFields.find((field) => field.type === "ssn");
+  if (ssn === undefined) throw new Error("no ssn field declared");
+  const { block, minted } = await inviteFromConfig({
+    ...terms,
+    linkageKeys: [
+      ...terms.linkageKeys,
+      { name: "SSN alone", elements: [{ field: ssn.name }] },
+    ],
+  });
+  const keyAt = block.indexOf("    - SSN alone: SSN");
+  expect(keyAt).toBeGreaterThan(0);
+  const warning = `      ${ONE_FIELD_KEY_COPY.keyLine.uses}`;
+  expect(block[keyAt + 1]).toBe(warning);
+  expect(block.filter((line) => line === warning)).toHaveLength(1);
+  expect(block.join("\n")).not.toContain(ONE_FIELD_NOTE_LABEL);
+  expect(partnerShown(minted)).toContain(warning);
 });
 
 test("a psi block states the single-pass note and the psi missing-field line", async () => {

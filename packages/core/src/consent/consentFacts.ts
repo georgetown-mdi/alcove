@@ -8,6 +8,7 @@
 
 import { precisionFloorSelectionStatement } from "../defaults/builtInLinkageTerms.js";
 import type { PrecisionFloor } from "../defaults/builtInLinkageTerms.js";
+import type { OneFieldKeyMark } from "./oneFieldKey.js";
 import type { Algorithm } from "../types.js";
 
 /**
@@ -974,21 +975,36 @@ export const LESS_CERTAIN_KEY_COPY = {
 } as const;
 
 /**
- * The copy every surface shows for a key `linkageKeyUsesOneField` marks
- * (`consent/oneFieldKey.ts`): `keyLine` with the key, and `termsLine` once
- * outside a collapsed key list. The terms review and the CLI terms display
- * follow the warning with a remedy; the key editors show it alone, beside
- * the key being edited.
+ * The copy every surface shows for a key `linkageKeyOneFieldMark` marks
+ * (`consent/oneFieldKey.ts`), indexed by the mark: `keyLine` with the key,
+ * and `termsLine` once outside a collapsed key list, under
+ * `oneFieldTermsMark` of the keys. The terms review and the CLI acceptance
+ * display follow the warning with a remedy; the key editors and the CLI's
+ * exchange and invite disclosures show it alone.
  */
 export const ONE_FIELD_KEY_COPY = {
-  keyLine:
-    "Uses one field, so your partner could guess values and learn which are " +
-    "in your file.",
-  termsLine:
-    "Some of the matching keys use one field, so your partner could guess " +
-    "values and learn which are in your file. Open Matching strategies to " +
-    "see which keys use one field.",
-} as const;
+  keyLine: {
+    uses:
+      "Uses one field, so your partner could guess values and learn which " +
+      "are in your file.",
+    mayUse:
+      "May use one field, so your partner could guess values and learn " +
+      "which are in your file.",
+  },
+  termsLine: {
+    uses:
+      "Some of the matching keys use one field, so your partner could guess " +
+      "values and learn which are in your file. Open Matching strategies to " +
+      "see which keys use one field.",
+    mayUse:
+      "Some of the matching keys may use one field, so your partner could " +
+      "guess values and learn which are in your file. Open Matching " +
+      "strategies to see which keys may use one field.",
+  },
+} as const satisfies Record<
+  "keyLine" | "termsLine",
+  Record<OneFieldKeyMark, string>
+>;
 
 /**
  * The one line every terms review and consent surface shows for a key with a

@@ -750,7 +750,7 @@ describe("InvitationTerms: a key on one field", () => {
     await expect
       .element(
         page.getByText(
-          `${ONE_FIELD_KEY_COPY.termsLine} ${LESS_CERTAIN_KEY_COPY.acceptorRemedy}`,
+          `${ONE_FIELD_KEY_COPY.termsLine.uses} ${LESS_CERTAIN_KEY_COPY.acceptorRemedy}`,
           { exact: true },
         ),
       )
@@ -760,7 +760,7 @@ describe("InvitationTerms: a key on one field", () => {
     await expect.element(toggle("SSN alone")).toBeInTheDocument();
     const lineIn = (name: string) =>
       Array.from(keyRow(name).querySelectorAll("p")).some(
-        (el) => el.textContent === ONE_FIELD_KEY_COPY.keyLine,
+        (el) => el.textContent === ONE_FIELD_KEY_COPY.keyLine.uses,
       );
     expect(lineIn("SSN alone")).toBe(true);
     // A lone date of birth is both less certain and on one field.
@@ -775,12 +775,12 @@ describe("InvitationTerms: a key on one field", () => {
     await expect
       .element(toggle("SSN alone"))
       .toHaveAccessibleDescription(
-        `Matches on SSN ${ONE_FIELD_KEY_COPY.keyLine}`,
+        `Matches on SSN ${ONE_FIELD_KEY_COPY.keyLine.uses}`,
       );
     await expect
       .element(toggle("DOB alone"))
       .toHaveAccessibleDescription(
-        `Matches on date of birth (less certain) ${ONE_FIELD_KEY_COPY.keyLine}`,
+        `Matches on date of birth (less certain) ${ONE_FIELD_KEY_COPY.keyLine.uses}`,
       );
     await expect
       .element(toggle("SSN + FN1"))
@@ -791,10 +791,51 @@ describe("InvitationTerms: a key on one field", () => {
     await renderTerms(terms, { perspective: "review" });
     await userEvent.click(toggle("Matching strategies"));
     await expect.element(toggle("SSN + FN1")).toBeInTheDocument();
-    expect(app.container.textContent).not.toContain(
-      ONE_FIELD_KEY_COPY.termsLine,
+    for (const line of [
+      ...Object.values(ONE_FIELD_KEY_COPY.termsLine),
+      ...Object.values(ONE_FIELD_KEY_COPY.keyLine),
+    ])
+      expect(app.container.textContent).not.toContain(line);
+  });
+
+  test("words a key on two fields of one type as maybe using one, and the line outside the list to cover it", async () => {
+    await renderTerms(
+      {
+        ...oneFieldTerms,
+        linkageFields: [
+          ...oneFieldTerms.linkageFields,
+          { name: "birth_date", type: "date_of_birth" },
+        ],
+        linkageKeys: [
+          ...oneFieldTerms.linkageKeys,
+          {
+            name: "two dates",
+            elements: [{ field: "dob" }, { field: "birth_date" }],
+          },
+        ],
+      },
+      { perspective: "review" },
     );
-    expect(app.container.textContent).not.toContain(ONE_FIELD_KEY_COPY.keyLine);
+    await expect
+      .element(
+        page.getByText(
+          `${ONE_FIELD_KEY_COPY.termsLine.mayUse} ${LESS_CERTAIN_KEY_COPY.acceptorRemedy}`,
+          { exact: true },
+        ),
+      )
+      .toBeVisible();
+    await userEvent.click(toggle("Matching strategies"));
+    await expect.element(toggle("two dates")).toBeInTheDocument();
+    const linesIn = (name: string) =>
+      Array.from(keyRow(name).querySelectorAll("p"))
+        .map((el) => el.textContent)
+        .filter((text) =>
+          Object.values(ONE_FIELD_KEY_COPY.keyLine).some(
+            (line) => line === text,
+          ),
+        );
+    expect(linesIn("two dates")).toEqual([ONE_FIELD_KEY_COPY.keyLine.mayUse]);
+    expect(linesIn("SSN alone")).toEqual([ONE_FIELD_KEY_COPY.keyLine.uses]);
   });
 });
 

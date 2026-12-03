@@ -535,7 +535,11 @@ export type {
   PrecisionFloorSelection,
 } from "./defaults/builtInLinkageTerms";
 export { linkageKeyIsLessCertain } from "./consent/lessCertainKey";
-export { linkageKeyUsesOneField } from "./consent/oneFieldKey";
+export {
+  linkageKeyOneFieldMark,
+  oneFieldTermsMark,
+} from "./consent/oneFieldKey";
+export type { OneFieldKeyMark } from "./consent/oneFieldKey";
 export {
   admitsMissingFieldConditionType,
   keyConditionRefusal,

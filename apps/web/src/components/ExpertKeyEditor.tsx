@@ -26,7 +26,7 @@ import { useReducedMotion } from "@mantine/hooks";
 
 import {
   ONE_FIELD_KEY_COPY,
-  linkageKeyUsesOneField,
+  linkageKeyOneFieldMark,
   sanitizeForDisplay,
 } from "@alcove/core";
 
@@ -319,7 +319,7 @@ export function ExpertKeyEditor({
           const keyId = idFor(keyIds.current, key);
           const keyOpen = expandedKeys.has(keyId);
           const keyBodyId = `key-body-${keyId}`;
-          const keyUsesOneField = linkageKeyUsesOneField(key, keyFields);
+          const keyOneField = linkageKeyOneFieldMark(key, keyFields);
           const keyOneFieldId = `key-one-field-${keyId}`;
           // One swap option per element, keyed by its identifier, deduplicated by
           // value: two elements can transiently share an identifier mid-edit (e.g.
@@ -346,7 +346,7 @@ export function ExpertKeyEditor({
                     aria-expanded={keyOpen}
                     aria-controls={keyBodyId}
                     aria-describedby={
-                      keyUsesOneField ? keyOneFieldId : undefined
+                      keyOneField !== undefined ? keyOneFieldId : undefined
                     }
                     style={{ flex: 1, minWidth: 0 }}
                   >
@@ -410,9 +410,9 @@ export function ExpertKeyEditor({
                 </Group>
                 {/* Under the header rather than in its no-wrap group, and
                     outside the collapsed body, so it shows on a collapsed key. */}
-                {keyUsesOneField && (
+                {keyOneField !== undefined && (
                   <Text id={keyOneFieldId} size="xs" c="warn">
-                    {ONE_FIELD_KEY_COPY.keyLine}
+                    {ONE_FIELD_KEY_COPY.keyLine[keyOneField]}
                   </Text>
                 )}
 
