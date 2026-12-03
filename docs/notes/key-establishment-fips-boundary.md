@@ -391,7 +391,9 @@ bound has two limits, both read from the spec:
 
 ML-KEM is the only approved post-quantum key-establishment scheme based on
 public-key cryptography, with ML-KEM-768 the recommended default parameter set
-(IR 8547 section 4.1.2, p. 17). IR 8547 defines a hybrid key-establishment
+(IR 8547 section 4.1.2, p. 17). Alcove's plan targets ML-KEM-1024, the
+maintainer's direction of 2026-12-03 ([The open decision](#the-open-decision)).
+IR 8547 defines a hybrid key-establishment
 mode as a combination of two or more key-establishment schemes, and a shared
 secret key generated as specified in FIPS 203 "may be used as the value Z in the generic composite
 mode" (section 3.2.1, p. 11). Taking a hybrid ECDH and ML-KEM exchange is a
@@ -423,6 +425,8 @@ deadline for systems in its categories.
 - **Measured.** ML-DSA-65 through `crypto.subtle` passes in Node and
   Chromium and fails in the `-fips` image's validated module, Firefox, and
   Safari ([measurement](#ml-kem-and-ml-dsa-through-web-crypto-measured-2026-10-28)).
+  The target parameter set is ML-DSA-87
+  ([The open decision](#the-open-decision)), which has not been measured.
   SLH-DSA has not been measured.
 
 The signature plan is part of the open decision below.
@@ -516,11 +520,14 @@ key exchange.
 ### ML-KEM and ML-DSA through Web Crypto, measured 2026-10-28
 
 Reasons 1 and 5 above bind any replacement primitive to `crypto.subtle` in
-both applications. So a hybrid key exchange and dual signing need ML-KEM-768
-and ML-DSA-65 through Web Crypto in every runtime Alcove runs on, and, in the
-`-fips` image, served by the validated module.
+both applications. So a hybrid key exchange and dual signing need ML-KEM-1024
+and ML-DSA-87, the parameter sets in [The open decision](#the-open-decision),
+through Web Crypto in every runtime Alcove runs on, and, in the `-fips` image,
+served by the validated module.
 
-Each runtime was driven through the same calls:
+The measurement of 2026-10-28 drove ML-KEM-768 and ML-DSA-65. ML-KEM-1024 and
+ML-DSA-87 were not measured on any runtime. Each runtime was driven through the
+same calls:
 
 - ML-KEM-768: `generateKey`, `encapsulateBits`, `decapsulateBits`, and a check
   that both sides' shared secrets are equal.
@@ -556,22 +563,26 @@ What each row rests on:
 
 ### The dated wait
 
-As of 2026-10-28, the hybrid key exchange and dual signing wait on three
-runtimes. Each wait ends on its own trigger:
+As of 2026-10-28, the hybrid key exchange and dual signing wait on the three
+runtimes that failed at ML-KEM-768 and ML-DSA-65. Each wait ends on its own
+trigger:
 
 - **The `-fips` image's validated module.** The trigger is a FIPS provider the
-  image can ship whose validation covers ML-KEM-768 and ML-DSA-65. Whether the
+  image can ship whose validation covers ML-KEM-1024 and ML-DSA-87. Whether the
   wait also holds where the image's Node can make the calls outside the
   validated module is not decided.
 - **Firefox.** The trigger is a Firefox release whose Web Crypto supports
-  ML-KEM-768 and ML-DSA-65.
+  ML-KEM-1024 and ML-DSA-87.
 - **Safari.** The trigger is a Safari release whose Web Crypto supports
-  ML-KEM-768 and ML-DSA-65. Safari 27.2 was offered and not measured, so the
+  ML-KEM-1024 and ML-DSA-87. Safari 27.2 was offered and not measured, so the
   next check starts there.
 
-When a trigger fires, that runtime is measured again with the calls above.
-The hybrid key exchange and dual signing are reconsidered once every runtime
-passes.
+When a trigger fires, that runtime is measured again with the calls above,
+driven with ML-KEM-1024 and ML-DSA-87. Node and Chromium were measured only
+at ML-KEM-768 and ML-DSA-65, so they are measured at ML-KEM-1024 and
+ML-DSA-87 when the first trigger fires. The hybrid key exchange and dual
+signing are reconsidered once
+every runtime passes.
 
 The signal to watch, as of 2026-10-29, is the
 [WebKit blog feed](https://webkit.org/feed/). Its "WebKit Features for Safari"
@@ -614,13 +625,47 @@ The measurement does not choose a plan. The maintainer's direction for each use,
 before the measurement, was:
 
 - **Key agreement.** Measure first, then decide on a hybrid P-256 and
-  ML-KEM-768 exchange. The measurement is above, and the decision has not
-  been taken.
+  ML-KEM exchange, at the parameter set below. The measurement is above, and
+  the decision has not been taken.
 - **Signatures.** Dual-sign with ECDSA and ML-DSA before release if ML-DSA
   works everywhere; otherwise a dated plan after the hybrid, before 2031.
   ML-DSA does not work everywhere, so the second branch applies. This note
   records that branch as the standing direction, not as a new decision; the
   plan and its date are not written yet.
+
+**Parameter sets, the maintainer's direction of 2026-12-03.** The hybrid key
+exchange, if taken, uses ML-KEM-1024, with P-256 ECDH kept as the classical
+half, and dual signing uses ML-DSA-87 alongside ECDSA over P-256. Nothing is built: the
+direction fixes the parameter sets of the plan, not whether or when either
+part of it is taken. The reasons, each source read on 2026-12-03:
+
+- **IR 8547 allows either choice.** It names ML-KEM-768 the default (section
+  4.1.2, p. 17) and permits the other parameter sets where higher security is
+  wanted.
+- **Australia's ISM.** The September 2026 edition's
+  [Guidelines for cryptography](https://www.cyber.gov.au/ism/2026-09/guidelines-for-cryptography)
+  state that "ML-KEM-768 will not be approved beyond 2030" and "ML-DSA-65 will
+  not be approved beyond 2030", and prefer ML-KEM-1024 and ML-DSA-87. They
+  state the same of ECDH and ECDSA, which "will not be approved beyond 2030";
+  that bears on the classical half, which the direction keeps.
+- **NSA's CNSA 2.0.** Cybersecurity Advisory PP-26-4956,
+  ["Immediate Actions to Push Toward Post-Quantum"](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF),
+  December 2026, gives CNSA 2.0 in its appendix as ML-KEM-1024 and ML-DSA-87
+  for all classification levels. It applies to National Security Systems,
+  which EO 14412 excludes (section 4(b)(i), above), so it does not bind a
+  system the order covers.
+- **Margin against a new line of attack.** Anthropic published a quantum
+  algorithm against Module-LWE, a hardness assumption of both ML-KEM and
+  ML-DSA, on 2026-11-30. The CRYSTALS team's statement on NIST's pqc-forum
+  ([Lyubashevsky, 2026-11-30](https://groups.google.com/a/list.nist.gov/g/pqc-forum/c/No-cfdfij_M))
+  calls it "quasi-polynomial-time in the degree and exponential-time in the
+  rank (ML-KEM and ML-DSA fix the degree and increase the rank to increase the
+  security level)" and "far less efficient than the best-known classical
+  attacks against ML-KEM and ML-DSA". The attack threatens no parameter set as
+  published; the higher sets keep more margin against improvements to it.
+- **Cost.** Keys, ciphertexts, and signatures are larger. The handshake runs
+  once per exchange and a receipt is signed once per exchange, so the
+  difference is immaterial to Alcove.
 
 ## Rotation moves to an independent secret
 

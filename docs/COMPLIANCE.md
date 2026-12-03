@@ -1,7 +1,7 @@
 ---
 title: "Alcove Compliance"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-02"
+last_reviewed: "2026-12-03"
 ---
 
 # Alcove compliance
@@ -191,7 +191,7 @@ How to read the columns:
 
 - **Library.** `crypto.subtle` is Node's Web Crypto, backed by OpenSSL, in the CLI, and the browser's own Web Crypto in the web application.
 - **FIPS position.** "Dispatch" means what the scoped claim means by it, under that claim's bounds: in the `-fips` image, on a host in FIPS mode, for a recurring SFTP or filedrop exchange, the validated module's code performs the operation at a parameter shape certificate 5438's approved-algorithm table lists. "Measured" means the container-start probe makes that call. Neither means the operation runs as an approved service. The default image and the browser application embed no validated module, so no row has a FIPS position for them.
-- **Quantum exposure.** Whether a cryptanalytically relevant quantum computer breaks the primitive. Shor's algorithm solves the elliptic-curve and finite-field discrete-logarithm problems and factors RSA moduli, so it breaks every classical public-key row. Grover's search only weakens a symmetric key or a hash, at most halving its strength in bits. The project's position on key establishment is in [Post-quantum horizon](notes/key-establishment-fips-boundary.md#post-quantum-horizon). As measured on 2026-10-28, ML-KEM-768 and ML-DSA-65 through Web Crypto fail in the `-fips` image's validated module, Firefox, and Safari, so a hybrid key exchange and dual signing wait until each of those supports them; the triggers that end the wait are in [The dated wait](notes/key-establishment-fips-boundary.md#the-dated-wait).
+- **Quantum exposure.** Whether a cryptanalytically relevant quantum computer breaks the primitive. Shor's algorithm solves the elliptic-curve and finite-field discrete-logarithm problems and factors RSA moduli, so it breaks every classical public-key row. Grover's search only weakens a symmetric key or a hash, at most halving its strength in bits. The project's position on key establishment is in [Post-quantum horizon](notes/key-establishment-fips-boundary.md#post-quantum-horizon). A hybrid key exchange and dual signing, as planned, use ML-KEM-1024 and ML-DSA-87 ([The open decision](notes/key-establishment-fips-boundary.md#the-open-decision)). As measured on 2026-10-28, ML-KEM-768 and ML-DSA-65 through Web Crypto fail in the `-fips` image's validated module, Firefox, and Safari, and ML-KEM-1024 and ML-DSA-87 were not measured, so both wait until every runtime supports the planned sets; the triggers that end the wait are in [The dated wait](notes/key-establishment-fips-boundary.md#the-dated-wait).
 - **Pinning check.** The test or check that fails when the primitive's output changes. Paths are under `packages/core/test/` unless they name an application. An independent known answer comes from outside Alcove's code: Node's OpenSSL-backed `crypto`, the `openssl` command, or a published RFC vector. `npm run check:vectors` regenerates every generated file under `packages/core/test/vectors/` from its generator and fails on a difference, apart from the ECDSA signature values, which are randomized and which it masks (`scripts/check-vectors-generators.mjs`). A row with no such check says so.
 
 | Primitive | Purpose | Algorithm and parameters | Library | FIPS position | Quantum exposure | Pinning check | Spec |
