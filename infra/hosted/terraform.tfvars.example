@@ -20,3 +20,10 @@ dns_only_names = ["<each DNS-only name in the zone>"]
 # Optional. Set only once the domain is registered and its zone added: it
 # declares an _acme-challenge CNAME into it on every DNS-only name.
 # acme_challenge_domain = "<the challenge-only domain>"
+
+# The second zone. Empty declares nothing in it. Set the id and apex only once
+# the zone is in the project's account, and DNSSEC after the first apply
+# (README.md, The second zone).
+second_zone_id     = ""
+second_zone_apex   = ""
+second_zone_dnssec = false

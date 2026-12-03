@@ -1,7 +1,7 @@
 ---
 title: "Security Incident Response Runbook"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-11-09"
+last_reviewed: "2026-12-03"
 ---
 
 # Security incident response runbook
@@ -160,6 +160,7 @@ This path is for an incident on a service the project runs for the hosted web ap
 The services, and where each one's deploy path is documented:
 
 - **The pages.** Cloudflare Pages serves the hosted web application at `psi.data-bridge.org`, its `staging` previews at `staging.data-bridge.org`, the demo site at `demo.data-bridge.org`, and the project site at `data-bridge.org`. Each is uploaded by a workflow ([infra/hosted/README.md](../infra/hosted/README.md#deploying-to-cloudflare-pages), [The project site](../infra/hosted/README.md#the-project-site)).
+- **The second domain.** `alcoveproject.org` serves nothing: no name in it serves a site or a service. Until its registration moves to the project's Cloudflare account, its zone is held in another Cloudflare account; measured there on 2026-12-03, the zone is on the Free plan and has no Logpush job, and Cloudflare Web Analytics, turned on for it during that reading, was deleted the same day and has not been checked since. Its zone settings and records are declared in [infra/hosted/README.md](../infra/hosted/README.md#the-second-zone).
 - **The relay host.** One AWS instance in `us-west-2` runs the coordination server, the TURN relay, the WebSocket relay, the relay registrar, and the 443 front and TLS front before them ([DEPLOYMENT.md](DEPLOYMENT.md#the-projects-hosted-web-deployment)). It takes each new commit of `main` through [the host pull](../infra/host-pull/README.md).
 
 What each service sees and keeps is stated in [PRIVACY.md](../PRIVACY.md#hosted-web-application).
