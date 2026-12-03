@@ -711,7 +711,7 @@ describe("a console run that failed on a catalog cause", () => {
     );
     expect(failure.title).toBe("The shared folder is not available");
     expect(failure.message).toBe(
-      "The shared folder /data/drop does not exist (ENOENT). Check that the " +
+      "The folder /data/drop does not exist (ENOENT). Check that the " +
         "shared folder is mounted into the console and still in place, then " +
         "try again.",
     );

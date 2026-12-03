@@ -356,11 +356,11 @@ test("a no-show on an online invitation names --accept-timeout only", () => {
 
 test("a missing shared folder names the path and the errno", () => {
   expect(rendered(SAMPLES["folder-missing"][0])).toBe(
-    "The shared folder /data/drop does not exist (ENOENT).\n" +
+    "The folder /data/drop does not exist (ENOENT).\n" +
       "Create or mount the folder, or correct its path, then run again.",
   );
   expect(rendered(SAMPLES["folder-missing"][1])).toBe(
-    "The shared folder path /data/drop does not name a folder (ENOTDIR).\n" +
+    "The path /data/drop does not name a folder (ENOTDIR).\n" +
       "Correct the path so it names a folder, then run again.",
   );
 });

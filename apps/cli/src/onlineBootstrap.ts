@@ -1,3 +1,5 @@
+import fs from "node:fs";
+
 import type { Arguments } from "yargs";
 
 import {
@@ -74,6 +76,7 @@ import {
 } from "./hostKeyTrust";
 import { checkInputFitsMainThreadHeap } from "./inputHeapCheck";
 import { openInputSource } from "./util/dataIo";
+import { InputNotFoundError } from "./util/exit";
 import { singleValue } from "./util/flags";
 import {
   isNoHealSaveFailure,
@@ -406,9 +409,12 @@ export function applyEndpointSplitDirectories(
     /* eslint-disable no-restricted-syntax -- both folder names come from the partner's invitation, so they keep the escape. */
     throw new UsageError(
       `the invitation names your folders "${inboundPath}" and ` +
-        `"${outboundPath}" without their paths; give the path of your ` +
-        `"${inboundPath}" folder in the URL and pass --outbound-path with the ` +
-        `absolute path of your "${outboundPath}" folder, and --retain-files.`,
+        `"${outboundPath}" without their paths. Run again with the path of ` +
+        "each on this computer in place of the URL: " +
+        ownSplitFolderArguments(
+          `<YOUR PATH TO "${inboundPath}">`,
+          `<YOUR PATH TO "${outboundPath}">`,
+        ),
     );
     /* eslint-enable no-restricted-syntax */
   }
@@ -447,15 +453,93 @@ export function applyEndpointSplitDirectories(
   return { connection: result, endpointDirectories: directories };
 }
 
+/**
+ * The arguments that name an online acceptor's own folders for a split
+ * filedrop invitation, typed in place of the URL: the folder it reads from as
+ * the URL, the folder it writes to as `--outbound-path`, and the retain mode a
+ * split pair requires.
+ */
+export function ownSplitFolderArguments(
+  readFrom: string,
+  writeTo: string,
+): string {
+  return `--outbound-path=${writeTo} --retain-files file://${readFrom}`;
+}
+
+/** {@link ownSplitFolderArguments} with a placeholder for each folder. */
+export const OWN_SPLIT_FOLDER_ARGUMENTS_TEMPLATE = ownSplitFolderArguments(
+  "<YOUR PATH TO THE FOLDER YOU READ FROM>",
+  "<YOUR PATH TO THE FOLDER YOU WRITE TO>",
+);
+
+/**
+ * What is wrong with `folderPath` as a folder on this computer: nothing there
+ * (`missing`), or something other than a folder (`not-a-folder`). Undefined
+ * for a folder, and for a path the stat cannot answer for, which the run's own
+ * folder check reports.
+ */
+function folderProblemOf(
+  folderPath: string,
+): "missing" | "not-a-folder" | undefined {
+  let stats: fs.Stats | undefined;
+  try {
+    stats = fs.statSync(folderPath, { throwIfNoEntry: false });
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "ENOTDIR"
+      ? "missing"
+      : undefined;
+  }
+  if (stats === undefined) return "missing";
+  return stats.isDirectory() ? undefined : "not-a-folder";
+}
+
+/**
+ * Refuse a filedrop folder pair taken from the invitation when either folder
+ * is not on this computer, before the terms are shown: the pair is the
+ * inviter's own paths, which name this computer's folders only where both
+ * parties mount the share at the same place. The refusal names both folders
+ * and the arguments that name the acceptor's own. A missing folder is an
+ * {@link InputNotFoundError} (exit 66), as a missing input CSV is; a path
+ * naming something other than a folder is a {@link UsageError} (exit 64), as
+ * at the run's own folder check.
+ */
+export function assertEndpointFoldersPresent(
+  directories: EndpointDirectories,
+): void {
+  const { inboundPath, outboundPath } = directories;
+  const problems = [inboundPath, outboundPath].flatMap((folderPath) => {
+    const problem = folderProblemOf(folderPath);
+    return problem === undefined ? [] : [{ folderPath, problem }];
+  });
+  if (problems.length === 0) return;
+  const stated = problems
+    .map(({ folderPath, problem }) =>
+      problem === "missing"
+        ? `${folderPath} does not exist`
+        : `${folderPath} is not a folder`,
+    )
+    .join(" and ");
+  // Both paths come from the partner's invitation, composed raw for the
+  // display sink to escape.
+  const message =
+    `this invitation names ${inboundPath} as the folder you read from and ` +
+    `${outboundPath} as the folder you write to, and on this computer ` +
+    `${stated}. Run again with your own folders in place of the URL: ` +
+    OWN_SPLIT_FOLDER_ARGUMENTS_TEMPLATE;
+  throw problems.some(({ problem }) => problem === "not-a-folder")
+    ? new UsageError(message)
+    : new InputNotFoundError(message);
+}
+
 // --- connection -> endpoint (producer) --------------------------------------
 
 /**
- * The credential-free connection-endpoint producer lives in @alcove/core (one
- * definition shared with the web mint layer, next to the endpoint schemas);
- * re-exported here so the CLI's invitation call sites keep importing it from
- * this module. Its EndpointSourceConnectionConfig parameter is structurally the
- * CLI's ProtocolConnectionConfig (both narrow ConnectionConfig to the three
- * channels an exchange runs on), so the invite-side callers pass their
+ * The credential-free connection-endpoint producer lives in @alcove/core, next
+ * to the endpoint schemas; re-exported here so the CLI's invitation call sites
+ * keep importing it from this module. Its EndpointSourceConnectionConfig
+ * parameter is structurally the CLI's ProtocolConnectionConfig less filedrop,
+ * whose invitation names its folders (filedropInvitationEndpoint in
+ * commands/invite.ts), so the invite-side callers pass an sftp or webrtc
  * connection unchanged.
  */
 export { endpointFromConnection } from "@alcove/core";

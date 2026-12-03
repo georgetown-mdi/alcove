@@ -62,6 +62,7 @@ import {
 } from "../../src/optionDefinitions";
 import {
   applyEndpointSplitDirectories,
+  assertEndpointFoldersPresent,
   buildDataSpec,
   connectionFromEndpoint,
   endpointFromConnection,
@@ -79,7 +80,12 @@ import {
 import { markNoHealSaveFailure } from "../../src/protocol";
 import { openInputSource } from "../../src/util/dataIo";
 import { promptConfirm } from "../../src/util/prompt";
-import { exitCodeForError, runOrExit, withExitCode } from "../../src/util/exit";
+import {
+  exitCodeForError,
+  InputNotFoundError,
+  runOrExit,
+  withExitCode,
+} from "../../src/util/exit";
 import { MAX_TIMEOUT_SECONDS } from "../../src/util/flags";
 import { openEventStream } from "../../src/eventStream";
 import { assertFirstRoundFits } from "../../src/firstRoundFits";
@@ -1822,9 +1828,10 @@ describe("applyEndpointSplitDirectories", () => {
     expect(refusal).toBeInstanceOf(UsageError);
     expect((refusal as UsageError).message).toBe(
       'the invitation names your folders "to-agency-b" and "to-agency-a" ' +
-        'without their paths; give the path of your "to-agency-b" folder in ' +
-        "the URL and pass --outbound-path with the absolute path of your " +
-        '"to-agency-a" folder, and --retain-files.',
+        "without their paths. Run again with the path of each on this " +
+        "computer in place of the URL: " +
+        '--outbound-path=<YOUR PATH TO "to-agency-a"> --retain-files ' +
+        'file://<YOUR PATH TO "to-agency-b">',
     );
   });
 
@@ -1840,6 +1847,104 @@ describe("applyEndpointSplitDirectories", () => {
         outboundPath: "relative/out",
       }),
     ).toThrow(/--outbound-path/);
+  });
+});
+
+describe("assertEndpointFoldersPresent", () => {
+  const OWN_FOLDERS_STEP =
+    "Run again with your own folders in place of the URL: " +
+    "--outbound-path=<YOUR PATH TO THE FOLDER YOU WRITE TO> --retain-files " +
+    "file://<YOUR PATH TO THE FOLDER YOU READ FROM>";
+
+  function folderPair(): {
+    dir: string;
+    inboundPath: string;
+    outboundPath: string;
+  } {
+    const dir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "alcove-endpoint-folders-"),
+    );
+    return {
+      dir,
+      inboundPath: path.join(dir, "from-inviter"),
+      outboundPath: path.join(dir, "to-inviter"),
+    };
+  }
+
+  test("passes when both folders are on this computer", () => {
+    const { dir, inboundPath, outboundPath } = folderPair();
+    try {
+      fs.mkdirSync(inboundPath);
+      fs.mkdirSync(outboundPath);
+      expect(() =>
+        assertEndpointFoldersPresent({ inboundPath, outboundPath }),
+      ).not.toThrow();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test.each(["inbound", "outbound"] as const)(
+    "a missing %s folder exits 66, naming both folders and the arguments to type",
+    (missing) => {
+      const { dir, inboundPath, outboundPath } = folderPair();
+      try {
+        fs.mkdirSync(missing === "inbound" ? outboundPath : inboundPath);
+        const absent = missing === "inbound" ? inboundPath : outboundPath;
+        const refusal = (() => {
+          try {
+            assertEndpointFoldersPresent({ inboundPath, outboundPath });
+          } catch (error) {
+            return error;
+          }
+          return undefined;
+        })();
+        expect(refusal).toBeInstanceOf(InputNotFoundError);
+        expect(exitCodeForError(refusal)).toBe(66);
+        expect((refusal as Error).message).toBe(
+          `this invitation names ${inboundPath} as the folder you read from ` +
+            `and ${outboundPath} as the folder you write to, and on this ` +
+            `computer ${absent} does not exist. ${OWN_FOLDERS_STEP}`,
+        );
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  test("names both when neither folder is on this computer", () => {
+    const { dir, inboundPath, outboundPath } = folderPair();
+    try {
+      expect(() =>
+        assertEndpointFoldersPresent({ inboundPath, outboundPath }),
+      ).toThrow(
+        `on this computer ${inboundPath} does not exist and ${outboundPath} ` +
+          "does not exist.",
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a file where a folder is named exits 64", () => {
+    const { dir, inboundPath, outboundPath } = folderPair();
+    try {
+      fs.mkdirSync(inboundPath);
+      fs.writeFileSync(outboundPath, "");
+      let refusal: unknown;
+      try {
+        assertEndpointFoldersPresent({ inboundPath, outboundPath });
+      } catch (error) {
+        refusal = error;
+      }
+      expect(refusal).toBeInstanceOf(UsageError);
+      expect(exitCodeForError(refusal)).toBe(64);
+      expect((refusal as Error).message).toContain(
+        `on this computer ${outboundPath} is not a folder. ${OWN_FOLDERS_STEP}`,
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -2027,13 +2132,20 @@ describe("inviterConnectionFromURL", () => {
 
 // --- endpointFromConnection --------------------------------------------------
 
+/** {@link endpointFromConnection} over a connection a test built from a URL. */
+function endpointOf(connection: ConnectionConfig): ConnectionEndpoint {
+  if (connection.channel !== "sftp" && connection.channel !== "webrtc")
+    throw new Error(`expected sftp or webrtc, got ${connection.channel}`);
+  return endpointFromConnection(connection);
+}
+
 describe("endpointFromConnection", () => {
   test("an sftp connection emits the host/port/path locator", () => {
     const connection = connectionFromURL(
       new URL("sftp://sftp.example.org:2222/exchanges/drop"),
       {},
     );
-    const endpoint = endpointFromConnection(connection);
+    const endpoint = endpointOf(connection);
     expect(endpoint).toEqual({
       channel: "sftp",
       host: "sftp.example.org",
@@ -2045,7 +2157,7 @@ describe("endpointFromConnection", () => {
   test("a bare-host sftp connection emits no path", () => {
     // A bare host (no remote path) leaves `path` unset rather than encoding "" or
     // "/"; the endpoint schema requires a non-empty path when present.
-    const endpoint = endpointFromConnection(
+    const endpoint = endpointOf(
       connectionFromURL(new URL("sftp://sftp.example.org"), {}),
     );
     expect(endpoint).toEqual({ channel: "sftp", host: "sftp.example.org" });
@@ -2063,7 +2175,7 @@ describe("endpointFromConnection", () => {
         privateKeyPassphrase: "hunter2",
       },
     });
-    const endpoint = endpointFromConnection(connection);
+    const endpoint = endpointOf(connection);
     expect(Object.keys(endpoint).sort()).toEqual([
       "channel",
       "host",
@@ -2098,16 +2210,6 @@ describe("endpointFromConnection", () => {
     });
   });
 
-  test("a filedrop connection emits the shared path locator", () => {
-    const endpoint = endpointFromConnection(
-      connectionFromURL(platformFileUrl("/mnt/share/drop"), {}),
-    );
-    expect(endpoint).toEqual({
-      channel: "filedrop",
-      path: platformAbsolutePath("/mnt/share/drop"),
-    });
-  });
-
   test("a port the endpoint schema rejects (0) is dropped", () => {
     // The URL parse refuses port 0; a connection built some other way that still
     // holds it gets no port in its endpoint rather than a locator the partner
@@ -2126,35 +2228,20 @@ describe("endpointFromConnection", () => {
 });
 
 describe("endpointFromConnection", () => {
-  test.each(["sftp", "filedrop"] as const)(
-    "a split %s connection emits the inbound/outbound pair VERBATIM",
-    (channel) => {
-      // --outbound-path splits the URL/positional path (inbound) from a separate
-      // outbound directory; the endpoint holds the inviter's own pair unswapped,
-      // since the mirror swap is the acceptor's job (connectionFromEndpoint).
-      const inbound =
-        channel === "sftp"
-          ? "/inviter-in"
-          : platformAbsolutePath("/inviter-in");
-      const outbound =
-        channel === "sftp"
-          ? "/inviter-out"
-          : platformAbsolutePath("/inviter-out");
-      const url =
-        channel === "sftp"
-          ? new URL("sftp://host/inviter-in")
-          : platformFileUrl("/inviter-in");
-      const connection = connectionFromURL(url, {
-        options: { retainFiles: true },
-        server: { outboundPath: outbound },
-      });
-      const endpoint = endpointFromConnection(connection);
-      if (endpoint.channel !== channel) throw new Error(`expected ${channel}`);
-      expect(endpoint.inboundPath).toBe(inbound);
-      expect(endpoint.outboundPath).toBe(outbound);
-      expect(endpoint.path).toBeUndefined();
-    },
-  );
+  test("a split sftp connection emits the inbound/outbound pair VERBATIM", () => {
+    // --outbound-path splits the URL path (inbound) from a separate outbound
+    // directory; the endpoint holds the inviter's own pair unswapped, since the
+    // mirror swap is the acceptor's job (connectionFromEndpoint).
+    const connection = connectionFromURL(new URL("sftp://host/inviter-in"), {
+      options: { retainFiles: true },
+      server: { outboundPath: "/inviter-out" },
+    });
+    const endpoint = endpointOf(connection);
+    if (endpoint.channel !== "sftp") throw new Error("expected sftp");
+    expect(endpoint.inboundPath).toBe("/inviter-in");
+    expect(endpoint.outboundPath).toBe("/inviter-out");
+    expect(endpoint.path).toBeUndefined();
+  });
 });
 
 describe("endpointFromConnection", () => {
@@ -2162,19 +2249,19 @@ describe("endpointFromConnection", () => {
     // End-to-end producer -> consumer: the inviter emits its pair verbatim, and the
     // acceptor's single swap site lands the inviter's outbound on the acceptor's
     // inbound.
-    const connection = connectionFromURL(platformFileUrl("/inviter-in"), {
+    const connection = connectionFromURL(new URL("sftp://host/inviter-in"), {
       options: { retainFiles: true },
-      server: { outboundPath: platformAbsolutePath("/inviter-out") },
+      server: { outboundPath: "/inviter-out" },
     });
-    const endpoint = endpointFromConnection(connection);
+    const endpoint = endpointOf(connection);
     const { connection: seeded } = connectionFromEndpoint(endpoint);
-    if (seeded.channel !== "filedrop") throw new Error("expected filedrop");
-    expect(seeded.inboundPath).toBe(platformAbsolutePath("/inviter-out"));
-    expect(seeded.outboundPath).toBe(platformAbsolutePath("/inviter-in"));
+    if (seeded.channel !== "sftp") throw new Error("expected sftp");
+    expect(seeded.server.inboundPath).toBe("/inviter-out");
+    expect(seeded.server.outboundPath).toBe("/inviter-in");
   });
 
   test("a webrtc connection emits the signaling locator", () => {
-    const endpoint = endpointFromConnection(
+    const endpoint = endpointOf(
       inviterConnectionFromURL(new URL("wss://peers.example.org:8443/psi"), {}),
     );
     expect(endpoint).toEqual({
@@ -2260,7 +2347,7 @@ describe("endpointFromConnection", () => {
     // inviter's own coordination server rather than any hard-coded default, and
     // has no credential field to fill in (this channel authenticates from the
     // shared secret).
-    const endpoint = endpointFromConnection(
+    const endpoint = endpointOf(
       inviterConnectionFromURL(new URL("wss://peers.example.org:8443/psi"), {}),
     );
     const { connection: seeded, seeded: wasSeeded } =
@@ -2295,10 +2382,8 @@ describe("endpointFromConnection", () => {
       new URL(`sftp://${"a".repeat(257)}/drop`),
       {},
     );
-    expect(() => endpointFromConnection(connection)).toThrow(UsageError);
-    expect(() => endpointFromConnection(connection)).toThrow(
-      /host is too long/,
-    );
+    expect(() => endpointOf(connection)).toThrow(UsageError);
+    expect(() => endpointOf(connection)).toThrow(/host is too long/);
   });
 
   test("an over-long path is a clean usage error", () => {
@@ -2306,26 +2391,24 @@ describe("endpointFromConnection", () => {
       new URL(`sftp://host/${"p".repeat(4097)}`),
       {},
     );
-    expect(() => endpointFromConnection(connection)).toThrow(UsageError);
-    expect(() => endpointFromConnection(connection)).toThrow(
-      /path is too long/,
-    );
+    expect(() => endpointOf(connection)).toThrow(UsageError);
+    expect(() => endpointOf(connection)).toThrow(/path is too long/);
   });
 
   test("an over-long split outbound_path is a clean usage error", () => {
     // The split pair is bounded too; --outbound-path supplies the outbound half.
-    const connection = connectionFromURL(platformFileUrl("/inviter-in"), {
+    const connection = connectionFromURL(new URL("sftp://host/inviter-in"), {
       options: { retainFiles: true },
-      server: { outboundPath: platformAbsolutePath(`/${"o".repeat(4097)}`) },
+      server: { outboundPath: `/${"o".repeat(4097)}` },
     });
-    expect(() => endpointFromConnection(connection)).toThrow(/outbound_path/);
+    expect(() => endpointOf(connection)).toThrow(/outbound_path/);
   });
 
   test("a host at the length limit is accepted", () => {
     // Boundary: exactly MAX_ENDPOINT_HOST_LENGTH characters is within bounds, so the
     // guard rejects only what the endpoint schema would, never a hair short of it.
     const host = "a".repeat(256);
-    const endpoint = endpointFromConnection(
+    const endpoint = endpointOf(
       connectionFromURL(new URL(`sftp://${host}/drop`), {}),
     );
     if (endpoint.channel !== "sftp") throw new Error("expected sftp");

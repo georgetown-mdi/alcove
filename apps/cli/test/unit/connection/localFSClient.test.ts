@@ -105,7 +105,7 @@ test("connect refuses a directory that does not exist at once, as an input not f
     .catch((e: unknown) => e);
   expect(err).toBeInstanceOf(InputNotFoundError);
   expect((err as Error).message).toBe(
-    `The shared folder ${missing} does not exist (ENOENT).`,
+    `The folder ${missing} does not exist (ENOENT).`,
   );
   expect(failureCauseOf(err)).toEqual({
     kind: "folder-missing",
@@ -125,7 +125,7 @@ test("connect refuses a path that names a file, as a configuration error", async
     .catch((e: unknown) => e);
   expect(err).toBeInstanceOf(UsageError);
   expect((err as Error).message).toBe(
-    `The shared folder path ${file} does not name a folder (ENOTDIR).`,
+    `The path ${file} does not name a folder (ENOTDIR).`,
   );
   expect(exitCodeForError(err)).toBe(64);
   expect(client.connectRetryCount).toBe(0);

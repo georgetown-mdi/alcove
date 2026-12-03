@@ -78,7 +78,7 @@ test("a run whose shared folder does not exist fails at once with exit 66", asyn
   const stderr = stdio.stderrWrites.join("");
   expect(exit).toBe("exit:66");
   expect(stderr).toContain(
-    `The shared folder ${missing} does not exist (ENOENT).\n` +
+    `The folder ${missing} does not exist (ENOENT).\n` +
       "Create or mount the folder, or correct its path, then run again.",
   );
   expect(stderr).not.toContain("connecting was retried");

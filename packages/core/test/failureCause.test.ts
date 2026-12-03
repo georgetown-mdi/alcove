@@ -283,8 +283,8 @@ describe("the failure-cause catalog", () => {
     expect(
       SAMPLES["folder-missing"].map((cause) => failureCauseSentence(cause)),
     ).toEqual([
-      "The shared folder /data/drop does not exist (ENOENT).",
-      "The shared folder path /data/drop does not name a folder (ENOTDIR).",
+      "The folder /data/drop does not exist (ENOENT).",
+      "The path /data/drop does not name a folder (ENOTDIR).",
     ]);
     expect(
       SAMPLES["relay-registrar-unreachable"].map((cause) =>
