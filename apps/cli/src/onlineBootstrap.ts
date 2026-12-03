@@ -505,10 +505,16 @@ export function isNetworkFolderPath(folderPath: string): boolean {
  * A folder written as a network path ({@link isNetworkFolderPath}) is not
  * opened: opening it would contact a host the partner chose before the
  * operator has agreed to anything. The run checks it after consent.
+ *
+ * `runs` is whether the acceptance goes on to run the exchange. An acceptance
+ * that does not run is shown the refusal as a warning, so its steps name what
+ * to do before `alcove exchange` rather than asking to run the accept again,
+ * which the key file it writes would refuse.
  */
 export async function endpointFoldersRefusal(
   directories: EndpointDirectories,
   deadlineMs: number,
+  runs = true,
 ): Promise<InputNotFoundError | UsageError | undefined> {
   const { inboundPath, outboundPath } = directories;
   // Both checks at once, so a stalled mount holds the acceptance for one
@@ -547,20 +553,27 @@ export async function endpointFoldersRefusal(
     )
     .join(" and ");
   const allAbsent = problems.every(({ code }) => code === "ENOENT");
-  const ownFoldersStep =
-    "Run again with your own folders in place of the URL: " +
-    OWN_SPLIT_FOLDER_ARGUMENTS_TEMPLATE;
-  const mountStep =
-    problems.length === 1
-      ? "If the shared folder should be at that same path on this computer, " +
-        "mount it there and run again."
-      : "If the shared folders should be at those same paths on this " +
-        "computer, mount them there and run again.";
+  const steps = runs
+    ? "Run again with your own folders in place of the URL: " +
+      OWN_SPLIT_FOLDER_ARGUMENTS_TEMPLATE +
+      (allAbsent
+        ? `. ${
+            problems.length === 1
+              ? "If the shared folder should be at that same path on this " +
+                "computer, mount it there and run again."
+              : "If the shared folders should be at those same paths on this " +
+                "computer, mount them there and run again."
+          }`
+        : "")
+    : "Before running 'alcove exchange', " +
+      (allAbsent
+        ? `mount the shared ${problems.length === 1 ? "folder at that path" : "folders at those paths"}, or edit`
+        : "edit") +
+      " the configuration's connection block to name your own folders.";
   const message =
     `this invitation names "${inboundPath}" as the folder you read from and ` +
     `"${outboundPath}" as the folder you write to, and on this computer ` +
-    `${stated}. ${ownFoldersStep}` +
-    (allAbsent ? `. ${mountStep}` : "");
+    `${stated}. ${steps}`;
   return allAbsent ? new InputNotFoundError(message) : new UsageError(message);
 }
 

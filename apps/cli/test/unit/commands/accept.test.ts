@@ -4878,9 +4878,11 @@ describe("handler: an online acceptance stops before its terms when the invitati
       const stderr = stderrWrites.join("");
       const warning = stderr.indexOf(
         `on this computer "${pathAsDisplayed(inviterOut)}" does not exist. ` +
-          "Run again with your own folders in place of the URL: " +
-          ownFoldersArguments,
+          "Before running 'alcove exchange', mount the shared folder at " +
+          "that path, or edit the configuration's connection block to name " +
+          "your own folders.",
       );
+      expect(stderr).not.toContain("Run again");
       expect(warning).toBeGreaterThanOrEqual(0);
       expect(warning).toBeLessThan(stderr.indexOf(SURFACE_HEADING));
       expect(stderr).toContain(DECLINE_LINE);

@@ -571,6 +571,7 @@ async function onlineAcceptConnection(params: {
     endpointDirectories,
     connection.options?.serverConnectTimeoutMs ??
       DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
+    run,
   );
   if (refusal !== undefined) {
     if (run) throw refusal;

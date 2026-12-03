@@ -1900,8 +1900,9 @@ describe("endpointFoldersRefusal", () => {
 
   function refusalOf(
     directories: Parameters<typeof endpointFoldersRefusal>[0],
+    runs = true,
   ): Promise<Error | undefined> {
-    return endpointFoldersRefusal(directories, DEADLINE_MS);
+    return endpointFoldersRefusal(directories, DEADLINE_MS, runs);
   }
 
   test("passes when both folders are on this computer", async () => {
@@ -1971,6 +1972,64 @@ describe("endpointFoldersRefusal", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  describe("for an acceptance that does not run", () => {
+    test("one missing folder: steps before alcove exchange, mounting at that path", async () => {
+      const { dir, inboundPath, outboundPath } = folderPair();
+      try {
+        fs.mkdirSync(inboundPath);
+        const refusal = await refusalOf({ inboundPath, outboundPath }, false);
+        expect(refusal).toBeInstanceOf(InputNotFoundError);
+        expect(refusal?.message).toBe(
+          `this invitation names "${inboundPath}" as the folder you read ` +
+            `from and "${outboundPath}" as the folder you write to, and on ` +
+            `this computer "${outboundPath}" does not exist. Before running ` +
+            "'alcove exchange', mount the shared folder at that path, or " +
+            "edit the configuration's connection block to name your own " +
+            "folders.",
+        );
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    test("two missing folders: steps before alcove exchange, mounting at those paths", async () => {
+      const { dir, inboundPath, outboundPath } = folderPair();
+      try {
+        const refusal = await refusalOf({ inboundPath, outboundPath }, false);
+        expect(refusal).toBeInstanceOf(InputNotFoundError);
+        expect(refusal?.message).toBe(
+          `this invitation names "${inboundPath}" as the folder you read ` +
+            `from and "${outboundPath}" as the folder you write to, and on ` +
+            `this computer "${inboundPath}" does not exist and ` +
+            `"${outboundPath}" does not exist. Before running 'alcove ` +
+            "exchange', mount the shared folders at those paths, or edit " +
+            "the configuration's connection block to name your own folders.",
+        );
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    test("a path that names a file: only the configuration edit", async () => {
+      const { dir, inboundPath, outboundPath } = folderPair();
+      try {
+        fs.mkdirSync(inboundPath);
+        fs.writeFileSync(outboundPath, "");
+        const refusal = await refusalOf({ inboundPath, outboundPath }, false);
+        expect(refusal).toBeInstanceOf(UsageError);
+        expect(refusal?.message).toBe(
+          `this invitation names "${inboundPath}" as the folder you read ` +
+            `from and "${outboundPath}" as the folder you write to, and on ` +
+            `this computer "${outboundPath}" does not name a folder. Before ` +
+            "running 'alcove exchange', edit the configuration's connection " +
+            "block to name your own folders.",
+        );
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
   });
 
   test("a check that never settles is left to the run after the deadline", async () => {
