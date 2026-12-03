@@ -59,3 +59,21 @@ variable "acme_challenge_domain" {
   default     = ""
   description = "The registered domain whose Cloudflare zone holds the relay host's ACME DNS-01 challenge records, and nothing else. Empty declares no _acme-challenge CNAME. Set it only after the domain is registered and its zone added."
 }
+
+variable "second_zone_id" {
+  type        = string
+  default     = ""
+  description = "The id of a second Cloudflare zone this root declares settings and records in (README.md, The second zone). Empty declares nothing in it. Set it only once the zone is in the project's account. Its settings apply to every name in that zone."
+}
+
+variable "second_zone_apex" {
+  type        = string
+  default     = ""
+  description = "The second zone's apex name. Required when second_zone_id is set."
+}
+
+variable "second_zone_dnssec" {
+  type        = bool
+  default     = false
+  description = "Whether this root turns DNSSEC on in the second zone and manages it. Set it only once the zone is in the project's account, then publish the DS record (README.md, The second zone)."
+}
