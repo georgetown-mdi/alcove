@@ -124,7 +124,7 @@ Each message holds exactly one item and ends the turn:
   `.claude/product-principles.md` sets out. Recommending the cheaper option
   takes a user or product reason besides its cost; with none, recommend the
   option that adds most for users, or say the choice is close. "Cheap to add
-  later" is a reason to add it now.
+  later" is a reason to add it now, a guard excepted.
 
 An option the ruleset's proposal rule covers (`.claude/orchestration/ruleset.md`,
 Decisions, briefs and reporting) carries that rule's line; an item whose such
