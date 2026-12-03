@@ -102,9 +102,12 @@ async function liesBeneathNonFolder(target: string): Promise<boolean> {
   }
 }
 
-// Fails with folderMissingError when nothing usable as a folder is at
-// `dirPath`, else with the generic access failure the connect loop retries.
-async function checkFiledropDirectory(dirPath: string): Promise<void> {
+/**
+ * The run's folder check: fails with a `folder-missing` cause when nothing
+ * usable as a folder is at `dirPath`, else with the generic access failure the
+ * connect loop retries.
+ */
+export async function checkFiledropDirectory(dirPath: string): Promise<void> {
   try {
     await fs.access(dirPath, fs.constants.R_OK | fs.constants.W_OK);
     if (!(await fs.stat(dirPath)).isDirectory())

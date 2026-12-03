@@ -4789,6 +4789,42 @@ describe("handler: an online acceptance stops before its terms when the invitati
       });
     },
   );
+
+  test("handler: a pair written as network paths is not opened before the terms", async () => {
+    const fixture = offlineAcceptFixture();
+    const inviterIn = "//partner.example/share/inviter-in";
+    const inviterOut = "\\\\partner.example\\share\\inviter-out";
+    const networkPaths = [inviterIn, inviterOut];
+    const access = vi.spyOn(fs.promises, "access");
+    const stat = vi.spyOn(fs.promises, "stat");
+    try {
+      const encoded = await encodeInvitation(
+        splitEndpointToken(FUTURE(), {
+          channel: "filedrop",
+          inboundPath: inviterIn,
+          outboundPath: inviterOut,
+        }),
+      );
+      const { stderrWrites } = await runOfflineAcceptCapturingStdio({
+        encoded,
+        fixture,
+        url: platformFileUrl("/mnt/share").href,
+        onPrompt: () => false,
+      });
+      expect(promptConfirmMock).toHaveBeenCalledTimes(1);
+      expect(stderrWrites.join("")).toContain(DECLINE_LINE);
+      const opened = [...access.mock.calls, ...stat.mock.calls].map(
+        ([target]) => String(target),
+      );
+      for (const networkPath of networkPaths)
+        expect(opened).not.toContain(networkPath);
+    } finally {
+      access.mockRestore();
+      stat.mockRestore();
+      promptConfirmMock.mockReset();
+      fs.rmSync(fixture.dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("handler: the consent surface reaches wherever the prompt asks", () => {

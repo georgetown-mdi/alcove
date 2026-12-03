@@ -1,10 +1,9 @@
-import fs from "node:fs";
-
 import type { Arguments } from "yargs";
 
 import {
   COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   endpointRequiresRetainedFiles,
+  failureCauseOf,
   firstLinkBehindTransportWraps,
   getLogger,
   InternalConsistencyError,
@@ -40,6 +39,7 @@ import type {
   ExchangeDataSpec,
   FileDropConnectionConfig,
   FileSyncOptions,
+  FolderMissingCode,
   LinkageStrategy,
   LinkageTerms,
   Metadata,
@@ -55,6 +55,7 @@ import {
   persistFilledPayloadReceive,
   saveConfig,
 } from "./config";
+import { checkFiledropDirectory } from "./connection/localFSClient";
 import { outcomeLineWriter } from "./exchangeOutcome";
 import {
   configAppearedLateStep,
@@ -409,12 +410,17 @@ export function applyEndpointSplitDirectories(
     /* eslint-disable no-restricted-syntax -- both folder names come from the partner's invitation, so they keep the escape. */
     throw new UsageError(
       `the invitation names your folders "${inboundPath}" and ` +
-        `"${outboundPath}" without their paths. Run again with the path of ` +
-        "each on this computer in place of the URL: " +
-        ownSplitFolderArguments(
-          `<YOUR PATH TO "${inboundPath}">`,
-          `<YOUR PATH TO "${outboundPath}">`,
-        ),
+        `"${outboundPath}" without their paths. ` +
+        (urlConnection.channel === "sftp"
+          ? `Run again with your URL's path naming "${inboundPath}" on the ` +
+            `server, and --outbound-path=<YOUR PATH TO "${outboundPath}"> ` +
+            "--retain-files."
+          : "Run again with the path of each on this computer in place of " +
+            "the URL: " +
+            ownSplitFolderArguments(
+              `<YOUR PATH TO "${inboundPath}">`,
+              `<YOUR PATH TO "${outboundPath}">`,
+            )),
     );
     /* eslint-enable no-restricted-syntax */
   }
@@ -473,62 +479,69 @@ export const OWN_SPLIT_FOLDER_ARGUMENTS_TEMPLATE = ownSplitFolderArguments(
 );
 
 /**
- * What is wrong with `folderPath` as a folder on this computer: nothing there
- * (`missing`), or something other than a folder (`not-a-folder`). Undefined
- * for a folder, and for a path the stat cannot answer for, which the run's own
- * folder check reports.
+ * Whether `folderPath` is written as a network path: two leading separators
+ * of either kind, which Windows opens as a UNC path on the host it names.
+ * Decided by the text alone, the same on every platform.
+ *
+ * @internal exported for testing
  */
-function folderProblemOf(
-  folderPath: string,
-): "missing" | "not-a-folder" | undefined {
-  let stats: fs.Stats | undefined;
-  try {
-    stats = fs.statSync(folderPath, { throwIfNoEntry: false });
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code === "ENOTDIR"
-      ? "missing"
-      : undefined;
-  }
-  if (stats === undefined) return "missing";
-  return stats.isDirectory() ? undefined : "not-a-folder";
+export function isNetworkFolderPath(folderPath: string): boolean {
+  return /^[/\\]{2}/.test(folderPath);
 }
 
 /**
  * Refuse a filedrop folder pair taken from the invitation when either folder
  * is not on this computer, before the terms are shown: the pair is the
  * inviter's own paths, which name this computer's folders only where both
- * parties mount the share at the same place. The refusal names both folders
- * and the arguments that name the acceptor's own. A missing folder is an
- * {@link InputNotFoundError} (exit 66), as a missing input CSV is; a path
- * naming something other than a folder is a {@link UsageError} (exit 64), as
- * at the run's own folder check.
+ * parties mount the share at the same place. Each folder goes through the
+ * run's own check ({@link checkFiledropDirectory}), and the refusal takes its
+ * exit code from what that check reports: 66 ({@link InputNotFoundError}) for
+ * nothing at the path, 64 ({@link UsageError}) for something other than a
+ * folder. A failure the check reports otherwise is left to the run.
+ *
+ * A folder written as a network path ({@link isNetworkFolderPath}) is not
+ * opened: opening it would contact a host the partner chose before the
+ * operator has agreed to anything. The run checks it after consent.
  */
-export function assertEndpointFoldersPresent(
+export async function assertEndpointFoldersPresent(
   directories: EndpointDirectories,
-): void {
+): Promise<void> {
   const { inboundPath, outboundPath } = directories;
-  const problems = [inboundPath, outboundPath].flatMap((folderPath) => {
-    const problem = folderProblemOf(folderPath);
-    return problem === undefined ? [] : [{ folderPath, problem }];
-  });
+  const problems: Array<{ folderPath: string; code: FolderMissingCode }> = [];
+  for (const folderPath of [inboundPath, outboundPath]) {
+    if (isNetworkFolderPath(folderPath)) continue;
+    try {
+      await checkFiledropDirectory(folderPath);
+    } catch (err) {
+      const cause = failureCauseOf(err);
+      if (cause?.kind === "folder-missing")
+        problems.push({ folderPath, code: cause.code });
+    }
+  }
   if (problems.length === 0) return;
   const stated = problems
-    .map(({ folderPath, problem }) =>
-      problem === "missing"
+    .map(({ folderPath, code }) =>
+      code === "ENOENT"
         ? `${folderPath} does not exist`
         : `${folderPath} is not a folder`,
     )
     .join(" and ");
+  const allAbsent = problems.every(({ code }) => code === "ENOENT");
+  const ownFoldersStep =
+    "again with your own folders in place of the URL: " +
+    OWN_SPLIT_FOLDER_ARGUMENTS_TEMPLATE;
+  const steps = !allAbsent
+    ? `Run ${ownFoldersStep}`
+    : problems.length === 1
+      ? `Mount or create the folder at that path, then run again. Or run ${ownFoldersStep}`
+      : `Mount or create the folders at those paths, then run again. Or run ${ownFoldersStep}`;
   // Both paths come from the partner's invitation, composed raw for the
   // display sink to escape.
   const message =
     `this invitation names ${inboundPath} as the folder you read from and ` +
     `${outboundPath} as the folder you write to, and on this computer ` +
-    `${stated}. Run again with your own folders in place of the URL: ` +
-    OWN_SPLIT_FOLDER_ARGUMENTS_TEMPLATE;
-  throw problems.some(({ problem }) => problem === "not-a-folder")
-    ? new UsageError(message)
-    : new InputNotFoundError(message);
+    `${stated}. ${steps}`;
+  throw allAbsent ? new InputNotFoundError(message) : new UsageError(message);
 }
 
 // --- connection -> endpoint (producer) --------------------------------------

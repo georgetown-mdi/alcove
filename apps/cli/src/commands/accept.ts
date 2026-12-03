@@ -698,7 +698,7 @@ export async function validateAccept(params: {
       seededConnection.channel === "filedrop" &&
       endpointDirectories !== undefined
     )
-      assertEndpointFoldersPresent(endpointDirectories);
+      await assertEndpointFoldersPresent(endpointDirectories);
     const connection = withWebRTCPeerRole(seededConnection, "acceptor");
     // Only on this online path -- the offline path reports --polling-frequency
     // ignored (see below). connectionFromURL has already rejected a webrtc URL,

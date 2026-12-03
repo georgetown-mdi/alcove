@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import fsPromises from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -43,6 +44,7 @@ import type {
 } from "@alcove/core";
 
 import { saveConfig } from "../../src/config";
+import { checkFiledropDirectory } from "../../src/connection/localFSClient";
 import { brokerLocationFromConnection } from "../../src/connection/webrtc/weriftPeer";
 import {
   connectionFromURL,
@@ -63,6 +65,7 @@ import {
 import {
   applyEndpointSplitDirectories,
   assertEndpointFoldersPresent,
+  isNetworkFolderPath,
   buildDataSpec,
   connectionFromEndpoint,
   endpointFromConnection,
@@ -1835,6 +1838,27 @@ describe("applyEndpointSplitDirectories", () => {
     );
   });
 
+  test("on an sftp URL, refuses a filedrop endpoint naming its folders with the sftp remedy", () => {
+    const urlConnection = connectionFromURL(
+      new URL("sftp://alice@reach-host/ignored"),
+      {},
+    );
+    expect(() =>
+      applyEndpointSplitDirectories(urlConnection, {
+        channel: "filedrop",
+        inboundPath: "to-agency-a",
+        outboundPath: "to-agency-b",
+      }),
+    ).toThrow(
+      new UsageError(
+        'the invitation names your folders "to-agency-b" and "to-agency-a" ' +
+          "without their paths. Run again with your URL's path naming " +
+          '"to-agency-b" on the server, and --outbound-path=<YOUR PATH TO ' +
+          '"to-agency-a"> --retain-files.',
+      ),
+    );
+  });
+
   test("refuses a filedrop endpoint whose pair is half folder name", () => {
     const urlConnection = connectionFromURL(
       platformFileUrl("/mnt/ignored"),
@@ -1851,10 +1875,12 @@ describe("applyEndpointSplitDirectories", () => {
 });
 
 describe("assertEndpointFoldersPresent", () => {
-  const OWN_FOLDERS_STEP =
-    "Run again with your own folders in place of the URL: " +
+  const OWN_FOLDERS_ARGUMENTS =
     "--outbound-path=<YOUR PATH TO THE FOLDER YOU WRITE TO> --retain-files " +
     "file://<YOUR PATH TO THE FOLDER YOU READ FROM>";
+  const OWN_FOLDERS_STEP =
+    "Run again with your own folders in place of the URL: " +
+    OWN_FOLDERS_ARGUMENTS;
 
   function folderPair(): {
     dir: string;
@@ -1871,40 +1897,44 @@ describe("assertEndpointFoldersPresent", () => {
     };
   }
 
-  test("passes when both folders are on this computer", () => {
+  async function refusalOf(
+    directories: Parameters<typeof assertEndpointFoldersPresent>[0],
+  ): Promise<unknown> {
+    return assertEndpointFoldersPresent(directories).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+  }
+
+  test("passes when both folders are on this computer", async () => {
     const { dir, inboundPath, outboundPath } = folderPair();
     try {
       fs.mkdirSync(inboundPath);
       fs.mkdirSync(outboundPath);
-      expect(() =>
+      await expect(
         assertEndpointFoldersPresent({ inboundPath, outboundPath }),
-      ).not.toThrow();
+      ).resolves.toBeUndefined();
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 
   test.each(["inbound", "outbound"] as const)(
-    "a missing %s folder exits 66, naming both folders and the arguments to type",
-    (missing) => {
+    "a missing %s folder exits 66, naming both folders and both steps",
+    async (missing) => {
       const { dir, inboundPath, outboundPath } = folderPair();
       try {
         fs.mkdirSync(missing === "inbound" ? outboundPath : inboundPath);
         const absent = missing === "inbound" ? inboundPath : outboundPath;
-        const refusal = (() => {
-          try {
-            assertEndpointFoldersPresent({ inboundPath, outboundPath });
-          } catch (error) {
-            return error;
-          }
-          return undefined;
-        })();
+        const refusal = await refusalOf({ inboundPath, outboundPath });
         expect(refusal).toBeInstanceOf(InputNotFoundError);
         expect(exitCodeForError(refusal)).toBe(66);
         expect((refusal as Error).message).toBe(
           `this invitation names ${inboundPath} as the folder you read from ` +
             `and ${outboundPath} as the folder you write to, and on this ` +
-            `computer ${absent} does not exist. ${OWN_FOLDERS_STEP}`,
+            `computer ${absent} does not exist. Mount or create the folder ` +
+            "at that path, then run again. Or run again with your own " +
+            `folders in place of the URL: ${OWN_FOLDERS_ARGUMENTS}`,
         );
       } finally {
         fs.rmSync(dir, { recursive: true, force: true });
@@ -1912,31 +1942,26 @@ describe("assertEndpointFoldersPresent", () => {
     },
   );
 
-  test("names both when neither folder is on this computer", () => {
+  test("names both when neither folder is on this computer", async () => {
     const { dir, inboundPath, outboundPath } = folderPair();
     try {
-      expect(() =>
-        assertEndpointFoldersPresent({ inboundPath, outboundPath }),
-      ).toThrow(
+      const refusal = await refusalOf({ inboundPath, outboundPath });
+      expect((refusal as Error).message).toContain(
         `on this computer ${inboundPath} does not exist and ${outboundPath} ` +
-          "does not exist.",
+          "does not exist. Mount or create the folders at those paths, then " +
+          "run again.",
       );
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  test("a file where a folder is named exits 64", () => {
+  test("a file where a folder is named exits 64", async () => {
     const { dir, inboundPath, outboundPath } = folderPair();
     try {
       fs.mkdirSync(inboundPath);
       fs.writeFileSync(outboundPath, "");
-      let refusal: unknown;
-      try {
-        assertEndpointFoldersPresent({ inboundPath, outboundPath });
-      } catch (error) {
-        refusal = error;
-      }
+      const refusal = await refusalOf({ inboundPath, outboundPath });
       expect(refusal).toBeInstanceOf(UsageError);
       expect(exitCodeForError(refusal)).toBe(64);
       expect((refusal as Error).message).toContain(
@@ -1945,6 +1970,103 @@ describe("assertEndpointFoldersPresent", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test("a path beneath a file gives the exit code the run's folder check gives", async () => {
+    const { dir, inboundPath, outboundPath } = folderPair();
+    try {
+      fs.mkdirSync(inboundPath);
+      fs.writeFileSync(outboundPath, "");
+      const beneath = path.join(outboundPath, "below");
+      const runRefusal = await checkFiledropDirectory(beneath).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      const acceptRefusal = await refusalOf({
+        inboundPath,
+        outboundPath: beneath,
+      });
+      expect(exitCodeForError(runRefusal)).toBe(64);
+      expect(exitCodeForError(acceptRefusal)).toBe(
+        exitCodeForError(runRefusal),
+      );
+      expect((acceptRefusal as Error).message).toContain(
+        `on this computer ${beneath} is not a folder.`,
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test.each([
+    [
+      "forward slashes",
+      "//partner.example/share/in",
+      "//partner.example/share/out",
+    ],
+    [
+      "backslashes",
+      "\\\\partner.example\\share\\in",
+      "\\\\partner.example\\share\\out",
+    ],
+    [
+      "mixed separators",
+      "/\\partner.example\\share\\in",
+      "\\/partner.example/share/out",
+    ],
+  ])(
+    "a pair written as network paths with %s is not opened",
+    async (_form, inboundPath, outboundPath) => {
+      const access = vi.spyOn(fsPromises, "access");
+      const stat = vi.spyOn(fsPromises, "stat");
+      try {
+        await expect(
+          assertEndpointFoldersPresent({ inboundPath, outboundPath }),
+        ).resolves.toBeUndefined();
+        expect(access).not.toHaveBeenCalled();
+        expect(stat).not.toHaveBeenCalled();
+      } finally {
+        access.mockRestore();
+        stat.mockRestore();
+      }
+    },
+  );
+
+  test("a local folder beside a network path is still checked", async () => {
+    const { dir, inboundPath } = folderPair();
+    const access = vi.spyOn(fsPromises, "access");
+    try {
+      const refusal = await refusalOf({
+        inboundPath,
+        outboundPath: "//partner.example/share/out",
+      });
+      expect(exitCodeForError(refusal)).toBe(66);
+      expect((refusal as Error).message).toContain(
+        `on this computer ${inboundPath} does not exist. Mount or create ` +
+          "the folder at that path",
+      );
+      expect(access.mock.calls.map(([target]) => target)).toEqual([
+        inboundPath,
+      ]);
+    } finally {
+      access.mockRestore();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("isNetworkFolderPath", () => {
+  test.each([
+    ["//host/share", true],
+    ["\\\\host\\share", true],
+    ["/\\host\\share", true],
+    ["\\/host/share", true],
+    ["/srv/share", false],
+    ["/srv//share", false],
+    ["C:\\share", false],
+    ["C:/share", false],
+  ])("%s -> %s", (folderPath, expected) => {
+    expect(isNetworkFolderPath(folderPath)).toBe(expected);
   });
 });
 
