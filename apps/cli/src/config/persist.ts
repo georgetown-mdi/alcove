@@ -261,9 +261,9 @@ export function persistHostKeyFingerprint(
  * the operator wherever the failure is caught.
  */
 const PARTNER_FINGERPRINT_REMEDIES =
-  "record signing.partner_fingerprint in that file by hand, from the value " +
-  "the partner's 'alcove fingerprint' prints, or mount the configuration " +
-  "writable for the run that records the pin";
+  "set signing.partner_fingerprint in that file by hand to the fingerprint " +
+  "your partner sends you, or mount the configuration writable for the run " +
+  "that records the pin";
 
 /**
  * Refuse a `certificate`-mode exchange that pins no partner fingerprint and

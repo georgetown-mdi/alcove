@@ -1020,8 +1020,8 @@ export interface ConfigSigningBlock {
 /** What {@link pinnedFingerprintFrom} states behind the config path. */
 const MALFORMED_PARTNER_PIN_REMEDY =
   " has a signing.partner_fingerprint that is not a certificate fingerprint " +
-  "(an unpadded base64url SHA-256 digest, 43 characters); obtain it from " +
-  "your partner via 'alcove fingerprint'";
+  "(an unpadded base64url SHA-256 digest, 43 characters); copy the whole " +
+  "value your partner sends you";
 
 /**
  * `signing.partner_fingerprint` from the config's signing block. A malformed
@@ -1089,8 +1089,8 @@ function resolvePinnedFingerprints(
     if (!FINGERPRINT_REGEX.test(value))
       throw new UsageError(
         "--partner-fingerprint must be a certificate fingerprint (an unpadded " +
-          "base64url SHA-256 digest, 43 characters); obtain it from your " +
-          "partner via 'alcove fingerprint' and a trusted out-of-band channel",
+          "base64url SHA-256 digest, 43 characters); copy the whole value " +
+          "your partner sends you",
       );
   return flagValues;
 }

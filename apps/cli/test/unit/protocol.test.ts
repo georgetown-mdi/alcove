@@ -4808,7 +4808,7 @@ test("a first-contact pin is recorded and stated on both sinks, unattended", asy
   if (displayedConfigA !== configA)
     expect(stated).not.toContain(pathAsDisplayed(displayedConfigA));
   expect(stated).toContain(ADOPTED_FINGERPRINT);
-  expect(stated).toContain("compare the fingerprint");
+  expect(stated).toContain("compare it with the fingerprint your partner");
 }, 20_000);
 
 test("a completed signed run does not warn about a missing receipt", async () => {

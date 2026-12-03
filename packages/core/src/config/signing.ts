@@ -64,8 +64,7 @@ const SigningConfigSchema: z.ZodType<SigningConfig> = z.object({
     .regex(
       FINGERPRINT_REGEX,
       "partner_fingerprint must be an unpadded base64url SHA-256 digest (43 " +
-        "characters); obtain it from your partner via 'alcove fingerprint' and " +
-        "a trusted out-of-band channel",
+        "characters); copy the whole value your partner sends you",
     )
     .optional(),
 });

@@ -140,6 +140,10 @@ import {
   tooLargeFailureTitle,
 } from "@psi/managed/managedFailureCopy";
 
+import {
+  ownCertificateRefusalCopy,
+  partnerCertificateStopCopy,
+} from "./partnerCertificateCopy";
 import { buildRunEvents } from "./runEvents";
 import { useFailedRunRecord } from "./useFailedRunRecord";
 
@@ -856,6 +860,18 @@ function failureContentFor(
       settingsCannotResolve: true,
     };
   if (error instanceof PeerAbortError) {
+    // Classified `config` with no settings change that answers it here: the
+    // partner refuses the same certificate until this side starts over.
+    const certificateStop = partnerCertificateStopCopy(
+      error.partnerReason,
+      seat,
+    );
+    if (certificateStop !== undefined)
+      return {
+        category: "config",
+        ...certificateStop,
+        settingsCannotResolve: true,
+      };
     const refusal = partnerRefusalCopy(error.partnerReason);
     if (refusal !== undefined)
       return {
@@ -1077,6 +1093,18 @@ function failureContentFor(
         message: consolePartnerCertificateRefusal(relayed) ?? relayed,
       };
     }
+    // The same refusals raised in this browser take its own copy, which names
+    // the signed-receipt card's controls.
+    const ownCertificateRefusal =
+      error instanceof RelayedTerminalError
+        ? undefined
+        : ownCertificateRefusalCopy(sanitizedFailureMessage(error));
+    if (ownCertificateRefusal !== undefined)
+      return {
+        category,
+        title: "The exchange stopped on a trust check",
+        message: ownCertificateRefusal,
+      };
     // A browser SFTP run's server key matched no pin: the invitation is
     // still good, and the refusal states the browser's own next step.
     if (isBrowserHostKeyMismatch(error))

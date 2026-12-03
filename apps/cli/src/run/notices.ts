@@ -222,8 +222,8 @@ export function partnerCertificatePinnedNotice(
     "Pinned the partner's signing certificate on this first contact: " +
     `fingerprint ${fingerprint}, recorded as signing.partner_fingerprint in ` +
     `${configPath}. This pin is authenticated by the channel the invitation ` +
-    "secret travelled and nothing else, so compare the fingerprint with the " +
-    "one your partner's 'alcove fingerprint' prints, over a channel you " +
-    "trust. Every later exchange refuses a certificate that does not match it."
+    "secret travelled and nothing else, so compare it with the fingerprint " +
+    "your partner sends you. Every later exchange refuses a certificate that " +
+    "does not match it."
   );
 }

@@ -115,13 +115,33 @@ describe("the console's copy states the cause and a step the operator holds", ()
         consolePartnerCertificateRefusal(message)!,
       ]),
     );
-    expect(byKind.unreadable).toMatch(/alcove fingerprint/);
-    expect(byKind.unreadable).toMatch(/'No receipt'/);
-    expect(byKind.absent).toMatch(/'No receipt'/);
-    expect(byKind.unverified).toMatch(/alcove fingerprint/);
+    const runUnsigned =
+      "'No receipt - the ordinary unsigned record only' under 'What this " +
+      "exchange produces'";
+    const enterValue = "enter it in 'Your partner's fingerprint'";
+    expect(byKind.unreadable).toContain(runUnsigned);
+    expect(byKind.unreadable).toContain(enterValue);
+    expect(byKind.absent).toContain(runUnsigned);
+    expect(byKind.absent).toContain("'Sign a receipt' under 'Signed receipt'");
+    expect(byKind.unverified).toContain(enterValue);
     expect(byKind.unauthorizedIdentity).toMatch(/agree on terms under/);
-    expect(byKind.divergent).toMatch(/your partner's fingerprint/);
-    expect(byKind.divergent).toMatch(/channel you trust/);
+    expect(byKind.divergent).toContain(
+      "replace the value in 'Your partner's fingerprint' with it",
+    );
+  });
+
+  test("the divergent copy names where a partner in either app finds its value", () => {
+    // The partner may sign in the web app, where no command prints it.
+    const copy = consolePartnerCertificateRefusal(
+      PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
+    );
+    expect(copy).toContain(
+      "the command line prints it with 'alcove fingerprint', and the web app " +
+        "shows it under 'Signed receipt'",
+    );
+    // The invitation channel is trusted, so the copy sends the operator to no
+    // other channel to confirm the value.
+    expect(copy).not.toMatch(/channel you trust|phone call/);
   });
 
   test.each(["unreadable", "unverified"] as const)(
@@ -133,13 +153,9 @@ describe("the console's copy states the cause and a step the operator holds", ()
         PARTNER_CERTIFICATE_REFUSAL_MESSAGES[kind],
       );
       expect(copy).toContain(
-        "a new one with 'alcove fingerprint --force' and send you only the " +
-          "fingerprint it prints",
+        "to make a new one and send you only its fingerprint",
       );
-      expect(copy).toContain(
-        "A new identity means anyone else who pinned their old fingerprint " +
-          "must pin the new one.",
-      );
+      expect(copy).not.toMatch(/alcove fingerprint/);
     },
   );
 
@@ -153,7 +169,7 @@ describe("the console's copy states the cause and a step the operator holds", ()
       "Ask your partner to check that you both run the same Alcove version",
     );
     expect(versionCheck).toBeGreaterThan(-1);
-    expect(versionCheck).toBeLessThan(copy.indexOf("fingerprint --force"));
+    expect(versionCheck).toBeLessThan(copy.indexOf("make a new one"));
   });
 });
 

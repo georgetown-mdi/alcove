@@ -318,6 +318,14 @@ test("an unnamed party refuses at terms agreement rather than signing", async ()
         : "",
     ),
   ).toContain("your agreed terms name none");
+  // The unnamed partner may be a web party, which names itself and signs
+  // through the web app's own controls rather than a configuration key.
+  expect(
+    ((initiatorOutcome as PromiseRejectedResult).reason as Error).message,
+  ).toContain(
+    "(in the web app, 'Your name or agency', with 'Sign a receipt' turned " +
+      "on under 'Signed receipt')",
+  );
   await connInitiator.close();
   await connResponder.close();
 });

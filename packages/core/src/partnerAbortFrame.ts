@@ -200,7 +200,9 @@ export const ABORT_REASONS_AFTER_TERMS = [
 export type AbortReasonAfterTerms = (typeof ABORT_REASONS_AFTER_TERMS)[number];
 
 // The fixed reasons a partner's abort past the terms exchange is matched
-// against: those a PSI round sends, and the two failed saves of a rotation.
+// against: those a PSI round sends, the two failed saves of a rotation, and
+// the two certificate refusals a party fixes by turning signing on or by its
+// partner re-pinning.
 const KEPT_ABORT_REASONS: ReadonlyArray<AbortReasonAfterTerms> = [
   PSI_SET_TOO_LARGE_ABORT_REASON,
   PSI_SET_REFUSED_ABORT_REASON,
@@ -209,6 +211,8 @@ const KEPT_ABORT_REASONS: ReadonlyArray<AbortReasonAfterTerms> = [
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
   PREVIOUS_SECRET_DROP_FAILED_ABORT_REASON,
   LOCAL_FAULT_ABORT_REASON,
+  PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
+  PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
 ];
 
 /**

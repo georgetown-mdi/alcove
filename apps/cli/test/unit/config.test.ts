@@ -1626,7 +1626,7 @@ describe("persistPartnerFingerprint", () => {
       expect(message).toContain(configPath);
       expect(message).toContain(PARTNER_FP_A);
       expect(message).toContain("signing.partner_fingerprint");
-      expect(message).toContain("alcove fingerprint");
+      expect(message).toContain("the fingerprint your partner sends you");
       expect(message).toContain("mount the configuration writable");
       // The refusal leaves the file exactly as it stands: the atomic replace
       // never reached the destination.
