@@ -53,9 +53,8 @@ export function recordedPartnerFingerprint(
 }
 
 /**
- * The console's own first-contact notice. It states what was pinned, what that
- * pin is authenticated by, and the out-of-band comparison that is the only
- * thing which strengthens it. Where the run's configuration is the
+ * The console's own first-contact notice. It states what was pinned and the
+ * fingerprint to compare it with. Where the run's configuration is the
  * `alcove.yaml` in the working folder (`savedToWorkingFolder`), the pin is
  * saved there and the next exchange from that folder checks it; otherwise it
  * asks the operator to keep the value, since the next run pins nothing unless
@@ -74,12 +73,10 @@ export function partnerCertificatePinnedNotice(
         "configuration, so compare the fingerprint your partner reports " +
         "with the one their receipt is signed under."
       : `Your partner's fingerprint is ${fingerprint}. Compare it with the ` +
-        "value their 'alcove fingerprint' prints, over a channel you trust " +
-        "- a phone call, not the same email as the invitation.";
+        "fingerprint your partner sends you.";
   return (
     "This exchange had no partner fingerprint on file, so it pinned the " +
-    "signing certificate your partner presented. That pin is authenticated " +
-    `by the channel the invitation travelled and nothing else. ${value} ` +
+    `signing certificate your partner presented. ${value} ` +
     (savedToWorkingFolder
       ? "The pin is saved to alcove.yaml in your working folder, so the next " +
         "exchange from that folder checks your partner against it."
@@ -104,7 +101,6 @@ export const PARTNER_PIN_UNRECORDABLE_FAILURE =
   "This exchange signs receipts and has no partner fingerprint on file, so it " +
   "has to record the certificate your partner presents - and this run could " +
   "not record it, so it stopped and sent none of your data. Ask your partner " +
-  "to run 'alcove fingerprint' and send you the value over a channel you " +
-  "trust - a phone call, not the same email as the invitation - then enter " +
-  "it under your partner's fingerprint and run the exchange again. If the run " +
-  "stops here a second time, check that your working folder is writable.";
+  "for their fingerprint, enter it in 'Your partner's fingerprint', and run " +
+  "the exchange again. If the run stops here a second time, check that your " +
+  "working folder is writable.";

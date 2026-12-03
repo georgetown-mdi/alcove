@@ -4,10 +4,10 @@ title: "Signing Receipts in the Web App"
 
 # Signing receipts in the web app: the key, the certificate, and the pin
 
-_Status: built, for the core signer (section 5), the browser's store of signing identities (parts 2 and 3), and the exchange screens' signed-receipt setting (stage 3b).
+_Status: built, for the core signer (section 5), the browser's store of signing identities (parts 2 and 3), the exchange screens' signed-receipt setting (stage 3b), and the certificate-refusal and re-pin copy (stage 3c).
 The maintainer ruled that the hosted web app signs exchange receipts, one-off and recurring, as the CLI and console do under `signing.mode: certificate`.
 Every part states the maintainer's choice (owner ruling, 2026-12-01): parts 1 and 4 as a design review settled them and the maintainer ratified them, parts 2 and 3 as the maintainer ruled them.
-The browser's certificate-refusal and re-pin copy (stage 3c) and the saved exchange's record (stage 4) are not built.
+The saved exchange's record (stage 4) is not built.
 The normative rows are in [PROTOCOL.md](../spec/PROTOCOL.md#signing-identity-and-certificate-pinning), [EXCHANGE_RECORD.md](../spec/EXCHANGE_RECORD.md#signed-receipt) and [CREDENTIAL_STORAGE.md](../spec/CREDENTIAL_STORAGE.md#browser-signing-identities); this note does not restate them.
 See [docs/notes/README.md](README.md)._
 
@@ -151,7 +151,7 @@ Where and how the browser holds the key, and its limits: [CREDENTIAL_STORAGE.md]
 
 Every path to a new key needs the re-key path explained where it is met (`.claude/product-principles.md`, Ship the whole feature):
 
-- **This browser re-keyed.** The browser maps the divergent abort reason to its own copy: the partner has a different signing key on file for this party; a browser whose data was cleared, a different browser, or a restored backup signs with a new key; send the partner this browser's fingerprint over a channel you trust.
+- **This browser re-keyed.** The browser maps the divergent abort reason to its own copy: the partner has a different signing key on file for this party; a browser whose data was cleared, a different browser, or a restored backup signs with a new key; send the partner this browser's fingerprint, or load the identity file the partner pinned.
   Retry is withheld, since running again stops the same way until the partner re-pins.
 - **The partner re-keyed.** A recurring exchange whose pin the partner's new certificate does not match refuses in the browser, with copy naming the exchange's partner fingerprint setting as the place to replace it once the partner confirms the new value.
 - **CLI and console messages.** The divergent and absent messages name how a web partner re-keys and how it turns signing on.

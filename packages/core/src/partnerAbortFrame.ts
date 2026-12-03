@@ -6,6 +6,7 @@ import {
   parseOrProtocolError,
 } from "./connection/messageConnection";
 import { PeerAbortError } from "./errors";
+import { failureCauseSentence, markFailureCause } from "./failureCause";
 
 import type {
   MessageConnection,
@@ -200,7 +201,9 @@ export const ABORT_REASONS_AFTER_TERMS = [
 export type AbortReasonAfterTerms = (typeof ABORT_REASONS_AFTER_TERMS)[number];
 
 // The fixed reasons a partner's abort past the terms exchange is matched
-// against: those a PSI round sends, and the two failed saves of a rotation.
+// against: those a PSI round sends, the two failed saves of a rotation, and
+// the two certificate refusals a party fixes by turning signing on or by its
+// partner re-pinning.
 const KEPT_ABORT_REASONS: ReadonlyArray<AbortReasonAfterTerms> = [
   PSI_SET_TOO_LARGE_ABORT_REASON,
   PSI_SET_REFUSED_ABORT_REASON,
@@ -209,6 +212,8 @@ const KEPT_ABORT_REASONS: ReadonlyArray<AbortReasonAfterTerms> = [
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
   PREVIOUS_SECRET_DROP_FAILED_ABORT_REASON,
   LOCAL_FAULT_ABORT_REASON,
+  PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
+  PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
 ];
 
 /**
@@ -262,11 +267,24 @@ function keptAbortReasonOf(frame: unknown): string | undefined {
  * and returns otherwise. The abort's reasons are partner-written text, compared
  * only against {@link KEPT_ABORT_REASONS}; the error's `partnerReason` holds
  * this build's own constant where one matches, so the error holds no partner
- * byte.
+ * byte. A refusal of this party's certificate also holds its catalog cause,
+ * `partner-refused-certificate`, and states that cause's sentence.
  */
 export function throwIfPartnerAbort(frame: unknown): void {
-  if (isPartnerAbortFrame(frame))
-    throw new PeerAbortError(undefined, keptAbortReasonOf(frame));
+  if (!isPartnerAbortFrame(frame)) return;
+  const reason = keptAbortReasonOf(frame);
+  const certificate =
+    reason === PARTNER_CERTIFICATE_ABSENT_ABORT_REASON
+      ? "absent"
+      : reason === PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON
+        ? "divergent"
+        : undefined;
+  if (certificate === undefined) throw new PeerAbortError(undefined, reason);
+  const cause = { kind: "partner-refused-certificate", certificate } as const;
+  throw markFailureCause(
+    new PeerAbortError(undefined, reason, failureCauseSentence(cause)),
+    cause,
+  );
 }
 
 /**

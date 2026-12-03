@@ -9,8 +9,15 @@ import {
 } from "../../src/exchange/signingChecks";
 import { createMessagePipe } from "../../src/connection/messageConnection";
 import { ReceiptVerificationError } from "../../src/records/signedReceipt";
-import { PARTNER_CERTIFICATE_UNRECORDED_ABORT_REASON } from "../../src/partnerAbortFrame";
-import { statesItsOwnNextStep } from "../../src/errors";
+import {
+  PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
+  PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
+  PARTNER_CERTIFICATE_UNRECORDED_ABORT_REASON,
+  PSI_SET_TOO_LARGE_ABORT_REASON,
+  throwIfPartnerAbort,
+} from "../../src/partnerAbortFrame";
+import { PeerAbortError, statesItsOwnNextStep } from "../../src/errors";
+import { failureCauseOf, failureCauseSentence } from "../../src/failureCause";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
@@ -66,6 +73,9 @@ const identityB = await generateSigningIdentity("Responder Co", {
 const identityElsewhere = await generateSigningIdentity("Elsewhere Co");
 const fingerprintA = await computeCertificateFingerprint(identityA.certificate);
 const fingerprintB = await computeCertificateFingerprint(identityB.certificate);
+const fingerprintElsewhere = await computeCertificateFingerprint(
+  identityElsewhere.certificate,
+);
 const signerA = await signingKeyHandleFromIdentity(identityA);
 const signerB = await signingKeyHandleFromIdentity(identityB);
 const sessionKey = new Uint8Array(32).fill(11) as Uint8Array<ArrayBuffer>;
@@ -770,7 +780,7 @@ describe("every terms-time pin refusal states its own next step and condition", 
     // The claim the mark makes: the message names what to do, not only what
     // went wrong. Every one of the five ends in an instruction.
     expect((raised as Error).message).toMatch(
-      /Ask your partner |Confirm your partner's fingerprint/,
+      /Ask your partner |ask them for its fingerprint/,
     );
   });
 
@@ -808,15 +818,41 @@ describe("every terms-time pin refusal states its own next step and condition", 
       // fingerprint is the only value that crosses to this party.
       const message = PARTNER_CERTIFICATE_REFUSAL_MESSAGES[kind];
       expect(message).toContain(
-        "a new one with 'alcove fingerprint --force' and send you only the " +
-          "fingerprint it prints.",
-      );
-      expect(message).toContain(
-        "A new identity means anyone else who pinned their old fingerprint " +
-          "must pin the new one.",
+        "to make a new one and send you only its fingerprint, and set " +
+          "signing.partner_fingerprint to it.",
       );
     },
   );
+
+  test.each(Object.keys(PARTNER_CERTIFICATE_REFUSAL_MESSAGES))(
+    "the %s refusal assumes no command the partner runs",
+    (kind) => {
+      // The partner may be a web party, which runs no command: a remedy that
+      // names one names where the web app shows the same value beside it.
+      const message =
+        PARTNER_CERTIFICATE_REFUSAL_MESSAGES[
+          kind as PartnerCertificateRefusalKind
+        ];
+      if (message.includes("alcove fingerprint"))
+        expect(message).toContain(
+          "the web app shows it under 'Signed receipt'",
+        );
+    },
+  );
+
+  test("the divergent refusal names where a partner in either app finds its new value", () => {
+    expect(PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent).toContain(
+      "ask them for its fingerprint (the command line prints it with " +
+        "'alcove fingerprint', and the web app shows it under 'Signed " +
+        "receipt') and replace signing.partner_fingerprint with it.",
+    );
+  });
+
+  test("the absent refusal names how a web partner turns signing on", () => {
+    expect(PARTNER_CERTIFICATE_REFUSAL_MESSAGES.absent).toContain(
+      "'Sign a receipt' turned on under 'Signed receipt' in the web app",
+    );
+  });
 
   test("the unreadable refusal asks for a version check before a new identity", () => {
     // Two builds that differ can each make a certificate the other cannot
@@ -826,7 +862,7 @@ describe("every terms-time pin refusal states its own next step and condition", 
       "Ask your partner to check that you both run the same Alcove version",
     );
     expect(versionCheck).toBeGreaterThan(-1);
-    expect(versionCheck).toBeLessThan(message.indexOf("fingerprint --force"));
+    expect(versionCheck).toBeLessThan(message.indexOf("make a new one"));
     expect(message).toContain('Or set signing.mode to "none" to run unsigned.');
   });
 
@@ -840,4 +876,93 @@ describe("every terms-time pin refusal states its own next step and condition", 
     });
     expect(adopted).toBe(fingerprintB);
   });
+});
+
+describe("the partner of an absent or divergent refusal reads which stop it was", () => {
+  // A display layer maps each of the two to copy of its own, so the partner's
+  // error has to hold the reason as this build's constant, and the catalog
+  // cause a supervisor of the command line reads.
+  const stops = [
+    {
+      label: "no certificate presented",
+      reason: PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
+      certificate: "absent",
+      partnerSigns: false,
+      refusingPin: (role: HandshakeRole) => seat(role).partnerFingerprint,
+    },
+    {
+      label: "a certificate other than the one pinned",
+      reason: PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
+      certificate: "divergent",
+      partnerSigns: true,
+      refusingPin: () => fingerprintElsewhere,
+    },
+  ] as const;
+  for (const stop of stops)
+    for (const refusingRole of ["initiator", "responder"] as const)
+      test(`${stop.label}, refused by the ${refusingRole}`, async () => {
+        const partnerRole: HandshakeRole =
+          refusingRole === "initiator" ? "responder" : "initiator";
+        const refusing = seat(refusingRole);
+        const partnerSeat = seat(partnerRole);
+        const [rawRefusing, rawPartner] = createMessagePipe();
+        const partner = runExchange(
+          rawPartner,
+          partnerRole,
+          prepared(partnerSeat.name, partnerSeat.rows),
+          {
+            psiLibrary,
+            sessionKey,
+            ...(stop.partnerSigns ? { signer: partnerSeat.signer } : {}),
+          },
+        ).catch((reason: unknown) => reason);
+        await runExchange(
+          rawRefusing,
+          refusingRole,
+          prepared(refusing.name, refusing.rows),
+          {
+            psiLibrary,
+            signer: refusing.signer,
+            partnerFingerprint: stop.refusingPin(refusingRole),
+            sessionKey,
+          },
+        ).catch(() => undefined);
+
+        const partnerError = await partner;
+        await rawRefusing.close();
+        await rawPartner.close();
+        expect(partnerError).toBeInstanceOf(PeerAbortError);
+        expect((partnerError as PeerAbortError).partnerReason).toBe(
+          stop.reason,
+        );
+        const cause = {
+          kind: "partner-refused-certificate",
+          certificate: stop.certificate,
+        } as const;
+        expect(failureCauseOf(partnerError)).toEqual(cause);
+        expect((partnerError as PeerAbortError).message).toBe(
+          failureCauseSentence(cause),
+        );
+      });
+});
+
+test("a partner abort with any other reason holds no catalog cause", () => {
+  let raised: unknown;
+  try {
+    throwIfPartnerAbort({
+      decision: "abort",
+      abortReasons: [PSI_SET_TOO_LARGE_ABORT_REASON],
+    });
+  } catch (err) {
+    raised = err;
+  }
+  expect(raised).toBeInstanceOf(PeerAbortError);
+  expect((raised as PeerAbortError).partnerReason).toBe(
+    PSI_SET_TOO_LARGE_ABORT_REASON,
+  );
+  expect(failureCauseOf(raised)).toBeUndefined();
+  expect((raised as PeerAbortError).message).toBe(
+    "Your partner stopped the exchange. Their run shows the reason; " +
+      "contact them.",
+  );
 });

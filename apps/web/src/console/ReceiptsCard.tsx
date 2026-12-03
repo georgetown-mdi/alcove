@@ -448,8 +448,7 @@ export function ReceiptsCard({
                             : "your secrets folder"
                         })`
                       : ""}
-                    . Send this fingerprint over a channel you trust - not the
-                    same message as the invitation.
+                    . Send this fingerprint to your partner.
                     {exportedName !== undefined
                       ? ` Your public certificate is in ${exportedName}.`
                       : ""}

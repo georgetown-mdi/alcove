@@ -14,6 +14,8 @@ import "@mantine/core/styles.css";
 import {
   CONSENT_FACTS,
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
+  PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
+  PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
   PeerAbortError,
@@ -2880,6 +2882,48 @@ describe("acceptor screen: run and completion", () => {
 
     await expectFreshInvitationOnly(PARTNER_REFUSED_SET_TITLE);
   });
+
+  test.each([
+    {
+      label: "a partner that signs, refusing an unsigned exchange",
+      reason: PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
+      title: "Your partner signs receipts",
+      message:
+        "The exchange stopped because your partner signs receipts and this " +
+        "exchange does not. To sign too, ask your partner for a new " +
+        "invitation, choose Start over with a fresh invitation, and turn on " +
+        "'Sign a receipt' under 'Signed receipt' when you accept it.",
+    },
+    {
+      label: "a partner holding another fingerprint for this side",
+      reason: PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
+      title: "Your partner has a different fingerprint for you",
+      message:
+        "The exchange stopped because your partner has a different signing " +
+        "fingerprint on file for you. If this browser holds the identity " +
+        "they pinned, ask your partner for a new invitation, choose Start " +
+        "over with a fresh invitation, and choose it under 'Sign as' when you " +
+        "accept it. If it does not, send your partner the fingerprint of the " +
+        "identity you sign with ('Copy fingerprint' under 'Signing " +
+        "identities' on the home page), for them to replace the one they " +
+        "hold, then ask your partner for a new invitation and choose Start " +
+        "over with a fresh invitation.",
+    },
+  ])(
+    "$label: its own copy, a fresh invitation, no retry",
+    async ({ reason, title, message }) => {
+      expectConsole("error", /^PeerAbortError: /);
+      await reachRun();
+      lifecycleCall(0).onStage("waiting for peer");
+      lifecycleCall(0).onError({
+        category: "exchange",
+        error: new PeerAbortError(undefined, reason),
+      });
+
+      await expectFreshInvitationOnly(title);
+      await expect.element(page.getByText(message)).toBeInTheDocument();
+    },
+  );
 
   test("a partner that could not save the new secret: nothing changed here, ask for a new invitation, no retry", async () => {
     expectConsole("error", /^PartnerSecretNotSavedError: /);

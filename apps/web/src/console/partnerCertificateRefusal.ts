@@ -2,6 +2,8 @@ import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core";
 
 import type { PartnerCertificateRefusalKind } from "@alcove/core";
 
+import type { ExchangeSeat } from "@exchange/exchangeRun";
+
 /**
  * What the console says about each of the five refusals the terms-time
  * partner-certificate pin raises.
@@ -22,68 +24,103 @@ import type { PartnerCertificateRefusalKind } from "@alcove/core";
  * own words, which name the cause correctly and a remedy they have to translate.
  */
 
+/** The receipts card's option that runs an exchange unsigned, as labelled. */
+const RUN_UNSIGNED =
+  "choose 'No receipt - the ordinary unsigned record only' under 'What this " +
+  "exchange produces'";
+
+/** The receipts card's option that signs a receipt, as labelled. */
+export const RUN_SIGNED =
+  "choose 'Signed receipt both parties and an auditor can check' under " +
+  "'What this exchange produces'";
+
+/** Where the operator enters a partner's new fingerprint, as labelled. */
+const ENTER_NEW_FINGERPRINT =
+  "enter the new fingerprint in 'Your partner's fingerprint'";
+
 /**
- * The console's remedy copy, one per refusal. Declared over core's union, so a
- * refusal added there is a compile error here rather than a case that reaches
- * the operator naming a configuration key.
+ * How a console seat runs the exchange again after a refusal, doing `action`
+ * on the receipts card first where one is given: the acceptor's failure drops
+ * the invitation, so it needs a new one from its partner.
  */
-const CONSOLE_REFUSAL_COPY: Record<PartnerCertificateRefusalKind, string> = {
-  unreadable:
+export function consoleStartOverStep(
+  seat: ExchangeSeat,
+  action?: string,
+): string {
+  if (seat === "inviter")
+    return action === undefined
+      ? "start over and run the exchange again"
+      : `start over, ${action}, and run the exchange again`;
+  return action === undefined
+    ? "ask your partner for a new invitation and choose Start over with a " +
+        "fresh invitation"
+    : "ask your partner for a new invitation, choose Start over with a fresh " +
+        `invitation, and ${action} when you accept it`;
+}
+
+/**
+ * The console's remedy copy, one per refusal and seat. Declared over core's
+ * union, so a refusal added there is a compile error here rather than a case
+ * that reaches the operator naming a configuration key.
+ */
+const CONSOLE_REFUSAL_COPY: Record<
+  PartnerCertificateRefusalKind,
+  (seat: ExchangeSeat) => string
+> = {
+  unreadable: (seat) =>
     "Your partner presented a signing certificate Alcove cannot read, so the " +
-    "exchange stopped and sent none of your data: there was nothing to pin " +
-    "and nothing to check a receipt against. Ask your partner to check that " +
-    "you both run the same Alcove version, and run the exchange again once " +
-    "you do. If the versions match, their signing identity is damaged: they " +
-    "make a new one with 'alcove fingerprint --force' and send you only the " +
-    "fingerprint it prints. A new identity means anyone else who pinned " +
-    "their old fingerprint must pin the new one. To exchange without a " +
-    "receipt instead, choose 'No receipt' under what this exchange produces.",
-  absent:
+    "exchange stopped and sent none of your data. Ask your partner to check " +
+    "that you both run the same Alcove version. If the versions match, their " +
+    "signing identity is damaged: ask them to make a new one and send you " +
+    "only its fingerprint, then " +
+    `${consoleStartOverStep(seat, ENTER_NEW_FINGERPRINT)}. To exchange ` +
+    `without a receipt instead, ${consoleStartOverStep(seat, RUN_UNSIGNED)}.`,
+  absent: (seat) =>
     "Your partner is not signing receipts, so the exchange stopped and sent " +
-    "none of your data: this exchange produces a signed receipt and your " +
-    "partner presented no signing certificate, so there was no receipt to " +
-    "produce. Ask them to sign receipts with a signing identity of their own " +
-    "and run the exchange again, or choose 'No receipt' under what this " +
-    "exchange produces to run it unsigned.",
-  unverified:
+    "none of your data. Ask them to sign receipts (in the web app, 'Sign a " +
+    `receipt' under 'Signed receipt'), then ${consoleStartOverStep(seat)}. ` +
+    `To run it unsigned instead, ${consoleStartOverStep(seat, RUN_UNSIGNED)}.`,
+  unverified: (seat) =>
     "Your partner's signing certificate does not verify under its own key, so " +
-    "nothing was pinned, and the exchange stopped and sent none of your data: " +
-    "a certificate that is not internally consistent could never sign a " +
-    "receipt this exchange would accept. Their signing identity is damaged. " +
-    "Ask your partner to make a new one with 'alcove fingerprint --force' " +
-    "and send you only the fingerprint it prints, then run the exchange " +
-    "again. A new identity means anyone else who pinned their old " +
-    "fingerprint must pin the new one.",
-  unauthorizedIdentity:
+    "nothing was pinned, and the exchange stopped and sent none of your data. " +
+    "Their signing identity is damaged. Ask your partner to make a new one " +
+    "and send you only its fingerprint, then " +
+    `${consoleStartOverStep(seat, ENTER_NEW_FINGERPRINT)}.`,
+  unauthorizedIdentity: (seat) =>
     "Your partner's signing certificate does not cover the name under which " +
     "they agreed on the terms, so nothing was pinned, and the exchange stopped " +
     "and sent none of your data: a certificate bound to another party could " +
     "never sign a receipt this exchange would accept. Ask your partner to " +
     "present the certificate bound to the name under which they agree on the " +
     "terms, or to agree on terms under the name their certificate holds, then " +
-    "run the exchange again.",
-  divergent:
+    `${consoleStartOverStep(seat)}.`,
+  divergent: (seat) =>
     "Your partner presented a signing certificate that is not the one you " +
     "pinned, so the exchange stopped and sent none of your data, and the " +
-    "fingerprint you entered is unchanged. Confirm the value with your " +
-    "partner over a channel you trust - a phone call, not the same email as " +
-    "the invitation - and they produce it by running " +
-    "'alcove fingerprint'. Where they have made a new signing identity, " +
-    "replace the value under your partner's fingerprint before you run again.",
+    "fingerprint you entered is unchanged. If your partner changed signing " +
+    "identity, ask them for its fingerprint (the command line prints it with " +
+    "'alcove fingerprint', and the web app shows it under 'Signed receipt'), " +
+    "then " +
+    consoleStartOverStep(
+      seat,
+      "replace the value in 'Your partner's fingerprint' with the new fingerprint",
+    ) +
+    ".",
 };
 
 /**
  * The console's copy for whichever terms-time pin refusal the relayed failure
- * text holds, or `undefined` for a failure that is none of them -- which the
- * seat then shows as it arrived.
+ * text holds, for the seat that ran it, or `undefined` for a failure that is
+ * none of them -- which the seat then shows as it arrived.
  */
 export function consolePartnerCertificateRefusal(
   failureText: string,
+  seat: ExchangeSeat,
 ): string | undefined {
   for (const [kind, message] of Object.entries(
     PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   ))
     if (failureText.includes(message))
-      return CONSOLE_REFUSAL_COPY[kind as PartnerCertificateRefusalKind];
+      return CONSOLE_REFUSAL_COPY[kind as PartnerCertificateRefusalKind](seat);
   return undefined;
 }

@@ -317,6 +317,8 @@ test("every emitted cause passes the allowlist a consumer checks it against", ()
       stage: "before-next-saved",
     },
     { kind: "partner-stopped-at-matching" },
+    { kind: "partner-refused-certificate", certificate: "absent" },
+    { kind: "partner-refused-certificate", certificate: "divergent" },
     { kind: "message-write-unconfirmed", failure: "rename-unconfirmed" },
     { kind: "message-write-unconfirmed", failure: "write-incomplete" },
     { kind: "message-write-unconfirmed", failure: "sequence-spent", seq: 4 },

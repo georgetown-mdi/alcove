@@ -308,9 +308,8 @@ describe("the intent boundary admits only a mode an exchange honors", () => {
   test("certificate mode with no pin is admitted, on both channels and the create union", () => {
     // The first authenticated contact: the spawned child pins the certificate
     // its partner presents at the terms exchange and records the fingerprint, so
-    // the job is one the run can finish. The console asks for an out-of-band
-    // value and warns where it has none, rather than refusing the operator a run
-    // the command line accepts.
+    // the job is one the run can finish. The console warns where it has no
+    // pin, rather than refusing the operator a run the command line accepts.
     for (const intent of [
       validIntent({ signing: { mode: "certificate" } }),
       validSftpIntent({ signing: { mode: "certificate" } }),
@@ -1297,24 +1296,19 @@ describe("the receipts card's model", () => {
     ).toEqual([IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY]);
   });
 
-  test("the unpinned advisory names what an out-of-band fingerprint buys", () => {
+  test("the unpinned advisory asks for no second channel", () => {
     // An exchange with no pin on file adopts the certificate its partner
-    // presents, so what is lost by not entering one is the anchor rather than
-    // the run: the pin would rest on the channel the invitation travelled.
-    // Copy that said the run would fail would be describing something that
-    // does not happen, and would teach the operator to expect a refusal.
+    // presents, so the run goes ahead. Copy that said the run would fail would
+    // describe something that does not happen. The invitation's channel is
+    // trusted, so the fingerprint comes the way the partner sends it.
     expect(FIRST_CONTACT_PIN_ADVISORY).toMatch(
-      /channel the invitation travelled/,
+      /pins the certificate your partner presents/,
     );
     expect(FIRST_CONTACT_PIN_ADVISORY).toMatch(
-      /attests to whoever sent that invitation/,
+      /the fingerprint your partner sends you/,
     );
-    expect(FIRST_CONTACT_PIN_ADVISORY).toMatch(/to nobody else/);
-    // The channel it asks for is named concretely, since "a channel you trust"
-    // alone leaves the one mistake that matters -- the invitation's own channel
-    // -- looking acceptable.
-    expect(FIRST_CONTACT_PIN_ADVISORY).toMatch(
-      /a phone call, not the same email as the invitation/,
+    expect(FIRST_CONTACT_PIN_ADVISORY).not.toMatch(
+      /channel you trust|phone call|same email/,
     );
   });
 
@@ -1323,8 +1317,7 @@ describe("the receipts card's model", () => {
     // there is something to take away and compare. Copy that only warned would
     // leave a first contact looking like a dead end rather than a step with a
     // follow-up.
-    expect(FIRST_CONTACT_PIN_ADVISORY).toMatch(/reports the fingerprint/);
-    expect(FIRST_CONTACT_PIN_ADVISORY).toMatch(/alcove fingerprint/);
+    expect(FIRST_CONTACT_PIN_ADVISORY).toMatch(/reports its fingerprint/);
   });
 
   test("signing states where both durable files land, before the run", () => {

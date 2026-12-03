@@ -87,8 +87,8 @@ export function builder(cmd: Argv): Argv {
       "Usage: $0 fingerprint [options]\n\n" +
         "Print the fingerprint of this party's signing certificate, creating\n" +
         "the signing identity at --identity-file (or signing.identity_file)\n" +
-        "first if it does not exist yet. Send the fingerprint to your partner\n" +
-        "over a channel you trust, so they can check the receipts you sign.",
+        "first if it does not exist yet. Send the fingerprint to your partner,\n" +
+        "so they can check the receipts you sign.",
     )
     .option("identity", {
       type: "string",
@@ -427,9 +427,9 @@ function report(
         "your receipts will fail.",
     );
   log.info(
-    "Share the fingerprint with your partner over a trusted out-of-band " +
-      "channel; they pin it as signing.partner_fingerprint. Keep the identity " +
-      "file private (it holds your signing private key).",
+    "Share the fingerprint with your partner; they pin it as " +
+      "signing.partner_fingerprint. Keep the identity file private (it holds " +
+      "your signing private key).",
   );
   // The result line: the bare fingerprint value on stdout, nothing else, so a
   // capture or pipe gets exactly the value. Printed last so on an interactive

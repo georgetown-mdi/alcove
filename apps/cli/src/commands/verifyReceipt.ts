@@ -567,7 +567,7 @@ const RECEIPT_SIGNATURE_WORD: Record<ReceiptSignatureStatus, string> = {
   failed: "DOES NOT VERIFY",
 };
 const ANCHORED_CERTIFICATE_WORD: Record<AnchoredCertificateStatus, string> = {
-  "partner-pin": "matches a fingerprint you pinned out-of-band",
+  "partner-pin": "matches a fingerprint you pinned",
   "local-identity": "is your own signing identity's certificate",
 };
 
@@ -595,7 +595,7 @@ function unanchoredCertificateWord(
 // This command's words for each anchoring source, for the sentence
 // `anchorsPhrase` assembles them into.
 const ANCHOR_SOURCE_PHRASE: Record<AnchoredCertificateStatus, string> = {
-  "partner-pin": "a fingerprint you pinned out-of-band",
+  "partner-pin": "a fingerprint you pinned",
   "local-identity": "your own signing identity",
 };
 const ASSERTED_IDENTITY_WORD: Record<AssertedIdentityStatus, string> = {
@@ -1020,8 +1020,8 @@ export interface ConfigSigningBlock {
 /** What {@link pinnedFingerprintFrom} states behind the config path. */
 const MALFORMED_PARTNER_PIN_REMEDY =
   " has a signing.partner_fingerprint that is not a certificate fingerprint " +
-  "(an unpadded base64url SHA-256 digest, 43 characters); obtain it from " +
-  "your partner via 'alcove fingerprint'";
+  "(an unpadded base64url SHA-256 digest, 43 characters); copy the whole " +
+  "value your partner sends you";
 
 /**
  * `signing.partner_fingerprint` from the config's signing block. A malformed
@@ -1089,8 +1089,8 @@ function resolvePinnedFingerprints(
     if (!FINGERPRINT_REGEX.test(value))
       throw new UsageError(
         "--partner-fingerprint must be a certificate fingerprint (an unpadded " +
-          "base64url SHA-256 digest, 43 characters); obtain it from your " +
-          "partner via 'alcove fingerprint' and a trusted out-of-band channel",
+          "base64url SHA-256 digest, 43 characters); copy the whole value " +
+          "your partner sends you",
       );
   return flagValues;
 }

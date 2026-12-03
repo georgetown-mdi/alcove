@@ -86,6 +86,18 @@ const IGNORED_HELLO_REMEDY =
   `${IGNORE_FILES_OLDER_THAN_KEY} (or --ignore-files-older-than), or give ` +
   "both sides the same peer_timeout_ms, then run again.";
 
+const PARTNER_REFUSED_CERTIFICATE_REMEDIES = {
+  absent:
+    'To sign too, set signing.mode to "certificate" and ' +
+    "signing.identity_file to your signing identity ('alcove fingerprint' " +
+    "makes one), then run again.",
+  divergent:
+    "If your partner pinned another of your signing identities, set " +
+    "signing.identity_file to it; otherwise send them the fingerprint " +
+    "'alcove fingerprint' prints, to replace the one they hold. Then run " +
+    "again.",
+} as const;
+
 const partnerNeverArrived = (
   {
     channel,
@@ -150,6 +162,8 @@ export const CLI_FAILURE_REMEDIES: {
   "matches-over-limit": () => MATCHES_OVER_LIMIT_REMEDY,
   "shared-secret-unusable": () => NEW_INVITATION_REMEDY,
   "partner-stopped-at-matching": () => PARTNER_STOPPED_AT_MATCHING_REMEDY,
+  "partner-refused-certificate": ({ certificate }) =>
+    PARTNER_REFUSED_CERTIFICATE_REMEDIES[certificate],
   "message-write-unconfirmed": () => CLEAN_DIRECTORY_RESTART_REMEDY,
   "shared-name-at-entry": () => SHARED_NAME_AT_ENTRY_REMEDY,
   // The receive-deadline failure the timeout wraps names the inactivity limit

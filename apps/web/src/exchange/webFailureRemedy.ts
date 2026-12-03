@@ -47,6 +47,8 @@ const WEB_FAILURE_REMEDIES: {
   "matches-over-limit": () => MATCHES_OVER_LIMIT_REMEDY,
   "shared-secret-unusable": () => NEW_INVITATION_STEP,
   "partner-stopped-at-matching": () => PARTNER_STOPPED_AT_MATCHING_REMEDY,
+  // Stated by this app's own copy, by seat (partnerCertificateStopCopy).
+  "partner-refused-certificate": undefined,
   "message-write-unconfirmed": undefined,
   "shared-name-at-entry": undefined,
   // A handshake timeout is stated by this app's connection copy.

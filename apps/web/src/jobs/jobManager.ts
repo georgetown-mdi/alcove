@@ -3423,8 +3423,8 @@ function runConfigurationPath(record: JobRecord): string {
 
 /**
  * Replace the terminal failure of a first contact whose pin could not be
- * recorded with the console's own, which names no file and asks for the value
- * out of band -- the CLI's remedies are an edit of that file and a writable
+ * recorded with the console's own, which names no file and asks the partner for
+ * the value -- the CLI's remedies are an edit of that file and a writable
  * mount of it, neither of which a console operator can act on.
  *
  * The failure is identified from what this server knows rather than from the

@@ -206,11 +206,14 @@ describe("the recorded pin is read back from the composed configuration", () => 
 });
 
 describe("the notice states the pin without naming a file", () => {
-  test("it gives the value, what the pin rests on, and what to do next", () => {
+  test("it gives the value and what to do next", () => {
     const notice = partnerCertificatePinnedNotice(ADOPTED_FINGERPRINT);
     expect(notice).toContain(ADOPTED_FINGERPRINT);
-    expect(notice).toMatch(/channel the invitation travelled/);
-    expect(notice).toMatch(/alcove fingerprint/);
+    expect(notice).toMatch(/the fingerprint your partner sends you/);
+    // The invitation's channel is trusted, so the notice asks for no other.
+    expect(notice).not.toMatch(/channel|out of band|out-of-band/);
+    // A partner may be a web party, whose fingerprint no command prints.
+    expect(notice).not.toMatch(/alcove fingerprint/);
     // An adopted pin is not written back into the configuration in the mounted
     // folder, so it is lost unless the operator enters it -- unlike a
     // command-line run, which records it in the file it was passed.
@@ -323,18 +326,18 @@ const PRE_CONNECTION_REFUSAL =
   "that file cannot be replaced: recording the pin writes a new file in the " +
   "directory holding it and renames that over the old one, which needs the " +
   "directory writable by the user this run is. The run stopped before " +
-  "connecting. Either record signing.partner_fingerprint in that file by " +
-  "hand, from the value the partner's 'alcove fingerprint' prints, or mount " +
-  "the configuration writable for the run that records the pin.";
+  "connecting. Either set signing.partner_fingerprint in that file by hand " +
+  "to the fingerprint your partner sends you, or mount the configuration " +
+  "writable for the run that records the pin.";
 
 const ADOPTION_WRITE_FAILURE =
   "the partner's signing certificate was pinned on this first contact, but " +
   `the fingerprint could not be recorded in ${STUB_CONFIG_FILE_TOKEN} ` +
   "(EROFS: read-only file system), so the run stops here. The partner's " +
-  `fingerprint is ${ADOPTED_FINGERPRINT}; before the next run, either record ` +
-  "signing.partner_fingerprint in that file by hand, from the value the " +
-  "partner's 'alcove fingerprint' prints, or mount the configuration " +
-  "writable for the run that records the pin.";
+  `fingerprint is ${ADOPTED_FINGERPRINT}; before the next run, either set ` +
+  "signing.partner_fingerprint in that file by hand to the fingerprint your " +
+  "partner sends you, or mount the configuration writable for the run that " +
+  "records the pin.";
 
 /** One certificate-mode job whose child emits `message` as its terminal
  * failure, run to that terminal: the data root it ran under, the buffered
@@ -431,7 +434,10 @@ describe("the relayed first-contact failure states no container path", () => {
     expect(PARTNER_PIN_UNRECORDABLE_FAILURE).not.toContain(
       "signing.partner_fingerprint",
     );
-    expect(PARTNER_PIN_UNRECORDABLE_FAILURE).toMatch(/alcove fingerprint/);
+    expect(PARTNER_PIN_UNRECORDABLE_FAILURE).toMatch(
+      /Ask your partner for their fingerprint, enter it in 'Your partner's fingerprint'/,
+    );
+    expect(PARTNER_PIN_UNRECORDABLE_FAILURE).not.toMatch(/alcove fingerprint/);
     expect(PARTNER_PIN_UNRECORDABLE_FAILURE).toMatch(/run the exchange again/);
     // The run stopped at or before the terms exchange, so no row of the
     // operator's file moved (packages/core/src/exchange/signingChecks.ts, the

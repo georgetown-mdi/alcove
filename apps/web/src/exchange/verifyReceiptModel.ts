@@ -338,8 +338,7 @@ export async function parseCertificateDocument(
 
 const MALFORMED_PIN_MESSAGE =
   "That is not a certificate fingerprint: it is an unpadded base64url SHA-256 " +
-  "digest, 43 characters. Your partner reads theirs from 'alcove fingerprint' " +
-  "and gives it to you over a channel you already trust.";
+  "digest, 43 characters. Copy the whole value your partner sends you.";
 
 /**
  * Why a typed partner fingerprint cannot be used, or `undefined` when it is a
@@ -903,7 +902,7 @@ const PAIR_BY_STAMP =
 
 const ANCHORED_CERTIFICATE_COPY: Record<AnchoredCertificateStatus, RowCopy> = {
   "partner-pin": {
-    status: "Matches the fingerprint you pinned out-of-band",
+    status: "Matches the fingerprint you pinned",
     explanation:
       "The pin ties this certificate to a party you know, and it came from " +
       "outside this receipt.",
@@ -930,7 +929,7 @@ const UNANCHORED_CLAUSE_COPY: Record<UnanchoredCertificateClause, string> = {
 // This page's words for each anchoring source, for the sentence `anchorsPhrase`
 // assembles them into.
 const ANCHOR_SOURCE_PHRASES: Record<AnchoredCertificateStatus, string> = {
-  "partner-pin": "a fingerprint you pinned out-of-band",
+  "partner-pin": "a fingerprint you pinned",
   "local-identity": "the certificate you supplied as your own",
 };
 

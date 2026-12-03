@@ -251,27 +251,20 @@ function draftMaxAgeDays(draft: ReceiptsDraft): number | undefined {
 
 /** The problem a partner fingerprint that is not a canonical digest reports. */
 export const PARTNER_FINGERPRINT_PROBLEM =
-  "Your partner's fingerprint must be the 43-character value 'alcove " +
-  "fingerprint' prints. Copy it whole, from a channel you trust.";
+  "Your partner's fingerprint must be the whole 43-character value they " +
+  "send you.";
 
 /**
  * What certificate mode says with no partner fingerprint pinned: a warning,
  * not a block. Such a run is a first authenticated contact, which pins the
  * certificate the partner presents and reports the value -- a run the command
- * line accepts, so the console warns and guides toward the stronger anchor
- * rather than refusing the operator's own choice (CLAUDE.md, Applications).
- *
- * The two anchors a pin can have, and what each is authenticated by:
- * docs/SECURITY_DESIGN.md, Pinned self-signed trust model.
+ * line accepts, so the console states it rather than refusing the operator's
+ * own choice (CLAUDE.md, Applications).
  */
 export const FIRST_CONTACT_PIN_ADVISORY =
-  "Nothing is pinned for your partner yet, so this exchange pins whichever " +
-  "certificate reaches it over the channel the invitation travelled, and " +
-  "reports the fingerprint when it does. Its receipt then attests to whoever " +
-  "sent that invitation. To tie the receipt to your partner and to nobody " +
-  "else, ask them to run 'alcove fingerprint' and send you the value over a " +
-  "channel you trust - a phone call, not the same email as the invitation " +
-  "- and enter it above before you run.";
+  "Nothing is pinned for your partner yet, so this exchange pins the " +
+  "certificate your partner presents and reports its fingerprint. To pin it " +
+  "before you run, enter the fingerprint your partner sends you above.";
 
 /**
  * What the card states about the pin this exchange holds: the fingerprint

@@ -35,6 +35,17 @@ import type {
 // it starts, the receipt bindings held at the terms exchange and again at the
 // signature swap, and the terms-time resolution of the partner's certificate pin.
 
+// The web app's signing control, as its labels read (SignedReceiptCard in
+// apps/web/src/exchange), for a remedy whose partner may be a web party.
+const WEB_SIGNING_TURNED_ON =
+  "'Sign a receipt' turned on under 'Signed receipt'";
+
+// Where each application shows a party its own fingerprint, for a remedy that
+// asks the partner for theirs.
+const WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT =
+  "the command line prints it with 'alcove fingerprint', and the web app " +
+  "shows it under 'Signed receipt'";
+
 /**
  * Refuse a `signing.mode` the exchange has no run path for, before it
  * runs. Allowlists `certificate` (signs and swaps a dual-signed receipt)
@@ -87,8 +98,8 @@ export function assertCertificateModePinsPartner(
       "stop with no result and no receipt, keeping at most the exchange " +
       "record of that disclosure, or nothing where record writing is off. " +
       "Run this exchange over an " +
-      "authenticated connection, or ask your partner for the fingerprint " +
-      "'alcove fingerprint' prints and set signing.partner_fingerprint, or " +
+      "authenticated connection, or ask your partner for their fingerprint " +
+      "and set signing.partner_fingerprint to it, or " +
       'set signing.mode to "none" to run unsigned until you have it.',
   );
 }
@@ -141,8 +152,9 @@ export function assertSignedReceiptNamesBothParties(
           ? "neither party's agreed terms name an identity"
           : "your agreed terms name none"
         : "your partner's agreed terms name none") +
-      ". Set linkage_terms.identity on both sides, or run without receipt " +
-      "signing.",
+      ". Set linkage_terms.identity on both sides (in the web app, 'Your " +
+      `name or agency', with ${WEB_SIGNING_TURNED_ON}), or run without ` +
+      "receipt signing.",
   );
 }
 
@@ -258,9 +270,8 @@ const PARTNER_CERTIFICATE_REFUSALS = {
       "cannot read. The run stopped before any linkage key or payload row " +
       "was sent. Ask your partner to check that you both run the same " +
       "Alcove version. If the versions match, their signing identity is " +
-      "damaged: they make a new one with 'alcove fingerprint --force' and " +
-      "send you only the fingerprint it prints. A new identity means anyone " +
-      "else who pinned their old fingerprint must pin the new one. Or set " +
+      "damaged: ask them to make a new one and send you only its " +
+      "fingerprint, and set signing.partner_fingerprint to it. Or set " +
       'signing.mode to "none" to run unsigned.',
   },
   absent: {
@@ -268,9 +279,10 @@ const PARTNER_CERTIFICATE_REFUSALS = {
     message:
       "this exchange signs receipts (signing.mode: certificate), but your " +
       "partner presented no signing certificate. The run stopped before any " +
-      "linkage key or payload row was sent. Ask your partner to set " +
-      'signing.mode to "certificate" with a signing identity of their own, ' +
-      'or set signing.mode to "none" to run unsigned.',
+      "linkage key or payload row was sent. Ask your partner to sign " +
+      'receipts: signing.mode "certificate" with a signing identity of ' +
+      `their own on the command line, or ${WEB_SIGNING_TURNED_ON} in the ` +
+      'web app. Or set signing.mode to "none" to run unsigned.',
   },
   unverified: {
     abortReason: PARTNER_CERTIFICATE_UNVERIFIED_ABORT_REASON,
@@ -278,9 +290,8 @@ const PARTNER_CERTIFICATE_REFUSALS = {
       "your partner's signing certificate does not verify under its own key, " +
       "so nothing was pinned. The run stopped before any linkage key or " +
       "payload row was sent. Their signing identity is damaged. Ask your " +
-      "partner to make a new one with 'alcove fingerprint --force' and send " +
-      "you only the fingerprint it prints. A new identity means anyone else " +
-      "who pinned their old fingerprint must pin the new one.",
+      "partner to make a new one and send you only its fingerprint, and set " +
+      "signing.partner_fingerprint to it.",
   },
   unauthorizedIdentity: {
     abortReason: PARTNER_CERTIFICATE_UNAUTHORIZED_IDENTITY_ABORT_REASON,
@@ -296,10 +307,10 @@ const PARTNER_CERTIFICATE_REFUSALS = {
     message:
       "your partner's signing certificate is not the one pinned in " +
       "signing.partner_fingerprint. The run stopped before any linkage key " +
-      "or payload row was sent, and the pin on file is unchanged. Confirm " +
-      "your partner's fingerprint with them directly (they print it with " +
-      "'alcove fingerprint'), and if they made a new signing identity, " +
-      "replace signing.partner_fingerprint with the new value.",
+      "or payload row was sent, and the pin on file is unchanged. If your " +
+      "partner changed signing identity, ask them for its fingerprint " +
+      `(${WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT}) and replace ` +
+      "signing.partner_fingerprint with it.",
   },
 } as const satisfies Partial<
   Record<

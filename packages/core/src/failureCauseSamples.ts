@@ -60,6 +60,10 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
     stage: "before-handshake",
   },
   "partner-stopped-at-matching": { kind: "partner-stopped-at-matching" },
+  "partner-refused-certificate": {
+    kind: "partner-refused-certificate",
+    certificate: "divergent",
+  },
   "message-write-unconfirmed": {
     kind: "message-write-unconfirmed",
     failure: "sequence-spent",

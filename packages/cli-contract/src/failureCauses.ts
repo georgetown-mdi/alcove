@@ -191,6 +191,10 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
   "partner-stopped-at-matching": () => ({
     kind: "partner-stopped-at-matching",
   }),
+  "partner-refused-certificate": ({ certificate }) => ({
+    kind: "partner-refused-certificate",
+    certificate,
+  }),
   "message-write-unconfirmed": (cause) =>
     cause.failure === "sequence-spent"
       ? {

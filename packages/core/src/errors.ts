@@ -622,19 +622,26 @@ export class PeerAbortError extends ConnectionError {
    * The fixed reason the abort stated, as this build's own constant: a PSI
    * round's (`PSI_SET_TOO_LARGE_ABORT_REASON` and its siblings), the
    * responder's failed store of the next shared secret
-   * (`NEXT_SECRET_STORE_FAILED_ABORT_REASON`), or the initiator's failed drop
-   * of the previous one (`PREVIOUS_SECRET_DROP_FAILED_ABORT_REASON`), all in
+   * (`NEXT_SECRET_STORE_FAILED_ABORT_REASON`), the initiator's failed drop
+   * of the previous one (`PREVIOUS_SECRET_DROP_FAILED_ABORT_REASON`), or a
+   * refusal of this party's certificate as absent or other than the one pinned
+   * (`PARTNER_CERTIFICATE_ABSENT_ABORT_REASON`,
+   * `PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON`), all in
    * `packages/core/src/partnerAbortFrame.ts`; undefined for any other abort.
    */
   readonly partnerReason: string | undefined;
 
-  constructor(options?: ErrorOptions, partnerReason?: string) {
-    super(
-      "Your partner stopped the exchange. Their run shows the reason; " +
-        "contact them.",
-      "transport",
-      options,
-    );
+  /**
+   * @param message - The account of the stop where the reason states one
+   *   (a catalog cause's sentence); a generic one by default.
+   */
+  constructor(
+    options?: ErrorOptions,
+    partnerReason?: string,
+    message = "Your partner stopped the exchange. Their run shows the " +
+      "reason; contact them.",
+  ) {
+    super(message, "transport", options);
     this.name = "PeerAbortError";
     this.partnerReason = partnerReason;
     annotate(this, STATES_OWN_NEXT_STEP, true);

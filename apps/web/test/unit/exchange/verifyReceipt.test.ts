@@ -910,7 +910,7 @@ describe("pinnedFingerprintProblem", () => {
   test("a malformed pin is its own error, not a certificate that does not match", () => {
     const problem = pinnedFingerprintProblem("not-a-fingerprint");
     expect(problem).toContain("43 characters");
-    expect(problem).toContain("alcove fingerprint");
+    expect(problem).toContain("the whole value your partner sends you");
   });
 });
 
@@ -936,7 +936,7 @@ describe("verifySignedRecord: both certificates anchored", () => {
       "the initiator's by the certificate you supplied as your own",
     );
     expect(view.headline.detail).toContain(
-      "the responder's by a fingerprint you pinned out-of-band",
+      "the responder's by a fingerprint you pinned",
     );
     expect(view.guidance).toEqual([]);
     for (const party of view.parties)
@@ -1075,9 +1075,7 @@ describe("verifySignedRecord: one certificate anchored", () => {
     expect(anchorRow.explanation).not.toContain(
       "the certificate you supplied as your own",
     );
-    expect(responder.rows[0].status).toBe(
-      "Matches the fingerprint you pinned out-of-band",
-    );
+    expect(responder.rows[0].status).toBe("Matches the fingerprint you pinned");
 
     expect(view.guidance).toHaveLength(1);
     expect(view.guidance[0]).toContain(
@@ -1171,7 +1169,7 @@ describe("verifySignedRecord: an anchoring value matching neither certificate", 
 
     const view = signedVerdictViewModel(report);
     expect(view.parties[1]?.rows[0]?.status).toBe(
-      "Matches the fingerprint you pinned out-of-band",
+      "Matches the fingerprint you pinned",
     );
     expect(view.guidance).toEqual([
       "The certificate you supplied as your own matches neither " +

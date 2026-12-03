@@ -24,6 +24,7 @@ import {
   ReceiptVerificationError,
   causeChainSome,
   ConnectionError,
+  failureCauseOf,
   isPeerWaitTimeout,
   operatorSuppliedText,
   payloadReceiveFilledNotice,
@@ -2617,9 +2618,11 @@ export async function runProtocol(
     // receive until the peer timeout, so a drop there is otherwise
     // indistinguishable from generic peer-silence (missingReceiptWarning).
     // Walks the `cause` chain for a ReceiptVerificationError, so a future wrap
-    // of the security failure cannot downgrade it to this softer warn.
+    // of the security failure cannot downgrade it to this softer warn. The
+    // partner's refusal of this party's certificate states its own cause.
     const isReceiptVerificationFailure = (e: unknown): boolean =>
-      causeChainSome(e, (link) => link instanceof ReceiptVerificationError);
+      causeChainSome(e, (link) => link instanceof ReceiptVerificationError) ||
+      failureCauseOf(e)?.kind === "partner-refused-certificate";
     // Class-exact, not the UsageError superclass OperatorConfigError itself
     // extends: a different usage fault mid-exchange still warrants the
     // advisory, so only this exact class is excluded. Walks the `cause` chain

@@ -62,6 +62,7 @@ export type {
   IgnoredUnansweredHello,
   MatchesOverLimitFailure,
   MessageWriteUnconfirmedFailure,
+  PartnerRefusedCertificateState,
   RelayRegistrarUnreachableFailure,
   RoundSetScope,
   SetOverLimitFailure,
@@ -89,6 +90,8 @@ export type {
 } from "./psi/participant";
 export {
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
+  PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
+  PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
   LOCAL_FAULT_ABORT_REASON,

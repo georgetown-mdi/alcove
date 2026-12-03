@@ -36,7 +36,7 @@ const SigningModeSchema: z.ZodType<SigningMode> = z.enum([
 /**
  * The `signing` block of an {@link ExchangeSpec}. Paths are local to the party
  * holding the config; `partnerFingerprint`, the one field from the partner, is
- * a public value obtained over a trusted out-of-band channel.
+ * a public value the partner sends.
  */
 export interface SigningConfig {
   /** Receipt signing mode for this exchange. */
@@ -49,8 +49,8 @@ export interface SigningConfig {
    */
   identityFile?: string;
   /**
-   * The partner's pinned certificate fingerprint: set in advance from a value
-   * exchanged out of band, or recorded at the first authenticated contact. A
+   * The partner's pinned certificate fingerprint: set in advance from the
+   * value the partner sends, or recorded at the first authenticated contact. A
    * partner certificate is trusted only if its fingerprint matches this value.
    */
   partnerFingerprint?: string;
@@ -64,8 +64,7 @@ const SigningConfigSchema: z.ZodType<SigningConfig> = z.object({
     .regex(
       FINGERPRINT_REGEX,
       "partner_fingerprint must be an unpadded base64url SHA-256 digest (43 " +
-        "characters); obtain it from your partner via 'alcove fingerprint' and " +
-        "a trusted out-of-band channel",
+        "characters); copy the whole value your partner sends you",
     )
     .optional(),
 });

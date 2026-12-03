@@ -153,6 +153,10 @@ const SAMPLES: {
     },
   ],
   "partner-stopped-at-matching": [{ kind: "partner-stopped-at-matching" }],
+  "partner-refused-certificate": [
+    { kind: "partner-refused-certificate", certificate: "absent" },
+    { kind: "partner-refused-certificate", certificate: "divergent" },
+  ],
   "message-write-unconfirmed": [
     { kind: "message-write-unconfirmed", failure: "write-incomplete" },
     { kind: "message-write-unconfirmed", failure: "sequence-spent", seq: 4 },
@@ -249,6 +253,7 @@ describe("a console run that failed on a catalog cause", () => {
     expect(failure.title).not.toBe("Exchange failed");
     expect(failure.retry).toBe(
       cause.kind === "partner-stopped-at-matching" ||
+        cause.kind === "partner-refused-certificate" ||
         cause.kind === "shared-secret-unusable" ||
         cause.kind === "message-write-unconfirmed"
         ? "withheld"
@@ -296,6 +301,66 @@ describe("a console run that failed on a catalog cause", () => {
       retry: "withheld",
     });
   });
+
+  test.each([
+    [
+      "inviter",
+      SAMPLES["partner-refused-certificate"][0],
+      "Your partner signs receipts",
+      "To sign too, start over, choose 'Signed receipt both parties and an " +
+        "auditor can check' under 'What this exchange produces', and run the " +
+        "exchange again.",
+    ],
+    [
+      "acceptor",
+      SAMPLES["partner-refused-certificate"][0],
+      "Your partner signs receipts",
+      "To sign too, ask your partner for a new invitation, choose Start over " +
+        "with a fresh invitation, and choose 'Signed receipt both parties and " +
+        "an auditor can check' under 'What this exchange produces' when you " +
+        "accept it.",
+    ],
+    [
+      "inviter",
+      SAMPLES["partner-refused-certificate"][1],
+      "Your partner has a different fingerprint for you",
+      "Send your partner the fingerprint under 'Your fingerprint, to share " +
+        "with your partner', for them to replace the one they hold, then " +
+        "start over and run the exchange again.",
+    ],
+    [
+      "acceptor",
+      SAMPLES["partner-refused-certificate"][1],
+      "Your partner has a different fingerprint for you",
+      "Send your partner the fingerprint under 'Your fingerprint, to share " +
+        "with your partner', for them to replace the one they hold, then ask " +
+        "your partner for a new invitation and choose Start over with a fresh " +
+        "invitation.",
+    ],
+  ] as const)(
+    "a partner's refusal of this side's certificate names the %s's way back (%#)",
+    (seat, cause, title, remedy) => {
+      // The CLI's exit 76 for a partner stop, through the relay: the cause
+      // decides the copy ahead of the generic partner refusal.
+      const failure = failureFor(
+        "exchange",
+        relayedFromCli({
+          report: failureCauseSentence(cause),
+          nextStep: "Set signing.mode, then run again.",
+          cause,
+          exitCode: PARTNER_REFUSED_EXIT_CODE,
+        }),
+        { seat },
+      );
+      expect(failure).toMatchObject({
+        title,
+        message: `${failureCauseSentence(cause)} ${remedy}`,
+        category: "config",
+        settingsCannotResolve: true,
+        retry: "withheld",
+      });
+    },
+  );
 
   test("a file of this side's name at entry names the name control and the sweep control", () => {
     const failure = failureFor(

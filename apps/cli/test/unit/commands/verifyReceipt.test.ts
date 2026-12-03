@@ -518,7 +518,7 @@ describe("formatSignedRecordReport", () => {
     expect(lines[0]).toMatch(/^SIGNED RECEIPT VERIFIED/);
     expect(out).toContain("initiator: Party A");
     expect(out).toContain("responder: Party B");
-    expect(out).toContain("matches a fingerprint you pinned out-of-band");
+    expect(out).toContain("matches a fingerprint you pinned");
     expect(exitCode).toBe(0);
   });
 
@@ -531,7 +531,7 @@ describe("formatSignedRecordReport", () => {
       "SIGNED RECEIPT VERIFIED: every check below passed. Both signatures " +
         "verify, and something outside the receipt anchors each certificate: " +
         "the initiator's by your own signing identity, and the responder's by " +
-        "a fingerprint you pinned out-of-band.",
+        "a fingerprint you pinned.",
     );
     const out = lines.join("\n");
     expect(out).toContain("is your own signing identity's certificate");
@@ -734,7 +734,7 @@ describe("formatSignedRecordReport", () => {
     // The checks that did pass are still reported as passing.
     expect(out).toContain("receipt signature: verifies over this receipt's");
     expect(out).toContain("asserted identity: matches an identity expected");
-    expect(out).toContain("matches a fingerprint you pinned out-of-band");
+    expect(out).toContain("matches a fingerprint you pinned");
     // And the operator is told how to pair them.
     expect(out).toContain("so pair them by that timestamp");
     expect(exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
@@ -1341,7 +1341,7 @@ describe("handler", () => {
     expect(exits).toEqual([]);
     expect(stderr).not.toContain("invitation");
     expect(stdout).toContain("SIGNED RECEIPT VERIFIED");
-    expect(stdout).toContain("matches a fingerprint you pinned out-of-band");
+    expect(stdout).toContain("matches a fingerprint you pinned");
     // The same config names this party's signing identity, so its own slot is
     // anchored without a second value on the command line.
     expect(stdout).toContain("is your own signing identity's certificate");
@@ -1958,7 +1958,7 @@ describe("handler", () => {
     });
     expect(exits).toEqual([]);
     expect(stdout).toMatch(/^SIGNED RECEIPT/);
-    expect(stdout).toContain("matches a fingerprint you pinned out-of-band");
+    expect(stdout).toContain("matches a fingerprint you pinned");
     // No exchange record was named, so no commitment is opened or reported.
     expect(stdout).not.toContain("commitment");
     expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);

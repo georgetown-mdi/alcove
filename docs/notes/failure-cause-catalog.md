@@ -108,6 +108,7 @@ The parts:
   - `shared-name-at-entry`, the start-up refusal of a hello with this side's name (`connection/fileSyncRendezvous.ts`). The CLI's remedy and its no-show remedy for the shared-name fact share one step, so no copy of the sentence remains; the console names its name control and its sweep control.
 
   The copy follows the catalog's rules. Each sentence is capitalized; the malformed-secret sentence drops the list of allowed final characters, which the key-file schema's own refusal still states, since no catalog sentence holds brackets; and the shared-name sentence says "this side's name" for `peer_id`, as the no-show sentence does. The console shows the CLI's cause chain for the write and entry refusals (the transport's error, the files found), without the CLI's next step, which the `error` event states in its own `nextStep` field.
+- **A partner's refusal of this party's certificate: built.** The `partner-refused-certificate` kind marks a partner's abort over this party's signing certificate, absent or other than the one it pinned (`throwIfPartnerAbort` in `partnerAbortFrame.ts`), so the stop states its cause in place of the generic partner abort's. Each app writes its own remedy: the CLI names `signing.mode` and `signing.identity_file`, the console its receipts card and each screen's way back, and the public web app states the stop in its own copy (`partnerCertificateStopCopy`).
 
 Left as they are:
 
