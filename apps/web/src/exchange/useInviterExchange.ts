@@ -617,8 +617,9 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
     title: "The SFTP connection changed",
     message:
       "The console did not start this exchange. The SFTP connection set on " +
-      "this console is not the server this invitation names. Set up the " +
-      "connection to that server, then start the exchange again.",
+      "this console is not the server and folder this invitation names. Set " +
+      "up the connection to that server and folder, then start the exchange " +
+      "again.",
     changeSftpConnection: true,
   }),
   // A minted invitation whose alcove.yaml and .alcove.key are both gone from
