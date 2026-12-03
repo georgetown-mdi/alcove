@@ -553,9 +553,10 @@ async function onlineAcceptConnection(params: {
   options: CommonBootstrapOptions;
   token: InvitationToken;
   run: boolean;
+  consentToTerms: boolean;
   log: ReturnType<typeof getLogger>;
 }): Promise<EndpointSplitMerge> {
-  const { url, options, token, run, log } = params;
+  const { url, options, token, run, consentToTerms, log } = params;
   const urlConnection = connectionFromURL(
     url,
     connectionOverridesFrom(options),
@@ -575,7 +576,11 @@ async function onlineAcceptConnection(params: {
   );
   if (refusal !== undefined) {
     if (run) throw refusal;
-    log.warn(sanitizeErrorForDisplay(refusal));
+    consentSurfaceSink({
+      log,
+      toPromptStream: !consentToTerms,
+      level: "warn",
+    })(sanitizeErrorForDisplay(refusal));
   }
   return seeded;
 }
@@ -685,6 +690,7 @@ export async function validateAccept(params: {
             options,
             token,
             run,
+            consentToTerms,
             log,
           })),
         }
