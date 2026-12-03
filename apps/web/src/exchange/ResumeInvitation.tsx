@@ -1,15 +1,22 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Alert, Button, FileButton, Group } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import {
+  MAX_SIGNING_IDENTITY_FILE_BYTES,
+  OVERSIZE_IDENTITY_FILE_MESSAGE,
+  getSigningIdentity,
+  loadExpectedSigningIdentityFile,
+  signingIdentityFailureMessage,
+} from "@psi/signingIdentityStore";
+import {
+  RESUME_OTHER_IDENTITY_MESSAGE,
   RESUME_SIGNING_IDENTITY_MISSING_MESSAGE,
   resumeSigning,
 } from "@psi/browserSigning";
 import { alertRoleFor } from "@theme";
 import { dateTimeLabel } from "@psi/formatting";
-import { getSigningIdentity } from "@psi/signingIdentityStore";
 import styles from "@styles/app.module.css";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
@@ -38,10 +45,12 @@ import type { ResumeSigning } from "@psi/browserSigning";
  * the invitation does, so choosing the same file again listens on it. The
  * file must have the columns, in order, and the number of rows of the file
  * the invitation was created from. An invitation created to sign its receipt
- * resumes signing with the same identity, and where that identity is no
- * longer in this browser the offer says so in place of the file choice. When
- * the invitation expires, the offer removes the kept entry and gives way to a
- * sentence saying so.
+ * resumes signing with the same identity. Where that identity is no longer in
+ * this browser, the offer says so in place of the file choice and takes that
+ * identity's file, matched by certificate fingerprint and stored as the
+ * signed-receipt card's load stores it; a file holding another identity
+ * stores nothing. When the invitation expires, the offer removes the kept
+ * entry and gives way to a sentence saying so.
  */
 export function ResumeInvitationOffer({
   pending,
@@ -62,8 +71,20 @@ export function ResumeInvitationOffer({
   const [alert, setAlert] = useState<AlertContent>();
   const [expired, setExpired] = useState(false);
   const [signing, setSigning] = useState<ResumeSigning>();
+  const [loadingIdentity, setLoadingIdentity] = useState(false);
+  const [identityRefusal, setIdentityRefusal] = useState<{
+    title?: string;
+    message: string;
+  }>();
+  const [loadedIdentityName, setLoadedIdentityName] = useState<string>();
+  const resetIdentityChoice = useRef<() => void>(null);
+  const chooseFileButton = useRef<HTMLButtonElement>(null);
   const { fileName, signingFingerprint } = pending;
   const { expires } = pending.invitation;
+
+  useEffect(() => {
+    if (loadedIdentityName !== undefined) chooseFileButton.current?.focus();
+  }, [loadedIdentityName]);
 
   useEffect(() => {
     let cancelled = false;
@@ -129,6 +150,39 @@ export function ResumeInvitationOffer({
     }
   }
 
+  async function loadIdentityFile(file: File | null) {
+    if (file === null || signingFingerprint === undefined) return;
+    resetIdentityChoice.current?.();
+    if (file.size > MAX_SIGNING_IDENTITY_FILE_BYTES) {
+      setIdentityRefusal({
+        title: "The identity was not added",
+        message: OVERSIZE_IDENTITY_FILE_MESSAGE,
+      });
+      return;
+    }
+    setIdentityRefusal(undefined);
+    setLoadingIdentity(true);
+    try {
+      const loaded = await loadExpectedSigningIdentityFile(
+        await file.text(),
+        signingFingerprint,
+      );
+      if (loaded.kind === "other-identity") {
+        setIdentityRefusal({ message: RESUME_OTHER_IDENTITY_MESSAGE });
+        return;
+      }
+      setSigning({ kind: "signed", identity: loaded.identity });
+      setLoadedIdentityName(loaded.identity.name);
+    } catch (error) {
+      setIdentityRefusal({
+        title: "The identity was not added",
+        message: signingIdentityFailureMessage(error),
+      });
+    } finally {
+      setLoadingIdentity(false);
+    }
+  }
+
   const identityMissing = signing?.kind === "identity-missing";
 
   if (expired)
@@ -162,8 +216,26 @@ export function ResumeInvitationOffer({
           {RESUME_SIGNING_IDENTITY_MISSING_MESSAGE}
         </p>
       )}
+      {loadedIdentityName !== undefined && (
+        <p className={styles.small} role="status">
+          {`Loaded "${loadedIdentityName}".`}
+        </p>
+      )}
       <Group>
-        {!identityMissing && (
+        {identityMissing ? (
+          <FileButton
+            accept="application/json,.json"
+            onChange={(file) => void loadIdentityFile(file)}
+            resetRef={resetIdentityChoice}
+            disabled={loadingIdentity}
+          >
+            {(props) => (
+              <Button {...props} loading={loadingIdentity}>
+                Load the identity file
+              </Button>
+            )}
+          </FileButton>
+        ) : (
           <FileButton
             accept=".csv,text/csv"
             onChange={(file) => void readChosenFile(file)}
@@ -173,6 +245,7 @@ export function ResumeInvitationOffer({
             {(props) => (
               <Button
                 {...props}
+                ref={chooseFileButton}
                 loading={reading}
                 disabled={signing === undefined}
               >
@@ -181,10 +254,25 @@ export function ResumeInvitationOffer({
             )}
           </FileButton>
         )}
-        <Button variant="default" disabled={reading} onClick={onDiscard}>
+        <Button
+          variant="default"
+          disabled={reading || loadingIdentity}
+          onClick={onDiscard}
+        >
           Discard the invitation
         </Button>
       </Group>
+      {identityMissing && identityRefusal !== undefined && (
+        <Alert
+          color="error"
+          role={alertRoleFor("error")}
+          icon={<IconAlertCircle aria-hidden />}
+          title={identityRefusal.title}
+          mt="sm"
+        >
+          {identityRefusal.message}
+        </Alert>
+      )}
       <p className={styles.small}>
         Discarding it means your partner&apos;s link will not connect. You can
         then create a new invitation below.

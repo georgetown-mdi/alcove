@@ -7,6 +7,10 @@ import { page, userEvent } from "vitest/browser";
 import { createElement } from "react";
 
 import {
+  RESUME_OTHER_IDENTITY_MESSAGE,
+  RESUME_SIGNING_IDENTITY_MISSING_MESSAGE,
+} from "@psi/browserSigning";
+import {
   createSigningIdentity,
   deleteSigningIdentity,
   listSigningIdentities,
@@ -17,7 +21,6 @@ import {
   writePendingInvitation,
 } from "@exchange/pendingInvitation";
 import { PendingInvitationPrune } from "@exchange/PendingInvitationPrune";
-import { RESUME_SIGNING_IDENTITY_MISSING_MESSAGE } from "@psi/browserSigning";
 import { ResumeInvitationOffer } from "@exchange/ResumeInvitation";
 import { generateInvitation } from "@psi/invitation";
 
@@ -294,19 +297,16 @@ describe("the resume offer of an invitation created to sign", () => {
           signer: BrowserSigningIdentity | undefined,
         ) => void
       >();
+    const onDiscard = vi.fn<() => void>();
     app.render(
-      createElement(ResumeInvitationOffer, {
-        pending,
-        onResume,
-        onDiscard: () => undefined,
-      }),
+      createElement(ResumeInvitationOffer, { pending, onResume, onDiscard }),
     );
     await expect
       .element(
         page.getByRole("heading", { name: "Your invitation is still open" }),
       )
       .toBeInTheDocument();
-    return onResume;
+    return { onResume, onDiscard };
   }
 
   const chooseAgain = () =>
@@ -323,31 +323,133 @@ describe("the resume offer of an invitation created to sign", () => {
   test("signs the resumed run with the identity it was created with", async () => {
     const { identity, file } = await createSigningIdentity("Dana Okafor");
     file.discard();
-    const onResume = await offer(identity.fingerprint);
+    const { onResume } = await offer(identity.fingerprint);
 
     await chooseTheFileAgain();
     await vi.waitFor(() => expect(onResume).toHaveBeenCalledTimes(1));
     expect(onResume.mock.calls[0][1]?.fingerprint).toBe(identity.fingerprint);
   });
 
-  test("whose identity is gone from this browser says so and offers no file choice", async () => {
-    const { identity, file } = await createSigningIdentity("Dana Okafor");
+  /** An identity made and then deleted from this browser, with the text of
+   * the file it was offered as. */
+  async function goneIdentity(name: string) {
+    const { identity, file } = await createSigningIdentity(name);
+    const contents = file.contents();
     file.discard();
     await deleteSigningIdentity(identity.fingerprint);
-    const onResume = await offer(identity.fingerprint);
+    return { identity, contents };
+  }
+
+  const loadIdentityButton = () =>
+    page.getByRole("button", { name: "Load the identity file" });
+
+  async function loadIdentityFile(contents: string) {
+    await expect.element(loadIdentityButton()).toBeEnabled();
+    const input = document.querySelector<HTMLInputElement>(
+      'input[type="file"][accept="application/json,.json"]',
+    );
+    if (input === null) throw new Error("no identity file input");
+    await userEvent.upload(
+      page.elementLocator(input),
+      new File([contents], "alcove-signing-identity.json", {
+        type: "application/json",
+      }),
+    );
+  }
+
+  const storedFingerprints = async () =>
+    (await listSigningIdentities()).map((entry) =>
+      entry.kind === "usable" ? entry.identity.fingerprint : entry.storedUnder,
+    );
+
+  test("whose identity is gone from this browser says so and offers its identity file in place of the file choice", async () => {
+    const { identity } = await goneIdentity("Dana Okafor");
+    const { onResume } = await offer(identity.fingerprint);
 
     await expect
       .element(page.getByText(RESUME_SIGNING_IDENTITY_MISSING_MESSAGE))
       .toBeInTheDocument();
     expect(chooseAgain().query()).toBeNull();
+    await expect.element(loadIdentityButton()).toBeEnabled();
     await expect
       .element(page.getByRole("button", { name: "Discard the invitation" }))
       .toBeEnabled();
     expect(onResume).not.toHaveBeenCalled();
   });
 
+  test("whose identity is gone takes that identity's file, stores it, and goes on to the file choice", async () => {
+    const { identity, contents } = await goneIdentity("Dana Okafor");
+    const { onResume } = await offer(identity.fingerprint);
+
+    await loadIdentityFile(contents);
+    await expect
+      .element(page.getByRole("status").filter({ hasText: "Loaded" }))
+      .toHaveTextContent('Loaded "Dana Okafor".');
+    expect(
+      page.getByText(RESUME_SIGNING_IDENTITY_MISSING_MESSAGE).query(),
+    ).toBeNull();
+    expect(loadIdentityButton().query()).toBeNull();
+    expect(await storedFingerprints()).toEqual([identity.fingerprint]);
+
+    await chooseTheFileAgain();
+    await vi.waitFor(() => expect(onResume).toHaveBeenCalledTimes(1));
+    const signer = onResume.mock.calls[0][1];
+    expect(signer?.fingerprint).toBe(identity.fingerprint);
+    expect(signer?.handle.privateKey.extractable).toBe(false);
+  });
+
+  test("whose identity is gone refuses another identity's file in one sentence, stores nothing, and takes the right one after", async () => {
+    const { identity, contents } = await goneIdentity("Dana Okafor");
+    const other = await goneIdentity("Dana Okafor");
+    const { onResume } = await offer(identity.fingerprint);
+
+    await loadIdentityFile(other.contents);
+    await expect
+      .element(page.getByText(RESUME_OTHER_IDENTITY_MESSAGE))
+      .toBeInTheDocument();
+    expect(await storedFingerprints()).toEqual([]);
+    expect(chooseAgain().query()).toBeNull();
+
+    await loadIdentityFile(contents);
+    await expect.element(chooseAgain()).toBeEnabled();
+    expect(page.getByText(RESUME_OTHER_IDENTITY_MESSAGE).query()).toBeNull();
+    expect(await storedFingerprints()).toEqual([identity.fingerprint]);
+    expect(onResume).not.toHaveBeenCalled();
+  });
+
+  test("whose identity is gone refuses a file whose key is not its certificate's as the signed-receipt card does, storing nothing", async () => {
+    const { identity, contents } = await goneIdentity("Dana Okafor");
+    const other = await goneIdentity("Dana Okafor");
+    const mismatched = {
+      ...(JSON.parse(contents) as Record<string, unknown>),
+      privateKey: (JSON.parse(other.contents) as Record<string, unknown>)
+        .privateKey,
+    };
+    await offer(identity.fingerprint);
+
+    await loadIdentityFile(JSON.stringify(mismatched));
+    const refusal = page
+      .getByRole("alert")
+      .filter({ hasText: "The identity was not added" });
+    await expect
+      .element(refusal)
+      .toMatchTextContent(/does not match its certificate/);
+    expect(await storedFingerprints()).toEqual([]);
+    await expect.element(loadIdentityButton()).toBeEnabled();
+  });
+
+  test("whose identity is gone can be discarded instead", async () => {
+    const { identity } = await goneIdentity("Dana Okafor");
+    const { onResume, onDiscard } = await offer(identity.fingerprint);
+
+    await page.getByRole("button", { name: "Discard the invitation" }).click();
+    expect(onDiscard).toHaveBeenCalledTimes(1);
+    expect(onResume).not.toHaveBeenCalled();
+    expect(await storedFingerprints()).toEqual([]);
+  });
+
   test("created without signing resumes unsigned", async () => {
-    const onResume = await offer();
+    const { onResume } = await offer();
 
     await chooseTheFileAgain();
     await vi.waitFor(() => expect(onResume).toHaveBeenCalledTimes(1));

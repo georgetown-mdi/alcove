@@ -1260,6 +1260,30 @@ describe("console acceptor unnamed-column refusal", () => {
   });
 });
 
+// The console signs with the CLI's identity file, through the receipts card the
+// run it conducts composes, and its browser does no exchange work.
+describe("console acceptor browser signing identity", () => {
+  test("the confirm-columns step offers the receipts card and no browser identity", async () => {
+    stubServerJobAccept();
+    window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
+    app.render(createElement(AcceptorScreen));
+    await reachAcceptColumns();
+
+    await expect
+      .element(
+        page.getByRole("button", { name: /^Receipts and record keeping/ }),
+      )
+      .toBeInTheDocument();
+    for (const control of [
+      page.getByRole("button", { name: /^Signed receipt/ }),
+      page.getByRole("checkbox", { name: "Sign a receipt" }),
+      page.getByRole("button", { name: "Load an identity from a file" }),
+      page.getByRole("button", { name: "Save certificate" }),
+    ])
+      expect(control.query()).toBeNull();
+  });
+});
+
 describe("console acceptor file-handling gate", () => {
   /** Reach the confirm-columns step of a runnable console accept and open the
    * file-handling card the console run holds. */

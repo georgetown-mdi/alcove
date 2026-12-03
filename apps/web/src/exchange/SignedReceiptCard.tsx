@@ -21,15 +21,18 @@ import {
 import {
   MAX_SIGNING_IDENTITY_FILE_BYTES,
   OVERSIZE_IDENTITY_FILE_MESSAGE,
-  SigningIdentityRefusedError,
   createSigningIdentity,
   listSigningIdentities,
   loadSigningIdentityFile,
+  signingIdentityFailureMessage,
 } from "@psi/signingIdentityStore";
 import styles from "@styles/app.module.css";
 
+import {
+  NewIdentityFileOffer,
+  SaveCertificateButton,
+} from "../components/SigningIdentities";
 import { DisclosureSection } from "../components/DisclosureSection";
-import { NewIdentityFileOffer } from "../components/SigningIdentities";
 import { triggerBlobDownload } from "../components/blobDownload";
 
 import type {
@@ -40,12 +43,6 @@ import type { BrowserSigningChoice } from "@psi/browserSigning";
 
 /** How long a copied fingerprint's button says so. */
 const COPIED_MS = 1500;
-
-function failureMessage(error: unknown): string {
-  return error instanceof SigningIdentityRefusedError
-    ? error.message
-    : "This browser could not save the identity. Nothing was saved; try again.";
-}
 
 function summaryOf(choice: BrowserSigningChoice): string {
   if (choice.kind === "off") return "Off";
@@ -134,7 +131,7 @@ export function SignedReceiptCard({
           setMade({ name: created.identity.name, written: false });
           choose(created.identity);
         },
-        (error: unknown) => setRefusal(failureMessage(error)),
+        (error: unknown) => setRefusal(signingIdentityFailureMessage(error)),
       )
       .finally(() => {
         setBusy(false);
@@ -161,7 +158,7 @@ export function SignedReceiptCard({
           setMade(undefined);
           choose(identity);
         },
-        (error: unknown) => setRefusal(failureMessage(error)),
+        (error: unknown) => setRefusal(signingIdentityFailureMessage(error)),
       )
       .finally(() => {
         setBusy(false);
@@ -258,6 +255,7 @@ export function SignedReceiptCard({
                     </Button>
                   )}
                 </CopyButton>
+                <SaveCertificateButton identity={chosen} size="compact-xs" />
               </Group>
             )}
             {nameProblem !== undefined && (

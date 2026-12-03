@@ -55,14 +55,21 @@ export type ResumeSigning =
   | { kind: "unsigned" }
   | { kind: "signed"; identity: BrowserSigningIdentity }
   /** The identity it was created to sign with is not in this browser, or
-   * its stored entry cannot be read: the run does not start. */
+   * its stored entry cannot be read: the run does not start until that
+   * identity's file is loaded. */
   | { kind: "identity-missing" };
 
 /** What the resume offer says in place of the file choice when the signing
  * identity is missing. */
 export const RESUME_SIGNING_IDENTITY_MISSING_MESSAGE =
-  "The signing identity this invitation was created to sign with is no " +
-  "longer in this browser, so discard the invitation and create a new one.";
+  "This invitation signs with an identity that is no longer in this " +
+  "browser. Load its identity file to keep waiting, or discard the invitation.";
+
+/** What the resume offer says of an identity file that holds an identity
+ * other than the one the invitation signs with. */
+export const RESUME_OTHER_IDENTITY_MESSAGE =
+  "This file holds a different identity from the one this invitation signs " +
+  "with, so load that identity's file or discard the invitation.";
 
 /**
  * How a kept invitation created to sign with the identity whose fingerprint

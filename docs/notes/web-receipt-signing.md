@@ -4,7 +4,7 @@ title: "Signing Receipts in the Web App"
 
 # Signing receipts in the web app: the key, the certificate, and the pin
 
-_Status: built, for the core signer (section 5), the browser's store of signing identities (parts 2 and 3), the exchange screens' signed-receipt setting (stage 3b), and the certificate-refusal and re-pin copy (stage 3c).
+_Status: built, for the core signer (section 5), the browser's store of signing identities (parts 2 and 3), the exchange screens' signed-receipt setting (stage 3b), the certificate-refusal and re-pin copy (stage 3c), and the identity file load on a resumed invitation and the certificate file the Verify page takes (stage 3d).
 The maintainer ruled that the hosted web app signs exchange receipts, one-off and recurring, as the CLI and console do under `signing.mode: certificate`.
 Every part states the maintainer's choice (owner ruling, 2026-12-01): parts 1 and 4 as a design review settled them and the maintainer ratified them, parts 2 and 3 as the maintainer ruled them.
 The saved exchange's record (stage 4) is not built.

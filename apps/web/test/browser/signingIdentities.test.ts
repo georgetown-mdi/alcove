@@ -32,6 +32,7 @@ import {
   openManagedExchangeDatabase,
 } from "@psi/managed/managedExchangeStore";
 import { SigningIdentities } from "@components/SigningIdentities";
+import { parseCertificateDocument } from "@exchange/verifyReceiptModel";
 
 import certVectorsRaw from "../../../../packages/core/test/vectors/signing-cert-vectors.json?raw";
 import receiptVectorsRaw from "../../../../packages/core/test/vectors/signed-receipt-vectors.json?raw";
@@ -271,6 +272,34 @@ describe("the list", () => {
       .element(page.getByText("This browser holds no signing identities."))
       .toBeInTheDocument();
     expect(await rawStored(fingerprint)).toBeUndefined();
+  });
+
+  test("saves an identity's certificate, with no private key, as the Verify page reads it", async () => {
+    app.render(createElement(SigningIdentities));
+    await makeIdentity("County Health Dept");
+    const fingerprint = await fingerprintNamed("County Health Dept");
+
+    const downloads = captureDownloads();
+    try {
+      await userEvent.click(
+        page.getByRole("button", {
+          name: "Save certificate of County Health Dept",
+        }),
+      );
+      await downloads.settled();
+    } finally {
+      downloads.restore();
+    }
+    expect(downloads.captured).toHaveLength(1);
+    const [saved] = downloads.captured;
+    expect(saved.fileName).toBe("alcove-certificate-County-Health-Dept.json");
+    expect(Object.keys(JSON.parse(saved.text) as object)).not.toContain(
+      "privateKey",
+    );
+    expect(saved.text).not.toMatch(/"d"\s*:/);
+    const parsed = await parseCertificateDocument(saved.text);
+    expect(parsed.kind).toBe("ok");
+    if (parsed.kind === "ok") expect(parsed.fingerprint).toBe(fingerprint);
   });
 
   test("loads an identity file and refuses a mismatched one with what to do", async () => {

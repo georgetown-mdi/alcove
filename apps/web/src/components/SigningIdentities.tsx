@@ -20,6 +20,8 @@ import {
   deleteSigningIdentity,
   listSigningIdentities,
   loadSigningIdentityFile,
+  signingCertificateFile,
+  signingIdentityFailureMessage,
 } from "@psi/signingIdentityStore";
 
 import styles from "@styles/app.module.css";
@@ -28,6 +30,8 @@ import { AsyncConfirmButton } from "./AsyncConfirmButton";
 import { triggerBlobDownload } from "./blobDownload";
 
 import type { Ref } from "react";
+
+import type { ButtonProps } from "@mantine/core";
 
 import type {
   BrowserSigningIdentity,
@@ -55,10 +59,30 @@ function keepOffer(current: Outcome): Outcome {
   return current.kind === "made" ? current : NO_OUTCOME;
 }
 
-function refusalMessage(error: unknown): string {
-  return error instanceof SigningIdentityRefusedError
-    ? error.message
-    : "This browser could not save the identity. Nothing was saved; try again.";
+/**
+ * Save an identity's certificate, which holds no private key, as the file the
+ * Verify page takes for this party's own side of a signed receipt.
+ */
+export function SaveCertificateButton({
+  identity,
+  size,
+}: {
+  identity: BrowserSigningIdentity;
+  size?: ButtonProps["size"];
+}) {
+  return (
+    <Button
+      variant="default"
+      {...(size !== undefined ? { size } : {})}
+      aria-label={`Save certificate of ${identity.name}`}
+      onClick={() => {
+        const file = signingCertificateFile(identity);
+        triggerBlobDownload(file.fileName, file.contents, "application/json");
+      }}
+    >
+      Save certificate
+    </Button>
+  );
 }
 
 /**
@@ -133,7 +157,7 @@ export function SigningIdentities() {
           if (error instanceof SigningIdentityRefusedError) {
             setNameError(error.message);
             nameInput.current?.focus();
-          } else setRefusal(refusalMessage(error));
+          } else setRefusal(signingIdentityFailureMessage(error));
         },
       )
       .finally(settle);
@@ -167,7 +191,7 @@ export function SigningIdentities() {
             added: added || unusableBefore.has(identity.fingerprint),
           });
         },
-        (error: unknown) => setRefusal(refusalMessage(error)),
+        (error: unknown) => setRefusal(signingIdentityFailureMessage(error)),
       )
       .finally(settle);
   }
@@ -196,7 +220,8 @@ export function SigningIdentities() {
       <p className={`${styles.small} ${styles.sub}`}>
         Signing identities are kept in this browser. Send an identity&apos;s
         fingerprint to each partner. To use a new identity in the command line
-        app, save it to a file when you make it.
+        app, save it to a file when you make it. To check a receipt an identity
+        signed on the Verify page, save its certificate.
       </p>
       {unreadable ? (
         <Alert color="error" role={alertRoleFor("error")} mb="sm">
@@ -325,6 +350,7 @@ function IdentityRow({
                 </>
               )}
             </CopyButton>
+            <SaveCertificateButton identity={entry.identity} />
           </>
         )}
         <AsyncConfirmButton

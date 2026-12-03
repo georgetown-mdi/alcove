@@ -693,6 +693,12 @@ the ECDSA P-256 private key that signs for it. The code is
   list of identities shows a refused entry as unusable, with its delete.
 - **No export path.** Once the offer at creation is dropped, nothing reads the
   private key: WebCrypto refuses `exportKey` and `wrapKey` on it.
+- **The certificate file.** `signingCertificateFile` gives an identity's
+  certificate as the command line's `--export-certificate` writes it
+  (`serializeCertificate`), holding no private key. The page offers it as a
+  download named `alcove-certificate-<name>.json`, the name reduced as for the
+  identity file, or `alcove-certificate.json`. It is the file the Verify page
+  takes as this party's own certificate.
 - **The file it writes.** The download takes the browser's default
   permissions, not owner-only, and `alcove` warns when it loads an identity
   file other users can read
@@ -706,7 +712,8 @@ the ECDSA P-256 private key that signs for it. The code is
   files on disk can read the private key, as for the SFTP client key above
   (measured in Chromium for that key; not measured for this one).
 - **The list.** The hosted app's recurring-exchanges page lists each identity's
-  name and fingerprint, copies the fingerprint, and deletes the identity, with
+  name and fingerprint, copies the fingerprint, saves the certificate file, and
+  deletes the identity, with
   the controls that make a new one or load one from a file. An unusable entry
   is listed by the key it is stored under. A load that replaces an unusable
   entry before the list's first read reports the identity as already in this
@@ -718,6 +725,14 @@ the ECDSA P-256 private key that signs for it. The code is
   chosen from this store, or loaded from a file through the same calls as the
   list. The run signs with the stored `CryptoKey`, which is not extractable.
   The console withholds the setting, for the reason above.
+- **A resumed invitation whose identity is gone.** An invitation kept for a
+  resume holds its identity's fingerprint alone. Where no usable entry is
+  stored under it, the resume offer takes an identity file through
+  `loadExpectedSigningIdentityFile`: the file is refused as
+  `loadSigningIdentityFile` refuses it, and is stored as that call stores it
+  only where its certificate's fingerprint is the one the invitation kept. A
+  file holding any other identity stores nothing. The console keeps no
+  invitation for a resume, so it offers no such load.
 - **A stated limit: a recurring exchange does not sign yet.** Its stored
   record keeps no identity and no partner pin, so a scheduled run signs no
   receipt.
@@ -736,7 +751,14 @@ made, reused, or loaded in Chromium, the party name it sets, and the sentence a
 different name gets); `apps/web/test/interop/cliWebSignedReceipt.test.ts` (a
 web party signing with a stored identity and the built `alcove` complete a
 signed exchange with either side inviting, and both receipts pass
-`alcove verify-receipt`).
+`alcove verify-receipt`); `apps/web/test/browser/pendingInvitationRecord.test.ts`
+(a resumed invitation's identity file loaded and stored, another identity's
+file and a mismatched one storing nothing, and the discard);
+`apps/web/test/browser/verify.test.ts` (a receipt signed with a stored
+identity verifies on the Verify page with the certificate file it saves);
+`apps/web/test/browser/consoleInviter.test.ts` and
+`apps/web/test/browser/consoleAcceptor.test.ts` (no browser identity control on
+the console's invite and accept screens).
 
 ## Browser SFTP run password
 
