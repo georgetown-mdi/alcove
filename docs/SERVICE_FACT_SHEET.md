@@ -26,6 +26,7 @@ The host's port 443 front, which routes connections to the coordination server, 
 Besides Cloudflare, two other third parties are involved: AWS, which hosts the project's host and can observe its network metadata, and Google, whose STUN server learns each browser's IP address where neither the exchange's Connection settings nor the invitation names a STUN server, with one exception stated in [PRIVACY.md](../PRIVACY.md#hosted-web-application).
 A repository check guards these statements against new hosts in the shipped source, within stated limits ([PRIVACY.md, The project's role](../PRIVACY.md#the-projects-role)).
 
-A second domain, `alcoveproject.org`, serves nothing: no name in it serves a site or a service ([PRIVACY.md](../PRIVACY.md#hosted-web-application)).
+A second domain, `alcoveproject.org`, serves no site or service ([PRIVACY.md](../PRIVACY.md#hosted-web-application)).
+Until the baseline is applied after the transfer, no name in it answers; once it is, `www` answers only with a redirect to the apex, and the apex serves nothing until the web names move to it.
 Until its registration moves to the project's Cloudflare account, its zone is held in another Cloudflare account.
 Measured in that account on 2026-12-03: the zone is on the Free plan and has no Logpush job, and Cloudflare Web Analytics, turned on for it during that reading, was deleted the same day and has not been checked since.

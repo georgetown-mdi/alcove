@@ -20,13 +20,6 @@ resource "cloudflare_zone_setting" "second_zone_ssl" {
   zone_id    = var.second_zone_id
   setting_id = "ssl"
   value      = "strict"
-
-  lifecycle {
-    precondition {
-      condition     = var.second_zone_apex != ""
-      error_message = "second_zone_apex must be set when second_zone_id is."
-    }
-  }
 }
 
 resource "cloudflare_zone_setting" "second_zone_always_use_https" {
@@ -51,14 +44,6 @@ resource "cloudflare_zone_setting" "second_zone_hsts" {
       nosniff            = false
     }
   }
-}
-
-resource "cloudflare_zone_setting" "second_zone_min_tls_version" {
-  count = local.second_zone_enabled ? 1 : 0
-
-  zone_id    = var.second_zone_id
-  setting_id = "min_tls_version"
-  value      = "1.2"
 }
 
 # As www in zone.tf: the edge answers every request with the redirect below,

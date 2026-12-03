@@ -63,7 +63,7 @@ variable "acme_challenge_domain" {
 variable "second_zone_id" {
   type        = string
   default     = ""
-  description = "The id of a second Cloudflare zone this root declares settings and records in (README.md, The second zone). Empty declares nothing in it. Its settings apply to every name in that zone."
+  description = "The id of a second Cloudflare zone this root declares settings and records in (README.md, The second zone). Empty declares nothing in it. Set it only once the zone is in the project's account. Its settings apply to every name in that zone."
 }
 
 variable "second_zone_apex" {
