@@ -881,7 +881,7 @@ describe("inviter screen", () => {
     await expect
       .element(
         page.getByText(
-          "This browser runs live exchanges and SFTP exchanges it invites to;",
+          "This browser runs live exchanges and SFTP exchanges you invite your partner to;",
           { exact: false },
         ),
       )

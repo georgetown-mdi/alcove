@@ -1295,8 +1295,8 @@ export const SFTP_SIGN_IN_REFUSED_TITLE =
 /** The inviter's alert when the SFTP server takes no password. */
 export const SFTP_NO_PASSWORD_INVITER_MESSAGE =
   "The SFTP server does not accept a password for this account, and this " +
-  "browser signs in only with a password, so the invitation you sent cannot " +
-  "run. Start over with a fresh invitation and choose Run it in my own " +
+  "browser signs in only with a password, so this invitation cannot run " +
+  "here. Start over with a fresh invitation and choose Run it in my own " +
   "command-line tool instead: the exchange file you save comes with a new " +
   "invitation to send your partner.";
 

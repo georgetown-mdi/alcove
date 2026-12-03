@@ -28,7 +28,7 @@ You and your partner do not have to use the same app. The inviter makes the kind
 | Command line | Command line | Either of you | Any channel |
 
 > [!NOTE]
-> The web app runs WebRTC exchanges, and SFTP exchanges it invites to with a command line partner. The web app and the console run only an invitation that names its server, shared folder or coordination server; from the command line, that is one made as [If your partner uses the console or the web app](./cli-invite.md#if-your-partner-uses-the-console-or-the-web-app) shows.
+> The web app runs WebRTC exchanges, and SFTP exchanges in which it invites a command line partner. The web app and the console run only an invitation that names its server, shared folder or coordination server; from the command line, that is one made as [If your partner uses the console or the web app](./cli-invite.md#if-your-partner-uses-the-console-or-the-web-app) shows.
 
 ## How an exchange works
 

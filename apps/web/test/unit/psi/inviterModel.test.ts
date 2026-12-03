@@ -1575,7 +1575,7 @@ describe("transport chooser copy by deployment", () => {
     expect(copy.filedropDescription).toContain("Saves an exchange file");
     expect(copy.browserDescription).toContain("Your browsers connect directly");
     expect(copy.capabilityNote).toBe(
-      "This browser runs live exchanges and SFTP exchanges it invites to; shared-folder exchanges run in the Alcove command-line tool.",
+      "This browser runs live exchanges and SFTP exchanges you invite your partner to; shared-folder exchanges run in the Alcove command-line tool.",
     );
   });
 
@@ -1704,7 +1704,7 @@ describe("transport chooser copy by deployment", () => {
     );
     expect(copy.sftpDescription).toContain("Saves an exchange file");
     expect(copy.capabilityNote).toBe(
-      "This browser runs live exchanges and SFTP exchanges it invites to; shared-folder exchanges run in the Alcove command-line tool.",
+      "This browser runs live exchanges and SFTP exchanges you invite your partner to; shared-folder exchanges run in the Alcove command-line tool.",
     );
   });
 

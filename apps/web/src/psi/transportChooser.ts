@@ -222,7 +222,7 @@ function joinNouns(nouns: ReadonlyArray<string>): string {
  * its inviter, since no page accepts an SFTP invitation in the browser. */
 const HOSTED_BROWSER_RUNS: Record<Transport, string> = {
   browser: "live exchanges",
-  sftp: "SFTP exchanges it invites to",
+  sftp: "SFTP exchanges you invite your partner to",
   filedrop: "shared-folder exchanges",
   webrtc: "WebRTC exchanges",
 };
