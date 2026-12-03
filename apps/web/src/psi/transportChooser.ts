@@ -203,15 +203,21 @@ function transportNounsByRunMode(
 
 /** The capability note, regenerated from {@link availableTransports} facts so the
  * copy cannot drift from which transports run here, save a file for the CLI, or are
- * a disabled roadmap capability. */
+ * a disabled roadmap capability. A hosted build's note states what this browser
+ * can run, from `hostedCapability`, the matrix without the operator's choice to
+ * save a file for SFTP, which the SFTP card states. */
 function capabilityNoteFor(
   consoleBuild: boolean,
   available: AvailableTransports,
+  hostedCapability: AvailableTransports,
 ): string {
-  if (!consoleBuild)
-    return transportNounsByRunMode(available, "browser").includes("SFTP")
-      ? "This browser runs live and SFTP exchanges; shared-folder exchanges run in the Alcove command-line tool."
-      : "This browser runs live exchanges only; SFTP and shared-folder exchanges run in the Alcove command-line tool.";
+  if (!consoleBuild) {
+    const inBrowser = `This browser runs ${joinNouns(transportNounsByRunMode(hostedCapability, "browser"))} exchanges`;
+    const cli = transportNounsByRunMode(hostedCapability, "save-file");
+    return cli.length === 0
+      ? `${inBrowser}.`
+      : `${inBrowser}; ${joinNouns(cli)} exchanges run in the Alcove command-line tool.`;
+  }
   const here = transportNounsByRunMode(available, "server-job");
   const cli = transportNounsByRunMode(available, "save-file");
   const parts: Array<string> = [];
@@ -355,6 +361,10 @@ export function transportChooserCopy(
         ? "Runs the alcove.yaml you opened here, connecting to your partner through the coordination server and any relay it names, shown below. Your file is read on this console, not uploaded from your browser."
         : (openedChannelDisables("webrtc") ??
           "Runs the exchange here, connecting to your partner through the coordination server you set below, and through the relay you set there when a direct connection fails. Your partner accepts in the Alcove web app or with the command-line tool. Your file is read on this console, not uploaded from your browser."),
-    capabilityNote: capabilityNoteFor(consoleBuild, available),
+    capabilityNote: capabilityNoteFor(
+      consoleBuild,
+      available,
+      availableTransports(consoleBuild, sftpConfigured, rendezvousConfigured),
+    ),
   };
 }

@@ -1653,14 +1653,14 @@ describe("transport chooser copy by deployment", () => {
     );
   });
 
-  test("a hosted save-a-file choice returns SFTP to the command-line copy", () => {
+  test("a hosted save-a-file choice returns SFTP to the command-line copy, and the capability note still states what this browser can run", () => {
     const copy = transportChooserCopy(false, false, false, true);
     expect(copy.sftpLabel).toBe(
       "Over SFTP, run by the Alcove command-line tool",
     );
     expect(copy.sftpDescription).toContain("Saves an exchange file");
     expect(copy.capabilityNote).toBe(
-      "This browser runs live exchanges only; SFTP and shared-folder exchanges run in the Alcove command-line tool.",
+      "This browser runs live and SFTP exchanges; shared-folder exchanges run in the Alcove command-line tool.",
     );
   });
 

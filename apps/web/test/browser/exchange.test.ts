@@ -18,7 +18,9 @@ import {
   assertTransformsCompile,
   decodeInvitation,
   describeResolvedMatching,
+  failureCauseSentence,
   getDefaultLinkageTerms,
+  markFailureCause,
   markStatesItsOwnNextStep,
 } from "@alcove/core";
 import { minimalPreparedExchange } from "@alcove/core/testing";
@@ -39,6 +41,7 @@ import { InviterScreen } from "@exchange/InviterScreen";
 import { stagesFor } from "@exchange/exchangeRun";
 import styles from "@styles/app.module.css";
 
+import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { BrowserSshPasswordRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { SFTP_SIGN_IN_REFUSED_TITLE } from "@exchange/useInviterExchange";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
@@ -3582,22 +3585,9 @@ describe("a hosted SFTP invite run in this tab", () => {
     return sftpRunHarness.openedWith[opened];
   }
 
-  /** Every string this origin keeps in storage, with the page's URL. */
-  function storedAndAddressed(): string {
-    const stored = [localStorage, sessionStorage].flatMap((storage) =>
-      Array.from({ length: storage.length }, (_, index) => {
-        const key = storage.key(index) ?? "";
-        return `${key}=${storage.getItem(key) ?? ""}`;
-      }),
-    );
-    return [...stored, location.href].join("\n");
-  }
-
-  test("names the party's relay in the invitation, runs here, and takes a refused password again on the same invitation", async () => {
-    expectConsole(
-      "error",
-      /^BrowserSshPasswordRefusedError: The SFTP server refused the password/,
-    );
+  /** Set this browser's SFTP relay, fill the connection and the password,
+   * create the invitation, and return the run it starts. */
+  async function createHostedSftpInvitation() {
     await reachReviewCreate();
     await page.getByLabelText("Over SFTP, in this browser").click();
     const create = page.getByRole("button", { name: "Create the invitation" });
@@ -3623,7 +3613,26 @@ describe("a hosted SFTP invite run in this tab", () => {
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");
     await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
-    const first = lifecycleCall(0);
+    return lifecycleCall(0);
+  }
+
+  /** Every string this origin keeps in storage, with the page's URL. */
+  function storedAndAddressed(): string {
+    const stored = [localStorage, sessionStorage].flatMap((storage) =>
+      Array.from({ length: storage.length }, (_, index) => {
+        const key = storage.key(index) ?? "";
+        return `${key}=${storage.getItem(key) ?? ""}`;
+      }),
+    );
+    return [...stored, location.href].join("\n");
+  }
+
+  test("names the party's relay in the invitation, runs here, and takes a refused password again on the same invitation", async () => {
+    expectConsole(
+      "error",
+      /^BrowserSshPasswordRefusedError: The SFTP server refused the password/,
+    );
+    const first = await createHostedSftpInvitation();
 
     await page.getByRole("button", { name: "Show full invitation" }).click();
     const encoded = (
@@ -3661,11 +3670,14 @@ describe("a hosted SFTP invite run in this tab", () => {
       },
     });
     expect(opened).not.toHaveProperty("key");
-    const { peerTimeoutMs } = (
-      opened.connection as { options: { peerTimeoutMs: number } }
-    ).options;
-    expect(peerTimeoutMs).toBeGreaterThan(0);
-    expect(peerTimeoutMs).toBeLessThanOrEqual(DEFAULT_PEER_TIMEOUT_MS);
+    // The peer wait is the run's one option: no side name, retained or swept
+    // files, or direct writes, which the web app binds no remedy for.
+    const { options } = opened.connection as {
+      options: { peerTimeoutMs: number };
+    };
+    expect(Object.keys(options)).toEqual(["peerTimeoutMs"]);
+    expect(options.peerTimeoutMs).toBeGreaterThan(0);
+    expect(options.peerTimeoutMs).toBeLessThanOrEqual(DEFAULT_PEER_TIMEOUT_MS);
 
     first.onError({
       category: "exchange",
@@ -3686,6 +3698,63 @@ describe("a hosted SFTP invite run in this tab", () => {
     expect(await acquireUpToTheOpen(1)).toMatchObject({ password: RETYPED });
     expect(storedAndAddressed()).not.toContain(RETYPED);
   });
+
+  // The password is dropped when a run ends, so a retry after any failure
+  // takes it again, and its action waits until it is typed.
+  const noShowCause = {
+    kind: "partner-never-arrived",
+    channel: "sftp",
+    waitedMs: DEFAULT_PEER_TIMEOUT_MS,
+  } as const;
+  const retryableFailures = [
+    {
+      name: "a declined host key",
+      error: () =>
+        new BrowserHostKeyFirstUseRefusedError(
+          "The server's host key was not trusted.",
+        ),
+      console: /^UsageError: The server's host key was not trusted\.$/,
+      action: "Try again",
+    },
+    {
+      name: "a partner that never arrived",
+      error: () =>
+        markFailureCause(
+          new Error(failureCauseSentence(noShowCause)),
+          noShowCause,
+        ),
+      console: /^Error: Your partner did not /,
+      action: "Keep waiting",
+    },
+    {
+      name: "a dropped session",
+      error: () => new Error("The SFTP session closed."),
+      console: /^Error: The SFTP session closed\.$/,
+      action: "Try again",
+    },
+  ] as const;
+
+  for (const { name, error, console: logged, action } of retryableFailures)
+    test(`after ${name}, ${action} takes the password again and runs with it`, async () => {
+      expectConsole("error", logged);
+      const first = await createHostedSftpInvitation();
+      expect(await acquireUpToTheOpen(0)).toMatchObject({ password: PASSWORD });
+
+      first.onError({ category: "exchange", error: error() });
+      const password = page
+        .getByRole("alert")
+        .getByLabelText("Password", { exact: true });
+      const retry = page.getByRole("button", { name: action });
+      await expect.element(password).toHaveValue("");
+      await expect.element(retry).toBeDisabled();
+      await userEvent.fill(password, RETYPED);
+      await expect.element(retry).toBeEnabled();
+      await retry.click();
+
+      await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
+      expect(lifecycleCall(1).sharedSecret).toBe(first.sharedSecret);
+      expect(await acquireUpToTheOpen(1)).toMatchObject({ password: RETYPED });
+    });
 
   test("saves an SFTP exchange file instead when the operator chooses their own command-line tool", async () => {
     await reachReviewCreate();

@@ -64,12 +64,12 @@ describe("a browser SFTP sign-in refusal", () => {
     inviter: {
       retry: "offered",
       changeSftpConnection: undefined,
-      retypePassword: true,
+      passwordRefused: true,
     },
     acceptor: {
       retry: "withheld",
       changeSftpConnection: true,
-      retypePassword: undefined,
+      passwordRefused: undefined,
     },
   } as const;
   const sameForBothSeats = <T>(step: T) => ({ inviter: step, acceptor: step });
@@ -96,7 +96,7 @@ describe("a browser SFTP sign-in refusal", () => {
       step: sameForBothSeats({
         retry: "withheld",
         changeSftpConnection: undefined,
-        retypePassword: undefined,
+        passwordRefused: undefined,
       }),
       stepOutsideApp: true,
     },
@@ -111,7 +111,7 @@ describe("a browser SFTP sign-in refusal", () => {
       step: sameForBothSeats({
         retry: "offered",
         changeSftpConnection: undefined,
-        retypePassword: undefined,
+        passwordRefused: undefined,
       }),
       stepOutsideApp: undefined,
     },
@@ -130,7 +130,7 @@ describe("a browser SFTP sign-in refusal", () => {
         expect(failure.reportedCause).toBeUndefined();
         expect(failure.retry).toBe(step.retry);
         expect(failure.changeSftpConnection).toBe(step.changeSftpConnection);
-        expect(failure.retypePassword).toBe(step.retypePassword);
+        expect(failure.passwordRefused).toBe(step.passwordRefused);
         expect(failure.stepOutsideApp).toBe(refusal.stepOutsideApp);
       },
     );

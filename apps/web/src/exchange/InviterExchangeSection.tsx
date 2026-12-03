@@ -182,8 +182,8 @@ export function InviterExchangeSection({
   /** Whether this run waits again on an invitation created before a reload,
    * which heads the share screen as a wait rather than a fresh invitation. */
   resumed?: boolean;
-  /** The password of a browser SFTP run, typed again in the alert where the
-   * server refused it or none was entered. Omitted on every other run. */
+  /** The password of a browser SFTP run, dropped when a run ends and typed
+   * again beside the alert's retry. Omitted on every other run. */
   runPassword?: { value: string; onChange: (password: string) => void };
   onTryAgain: () => void;
   onStartOver: () => void;
@@ -269,7 +269,10 @@ export function InviterExchangeSection({
   // alone pins the same key and signs in the same way. A refused password is
   // typed again beside the retry, and a wrong username is changed there too.
   const connectionCanResolve =
-    failure?.changeSftpConnection === true || failure?.retypePassword === true;
+    failure?.changeSftpConnection === true || failure?.passwordRefused === true;
+  // A browser SFTP run's password is dropped when the run ends, so every retry
+  // takes it again and waits for it.
+  const retryTakesPassword = retryable && runPassword !== undefined;
   const offersStartOver =
     failure !== undefined &&
     !connectionCanResolve &&
@@ -342,26 +345,25 @@ export function InviterExchangeSection({
                   "invitation and send it to your partner."}
             </p>
           )}
-          {retryable &&
-            failure.retypePassword === true &&
-            runPassword !== undefined && (
-              <PasswordInput
-                label="Password"
-                description={RUN_PASSWORD_DESCRIPTION}
-                value={runPassword.value}
-                autoComplete="new-password"
-                visibilityToggleFocusable
-                mb="sm"
-                onChange={(event) =>
-                  runPassword.onChange(event.currentTarget.value)
-                }
-              />
-            )}
+          {retryTakesPassword && (
+            <PasswordInput
+              label="Password"
+              description={RUN_PASSWORD_DESCRIPTION}
+              value={runPassword.value}
+              autoComplete="new-password"
+              visibilityToggleFocusable
+              mb="sm"
+              onChange={(event) =>
+                runPassword.onChange(event.currentTarget.value)
+              }
+            />
+          )}
           {retryable && (
             <FailureRecoveryButton
               label={
                 failure.partnerNoShow === true ? "Keep waiting" : "Try again"
               }
+              disabled={retryTakesPassword && runPassword.value === ""}
               onAct={onTryAgain}
               recordConfirm={recordConfirm}
               folder={discardFolder}

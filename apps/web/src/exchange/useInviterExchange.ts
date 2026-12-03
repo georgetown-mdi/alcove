@@ -14,6 +14,7 @@ import {
   PeerAbortError,
   RoundCapacityError,
   assertFirstRoundWithinSetMaximum,
+  failureCauseOf,
   getLogger,
   handshakeRoleForRendezvousRole,
   isPartnerProtocolRefusal,
@@ -248,9 +249,9 @@ export interface RunFailure {
    * no retry, fresh invitation, or start-over. */
   changeSftpConnection?: true;
   /** Set on the inviter's browser SFTP run when its password was missing or
-   * refused. The seat asks for the password again beside its retry, on the
-   * same invitation. */
-  retypePassword?: true;
+   * refused. Beside its retry on the same invitation, the seat offers a way
+   * back to the SFTP connection, where the username is set. */
+  passwordRefused?: true;
   /** Set when the failure's own message states a step outside this
    * application, as for an SFTP server that takes no password. The seat
    * offers no action. */
@@ -1067,7 +1068,7 @@ function failureContentFor(
       category: "exchange",
       title: SFTP_SIGN_IN_REFUSED_TITLE,
       message: sanitizedFailureMessage(error),
-      retypePassword: true,
+      passwordRefused: true,
     };
   if (signInRecovery !== undefined)
     return {
@@ -1168,9 +1169,17 @@ function failureContentFor(
     };
   }
   // The partner never arrived in the time this page waited: nothing connected,
-  // so nothing was sent, and the same invitation can be waited on again.
-  if (error instanceof PartnerNoShowError) {
-    const until = timeOfDayLabel(error.waitedUntil ?? new Date());
+  // so nothing was sent, and the same invitation can be waited on again. The
+  // inviter's SFTP run states it as core's file-sync cause.
+  const fileSyncNoShow =
+    seat === "inviter" &&
+    !(error instanceof RelayedTerminalError) &&
+    failureCauseOf(error)?.kind === "partner-never-arrived";
+  if (error instanceof PartnerNoShowError || fileSyncNoShow) {
+    const until = timeOfDayLabel(
+      (error instanceof PartnerNoShowError ? error.waitedUntil : undefined) ??
+        new Date(),
+    );
     return seat === "inviter"
       ? {
           category: "exchange",
@@ -1910,7 +1919,9 @@ export function useInviterExchange({
     const sftpAcquire: Acquire = async (context) => {
       const { signal, onStage } = context;
       if (hostedSftp === undefined)
-        throw new Error("an SFTP run reached the browser with no connection");
+        throw new InternalConsistencyError(
+          "an SFTP run reached the browser with no connection",
+        );
       const token = browserRunInvitation(minted);
       const { psi, prepared } = await prepareRun(context);
       onStage(WAITING_STAGE_ID);

@@ -4,9 +4,14 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { page } from "vitest/browser";
 
-import { createElement } from "react";
+import { createElement, useState } from "react";
 
-import { AuthenticationError, markStatesItsOwnNextStep } from "@alcove/core";
+import {
+  AuthenticationError,
+  failureCauseSentence,
+  markFailureCause,
+  markStatesItsOwnNextStep,
+} from "@alcove/core";
 
 import "@mantine/core/styles.css";
 
@@ -72,11 +77,12 @@ function alertButtons(): Array<string> {
   );
 }
 
-function renderInviter(
-  failure: RunFailure,
-  runPassword?: { value: string; onChange: (password: string) => void },
-) {
+/** Render the inviter's section on `failure`. With `runPassword`, it is a
+ * browser SFTP run whose password the page holds in state, starting empty, and
+ * each retry records the password it was given. */
+function renderInviter(failure: RunFailure, { runPassword = false } = {}) {
   const onStartOver = vi.fn();
+  const retriedWith: Array<string | undefined> = [];
   const onTryAgain = vi.fn();
   const invitation: Pick<
     GeneratedInvitation,
@@ -86,8 +92,9 @@ function renderInviter(
     deepLink: "https://psi.data-bridge.org/accept#TOKEN",
     expires: EXPIRES,
   };
-  app.render(
-    createElement(InviterExchangeSection, {
+  function Section() {
+    const [password, setPassword] = useState("");
+    return createElement(InviterExchangeSection, {
       invitation: invitation as GeneratedInvitation,
       inviterName: "County Health Department",
       run: initialRun("inviter"),
@@ -100,15 +107,21 @@ function renderInviter(
       jobId: undefined,
       reattached: undefined,
       reattaching: false,
-      ...(runPassword !== undefined && { runPassword }),
-      onTryAgain,
+      ...(runPassword && {
+        runPassword: { value: password, onChange: setPassword },
+      }),
+      onTryAgain: () => {
+        retriedWith.push(runPassword ? password : undefined);
+        onTryAgain();
+      },
       onStartOver,
       onReplaceInvitation: onStartOver,
       onReviewAppliedTerms: () => {},
       onAbandon: () => {},
-    }),
-  );
-  return { onStartOver, onTryAgain };
+    });
+  }
+  app.render(createElement(Section));
+  return { onStartOver, onTryAgain, retriedWith };
 }
 
 function renderAcceptor(failure: RunFailure) {
@@ -258,39 +271,77 @@ describe("a sign-in refusal's recovery", () => {
       expect(onAbandon).not.toHaveBeenCalled();
     });
   }
+});
 
-  test("a refused password is typed again in the inviter's alert and retried on the same invitation", async () => {
-    const onChange = vi.fn();
-    const { onStartOver, onTryAgain } = renderInviter(
-      failureFor("exchange", new BrowserSshPasswordRefusedError("ana"), {
+describe("a browser SFTP run's retry takes the password again", () => {
+  // The password is dropped when a run ends, so every retry of the inviter's
+  // SFTP run asks for it beside the action, which waits until it is typed.
+  const noShowCause = {
+    kind: "partner-never-arrived",
+    channel: "sftp",
+    waitedMs: 60 * 60 * 1000,
+  } as const;
+  const failures = [
+    {
+      name: "a refused password",
+      error: () => new BrowserSshPasswordRefusedError("ana"),
+      action: "Try again",
+    },
+    {
+      name: "a declined first-use question",
+      error: () =>
+        new BrowserHostKeyFirstUseRefusedError("The key was not trusted."),
+      action: "Try again",
+    },
+    {
+      name: "a partner that never arrived",
+      error: () =>
+        markFailureCause(
+          new Error(failureCauseSentence(noShowCause)),
+          noShowCause,
+        ),
+      action: "Keep waiting",
+    },
+    {
+      name: "a dropped session",
+      error: () => new Error("The SFTP session closed."),
+      action: "Try again",
+    },
+  ] as const;
+
+  for (const { name, error, action } of failures)
+    test(`after ${name}, ${action} waits for the password and retries with it`, async () => {
+      const { onTryAgain, retriedWith } = renderInviter(
+        failureFor("exchange", error(), { seat: "inviter" }),
+        { runPassword: true },
+      );
+      const password = page
+        .getByRole("alert")
+        .getByLabelText("Password", { exact: true });
+      const retry = page.getByRole("button", { name: action });
+      await expect.element(password).toHaveValue("");
+      await expect.element(retry).toBeDisabled();
+
+      await password.fill("the-new-password");
+      await expect.element(retry).toBeEnabled();
+      await password.fill("");
+      await expect.element(retry).toBeDisabled();
+      await password.fill("the-new-password");
+      await retry.click();
+      expect(onTryAgain).toHaveBeenCalledTimes(1);
+      expect(retriedWith).toEqual(["the-new-password"]);
+    });
+
+  test("a run with no password, such as a WebRTC one, asks for none", async () => {
+    const { onTryAgain } = renderInviter(
+      failureFor("exchange", new Error("The connection closed."), {
         seat: "inviter",
       }),
-      { value: "", onChange },
     );
-
-    const password = page.getByLabelText("Password", { exact: true });
-    await expect.element(password).toBeVisible();
-    await password.fill("the-new-password");
-    expect(onChange).toHaveBeenLastCalledWith("the-new-password");
-    await page.getByRole("button", { name: "Try again" }).click();
-    expect(onTryAgain).toHaveBeenCalledTimes(1);
-    expect(onStartOver).not.toHaveBeenCalled();
-  });
-
-  test("a declined first-use question asks for no password", async () => {
-    renderInviter(
-      failureFor(
-        "exchange",
-        new BrowserHostKeyFirstUseRefusedError("The key was not trusted."),
-        { seat: "inviter" },
-      ),
-      { value: "", onChange: () => {} },
-    );
-    await expect
-      .element(page.getByText(SFTP_KEY_NOT_TRUSTED_TITLE))
-      .toBeVisible();
     expect(
       app.container.querySelector('[role="alert"] input[type="password"]'),
     ).toBeNull();
+    await page.getByRole("button", { name: "Try again" }).click();
+    expect(onTryAgain).toHaveBeenCalledTimes(1);
   });
 });
