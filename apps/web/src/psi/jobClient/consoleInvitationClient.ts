@@ -1,4 +1,5 @@
 import {
+  ACCEPTANCE_REFUSED_REASON,
   INVITATION_REFUSED_REASON,
   WORKING_FOLDER_EXCHANGE_FILE_NAMES,
 } from "@jobContract/consoleInvitation";
@@ -64,6 +65,26 @@ function filesLeftOf(
   return WORKING_FOLDER_EXCHANGE_FILE_NAMES.filter((name) =>
     listed.includes(name),
   );
+}
+
+/** A refused acceptance's CLI message and the files left after it, read off
+ * a create's `400` body, or undefined where the body is not one. */
+export function acceptanceRefusalOf(body: unknown):
+  | {
+      cliMessage: string | null;
+      filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>;
+    }
+  | undefined {
+  if (
+    !isRecord(body) ||
+    body.reason !== ACCEPTANCE_REFUSED_REASON ||
+    (typeof body.cliMessage !== "string" && body.cliMessage !== null)
+  )
+    return undefined;
+  return {
+    cliMessage: body.cliMessage,
+    filesLeft: filesLeftOf(body.filesLeft),
+  };
 }
 
 function refusalOf(status: number, body: unknown): ConsoleInvitationRefusal {

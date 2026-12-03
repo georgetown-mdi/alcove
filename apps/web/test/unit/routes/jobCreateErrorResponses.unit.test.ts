@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
+  AcceptanceRefusedError,
   ConsoleShuttingDownError,
   ExchangeBusyError,
   JobIntentUncomposableError,
@@ -181,6 +182,18 @@ describe("POST /api/jobs maps each create error to its answer", () => {
     ],
     ["no sftp connection", new SftpUnavailableError(), 400, ""],
     ["no coordination server", new SignalingServerUnavailableError(), 400, ""],
+    [
+      "acceptance refused",
+      new AcceptanceRefusedError("the CLI last wrote on stderr: expired", [
+        ".alcove.key",
+      ]),
+      400,
+      JSON.stringify({
+        reason: "acceptance-refused",
+        cliMessage: "the CLI last wrote on stderr: expired",
+        filesLeft: [".alcove.key"],
+      }),
+    ],
     [
       "signing identity location",
       new SigningIdentityLocationError("names nothing"),

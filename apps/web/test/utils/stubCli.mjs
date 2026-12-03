@@ -5,9 +5,9 @@
 // through environment variables so a test can drive one binary through many
 // scenarios without a separate script per case.
 //
-// It also emulates the `probe-host-key`, `fingerprint`, `apply`, and `doctor`
-// subcommands the console spawns (self-contained branches that never touch the
-// exchange emulation).
+// It also emulates the `probe-host-key`, `fingerprint`, `apply`, `doctor`,
+// `invite`, and `accept` subcommands the console spawns (self-contained branches
+// that never touch the exchange emulation).
 //
 // Environment variables (all optional):
 //   STUB_FD3_EVENTS   JSON array of event objects to write to fd 3, in order.
@@ -118,6 +118,20 @@
 //                     --key-file already there with exit 64, and honors
 //                     STUB_STDERR, STUB_EXIT_CODE, STUB_DELAY_MS and
 //                     STUB_IGNORE_SIGTERM.
+//   STUB_ACCEPT_CONFIG, STUB_ACCEPT_KEY
+//                     When the `accept` subcommand exits 0, this content is
+//                     written exclusively to the file --config-file, and
+//                     --key-file, names. The branch refuses a --key-file
+//                     already there with exit 64, and honors
+//                     STUB_IGNORE_SIGTERM and STUB_PID_FILE.
+//   STUB_ACCEPT_EXIT_CODE, STUB_ACCEPT_STDERR, STUB_ACCEPT_DELAY_MS
+//                     The `accept` subcommand's exit code (default 0), its
+//                     stderr, and its wait before exiting, in place of the
+//                     variables the exchange run sharing its environment reads.
+//   STUB_ACCEPT_RECORD_FILE
+//                     When set, the `accept` subcommand writes its argv after
+//                     the binary, its cwd, and the path and content of its
+//                     `@` invitation argument to this path as JSON.
 //   STUB_CWD_FILE     When set, the child's own process.cwd() is written to this
 //                     path by the `fingerprint` branch, so a test can assert the
 //                     directory the driver spawned the child in -- which is what
@@ -283,6 +297,9 @@ if (process.argv[2] === "probe-host-key") {
 } else if (process.argv[2] === "invite") {
   prepareSubcommand();
   runInviteStub();
+} else if (process.argv[2] === "accept") {
+  prepareSubcommand();
+  runAcceptStub();
 } else {
   runExchangeStub();
 }
@@ -312,6 +329,54 @@ function runInviteStub() {
   if (exitCode === 0)
     writeStdio(process.stdout, `${process.env.STUB_INVITE_TOKEN ?? ""}\n`);
   exitAfterDelay(exitCode);
+}
+
+// The offline `alcove accept --no-run` the console's acceptance spawns:
+// record what it was given, refuse an existing --key-file as the real command
+// does, then exit STUB_ACCEPT_EXIT_CODE, writing STUB_ACCEPT_CONFIG and
+// STUB_ACCEPT_KEY exclusively only on 0. Its own variables, since one child
+// environment serves the exchange run that follows it.
+function runAcceptStub() {
+  const configFile = flagValue(process.argv, "--config-file");
+  const keyFile = flagValue(process.argv, "--key-file");
+  if (process.env.STUB_ACCEPT_RECORD_FILE !== undefined) {
+    const invitationArg = process.argv.find((token) => token.startsWith("@"));
+    fs.writeFileSync(
+      process.env.STUB_ACCEPT_RECORD_FILE,
+      JSON.stringify({
+        argv: process.argv.slice(2),
+        cwd: process.cwd(),
+        invitationPath: invitationArg?.slice(1),
+        invitation:
+          invitationArg === undefined
+            ? undefined
+            : fs.readFileSync(invitationArg.slice(1), "utf8"),
+      }),
+    );
+  }
+  if (keyFile !== undefined && fs.existsSync(keyFile)) {
+    writeStdio(
+      process.stderr,
+      `refusing to overwrite existing file: ${keyFile}\n`,
+    );
+    exitAfterDelay(64, "STUB_ACCEPT_DELAY_MS");
+    return;
+  }
+  if (process.env.STUB_ACCEPT_STDERR !== undefined)
+    writeStdio(process.stderr, process.env.STUB_ACCEPT_STDERR);
+  const exitCode = Number.parseInt(
+    process.env.STUB_ACCEPT_EXIT_CODE ?? "0",
+    10,
+  );
+  if (exitCode === 0) {
+    for (const [file, content] of [
+      [configFile, process.env.STUB_ACCEPT_CONFIG],
+      [keyFile, process.env.STUB_ACCEPT_KEY],
+    ])
+      if (file !== undefined && content !== undefined)
+        fs.writeFileSync(file, content, { flag: "wx", mode: 0o600 });
+  }
+  exitAfterDelay(exitCode, "STUB_ACCEPT_DELAY_MS");
 }
 
 // The `apply` subcommand the console's terms-proposal apply spawns: with

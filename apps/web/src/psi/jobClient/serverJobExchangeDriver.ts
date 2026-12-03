@@ -32,6 +32,7 @@ import {
   stampOfResultPath,
 } from "@jobContract/runArtifactNames";
 import { SWEEP_CONTROL_LABEL } from "@psi/runDiagnosticsModel";
+import { acceptanceRefusalOf } from "@psi/jobClient/consoleInvitationClient";
 import { jobCreateIntentSchema } from "@jobContract/intentSchemas";
 import { jobRecordDownloads } from "@psi/jobClient/jobExchangeRecord";
 import { refusedColumnNames } from "@psi/columnNames";
@@ -64,6 +65,7 @@ import type {
   JobExchangeOptions,
   JobExchangeSide,
   JobSignalingServerEndpoint,
+  JobWebrtcAcceptanceIntent,
   JobZeroSetupIntent,
   JobZeroSetupLinkageStrategy,
 } from "@jobContract/intentSchemas";
@@ -74,6 +76,7 @@ import type { RelayEvent } from "@jobContract/relayEvent";
 import type { RunDiagnosticsIntentFields } from "../runDiagnosticsModel";
 import type { RunOutputs } from "@psi/runOutputs";
 import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
+import type { WorkingFolderExchangeFileName } from "@jobContract/consoleInvitation";
 
 const log = getLogger("serverJobExchangeDriver");
 
@@ -190,6 +193,35 @@ export interface ServerJobExchangeDriverConfig {
    * the console from this point, so persisting its id here lets a reload or a
    * hard tab close re-attach to the run. */
   onJobCreated?: (jobId: string) => void;
+}
+
+/**
+ * The inputs of a console WebRTC acceptance, which the console runs through
+ * `alcove accept`: the invitation as the partner sent it in place of the
+ * terms and secret decoded from it, this party's label and `deduplicate`,
+ * and the run's own choices as {@link ServerJobExchangeDriverConfig} states
+ * them. Mapped onto a {@link JobWebrtcAcceptanceIntent} by
+ * {@link acceptanceIntentFor}.
+ */
+export interface ServerJobAcceptanceDriverConfig extends Omit<
+  ServerJobExchangeDriverConfig,
+  | "transport"
+  | "side"
+  | "linkageTerms"
+  | "sharedSecret"
+  | "inputSource"
+  | "expectedPartnerDeduplicate"
+  | "mountedConfigurationOpened"
+  | "mountedConfigurationConverted"
+> {
+  transport: Extract<ServerJobExchangeTransport, { channel: "webrtc" }>;
+  side: "acceptor";
+  /** The encoded invitation. */
+  invitation: string;
+  identity: string;
+  deduplicate: boolean;
+  /** The mounted input `alcove accept` reads. */
+  inputSource: Extract<JobInputSource, { kind: "workFile" }>;
 }
 
 /** The exchange-record pair's availability on the console, read off
@@ -310,6 +342,22 @@ export class JobApiRequestError extends Error {
   ) {
     super(message);
     this.name = "JobApiRequestError";
+  }
+}
+
+/**
+ * A console acceptance's create refused because `alcove accept` exited
+ * non-zero: `cliMessage` is its labelled stderr link, raw apart from control
+ * characters, or null where it wrote nothing, and `filesLeft` the exchange
+ * files the console could not remove after it.
+ */
+export class JobAcceptanceRefusedError extends JobApiRequestError {
+  constructor(
+    readonly cliMessage: string | null,
+    readonly filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
+  ) {
+    super(400, "alcove accept refused the invitation");
+    this.name = "JobAcceptanceRefusedError";
   }
 }
 
@@ -475,23 +523,42 @@ export function createFetchJobApiClient(
         body: JSON.stringify(intent),
         signal,
       });
+      if (response.status === 400 || response.status === 500) {
+        // A refused (400) or failed (500) body may hold `{ reason }`; an
+        // empty body reads as no reason. The token selects fixed console
+        // copy; nothing else from the body is displayed, bar a refused
+        // acceptance's CLI message, which its one sink escapes.
+        const body = await readJsonOrNull(
+          response,
+          MAX_JOB_STATUS_RESPONSE_BYTES,
+        );
+        const acceptance =
+          response.status === 400 ? acceptanceRefusalOf(body) : undefined;
+        if (acceptance !== undefined)
+          throw new JobAcceptanceRefusedError(
+            acceptance.cliMessage,
+            acceptance.filesLeft,
+          );
+        throw new JobApiRequestError(
+          response.status,
+          `POST /api/jobs failed with status ${response.status}`,
+          undefined,
+          isRecord(body) && isJobCreateRefusalReason(body.reason)
+            ? body.reason
+            : undefined,
+        );
+      }
       if (!response.ok)
         throw new JobApiRequestError(
           response.status,
           `POST /api/jobs failed with status ${response.status}`,
           // A busy (409) body holds `{ id }` -- the exchange occupying the
           // single slot -- so the caller can re-attach to it. Absent on every
-          // other status (an empty-bodied 400/413/500 is treated as no id).
-          // A body without one (an older server, or an empty 409) leaves the
-          // caller on its persisted id.
+          // other status (an empty-bodied 413 is treated as no id). A body
+          // without one (an older server, or an empty 409) leaves the caller
+          // on its persisted id.
           response.status === 409
             ? await readBodyField(response, "id", isJobId)
-            : undefined,
-          // A refused (400) or failed (500) body may hold `{ reason }`; an
-          // empty body reads as no reason. The token selects fixed console
-          // copy; nothing from the body is displayed.
-          response.status === 400 || response.status === 500
-            ? await readBodyField(response, "reason", isJobCreateRefusalReason)
             : undefined,
         );
       const body: unknown = await readBoundedJson(
@@ -1322,7 +1389,7 @@ export function relayedTerminalErrorOf(
  */
 export function intentFor(
   config: ServerJobExchangeDriverConfig,
-): JobExchangeIntent {
+): Exclude<JobExchangeIntent, JobWebrtcAcceptanceIntent> {
   const {
     transport,
     side,
@@ -1384,6 +1451,52 @@ export function intentFor(
           : {}),
       };
   }
+}
+
+/**
+ * Build the {@link JobWebrtcAcceptanceIntent} a console acceptance POSTs: the
+ * invitation, this party's label and choices, and the relays the run may use.
+ *
+ * @internal
+ */
+export function acceptanceIntentFor(
+  config: ServerJobAcceptanceDriverConfig,
+): JobWebrtcAcceptanceIntent {
+  const {
+    transport,
+    invitation,
+    identity,
+    deduplicate,
+    inputSource,
+    metadata,
+    standardization,
+    includeOwnColumns,
+    includeMatchingKey,
+    csvDelimiter,
+    options,
+    runDiagnostics,
+    receipts,
+  } = config;
+  return {
+    channel: "webrtc",
+    side: "acceptor",
+    invitation,
+    identity,
+    deduplicate,
+    inputFile: { name: inputSource.name },
+    ...(metadata !== undefined ? { metadata } : {}),
+    ...(standardization !== undefined ? { standardization } : {}),
+    ...(includeOwnColumns !== undefined ? { includeOwnColumns } : {}),
+    ...(includeMatchingKey !== undefined ? { includeMatchingKey } : {}),
+    ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
+    ...(options !== undefined ? { options } : {}),
+    ...(transport.allowedRelays !== undefined
+      ? { allowedRelays: [...transport.allowedRelays] }
+      : {}),
+    ...runDiagnostics,
+    ...receipts,
+    eventStream: true,
+  };
 }
 
 /** The construction-time inputs a zero-setup server-job driver needs. The
@@ -1538,12 +1651,19 @@ async function runCreatedJob(
  * it is logged and dropped.
  */
 export function createServerJobExchangeDriver(
-  config: ServerJobExchangeDriverConfig,
+  config: ServerJobExchangeDriverConfig | ServerJobAcceptanceDriverConfig,
   client: JobApiClient = createFetchJobApiClient(),
 ): ExchangeDriver<RunOutputs> {
   return {
     run: (events: ExchangeDriverEvents<RunOutputs>) =>
-      runCreatedJob(intentFor(config), config.onJobCreated, client, events),
+      runCreatedJob(
+        "invitation" in config
+          ? acceptanceIntentFor(config)
+          : intentFor(config),
+        config.onJobCreated,
+        client,
+        events,
+      ),
   };
 }
 

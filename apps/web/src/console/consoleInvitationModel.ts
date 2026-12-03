@@ -162,3 +162,38 @@ export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
     }
   }
 }
+
+/** What to do after `alcove accept` refused, on the step that set what it
+ * read. */
+const CHECK_ACCEPTANCE_REMEDY =
+  "choose Back to your columns to check your columns and your input file";
+
+/**
+ * The alert for a console WebRTC acceptance `alcove accept` refused. The
+ * CLI's own message is escaped here, its one sink. Where the console could
+ * not remove the files the CLI wrote, the alert names them and says to
+ * remove them.
+ */
+export function consoleAcceptanceRefusedAlert(
+  cliMessage: string | null,
+  filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
+): { title: string; message: string } {
+  const title = "The invitation was not accepted";
+  const cli = cliMessageSentence(cliMessage);
+  if (filesLeft.length === 0)
+    return {
+      title,
+      message:
+        "The CLI refused to accept the invitation, and nothing was left in " +
+        `your working folder. ${cli} ${upperFirst(CHECK_ACCEPTANCE_REMEDY)}, ` +
+        "then start the exchange again.",
+    };
+  const { names, pronoun } = namedFiles(filesLeft);
+  return {
+    title,
+    message:
+      `The CLI refused to accept the invitation. ${cli} The console could ` +
+      `not remove ${names} from your working folder. Remove ${pronoun}, ` +
+      `then ${CHECK_ACCEPTANCE_REMEDY}, and start the exchange again.`,
+  };
+}

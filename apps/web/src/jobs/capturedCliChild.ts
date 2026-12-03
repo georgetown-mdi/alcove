@@ -11,8 +11,9 @@ import type { PartnerOriginText } from "@alcove/core";
  * The one spawn boundary the console's short-lived CLI drivers cross: the
  * host-key probe ({@link ./sftpProbe}), the signing-identity fingerprint
  * ({@link ./signingIdentity}), the terms-proposal apply
- * ({@link ./termsProposal}), the relay check ({@link ./relayCheck}), and the
- * invitation mint ({@link ./inviteChild}). Each
+ * ({@link ./termsProposal}), the relay check ({@link ./relayCheck}), the
+ * invitation mint ({@link ./inviteChild}), and the acceptance
+ * ({@link ./acceptChild}). Each
  * is a request-scoped child that prints at most a single line and exits, so
  * all need the same three controls -- a no-shell argv
  * array, a capped stdout read, and a watchdog that bounds the child's lifetime

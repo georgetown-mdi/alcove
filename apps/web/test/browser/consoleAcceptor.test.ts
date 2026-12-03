@@ -343,10 +343,11 @@ describe("console acceptor of a webrtc invitation", () => {
     ).toBeNull();
   });
 
-  test("sets the console to the invitation's server and relay, then creates a run naming them", async () => {
+  test("sets the console to the invitation's server and relay, then creates an acceptance of the invitation", async () => {
     const relay = { turn: ["turn:relay.example.org:3478"] };
     const api = stubServerJobAccept();
-    window.location.hash = await encodeToken({ ...WEBRTC_ENDPOINT, relay });
+    const encoded = await encodeToken({ ...WEBRTC_ENDPOINT, relay });
+    window.location.hash = encoded;
     app.render(createElement(AcceptorScreen));
     await expect
       .element(page.getByText("The run uses the relay", { exact: false }))
@@ -377,22 +378,28 @@ describe("console acceptor of a webrtc invitation", () => {
       (request) => request.url === "/api/jobs" && request.method === "POST",
     );
     expect(createIndex).toBeGreaterThan(api.captured.indexOf(put!));
-    const intent = JSON.parse(String(api.captured[createIndex]?.body)) as {
-      channel: string;
-      side: string;
-      signalingServer: unknown;
-      options?: unknown;
-    };
-    expect(intent.channel).toBe("webrtc");
-    expect(intent.side).toBe("acceptor");
-    expect(intent.signalingServer).toEqual({
-      host: "127.0.0.1",
-      port: 3000,
-      path: "/api/",
-      relay,
+    const intent = JSON.parse(
+      String(api.captured[createIndex]?.body),
+    ) as Record<string, unknown>;
+    // The console's `alcove accept` reads the terms, the secret, and the
+    // server off the invitation itself, so the create states none of them.
+    expect(intent).toMatchObject({
+      channel: "webrtc",
+      side: "acceptor",
+      invitation: encoded,
+      identity: "Sam Alvarez",
+      deduplicate: false,
+      inputFile: { name: "cohort.csv" },
     });
-    expect(intent.options).toBeUndefined();
-    expect(intent).not.toHaveProperty("allowedRelays");
+    for (const absent of [
+      "linkageTerms",
+      "sharedSecret",
+      "signalingServer",
+      "expectedPartnerDeduplicate",
+      "options",
+      "allowedRelays",
+    ])
+      expect(intent).not.toHaveProperty(absent);
 
     // The console keeps the rotated secret in the working folder, so the
     // recurring-save offer, whose /saved link is gated out of the console
@@ -500,10 +507,11 @@ describe("console acceptor of a webrtc invitation", () => {
   test("the review offers Allowed relays for an invitation naming only a WebSocket relay, and a list leaving it out reaches the run's create", async () => {
     const WEBSOCKET_URL = "wss://ws.partner.example.net/relay";
     const api = stubServerJobAccept();
-    window.location.hash = await encodeToken({
+    const encoded = await encodeToken({
       ...WEBRTC_ENDPOINT,
       relay: { websocket: WEBSOCKET_URL },
     });
+    window.location.hash = encoded;
     app.render(createElement(AcceptorScreen));
     await expect
       .element(page.getByText(ALLOWED_RELAYS_UNSET_SUMMARY))
@@ -532,7 +540,7 @@ describe("console acceptor of a webrtc invitation", () => {
     expect(JSON.parse(String(create?.body))).toMatchObject({
       channel: "webrtc",
       side: "acceptor",
-      signalingServer: { relay: { websocket: WEBSOCKET_URL } },
+      invitation: encoded,
       allowedRelays: ["partner.example.net"],
     });
   });
@@ -610,6 +618,37 @@ describe("console acceptor of a webrtc invitation", () => {
           request.url === "/api/jobs/webrtc" && request.method === "PUT",
       ),
     ).toHaveLength(2);
+  });
+
+  test("an invitation the console's alcove accept refuses shows the CLI's reason and leads back to the columns", async () => {
+    expectConsole(
+      "error",
+      "JobAcceptanceRefusedError: alcove accept refused the invitation",
+    );
+    stubServerJobAccept({
+      createRefusalOnce: {
+        reason: "acceptance-refused",
+        cliMessage:
+          "the CLI last wrote on stderr: this CSV has no column of type ssn",
+        filesLeft: [],
+      },
+    });
+    window.location.hash = await encodeToken(WEBRTC_ENDPOINT);
+    app.render(createElement(AcceptorScreen));
+    await reachAcceptStart();
+
+    await expect
+      .element(page.getByText("The invitation was not accepted"))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText("this CSV has no column of type ssn", { exact: false }),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Back to your columns" }))
+      .toBeInTheDocument();
+    expect(page.getByRole("button", { name: "Try again" }).query()).toBeNull();
   });
 
   test("offers Try again when the server changed between setting it and creating the run", async () => {
@@ -871,9 +910,9 @@ interface AcceptStubOptions {
   /** When true, the first `PUT /api/jobs/webrtc` is a 409, as when another
    * tab changed the server meanwhile; later ones set it. */
   signalingSupersededOnce?: boolean;
-  /** When set, the first `POST /api/jobs` is a 400 refusal with this reason;
-   * later ones create the run. */
-  createRefusalOnce?: string;
+  /** When set, the first `POST /api/jobs` is a 400 refusal with this reason,
+   * or this body; later ones create the run. */
+  createRefusalOnce?: string | { reason: string; [key: string]: unknown };
 }
 
 // The full same-origin job API a console server-job accept drives: a mounted
@@ -973,9 +1012,14 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
       }
       if (url === "/api/jobs") {
         if (createRefusalPending !== undefined) {
-          const reason = createRefusalPending;
+          const refusal = createRefusalPending;
           createRefusalPending = undefined;
-          return Promise.resolve(jsonResponse({ reason }, 400));
+          return Promise.resolve(
+            jsonResponse(
+              typeof refusal === "string" ? { reason: refusal } : refusal,
+              400,
+            ),
+          );
         }
         return Promise.resolve(
           options.conflict !== undefined

@@ -5,13 +5,16 @@ import { parse as parseYaml } from "yaml";
 import { disclosedColumnNames, parseExchangeSpec } from "@alcove/core";
 
 import {
+  acceptanceIntentFor,
+  intentFor,
+} from "@psi/jobClient/serverJobExchangeDriver";
+import {
   acceptorColumnsEditorState,
   acceptorInitialColumnsState,
   acceptorLaunchPayload,
 } from "@exchange/acceptorColumnsModel";
 import { acceptorServerJobConfig } from "@exchange/useAcceptorExchange";
 import { composeConfigDocument } from "@jobs/intentConfig";
-import { intentFor } from "@psi/jobClient/serverJobExchangeDriver";
 import { jobExchangeIntentSchema } from "@jobContract/intentSchemas";
 
 import { VALID_SHARED_SECRET } from "../utils/jobFixtures";
@@ -219,32 +222,62 @@ describe("acceptorServerJobConfig", () => {
     expect(configFor().side).toBe("acceptor");
   });
 
-  test("a webrtc transport's allowed relays reach the intent the console parses", () => {
-    const signalingServer = { host: "peers.test", path: "/psi/" };
-    const intentWith = (allowedRelays?: ReadonlyArray<string>) =>
-      jobExchangeIntentSchema.parse(
-        intentFor(
-          acceptorServerJobConfig({
-            deduplicate: false,
-            token: { ...token, sharedSecret: VALID_SHARED_SECRET },
-            acceptorName: "Accepting Org",
-            edits,
-            inputSource: { kind: "inline", csv: inputCsv },
-            transport: {
-              channel: "webrtc",
-              signalingServer,
-              ...(allowedRelays !== undefined ? { allowedRelays } : {}),
-            },
-          }),
-        ),
-      );
-    expect(intentWith(["relay.example.org"])).toMatchObject({
+  test("a webrtc transport is an acceptance of the invitation as it was pasted, which the console parses", () => {
+    const encoded = "QWNjZXB0ZWQtaW52aXRhdGlvbg";
+    const workFile = { kind: "workFile" as const, name: "clients.csv" };
+    const acceptanceWith = (allowedRelays?: ReadonlyArray<string>) => {
+      const config = acceptorServerJobConfig({
+        deduplicate: true,
+        token,
+        encoded,
+        acceptorName: "Accepting Org",
+        edits,
+        inputSource: workFile,
+        transport: {
+          channel: "webrtc",
+          ...(allowedRelays !== undefined ? { allowedRelays } : {}),
+        },
+        csvDelimiter: ";",
+      });
+      if (!("invitation" in config))
+        throw new Error("expected an acceptance config");
+      return jobExchangeIntentSchema.parse(acceptanceIntentFor(config));
+    };
+    const intent = acceptanceWith(["relay.example.org"]);
+    expect(intent).toMatchObject({
       channel: "webrtc",
       side: "acceptor",
-      signalingServer,
+      invitation: encoded,
+      identity: "Accepting Org",
+      deduplicate: true,
+      inputFile: { name: "clients.csv" },
+      metadata: editedMetadata,
+      standardization: editedStandardization,
+      csvDelimiter: ";",
       allowedRelays: ["relay.example.org"],
     });
-    expect(intentWith()).not.toHaveProperty("allowedRelays");
+    for (const absent of [
+      "linkageTerms",
+      "sharedSecret",
+      "expectedPartnerDeduplicate",
+      "signalingServer",
+    ])
+      expect(intent).not.toHaveProperty(absent);
+    expect(acceptanceWith()).not.toHaveProperty("allowedRelays");
+  });
+
+  test("a webrtc transport over inline input is refused, since the console reads a mounted file", () => {
+    expect(() =>
+      acceptorServerJobConfig({
+        deduplicate: false,
+        token,
+        encoded: "QUJD",
+        acceptorName: "Accepting Org",
+        edits,
+        inputSource: { kind: "inline", csv: inputCsv },
+        transport: { channel: "webrtc" },
+      }),
+    ).toThrow(/mounted input file/);
   });
 });
 

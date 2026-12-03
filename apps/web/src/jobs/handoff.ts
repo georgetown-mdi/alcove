@@ -44,6 +44,7 @@ import type {
   JobCreateIntent,
   JobExchangeIntent,
   JobHandBackSigning,
+  JobWebrtcAcceptanceIntent,
   JobWebrtcExchangeIntent,
   JobZeroSetupIntent,
 } from "@jobContract/intentSchemas";
@@ -155,7 +156,7 @@ function placeholderCredentials(
 /** An exchange whose hand-off states a recomposed `alcove.yaml`. */
 type TemplatedExchangeIntent = Exclude<
   JobExchangeIntent,
-  JobWebrtcExchangeIntent
+  JobWebrtcExchangeIntent | JobWebrtcAcceptanceIntent
 >;
 
 /**

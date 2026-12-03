@@ -101,6 +101,7 @@ const invitation: AcceptableInvitation = {
     },
   },
   endpoint: { channel: "webrtc", host: "127.0.0.1", port: 3000, path: "/api/" },
+  encoded: "not-a-real-invitation",
 };
 
 const ALERT: AlertContent = { title: "Refused", message: "Pick another file." };

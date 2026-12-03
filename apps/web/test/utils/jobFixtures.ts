@@ -2,7 +2,11 @@ import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import path from "node:path";
 
-import { encodeInvitation, getDefaultLinkageTerms } from "@alcove/core";
+import {
+  encodeInvitation,
+  getDefaultLinkageTerms,
+  serializeExchangeDocument,
+} from "@alcove/core";
 import { parse as parseYaml } from "yaml";
 
 import { waitFor } from "@alcove/testkit/waitFor";
@@ -14,14 +18,16 @@ import type {
   JobFiledropExchangeIntent,
   JobInputFileReference,
   JobSftpExchangeIntent,
+  JobSignalingServerEndpoint,
+  JobWebrtcAcceptanceIntent,
   JobWebrtcExchangeIntent,
   JobWebrtcInvitationRequest,
   JobZeroSetupFiledropIntent,
   JobZeroSetupSftpIntent,
 } from "@jobContract/intentSchemas";
+import type { LinkageTerms, RelayLocator } from "@alcove/core";
 import type { JobManager } from "@jobs/jobManager";
 import type { JobSftpServerEntry } from "@jobContract/sftpConnection";
-import type { LinkageTerms } from "@alcove/core";
 
 /** The stub CLI the driver tests point JOB_CLI_BINARY at. */
 export const STUB_CLI_PATH = fileURLToPath(
@@ -114,7 +120,7 @@ export function validWebrtcIntent(
 ): JobWebrtcExchangeIntent {
   return {
     channel: "webrtc",
-    side: "acceptor",
+    side: "inviter",
     linkageTerms: validLinkageTerms(),
     sharedSecret: VALID_SHARED_SECRET,
     inputCsv: "ssn,last_name,date_of_birth\n111223333,smith,1990-01-01\n",
@@ -125,6 +131,64 @@ export function validWebrtcIntent(
 
 /** The mounted input a console invitation's tests name. */
 export const TEST_INVITE_INPUT_NAME = "clients.csv";
+
+/** An encoded invitation a console acceptance states. The stub CLI does not
+ * decode it, so it is only shaped like one. */
+export const TEST_ACCEPTED_INVITATION = "QWNjZXB0ZWQtaW52aXRhdGlvbg";
+
+/** A valid webrtc acceptance of {@link TEST_ACCEPTED_INVITATION} over
+ * {@link TEST_INVITE_INPUT_NAME}; overrides merge over it. */
+export function validWebrtcAcceptanceIntent(
+  overrides: Partial<JobWebrtcAcceptanceIntent> = {},
+): JobWebrtcAcceptanceIntent {
+  return {
+    channel: "webrtc",
+    side: "acceptor",
+    invitation: TEST_ACCEPTED_INVITATION,
+    identity: "Accepting Org",
+    inputFile: { name: TEST_INVITE_INPUT_NAME },
+    ...overrides,
+  };
+}
+
+/** The `alcove.yaml` the stub's `accept` writes: a webrtc acceptor's
+ * connection to `server`, naming `relay` as the invitation's. */
+export function acceptedConfigDocument({
+  server = TEST_SIGNALING_SERVER,
+  relay,
+}: {
+  server?: JobSignalingServerEndpoint;
+  relay?: RelayLocator;
+} = {}): string {
+  return serializeExchangeDocument({
+    linkageTerms: { ...validLinkageTerms(), identity: "Accepting Org" },
+    expectedPartnerDeduplicate: false,
+    connection: {
+      channel: "webrtc",
+      server: {
+        host: server.host,
+        ...(server.port !== undefined ? { port: server.port } : {}),
+        path: server.path,
+      },
+      role: "acceptor",
+      ...(relay !== undefined ? { invitationRelay: relay } : {}),
+    },
+  });
+}
+
+/** The stub CLI environment for an `accept` that writes
+ * {@link acceptedConfigDocument} and a key file holding `sharedSecret`. */
+export function acceptStubEnv(
+  options: Parameters<typeof acceptedConfigDocument>[0] & {
+    sharedSecret?: string;
+  } = {},
+): Record<string, string> {
+  const { sharedSecret = VALID_SHARED_SECRET, ...document } = options;
+  return {
+    STUB_ACCEPT_CONFIG: acceptedConfigDocument(document),
+    STUB_ACCEPT_KEY: JSON.stringify({ sharedSecret }),
+  };
+}
 
 /** A valid `POST /api/jobs/invitation` body naming
  * {@link TEST_SIGNALING_SERVER} and {@link TEST_INVITE_INPUT_NAME}; overrides

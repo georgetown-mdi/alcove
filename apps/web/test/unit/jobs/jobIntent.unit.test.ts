@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import { parse as parseYaml } from "yaml";
 
 import {
+  MAX_ENCODED_INVITATION_LENGTH,
   MAX_NAME_LENGTH,
   MAX_RECONNECT_ATTEMPTS,
   MAX_TIMEOUT_SECONDS,
@@ -10,6 +11,7 @@ import {
   MAX_TOKEN_MAX_AGE_DAYS,
   MAX_TRANSFORM_PATTERN_LENGTH,
   disclosedColumnNames,
+  editSensitiveYamlDocument,
   parseSftpUrl,
   runPipeline,
   safeParseExchangeSpec,
@@ -26,6 +28,7 @@ import {
 } from "@jobs/intentArgv";
 
 import {
+  acceptanceConfigurationEdits,
   composeConfigDocument,
   composeKeyFileDocument,
   composeSftpConfigDocument,
@@ -51,24 +54,30 @@ import {
   SAMPLE_INPUT_FILE_REF,
   TEST_HOST_KEY_FINGERPRINT,
   TEST_SFTP_REMOTE_NAME,
+  acceptedConfigDocument,
   testSftpServerEntry,
   testSplitSftpServerEntry,
   validInputFileIntent,
   validIntent,
   validLinkageTerms,
   validSftpIntent,
+  validWebrtcAcceptanceIntent,
   validWebrtcIntent,
   validZeroSetupIntent,
   validZeroSetupSftpIntent,
 } from "../../utils/jobFixtures";
 
 import type {
+  JobWebrtcAcceptanceIntent,
+  JobWebrtcExchangeIntent,
+} from "@jobContract/intentSchemas";
+import type {
   Metadata,
   RelayLocator,
   Standardization,
   StandardizationStep,
 } from "@alcove/core";
-import type { JobWebrtcExchangeIntent } from "@jobContract/intentSchemas";
+import type { AuthoredSignalingServer } from "@jobs/signalingServer";
 
 // The intent schema is the ONLY channel from the client into a CLI invocation.
 // These pin its injection-closure: unknown/injection-shaped values are rejected,
@@ -709,7 +718,9 @@ describe("a webrtc run's allowed relays", () => {
   const SERVER = { host: "peers.test", path: "/psi/", secure: true };
   const composedConnection = (intent: JobWebrtcExchangeIntent) =>
     (
-      parseYaml(composeWebrtcConfigDocument(intent, SERVER)) as {
+      parseYaml(
+        composeWebrtcConfigDocument({ ...intent, side: "inviter" }, SERVER),
+      ) as {
         connection: Record<string, unknown>;
       }
     ).connection;
@@ -721,8 +732,7 @@ describe("a webrtc run's allowed relays", () => {
     "are admitted by %s and normalized by core's entry rule",
     (_, schema) => {
       const parsed = schema.safeParse(
-        validWebrtcIntent({
-          side: "acceptor",
+        validWebrtcAcceptanceIntent({
           allowedRelays: [" Relay.Example.org. ", "other.example:443", "[::1]"],
         }),
       );
@@ -787,7 +797,6 @@ describe("a webrtc run's allowed relays", () => {
     expect(
       composedConnection(
         validWebrtcIntent({
-          side: "acceptor",
           allowedRelays: ["relay.example.org", "other.example:443"],
         }),
       ).allowed_relays,
@@ -807,18 +816,18 @@ describe("a webrtc run's allowed relays", () => {
   describe("leave an accepted invitation's WebSocket relay out of the run the file states", () => {
     const TURN_URL = "turn:partner.example.net:3478";
     const WEBSOCKET_URL = "wss://ws.partner.example.net/relay";
-    /** The relays a run of the written file lists and leaves out, read as
-     * the command line reads them. */
+    /** The relays a run of the file an acceptance leaves lists and leaves
+     * out, read as the command line reads them. */
     const runRelays = (
       allowedRelays: Array<string> | undefined,
       invitationRelay: RelayLocator,
     ) => {
-      const document = composeWebrtcConfigDocument(
-        validWebrtcIntent({
-          side: "acceptor",
-          ...(allowedRelays !== undefined ? { allowedRelays } : {}),
-        }),
-        { ...SERVER, invitationRelay },
+      const document = acceptedWith(
+        validWebrtcAcceptanceIntent(
+          allowedRelays !== undefined ? { allowedRelays } : {},
+        ),
+        SERVER,
+        { relay: invitationRelay },
       );
       const parsed = safeParseExchangeSpec(parseYaml(document));
       expect(parsed.success).toBe(true);
@@ -857,6 +866,163 @@ describe("a webrtc run's allowed relays", () => {
         { source: "invitation", url: WEBSOCKET_URL },
       ]);
     });
+  });
+});
+
+/** The `alcove.yaml` the stub's `accept` writes, as
+ * {@link acceptedConfigDocument} describes it, with the edits an
+ * acceptance of `intent` over `server` makes. */
+function acceptedWith(
+  intent: JobWebrtcAcceptanceIntent,
+  server: AuthoredSignalingServer,
+  written: Parameters<typeof acceptedConfigDocument>[0] = {},
+  identityFile?: string,
+): string {
+  return editSensitiveYamlDocument(
+    acceptedConfigDocument(written),
+    "the accepted configuration",
+    (doc) => {
+      for (const { path, value } of acceptanceConfigurationEdits(
+        intent,
+        server,
+        identityFile,
+      ))
+        doc.setIn([...path], value);
+    },
+  );
+}
+
+describe("the edits an acceptance makes to the alcove.yaml alcove accept wrote", () => {
+  const SERVER = { host: "peers.test", path: "/psi/", secure: true };
+
+  test("are none where the intent states no choice and the server takes TLS", () => {
+    expect(
+      acceptanceConfigurationEdits(validWebrtcAcceptanceIntent(), SERVER),
+    ).toEqual([]);
+  });
+
+  test("set each stated choice at its snake_case key, and the file is a valid configuration", () => {
+    const metadata: Metadata = [
+      { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+      { name: "notes", type: "other", role: "payload", isPayload: true },
+    ];
+    const standardization: Standardization = [
+      { output: "ssn", input: "ssn", steps: [{ function: "trim" }] },
+    ];
+    const intent = validWebrtcAcceptanceIntent({
+      deduplicate: true,
+      metadata,
+      standardization,
+      includeOwnColumns: "all",
+      includeMatchingKey: true,
+      tokenMaxAgeDays: 7,
+      allowedRelays: ["relay.example.org"],
+      options: { peerTimeoutMs: 120_000 },
+    });
+    const document = acceptedWith(intent, SERVER);
+    const spec = safeParseExchangeSpec(parseYaml(document));
+    expect(spec.success).toBe(true);
+    const doc = parseYaml(document) as Record<string, unknown> & {
+      linkage_terms: Record<string, unknown>;
+      connection: Record<string, unknown>;
+    };
+    expect(doc.linkage_terms.deduplicate).toBe(true);
+    expect(doc.linkage_terms.identity).toBe("Accepting Org");
+    expect(doc.expected_partner_deduplicate).toBe(false);
+    expect(doc.metadata).toEqual([
+      { name: "ssn", type: "ssn", role: "linkage", is_payload: false },
+      { name: "notes", type: "other", role: "payload", is_payload: true },
+    ]);
+    expect(spec.data?.standardization).toEqual(standardization);
+    expect(doc.include_own_columns).toBe("all");
+    expect(doc.include_matching_key).toBe(true);
+    expect(doc.authentication).toEqual({ token_max_age_days: 7 });
+    expect(doc.connection).toMatchObject({
+      role: "acceptor",
+      allowed_relays: ["relay.example.org"],
+      options: { peer_timeout_ms: 120_000 },
+    });
+    expect(doc.connection.server).toEqual({
+      host: "peers.test",
+      path: "/psi/",
+    });
+  });
+
+  test("states secure: false for a server that takes no TLS", () => {
+    const doc = parseYaml(
+      acceptedWith(
+        validWebrtcAcceptanceIntent(),
+        {
+          host: "127.0.0.1",
+          port: 9000,
+          path: "/",
+          secure: false,
+        },
+        { server: { host: "127.0.0.1", port: 9000, path: "/" } },
+      ),
+    ) as { connection: { server: unknown } };
+    expect(doc.connection.server).toEqual({
+      host: "127.0.0.1",
+      port: 9000,
+      path: "/",
+      secure: false,
+    });
+  });
+
+  test("names the identity file for a certificate-signed acceptance", () => {
+    const doc = parseYaml(
+      acceptedWith(
+        validWebrtcAcceptanceIntent({ signing: { mode: "certificate" } }),
+        SERVER,
+        {},
+        "/data/identity.json",
+      ),
+    ) as { signing?: Record<string, unknown> };
+    expect(doc.signing).toMatchObject({
+      mode: "certificate",
+      identity_file: "/data/identity.json",
+    });
+  });
+});
+
+describe("a webrtc acceptance intent", () => {
+  test.each([
+    ["the exchange schema", jobExchangeIntentSchema],
+    ["the create route's schema", jobCreateIntentSchema],
+  ] as const)("is admitted by %s", (_, schema) => {
+    expect(schema.safeParse(validWebrtcAcceptanceIntent()).success).toBe(true);
+  });
+
+  test.each([
+    ["a shared secret", { sharedSecret: "A".repeat(43) }],
+    ["linkage terms", { linkageTerms: validLinkageTerms() }],
+    ["inline input", { inputCsv: "ssn\n1\n" }],
+    ["no input file", { inputFile: undefined }],
+    ["no label", { identity: undefined }],
+    ["a blank label", { identity: "" }],
+    ["an inviter's side", { side: "inviter" }],
+    ["an encoded invitation with padding", { invitation: "QUJD==" }],
+    [
+      "an invitation past its bound",
+      { invitation: "A".repeat(MAX_ENCODED_INVITATION_LENGTH + 1) },
+    ],
+    ["the partner's deduplicate", { expectedPartnerDeduplicate: true }],
+  ])("is refused with %s", (_, overrides) => {
+    for (const schema of [jobExchangeIntentSchema, jobCreateIntentSchema])
+      expect(
+        schema.safeParse({ ...validWebrtcAcceptanceIntent(), ...overrides })
+          .success,
+      ).toBe(false);
+  });
+
+  test("an acceptor's run stating neither its invitation nor an opened configuration is refused at the invitation", () => {
+    for (const schema of [jobExchangeIntentSchema, jobCreateIntentSchema]) {
+      const parsed = schema.safeParse(validWebrtcIntent({ side: "acceptor" }));
+      expect(parsed.success).toBe(false);
+      expect(parsed.error?.issues.map((issue) => issue.path)).toContainEqual([
+        "invitation",
+      ]);
+    }
   });
 });
 

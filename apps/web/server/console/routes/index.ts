@@ -1,4 +1,22 @@
 import {
+  AcceptanceRefusedError,
+  ConsoleShuttingDownError,
+  ExchangeBusyError,
+  InvitationMintBusyError,
+  JobIntentUncomposableError,
+  JobRendezvousRetainRequiredError,
+  JobRendezvousUnavailableError,
+  JobSftpCredentialConsoleOwnedError,
+  JobSigningIdentityExposedError,
+  MountedSigningIdentityMismatchError,
+  MountedSigningPathsUnconvertedError,
+  OpenedConfigurationChannelError,
+  OpenedConfigurationNotRunnableError,
+  SftpUnavailableError,
+  SignalingServerChangedError,
+  SignalingServerUnavailableError,
+} from "@jobs/jobManager";
+import {
   COORDINATION_SERVER_CHANGED_REFUSAL,
   MOUNTED_KEY_FILE_ABSENT_REFUSAL,
   MOUNTED_KEY_FILE_INVALID_REFUSAL,
@@ -18,23 +36,6 @@ import {
   WORKING_FOLDER_UNWRITABLE_REFUSAL,
 } from "@jobContract/jobCreateRefusal";
 import {
-  ConsoleShuttingDownError,
-  ExchangeBusyError,
-  InvitationMintBusyError,
-  JobIntentUncomposableError,
-  JobRendezvousRetainRequiredError,
-  JobRendezvousUnavailableError,
-  JobSftpCredentialConsoleOwnedError,
-  JobSigningIdentityExposedError,
-  MountedSigningIdentityMismatchError,
-  MountedSigningPathsUnconvertedError,
-  OpenedConfigurationChannelError,
-  OpenedConfigurationNotRunnableError,
-  SftpUnavailableError,
-  SignalingServerChangedError,
-  SignalingServerUnavailableError,
-} from "@jobs/jobManager";
-import {
   MAX_JOB_BODY_BYTES,
   gateJobRoute,
   readJobRequestBody,
@@ -44,6 +45,7 @@ import {
   ZeroSetupRemoteDirectoryError,
 } from "@jobs/intentArgv";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
+import { ACCEPTANCE_REFUSED_REASON } from "@jobContract/consoleInvitation";
 import { JobInputNotFoundError } from "@jobs/workInputs";
 import { MountedKeyFileRefusedError } from "@jobs/mountedKeyFile";
 import { SigningIdentityLocationError } from "@jobs/signingIdentity";
@@ -52,6 +54,7 @@ import { jobCreateIntentSchema } from "@jobContract/intentSchemas";
 
 import { defineJobRoute } from "../jobRoute";
 
+import type { AcceptanceRefusedBody } from "@jobContract/consoleInvitation";
 import type { JobCreateRefusalReason } from "@jobContract/jobCreateRefusal";
 import type { MountedKeyFileFault } from "@jobs/mountedKeyFile";
 
@@ -94,6 +97,16 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   answering(ConsoleShuttingDownError, () => jobEmptyResponse(503)),
   // An invitation is being minted, which writes the working folder's files.
   answering(InvitationMintBusyError, () => jobEmptyResponse(409)),
+  // `alcove accept` refused the invitation: its message, which the one sink
+  // showing it escapes, and the files the console could not remove.
+  answering(AcceptanceRefusedError, (error) => {
+    const refused: AcceptanceRefusedBody = {
+      reason: ACCEPTANCE_REFUSED_REASON,
+      cliMessage: error.cliMessage,
+      filesLeft: [...error.filesLeft],
+    };
+    return jobJsonResponse(refused, 400);
+  }),
   answering(JobSigningIdentityExposedError, () =>
     refusalResponse(SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL),
   ),

@@ -54,6 +54,12 @@ export function invitationIdOf(sharedSecret: string): string {
   return crypto.createHash("sha256").update(sharedSecret).digest("hex");
 }
 
+/** What identifies the encoded invitation an acceptance was posted with, so
+ * a retry posting it again is told from another invitation's acceptance. */
+export function acceptedInvitationIdOf(encoded: string): string {
+  return crypto.createHash("sha256").update(encoded).digest("hex");
+}
+
 function digestOf(bytes: Buffer): string {
   return crypto.createHash("sha256").update(bytes).digest("hex");
 }
@@ -401,6 +407,51 @@ function sameAllowedRelays(
 ): boolean {
   if (a === undefined || b === undefined) return a === b;
   return a.length === b.length && a.every((entry, index) => entry === b[index]);
+}
+
+/**
+ * The working folder's `alcove.yaml` with each of `edits` set at its path,
+ * every other line keeping its bytes where the YAML writer allows. Nothing is
+ * written ({@link replaceWorkingFolderConfiguration}).
+ *
+ * @throws {Error} where no configuration within its size bound is there, or
+ *   it is not YAML.
+ */
+export function editedWorkingFolderConfiguration(
+  dataRoot: string,
+  edits: ReadonlyArray<{ path: ReadonlyArray<string>; value: unknown }>,
+): string {
+  const { configPath } = workingFolderExchangeFilePaths(dataRoot);
+  const config = readConfigBytes(configPath);
+  if (config === undefined)
+    throw new Error("the working folder holds no configuration to edit");
+  return editSensitiveYamlDocument(
+    config.toString("utf8"),
+    CONFIGURATION_LABEL,
+    (doc) => {
+      for (const { path, value } of edits) doc.setIn([...path], value);
+    },
+  );
+}
+
+/**
+ * Replace the working folder's `alcove.yaml` with `config`: a new owner-only
+ * file renamed over its name, so a link put there is replaced rather than
+ * written through.
+ *
+ * @throws {WorkingFolderFilesRefusedError} `unwritable` where it cannot be
+ *   replaced.
+ */
+export function replaceWorkingFolderConfiguration(
+  dataRoot: string,
+  config: string,
+): void {
+  const { configPath } = workingFolderExchangeFilePaths(dataRoot);
+  try {
+    writeReplacing(configPath, Buffer.from(config, "utf8"), JOB_FILE_MODE);
+  } catch {
+    throw new WorkingFolderFilesRefusedError("unwritable");
+  }
 }
 
 /**

@@ -16,6 +16,7 @@ import {
   putSignalingServer,
 } from "@psi/jobClient/signalingServerClient";
 import {
+  JobAcceptanceRefusedError,
   createFetchJobApiClient,
   createServerJobExchangeDriver,
 } from "@psi/jobClient/serverJobExchangeDriver";
@@ -23,6 +24,7 @@ import {
   discardServerJob,
   writeAttachment,
 } from "@psi/jobClient/consoleJobAttachment";
+import { consoleAcceptanceRefusedAlert } from "@console/consoleInvitationModel";
 import { createBrowserExchangeDriver } from "@psi/exchangeDriver";
 import { dialAsAcceptor } from "@psi/transport/rendezvous";
 import { openOneShotPeerConnection } from "@psi/exchangeLifecycle";
@@ -68,6 +70,7 @@ import type { CSVRow, InvitationToken, SigningKeyHandle } from "@alcove/core";
 import type {
   JobInputSource,
   JobRunStatus,
+  ServerJobAcceptanceDriverConfig,
   ServerJobExchangeDriverConfig,
   ServerJobExchangeTransport,
 } from "@psi/jobClient/serverJobExchangeDriver";
@@ -106,15 +109,36 @@ function transportForEndpointChannel(
   return ENDPOINT_CHANNEL_TRANSPORT[channel];
 }
 
+/** The inputs {@link acceptorServerJobConfig} assembles a driver config from. */
+type AcceptorServerJobArgs = {
+  token: InvitationToken;
+  /** The invitation `token` was decoded from, which a WebRTC acceptance
+   * states. */
+  encoded?: string;
+  acceptorName: string;
+  edits: AcceptorDataEdits;
+  inputSource: JobInputSource;
+  transport: ServerJobExchangeTransport;
+  /** Whether several of THIS party's records may match one of the partner's, as
+   * the accepting operator set it at the seat. It rides the terms the console
+   * hands the CLI, so the run the console conducts presents the value the
+   * operator consented to. */
+  deduplicate: boolean;
+} & ServerJobRunChoices;
+
 /**
- * Assemble the {@link ServerJobExchangeDriverConfig} for a console server-job
- * accept -- a file-drop, SFTP or WebRTC exchange the console runs on this
- * party's behalf. The SFTP arm has no connection field: the console reads the
- * operator-authored connection off `GET /api/jobs/sftp`, so no host, credential,
- * or fingerprint transits the browser. The WebRTC arm names the coordination
- * server the console was set to, for the console to compare only.
+ * Assemble the driver config for a console server-job accept -- a file-drop,
+ * SFTP or WebRTC exchange the console runs on this party's behalf. The SFTP
+ * arm has no connection field: the console reads the operator-authored
+ * connection off `GET /api/jobs/sftp`, so no host, credential, or fingerprint
+ * transits the browser.
  *
- * `linkageTerms` are the acceptor's OWN-PERSPECTIVE terms
+ * The WebRTC arm is an acceptance ({@link ServerJobAcceptanceDriverConfig}):
+ * the invitation as `encoded`, this party's name and `deduplicate`, and its
+ * choices, from which the console's `alcove accept` writes the working
+ * folder's `alcove.yaml` and `.alcove.key`.
+ *
+ * On the other arms `linkageTerms` are the acceptor's OWN-PERSPECTIVE terms
  * ({@link deriveAcceptedLinkageTerms}, the same derivation
  * {@link acceptorExchangeDataSpec} applies on the browser path), never the raw
  * inviter-perspective `token.linkageTerms`, which would run the acceptor under
@@ -128,8 +152,17 @@ function transportForEndpointChannel(
  *
  * @internal
  */
+export function acceptorServerJobConfig(
+  args: AcceptorServerJobArgs & {
+    transport: Exclude<ServerJobExchangeTransport, { channel: "webrtc" }>;
+  },
+): ServerJobExchangeDriverConfig;
+export function acceptorServerJobConfig(
+  args: AcceptorServerJobArgs & { encoded: string },
+): ServerJobExchangeDriverConfig | ServerJobAcceptanceDriverConfig;
 export function acceptorServerJobConfig({
   token,
+  encoded,
   acceptorName,
   edits,
   inputSource,
@@ -139,18 +172,28 @@ export function acceptorServerJobConfig({
   options,
   runDiagnostics,
   receipts,
-}: {
-  token: InvitationToken;
-  acceptorName: string;
-  edits: AcceptorDataEdits;
-  inputSource: JobInputSource;
-  transport: ServerJobExchangeTransport;
-  /** Whether several of THIS party's records may match one of the partner's, as
-   * the accepting operator set it at the seat. It rides the composed terms the
-   * console hands the CLI, so the run the console conducts presents the value
-   * the operator consented to. */
-  deduplicate: boolean;
-} & ServerJobRunChoices): ServerJobExchangeDriverConfig {
+}: AcceptorServerJobArgs):
+  ServerJobExchangeDriverConfig | ServerJobAcceptanceDriverConfig {
+  if (transport.channel === "webrtc") {
+    if (encoded === undefined)
+      throw new Error("a console WebRTC acceptance states its invitation");
+    if (inputSource.kind !== "workFile")
+      throw new Error("a console WebRTC acceptance reads a mounted input file");
+    return {
+      transport,
+      side: "acceptor",
+      invitation: encoded,
+      identity: acceptorName,
+      deduplicate,
+      inputSource,
+      metadata: edits.metadata,
+      standardization: edits.standardization,
+      ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
+      ...(options !== undefined ? { options } : {}),
+      ...(runDiagnostics !== undefined ? { runDiagnostics } : {}),
+      ...(receipts !== undefined ? { receipts } : {}),
+    };
+  }
   return {
     transport,
     side: "acceptor",
@@ -261,10 +304,10 @@ export interface AcceptorLaunch {
 
 /**
  * Set the console to the coordination server and relay a WebRTC accept dials,
- * and return the transport whose create names them, so the console refuses
- * the run if a later change replaced them. The create also states
- * `allowedRelays`, the relays the review committed, which the console writes
- * into the run's `alcove.yaml`; unset restricts nothing.
+ * which the console holds the invitation's against, refusing the run if a
+ * later change replaced them, and return the transport the create rides. The
+ * create also states `allowedRelays`, the relays the review committed, which
+ * the console writes into the run's `alcove.yaml`; unset restricts nothing.
  *
  * @throws {AcceptedSignalingServerUnsetError} when the console is not set to it.
  */
@@ -290,7 +333,6 @@ export async function acceptorWebrtcTransport(
     );
   return {
     channel: "webrtc",
-    signalingServer: accepted.signalingServer,
     ...(allowedRelays !== undefined ? { allowedRelays } : {}),
   };
 }
@@ -588,8 +630,8 @@ export function useAcceptorExchange({
     // WebRTC endpoint the webrtc arm, every other server-job endpoint the
     // filedrop arm. None holds connection material -- the SFTP
     // host/credential/fingerprint and the coordination server live on the
-    // console, and the webrtc arm names the server only for the console to
-    // compare with the one it holds.
+    // console, which holds the invitation's server against the one it was set
+    // to.
     const fixedTransport: ServerJobExchangeTransport | undefined =
       endpoint.channel === "sftp"
         ? { channel: "sftp" }
@@ -608,8 +650,9 @@ export function useAcceptorExchange({
       };
 
     // The console performs the server-job exchange: the driver POSTs the
-    // acceptor's OWN-PERSPECTIVE terms, the shared secret, and the input source
-    // to the job API and maps the server's event stream onto the same lifecycle
+    // acceptor's OWN-PERSPECTIVE terms and the shared secret, or for a WebRTC
+    // acceptance the invitation itself, with the input source to the job API,
+    // and maps the server's event stream onto the same lifecycle
     // events. It owns no peer connection or PSI library, so `acquire`/`generateOutput`
     // and the dial go unused on this path. The input source is a
     // REFERENCE to the operator-mounted file (no content transits the browser);
@@ -624,6 +667,7 @@ export function useAcceptorExchange({
       return createServerJobExchangeDriver({
         ...acceptorServerJobConfig({
           token,
+          encoded: invitation.encoded,
           acceptorName,
           edits,
           inputSource: jobInputSource,
@@ -675,6 +719,15 @@ export function useAcceptorExchange({
     // location was picked is the draft's own field, never anything the refusal
     // reports, and it chooses that refusal's copy.
     const raiseFailure = (category: ExchangeErrorCategory, error: unknown) => {
+      setRun((prev) => runWithFailure(prev));
+      if (error instanceof JobAcceptanceRefusedError) {
+        setFailure({
+          category: "config",
+          ...consoleAcceptanceRefusedAlert(error.cliMessage, error.filesLeft),
+          retry: "withheld",
+        });
+        return;
+      }
       setFailure(
         failureFor(category, error, {
           inputSource: jobInputSource,
@@ -687,7 +740,6 @@ export function useAcceptorExchange({
           retainFiles: options?.retainFiles === true,
         }),
       );
-      setRun((prev) => runWithFailure(prev));
     };
 
     const runEvents = buildRunEvents({

@@ -7,6 +7,10 @@ import { commands } from "vitest/browser";
 import { decodeInvitation, snakeizeKeys } from "@alcove/core";
 
 import {
+  acceptanceIntentFor,
+  intentFor,
+} from "@psi/jobClient/serverJobExchangeDriver";
+import {
   acceptedSignalingServer,
   webrtcEndpointForSignalingServer,
 } from "@console/signalingServerModel";
@@ -25,7 +29,6 @@ import {
   inviterServerJobTransport,
 } from "@exchange/useInviterExchange";
 import { generateInvitation } from "@psi/invitation";
-import { intentFor } from "@psi/jobClient/serverJobExchangeDriver";
 import { jobExchangeIntentSchema } from "@jobContract/intentSchemas";
 import { mintConsoleInvitation } from "@psi/jobClient/consoleInvitationClient";
 import { prepareAcceptedInvitation } from "@psi/acceptInvitation";
@@ -53,11 +56,15 @@ import type {
 } from "./legTypes";
 import type {
   JobConfigurationHandBack,
+  JobWebrtcAcceptanceIntent,
   JobWebrtcExchangeIntent,
 } from "@jobContract/intentSchemas";
+import type {
+  ServerJobAcceptanceDriverConfig,
+  ServerJobExchangeDriverConfig,
+} from "@psi/jobClient/serverJobExchangeDriver";
 import type { BrowserOutcome } from "./browserPeer";
 import type { InvitationLocation } from "@psi/invitation";
-import type { ServerJobExchangeDriverConfig } from "@psi/jobClient/serverJobExchangeDriver";
 import type { SignalingAddress } from "@psi/transport/signalingAddress";
 
 /**
@@ -85,7 +92,7 @@ declare module "vitest/internal/browser" {
     putConsoleSignalingServer: (body: string) => Promise<ConsoleAnswer>;
     postConsoleInvitation: (body: string) => Promise<ConsoleAnswer>;
     createConsoleWebrtcJob: (
-      intent: JobWebrtcExchangeIntent,
+      intent: JobWebrtcExchangeIntent | JobWebrtcAcceptanceIntent,
     ) => Promise<string>;
     consoleWorkingFolderFiles: () => Promise<ConsoleWorkingFolderFiles>;
     openConsoleConfiguration: (files: {
@@ -120,8 +127,21 @@ function webrtcIntent(
   config: ServerJobExchangeDriverConfig,
 ): JobWebrtcExchangeIntent {
   const intent = jobExchangeIntentSchema.parse(intentFor(config));
-  if (intent.channel !== "webrtc")
+  if (intent.channel !== "webrtc" || "invitation" in intent)
     throw new Error("the schema returned a non-webrtc intent");
+  return intent;
+}
+
+/** The webrtc acceptance the app posts for an acceptor's server-job config,
+ * parsed by the console's own intent schema. */
+function acceptanceIntent(
+  config: ServerJobExchangeDriverConfig | ServerJobAcceptanceDriverConfig,
+): JobWebrtcAcceptanceIntent {
+  if (!("invitation" in config))
+    throw new Error("the config is not an acceptance");
+  const intent = jobExchangeIntentSchema.parse(acceptanceIntentFor(config));
+  if (!("invitation" in intent))
+    throw new Error("the schema returned no acceptance");
   return intent;
 }
 
@@ -318,12 +338,13 @@ describe("a browser peer invites and a console webrtc job accepts", () => {
         ),
       );
       await commands.createConsoleWebrtcJob(
-        webrtcIntent(
+        acceptanceIntent(
           acceptorServerJobConfig({
             token: accepted.token,
+            encoded: accepted.encoded,
             acceptorName: CONSOLE_IDENTITY,
             edits,
-            inputSource: CONSOLE_INPUT,
+            inputSource: CONSOLE_INPUT_FILE,
             transport: await acceptorWebrtcTransport(
               server,
               ["relay.example.org"],
@@ -335,8 +356,8 @@ describe("a browser peer invites and a console webrtc job accepts", () => {
       );
       const browser = await inviter.run();
       expectSameIntersection(browser, await commands.consoleWebrtcJobOutcome());
-      // The run wrote its configuration and key file into the working folder,
-      // as `alcove accept` does, and ran over them there, under the allowed
+      // The console's `alcove accept` wrote the configuration and key file into
+      // the working folder, and the run ran over them there, under the allowed
       // relays the review committed.
       expect(await workingFolderConnection()).toMatchObject({
         channel: "webrtc",

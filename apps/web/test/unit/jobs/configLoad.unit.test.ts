@@ -30,19 +30,24 @@ import {
   runWithheldReason,
 } from "@console/mountedConfiguration";
 import {
+  acceptanceConfigurationEdits,
   composeKeyFileDocument,
   composeSftpConfigSpec,
   composeWebrtcConfigDocument,
 } from "@jobs/intentConfig";
 import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@jobContract/handoffBindPaths";
 import { authoringStateFromDocument } from "@console/loadedConfig";
+import { editedWorkingFolderConfiguration } from "@jobs/workingFolderExchangeFiles";
 import { fetchMountedConfiguration } from "@psi/jobClient/mountedConfigClient";
 import { signingIdentityPath } from "@jobs/signingIdentity";
 
 import {
+  VALID_SHARED_SECRET,
+  acceptedConfigDocument,
   testSftpServerEntry,
   trackScratchDirs,
   validSftpIntent,
+  validWebrtcAcceptanceIntent,
   validWebrtcIntent,
 } from "../../utils/jobFixtures";
 
@@ -764,18 +769,21 @@ describe("the console's own relay through alcove.yaml", () => {
     const dir = scratchDir("own-relay");
     fs.writeFileSync(
       path.join(dir, "alcove.yaml"),
-      composeWebrtcConfigDocument(validWebrtcIntent({ side: "inviter" }), {
-        host: "peers.test",
-        path: "/psi/",
-        secure: true,
-        ownRelay: {
-          turn: [TURN_URL],
-          relayRegistrar: {
-            url: "https://registrar.example.org",
-            exchangeId: "q3-linkage-7f2c",
+      composeWebrtcConfigDocument(
+        { ...validWebrtcIntent(), side: "inviter" },
+        {
+          host: "peers.test",
+          path: "/psi/",
+          secure: true,
+          ownRelay: {
+            turn: [TURN_URL],
+            relayRegistrar: {
+              url: "https://registrar.example.org",
+              exchangeId: "q3-linkage-7f2c",
+            },
           },
         },
-      }),
+      ),
     );
     fs.writeFileSync(
       path.join(dir, ".alcove.key"),
@@ -814,25 +822,29 @@ describe("an accepted invitation's allowed relays through alcove.yaml", () => {
   const LEFT_OUT_URL = "turns:other.example.net:443?transport=tcp";
 
   /** The folder an acceptor's console run leaves, opened as the browser
-   * opens it. */
+   * opens it: the alcove.yaml alcove accept wrote, with the run's allowed
+   * relays set in it. */
   async function openedAcceptorRun(allowedRelays?: Array<string>) {
-    const intent = validWebrtcIntent({
-      side: "acceptor",
-      ...(allowedRelays !== undefined ? { allowedRelays } : {}),
-    });
     const dir = scratchDir("accepted-relays");
     fs.writeFileSync(
       path.join(dir, "alcove.yaml"),
-      composeWebrtcConfigDocument(intent, {
-        host: "peers.test",
-        path: "/psi/",
-        secure: true,
-        invitationRelay: { turn: [KEPT_URL, LEFT_OUT_URL] },
-      }),
+      acceptedConfigDocument({ relay: { turn: [KEPT_URL, LEFT_OUT_URL] } }),
+    );
+    fs.writeFileSync(
+      path.join(dir, "alcove.yaml"),
+      editedWorkingFolderConfiguration(
+        dir,
+        acceptanceConfigurationEdits(
+          validWebrtcAcceptanceIntent(
+            allowedRelays !== undefined ? { allowedRelays } : {},
+          ),
+          { host: "peers.test", path: "/psi/", secure: true },
+        ),
+      ),
     );
     fs.writeFileSync(
       path.join(dir, ".alcove.key"),
-      composeKeyFileDocument(intent),
+      JSON.stringify({ sharedSecret: VALID_SHARED_SECRET }),
     );
     const response = loadMountedConfiguration(dir);
     const answer = await fetchMountedConfiguration(() =>

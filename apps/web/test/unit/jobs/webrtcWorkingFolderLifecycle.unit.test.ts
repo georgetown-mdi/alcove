@@ -7,6 +7,14 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { getDefaultLinkageTerms, snakeizeKeys } from "@alcove/core";
 
 import {
+  AcceptanceRefusedError,
+  JobManager,
+  MountedSigningIdentityMismatchError,
+  OpenedConfigurationNotRunnableError,
+  SignalingServerChangedError,
+  SignalingServerUnavailableError,
+} from "@jobs/jobManager";
+import {
   CONFIGURATION_TERMS_APPLY_MESSAGE,
   ConfigurationHandBackRefusedError,
 } from "@jobs/configHandBack";
@@ -14,13 +22,6 @@ import {
   JOB_FILE_NAMES,
   SIGNING_IDENTITY_FILE_NAME,
 } from "@jobContract/intentSchemas";
-import {
-  JobManager,
-  MountedSigningIdentityMismatchError,
-  OpenedConfigurationNotRunnableError,
-  SignalingServerChangedError,
-  SignalingServerUnavailableError,
-} from "@jobs/jobManager";
 import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@jobContract/handoffBindPaths";
 import { WorkingFolderFilesRefusedError } from "@jobs/workingFolderExchangeFiles";
 import { partnerCertificatePinnedNotice } from "@jobs/partnerPinNotice";
@@ -29,21 +30,26 @@ import { signingIdentityPath } from "@jobs/signingIdentity";
 import {
   STUB_CLI_PATH,
   STUB_CONFIG_FILE_TOKEN,
+  TEST_ACCEPTED_INVITATION,
+  TEST_INVITE_INPUT_NAME,
   TEST_SIGNALING_ADDRESS,
   TEST_SIGNALING_SERVER,
   VALID_SHARED_SECRET,
+  acceptStubEnv,
+  inviteInputDir,
   trackScratchDirs,
+  validWebrtcAcceptanceIntent,
   validWebrtcIntent,
 } from "../../utils/jobFixtures";
 
 import type { JobRecord } from "@jobs/jobManager";
 
-// A console WebRTC run writes its alcove.yaml and .alcove.key into the working
-// folder when it starts and runs the CLI on them, which rotates the key in
-// place. A retry runs over them only while their bytes are the ones this
-// console recorded.
+// A console WebRTC acceptance runs `alcove accept`, which writes its
+// alcove.yaml and .alcove.key into the working folder, then runs the CLI on
+// them, which rotates the key in place. A retry runs over them only while
+// their bytes are the ones this console recorded.
 
-const OTHER_SECRET = "B".repeat(42) + "A";
+const OTHER_INVITATION = "T3RoZXItaW52aXRhdGlvbg";
 const ORIGINAL_KEY = JSON.stringify({ sharedSecret: VALID_SHARED_SECRET });
 const ROTATED_KEY = JSON.stringify({ sharedSecret: "C".repeat(42) + "A" });
 const ADOPTED_FINGERPRINT = "E".repeat(42) + "A";
@@ -76,8 +82,9 @@ async function managerFor(
 ): Promise<{ manager: JobManager; dataRoot: string }> {
   const manager = new JobManager({
     dataRoot,
+    jobInputDir: inviteInputDir(scratchDir),
     binaryPath: STUB_CLI_PATH,
-    childEnv,
+    childEnv: { ...acceptStubEnv(), ...childEnv },
   });
   managers.push(manager);
   await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
@@ -125,10 +132,10 @@ function argvFlag(argvFile: string, flag: string): string {
 
 async function refusalOf(
   manager: JobManager,
-  sharedSecret = VALID_SHARED_SECRET,
+  invitation = TEST_ACCEPTED_INVITATION,
 ): Promise<unknown> {
   return manager
-    .createJob(validWebrtcIntent({ sharedSecret }))
+    .createJob(validWebrtcAcceptanceIntent({ invitation }))
     .catch((error: unknown) => error);
 }
 
@@ -139,7 +146,7 @@ describe("when the run starts", () => {
       STUB_ARGV_FILE: argvFile,
       STUB_FD3_EVENTS: JSON.stringify([]),
     });
-    const id = await manager.createJob(validWebrtcIntent());
+    const id = await manager.createJob(validWebrtcAcceptanceIntent());
     await exited(manager, id);
     expect(fs.readFileSync(keyPathIn(dataRoot), "utf8")).toBe(ORIGINAL_KEY);
     for (const file of [configPathIn(dataRoot), keyPathIn(dataRoot)])
@@ -189,14 +196,14 @@ describe("before the handshake", () => {
       STUB_FD3_EVENTS: JSON.stringify([DROPPED]),
       STUB_EXIT_CODE: "69",
     });
-    const id = await manager.createJob(validWebrtcIntent());
+    const id = await manager.createJob(validWebrtcAcceptanceIntent());
     await exited(manager, id);
     expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
 
     await discard(manager, id);
     expect(fs.readdirSync(dataRoot)).toEqual([]);
     const fresh = await manager.createJob(
-      validWebrtcIntent({ sharedSecret: OTHER_SECRET }),
+      validWebrtcAcceptanceIntent({ invitation: OTHER_INVITATION }),
     );
     await exited(manager, fresh);
     expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
@@ -207,7 +214,7 @@ describe("before the handshake", () => {
       STUB_FD3_EVENTS: JSON.stringify([]),
       STUB_DELAY_MS: "5000",
     });
-    const id = await manager.createJob(validWebrtcIntent());
+    const id = await manager.createJob(validWebrtcAcceptanceIntent());
     await discard(manager, id);
     expect(fs.readdirSync(dataRoot)).toEqual([]);
   });
@@ -217,7 +224,7 @@ describe("before the handshake", () => {
       STUB_FD3_EVENTS: JSON.stringify([DROPPED]),
       STUB_EXIT_CODE: "69",
     });
-    const id = await manager.createJob(validWebrtcIntent());
+    const id = await manager.createJob(validWebrtcAcceptanceIntent());
     await exited(manager, id);
     fs.appendFileSync(configPathIn(dataRoot), "# the operator's note\n");
     const config = fs.readFileSync(configPathIn(dataRoot), "utf8");
@@ -236,12 +243,12 @@ describe("before the handshake", () => {
       STUB_FD3_EVENTS: JSON.stringify([DROPPED]),
       STUB_EXIT_CODE: "69",
     });
-    const first = await manager.createJob(validWebrtcIntent());
+    const first = await manager.createJob(validWebrtcAcceptanceIntent());
     await exited(manager, first);
     await discard(manager, first);
     expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
 
-    const retry = await manager.createJob(validWebrtcIntent());
+    const retry = await manager.createJob(validWebrtcAcceptanceIntent());
     await exited(manager, retry);
     expect(argvFlag(argvFile, "--config-file")).toBe(configPathIn(dataRoot));
     expect(argvFlag(argvFile, "--key-file")).toBe(keyPathIn(dataRoot));
@@ -258,8 +265,7 @@ describe("the run's allowed relays", () => {
       STUB_FD3_EVENTS: JSON.stringify([DROPPED]),
       STUB_EXIT_CODE: "69",
     });
-    const intent = validWebrtcIntent({
-      side: "acceptor",
+    const intent = validWebrtcAcceptanceIntent({
       allowedRelays: ["relay.example.org"],
     });
     const first = await manager.createJob(intent);
@@ -289,8 +295,7 @@ describe("the run's allowed relays", () => {
       STUB_EXIT_CODE: "69",
     });
     const first = await prepared.manager.createJob(
-      validWebrtcIntent({
-        side: "acceptor",
+      validWebrtcAcceptanceIntent({
         ...(allowedRelays !== undefined ? { allowedRelays } : {}),
       }),
     );
@@ -314,8 +319,7 @@ describe("the run's allowed relays", () => {
     const before = fs.readFileSync(configPathIn(dataRoot), "utf8");
 
     const retry = await manager.createJob(
-      validWebrtcIntent({
-        side: "acceptor",
+      validWebrtcAcceptanceIntent({
         allowedRelays: ["other.example.org:443"],
       }),
     );
@@ -328,9 +332,7 @@ describe("the run's allowed relays", () => {
 
     // A retry committing no list removes the key, and still runs over the
     // pair the console rewrote.
-    const cleared = await manager.createJob(
-      validWebrtcIntent({ side: "acceptor" }),
-    );
+    const cleared = await manager.createJob(validWebrtcAcceptanceIntent());
     expect(allowedRelaysIn(dataRoot)).toBeUndefined();
     await exited(manager, cleared);
     expect(exchangeFilesIn(dataRoot)).toEqual(BOTH_FILES);
@@ -344,8 +346,7 @@ describe("the run's allowed relays", () => {
     const inode = fs.statSync(configPathIn(dataRoot)).ino;
 
     const retry = await manager.createJob(
-      validWebrtcIntent({
-        side: "acceptor",
+      validWebrtcAcceptanceIntent({
         allowedRelays: ["relay.example.org"],
       }),
     );
@@ -363,8 +364,7 @@ describe("the run's allowed relays", () => {
       manager as unknown as { startJobInWorkdir: () => Promise<string> },
       "startJobInWorkdir",
     ).mockRejectedValueOnce(new Error("the run did not start"));
-    const changed = validWebrtcIntent({
-      side: "acceptor",
+    const changed = validWebrtcAcceptanceIntent({
       allowedRelays: ["other.example.org:443"],
     });
     await expect(manager.createJob(changed)).rejects.toThrow(
@@ -391,7 +391,9 @@ describe("after the handshake", () => {
     childEnv: Record<string, string> = {},
   ): Promise<{ manager: JobManager; dataRoot: string }> {
     const prepared = await managerFor({ ...rotatingRun, ...childEnv });
-    const first = await prepared.manager.createJob(validWebrtcIntent());
+    const first = await prepared.manager.createJob(
+      validWebrtcAcceptanceIntent(),
+    );
     await exited(prepared.manager, first);
     await discard(prepared.manager, first);
     return prepared;
@@ -410,7 +412,7 @@ describe("after the handshake", () => {
     });
     for (let attempt = 0; attempt < 2; attempt++) {
       fs.rmSync(argvFile, { force: true });
-      const retry = await manager.createJob(validWebrtcIntent());
+      const retry = await manager.createJob(validWebrtcAcceptanceIntent());
       await exited(manager, retry);
       expect(argvFlag(argvFile, "--config-file")).toBe(configPathIn(dataRoot));
       expect(argvFlag(argvFile, "--key-file")).toBe(keyPathIn(dataRoot));
@@ -424,7 +426,7 @@ describe("after the handshake", () => {
 
   test("a fresh invitation is refused while the folder holds the pair, naming the console's exchange", async () => {
     const { manager, dataRoot } = await afterRotatedRun();
-    const refusal = await refusalOf(manager, OTHER_SECRET);
+    const refusal = await refusalOf(manager, OTHER_INVITATION);
     expect(refusal).toBeInstanceOf(WorkingFolderFilesRefusedError);
     expect(refusal).toMatchObject({
       fault: "present",
@@ -436,7 +438,7 @@ describe("after the handshake", () => {
     for (const name of exchangeFilesIn(dataRoot))
       fs.rmSync(path.join(dataRoot, name));
     const fresh = await manager.createJob(
-      validWebrtcIntent({ sharedSecret: OTHER_SECRET }),
+      validWebrtcAcceptanceIntent({ invitation: OTHER_INVITATION }),
     );
     await exited(manager, fresh);
   });
@@ -502,7 +504,7 @@ describe("after the handshake", () => {
       ]),
     });
     const id = await manager.createJob(
-      validWebrtcIntent({ signing: { mode: "certificate" } }),
+      validWebrtcAcceptanceIntent({ signing: { mode: "certificate" } }),
     );
     const record = await exited(manager, id);
     const notice = record.events
@@ -524,7 +526,7 @@ describe("after the handshake", () => {
       STUB_FD3_EVENTS: JSON.stringify([HANDSHAKE, RESULT]),
     });
     const id = await manager.createJob(
-      validWebrtcIntent({ signing: { mode: "certificate" } }),
+      validWebrtcAcceptanceIntent({ signing: { mode: "certificate" } }),
     );
     await exited(manager, id);
     expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toContain(
@@ -537,7 +539,7 @@ describe("after the handshake", () => {
         "alcove",
         "exchange",
         "--log-file=exchange.log",
-        "input.csv",
+        TEST_INVITE_INPUT_NAME,
         "./",
       ],
     });
@@ -548,31 +550,160 @@ describe("after the handshake", () => {
 });
 
 describe("the coordination server the invitation names", () => {
-  test("a create naming another server, or none, is refused before anything is written", async () => {
+  test("a pair naming another server is removed and refused, and the slot is free", async () => {
     const { manager, dataRoot } = await managerFor({
+      ...acceptStubEnv({
+        server: { ...TEST_SIGNALING_SERVER, host: "elsewhere.test" },
+      }),
       STUB_FD3_EVENTS: JSON.stringify([]),
     });
-    for (const signalingServer of [
-      { ...TEST_SIGNALING_SERVER, host: "elsewhere.test" },
-      undefined,
-    ])
-      await expect(
-        manager.createJob(validWebrtcIntent({ signalingServer })),
-      ).rejects.toBeInstanceOf(SignalingServerChangedError);
+    await expect(
+      manager.createJob(validWebrtcAcceptanceIntent()),
+    ).rejects.toBeInstanceOf(SignalingServerChangedError);
     expect(fs.readdirSync(dataRoot)).toEqual([]);
     expect(manager.occupiedSlotId()).toBeNull();
   });
 
-  test("a console that holds no server refuses one the invitation names as changed", async () => {
+  test("a console that holds no server refuses before alcove accept runs", async () => {
     const dataRoot = scratchDir("webrtc-no-server");
-    const manager = new JobManager({ dataRoot, binaryPath: STUB_CLI_PATH });
+    const record = path.join(scratchDir("webrtc-accept"), "accept.json");
+    const manager = new JobManager({
+      dataRoot,
+      jobInputDir: inviteInputDir(scratchDir),
+      binaryPath: STUB_CLI_PATH,
+      childEnv: { ...acceptStubEnv(), STUB_ACCEPT_RECORD_FILE: record },
+    });
     managers.push(manager);
-    await expect(manager.createJob(validWebrtcIntent())).rejects.toBeInstanceOf(
-      SignalingServerChangedError,
-    );
     await expect(
-      manager.createJob(validWebrtcIntent({ signalingServer: undefined })),
+      manager.createJob(validWebrtcAcceptanceIntent()),
     ).rejects.toBeInstanceOf(SignalingServerUnavailableError);
+    expect(fs.readdirSync(dataRoot)).toEqual([]);
+    expect(fs.existsSync(record)).toBe(false);
+  });
+});
+
+describe("alcove accept", () => {
+  test("runs offline in the working folder over the invitation, this party's label and delimiter, and the mounted input", async () => {
+    const record = path.join(scratchDir("webrtc-accept"), "accept.json");
+    const inputs = inviteInputDir(scratchDir);
+    const dataRoot = scratchDir("webrtc-folder");
+    const manager = new JobManager({
+      dataRoot,
+      jobInputDir: inputs,
+      binaryPath: STUB_CLI_PATH,
+      childEnv: {
+        ...acceptStubEnv(),
+        STUB_ACCEPT_RECORD_FILE: record,
+        STUB_FD3_EVENTS: JSON.stringify([]),
+      },
+    });
+    managers.push(manager);
+    await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
+    const id = await manager.createJob(
+      validWebrtcAcceptanceIntent({ csvDelimiter: ";" }),
+    );
+    await exited(manager, id);
+    const accepted = JSON.parse(fs.readFileSync(record, "utf8")) as {
+      argv: Array<string>;
+      cwd: string;
+      invitationPath: string;
+      invitation: string;
+    };
+    expect(accepted.argv).toEqual([
+      "accept",
+      "--consent-to-terms",
+      "--no-run",
+      `--config-file=${configPathIn(dataRoot)}`,
+      `--key-file=${keyPathIn(dataRoot)}`,
+      "--identity=Accepting Org",
+      "--csv-delimiter=;",
+      `@${accepted.invitationPath}`,
+      fs.realpathSync(path.join(inputs, TEST_INVITE_INPUT_NAME)),
+    ]);
+    expect(fs.realpathSync(accepted.cwd)).toBe(fs.realpathSync(dataRoot));
+    expect(accepted.invitation).toBe(TEST_ACCEPTED_INVITATION);
+    expect(path.dirname(accepted.invitationPath)).not.toBe(dataRoot);
+    expect(fs.existsSync(path.dirname(accepted.invitationPath))).toBe(false);
+  });
+
+  test("this party's choices the command takes no flag for are set in the alcove.yaml it wrote, the rest kept", async () => {
+    const { manager, dataRoot } = await managerFor({
+      STUB_FD3_EVENTS: JSON.stringify([]),
+    });
+    const metadata = [
+      {
+        name: "ssn",
+        type: "ssn" as const,
+        role: "linkage" as const,
+        isPayload: false,
+      },
+      {
+        name: "notes",
+        type: "other" as const,
+        role: "ignored" as const,
+        isPayload: true,
+      },
+    ];
+    const id = await manager.createJob(
+      validWebrtcAcceptanceIntent({
+        deduplicate: true,
+        metadata,
+        includeMatchingKey: true,
+      }),
+    );
+    await exited(manager, id);
+    const config = fs.readFileSync(configPathIn(dataRoot), "utf8");
+    const document = parseYaml(config) as Record<string, unknown> & {
+      linkage_terms: Record<string, unknown>;
+    };
+    expect(document.linkage_terms.deduplicate).toBe(true);
+    expect(document.linkage_terms.identity).toBe("Accepting Org");
+    expect(document.expected_partner_deduplicate).toBe(false);
+    expect(document.include_matching_key).toBe(true);
+    expect(document.metadata).toEqual(snakeizeKeys(metadata));
+    expect(config).toMatch(/^#/m);
+    expect(fs.statSync(configPathIn(dataRoot)).mode & 0o777).toBe(0o600);
+  });
+
+  test("a refusal leaves nothing in the working folder and frees the slot for the next acceptance", async () => {
+    const { manager, dataRoot } = await managerFor({
+      STUB_ACCEPT_EXIT_CODE: "65",
+      STUB_ACCEPT_STDERR: "error: the invitation has expired\n",
+    });
+    const refusal = await refusalOf(manager);
+    expect(refusal).toBeInstanceOf(AcceptanceRefusedError);
+    expect((refusal as AcceptanceRefusedError).cliMessage).toContain(
+      "the invitation has expired",
+    );
+    expect((refusal as AcceptanceRefusedError).filesLeft).toEqual([]);
+    expect(fs.readdirSync(dataRoot)).toEqual([]);
+    expect(manager.occupiedSlotId()).toBeNull();
+  });
+
+  test("a pair alcove.yaml core refuses with this party's choices set is removed", async () => {
+    const { manager, dataRoot } = await managerFor({
+      STUB_ACCEPT_CONFIG: "connection:\n  channel: webrtc\n",
+      STUB_FD3_EVENTS: JSON.stringify([]),
+    });
+    await expect(
+      manager.createJob(validWebrtcAcceptanceIntent()),
+    ).rejects.toThrow();
+    expect(fs.readdirSync(dataRoot)).toEqual([]);
+    expect(manager.occupiedSlotId()).toBeNull();
+  });
+
+  test("a discard while it runs stops it and leaves nothing", async () => {
+    const pidFile = path.join(scratchDir("webrtc-accept"), "pid");
+    const { manager, dataRoot } = await managerFor({
+      STUB_ACCEPT_DELAY_MS: "10000",
+      STUB_PID_FILE: pidFile,
+    });
+    const creating = manager.createJob(validWebrtcAcceptanceIntent());
+    await vi.waitFor(() => expect(fs.existsSync(pidFile)).toBe(true), {
+      timeout: 20_000,
+    });
+    await manager.shutdown();
+    await expect(creating).rejects.toThrow();
     expect(fs.readdirSync(dataRoot)).toEqual([]);
   });
 });
@@ -614,6 +745,7 @@ describe("a run of the webrtc configuration the operator opened", () => {
   }
 
   const openedRun = validWebrtcIntent({
+    side: "acceptor",
     sharedSecret: undefined,
     mountedConfigurationOpened: true,
   });
@@ -650,6 +782,7 @@ describe("a run of the webrtc configuration the operator opened", () => {
     manager.clearAuthoredSignalingServer();
     const id = await manager.createJob(
       validWebrtcIntent({
+        side: "acceptor",
         sharedSecret: undefined,
         mountedConfigurationOpened: true,
         signalingServer: undefined,
@@ -694,6 +827,7 @@ describe("a run of the webrtc configuration the operator opened", () => {
 
   describe("signed with a certificate", () => {
     const signedRun = validWebrtcIntent({
+      side: "acceptor",
       sharedSecret: undefined,
       mountedConfigurationOpened: true,
       signing: { mode: "certificate" },
