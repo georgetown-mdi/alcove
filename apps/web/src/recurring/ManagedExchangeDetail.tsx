@@ -1475,7 +1475,8 @@ function UnfiledDisclosureNotice({
         >
           <p>
             A run of this exchange disclosed your columns and its record was not
-            saved. Reload this page to see which run (a run under way ends).
+            saved, so the accounting below is missing at least one entry. Reload
+            this page to see which run (a run under way ends).
           </p>
         </Alert>
       )}

@@ -27,8 +27,8 @@ const AHEAD_RUN_NOTE =
 
 /** The live note of the side whose partner kept it, the one behind. */
 const BEHIND_RUN_NOTE =
-  "This run recovered from your last run, which stopped partway. If none of " +
-  "yours did, check whether this exchange also runs from another copy. " +
+  "This run recovered from a run that stopped partway. If no run of yours " +
+  "did, check whether this exchange also runs from another copy. " +
   BEHIND_SECOND_COPY_STEP;
 
 /**
@@ -58,7 +58,7 @@ export function recordedHealNote(
     ? "This run recovered from the one before, cut off before your partner " +
         "saved the new secret. If no run stopped partway, ask your partner " +
         `whether they ran another copy. ${AHEAD_SECOND_COPY_STEP}`
-    : "This run recovered from your run before it, which stopped partway. " +
-        "If none of yours did, check whether this exchange also runs from " +
+    : "This run recovered from a run before it that stopped partway. If no " +
+        "run of yours did, check whether this exchange also runs from " +
         `another copy. ${BEHIND_SECOND_COPY_STEP}`;
 }

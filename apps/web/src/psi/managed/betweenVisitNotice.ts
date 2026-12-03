@@ -300,8 +300,8 @@ function importedNotice(
     title: NOTICE_TITLES.imported,
     body:
       `${name} was restored from a backup or key file, and a scheduled run ` +
-      `since did not connect to your partner. ${IMPORTED_FAILURE_REMEDY} in ` +
-      `this app.`,
+      `since then did not connect to your partner. ` +
+      `${IMPORTED_FAILURE_REMEDY} in this app.`,
     tag: noticeTag(record.id, "imported"),
   };
 }

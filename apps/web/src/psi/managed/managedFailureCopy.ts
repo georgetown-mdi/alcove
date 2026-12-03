@@ -215,7 +215,7 @@ export const UNEXPLAINED_FAILURE_TITLE =
 export const SINGLE_COLUMN_DELIMITER_REMEDY =
   "Its fields may use a different separator. Save the file with this " +
   'exchange\'s separator, or change "How your file separates fields" in ' +
-  "this exchange's local settings.";
+  "this exchange's local settings to match your file.";
 
 /** The title over a refusal of a partner's set larger than this browser can
  * match; shared by the one-shot exchange, a managed run's alert, and the

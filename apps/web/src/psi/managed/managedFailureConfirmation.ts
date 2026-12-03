@@ -212,5 +212,6 @@ export const COMPROMISE_RESPONSE_UNSAVED_TITLE = "Your answer was not saved";
 /** What an unsaved response holds: this page until the operator leaves it or
  * starts a run, and nothing past that. */
 export const COMPROMISE_RESPONSE_UNSAVED_REASON =
-  "It lasts until you leave this page or start a run. Answer again next " +
-  "time this exchange asks; if it will not save, remove the exchange.";
+  "Your answer holds on this page until you leave it or start a run. Answer " +
+  "again next time this exchange asks; if it will not save, remove the " +
+  "exchange.";

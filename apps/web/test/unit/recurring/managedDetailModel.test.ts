@@ -269,7 +269,7 @@ describe("runHistoryEntries renders each kept run", () => {
       "acceptor",
       "This run recovered from the one before, cut off before your partner saved",
     ],
-    ["inviter", "This run recovered from your run before it"],
+    ["inviter", "This run recovered from a run before it that stopped partway"],
   ] as const)(
     "a succeeded run that healed a cut rotation states the %s's heal note",
     (side, note) => {
