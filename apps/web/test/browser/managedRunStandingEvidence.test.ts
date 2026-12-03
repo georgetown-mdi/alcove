@@ -51,7 +51,7 @@ import type * as ManagedExchangeStore from "@psi/managed/managedExchangeStore";
 import type { NewManagedExchange } from "@psi/managed/managedExchangeRecord";
 
 // A no-show must still show a standing persist failure and its re-invite recovery,
-// not the benign "not a fault on this device" reading: a one-sided persist failure
+// not the benign no-show reading: a one-sided persist failure
 // desyncs the two parties' rendezvous ids, so they then no-show every run. Only the
 // real component and store pin which record a reload classifies against -- the run
 // stamps its own "missed" outcome and replaces `lastRun` wholesale before the
@@ -265,7 +265,7 @@ describe("a live no-show is read against the evidence standing at launch", () =>
     // The standing alert shares the run alert's title and shows before the
     // run, so the wait is on the run alert's own message.
     await expect
-      .element(page.getByText(/^The last run connected but could not save/))
+      .element(page.getByText(/^The last run could not save its new secret/))
       .toBeInTheDocument();
     await expect
       .element(
@@ -279,7 +279,7 @@ describe("a live no-show is read against the evidence standing at launch", () =>
       "Your partner did not arrive",
     );
     expect(app.container.textContent).not.toContain(
-      "not a fault on this device",
+      "Agree on a time with your partner and run it again",
     );
 
     // The stamp really did land and really did erase the kind: without this the
@@ -460,7 +460,9 @@ describe("a cleared standing condition beside this visit's own failure", () => {
     // The live state really is the benign no-show, whose own recovery is nothing
     // at all: without this the assertion above would pass against a failure that
     // offers the re-invite itself.
-    expect(app.container.textContent).toContain("not a fault on this device");
+    expect(app.container.textContent).toContain(
+      "Agree on a time with your partner and run it again",
+    );
   });
 });
 

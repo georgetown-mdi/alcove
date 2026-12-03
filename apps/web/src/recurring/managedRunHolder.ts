@@ -39,10 +39,9 @@ export function managedRunHolder(
  * wait. A scheduled run's attempt waits up to 10 minutes for the partner, and
  * a schedule turned off ends its window at the attempt after it. */
 const ELSEWHERE_ENDS_SOONER =
-  "To end it sooner, close that window or tab. If it is a scheduled run, " +
-  'turn off "Run this exchange on an agreed schedule" under Local settings ' +
-  "and save: the scheduled run then ends after its current attempt, within " +
-  "about 10 minutes.";
+  "To end it sooner, close that window or tab. For a scheduled run, turn " +
+  "off the schedule under Local settings and save; it ends within about 10 " +
+  "minutes.";
 
 /** What the re-invite controls say while a run holds the exchange. */
 export const REINVITE_HELD_BY_RUN_TEXT: Readonly<

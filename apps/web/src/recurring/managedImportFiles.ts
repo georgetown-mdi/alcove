@@ -40,9 +40,7 @@ export const KEY_FILE_ALONE_REASON =
 
 /** Two files chosen, and not one configuration and one key file. */
 export const NOT_A_PAIR_REASON =
-  "Two files are imported together only as an alcove.yaml and the " +
-  ".alcove.key beside it, and exactly one of them has a name ending in .key. " +
-  "Choose one file, or those two.";
+  "Choose one file, or an alcove.yaml and the .alcove.key beside it.";
 
 /** More than two files chosen. */
 export const TOO_MANY_FILES_REASON =
@@ -54,9 +52,8 @@ export const TOO_MANY_FILES_REASON =
 export const PAIR_IMPORTED_NOTICE: ManagedImportGrantNotice = {
   title: "Imported with its key file",
   lead:
-    "This exchange runs in this browser now. If the command line still runs " +
-    "it on a schedule, stop that first: each run changes the shared secret, " +
-    "and the copy that falls behind can no longer connect to your partner.",
+    "This exchange runs in this browser now. Stop any command-line schedule " +
+    "for it, or the copy that falls behind cannot connect to your partner.",
   consequences: [],
 };
 

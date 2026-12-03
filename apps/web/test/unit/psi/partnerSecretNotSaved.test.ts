@@ -213,7 +213,7 @@ describe("a managed exchange", () => {
       expect(failure.kind).toBe("partner-storage");
       expect(failure.title).toBe(PARTNER_SECRET_NOT_SAVED_TITLE);
       expect(failure.message).toMatch(
-        /^A run stopped because your partner could not save the exchange's new shared secret, and this side had already taken it, so you and your partner now hold different secrets\. This device also kept the earlier secret your partner still holds, so the next run can still reach them\. If your partner's device can save the new secret this time, you are back in step\. If runs keep missing your partner or stopping, ask your partner to re-invite you\.$/,
+        /^A run stopped because your partner could not save the exchange's new shared secret, and this side had already taken it, so you and your partner now hold different secrets\. This device kept the earlier secret your partner has, so the next run can still reach them\. If runs keep missing your partner or stopping, ask your partner to re-invite you\.$/,
       );
       expect(failure.reportedCause).toBeUndefined();
       expect(managedRunRetryable(failure)).toBe(false);
@@ -245,7 +245,7 @@ describe("a managed exchange", () => {
           throw new Error("expected the partner-storage alert");
         expect(failure.kind).toBe("partner-storage");
         expect(failure.message).toMatch(
-          /\. Scheduled runs keep running but cannot reach your partner, and running the exchange again cannot either; it needs a fresh invitation, which keeps your terms and gives the exchange a new secret\.$/,
+          /\. No run can reach your partner until the exchange gets a fresh invitation, which keeps your terms and gives it a new secret\.$/,
         );
         expect(failure.reinvite).toBeUndefined();
         expect(managedRunReinvites(failure)).toBe(true);
@@ -319,7 +319,7 @@ describe("a managed exchange", () => {
         NOW,
       );
       expect(failure?.message).toMatch(
-        /\. Scheduled runs keep running but cannot reach your partner, and running the exchange again cannot either; it needs a fresh invitation/,
+        /\. No run can reach your partner until the exchange gets a fresh invitation/,
       );
     });
 

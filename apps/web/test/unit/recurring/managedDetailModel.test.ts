@@ -265,8 +265,11 @@ describe("runHistoryEntries renders each kept run", () => {
   });
 
   test.each([
-    ["acceptor", "The run before this one stopped before your partner saved"],
-    ["inviter", "Your partner still had the secret from before"],
+    [
+      "acceptor",
+      "This run recovered from the one before, cut off before your partner saved",
+    ],
+    ["inviter", "This run recovered from a run before it that stopped partway"],
   ] as const)(
     "a succeeded run that healed a cut rotation states the %s's heal note",
     (side, note) => {

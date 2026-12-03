@@ -399,11 +399,11 @@ describe("a run in flight in another context", () => {
   });
 });
 
-describe("the notice beside each export", () => {
+describe("the notice for both exports", () => {
   const SCHEDULE_CLAUSE = "turn off its schedule here";
 
-  /** How many places show `notice`: the backup panel and the command-line
-   * panel each show it once. */
+  /** How many places show `notice`: the backup panel shows it once for both
+   * exports, with the command-line panel open beside it. */
   const noticesShown = (notice: string) =>
     page.getByText(notice, { exact: true }).elements().length;
 
@@ -412,7 +412,7 @@ describe("the notice beside each export", () => {
     app.render(createElement(ManagedRunSurface, { id: created.id }));
     await openExportPanel();
 
-    await expect.poll(() => noticesShown(runElsewhereNotice(false))).toBe(2);
+    await expect.poll(() => noticesShown(runElsewhereNotice(false))).toBe(1);
     expect(app.container.textContent).not.toContain(SCHEDULE_CLAUSE);
   });
 
@@ -431,7 +431,7 @@ describe("the notice beside each export", () => {
     app.render(createElement(ManagedRunSurface, { id: created.id }));
     await openExportPanel();
 
-    await expect.poll(() => noticesShown(runElsewhereNotice(true))).toBe(2);
+    await expect.poll(() => noticesShown(runElsewhereNotice(true))).toBe(1);
     expect(runElsewhereNotice(true)).toContain(SCHEDULE_CLAUSE);
   });
 });
@@ -498,7 +498,7 @@ describe("the export leaves the backup indicator exactly where it was", () => {
     // And the backup panel above says which file this browser imports.
     await expect
       .element(
-        page.getByText("Import this file to bring the exchange back", {
+        page.getByText("This browser restores the exchange from this file", {
           exact: false,
         }),
       )

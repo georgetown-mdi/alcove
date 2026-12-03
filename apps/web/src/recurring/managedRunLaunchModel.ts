@@ -192,10 +192,8 @@ function expiredFailure(expires: string): ManagedRunFailure {
     kind: "expired",
     title: "This exchange's shared secret has expired",
     message:
-      `The shared secret expired ${dateTimeLabel(new Date(expires))} ` +
-      "and can no longer be used, so this exchange cannot run again until you " +
-      "re-invite your partner. Set up a fresh invitation with the same partner " +
-      "to continue.",
+      `The shared secret expired ${dateTimeLabel(new Date(expires))}. ` +
+      "Re-invite your partner to run this exchange again.",
     recovery: "reinvite",
   };
 }
@@ -213,11 +211,9 @@ const NOT_RUNNABLE_FAILURE: ManagedRunFailure = {
   kind: "custody-unreadable",
   title: "This exchange's stored copy can no longer be run",
   message:
-    "This exchange's stored copy is no longer one this page can run: it was " +
-    "deleted, replaced, or holds only a configuration. The run stopped before " +
-    "reading your file and before connecting. Nothing left this device, and " +
-    "your partner was not contacted. Reload the list and open the exchange " +
-    "again.",
+    "This exchange's stored copy was deleted, replaced, or holds only a " +
+    "configuration, so the run stopped before reading your file and nothing " +
+    "left this device. Reload the list and open it again.",
   recovery: "none",
 };
 
@@ -227,12 +223,9 @@ const RECORDED_CUSTODY_UNREADABLE_FAILURE: ManagedRunFailure = {
   kind: "custody-unreadable",
   title: "Part of this exchange's stored copy could not be read",
   message:
-    "The last run stopped before reading your file and before connecting, " +
-    "because this browser could not read this exchange's stored copy. " +
-    "Nothing left this device, nothing here changed, and your partner was " +
-    "not contacted. Reload the list and open the exchange again; if a run " +
-    "stops the same way, running it again will not help until this browser " +
-    "can read it.",
+    "This browser could not read this exchange's stored copy, so the run " +
+    "stopped before reading your file and nothing left this device. Reload " +
+    "the list and open it again.",
   recovery: "none",
 };
 
@@ -254,11 +247,8 @@ const STOPPED_FAILURE: ManagedRunFailure = {
   kind: "stopped",
   title: "This run was stopped",
   message:
-    "You stopped this run while it waited for your partner, to create a " +
-    "fresh invitation or change the relay registration. Nothing was " +
-    "exchanged and nothing from the run was saved. Run it again when you " +
-    "are ready; after a fresh invitation, the run connects once your " +
-    "partner has accepted it.",
+    "You stopped this run before anything was exchanged. Run it again when " +
+    "you are ready.",
   recovery: "none",
 };
 
@@ -283,15 +273,10 @@ const MISSED_FAILURE: ManagedRunFailure = {
   kind: "missed",
   title: "Your partner did not arrive",
   message:
-    "This run waited for your partner and they never connected, so nothing was " +
-    "exchanged and none of your records left this device. That is not a fault " +
-    "on this device: agree on a time with your partner over your usual " +
-    "channel, and run this exchange again when they are ready. " +
-    `${RAN_ELSEWHERE_IMPORT_REMEDY} ` +
-    "If they were running their side at a time you agreed on and this keeps " +
-    "happening, re-invite your partner to reconnect; the exchange keeps your " +
-    "terms, gets a new secret, and uses the coordination server the new " +
-    "invitation names.",
+    "Your partner did not connect, so nothing was exchanged and none of your " +
+    "records left this device. Agree on a time with your partner and run it " +
+    `again. ${RAN_ELSEWHERE_IMPORT_REMEDY} ` +
+    "If this keeps happening at agreed times, re-invite your partner.",
   recovery: "none",
 };
 
@@ -301,10 +286,9 @@ const INPUT_FAILURE: ManagedRunFailure = {
   kind: "input",
   title: INPUT_FAILURE_TITLE,
   message:
-    "The input file for this run is missing, could not be read, or does not " +
-    "have the columns this exchange needs. Check that the file is in place " +
-    `- where this exchange has a folder, as ${MANAGED_INPUT_FILE_NAME} in ` +
-    "it - and matches the agreed terms, then try again.",
+    "The input file is missing, unreadable, or lacks the columns this " +
+    `exchange needs. Check the file (${MANAGED_INPUT_FILE_NAME} in this ` +
+    "exchange's folder, where it has one) and try again.",
   recovery: "retry",
 };
 
@@ -314,10 +298,9 @@ const INPUT_FAILURE: ManagedRunFailure = {
 const INPUT_PERMISSION_FAILURE_READWRITE: ManagedRunFailure = {
   ...INPUT_FAILURE,
   message:
-    "The run stopped before connecting because this site was not allowed to " +
-    "edit this exchange's folder, so the input file was not read and nothing " +
-    "left this device. Choose the folder again on this exchange's page, or " +
-    "run this exchange again and allow access if your browser asks.",
+    "This site was not allowed to edit the folder, so your file was not read " +
+    "and nothing left this device. Choose the folder again, or run again and " +
+    "allow access.",
 };
 
 /** The input state where a scheduled run's standing permission to read the
@@ -327,10 +310,9 @@ const INPUT_PERMISSION_FAILURE_READWRITE: ManagedRunFailure = {
 const INPUT_PERMISSION_FAILURE_READ: ManagedRunFailure = {
   ...INPUT_FAILURE,
   message:
-    "The run stopped before connecting because this site's permission to " +
-    "read this exchange's folder lapsed, so the input file was not read and " +
-    "nothing left this device. Open the exchange and run it attended, or " +
-    "choose the folder again on this exchange's page.",
+    "This site's permission to read the folder lapsed, so your file was not " +
+    "read and nothing left this device. Run it yourself, or choose the " +
+    "folder again.",
 };
 
 /** Which input state a launch error lands on: the one naming the file the run
@@ -357,10 +339,9 @@ function inputFailure(error: unknown): ManagedRunFailure {
   return {
     ...INPUT_FAILURE,
     message:
-      `The run stopped before connecting because the folder "${folderName}" ` +
-      `has no file named ${fileName}, and nothing left this device. Put this ` +
-      `run's input in that folder as ${fileName}, or choose a different ` +
-      `folder for this exchange, then try again.`,
+      `The folder "${folderName}" has no file named ${fileName}, so the run ` +
+      `stopped before connecting and nothing left this device. Put your ` +
+      `input there as ${fileName}, or choose another folder.`,
   };
 }
 
@@ -376,12 +357,9 @@ const TERMS_SHORTFALL_FAILURE: ManagedRunFailure = {
   kind: "terms-shortfall",
   title: TERMS_SHORTFALL_FAILURE_TITLE,
   message:
-    "The run stopped before connecting because your input file cannot supply " +
-    "every linkage key this exchange agreed to match on, and nothing left this " +
-    "device. Running it again with the same file stops the same way - this is " +
-    "not a connection problem. Run it with a file that covers every agreed key, " +
-    "or set the exchange up again with your partner over the keys both your " +
-    "files can supply.",
+    "Your input file cannot supply every agreed linkage key, so the run " +
+    "stopped and nothing left this device. Use a file that can, or set the " +
+    "exchange up again.",
   recovery: "restate",
 };
 
@@ -397,10 +375,9 @@ export const TERMS_CHANGE_FAILURE: ManagedRunFailure = {
   kind: "terms-change",
   title: TERMS_CHANGE_FAILURE_TITLE,
   message:
-    "Your partner's linkage terms changed since this exchange last ran, and " +
-    "this run did not take them on. Running it again stops the same way " +
-    "until you apply the change to this exchange or your partner goes back " +
-    "to the terms you agreed on.",
+    "Your partner's linkage terms changed and this run did not take them on. " +
+    "Runs stop until you apply the change or your partner returns to the " +
+    "agreed terms.",
   recovery: "none",
 };
 
@@ -412,9 +389,9 @@ export const TERMS_CHANGE_DECLINED_FAILURE: ManagedRunFailure = {
   kind: "terms-change",
   title: TERMS_CHANGE_FAILURE_TITLE,
   message:
-    "Your partner's linkage terms changed since this exchange last ran, and " +
-    "the change was declined, so this exchange was not changed. Run the " +
-    "exchange again to see the change and accept or decline it.",
+    "Your partner's linkage terms changed and the change was declined, so " +
+    "this exchange is unchanged. Run it again to see the change and accept " +
+    "or decline it.",
   recovery: "retry",
 };
 
@@ -426,10 +403,9 @@ export const TERMS_CHANGE_TAKEN_ON_FAILURE: ManagedRunFailure = {
   kind: "terms-change",
   title: "Run the exchange again",
   message:
-    "Your partner's changed linkage terms were saved to this exchange. They " +
-    "change terms this run was prepared under, so it stopped before any " +
-    "linkage key or data moved. Run the exchange again to exchange under the " +
-    "new terms.",
+    "Your partner's changed linkage terms were saved to this exchange, so " +
+    "this run stopped before any linkage key or data moved. Run the exchange " +
+    "again to use them.",
   recovery: "retry",
 };
 
@@ -491,9 +467,8 @@ const SINGLE_COLUMN_SHORTFALL_FAILURE: ManagedRunFailure = {
   kind: "terms-shortfall",
   title: TERMS_SHORTFALL_FAILURE_TITLE,
   message:
-    "The run stopped before connecting because your input file read as a " +
-    "single column, which cannot supply every linkage key this exchange " +
-    "agreed to match on, and nothing left this device. " +
+    "Your input file was read as a single column, so the run stopped before " +
+    "connecting and nothing left this device. " +
     SINGLE_COLUMN_DELIMITER_REMEDY,
   recovery: "restate",
 };
@@ -613,9 +588,8 @@ function partnerStorageFailure(
       partnerStorageReach(record, now) === "not-kept-after-success"
         ? `${stopped} It needs a fresh invitation, which keeps your terms ` +
           "and gives the exchange a new secret."
-        : `${stopped} Scheduled runs keep running but cannot reach your ` +
-          "partner, and running the exchange again cannot either; it needs a " +
-          "fresh invitation, which keeps your terms and gives the exchange a " +
+        : `${stopped} No run can reach your partner until the exchange ` +
+          "gets a fresh invitation, which keeps your terms and gives it a " +
           "new secret.",
     recovery: "reinvite",
   };
@@ -719,10 +693,8 @@ const STORAGE_FAILURE: ManagedRunFailure = {
   kind: "storage",
   title: STORAGE_FAILURE_TITLE,
   message:
-    "The last run connected but could not save its updated secret on this " +
-    "device, so you and your partner may now hold different secrets. Re-invite " +
-    "your partner to reconnect; the exchange keeps your terms, gets a new " +
-    "secret, and uses the coordination server the new invitation names.",
+    "The last run could not save its new secret on this device, so you and " +
+    "your partner may now hold different secrets. Re-invite your partner.",
   recovery: "reinvite",
 };
 
@@ -736,10 +708,9 @@ const STORAGE_NEXT_RUN_HEALS_FAILURE: ManagedRunFailure = {
   kind: "storage",
   title: STORAGE_FAILURE.title,
   message:
-    "The last run connected but could not save its updated secret on this " +
-    `device. ${PARTNER_KEPT_SECRET_NEXT_RUN_REACHES} ` +
-    `${REINVITE_IF_RUNS_KEEP_FAILING}; the exchange keeps your terms, gets a ` +
-    "new secret, and uses the coordination server the new invitation names.",
+    "The last run could not save its new secret on this device. " +
+    `${PARTNER_KEPT_SECRET_NEXT_RUN_REACHES} ` +
+    `${REINVITE_IF_RUNS_KEEP_FAILING}.`,
   recovery: "reinvite",
   reinvite: "if-runs-keep-failing",
 };
@@ -754,12 +725,9 @@ const PARTIAL_ROTATION_FAILURE: ManagedRunFailure = {
   kind: "partial-rotation",
   title: PARTIAL_ROTATION_FAILURE_TITLE,
   message:
-    "A run stopped during its key exchange before it could save the updated " +
-    "secret on this device, and a run since then did not connect to your " +
-    "partner. " +
-    "Your partner probably saved a secret this device does not have. " +
-    "Re-invite your partner to reconnect; the exchange keeps your terms, gets " +
-    "a new secret, and uses the coordination server the new invitation names.",
+    "A run stopped before saving the new secret, and a later " +
+    "run did not reach your partner, who probably has a secret this device " +
+    "lacks. Re-invite your partner.",
   recovery: "reinvite",
 };
 
@@ -772,11 +740,8 @@ const IMPORTED_FAILURE: ManagedRunFailure = {
   kind: "imported",
   title: IMPORTED_FAILURE_TITLE,
   message:
-    "This exchange was restored from a backup or key file, and no run has " +
-    "succeeded since, so it may be one you and your partner have already " +
-    `moved past. ${IMPORTED_FAILURE_REMEDY} to reconnect. After a re-invite, ` +
-    "the exchange keeps your terms, gets a new secret, and uses the " +
-    "coordination server the new invitation names.",
+    "No run has succeeded since this exchange was restored, so it may be out " +
+    `of date. ${IMPORTED_FAILURE_REMEDY} to reconnect.`,
   recovery: "reinvite",
 };
 
@@ -841,11 +806,9 @@ const UNEXPLAINED_FAILURE: ManagedRunFailure = {
   kind: "unexplained",
   title: UNEXPLAINED_FAILURE_TITLE,
   message:
-    "This run connected but could not verify your partner, and nothing on this " +
-    "device explains why. This can be an ordinary problem on your partner's " +
-    "side - or a sign someone is interfering. Do not just re-invite: confirm " +
-    "with your partner on your usual trusted channel first, using the message " +
-    "below.",
+    "This run could not verify your partner: an ordinary problem on their " +
+    "side, or a sign someone is interfering. Confirm with your partner " +
+    "before you re-invite.",
   recovery: "confirm",
 };
 
@@ -1345,10 +1308,7 @@ const INVITER_REINVITE_RECOVERY: ManagedReinviteRecoveryCopy = {
   lead: "Re-invite your partner.",
   body: [
     "This keeps your agreed terms and replaces the secret. The fresh " +
-      "invitation names this exchange's coordination server. It " +
-      "includes a new one-time secret, " +
-      "so send it over your usual trusted channel, exactly as you did the " +
-      "first time.",
+      "invitation names this exchange's coordination server.",
   ],
 };
 
@@ -1358,16 +1318,12 @@ const INVITER_REINVITE_RECOVERY: ManagedReinviteRecoveryCopy = {
 const ACCEPTOR_REINVITE_RECOVERY: ManagedReinviteRecoveryCopy = {
   lead: "Ask your partner to re-invite.",
   body: [
-    "Ask your partner to send you a fresh invitation for this exchange over " +
-      "your usual trusted channel, then open its link to accept it. That " +
-      "re-establishes the connection with a new secret; your terms are " +
-      "unchanged.",
-    "Saving the accepted invitation as a recurring exchange adds a second one " +
-      "rather than updating this one, and nothing here reconciles the two. " +
-      "Once you have saved it, remove this superseded exchange with the " +
-      "Remove button below, or the one beside it in your recurring exchanges " +
-      "list. Left in place, it still offers a run that fails, because its " +
-      "secret is the one the fresh invitation replaces.",
+    "Ask your partner for a fresh invitation over your usual trusted " +
+      "channel, then open its link. It keeps your terms and uses the " +
+      "coordination server it names.",
+    "Saving the accepted invitation adds a second exchange. Once you have " +
+      "saved it, remove this one with the Remove button below: its runs " +
+      "fail.",
   ],
 };
 

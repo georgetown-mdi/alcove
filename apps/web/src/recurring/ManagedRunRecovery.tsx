@@ -465,10 +465,8 @@ function ConfirmationPanel({
     <div className={styles.callout}>
       <p className={styles.calloutLead}>Confirm with your partner first.</p>
       <p className={styles.small}>
-        Copy this message and send it to your partner on the trusted channel you
-        use for this partnership (not a reply to whatever arrived here). It asks
-        them to confirm their identity, report what their own tool saw, and say
-        whether they ran from more than one place.
+        Send this message to your partner on your usual trusted channel, not as
+        a reply to whatever arrived here.
       </p>
       <ForwardableMessage
         label="Message to your partner"
@@ -518,11 +516,8 @@ export function ReinvitePanel({
     <div className={styles.callout} ref={panelRef}>
       <p className={styles.calloutLead}>Send this fresh invitation.</p>
       <p className={styles.small}>
-        Send this to your partner over your usual trusted channel (for example,
-        secure email). It includes a new one-time secret, so treat it as
-        confidential - every re-invite puts a fresh secret on that channel, so
-        it must stay trusted each time. Your partner accepts it by opening the
-        link.
+        Send this to your partner over your usual trusted channel. It includes a
+        new one-time secret, so keep it confidential.
       </p>
       <CopyRow label="Invitation as a link" value={reinvite.deepLink} />
       <CopyRow

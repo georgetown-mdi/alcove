@@ -259,10 +259,9 @@ function skippedNotice(
     title: NOTICE_TITLES.skipped,
     body:
       `${name} skipped a scheduled run because ${answered} about a failed ` +
-      `run, and scheduled runs stay stopped until you clear that answer. ` +
-      `Once your partner confirms on a channel you trust, open this exchange ` +
-      `from ${RECURRING_EXCHANGES_SCREEN} in this app and choose ` +
-      `"${COMPROMISE_ACKNOWLEDGE_LABEL}", or remove the exchange.`,
+      `run. Once your partner confirms on a trusted channel, open it in ` +
+      `${RECURRING_EXCHANGES_SCREEN} and choose ` +
+      `"${COMPROMISE_ACKNOWLEDGE_LABEL}", or remove it.`,
     tag: noticeTag(record.id, "skipped"),
   };
 }
@@ -280,10 +279,9 @@ function partialRotationNotice(
     kind: "partial-rotation",
     title: NOTICE_TITLES["partial-rotation"],
     body:
-      `${name}: a run stopped during its key exchange before it saved the ` +
-      `updated secret on this device, and a scheduled run since then did not ` +
-      `connect to your partner. Your partner probably saved a secret this device ` +
-      `does not have. Open this app and re-invite your partner.`,
+      `${name}: a run stopped before saving the new secret on this device, ` +
+      `and a later scheduled run did not reach your partner. Open this app ` +
+      `and re-invite your partner.`,
     tag: noticeTag(record.id, "partial-rotation"),
   };
 }
@@ -302,9 +300,8 @@ function importedNotice(
     title: NOTICE_TITLES.imported,
     body:
       `${name} was restored from a backup or key file, and a scheduled run ` +
-      `since then did not connect to your partner, so it may be a copy you ` +
-      `and your partner have already moved past. ` +
-      `${IMPORTED_FAILURE_REMEDY}. Open this app to do either.`,
+      `since then did not connect to your partner. ` +
+      `${IMPORTED_FAILURE_REMEDY} in this app.`,
     tag: noticeTag(record.id, "imported"),
   };
 }
@@ -333,9 +330,9 @@ function failureNotice(
       kind: "input",
       title: NOTICE_TITLES.input,
       body:
-        `${name} could not run: its input file is missing, could not be read, ` +
-        `or does not have the columns this exchange needs. Put the file back ` +
-        `in place; every later window stops the same way until you do.`,
+        `${name} could not run: its input file is missing, unreadable, or ` +
+        `lacks the columns this exchange needs. Put the file back in place; ` +
+        `later windows stop until you do.`,
       tag: noticeTag(record.id, "input"),
     };
   if (tier === "terms-shortfall") {
@@ -344,15 +341,11 @@ function failureNotice(
       kind: "terms-shortfall",
       title: NOTICE_TITLES["terms-shortfall"],
       body: singleColumn
-        ? `${name} stopped before connecting because its input file was read as ` +
-          `a single column, which cannot supply every linkage key this ` +
-          `exchange agreed to match on, and nothing left this device. ` +
-          SINGLE_COLUMN_DELIMITER_REMEDY
-        : `${name} stopped before connecting because its input file cannot ` +
-          `supply every linkage key this exchange agreed to match on, and ` +
-          `nothing left this device. Open this app and run it with a file ` +
-          `that covers every agreed key, or set the exchange up again with ` +
-          `your partner.`,
+        ? `${name} stopped before connecting: its input file was read as a ` +
+          `single column. ${SINGLE_COLUMN_DELIMITER_REMEDY}`
+        : `${name} stopped before connecting: its input file cannot supply ` +
+          `every agreed linkage key. Open this app and use a file that can, ` +
+          `or set the exchange up again.`,
       tag: noticeTag(
         record.id,
         singleColumn ? "terms-shortfall:single-column" : "terms-shortfall",
@@ -365,14 +358,12 @@ function failureNotice(
       title: NOTICE_TITLES["terms-change"],
       body:
         local?.termsProposal !== undefined
-          ? `${name} stopped because your partner's linkage terms changed and a ` +
-            `scheduled run cannot ask you about the change. Open this app to ` +
-            `review the change and apply or decline it; every later window stops ` +
-            `the same way until you do.`
-          : `${name} stopped because your partner's linkage terms changed, and ` +
-            `the change was declined. Open this app and run the exchange to ` +
-            `see the change and accept or decline it; every later window stops ` +
-            `the same way until you do.`,
+          ? `${name} stopped: your partner's linkage terms changed. Open this ` +
+            `app to apply or decline the change; later windows stop until you ` +
+            `do.`
+          : `${name} stopped: your partner's linkage terms changed and the ` +
+            `change was declined. Open this app and run it to accept or ` +
+            `decline; later windows stop until you do.`,
       tag: noticeTag(record.id, "terms-change"),
     };
   if (tier === "partner-set-too-large")
@@ -458,10 +449,9 @@ function failureNotice(
     kind: "unexplained",
     title: NOTICE_TITLES.unexplained,
     body:
-      `${name} connected but could not verify your partner, and nothing on ` +
-      `this device explains why. Open this app for the message to send your ` +
-      `partner on your usual trusted channel, and confirm with them before ` +
-      `you re-invite.`,
+      `${name} could not verify your partner. Open this app for the message ` +
+      `to send them on your usual trusted channel, and confirm with them ` +
+      `before you re-invite.`,
     tag: noticeTag(record.id, "unexplained"),
   };
 }

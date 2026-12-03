@@ -205,7 +205,7 @@ describe("read-failed recovery listing", () => {
     // With the offending record gone, the reload recovers to the normal run
     // surface: the good record renders as a runnable row.
     await expect
-      .element(page.getByRole("button", { name: "Run" }))
+      .element(page.getByRole("button", { name: "Open exchange" }))
       .toBeInTheDocument();
     expect(page.getByText("Unreadable record").query()).toBeNull();
   });

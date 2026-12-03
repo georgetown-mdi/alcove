@@ -38,24 +38,20 @@ export function termsChangeQuestionText(
 ): string {
   return withMatchingKeyTurnedOff(
     continuable
-      ? "Your partner's terms differ from the ones this exchange holds, as " +
-          "shown below. Accept to save them to this exchange and continue " +
-          "this run under them. Decline to stop this run and leave the " +
+      ? "Your partner's terms differ, as shown below. Accept to save them " +
+          "and continue this run, or Decline to stop it and keep the " +
           "exchange as it is."
-      : "Your partner's terms differ from the ones this exchange holds, as " +
-          "shown below, including terms this run was prepared under. Accept " +
-          "to save them to this exchange; this run then stops, and the next " +
-          "run uses them. Decline to stop this run and leave the exchange as " +
-          "it is.",
+      : "Your partner's terms differ, as shown below. This run stops either " +
+          "way: Accept to save them for the next run, or Decline to keep " +
+          "the exchange as it is.",
     matchingKeyTurnedOff,
   );
 }
 
 const TERMS_PROPOSAL_TEXT =
-  "A scheduled run stopped because your partner's terms differ from the " +
-  "ones this exchange holds, as shown below. Apply them to save them to this " +
-  "exchange, then run it again. Decline to leave the exchange as it is; its " +
-  "runs stop the same way until your partner goes back to the agreed terms.";
+  "A scheduled run stopped because your partner's terms differ, as shown " +
+  "below. Apply them and run again, or Decline; runs stop until your " +
+  "partner returns to the agreed terms.";
 
 /**
  * What the kept proposal's panel says above the change, naming the

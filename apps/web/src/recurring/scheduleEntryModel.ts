@@ -392,7 +392,7 @@ export const PARTNER_SCHEDULE_NOT_A_SCHEDULE =
 /** Why a pasted schedule filled nothing: its window opens on a second the time
  * field cannot hold. */
 export const PARTNER_SCHEDULE_HAS_SECONDS =
-  "That schedule's window opens at a time with seconds, which these fields cannot hold. Agree on a window that opens on a whole minute with your partner and enter it below.";
+  "That schedule's window opens at a time with seconds. Agree on a whole-minute time with your partner and enter it below.";
 
 /** Why a pasted schedule filled nothing: its next few windows each fall in an
  * hour this device's clock shows twice, so no wall-clock time names them. */

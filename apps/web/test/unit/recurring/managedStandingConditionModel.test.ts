@@ -51,7 +51,7 @@ describe("managedStandingConditionView", () => {
     // It states that the runs after it clear nothing, so the operator does not
     // take a green run as the all-clear.
     expect(view?.message).toMatch(
-      /That can be an ordinary problem on your partner's side, or a sign someone is interfering\. Confirm with your partner before you re-invite them\. A later run, even a successful one, does not clear this\.$/,
+      /an ordinary problem on their side, or a sign someone is interfering\. Confirm with your partner before you re-invite\. A later run, even a successful one, does not clear this\.$/,
     );
     expect(view?.message).not.toMatch(/still here/);
   });
@@ -251,9 +251,7 @@ describe("managedStandingConditionView", () => {
       "This exchange was restored from a backup or key file",
     );
     expect(view?.message).toContain(
-      "A restored copy can hold an older secret your partnership no longer " +
-        "uses, which would explain the failure. Re-invite your partner to " +
-        "reconnect.",
+      "this restored copy may have an older secret. Re-invite your partner.",
     );
     expect(view?.message).not.toMatch(/rotated past/);
   });
@@ -291,7 +289,7 @@ describe("managedStandingConditionView", () => {
         NOW,
       );
       expect(view?.message).toMatch(
-        /This device also kept the earlier secret your partner still holds, so the next run can still reach them\. If your partner's device can save the new secret this time, you are back in step\. If runs keep missing your partner or stopping, ask your partner to re-invite you\. Once a later run succeeds, you are both on the new secret and this alert clears itself\.$/,
+        /This device kept the earlier secret your partner has, so the next run can still reach them\. If runs keep missing your partner or stopping, ask your partner to re-invite you\. Once a later run succeeds, you are both on the new secret and this alert clears itself\.$/,
       );
       expect(view?.message).not.toMatch(/does not clear this/);
       expect(view?.reinvite).toBe("if-runs-keep-failing");
@@ -358,7 +356,7 @@ describe("managedStandingConditionView", () => {
         expect(kept?.message).not.toMatch(/same secret again/);
         expect(kept?.message).not.toMatch(/clears itself/);
         expect(kept?.message).toMatch(
-          /This device also kept the earlier secret your partner still holds, so the next run can still reach them\..* A later run, even a successful one, does not clear this\.$/,
+          /This device kept the earlier secret your partner has, so the next run can still reach them\..* A later run, even a successful one, does not clear this\.$/,
         );
         expect(kept?.reinvite).toBe("if-runs-keep-failing");
         const notKept = managedStandingConditionView(

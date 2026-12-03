@@ -128,7 +128,7 @@ Line numbers are as of staging `5bc628eac` and move with any edit above them.
 | R17 | `recurring/ManagedExchangeDetail.tsx:918` | "That folder was not removed" | Stop-using failed | Try again | Runs keep writing there | hosted; no | status | keep |
 | R18 | `recurring/ManagedExchangeDetail.tsx:991` | `REPEATED_MISS_TITLE` | Windows missed repeatedly | Coordinate with partner | Runs keep missing | hosted; no | status | keep |
 | R19 | `recurring/ManagedExchangeDetail.tsx:996` | `UNCHANGED_INPUT_TITLE` | Input older than the last run | Replace the input file | Same period linked again | hosted; no | status | info (close call) |
-| R20 | `recurring/ManagedExchangeDetail.tsx:1057` | Result could exceed browser storage (run history) | Scheduled; projected result large | Grant a folder or change terms | Result not kept | hosted; no | status | merge into R14 (close call) |
+| R20 | `recurring/ManagedExchangeDetail.tsx:1057` | Result could exceed browser storage (run history) | Scheduled; projected result large | Grant a folder or change terms | Result not kept | hosted; no | status | removed from the run history; R14 alone shows it |
 | R21 | `recurring/ManagedExchangeDetail.tsx:1172` | "These results cannot be read" | Parked store unreadable | Clear what is kept | Scheduled results cannot park | hosted; no | status | keep |
 | R22 | `recurring/ManagedExchangeDetail.tsx:1504` | Record missing, note unreadable | Unfiled-run note unreadable | Record it in own compliance files | Accounting short an entry | hosted; no | status | keep |
 | R23 | `recurring/ManagedExchangeDetail.tsx:1521` | Record missing, note from newer app | Stale page | Reload | Accounting short an entry | hosted; no | status | keep |

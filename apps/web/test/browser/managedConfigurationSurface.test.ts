@@ -81,7 +81,7 @@ describe("the surface of an imported configuration", () => {
 
     await expect
       .element(
-        page.getByText("without the .alcove.key file it runs under", {
+        page.getByText("was imported without its .alcove.key", {
           exact: false,
         }),
       )
@@ -608,13 +608,13 @@ describe("the list row of an imported configuration", () => {
       )
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole("button", { name: "Open" }))
+      .element(page.getByRole("button", { name: "Open exchange" }))
       .toBeInTheDocument();
     expect(page.getByRole("button", { name: "Run" }).query()).toBe(null);
     expect(page.getByText("Back up this exchange").query()).toBe(null);
   });
 
-  test("states a signing block beside the Open action in place of Run", async () => {
+  test("states a signing block beside the Open exchange action in place of Run", async () => {
     await createManagedExchange({
       ...configurationOnly(),
       exchangeFile: {
@@ -634,7 +634,7 @@ describe("the list row of an imported configuration", () => {
       )
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole("button", { name: "Open" }))
+      .element(page.getByRole("button", { name: "Open exchange" }))
       .toBeInTheDocument();
     expect(page.getByRole("button", { name: "Run" }).query()).toBe(null);
   });

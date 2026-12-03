@@ -135,12 +135,9 @@ describe("a backup file the artifact schema rejects", () => {
 
     expect(reason).toBe(UNRECOGNIZED_IMPORT_REASON);
     expect(reason).toBe(
-      "This app does not recognize what the backup file holds. It may have " +
-        "been exported by a newer version of this app than this page is " +
-        "running: reload this page to use the current version, or export the " +
-        "backup again from the device that wrote this file. Otherwise check " +
-        "that you chose the backup file you exported and that it was not " +
-        "modified.",
+      "This backup file is not recognized, possibly from a newer version of " +
+        "this app. Reload this page, export it again, or check it is the file " +
+        "you exported.",
     );
   });
 
@@ -292,19 +289,19 @@ describe("what a backup import says about an exchange already listed", () => {
       expect(reason).toContain('"Riverbend quarterly"');
     expect(alreadyHeldBackupImportReason("")).toMatch(/^That exchange /);
     expect(liveCopyImportReason(runningCopies(""))).toMatch(
-      /^An exchange in the list /,
+      /^Nothing was imported: an exchange in the list /,
     );
   });
 
   test("the possible live copy states nothing was imported and the three ways on", () => {
     const reason = liveCopyImportReason(runningCopies("Riverbend quarterly"));
-    expect(reason).toContain("Nothing was imported.");
-    expect(reason).toMatch(/this backup is the newer one: replace the saved/);
+    expect(reason).toMatch(/^Nothing was imported: /);
     expect(reason).toMatch(
-      /run history and accounting of disclosures are kept/,
+      /If it ran elsewhere since it last ran here, replace the saved copy/,
     );
-    expect(reason).toMatch(/older than the saved copy, keep the saved copy/);
-    expect(reason).toMatch(/add the backup as a new exchange/);
+    expect(reason).toMatch(/keeping its run history and accounting/);
+    expect(reason).toMatch(/otherwise keep the saved copy/);
+    expect(reason).toMatch(/add it as a new one/);
     expect(reason).not.toMatch(/open it from the list/i);
   });
 
@@ -312,15 +309,14 @@ describe("what a backup import says about an exchange already listed", () => {
     const reason = liveCopyImportReason(
       runningCopies("Riverbend quarterly", "", "Weekly"),
     );
-    expect(reason).toMatch(/^3 exchanges in the list /);
+    expect(reason).toMatch(/^Nothing was imported: 3 saved exchanges /);
     expect(reason).toContain(
       '"Riverbend quarterly", "Weekly", and 1 with no name',
     );
-    expect(reason).toContain("Nothing was imported.");
-    expect(reason).toMatch(/replace that saved copy with it/);
-    expect(reason).toMatch(/keep the saved copies/);
+    expect(reason).toMatch(/replace that copy/);
+    expect(reason).toMatch(/otherwise keep them/);
     expect(liveCopyImportReason(runningCopies("", ""))).toMatch(
-      /^2 exchanges in the list have /,
+      /^Nothing was imported: 2 saved exchanges have /,
     );
   });
 
@@ -329,11 +325,10 @@ describe("what a backup import says about an exchange already listed", () => {
       { id: "a", label: "Riverbend", state: "configuration-only" },
     ]);
     expect(reason).toBe(
-      '"Riverbend" holds a configuration without its key file and has the ' +
-        "same terms and the same side as this backup. Nothing was imported. " +
-        "If the backup is of that exchange, replace the saved copy with it. " +
-        "If this is a separate exchange with the same terms, add the backup " +
-        "as a new exchange.",
+      'Nothing was imported: "Riverbend" has this backup\'s terms and side ' +
+        "but no key file. If the backup is of that exchange, replace the " +
+        "saved copy with it. If it is a separate exchange, add it as a new " +
+        "one.",
     );
 
     const configurationOnly = liveCopyImportReason([
@@ -341,16 +336,16 @@ describe("what a backup import says about an exchange already listed", () => {
       { id: "b", label: "", state: "configuration-only" },
     ]);
     expect(configurationOnly).toMatch(
-      /^2 exchanges in the list \("Riverbend", and 1 with no name\)/,
+      /^Nothing was imported: 2 saved exchanges \("Riverbend", and 1 with no name\)/,
     );
-    expect(configurationOnly).toMatch(/none holds its secret/);
-    expect(configurationOnly).toMatch(/replace that saved copy with it/);
+    expect(configurationOnly).toMatch(/none has its secret/);
+    expect(configurationOnly).toMatch(/replace that copy\./);
 
     const mixed = liveCopyImportReason([
       { id: "a", label: "Riverbend", state: "configuration-only" },
       { id: "b", label: "Weekly", state: "runs-here" },
     ]);
-    expect(mixed).toMatch(/Replace one that runs here only if the exchange/);
+    expect(mixed).toMatch(/Replace one that runs here only if it ran/);
     for (const text of [reason, configurationOnly])
       expect(text).not.toMatch(/last ran here|different secret/);
   });
@@ -373,14 +368,14 @@ describe("what a backup import says about an exchange already listed", () => {
 
   test("a held exchange whose saved state cannot be read is named, with removal as the way on", () => {
     expect(alreadyHeldBackupImportReason("Riverbend quarterly", true)).toBe(
-      '"Riverbend quarterly" is in this browser with this backup\'s secret, ' +
-        "but part of its saved state cannot be read, so it cannot be opened. " +
-        "Remove it from the list, then import this backup again.",
+      '"Riverbend quarterly" is in this browser with this backup\'s secret ' +
+        "but cannot be opened: part of its saved state is unreadable. Remove " +
+        "it from the list, then import this backup again.",
     );
     expect(alreadyHeldImportReason("", true)).toBe(
       "That exchange is in this browser with the secret this .alcove.key " +
-        "holds, but part of its saved state cannot be read, so it cannot be " +
-        "opened. Remove it from the list, then import these files again.",
+        "holds but cannot be opened: part of its saved state is unreadable. " +
+        "Remove it from the list, then import these files again.",
     );
     expect(alreadyHeldBackupImportReason("Riverbend quarterly")).toMatch(
       /Open it from the list/,
@@ -410,12 +405,10 @@ describe("an import question where the rotation histories order the copies", () 
       },
     ]);
     expect(newer).toBe(
-      '"Riverbend" has the same terms and the same side as this backup, with ' +
-        "a different secret. Nothing was imported. This backup is newer than " +
-        "the saved copy: replace the saved copy with it, and the saved copy's " +
-        "run history and accounting of disclosures are kept. If this is a " +
-        "separate exchange with the same terms, add the backup as a new " +
-        "exchange.",
+      'Nothing was imported: "Riverbend" has this backup\'s terms and side, ' +
+        "with a different secret. This backup is newer: replace the saved " +
+        "copy with it, keeping its run history and accounting. If it is a " +
+        "separate exchange, add it as a new one.",
     );
     const older = liveCopyImportReason([
       {
@@ -425,12 +418,10 @@ describe("an import question where the rotation histories order the copies", () 
         order: "import-older",
       },
     ]);
-    expect(older).toMatch(
-      /This backup is older than the saved copy, so keep the saved copy\./,
-    );
+    expect(older).toMatch(/This backup is older, so keep the saved copy\./);
     for (const text of [newer, older]) {
-      expect(text).not.toMatch(/If the exchange ran on another device/);
-      expect(text).toMatch(/add the backup as a new exchange\.$/);
+      expect(text).not.toMatch(/If it ran elsewhere/);
+      expect(text).toMatch(/add it as a new one\.$/);
     }
   });
 
@@ -442,14 +433,14 @@ describe("an import question where the rotation histories order the copies", () 
       { id: "a", label: "", state: "runs-here", order: "import-older" },
     ]);
     expect(newer).toMatch(
-      /These files are newer than the saved copy: replace the saved copy with them/,
+      /These files are newer: replace the saved copy with them/,
     );
     expect(older).toMatch(
-      /These files are older than the saved copy, so cancel to keep the saved copy\./,
+      /These files are older, so cancel to keep the saved copy\./,
     );
     for (const text of [newer, older]) {
-      expect(text).not.toMatch(/If the exchange ran from these files/);
-      expect(text).toMatch(/add these files as a new one\.$/);
+      expect(text).not.toMatch(/If it ran from these files/);
+      expect(text).toMatch(/add them as a new one\.$/);
     }
   });
 
@@ -480,10 +471,10 @@ describe("what a pair import says about a stored exchange it may belong to", () 
       { id: "a", label: "Riverbend", state: "configuration-only" },
     ]);
     expect(reason).toContain('"Riverbend"');
-    expect(reason).toMatch(/configuration without its key file/);
+    expect(reason).toMatch(/but no key file/);
     expect(reason).toMatch(/Nothing was imported/);
     expect(reason).toMatch(/complete it with these files/);
-    expect(reason).toMatch(/add these files as a new one/);
+    expect(reason).toMatch(/add them as a new one/);
     expect(reason).not.toMatch(/stop its scheduled run/);
   });
 
@@ -493,7 +484,7 @@ describe("what a pair import says about a stored exchange it may belong to", () 
       { id: "b", label: "", state: "configuration-only" },
     ] as const;
     expect(storedCopyImportReason(copies)).toMatch(
-      /2 exchanges in the list \("Riverbend", and 1 with no name\)/,
+      /2 saved exchanges \("Riverbend", and 1 with no name\)/,
     );
     expect(storedCopyTakeLabel(copies, 0)).toBe('Complete "Riverbend"');
     expect(storedCopyTakeLabel(copies, 1)).toBe("Complete listed exchange 2");
@@ -517,14 +508,14 @@ describe("what a pair import says about a stored exchange it may belong to", () 
   test("one that runs here is offered for replacing, with cancel to keep it", () => {
     const copies = [{ id: "a", label: "", state: "runs-here" }] as const;
     const reason = storedCopyImportReason(copies);
-    expect(reason).toMatch(/^An exchange in the list runs in this browser/);
-    expect(reason).toMatch(/replace the saved copy with them/);
     expect(reason).toMatch(
-      /run history and accounting of disclosures are kept/,
+      /^Nothing was imported: an exchange in the list runs here/,
     );
-    expect(reason).toMatch(/cancel to keep the saved copy/);
+    expect(reason).toMatch(/replace the saved copy with them/);
+    expect(reason).toMatch(/keeping its run history and accounting/);
+    expect(reason).toMatch(/otherwise cancel/);
     expect(reason).not.toMatch(/, keep the saved copy/);
-    expect(reason).toMatch(/add these files as a new one/);
+    expect(reason).toMatch(/add them as a new one/);
     expect(storedCopyTakeLabel(copies, 0)).toBe("Replace the saved copy");
 
     const mixed = [

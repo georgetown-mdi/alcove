@@ -92,7 +92,9 @@ describe("sorting the chosen files", () => {
 describe("what the pair import says", () => {
   test("a landed pair says the exchange runs here now and names the run to stop", () => {
     expect(PAIR_IMPORTED_NOTICE.lead).toContain("runs in this browser now");
-    expect(PAIR_IMPORTED_NOTICE.lead).toContain("stop that first");
+    expect(PAIR_IMPORTED_NOTICE.lead).toContain(
+      "Stop any command-line schedule",
+    );
   });
 
   const webrtcLocator = {

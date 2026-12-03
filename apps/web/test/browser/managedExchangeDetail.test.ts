@@ -2593,7 +2593,11 @@ describe("recovering an accounting this version cannot read", () => {
     // The consequence an operator cannot see for themselves: a still-scheduled
     // exchange keeps disclosing and files nothing until this is cleared.
     await expect
-      .element(page.getByText("cannot add to it either", { exact: false }))
+      .element(
+        page.getByText("runs still disclose but file no record here", {
+          exact: false,
+        }),
+      )
       .toBeInTheDocument();
     // The claim the state held when it had no way out.
     expect(
@@ -2703,7 +2707,12 @@ describe("recovering an accounting this version cannot read", () => {
       .toBeInTheDocument();
     // What is KEPT, which is what separates this from deleting the exchange.
     await expect
-      .element(page.getByText("The exchange itself is kept", { exact: false }))
+      .element(
+        page.getByText(
+          "The exchange and its terms, secret, schedule, and run history are kept",
+          { exact: false },
+        ),
+      )
       .toBeInTheDocument();
     // The export is offered once more here, where it is last available.
     await expect
@@ -2968,7 +2977,7 @@ describe("why an accounting or its note could not be read", () => {
     await expect.element(page.getByText(refusal.message)).toBeInTheDocument();
     await expect
       .element(
-        page.getByText("its record was not saved to the accounting below", {
+        page.getByText("the accounting below is missing at least one entry", {
           exact: false,
         }),
       )
@@ -3046,18 +3055,12 @@ describe("why an accounting or its note could not be read", () => {
     renderReads({ kind: "none" }, { kind: "stale-page" });
 
     await expect
-      .element(
-        page.getByText("from a newer version of this app", { exact: false }),
-      )
-      .toBeInTheDocument();
-    await expect
-      .element(page.getByText("Reload this page", { exact: false }))
+      .element(page.getByText("its record was not saved", { exact: false }))
       .toBeInTheDocument();
     await expect
       .element(
         page.getByText(
-          "Reload this page to see which run (a run under way ends). If this " +
-            "shows again, the run is named once the newer version is back.",
+          "Reload this page to see which run (a run under way ends).",
           { exact: false },
         ),
       )
@@ -3069,7 +3072,7 @@ describe("why an accounting or its note could not be read", () => {
 
     await expect
       .element(
-        page.getByText("its record was not saved to the accounting below", {
+        page.getByText("the accounting below is missing at least one entry", {
           exact: false,
         }),
       )
@@ -3118,24 +3121,19 @@ describe("an accounting a newer version of the app filed", () => {
     // The remedy, and the one cost of taking it on a surface that sits below the
     // run controls.
     await expect
-      .element(page.getByText("Reload this page", { exact: false }))
+      .element(
+        page.getByText("Reload to use the current version", { exact: false }),
+      )
       .toBeInTheDocument();
     await expect
       .element(page.getByText("a run under way ends", { exact: false }))
       .toBeInTheDocument();
-    await expect
-      .element(
-        page.getByText(
-          "If this shows again, these records are read once the newer " +
-            "version is back.",
-          { exact: false },
-        ),
-      )
-      .toBeInTheDocument();
     // Why it is urgent rather than cosmetic: this build's read failure is an
     // append failure too, so a run from this page would file nothing.
     await expect
-      .element(page.getByText("file no record here either", { exact: false }))
+      .element(
+        page.getByText("runs from this page file none here", { exact: false }),
+      )
       .toBeInTheDocument();
   });
 
@@ -3159,10 +3157,6 @@ describe("an accounting a newer version of the app filed", () => {
     expect(
       page.getByText("Until it is cleared", { exact: false }).query(),
     ).toBeNull();
-    // Nothing was destroyed and nothing is claimed about the records.
-    await expect
-      .element(page.getByText("has been changed or deleted", { exact: false }))
-      .toBeInTheDocument();
   });
 
   test("never renders as an empty accounting, and keeps the harmless export", async () => {
@@ -3228,7 +3222,7 @@ describe("an accounting that could not be read at all", () => {
       .toBeInTheDocument();
     // Nothing was destroyed, and nothing is claimed about what is stored.
     await expect
-      .element(page.getByText("has been changed or deleted", { exact: false }))
+      .element(page.getByText("nothing stored was changed", { exact: false }))
       .toBeInTheDocument();
     // The destructive arm is the whole point of the separation: this state has
     // no evidence the records are damaged, so it must not offer to destroy them
@@ -3242,7 +3236,11 @@ describe("an accounting that could not be read at all", () => {
     // And it is not the app-upgrade copy: nothing here says an upgrade stranded
     // the records or that the exchange can no longer add to them.
     expect(
-      page.getByText("cannot add to it either", { exact: false }).query(),
+      page
+        .getByText("runs still disclose but file no record here", {
+          exact: false,
+        })
+        .query(),
     ).toBeNull();
   });
 
@@ -3354,9 +3352,10 @@ describe("the results a scheduled run left for this visit", () => {
   /** The label the parked results file names are built from. */
   const RESULTS_LABEL = "Riverbend quarterly";
   const RESULTS_CSV = "id,county\nA-19,Riverbend\n";
-  /** The two titles the projected-size warning stands under, one where the
-   * schedule is entered and one in the run history. Both state a worst case, so
-   * neither is asserted as a prediction of what the next run will match. */
+  /** The title the projected-size warning stands under where the schedule is
+   * entered, and a run-history title it does not stand under. It states a
+   * worst case, so it is not asserted as a prediction of what the next run
+   * will match. */
   const SCHEDULE_SIZE_WARNING_TITLE =
     "A result on these terms could exceed what this browser keeps";
   const HISTORY_SIZE_WARNING_TITLE =
@@ -3569,17 +3568,16 @@ describe("the results a scheduled run left for this visit", () => {
       .element(page.getByText("210.0 MB", { exact: false }))
       .toBeInTheDocument();
     await expect
-      .element(page.getByText("none were cut down to fit", { exact: false }))
+      .element(
+        page.getByText("none were kept or cut down to fit", { exact: false }),
+      )
       .toBeInTheDocument();
     expect(
       page.getByRole("button", { name: "Download result" }).query(),
     ).toBeNull();
   });
 
-  test("a projection past the bound warns at schedule entry and in the run history", async () => {
-    // Both, and before the run it speaks about: the operator editing the
-    // schedule is present to grant a folder, and the one who is only visiting
-    // reads it beside what the last run did.
+  test("a projection past the bound warns once, at schedule entry", async () => {
     renderParked({
       kind: "parked",
       results: {
@@ -3599,16 +3597,12 @@ describe("the results a scheduled run left for this visit", () => {
     await expect
       .element(page.getByText(SCHEDULE_SIZE_WARNING_TITLE))
       .toBeInTheDocument();
-    await expect
-      .element(page.getByText(HISTORY_SIZE_WARNING_TITLE))
-      .toBeInTheDocument();
-    // The same figures in both places, composed once: the two alerts differ in
-    // where they stand, not in what they say.
+    expect(page.getByText(HISTORY_SIZE_WARNING_TITLE).query()).toBeNull();
     expect(
       page
         .getByText("could match up to 108,000,000 rows", { exact: false })
         .elements(),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
   });
 
   test("no such warning in the run history once the schedule is off", async () => {
@@ -3872,7 +3866,7 @@ describe("a run whose record never reached the accounting", () => {
 
     await expect
       .element(
-        page.getByText("its record was not saved to the accounting below", {
+        page.getByText("the accounting below is missing at least one entry", {
           exact: false,
         }),
       )

@@ -66,8 +66,8 @@ describe("why nothing here runs the exchange", () => {
       const lead = configurationOnlyLead(configuration(channel));
 
       expect(lead).toContain(named);
-      expect(lead).toContain("only live exchanges in the browser");
-      expect(lead).toContain("run it with Alcove on the command line");
+      expect(lead).toContain("which this app cannot run");
+      expect(lead).toContain("with Alcove on the command line");
     },
   );
 
@@ -264,7 +264,7 @@ describe("the settings naming a file by @path", () => {
       );
       expect(text).not.toContain("@/secrets");
     }
-    expect(notice).toContain("This browser does not open them");
+    expect(notice).toContain("which this browser does not open");
     expect(notice).toContain("on the machine that runs the exchange");
   });
 
