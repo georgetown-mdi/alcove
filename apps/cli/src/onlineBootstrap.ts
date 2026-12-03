@@ -29,6 +29,7 @@ import {
   runsSinglePassLink,
   safeParseConnectionConfig,
   UsageError,
+  withTimeout,
 } from "@alcove/core";
 import type {
   BuiltInLinkageRuleSet,
@@ -490,58 +491,77 @@ export function isNetworkFolderPath(folderPath: string): boolean {
 }
 
 /**
- * Refuse a filedrop folder pair taken from the invitation when either folder
- * is not on this computer, before the terms are shown: the pair is the
- * inviter's own paths, which name this computer's folders only where both
- * parties mount the share at the same place. Each folder goes through the
- * run's own check ({@link checkFiledropDirectory}), and the refusal takes its
- * exit code from what that check reports: 66 ({@link InputNotFoundError}) for
- * nothing at the path, 64 ({@link UsageError}) for something other than a
- * folder. A failure the check reports otherwise is left to the run.
+ * The refusal for a filedrop folder pair taken from the invitation when either
+ * folder is not on this computer, checked before the terms are shown: the pair
+ * is the inviter's own paths, which name this computer's folders only where
+ * both parties mount the share at the same place. Undefined when neither
+ * folder is refused. Each folder goes through the run's own check
+ * ({@link checkFiledropDirectory}) under the run's deadline, `deadlineMs`, and
+ * the refusal takes its exit code from what that check reports: 66
+ * ({@link InputNotFoundError}) for nothing at the path, 64
+ * ({@link UsageError}) for something other than a folder. A check that
+ * outlasts the deadline, or fails otherwise, is left to the run.
  *
  * A folder written as a network path ({@link isNetworkFolderPath}) is not
  * opened: opening it would contact a host the partner chose before the
  * operator has agreed to anything. The run checks it after consent.
  */
-export async function assertEndpointFoldersPresent(
+export async function endpointFoldersRefusal(
   directories: EndpointDirectories,
-): Promise<void> {
+  deadlineMs: number,
+): Promise<InputNotFoundError | UsageError | undefined> {
   const { inboundPath, outboundPath } = directories;
-  const problems: Array<{ folderPath: string; code: FolderMissingCode }> = [];
-  for (const folderPath of [inboundPath, outboundPath]) {
-    if (isNetworkFolderPath(folderPath)) continue;
-    try {
-      await checkFiledropDirectory(folderPath);
-    } catch (err) {
-      const cause = failureCauseOf(err);
-      if (cause?.kind === "folder-missing")
-        problems.push({ folderPath, code: cause.code });
-    }
-  }
-  if (problems.length === 0) return;
+  // Both checks at once, so a stalled mount holds the acceptance for one
+  // deadline rather than one per folder.
+  const checked = await Promise.all(
+    [inboundPath, outboundPath].map(
+      async (
+        folderPath,
+      ): Promise<Array<{ folderPath: string; code: FolderMissingCode }>> => {
+        if (isNetworkFolderPath(folderPath)) return [];
+        try {
+          await withTimeout(
+            checkFiledropDirectory(folderPath),
+            deadlineMs,
+            `timed out checking ${folderPath} after ${deadlineMs} ms`,
+          );
+          return [];
+        } catch (err) {
+          const cause = failureCauseOf(err);
+          return cause?.kind === "folder-missing"
+            ? [{ folderPath, code: cause.code }]
+            : [];
+        }
+      },
+    ),
+  );
+  const problems = checked.flat();
+  if (problems.length === 0) return undefined;
+  // Both paths come from the partner's invitation, composed raw for the
+  // display sink to escape.
   const stated = problems
     .map(({ folderPath, code }) =>
       code === "ENOENT"
-        ? `${folderPath} does not exist`
-        : `${folderPath} is not a folder`,
+        ? `"${folderPath}" does not exist`
+        : `"${folderPath}" does not name a folder`,
     )
     .join(" and ");
   const allAbsent = problems.every(({ code }) => code === "ENOENT");
   const ownFoldersStep =
-    "again with your own folders in place of the URL: " +
+    "Run again with your own folders in place of the URL: " +
     OWN_SPLIT_FOLDER_ARGUMENTS_TEMPLATE;
-  const steps = !allAbsent
-    ? `Run ${ownFoldersStep}`
-    : problems.length === 1
-      ? `Mount or create the folder at that path, then run again. Or run ${ownFoldersStep}`
-      : `Mount or create the folders at those paths, then run again. Or run ${ownFoldersStep}`;
-  // Both paths come from the partner's invitation, composed raw for the
-  // display sink to escape.
+  const mountStep =
+    problems.length === 1
+      ? "If the shared folder should be at that same path on this computer, " +
+        "mount it there and run again."
+      : "If the shared folders should be at those same paths on this " +
+        "computer, mount them there and run again.";
   const message =
-    `this invitation names ${inboundPath} as the folder you read from and ` +
-    `${outboundPath} as the folder you write to, and on this computer ` +
-    `${stated}. ${steps}`;
-  throw allAbsent ? new InputNotFoundError(message) : new UsageError(message);
+    `this invitation names "${inboundPath}" as the folder you read from and ` +
+    `"${outboundPath}" as the folder you write to, and on this computer ` +
+    `${stated}. ${ownFoldersStep}` +
+    (allAbsent ? `. ${mountStep}` : "");
+  return allAbsent ? new InputNotFoundError(message) : new UsageError(message);
 }
 
 // --- connection -> endpoint (producer) --------------------------------------

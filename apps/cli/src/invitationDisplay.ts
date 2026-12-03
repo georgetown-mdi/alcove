@@ -287,8 +287,8 @@ function logEndpointDirectoryLines(
  * writes exchange files there and the configuration keeps them (a fresh one
  * records them, a kept one already holds them); offline, the configuration it
  * writes records them for `alcove exchange`. Where the pair takes the place of
- * the URL's path, it says so, and names the arguments that use the
- * operator's own directories instead.
+ * the URL's path, it says so, and where a prompt follows names the arguments
+ * that use the operator's own directories instead.
  */
 function logEndpointDirectories(
   emit: ConsentSurfaceSink,
@@ -298,12 +298,19 @@ function logEndpointDirectories(
   const inPlaceOfUrlPath = replacesUrlPath
     ? ", in place of the path in your URL"
     : "";
-  const ownDirectories = replacesUrlPath
-    ? `To use your own directories, ${promptFollows ? "decline and " : ""}` +
-      "run again with your URL naming the directory you read from, " +
-      "--outbound-path naming the one you write to, and --retain-files."
-    : "To use your own directories, edit the configuration's connection " +
-      "block before running 'alcove exchange'.";
+  // With no prompt the acceptance goes on to write its configuration (and,
+  // offline, its key file, which refuses a second acceptance), so only an edit
+  // to that configuration changes the directories.
+  const ownDirectories =
+    replacesUrlPath && promptFollows
+      ? "To use your own directories, decline and run again with your URL " +
+        "naming the directory you read from, --outbound-path naming the one " +
+        "you write to, and --retain-files."
+      : "To use your own directories, edit the configuration's connection " +
+        "block before " +
+        (runsExchange && !promptFollows
+          ? "the next 'alcove exchange'."
+          : "running 'alcove exchange'.");
   if (runsExchange) {
     emit(
       "This acceptance runs the exchange in the two directories this " +

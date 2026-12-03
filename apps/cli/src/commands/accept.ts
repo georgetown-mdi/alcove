@@ -4,6 +4,7 @@ import {
   assertCountOnlyTransmitsNoColumn,
   compatibilityMessage,
   CONNECTION_BLOCK_NOTICE,
+  DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
   disclosedColumnNames,
   getLogger,
   InternalConsistencyError,
@@ -14,6 +15,7 @@ import {
   quoteTermsValueList,
   redactAndRenderOperatorSuppliedText,
   redactAndSanitizeForDisplay,
+  sanitizeErrorForDisplay,
   UsageError,
 } from "@alcove/core";
 import type {
@@ -110,10 +112,10 @@ import {
 } from "../optionDefinitions";
 import {
   applyEndpointSplitDirectories,
-  assertEndpointFoldersPresent,
   buildDataSpec,
   connectionFromEndpoint,
   endpointDirectoriesOf,
+  endpointFoldersRefusal,
   isFiledropFolderName,
   loadInputRows,
   logOnlineBootstrapOutcome,
@@ -121,6 +123,7 @@ import {
   prepareForOnlineExchange,
   runOnlineBootstrap,
   type EndpointDirectories,
+  type EndpointSplitMerge,
   type ResolvedDataSpec,
 } from "../onlineBootstrap";
 import {
@@ -535,6 +538,48 @@ function withRunTimeouts(
 }
 
 /**
+ * The connection an online acceptance uses: the one its URL and flags build,
+ * validated before the input file is read, with a split pair the invitation's
+ * endpoint names grafted on where no `--outbound-path` overrides it. Host,
+ * port, and credentials stay the URL's.
+ *
+ * A filedrop pair taken from the invitation is checked on this computer under
+ * the run's connect deadline ({@link endpointFoldersRefusal}). An acceptance
+ * that runs the exchange is refused; one under `--no-run` contacts nothing and
+ * leaves the folders to `alcove exchange`, so it is warned and continues.
+ */
+async function onlineAcceptConnection(params: {
+  url: URL;
+  options: CommonBootstrapOptions;
+  token: InvitationToken;
+  run: boolean;
+  log: ReturnType<typeof getLogger>;
+}): Promise<EndpointSplitMerge> {
+  const { url, options, token, run, log } = params;
+  const urlConnection = connectionFromURL(
+    url,
+    connectionOverridesFrom(options),
+  );
+  const seeded =
+    options.outboundPath === undefined
+      ? applyEndpointSplitDirectories(urlConnection, token.connectionEndpoint)
+      : { connection: urlConnection };
+  const { connection, endpointDirectories } = seeded;
+  if (connection.channel !== "filedrop" || endpointDirectories === undefined)
+    return seeded;
+  const refusal = await endpointFoldersRefusal(
+    endpointDirectories,
+    connection.options?.serverConnectTimeoutMs ??
+      DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
+  );
+  if (refusal !== undefined) {
+    if (run) throw refusal;
+    log.warn(sanitizeErrorForDisplay(refusal));
+  }
+  return seeded;
+}
+
+/**
  * Validate and prepare an acceptance without committing any side effect. Throws
  * (for the shared {@link runOrExit} mapper) on any failure; runs the invitation
  * decode before the connection/input work so the `decode -> myTerms ->
@@ -544,11 +589,13 @@ function withRunTimeouts(
  * supplied it: the label is an input to everything below it -- the derived
  * terms, the data spec, the satisfiability check, the prepared exchange -- so it
  * cannot be collected later, at the confirmation prompt, without validating the
- * acceptance twice. It is asked after the invitation has decoded and validated
- * and after the key-file conflict gate, so nobody types a name for an
- * acceptance that was never going to proceed. An acceptance that keeps a
- * configuration already at the path neither asks nor reads the flag: its label
- * is that file's own (see {@link keptConfigurationIdentity}).
+ * acceptance twice. It is asked after the invitation has decoded and validated,
+ * after the key-file conflict gate, and, online, after the URL's connection
+ * and the invitation's folders are checked ({@link onlineAcceptConnection}),
+ * so nobody types a name for an acceptance that was never going to proceed.
+ * An acceptance that keeps a configuration already at the path neither asks
+ * nor reads the flag: its label is that file's own (see
+ * {@link keptConfigurationIdentity}).
  *
  * @internal exported for testing
  */
@@ -626,6 +673,21 @@ export async function validateAccept(params: {
     keptConfig.connection.allowedRelays !== undefined
       ? { allowedRelays: keptConfig.connection.allowedRelays }
       : {};
+  // Ahead of the identity question, which neither the connection nor the
+  // invitation's folders depend on, so a refusal asks the operator nothing.
+  const online =
+    resolved.mode === "online"
+      ? {
+          ...resolved,
+          ...(await onlineAcceptConnection({
+            url: resolved.url,
+            options,
+            token,
+            run,
+            log,
+          })),
+        }
+      : undefined;
   const myIdentity =
     keptConfig !== undefined
       ? keptConfigurationIdentity({
@@ -676,29 +738,14 @@ export async function validateAccept(params: {
   // A configuration at the path is either kept or refused below.
   const keptBlocks = keptDataBlocks(keptConfig);
 
-  if (resolved.mode === "online") {
-    const { url, input, output } = resolved;
-    // Validate the URL before reading the input file, mirroring validateInvite,
-    // so a bad scheme/host fails fast without first parsing the CSV.
-    const urlConnection = connectionFromURL(
+  if (online !== undefined) {
+    const {
       url,
-      connectionOverridesFrom(options),
-    );
-    // When the acceptor did NOT pass --outbound-path (the explicit override,
-    // which wins), a split-directory invitation endpoint seeds the mirror-swapped
-    // inbound/outbound roles and retain trio onto the URL-built connection -- the
-    // online counterpart to the offline path's connectionFromEndpoint. Host,
-    // port, and credentials stay the URL's. A non-split (or absent) endpoint is a
-    // no-op, leaving the URL connection unchanged.
-    const { connection: seededConnection, endpointDirectories } =
-      options.outboundPath === undefined
-        ? applyEndpointSplitDirectories(urlConnection, token.connectionEndpoint)
-        : { connection: urlConnection, endpointDirectories: undefined };
-    if (
-      seededConnection.channel === "filedrop" &&
-      endpointDirectories !== undefined
-    )
-      await assertEndpointFoldersPresent(endpointDirectories);
+      input,
+      output,
+      connection: seededConnection,
+      endpointDirectories,
+    } = online;
     const connection = withWebRTCPeerRole(seededConnection, "acceptor");
     // Only on this online path -- the offline path reports --polling-frequency
     // ignored (see below). connectionFromURL has already rejected a webrtc URL,
