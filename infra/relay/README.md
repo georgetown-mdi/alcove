@@ -49,10 +49,50 @@ such as log forwarding or backups, is the operator's to state.
   Setting: `log-file=stdout` and no `verbose` in
   [`turnserver.conf.tmpl`](turnserver.conf.tmpl). Check:
   [`scripts/relay-logging-posture.test.mjs`](../../scripts/relay-logging-posture.test.mjs).
+- **The relay's table of keys**, on every host, keeps one row for each
+  exchange: its exchange id and its relay key. A row registered with a number
+  of days lapses that many days after it was registered. A row registered
+  with `none` from `register-exchange.sh`, or with `"maxAgeDays": null`
+  through the registrar, lasts until it is revoked or replaced. A row
+  enrolled without a token always lapses 70 minutes after it was enrolled.
+  The sweep runs every ten minutes and deletes the rows that have lapsed, so
+  a row is gone within about 11 minutes of its lapse. Until then its key
+  still works. The sweep writes to the journal one line for each row it
+  deletes, which names the row's exchange id, and a count of the rows it
+  deleted. Setting: `install.sh` turns on `alcove-relay-sweep.timer`, which
+  runs the sweep in `relay_table.py`. Check:
+  [`scripts/relay-exchange-keys.test.mjs`](../../scripts/relay-exchange-keys.test.mjs).
 - **The registrar**, where the host runs one, logs one line for each request
   and one for each key it registers or revokes, with no IP address, key or
-  token. Setting: [`registrar.py`](registrar.py). Check:
+  token. The line for a key names the exchange id. The line for a request
+  names it too, when the request's path is a well-formed exchange path. For
+  a row enrolled without a token, it holds in memory, and writes nowhere,
+  the address that enrolled the row, with the row's exchange id. That
+  address is an IPv4 address, or the /48 that holds an IPv6 address. It
+  drops the address when it revokes the row or when it restarts. After the
+  row lapses, it drops the address by the time it next adds a row enrolled
+  without a token. It keeps counts of enrollments and refusals, with no
+  exchange id and no address, in `/var/lib/alcove-relay/registrar-counters`.
+  Setting: a file at `/etc/alcove-relay/registrar-token` turns the registrar
+  on, and `ALCOVE_RELAY_REGISTRAR_TOKENLESS_ENROLLMENT=on` in `relay.env`
+  turns on enrollment without a token, which is off by default. Check:
   [`scripts/relay-exchange-keys.test.mjs`](../../scripts/relay-exchange-keys.test.mjs).
+- **The WebSocket relay**, where `relay.env` sets
+  `ALCOVE_RELAY_WEBSOCKET_NAME`, logs to the journal a line at each start, a
+  warning when it cannot read the relay's table of keys, and a warning when
+  an exchange's key is not usable, which names that exchange's id. In a
+  minute in which it refused connections at its limits, it logs how many,
+  with no exchange id and no address. Its other lines, a warning when a hello
+  could not be checked, a warning when it cannot write its counts file, and
+  an error when it refuses to start, name no exchange id and no client
+  address. It keeps no key. It reads the table
+  and does not write to it, and it opens no connection of its own. It keeps
+  two counts in `/var/lib/alcove-relay-websocket/counters`. Setting:
+  `ALCOVE_RELAY_WEBSOCKET_NAME` in `relay.env`. Check:
+  [`scripts/relay-websocket.test.mjs`](../../scripts/relay-websocket.test.mjs)
+  for the setting and the counts file, and
+  [`packages/websocket-relay/test/relay.test.ts`](../../packages/websocket-relay/test/relay.test.ts)
+  for what it logs.
 - **The 443 front** writes no access log; its error log keeps warnings and
   above, which can name a client's address. Setting: `access_log off` and
   `error_log /dev/stderr warn` in [`front.conf.tmpl`](front.conf.tmpl). Check:
