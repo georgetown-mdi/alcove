@@ -549,14 +549,13 @@ export interface JobWebrtcExchangeIntent extends JobExchangeIntentBase {
 }
 
 /**
- * A webrtc acceptance: the invitation as the partner sent it, which the
- * console's server hands `alcove accept` to write the working folder's
- * `alcove.yaml` and `.alcove.key` from, and this party's choices. The terms,
- * secret, coordination server and relay are the invitation's, read by the CLI
- * rather than stated here. Contract: docs/spec/SERVER_JOB_API.md, "Accept
- * invocation".
+ * An acceptance: the invitation as the partner sent it, which the console's
+ * server hands `alcove accept` to write the working folder's `alcove.yaml`
+ * and `.alcove.key` from, and this party's choices. The terms and secret are
+ * the invitation's, read by the CLI rather than stated here. Contract:
+ * docs/spec/SERVER_JOB_API.md, "Accept invocation".
  */
-export interface JobWebrtcAcceptanceIntent extends Omit<
+interface JobAcceptanceIntentBase extends Omit<
   JobExchangeIntentBase,
   | "linkageTerms"
   | "sharedSecret"
@@ -567,7 +566,6 @@ export interface JobWebrtcAcceptanceIntent extends Omit<
   | "mountedConfigurationConverted"
   | "side"
 > {
-  channel: "webrtc";
   side: "acceptor";
   /** The encoded invitation, unpadded base64url. */
   invitation: string;
@@ -577,15 +575,38 @@ export interface JobWebrtcAcceptanceIntent extends Omit<
    * partner's; absent keeps the `false` `alcove accept` writes. */
   deduplicate?: boolean;
   inputFile: JobInputFileReference;
-  allowedRelays?: Array<string>;
   linkageTerms?: undefined;
   sharedSecret?: undefined;
   inputCsv?: undefined;
   expectedPartnerDeduplicate?: undefined;
   mountedConfigurationOpened?: undefined;
   mountedConfigurationConverted?: undefined;
+}
+
+/** A webrtc acceptance: the coordination server and relay are the
+ * invitation's, held against the ones the console holds. */
+export interface JobWebrtcAcceptanceIntent extends JobAcceptanceIntentBase {
+  channel: "webrtc";
+  allowedRelays?: Array<string>;
   signalingServer?: undefined;
 }
+
+/** An sftp acceptance: the connection is the operator-authored one, held
+ * against the server the invitation names. */
+export interface JobSftpAcceptanceIntent extends JobAcceptanceIntentBase {
+  channel: "sftp";
+}
+
+/** A filedrop acceptance: the shared folders are the console's mounts. */
+export interface JobFiledropAcceptanceIntent extends JobAcceptanceIntentBase {
+  channel: "filedrop";
+}
+
+/** An acceptance on any channel ({@link isAcceptanceIntent}). */
+export type JobAcceptanceIntent =
+  | JobWebrtcAcceptanceIntent
+  | JobSftpAcceptanceIntent
+  | JobFiledropAcceptanceIntent;
 
 /**
  * The body of `POST /api/jobs/invitation` for a webrtc inviter: the settings
@@ -671,7 +692,7 @@ export type JobExchangeIntent =
   | JobFiledropExchangeIntent
   | JobSftpExchangeIntent
   | JobWebrtcExchangeIntent
-  | JobWebrtcAcceptanceIntent;
+  | JobAcceptanceIntent;
 
 /**
  * The CLI's `--linkage-strategy` value: `cascade` (the default, one PSI round
@@ -1008,59 +1029,82 @@ const jobEncodedInvitationSchema = z
     "invitation must be an encoded invitation (unpadded base64url)",
   );
 
+/** The fields an exchange-intent arm drops as an acceptance
+ * ({@link JobAcceptanceIntent}). */
+const ACCEPTANCE_OMITTED = {
+  linkageTerms: true,
+  sharedSecret: true,
+  inputCsv: true,
+  expectedPartnerDeduplicate: true,
+  mountedConfigurationOpened: true,
+  mountedConfigurationConverted: true,
+} as const;
+
+/** The fields an exchange-intent arm gains as an acceptance. */
+const acceptanceFields = {
+  side: z.literal("acceptor"),
+  invitation: jobEncodedInvitationSchema,
+  identity: jobIdentityLabelSchema,
+  deduplicate: z.boolean().optional(),
+  inputFile: jobInputFileReferenceSchema,
+};
+
 const jobWebrtcAcceptanceIntentSchema = jobWebrtcExchangeIntentSchema
-  .omit({
-    linkageTerms: true,
-    sharedSecret: true,
-    inputCsv: true,
-    expectedPartnerDeduplicate: true,
-    mountedConfigurationOpened: true,
-    mountedConfigurationConverted: true,
-    signalingServer: true,
-  })
-  .extend({
-    side: z.literal("acceptor"),
-    invitation: jobEncodedInvitationSchema,
-    identity: jobIdentityLabelSchema,
-    deduplicate: z.boolean().optional(),
-    inputFile: jobInputFileReferenceSchema,
-  })
+  .omit({ ...ACCEPTANCE_OMITTED, signalingServer: true })
+  .extend(acceptanceFields)
+  .strict();
+
+const jobSftpAcceptanceIntentSchema = jobSftpExchangeIntentSchema
+  .omit(ACCEPTANCE_OMITTED)
+  .extend(acceptanceFields)
+  .strict();
+
+const jobFiledropAcceptanceIntentSchema = jobFiledropExchangeIntentSchema
+  .omit(ACCEPTANCE_OMITTED)
+  .extend(acceptanceFields)
   .strict();
 
 /**
- * The webrtc arm: an acceptance where the body states an `invitation`, a run
- * otherwise, each parsed by its own strict schema so a refusal names that
+ * A channel's arm: an acceptance where the body states an `invitation`, a
+ * run otherwise, each parsed by its own strict schema so a refusal names that
  * schema's fields. A pipe, since a discriminated union takes one member per
  * `channel`.
  */
-const jobWebrtcIntentSchema = z
-  .looseObject({ mode: z.literal("exchange"), channel: z.literal("webrtc") })
-  .pipe(
-    z.transform(
-      (
-        value,
-        ctx,
-      ): z.output<
-        | typeof jobWebrtcExchangeIntentSchema
-        | typeof jobWebrtcAcceptanceIntentSchema
-      > => {
-        const parsed = (
-          "invitation" in value
-            ? jobWebrtcAcceptanceIntentSchema
-            : jobWebrtcExchangeIntentSchema
-        ).safeParse(value);
+function runOrAcceptanceSchema<
+  TRun extends z.ZodType,
+  TAcceptance extends z.ZodType,
+>(channel: "filedrop" | "sftp" | "webrtc", run: TRun, acceptance: TAcceptance) {
+  return z
+    .looseObject({ mode: z.literal("exchange"), channel: z.literal(channel) })
+    .pipe(
+      z.transform((value, ctx): z.output<TRun> | z.output<TAcceptance> => {
+        const parsed = ("invitation" in value ? acceptance : run).safeParse(
+          value,
+        );
         if (parsed.success) return parsed.data;
         for (const issue of parsed.error.issues)
           ctx.issues.push({ ...issue, input: undefined });
         return z.NEVER;
-      },
-    ),
-  );
+      }),
+    );
+}
 
 const jobExchangeChannelUnion = z.discriminatedUnion("channel", [
-  jobFiledropExchangeIntentSchema,
-  jobSftpExchangeIntentSchema,
-  jobWebrtcIntentSchema,
+  runOrAcceptanceSchema(
+    "filedrop",
+    jobFiledropExchangeIntentSchema,
+    jobFiledropAcceptanceIntentSchema,
+  ),
+  runOrAcceptanceSchema(
+    "sftp",
+    jobSftpExchangeIntentSchema,
+    jobSftpAcceptanceIntentSchema,
+  ),
+  runOrAcceptanceSchema(
+    "webrtc",
+    jobWebrtcExchangeIntentSchema,
+    jobWebrtcAcceptanceIntentSchema,
+  ),
 ]);
 
 /** Whether exactly one of `inputCsv` and `inputFile` is present. */
@@ -1096,17 +1140,15 @@ const SECRET_SOURCE_ISSUE = {
   path: ["sharedSecret"],
 };
 
-/** Whether a webrtc acceptor's intent is an acceptance or a run of the
- * opened configuration: the file any other acceptor run would use is the one
+/** Whether an acceptor's intent is an acceptance or a run of the opened
+ * configuration: the file any other acceptor run would use is the one
  * `alcove accept` writes, which only an acceptance runs. */
 function acceptorRunsAcceptedConfiguration(intent: {
-  channel: string;
   side?: string;
   invitation?: unknown;
   mountedConfigurationOpened?: unknown;
 }): boolean {
   return (
-    intent.channel !== "webrtc" ||
     intent.side !== "acceptor" ||
     intent.invitation !== undefined ||
     intent.mountedConfigurationOpened === true
@@ -1117,26 +1159,25 @@ function acceptorRunsAcceptedConfiguration(intent: {
  * union levels. */
 const ACCEPTOR_RUN_ISSUE = {
   message:
-    "a webrtc acceptor states its invitation, or runs the opened " +
-    "configuration with mountedConfigurationOpened: true",
+    "an acceptor states its invitation, or runs the opened configuration " +
+    "with mountedConfigurationOpened: true",
   path: ["invitation"],
 };
 
-/** Whether `intent` is a webrtc acceptance, which states its invitation. */
+/** Whether `intent` is an acceptance, which states its invitation. */
 export function isAcceptanceIntent(
   intent: JobCreateIntent,
-): intent is JobWebrtcAcceptanceIntent {
-  return intent.channel === "webrtc" && "invitation" in intent;
+): intent is JobAcceptanceIntent {
+  return intent.mode !== "zeroSetup" && "invitation" in intent;
 }
 
 /** Whether a run of the opened configuration names no `allowedRelays`: it
  * runs that file, whose `connection.allowed_relays` decides. */
-function opensNoAllowedRelaysOverConfiguration(intent: {
-  allowedRelays?: unknown;
-  mountedConfigurationOpened?: unknown;
-}): boolean {
+function opensNoAllowedRelaysOverConfiguration(intent: object): boolean {
   return (
+    !("mountedConfigurationOpened" in intent) ||
     intent.mountedConfigurationOpened !== true ||
+    !("allowedRelays" in intent) ||
     intent.allowedRelays === undefined
   );
 }
@@ -1192,7 +1233,7 @@ const UNNAMED_CERTIFICATE_PARTY_ISSUE = {
 /**
  * Zod schema for a {@link JobExchangeIntent}. Every arm is strict, so an
  * unmodeled field fails the parse, and union-level refines require one input
- * source, one secret source, a webrtc acceptor's invitation or opened
+ * source, one secret source, an acceptor's invitation or opened
  * configuration, no allowed relays beside an opened configuration, and a
  * named party under certificate signing.
  * Contract: docs/spec/SERVER_JOB_API.md, "The exchange intent".

@@ -24,7 +24,7 @@ import {
   uniqueAbsoluteBindPaths,
 } from "@jobContract/handoffBindPaths";
 
-import { isJobChannel } from "@jobContract/intentSchemas";
+import { isAcceptanceIntent, isJobChannel } from "@jobContract/intentSchemas";
 
 import {
   COMPOSED_BLOCKS,
@@ -40,11 +40,11 @@ import {
 
 import type { ExchangeSpec, SigningConfig } from "@alcove/core";
 import type {
+  JobAcceptanceIntent,
   JobConfigurationHandBack,
   JobCreateIntent,
   JobExchangeIntent,
   JobHandBackSigning,
-  JobWebrtcAcceptanceIntent,
   JobWebrtcExchangeIntent,
   JobZeroSetupIntent,
 } from "@jobContract/intentSchemas";
@@ -156,7 +156,7 @@ function placeholderCredentials(
 /** An exchange whose hand-off states a recomposed `alcove.yaml`. */
 type TemplatedExchangeIntent = Exclude<
   JobExchangeIntent,
-  JobWebrtcExchangeIntent | JobWebrtcAcceptanceIntent
+  JobWebrtcExchangeIntent | JobAcceptanceIntent
 >;
 
 /**
@@ -787,6 +787,10 @@ export function buildJobHandoff(
       filedropSplit,
       credentials: workingFolder?.credentials ?? {},
     });
+  if (isAcceptanceIntent(intent))
+    throw new Error(
+      "an acceptance's hand-off is of the working folder's files",
+    );
   const mergeBase =
     mountedDocument === undefined
       ? undefined

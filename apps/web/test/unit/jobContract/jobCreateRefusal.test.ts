@@ -35,6 +35,7 @@ const SENT_TOKENS = [
   "working-folder-console-exchange",
   "working-folder-unwritable",
   "coordination-server-changed",
+  "sftp-connection-changed",
 ] as const;
 
 const ZERO_SETUP_TOKENS = ["sftp-fingerprint-list", "sftp-url-directory"];

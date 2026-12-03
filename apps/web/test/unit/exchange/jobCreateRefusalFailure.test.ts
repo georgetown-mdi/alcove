@@ -42,6 +42,7 @@ const TOKEN_CATEGORIES: Record<
   "working-folder-console-exchange": { inviter: "config", acceptor: "config" },
   "working-folder-unwritable": { inviter: "exchange", acceptor: "exchange" },
   "coordination-server-changed": { inviter: "config", acceptor: "exchange" },
+  "sftp-connection-changed": { inviter: "config", acceptor: "config" },
   "working-folder-invitation-absent": { inviter: "config", acceptor: "config" },
   "rendezvous-retain-required": { inviter: "config", acceptor: "config" },
 };
@@ -123,6 +124,21 @@ describe("the job-create refusal copy", () => {
         "working folder. Start over, create a fresh invitation, and send " +
         "your partner the new one.",
     );
+  });
+
+  test("an SFTP accept refused for a changed connection offers to change it", () => {
+    const failure = failureFor(
+      "config",
+      new JobApiRequestError(
+        400,
+        "refused",
+        undefined,
+        "sftp-connection-changed",
+      ),
+      { inputSource: WORK_FILE, channel: "sftp", seat: "acceptor" },
+    );
+    expect(failure.title).toBe("The SFTP connection changed");
+    expect(failure.changeSftpConnection).toBe(true);
   });
 
   test("a busy create keeps its own copy whatever token it states", () => {

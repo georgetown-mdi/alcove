@@ -838,7 +838,14 @@ describe("an accepted invitation's allowed relays through alcove.yaml", () => {
           validWebrtcAcceptanceIntent(
             allowedRelays !== undefined ? { allowedRelays } : {},
           ),
-          { host: "peers.test", path: "/psi/", secure: true },
+          {
+            channel: "webrtc",
+            signalingServer: {
+              host: "peers.test",
+              path: "/psi/",
+              secure: true,
+            },
+          },
         ),
       ),
     );

@@ -14,9 +14,12 @@ import { waitFor } from "@alcove/testkit/waitFor";
 import { spawnExchangeJob, spawnZeroSetupJob } from "@jobs/cliDriver";
 
 import type { CliRunControls, JobTerminalState } from "@jobs/cliDriver";
+import type { ExchangeSpec, LinkageTerms, RelayLocator } from "@alcove/core";
 import type {
+  JobFiledropAcceptanceIntent,
   JobFiledropExchangeIntent,
   JobInputFileReference,
+  JobSftpAcceptanceIntent,
   JobSftpExchangeIntent,
   JobSignalingServerEndpoint,
   JobWebrtcAcceptanceIntent,
@@ -25,7 +28,6 @@ import type {
   JobZeroSetupFiledropIntent,
   JobZeroSetupSftpIntent,
 } from "@jobContract/intentSchemas";
-import type { LinkageTerms, RelayLocator } from "@alcove/core";
 import type { JobManager } from "@jobs/jobManager";
 import type { JobSftpServerEntry } from "@jobContract/sftpConnection";
 
@@ -151,19 +153,53 @@ export function validWebrtcAcceptanceIntent(
   };
 }
 
+/** A valid sftp acceptance of {@link TEST_ACCEPTED_INVITATION} over
+ * {@link TEST_INVITE_INPUT_NAME}; overrides merge over it. */
+export function validSftpAcceptanceIntent(
+  overrides: Partial<JobSftpAcceptanceIntent> = {},
+): JobSftpAcceptanceIntent {
+  return {
+    channel: "sftp",
+    side: "acceptor",
+    invitation: TEST_ACCEPTED_INVITATION,
+    identity: "Accepting Org",
+    inputFile: { name: TEST_INVITE_INPUT_NAME },
+    ...overrides,
+  };
+}
+
+/** A valid filedrop acceptance of {@link TEST_ACCEPTED_INVITATION} over
+ * {@link TEST_INVITE_INPUT_NAME}; overrides merge over it. */
+export function validFiledropAcceptanceIntent(
+  overrides: Partial<JobFiledropAcceptanceIntent> = {},
+): JobFiledropAcceptanceIntent {
+  return {
+    channel: "filedrop",
+    side: "acceptor",
+    invitation: TEST_ACCEPTED_INVITATION,
+    identity: "Accepting Org",
+    inputFile: { name: TEST_INVITE_INPUT_NAME },
+    ...overrides,
+  };
+}
+
 /** The `alcove.yaml` the stub's `accept` writes: a webrtc acceptor's
- * connection to `server`, naming `relay` as the invitation's. */
+ * connection to `server`, naming `relay` as the invitation's, or the
+ * `connection` block given, as `alcove accept` writes it from an sftp or
+ * filedrop endpoint (camelCase keys, unchecked). */
 export function acceptedConfigDocument({
   server = TEST_SIGNALING_SERVER,
   relay,
+  connection,
 }: {
   server?: JobSignalingServerEndpoint;
   relay?: RelayLocator;
+  connection?: Record<string, unknown>;
 } = {}): string {
   return serializeExchangeDocument({
     linkageTerms: { ...validLinkageTerms(), identity: "Accepting Org" },
     expectedPartnerDeduplicate: false,
-    connection: {
+    connection: (connection as ExchangeSpec["connection"] | undefined) ?? {
       channel: "webrtc",
       server: {
         host: server.host,

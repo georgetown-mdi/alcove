@@ -2,36 +2,32 @@ import { describe, expect, test } from "vitest";
 
 import { parse as parseYaml } from "yaml";
 
-import { disclosedColumnNames, parseExchangeSpec } from "@alcove/core";
-
 import {
-  acceptanceIntentFor,
-  intentFor,
-} from "@psi/jobClient/serverJobExchangeDriver";
+  disclosedColumnNames,
+  editSensitiveYamlDocument,
+  parseExchangeSpec,
+} from "@alcove/core";
+
 import {
   acceptorColumnsEditorState,
   acceptorInitialColumnsState,
   acceptorLaunchPayload,
 } from "@exchange/acceptorColumnsModel";
+import { acceptanceConfigurationEdits } from "@jobs/intentConfig";
+import { acceptanceIntentFor } from "@psi/jobClient/serverJobExchangeDriver";
 import { acceptorServerJobConfig } from "@exchange/useAcceptorExchange";
-import { composeConfigDocument } from "@jobs/intentConfig";
 import { jobExchangeIntentSchema } from "@jobContract/intentSchemas";
 
-import { VALID_SHARED_SECRET } from "../utils/jobFixtures";
+import { acceptedConfigDocument } from "../utils/jobFixtures";
 
-import type {
-  InvitationToken,
-  LinkageTerms,
-  Metadata,
-  Standardization,
-} from "@alcove/core";
+import type { LinkageTerms, Metadata, Standardization } from "@alcove/core";
 import type { AcceptorColumnsState } from "@exchange/acceptorColumnsModel";
 import type { AcceptorDataEdits } from "@psi/acceptInvitation";
+import type { ServerJobExchangeTransport } from "@psi/jobClient/serverJobExchangeDriver";
 
 // The inviter-perspective terms an accepted invitation holds: the inviter is
 // the identity, it SENDS `program_code` and REQUESTS nothing back, and it shares
-// the result with the acceptor. The acceptor's server-job config must run on the
-// MIRROR of these, not this raw set.
+// the result with the acceptor.
 const inviterTerms: LinkageTerms = {
   version: "1.0.0",
   identity: "County Health Department",
@@ -53,18 +49,13 @@ const inviterTerms: LinkageTerms = {
   },
 };
 
-const token: InvitationToken = {
-  version: "1",
-  linkageTerms: inviterTerms,
-  sharedSecret: "a".repeat(43),
-};
+const ENCODED = "QWNjZXB0ZWQtaW52aXRhdGlvbg";
 
 // The acceptor's OWN authored column metadata (its own CSV namespace). `secret`
 // is roled `ignored`, and `notes` is a plain payload column the operator chose to
-// disclose. This is the operator's data-prep edit the server-job path must hold
-// so the console's CLI honors it rather than inferring metadata from the column
-// names -- inference would default the unrecognized `secret` column to disclosed
-// payload.
+// disclose. The console's CLI must honor it rather than inferring metadata from
+// the column names -- inference would default the unrecognized `secret` column
+// to disclosed payload.
 const editedMetadata: Metadata = [
   { name: "first_name", type: "first_name", role: "linkage", isPayload: false },
   { name: "last_name", type: "last_name", role: "linkage", isPayload: false },
@@ -85,30 +76,32 @@ const edits: AcceptorDataEdits = {
   standardization: editedStandardization,
 };
 
-const inputCsv = "first_name,last_name,notes,secret\nAlice,Smith,hi,shh\n";
+const workFile = { kind: "workFile" as const, name: "clients.csv" };
 
-function configFor() {
+function configFor(
+  transport: ServerJobExchangeTransport = { channel: "filedrop" },
+) {
   return acceptorServerJobConfig({
     deduplicate: false,
-    token,
+    encoded: ENCODED,
     acceptorName: "Accepting Org",
     edits,
-    inputSource: { kind: "inline", csv: inputCsv },
-    transport: { channel: "filedrop" },
+    inputSource: workFile,
+    transport,
   });
 }
 
 describe("acceptorServerJobConfig includes the party's own field delimiter", () => {
   // The accepting seat offers the same control the inviting one does, and the
-  // console runs the accept from a config composed at a separate invocation, so a
-  // choice held only in the browser would read the mounted file with commas.
+  // console runs the accept at a separate invocation, so a choice held only in
+  // the browser would read the mounted file with commas.
   test("holds the operator's choice for the driver to state in the intent", () => {
     const config = acceptorServerJobConfig({
       deduplicate: false,
-      token,
+      encoded: ENCODED,
       acceptorName: "Accepting Org",
       edits,
-      inputSource: { kind: "inline", csv: inputCsv },
+      inputSource: workFile,
       transport: { channel: "filedrop" },
       csvDelimiter: ";",
     });
@@ -121,229 +114,106 @@ describe("acceptorServerJobConfig includes the party's own field delimiter", () 
 });
 
 describe("acceptorServerJobConfig", () => {
-  test("runs on the acceptor's OWN-PERSPECTIVE derived terms, not the raw inviter terms", () => {
-    const config = configFor();
-
-    // Identity is the acceptor's, not the inviter's.
-    expect(config.linkageTerms.identity).toBe("Accepting Org");
-    expect(config.linkageTerms.identity).not.toBe(inviterTerms.identity);
-    // Output direction is mirrored: the inviter does not expect output but shares,
-    // so the acceptor expects output and does not share.
-    expect(config.linkageTerms.output).toStrictEqual({
-      expectsOutput: true,
-      shareWithPartner: false,
-    });
-  });
-
-  test("mirrors the payload so `receive` is the inviter's declared `send`", () => {
-    const config = configFor();
-
-    // The derive-mirror puts the inviter's declared send into the acceptor's
-    // payload.receive, which the terms exchange compares against the send set
-    // the inviter states there.
-    expect(config.linkageTerms.payload?.receive).toEqual([
-      { name: "program_code" },
-    ]);
-  });
-
-  test("has the acceptor's inline CSV source and the token's shared secret verbatim", () => {
-    const config = configFor();
-
-    expect(config.inputSource).toEqual({ kind: "inline", csv: inputCsv });
-    expect(config.sharedSecret).toBe(token.sharedSecret);
-  });
-
   test("threads a console workFile reference through as the input source verbatim", () => {
-    // The console accept sources from the operator-mounted file: the driver config
-    // has only the reference (name + profiled freshness pair), never content, so
-    // the console's create can resolve and freshness-check the mounted file.
-    const workFile = {
-      kind: "workFile" as const,
-      name: "clients.csv",
+    const reference = {
+      ...workFile,
       sizeBytes: 4096,
       modifiedAt: 1_700_000_000_000,
     };
     const config = acceptorServerJobConfig({
       deduplicate: false,
-      token,
+      encoded: ENCODED,
       acceptorName: "Accepting Org",
       edits,
-      inputSource: workFile,
+      inputSource: reference,
       transport: { channel: "filedrop" },
     });
-    expect(config.inputSource).toEqual(workFile);
-  });
-
-  test("rides the transport it is given (filedrop)", () => {
-    expect(configFor().transport).toEqual({ channel: "filedrop" });
-  });
-
-  test("rides the sftp transport for an accepted SFTP endpoint", () => {
-    // The console SFTP accept runs the same server job on the sftp intent arm; the
-    // arm has no connection field (the console reads the operator-authored
-    // connection off GET /api/jobs/sftp), so only the channel changes here.
-    const config = acceptorServerJobConfig({
-      deduplicate: false,
-      token,
-      acceptorName: "Accepting Org",
-      edits,
-      inputSource: { kind: "inline", csv: inputCsv },
-      transport: { channel: "sftp" },
-    });
-    expect(config.transport).toEqual({ channel: "sftp" });
-    // Everything below the transport discriminant is channel-independent: the
-    // derived own-perspective terms are identical.
-    expect(config.linkageTerms.identity).toBe("Accepting Org");
-    expect(config.linkageTerms.payload?.receive).toEqual([
-      { name: "program_code" },
-    ]);
+    expect(config.inputSource).toEqual(reference);
   });
 
   test("has the operator's authored metadata and standardization edits", () => {
     const config = configFor();
-
     expect(config.metadata).toEqual(editedMetadata);
     expect(config.standardization).toEqual(editedStandardization);
   });
 
   test("an operator-ignored column is NOT disclosed on the server-job path", () => {
-    // The actual disclosure gap this slice closes: without the provided metadata
-    // the console's CLI would infer `secret` as an unrecognized column and
-    // default it to disclosed payload. The provided metadata roles it `ignored`, so
-    // isDisclosedToPartner excludes it -- the single source of truth for what
-    // leaves the machine. `notes`, a real payload column, is still disclosed.
-    const config = configFor();
-    const disclosed = disclosedColumnNames(config.metadata ?? []);
+    const disclosed = disclosedColumnNames(configFor().metadata ?? []);
     expect(disclosed).toContain("notes");
     expect(disclosed).not.toContain("secret");
   });
 
-  test("states the acceptor side", () => {
-    expect(configFor().side).toBe("acceptor");
-  });
-
-  test("a webrtc transport is an acceptance of the invitation as it was pasted, which the console parses", () => {
-    const encoded = "QWNjZXB0ZWQtaW52aXRhdGlvbg";
-    const workFile = { kind: "workFile" as const, name: "clients.csv" };
-    const acceptanceWith = (allowedRelays?: ReadonlyArray<string>) => {
-      const config = acceptorServerJobConfig({
+  test.each([
+    ["filedrop", { channel: "filedrop" }],
+    ["sftp", { channel: "sftp" }],
+    ["webrtc", { channel: "webrtc" }],
+  ] as const)(
+    "a %s transport is an acceptance of the invitation as it was pasted, with no terms or secret",
+    (channel, transport) => {
+      const intent = jobExchangeIntentSchema.parse(
+        acceptanceIntentFor(
+          acceptorServerJobConfig({
+            deduplicate: true,
+            encoded: ENCODED,
+            acceptorName: "Accepting Org",
+            edits,
+            inputSource: workFile,
+            transport,
+            csvDelimiter: ";",
+          }),
+        ),
+      );
+      expect(intent).toMatchObject({
+        channel,
+        side: "acceptor",
+        invitation: ENCODED,
+        identity: "Accepting Org",
         deduplicate: true,
-        token,
-        encoded,
-        acceptorName: "Accepting Org",
-        edits,
-        inputSource: workFile,
-        transport: {
-          channel: "webrtc",
-          ...(allowedRelays !== undefined ? { allowedRelays } : {}),
-        },
+        inputFile: { name: "clients.csv" },
+        metadata: editedMetadata,
+        standardization: editedStandardization,
         csvDelimiter: ";",
       });
-      if (!("invitation" in config))
-        throw new Error("expected an acceptance config");
-      return jobExchangeIntentSchema.parse(acceptanceIntentFor(config));
-    };
-    const intent = acceptanceWith(["relay.example.org"]);
-    expect(intent).toMatchObject({
-      channel: "webrtc",
-      side: "acceptor",
-      invitation: encoded,
-      identity: "Accepting Org",
-      deduplicate: true,
-      inputFile: { name: "clients.csv" },
-      metadata: editedMetadata,
-      standardization: editedStandardization,
-      csvDelimiter: ";",
-      allowedRelays: ["relay.example.org"],
-    });
-    for (const absent of [
-      "linkageTerms",
-      "sharedSecret",
-      "expectedPartnerDeduplicate",
-      "signalingServer",
-    ])
-      expect(intent).not.toHaveProperty(absent);
-    expect(acceptanceWith()).not.toHaveProperty("allowedRelays");
-  });
-
-  test("a webrtc transport over inline input is refused, since the console reads a mounted file", () => {
-    expect(() =>
-      acceptorServerJobConfig({
-        deduplicate: false,
-        token,
-        encoded: "QUJD",
-        acceptorName: "Accepting Org",
-        edits,
-        inputSource: { kind: "inline", csv: inputCsv },
-        transport: { channel: "webrtc" },
-      }),
-    ).toThrow(/mounted input file/);
-  });
-});
-
-// The terms-side commitment the console acceptor must hold: the console runs
-// `alcove exchange` at a separate invocation, so a binding the browser held only
-// in memory would bind nothing there. The value is the invitation's declaration for
-// the INVITER's side, never read off the acceptor's derived mirror.
-describe("acceptorServerJobConfig terms-side commitment", () => {
-  function configWithDeclared(declared: boolean) {
-    return acceptorServerJobConfig({
-      deduplicate: false,
-      token: {
-        ...token,
-        linkageTerms: { ...inviterTerms, deduplicate: declared },
-      },
-      acceptorName: "Accepting Org",
-      edits,
-      inputSource: { kind: "inline", csv: inputCsv },
-      transport: { channel: "filedrop" },
-    });
-  }
-
-  test("has the invitation's declared deduplicate, not the derived mirror", () => {
-    for (const declared of [false, true]) {
-      const config = configWithDeclared(declared);
-      expect(config.expectedPartnerDeduplicate).toBe(declared);
-      // The composed run's own terms are the mirror's false whatever the inviter
-      // declared, so reading the binding off them would bind the wrong value.
-      expect(config.linkageTerms.deduplicate).toBe(false);
-    }
-  });
-});
-
-describe("the accepting party's own deduplicate in the composed job config", () => {
-  test.each([false, true])(
-    "rides the terms the console hands the CLI (invitation declares %s)",
-    (declared) => {
-      // The console runs this config through `alcove exchange` at a separate
-      // invocation, so a value held only in the browser would reach no run. It
-      // travels on the acceptor's own-perspective terms; the binding on the
-      // PARTNER's value stays the invitation's own declaration.
-      const config = acceptorServerJobConfig({
-        deduplicate: true,
-        token: {
-          ...token,
-          linkageTerms: { ...inviterTerms, deduplicate: declared },
-        },
-        acceptorName: "Accepting Org",
-        edits,
-        inputSource: { kind: "inline", csv: inputCsv },
-        transport: { channel: "filedrop" },
-      });
-      expect(config.linkageTerms.deduplicate).toBe(true);
-      expect(config.expectedPartnerDeduplicate).toBe(declared);
+      for (const absent of [
+        "linkageTerms",
+        "sharedSecret",
+        "expectedPartnerDeduplicate",
+        "signalingServer",
+        "allowedRelays",
+        "inputCsv",
+      ])
+        expect(intent).not.toHaveProperty(absent);
     },
   );
 
-  test("an omitted control leaves the composed terms one-to-one on this side", () => {
-    expect(configFor().linkageTerms.deduplicate).toBe(false);
+  test("only a webrtc acceptance names the relays the run may use", () => {
+    const intent = acceptanceIntentFor(
+      configFor({ channel: "webrtc", allowedRelays: ["relay.example.org"] }),
+    );
+    expect(intent).toMatchObject({ allowedRelays: ["relay.example.org"] });
   });
+
+  test.each(["filedrop", "sftp", "webrtc"] as const)(
+    "a %s transport over inline input is refused, since the console reads a mounted file",
+    (channel) => {
+      expect(() =>
+        acceptorServerJobConfig({
+          deduplicate: false,
+          encoded: ENCODED,
+          acceptorName: "Accepting Org",
+          edits,
+          inputSource: { kind: "inline", csv: "first_name\nAlice\n" },
+          transport: { channel },
+        }),
+      ).toThrow(/mounted input file/);
+    },
+  );
 });
 
-describe("the accepting party's cleaning settings in the composed configuration", () => {
-  // The console runs the accept from the alcove.yaml it composes, so what the
-  // Cleaning tab holds is what the command line reads back from that file.
-  function composedFrom(
+describe("the accepting party's cleaning settings in the accepted configuration", () => {
+  // The console sets the Cleaning tab's rules in the alcove.yaml `alcove
+  // accept` wrote, so what the tab holds is what the command line reads back.
+  function acceptedFrom(
     settingsOverrides: AcceptorColumnsState["settingsOverrides"],
   ) {
     const columns = ["first_name", "last_name"];
@@ -357,20 +227,32 @@ describe("the accepting party's cleaning settings in the composed configuration"
     );
     const { edits: launched } = acceptorLaunchPayload(editorState);
     const intent = jobExchangeIntentSchema.parse(
-      intentFor(
+      acceptanceIntentFor(
         acceptorServerJobConfig({
           deduplicate: false,
-          token: { ...token, sharedSecret: VALID_SHARED_SECRET },
+          encoded: ENCODED,
           acceptorName: "Accepting Org",
           edits: launched,
-          inputSource: { kind: "inline", csv: "first_name,last_name\n" },
+          inputSource: workFile,
           transport: { channel: "filedrop" },
         }),
       ),
     );
-    if (intent.channel !== "filedrop")
-      throw new Error("expected a filedrop intent");
-    const document = composeConfigDocument(intent, "/rendezvous");
+    if (intent.channel !== "filedrop" || !("invitation" in intent))
+      throw new Error("expected a filedrop acceptance");
+    const document = editSensitiveYamlDocument(
+      acceptedConfigDocument({
+        connection: { channel: "filedrop", path: "exchange" },
+      }),
+      "the accepted configuration",
+      (doc) => {
+        for (const { path, value } of acceptanceConfigurationEdits(intent, {
+          channel: "filedrop",
+          rendezvousPath: "/rendezvous",
+        }))
+          doc.setIn([...path], value);
+      },
+    );
     return {
       launched: launched.standardization,
       document,
@@ -379,7 +261,7 @@ describe("the accepting party's cleaning settings in the composed configuration"
   }
 
   test("a limit and last-name rule set on the tab are written and read back unchanged", () => {
-    const { launched, document, read } = composedFrom(
+    const { launched, document, read } = acceptedFrom(
       new Map([
         [
           "firstName",
@@ -400,7 +282,7 @@ describe("the accepting party's cleaning settings in the composed configuration"
   });
 
   test("settings cleared on the tab are left out of the file", () => {
-    const { document, read } = composedFrom(new Map([["firstName", {}]]));
+    const { document, read } = acceptedFrom(new Map([["firstName", {}]]));
     expect(document).not.toContain("null_if_last_name");
     expect(read?.find((t) => t.output === "firstName")).not.toHaveProperty(
       "nullIfLastName",

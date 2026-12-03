@@ -342,18 +342,7 @@ export function removeUnchangedWorkingFolderExchangeFiles(
 export function workingFolderServerCredentials(
   dataRoot: string,
 ): Partial<Record<CredentialFileField, string>> {
-  const config = readConfigBytes(
-    workingFolderExchangeFilePaths(dataRoot).configPath,
-  );
-  if (config === undefined) return {};
-  let parsed: unknown;
-  try {
-    parsed = parseSensitiveYaml(config.toString("utf8"), CONFIGURATION_LABEL);
-  } catch {
-    return {};
-  }
-  if (!isMapping(parsed) || !isMapping(parsed.connection)) return {};
-  const server = parsed.connection.server;
+  const server = workingFolderConnection(dataRoot)?.server;
   if (!isMapping(server)) return {};
   const credentials: Partial<Record<CredentialFileField, string>> = {};
   for (const field of CREDENTIAL_FILE_FIELDS) {
@@ -369,6 +358,30 @@ export function workingFolderServerCredentials(
     }
   }
   return credentials;
+}
+
+/**
+ * The `connection` block of the working folder's `alcove.yaml` as its YAML
+ * states it, snake_case keys and all, read once without following a link and
+ * not held to any schema. Undefined where no regular file within the size
+ * bound is at the name, or its bytes are not a YAML mapping with that block.
+ */
+export function workingFolderConnection(
+  dataRoot: string,
+): Record<string, unknown> | undefined {
+  const config = readConfigBytes(
+    workingFolderExchangeFilePaths(dataRoot).configPath,
+  );
+  if (config === undefined) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = parseSensitiveYaml(config.toString("utf8"), CONFIGURATION_LABEL);
+  } catch {
+    return undefined;
+  }
+  return isMapping(parsed) && isMapping(parsed.connection)
+    ? parsed.connection
+    : undefined;
 }
 
 const ALLOWED_RELAYS_PATH = ["connection", "allowed_relays"];

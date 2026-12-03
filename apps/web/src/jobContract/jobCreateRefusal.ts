@@ -90,6 +90,10 @@ export const WORKING_FOLDER_UNWRITABLE_REFUSAL = "working-folder-unwritable";
 export const COORDINATION_SERVER_CHANGED_REFUSAL =
   "coordination-server-changed";
 
+/** The token for an sftp acceptance refused because its invitation names
+ * another server or directory than the connection the console holds. */
+export const SFTP_CONNECTION_CHANGED_REFUSAL = "sftp-connection-changed";
+
 /** The token for a webrtc inviter's run refused because neither the
  * `alcove.yaml` nor the `.alcove.key` its invitation's mint left is in the
  * working folder: the run writes neither. */
@@ -120,6 +124,7 @@ const JOB_CREATE_REFUSAL_REASONS = [
   WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL,
   WORKING_FOLDER_UNWRITABLE_REFUSAL,
   COORDINATION_SERVER_CHANGED_REFUSAL,
+  SFTP_CONNECTION_CHANGED_REFUSAL,
   WORKING_FOLDER_INVITATION_ABSENT_REFUSAL,
   RENDEZVOUS_RETAIN_REQUIRED_REFUSAL,
 ] as const;

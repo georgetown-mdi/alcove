@@ -401,6 +401,12 @@ describe("console SFTP accept: author-then-launch", () => {
     );
     const intent = JSON.parse(post?.body ?? "{}") as Record<string, unknown>;
     expect(intent.channel).toBe("sftp");
+    // An acceptance: the console's `alcove accept` reads the terms and the
+    // secret off the invitation, so neither rides the body.
+    expect(intent.side).toBe("acceptor");
+    expect(typeof intent.invitation).toBe("string");
+    expect(intent).not.toHaveProperty("linkageTerms");
+    expect(intent).not.toHaveProperty("sharedSecret");
     const intentText = post?.body ?? "";
     expect(intentText).not.toContain(FINGERPRINT);
     expect(intentText).not.toContain("partner-key");

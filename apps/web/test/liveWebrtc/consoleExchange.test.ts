@@ -135,13 +135,11 @@ function webrtcIntent(
 /** The webrtc acceptance the app posts for an acceptor's server-job config,
  * parsed by the console's own intent schema. */
 function acceptanceIntent(
-  config: ServerJobExchangeDriverConfig | ServerJobAcceptanceDriverConfig,
+  config: ServerJobAcceptanceDriverConfig,
 ): JobWebrtcAcceptanceIntent {
-  if (!("invitation" in config))
-    throw new Error("the config is not an acceptance");
   const intent = jobExchangeIntentSchema.parse(acceptanceIntentFor(config));
-  if (!("invitation" in intent))
-    throw new Error("the schema returned no acceptance");
+  if (intent.channel !== "webrtc" || !("invitation" in intent))
+    throw new Error("the schema returned no webrtc acceptance");
   return intent;
 }
 
@@ -340,7 +338,6 @@ describe("a browser peer invites and a console webrtc job accepts", () => {
       await commands.createConsoleWebrtcJob(
         acceptanceIntent(
           acceptorServerJobConfig({
-            token: accepted.token,
             encoded: accepted.encoded,
             acceptorName: CONSOLE_IDENTITY,
             edits,
