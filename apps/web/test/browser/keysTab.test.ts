@@ -936,7 +936,7 @@ describe("KeysTab: the built-in rule choice and the less certain mark", () => {
     });
     await expect
       .element(ssn4Alone)
-      .toHaveAccessibleDescription(ONE_FIELD_KEY_COPY.keyLine);
+      .toHaveAccessibleDescription(ONE_FIELD_KEY_COPY.keyLine.uses);
     await expect
       .element(
         page.getByRole("checkbox", {
@@ -944,7 +944,7 @@ describe("KeysTab: the built-in rule choice and the less certain mark", () => {
           exact: true,
         }),
       )
-      .toHaveAccessibleDescription(ONE_FIELD_KEY_COPY.keyLine);
+      .toHaveAccessibleDescription(ONE_FIELD_KEY_COPY.keyLine.uses);
     await expect
       .element(
         page.getByRole("checkbox", {
@@ -954,7 +954,9 @@ describe("KeysTab: the built-in rule choice and the less certain mark", () => {
       )
       .toHaveAccessibleDescription("");
     expect(
-      page.getByText(ONE_FIELD_KEY_COPY.keyLine, { exact: true }).elements(),
+      page
+        .getByText(ONE_FIELD_KEY_COPY.keyLine.uses, { exact: true })
+        .elements(),
     ).toHaveLength(2);
   });
 

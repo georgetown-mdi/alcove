@@ -569,7 +569,8 @@ function displayLinkageKey(
         ? ` ${key.lessCertainHeaderMarker}`
         : ""),
   );
-  if (key.oneField) emit(`      ${ONE_FIELD_KEY_COPY.keyLine}`);
+  if (key.oneField !== undefined)
+    emit(`      ${ONE_FIELD_KEY_COPY.keyLine[key.oneField]}`);
   if (key.condition !== undefined) emit(`      ${key.condition}`);
   emit("      elements:");
   for (const element of key.elements) {
@@ -1067,7 +1068,11 @@ export function displayInvitation(params: {
     displayLessCertainNote(emit, LESS_CERTAIN_REMEDY[surface]);
   // A one-field key also marked less certain takes the remedy from the less
   // certain note above.
-  if (summary.linkageKeys.some((key) => key.oneField && !key.lessCertain)) {
+  if (
+    summary.linkageKeys.some(
+      (key) => key.oneField !== undefined && !key.lessCertain,
+    )
+  ) {
     emit(`  ${ONE_FIELD_NOTE_LABEL}:`);
     emit(`    ${LESS_CERTAIN_REMEDY[surface]}`);
   }

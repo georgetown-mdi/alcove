@@ -20,6 +20,7 @@ import {
   matchedFieldColumns,
   matchedFieldEntry,
   matchedFieldsWithColumns,
+  ONE_FIELD_KEY_COPY,
   precisionFloorSelectionStatement,
   redactAndSanitizeForDisplay,
   redactUrlCredentials,
@@ -335,9 +336,10 @@ function logAlgorithmAndStrategy(
 
 /**
  * One line per key: its name and the fields it combines, both already escaped
- * by the summary, and beneath it a key condition's line, the same one the
- * acceptance display states. The full element and transform detail stays in
- * the acceptance display, where a party is reading terms it did not write.
+ * by the summary, and beneath it the one-field warning and a key condition's
+ * line the acceptance display states, with no remedy after the key list. The
+ * full element and transform detail stays in the acceptance display, where a
+ * party is reading terms it did not write.
  * `lessCertainMarker` false leaves the mark off for a display that does not
  * explain it.
  */
@@ -355,6 +357,8 @@ function logLinkageKeyLines(
           ? ` ${key.lessCertainHeaderMarker}`
           : ""),
     );
+    if (key.oneField !== undefined)
+      emit(`      ${ONE_FIELD_KEY_COPY.keyLine[key.oneField]}`);
     if (key.condition !== undefined) emit(`      ${key.condition}`);
   }
 }

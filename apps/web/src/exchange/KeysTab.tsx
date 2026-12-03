@@ -22,7 +22,7 @@ import {
   ONE_FIELD_KEY_COPY,
   PRECISION_FLOORS,
   linkageKeyIsLessCertain,
-  linkageKeyUsesOneField,
+  linkageKeyOneFieldMark,
   precisionFloorLabel,
   runsSinglePassLink,
   sanitizeForDisplay,
@@ -327,12 +327,12 @@ export function KeysTab({
         {editor.draft.keys.map((entry, index) => {
           const displayName = sanitizeForDisplay(entry.key.name);
           const lessCertain = linkageKeyIsLessCertain(entry.key, keyFields);
-          const oneField = linkageKeyUsesOneField(entry.key, keyFields);
+          const oneField = linkageKeyOneFieldMark(entry.key, keyFields);
           const oneFieldId = `${oneFieldIdPrefix}-${index}`;
           const checkbox = (explanationId?: string) => (
             <Checkbox
               aria-describedby={
-                [explanationId, oneField ? oneFieldId : undefined]
+                [explanationId, oneField !== undefined ? oneFieldId : undefined]
                   .filter((id) => id !== undefined)
                   .join(" ") || undefined
               }
@@ -366,9 +366,9 @@ export function KeysTab({
                 ) : (
                   checkbox()
                 )}
-                {oneField && (
+                {oneField !== undefined && (
                   <Text id={oneFieldId} size="xs" c="warn">
-                    {ONE_FIELD_KEY_COPY.keyLine}
+                    {ONE_FIELD_KEY_COPY.keyLine[oneField]}
                   </Text>
                 )}
               </div>

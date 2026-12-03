@@ -404,8 +404,10 @@ describe("ExpertKeyEditor: a key on one field", () => {
   }
 
   const warnings = () =>
-    Array.from(app.container.querySelectorAll("p")).filter(
-      (el) => el.textContent === ONE_FIELD_KEY_COPY.keyLine,
+    Array.from(app.container.querySelectorAll("p")).filter((el) =>
+      Object.values(ONE_FIELD_KEY_COPY.keyLine).some(
+        (line) => line === el.textContent,
+      ),
     );
 
   test("shows the warning under a key just added, collapsed or not, reads it with the key, and drops it once a second field is added", async () => {
@@ -419,7 +421,7 @@ describe("ExpertKeyEditor: a key on one field", () => {
 
     await userEvent.click(page.getByRole("button", { name: "Add a key" }));
     await expect
-      .element(page.getByText(ONE_FIELD_KEY_COPY.keyLine, { exact: true }))
+      .element(page.getByText(ONE_FIELD_KEY_COPY.keyLine.uses, { exact: true }))
       .toBeVisible();
     expect(warnings()).toHaveLength(1);
 
@@ -438,7 +440,7 @@ describe("ExpertKeyEditor: a key on one field", () => {
     await userEvent.click(toggle);
     await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
     await expect
-      .element(page.getByText(ONE_FIELD_KEY_COPY.keyLine, { exact: true }))
+      .element(page.getByText(ONE_FIELD_KEY_COPY.keyLine.uses, { exact: true }))
       .toBeVisible();
 
     await userEvent.click(toggle);
@@ -491,7 +493,9 @@ describe("ExpertKeyEditor: a key on one field", () => {
       }),
     );
     await expect
-      .element(page.getByText(ONE_FIELD_KEY_COPY.keyLine, { exact: true }))
+      .element(
+        page.getByText(ONE_FIELD_KEY_COPY.keyLine.mayUse, { exact: true }),
+      )
       .toBeVisible();
     expect(warnings()).toHaveLength(1);
   });

@@ -16,6 +16,7 @@ import {
   inferredRecordIdentifierStatement,
   LESS_CERTAIN_KEY_COPY,
   missingFieldConditionStatement,
+  ONE_FIELD_KEY_COPY,
   setDiagnosticSink,
   summarizeInvitation,
 } from "@alcove/core";
@@ -45,6 +46,7 @@ import {
 import {
   LESS_CERTAIN_REMEDY,
   logDecisionFacts,
+  ONE_FIELD_NOTE_LABEL,
 } from "../../src/invitationDisplay";
 import type { ProtocolConnectionConfig } from "../../src/protocol";
 import { configureLogFile } from "../../src/util/logging";
@@ -733,6 +735,38 @@ test("a key set with no key marked less certain prints no note", () => {
     ],
   });
   expect(lines.join("\n")).not.toContain("less certain");
+});
+
+test("a key on one field states the one-field line beneath it, worded for the fields it names, with no remedy", () => {
+  const lines = rendered({
+    ...localTerms,
+    linkageFields: [
+      { name: "first_name", type: "first_name" },
+      { name: "ssn", type: "ssn" },
+      { name: "ssn4", type: "ssn4" },
+    ],
+    linkageKeys: [
+      { name: "SSN", elements: [{ field: "ssn" }] },
+      { name: "SSN twice", elements: [{ field: "ssn" }, { field: "ssn4" }] },
+      {
+        name: "SSN + FN",
+        elements: [{ field: "ssn" }, { field: "first_name" }],
+      },
+    ],
+  });
+  const lineUnder = (keyLine: string) => lines[lines.indexOf(keyLine) + 1];
+  expect(lineUnder("    - SSN: SSN")).toBe(
+    `      ${ONE_FIELD_KEY_COPY.keyLine.uses}`,
+  );
+  expect(lineUnder("    - SSN twice: SSN - SSN (last 4)")).toBe(
+    `      ${ONE_FIELD_KEY_COPY.keyLine.mayUse}`,
+  );
+  expect(lines).toContain("    - SSN + FN: SSN - first name");
+  expect(lines.filter((line) => line.includes("one field"))).toHaveLength(2);
+  const shown = lines.join("\n");
+  expect(shown).not.toContain(ONE_FIELD_NOTE_LABEL);
+  for (const remedy of Object.values(LESS_CERTAIN_REMEDY))
+    expect(shown).not.toContain(remedy);
 });
 
 // --- The shapes the columns line takes ---------------------------------------

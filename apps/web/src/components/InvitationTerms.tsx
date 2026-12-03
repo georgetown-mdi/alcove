@@ -34,6 +34,7 @@ import {
   UNRECOGNIZED_TRANSFORM_NOTE,
   builtInRuleChoiceStatement,
   describeDeduplicatePair,
+  oneFieldTermsMark,
   runsSinglePassLink,
   summarizeInvitation,
   turnUrlIsAllowed,
@@ -352,7 +353,9 @@ function MatchKeyDisclosure({
         aria-expanded={open}
         aria-controls={panelId}
         aria-describedby={
-          summary.oneField ? `${sublineId} ${oneFieldId}` : sublineId
+          summary.oneField !== undefined
+            ? `${sublineId} ${oneFieldId}`
+            : sublineId
         }
       >
         <Group gap={4}>
@@ -376,9 +379,9 @@ function MatchKeyDisclosure({
       ) : (
         subline
       )}
-      {summary.oneField && (
+      {summary.oneField !== undefined && (
         <Text id={oneFieldId} size="xs" c="warn">
-          {ONE_FIELD_KEY_COPY.keyLine}
+          {ONE_FIELD_KEY_COPY.keyLine[summary.oneField]}
         </Text>
       )}
       {/* What a match through this key discloses, so it stays visible with the
@@ -844,6 +847,9 @@ export function InvitationTerms({
   // heading. headingOrder is 1 | 2 | 3, so this is 2 | 3 | 4 (all valid Title
   // orders).
   const tierHeadingOrder = (headingOrder + 1) as 2 | 3 | 4;
+  const oneFieldTerms = oneFieldTermsMark(
+    summary.linkageKeys.map((key) => key.oneField),
+  );
   return (
     <Stack gap="xs">
       <Title
@@ -1313,9 +1319,9 @@ export function InvitationTerms({
               <Text size="sm">{LESS_CERTAIN_TERMS_LINE}</Text>
             </LessCertainInfo>
           )}
-          {summary.linkageKeys.some((key) => key.oneField) && (
+          {oneFieldTerms !== undefined && (
             <Text size="sm" c="warn">
-              {`${ONE_FIELD_KEY_COPY.termsLine} ${lessCertainRemedy}`}
+              {`${ONE_FIELD_KEY_COPY.termsLine[oneFieldTerms]} ${lessCertainRemedy}`}
             </Text>
           )}
           {/* Outside the collapse as well: what a match through a key with a

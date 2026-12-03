@@ -2237,7 +2237,7 @@ describe("displayInvitation: linkage-key detail, heading order, and the repeated
       oneFieldToken([SSN_ALONE, SSN_AND_DOB, { ...SSN_ALONE, name: "again" }]),
     ).split("\n");
 
-    const warning = `      ${ONE_FIELD_KEY_COPY.keyLine}`;
+    const warning = `      ${ONE_FIELD_KEY_COPY.keyLine.uses}`;
     const keyAt = (keyName: string) => lines.indexOf(`    - ${keyName}`);
     expect(lines[keyAt("ssn alone") + 1]).toBe("      matches on: SSN");
     expect(lines[keyAt("ssn alone") + 2]).toBe(warning);
@@ -2264,7 +2264,7 @@ describe("displayInvitation: linkage-key detail, heading order, and the repeated
     expect(lines[keyAt + 1]).toBe(
       "      matches on: date of birth (less certain)",
     );
-    expect(lines[keyAt + 2]).toBe(`      ${ONE_FIELD_KEY_COPY.keyLine}`);
+    expect(lines[keyAt + 2]).toBe(`      ${ONE_FIELD_KEY_COPY.keyLine.uses}`);
     const shown = lines.join("\n");
     expect(shown.split(LESS_CERTAIN_REMEDY.invitation)).toHaveLength(2);
     expect(lines).toContain(
@@ -2284,14 +2284,14 @@ describe("displayInvitation: linkage-key detail, heading order, and the repeated
       promptFollows: true,
       surface: "update",
     });
-    expect(lines).toContain(`      ${ONE_FIELD_KEY_COPY.keyLine}`);
+    expect(lines).toContain(`      ${ONE_FIELD_KEY_COPY.keyLine.uses}`);
     expect(lines[lines.indexOf(`  ${ONE_FIELD_NOTE_LABEL}:`) + 1]).toBe(
       `    ${LESS_CERTAIN_REMEDY.update}`,
     );
     expect(lines.join("\n")).not.toContain(LESS_CERTAIN_REMEDY.invitation);
   });
 
-  test("displayInvitation: warns under a partner key of two field names of one type", () => {
+  test("displayInvitation: warns that a partner key of two field names of one type may use one field", () => {
     const log = getLogger("accept-display-one-field-same-type-test");
     log.setLevel("silent");
     const token = oneFieldToken([
@@ -2310,9 +2310,11 @@ describe("displayInvitation: linkage-key detail, heading order, and the repeated
     }).split("\n");
 
     const keyAt = lines.indexOf("    - two ssns");
-    expect(lines[keyAt + 2]).toBe(`      ${ONE_FIELD_KEY_COPY.keyLine}`);
+    expect(lines[keyAt + 2]).toBe(`      ${ONE_FIELD_KEY_COPY.keyLine.mayUse}`);
     expect(
-      lines.filter((line) => line === `      ${ONE_FIELD_KEY_COPY.keyLine}`),
+      lines.filter(
+        (line) => line === `      ${ONE_FIELD_KEY_COPY.keyLine.mayUse}`,
+      ),
     ).toHaveLength(1);
     expect(lines).toContain(`  ${ONE_FIELD_NOTE_LABEL}:`);
   });
@@ -2321,7 +2323,8 @@ describe("displayInvitation: linkage-key detail, heading order, and the repeated
     const log = getLogger("accept-display-no-one-field-test");
     log.setLevel("silent");
     const out = renderDisplayInvitation(log, lessCertainToken());
-    expect(out).not.toContain(ONE_FIELD_KEY_COPY.keyLine);
+    for (const line of Object.values(ONE_FIELD_KEY_COPY.keyLine))
+      expect(out).not.toContain(line);
     expect(out).not.toContain(`  ${ONE_FIELD_NOTE_LABEL}:`);
   });
 

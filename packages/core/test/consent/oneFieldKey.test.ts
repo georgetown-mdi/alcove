@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vitest";
 
-import { linkageKeyUsesOneField } from "../../src/consent/oneFieldKey.js";
+import {
+  linkageKeyOneFieldMark,
+  linkageKeyUsesOneField,
+  oneFieldTermsMark,
+} from "../../src/consent/oneFieldKey.js";
 import { linkageKeyIsLessCertain } from "../../src/consent/lessCertainKey.js";
 import { ONE_FIELD_KEY_COPY } from "../../src/consent/consentFacts.js";
 import { summarizeInvitation } from "../../src/consent/invitationSummary.js";
@@ -145,6 +149,57 @@ describe("linkageKeyUsesOneField", () => {
   });
 });
 
+describe("linkageKeyOneFieldMark", () => {
+  const PARTNER_FIELDS: Array<LinkageField> = [
+    ...FIELDS,
+    { name: "dob", type: "date_of_birth" },
+    { name: "DOB", type: "date_of_birth" },
+    { name: "ssn4", type: "ssn4" },
+  ];
+
+  test("words a key naming one field as using it", () => {
+    expect(linkageKeyOneFieldMark(key("ssn", "tax_id"), FIELDS)).toBe("uses");
+  });
+
+  test("words a key repeating one field, under an alias or not, as using it", () => {
+    expect(linkageKeyOneFieldMark(key("dobs", "born", "born"), FIELDS)).toBe(
+      "uses",
+    );
+    expect(
+      linkageKeyOneFieldMark(
+        { elements: [{ field: "born" }, { field: "born", name: "born2" }] },
+        FIELDS,
+      ),
+    ).toBe("uses");
+  });
+
+  test("words a key naming two fields as maybe using one", () => {
+    expect(
+      linkageKeyOneFieldMark(key("dobs", "dob", "DOB"), PARTNER_FIELDS),
+    ).toBe("mayUse");
+    expect(
+      linkageKeyOneFieldMark(key("ssns", "tax_id", "ssn4"), PARTNER_FIELDS),
+    ).toBe("mayUse");
+  });
+
+  test("leaves a key that is not on one field unmarked", () => {
+    expect(
+      linkageKeyOneFieldMark(key("two", "tax_id", "born"), FIELDS),
+    ).toBeUndefined();
+    expect(linkageKeyOneFieldMark(key("empty"), FIELDS)).toBeUndefined();
+  });
+});
+
+describe("oneFieldTermsMark", () => {
+  test("takes the weaker wording when any key may use one field", () => {
+    expect(oneFieldTermsMark(["uses", undefined, "uses"])).toBe("uses");
+    expect(oneFieldTermsMark(["uses", "mayUse"])).toBe("mayUse");
+    expect(oneFieldTermsMark([undefined, "mayUse"])).toBe("mayUse");
+    expect(oneFieldTermsMark([undefined])).toBeUndefined();
+    expect(oneFieldTermsMark([])).toBeUndefined();
+  });
+});
+
 describe("the consent summary's one-field mark", () => {
   test("marks the one-field keys and only them", () => {
     const terms: LinkageTerms = {
@@ -162,10 +217,10 @@ describe("the consent summary's one-field mark", () => {
     const [ssnAlone, ssnAndDob, dobAlone] = summarizeInvitation({
       linkageTerms: terms,
     }).linkageKeys;
-    expect(ssnAlone.oneField).toBe(true);
+    expect(ssnAlone.oneField).toBe("uses");
     expect(ssnAlone.lessCertain).toBe(false);
-    expect(ssnAndDob.oneField).toBe(false);
-    expect(dobAlone.oneField).toBe(true);
+    expect(ssnAndDob.oneField).toBeUndefined();
+    expect(dobAlone.oneField).toBe("uses");
     expect(dobAlone.lessCertain).toBe(true);
   });
 
@@ -185,13 +240,24 @@ describe("the consent summary's one-field mark", () => {
 describe("ONE_FIELD_KEY_COPY", () => {
   test("states the risk with the key and, outside the key list, where to look", () => {
     expect(ONE_FIELD_KEY_COPY).toStrictEqual({
-      keyLine:
-        "Uses one field, so your partner could guess values and learn which " +
-        "are in your file.",
-      termsLine:
-        "Some of the matching keys use one field, so your partner could " +
-        "guess values and learn which are in your file. Open Matching " +
-        "strategies to see which keys use one field.",
+      keyLine: {
+        uses:
+          "Uses one field, so your partner could guess values and learn " +
+          "which are in your file.",
+        mayUse:
+          "May use one field, so your partner could guess values and learn " +
+          "which are in your file.",
+      },
+      termsLine: {
+        uses:
+          "Some of the matching keys use one field, so your partner could " +
+          "guess values and learn which are in your file. Open Matching " +
+          "strategies to see which keys use one field.",
+        mayUse:
+          "Some of the matching keys may use one field, so your partner " +
+          "could guess values and learn which are in your file. Open " +
+          "Matching strategies to see which ones.",
+      },
     });
   });
 });
