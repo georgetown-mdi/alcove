@@ -53,9 +53,8 @@ export function recordedPartnerFingerprint(
 }
 
 /**
- * The console's own first-contact notice. It states what was pinned, what that
- * pin is authenticated by, and the out-of-band comparison that is the only
- * thing which strengthens it. Where the run's configuration is the
+ * The console's own first-contact notice. It states what was pinned and the
+ * fingerprint to compare it with. Where the run's configuration is the
  * `alcove.yaml` in the working folder (`savedToWorkingFolder`), the pin is
  * saved there and the next exchange from that folder checks it; otherwise it
  * asks the operator to keep the value, since the next run pins nothing unless
@@ -77,8 +76,7 @@ export function partnerCertificatePinnedNotice(
         "fingerprint your partner sends you.";
   return (
     "This exchange had no partner fingerprint on file, so it pinned the " +
-    "signing certificate your partner presented. That pin is authenticated " +
-    `by the channel the invitation travelled and nothing else. ${value} ` +
+    `signing certificate your partner presented. ${value} ` +
     (savedToWorkingFolder
       ? "The pin is saved to alcove.yaml in your working folder, so the next " +
         "exchange from that folder checks your partner against it."

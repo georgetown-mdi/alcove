@@ -386,9 +386,8 @@ function recordPartnerFingerprint(
     throw configFileRefusal(
       configPath,
       "already pins a partner fingerprint; it was left unchanged. " +
-        "Changing a pin is a deliberate act: confirm the partner's " +
-        "fingerprint out-of-band and edit signing.partner_fingerprint " +
-        "yourself.",
+        "Changing a pin is a deliberate act: set signing.partner_fingerprint " +
+        "yourself to the fingerprint your partner sends you.",
     );
   // setIn creates the signing path node if absent; for a certificate-mode
   // config loaded by the exchange command it already exists. A `signing`

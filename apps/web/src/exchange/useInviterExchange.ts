@@ -1098,7 +1098,7 @@ function failureContentFor(
     const ownCertificateRefusal =
       error instanceof RelayedTerminalError
         ? undefined
-        : ownCertificateRefusalCopy(sanitizedFailureMessage(error));
+        : ownCertificateRefusalCopy(sanitizedFailureMessage(error), seat);
     if (ownCertificateRefusal !== undefined)
       return {
         category,

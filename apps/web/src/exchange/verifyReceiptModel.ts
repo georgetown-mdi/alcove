@@ -338,8 +338,7 @@ export async function parseCertificateDocument(
 
 const MALFORMED_PIN_MESSAGE =
   "That is not a certificate fingerprint: it is an unpadded base64url SHA-256 " +
-  "digest, 43 characters. Your partner reads theirs from 'alcove fingerprint' " +
-  "and gives it to you over a channel you already trust.";
+  "digest, 43 characters. Copy the whole value your partner sends you.";
 
 /**
  * Why a typed partner fingerprint cannot be used, or `undefined` when it is a

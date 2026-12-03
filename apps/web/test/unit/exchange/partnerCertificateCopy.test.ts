@@ -75,40 +75,113 @@ describe("a partner's refusal of this side's certificate", () => {
   );
 });
 
-describe("this browser's own refusal of the partner's certificate", () => {
-  const kinds = Object.keys(
-    PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
-  ) as Array<PartnerCertificateRefusalKind>;
+const INVITER_FRESH =
+  "choose Start over with a fresh invitation and send your partner the new " +
+  "invitation.";
+const ACCEPTOR_FRESH =
+  "ask your partner for a new invitation and choose Start over with a fresh " +
+  "invitation.";
 
-  test.each(kinds)(
-    "the %s refusal names no configuration key and offers no retry",
-    (kind) => {
-      const failure = failureFor(
-        "security",
-        new ReceiptVerificationError(
-          PARTNER_CERTIFICATE_REFUSAL_MESSAGES[kind],
-        ),
-      );
-      expect(failure.title).toBe("The exchange stopped on a trust check");
-      expect(failure.message).toMatch(
-        /stopped before any of your data was sent/,
-      );
-      expect(failure.message).not.toMatch(/signing\.|alcove fingerprint/);
-      expect(failure.retry).toBe("withheld");
+const OWN_REFUSALS: Array<{
+  kind: PartnerCertificateRefusalKind;
+  inviter: string;
+  acceptor: string;
+}> = (() => {
+  const unreadable =
+    "Your partner presented a signing certificate this version of Alcove " +
+    "cannot read, so the exchange stopped before any of your data was sent. " +
+    "Ask your partner to check that you both run the same version. If you " +
+    "do, their signing identity is damaged: ask them to make a new one, then ";
+  const absent =
+    "Your partner is not signing receipts, so the exchange stopped before any " +
+    "of your data was sent. Ask them to sign receipts, then ";
+  const unverified =
+    "Your partner's signing certificate does not verify under its own key, " +
+    "so the exchange stopped before any of your data was sent. Their signing " +
+    "identity is damaged: ask them to make a new one, then ";
+  const unauthorizedIdentity =
+    "Your partner's signing certificate is for a name other than the one in " +
+    "their terms, so the exchange stopped before any of your data was sent. " +
+    "Ask your partner to sign as the name in their terms, then ";
+  return [
+    {
+      kind: "unreadable",
+      inviter: unreadable + INVITER_FRESH,
+      acceptor: unreadable + ACCEPTOR_FRESH,
     },
-  );
+    {
+      kind: "absent",
+      inviter:
+        absent +
+        INVITER_FRESH +
+        " To exchange without a receipt instead, choose Start over with a " +
+        "fresh invitation, turn off 'Sign a receipt' under 'Signed receipt', " +
+        "and send your partner the new invitation.",
+      acceptor:
+        absent +
+        ACCEPTOR_FRESH +
+        " To exchange without a receipt instead, ask your partner for a new " +
+        "invitation, choose Start over with a fresh invitation, and turn off " +
+        "'Sign a receipt' under 'Signed receipt' when you accept it.",
+    },
+    {
+      kind: "unverified",
+      inviter: unverified + INVITER_FRESH,
+      acceptor: unverified + ACCEPTOR_FRESH,
+    },
+    {
+      kind: "unauthorizedIdentity",
+      inviter: unauthorizedIdentity + INVITER_FRESH,
+      acceptor: unauthorizedIdentity + ACCEPTOR_FRESH,
+    },
+  ];
+})();
 
-  test("each refusal takes its own copy", () => {
-    const messages = kinds.map(
-      (kind) =>
-        failureFor(
+describe("this browser's own refusal of the partner's certificate", () => {
+  test.each(OWN_REFUSALS)(
+    "the $kind refusal states each seat's own way to a fresh invitation, and offers no retry",
+    ({ kind, inviter, acceptor }) => {
+      for (const [seat, expected] of [
+        ["inviter", inviter],
+        ["acceptor", acceptor],
+      ] as const) {
+        const failure = failureFor(
           "security",
           new ReceiptVerificationError(
             PARTNER_CERTIFICATE_REFUSAL_MESSAGES[kind],
           ),
-        ).message,
+          { seat },
+        );
+        expect(failure.title).toBe("The exchange stopped on a trust check");
+        expect(failure.message).toBe(expected);
+        expect(failure.retry).toBe("withheld");
+      }
+    },
+  );
+
+  test("every refusal a run in this browser can raise has its own copy", () => {
+    // A run here passes core no partner fingerprint, so the divergent refusal
+    // is the one it cannot raise (exchangeLifecycle.test.ts, "no partner pin").
+    expect(OWN_REFUSALS.map(({ kind }) => kind).sort()).toEqual(
+      Object.keys(PARTNER_CERTIFICATE_REFUSAL_MESSAGES)
+        .filter((kind) => kind !== "divergent")
+        .sort(),
     );
-    expect(new Set(messages).size).toBe(kinds.length);
+  });
+
+  test("the divergent refusal takes none of this browser's copy", () => {
+    // The browser holds no pin to enter a new fingerprint in, so its copy has
+    // no step for a divergent pin to send the operator to.
+    for (const seat of ["inviter", "acceptor"] as const)
+      expect(
+        failureFor(
+          "security",
+          new ReceiptVerificationError(
+            PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
+          ),
+          { seat },
+        ).title,
+      ).not.toBe("The exchange stopped on a trust check");
   });
 
   test("every control the certificate copy names is labelled so in its source", () => {

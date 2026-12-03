@@ -916,8 +916,8 @@ export function VerifyReceiptScreen() {
               the holders of the two certificates inside it signed, and anyone
               can make two certificates of their own. So each certificate must
               be tied to a party you know by something outside the receipt.
-              Enter your partner&apos;s fingerprint, pinned out-of-band, and
-              load your own exported certificate for your side.
+              Enter your partner&apos;s fingerprint and load your own exported
+              certificate for your side.
             </Text>
             <FileDropzone
               kind="json"
@@ -934,7 +934,7 @@ export function VerifyReceiptScreen() {
             )}
             <TextInput
               label="Your partner's certificate fingerprint"
-              description="The fingerprint your partner gave you out-of-band, from 'alcove fingerprint'. It anchors their certificate. Without it, nothing outside the receipt confirms whose certificate it is."
+              description="The fingerprint your partner sends you. It anchors their certificate. Without it, nothing outside the receipt confirms whose certificate it is."
               classNames={{ input: styles.mono }}
               value={pinnedFingerprint}
               error={pinProblem}

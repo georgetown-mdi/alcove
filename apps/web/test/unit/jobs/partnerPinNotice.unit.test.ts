@@ -206,11 +206,12 @@ describe("the recorded pin is read back from the composed configuration", () => 
 });
 
 describe("the notice states the pin without naming a file", () => {
-  test("it gives the value, what the pin rests on, and what to do next", () => {
+  test("it gives the value and what to do next", () => {
     const notice = partnerCertificatePinnedNotice(ADOPTED_FINGERPRINT);
     expect(notice).toContain(ADOPTED_FINGERPRINT);
-    expect(notice).toMatch(/channel the invitation travelled/);
     expect(notice).toMatch(/the fingerprint your partner sends you/);
+    // The invitation's channel is trusted, so the notice asks for no other.
+    expect(notice).not.toMatch(/channel|out of band|out-of-band/);
     // A partner may be a web party, whose fingerprint no command prints.
     expect(notice).not.toMatch(/alcove fingerprint/);
     // An adopted pin is not written back into the configuration in the mounted

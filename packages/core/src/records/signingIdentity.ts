@@ -36,15 +36,15 @@ import type { P256PrivateJwk, P256PublicJwk } from "./signingKeys.js";
 // receipts (Phase 2). Each party generates one keypair and one self-signed
 // certificate holding its `identity`, persists it owner-read-only, and
 // reuses it across every exchange and every partner. The partner pins this
-// certificate's fingerprint out-of-band at setup; every later receipt
-// verifies against the same key, so the identity must stay stable for its
-// whole life. Regenerating it invalidates any fingerprint a partner has
+// certificate's fingerprint before or at their first exchange; every later
+// receipt verifies against the same key, so the identity must stay stable for
+// its whole life. Regenerating it invalidates any fingerprint a partner has
 // pinned.
 //
 // Trust model: pinned self-signed. There is no CA chain and no revocation --
-// the fingerprint pin, exchanged out-of-band over the same channel as the
-// invitation, is the trust anchor. The certificate format is a small
-// canonical-JSON document signed over its RFC 8785 canonical bytes; see
+// the fingerprint pin, authenticated by the channel the invitation travelled,
+// is the trust anchor. The certificate format is a small canonical-JSON
+// document signed over its RFC 8785 canonical bytes; see
 // docs/SECURITY_DESIGN.md.
 //
 // Key handling, the signature encoding, and the algorithm parameters live in
@@ -717,8 +717,8 @@ export async function assertPartnerCertificateTrusted(
     throw withPartnerCertificateCondition(
       new SigningError(
         "no pinned partner fingerprint is configured, so the partner's " +
-          "certificate cannot be trusted; obtain the partner's fingerprint " +
-          "out-of-band and set signing.partner_fingerprint",
+          "certificate cannot be trusted; set signing.partner_fingerprint to " +
+          "the fingerprint your partner sends you",
       ),
       "unpinned",
     );

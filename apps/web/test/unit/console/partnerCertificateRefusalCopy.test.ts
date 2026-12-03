@@ -107,8 +107,8 @@ describe("the console's copy states the cause and a step the operator holds", ()
   });
 
   test("each copy names the control or the request that answers it", () => {
-    // The two remedies a console operator holds: a value from the partner,
-    // asked for out of band, and the receipts card's own controls.
+    // The two remedies a console operator holds: a value the partner sends,
+    // and the receipts card's own controls.
     const byKind = Object.fromEntries(
       REFUSALS.map(([kind, message]) => [
         kind,

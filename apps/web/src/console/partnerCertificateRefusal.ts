@@ -22,11 +22,6 @@ import type { PartnerCertificateRefusalKind } from "@alcove/core";
  * own words, which name the cause correctly and a remedy they have to translate.
  */
 
-/**
- * The console's remedy copy, one per refusal. Declared over core's union, so a
- * refusal added there is a compile error here rather than a case that reaches
- * the operator naming a configuration key.
- */
 /** The receipts card's option that runs an exchange unsigned, as labelled. */
 const RUN_UNSIGNED =
   "choose 'No receipt - the ordinary unsigned record only' under 'What this " +
@@ -36,6 +31,11 @@ const RUN_UNSIGNED =
 const ENTER_NEW_FINGERPRINT =
   "enter it in 'Your partner's fingerprint', and run the exchange again";
 
+/**
+ * The console's remedy copy, one per refusal. Declared over core's union, so a
+ * refusal added there is a compile error here rather than a case that reaches
+ * the operator naming a configuration key.
+ */
 const CONSOLE_REFUSAL_COPY: Record<PartnerCertificateRefusalKind, string> = {
   unreadable:
     "Your partner presented a signing certificate Alcove cannot read, so the " +

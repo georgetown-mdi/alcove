@@ -123,8 +123,9 @@ function pickedFileName(
 /**
  * `POST /api/jobs/signing/fingerprint` -- create-or-reuse this party's signing
  * identity at the location the operator configured and return its fingerprint,
- * so they can share it out-of-band before a signed exchange. Create-or-reuse at
- * the console's default location in the mounted working directory; READ ONLY at
+ * so they can send it to their partner before a signed exchange.
+ * Create-or-reuse at the console's default location in the mounted working
+ * directory; READ ONLY at
  * a location of the operator's own, where nothing there is answered `absent`.
  *
  * It is the console's whole signing-identity surface, narrow by design: it can
