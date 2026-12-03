@@ -51,8 +51,30 @@ such as log forwarding or backups, is the operator's to state.
   [`scripts/relay-logging-posture.test.mjs`](../../scripts/relay-logging-posture.test.mjs).
 - **The registrar**, where the host runs one, logs one line for each request
   and one for each key it registers or revokes, with no IP address, key or
-  token. Setting: [`registrar.py`](registrar.py). Check:
+  token. The line for a key names the exchange id. The relay's table keeps an
+  exchange id and its relay key until the row lapses. Then the sweep deletes
+  it, within about 11 minutes, and until then the key still works. A row
+  registered with a number of days lapses that many days after it was
+  registered. A row registered with `none` lasts until it is revoked or
+  replaced. A row enrolled without a token lapses 70 minutes after it was
+  enrolled. Setting: a file at `/etc/alcove-relay/registrar-token` turns the
+  registrar on, and `ALCOVE_RELAY_REGISTRAR_TOKENLESS_ENROLLMENT=on` in
+  `relay.env` turns on enrollment without a token, which is off by default.
+  Check:
   [`scripts/relay-exchange-keys.test.mjs`](../../scripts/relay-exchange-keys.test.mjs).
+- **The WebSocket relay**, where `relay.env` sets
+  `ALCOVE_RELAY_WEBSOCKET_NAME`, logs to the journal a line at each start, a
+  warning when it cannot read the relay's table of keys, and a warning when
+  an exchange's key is not usable, which names that exchange's id. In a
+  minute in which it refused connections at its limits, it logs how many,
+  with no exchange id and no address. It keeps no key. It reads the table
+  and does not write to it, and it opens no connection of its own. It keeps
+  two counts in `/var/lib/alcove-relay-websocket/counters`. Setting:
+  `ALCOVE_RELAY_WEBSOCKET_NAME` in `relay.env`. Check:
+  [`scripts/relay-websocket.test.mjs`](../../scripts/relay-websocket.test.mjs)
+  for the setting and the counts file, and
+  [`packages/websocket-relay/test/relay.test.ts`](../../packages/websocket-relay/test/relay.test.ts)
+  for what it logs.
 - **The 443 front** writes no access log; its error log keeps warnings and
   above, which can name a client's address. Setting: `access_log off` and
   `error_log /dev/stderr warn` in [`front.conf.tmpl`](front.conf.tmpl). Check:
