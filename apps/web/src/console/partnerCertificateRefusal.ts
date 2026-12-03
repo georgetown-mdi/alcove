@@ -35,7 +35,8 @@ export const RUN_SIGNED =
   "'What this exchange produces'";
 
 /** Where the operator enters a partner's new fingerprint, as labelled. */
-const ENTER_NEW_FINGERPRINT = "enter it in 'Your partner's fingerprint'";
+const ENTER_NEW_FINGERPRINT =
+  "enter the new fingerprint in 'Your partner's fingerprint'";
 
 /**
  * How a console seat runs the exchange again after a refusal, doing `action`
@@ -102,7 +103,7 @@ const CONSOLE_REFUSAL_COPY: Record<
     "then " +
     consoleStartOverStep(
       seat,
-      "replace the value in 'Your partner's fingerprint' with it",
+      "replace the value in 'Your partner's fingerprint' with the new fingerprint",
     ) +
     ".",
 };

@@ -109,7 +109,8 @@ describe("the console's copy states the cause and a step the operator holds", ()
     const runUnsigned =
       "'No receipt - the ordinary unsigned record only' under 'What this " +
       "exchange produces'";
-    const enterValue = "enter it in 'Your partner's fingerprint'";
+    const enterValue =
+      "enter the new fingerprint in 'Your partner's fingerprint'";
     expect(byKind.unreadable).toContain(runUnsigned);
     expect(byKind.unreadable).toContain(enterValue);
     expect(byKind.absent).toContain(runUnsigned);
@@ -117,7 +118,7 @@ describe("the console's copy states the cause and a step the operator holds", ()
     expect(byKind.unverified).toContain(enterValue);
     expect(byKind.unauthorizedIdentity).toMatch(/agree on terms under/);
     expect(byKind.divergent).toContain(
-      "replace the value in 'Your partner's fingerprint' with it",
+      "replace the value in 'Your partner's fingerprint' with the new fingerprint",
     );
   });
 
