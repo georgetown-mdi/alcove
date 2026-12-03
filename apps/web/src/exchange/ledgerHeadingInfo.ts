@@ -30,8 +30,8 @@ export const LEDGER_HEADING_INFO: Readonly<Record<string, string | undefined>> =
       "parties see the reference before the exchange runs.",
     "How it runs":
       "How the exchange runs: live between your two browsers, or through " +
-      "files on an SFTP server or shared folder using the command-line " +
-      "tool.",
+      "files on an SFTP server or shared folder, and whether this browser " +
+      "or the command-line tool runs it.",
   };
 
 /** The "How it runs" explanation on the console, where the server runs every

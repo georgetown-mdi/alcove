@@ -999,14 +999,11 @@ export function FailureRecoveryButton({
   to,
   recordConfirm,
   folder,
-  disabled = false,
 }: {
   label: string;
   /** Fires once the operator has committed to the recovery -- immediately when
    * nothing is at risk, or from the confirm when something is. */
   onAct: () => void;
-  /** Withholds the recovery while something it needs is missing. */
-  disabled?: boolean;
   /** The route the recovery navigates to, for a recovery that leaves this seat.
    * Omitted for one that acts in place. */
   to?: "/quick";
@@ -1025,7 +1022,6 @@ export function FailureRecoveryButton({
         variant="light"
         className={styles.wrapLabel}
         mt={marginTop}
-        disabled={disabled}
         onClick={() => onAct()}
       >
         {label}
@@ -1038,7 +1034,6 @@ export function FailureRecoveryButton({
         variant="light"
         className={styles.wrapLabel}
         mt={marginTop}
-        disabled={disabled}
         onClick={() => onAct()}
       >
         {label}
@@ -1060,7 +1055,6 @@ export function FailureRecoveryButton({
         className={styles.wrapLabel}
         mt="sm"
         aria-haspopup="dialog"
-        disabled={disabled}
         onClick={() => setConfirming(true)}
       >
         {label}

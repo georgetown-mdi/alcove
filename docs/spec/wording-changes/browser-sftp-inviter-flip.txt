@@ -16,3 +16,7 @@
 - - -> The relay opens its own TCP connection to the target for each WebSocket, so the SFTP server sees every relayed party, and every client that passes the `Origin` check, as the relay host's address.
 - - -> A source-based control on the server, such as an auto-ban or a firewall rule admitting only partners, acts on the relay as a whole.
 - The project does not run an SFTP relay: the operator of an SFTP server does ([What it is](#what-it-is)), and no browser SFTP client uses it yet. -> The project does not run an SFTP relay: the operator of an SFTP server does ([What it is](#what-it-is)), and the hosted web app's SFTP inviter dials it.
+- - -> The inviter's alert also takes the password again beside Try again, on the same invitation, since the password is typed at the run.
+- A server that takes no password takes the same title and no action, since its message names the command-line tool. -> A server that takes no password takes the same title.
+- - -> The acceptor's alert offers no action, since its message names the command-line tool.
+- - -> The inviter's shows its own message in place of the refusal's, saying the invitation cannot run in the browser, and offers "Start over with a fresh invitation", from which an exchange file saved for the command-line tool comes with a new invitation.

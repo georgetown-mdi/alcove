@@ -35,7 +35,7 @@ import {
 import { RunSectionTail, useRunHeadingFocus } from "./RunSectionTail";
 import { reattachHeading, runReattachView } from "./reattachedRunState";
 import { InviterRelayCheck } from "./InviterRelayCheck";
-import { RUN_PASSWORD_DESCRIPTION } from "./HostedSftpConnectionFields";
+import { runPasswordError } from "./hostedSftpConnection";
 import { useBeforeUnloadPrompt } from "./useUnloadGuard";
 import { useDiscardFolder } from "./discardFolder";
 import { useJobExchangeRecordOffer } from "./useJobExchangeRecordOffer";
@@ -62,6 +62,13 @@ export const CHANGE_SFTP_CONNECTION_INVITER_BODY =
   "Changing the SFTP connection replaces this invitation: its link " +
   "stops working, and you go back to Review & create with your choices " +
   "kept. Send your partner the new invitation.";
+
+/** The label of the password field beside a browser SFTP run's retry. */
+export const RETRY_PASSWORD_LABEL = "SFTP password";
+
+/** Why the retry asks for the password again. */
+export const RETRY_PASSWORD_DESCRIPTION =
+  "Alcove does not keep it after a run ends. Enter it again for the next run.";
 
 /**
  * The inviter's post-create work column, through the run's three phases: the
@@ -271,8 +278,9 @@ export function InviterExchangeSection({
   const connectionCanResolve =
     failure?.changeSftpConnection === true || failure?.passwordRefused === true;
   // A browser SFTP run's password is dropped when the run ends, so every retry
-  // takes it again and waits for it.
+  // takes it again, and a press without one says so instead of running.
   const retryTakesPassword = retryable && runPassword !== undefined;
+  const [retryPasswordError, setRetryPasswordError] = useState<string>();
   const offersStartOver =
     failure !== undefined &&
     !connectionCanResolve &&
@@ -347,15 +355,18 @@ export function InviterExchangeSection({
           )}
           {retryTakesPassword && (
             <PasswordInput
-              label="Password"
-              description={RUN_PASSWORD_DESCRIPTION}
+              label={RETRY_PASSWORD_LABEL}
+              description={RETRY_PASSWORD_DESCRIPTION}
               value={runPassword.value}
+              error={retryPasswordError}
+              errorProps={{ role: "alert" }}
               autoComplete="new-password"
               visibilityToggleFocusable
               mb="sm"
-              onChange={(event) =>
-                runPassword.onChange(event.currentTarget.value)
-              }
+              onChange={(event) => {
+                runPassword.onChange(event.currentTarget.value);
+                setRetryPasswordError(undefined);
+              }}
             />
           )}
           {retryable && (
@@ -363,8 +374,16 @@ export function InviterExchangeSection({
               label={
                 failure.partnerNoShow === true ? "Keep waiting" : "Try again"
               }
-              disabled={retryTakesPassword && runPassword.value === ""}
-              onAct={onTryAgain}
+              onAct={() => {
+                const missing = retryTakesPassword
+                  ? runPasswordError(runPassword.value)
+                  : undefined;
+                if (missing !== undefined) {
+                  setRetryPasswordError(missing);
+                  return;
+                }
+                onTryAgain();
+              }}
               recordConfirm={recordConfirm}
               folder={discardFolder}
             />

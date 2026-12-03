@@ -276,8 +276,9 @@ export function ReviewCreateSection({
     values: HostedSftpConnectionValues;
     errors: HostedSftpConnectionErrors;
     password: string;
-    /** Whether the connection, the password and the relay are all set. */
-    ready: boolean;
+    /** Why Create holds the run, naming the relay or the first field to
+     * fill in or correct; undefined once all are set. */
+    held: string | undefined;
     fixed: boolean;
     onChange: (change: Partial<HostedSftpConnectionValues>) => void;
     onPasswordChange: (password: string) => void;
@@ -390,9 +391,8 @@ export function ReviewCreateSection({
   // An sftp exchange chosen to run here cannot be created until a connection is
   // set up: block the seal and say so, rather than minting a code with no
   // rendezvous.
-  const connectionIncomplete =
-    transport === "sftp" &&
-    (sftpAuthoringRequired || (hostedSftp !== undefined && !hostedSftp.ready));
+  const connectionIncomplete = transport === "sftp" && sftpAuthoringRequired;
+  const hostedSftpHeld = transport === "sftp" ? hostedSftp?.held : undefined;
   // Likewise a WebRTC exchange with no coordination server to name.
   // A run of an opened configuration in place dials the server its file names,
   // whatever the console holds.
@@ -492,6 +492,7 @@ export function ReviewCreateSection({
     transportUnavailable,
     offlineBlocked,
     connectionIncomplete,
+    hostedSftpHeld,
     coordinationServerHeld,
     connectionSettingsBlocked,
     allowedRelaysBlocked,
@@ -823,52 +824,56 @@ export function ReviewCreateSection({
                 : "Check your answers before saving your changes"}
           </caption>
           <tbody>
-            {answersRows(editor, csv, transport, { makesInvitation }).map(
-              (row) => (
-                <tr key={row.label}>
-                  <th scope="row">{row.label}</th>
-                  <td className={row.mono === true ? styles.mono : undefined}>
-                    {row.value}
-                    {row.notes?.map((note, index) => (
-                      <div
-                        key={index}
-                        className={`${styles.small} ${styles.sub}`}
-                      >
-                        {note.keyNames !== undefined && (
-                          <ul>
-                            {note.keyNames.map((name, nameIndex) => (
-                              <li key={nameIndex}>{name}</li>
-                            ))}
-                          </ul>
-                        )}
-                        <p>{note.statement}</p>
-                      </div>
-                    ))}
-                  </td>
-                  <td className={styles.answersChange}>
-                    {row.changeTarget !== undefined ? (
-                      <button
-                        type="button"
-                        className={styles.stepLink}
-                        onClick={() =>
-                          onNavigate(row.changeTarget as SpineTarget)
-                        }
-                      >
-                        Change
-                        <span className={styles.visuallyHidden}>
-                          {" "}
-                          {row.label.toLowerCase()}
-                        </span>
-                      </button>
-                    ) : row.setAbove === true ? (
-                      <span className={styles.setAbove}>
-                        Set above on this step
+            {answersRows(
+              editor,
+              csv,
+              transport,
+              transportRunMode(available, transport),
+              { makesInvitation },
+            ).map((row) => (
+              <tr key={row.label}>
+                <th scope="row">{row.label}</th>
+                <td className={row.mono === true ? styles.mono : undefined}>
+                  {row.value}
+                  {row.notes?.map((note, index) => (
+                    <div
+                      key={index}
+                      className={`${styles.small} ${styles.sub}`}
+                    >
+                      {note.keyNames !== undefined && (
+                        <ul>
+                          {note.keyNames.map((name, nameIndex) => (
+                            <li key={nameIndex}>{name}</li>
+                          ))}
+                        </ul>
+                      )}
+                      <p>{note.statement}</p>
+                    </div>
+                  ))}
+                </td>
+                <td className={styles.answersChange}>
+                  {row.changeTarget !== undefined ? (
+                    <button
+                      type="button"
+                      className={styles.stepLink}
+                      onClick={() =>
+                        onNavigate(row.changeTarget as SpineTarget)
+                      }
+                    >
+                      Change
+                      <span className={styles.visuallyHidden}>
+                        {" "}
+                        {row.label.toLowerCase()}
                       </span>
-                    ) : null}
-                  </td>
-                </tr>
-              ),
-            )}
+                    </button>
+                  ) : row.setAbove === true ? (
+                    <span className={styles.setAbove}>
+                      Set above on this step
+                    </span>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>

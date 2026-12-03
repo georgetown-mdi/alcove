@@ -113,7 +113,7 @@ If you agreed to name your data sharing agreement in the invitation, choose **Le
 | Option | What it does | Pick it when |
 | --- | --- | --- |
 | **Live, in this browser** | Your browsers connect directly | Usual: your partner uses the web app |
-| **Over SFTP, in this browser** | Runs the exchange in this tab, through your organization's SFTP relay to your SFTP server. **Run it in my own command-line tool instead** saves an exchange file for the command line | Your partner accepts with the command line app ([Your partner uses a different app](./index.md#your-partner-uses-a-different-app)) |
+| **Over SFTP, in this browser** | Runs the exchange in this tab, through your organization's SFTP relay to your SFTP server, signing in with your account's password. **Run it in my own command-line tool instead** saves an exchange file for the command line | Your partner accepts with the command line app ([Your partner uses a different app](./index.md#your-partner-uses-a-different-app)) |
 | **Over a shared folder, run by the command-line tool** | Saves an exchange file for the command line | The same, through a shared folder |
 
 Check each line under **Exchange proposal**, then choose **Create the invitation**.

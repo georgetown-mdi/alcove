@@ -1070,6 +1070,14 @@ function failureContentFor(
       message: sanitizedFailureMessage(error),
       passwordRefused: true,
     };
+  // This browser signs in only with a password, so the inviter's way on is a
+  // fresh invitation saved for the command-line tool.
+  if (signInRecovery === "none" && seat === "inviter")
+    return {
+      category: "config",
+      title: SFTP_SIGN_IN_REFUSED_TITLE,
+      message: SFTP_NO_PASSWORD_INVITER_MESSAGE,
+    };
   if (signInRecovery !== undefined)
     return {
       category: signInRecovery === "retry" ? "exchange" : category,
@@ -1283,6 +1291,14 @@ export const SFTP_KEY_NOT_TRUSTED_TITLE =
 /** The alert's title when a browser SFTP run's password sign-in failed. */
 export const SFTP_SIGN_IN_REFUSED_TITLE =
   "Could not sign in to the SFTP server";
+
+/** The inviter's alert when the SFTP server takes no password. */
+export const SFTP_NO_PASSWORD_INVITER_MESSAGE =
+  "The SFTP server does not accept a password for this account, and this " +
+  "browser signs in only with a password, so the invitation you sent cannot " +
+  "run. Start over with a fresh invitation and choose Run it in my own " +
+  "command-line tool instead: the exchange file you save comes with a new " +
+  "invitation to send your partner.";
 
 /**
  * What the run's alert says when the coordination server the invitation's
@@ -1562,6 +1578,10 @@ export interface HostedSftpRun {
   relayUrl: string;
   /** The password typed for this run, held in memory only. */
   password: string;
+  /** Drops the typed password. Called beside the update that records the
+   * run's failure or its outputs, so the render that first shows either has
+   * no password left to retry with. */
+  dropPassword: () => void;
   /** Asks the operator whether to trust a server key seen for the first
    * time. */
   confirmPresentedKey: BrowserHostKeyTrustDeps["confirmPresentedKey"];
@@ -2057,6 +2077,7 @@ export function useInviterExchange({
         }),
       );
       setRun((current) => runWithFailure(current));
+      hostedSftp?.dropPassword();
     };
 
     const runEvents = buildRunEvents({
@@ -2066,7 +2087,10 @@ export function useInviterExchange({
       client: jobApiClient,
       raiseFailure,
       setRun,
-      setOutputs,
+      setOutputs: (next) => {
+        setOutputs(next);
+        hostedSftp?.dropPassword();
+      },
       setRotatedSecret,
       setWarnings,
       setReattached,
@@ -2087,6 +2111,7 @@ export function useInviterExchange({
         whenDiagnostic(() => console.error(error));
         setFailure(failureFor("exchange", error));
         setRun((current) => runWithFailure(current));
+        hostedSftp?.dropPassword();
         return;
       }
       await driver.run(runEvents);

@@ -43,7 +43,9 @@ import styles from "@styles/app.module.css";
 
 import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { BrowserSshPasswordRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
+import { RETRY_PASSWORD_LABEL } from "@exchange/InviterExchangeSection";
 import { SFTP_SIGN_IN_REFUSED_TITLE } from "@exchange/useInviterExchange";
+import { runPasswordError } from "@exchange/hostedSftpConnection";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
 // The ledger and demotion-notice expectations derive their form from this
@@ -879,7 +881,7 @@ describe("inviter screen", () => {
     await expect
       .element(
         page.getByText(
-          "This browser runs live and SFTP exchanges; shared-folder",
+          "This browser runs live exchanges and SFTP exchanges it invites to;",
           { exact: false },
         ),
       )
@@ -3592,6 +3594,13 @@ describe("a hosted SFTP invite run in this tab", () => {
     await page.getByLabelText("Over SFTP, in this browser").click();
     const create = page.getByRole("button", { name: "Create the invitation" });
     await expect.element(create).toBeDisabled();
+    await expect
+      .element(
+        page
+          .getByText("Set the SFTP relay above to create the invitation.")
+          .last(),
+      )
+      .toBeInTheDocument();
 
     await page.getByRole("button", { name: "Set the SFTP relay" }).click();
     await userEvent.fill(page.getByLabelText("SFTP relay url"), RELAY_URL);
@@ -3603,6 +3612,13 @@ describe("a hosted SFTP invite run in this tab", () => {
     await userEvent.fill(page.getByLabelText("Directory"), "/exchanges/alcove");
     await userEvent.fill(page.getByLabelText("Username"), "ana");
     await expect.element(create).toBeDisabled();
+    await expect
+      .element(
+        page
+          .getByText("Enter the password above to create the invitation.")
+          .last(),
+      )
+      .toBeInTheDocument();
     await userEvent.fill(
       page.getByLabelText("Password", { exact: true }),
       PASSWORD,
@@ -3688,7 +3704,7 @@ describe("a hosted SFTP invite run in this tab", () => {
       .toBeInTheDocument();
     const retype = page
       .getByRole("alert")
-      .getByLabelText("Password", { exact: true });
+      .getByLabelText(RETRY_PASSWORD_LABEL, { exact: true });
     await expect.element(retype).toHaveValue("");
     await userEvent.fill(retype, RETYPED);
     await page.getByRole("button", { name: "Try again" }).click();
@@ -3698,6 +3714,38 @@ describe("a hosted SFTP invite run in this tab", () => {
     expect(await acquireUpToTheOpen(1)).toMatchObject({ password: RETYPED });
     expect(storedAndAddressed()).not.toContain(RETYPED);
   });
+
+  /** Raise `fail` and wait for the alert's `action`, returning every value
+   * the alert's password field held from its first render on. A mutation
+   * record keeps the attribute value it replaced, so a value an effect cleared
+   * after the first render is among them whenever the effect ran. */
+  async function retryPasswordsThrough(fail: () => void, action: string) {
+    const records: Array<MutationRecord> = [];
+    const observer = new MutationObserver((batch) => records.push(...batch));
+    observer.observe(document.body, {
+      subtree: true,
+      attributes: true,
+      attributeOldValue: true,
+      attributeFilter: ["value"],
+    });
+    fail();
+    await expect
+      .element(page.getByRole("button", { name: action }))
+      .toBeInTheDocument();
+    records.push(...observer.takeRecords());
+    observer.disconnect();
+    const field = page
+      .getByRole("alert")
+      .getByLabelText(RETRY_PASSWORD_LABEL, { exact: true })
+      .element() as HTMLInputElement;
+    return [
+      field.getAttribute("value"),
+      field.value,
+      ...records
+        .filter((record) => record.target === field)
+        .map((record) => record.oldValue),
+    ];
+  }
 
   // The password is dropped when a run ends, so a retry after any failure
   // takes it again, and its action waits until it is typed.
@@ -3732,6 +3780,12 @@ describe("a hosted SFTP invite run in this tab", () => {
       console: /^Error: The SFTP session closed\.$/,
       action: "Try again",
     },
+    {
+      name: "a refused password",
+      error: () => new BrowserSshPasswordRefusedError("ana"),
+      console: /^BrowserSshPasswordRefusedError: /,
+      action: "Try again",
+    },
   ] as const;
 
   for (const { name, error, console: logged, action } of retryableFailures)
@@ -3740,15 +3794,25 @@ describe("a hosted SFTP invite run in this tab", () => {
       const first = await createHostedSftpInvitation();
       expect(await acquireUpToTheOpen(0)).toMatchObject({ password: PASSWORD });
 
-      first.onError({ category: "exchange", error: error() });
+      // From the first render that shows the failure, the field is empty, so
+      // no press of the retry can carry the earlier password.
+      const held = await retryPasswordsThrough(
+        () => first.onError({ category: "exchange", error: error() }),
+        action,
+      );
+      expect(held.filter((value) => value !== null && value !== "")).toEqual(
+        [],
+      );
       const password = page
         .getByRole("alert")
-        .getByLabelText("Password", { exact: true });
+        .getByLabelText(RETRY_PASSWORD_LABEL, { exact: true });
       const retry = page.getByRole("button", { name: action });
-      await expect.element(password).toHaveValue("");
-      await expect.element(retry).toBeDisabled();
+      const missing = runPasswordError("") ?? "";
+      await retry.click();
+      await expect.element(page.getByText(missing)).toBeVisible();
+      expect(lifecycleCalls).toHaveLength(1);
       await userEvent.fill(password, RETYPED);
-      await expect.element(retry).toBeEnabled();
+      expect(page.getByText(missing).query()).toBeNull();
       await retry.click();
 
       await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));

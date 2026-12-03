@@ -243,6 +243,7 @@ import {
   EMPTY_HOSTED_SFTP_CONNECTION,
   hostedSftpConnection,
   hostedSftpConnectionErrors,
+  hostedSftpCreateHeld,
 } from "./hostedSftpConnection";
 
 import {
@@ -823,10 +824,11 @@ export function InviterScreen() {
     connection: SFTPConnectionConfig;
     relayUrl: string;
   }>();
-  const hostedSftpReady =
-    hostedSftpConnection(hostedSftpValues) !== undefined &&
-    sftpPassword !== "" &&
-    sftpRelay.kind === "set";
+  const hostedSftpHeld = hostedSftpCreateHeld(
+    hostedSftpValues,
+    sftpPassword,
+    sftpRelay.kind === "set",
+  );
   const { confirmPresentedKey, dialog: hostKeyDialog } =
     useHostKeyConfirmation();
   // Which tuning controls the chosen transport can hold: the SFTP session mode
@@ -884,13 +886,11 @@ export function InviterScreen() {
       hostedSftp: {
         ...committedHostedSftp,
         password: sftpPassword,
+        dropPassword: () => setSftpPassword(""),
         confirmPresentedKey,
       },
     }),
   });
-  useEffect(() => {
-    if (outputs !== undefined || failure !== undefined) setSftpPassword("");
-  }, [outputs, failure]);
 
   // The coverage input, unified across builds: the browser's parsed rows on the
   // hosted build, the mounted-file reference on the console (its sweep is a fetch,
@@ -2063,6 +2063,7 @@ export function InviterScreen() {
           rows={inviterLedgerRows(
             editor,
             transport,
+            chosenRunMode,
             savedExchange?.invitation.expires ?? invitationMinted?.expires,
             outputs === undefined ? undefined : ledgerOutcomeOf(outputs),
           ).map((row) => ({
@@ -2325,7 +2326,7 @@ export function InviterScreen() {
                         values: hostedSftpValues,
                         errors: typedFieldErrors(hostedSftpValues),
                         password: sftpPassword,
-                        ready: hostedSftpReady,
+                        held: hostedSftpHeld,
                         fixed: minting || invitation !== undefined,
                         onChange: (
                           change: Partial<HostedSftpConnectionValues>,

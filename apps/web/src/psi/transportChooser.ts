@@ -23,21 +23,47 @@ import type { ExchangeDriverSelection } from "./exchangeDriverSelection";
  */
 export type Transport = "browser" | "sftp" | "filedrop" | "webrtc";
 
-/** The ledger's How-it-runs row phrasing for each {@link Transport}. */
+/** The ledger's How-it-runs row phrasing for each {@link Transport};
+ * {@link transportLedgerLabel} names an SFTP exchange run in this browser. */
 export const TRANSPORT_LEDGER_LABELS: Record<Transport, string> = {
   browser: "Browser",
-  sftp: "SFTP",
+  sftp: "SFTP (command-line tool)",
   filedrop: "Shared folder (command-line tool)",
   webrtc: "WebRTC (command-line tool)",
 };
 
-/** The review answers-table phrasing for each {@link Transport}. */
+/** The review answers-table phrasing for each {@link Transport};
+ * {@link transportAnswerLabel} names an SFTP exchange run in this browser. */
 export const TRANSPORT_ANSWER_LABELS: Record<Transport, string> = {
   browser: "Live, in this browser",
-  sftp: "SFTP",
+  sftp: "SFTP (command-line tool)",
   filedrop: "Shared folder (command-line tool)",
   webrtc: "WebRTC (command-line tool)",
 };
+
+/** The How-it-runs phrasing of an SFTP exchange run in this browser. */
+const SFTP_IN_BROWSER_LABEL = "SFTP, in this browser";
+
+/** The ledger's How-it-runs row for `transport` run as `runMode`. */
+export function transportLedgerLabel(
+  transport: Transport,
+  runMode: TransportRunMode,
+): string {
+  return transport === "sftp" && runMode === "browser"
+    ? SFTP_IN_BROWSER_LABEL
+    : TRANSPORT_LEDGER_LABELS[transport];
+}
+
+/** The review answers-table How-it-runs row for `transport` run as
+ * `runMode`. */
+export function transportAnswerLabel(
+  transport: Transport,
+  runMode: TransportRunMode,
+): string {
+  return transport === "sftp" && runMode === "browser"
+    ? SFTP_IN_BROWSER_LABEL
+    : TRANSPORT_ANSWER_LABELS[transport];
+}
 
 /** The top bar's short transport note for each {@link Transport}, shown once
  * the exchange is set up and on the save surface. */
@@ -62,7 +88,7 @@ export function isCliTransport(
  * {@link ExchangeDriverSelection} kind as the inviter chooser's UI policy. A console
  * filedrop runs as a server job against the mounted shared folder when
  * `JOB_RENDEZVOUS_DIR` is set, and is disabled otherwise. */
-type TransportRunMode = ExchangeDriverSelection["kind"];
+export type TransportRunMode = ExchangeDriverSelection["kind"];
 
 /** One transport card's placement in the chooser: whether it renders disabled,
  * how a pick would run, and -- for SFTP on a console -- whether a connection
@@ -192,13 +218,31 @@ function joinNouns(nouns: ReadonlyArray<string>): string {
   return `${nouns.slice(0, -1).join(", ")}, and ${nouns[nouns.length - 1]}`;
 }
 
+/** What a hosted build's browser runs, by transport: an SFTP exchange only as
+ * its inviter, since no page accepts an SFTP invitation in the browser. */
+const HOSTED_BROWSER_RUNS: Record<Transport, string> = {
+  browser: "live exchanges",
+  sftp: "SFTP exchanges it invites to",
+  filedrop: "shared-folder exchanges",
+  webrtc: "WebRTC exchanges",
+};
+
+function transportsByRunMode(
+  available: AvailableTransports,
+  runMode: TransportRunMode,
+): Array<Transport> {
+  return available.options
+    .filter((option) => option.runMode === runMode && !option.disabled)
+    .map((option) => option.transport);
+}
+
 function transportNounsByRunMode(
   available: AvailableTransports,
   runMode: TransportRunMode,
 ): Array<string> {
-  return available.options
-    .filter((option) => option.runMode === runMode && !option.disabled)
-    .map((option) => TRANSPORT_RUN_NOUN[option.transport]);
+  return transportsByRunMode(available, runMode).map(
+    (transport) => TRANSPORT_RUN_NOUN[transport],
+  );
 }
 
 /** The capability note, regenerated from {@link availableTransports} facts so the
@@ -212,7 +256,7 @@ function capabilityNoteFor(
   hostedCapability: AvailableTransports,
 ): string {
   if (!consoleBuild) {
-    const inBrowser = `This browser runs ${joinNouns(transportNounsByRunMode(hostedCapability, "browser"))} exchanges`;
+    const inBrowser = `This browser runs ${joinNouns(transportsByRunMode(hostedCapability, "browser").map((transport) => HOSTED_BROWSER_RUNS[transport]))}`;
     const cli = transportNounsByRunMode(hostedCapability, "save-file");
     return cli.length === 0
       ? `${inBrowser}.`
@@ -349,7 +393,7 @@ export function transportChooserCopy(
     sftpDescription:
       openedChannelDisables("sftp") ??
       (sftpRunsInBrowser
-        ? "Runs the exchange in this tab, through your organization's SFTP relay to your SFTP server. Your partner accepts with the command-line tool. Keep this tab open until the exchange finishes."
+        ? "Runs the exchange in this tab, through your organization's SFTP relay to your SFTP server, signing in with your account's password. Your partner accepts with the command-line tool. Keep this tab open until the exchange finishes."
         : sftpRunsHere
           ? sftpAuthoringRequired
             ? "Runs the exchange here over an SFTP connection you set up below. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation."

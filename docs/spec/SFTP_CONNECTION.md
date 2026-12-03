@@ -358,7 +358,10 @@ The hosted web app's inviter runs this path, through the party's own relay; no p
 - **A refused sign-in.**
   Each refusal that stops a run before it signs in is marked as stating its own next step (`markStatesItsOwnNextStep`), as a mismatch is, and both seats' alerts show its message in place of the copy for a temporary connection problem (`browserSftpSignInRecovery` in `apps/web/src/psi/transport/browserSsh/browserSftpSignInRefusal.ts`).
   An empty or refused password takes the title "Could not sign in to the SFTP server" and the mismatch's one action, since the fix is in the SFTP connection.
-  A server that takes no password takes the same title and no action, since its message names the command-line tool.
+  The inviter's alert also takes the password again beside Try again, on the same invitation, since the password is typed at the run.
+  A server that takes no password takes the same title.
+  The acceptor's alert offers no action, since its message names the command-line tool.
+  The inviter's shows its own message in place of the refusal's, saying the invitation cannot run in the browser, and offers "Start over with a fresh invitation", from which an exchange file saved for the command-line tool comes with a new invitation.
   A first-use question the operator declined, cancelled, or answered with text that is not a fingerprint takes the title "The SFTP server's key was not trusted" and Try again, which asks it again.
 - **The observed key is advertised.**
   The run connection returns `FileSyncConnection.observedHostKey`, and the web exchange lifecycle passes it to `runExchange`, as the CLI does in `apps/cli/src/protocol.ts`, so a browser party advertises the key it observed and warns on a divergence from its partner's.

@@ -6,6 +6,7 @@ import {
   EMPTY_HOSTED_SFTP_CONNECTION,
   hostedSftpConnection,
   hostedSftpConnectionErrors,
+  hostedSftpCreateHeld,
   runPasswordError,
 } from "@exchange/hostedSftpConnection";
 
@@ -80,6 +81,67 @@ describe("hostedSftpConnection", () => {
 
   test("builds nothing while a field has an error", () => {
     expect(hostedSftpConnection(EMPTY_HOSTED_SFTP_CONNECTION)).toBeUndefined();
+  });
+});
+
+describe("hostedSftpCreateHeld", () => {
+  // In the card's reading order: the relay, then each field.
+  test.each([
+    {
+      name: "no relay",
+      values: FILLED,
+      password: "pw",
+      relaySet: false,
+      held: "Set the SFTP relay above to create the invitation.",
+    },
+    {
+      name: "no server",
+      values: EMPTY_HOSTED_SFTP_CONNECTION,
+      password: "",
+      relaySet: true,
+      held: "Enter the SFTP server above to create the invitation.",
+    },
+    {
+      name: "a server address it refuses",
+      values: { ...FILLED, host: "sftp://sftp.example.org" },
+      password: "",
+      relaySet: true,
+      held: "Correct the SFTP connection above to create the invitation.",
+    },
+    {
+      name: "a port it refuses",
+      values: { ...FILLED, port: "70000", username: "" },
+      password: "",
+      relaySet: true,
+      held: "Correct the SFTP connection above to create the invitation.",
+    },
+    {
+      name: "no username",
+      values: { ...FILLED, username: " " },
+      password: "",
+      relaySet: true,
+      held: "Enter the username above to create the invitation.",
+    },
+    {
+      name: "no password",
+      values: FILLED,
+      password: "",
+      relaySet: true,
+      held: "Enter the password above to create the invitation.",
+    },
+    {
+      name: "a fingerprint it refuses",
+      values: { ...FILLED, hostKeyFingerprint: "SHA256:short" },
+      password: "pw",
+      relaySet: true,
+      held: "Correct the SFTP connection above to create the invitation.",
+    },
+  ])("names $name", ({ values, password, relaySet, held }) => {
+    expect(hostedSftpCreateHeld(values, password, relaySet)).toBe(held);
+  });
+
+  test("holds nothing once the relay, the connection and the password are set", () => {
+    expect(hostedSftpCreateHeld(FILLED, "pw", true)).toBeUndefined();
   });
 });
 
