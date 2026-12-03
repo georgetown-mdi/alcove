@@ -23,7 +23,7 @@ Line numbers are as of staging `5bc628eac` and move with any edit above them.
 ## Reading the table
 
 - **Builds; default**: the build that can show the site, and whether the standard invitation flow with the sample files and default settings shows it.
-  That column is read from the code, not from a driven run; the browser test of stage 4 is what establishes it.
+  The default half is measured: the four flows were driven in Chromium at staging `5fdc348eb` ([The default flows, measured](#the-default-flows-measured) gives how, and what was left unmeasured), and a row no measured flow rendered reads "no".
 - **Region**: what a screen reader hears when the notice appears.
   `status` is the polite live region every non-error Alert takes by default, `alert` an assertive one, `note` and `presentation` no live region of their own, `own region` a separate polite region announcing the title, `live div` an `aria-live` container around the text, and `none` a Badge, Text or class with no region.
 - **Disposition**: keep, info (change to information), help text (move beside its control), merge (into the named row), or delete.
@@ -67,7 +67,7 @@ Line numbers are as of staging `5bc628eac` and move with any edit above them.
 | E4 | `exchange/DirectExchangeScreen.tsx:372` | `sanitizedColumnsAlert` | Own header had control characters | Check the column names | Names used without those characters | console; no | note | info |
 | E5a | `exchange/RunSurface.tsx:1090` | CLI `[WARN]` lines, relayed (`jobs/cliDriver.ts`); wording is a CLI change | CLI reports a warning | Varies by line | Varies by line | console; depends on the run | own region | keep (close call) |
 | E5b | `exchange/RunSurface.tsx:1090` | Job-start shared-folder exposure (`jobs/jobRendezvous.ts`) | Shared-folder run on the working folder | Mount it separately, restart | Partner's sync gets input, key, results | console; no | own region | merge into C3 (close call) |
-| E5c | `exchange/RunSurface.tsx:1090` | Other console notices (`jobs/jobRendezvous.ts`, `serverJobExchangeDriver.ts`) | Folder missing, unwritable, leftovers; skipped event | Fix the folder; reload | Run cannot start, or event lost | console; no | own region | keep |
+| E5c | `exchange/RunSurface.tsx:1090` | Other console notices (`jobs/jobRendezvous.ts`, `serverJobExchangeDriver.ts`) | Folder missing, unwritable, leftovers; skipped event | Fix the folder; reload | Run cannot start, or event lost | console; yes (accept) | own region | keep |
 | E5d | `exchange/RunSurface.tsx:1090` | In-browser run warnings | Browser exchange reports a warning | Varies | Varies | hosted; depends on the run | own region | keep |
 | E6 | `exchange/KeysTab.tsx:382` | `ONE_FIELD_KEY_COPY.keyLine` | Inviter picks a one-field key | Choose another key | Partner can guess values in the file | both; no | none | keep |
 | E7 | `exchange/KeysTab.tsx:478` | `SINGLE_PASS_DISCLOSURE_TITLE` | Inviter picks single-pass | Choose cascade | One party sees weaker-key matches | both; no | alert | keep |
@@ -85,7 +85,7 @@ Line numbers are as of staging `5bc628eac` and move with any edit above them.
 | E19 | `exchange/AcceptorScreen.tsx:1837` | `sanitizedColumnsAlert` | Own header had control characters | Check the column names | Names used without those characters | both; no | note | info |
 | E20 | `exchange/ReviewCreateSection.tsx:712` | `inertCoalesceNotice` | Default step placed where it never applies | Move or remove the step | Step does nothing | both; no | note | merge into K8 |
 | E21 | `exchange/YourFileSection.tsx:260` | `sanitizedColumnsAlert` | Own header had control characters | Check the column names | Names used without those characters | both; no | status | info |
-| E22 | `exchange/InviterExchangeSection.tsx:524` | "This invitation only works on ..." | Link on a local address | Send as text, or use a reachable site | Partner cannot accept | both; no | status | keep |
+| E22 | `exchange/InviterExchangeSection.tsx:524` | "This invitation only works on ..." | Link on a local address | Send as text, or use a reachable site | Partner cannot accept | both; yes on the console (invite) | status | keep |
 | E23 | `exchange/Ledger.tsx:92` | Cleaning value "N fields failing" (`valAttention`) | A field cleans to no value | Open Cleaning and fix it | Fewer matches | both; no | none | info (close call) |
 
 ### components
@@ -137,6 +137,49 @@ Line numbers are as of staging `5bc628eac` and move with any edit above them.
 | R26 | `recurring/ManagedRunRecovery.tsx:164` | `COMPROMISE_RESPONSE_UNSAVED_TITLE` | Answer could not be saved | Answer again later | Question returns | hosted; no | status | keep |
 | R27 | `recurring/ManagedRunRecovery.tsx:272` | Standing condition, acknowledge tier (runtime) | Storage or restored-copy failure stands | Acknowledge or re-invite | Runs keep failing | hosted; no | status | keep |
 
+## The default flows, measured
+
+The four flows the owner used were driven to their result screens at staging `5fdc348eb`, and every warning element each rendered was recorded.
+
+### What each flow rendered
+
+| Flow | Build | Screen state | Row | Text as rendered |
+| --- | --- | --- | --- | --- |
+| Invite | hosted | none | - | - |
+| Accept | hosted | none | - | - |
+| Invite | console | Your invitation is ready, until the run starts, where it clears | E22 | Title "The link only works on this computer", body "Send your partner the invitation as text instead of the link." |
+| Accept | console | Exchange in progress, and on through Exchange complete | E5c | Title "The exchange reported warnings", listing "the shared folder `<path>` holds an earlier exchange's files, which an exchange refuses to start on. Turn on "Clear leftover exchange files" and re-run. Your own input and results are not what it refuses over." and "the shared folder holds `<id>-hello-48.json`" |
+
+- Both runs completed with 41 matched records on each side.
+- E22 renders on the console because the console is reached at a loopback address (`127.0.0.1`), the only address it is published on ([CONSOLE.md](../CONSOLE.md#running-the-container)).
+  The hosted flow, served at a public `https` origin, does not render it.
+- The file E5c names is the inviting party's own hello file for the same exchange, written when its run started at the mint.
+  The accepting run then started and completed, so the notice's statement that an exchange refuses to start on the file did not hold in this run.
+- No row was added: both elements are in the inventory, so the Counts are unchanged.
+
+### How it was measured
+
+- **Detector**: a script installed before the app's own, scanning on every DOM mutation, so an element that shows and then clears is recorded with the screen it showed on.
+  It reports any element whose inline style names a Mantine `warn` colour variable, which is how Mantine renders an Alert, Badge or `c` set to `warn` (literal, chosen at run time, or fixed by one of the six wrappers), any element carrying the `valAttention` or `savedRowMiss` class, and, as a cross-check, any element whose computed text colour is the resolved `--app-warn` token.
+  Before the flows were read, the same run proved it on K3: taking the browser offline rendered "You are offline", which it reported, then reported cleared on reconnecting; an injected `valAttention` element and an injected element painted with `--app-warn` were reported too.
+- **Hosted**: the production build (`npm run build -w apps/web`), served by the static-host harness (`apps/web/test/staticHost/`) at a public `https` origin, its signaling server routed to the standalone broker (`apps/web/test/utils/standaloneBroker.ts`).
+  Both parties are tabs of one Chromium profile, as the lobby's sample link directs: the inviter takes "See how it works with example data", the acceptor opens the copied link and takes the sample partner file it offers, and the run is a real WebRTC exchange.
+- **Console**: two built console servers (`npm run build:console` and `build:console-server`), each running the built CLI as its child (`JOB_CLI_BINARY`), started through `spawnConsoleServer` (`apps/web/test/integration/prodServer.ts`).
+  Each is laid out as the first `docker run` line of [CONSOLE.md](../CONSOLE.md#running-the-container): a working folder and a separate shared folder, the two parties sharing one shared folder as a sync would.
+  The default transport with a shared folder mounted is the shared folder.
+  The inviter takes the lobby's sample link and chooses the inviter sample; the acceptor pastes the invitation text and chooses the partner sample, copied into its working folder from the inviter's.
+- **Not mocked**: neither build's run or job API was stubbed.
+  The browser suite's console tests do stub the job API at the fetch boundary (`apps/web/test/browser/consoleStates.ts`) and run no CLI child, so this measurement ran in the web integration project instead; it needed no host step.
+- **Command**: a probe run as `npx vitest run --project integration <probe>` from `apps/web`, after the builds above and `npm run build -w apps/cli`.
+  The probe is not committed; the committed check is a later stage.
+
+### Left unmeasured
+
+- The console's single-mount layout, where the shared folder is the working folder: C3 and E5b are expected there and were not driven.
+- The console's SFTP and WebRTC transports, and the hosted SFTP and shared-folder choices: none is the default.
+- The cards a default flow leaves closed (How files are handled, Connection tuning, Diagnostics and recovery, Receipts and record keeping) were not opened.
+- The dark scheme: the flows ran in the light scheme only.
+
 ## What a screen reader hears after the proposals
 
 - A move from `warn` to `info` keeps the same polite `status` region, and no proposal moves a notice to or from `error`, so no info change alters what is announced.
@@ -155,7 +198,7 @@ Line numbers are as of staging `5bc628eac` and move with any edit above them.
 | delete | 0 | 0 | 0 | 0 | 0 | 0 |
 | Total | 20 | 26 | 11 | 28 | 0 | 85 |
 
-Of the 85 rows, 5 are held by the acceptance criteria (C3, C7, C9, C13b and C13c, counted under keep), and none shows on the default flow by the code's reading.
+Of the 85 rows, 5 are held by the acceptance criteria (C3, C7, C9, C13b and C13c, counted under keep), and two show on the measured default flows, both in the console: E22 on the inviter's share screen and E5c on the acceptor's run and result screens; the hosted flows show none.
 The console alone shows the `console` rows, E1 to E5c, and E18; the hosted build alone shows the `recurring` rows and E5d; both show the rest.
 
 ## Close calls for the owner's ruling
