@@ -1062,6 +1062,14 @@ export function InviterScreen() {
             defaultRelayOn: minted.defaultRelayOn === true,
             rotatedSecret,
             choices,
+            ...(outputs?.receipt !== undefined
+              ? {
+                  signing: {
+                    ownFingerprint: outputs.receipt.ownFingerprint,
+                    partnerFingerprint: outputs.receipt.partnerFingerprint,
+                  },
+                }
+              : {}),
           },
           Date.now(),
         ),
@@ -2622,6 +2630,7 @@ export function InviterScreen() {
                 <ManageExchangeOffer
                   status={manageOffer.status}
                   refusal={manageOffer.refusal}
+                  signs={outputs.receipt !== undefined}
                   onManage={(choices) => void manageExchange(choices)}
                 />
               )}

@@ -119,7 +119,8 @@ export interface ManagedExchangeDocumentParts {
 /**
  * Compose this party's persisted exchange-file document from its parts, the
  * credential-free webrtc locator, and the relays its runs may use, which the
- * connection holds as its `allowedRelays` where given.
+ * connection holds as its `allowedRelays` where given. A partner fingerprint
+ * adds a `certificate` signing block pinning it.
  * `expectedPartnerDeduplicate` is copied verbatim, never re-derived; `false`
  * is preserved and only an absent field is omitted.
  *
@@ -130,10 +131,19 @@ export function composeManagedDocument(
   parts: ManagedExchangeDocumentParts,
   connection: WebRTCExchangeLocator,
   allowedRelays?: ReadonlyArray<string>,
+  partnerSigningFingerprint?: string,
 ): ExchangeSpec {
   return composeManagedExchangeFile({
     connection,
     ...(allowedRelays !== undefined ? { allowedRelays } : {}),
+    ...(partnerSigningFingerprint !== undefined
+      ? {
+          signing: {
+            mode: "certificate",
+            partnerFingerprint: partnerSigningFingerprint,
+          },
+        }
+      : {}),
     linkageTerms: parts.linkageTerms,
     ...(parts.metadata !== undefined ? { metadata: parts.metadata } : {}),
     ...(parts.standardization !== undefined
@@ -189,6 +199,11 @@ export interface ManagedDepositInputs {
   rotatedSecret: string;
   /** The operator's label, opt-in max-age policy, and retention note. */
   choices: ManageOfferChoices;
+  /** The two certificate fingerprints a signed run's receipt is signed under:
+   * the identity this browser signed with, which the record signs its later
+   * runs with, and the partner's, which it pins. Absent where the run signed
+   * nothing. */
+  signing?: { ownFingerprint: string; partnerFingerprint: string };
 }
 
 /**
@@ -197,7 +212,9 @@ export interface ManagedDepositInputs {
  * is stored verbatim; the record schema enforces its cap at the store write.
  * Opting into a max-age policy stamps `expires` through
  * {@link rotationWriteBack}; opting out leaves both fields absent
- * (docs/spec/MANAGED_EXCHANGE_RECORD.md, the `expires` row).
+ * (docs/spec/MANAGED_EXCHANGE_RECORD.md, the `expires` row). A signed run's
+ * deposit keeps its signing: a `certificate` signing block pinning the
+ * partner's fingerprint, and the identity this browser signed with.
  *
  * @param now The instant the max-age stamp counts from.
  * @throws {RangeError} (from {@link rotationWriteBack}) if `tokenMaxAgeDays` is
@@ -222,6 +239,7 @@ export function buildManagedDeposit(
       },
       inputs.connection,
       inputs.allowedRelays,
+      inputs.signing?.partnerFingerprint,
     ),
     side: inputs.documentParts.side,
     sharedSecret: inputs.rotatedSecret,
@@ -229,6 +247,14 @@ export function buildManagedDeposit(
     ...(inputs.defaultRelayOn === true ? { defaultRelayOn: true } : {}),
     ...(tokenMaxAgeDays !== undefined ? { tokenMaxAgeDays } : {}),
     ...(stamp.expires !== null ? { expires: stamp.expires } : {}),
+    ...(inputs.signing !== undefined
+      ? {
+          signingIdentity: {
+            kind: "browser",
+            fingerprint: inputs.signing.ownFingerprint,
+          },
+        }
+      : {}),
   };
 }
 

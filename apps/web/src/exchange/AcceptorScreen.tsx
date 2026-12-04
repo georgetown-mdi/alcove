@@ -1443,6 +1443,14 @@ function AcceptorInvitationScreen({
             defaultRelayOn: launched.defaultRelayOn,
             rotatedSecret,
             choices,
+            ...(outputs?.receipt !== undefined
+              ? {
+                  signing: {
+                    ownFingerprint: outputs.receipt.ownFingerprint,
+                    partnerFingerprint: outputs.receipt.partnerFingerprint,
+                  },
+                }
+              : {}),
           },
           Date.now(),
         ),
@@ -2146,6 +2154,7 @@ function AcceptorInvitationScreen({
                 <ManageExchangeOffer
                   status={manageOffer.status}
                   refusal={manageOffer.refusal}
+                  signs={outputs.receipt !== undefined}
                   onManage={(choices) => void manageExchange(choices)}
                 />
               )}

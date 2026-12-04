@@ -22,6 +22,10 @@ import {
   retentionNoteValue,
   webrtcLocatorFromEndpoint,
 } from "@exchange/manageOfferModel";
+import {
+  buildManagedExchangeRecord,
+  runnableManagedExchange,
+} from "@psi/managed/managedExchangeRecord";
 import { RETENTION_NOTE_PROBLEM } from "@psi/receiptsModel";
 
 import type { ColumnMetadata, WebRTCEndpoint } from "@alcove/core";
@@ -486,5 +490,40 @@ describe("the label guidance", () => {
       "A name for this exchange. It is never sent to your partner, but it " +
         "appears in results and backup file names, and in notifications.",
     );
+  });
+});
+
+describe("saving a signed run as recurring", () => {
+  const OWN = `${"S".repeat(42)}A`;
+  const PARTNER = `${"P".repeat(42)}A`;
+
+  test("keeps its signing: the identity it signed with, and the partner's fingerprint as the pin", () => {
+    const deposit = buildManagedDeposit(
+      depositInputs({
+        signing: { ownFingerprint: OWN, partnerFingerprint: PARTNER },
+      }),
+      Date.now(),
+    );
+
+    expect(deposit.exchangeFile.signing).toEqual({
+      mode: "certificate",
+      partnerFingerprint: PARTNER,
+    });
+    expect(deposit.signingIdentity).toEqual({
+      kind: "browser",
+      fingerprint: OWN,
+    });
+    const record = buildManagedExchangeRecord(deposit);
+    expect(runnableManagedExchange(record)).toBe(true);
+  });
+
+  test("a run that signed nothing saves an exchange that signs nothing", () => {
+    const deposit = buildManagedDeposit(depositInputs(), Date.now());
+
+    expect(deposit.exchangeFile.signing).toBeUndefined();
+    expect(deposit.signingIdentity).toBeUndefined();
+    expect(buildManagedExchangeRecord(deposit).signingIdentity).toEqual({
+      kind: "none",
+    });
   });
 });
