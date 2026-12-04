@@ -570,7 +570,23 @@ trigger:
 - **The `-fips` image's validated module.** The trigger is a FIPS provider the
   image can ship whose validation covers ML-KEM-1024 and ML-DSA-87. Whether the
   wait also holds where the image's Node can make the calls outside the
-  validated module is not decided.
+  validated module is not decided. On 2026-12-03 an agent-run measurement
+  tried a candidate: OpenSSL FIPS Provider 3.5.9, certificate 5586, validated
+  2026-11-13, which approves ML-KEM-512, -768 and -1024 and ML-DSA-44, -65
+  and -87. It was built per its security policy, section 11.1, into the
+  `-fips` image in place of the Amazon Linux 2023 provider (certificate
+  5438). Under the image's fips-only configuration on linux/arm64, Node's
+  `crypto.subtle` passed ML-KEM-1024, ML-DSA-87, ML-KEM-768 and ML-DSA-65 with
+  the module engaged: the provider was active, MD5 and a 1024-bit RSA key were
+  refused, and the classical engagement probe was unchanged. linux/amd64 was
+  not measured. The caveat is the environment: certificate 5586's tested
+  environments are Ubuntu, Debian, FreeBSD, Windows and macOS on an Apple M4,
+  with none on Amazon Linux, none on Linux on ARM, none in a container and no
+  vendor-affirmed environment. Its section 6.2 requires no operational
+  environment restriction. A swap gives up the arrangement in
+  [fips-variant-image.md](fips-variant-image.md#the-three-tiers-a-claim-has-to-distinguish).
+  Whether to ship it stays open, with the question above, until Firefox and
+  Safari pass.
 - **Firefox.** The trigger is a Firefox release whose Web Crypto supports
   ML-KEM-1024 and ML-DSA-87.
 - **Safari.** The trigger is a Safari release whose Web Crypto supports
@@ -593,10 +609,12 @@ runtime furthest behind: no WebKit Bugzilla bug for either algorithm existed on
 The other sources are read during that re-evaluation and on the periodic check,
 not followed:
 
-- **The `-fips` image's validated module.** CMVP sends no notification, so two
+- **The `-fips` image's validated module.** CMVP sends no notification, so three
   pages are re-read by hand: the
   [certificate 5438 page](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5438)
-  for a change to its approved algorithms, and the
+  for a change to its approved algorithms, the
+  [certificate 5586 page](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5586)
+  for a change to its approved algorithms or tested environments, and the
   [Modules In Process list](https://csrc.nist.gov/projects/cryptographic-module-validation-program/modules-in-process/modules-in-process-list)
   for a newer Amazon Linux 2023 OpenSSL FIPS Provider entering review. On
   2026-10-29 that list had no such entry. The
