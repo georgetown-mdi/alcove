@@ -253,9 +253,9 @@ export function ManagedExchangeDetail({
   } = host;
   // The last run's own declared counts are what a projection of the next run's
   // result size is drawn from, and they are kept beside what that run left. The
-  // warning they raise is shown where the schedule is entered, beside the folder
-  // that lifts the bound. The size bound only binds an unattended run, so it is
-  // withheld once the schedule is off.
+  // warning they raise is shown once, in the run schedule section. The size
+  // bound only binds an unattended run, so it is withheld once the schedule is
+  // off.
   const scheduled = record.schedule !== undefined;
   const parked =
     parkedResultsRead?.kind === "parked"
@@ -274,7 +274,7 @@ export function ManagedExchangeDetail({
   );
   return (
     <>
-      <RunSchedule record={record} />
+      <RunSchedule record={record} resultSizeWarning={resultSizeWarning} />
       {scheduled && !isConsoleBuild() && <KeepRunningSection record={record} />}
       <RunHistory record={record} />
       <ParkedResultsView
@@ -314,7 +314,6 @@ export function ManagedExchangeDetail({
       )}
       <LocalFieldsEditor
         record={record}
-        resultSizeWarning={resultSizeWarning}
         onSave={saveLocalFields}
         onGrantWorkingFolder={grantWorkingFolder}
         onStopUsingWorkingFolder={stopUsingWorkingFolder}
@@ -500,16 +499,11 @@ function ConfigurationView({
  */
 function LocalFieldsEditor({
   record,
-  resultSizeWarning,
   onSave,
   onGrantWorkingFolder,
   onStopUsingWorkingFolder,
 }: {
   record: ManagedExchangeRecord;
-  /** What a further run on the terms the last one declared projects for the size
-   * of its result, where that is more than this browser keeps; absent otherwise
-   * (see {@link ./parkedResultsModel.ts}). */
-  resultSizeWarning: string | undefined;
   onSave: (edits: ManagedExchangeLocalEdits) => Promise<void>;
   onGrantWorkingFolder: () => Promise<void>;
   onStopUsingWorkingFolder: () => Promise<void>;
@@ -643,15 +637,6 @@ function LocalFieldsEditor({
           mt="sm"
         >
           {PARKED_RESULTS_SCHEDULE_NOTE}
-        </Alert>
-      )}
-      {scheduleEnabled && resultSizeWarning !== undefined && (
-        <Alert
-          color="warn"
-          title="A result on these terms could exceed what this browser keeps"
-          mt="sm"
-        >
-          {resultSizeWarning}
         </Alert>
       )}
       <MaxAgeFields draft={draft} />
@@ -938,7 +923,8 @@ function WorkingFolderGrantField({
  * around it -- whether an unattended run happens here at all, that a browser
  * holding no working folder cannot meet a window with nobody present, that the
  * input file in that folder has not changed since the last successful run,
- * and, once misses have accumulated, the coordination prompt.
+ * once misses have accumulated, the coordination prompt, and where a folder
+ * is granted, that a run's result could exceed what this browser keeps.
  *
  * A record with no agreed schedule renders nothing here: it is attended-only,
  * and the local-fields editor below is where a schedule is entered. Such a
@@ -954,7 +940,16 @@ function WorkingFolderGrantField({
  * -- the platform read is asynchronous -- so it arrives a beat later and the
  * note it feeds appears with it.
  */
-function RunSchedule({ record }: { record: ManagedExchangeRecord }) {
+function RunSchedule({
+  record,
+  resultSizeWarning,
+}: {
+  record: ManagedExchangeRecord;
+  /** What a further run on the terms the last one declared projects for the size
+   * of its result, where that is more than this browser keeps and a folder is
+   * granted; absent otherwise (see {@link ./parkedResultsModel.ts}). */
+  resultSizeWarning: string | undefined;
+}) {
   const inputModifiedAtMs = useInputFileModifiedAt(
     record.schedule !== undefined ? record.workingDirectoryHandle : undefined,
   );
@@ -985,6 +980,16 @@ function RunSchedule({ record }: { record: ManagedExchangeRecord }) {
       {view.unchangedInputNote !== undefined && (
         <Alert color="warn" title={UNCHANGED_INPUT_TITLE} mt="sm" mb="sm">
           {view.unchangedInputNote}
+        </Alert>
+      )}
+      {resultSizeWarning !== undefined && (
+        <Alert
+          color="warn"
+          title="A result on these terms could exceed what this browser keeps"
+          mt="sm"
+          mb="sm"
+        >
+          {resultSizeWarning}
         </Alert>
       )}
       <p className={`${styles.small} ${styles.sub}`}>{view.attendanceNote}</p>

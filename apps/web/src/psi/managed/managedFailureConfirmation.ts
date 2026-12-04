@@ -166,17 +166,18 @@ export function routeConfirmationReply(
 }
 
 /** The compromise-response copy the "something does not add up" leg shows: it names
- * the fixed compromise response -- stop, do not re-invite on this channel, treat the
- * exchange's secret as exposed -- and points at the operator's usual security process.
- * It invents no new security guidance; it states the doc's framing for a suspected
- * compromise and stops. Owner-reviewed copy. */
+ * the fixed compromise response -- treat the exchange's secret as exposed, stop
+ * running the exchange, do not re-invite the way the last invitation went -- and
+ * points at the operator's usual security process. It invents no new security
+ * guidance; it states the doc's framing for a suspected compromise and stops.
+ * Owner-reviewed copy. */
 export const COMPROMISE_RESPONSE_TITLE = "Treat this as a possible compromise";
 
 export const COMPROMISE_RESPONSE_MESSAGE =
-  "Your partner could not confirm the failure: treat this exchange's secret as " +
-  "exposed. Do not re-invite on the channel you used; follow your " +
-  "organization's process for a suspected compromise, and confirm what " +
-  "happened with your partner on a different trusted channel first.";
+  "Treat this exchange's secret as exposed. Stop running this exchange and " +
+  "follow your organization's process for a suspected compromise. Do not send " +
+  "a new invitation the way you sent the last one: it could reach whoever is " +
+  "interfering.";
 
 /** The response is the record's own and stands until an act clears it, so the page
  * states how long the operator is looking at it for, and what this exchange does

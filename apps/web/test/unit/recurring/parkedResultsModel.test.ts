@@ -260,11 +260,11 @@ describe("the warning a projected result size raises", () => {
   );
 
   test("names both declared counts, the pairs they project, and the bound", () => {
-    const warning = projectedResultSizeWarning(declaring(12_000, 9_000), false);
+    const warning = projectedResultSizeWarning(declaring(12_000, 9_000), true);
     expect(warning).toContain("12,000 of your records");
     expect(warning).toContain("9,000 of your partner's");
     expect(warning).toContain("108,000,000 rows");
-    expect(warning).toContain("200.0 MB this browser keeps");
+    expect(warning).toContain("at most 200.0 MB");
     expect(warning).toContain("nothing here");
   });
 
@@ -272,29 +272,36 @@ describe("the warning a projected result size raises", () => {
     // The projection is the worst case: it reaches the bound while a narrower
     // result of the same pair count still fits, so the warning may not read as
     // a prediction of the next run.
-    const warning = projectedResultSizeWarning(declaring(12_000, 9_000), false);
+    const warning = projectedResultSizeWarning(declaring(12_000, 9_000), true);
     expect(warning).toContain("could match up to");
     expect(warning).toContain("might leave nothing here");
   });
 
-  test("offers the folder grant as the remedy, and names the grant where one is held", () => {
-    expect(projectedResultSizeWarning(declaring(over, over), false)).toContain(
-      "Choose a folder for this exchange",
+  test("says this browser holds the result only where the folder cannot take it", () => {
+    expect(projectedResultSizeWarning(declaring(12_000, 9_000), true)).toBe(
+      "A run on these terms could match up to 108,000,000 rows (12,000 of " +
+        "your records against 9,000 of your partner's). If a run with nobody " +
+        "present cannot write to your folder, its result is kept in this " +
+        "browser instead, which keeps at most 200.0 MB, so that run might " +
+        "leave nothing here.",
     );
-    const granted = projectedResultSizeWarning(declaring(over, over), true);
-    expect(granted).toContain("Results written to your folder");
-    expect(granted).not.toContain("Choose a folder");
+  });
+
+  test("is silent where no folder is granted, since no run happens with nobody present", () => {
+    expect(
+      projectedResultSizeWarning(declaring(over, over), false),
+    ).toBeUndefined();
   });
 
   test("is silent where the projection is inside the bound", () => {
     expect(
-      projectedResultSizeWarning(declaring(over - 2, over - 2), false),
+      projectedResultSizeWarning(declaring(over - 2, over - 2), true),
     ).toBeUndefined();
   });
 
   test("is silent where no run left counts to project from", () => {
-    expect(projectedResultSizeWarning(results(), false)).toBeUndefined();
-    expect(projectedResultSizeWarning(undefined, false)).toBeUndefined();
+    expect(projectedResultSizeWarning(results(), true)).toBeUndefined();
+    expect(projectedResultSizeWarning(undefined, true)).toBeUndefined();
   });
 
   test("reads the most recent run that declared counts, not the oldest", () => {
@@ -311,7 +318,7 @@ describe("the warning a projected result size raises", () => {
         },
       ],
     };
-    expect(projectedResultSizeWarning(fresh, false)).toBeUndefined();
+    expect(projectedResultSizeWarning(fresh, true)).toBeUndefined();
   });
 });
 

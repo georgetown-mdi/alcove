@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  COMPROMISE_RESPONSE_MESSAGE,
   composeConfirmationMessage,
   composeManagedFailureConfirmation,
   routeConfirmationReply,
@@ -172,5 +173,16 @@ describe("routeConfirmationReply: the two-outcome gate", () => {
     expect(routeConfirmationReply("does-not-add-up")).toBe(
       "compromise-response",
     );
+  });
+});
+
+describe("COMPROMISE_RESPONSE_MESSAGE", () => {
+  test("treats the secret as exposed, says stop, and warns off re-inviting the same way", () => {
+    expect(COMPROMISE_RESPONSE_MESSAGE).toMatch(/secret as exposed/);
+    expect(COMPROMISE_RESPONSE_MESSAGE).toMatch(/Stop running this exchange/);
+    expect(COMPROMISE_RESPONSE_MESSAGE).toMatch(
+      /Do not send a new invitation the way you sent the last one/,
+    );
+    expect(COMPROMISE_RESPONSE_MESSAGE).toMatch(/suspected compromise/);
   });
 });

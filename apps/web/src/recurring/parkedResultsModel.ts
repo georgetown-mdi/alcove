@@ -226,20 +226,22 @@ function latestPairTableFactors(
 /**
  * What the operator is told where a further run on the terms the last one
  * declared projects a result larger than this browser keeps, or `undefined` where
- * it does not: the figures behind the projection, what would become of such a
- * result, and the folder grant that takes one of any size.
+ * it does not: the figures behind the projection and what would become of such a
+ * result.
  *
- * Shown where the operator enters the schedule, beside the folder field, while
- * they are present to act on it and before the run it speaks about. The
- * projection is the worst case (see
- * {@link ../psi/resultSizeProjection.ts}): it reaches the bound while a narrower
- * result of the same pair count still fits, so it warns rather than predicts.
+ * Shown in the run schedule section, before the run it speaks about, and only
+ * where a folder is granted: a scheduled run lands its result in this browser
+ * only when it cannot write to that folder, and with no folder no run happens
+ * with nobody present. The projection is the worst case (see
+ * {@link ../psi/resultSizeProjection.ts}): it reaches the bound while a
+ * narrower result of the same pair count still fits, so it warns rather than
+ * predicts.
  */
 export function projectedResultSizeWarning(
   results: ParkedResults | undefined,
   folderGranted: boolean,
 ): string | undefined {
-  if (results === undefined) return undefined;
+  if (results === undefined || !folderGranted) return undefined;
   const factors = latestPairTableFactors(results);
   if (factors === undefined || !projectionOverParkedBound(factors))
     return undefined;
@@ -247,13 +249,10 @@ export function projectedResultSizeWarning(
     `A run on these terms could match up to ` +
     `${formatCount(projectedPairs(factors))} rows ` +
     `(${formatCount(factors.local)} of your records against ` +
-    `${formatCount(factors.partner)} of your partner's), more than the ` +
-    `${PARKED_SIZE_PHRASE} this browser keeps, so a run with nobody present ` +
-    `might leave nothing here. ` +
-    (folderGranted
-      ? `Results written to your folder have no such limit.`
-      : `Choose a folder for this exchange: results written there have no ` +
-        `such limit.`)
+    `${formatCount(factors.partner)} of your partner's). If a run with ` +
+    `nobody present cannot write to your folder, its result is kept in this ` +
+    `browser instead, which keeps at most ${PARKED_SIZE_PHRASE}, so that run ` +
+    `might leave nothing here.`
   );
 }
 
