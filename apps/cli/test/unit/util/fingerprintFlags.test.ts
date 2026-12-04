@@ -33,6 +33,8 @@ afterEach(() => {
 // which yargs parses as --help and --version in a short-flag cluster.
 const DASH_FINGERPRINT = "-ADw5TVY6zGhyd6UZHI9U0bhlXf3VO84i5Sq0X-Q3G8";
 const SECOND_DASH_FINGERPRINT = "--bc_DEFGijklMNOPqrstUVWXyz0123456789abcdeA";
+// A mistyped dash-leading fingerprint (42 characters) containing "h" and "V".
+const TRUNCATED_DASH_FINGERPRINT = "-ADw5TVY6zGhyd6UZHI9U0bhlXf3VO84i5Sq0X-Q3G";
 const PLAIN_FINGERPRINT = "kcUS6LKZ7A3k-fhBcoKhnrYWiF3qonQ6Rh9sAexI01Q";
 
 test("the fixed fingerprints are fingerprints", () => {
@@ -70,7 +72,7 @@ describe("joinFingerprintFlagValues", () => {
       ["--partner-fingerprint", PLAIN_FINGERPRINT],
     ],
     ["a following flag", ["--partner-fingerprint", "--config-file", "c.yaml"]],
-    ["a truncated value", ["--partner-fingerprint", "-ADw5TVY6"]],
+    ["a single short flag", ["--partner-fingerprint", "-h"]],
     [
       "a token after --",
       ["r.json", "--", "--partner-fingerprint", DASH_FINGERPRINT],
@@ -78,6 +80,15 @@ describe("joinFingerprintFlagValues", () => {
     ["another flag before a fingerprint", ["--keys", DASH_FINGERPRINT]],
   ])("leaves %s unchanged", (_, args) => {
     expect(joinFingerprintFlagValues(args)).toEqual(args);
+  });
+
+  test("joins a truncated dash-leading value so the handler can refuse it", () => {
+    expect(
+      joinFingerprintFlagValues([
+        "--partner-fingerprint",
+        TRUNCATED_DASH_FINGERPRINT,
+      ]),
+    ).toEqual([`--partner-fingerprint=${TRUNCATED_DASH_FINGERPRINT}`]);
   });
 });
 
@@ -117,6 +128,19 @@ describe("verify-receipt --partner-fingerprint with a dash-leading value", () =>
     expect(runs).toHaveLength(1);
     expect(runs[0]["partner-fingerprint"]).toBe(DASH_FINGERPRINT);
     expect(runs[0].record).toBe("alcove-receipt-x.json");
+  });
+
+  test("a truncated value containing h reaches the command, not help", async () => {
+    const { exit, stderr, runs } = await parse([
+      "verify-receipt",
+      "alcove-receipt-x.json",
+      "--partner-fingerprint",
+      TRUNCATED_DASH_FINGERPRINT,
+    ]);
+    expect(exit).toBe("");
+    expect(stderr).toBe("");
+    expect(runs).toHaveLength(1);
+    expect(runs[0]["partner-fingerprint"]).toBe(TRUNCATED_DASH_FINGERPRINT);
   });
 
   test("a repeated flag keeps both values in order", async () => {
