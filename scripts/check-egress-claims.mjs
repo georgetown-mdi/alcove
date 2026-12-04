@@ -137,6 +137,12 @@ export const ALLOWLIST = [
       "the head of the release signer pattern in the `cosign verify` command the accept kit prints for the partner to run, cut short at its first `\\.` escape; a pattern cosign matches against a certificate, never dialed by the app",
   },
   {
+    url: "https://github.com/sigstore/cosign/releases",
+    match: "exact",
+    reason:
+      "Cosign's release page, printed in the accept kit's optional signature step as where the partner gets Cosign; text in a file the partner reads, never contacted by the app",
+  },
+  {
     url: "https://token.actions.githubusercontent.com",
     match: "exact",
     reason:

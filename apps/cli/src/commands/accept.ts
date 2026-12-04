@@ -51,6 +51,7 @@ import { detectFileConflicts } from "../fileUtils";
 import {
   ACCEPT_IDENTITY_QUESTION,
   askIdentityAtPrompt,
+  IDENTITY_FLAG_HELP,
   identityFromFlagOrPrompt,
   resolveIdentity,
   resolveKeptConfigurationIdentity,
@@ -146,6 +147,18 @@ export const ACCEPT_NEEDS_TERMINAL =
   `not a terminal to ask at. ${ACCEPT_CONSENT_REMEDY}`;
 
 /**
+ * The refusal an acceptance gets when it has no terminal to ask at and was
+ * given neither consent nor a name for this party: both flags at once, since
+ * either alone leads straight to the other's refusal.
+ */
+export const ACCEPT_NEEDS_TERMINAL_OR_BOTH_FLAGS =
+  "accept asks for your name and asks you to confirm the invitation's " +
+  "terms, and standard input is not a terminal to ask at. Run it at a " +
+  `terminal to answer both, or pass ${IDENTITY_FLAG_HELP} and ` +
+  "--consent-to-terms to give your name and consent to the terms in " +
+  "advance for an unattended run.";
+
+/**
  * The notice that `--no-run` changed nothing, on an acceptance that writes its
  * files and runs no exchange without it.
  */
@@ -160,9 +173,9 @@ const OUTPUT_FOLDER_UNUSED =
   "is no result to write. Pass the folder to 'alcove exchange' instead.";
 
 const ACCEPT_OFFLINE_USAGE =
-  "--identity IDENTITY INVITATION [INPUT_FILE] [OUTPUT_FOLDER]";
+  "[--identity IDENTITY] INVITATION [INPUT_FILE] [OUTPUT_FOLDER]";
 const ACCEPT_ONLINE_USAGE =
-  "--identity IDENTITY URL INVITATION INPUT_FILE [OUTPUT_FOLDER]";
+  "[--identity IDENTITY] URL INVITATION INPUT_FILE [OUTPUT_FOLDER]";
 const ACCEPT_USAGE = [
   `${ACCEPT_OFFLINE_USAGE} (offline)`,
   `${ACCEPT_ONLINE_USAGE} (online)`,
@@ -1455,8 +1468,16 @@ export async function handler(argv: Arguments): Promise<void> {
       // repeated, so it is read directly, not via singleValue.
       const consentToTerms = argv["consent-to-terms"] === true;
       // Refused, not read as a decline, so an unattended acceptance fails visibly.
-      if (!consentToTerms && process.stdin.isTTY !== true)
-        throw new UsageError(ACCEPT_NEEDS_TERMINAL);
+      if (!consentToTerms && process.stdin.isTTY !== true) {
+        // A configuration already at the path names this party, so only an
+        // acceptance writing a new one lacks a name without --identity.
+        const unnamed =
+          (options.identity ?? "").trim() === "" &&
+          detectFileConflicts([options.configFile]).length === 0;
+        throw new UsageError(
+          unnamed ? ACCEPT_NEEDS_TERMINAL_OR_BOTH_FLAGS : ACCEPT_NEEDS_TERMINAL,
+        );
+      }
       const csvDelimiter = csvDelimiterFlag(argv);
       // All validation runs before the prompt: the user is never asked to confirm
       // an invitation, URL, or input file that has not validated, and the prompt

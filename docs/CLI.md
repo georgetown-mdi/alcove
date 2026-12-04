@@ -123,7 +123,7 @@ A command that edits an existing `alcove.yaml` in place -- recording a pin, fill
 
 Every command removes surrounding whitespace from the `--key-file` value, including the carriage return a path read from a Windows-style text file ends in; a value that is only whitespace is refused.
 
-**Identity.** `--identity IDENTITY` supplies this party's label in the linkage terms: what your partner sees as your name there, in the invitation, and in the exchange record.
+**Identity.** `--identity IDENTITY` supplies this party's label in the linkage terms: what your partner sees as your name in each exchange's log and record, and, for an inviter, in the invitation.
 
 | Command | Where the label comes from |
 | --- | --- |
@@ -137,6 +137,7 @@ Every command removes surrounding whitespace from the `--key-file` value, includ
 - **Blank means absent.** An empty or blank flag value -- what `--identity "$ORG"` sends when `ORG` is unset -- is absence: a usage error (exit 64) where a label is required, an unnamed run where it is optional. Where a label is required, a blank `linkage_terms.identity` is absence too: a usage error (exit 64). A flag value is trimmed before it is sent; a label read from a configuration is sent as its own bytes, whitespace included.
 - **What absence means.** Alcove substitutes no label of its own. The terms and the exchange record omit the field, and every surface that shows a party name shows `(no name given)`. A run with `signing.mode: certificate` needs a label on both sides: this party's absence is refused before the exchange starts (exit 64), and the partner's at terms agreement, before any linkage key or data crosses ([Pinning the partner's certificate](#pinning-the-partners-certificate)).
 - **The placeholder.** `alcove init` writes a placeholder into `linkage_terms.identity` when it gets no label. That exact value, matched whole ignoring surrounding whitespace, is refused wherever a label is read, as an absent one is, and as an `--identity` value it exits 64 before anything is sent.
+- **The example.** The refusals show `--identity "YOUR NAME, YOUR ORGANIZATION"`. That exact value, as an `--identity` value or an answer to `accept`'s question, exits 64, so a copied remedy never becomes your name.
 - **Signing.** A certificate authorizes an exact identity string, so a signing identity bound to a padded value diverges from a trimmed flag value, and an exchange that signs under it is refused before it runs ([Signing identity and the agreed terms](#signing-identity-and-the-agreed-terms)).
 
 **Paths.** A leading `~` (or `~/`) in a local path is expanded to the current user's home directory; `~user` is not resolved. Which paths are expanded:
@@ -327,14 +328,14 @@ To withdraw a pending offline invitation before its `expires`, delete the key fi
 ## Offline acceptance
 
 ```sh
-alcove accept --identity IDENTITY INVITATION [INPUT_FILE] [OUTPUT_FOLDER]
+alcove accept [--identity IDENTITY] INVITATION [INPUT_FILE] [OUTPUT_FOLDER]
 ```
 
 `INVITATION` is the invitation itself or an `@path` reference to a file holding one. The command decodes it, displays what acceptance discloses, and asks you to confirm. On yes, it writes the configuration and key files (with the exceptions below) and, unless the acceptance runs the exchange itself, tells you to fill in your connection parameters; on no, it writes nothing. Anything to settle with the partner, such as unacceptable terms or an expired invitation, is settled out of band.
 
 `--identity` names this party in the terms the acceptance records. Without it, at a terminal, `accept` asks for the label after the invitation decodes and before the terms are displayed.
 
-- **Where nothing can answer** -- no terminal, or [`--consent-to-terms`](#accepting-without-the-prompt) -- an acceptance with no label is refused (exit 64).
+- **Where nothing can answer** -- no terminal, or [`--consent-to-terms`](#accepting-without-the-prompt) -- an acceptance with no label is refused (exit 64). With no terminal, neither flag, and no configuration to keep, the first refusal names both `--identity` and `--consent-to-terms`.
 - **A kept configuration.** An acceptance that keeps an [existing configuration](#existing-files) asks nothing and proceeds under that file's `linkage_terms.identity`. A `--identity` given there is reported as having no effect, naming both labels; the notice is shown with the terms display on the terminal that asks, at any `--log-level`, and an unattended run at `error` or `silent` reports it nowhere. A kept configuration holding no label, or the placeholder, is refused (exit 64).
 
 `OUTPUT_FOLDER` is the folder for the result and record of an acceptance that runs its own exchange ([Accepting and running a WebRTC exchange](#accepting-and-running-a-webrtc-exchange)); without it the result goes to standard output ([The result file](#the-result-file)). An acceptance that writes only a configuration and key file reports the argument unused.
@@ -538,7 +539,7 @@ The online path does not read terms from an existing configuration. A configurat
 ## Online acceptance
 
 ```sh
-alcove accept --identity IDENTITY URL INVITATION INPUT_FILE [OUTPUT_FOLDER]
+alcove accept [--identity IDENTITY] URL INVITATION INPUT_FILE [OUTPUT_FOLDER]
 ```
 
 This works like [offline acceptance](#offline-acceptance), but it connects and runs the exchange, under the same rule: it has an `INPUT_FILE` and its connection is your URL. It shows the same terms outline, and the question states that accepting runs the exchange now.

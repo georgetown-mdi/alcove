@@ -76,6 +76,7 @@ vi.mock("../../../src/onlineBootstrap", async () => {
 
 import {
   ACCEPT_NEEDS_TERMINAL,
+  ACCEPT_NEEDS_TERMINAL_OR_BOTH_FLAGS,
   handler as acceptHandler,
   resolveAcceptPositionals,
   validateAccept,
@@ -94,6 +95,7 @@ import {
 import type { CommonBootstrapOptions } from "../../../src/optionDefinitions";
 import {
   ACCEPT_IDENTITY_QUESTION,
+  IDENTITY_EXAMPLE,
   IDENTITY_REQUIRED,
   IDENTITY_STILL_PLACEHOLDER,
   PLACEHOLDER_IDENTITY,
@@ -231,9 +233,9 @@ describe("offline vs online dispatch", () => {
     };
     expect(offline).toThrow(UsageError);
     const usage =
-      "too many arguments for alcove accept; usage: alcove accept --identity " +
-      "IDENTITY INVITATION [INPUT_FILE] [OUTPUT_FOLDER] (offline), or alcove " +
-      "accept --identity IDENTITY URL INVITATION INPUT_FILE [OUTPUT_FOLDER] " +
+      "too many arguments for alcove accept; usage: alcove accept [--identity " +
+      "IDENTITY] INVITATION [INPUT_FILE] [OUTPUT_FOLDER] (offline), or alcove " +
+      "accept [--identity IDENTITY] URL INVITATION INPUT_FILE [OUTPUT_FOLDER] " +
       "(online)";
     expect(offline).toThrow(usage);
     const online = (): void => {
@@ -3540,6 +3542,7 @@ describe("handler: '--consent-to-terms' gates the confirmation prompt", () => {
             _: [],
             $0: "alcove",
             args: [encoded, input],
+            identity: "Agency B",
             "config-file": configFile,
             "key-file": keyFile,
             "log-level": "info",
@@ -3562,6 +3565,65 @@ describe("handler: '--consent-to-terms' gates the confirmation prompt", () => {
       exit.mockRestore();
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  /** The stderr of a no-terminal, no-consent acceptance with no --identity,
+   * over a configuration path that holds `existingConfig` where given. */
+  async function unattendedUnnamedRefusal(
+    existingConfig?: string,
+  ): Promise<string> {
+    const { dir, input, configFile, keyFile } = offlineAcceptFixture();
+    if (existingConfig !== undefined)
+      fs.writeFileSync(configFile, existingConfig);
+    const exit = captureProcessExit();
+    const { stderrWrites, restore } = captureStdio();
+    try {
+      const encoded = await encodeInvitation(
+        sampleToken(new Date(Date.now() + 3_600_000).toISOString()),
+      );
+      await expect(
+        withStdinStream(makeStdin(""), () =>
+          acceptHandler({
+            _: [],
+            $0: "alcove",
+            args: [encoded, input],
+            "config-file": configFile,
+            "key-file": keyFile,
+            "log-level": "info",
+            record: false,
+          } as unknown as Arguments),
+        ),
+      ).rejects.toThrow("exit:64");
+      restore();
+      expect(exit).toHaveBeenCalledWith(64);
+      expect(promptFreeTextMock).not.toHaveBeenCalled();
+      expect(promptConfirmMock).not.toHaveBeenCalled();
+      expect(fs.existsSync(keyFile)).toBe(false);
+      return stderrWrites.join("");
+    } finally {
+      restore();
+      exit.mockRestore();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  test("handler: with no terminal, no consent and no name, the first refusal names both flags", async () => {
+    // Either flag alone leads straight to the other's refusal, so a reader
+    // without a terminal learns both from the first run.
+    const stderr = await unattendedUnnamedRefusal();
+    expect(stderr).toContain(ACCEPT_NEEDS_TERMINAL_OR_BOTH_FLAGS);
+    expect(ACCEPT_NEEDS_TERMINAL_OR_BOTH_FLAGS).toContain("--consent-to-terms");
+    expect(ACCEPT_NEEDS_TERMINAL_OR_BOTH_FLAGS).toContain(
+      `--identity "${IDENTITY_EXAMPLE}"`,
+    );
+  });
+
+  test("handler: with no terminal and no name over a kept configuration, the refusal names only consent", async () => {
+    // The configuration already at the path names this party, so --identity
+    // would only be reported as having no effect.
+    const stderr = await unattendedUnnamedRefusal("linkage_terms: {}\n");
+    expect(stderr).toContain(ACCEPT_NEEDS_TERMINAL);
+    expect(stderr).not.toContain("--identity");
   });
 
   test("handler: stdin closing at the question is refused, not taken as a decline", async () => {

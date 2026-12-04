@@ -323,9 +323,13 @@ test.each([
 ])(
   "%s shows one usage for a surplus positional, offline or online",
   async (command, offline, online) => {
+    // accept asks for the name at a terminal, so its form marks the flag
+    // optional; invite requires it.
+    const identity =
+      command === "accept" ? "[--identity IDENTITY]" : "--identity IDENTITY";
     const usage =
       `too many arguments for alcove ${command}; usage: ` +
-      `alcove ${command} --identity IDENTITY`;
+      `alcove ${command} ${identity}`;
     const messages: string[] = [];
     for (const argv of [offline, online]) {
       const { exit, stderr } = await handlerRun(argv);

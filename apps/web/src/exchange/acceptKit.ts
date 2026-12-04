@@ -141,6 +141,10 @@ const ALCOVE_RELEASES_URL = "https://github.com/georgetown-mdi/alcove/releases";
 /** The command-line reference the sheet closes on. */
 const ALCOVE_CLI_DOC_URL = `${PROJECT_SITE_URL}/docs/CLI`;
 
+/** Where the partner gets Cosign for the optional signature check: Cosign's
+ * own release page, the install source `infra/broker/README.md` uses. */
+const COSIGN_RELEASES_URL = "https://github.com/sigstore/cosign/releases";
+
 /** The file the partner saves the invitation in. */
 const INVITATION_FILE_NAME = "invitation.txt";
 
@@ -206,7 +210,7 @@ function introLines(endpoint: AcceptKitEndpoint): Array<string> {
   if (endpoint.channel === "sftp") {
     const port = endpoint.port === undefined ? "" : `:${endpoint.port}`;
     return [
-      "Your partner has invited you to an Alcove exchange through this SFTP",
+      "Your partner invited you to an Alcove exchange through this SFTP",
       "server:",
       "",
       `  SFTP server:    ${printable(endpoint.host)}${port}`,
@@ -225,13 +229,13 @@ function introLines(endpoint: AcceptKitEndpoint): Array<string> {
     return endpoint.inboundPath === undefined ||
       endpoint.outboundPath === undefined
       ? [
-          "Your partner has invited you to an Alcove exchange through two",
-          "shared folders you can both reach: you write into one and read",
-          "your partner's files from the other.",
+          "Your partner invited you to an Alcove exchange through two shared",
+          "folders: you write into one and read your partner's files from",
+          "the other.",
         ]
       : [
-          "Your partner has invited you to an Alcove exchange through two",
-          "shared folders you can both reach:",
+          "Your partner invited you to an Alcove exchange through two shared",
+          "folders:",
           "",
           `  You write to:   ${printable(endpoint.inboundPath)}`,
           `  You read from:  ${printable(endpoint.outboundPath)}`,
@@ -240,12 +244,12 @@ function introLines(endpoint: AcceptKitEndpoint): Array<string> {
         ];
   return endpoint.path === undefined
     ? [
-        "Your partner has invited you to an Alcove exchange through a shared",
-        "folder you can both reach.",
+        "Your partner invited you to an Alcove exchange through a shared",
+        "folder.",
       ]
     : [
-        "Your partner has invited you to an Alcove exchange through a shared",
-        "folder you can both reach:",
+        "Your partner invited you to an Alcove exchange through a shared",
+        "folder:",
         "",
         `  Shared folder:  ${printable(endpoint.path)}`,
         "",
@@ -345,31 +349,31 @@ function consoleControlLines(settings: BilateralSettings): Array<string> {
  * every command runs from. A filedrop partner keeps that folder out of the
  * shared ones, since accepting writes the key file into it. */
 function saveStep(endpoint: AcceptKitEndpoint): Array<string> {
-  const lead = [
-    "1. Save the invitation your partner sent as a file named",
-    endpoint.channel === "sftp"
-      ? `   ${INVITATION_FILE_NAME} in the folder that holds your CSV file, and run`
-      : `   ${INVITATION_FILE_NAME} in a folder of your own that holds your CSV file,`,
-  ];
   if (endpoint.channel === "sftp")
-    return [...lead, "   every command from there.", ""];
+    return [
+      `1. Save the invitation as ${INVITATION_FILE_NAME} in the folder with your`,
+      "   CSV file. Run every command there.",
+      "",
+    ];
   return [
-    ...lead,
+    `1. Save the invitation as ${INVITATION_FILE_NAME} in a folder of your own`,
     endpoint.split === true
-      ? "   not either shared folder, and run every command from there."
-      : "   not the shared folder, and run every command from there.",
+      ? "   with your CSV file, not either shared folder. Run every command"
+      : "   with your CSV file, not the shared folder. Run every command",
+    "   there.",
     "",
   ];
 }
 
-/** How the partner checks the image's signature before running it: one
- * `cosign verify` line against the image every command names. It needs no
- * digest, so a sheet from a console started without a launcher has it too. */
+/** How the partner checks the image's signature before running it: where
+ * to get Cosign, then one `cosign verify` line against the image every
+ * command names. It needs no digest, so a sheet from a console started
+ * without a launcher has it too. */
 function imageCheckStep(version: string | undefined): Array<string> {
   return [
-    "2. Optional, with Cosign installed: check the Alcove image's",
-    "   signature. If this reports an error, do not run the image; tell",
-    "   your partner.",
+    "2. Optional: check the image's signature with Cosign. If it reports",
+    "   an error, do not run the image.",
+    `   Get Cosign from ${COSIGN_RELEASES_URL}`,
     "",
     `     ${cosignVerifyCommand(commandImage(version))}`,
     "",
@@ -383,19 +387,15 @@ function imageCheckStep(version: string | undefined): Array<string> {
  * supplies instead. */
 function acceptStep(version: string | undefined, sftp: boolean): Array<string> {
   return [
-    "3. Accept, with your-file.csv replaced by your CSV file's name:",
+    "3. Accept:",
     "",
     `     docker run --rm -it ${WORK_FOLDER_MOUNT} ` +
       `${commandImage(version)} accept ${INVITATION_FILE_ARGUMENT} your-file.csv`,
     "",
-    "   It asks for your name, organization, and contact, which your",
-    "   partner sees, then shows the terms. Read them, and answer y to",
-    "   accept.",
+    "   Type your name, organization, and contact when asked; your",
+    "   partner sees them. Read the terms and answer y.",
     ...(sftp
-      ? [
-          "   Leave alcove.yaml as it is: the next command supplies your",
-          "   account and password.",
-        ]
+      ? ["   Leave alcove.yaml as it is; step 4 supplies your account."]
       : []),
     "",
   ];
@@ -409,11 +409,10 @@ function sftpSteps(
   settings: BilateralSettings,
 ): Array<string> {
   return [
-    "4. Save your password for the server in a text file named",
-    `   ${PASSWORD_FILE_NAME}, in a folder outside this one. Then run the`,
-    "   exchange, replacing your-file.csv as before,",
-    `   ${ACCOUNT_PLACEHOLDER} with your account on the server, and`,
-    "   /your/secrets with that folder:",
+    "4. Save your server password in a file named",
+    `   ${PASSWORD_FILE_NAME} in a folder outside this one. Run the`,
+    `   exchange, replacing ${ACCOUNT_PLACEHOLDER} with your account`,
+    "   on the server and /your/secrets with that folder:",
     "",
     `     docker run --rm -it ${WORK_FOLDER_MOUNT} ` +
       `-v "/your/secrets:${SECRETS_MOUNT}:ro" ` +
@@ -422,13 +421,12 @@ function sftpSteps(
       `--server-password "@${SECRETS_MOUNT}/${PASSWORD_FILE_NAME}" ` +
       "your-file.csv ./results",
     "",
-    "   With an SSH key instead, write --server-private-key in place of",
-    "   --server-password, and your key file's name in place of",
-    `   ${PASSWORD_FILE_NAME}.`,
+    "   For an SSH key, put --server-private-key and your key file's name",
+    `   in place of --server-password and ${PASSWORD_FILE_NAME}.`,
     "",
-    "   The first run shows the server's key fingerprint: check it with the",
-    "   server's administrator before you answer y. It then waits for your",
-    "   partner and writes the matched records into ./results.",
+    "   Check the server key fingerprint it shows with the server's",
+    "   administrator before you answer y. It waits for your partner and",
+    "   writes the matched records to ./results.",
     "",
     ...bilateralFlagLines(settings),
   ];
@@ -446,18 +444,15 @@ function filedropSteps(
   return [
     ...(split
       ? [
-          "4. In alcove.yaml, which accepting wrote, change inbound_path to",
-          `   ${INBOUND_SYNC_MOUNT} and outbound_path to ${OUTBOUND_SYNC_MOUNT}`,
+          `4. In alcove.yaml, change inbound_path to ${INBOUND_SYNC_MOUNT} and`,
+          `   outbound_path to ${OUTBOUND_SYNC_MOUNT}`,
         ]
-      : [
-          "4. In alcove.yaml, which accepting wrote, change path under",
-          `   connection: to ${SYNC_MOUNT}`,
-        ]),
+      : [`4. In alcove.yaml, change path under connection: to ${SYNC_MOUNT}`]),
     "",
     ...(split
       ? [
-          "5. Run the exchange, replacing your-file.csv as before and each",
-          "   /path/to/... with where that folder is on your machine:",
+          "5. Run the exchange, replacing each /path/to/... with where that",
+          "   folder is on your machine:",
           "",
           `     docker run --rm ${WORK_FOLDER_MOUNT} ` +
             `-v "/path/to/the/folder/you/read:${INBOUND_SYNC_MOUNT}" ` +
@@ -466,9 +461,8 @@ function filedropSteps(
             "your-file.csv ./results",
         ]
       : [
-          "5. Run the exchange, replacing your-file.csv as before and",
-          "   /path/to/your/shared/folder with where that folder is on your",
-          "   machine:",
+          "5. Run the exchange, replacing /path/to/your/shared/folder with",
+          "   where that folder is on your machine:",
           "",
           `     docker run --rm ${WORK_FOLDER_MOUNT} ` +
             `-v "/path/to/your/shared/folder:${SYNC_MOUNT}" ` +
@@ -476,7 +470,7 @@ function filedropSteps(
             "your-file.csv ./results",
         ]),
     "",
-    "   It waits for your partner, then writes the matched records into",
+    "   It waits for your partner and writes the matched records to",
     "   ./results.",
     "",
     ...bilateralFlagLines(settings),
@@ -492,14 +486,14 @@ function launcherPointerLines(split: boolean): Array<string> {
   return split
     ? [
         "If the folders are on a Windows network drive or DFS path, such as",
-        "Z:\\Exchange or \\\\fileserver\\exchange, Docker cannot open them:",
-        `skip to ${LAUNCHER_HEADING} below.`,
+        "Z:\\Exchange or \\\\fileserver\\exchange, skip to",
+        `${LAUNCHER_HEADING} below.`,
         "",
       ]
     : [
         "If the folder is on a Windows network drive or DFS path, such as",
-        "Z:\\Exchange or \\\\fileserver\\exchange, Docker cannot open it: skip",
-        `to ${LAUNCHER_HEADING} below.`,
+        "Z:\\Exchange or \\\\fileserver\\exchange, skip to",
+        `${LAUNCHER_HEADING} below.`,
         "",
       ];
 }
@@ -514,38 +508,38 @@ function launcherLines(
   return [
     ...heading(LAUNCHER_HEADING),
     "Download Start-Alcove.ps1 and Setup-AlcoveFileDrop.ps1 into one",
-    "folder, from this release page and nowhere else:",
+    "folder, only from this release page:",
     "",
     `  ${releasePageUrl(version)}`,
     "",
-    "In that folder, in an ordinary PowerShell window (one opened with",
-    '"Run as administrator" cannot see your mapped drives), run:',
+    'In that folder, in a PowerShell window not opened with "Run as',
+    'administrator", run:',
     "",
     "  powershell -ExecutionPolicy Bypass -File .\\Start-Alcove.ps1",
     "",
     ...(split
       ? [
-          "When it asks whether your partner named two folders, answer yes,",
-          "then give it the folder you read from first and the folder you",
-          "write to second. Keep both inside one exchange folder on the",
-          "share: the launcher reaches everything in the folder holding them.",
-          "It opens the Alcove console in your browser: paste the invitation",
-          "into its accept flow.",
+          "Answer yes when it asks whether your partner named two folders,",
+          "then give it the folder you read from first and the one you write",
+          "to second. Keep both inside one exchange folder on the share: the",
+          "launcher reaches everything in the folder holding them. In the",
+          "Alcove console it opens, paste the invitation into the accept flow.",
         ]
       : [
-          "Give it your shared folder when it asks. It opens the Alcove",
-          "console in your browser: paste the invitation into its accept flow.",
+          "Give it your shared folder when it asks. In the Alcove console it",
+          "opens, paste the invitation into the accept flow.",
         ]),
     "",
     ...consoleControlLines(settings),
   ];
 }
 
-/** The shared closing: recovery, then the reference link. */
+/** The shared closing: recovery for the two failures whose message names no
+ * fix, then the reference link. An expired invitation is left out: the
+ * CLI's own refusal says to ask the partner for a new one. */
 function closing(version: string | undefined): Array<string> {
   return [
     ...heading("IF SOMETHING GOES WRONG"),
-    "  * The invitation has expired: ask your partner for a new one.",
     "  * Docker cannot download the image: in every command, put",
     `      ${imageReference(version, ALTERNATIVE_REGISTRY)}`,
     "    in place of",
@@ -555,10 +549,7 @@ function closing(version: string | undefined): Array<string> {
     "    straight after docker run in every command. On rootless Podman,",
     `    add ${PODMAN_USER_NAMESPACE_FLAG} instead.`,
     "",
-    ...heading("REFERENCE"),
-    "  Command-line reference:",
-    `    ${ALCOVE_CLI_DOC_URL}`,
-    "",
+    `Command-line reference: ${ALCOVE_CLI_DOC_URL}`,
   ];
 }
 
@@ -582,15 +573,13 @@ export function buildAcceptKit({
     ...introLines(endpoint),
     "",
     ...(filedrop
-      ? [
-          "You need Docker, installed and running (Docker Desktop, from",
-          "docker.com). On Windows, use PowerShell. Each command is one line.",
-        ]
+      ? ["You need Docker running (Docker Desktop, from docker.com)."]
       : [
-          "You need your own account on that server, and Docker, installed",
-          "and running (Docker Desktop, from docker.com). On Windows, use",
-          "PowerShell. Each command is one line.",
+          "You need your own account on that server, and Docker running",
+          "(Docker Desktop, from docker.com).",
         ]),
+    "On Windows, use PowerShell. Each command is one line. Replace",
+    "your-file.csv in the commands with your CSV file's name.",
     "",
     ...(filedrop ? launcherPointerLines(split) : []),
     ...saveStep(endpoint),
