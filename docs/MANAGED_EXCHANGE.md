@@ -338,8 +338,7 @@ multiplied, and warns in the **Run schedule** section when that is above what
 this browser keeps and the exchange has a folder, because a run with nobody
 present lands its result in this browser only when it cannot write to that
 folder. That is the most the terms allow, not what the next run will match: a
-run that matches fewer records may leave a result that fits. Where the folder
-takes the result, the limit does not apply ([the
+run that matches fewer records may leave a result that fits ([the
 arithmetic](spec/MANAGED_EXCHANGE_RECORD.md#the-parked-results-of-a-scheduled-run)).
 
 Each run writes its own file, named by the exchange's label and the run's date
