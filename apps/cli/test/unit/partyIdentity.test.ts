@@ -9,8 +9,11 @@ import {
   configuredIdentityRequired,
   configuredIdentityStillPlaceholder,
   identityFromFlagOrPrompt,
+  IDENTITY_EXAMPLE,
+  IDENTITY_FLAG_HELP,
   IDENTITY_PROMPT_PREAMBLE,
   IDENTITY_REQUIRED,
+  IDENTITY_STILL_EXAMPLE,
   IDENTITY_STILL_PLACEHOLDER,
   INIT_IDENTITY_QUESTION,
   keptConfigurationIdentityRequired,
@@ -142,16 +145,45 @@ test("a real label containing the placeholder's text is a name like any other", 
 test("the placeholder refusal names the flag that supplies an identity", () => {
   // Same obligation the empty-value refusal has: the message is the only
   // place this path tells the operator how to name the party.
-  expect(IDENTITY_STILL_PLACEHOLDER).toContain(
-    '--identity "name, org, contact"',
-  );
+  expect(IDENTITY_STILL_PLACEHOLDER).toContain(IDENTITY_FLAG_HELP);
   expect(IDENTITY_STILL_PLACEHOLDER).toContain(PLACEHOLDER_IDENTITY);
 });
 
 test("the refusal names the flag that supplies an identity", () => {
   // The operator's way out has to be in the message: nothing else on this path
   // tells them the label is theirs to choose.
-  expect(IDENTITY_REQUIRED).toContain('--identity "name, org, contact"');
+  expect(IDENTITY_FLAG_HELP).toBe(`--identity "${IDENTITY_EXAMPLE}"`);
+  expect(IDENTITY_REQUIRED).toContain(IDENTITY_FLAG_HELP);
+});
+
+test("the refusals' example name is refused by the name check as given", () => {
+  // A reader who copies the remedy unchanged must not reach the partner named
+  // after the example.
+  for (const form of [IDENTITY_EXAMPLE, `  ${IDENTITY_EXAMPLE}\t`]) {
+    for (const check of [resolveIdentity, optionalIdentity]) {
+      const raised = refusalFrom(() => check(form));
+      expect(raised).toBeInstanceOf(UsageError);
+      expect((raised as Error).message).toBe(IDENTITY_STILL_EXAMPLE);
+    }
+  }
+  expect(IDENTITY_STILL_EXAMPLE).toContain("--identity");
+});
+
+test("an answer at the question that is the example is refused too", async () => {
+  await expect(
+    identityFromFlagOrPrompt(undefined, async () => IDENTITY_EXAMPLE),
+  ).rejects.toThrow(IDENTITY_STILL_EXAMPLE);
+});
+
+test("a label built from the example's words is a name like any other", () => {
+  for (const label of [
+    IDENTITY_EXAMPLE.toLowerCase(),
+    `${IDENTITY_EXAMPLE}, jane@example.org`,
+    "Your Name Associates, Your Organization LLC",
+  ]) {
+    expect(resolveIdentity(label)).toBe(label);
+    expect(optionalIdentity(label)).toBe(label);
+  }
 });
 
 test("nothing the CLI ships resolves a party name from the account", () => {
@@ -295,7 +327,7 @@ test("an acceptance over a configuration holding no identity is refused", () => 
   const message = keptConfigurationIdentityRequired("/work/alcove.yaml");
   expect(message).toContain("/work/alcove.yaml");
   expect(message).toContain("linkage_terms.identity");
-  expect(message).toContain('--identity "name, org, contact" cannot stand in');
+  expect(message).toContain(`${IDENTITY_FLAG_HELP} cannot stand in`);
 });
 
 test("an acceptance over a configuration still holding the placeholder is refused", () => {
@@ -391,9 +423,13 @@ test("an answer takes the treatment a flag value takes", async () => {
 test("both questions state why Alcove asks rather than naming the party", () => {
   // The prompt copy and the refusals argue the same thing, so an operator meets
   // one account of whose the label is however they reach it.
-  expect(IDENTITY_PROMPT_PREAMBLE).toContain(
-    "the name your partner reads in the agreed linkage terms",
+  expect(IDENTITY_PROMPT_PREAMBLE).toBe(
+    "Your partner sees this name in each exchange's log and record.",
   );
+  expect(IDENTITY_REQUIRED).toContain(IDENTITY_PROMPT_PREAMBLE);
+  // The acceptor's name never reaches the invitation, which the inviter
+  // wrote; the question must not say it does.
+  expect(IDENTITY_PROMPT_PREAMBLE).not.toContain("invitation");
   for (const question of [INIT_IDENTITY_QUESTION, ACCEPT_IDENTITY_QUESTION])
     expect(question).toContain("name, organization, contact");
   // Only init's question offers to leave it: a blank answer there writes the

@@ -164,7 +164,7 @@ describe("accept kit, per-channel shape", () => {
     const text = sheet(UNNAMED_FILEDROP);
     expect(text).not.toContain("Shared folder:");
     expect(text).not.toContain("your partner's name for it");
-    expect(text).toContain("through a shared\nfolder you can both reach.");
+    expect(text).toContain("through a shared\nfolder.\n");
     // The route to accepting is unchanged: only the name is missing.
     expect(text).toContain(LAUNCHER_HEADING);
     expect(text).toContain(ACCEPT_COMMAND);
@@ -177,7 +177,7 @@ describe("accept kit, per-channel shape", () => {
     const step = (endpoint: AcceptKitEndpoint): string =>
       section(sheet(endpoint), "4. In alcove.yaml", "5. Run the exchange");
     expect(step(FILEDROP)).toContain(
-      "change path under\n   connection: to /sync\n",
+      "change path under connection: to /sync\n",
     );
     expect(step(UNNAMED_FILEDROP)).toBe(step(FILEDROP));
     expect(step(UNNAMED_FILEDROP_SPLIT)).toBe(step(FILEDROP_SPLIT));
@@ -219,7 +219,7 @@ describe("accept kit, per-channel shape", () => {
     for (const endpoint of ENDPOINTS) {
       const text = sheet(endpoint);
       expect(text).toContain(
-        "then shows the terms. Read them, and answer y to\n   accept.",
+        "partner sees them. Read the terms and answer y.\n",
       );
       expect(text).not.toContain("linkage key");
     }
@@ -230,7 +230,7 @@ describe("accept kit, the steps", () => {
   test("every sheet saves the invitation as a file and names it in accept", () => {
     for (const endpoint of ENDPOINTS) {
       const text = sheet(endpoint);
-      expect(text).toContain("1. Save the invitation your partner sent");
+      expect(text).toContain("1. Save the invitation as invitation.txt");
       expect(text).toContain(ACCEPT_COMMAND);
       // The file form is the only one: no command takes the invitation itself.
       expect(text).not.toContain("PASTE_YOUR_INVITATION");
@@ -242,10 +242,10 @@ describe("accept kit, the steps", () => {
 
   test("a filedrop partner keeps the invitation and key file out of the shared folder", () => {
     expect(sheet(FILEDROP)).toContain(
-      "not the shared folder, and run every command from there.",
+      "with your CSV file, not the shared folder. Run every command",
     );
     expect(sheet(FILEDROP_SPLIT)).toContain(
-      "not either shared folder, and run every command from there.",
+      "with your CSV file, not either shared folder. Run every command",
     );
     expect(sheet(SFTP)).not.toContain("shared folder");
   });
@@ -257,7 +257,7 @@ describe("accept kit, the steps", () => {
       const text = sheet(endpoint);
       expect(text).not.toContain("--identity");
       expect(text).toContain(
-        "It asks for your name, organization, and contact",
+        "Type your name, organization, and contact when asked; your\n   partner sees them.",
       );
     }
   });
@@ -266,7 +266,11 @@ describe("accept kit, the steps", () => {
     const USER_FLAG = '--user "$(id -u):$(id -g)"';
     for (const endpoint of ENDPOINTS) {
       const text = sheet(endpoint);
-      const recovery = section(text, "IF SOMETHING GOES WRONG", "REFERENCE");
+      const recovery = section(
+        text,
+        "IF SOMETHING GOES WRONG",
+        "Command-line reference",
+      );
       expect(recovery).toContain("Docker Engine for Linux");
       expect(recovery).toContain(USER_FLAG);
       expect(recovery).toContain(
@@ -292,8 +296,8 @@ describe("accept kit, filedrop routing", () => {
       expect(launcher).toContain(RELEASES_URL);
       expect(launcher).toContain("Start-Alcove.ps1");
       expect(launcher).toContain("Setup-AlcoveFileDrop.ps1");
-      expect(launcher).toContain("from this release page and nowhere else");
-      expect(launcher).toContain('"Run as administrator"');
+      expect(launcher).toContain("only from this release page");
+      expect(launcher).toContain('not opened with "Run as\nadministrator"');
       expect(launcher).toContain("paste the invitation");
       // The launcher branch is Windows-only: the shell launcher does no share
       // resolution.
@@ -313,9 +317,12 @@ describe("accept kit, sftp credential", () => {
     const text = sheet(SFTP);
     expect(text).toContain(exchangeCommand(SFTP));
     expect(text).toContain(
-      "in a text file named\n   sftp-password.txt, in a folder outside this one.",
+      "in a file named\n   sftp-password.txt in a folder outside this one.",
     );
-    expect(text).toContain("--server-private-key in place of");
+    expect(text).toContain(
+      "put --server-private-key and your key file's name\n" +
+        "   in place of --server-password and sftp-password.txt.",
+    );
     expect(text).toContain("Leave alcove.yaml as it is");
     expect(text).not.toContain("connection:");
   });
@@ -331,7 +338,10 @@ describe("accept kit, sftp credential", () => {
   });
 
   test("tells the reader to check the server's key fingerprint", () => {
-    expect(sheet(SFTP)).toContain("The first run shows the server's key");
+    expect(sheet(SFTP)).toContain(
+      "Check the server key fingerprint it shows with the server's\n" +
+        "   administrator before you answer y.",
+    );
   });
 });
 
@@ -429,7 +439,7 @@ describe("accept kit, the two registries", () => {
     const recovery = section(
       sheet(SFTP, "0.9.1"),
       "IF SOMETHING GOES WRONG",
-      "REFERENCE",
+      "Command-line reference",
     );
     expect(recovery).toContain(
       "      ghcr.io/georgetown-mdi/alcove:0.9.1\n    in place of\n" +
@@ -437,10 +447,9 @@ describe("accept kit, the two registries", () => {
     );
   });
 
-  test("the reference names only the command-line reference", () => {
-    expect(section(sheet(FILEDROP), "REFERENCE\n")).toBe(
-      "REFERENCE\n---------\n\n  Command-line reference:\n" +
-        "    https://data-bridge.org/docs/CLI\n\n",
+  test("the sheet ends on the command-line reference alone", () => {
+    expect(section(sheet(FILEDROP), "Command-line reference")).toBe(
+      "Command-line reference: https://data-bridge.org/docs/CLI\n",
     );
   });
 });
@@ -484,6 +493,23 @@ describe("accept kit, checking the image", () => {
           text.indexOf("docker run"),
         );
       }
+  });
+
+  test("the optional check names where to get Cosign, in one line, ahead of the command", () => {
+    const COSIGN_SOURCE_LINE =
+      "   Get Cosign from https://github.com/sigstore/cosign/releases";
+    for (const endpoint of ENDPOINTS) {
+      const text = sheet(endpoint);
+      const lines = text.split("\n");
+      expect(lines.filter((line) => line === COSIGN_SOURCE_LINE)).toHaveLength(
+        1,
+      );
+      const step = section(text, "2. Optional", "3. Accept");
+      expect(step).toContain(`\n${COSIGN_SOURCE_LINE}\n`);
+      expect(step.indexOf(COSIGN_SOURCE_LINE)).toBeLessThan(
+        step.indexOf("cosign verify "),
+      );
+    }
   });
 
   test("a prerelease build verifies its own image with the same command", () => {
@@ -603,7 +629,7 @@ describe("accept kit, a split filedrop rendezvous", () => {
   test("directs a two-mount run, and sends the launcher route to a pair", () => {
     const text = retainSheet(FILEDROP_SPLIT);
     expect(text).toContain(
-      "change inbound_path to\n   /sync-in and outbound_path to /sync-out\n",
+      "change inbound_path to /sync-in and\n   outbound_path to /sync-out\n",
     );
     expect(text).toContain('-v "/path/to/the/folder/you/read:/sync-in"');
     expect(text).toContain('-v "/path/to/the/folder/you/write:/sync-out"');
@@ -611,7 +637,7 @@ describe("accept kit, a split filedrop rendezvous", () => {
     // folder is which.
     const launcher = section(text, `${LAUNCHER_HEADING}\n`);
     expect(launcher).toContain("Start-Alcove.ps1");
-    expect(launcher).toContain("answer yes");
+    expect(launcher).toContain("Answer yes");
     expect(launcher).toContain("the folder you read from first");
     expect(launcher).toContain("inside one exchange folder");
     // The single-folder route's own mount never appears.
@@ -852,7 +878,7 @@ describe("accept kit invariants", () => {
     "closes on the command-line reference on the project site (%o)",
     (endpoint) => {
       expect(sheet(endpoint)).toContain(
-        "  Command-line reference:\n    https://data-bridge.org/docs/CLI\n",
+        "\nCommand-line reference: https://data-bridge.org/docs/CLI\n",
       );
     },
   );

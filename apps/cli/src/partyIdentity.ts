@@ -6,12 +6,22 @@ import {
 
 import { promptFreeText, writePromptLine } from "./util/prompt";
 
-/** How every refusal here tells the operator to supply the label. */
-const IDENTITY_FLAG_HELP = '--identity "name, org, contact"';
+/**
+ * The example name the refusals show. {@link resolveIdentity} and
+ * {@link optionalIdentity} refuse it as given, so a reader who copies the
+ * remedy unchanged is stopped rather than named "YOUR NAME".
+ */
+export const IDENTITY_EXAMPLE = "YOUR NAME, YOUR ORGANIZATION";
 
-/** Why an identity is never invented, stated once for both refusals. */
-const PARTNER_READS_IT =
-  "The identity is the name your partner reads in the agreed linkage terms";
+/** How every refusal here tells the operator to supply the label. */
+export const IDENTITY_FLAG_HELP = `--identity "${IDENTITY_EXAMPLE}"`;
+
+/**
+ * Where the partner sees this party's label: the line each exchange logs at
+ * terms agreement, and the exchange record's `partnerIdentity`.
+ */
+const PARTNER_SEES_IT =
+  "Your partner sees this name in each exchange's log and record";
 
 export { PLACEHOLDER_IDENTITY };
 
@@ -32,7 +42,16 @@ export const IDENTITY_STILL_PLACEHOLDER =
   `"${PLACEHOLDER_IDENTITY}" is the placeholder alcove init writes where a ` +
   "name belongs, so it is refused exactly as no identity at all. " +
   `Pass ${IDENTITY_FLAG_HELP} naming this party. ` +
-  `${PARTNER_READS_IT}, the invitation, and the disclosure record.`;
+  `${PARTNER_SEES_IT}.`;
+
+/**
+ * The refusal every `--identity` path and the acceptance question raise when
+ * the value is {@link IDENTITY_EXAMPLE} as the refusals show it.
+ */
+export const IDENTITY_STILL_EXAMPLE =
+  `"${IDENTITY_EXAMPLE}" is the example, not a name. Pass --identity ` +
+  "with your own name and organization in its place. " +
+  `${PARTNER_SEES_IT}.`;
 
 /**
  * The clause ending every refusal that reads the label from a configuration
@@ -49,7 +68,7 @@ const FLAG_CANNOT_STAND_IN =
  */
 export const IDENTITY_REQUIRED =
   `no identity for this party: pass ${IDENTITY_FLAG_HELP}. ` +
-  `${PARTNER_READS_IT}, the invitation, and the disclosure record.`;
+  `${PARTNER_SEES_IT}.`;
 
 /**
  * The refusal {@link resolveInvitationIdentity} raises. The path is composed
@@ -60,7 +79,7 @@ export function configuredIdentityRequired(configPath: string): string {
   return (
     `no identity for this party: ${configPath} has no ` +
     `linkage_terms.identity, and it is the source of this invitation's terms. ` +
-    `${PARTNER_READS_IT}, so set it there. ${FLAG_CANNOT_STAND_IN}`
+    `${PARTNER_SEES_IT}, so set it there. ${FLAG_CANNOT_STAND_IN}`
   );
 }
 
@@ -72,7 +91,7 @@ export function keptConfigurationIdentityRequired(configPath: string): string {
   return (
     `no identity for this party: ${configPath} has no ` +
     "linkage_terms.identity, and this acceptance keeps that configuration " +
-    `rather than writing one. ${PARTNER_READS_IT}, so set it there. ` +
+    `rather than writing one. ${PARTNER_SEES_IT}, so set it there. ` +
     FLAG_CANNOT_STAND_IN
   );
 }
@@ -87,7 +106,7 @@ export function configuredIdentityStillPlaceholder(configPath: string): string {
     `linkage_terms.identity in ${configPath} is still ` +
     `"${PLACEHOLDER_IDENTITY}", the placeholder alcove init writes where a ` +
     "name belongs, so it is refused exactly as an absent one. " +
-    `${PARTNER_READS_IT}, so replace it there with this party's name, ` +
+    `${PARTNER_SEES_IT}, so replace it there with this party's name, ` +
     `organization, and contact. ${FLAG_CANNOT_STAND_IN}`
   );
 }
@@ -95,29 +114,38 @@ export function configuredIdentityStillPlaceholder(configPath: string): string {
 /**
  * This party's identity label for a command that authors its own linkage
  * terms: the normalized `--identity` value, with no fallback to system state
- * such as the account name. Blank and {@link PLACEHOLDER_IDENTITY} are
- * refused: docs/EXCHANGE_REFERENCE.md#linkage_termsidentity.
+ * such as the account name. Blank, {@link PLACEHOLDER_IDENTITY} and
+ * {@link IDENTITY_EXAMPLE} are refused:
+ * docs/EXCHANGE_REFERENCE.md#linkage_termsidentity.
  */
 export function resolveIdentity(identity: string | undefined): string {
   const chosen = normalizeSuppliedIdentity(identity);
   if (chosen.length === 0) throw new UsageError(IDENTITY_REQUIRED);
-  if (unnamedPartyIdentity(chosen) === "placeholder")
-    throw new UsageError(IDENTITY_STILL_PLACEHOLDER);
-  return chosen;
+  return refuseTemplateText(chosen);
 }
 
 /**
  * This party's identity label for a run that may go unnamed: the normalized
  * `--identity` value, or `undefined` when blank. {@link PLACEHOLDER_IDENTITY}
- * is refused rather than dropped, since the operator typed it as a name.
+ * and {@link IDENTITY_EXAMPLE} are refused rather than dropped, since the
+ * operator typed them as a name.
  */
 export function optionalIdentity(
   identity: string | undefined,
 ): string | undefined {
   const chosen = normalizeSuppliedIdentity(identity);
   if (chosen.length === 0) return undefined;
+  return refuseTemplateText(chosen);
+}
+
+/**
+ * A non-blank normalized label, refused where it is the init placeholder or
+ * the refusals' example, each matched whole and case-sensitively.
+ */
+function refuseTemplateText(chosen: string): string {
   if (unnamedPartyIdentity(chosen) === "placeholder")
     throw new UsageError(IDENTITY_STILL_PLACEHOLDER);
+  if (chosen === IDENTITY_EXAMPLE) throw new UsageError(IDENTITY_STILL_EXAMPLE);
   return chosen;
 }
 
@@ -125,7 +153,7 @@ export function optionalIdentity(
  * The line shown above either identity question; the same sentence the
  * refusals end on.
  */
-export const IDENTITY_PROMPT_PREAMBLE = `${PARTNER_READS_IT}, the invitation, and the disclosure record.`;
+export const IDENTITY_PROMPT_PREAMBLE = `${PARTNER_SEES_IT}.`;
 
 /**
  * The question `alcove init` asks, where a blank answer writes
@@ -206,7 +234,7 @@ export function termsUpdateIdentityRequired(configPath: string): string {
   return (
     `no identity for this party: ${configPath} has no ` +
     "linkage_terms.identity, and a terms update names each party by the " +
-    `identity its configuration holds. ${PARTNER_READS_IT}, so set it there ` +
+    `identity its configuration holds. ${PARTNER_SEES_IT}, so set it there ` +
     "and run the command again."
   );
 }
