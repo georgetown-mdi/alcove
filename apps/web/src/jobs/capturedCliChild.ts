@@ -12,10 +12,11 @@ import type { PartnerOriginText } from "@alcove/core";
  * host-key probe ({@link ./sftpProbe}), the signing-identity fingerprint
  * ({@link ./signingIdentity}), the terms-proposal apply
  * ({@link ./termsProposal}), the relay check ({@link ./relayCheck}), the
- * invitation mint ({@link ./inviteChild}), and the acceptance
- * ({@link ./acceptChild}). Each
- * is a request-scoped child that prints at most a single line and exits, so
- * all need the same three controls -- a no-shell argv
+ * invitation mint ({@link ./inviteChild}), the acceptance
+ * ({@link ./acceptChild}), and the verification ({@link ./verifyChild}). Each
+ * is a request-scoped child that prints a bounded output and exits (most a
+ * single line, the verification a multi-line report), so all need the same
+ * three controls -- a no-shell argv
  * array, a capped stdout read, and a watchdog that bounds the child's lifetime
  * -- and each is reached from an unauthenticated loopback endpoint. Holding them
  * once is what keeps them from drifting apart: a caller contributes only its
@@ -36,12 +37,13 @@ import type { PartnerOriginText } from "@alcove/core";
  */
 
 /**
- * The default cap on retained child stdout, in UTF-16 code units. Every
- * caller's child emits ONE line (a fingerprint digest, or a JSON object) and
- * sends every diagnostic to stderr, so anything past the line's own size is a
- * malformed or hostile child: the read is bounded rather than left to grow,
+ * The default cap on retained child stdout, in UTF-16 code units. Most
+ * callers' children print one line (a fingerprint digest, or a JSON object)
+ * and send every diagnostic to stderr, so anything past the line's own size is
+ * a malformed or hostile child: the read is bounded rather than left to grow,
  * and the overflow is reported as a missing read the caller classifies as an
- * error. A caller whose line can be longer passes its own `stdoutCap`.
+ * error. The verification prints a multi-line report and passes its own
+ * `stdoutCap`, as does a caller whose line can be longer.
  */
 const CAPTURED_STDOUT_CAP = 4096;
 

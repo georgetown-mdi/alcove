@@ -480,10 +480,14 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     );
     await uploadAt(2, csvFile("semi-input.csv", INPUT_CSV));
     await uploadAt(3, csvFile("semi-result.csv", SEMICOLON_RESULT_CSV));
-    await userEvent.selectOptions(
-      page.getByRole("combobox", { name: "How your file separates fields" }),
-      "detect",
-    );
+    const delimiterSelect = page.getByRole("combobox", {
+      name: "How your file separates fields",
+    });
+    await expect.element(delimiterSelect).toHaveValue(",");
+    expect(
+      delimiterSelect.getByRole("option", { name: /configuration/ }).query(),
+    ).toBeNull();
+    await userEvent.selectOptions(delimiterSelect, "detect");
 
     await userEvent.click(
       page.getByRole("button", { name: "Verify with these files" }),

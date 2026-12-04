@@ -12,6 +12,7 @@ import {
 
 import { sanitizeForDisplay } from "@alcove/core";
 
+import { VERIFY_BROWSE_PURPOSE } from "@jobContract/mountBrowsePurpose";
 import { fetchMountEntries } from "@psi/jobClient/sftpAuthoringClient";
 
 import styles from "@styles/app.module.css";
@@ -68,8 +69,9 @@ function secretsLiveMessage(
 /**
  * The console's secrets-mount file picker: a navigable browse of the
  * operator-mounted secrets directory ({@link fetchMountEntries}), used to point
- * an SFTP connection at a credential file and to point the signing identity at
- * the file that holds it. It lists the directory's subdirectories and files,
+ * an SFTP connection at a credential file, to point the signing identity at
+ * the file that holds it, and to pick a file in the working folder to verify,
+ * where it starts. It lists the directory's subdirectories and files,
  * descends into a `dir` entry (breadcrumb to go back), and yields the picked
  * file's subPath and mount when the operator picks a `file` -- the server
  * resolves that locator against its own mount, so no container-absolute path is
@@ -103,7 +105,9 @@ export function SecretsFilePicker({
    * own files, a signing identity browse is. */
   purpose?: MountBrowsePurpose;
 }) {
-  const [mount, setMount] = useState<CredentialMount>("secrets");
+  const [mount, setMount] = useState<CredentialMount>(
+    purpose === VERIFY_BROWSE_PURPOSE ? "folder" : "secrets",
+  );
   const [subPath, setSubPath] = useState<Array<string>>([]);
   const [listing, setListing] = useState<SecretsEntriesResult | "loading">(
     "loading",
@@ -166,13 +170,13 @@ export function SecretsFilePicker({
       <VisuallyHidden role="status" aria-live="polite">
         {secretsLiveMessage(listing, mount)}
       </VisuallyHidden>
-      {mount === "folder" && (
+      {mount === "folder" && purpose === "credential" && (
         <Text size="sm" c="dimmed">
           {FOLDER_CREDENTIAL_NOTICE}
         </Text>
       )}
       <div ref={stageRef} tabIndex={-1} style={{ outline: "none" }}>
-        {renderListing(listing, mount, subPath, unconfiguredNotice, {
+        {renderListing(listing, mount, subPath, unconfiguredNotice, purpose, {
           onEnter: (name) => setSubPath(enterSubdir(subPath, name)),
           onNavigate: (next) => setSubPath(next),
           onSelect: (name) => onSelect(fileSubPath(subPath, name), mount),
@@ -193,6 +197,7 @@ function renderListing(
   mount: CredentialMount,
   subPath: Array<string>,
   unconfiguredNotice: ReactNode,
+  purpose: MountBrowsePurpose,
   actions: {
     onEnter: (name: string) => void;
     onNavigate: (subPath: Array<string>) => void;
@@ -202,6 +207,7 @@ function renderListing(
 ) {
   const refresh = <RefreshButton onRefresh={actions.onRefresh} />;
   const names = MOUNT_NAMES[mount];
+  const verifying = purpose === VERIFY_BROWSE_PURPOSE;
 
   if (listing === "loading")
     return <MountLoading message={`Loading ${names.phrase}...`} />;
@@ -209,7 +215,9 @@ function renderListing(
   if (listing.kind === "disabled")
     return (
       <NoMountedFolderNotice
-        cannot="browse for a credential file"
+        cannot={
+          verifying ? "browse your folder" : "browse for a credential file"
+        }
         action={refresh}
       />
     );
@@ -312,8 +320,9 @@ function renderListing(
           action={refresh}
         >
           This folder has no files or subfolders. Step back with the path above
-          and pick another, or place your credential file in {names.phrase} and
-          refresh.
+          and pick another, or place{" "}
+          {verifying ? "the file" : "your credential file"} in {names.phrase}{" "}
+          and refresh.
         </MountStateNotice>
       </Stack>
     );

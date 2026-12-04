@@ -3,7 +3,10 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { SIGNING_IDENTITY_BROWSE_PURPOSE } from "@jobContract/mountBrowsePurpose";
+import {
+  SIGNING_IDENTITY_BROWSE_PURPOSE,
+  VERIFY_BROWSE_PURPOSE,
+} from "@jobContract/mountBrowsePurpose";
 
 import { route as FolderEntriesRoute } from "../../../server/console/routes/mounts/folder/entries";
 import { route as SecretsEntriesRoute } from "../../../server/console/routes/mounts/secrets/entries";
@@ -215,6 +218,26 @@ describe("GET /api/jobs/mounts/folder/entries", () => {
       configured: true,
       readable: true,
       entries: [{ name: "sftp-password.txt", kind: "file" }],
+    });
+  });
+
+  test("keeps the job directories and the configuration for a verify browse", async () => {
+    const dataRoot = enable();
+    fs.writeFileSync(path.join(dataRoot, "alcove.yaml"), "x");
+    fs.mkdirSync(path.join(dataRoot, JOB_ID_SHAPED_NAME));
+    const url = new URL("http://localhost/api/jobs/mounts/folder/entries");
+    url.searchParams.append("purpose", VERIFY_BROWSE_PURPOSE);
+    const response = (await handlersOf(FolderEntriesRoute).GET({
+      request: new Request(url, { headers: { host: "localhost" } }),
+      params: {},
+    })) as Response;
+    expect(await response.json()).toEqual({
+      configured: true,
+      readable: true,
+      entries: [
+        { name: JOB_ID_SHAPED_NAME, kind: "dir" },
+        { name: "alcove.yaml", kind: "file" },
+      ],
     });
   });
 

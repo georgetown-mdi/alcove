@@ -35,9 +35,14 @@ export function CsvDelimiterField({
   onChange,
   disabled,
   note,
+  leadingOption,
 }: {
   choice: CsvDelimiterChoice;
   onChange: (choice: CsvDelimiterChoice) => void;
+  /** An option offered before the comma, for a surface whose run takes the
+   * delimiter from elsewhere when none is given. {@link resolveCsvDelimiter}
+   * does not know its value, so the surface maps it before resolving. */
+  leadingOption?: { value: string; label: string };
   /** Set while a read is in flight, so the file being parsed and the delimiter it
    * is parsed by cannot disagree. */
   disabled?: boolean;
@@ -53,10 +58,13 @@ export function CsvDelimiterField({
         mt="md"
         label="How your file separates fields"
         value={choice.option}
-        data={CSV_DELIMITER_OPTIONS.map((option) => ({
-          value: option.value,
-          label: option.label,
-        }))}
+        data={[
+          ...(leadingOption !== undefined ? [leadingOption] : []),
+          ...CSV_DELIMITER_OPTIONS.map((option) => ({
+            value: option.value,
+            label: option.label,
+          })),
+        ]}
         disabled={disabled}
         onChange={(event) =>
           onChange({ ...choice, option: event.currentTarget.value })

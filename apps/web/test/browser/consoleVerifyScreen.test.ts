@@ -1,0 +1,310 @@
+/// <reference types="@vitest/browser-playwright/context" />
+
+import { afterEach, describe, expect, test, vi } from "vitest";
+
+import { page } from "vitest/browser";
+
+import { createElement } from "react";
+
+// Load Mantine's stylesheet so components render with their real geometry.
+import "@mantine/core/styles.css";
+
+import { ConsoleVerifyScreen } from "@console/ConsoleVerifyScreen";
+
+import { createAppMount, flushPendingUpdates } from "./renderApp";
+
+// The console's verify page, whose checks alcove verify-receipt runs on the
+// server: what the request sends, what the page announces and where focus
+// lands, and that leaving the page closes a request still running.
+vi.mock("@tanstack/react-router", async () =>
+  (await import("./moduleMocks")).reactRouterMock(),
+);
+
+vi.mock("@utils/clientConfig", async (importOriginal) =>
+  (await import("../utils/clientConfigMock")).consoleClientConfigMock(
+    importOriginal,
+  ),
+);
+
+const FOLDER_ENTRIES = [
+  { name: "alcove-record-1.json", kind: "file" },
+  { name: "alcove-record-2.json", kind: "file" },
+  { name: "clients.csv", kind: "file" },
+  { name: "alcove-results-1.csv", kind: "file" },
+  { name: "alcove-signing-identity.json", kind: "file" },
+];
+
+const VERIFIED_ANSWER = {
+  status: 200,
+  body: {
+    status: "verdict",
+    verdict: "verified",
+    report: "VERIFIED: every check passed.",
+    cliMessage: null,
+  },
+};
+
+/** The job API at the global fetch boundary: the working-folder listing, and
+ * `answer` to each verify request once the test releases it. */
+function stubJobApi(
+  answer: { status: number; body: unknown } = VERIFIED_ANSWER,
+): {
+  verifyBodies: Array<unknown>;
+  verifySignals: Array<AbortSignal | undefined>;
+  release: () => void;
+} {
+  const verifyBodies: Array<unknown> = [];
+  const verifySignals: Array<AbortSignal | undefined> = [];
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const realFetch = window.fetch.bind(window);
+  const jsonResponse = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { "Content-Type": "application/json" },
+    });
+
+  vi.stubGlobal(
+    "fetch",
+    (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const url = String(input);
+      if (!url.startsWith("/api/jobs")) return realFetch(input, init);
+      if (url.startsWith("/api/jobs/mounts/folder/entries"))
+        return Promise.resolve(
+          jsonResponse({
+            configured: true,
+            readable: true,
+            entries: FOLDER_ENTRIES,
+          }),
+        );
+      if (url === "/api/jobs/verify") {
+        verifyBodies.push(
+          JSON.parse(typeof init?.body === "string" ? init.body : "null"),
+        );
+        verifySignals.push(init?.signal ?? undefined);
+        return held.then(() => jsonResponse(answer.body, answer.status));
+      }
+      return Promise.resolve(new Response(null, { status: 404 }));
+    },
+  );
+  return { verifyBodies, verifySignals, release };
+}
+
+const app = createAppMount();
+
+afterEach(async () => {
+  await flushPendingUpdates();
+  app.unmount();
+  vi.unstubAllGlobals();
+});
+
+const chooseButton = (slotLabel: string) =>
+  page.getByRole("button", { name: `Choose: ${slotLabel}`, exact: true });
+
+async function pick(slotLabel: string, fileName: string): Promise<void> {
+  await chooseButton(slotLabel).click();
+  await page.getByRole("button", { name: `Use ${fileName}` }).click();
+}
+
+const RECORD_SLOT = "Exchange record or signed receipt";
+
+async function pickRecordInputAndResult(): Promise<void> {
+  await pick(RECORD_SLOT, "alcove-record-1.json");
+  await pick("Your input CSV", "clients.csv");
+  await pick("Your result CSV", "alcove-results-1.csv");
+}
+
+const verifyButton = () =>
+  page.getByRole("button", { name: "Verify", exact: true });
+
+describe("the console verify page while a check runs", () => {
+  test("withholds every input, and shows the verdict for the selection sent", async () => {
+    const { verifyBodies, release } = stubJobApi();
+    app.render(createElement(ConsoleVerifyScreen));
+
+    await pickRecordInputAndResult();
+    await verifyButton().click();
+
+    await expect
+      .element(page.getByText("Checking...", { exact: true }))
+      .toBeInTheDocument();
+    for (const name of [
+      `Choose: ${RECORD_SLOT}`,
+      `Clear: ${RECORD_SLOT}`,
+      "Choose: Your input CSV",
+      "Clear: Your result CSV",
+      "Verify",
+    ])
+      await expect
+        .element(page.getByRole("button", { name, exact: true }))
+        .toBeDisabled();
+    await expect
+      .element(page.getByLabelText("Your partner's certificate fingerprint"))
+      .toBeDisabled();
+    await expect
+      .element(page.getByLabelText("How your file separates fields"))
+      .toBeDisabled();
+
+    release();
+
+    await expect
+      .element(page.getByText("VERIFIED: every check passed.", { exact: true }))
+      .toBeInTheDocument();
+    expect(verifyBodies).toHaveLength(1);
+    expect(verifyBodies[0]).toMatchObject({
+      files: {
+        record: ["alcove-record-1.json"],
+        input: ["clients.csv"],
+        result: ["alcove-results-1.csv"],
+      },
+    });
+    await expect
+      .element(page.getByText("alcove-record-1.json", { exact: true }))
+      .toBeInTheDocument();
+    await expect.element(chooseButton(RECORD_SLOT)).toBeEnabled();
+  });
+
+  test("closes the request when the page is left mid-check, and shows nothing", async () => {
+    const { verifySignals, release } = stubJobApi();
+    app.render(createElement(ConsoleVerifyScreen));
+
+    await pick(RECORD_SLOT, "alcove-record-1.json");
+    await verifyButton().click();
+    await expect
+      .element(page.getByText("Checking...", { exact: true }))
+      .toBeInTheDocument();
+    expect(verifySignals).toHaveLength(1);
+    expect(verifySignals[0]?.aborted).toBe(false);
+
+    app.unmount();
+    expect(verifySignals[0]?.aborted).toBe(true);
+
+    release();
+    await flushPendingUpdates();
+    expect(document.body.textContent).not.toContain(
+      "VERIFIED: every check passed.",
+    );
+  });
+});
+
+describe("the console verify page's field delimiter", () => {
+  test("starts on the configuration's delimiter, sending none, and returns to it", async () => {
+    const { verifyBodies, release } = stubJobApi();
+    release();
+    app.render(createElement(ConsoleVerifyScreen));
+
+    await pickRecordInputAndResult();
+    const select = page.getByLabelText("How your file separates fields");
+    await expect.element(select).toHaveValue("configured");
+    await expect
+      .element(
+        select.getByRole("option", {
+          name: "As the configuration you choose sets it (comma if none)",
+        }),
+      )
+      .toBeInTheDocument();
+
+    const verifyAndWait = async (): Promise<void> => {
+      await verifyButton().click();
+      await expect
+        .element(
+          page.getByText("VERIFIED: every check passed.", { exact: true }),
+        )
+        .toBeInTheDocument();
+    };
+
+    await verifyAndWait();
+    expect(verifyBodies[0]).not.toHaveProperty("csvDelimiter");
+
+    await select.selectOptions(";");
+    await verifyAndWait();
+    expect(verifyBodies[1]).toMatchObject({ csvDelimiter: ";" });
+
+    await select.selectOptions("configured");
+    await verifyAndWait();
+    expect(verifyBodies).toHaveLength(3);
+    expect(verifyBodies[2]).not.toHaveProperty("csvDelimiter");
+  });
+});
+
+describe("the console verify page's announcements and focus", () => {
+  test("returns focus to the slot's Choose button after a pick and after a Clear", async () => {
+    stubJobApi();
+    app.render(createElement(ConsoleVerifyScreen));
+
+    const identitySlot = "Your signing identity (--identity-file)";
+    await pick(identitySlot, "alcove-signing-identity.json");
+    await expect.element(chooseButton(identitySlot)).toHaveFocus();
+
+    await page
+      .getByRole("button", { name: `Clear: ${identitySlot}`, exact: true })
+      .click();
+    await expect.element(chooseButton(identitySlot)).toHaveFocus();
+  });
+
+  test("states the status line in a polite status region", async () => {
+    stubJobApi();
+    app.render(createElement(ConsoleVerifyScreen));
+
+    await expect
+      .element(
+        page.getByText(
+          "Choose the exchange record or signed receipt to verify.",
+          { exact: true },
+        ),
+      )
+      .toHaveAttribute("role", "status");
+  });
+
+  test("keeps a failed verdict's report outside the alert", async () => {
+    const report = "VERIFICATION FAILED\n  commitment: does not match";
+    const { release } = stubJobApi({
+      status: 200,
+      body: { status: "verdict", verdict: "failed", report, cliMessage: null },
+    });
+    release();
+    app.render(createElement(ConsoleVerifyScreen));
+
+    await pick(RECORD_SLOT, "alcove-record-1.json");
+    await verifyButton().click();
+
+    await expect
+      .element(
+        page.getByTestId("verdict").getByText(/commitment: does not match/),
+      )
+      .toBeInTheDocument();
+    const alerts = [...document.querySelectorAll('[role="alert"]')];
+    expect(
+      alerts.some((alert) => alert.textContent.includes("Verification failed")),
+    ).toBe(true);
+    for (const alert of alerts)
+      expect(alert.textContent).not.toContain("does not match");
+  });
+
+  test("names the slot whose file is no longer in the folder", async () => {
+    const { release } = stubJobApi({
+      status: 400,
+      body: { reason: "file-not-in-folder", field: "identityFile" },
+    });
+    release();
+    app.render(createElement(ConsoleVerifyScreen));
+
+    await pick(RECORD_SLOT, "alcove-record-1.json");
+    await pick(
+      "Your signing identity (--identity-file)",
+      "alcove-signing-identity.json",
+    );
+    await verifyButton().click();
+
+    await expect
+      .element(
+        page.getByText(
+          'The file chosen for "Your signing identity" is not in your working folder. Choose it again, then verify again.',
+          { exact: true },
+        ),
+      )
+      .toBeInTheDocument();
+  });
+});

@@ -138,6 +138,7 @@ import {
   signingIdentityTargetExists,
 } from "./signingIdentity";
 import { relayCheckOffer, runRelayCheck } from "./relayCheck";
+import { resolveVerifyFiles, runVerifyChild } from "./verifyChild";
 import { runTermsProposalApply, termsProposalDigest } from "./termsProposal";
 import { buildJobHandoff } from "./handoff";
 import { checkedMountedKeyFilePath } from "./mountedKeyFile";
@@ -180,6 +181,10 @@ import type {
   SftpConnectionProjection,
 } from "@jobContract/sftpConnection";
 import type {
+  JobVerifyRequest,
+  VerifyFileField,
+} from "@jobContract/verifyReceipt";
+import type {
   LoadedConfigurationResponse,
   OpenedMountedConfiguration,
 } from "./configLoad";
@@ -197,6 +202,7 @@ import type { RunArtifactPaths } from "./runArtifacts";
 import type { SftpProbeResult } from "./sftpProbe";
 import type { SignalingServerProjection } from "@jobContract/signalingServer";
 import type { SigningFingerprintResult } from "./signingIdentity";
+import type { VerifyChildResult } from "./verifyChild";
 import type { WorkingFolderExchangeFileName } from "@jobContract/consoleInvitation";
 
 /**
@@ -387,7 +393,7 @@ export class AcceptanceFilesLeftError extends Error {
 /** What a refused child last wrote on stderr, as the cause link
  * {@link InvitationRefusedError.cliMessage} describes, or null where it wrote
  * nothing. */
-function refusalCliMessage(
+export function refusalCliMessage(
   message: string,
   stderrTail: PartnerOriginText | null,
 ): string | null {
@@ -939,7 +945,8 @@ type SingleFlightKind =
   | "relayCheck"
   | "signingFingerprint"
   | "termsApply"
-  | "invite";
+  | "invite"
+  | "verifyReceipt";
 
 /**
  * The single-exchange job manager and lifecycle. Owns the CLI driver, the event
@@ -2342,6 +2349,52 @@ export class JobManager {
         stop,
       }),
     );
+  }
+
+  /**
+   * Run `alcove verify-receipt` over the files `request` names in the working
+   * folder ({@link runVerifyChild}). `file-not-in-folder`, with the field
+   * holding it, when a path names no regular file there, and
+   * `folder-unreadable` when the working folder does not resolve; no child
+   * runs for either. `busy` while another verify child
+   * runs ({@link runSingleFlight}). It reads only, so it runs beside an
+   * exchange. Aborting `requestSignal` stops the child as a shutdown does,
+   * so a closed tab releases the claim.
+   */
+  async verifyReceipt(
+    request: JobVerifyRequest,
+    requestSignal?: AbortSignal,
+  ): Promise<
+    | VerifyChildResult
+    | { kind: "file-not-in-folder"; field: VerifyFileField }
+    | { kind: "folder-unreadable" }
+    | { kind: "busy" }
+  > {
+    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    if (this.singleFlightsRunning.has("verifyReceipt")) return { kind: "busy" };
+    const resolved = resolveVerifyFiles(this.dataRoot, request.files);
+    if (resolved.kind !== "resolved") return resolved;
+    const { files } = resolved;
+    return this.runSingleFlight("verifyReceipt", (shutdownStop) => {
+      const stop =
+        requestSignal === undefined
+          ? shutdownStop
+          : {
+              signal: AbortSignal.any([shutdownStop.signal, requestSignal]),
+              sigkillGraceMs: shutdownStop.sigkillGraceMs,
+            };
+      return runVerifyChild({
+        binaryPath: this.binaryPath,
+        files,
+        partnerFingerprints: request.partnerFingerprints ?? [],
+        ...(request.csvDelimiter !== undefined
+          ? { csvDelimiter: request.csvDelimiter }
+          : {}),
+        cwd: this.dataRoot,
+        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
+        stop,
+      });
+    });
   }
 
   /**
