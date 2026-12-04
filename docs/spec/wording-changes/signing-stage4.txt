@@ -24,3 +24,4 @@
 - - -> Every literal before v4 is a development one with no step.
 - - -> `signingIdentity` holds the fingerprint of the browser identity the exchange signs with, written only where it signs; the identity itself never travels, so a restore names it, and a browser that does not hold it says so at the run, before connecting.
 - - -> The fingerprint moved the `artifactVersion` literal to `alcove-managed-exchange-backup/v4`, so a build that does not know it refuses the file whole on the tag rather than installing an exchange that signs with no identity named.
+- - -> Limit: an exported configuration of an exchange that signs states its `certificate` block and the partner's pinned fingerprint with no `identity_file`, which `alcove exchange` refuses until one is set.

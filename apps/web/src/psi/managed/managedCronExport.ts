@@ -39,9 +39,11 @@
  *   exporting it is how the operator runs it, and an sftp `@path` reference it
  *   holds is written back as read, for the CLI to resolve
  *   (`apps/cli/src/util/atSignRefs.ts`). A `signing` block a configuration-only
- *   record holds is written back as read too, and so is one whose mode is
- *   `none` on a record that runs here; the record schema refuses any other
- *   mode beside a secret, so no artifact installs one.
+ *   record holds is written back as read too, and so is one a record that
+ *   runs here holds: mode `none`, or `certificate` beside a browser signing
+ *   identity, the only modes the record schema admits beside a secret. A
+ *   `certificate` block is written with its partner pin and no
+ *   `identity_file`, which `alcove exchange` refuses until one is set.
  * - It WRITES the relay key registration a record's runs make: the registrar
  *   as `connection.relay_registrar`, with the exchange's own TURN urls as the
  *   `connection.turn` entries whose credential each run mints -- the relay a

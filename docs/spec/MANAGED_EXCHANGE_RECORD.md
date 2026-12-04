@@ -196,6 +196,8 @@ one in `signingIdentity` signs its receipts with it, so it holds the block
 beside a secret and runs. The command-line import names no identity, so a
 command-line configuration that signs imports as a configuration only.
 
+Limit: an exported configuration of an exchange that signs states its `certificate` block and the partner's pinned fingerprint with no `identity_file`, which `alcove exchange` refuses until one is set.
+
 **The withheld run is the record's shape, not a flag.** Every path that runs,
 rotates, re-invites, hands off, or backs up an exchange takes the narrowed record
 type that holds a secret (`RunnableManagedExchangeRecord`), so a configuration-only

@@ -1,8 +1,12 @@
 import { describe, expect, test, vi } from "vitest";
 
 import {
+  PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
+  PeerAbortError,
   ReceiptVerificationError,
+  failureCauseSentence,
+  markFailureCause,
 } from "@alcove/core";
 
 import {
@@ -173,6 +177,49 @@ describe("this browser's refusal of the partner's certificate on a recurring run
   });
 });
 
+const OWN_FINGERPRINT_SENTENCE = `This exchange signs with the signing identity whose fingerprint is ${OWN}.`;
+
+const PINNED_OTHER_REMEDY =
+  "Send your partner the fingerprint of the identity this exchange signs " +
+  "with ('Copy fingerprint' under 'Signing identities' on the home page), " +
+  "for them to replace the one they hold, then run this exchange again.";
+
+describe("a partner holding another fingerprint for a signing exchange, live", () => {
+  test("the alert states this exchange's own fingerprint beside the step that asks for it", () => {
+    const cause = {
+      kind: "partner-refused-certificate",
+      certificate: "divergent",
+    } as const;
+    const error = markFailureCause(
+      new PeerAbortError(
+        undefined,
+        PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
+        failureCauseSentence(cause),
+      ),
+      cause,
+    );
+    const atLaunch = signingRecord();
+    const failure = classifyManagedRunFailure(
+      error,
+      {
+        atLaunch,
+        afterRun: {
+          ...atLaunch,
+          lastRun: rerunFailureLastRun(error, RUN_AT, false, false),
+        },
+      },
+      undefined,
+      NOW,
+      false,
+    );
+    expect(failure.kind).toBe("partner-refused-certificate");
+    expect(failure.message).toBe(
+      `${failureCauseSentence(cause)} Running it again stops the same way. ` +
+        `${OWN_FINGERPRINT_SENTENCE} ${PINNED_OTHER_REMEDY}`,
+    );
+  });
+});
+
 describe("a partner refusing a signing exchange's certificate, read back from the record", () => {
   const stamped: ManagedExchangeLastRun = {
     at: new Date(RUN_AT).toISOString(),
@@ -189,10 +236,7 @@ describe("a partner refusing a signing exchange's certificate, read back from th
     expect(failure?.message).toBe(
       "The last run stopped because your partner has a different signing " +
         "fingerprint on file for you. Running it again stops the same way. " +
-        "Send your partner the fingerprint of the identity this exchange " +
-        "signs with ('Copy fingerprint' under 'Signing identities' on the " +
-        "home page), for them to replace the one they hold, then run this " +
-        "exchange again.",
+        `${OWN_FINGERPRINT_SENTENCE} ${PINNED_OTHER_REMEDY}`,
     );
     expect(failure?.message).not.toContain("does not");
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
