@@ -1,0 +1,3 @@
+- - -> **A mistyped `--partner-fingerprint` value.**
+- - -> `alcove verify-receipt` takes a value starting with "-" as the flag's own, so a mistyped or truncated one gets the fingerprint format refusal (exit 64).
+- - -> One exception is a limit: a value starting with "--" that is not a whole fingerprint is refused as an unknown option (exit 64), without the fingerprint format message.

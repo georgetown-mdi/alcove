@@ -15,8 +15,10 @@ import { stringify as stringifyYaml } from "yaml";
 
 import {
   FINGERPRINT_REGEX,
+  generateSigningIdentity,
   parseSensitiveYaml,
   serializeAgreedTerms,
+  serializeSigningIdentity,
 } from "@alcove/core";
 
 import {
@@ -72,6 +74,18 @@ const WEB_CSV =
 
 const CLI_IDENTITY = "Agency A, a@agency-a.example";
 const WEB_IDENTITY = "Agency B, b@agency-b.example";
+
+// A test-only P-256 key whose certificate for CLI_IDENTITY has a fingerprint
+// starting with "-", the value the web party's holder passes to
+// --partner-fingerprint.
+const DASH_FINGERPRINT_CLI_KEY = {
+  kty: "EC",
+  crv: "P-256",
+  x: "DUe7wfJ7FKpLr-AdGq8yMWvCmLbdu2NSn8_8XNGQncI",
+  y: "lBwcWiUwzI-kgP2KtrQqR5fiE35S5tCcha-4XGw_r0g",
+  d: "4PmHb_VJA6XsE6FgVRb_xLog8wXSycvWLXnin885iOs",
+} as const;
+const DASH_CLI_FINGERPRINT = "-ADw5TVY6zGhyd6UZHI9U0bhlXf3VO84i5Sq0X-Q3G8";
 
 const POLL_INTERVAL_MS = 20;
 const PEER_TIMEOUT_MS = 60_000;
@@ -324,11 +338,21 @@ async function expectBothReceiptsVerify(params: {
 }
 
 describe("a web party and a CLI party that both sign", () => {
-  test("the CLI invites; the web party signs with an identity it made", async () => {
+  test("the CLI invites with a fingerprint starting with a dash; the web party signs with an identity it made", async () => {
+    writeFileSync(
+      workspace.cliIdentityFile,
+      serializeSigningIdentity(
+        await generateSigningIdentity(CLI_IDENTITY, {
+          privateKey: DASH_FINGERPRINT_CLI_KEY,
+        }),
+      ),
+      { mode: 0o600 },
+    );
     const cliFp = await fingerprintMade(
       workspace.cliIdentityFile,
       CLI_IDENTITY,
     );
+    expect(cliFp).toBe(DASH_CLI_FINGERPRINT);
     const invite = await cli(
       ["invite", "--identity", CLI_IDENTITY, workspace.cliInput],
       "invite",

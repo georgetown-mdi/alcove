@@ -57,6 +57,7 @@ import {
   longOptionNames,
   unknownLongOptions,
 } from "./usageHints";
+import { joinFingerprintFlagValues } from "./util/fingerprintFlags";
 
 /**
  * Read this package's own version from its co-located package.json, resolved
@@ -118,7 +119,7 @@ function failUsage(message: string): never {
  * a test may parse repeatedly.
  */
 export function buildCli(argv: string[]): Argv {
-  const cli = yargs(argv);
+  const cli = yargs(joinFingerprintFlagValues(argv));
   return (
     cli
       .scriptName("alcove")
