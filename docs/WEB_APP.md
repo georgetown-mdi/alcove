@@ -119,7 +119,7 @@ The page reports **Verified**, **Incomplete** (some checks could not run, for ex
 
 ## Running it again
 
-To exchange with the same partner on a schedule, choose **Save as a recurring exchange** on the exchange screen once the exchange completes, before you leave it. The offer is not shown to either side of a practice run with sample data. A recurring exchange does not yet keep the signed-receipt setting, so its scheduled runs sign no receipt even when the first run signed one. If your partner signs receipts, each run stops and says what to do. Scheduled runs happen only in the web app installed on your computer and left running; see [Installing the app](MANAGED_EXCHANGE.md#installing-the-app) and [MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md).
+To exchange with the same partner on a schedule, choose **Save as a recurring exchange** on the exchange screen once the exchange completes, before you leave it. The offer is not shown to either side of a practice run with sample data. An exchange saved from a run that signed a receipt keeps signing: each run signs with the same identity and checks your partner's certificate against the one they presented on that run. Such an exchange cannot run on a schedule yet, so you run it from its page ([An exchange that signs receipts](MANAGED_EXCHANGE.md#an-exchange-that-signs-receipts)). An exchange saved from a run that signed nothing signs nothing; if your partner signs receipts, each run stops and says what to do. Scheduled runs happen only in the web app installed on your computer and left running; see [Installing the app](MANAGED_EXCHANGE.md#installing-the-app) and [MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md).
 
 ## Connection settings
 

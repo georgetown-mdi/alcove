@@ -7,7 +7,7 @@ title: "Signing Receipts in the Web App"
 _Status: built, for the core signer (section 5), the browser's store of signing identities (parts 2 and 3), the exchange screens' signed-receipt setting (stage 3b), the certificate-refusal and re-pin copy (stage 3c), and the identity file load on a resumed invitation and the certificate file the Verify page takes (stage 3d).
 The maintainer ruled that the hosted web app signs exchange receipts, one-off and recurring, as the CLI and console do under `signing.mode: certificate`.
 Every part states the maintainer's choice (owner ruling, 2026-12-01): parts 1 and 4 as a design review settled them and the maintainer ratified them, parts 2 and 3 as the maintainer ruled them.
-The saved exchange's record (stage 4) is not built.
+The saved exchange's record (stage 4a) is built for a run the operator starts: the record names the identity by fingerprint and keeps the partner pin, and an exchange that signs cannot run on a schedule yet. The rest of stage 4 is not built.
 The normative rows are in [PROTOCOL.md](../spec/PROTOCOL.md#signing-identity-and-certificate-pinning), [EXCHANGE_RECORD.md](../spec/EXCHANGE_RECORD.md#signed-receipt) and [CREDENTIAL_STORAGE.md](../spec/CREDENTIAL_STORAGE.md#browser-signing-identities); this note does not restate them.
 See [docs/notes/README.md](README.md)._
 
@@ -301,9 +301,10 @@ Projected non-test changed lines, estimated from the call sites above and the si
   - **3b, about 500:** the signed-receipt offer and the per-exchange identity setting on invite and accept, one-off and recurring, the party name from the certificate, and the receipt details with both fingerprints.
   - **3c, about 550:** the browser's copy for the certificate refusals, the absent and divergent reasons first, with Retry withheld, and the re-pin copy in the browser, the CLI and the console.
   - **3d, not sized:** the identity file load on a resumed invitation, and the certificate file the Verify page takes.
-- **Stage 4, the saved exchange: about 1,150, split in two.**
-  - **4a, about 750:** the record's signing block and partner pin, the next record version (`alcove-managed-exchange/v7`, `docs/RELEASES.md:234`) and its migration step, lifting the refusal of a secret beside a signing block (`docs/spec/MANAGED_EXCHANGE_RECORD.md:162-169`), the import and export of the block, and a scheduled run that signs and files its receipt.
-  - **4b, about 400:** a recurring exchange's receipt setting and partner fingerprint setting, the list's state for a pin the partner no longer matches, the import's statement of which key this browser signs with, and the docs the item names.
+- **Stage 4, the saved exchange: about 1,150 as first sized, split in three.**
+  - **4a, about 950:** the record's signing identity and partner pin under `alcove-managed-exchange/v7` with a step from v4, the backup under `alcove-managed-exchange-backup/v4` with a step from v3, a signed run saved to run again keeping its signing, and a run the operator starts that loads the identity before connecting, adopts or checks the pin, and offers its receipt. An exchange that signs cannot run on a schedule until 4b.
+  - **4b, about 450:** a scheduled run that signs and files its receipt, a recurring exchange's receipt setting and partner fingerprint setting, the list's state for a missing identity, and the docs the item names.
+  - **4c, about 400:** a signing command-line exchange imported with its identity, and the command-line exports writing the signing block back.
 
 The recurring exchange's receipt setting is in 4b rather than 3: offering it before the record can keep it would ship a setting that does nothing.
 

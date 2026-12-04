@@ -667,7 +667,7 @@ the ECDSA P-256 private key that signs for it. The code is
   database, under the certificate's fingerprint. No exchange owns an identity:
   deleting or clearing saved exchanges leaves it, and only its own delete
   removes it. It is not part of any record and never enters the export
-  artifact.
+  artifact: an exchange that signs holds only the identity's fingerprint.
 - **Made in the browser.** `createSigningIdentity` builds the command line's
   identity file (`alcove-signing-identity/v1`) from a newly generated key, and
   stores the private key imported from that file not extractable. The page
@@ -733,9 +733,13 @@ the ECDSA P-256 private key that signs for it. The code is
   only where its certificate's fingerprint is the one the invitation kept. A
   file holding any other identity stores nothing. The console keeps no
   invitation for a resume, so it offers no such load.
-- **A stated limit: a recurring exchange does not sign yet.** Its stored
-  record keeps no identity and no partner pin, so a scheduled run signs no
-  receipt.
+- **A saved exchange that signs.** An exchange saved to run again from a
+  signed run keeps the identity's fingerprint and the partner's pin in its
+  record ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#persisted-across-runs)).
+  Each run loads the identity by that fingerprint through the checked read
+  above, and stops before connecting where none is usable.
+- **A stated limit: an exchange that signs does not run on a schedule yet.**
+  It runs only when the operator starts it.
 
 **Held by**: `apps/web/test/unit/psi/signingIdentityStore.test.ts` (a loaded
 identity file signs a receipt that verifies, every export path refused, a
