@@ -550,8 +550,7 @@ export const NOT_CONTACTED_ACTION =
 
 /**
  * Why a run does not contact a later url a provider's answer listed. It
- * takes no action: a provider entry names no url to reorder, and a run lists
- * the provider's url on port 443 first.
+ * takes no action: a provider entry names no url to reorder.
  */
 export function laterMintedUrlNotContactedMeaning(
   provider: TurnProviderEntry["provider"],
