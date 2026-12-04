@@ -165,15 +165,14 @@ afterEach(app.unmount);
 // The single render entry point for every describe block: render InvitationTerms
 // under the app provider config with the given terms and any optional props. Each
 // block wraps this thinly for the one or two params it varies. Only props explicitly
-// set are forwarded, so the component sees each optional prop absent (not undefined)
-// exactly as before -- the difference the perspective/outbound gates turn on.
+// set are forwarded, so the component sees each optional prop absent (not undefined),
+// as a caller that omits it does.
 async function renderTerms(
   linkageTerms: LinkageTerms = terms,
   options?: {
     perspective?: "review" | "proposing";
     inviterRetainsFiles?: boolean;
     connectionEndpoint?: ConnectionEndpoint;
-    outboundColumns?: Array<string>;
     headingOrder?: 1 | 2 | 3;
     /** The accepting party's own `deduplicate`, rendering the seat's control. */
     acceptorDeduplicate?: boolean;
@@ -204,9 +203,6 @@ async function renderTerms(
         : {}),
       ...(options?.headingOrder !== undefined
         ? { headingOrder: options.headingOrder }
-        : {}),
-      ...(options?.outboundColumns !== undefined
-        ? { outboundColumns: options.outboundColumns }
         : {}),
     }),
   );
@@ -1729,18 +1725,13 @@ describe("InvitationTerms: always-visible ingress count in the 'What you receive
 });
 
 describe("InvitationTerms: the acceptor's outbound-disclosure forward-reference", () => {
-  // On the pre-consent review screen the acceptor's own send list is not yet known
-  // (outboundColumns undefined, before a file is chosen), yet what it discloses is
-  // its highest-stakes payload fact and consent is given on this screen. A fixed-copy
-  // forward-reference stands in the send list's slot until a file is chosen, so the
-  // acceptor knows at the decision point that an outbound disclosure is coming and
-  // that it confirms the exact columns after choosing its file. It must not co-exist
-  // with the actual send list (the acceptor is not told "confirm later" once it has
-  // the list), and is absent from the inviter's own preview.
-  async function render(options?: {
-    perspective?: "review" | "proposing";
-    outboundColumns?: Array<string>;
-  }) {
+  // The review screen comes before a file is chosen, so the acceptor's own send is
+  // not yet known there, yet what it discloses is its highest-stakes payload fact
+  // and consent is given before the columns step names it. A fixed-copy
+  // forward-reference holds the slot, so the acceptor knows at the decision point
+  // that an outbound disclosure is coming and that it confirms the exact columns
+  // after choosing its file. It is absent from the inviter's own preview.
+  async function render(options?: { perspective?: "review" | "proposing" }) {
     await renderTerms(terms, options);
   }
 
@@ -1750,8 +1741,7 @@ describe("InvitationTerms: the acceptor's outbound-disclosure forward-reference"
     "After you choose your file, you will confirm exactly which of its columns " +
     "are sent to your partner for matched records.";
 
-  test("appears on the review screen when the outbound columns are not yet known", async () => {
-    // perspective review, outboundColumns undefined (no file chosen yet).
+  test("appears on the review screen", async () => {
     await render({ perspective: "review" });
     await expect.element(toggle("Other details")).toBeInTheDocument();
     expect(app.container.textContent).toContain(forwardReference);
@@ -1764,33 +1754,9 @@ describe("InvitationTerms: the acceptor's outbound-disclosure forward-reference"
     );
   });
 
-  test("gives way to the actual send list once the outbound columns are known", async () => {
-    // A chosen file supplies outboundColumns: the real send list renders (the
-    // acceptor's own header, sanitized as chips) and the forward-reference must not
-    // also show.
-    await render({ perspective: "review", outboundColumns: ["risk_score"] });
-    await expect.element(toggle("Other details")).toBeInTheDocument();
-    expect(app.container.textContent).not.toContain(forwardReference);
-    expect(app.container.textContent).toContain("risk_score");
-  });
-
-  test("gives way even to an empty (chosen-file, nothing-sent) send confirmation", async () => {
-    // outboundColumns [] is a chosen file that sends nothing: the explicit "no
-    // columns are sent" confirmation renders, so the forward-reference must not --
-    // the set IS known (to be empty), the decision no longer pending.
-    await render({ perspective: "review", outboundColumns: [] });
-    await expect.element(toggle("Other details")).toBeInTheDocument();
-    expect(app.container.textContent).not.toContain(forwardReference);
-    expect(app.container.textContent).toContain(
-      "No columns are sent to your partner",
-    );
-  });
-
   test("is absent under the inviter's own proposing preview", async () => {
     // The inviter's send already renders as chips ("Columns sent to your partner");
-    // the acceptor-framed forward-reference would be wrong for it. outboundColumns is
-    // undefined here too, so the review-only gate -- not merely the undefined check
-    // -- is what suppresses it.
+    // the acceptor-framed forward-reference would be wrong for it.
     await render({ perspective: "proposing" });
     await expect.element(toggle("Other details")).toBeInTheDocument();
     expect(app.container.textContent).not.toContain(forwardReference);
@@ -1802,13 +1768,11 @@ describe("InvitationTerms: the acceptor's outbound send is gated on the inviting
   // An invitation that gives the inviting party no result transmits no payload at
   // all: the payload step puts an empty message on the wire for a partner not
   // entitled to the result, so no column leaves whatever the acceptor's file holds.
-  // A listed set would name a disclosure that does not happen, at the one point the
-  // acceptor consents to it. So the direction answers this block for every value of
-  // the acceptor's own set -- the chips do not render, the pre-file
-  // forward-reference does not stand in (the file it points at cannot change the
-  // answer), and the empty-set confirmation gives way to the reason that holds
-  // however the operator's file changes. That is the precedence the CLI accept
-  // prompt applies (apps/cli/test/unit/commands/accept.test.ts pins it there), so the pair
+  // Naming the acceptor's columns would name a disclosure that does not happen, at
+  // the one point the acceptor consents to it. So the direction answers this block
+  // ahead of the pre-file forward-reference, which would send the acceptor to a file
+  // that cannot change the answer. That is the precedence the CLI accept prompt
+  // applies (apps/cli/test/unit/commands/accept.test.ts pins it there), so the pair
   // resolves an overlapping case one way rather than two.
   const oneSided: LinkageTerms = {
     ...terms,
@@ -1817,81 +1781,38 @@ describe("InvitationTerms: the acceptor's outbound send is gated on the inviting
 
   async function render(
     linkageTerms: LinkageTerms,
-    options: {
-      perspective: "review" | "proposing";
-      outboundColumns?: Array<string>;
-    },
+    options: { perspective: "review" | "proposing" },
   ) {
     await renderTerms(linkageTerms, options);
   }
 
-  // The two lines this one takes precedence over, each asserted absent as its whole
-  // sentence so the assertion cannot pass on a shared opening clause.
-  const emptySendLine =
-    "No columns are sent to your partner; only the linkage result (which of " +
-    "your rows matched) is produced.";
+  // Asserted absent as its whole sentence so the assertion cannot pass on a shared
+  // opening clause.
   const forwardReference =
     "After you choose your file, you will confirm exactly which of its columns " +
     "are sent to your partner for matched records.";
 
-  test("a chosen file's columns are not listed, and the line states why", async () => {
-    await render(oneSided, {
-      perspective: "review",
-      outboundColumns: ["risk_score", "diagnosis"],
-    });
+  test("wins over the pre-file forward-reference on the review screen", async () => {
+    await render(oneSided, { perspective: "review" });
     await expect.element(toggle("Other details")).toBeInTheDocument();
-    // In the acceptor's own disclosure tier, under the same caption the send list
-    // takes, so the fact occupies the slot rather than vanishing from the screen.
+    // In the acceptor's own disclosure tier, under the slot's own caption, so the
+    // fact occupies the slot rather than vanishing from the screen.
     const disclose = group("What you disclose");
     await expect.element(disclose).toBeInTheDocument();
     expect(disclose.element().textContent).toContain(
       "What you will send to your partner",
     );
     expect(disclose.element().textContent).toContain(NO_PAYLOAD_SENTENCE);
-    // Neither column name reaches the screen at all: "risk_score" is the module
-    // terms' inviter-side send, which renders in Details as what the acceptor
-    // RECEIVES, so the acceptor's own set is pinned by the name only it holds.
-    expect(app.container.textContent).not.toContain("diagnosis");
-    expect(
-      page
-        .getByRole("list", { name: "What you will send to your partner" })
-        .query(),
-    ).toBeNull();
-  });
-
-  test("wins over the pre-file forward-reference on the review screen", async () => {
-    // No file chosen (outboundColumns undefined) on the pre-consent screen: the
-    // forward-reference would send the acceptor to look at a file that cannot
-    // change this answer.
-    await render(oneSided, { perspective: "review" });
-    await expect.element(toggle("Other details")).toBeInTheDocument();
-    expect(app.container.textContent).toContain(NO_PAYLOAD_SENTENCE);
     expect(app.container.textContent).not.toContain(forwardReference);
   });
 
-  test("wins over the empty-set confirmation", async () => {
-    // A chosen file that discloses nothing: both statements are true, and the one
-    // that survives the operator changing their input file is the one shown.
-    await render(oneSided, { perspective: "review", outboundColumns: [] });
-    await expect.element(toggle("Other details")).toBeInTheDocument();
-    expect(app.container.textContent).toContain(NO_PAYLOAD_SENTENCE);
-    expect(app.container.textContent).not.toContain(emptySendLine);
-  });
-
   test("does not fire when the inviting party does receive the result", async () => {
-    // The direction is the whole of the gate: the same acceptor set renders as
-    // chips under the two-sided module terms.
-    await render(terms, {
-      perspective: "review",
-      outboundColumns: ["risk_score", "diagnosis"],
-    });
+    // The direction is the whole of the gate: the two-sided module terms keep the
+    // forward-reference.
+    await render(terms, { perspective: "review" });
     await expect.element(toggle("Other details")).toBeInTheDocument();
     expect(app.container.textContent).not.toContain(NO_PAYLOAD_SENTENCE);
-    await expect
-      .element(
-        page.getByRole("list", { name: "What you will send to your partner" }),
-      )
-      .toMatchTextContent("diagnosis");
+    expect(app.container.textContent).toContain(forwardReference);
   });
 
   test("does not fire on the inviter's own preview of these same terms", async () => {
@@ -1976,60 +1897,30 @@ describe("InvitationTerms: the inviter's own send is gated on the accepting part
   test("the acceptor's screens show the mirror of these same terms", async () => {
     // The direction control facing the other way: under terms that give the ACCEPTOR
     // nothing, the acceptor still sends -- the inviting party receives -- so its own
-    // outbound list must stand. An acceptor block gated on the inviter's fact fails
-    // here.
-    await renderTerms(acceptorGetsNothing, {
-      perspective: "review",
-      outboundColumns: ["diagnosis"],
-    });
+    // slot keeps the forward-reference to the send it confirms. An acceptor block
+    // gated on the inviter's fact fails here.
+    await renderTerms(acceptorGetsNothing, { perspective: "review" });
     await expect.element(toggle("Other details")).toBeInTheDocument();
     expect(app.container.textContent).not.toContain(NO_PAYLOAD_SENTENCE);
-    await expect
-      .element(
-        page.getByRole("list", { name: "What you will send to your partner" }),
-      )
-      .toMatchTextContent("diagnosis");
+    expect(app.container.textContent).toContain("After you choose your file");
   });
 });
 
 describe("InvitationTerms: the outbound-send caption does not presuppose a non-empty send", () => {
   // The caption above the acceptor's own outbound disclosure is a topic phrase
   // ("What you will send to your partner"), not a declarative "Columns you will
-  // send ...": a declarative caption presupposes a non-empty send, so it contradicts
-  // its own empty-send body ("No columns are sent ...") and over-asserts a definite
-  // send on the pre-file review screen, where the set is not yet known. These pin
-  // that the caption is accurate over both branches -- and that the presupposing
-  // phrasing does not creep back at either call site.
-  async function render(options: {
-    perspective: "review";
-    outboundColumns?: Array<string>;
-  }) {
-    await renderTerms(terms, options);
-  }
-
+  // send ...": a declarative caption over-asserts a definite send on the pre-file
+  // review screen, where the set is not yet known.
   const caption = "What you will send to your partner";
   // The declarative phrasing. Asserted absent so a revert that reintroduces the
   // presupposition fails, rather than passing on the "send to your partner" tail
   // both phrasings share.
   const presupposingCaption = "Columns you will send to your partner";
 
-  test("displays as a topic phrase, not a definite send, above the empty-send confirmation", async () => {
-    // A chosen file that sends nothing (outboundColumns []): the caption sits above
-    // the explicit "No columns are sent ..." body.
-    await render({ perspective: "review", outboundColumns: [] });
-    await expect.element(toggle("Other details")).toBeInTheDocument();
-    expect(app.container.textContent).toContain(caption);
-    expect(app.container.textContent).toContain(
-      "No columns are sent to your partner",
-    );
-    expect(app.container.textContent).not.toContain(presupposingCaption);
-  });
-
   test("stays truthful on the pre-file review screen, where the send set is not yet known", async () => {
-    // perspective review, outboundColumns undefined: the forward-reference stands in
-    // for the not-yet-known send, and the caption above it must not assert a definite
-    // send at the consent decision point.
-    await render({ perspective: "review" });
+    // The forward-reference stands in for the not-yet-known send, and the caption
+    // above it must not assert a definite send at the consent decision point.
+    await renderTerms(terms, { perspective: "review" });
     await expect.element(toggle("Other details")).toBeInTheDocument();
     expect(app.container.textContent).toContain(caption);
     expect(app.container.textContent).not.toContain(presupposingCaption);
@@ -2044,7 +1935,6 @@ describe("InvitationTerms: the outbound send states its count before the column 
   // it renders only over a set that is both KNOWN and NON-EMPTY: the empty send, the
   // pre-file review screen, and the no-payload direction each keep their own copy
   // with no count asserted over them.
-  const acceptorCaption = "What you will send to your partner";
   const inviterCaption = "Columns sent to your partner";
   // An invitation that gives the inviting party no result: nothing is sent at all, so
   // there is no magnitude to state.
@@ -2081,51 +1971,51 @@ describe("InvitationTerms: the outbound send states its count before the column 
     ).toBeTruthy();
   }
 
-  test("the acceptor's own send leads with the count of the columns it sends", async () => {
-    // A chosen file supplies three columns: the magnitude is stated as a sentence
-    // above the three chips, not left to be counted off them.
-    await renderTerms(terms, {
-      perspective: "review",
-      outboundColumns: ["risk_score", "diagnosis", "zip"],
-    });
+  test("the inviter's declared send leads with the count of the columns it sends", async () => {
+    // Three declared columns: the magnitude is stated as a sentence above the three
+    // chips, not left to be counted off them.
+    await renderTerms(
+      {
+        ...terms,
+        payload: {
+          send: [
+            { name: "risk_score" },
+            { name: "diagnosis" },
+            { name: "zip" },
+          ],
+          receive: [],
+        },
+      },
+      { perspective: "proposing" },
+    );
     await expect.element(toggle("Other details")).toBeInTheDocument();
     await expectCountLeadsChips(
       "You will send 3 data columns to your partner.",
-      acceptorCaption,
+      inviterCaption,
     );
   });
 
   test("a single column is stated in the singular", async () => {
-    await renderTerms(terms, {
-      perspective: "review",
-      outboundColumns: ["risk_score"],
-    });
-    await expect.element(toggle("Other details")).toBeInTheDocument();
-    await expectCountLeadsChips(
-      "You will send 1 data column to your partner.",
-      acceptorCaption,
-    );
-    // The plural form of the same sentence is not also on screen: a count of one
-    // reading "1 data columns" would be the tell of a bare template.
-    expect(app.container.textContent).not.toContain("1 data columns");
-  });
-
-  test("the inviter's own declared send leads with its count too", async () => {
-    // The same slot under "proposing" (the module terms declare one send column), so
-    // the two blocks that can hold a column list state their magnitude alike.
+    // The module terms declare one send column.
     await renderTerms(terms, { perspective: "proposing" });
     await expect.element(toggle("Other details")).toBeInTheDocument();
     await expectCountLeadsChips(
       "You will send 1 data column to your partner.",
       inviterCaption,
     );
+    // The plural form of the same sentence is not also on screen: a count of one
+    // reading "1 data columns" would be the tell of a bare template.
+    expect(app.container.textContent).not.toContain("1 data columns");
   });
 
   test("no count is asserted over an empty send", async () => {
-    // A chosen file that sends nothing: the explicit "No columns are sent ..."
-    // confirmation stands alone. A count line here would state a send in the same
-    // breath as its own denial.
-    await renderTerms(terms, { perspective: "review", outboundColumns: [] });
+    // A declared empty send: the explicit "No columns are sent ..." confirmation
+    // stands alone. A count line here would state a send in the same breath as its
+    // own denial.
+    await renderTerms(
+      { ...terms, payload: { send: [], receive: [] } },
+      { perspective: "proposing" },
+    );
     await expect.element(toggle("Other details")).toBeInTheDocument();
     expect(app.container.textContent).toContain(
       "No columns are sent to your partner",
@@ -2134,9 +2024,8 @@ describe("InvitationTerms: the outbound send states its count before the column 
   });
 
   test("no count is asserted on the pre-file review screen, where the set is not known", async () => {
-    // outboundColumns undefined at the consent decision point: the forward-reference
-    // says the columns are confirmed after a file is chosen, and a count above it
-    // would claim a magnitude nothing has determined yet.
+    // The forward-reference says the columns are confirmed after a file is chosen,
+    // and a count above it would claim a magnitude nothing has determined yet.
     await renderTerms(terms, { perspective: "review" });
     await expect.element(toggle("Other details")).toBeInTheDocument();
     expect(app.container.textContent).toContain("After you choose your file");
@@ -2144,13 +2033,9 @@ describe("InvitationTerms: the outbound send states its count before the column 
   });
 
   test("no count is asserted when the partner receives no result", async () => {
-    // The direction answers the slot ahead of the acceptor's own set: no column
-    // leaves whatever the file holds, so the count of that file's columns would name
-    // a send that does not happen.
-    await renderTerms(oneSided, {
-      perspective: "review",
-      outboundColumns: ["risk_score", "diagnosis"],
-    });
+    // The direction answers the slot: no column leaves whatever the file holds, so
+    // a count would name a send that does not happen.
+    await renderTerms(oneSided, { perspective: "review" });
     await expect.element(toggle("Other details")).toBeInTheDocument();
     expect(app.container.textContent).toContain(NO_PAYLOAD_SENTENCE);
     expect(app.container.textContent).not.toContain("You will send");
@@ -3278,13 +3163,8 @@ describe("InvitationTerms: the send-columns chip list is named by its visible ca
   // aria-label with the same text -- so the visible caption is the single source of
   // the list's name and the two cannot drift. (This does not change how often a screen
   // reader speaks the caption: a named list is still announced by name at its boundary,
-  // as any labelled region is.) Both same-string call sites are pinned -- the inviter's
-  // "proposing" send and the acceptor's own outbound send -- so a fix cannot correct
-  // one and leave the twin on a duplicate aria-label.
-  async function render(options: {
-    perspective?: "review" | "proposing";
-    outboundColumns?: Array<string>;
-  }) {
+  // as any labelled region is.)
+  async function render(options: { perspective?: "review" | "proposing" }) {
     await renderTerms(terms, options);
   }
 
@@ -3310,76 +3190,6 @@ describe("InvitationTerms: the send-columns chip list is named by its visible ca
     await render({ perspective: "proposing" });
     await expect.element(toggle("Other details")).toBeInTheDocument();
     await expectNamedByVisibleCaptionOnly("Columns sent to your partner");
-  });
-
-  test("the acceptor's outbound send list is named by its visible caption, not a duplicate aria-label", async () => {
-    // A chosen file supplies outboundColumns: the acceptor's own send renders as
-    // chips under the "What you will send to your partner" caption.
-    await render({ perspective: "review", outboundColumns: ["risk_score"] });
-    await expect.element(toggle("Other details")).toBeInTheDocument();
-    await expectNamedByVisibleCaptionOnly("What you will send to your partner");
-  });
-});
-
-describe("InvitationTerms: each column name takes the treatment its provenance decides", () => {
-  // Two provenances meet on the acceptor's consent screen. Its own outbound send is
-  // read from the file it chose, so each name shows through ColumnName -- a <bdi>,
-  // the isolation the confirm-columns step gives the same header -- while a name the
-  // INVITATION declares reaches the screen through the summary, escaped. Measured
-  // over one screen holding both, so a call site that swapped either treatment for
-  // the other fails here.
-
-  // U+00E9 LATIN SMALL LETTER E WITH ACUTE: ordinary content in a real header and
-  // outside printable ASCII, so the escape rewrites it. Written as an escape rather
-  // than a raw byte, so a fixture about an invisible rewrite is itself readable.
-  const ACCENT = "\u00E9";
-  // The three classes that tell the treatments apart in the rendered text: the
-  // accented letter the escape replaces with a hex escape, a backslash it doubles,
-  // and the right-to-left override the isolation is there for.
-  const ownHeader = `caf${ACCENT}${RLO}\\rate`;
-  const declaredSend = `sent${ACCENT}${RLO}\\score`;
-  const declaredReceive = `asked${ACCENT}${RLO}\\zip`;
-  // The same three characters on both sides, so what separates the two treatments is
-  // where the name came from rather than which bytes it holds.
-  const declaringTerms: LinkageTerms = {
-    ...terms,
-    payload: {
-      send: [{ name: declaredSend }],
-      receive: [{ name: declaredReceive }],
-    },
-  };
-
-  test("isolates the acceptor's own header and escapes the names the invitation declares", async () => {
-    await renderTerms(declaringTerms, {
-      perspective: "review",
-      outboundColumns: [ownHeader],
-    });
-    await expect.element(toggle("Other details")).toBeInTheDocument();
-
-    // The chip holds the header as itself, in a <bdi> the browser actually
-    // isolates: read through the computed style, so an element the engine does not
-    // isolate fails here rather than passing on the tag name alone.
-    const chips = page.getByRole("list", {
-      name: "What you will send to your partner",
-    });
-    await expect.element(chips).toBeInTheDocument();
-    const isolates = [...chips.element().querySelectorAll("bdi")];
-    expect(isolates.map((element) => element.textContent)).toEqual([ownHeader]);
-    for (const element of isolates)
-      expect(getComputedStyle(element).unicodeBidi).toBe("isolate");
-    // And nowhere on the screen is the escaped form of that header: the chip site
-    // put back on sanitizeForDisplay fails here rather than on the chip alone.
-    expect(app.container.textContent).not.toContain(
-      sanitizeForDisplay(ownHeader),
-    );
-
-    // Beside it, both declared directions keep the escape, and neither declared
-    // name reaches the screen as its own bytes.
-    const panel = await readyPanel("Other details");
-    expect(panel.textContent).toContain(sanitizeForDisplay(declaredSend));
-    expect(panel.textContent).toContain(sanitizeForDisplay(declaredReceive));
-    for (const declared of [declaredSend, declaredReceive])
-      expect(app.container.textContent).not.toContain(declared);
   });
 });
 
@@ -3521,16 +3331,11 @@ describe("InvitationTerms: no partner-controlled byte reaches the screen", () =>
   test("the same holds on the acceptor's review screen, over the columns and expiry the token includes", async () => {
     // The props the accept screen supplies alongside the terms: the partner's
     // declared send columns and the token's expiry instant, each reaching the
-    // screen through the same display boundary. The
-    // acceptor's own file header goes in as a plain name and is not walked for:
-    // it is the one prop here the partner does not control, so it is isolated
-    // rather than escaped (asserted by the provenance pair above), and it enters
-    // only to render the send list this walk then reads for partner text.
+    // screen through the same display boundary.
     await expectEveryPresentedStringEscaped(
       {
         linkageTerms: hostileTerms,
         perspective: "review",
-        outboundColumns: ["header"],
         expires: hostileSource.expires,
         allowedRelays: undefined,
       },

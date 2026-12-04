@@ -197,45 +197,6 @@ describe("InvitationTerms: the count-only tier a psi-c invitation renders", () =
     expect(produces).toContain(CONSENT_FACTS.countOnlyRoundDisclosures.note);
   });
 
-  test("refuses a viewer's non-empty outbound set rather than state no columns are sent over it", async () => {
-    // The slot states a precondition of the algorithm (psi-c refuses payload in
-    // either direction) rather than reading a literal set. A viewer's set containing
-    // a column means that precondition failed to hold, and "no data columns in
-    // either direction" rendered over it would falsely reassure the operator that no
-    // disclosure occurs. Driven on both viewers, so the check is measured firing,
-    // not assumed.
-    //
-    // React logs a caught render error to console.error; silence it so an expected
-    // throw does not spam the run (it is caught here, never window-unhandled).
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
-    try {
-      renderCountOnlyUnderBoundary({ outboundColumns: ["risk_score"] });
-      await expect.element(refusal()).toBeInTheDocument();
-      expect(refusal().element().textContent).toContain(
-        "sends no data column in either direction",
-      );
-
-      // The inviter's declared send occupies the same slot under "proposing", so the
-      // check follows the viewer rather than the one prop the acceptor passes.
-      app.unmount();
-      renderCountOnlyUnderBoundary({
-        perspective: "proposing",
-        linkageTerms: {
-          ...COUNT_ONLY_PROBE_TERMS,
-          payload: { send: [{ name: "risk_score" }], receive: [] },
-        },
-      });
-      await expect.element(refusal()).toBeInTheDocument();
-      expect(refusal().element().textContent).toContain(
-        "sends no data column in either direction",
-      );
-    } finally {
-      consoleError.mockRestore();
-    }
-  });
-
   test("refuses terms that declare a payload column rather than state the tier's guarantee beside them", async () => {
     // The invitation is partner-controlled, and a psi-c document declaring a send or
     // a receive is one the spec refuses. Rendered, it would put "A count-only
@@ -243,6 +204,9 @@ describe("InvitationTerms: the count-only tier a psi-c invitation renders", () =
     // will receive 1 data column from your partner" / "Your partner requests 1 data
     // column from you" -- a guarantee stated over the declaration that contradicts
     // it; the conforming document below is the positive control.
+    //
+    // React logs a caught render error to console.error; silence it so an expected
+    // throw does not spam the run (it is caught here, never window-unhandled).
     const consoleError = vi
       .spyOn(console, "error")
       .mockImplementation(() => {});
@@ -269,6 +233,20 @@ describe("InvitationTerms: the count-only tier a psi-c invitation renders", () =
       expect(refusal().element().textContent).toContain(
         "declare a payload column",
       );
+
+      // The inviter's own preview, where the declared send is the viewer's own.
+      app.unmount();
+      renderCountOnlyUnderBoundary({
+        perspective: "proposing",
+        linkageTerms: {
+          ...COUNT_ONLY_PROBE_TERMS,
+          payload: { send: [{ name: "risk_score" }], receive: [] },
+        },
+      });
+      await expect.element(refusal()).toBeInTheDocument();
+      expect(refusal().element().textContent).toContain(
+        "declare a payload column",
+      );
     } finally {
       consoleError.mockRestore();
     }
@@ -278,7 +256,7 @@ describe("InvitationTerms: the count-only tier a psi-c invitation renders", () =
     // The other half of the check above: with the empty set psi-c requires, the same
     // mount renders the block, so the refusals are the column's doing rather than
     // the mount's.
-    renderCountOnlyUnderBoundary({ outboundColumns: [] });
+    renderCountOnlyUnderBoundary();
     await expect.element(tier("What you disclose")).toBeInTheDocument();
     expect(tier("What you disclose").element().textContent).toContain(
       CONSENT_FACTS.countOnlyNoPayload.note,

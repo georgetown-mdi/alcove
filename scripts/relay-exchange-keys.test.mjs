@@ -8,6 +8,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -1419,8 +1420,9 @@ let registrarStartTimedOut = false;
 
 // Starts the registrar on a free port and resolves once it is listening, with
 // the free loopback port it takes the front's connections on where `env` names
-// the registrar. `bounds` replaces module constants, by name, before it starts.
-const startRegistrarWith = (env, bounds = {}) =>
+// the registrar. `bounds` replaces module constants, by name, before it starts,
+// and `preamble` is Python run after them, with `registrar` imported.
+const startRegistrarWith = (env, bounds = {}, preamble = "") =>
   new Promise((resolvePort, reject) => {
     if (registrarStartTimedOut) {
       reject(
@@ -1435,9 +1437,13 @@ const startRegistrarWith = (env, bounds = {}) =>
       .join("");
     const child = spawn(
       "python3",
-      Object.keys(bounds).length === 0
+      Object.keys(bounds).length === 0 && preamble === ""
         ? [join(relay, "registrar.py")]
-        : ["-B", "-c", `import registrar\n${assignments}registrar.main()`],
+        : [
+            "-B",
+            "-c",
+            `import registrar\n${assignments}${preamble}registrar.main()`,
+          ],
       {
         env: {
           ...env,
@@ -1957,6 +1963,48 @@ conn.execute("ROLLBACK")`,
       headers: { "X-Padding": "p".repeat(9000) },
     });
     expect(response.status).toBe(431);
+    expect(host.mapping()).toEqual([]);
+  });
+
+  it("answers 414 to a request line over 4096 bytes, and reads one of 4096", async () => {
+    const host = fixtureHost();
+    const { port } = await startRegistrar(host);
+    // The request line counts its closing CRLF, as the registrar reads it.
+    const requestOfLine = (lineBytes) => {
+      const opening = "DELETE /exchanges/";
+      const closing = " HTTP/1.1\r\n";
+      const id = "a".repeat(lineBytes - opening.length - closing.length);
+      return (
+        `${opening}${id}${closing}` +
+        "Host: relay.example\r\n" +
+        `Authorization: Bearer ${REGISTRAR_TOKEN}\r\n` +
+        "Content-Length: 0\r\n\r\n"
+      );
+    };
+    const answer = async (lineBytes) => {
+      const text = await callRaw(port, [requestOfLine(lineBytes)]);
+      const [head, body] = text.split("\r\n\r\n");
+      return {
+        status: Number(/^HTTP\/1\.1 (\d{3}) /.exec(text)?.[1]),
+        head,
+        body,
+      };
+    };
+
+    const atBound = await answer(4096);
+    expect(atBound.status, atBound.body).toBe(400);
+    expect(JSON.parse(atBound.body).error).toBe(ID_REFUSAL);
+
+    const overBound = await answer(4097);
+    expect(overBound.status, overBound.body).toBe(414);
+    expect(overBound.head).toMatch(
+      /\r\nContent-Type: application\/json(?:\r\n|$)/,
+    );
+    expect(overBound.head).toMatch(/\r\nConnection: close(?:\r\n|$)/);
+    expect(JSON.parse(overBound.body).error).toMatch(
+      /^the request is malformed: /,
+    );
+    expect(overBound.body).not.toContain("aaaa");
     expect(host.mapping()).toEqual([]);
   });
 
@@ -3088,7 +3136,7 @@ const TOKENLESS_MAX_AGE_REFUSAL =
 
 // A registrar with enrollment without a token turned on, and with a name, so
 // it also listens for the 443 front.
-const startOpenRegistrar = (host, bounds = {}, env = {}) =>
+const startOpenRegistrar = (host, bounds = {}, env = {}, preamble = "") =>
   startRegistrarWith(
     {
       ...registrarEnv(host),
@@ -3097,7 +3145,30 @@ const startOpenRegistrar = (host, bounds = {}, env = {}) =>
       ...env,
     },
     bounds,
+    preamble,
   );
+
+// Prints the ids the registrar's in-memory record of which address enrolled
+// each row holds, on stdout, after each change to it.
+const REPORT_ROW_CLIENTS = `import json
+class ReportingRowClients(registrar.TokenlessRowClients):
+    def report(self):
+        print("row clients: " + json.dumps(sorted(self.rows)), flush=True)
+    def add(self, *args):
+        super().add(*args)
+        self.report()
+    def forget(self, *args):
+        super().forget(*args)
+        self.report()
+registrar.TokenlessRowClients = ReportingRowClients
+`;
+
+// The ids the record held after its last change, as REPORT_ROW_CLIENTS prints
+// them.
+const lastRowClients = (log) => {
+  const reports = [...log.stdout.matchAll(/^row clients: (.*)$/gm)];
+  return reports.length === 0 ? undefined : JSON.parse(reports.at(-1)[1]);
+};
 
 const enrollWithoutToken = (port, exchangeId, key, maxAgeDays = "null") =>
   call(port, "POST", `/exchanges/${exchangeId}`, {
@@ -3851,6 +3922,75 @@ print(json.dumps({
       );
       const afterLapse = await enrollWithoutToken(port, "exchange-3", KEY_C);
       expect(afterLapse.status, afterLapse.text).toBe(200);
+    });
+
+    it("holds which address enrolled a row in memory only: a revocation drops it, no file holds it, and a restart clears it", async () => {
+      const host = fixtureHost();
+      const address = "203.0.113.7";
+      const bounds = { TOKENLESS_ROWS_PER_CLIENT: 1 };
+      const from = (frontPort, id, key) =>
+        callThroughFront(
+          frontPort,
+          proxyHeaderFor(address),
+          "POST",
+          `/exchanges/${id}`,
+          keyBody(key),
+        );
+      const { port, frontPort, log } = await startOpenRegistrar(
+        host,
+        bounds,
+        {},
+        REPORT_ROW_CLIENTS,
+      );
+      const expectRecord = (log, ids) =>
+        vi.waitFor(() => expect(lastRowClients(log)).toEqual(ids));
+
+      const first = await from(frontPort, "exchange-1", KEY_A);
+      expect(first.status, first.text).toBe(200);
+      await expectRecord(log, ["exchange-1"]);
+      const byToken = await call(port, "DELETE", "/exchanges/exchange-1", {
+        token: REGISTRAR_TOKEN,
+      });
+      expect(byToken.status, byToken.text).toBe(200);
+      await expectRecord(log, []);
+
+      const second = await from(frontPort, "exchange-2", KEY_B);
+      expect(second.status, second.text).toBe(200);
+      await expectRecord(log, ["exchange-2"]);
+      const byProof = await proven(port, "DELETE", "exchange-2", KEY_B);
+      expect(byProof.status, byProof.text).toBe(200);
+      await expectRecord(log, []);
+
+      const third = await from(frontPort, "exchange-3", KEY_C);
+      expect(third.status, third.text).toBe(200);
+      await expectRecord(log, ["exchange-3"]);
+      const atCap = await from(frontPort, "exchange-4", KEY_A);
+      expect(atCap.status).toBe(429);
+
+      const filesHolding = (text) =>
+        readdirSync(host.root, { recursive: true, withFileTypes: true })
+          .filter((entry) => entry.isFile())
+          .map((entry) => join(entry.parentPath, entry.name))
+          .filter((path) => readFileSync(path).includes(text));
+      expect(filesHolding(address)).toEqual([]);
+
+      const running = registrars.pop();
+      running.kill();
+      await new Promise((resolveExit) => running.once("exit", resolveExit));
+      const restarted = await startOpenRegistrar(
+        host,
+        bounds,
+        {},
+        REPORT_ROW_CLIENTS,
+      );
+      expect(host.mapping().map(({ id }) => id)).toEqual(["exchange-3"]);
+      const afterRestart = await from(restarted.frontPort, "exchange-4", KEY_A);
+      expect(afterRestart.status, afterRestart.text).toBe(200);
+      await expectRecord(restarted.log, ["exchange-4"]);
+      expect(host.mapping().map(({ id }) => id)).toEqual([
+        "exchange-3",
+        "exchange-4",
+      ]);
     });
 
     it("counts an IPv6 address under its /48 for the cap on rows", async () => {

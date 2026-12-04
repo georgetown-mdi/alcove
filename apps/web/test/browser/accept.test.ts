@@ -781,6 +781,56 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
     expect(csvLoadHarness.called).toBe(1);
   });
 
+  test("no connection or exchange setup starts before consent commits", async () => {
+    const fetchSpy = vi.spyOn(window, "fetch");
+    vi.mocked(dialAsAcceptor).mockClear();
+    parkedRelays.length = 0;
+    const expectNothingSetUp = () => {
+      expect(lifecycleCalls).toHaveLength(0);
+      expect(vi.mocked(dialAsAcceptor)).not.toHaveBeenCalled();
+      expect(parkedRelays).toHaveLength(0);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(launchHarness.last).toBeUndefined();
+    };
+    try {
+      window.location.hash = await encodeRunToken();
+      app.render(createElement(AcceptorScreen));
+      await expect
+        .element(page.getByText("Invitation from County Health Department"))
+        .toBeInTheDocument();
+      expectNothingSetUp();
+
+      await userEvent.click(
+        page.getByRole("button", { name: "Continue: consent & your file" }),
+      );
+      const fileInput = document.querySelector('input[type="file"]');
+      await userEvent.upload(
+        page.elementLocator(fileInput as HTMLElement),
+        csvFile("first_name,last_name\nAlice,Smith\n"),
+      );
+      await expect
+        .element(page.getByText("cohort_intake.csv"))
+        .toBeInTheDocument();
+      await consentAndName();
+      // Consent given but not yet committed.
+      expectNothingSetUp();
+
+      await userEvent.click(
+        page.getByRole("button", { name: "Accept and continue" }),
+      );
+      await expect
+        .element(page.getByRole("heading", { name: "Confirm your columns" }))
+        .toBeInTheDocument();
+      await userEvent.click(
+        page.getByRole("button", { name: "Start the exchange" }),
+      );
+      // The same observation sees the run once it does start.
+      await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   test("the filecard shows the file's size, not a row count", async () => {
     await reachConsent();
     const fileInput = document.querySelector('input[type="file"]');
