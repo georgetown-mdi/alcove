@@ -2369,7 +2369,7 @@ give this party no output -- parks nothing.
   the direction that warns early: at the widest measured shape it reaches the
   bound while a narrower result of the same pair count still fits. A run whose
   projection is over the bound is warned about once, in the run schedule
-  section, where no folder is granted, before the run it speaks about.
+  section, where a folder is granted, before the run it speaks about.
 
 **Why it cannot be a record field.** Two reasons, either sufficient. The export
 artifact must not hold row values, and a sibling store makes that exclusion

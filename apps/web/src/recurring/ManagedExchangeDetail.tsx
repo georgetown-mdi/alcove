@@ -923,7 +923,7 @@ function WorkingFolderGrantField({
  * around it -- whether an unattended run happens here at all, that a browser
  * holding no working folder cannot meet a window with nobody present, that the
  * input file in that folder has not changed since the last successful run,
- * once misses have accumulated, the coordination prompt, and where no folder
+ * once misses have accumulated, the coordination prompt, and where a folder
  * is granted, that a run's result could exceed what this browser keeps.
  *
  * A record with no agreed schedule renders nothing here: it is attended-only,
@@ -946,7 +946,7 @@ function RunSchedule({
 }: {
   record: ManagedExchangeRecord;
   /** What a further run on the terms the last one declared projects for the size
-   * of its result, where that is more than this browser keeps and no folder is
+   * of its result, where that is more than this browser keeps and a folder is
    * granted; absent otherwise (see {@link ./parkedResultsModel.ts}). */
   resultSizeWarning: string | undefined;
 }) {

@@ -3597,16 +3597,27 @@ describe("the results a scheduled run left for this visit", () => {
     };
   }
 
-  test("a projection past the bound warns once, in the run schedule section, with no folder granted", async () => {
-    renderParked(projectedPastBound());
+  test("a projection past the bound warns once, in the run schedule section, with a folder granted", async () => {
+    renderParked(projectedPastBound(), {
+      folder: await opfsDirectory("size-warning-granted"),
+    });
 
     await expect
       .element(page.getByText(SIZE_WARNING_TITLE))
       .toBeInTheDocument();
     expect(page.getByText(SIZE_WARNING_TITLE).elements()).toHaveLength(1);
     expect(
+      page.getByText("could match up to", { exact: false }).elements(),
+    ).toHaveLength(1);
+    expect(
       page
-        .getByText("could match up to 108,000,000 rows", { exact: false })
+        .getByText(
+          "A run on these terms could match up to 108,000,000 rows " +
+            "(12,000 of your records against 9,000 of your partner's). If a " +
+            "run with nobody present cannot write to your folder, its result " +
+            "is kept in this browser instead, which keeps at most 200.0 MB, " +
+            "so that run might leave nothing here.",
+        )
         .elements(),
     ).toHaveLength(1);
     expect(
@@ -3617,10 +3628,8 @@ describe("the results a scheduled run left for this visit", () => {
     ).not.toBeNull();
   });
 
-  test("no such warning where a folder is granted, which takes a result of any size", async () => {
-    renderParked(projectedPastBound(), {
-      folder: await opfsDirectory("size-warning-granted"),
-    });
+  test("no such warning where no folder is granted, since no run happens with nobody present", async () => {
+    renderParked(projectedPastBound());
 
     // Waited on so the assertions below run against a rendered section rather
     // than one still mounting.
@@ -3637,8 +3646,12 @@ describe("the results a scheduled run left for this visit", () => {
     // The size bound applies only to an unattended scheduled run: an attended
     // run downloads its result directly rather than parking it, so the
     // warning does not belong on the page once the schedule is off, even
-    // where the last run's own counts still project past the bound.
-    renderParked(projectedPastBound(), { schedule: false });
+    // where a folder is granted and the last run's own counts still project
+    // past the bound.
+    renderParked(projectedPastBound(), {
+      schedule: false,
+      folder: await opfsDirectory("size-warning-schedule-off"),
+    });
 
     // Waited on so the assertions below run against a rendered page rather
     // than one still mounting.
@@ -3649,7 +3662,9 @@ describe("the results a scheduled run left for this visit", () => {
   });
 
   test("no such warning where the last run projects a result this browser keeps", async () => {
-    renderParked(parkedRead());
+    renderParked(parkedRead(), {
+      folder: await opfsDirectory("size-warning-small"),
+    });
     // Waited on so the assertions below run against a rendered section rather
     // than an empty one.
     await expect
