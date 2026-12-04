@@ -1,5 +1,7 @@
 import { PasswordInput, Stack, TextInput } from "@mantine/core";
 
+import { sanitizeForDisplay } from "@alcove/core";
+
 import type {
   HostedSftpConnectionErrors,
   HostedSftpConnectionValues,
@@ -43,7 +45,8 @@ export function HostedSftpConnectionFields({
   passwordError?: string;
   onPasswordChange: (password: string) => void;
   fixed?: boolean;
-  /** Fixes the server, port and directory alone, as an invitation names them. */
+  /** Fixes the server, port and directory alone, as an invitation names them,
+   * and shows the server and directory escaped for display. */
   locatorFixed?: boolean;
 }) {
   return (
@@ -55,7 +58,7 @@ export function HostedSftpConnectionFields({
             ? FROM_INVITATION_DESCRIPTION
             : "For example: sftp.example.org"
         }
-        value={values.host}
+        value={locatorFixed ? sanitizeForDisplay(values.host) : values.host}
         error={errors.host}
         readOnly={fixed || locatorFixed}
         autoComplete="off"
@@ -84,7 +87,7 @@ export function HostedSftpConnectionFields({
               : FROM_INVITATION_DESCRIPTION
             : "Optional. The account's home directory when blank."
         }
-        value={values.path}
+        value={locatorFixed ? sanitizeForDisplay(values.path) : values.path}
         error={errors.path}
         readOnly={fixed || locatorFixed}
         autoComplete="off"

@@ -9,7 +9,11 @@ import { createElement } from "react";
 // Load Mantine's stylesheet so components render with their real geometry.
 import "@mantine/core/styles.css";
 
-import { encodeInvitation, generateSharedSecret } from "@alcove/core";
+import {
+  encodeInvitation,
+  generateSharedSecret,
+  sanitizeForDisplay,
+} from "@alcove/core";
 
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { BROWSER_SFTP_RETAINED_FILES_REFUSAL } from "@psi/acceptInvitation";
@@ -328,6 +332,36 @@ describe("a hosted SFTP accept run in this tab", () => {
     expect(sftpRunHarness.probedWith).toHaveLength(0);
     expect(sftpRunHarness.openedWith[0]).toMatchObject({
       connection: { server: { hostKeyFingerprint: [typed] } },
+    });
+  });
+
+  test("shows the invitation's server and directory escaped, and opens the run with them as named", async () => {
+    const named: SFTPEndpoint = {
+      ...ENDPOINT,
+      host: "sftp.riverb\u0435nd.example.gov",
+      path: "/exchanges/\u202Ealcove\u0007\u200B",
+    };
+    const shownHost = sanitizeForDisplay(named.host);
+    const shownPath = sanitizeForDisplay(named.path ?? "");
+    expect(shownHost).not.toBe(named.host);
+    await reachColumns(named);
+
+    const host = page.getByLabelText("SFTP server", { exact: true });
+    const directory = page.getByLabelText("Directory");
+    await expect.element(host).toHaveValue(shownHost);
+    await expect.element(directory).toHaveValue(shownPath);
+    expect((host.element() as HTMLInputElement).value).not.toContain("\u0435");
+    for (const raw of ["\u202E", "\u0007", "\u200B"])
+      expect((directory.element() as HTMLInputElement).value).not.toContain(
+        raw,
+      );
+
+    const typed = "SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s";
+    await userEvent.fill(page.getByLabelText("Server fingerprint"), typed);
+    await typeAccountAndStart();
+    await acquire(0);
+    expect(sftpRunHarness.openedWith[0]).toMatchObject({
+      connection: { server: { host: named.host, path: named.path } },
     });
   });
 
