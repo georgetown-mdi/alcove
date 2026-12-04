@@ -17,15 +17,17 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import { FINGERPRINT_REGEX } from "@alcove/core";
-import { RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE } from "@alcove/cli-contract";
 
+import {
+  AGREED_TERMS_DOWNLOAD_LABEL,
+  RECEIPT_DOWNLOAD_LABEL,
+} from "@exchange/RunSurface";
 import {
   deleteSigningIdentity,
   listSigningIdentities,
 } from "@psi/signingIdentityStore";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { InviterScreen } from "@exchange/InviterScreen";
-import { RECEIPT_DOWNLOAD_LABEL } from "@exchange/RunSurface";
 
 import { createAppMount, flushPendingUpdates } from "../browser/renderApp";
 import { captureDownloads } from "../browser/captureDownloads";
@@ -56,8 +58,8 @@ import type {
  *
  * Each run checks both receipts with `alcove verify-receipt`: the CLI party's
  * from its own output folder and configuration, and the browser party's as
- * its holder would, from the receipt, record, keys and result the completion
- * screen offered, the input, the identity file that signed, and the partner
+ * its holder would, from the receipt, record, keys, agreed terms and result
+ * the completion screen offered, the input, the identity file that signed, and the partner
  * fingerprint the screen listed. Each receipt names both parties.
  *
  * The Node side -- the broker and the `alcove` process -- runs behind the
@@ -87,14 +89,8 @@ vi.mock("@tanstack/react-router", async () =>
  * check passed, with each certificate anchored outside the receipt. */
 const VERIFIED = "SIGNED RECEIPT VERIFIED";
 
-/** The exchange record's verdict where no check failed but one or more could
- * not run. */
-const RECORD_NOTHING_FAILED = "INCOMPLETE: no check failed";
-
-/** The exchange record's line for its agreed-terms hash, given no terms file
- * and no configuration. */
-const RECORD_TERMS_HASH_UNCHECKED =
-  "agreed-terms hash: not checked (pass --config-file)";
+/** How the exchange record's verdict line starts where every check passed. */
+const RECORD_VERIFIED = "VERIFIED: ";
 
 /** Longest the browser party waits for its completion screen: the CLI party's
  * own deadline (`CLI_DEADLINE_MS` in ./cliPeer.ts). */
@@ -202,27 +198,23 @@ async function expectBothReceiptsVerify(params: {
     receipt,
     record: await downloaded("Download record (safe to share)"),
     keys: await downloaded("Download verification keys"),
+    terms: await downloaded(AGREED_TERMS_DOWNLOAD_LABEL),
     result: await downloaded("Download result"),
     input: BROWSER_CSV,
     identityFile: browserIdentityFile,
     partnerFingerprint,
   });
   expect(verified.output).toContain(VERIFIED);
-  // The record's commitments open, and nothing fails, but its agreed-terms
-  // hash needs this party's terms as a file, which the CLI writes beside its
-  // record and the completion screen does not offer. That one check is what
-  // leaves the verdict incomplete; the receipt's own terms hash is checked
-  // above, from the partner terms the receipt holds.
-  expect(verified.output).toContain(RECORD_NOTHING_FAILED);
+  // The record verifies too: its commitments open, and its agreed-terms hash
+  // is checked from the agreed-terms file saved beside it.
   expect(
     verified.output
       .split("\n")
-      .filter((line) => line.includes("not checked"))
-      .map((line) => line.trim()),
-  ).toEqual([RECORD_TERMS_HASH_UNCHECKED]);
-  expect(verified.exitCode, verified.output).toBe(
-    RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE,
-  );
+      .some((line) => line.startsWith(RECORD_VERIFIED)),
+    verified.output,
+  ).toBe(true);
+  expect(verified.output).not.toContain("not checked");
+  expect(verified.exitCode, verified.output).toBe(0);
 }
 
 /** Stand the broker and the signing CLI party up, failing first on a broker

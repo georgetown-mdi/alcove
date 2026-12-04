@@ -2576,6 +2576,50 @@ describe("inviter screen", () => {
     ).toBeNull();
   });
 
+  test("post-create: completion offers the agreed terms beside the record", async () => {
+    await createSealedInvitation();
+    lifecycleCall(0).onResult(
+      {
+        kind: "withheld" as const,
+        record: {
+          recordUrl: URL.createObjectURL(new Blob(["{}"])),
+          recordFileName: "alcove-record-2026-07-08T14-32.json",
+          keysUrl: URL.createObjectURL(new Blob(["{}"])),
+          keysFileName: "alcove-record-2026-07-08T14-32.keys.json",
+          terms: {
+            url: URL.createObjectURL(new Blob(["{}"])),
+            fileName: "alcove-record-2026-07-08T14-32.terms.json",
+          },
+        },
+      },
+      TEST_RUN_COMPLETION,
+    );
+
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Exchange complete");
+    const links = Array.from(
+      document.querySelectorAll<HTMLAnchorElement>("a[download]"),
+    );
+    expect(links.map((link) => link.textContent)).toEqual([
+      "alcove-record-2026-07-08T14-32.json",
+      "alcove-record-2026-07-08T14-32.keys.json",
+      "alcove-record-2026-07-08T14-32.terms.json",
+    ]);
+    expect(links[2].getAttribute("aria-label")).toBe(
+      "Download agreed terms (holds your partner's linkage terms): " +
+        "alcove-record-2026-07-08T14-32.terms.json",
+    );
+    expect(
+      document.querySelector(`.${styles.small}:has(a[href="/verify"])`)
+        ?.textContent,
+    ).toBe(
+      "Check the record on the Verify page (opens in a new tab) with the " +
+        "keys. To check it with the command line's alcove verify-receipt, " +
+        "keep the agreed terms in the same folder as the record.",
+    );
+  });
+
   test("post-create: completion offers the three downloads with caveats", async () => {
     await createSealedInvitation();
     const call = lifecycleCall(0);

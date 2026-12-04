@@ -209,8 +209,7 @@ export const UNNAMED_PARTNER_ACCOUNTING_NOTE =
   "who this exchange was with.";
 
 /**
- * The notice for a run that pins the partner's certificate on first contact,
- * asking for a comparison with the fingerprint the partner sends:
+ * The notice for a run that pins the partner's certificate on first contact:
  * docs/CLI.md#pinning-the-partners-certificate. The fingerprint is a digest
  * this party derived, so it contains no partner-authored text.
  */
@@ -221,7 +220,7 @@ export function partnerCertificatePinnedNotice(
   return (
     "Pinned the partner's signing certificate on this first contact: " +
     `fingerprint ${fingerprint}, recorded as signing.partner_fingerprint in ` +
-    `${configPath}. Compare it with the fingerprint your partner sends you. ` +
+    `${configPath}. ` +
     "Every later exchange refuses a certificate that does not match it."
   );
 }

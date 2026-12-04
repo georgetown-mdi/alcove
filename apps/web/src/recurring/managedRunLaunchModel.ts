@@ -11,6 +11,8 @@
 
 import {
   RoundCapacityError,
+  failureCauseOf,
+  failureCauseSentence,
   isPartnerStopAtMatchingStart,
   isSetTooLargeError,
   isShardStalled,
@@ -26,6 +28,8 @@ import {
   PARTNER_KEPT_SECRET_NEXT_RUN_REACHES,
   PARTNER_PROTOCOL_REFUSAL_PROBLEM,
   PARTNER_PROTOCOL_REFUSAL_TITLE,
+  PARTNER_REFUSED_CERTIFICATE_PROBLEM,
+  PARTNER_REFUSED_CERTIFICATE_TITLE,
   PARTNER_REFUSED_SET_PROBLEM,
   PARTNER_REFUSED_SET_REMEDY,
   PARTNER_REFUSED_SET_TITLE,
@@ -42,6 +46,7 @@ import {
   RAN_ELSEWHERE_IMPORT_REMEDY,
   RECORDED_PARTNER_PROTOCOL_REFUSAL_REMEDY,
   RECORDED_PARTNER_STOPPED_RESPONDING_MESSAGE,
+  RECURRING_CERTIFICATE_REMEDY,
   REINVITE_IF_RUNS_KEEP_FAILING,
   SHARD_STALLED_MESSAGE,
   SHARD_STALLED_TITLE,
@@ -91,13 +96,16 @@ import { matchingKeyTurnedOffNotice } from "@psi/matchingKeyModel";
 import { webFailureMessage } from "@exchange/webFailureRemedy";
 
 import type {
+  FailureCauseOfKind,
+  MatchingKeyUnavailableReason,
+} from "@alcove/core";
+import type {
   ManagedExchangeRecord,
   TooLargeReading,
 } from "@psi/managed/managedExchangeRecord";
 import type { BenignRerunOutcome } from "@psi/managed/managedRun";
 import type { ManagedFailureTier } from "@psi/managed/managedFailureTiers";
 import type { ManagedLocalState } from "@psi/managed/managedLocalState";
-import type { MatchingKeyUnavailableReason } from "@alcove/core";
 
 export {
   INPUT_FAILURE_TITLE,
@@ -127,8 +135,9 @@ export {
  *   partner's set is larger than this browser can match, and the same files
  *   refuse identically every time. Not `"retry"`.
  * - `"ask-partner"` -- the cause is the partner's or is settled with them:
- *   their run refused to send its set and reported why, or this party refused
- *   what their run sent, and it fails identically every time. Not `"retry"`.
+ *   their run refused to send its set and reported why, or refused this run
+ *   over the signing certificate, or this party refused what their run sent,
+ *   and it fails identically every time. Not `"retry"`.
  * - `"none"` -- nothing to recover (informational; e.g. a missed window). */
 type ManagedRunRecovery =
   | "reinvite"
@@ -657,6 +666,34 @@ const PARTNER_STOP_AT_MATCHING_START_FAILURE: ManagedRunFailure = {
   recovery: "ask-partner",
 };
 
+/** The state of a live run the partner stopped over this party's signing
+ * certificate: core's sentence for the refusal, then this app's step. Not the
+ * retry state: the same partner refuses identically until one side changes
+ * how it signs. */
+function partnerRefusedCertificateFailure(
+  cause: FailureCauseOfKind<"partner-refused-certificate">,
+): ManagedRunFailure {
+  return {
+    kind: "partner-refused-certificate",
+    title: PARTNER_REFUSED_CERTIFICATE_TITLE,
+    message:
+      `${failureCauseSentence(cause)} Running it again stops the same way. ` +
+      RECURRING_CERTIFICATE_REMEDY,
+    recovery: "ask-partner",
+  };
+}
+
+/** {@link partnerRefusedCertificateFailure} read back from the record, which
+ * does not hold which refusal it was. */
+const RECORDED_PARTNER_REFUSED_CERTIFICATE_FAILURE: ManagedRunFailure = {
+  kind: "partner-refused-certificate",
+  title: PARTNER_REFUSED_CERTIFICATE_TITLE,
+  message:
+    `The last run stopped because ${PARTNER_REFUSED_CERTIFICATE_PROBLEM}. ` +
+    `Running it again stops the same way. ${RECURRING_CERTIFICATE_REMEDY}`,
+  recovery: "ask-partner",
+};
+
 /** {@link partnerProtocolRefusalFailure} read back from the record. */
 const RECORDED_PARTNER_PROTOCOL_REFUSAL_FAILURE = partnerProtocolRefusalFailure(
   {
@@ -865,6 +902,8 @@ export function managedRunTierFailure(
       return partnerStorageFailure(record, now);
     case "partner-refused-terms":
       return PARTNER_REFUSED_TERMS_FAILURE;
+    case "partner-refused-certificate":
+      return RECORDED_PARTNER_REFUSED_CERTIFICATE_FAILURE;
     case "partner-protocol-refusal":
       return RECORDED_PARTNER_PROTOCOL_REFUSAL_FAILURE;
     case "partner-stop-at-matching-start":
@@ -988,6 +1027,7 @@ export const MANAGED_RUN_NON_DISCLOSURE_ATTESTATION: Readonly<
   "partner-refused-set": "none",
   "partner-storage": "none",
   "partner-refused-terms": "alert-copy",
+  "partner-refused-certificate": "none",
   "partner-protocol-refusal": "none",
   "partner-stop-at-matching-start": "none",
   "partner-stopped-responding": "none",
@@ -1064,6 +1104,7 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   "saved-address-refused": "withheld",
   "partner-set-too-large": "withheld",
   "partner-refused-set": "withheld",
+  "partner-refused-certificate": "withheld",
   "partner-storage": "withheld",
   "terms-change": "withheld",
   "already-running": "withheld",
@@ -1215,6 +1256,12 @@ function classifyLaunchState(
       return partnerStorageFailure(records.afterRun, now);
     case "partner-refused-terms":
       return PARTNER_REFUSED_TERMS_FAILURE;
+    case "partner-refused-certificate": {
+      const cause = failureCauseOf(error);
+      if (cause?.kind === "partner-refused-certificate")
+        return partnerRefusedCertificateFailure(cause);
+      break;
+    }
     case "partner-protocol-refusal":
       if (isPartnerStopAtMatchingStart(error))
         return PARTNER_STOP_AT_MATCHING_START_FAILURE;

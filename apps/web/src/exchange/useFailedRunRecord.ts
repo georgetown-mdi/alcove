@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { getLogger } from "@alcove/core";
 
-import { failedRunRecordOffer } from "@psi/runOutputs";
+import { failedRunRecordOffer, recordDownloadUrls } from "@psi/runOutputs";
 
 import type { AvailableRecordOffer } from "@psi/runOutputs";
 import type { BuiltExchangeRecord } from "@alcove/core";
@@ -28,8 +28,8 @@ export function useFailedRunRecord(): {
   useEffect(() => {
     if (runRecord === undefined) return;
     return () => {
-      window.URL.revokeObjectURL(runRecord.downloads.recordUrl);
-      window.URL.revokeObjectURL(runRecord.downloads.keysUrl);
+      for (const url of recordDownloadUrls(runRecord.downloads))
+        window.URL.revokeObjectURL(url);
     };
   }, [runRecord]);
 

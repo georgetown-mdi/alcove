@@ -666,11 +666,10 @@ accepting, it opens the CLI party's invitation and loads an identity file
 `alcove fingerprint` wrote. Only the router is stubbed, as across the browser
 suite. Both receipts go to `alcove verify-receipt`, and each names both
 parties: the CLI party's with its own configuration, and the browser party's
-with the receipt, record, keys and result the completion screen offered, the
-identity file, and the partner fingerprint the screen listed. The browser
-party's signed receipt verifies; its record's verdict stays incomplete on one
-check, the agreed-terms hash, which needs a terms file the completion screen
-does not offer, and the test holds that as the only check left unrun.
+with the receipt, record, keys, agreed terms and result the completion screen
+offered, the identity file, and the partner fingerprint the screen listed.
+The browser party's signed receipt and its record both verify, with no check
+left unrun.
 
 A cross-origin broker is what lets the leg answer whether that broker needs a
 CORS header for the browser peer. It does not: PeerJS asks the broker for an id

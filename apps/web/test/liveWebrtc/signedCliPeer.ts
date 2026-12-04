@@ -327,6 +327,7 @@ export async function makeSignedCliParty(
       };
       const record = save(files.record);
       save(files.keys);
+      save(files.terms);
       return await runToVerdict(
         program,
         [

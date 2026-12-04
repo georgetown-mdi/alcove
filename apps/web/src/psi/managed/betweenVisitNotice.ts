@@ -37,6 +37,8 @@ import {
   PARTIAL_ROTATION_FAILURE_TITLE,
   PARTNER_PROTOCOL_REFUSAL_PROBLEM,
   PARTNER_PROTOCOL_REFUSAL_TITLE,
+  PARTNER_REFUSED_CERTIFICATE_PROBLEM,
+  PARTNER_REFUSED_CERTIFICATE_TITLE,
   PARTNER_REFUSED_SET_PROBLEM,
   PARTNER_REFUSED_SET_REMEDY,
   PARTNER_REFUSED_SET_TITLE,
@@ -50,6 +52,7 @@ import {
   PARTNER_STOP_AT_MATCHING_START_TITLE,
   RAN_ELSEWHERE_IMPORT_REMEDY,
   RECORDED_PARTNER_PROTOCOL_REFUSAL_REMEDY,
+  RECURRING_CERTIFICATE_REMEDY,
   REPEATED_MISS_TITLE,
   SINGLE_COLUMN_DELIMITER_REMEDY,
   TERMS_CHANGE_FAILURE_TITLE,
@@ -90,6 +93,7 @@ export type BetweenVisitNoticeKind =
   | "partner-refused-set"
   | "partner-storage"
   | "partner-refused-terms"
+  | "partner-refused-certificate"
   | "partner-protocol-refusal"
   | "partner-stop-at-matching-start"
   | "terms-change"
@@ -150,6 +154,7 @@ const NOTICE_TITLES: Record<
   "partner-refused-set": PARTNER_REFUSED_SET_TITLE,
   "partner-storage": PARTNER_SECRET_NOT_SAVED_TITLE,
   "partner-refused-terms": TERMS_DIFFERENCE_TITLE,
+  "partner-refused-certificate": PARTNER_REFUSED_CERTIFICATE_TITLE,
   "partner-protocol-refusal": PARTNER_PROTOCOL_REFUSAL_TITLE,
   "partner-stop-at-matching-start": PARTNER_STOP_AT_MATCHING_START_TITLE,
   unexplained: UNEXPLAINED_FAILURE_TITLE,
@@ -166,6 +171,7 @@ const NOTIFIED_FAILURE_TIERS: ReadonlySet<ManagedFailureTier> = new Set([
   "partner-refused-set",
   "partner-storage",
   "partner-refused-terms",
+  "partner-refused-certificate",
   "partner-protocol-refusal",
   "partner-stop-at-matching-start",
   "unexplained",
@@ -412,6 +418,16 @@ function failureNotice(
         `terms, which differ from theirs, and every later window stops the ` +
         `same way until you agree on them. ${PARTNER_REFUSED_TERMS_REMEDY}`,
       tag: noticeTag(record.id, "partner-refused-terms"),
+    };
+  if (tier === "partner-refused-certificate")
+    return {
+      kind: "partner-refused-certificate",
+      title: NOTICE_TITLES["partner-refused-certificate"],
+      body:
+        `${name} stopped because ${PARTNER_REFUSED_CERTIFICATE_PROBLEM}, and ` +
+        `every later window stops the same way. ` +
+        RECURRING_CERTIFICATE_REMEDY,
+      tag: noticeTag(record.id, "partner-refused-certificate"),
     };
   if (tier === "partner-protocol-refusal")
     return {

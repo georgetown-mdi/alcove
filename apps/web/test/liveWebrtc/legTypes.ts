@@ -230,13 +230,15 @@ export interface DownloadedFile {
 }
 
 /** What the browser party's holder checks its receipt with: the receipt,
- * record, verification keys and result the completion screen offered, its
+ * record, verification keys, agreed terms and result the completion screen
+ * offered, its
  * input, the identity file that signed, and the partner's fingerprint the
  * completion screen listed. */
 export interface BrowserReceiptFiles {
   receipt: DownloadedFile;
   record: DownloadedFile;
   keys: DownloadedFile;
+  terms: DownloadedFile;
   result: DownloadedFile;
   input: string;
   identityFile: string;

@@ -25,6 +25,7 @@ import {
   RUN_DIAGNOSTICS_HEADING,
   SWEEP_CONTROL_LABEL,
 } from "@psi/runDiagnosticsModel";
+import { SIGNING_IDENTITY_LOCATION_HEADING } from "@psi/receiptsModel";
 
 import {
   CONNECTION_TUNING_HEADING,
@@ -61,6 +62,8 @@ interface ConsoleRunContext {
 // The receipts card's heading over this party's own fingerprint, as labelled.
 const OWN_FINGERPRINT_HEADING =
   "'Your fingerprint, to share with your partner'";
+
+const PICK_PINNED_IDENTITY = `copy its file into your secrets folder and choose it under '${SIGNING_IDENTITY_LOCATION_HEADING}'`;
 
 const WAIT_SETTING =
   `"${PEER_TIMEOUT_LABEL}" under ${CONNECTION_TUNING_HEADING} sets how ` +
@@ -231,7 +234,9 @@ const CONSOLE_FAILURE_REMEDIES: {
       : {
           title: "Your partner has a different fingerprint for you",
           remedy:
-            `Send your partner the fingerprint under ${OWN_FINGERPRINT_HEADING}, ` +
+            "If you still have the identity they pinned, " +
+            `${consoleStartOverStep(seat, PICK_PINNED_IDENTITY)}. If you do ` +
+            `not, send your partner the fingerprint under ${OWN_FINGERPRINT_HEADING}, ` +
             "for them to replace the one they hold, then " +
             `${consoleStartOverStep(seat)}.`,
         },

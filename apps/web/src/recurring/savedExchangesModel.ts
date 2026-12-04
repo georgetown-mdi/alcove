@@ -200,6 +200,8 @@ function tierStatus(
       return `Last run stopped: your partner could not save the new secret (${at}); ${partnerStorageClause(reach.partner)}`;
     case "partner-refused-terms":
       return `Last run stopped: your partner's run refused your linkage terms (${at}); agree on the terms through a terms update`;
+    case "partner-refused-certificate":
+      return `Last run stopped: your partner signs receipts and this exchange does not (${at}); ask your partner to stop signing receipts for it`;
     case "partner-protocol-refusal":
       return `Last run stopped: your partner's data did not follow the exchange protocol (${at}); check your Alcove versions with your partner`;
     case "partner-stop-at-matching-start":

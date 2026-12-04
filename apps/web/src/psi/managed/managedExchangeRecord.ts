@@ -294,6 +294,11 @@ export type ManagedExchangeRunOutcome =
  * from the version hello on, after sets of this party's may have moved, and is
  * benign too; a version refusal comes before the key exchange authenticates
  * anything, so whoever passes frames between the parties can cause it. A
+ * `"partner-refused-certificate"` stop (the partner's run signs receipts and
+ * stopped this one, which presents no signing certificate) is met after the
+ * terms exchange, after sets of this party's may have moved, and is benign
+ * too: its remedy is the partner's stopping signing for this exchange, or a
+ * signed exchange run by hand. A
  * `"partner-stop-at-matching-start"` stop (the partner's first message of
  * matching was its local-fault abort) is met at the start of matching, after
  * sets of this party's may have moved; its remedy is the two parties running
@@ -316,6 +321,7 @@ export type ManagedExchangeFailureKind =
   | "partner-storage"
   | "partner-refused-terms"
   | "partner-protocol-refusal"
+  | "partner-refused-certificate"
   | "partner-stop-at-matching-start"
   | "partner-stopped-responding"
   | "shard-stalled"
@@ -697,6 +703,7 @@ export const lastRunSchema: ZodType<ManagedExchangeLastRun> = z.object({
       "partner-storage",
       "partner-refused-terms",
       "partner-protocol-refusal",
+      "partner-refused-certificate",
       "partner-stop-at-matching-start",
       "partner-stopped-responding",
       "shard-stalled",

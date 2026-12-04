@@ -498,13 +498,18 @@ function NoResultFileInset({ outputs }: { outputs: NoResultFileOutputs }) {
 export const RECEIPT_DOWNLOAD_LABEL =
   "Download signed receipt (holds your partner's linkage terms)";
 
+/** What the download link names the agreed-terms file beside the record,
+ * which holds both parties' linkage terms in full. */
+export const AGREED_TERMS_DOWNLOAD_LABEL =
+  "Download agreed terms (holds your partner's linkage terms)";
+
 /**
  * Everything a completed run offers for download: the result file, or the inset
  * standing in its place for a run that produced none, followed by the disclosure
- * record and its verification keys when the run wrote them, and the signed
- * receipt with both parties' fingerprints when the run signed one. Every surface that
- * reports a completed run renders this, so all of them offer the same set under
- * the same labels and caveats.
+ * record, its verification keys, and its agreed-terms file when the run wrote
+ * them, and the signed receipt with both parties' fingerprints when the run
+ * signed one. Every surface that reports a completed run renders this, so all
+ * of them offer the same set under the same labels and caveats.
  *
  * `heading` names the level this block's own "Downloads" heading takes in the
  * calling surface's heading order; a surface whose downloads sit directly under
@@ -563,7 +568,15 @@ export function RunDownloads({
             fileName={outputs.record.keysFileName}
             onDownload={() => onDownload?.("keys")}
           />
-          <RecordPurposeNote />
+          {outputs.record.terms !== undefined && (
+            <DownloadRow
+              label={AGREED_TERMS_DOWNLOAD_LABEL}
+              href={outputs.record.terms.url}
+              fileName={outputs.record.terms.fileName}
+              onDownload={() => onDownload?.("terms")}
+            />
+          )}
+          <RecordPurposeNote withTerms={outputs.record.terms !== undefined} />
         </>
       )}
       {outputs.receipt !== undefined && (
@@ -591,13 +604,15 @@ export function RunDownloads({
 }
 
 /** One file a completed run offers for download. */
-export type RunDownloadItem = "result" | "record" | "keys" | "receipt";
+export type RunDownloadItem =
+  "result" | "record" | "keys" | "terms" | "receipt";
 
 /** The files `outputs` offers for download, in the order they are listed. */
 function offeredDownloads(outputs: RunOutputs): Array<RunDownloadItem> {
   return [
     ...(outputs.kind === "matched" ? (["result"] as const) : []),
     ...(outputs.record !== undefined ? (["record", "keys"] as const) : []),
+    ...(outputs.record?.terms !== undefined ? (["terms"] as const) : []),
     ...(outputs.receipt !== undefined ? (["receipt"] as const) : []),
   ];
 }
@@ -638,6 +653,7 @@ const DOWNLOAD_ITEM_NAMES: Record<RunDownloadItem, string> = {
   result: "the result",
   record: "the record",
   keys: "the verification keys",
+  terms: "the agreed terms",
   receipt: "the signed receipt",
 };
 
@@ -665,10 +681,11 @@ export function leftBehindConfirm(
   };
 }
 
-/** Where to check the record, using its keys. The link opens a new tab:
- * navigating this page away would discard a one-off run's only copy of its
- * downloads. */
-function RecordPurposeNote() {
+/** Where to check the record, using its keys, and, where the agreed terms are
+ * offered beside it, what they are for: the Verify page cannot read that file.
+ * The link opens a new tab: navigating this page away would discard a one-off
+ * run's only copy of its downloads. */
+export function RecordPurposeNote({ withTerms }: { withTerms: boolean }) {
   return (
     <p className={styles.small}>
       Check the record on the{" "}
@@ -677,6 +694,9 @@ function RecordPurposeNote() {
         <VisuallyHidden> (opens in a new tab)</VisuallyHidden>
       </Link>{" "}
       with the keys.
+      {withTerms &&
+        " To check it with the command line's alcove verify-receipt, keep " +
+          "the agreed terms in the same folder as the record."}
     </p>
   );
 }

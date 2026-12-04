@@ -172,6 +172,11 @@ export function receiptsWithResolvedIdentity(
   return withoutName;
 }
 
+/** The heading of the receipts card's control for where the signing identity
+ * is kept, as labelled. */
+export const SIGNING_IDENTITY_LOCATION_HEADING =
+  "Where your signing identity is kept";
+
 /**
  * The signing identity's location as the console names it to the operator: the
  * mount id and the segments they picked, joined for display, or the default

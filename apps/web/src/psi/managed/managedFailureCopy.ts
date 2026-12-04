@@ -255,6 +255,26 @@ export const PARTNER_REFUSED_SET_REMEDY =
   "Their run reported why it refused; ask your partner to fix the cause " +
   "on their side.";
 
+/** The title over a recurring run the partner stopped over the signing
+ * certificate; shared by a managed run's live and recorded alerts and the
+ * between-visit notification, in the one-off exchange's words. */
+export const PARTNER_REFUSED_CERTIFICATE_TITLE = "Your partner signs receipts";
+
+/** What stopped such a run, completing a sentence that ends "stopped
+ * because". A recurring exchange signs nothing, so it is true of either
+ * refusal. */
+export const PARTNER_REFUSED_CERTIFICATE_PROBLEM =
+  "your partner signs receipts and this exchange does not";
+
+/** The remedy for such a run, live or recorded, in the words every surface
+ * states it in: a recurring exchange signs nothing, so either refusal takes
+ * the step for one that does not sign (docs/WEB_APP.md, Running it again). */
+export const RECURRING_CERTIFICATE_REMEDY =
+  "To keep running this exchange, ask your partner to stop signing receipts " +
+  "for it. Or, to sign receipts, run each exchange by hand: set up a new " +
+  "exchange with 'Sign a receipt' turned on under 'Signed receipt'. A " +
+  "recurring exchange cannot sign receipts yet.";
+
 /** The title over a run stopped because the partner could not save the new
  * shared secret this side had saved; shared by the one-shot exchange, a
  * managed run's alert, and the between-visit notification. */

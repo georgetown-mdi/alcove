@@ -43,7 +43,7 @@ import { selectExchangeDriver } from "@psi/exchangeDriverSelection";
 
 import { undeclaredColumnsRunNotice } from "@psi/runWarnings";
 
-import { buildRunOutputs } from "@psi/runOutputs";
+import { buildRunOutputs, recordDownloadUrls } from "@psi/runOutputs";
 import { invitationUsable } from "@psi/formatting";
 
 import {
@@ -419,10 +419,9 @@ export function useAcceptorExchange({
     return () => {
       if (outputs.kind === "matched")
         window.URL.revokeObjectURL(outputs.resultsUrl);
-      if (outputs.record !== undefined) {
-        window.URL.revokeObjectURL(outputs.record.recordUrl);
-        window.URL.revokeObjectURL(outputs.record.keysUrl);
-      }
+      if (outputs.record !== undefined)
+        for (const url of recordDownloadUrls(outputs.record))
+          window.URL.revokeObjectURL(url);
       if (outputs.receipt !== undefined)
         window.URL.revokeObjectURL(outputs.receipt.receiptUrl);
     };
