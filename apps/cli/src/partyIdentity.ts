@@ -18,10 +18,12 @@ export const IDENTITY_FLAG_HELP = `--identity "${IDENTITY_EXAMPLE}"`;
 
 /**
  * Where the partner sees this party's label: the line each exchange logs at
- * terms agreement, and the exchange record's `partnerIdentity`.
+ * terms agreement, the exchange record's `partnerIdentity`, and an inviter's
+ * invitation.
  */
 const PARTNER_SEES_IT =
-  "Your partner sees this name in each exchange's log and record";
+  "Your partner sees this name in each exchange's log and record, and, " +
+  "for an inviter, in the invitation";
 
 export { PLACEHOLDER_IDENTITY };
 
@@ -49,8 +51,8 @@ export const IDENTITY_STILL_PLACEHOLDER =
  * the value is {@link IDENTITY_EXAMPLE} as the refusals show it.
  */
 export const IDENTITY_STILL_EXAMPLE =
-  `"${IDENTITY_EXAMPLE}" is the example, not a name. Pass --identity ` +
-  "with your own name and organization in its place. " +
+  `"${IDENTITY_EXAMPLE}" is the example, not a name. ` +
+  "Give your own name, organization, and contact in its place. " +
   `${PARTNER_SEES_IT}.`;
 
 /**
@@ -59,7 +61,7 @@ export const IDENTITY_STILL_EXAMPLE =
  * would name the party differently here than everywhere after.
  */
 const FLAG_CANNOT_STAND_IN =
-  `${IDENTITY_FLAG_HELP} cannot stand in, because the configuration persists ` +
+  "--identity cannot stand in, because the configuration persists " +
   "unchanged and is what every exchange under this partnership sends.";
 
 /**
@@ -149,11 +151,9 @@ function refuseTemplateText(chosen: string): string {
   return chosen;
 }
 
-/**
- * The line shown above either identity question; the same sentence the
- * refusals end on.
- */
-export const IDENTITY_PROMPT_PREAMBLE = `${PARTNER_SEES_IT}.`;
+/** The line shown above either identity question. */
+export const IDENTITY_PROMPT_PREAMBLE =
+  "Your partner sees this name in each exchange's log and record.";
 
 /**
  * The question `alcove init` asks, where a blank answer writes

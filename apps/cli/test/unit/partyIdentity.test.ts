@@ -166,7 +166,11 @@ test("the refusals' example name is refused by the name check as given", () => {
       expect((raised as Error).message).toBe(IDENTITY_STILL_EXAMPLE);
     }
   }
-  expect(IDENTITY_STILL_EXAMPLE).toContain("--identity");
+  // The refusal also answers a value typed at the question, so it names no flag.
+  expect(IDENTITY_STILL_EXAMPLE).toContain(
+    "Give your own name, organization, and contact",
+  );
+  expect(IDENTITY_STILL_EXAMPLE).not.toContain("Pass --identity");
 });
 
 test("an answer at the question that is the example is refused too", async () => {
@@ -234,6 +238,9 @@ test("a whitespace-only configured identity is refused, not held", () => {
       configuredIdentityRequired("/work/alcove.yaml"),
     );
   }
+  const message = configuredIdentityRequired("/work/alcove.yaml");
+  expect(message).toContain("--identity cannot stand in");
+  expect(message).not.toContain(IDENTITY_EXAMPLE);
 });
 
 test("an invitation over a configuration still holding the placeholder is refused", () => {
@@ -327,7 +334,8 @@ test("an acceptance over a configuration holding no identity is refused", () => 
   const message = keptConfigurationIdentityRequired("/work/alcove.yaml");
   expect(message).toContain("/work/alcove.yaml");
   expect(message).toContain("linkage_terms.identity");
-  expect(message).toContain(`${IDENTITY_FLAG_HELP} cannot stand in`);
+  expect(message).toContain("--identity cannot stand in");
+  expect(message).not.toContain(IDENTITY_EXAMPLE);
 });
 
 test("an acceptance over a configuration still holding the placeholder is refused", () => {
@@ -426,9 +434,10 @@ test("both questions state why Alcove asks rather than naming the party", () => 
   expect(IDENTITY_PROMPT_PREAMBLE).toBe(
     "Your partner sees this name in each exchange's log and record.",
   );
-  expect(IDENTITY_REQUIRED).toContain(IDENTITY_PROMPT_PREAMBLE);
-  // The acceptor's name never reaches the invitation, which the inviter
-  // wrote; the question must not say it does.
+  expect(IDENTITY_REQUIRED).toContain(IDENTITY_PROMPT_PREAMBLE.slice(0, -1));
+  // An inviter's name reaches the invitation, so the refusals say so; the
+  // acceptor's never does, so the question must not.
+  expect(IDENTITY_REQUIRED).toContain("for an inviter, in the invitation");
   expect(IDENTITY_PROMPT_PREAMBLE).not.toContain("invitation");
   for (const question of [INIT_IDENTITY_QUESTION, ACCEPT_IDENTITY_QUESTION])
     expect(question).toContain("name, organization, contact");
