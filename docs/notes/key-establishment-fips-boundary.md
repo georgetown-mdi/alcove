@@ -516,6 +516,12 @@ key exchange.
   ([SECURITY_DESIGN.md](../SECURITY_DESIGN.md#transport-layer-authentication)).
   DTLS therefore sits beneath the application-layer wrap on every WebRTC
   exchange and is never the only protection.
+- **TLS to the project's hosts.** An agent-run probe on 2026-12-03 observed
+  that signal.data-bridge.org, relay.data-bridge.org, turn.data-bridge.org and
+  psi.data-bridge.org negotiate X25519MLKEM768 by default, that
+  registrar.data-bridge.org negotiates plain X25519, and that none offers
+  SecP256r1MLKEM768. The probe's output was not kept. This is an observation,
+  and no change is planned.
 
 ### ML-KEM and ML-DSA through Web Crypto, measured 2026-10-28
 
