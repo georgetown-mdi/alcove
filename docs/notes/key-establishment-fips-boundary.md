@@ -426,7 +426,9 @@ deadline for systems in its categories.
   Chromium and fails in the `-fips` image's validated module, Firefox, and
   Safari ([measurement](#ml-kem-and-ml-dsa-through-web-crypto-measured-2026-10-28)).
   The target parameter set is ML-DSA-87
-  ([The open decision](#the-open-decision)), which has not been measured.
+  ([The open decision](#the-open-decision)), which has been measured once,
+  in Node under certificate 5586's provider on linux/arm64
+  ([The dated wait](#the-dated-wait)), and nowhere else.
   SLH-DSA has not been measured.
 
 The signature plan is part of the open decision below.
@@ -520,8 +522,7 @@ key exchange.
   that signal.data-bridge.org, relay.data-bridge.org, turn.data-bridge.org and
   psi.data-bridge.org negotiate X25519MLKEM768 by default, that
   registrar.data-bridge.org negotiates plain X25519, and that none offers
-  SecP256r1MLKEM768. The probe's output was not kept. This is an observation,
-  and no change is planned.
+  SecP256r1MLKEM768. The probe's output was not kept. This is an observation.
 
 ### ML-KEM and ML-DSA through Web Crypto, measured 2026-10-28
 
@@ -584,15 +585,19 @@ trigger:
   5438). Under the image's fips-only configuration on linux/arm64, Node's
   `crypto.subtle` passed ML-KEM-1024, ML-DSA-87, ML-KEM-768 and ML-DSA-65 with
   the module engaged: the provider was active, MD5 and a 1024-bit RSA key were
-  refused, and the classical engagement probe was unchanged. linux/amd64 was
-  not measured. The caveat is the environment: certificate 5586's tested
+  refused, and the engagement probe gave ENGAGED, with every classical check
+  it runs passing: AES-256-GCM, HKDF-SHA-256, HMAC-SHA-256, SHA-256, P-256
+  ECDH, the rotation draw, and AES key wrap. The image was built from main at
+  commit d6d0dab17, with Node v26.13.1 and the provider's OpenSSL 3.5.9.
+  linux/amd64 was not measured. The caveat is the environment: certificate 5586's tested
   environments are Ubuntu, Debian, FreeBSD, Windows and macOS on an Apple M4,
   with none on Amazon Linux, none on Linux on ARM, none in a container and no
   vendor-affirmed environment. Its section 6.2 requires no operational
   environment restriction. A swap gives up the arrangement in
   [fips-variant-image.md](fips-variant-image.md#the-three-tiers-a-claim-has-to-distinguish).
-  Whether to ship it stays open, with the question above, until Firefox and
-  Safari pass.
+  Whether the image ships it is not decided, and a swap waits until Firefox
+  and Safari pass, since the hybrid key exchange and dual signing wait on them
+  too.
 - **Firefox.** The trigger is a Firefox release whose Web Crypto supports
   ML-KEM-1024 and ML-DSA-87.
 - **Safari.** The trigger is a Safari release whose Web Crypto supports
@@ -600,9 +605,11 @@ trigger:
   next check starts there.
 
 When a trigger fires, that runtime is measured again with the calls above,
-driven with ML-KEM-1024 and ML-DSA-87. Node and Chromium were measured only
-at ML-KEM-768 and ML-DSA-65, so they are measured at ML-KEM-1024 and
-ML-DSA-87 when the first trigger fires. The hybrid key exchange and dual
+driven with ML-KEM-1024 and ML-DSA-87. Chromium was measured only at
+ML-KEM-768 and ML-DSA-65, and Node at ML-KEM-1024 and ML-DSA-87 only under
+certificate 5586's provider on linux/arm64. So Chromium is measured at
+ML-KEM-1024 and ML-DSA-87 when the first trigger fires, and Node is measured
+there under any other provider. The hybrid key exchange and dual
 signing are reconsidered once
 every runtime passes.
 
