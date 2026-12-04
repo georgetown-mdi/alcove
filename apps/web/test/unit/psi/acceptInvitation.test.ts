@@ -12,11 +12,13 @@ import {
 import { validateCompatibility } from "@alcove/core/testing";
 
 import {
+  BROWSER_SFTP_RETAINED_FILES_REFUSAL,
   acceptorDeduplicateRefusal,
   acceptorExchangeDataSpec,
   acceptorMaySetDeduplicate,
   prepareAcceptedInvitation,
 } from "../../../src/psi/acceptInvitation.js";
+import { invitationDecodeRefusal } from "../../../src/exchange/invitationDecodeRefusal.js";
 import { selectExchangeDriver } from "../../../src/psi/exchangeDriverSelection.js";
 
 import type {
@@ -268,12 +270,105 @@ describe("prepareAcceptedInvitation", () => {
     expect(endpoint).toEqual(withRelay);
   });
 
-  test("rejects an SFTP endpoint off a console build (fails closed)", async () => {
-    const encoded = await encode({ connectionEndpoint: sftpEndpoint });
+  test("admits a one-directory SFTP endpoint naming its SFTP relay on the hosted build", async () => {
+    const withRelay: ConnectionEndpoint = {
+      ...sftpEndpoint,
+      path: "/exchange",
+      relayUrl: "wss://sftp.example.com/sftp",
+    };
+    const encoded = await encode({ connectionEndpoint: withRelay });
+
+    const { endpoint } = await prepareAcceptedInvitation(encoded, {
+      profile: "hosted",
+    });
+    expect(endpoint).toEqual(withRelay);
+  });
+
+  test("refuses a split-directory SFTP endpoint on the hosted build, naming the command-line tool", async () => {
+    const encoded = await encode({
+      connectionEndpoint: {
+        channel: "sftp",
+        host: "sftp.example.com",
+        inboundPath: "/in",
+        outboundPath: "/out",
+      },
+      inviterRetainsFiles: true,
+    });
 
     await expect(
       prepareAcceptedInvitation(encoded, { profile: "hosted" }),
-    ).rejects.toThrow(/cannot/i);
+    ).rejects.toThrow(
+      "This invitation uses separate inbound and outbound SFTP directories, " +
+        "which this browser does not run. Accept it with the Alcove " +
+        "command-line tool instead.",
+    );
+  });
+
+  test("refuses a one-directory SFTP invitation whose inviter declares it keeps the files on the hosted build, naming the command-line tool", async () => {
+    const encoded = await encode({
+      connectionEndpoint: { ...sftpEndpoint, path: "/exchange" },
+      inviterRetainsFiles: true,
+    });
+
+    const error = await prepareAcceptedInvitation(encoded, {
+      profile: "hosted",
+    }).catch((thrown: unknown) => thrown);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe(BROWSER_SFTP_RETAINED_FILES_REFUSAL);
+    expect((error as Error).message).not.toMatch(/retain_files|inviterRetains/);
+    expect(invitationDecodeRefusal(error)).toEqual({
+      kind: "refused",
+      message: expect.stringContaining(BROWSER_SFTP_RETAINED_FILES_REFUSAL),
+    });
+  });
+
+  test("admits an SFTP invitation whose inviter declares it keeps the files on the console build", async () => {
+    const encoded = await encode({
+      connectionEndpoint: sftpEndpoint,
+      inviterRetainsFiles: true,
+    });
+
+    const { endpoint } = await prepareAcceptedInvitation(encoded, {
+      profile: "console",
+    });
+    expect(endpoint).toEqual(sftpEndpoint);
+  });
+
+  test("refuses an SFTP endpoint whose host is not a plain address on the hosted build", async () => {
+    const encoded = await encodeRawToken({
+      version: "1",
+      linkageTerms: getDefaultLinkageTerms("Inviter"),
+      sharedSecret: generateSharedSecret(),
+      connectionEndpoint: { channel: "sftp", host: "sftp://example.com" },
+    });
+
+    const refusal = await prepareAcceptedInvitation(encoded, {
+      profile: "hosted",
+    }).catch((error: unknown) => error);
+    expect(refusal).toBeInstanceOf(Error);
+    expect((refusal as Error).message).toMatch(
+      /Accept it with the Alcove command-line tool instead\.$/,
+    );
+  });
+
+  test("refuses an invitation naming a malformed SFTP relay url before any connection, as unreadable", async () => {
+    const encoded = await encodeRawToken({
+      version: "2",
+      linkageTerms: getDefaultLinkageTerms("Inviter"),
+      sharedSecret: generateSharedSecret(),
+      connectionEndpoint: {
+        ...sftpEndpoint,
+        relayUrl: "http://relay.example.com/sftp",
+      },
+    });
+
+    const error = await prepareAcceptedInvitation(encoded, {
+      profile: "hosted",
+    }).catch((thrown: unknown) => thrown);
+    const refusal = invitationDecodeRefusal(error);
+    expect(refusal.kind).toBe("unreadable");
+    if (refusal.kind === "unreadable")
+      expect(String(refusal.detail)).toContain("relayUrl");
   });
 
   test("rejects a malformed invitation string", async () => {
@@ -331,21 +426,10 @@ describe("prepareAcceptedInvitation", () => {
         // flow. The sftp-configured flag is false as the accept path passes it: an
         // accepted sftp endpoint still resolves to server-job (the connection is
         // authored before launch), so this stays in lockstep with the guard.
-        //
-        // The one exception: a hosted build runs SFTP in the tab for the
-        // inviter only, so the accept guard still refuses a hosted SFTP
-        // endpoint the selector would drive in the browser.
-        const inviterOnly = channel === "sftp" && profile === "hosted";
         const drivenLive =
-          !inviterOnly &&
           selectExchangeDriver(ENDPOINT_TRANSPORT[channel], profile, false)
             .kind !== "save-file";
         expect(admitted).toBe(drivenLive);
-        if (inviterOnly)
-          expect(
-            selectExchangeDriver(ENDPOINT_TRANSPORT[channel], profile, false)
-              .kind,
-          ).toBe("browser");
       });
     }
   }

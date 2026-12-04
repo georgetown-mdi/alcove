@@ -367,6 +367,9 @@ interface AcceptorLaunchStepBlocks {
   deduplicateChangedAfterConsent: boolean;
   /** An SFTP accept whose transport connection is not authored yet. */
   connectionBlocked: boolean;
+  /** What the connection still needs, where its card names one field to
+   * fill in; the general sentence is used otherwise. */
+  connectionHeld?: string;
   /** A file-handling combination core refuses. */
   exchangeFilesBlocked: boolean;
   /** A connection-tuning value the run would refuse. Separate from
@@ -509,7 +512,10 @@ export function acceptorLaunchBlockedReason(
           `record, so remove the ${step} from your cleaning before you can start.`;
   }
   if (stepBlocks.connectionBlocked)
-    return "Set up the SFTP connection above before you can start.";
+    return (
+      stepBlocks.connectionHeld ??
+      "Set up the SFTP connection above before you can start."
+    );
   if (stepBlocks.splitDirectoryProblem !== undefined)
     return stepBlocks.splitDirectoryProblem;
   if (stepBlocks.exchangeFilesBlocked)

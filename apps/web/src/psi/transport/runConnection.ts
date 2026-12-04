@@ -3,6 +3,7 @@ import { getLogger } from "@alcove/core";
 import { openPeerMessageConnection } from "./peerMessageConnection";
 
 import type {
+  ConnectionConfig,
   HandshakeRole,
   MessageConnection,
   PresentedHostKey,
@@ -37,6 +38,12 @@ export interface RunConnection {
    * the exchange in it, in place of a role fixed before the connection opened.
    */
   readonly handshakeRole?: HandshakeRole;
+  /**
+   * The channel the connection runs over, which decides how an equal-count
+   * PSI role tie breaks (`breaksRoleTieOnIdentity`); absent, `webrtc`. The
+   * partner sets the same from its own channel, so the two agree.
+   */
+  readonly channel?: ConnectionConfig["channel"];
   /**
    * The SFTP server's host key as this party observed and checked it, which
    * the owner advertises in the authenticated terms exchange

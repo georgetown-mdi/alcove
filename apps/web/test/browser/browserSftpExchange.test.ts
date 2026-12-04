@@ -51,6 +51,7 @@ import type {
 import type {
   ExchangeResult,
   HandshakeRole,
+  InvitationToken,
   PreparedExchange,
   PresentedHostKey,
   SFTPConnectionConfig,
@@ -281,6 +282,29 @@ function inviterPrepared(minted: GeneratedInvitation): PreparedExchange {
   );
 }
 
+/** The browser party's half of an exchange it accepts, on its own CSV with
+ * the columns as the confirm-columns step seeds them. */
+async function acceptorPrepared(
+  token: InvitationToken,
+): Promise<PreparedExchange> {
+  const { rawRows, columns } = await readBrowserCsv(BROWSER_CSV);
+  const { edits } = acceptorLaunchPayload(
+    acceptorColumnsEditorState(
+      acceptorInitialColumnsState(columns),
+      token.linkageTerms,
+      rawRows,
+    ),
+  );
+  return prepareAcceptorExchange({
+    linkageTerms: token.linkageTerms,
+    acceptorName: BROWSER_IDENTITY,
+    edits,
+    rawRows,
+    columns,
+    deduplicate: false,
+  });
+}
+
 function matchedPairs(result: ExchangeResult | undefined) {
   if (result?.associationTable === undefined) return [];
   const [own, partner] = result.associationTable;
@@ -327,27 +351,11 @@ describe("a browser party and the CLI complete one SFTP exchange", () => {
       const party = await browserParty();
       const cli = await startCliParty(party.target, { seat: "inviter" });
       const token = await decodeInvitation(cli.invitation ?? "");
-      const { rawRows, columns } = await readBrowserCsv(BROWSER_CSV);
-      const { edits } = acceptorLaunchPayload(
-        acceptorColumnsEditorState(
-          acceptorInitialColumnsState(columns),
-          token.linkageTerms,
-          rawRows,
-        ),
-      );
-      const prepared = prepareAcceptorExchange({
-        linkageTerms: token.linkageTerms,
-        acceptorName: BROWSER_IDENTITY,
-        edits,
-        rawRows,
-        columns,
-        deduplicate: false,
-      });
 
       const browser = await runBrowserParty(party, {
         sharedSecret: token.sharedSecret,
         ...(token.expires !== undefined && { expires: token.expires }),
-        prepared,
+        prepared: await acceptorPrepared(token),
       });
       expectBothPartiesLinked(
         browser,
@@ -454,6 +462,40 @@ describe("a browser party that fails after authentication", () => {
         prepared: inviterPrepared(minted),
         // The library load is awaited only once the key exchange is done, so
         // its failure is a fault past authentication.
+        psi: () => {
+          const failed = Promise.reject(
+            new Error("the PSI library did not load"),
+          );
+          failed.catch(() => {});
+          return failed;
+        },
+      });
+      expect(browser.failure).toBeDefined();
+      expect(browser.result).toBeUndefined();
+
+      const outcome = await commands.cliSftpPartyOutcome(cli.id);
+      expect(outcome, outcome.output).toMatchObject({
+        exitCode: PARTNER_REFUSED_EXIT_CODE,
+        killedOnDeadline: false,
+      });
+      expect(outcome.pairs).toBeNull();
+      expect(Date.now() - started).toBeLessThan(CLI_PEER_TIMEOUT_MS);
+    },
+    EXCHANGE_TEST_TIMEOUT_MS,
+  );
+
+  sshTest(
+    "marks the exchange aborted as the accepting party too, so the inviting CLI stops at once",
+    async () => {
+      const party = await browserParty();
+      const cli = await startCliParty(party.target, { seat: "inviter" });
+      const token = await decodeInvitation(cli.invitation ?? "");
+
+      const started = Date.now();
+      const browser = await runBrowserParty(party, {
+        sharedSecret: token.sharedSecret,
+        ...(token.expires !== undefined && { expires: token.expires }),
+        prepared: await acceptorPrepared(token),
         psi: () => {
           const failed = Promise.reject(
             new Error("the PSI library did not load"),
@@ -618,21 +660,19 @@ describe("opening the run connection", () => {
   );
 
   sshTest(
-    "first use through the party's own relay probes the server's key and pins it on the operator's yes",
+    "first use probes the server's key through the relay and pins it on the operator's yes",
     async () => {
       const { target, key } = await browserParty();
       let shown: PresentedHostKey | undefined;
       const trust = await establishBrowserHostKeyTrust(
         sftpConnection(target, null),
-        { attended: true, relay: "own" },
+        { attended: true },
         {
           probe: browserSftpHostKeyProbe({ relayUrl: target.relayUrl, key }),
           confirmPresentedKey: (presented) => {
             shown = presented;
             return Promise.resolve(true);
           },
-          enterServerFingerprint: () =>
-            Promise.reject(new Error("not asked on the party's own relay")),
         },
       );
       expect(shown).toEqual({

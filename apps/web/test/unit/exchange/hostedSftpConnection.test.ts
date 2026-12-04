@@ -7,8 +7,10 @@ import {
   hostedSftpConnection,
   hostedSftpConnectionErrors,
   hostedSftpCreateHeld,
+  hostedSftpStartHeld,
   runPasswordError,
 } from "@exchange/hostedSftpConnection";
+import type { SftpRelayForExchange } from "@psi/transport/sftpRelaySetting";
 
 const FINGERPRINT = "SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s";
 
@@ -142,6 +144,63 @@ describe("hostedSftpCreateHeld", () => {
 
   test("holds nothing once the relay, the connection and the password are set", () => {
     expect(hostedSftpCreateHeld(FILLED, "pw", true)).toBeUndefined();
+  });
+});
+
+describe("hostedSftpStartHeld", () => {
+  const RELAY: SftpRelayForExchange = {
+    kind: "invitation",
+    url: "wss://relay.example.org/sftp",
+  };
+
+  test.each([
+    [
+      "no relay is set here or named by the invitation",
+      FILLED,
+      "pw",
+      { kind: "none" },
+      "Set the SFTP relay above to start the exchange.",
+    ],
+    [
+      "this browser's relay setting cannot be read",
+      FILLED,
+      "pw",
+      { kind: "unreadable" },
+      "Change or remove the SFTP relay setting above to start the exchange.",
+    ],
+    [
+      "the username is blank",
+      { ...FILLED, username: " " },
+      "pw",
+      RELAY,
+      "Enter the username above to start the exchange.",
+    ],
+    [
+      "the password is blank",
+      FILLED,
+      "",
+      RELAY,
+      "Enter the password above to start the exchange.",
+    ],
+    [
+      "the fingerprint does not read",
+      { ...FILLED, hostKeyFingerprint: "not a fingerprint" },
+      "pw",
+      RELAY,
+      "Correct the server fingerprint above to start the exchange.",
+    ],
+  ] as const)(
+    "holds the start where %s",
+    (_, values, password, relay, held) => {
+      expect(hostedSftpStartHeld(values, password, relay)).toBe(held);
+    },
+  );
+
+  test("holds nothing through either party's relay once the account is typed", () => {
+    expect(hostedSftpStartHeld(FILLED, "pw", RELAY)).toBeUndefined();
+    expect(
+      hostedSftpStartHeld(FILLED, "pw", { kind: "own", url: RELAY.url }),
+    ).toBeUndefined();
   });
 });
 

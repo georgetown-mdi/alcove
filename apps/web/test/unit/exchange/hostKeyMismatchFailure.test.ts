@@ -3,6 +3,11 @@ import { describe, expect, test } from "vitest";
 import { AuthenticationError, markStatesItsOwnNextStep } from "@alcove/core";
 
 import {
+  BrowserSftpFileHandlingMismatchError,
+  SFTP_FILE_HANDLING_MISMATCH_MESSAGE,
+  SFTP_FILE_HANDLING_MISMATCH_TITLE,
+} from "@psi/transport/browserSftpFileHandlingMismatch";
+import {
   BrowserSshPasswordNotOfferedError,
   BrowserSshPasswordRefusedError,
 } from "@psi/transport/browserSsh/browserSshErrors";
@@ -164,4 +169,23 @@ describe("a browser SFTP sign-in refusal", () => {
     expect(failure.changeSftpConnection).toBeUndefined();
     expect(failure.passwordRefused).toBeUndefined();
   });
+});
+
+describe("a browser SFTP partner that handles the files differently", () => {
+  test.each(SEATS)(
+    "takes its own title and copy in the %s's alert, naming no configuration key, with a retry",
+    (seat) => {
+      const failure = failureFor(
+        "exchange",
+        new BrowserSftpFileHandlingMismatchError(),
+        { seat },
+      );
+      expect(failure.title).toBe(SFTP_FILE_HANDLING_MISMATCH_TITLE);
+      expect(failure.message).toBe(SFTP_FILE_HANDLING_MISMATCH_MESSAGE);
+      expect(failure.message).not.toMatch(/retain_files|lockless_rendezvous/);
+      expect(failure.message).not.toContain(TEMPORARY_CONNECTION_PROBLEM);
+      expect(failure.reportedCause).toBeUndefined();
+      expect(failure.retry).toBe("offered");
+    },
+  );
 });

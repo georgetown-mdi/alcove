@@ -1,5 +1,7 @@
 import { PasswordInput, Stack, TextInput } from "@mantine/core";
 
+import { sanitizeForDisplay } from "@alcove/core";
+
 import type {
   HostedSftpConnectionErrors,
   HostedSftpConnectionValues,
@@ -13,6 +15,10 @@ export const RUN_PASSWORD_DESCRIPTION =
 export const SERVER_FINGERPRINT_DESCRIPTION =
   "Optional. It starts with SHA256:. Separate several with commas. Leave it " +
   "blank to check the server's key when the exchange runs.";
+
+/** The server, port and directory fields' description where an invitation
+ * names them. */
+const FROM_INVITATION_DESCRIPTION = "From your partner's invitation.";
 
 /**
  * The SFTP connection a one-off browser run uses, and the password it signs
@@ -30,6 +36,7 @@ export function HostedSftpConnectionFields({
   passwordError,
   onPasswordChange,
   fixed = false,
+  locatorFixed = false,
 }: {
   values: HostedSftpConnectionValues;
   errors: HostedSftpConnectionErrors;
@@ -38,34 +45,51 @@ export function HostedSftpConnectionFields({
   passwordError?: string;
   onPasswordChange: (password: string) => void;
   fixed?: boolean;
+  /** Fixes the server, port and directory alone, as an invitation names them,
+   * and shows the server and directory escaped for display. */
+  locatorFixed?: boolean;
 }) {
   return (
     <Stack gap="sm">
       <TextInput
         label="SFTP server"
-        description="For example: sftp.example.org"
-        value={values.host}
+        description={
+          locatorFixed
+            ? FROM_INVITATION_DESCRIPTION
+            : "For example: sftp.example.org"
+        }
+        value={locatorFixed ? sanitizeForDisplay(values.host) : values.host}
         error={errors.host}
-        readOnly={fixed}
+        readOnly={fixed || locatorFixed}
         autoComplete="off"
         onChange={(event) => onChange({ host: event.currentTarget.value })}
       />
       <TextInput
         label="Port"
-        description="Optional. 22 when blank."
+        description={
+          locatorFixed
+            ? FROM_INVITATION_DESCRIPTION
+            : "Optional. 22 when blank."
+        }
         inputMode="numeric"
-        value={values.port}
+        value={locatorFixed && values.port === "" ? "22" : values.port}
         error={errors.port}
-        readOnly={fixed}
+        readOnly={fixed || locatorFixed}
         autoComplete="off"
         onChange={(event) => onChange({ port: event.currentTarget.value })}
       />
       <TextInput
         label="Directory"
-        description="Optional. The account's home directory when blank."
-        value={values.path}
+        description={
+          locatorFixed
+            ? values.path === ""
+              ? "From your partner's invitation: the account's home directory."
+              : FROM_INVITATION_DESCRIPTION
+            : "Optional. The account's home directory when blank."
+        }
+        value={locatorFixed ? sanitizeForDisplay(values.path) : values.path}
         error={errors.path}
-        readOnly={fixed}
+        readOnly={fixed || locatorFixed}
         autoComplete="off"
         onChange={(event) => onChange({ path: event.currentTarget.value })}
       />

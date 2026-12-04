@@ -830,6 +830,28 @@ describe("acceptor launch gates", () => {
     ).toBe("Set up the SFTP connection above before you can start.");
   });
 
+  test("a held connection names the field its card still needs", () => {
+    const held = "Enter the password above to start the exchange.";
+    expect(
+      acceptorLaunchBlockedReason(
+        satisfiableVerdict,
+        satisfiable.editorState,
+        nameTerms,
+        {
+          offline: false,
+          deduplicatePairRefused: false,
+          deduplicateChangedAfterConsent: false,
+          connectionBlocked: true,
+          connectionHeld: held,
+          exchangeFilesBlocked: false,
+          connectionTuningBlocked: false,
+          runDiagnosticsBlocked: false,
+          receiptsBlocked: false,
+        },
+      ),
+    ).toBe(held);
+  });
+
   test("a split rendezvous without retain mode disables launch, in the console's words", () => {
     // The acceptor's directories are the console's own mounts, so a split
     // console imposes the retain precondition on every accept it runs -- and

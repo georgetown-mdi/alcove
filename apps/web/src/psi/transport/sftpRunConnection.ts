@@ -2,11 +2,12 @@
  * The run connection of a browser SFTP exchange: core's file-sync connection
  * over the browser SFTP transport, which reaches the server through its SFTP
  * relay (docs/spec/SFTP_CONNECTION.md, The browser SFTP path). The hosted
- * inviter loads it on demand, so a page that runs no SFTP exchange does not
- * load the SSH client.
+ * inviter and acceptor load it on demand, so a page that runs no SFTP
+ * exchange does not load the SSH client.
  */
 
 import {
+  BilateralModeMismatchError,
   DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
   FileSyncConnection,
   InternalConsistencyError,
@@ -21,6 +22,7 @@ import {
   BROWSER_HOST_KEY_MISMATCH_GUIDANCE,
   isBrowserHostKeyMismatch,
 } from "./browserSsh/browserHostKeyMismatch";
+import { BrowserSftpFileHandlingMismatchError } from "./browserSftpFileHandlingMismatch";
 import { BrowserSftpTransport } from "./browserSsh/browserSftpTransport";
 import { browserSftpSignInRecovery } from "./browserSsh/browserSftpSignInRefusal";
 
@@ -36,6 +38,15 @@ import type { BrowserSshCredential } from "./browserSsh/browserSshClient";
 import type { RunConnection } from "./runConnection";
 
 const log = getLogger("sftpRunConnection");
+
+/**
+ * The remedy a refused rename of this party's own file ends on, after "The
+ * server may not allow renames." A browser run always renames, so the remedy
+ * is the server's, not a setting.
+ */
+export const BROWSER_RENAME_REFUSED_GUIDANCE =
+  "If it does not, ask the server's administrator to let this account " +
+  "rename files in the exchange directory, then try again.";
 
 /**
  * Where a browser SFTP connection dials, and the key or the password it signs
@@ -93,6 +104,7 @@ export async function openSftpRunConnection(
   const fileSync = new FileSyncConnection(transport, {
     maxJsonMessageBytes: KEX_MESSAGE_MAX_BYTES,
     hostKeyMismatchGuidance: BROWSER_HOST_KEY_MISMATCH_GUIDANCE,
+    renameRefusedGuidance: BROWSER_RENAME_REFUSED_GUIDANCE,
   });
 
   let abandoning: Promise<void> | undefined;
@@ -132,6 +144,7 @@ export async function openSftpRunConnection(
       }),
       release: () => {},
       handshakeRole,
+      channel: "sftp",
       ...(observedHostKey !== undefined && { observedHostKey }),
       abortMarker: {
         arm: async (sessionKey, role) => {
@@ -148,6 +161,9 @@ export async function openSftpRunConnection(
   } catch (error) {
     await abandon();
     if (signal.aborted) throw signal.reason as Error;
+    // Core's message names configuration keys the web app does not set.
+    if (error instanceof BilateralModeMismatchError)
+      throw new BrowserSftpFileHandlingMismatchError();
     // Marked so the alert shows the refusal and its browser step in place of
     // its fixed partner-verification or temporary-connection copy
     // (`hasRecoveryHint`).

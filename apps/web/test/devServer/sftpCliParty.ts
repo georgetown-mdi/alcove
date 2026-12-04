@@ -34,6 +34,9 @@ export interface CliSftpPartyRequest {
   invitation?: string;
   /** The shared directory on the server, as an SFTP path. */
   remotePath: string;
+  /** For the inviter seat: an SFTP relay url its invitation names, with the
+   * server it connects to, through `alcove invite --sftp-relay`. */
+  sftpRelay?: string;
 }
 
 /** A CLI party whose exchange is running. */
@@ -56,8 +59,10 @@ export interface CliSftpPartyOutcome {
   output: string;
 }
 
-/** A hard deadline on each `alcove` invocation, past the peer budget below. */
-const CLI_DEADLINE_MS = 180_000;
+/** A hard deadline on each `alcove` invocation, past the peer budget below
+ * and past a whole exchange with a browser party polling at the core default
+ * interval, as a hosted screen's run does. */
+const CLI_DEADLINE_MS = 270_000;
 
 /** The CLI party's wait for the browser party, and for each of its messages. */
 const PEER_TIMEOUT_MS = 120_000;
@@ -150,8 +155,9 @@ function spawnExchange(work: string): RunningParty {
 /**
  * Seat the CLI party, fill in the connection its configuration needs to
  * reach `sshd` directly, and start its `alcove exchange`. The inviter seat
- * mints an offline invitation, whose configuration names no endpoint; the
- * acceptor seat accepts the browser party's, whose endpoint names the server.
+ * mints an offline invitation, whose configuration names no endpoint, or,
+ * given an SFTP relay, one naming the server and the relay; the acceptor seat
+ * accepts the browser party's, whose endpoint names the server.
  */
 export async function startCliSftpParty(
   sshd: NativeSshdHandle,
@@ -178,6 +184,24 @@ export async function startCliSftpParty(
       });
       expectCliSucceeded(invite, "invite");
       invitation = invitationFrom(invite);
+      // The terms come from the first invite, the server from the connection
+      // filled in after it, and the relay from the flag, so a second invite
+      // names the server and the relay a browser accepts through. It mints
+      // the secret afresh, so the first one's key file goes first.
+      if (request.sftpRelay !== undefined) {
+        fillInConnection(
+          configPath,
+          connectionBlock(sshd, keyPath, request.remotePath),
+        );
+        rmSync(path.join(work, ".alcove.key"));
+        const naming = await startCli({
+          args: ["invite", "--sftp-relay", request.sftpRelay],
+          cwd: work,
+          timeoutMs: CLI_DEADLINE_MS,
+        });
+        expectCliSucceeded(naming, "invite");
+        invitation = invitationFrom(naming);
+      }
     } else {
       if (request.invitation === undefined)
         throw new Error("the acceptor seat needs the browser's invitation");

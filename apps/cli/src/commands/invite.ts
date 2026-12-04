@@ -33,6 +33,7 @@ import {
   isBareFolderName,
   lastPathSegment,
   safeParseConnectionConfigAwaitingAddress,
+  sftpRelayUrlRefusal,
 } from "@alcove/core";
 import type {
   ConnectionConfig,
@@ -261,7 +262,53 @@ export function builder(cmd: Argv): Argv {
         "filedrop configuration with inbound_path and outbound_path, only: " +
         "the name the invitation gives the outbound folder, in place of the " +
         "last part of its path.",
+    })
+    .option("sftp-relay", {
+      type: "string",
+      describe:
+        "sftp invitation only: the wss:// url of the SFTP relay in front of " +
+        "the server, which the invitation names so a partner using the web " +
+        "app can reach the server (for example " +
+        "wss://sftp-relay.example.org/sftp). The command itself connects " +
+        "over SSH and does not use it.",
     });
+}
+
+/**
+ * Read `--sftp-relay` off parsed args: `undefined` when absent, a
+ * {@link UsageError} naming the flag when repeated or refused by core's SFTP
+ * relay url rule.
+ *
+ * @internal exported for testing
+ */
+export function sftpRelayFlag(argv: Arguments): string | undefined {
+  const raw = singleValue(argv, "sftp-relay");
+  if (raw === undefined) return undefined;
+  const value = String(raw);
+  const refusal = sftpRelayUrlRefusal(value, "--sftp-relay");
+  if (refusal !== undefined) throw new UsageError(`${refusal.message}.`);
+  return value;
+}
+
+/**
+ * The invitation endpoint with `sftpRelay` named on it where both are sftp
+ * and set; otherwise `endpoint` unchanged, with a warning when the flag was
+ * given and the invitation names no sftp server.
+ */
+function withSftpRelay<T extends ConnectionEndpoint | undefined>(
+  endpoint: T,
+  sftpRelay: string | undefined,
+  log: { warn: (message: string) => void },
+): T {
+  if (sftpRelay === undefined) return endpoint;
+  if (endpoint?.channel === "sftp")
+    return { ...endpoint, relayUrl: sftpRelay } as T;
+  log.warn(
+    "--sftp-relay applies only to an invitation that names an SFTP server: " +
+      "one over an sftp:// or ssh:// URL, or an offline invitation from a " +
+      "configuration whose sftp connection names its host, so it was ignored.",
+  );
+  return endpoint;
 }
 
 /**
@@ -901,6 +948,7 @@ export async function validateInvite(
       lifetimeSeconds,
     );
   warnFolderNamesIgnored(folderNames, undefined, log);
+  withSftpRelay(undefined, params.sftpRelay, log);
   return validateInviteFromInput(params, resolved, lifetimeSeconds);
 }
 
@@ -920,6 +968,8 @@ interface ValidateInviteParams {
   /** The folder names `--folder-name` / `--outbound-folder-name` give, applied
    * on an invitation over a file:// URL or from a filedrop configuration. */
   folderNames?: InvitationFolderNames;
+  /** The SFTP relay url `--sftp-relay` gives, named on an sftp invitation. */
+  sftpRelay?: string;
   log: ReturnType<typeof getLogger>;
 }
 
@@ -1076,14 +1126,17 @@ async function validateOnlineInvite(
   // `--outbound-path` override is reflected. On webrtc it is all the acceptor
   // needs to reach this party's own coordination server; a filedrop folder is
   // named, never located, as on the offline path.
-  const connectionEndpoint =
+  const connectionEndpoint = withSftpRelay(
     connection.channel === "filedrop"
       ? filedropInvitationEndpoint(
           connection,
           params.folderNames ?? {},
           URL_FOLDER_SOURCES,
         )
-      : invitationEndpoint(connection, { turn: "--turn", stun: "--stun" });
+      : invitationEndpoint(connection, { turn: "--turn", stun: "--stun" }),
+    params.sftpRelay,
+    log,
+  );
   warnFolderNamesIgnored(params.folderNames ?? {}, connectionEndpoint, log);
   if (connectionEndpoint.channel === "filedrop")
     log.info(filedropFolderNamesNotice(connectionEndpoint));
@@ -1328,7 +1381,7 @@ async function validateInviteFromConfig(
           endpointFieldsComplete,
         )
       : undefined;
-  const connectionEndpoint =
+  const connectionEndpoint = withSftpRelay(
     connection?.channel === "webrtc"
       ? offlineWebRTCEndpoint(connection)
       : connection !== undefined && provisionedAddress !== undefined
@@ -1338,7 +1391,10 @@ async function validateInviteFromConfig(
               fileSyncConnectionStatingHost(fileSyncConnection),
               params.folderNames ?? {},
             )
-          : undefined;
+          : undefined,
+    params.sftpRelay,
+    log,
+  );
   warnFolderNamesIgnored(params.folderNames ?? {}, connectionEndpoint, log);
   if (connectionEndpoint?.channel === "filedrop")
     log.info(filedropFolderNamesNotice(connectionEndpoint));
@@ -1546,6 +1602,7 @@ export async function handler(argv: Arguments): Promise<void> {
         folderName: folderNameFlag(argv, "folder-name"),
         outboundFolderName: folderNameFlag(argv, "outbound-folder-name"),
       };
+      const sftpRelay = sftpRelayFlag(argv);
       const positionals = (argv["args"] as Array<string> | undefined) ?? [];
       // This command sets unknown-options-as-args, so a mistyped `--flag` lands
       // in the positionals rather than being rejected by the top-level
@@ -1574,6 +1631,7 @@ export async function handler(argv: Arguments): Promise<void> {
         csvDelimiter,
         ownRelay,
         folderNames,
+        ...(sftpRelay !== undefined && { sftpRelay }),
         log,
       });
 

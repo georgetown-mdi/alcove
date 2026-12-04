@@ -13,6 +13,7 @@
 export {
   AcceptedTermsShapeError,
   AuthenticationError,
+  BilateralModeMismatchError,
   ConnectionError,
   DeliveryUnconfirmedError,
   DirectoryListingBoundsError,

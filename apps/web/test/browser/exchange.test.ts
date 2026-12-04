@@ -109,8 +109,8 @@ vi.mock("@psi/invitation", async (importOriginal) => {
 });
 
 // The hosted SFTP run's connection, which loads by dynamic import: the probe
-// presents a fixed key, and the open records what the run signs in with and
-// stops there, so nothing dials.
+// records each check of the server's key and presents a fixed key, and the
+// open records what the run signs in with and stops there, so nothing dials.
 const PRESENTED_KEY = {
   fingerprint: `SHA256:${"B".repeat(43)}`,
   keyType: "ssh-ed25519",
@@ -120,13 +120,12 @@ const sftpRunHarness = vi.hoisted(() => ({
   openedWith: [] as Array<Record<string, unknown>>,
 }));
 vi.mock("@psi/transport/sftpRunConnection", () => ({
-  browserSftpHostKeyProbe: (endpoint: unknown) => {
+  browserSftpHostKeyProbe: (endpoint: unknown) => () => {
     sftpRunHarness.probedWith.push(endpoint);
-    return () =>
-      Promise.resolve({
-        fingerprint: `SHA256:${"B".repeat(43)}`,
-        keyType: "ssh-ed25519",
-      });
+    return Promise.resolve({
+      fingerprint: `SHA256:${"B".repeat(43)}`,
+      keyType: "ssh-ed25519",
+    });
   },
   openSftpRunConnection: (options: Record<string, unknown>) => {
     sftpRunHarness.openedWith.push(options);
@@ -3611,10 +3610,16 @@ describe("a hosted SFTP invite run in this tab", () => {
     sftpRunHarness.openedWith.length = 0;
   });
 
-  /** Run a captured run's acquire up to its open, trusting the key the probe
-   * presents when the screen asks, and return what the open was given. */
-  async function acquireUpToTheOpen(index: number) {
+  /** Run a captured run's acquire up to its open and return what the open was
+   * given. The first run on an invitation checks the server's key, which the
+   * screen asks about and this trusts; a later one uses the key kept in the
+   * page, with no check and no question. */
+  async function acquireUpToTheOpen(
+    index: number,
+    { confirm = index === 0 }: { confirm?: boolean } = {},
+  ) {
     const opened = sftpRunHarness.openedWith.length;
+    const probed = sftpRunHarness.probedWith.length;
     const acquired = lifecycleCall(index)
       .acquire({
         signal: new AbortController().signal,
@@ -3625,9 +3630,17 @@ describe("a hosted SFTP invite run in this tab", () => {
         onRunNotice: () => {},
       })
       .catch((error: unknown) => error);
-    await page.getByRole("button", { name: "Trust this key" }).click();
+    if (confirm)
+      await page.getByRole("button", { name: "Trust this key" }).click();
     expect(await acquired).toEqual(new Error("the test stops at the open"));
+    expect(sftpRunHarness.probedWith).toHaveLength(probed + (confirm ? 1 : 0));
+    expect(page.getByRole("dialog").query()).toBeNull();
     expect(sftpRunHarness.openedWith).toHaveLength(opened + 1);
+    expect(sftpRunHarness.openedWith[opened]).toMatchObject({
+      connection: {
+        server: { hostKeyFingerprint: PRESENTED_KEY.fingerprint },
+      },
+    });
     return sftpRunHarness.openedWith[opened];
   }
 
@@ -3751,12 +3764,21 @@ describe("a hosted SFTP invite run in this tab", () => {
       .getByLabelText(RETRY_PASSWORD_LABEL, { exact: true });
     await expect.element(retype).toHaveValue("");
     await userEvent.fill(retype, RETYPED);
+    // The kept key lives in this page's memory, so it lasts only while Try
+    // again leaves the page loaded: a marker on the window outlives the retry.
+    const marker = {};
+    (window as unknown as { tryAgainMarker?: object }).tryAgainMarker = marker;
     await page.getByRole("button", { name: "Try again" }).click();
 
     await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
     expect(lifecycleCall(1).sharedSecret).toBe(first.sharedSecret);
     expect(await acquireUpToTheOpen(1)).toMatchObject({ password: RETYPED });
+    expect(
+      (window as unknown as { tryAgainMarker?: object }).tryAgainMarker,
+    ).toBe(marker);
+    delete (window as unknown as { tryAgainMarker?: object }).tryAgainMarker;
     expect(storedAndAddressed()).not.toContain(RETYPED);
+    expect(storedAndAddressed()).not.toContain(PRESENTED_KEY.fingerprint);
   });
 
   /** Raise `fail` and wait for the alert's `action`, returning every value

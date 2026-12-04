@@ -16,12 +16,12 @@ import type { ReactElement } from "react";
 export const HOST_KEY_CONFIRM_TITLE = "Trust this SFTP server's key?";
 
 /**
- * What trusting the key does for a one-off run, which keeps the pin in the
- * copy of the connection `establishBrowserHostKeyTrust` returns for that run.
+ * What trusting the key does for a one-off run, whose page keeps the key in
+ * memory for that invitation (`ConfirmedHostKeyMemory`).
  */
 export const HOST_KEY_TRUST_EFFECT =
-  "Trusting it lets this run sign in to the server. The key is used for " +
-  "this run only and is not saved.";
+  "Trusting it lets this exchange sign in to the server. Alcove keeps the " +
+  "key for this invitation until you close this page, and does not save it.";
 
 interface Pending {
   presented: PresentedHostKey;
@@ -30,8 +30,8 @@ interface Pending {
 }
 
 /**
- * The first-use check of an SFTP server reached through this browser's own
- * relay, for a one-off run: `confirmPresentedKey` shows the server and the key
+ * The first-use check of an SFTP server, for a one-off run through either
+ * party's relay: `confirmPresentedKey` shows the server and the key
  * it presented and resolves true only on the operator's yes, for
  * `establishBrowserHostKeyTrust`. The caller renders `dialog`. Closing the
  * dialog answers no, as do a newer request, for the one it replaces, and the

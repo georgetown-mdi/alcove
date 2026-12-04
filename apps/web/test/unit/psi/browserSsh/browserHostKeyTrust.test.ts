@@ -26,15 +26,12 @@ function sftpConnection(
   };
 }
 
-function deps(
-  answers: { confirm?: boolean; entered?: string } = {},
-): BrowserHostKeyTrustDeps {
+function deps(answers: { confirm?: boolean } = {}): BrowserHostKeyTrustDeps {
   return {
     probe: vi.fn(() =>
       Promise.resolve({ fingerprint: PRESENTED, keyType: "ssh-ed25519" }),
     ),
     confirmPresentedKey: vi.fn(() => Promise.resolve(answers.confirm ?? false)),
-    enterServerFingerprint: vi.fn(() => Promise.resolve(answers.entered)),
   };
 }
 
@@ -43,11 +40,11 @@ describe("establishBrowserHostKeyTrust", () => {
     ["a lone file reference", "@host_key.txt"],
     ["a file reference beside a valid pin", [PUBLISHED, "@host_key.txt"]],
   ])("refuses %s before reaching the server", async (_name, pin) => {
-    const steps = deps({ confirm: true, entered: PUBLISHED });
+    const steps = deps({ confirm: true });
     await expect(
       establishBrowserHostKeyTrust(
         sftpConnection(pin),
-        { attended: true, relay: "own" },
+        { attended: true },
         steps,
       ),
     ).rejects.toThrow(
@@ -59,57 +56,35 @@ describe("establishBrowserHostKeyTrust", () => {
       ),
     );
     expect(steps.probe).not.toHaveBeenCalled();
-    expect(steps.enterServerFingerprint).not.toHaveBeenCalled();
   });
 
-  test("leaves a pinned connection as it is and asks nothing", async () => {
-    const steps = deps();
-    const connection = sftpConnection(PUBLISHED);
-    const trust = await establishBrowserHostKeyTrust(
-      connection,
-      { attended: false, relay: "invitation" },
-      steps,
-    );
-    expect(trust).toEqual({ connection });
-    expect(steps.probe).not.toHaveBeenCalled();
-    expect(steps.confirmPresentedKey).not.toHaveBeenCalled();
-    expect(steps.enterServerFingerprint).not.toHaveBeenCalled();
-  });
-
-  test.each(["own", "invitation"] as const)(
-    "refuses an unattended run with an empty pin list through the %s relay without reaching the server",
-    async (relay) => {
-      const steps = deps({ confirm: true, entered: PUBLISHED });
-      await expect(
-        establishBrowserHostKeyTrust(
-          sftpConnection([]),
-          { attended: false, relay },
-          steps,
-        ),
-      ).rejects.toThrow(/host key is not pinned/);
+  test.each([true, false])(
+    "leaves a pinned connection as it is and asks nothing (attended: %s)",
+    async (attended) => {
+      const steps = deps();
+      const connection = sftpConnection(PUBLISHED);
+      const trust = await establishBrowserHostKeyTrust(
+        connection,
+        { attended },
+        steps,
+      );
+      expect(trust).toEqual({ connection });
       expect(steps.probe).not.toHaveBeenCalled();
-      expect(steps.enterServerFingerprint).not.toHaveBeenCalled();
+      expect(steps.confirmPresentedKey).not.toHaveBeenCalled();
     },
   );
 
-  test("takes the first-use route for an attended run with an empty pin list", async () => {
-    const trust = await establishBrowserHostKeyTrust(
-      sftpConnection([]),
-      { attended: true, relay: "own" },
-      deps({ confirm: true }),
-    );
-    expect(trust.newPin).toBe(PRESENTED);
-    expect(trust.connection.server.hostKeyFingerprint).toBe(PRESENTED);
-  });
-
-  test.each(["own", "invitation"] as const)(
-    "refuses an unattended first use through the %s relay without reaching the server",
-    async (relay) => {
-      const steps = deps({ confirm: true, entered: PUBLISHED });
+  test.each([
+    ["no pin", undefined],
+    ["an empty pin list", []],
+  ])(
+    "refuses an unattended run with %s without reaching the server",
+    async (_name, pin) => {
+      const steps = deps({ confirm: true });
       await expect(
         establishBrowserHostKeyTrust(
-          sftpConnection(),
-          { attended: false, relay },
+          sftpConnection(pin),
+          { attended: false },
           steps,
         ),
       ).rejects.toThrow(
@@ -123,12 +98,22 @@ describe("establishBrowserHostKeyTrust", () => {
     },
   );
 
-  test("through the party's own relay, pins the presented key on a yes", async () => {
+  test("takes the first-use route for an attended run with an empty pin list", async () => {
+    const trust = await establishBrowserHostKeyTrust(
+      sftpConnection([]),
+      { attended: true },
+      deps({ confirm: true }),
+    );
+    expect(trust.newPin).toBe(PRESENTED);
+    expect(trust.connection.server.hostKeyFingerprint).toBe(PRESENTED);
+  });
+
+  test("pins the presented key on a yes", async () => {
     const steps = deps({ confirm: true });
     const connection = sftpConnection();
     const trust = await establishBrowserHostKeyTrust(
       connection,
-      { attended: true, relay: "own" },
+      { attended: true },
       steps,
     );
     expect(steps.confirmPresentedKey).toHaveBeenCalledWith(
@@ -138,15 +123,14 @@ describe("establishBrowserHostKeyTrust", () => {
     expect(trust.newPin).toBe(PRESENTED);
     expect(trust.connection.server.hostKeyFingerprint).toBe(PRESENTED);
     expect(connection.server.hostKeyFingerprint).toBeUndefined();
-    expect(steps.enterServerFingerprint).not.toHaveBeenCalled();
   });
 
-  test("through the party's own relay, names the server's port where the connection sets one", async () => {
+  test("names the server's port where the connection sets one", async () => {
     const steps = deps({ confirm: true });
     const connection = sftpConnection();
     await establishBrowserHostKeyTrust(
       { ...connection, server: { ...connection.server, port: 2222 } },
-      { attended: true, relay: "own" },
+      { attended: true },
       steps,
     );
     expect(steps.confirmPresentedKey).toHaveBeenCalledWith(expect.anything(), {
@@ -155,10 +139,10 @@ describe("establishBrowserHostKeyTrust", () => {
     });
   });
 
-  test("through the party's own relay, a no pins nothing", async () => {
+  test("a no pins nothing", async () => {
     const refusal = establishBrowserHostKeyTrust(
       sftpConnection(),
-      { attended: true, relay: "own" },
+      { attended: true },
       deps({ confirm: false }),
     );
     await expect(refusal).rejects.toThrow(
@@ -168,45 +152,4 @@ describe("establishBrowserHostKeyTrust", () => {
       BrowserHostKeyFirstUseRefusedError,
     );
   });
-
-  test("through the invitation's relay, pins the entered fingerprint and never the presented key", async () => {
-    const steps = deps({ confirm: true, entered: `  ${PUBLISHED}\n` });
-    const trust = await establishBrowserHostKeyTrust(
-      sftpConnection(),
-      { attended: true, relay: "invitation" },
-      steps,
-    );
-    expect(trust.newPin).toBe(PUBLISHED);
-    expect(trust.connection.server.hostKeyFingerprint).toBe(PUBLISHED);
-    expect(steps.probe).not.toHaveBeenCalled();
-    expect(steps.confirmPresentedKey).not.toHaveBeenCalled();
-  });
-
-  test.each([
-    ["nothing entered", undefined, /No host key fingerprint was entered/],
-    ["a blank entry", "   ", /No host key fingerprint was entered/],
-    [
-      "a signing fingerprint",
-      "Q".repeat(42) + "A",
-      /is not a host key fingerprint/,
-    ],
-    [
-      "a non-canonical last character",
-      `SHA256:${"Q".repeat(42)}B`,
-      /is not a host key fingerprint/,
-    ],
-  ])(
-    "through the invitation's relay, refuses %s",
-    async (_name, entered, message) => {
-      const refusal = establishBrowserHostKeyTrust(
-        sftpConnection(),
-        { attended: true, relay: "invitation" },
-        deps({ entered }),
-      );
-      await expect(refusal).rejects.toThrow(message);
-      await expect(refusal).rejects.toBeInstanceOf(
-        BrowserHostKeyFirstUseRefusedError,
-      );
-    },
-  );
 });
