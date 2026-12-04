@@ -260,20 +260,62 @@ export const PARTNER_REFUSED_SET_REMEDY =
  * between-visit notification, in the one-off exchange's words. */
 export const PARTNER_REFUSED_CERTIFICATE_TITLE = "Your partner signs receipts";
 
-/** What stopped such a run, completing a sentence that ends "stopped
- * because". A recurring exchange signs nothing, so it is true of either
- * refusal. */
+/** What stopped such a run on an exchange that signs nothing, completing a
+ * sentence that ends "stopped because". */
 export const PARTNER_REFUSED_CERTIFICATE_PROBLEM =
   "your partner signs receipts and this exchange does not";
 
-/** The remedy for such a run, live or recorded, in the words every surface
- * states it in: a recurring exchange signs nothing, so either refusal takes
- * the step for one that does not sign (docs/WEB_APP.md, Running it again). */
+/** The remedy for such a run on an exchange that signs nothing, live or
+ * recorded, in the words every surface states it in (docs/WEB_APP.md, Running
+ * it again). */
 export const RECURRING_CERTIFICATE_REMEDY =
   "To keep running this exchange, ask your partner to stop signing receipts " +
-  "for it. Or, to sign receipts, run each exchange by hand: set up a new " +
-  "exchange with 'Sign a receipt' turned on under 'Signed receipt'. A " +
-  "recurring exchange cannot sign receipts yet.";
+  "for it. Or, to sign receipts, set up a new exchange with 'Sign a receipt' " +
+  "turned on under 'Signed receipt' and save it to run again.";
+
+/** The title over a run of an exchange that signs, stopped by a partner that
+ * holds another fingerprint for this party, in the one-off exchange's words. */
+export const PARTNER_PINNED_OTHER_FINGERPRINT_TITLE =
+  "Your partner has a different fingerprint for you";
+
+/** What stopped such a run, completing a sentence that ends "stopped
+ * because". */
+export const PARTNER_PINNED_OTHER_FINGERPRINT_PROBLEM =
+  "your partner has a different signing fingerprint on file for you";
+
+/** The remedy for such a run, live or recorded. */
+export const PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY =
+  "Send your partner the fingerprint of the identity this exchange signs " +
+  "with ('Copy fingerprint' under 'Signing identities' on the home page), " +
+  "for them to replace the one they hold, then run this exchange again.";
+
+/** The title over a run of an exchange that signs, stopped because this
+ * browser refused the certificate the partner presented. */
+export const REFUSED_PARTNER_CERTIFICATE_TITLE =
+  "Your partner's signing certificate was refused";
+
+/** What stopped such a run, completing a sentence that ends "stopped
+ * because". The record does not hold which refusal it was, so it names each. */
+export const REFUSED_PARTNER_CERTIFICATE_PROBLEM =
+  "the signing certificate your partner presented is missing, damaged, for " +
+  "another name, or not the one this exchange holds for them";
+
+/** The remedy for such a run, live or recorded, for this party's side: a
+ * re-invite drops the partner's pin, so the first run on the new invitation
+ * takes the certificate the partner presents then. */
+export function refusedPartnerCertificateRemedy(
+  side: "inviter" | "acceptor",
+): string {
+  return (
+    "Ask your partner whether they changed how they sign. If they now sign " +
+    "with another identity, " +
+    (side === "inviter"
+      ? "re-invite your partner"
+      : "ask your partner to re-invite you") +
+    ": the first run on the new invitation takes the certificate they " +
+    "present then."
+  );
+}
 
 /** The title over a run stopped because the partner could not save the new
  * shared secret this side had saved; shared by the one-shot exchange, a

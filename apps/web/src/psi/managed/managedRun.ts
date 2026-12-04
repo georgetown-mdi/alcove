@@ -21,9 +21,11 @@
 import {
   InternalConsistencyError,
   LinkageTermsUnsatisfiableError,
+  PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
   PeerAbortError,
+  ReceiptVerificationError,
   RoundCapacityError,
   TermsChangeRefusedError,
   classifyFailure,
@@ -64,6 +66,7 @@ import { RotationPersistError, failedRun, missedRun } from "./managedRunRotate";
 import { ManagedExchangeLockUnavailableError } from "./managedExchangeLock";
 import { ManagedRelayRegistrationError } from "./managedRelayRegistration";
 import { ManagedRunStoppedError } from "./managedWindowRuns";
+import { ManagedSigningIdentityMissingError } from "./managedSigningIdentity";
 import { ManagedTermsChangeTakenOnError } from "./managedTermsProposal";
 
 import type { RoundSetLimitError } from "@alcove/core";
@@ -413,6 +416,24 @@ function isPartnerRefusedCertificate(error: unknown): boolean {
   return failureCauseOf(error)?.kind === "partner-refused-certificate";
 }
 
+const OWN_PARTNER_CERTIFICATE_REFUSALS: ReadonlySet<string> = new Set(
+  Object.values(PARTNER_CERTIFICATE_REFUSAL_MESSAGES),
+);
+
+// This run's own refusal of the certificate the partner presented, raised at
+// the terms exchange before any linkage key or data moves: the same
+// certificate refuses the same way at every run. Identified by the literal
+// core raised, as the one-off exchange's copy identifies it.
+function isRefusedPartnerCertificate(error: unknown): boolean {
+  for (let link = error; link instanceof Error; link = link.cause)
+    if (
+      link instanceof ReceiptVerificationError &&
+      OWN_PARTNER_CERTIFICATE_REFUSALS.has(link.message)
+    )
+      return true;
+  return false;
+}
+
 /**
  * The `lastRun` bookkeeping for a failed run the runner (not the critical
  * section) classifies, or `undefined` for a failure whose bookkeeping is owned
@@ -438,6 +459,8 @@ function isPartnerRefusedCertificate(error: unknown): boolean {
  * - {@link ManagedRunStoppedError}: unrecorded -- this window's re-invite or
  *   relay enrollment stopped the run before its key exchange started, so
  *   nothing failed and the partner saw no key exchange.
+ * - {@link ManagedSigningIdentityMissingError}: unrecorded -- the run stopped
+ *   before connecting, and the identity store already holds what is missing.
  * - {@link ManagedExchangeNotRunnableError}: records `custody-unreadable` --
  *   the stored copy the run would rotate could not be used, refused before
  *   the input or any connection, and it refuses the same way at the next run.
@@ -468,7 +491,11 @@ function isPartnerRefusedCertificate(error: unknown): boolean {
  * identically until the two parties agree on them. The partner's abort over
  * this party's signing certificate (core's `partner-refused-certificate`
  * cause) records `partner-refused-certificate`: the partner refuses the same
- * way until one side changes how it signs. `aborted` then records
+ * way until one side changes how it signs. This run's own refusal of the
+ * certificate the partner presented ({@link isRefusedPartnerCertificate})
+ * records `refused-partner-certificate`: it is raised at the terms exchange,
+ * before any linkage key or data moves, and refuses identically until the pin
+ * or the partner's signing changes. `aborted` then records
  * `cancelled`, before this party's refusal of what the partner sent
  * ({@link isPartnerProtocolRefusal}): a stopped run's teardown can cut a frame
  * short and raise that refusal. The refusal of a partner's local-fault abort
@@ -500,7 +527,8 @@ export function rerunFailureLastRun(
     error instanceof ManagedRelayRegistrationError ||
     error instanceof ManagedTermsChangeTakenOnError ||
     error instanceof ManagedExchangeSecretChangedError ||
-    error instanceof ManagedRunStoppedError
+    error instanceof ManagedRunStoppedError ||
+    error instanceof ManagedSigningIdentityMissingError
   )
     return undefined;
   if (error instanceof ManagedExchangeNotRunnableError)
@@ -537,6 +565,8 @@ export function rerunFailureLastRun(
     return failedRun(at, "failed", "partner-refused-terms");
   if (isPartnerRefusedCertificate(error))
     return failedRun(at, "failed", "partner-refused-certificate");
+  if (isRefusedPartnerCertificate(error))
+    return failedRun(at, "failed", "refused-partner-certificate");
   if (aborted) return failedRun(at, "failed", "cancelled");
   if (isPartnerStopAtMatchingStart(error))
     return failedRun(at, "failed", "partner-stop-at-matching-start");
@@ -551,12 +581,14 @@ export function rerunFailureLastRun(
 }
 
 /** The benign outcomes a surface classifies without attack framing. The first
- * five are read before any connection is attempted; `"missed"` is read after a
+ * five, and `"signing-identity-missing"`, are read before any connection is
+ * attempted; `"missed"` is read after a
  * connection attempt found no partner, `"too-large"` before connecting or
  * after the terms exchange, `"partner-set-too-large"`,
  * `"partner-refused-set"` and `"partner-storage"` after the terms exchange,
  * `"partner-refused-terms"`
  * at the terms exchange, `"partner-refused-certificate"` after it,
+ * `"refused-partner-certificate"` at the terms exchange,
  * `"partner-protocol-refusal"` at any point from the
  * version hello on (a version refusal is unauthenticated, so whoever passes
  * frames between the parties can cause it), `"relay-registration"` before
@@ -577,6 +609,8 @@ export type BenignRerunOutcome =
   | "partner-storage"
   | "partner-refused-terms"
   | "partner-refused-certificate"
+  | "refused-partner-certificate"
+  | "signing-identity-missing"
   | "partner-protocol-refusal"
   | "relay-registration"
   | "stopped";
@@ -644,6 +678,9 @@ export function benignRerunOutcome(
   if (termsDifferenceRefusedBy(error) === "partner")
     return "partner-refused-terms";
   if (isPartnerRefusedCertificate(error)) return "partner-refused-certificate";
+  if (isRefusedPartnerCertificate(error)) return "refused-partner-certificate";
+  if (error instanceof ManagedSigningIdentityMissingError)
+    return "signing-identity-missing";
   if (isPartnerProtocolRefusal(error)) return "partner-protocol-refusal";
   if (error instanceof ManagedRelayRegistrationError)
     return "relay-registration";

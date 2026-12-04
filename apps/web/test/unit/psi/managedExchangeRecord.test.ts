@@ -29,11 +29,13 @@ import {
   MAX_SCHEDULE_INTERVAL_DAYS,
   NO_DEFAULT_RELAY_REFUSAL,
   NO_HELD_APP_UPDATE,
+  NO_SIGNING_IDENTITY,
   NO_STANDING_CONDITION,
   applyManagedExchangeCompromiseResponse,
   applyManagedExchangeImportReplace,
   applyManagedExchangeLastRun,
   applyManagedExchangeLocalEdits,
+  applyManagedExchangePartnerSigningPin,
   applyManagedExchangePayloadReceiveFill,
   applyManagedExchangePreviousSecretDropped,
   applyManagedExchangeReinviteRotation,
@@ -47,8 +49,10 @@ import {
   channelThisAppDoesNotRun,
   composeManagedExchangeFile,
   diagnoseManagedExchangeRecord,
+  documentPartsThisAppDoesNotRun,
   managedAllowedRelays,
   managedOwnRelayRead,
+  managedSigningFingerprint,
   parseManagedExchangeRecord,
   partitionReadableManagedExchanges,
   recentRunsOf,
@@ -87,6 +91,13 @@ import type {
 } from "@psi/managed/managedExchangeRecord";
 
 const TEST_RETIRED = { verifier: "A".repeat(43), at: 0 };
+
+/** A certificate fingerprint of the canonical form, for this browser's own
+ * signing identity. */
+const SIGNING_FINGERPRINT = `${"S".repeat(42)}A`;
+
+/** Another, for the partner's certificate. */
+const PARTNER_FINGERPRINT = `${"P".repeat(42)}A`;
 
 const linkageTerms = getDefaultLinkageTerms("County Health Dept");
 
@@ -308,6 +319,7 @@ describe("no-input-content invariant", () => {
       "schemaVersion",
       "sharedSecret",
       "side",
+      "signingIdentity",
       "standingCondition",
       "workingDirectoryHandle",
     ]);
@@ -403,7 +415,7 @@ describe("a record an earlier version stored", () => {
 describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
   test("rejects an unrecognized schemaVersion rather than migrating", () => {
     const record = buildManagedExchangeRecord(newExchange());
-    const future = { ...record, schemaVersion: "alcove-managed-exchange/v7" };
+    const future = { ...record, schemaVersion: "alcove-managed-exchange/v8" };
     const result = safeParseManagedExchangeRecord(future);
     expect(result.success).toBe(false);
     expect(() => parseManagedExchangeRecord(future)).toThrow();
@@ -414,7 +426,7 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     expect(
       storedRecordAheadOfThisBuild({
         ...record,
-        schemaVersion: "alcove-managed-exchange/v7",
+        schemaVersion: "alcove-managed-exchange/v8",
       }),
     ).toBe(true);
     for (const schemaVersion of [
@@ -429,22 +441,42 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     expect(storedRecordAheadOfThisBuild({ ...record, label: 7 })).toBe(false);
   });
 
-  test("writes and accepts the v4 schemaVersion", () => {
+  test("writes and accepts the v7 schemaVersion", () => {
     const record = buildManagedExchangeRecord(newExchange());
-    expect(MANAGED_EXCHANGE_SCHEMA_VERSION).toBe("alcove-managed-exchange/v4");
-    expect(record.schemaVersion).toBe("alcove-managed-exchange/v4");
+    expect(MANAGED_EXCHANGE_SCHEMA_VERSION).toBe("alcove-managed-exchange/v7");
+    expect(record.schemaVersion).toBe("alcove-managed-exchange/v7");
+    expect(record.signingIdentity).toEqual(NO_SIGNING_IDENTITY);
     expect(safeParseManagedExchangeRecord(record).success).toBe(true);
   });
 
+  test("migrates a v4 record to one that signs nothing, leaving the stored value as it was", () => {
+    const record = buildManagedExchangeRecord(newExchange({ schedule }));
+    const stored: Record<string, unknown> = {
+      ...record,
+      schemaVersion: "alcove-managed-exchange/v4",
+    };
+    delete stored.signingIdentity;
+    const kept = structuredClone(stored);
+
+    const migrated = parseManagedExchangeRecord(stored);
+
+    expect(migrated).toEqual(record);
+    expect(migrated.signingIdentity).toEqual({ kind: "none" });
+    expect(runnableManagedExchange(migrated)).toBeDefined();
+    expect(stored).toEqual(kept);
+  });
+
   test.each(["alcove-managed-exchange/v5", "alcove-managed-exchange/v6"])(
-    "treats a record stored under %s as a later build's",
+    "refuses a record stored under the staging literal %s as an earlier version no step leads from",
     (schemaVersion) => {
       const stored = {
         ...buildManagedExchangeRecord(newExchange({ schedule })),
         schemaVersion,
       };
-      expect(storedRecordAheadOfThisBuild(stored)).toBe(true);
-      expect(safeParseManagedExchangeRecord(stored).success).toBe(false);
+      expect(storedRecordAheadOfThisBuild(stored)).toBe(false);
+      expect(() => parseManagedExchangeRecord(stored)).toThrow(
+        FormatMigrationError,
+      );
     },
   );
 
@@ -2406,7 +2438,7 @@ describe("diagnoseManagedExchangeRecord", () => {
     expect(() =>
       diagnoseManagedExchangeRecord({
         ...record,
-        schemaVersion: "alcove-managed-exchange/v7",
+        schemaVersion: "alcove-managed-exchange/v8",
       }),
     ).toThrow();
   });
@@ -2464,7 +2496,7 @@ describe("partitionReadableManagedExchanges", () => {
     const good = buildManagedExchangeRecord(newExchange({ label: "Good" }));
     const read = partitionReadableManagedExchanges(
       ["future", good.id],
-      [{ ...good, schemaVersion: "alcove-managed-exchange/v7" }, good],
+      [{ ...good, schemaVersion: "alcove-managed-exchange/v8" }, good],
     );
 
     expect(read.records.map((record) => record.id)).toEqual([good.id]);
@@ -3467,6 +3499,16 @@ describe("the configuration-only record", () => {
       },
     ],
     [
+      "signingIdentity",
+      {
+        exchangeFile: {
+          ...newExchange().exchangeFile,
+          signing: { mode: "certificate" },
+        },
+        signingIdentity: { kind: "browser", fingerprint: SIGNING_FINGERPRINT },
+      },
+    ],
+    [
       "workingDirectoryHandle",
       { workingDirectoryHandle: { name: "work" } as FileSystemDirectoryHandle },
     ],
@@ -3477,7 +3519,7 @@ describe("the configuration-only record", () => {
     "no expires, schedule, lastRun, recentRuns, rotationInFlightSince, " +
     "relayRegistrar, relayRegistrationPendingSince, ownRelay, " +
     "defaultRelayOn, rotationHistory, previousSharedSecret, held app " +
-    "update, default relay refusal, or platform handle";
+    "update, default relay refusal, signing identity, or platform handle";
 
   test.each(SECRET_BOUND_SAMPLES)(
     "refuses %s for the configuration-only rule, and admits it beside a secret",
@@ -3678,6 +3720,7 @@ describe("the rotation-in-flight marker", () => {
     "partner-storage": true,
     "partner-refused-terms": false,
     "partner-refused-certificate": false,
+    "refused-partner-certificate": false,
     "partner-protocol-refusal": false,
     "partner-stop-at-matching-start": false,
     "partner-stopped-responding": false,
@@ -4097,5 +4140,158 @@ describe("the exchange's own relays and default relay switch", () => {
         "command-line",
       ).ownRelay,
     ).toEqual(pairTurn);
+  });
+});
+
+describe("an exchange that signs its receipts", () => {
+  /** The fields of an exchange saved from a signed run: a `certificate`
+   * signing block, pinning the partner where `pin` is given, and this
+   * browser's identity. */
+  function signingFields(
+    pin: string | null = PARTNER_FINGERPRINT,
+    overrides: Partial<NewManagedExchange> = {},
+  ): NewManagedExchange {
+    return newExchange({
+      exchangeFile: composeManagedExchangeFile({
+        connection: webrtcLocator,
+        linkageTerms,
+        signing: {
+          mode: "certificate",
+          ...(pin !== null ? { partnerFingerprint: pin } : {}),
+        },
+      }),
+      signingIdentity: { kind: "browser", fingerprint: SIGNING_FINGERPRINT },
+      ...overrides,
+    });
+  }
+
+  test("holds a secret beside a certificate block and the identity it signs with", () => {
+    const record = buildManagedExchangeRecord(signingFields());
+
+    expect(runnableManagedExchange(record)).toBe(true);
+    expect(managedSigningFingerprint(record)).toBe(SIGNING_FINGERPRINT);
+    expect(record.exchangeFile.signing).toEqual({
+      mode: "certificate",
+      partnerFingerprint: PARTNER_FINGERPRINT,
+    });
+    expect(documentPartsThisAppDoesNotRun(record.exchangeFile)).toEqual([
+      "signing",
+    ]);
+    expect(
+      documentPartsThisAppDoesNotRun(
+        record.exchangeFile,
+        record.signingIdentity,
+      ),
+    ).toEqual([]);
+  });
+
+  test("refuses a secret beside a certificate block with no identity in this browser", () => {
+    expect(() =>
+      buildManagedExchangeRecord(
+        signingFields(PARTNER_FINGERPRINT, {
+          signingIdentity: NO_SIGNING_IDENTITY,
+        }),
+      ),
+    ).toThrow(/states no part this app cannot run/);
+  });
+
+  test("refuses a secret beside a session-derived block, an identity notwithstanding", () => {
+    expect(() =>
+      buildManagedExchangeRecord(
+        signingFields(PARTNER_FINGERPRINT, {
+          exchangeFile: {
+            ...exchangeFile(),
+            signing: { mode: "session-derived" },
+          },
+        }),
+      ),
+    ).toThrow();
+  });
+
+  test("holds an identity only beside a certificate block", () => {
+    expect(() =>
+      buildManagedExchangeRecord(
+        newExchange({
+          signingIdentity: {
+            kind: "browser",
+            fingerprint: SIGNING_FINGERPRINT,
+          },
+        }),
+      ),
+    ).toThrow(/signing mode is certificate/);
+  });
+
+  test("refuses an identity fingerprint not of the canonical form", () => {
+    expect(() =>
+      buildManagedExchangeRecord(
+        signingFields(PARTNER_FINGERPRINT, {
+          signingIdentity: { kind: "browser", fingerprint: "short" },
+        }),
+      ),
+    ).toThrow();
+  });
+
+  test("holds no schedule: a scheduled run here does not sign yet", () => {
+    expect(() =>
+      buildManagedExchangeRecord(
+        signingFields(PARTNER_FINGERPRINT, { schedule }),
+      ),
+    ).toThrow(/holds no schedule/);
+  });
+
+  test("a pin adopted at the first contact is stored, and the same one again changes nothing", () => {
+    const unpinned = runnableManagedExchangeOrRefuse(
+      buildManagedExchangeRecord(signingFields(null)),
+    );
+
+    const pinned = applyManagedExchangePartnerSigningPin(
+      unpinned,
+      PARTNER_FINGERPRINT,
+    );
+
+    expect(pinned.exchangeFile.signing?.partnerFingerprint).toBe(
+      PARTNER_FINGERPRINT,
+    );
+    expect(unpinned.exchangeFile.signing?.partnerFingerprint).toBeUndefined();
+    expect(
+      applyManagedExchangePartnerSigningPin(pinned, PARTNER_FINGERPRINT),
+    ).toBe(pinned);
+  });
+
+  test("a pin on file is never replaced", () => {
+    const pinned = runnableManagedExchangeOrRefuse(
+      buildManagedExchangeRecord(signingFields()),
+    );
+    expect(() =>
+      applyManagedExchangePartnerSigningPin(pinned, `${"Q".repeat(42)}A`),
+    ).toThrow(/never replaces/);
+  });
+
+  test("a pin is recorded only for an exchange that signs", () => {
+    expect(() =>
+      applyManagedExchangePartnerSigningPin(
+        runnableRecord(),
+        PARTNER_FINGERPRINT,
+      ),
+    ).toThrow(/certificate mode/);
+  });
+
+  test("a re-invite drops the partner pin and keeps the identity", () => {
+    const pinned = runnableManagedExchangeOrRefuse(
+      buildManagedExchangeRecord(signingFields()),
+    );
+
+    const reinvited = applyManagedExchangeReinviteRotation(
+      pinned,
+      {
+        sharedSecret: generateSharedSecret(),
+        expires: null,
+        signalingServer: { host: "signaling.example.org" },
+      },
+      TEST_RETIRED,
+    );
+
+    expect(reinvited.exchangeFile.signing).toEqual({ mode: "certificate" });
+    expect(reinvited.signingIdentity).toEqual(pinned.signingIdentity);
   });
 });

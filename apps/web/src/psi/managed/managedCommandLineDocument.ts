@@ -13,7 +13,8 @@
  * export injects from the local max-age policy and the parts this app holds
  * unchanged without running them ({@link DOCUMENT_PARTS_THIS_APP_DOES_NOT_RUN}:
  * a `signing` block, whose record is a configuration only unless its mode is
- * `none`). The shared
+ * `none`, or `certificate` beside a browser identity the record names). The
+ * shared
  * exchange-file schema is wider than both: it can represent a TURN
  * `credential`, a `provider_options` map, a PeerJS
  * `server.key`/`server.username`, and a shared secret, and the CLI resolves
@@ -88,6 +89,7 @@ const WIDEST_COMPOSITION: Required<ManagedExchangeFileComposition> = {
   csvDelimiter: "|",
   retentionDisposition: "composition probe",
   allowedRelays: ["relay.example.org"],
+  signing: { mode: "certificate" },
 };
 
 /** The document {@link WIDEST_COMPOSITION} composes. */

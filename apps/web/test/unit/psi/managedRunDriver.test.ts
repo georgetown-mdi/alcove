@@ -55,16 +55,22 @@ import {
   registerRotatedManagedRelayKey,
   retryPendingManagedRelayRegistration,
 } from "../../../src/psi/managed/managedRelayRegistration.js";
+import {
+  persistManagedRunPartnerSigningPin,
+  persistManagedRunPayloadReceiveFill,
+} from "../../../src/psi/managed/managedExchangeStore.js";
+import { ManagedSigningIdentityMissingError } from "../../../src/psi/managed/managedSigningIdentity.js";
 import { appendDisclosureRecordToStore } from "../../../src/psi/disclosureAccountingStore.js";
 import { authenticateExchange } from "../../../src/psi/authenticateExchange.js";
 import { buildRunOutputs } from "../../../src/psi/runOutputs.js";
 import { defaultRelayNotEnrolledNotice } from "../../../src/psi/transport/defaultRelayRefusal.js";
 import { disclosureRecord } from "../../utils/disclosureFixtures.js";
+import { getSigningIdentity } from "../../../src/psi/signingIdentityStore.js";
 import { noteUnfiledDisclosureRun } from "../../../src/psi/unfiledDisclosureStore.js";
 import { openPeerMessageConnection } from "../../../src/psi/transport/peerMessageConnection.js";
 import { parkWebSocketRelayConnection } from "../../../src/psi/transport/websocketRelayConnection.js";
-import { persistManagedRunPayloadReceiveFill } from "../../../src/psi/managed/managedExchangeStore.js";
 import { runManagedRerun } from "../../../src/psi/managed/managedRun.js";
+import { signedRunReceipt } from "../../../src/psi/signedRunReceipt.js";
 
 import {
   MOCKED_NEXT_SECRET,
@@ -89,6 +95,7 @@ import type {
   PsiBackendSelection,
   ReleasableTermsRotation,
   RendezvousRole,
+  SigningKeyHandle,
 } from "@alcove/core";
 
 import type {
@@ -99,6 +106,7 @@ import type {
 import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
 import type { PeerCloseOutcome } from "../../../src/psi/transport/waitForPeerClose.js";
 import type { RunOutputs } from "@psi/runOutputs";
+import type { SignedRunReceipt } from "../../../src/psi/signedRunReceipt.js";
 
 const log = getLogger("managedRunDriver");
 
@@ -253,8 +261,15 @@ vi.mock(
   async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
     persistManagedRunPayloadReceiveFill: vi.fn(() => Promise.resolve()),
+    persistManagedRunPartnerSigningPin: vi.fn(() => Promise.resolve()),
   }),
 );
+vi.mock("../../../src/psi/signingIdentityStore.js", () => ({
+  getSigningIdentity: vi.fn(() => Promise.resolve(undefined)),
+}));
+vi.mock("../../../src/psi/signedRunReceipt.js", () => ({
+  signedRunReceipt: vi.fn(),
+}));
 vi.mock("../../../src/psi/managed/managedPreparedExchange.js", () => ({
   prepareManagedRerunExchange: vi.fn(() =>
     minimalPreparedExchange({
@@ -326,6 +341,9 @@ const mockedRendezvous = vi.mocked(beginManagedRendezvous);
 const mockedRecordFromFailure = vi.mocked(exchangeRecordFromFailure);
 const mockedRecordOwedButUnbuilt = vi.mocked(exchangeRecordOwedButUnbuilt);
 const mockedRunExchange = vi.mocked(runExchange);
+const mockedGetSigningIdentity = vi.mocked(getSigningIdentity);
+const mockedPersistPin = vi.mocked(persistManagedRunPartnerSigningPin);
+const mockedSignedRunReceipt = vi.mocked(signedRunReceipt);
 storeRotationFirst(mockedRunExchange);
 const mockedOpen = vi.mocked(openPeerMessageConnection);
 const mockedWaitForIncoming = vi.mocked(waitForIncomingConnection);
@@ -354,12 +372,14 @@ const SIDE_VECTORS = (
 ).rendezvous.sides;
 
 /** Only the fields the driver itself reads: the side that picks the handshake
- * role, and the secret/terms/expiry it hands to boundaries that are mocked here. */
+ * role, the secret/terms/expiry it hands to boundaries that are mocked here,
+ * and the signing identity it loads before connecting. */
 const RECORD = {
   id: "record-under-test",
   side: "acceptor",
   sharedSecret: "stored-secret",
   exchangeFile: {},
+  signingIdentity: { kind: "none" },
 } as unknown as RunnableManagedExchangeRecord;
 
 /** The same record stored for the other rendezvous side. */
@@ -824,6 +844,7 @@ describe("runManagedExchangeInBrowser", () => {
       expect.anything(),
       expect.anything(),
       ";",
+      undefined,
     );
   });
 
@@ -2426,5 +2447,206 @@ describe("the relay registrations of a run whose allowed relays leave its own re
       }),
       expect.anything(),
     );
+  });
+});
+
+describe("a run of an exchange that signs its receipts", () => {
+  const OWN = `${"S".repeat(42)}A`;
+  const PARTNER = `${"P".repeat(42)}A`;
+  const SIGNER = { certificate: {} } as unknown as SigningKeyHandle;
+
+  /** {@link RECORD} signing with this browser's identity, pinning `pin` where
+   * one is given. */
+  function signingRecord(pin?: string): RunnableManagedExchangeRecord {
+    return {
+      ...RECORD,
+      exchangeFile: {
+        signing: {
+          mode: "certificate",
+          ...(pin !== undefined ? { partnerFingerprint: pin } : {}),
+        },
+      },
+      signingIdentity: { kind: "browser", fingerprint: OWN },
+    } as unknown as RunnableManagedExchangeRecord;
+  }
+
+  function runOptions(): RunExchangeOptions {
+    const [, , , options] = mockedRunExchange.mock.calls[0];
+    return options;
+  }
+
+  test.each([
+    ["holds no identity under its fingerprint", undefined],
+    ["holds one whose fingerprint is not the stored one", PARTNER],
+  ])(
+    "a browser that %s stops the run before connecting, with nothing sent",
+    async (_name, storedFingerprint) => {
+      mockedGetSigningIdentity.mockResolvedValueOnce(
+        storedFingerprint === undefined
+          ? undefined
+          : { fingerprint: storedFingerprint, name: "County", handle: SIGNER },
+      );
+      acquireResources();
+
+      const run = runDriver(
+        new AbortController().signal,
+        undefined,
+        signingRecord(PARTNER),
+      );
+
+      await expect(run).rejects.toThrow(ManagedSigningIdentityMissingError);
+      await expect(run).rejects.toMatchObject({ fingerprint: OWN });
+      expect(mockedGetSigningIdentity).toHaveBeenCalledWith(OWN);
+      expect(mockedRendezvous).not.toHaveBeenCalled();
+      expect(mockedOpen).not.toHaveBeenCalled();
+      expect(mockedAuthenticate).not.toHaveBeenCalled();
+      expect(mockedRunExchange).not.toHaveBeenCalled();
+    },
+  );
+
+  test("a stored identity that fails its check stops the run the same way", async () => {
+    mockedGetSigningIdentity.mockRejectedValueOnce(
+      new Error("the stored signing key must not be extractable"),
+    );
+    acquireResources();
+
+    await expect(
+      runDriver(new AbortController().signal, undefined, signingRecord()),
+    ).rejects.toThrow(ManagedSigningIdentityMissingError);
+    expect(mockedRendezvous).not.toHaveBeenCalled();
+  });
+
+  test("signs with the stored identity and checks the partner against the pin on file", async () => {
+    mockedGetSigningIdentity.mockResolvedValueOnce({
+      fingerprint: OWN,
+      name: "County",
+      handle: SIGNER,
+    });
+    const { mc } = makeParkedCloseMc();
+    mockedOpen.mockResolvedValue(mc);
+    acquireResources();
+
+    await runDriver(
+      new AbortController().signal,
+      undefined,
+      signingRecord(PARTNER),
+    );
+
+    const options = runOptions();
+    expect(options.signer).toBe(SIGNER);
+    expect(options.sessionKey).toEqual(new Uint8Array(32));
+    expect(options.partnerFingerprint).toBe(PARTNER);
+    expect(mockedPersistPin).not.toHaveBeenCalled();
+  });
+
+  test("a first contact stores the adopted pin before the run goes on", async () => {
+    mockedGetSigningIdentity.mockResolvedValueOnce({
+      fingerprint: OWN,
+      name: "County",
+      handle: SIGNER,
+    });
+    const { mc } = makeParkedCloseMc();
+    mockedOpen.mockResolvedValue(mc);
+    acquireResources();
+    mockedRunExchange.mockImplementationOnce(
+      async (_mc, _role, _p, options) => {
+        await options.onPartnerCertificatePinned?.(PARTNER);
+        return minimalExchangeResult({
+          partnerTerms: getDefaultLinkageTerms(
+            "Managed re-run partner fixture",
+          ),
+        });
+      },
+    );
+
+    await runDriver(new AbortController().signal, undefined, signingRecord());
+
+    expect(runOptions().partnerFingerprint).toBeUndefined();
+    expect(mockedPersistPin).toHaveBeenCalledWith(RECORD.id, PARTNER);
+  });
+
+  test("a pin that could not be stored stops the run", async () => {
+    mockedGetSigningIdentity.mockResolvedValueOnce({
+      fingerprint: OWN,
+      name: "County",
+      handle: SIGNER,
+    });
+    const { mc } = makeParkedCloseMc();
+    mockedOpen.mockResolvedValue(mc);
+    acquireResources();
+    mockedPersistPin.mockRejectedValueOnce(new Error("quota exceeded"));
+    mockedRunExchange.mockImplementationOnce(
+      async (_mc, _role, _p, options) => {
+        await options.onPartnerCertificatePinned?.(PARTNER);
+        return minimalExchangeResult({
+          partnerTerms: getDefaultLinkageTerms(
+            "Managed re-run partner fixture",
+          ),
+        });
+      },
+    );
+
+    await expect(
+      runDriver(new AbortController().signal, undefined, signingRecord()),
+    ).rejects.toThrow("quota exceeded");
+    expect(mockedBuildRunOutputs).not.toHaveBeenCalled();
+  });
+
+  test("offers the receipt the run signed, with both fingerprints", async () => {
+    mockedGetSigningIdentity.mockResolvedValueOnce({
+      fingerprint: OWN,
+      name: "County",
+      handle: SIGNER,
+    });
+    const { mc } = makeParkedCloseMc();
+    mockedOpen.mockResolvedValue(mc);
+    acquireResources();
+    const signedReceipt = { initiator: {}, responder: {} };
+    mockedRunExchange.mockResolvedValueOnce({
+      ...minimalExchangeResult({
+        partnerTerms: getDefaultLinkageTerms("Managed re-run partner fixture"),
+      }),
+      signedReceipt,
+    } as unknown as Awaited<ReturnType<typeof runExchange>>);
+    const receipt = {
+      record: signedReceipt,
+      ownFingerprint: OWN,
+      partnerFingerprint: PARTNER,
+    };
+    mockedSignedRunReceipt.mockResolvedValueOnce(
+      receipt as unknown as SignedRunReceipt,
+    );
+
+    await runDriver(
+      new AbortController().signal,
+      undefined,
+      signingRecord(PARTNER),
+    );
+
+    expect(mockedSignedRunReceipt).toHaveBeenCalledWith(
+      signedReceipt,
+      "initiator",
+    );
+    expect(mockedBuildRunOutputs).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+      undefined,
+      receipt,
+    );
+  });
+
+  test("an exchange that signs nothing reads no identity and passes no signer", async () => {
+    const { mc } = makeParkedCloseMc();
+    mockedOpen.mockResolvedValue(mc);
+    acquireResources();
+
+    await runDriver(new AbortController().signal);
+
+    expect(mockedGetSigningIdentity).not.toHaveBeenCalled();
+    const options = runOptions();
+    expect(options.signer).toBeUndefined();
+    expect(options.sessionKey).toBeUndefined();
+    expect(options.onPartnerCertificatePinned).toBeUndefined();
   });
 });

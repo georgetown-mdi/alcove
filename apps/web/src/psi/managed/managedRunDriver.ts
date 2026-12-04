@@ -45,6 +45,7 @@ import {
 } from "@alcove/core";
 
 import { buildRunOutputs } from "../runOutputs";
+import { signedRunReceipt } from "../signedRunReceipt";
 import { undeclaredColumnsRunNotice } from "../runWarnings";
 
 import { CLOSE_OUTCOME_WARNINGS } from "../exchangeLifecycle";
@@ -61,7 +62,11 @@ import {
   declineManagedTermsProposal,
   managedTermsChangeHandler,
 } from "./managedTermsProposal";
-import { persistManagedRunPayloadReceiveFill } from "./managedExchangeStore";
+import {
+  persistManagedRunPartnerSigningPin,
+  persistManagedRunPayloadReceiveFill,
+} from "./managedExchangeStore";
+import { loadManagedSigner } from "./managedSigningIdentity";
 import { prepareManagedRerunExchange } from "./managedPreparedExchange";
 import { runManagedRerun } from "./managedRun";
 
@@ -91,6 +96,7 @@ import type {
   NextSecretInputs,
   RelayRegistrar,
   ResolvedMatching,
+  SigningKeyHandle,
   TermsChange,
 } from "@alcove/core";
 import type { DataConnection } from "peerjs";
@@ -154,6 +160,12 @@ interface ManagedRerunCarried {
   /** Which of its secrets each side's key exchange used, which the rotation
    * write reads. */
   secretUsed: ManagedRunSecretUsed;
+  /** What the run signs its receipt with, and the session key the signature
+   * swap binds to, where the exchange signs. */
+  signing?: { signer: SigningKeyHandle; sessionKey: Uint8Array<ArrayBuffer> };
+  /** The partner certificate fingerprint the record pinned when the run took
+   * the lock, absent where none is pinned yet. */
+  partnerFingerprint?: string;
 }
 
 /** How a re-run reads its input this run, and how it is attended. `source` is the
@@ -343,6 +355,9 @@ export function runManagedExchangeInBrowser(
       handshake: async (input, beginKeyExchange, current) => {
         const exchangeRole = handshakeRoleForRendezvousRole(current.side);
         assertManagedRendezvousPossible(current);
+        // The identity is read before any contact, so a key this browser no
+        // longer holds is named here rather than at the partner's refusal.
+        const signer = await loadManagedSigner(current);
         // A registration the registrar did not confirm is retried after every
         // local refusal and before any contact with the partner, so a relay
         // holding a key this run cannot mint under stops the run while the
@@ -488,6 +503,14 @@ export function runManagedExchangeInBrowser(
             linkageTerms: current.exchangeFile.linkageTerms,
             nextSecretInputs: auth.nextSecretInputs,
             secretUsed: auth.secretUsed,
+            ...(signer !== undefined && {
+              signing: { signer, sessionKey: auth.sessionKey },
+            }),
+            ...(current.exchangeFile.signing?.partnerFingerprint !==
+              undefined && {
+              partnerFingerprint:
+                current.exchangeFile.signing.partnerFingerprint,
+            }),
             ...(runRegistrar !== undefined && {
               relayRegistration: {
                 registrar: runRegistrar,
@@ -555,6 +578,21 @@ export function runManagedExchangeInBrowser(
               psiLibrary: carried.psiLibrary,
               psiEngineFactory: browserPsiEngineFactory(),
               rotation,
+              // A signing run checks the partner's certificate against the
+              // stored pin, or on a first contact stores the one it adopts
+              // before going on; a failed write stops the run.
+              ...(carried.signing !== undefined && {
+                ...carried.signing,
+                ...(carried.partnerFingerprint !== undefined && {
+                  partnerFingerprint: carried.partnerFingerprint,
+                }),
+                onPartnerCertificatePinned: async (fingerprint: string) => {
+                  await persistManagedRunPartnerSigningPin(
+                    record.id,
+                    fingerprint,
+                  );
+                },
+              }),
               // What the agreed terms resolved to, reported here as for every
               // other seat: a re-run is where an unnoticed widening of the match
               // matters most, since the terms are a standing record. The
@@ -622,11 +660,19 @@ export function runManagedExchangeInBrowser(
           // its entry. Awaited, unlike the teardown below: a local write of
           // bounded duration, not a wait the partner's peer picks.
           await appendDisclosure(record.id, result, onWarning);
+          const receipt =
+            result.signedReceipt === undefined
+              ? undefined
+              : await signedRunReceipt(
+                  result.signedReceipt,
+                  carried.exchangeRole,
+                );
           const outputs = buildRunOutputs(
             result,
             carried.prepared,
             urls,
             carried.csvDelimiter,
+            receipt,
           );
           builtOutputs = true;
           return outputs;

@@ -17,7 +17,10 @@ import {
   singlePassOverLimitRemedy,
 } from "@alcove/core";
 
-import { RECURRING_CERTIFICATE_REMEDY } from "@psi/managed/managedFailureCopy";
+import {
+  PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,
+  RECURRING_CERTIFICATE_REMEDY,
+} from "@psi/managed/managedFailureCopy";
 
 import type {
   FailureCause,
@@ -51,8 +54,12 @@ const WEB_FAILURE_REMEDIES: {
   "shared-secret-unusable": () => NEW_INVITATION_STEP,
   "partner-stopped-at-matching": () => PARTNER_STOPPED_AT_MATCHING_REMEDY,
   // A one-off seat states this in its own copy first
-  // (partnerCertificateStopCopy); this is a recurring run's.
-  "partner-refused-certificate": () => RECURRING_CERTIFICATE_REMEDY,
+  // (partnerCertificateStopCopy); this is a recurring run's. A partner holds
+  // another fingerprint only for a run that presented one, which signs.
+  "partner-refused-certificate": ({ certificate }) =>
+    certificate === "divergent"
+      ? PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY
+      : RECURRING_CERTIFICATE_REMEDY,
   // Not met by this app's SFTP run: it sets no side name and writes no message
   // without a rename (exchange.test.ts pins its options), and its transport
   // reports a cut-off rename as stalled (browserSftpTransport.test.ts).

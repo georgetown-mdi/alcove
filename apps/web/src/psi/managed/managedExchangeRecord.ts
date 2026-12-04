@@ -22,6 +22,7 @@
 
 import {
   ExchangeSpecSchema,
+  FINGERPRINT_REGEX,
   HOST_KEY_FINGERPRINT_REGEX,
   InternalConsistencyError,
   KEY_FILE_FIELD_SCHEMAS,
@@ -76,33 +77,48 @@ import type { DisclosureChoice } from "../metadataEditing";
 import type { ZodType } from "zod";
 
 /**
- * The `schemaVersion` literal this build writes for the v4 record. A reader
+ * The `schemaVersion` literal this build writes for the v7 record. A reader
  * migrates an earlier version {@link MANAGED_EXCHANGE_MIGRATIONS} leads from
  * and refuses any other value. The literal moves for a member a build not
  * knowing it would read past and lose state by, such as the
- * {@link ManagedStandingResponse}: such a build refuses the record whole
- * rather than offering a fresh invitation over an answer it cannot see. A
- * later shape change is a new literal under a new version, never an existing
- * version holding speculative fields; the next one is v7, since staging builds
- * wrote v5 and v6. `heldAppUpdate` and `defaultRelayRefusal` are the two
- * exceptions: each holds only what the exchange's page states about the last
- * scheduled window, so a build that drops them loses nothing a run reads
+ * {@link ManagedStandingResponse} and the {@link ManagedSigningIdentity}: such
+ * a build refuses the record whole rather than running it without what the
+ * member holds. A later shape change is a new literal under a new version,
+ * never an existing version holding speculative fields. v5 and v6 are skipped,
+ * since staging builds wrote both before the record was folded back to v4.
+ * `heldAppUpdate` and `defaultRelayRefusal` are the two exceptions: each holds
+ * only what the exchange's page states about the last scheduled window, so a
+ * build that drops them loses nothing a run reads
  * (docs/spec/MANAGED_EXCHANGE_RECORD.md, Versioning).
  */
-export const MANAGED_EXCHANGE_SCHEMA_VERSION = "alcove-managed-exchange/v4";
+export const MANAGED_EXCHANGE_SCHEMA_VERSION = "alcove-managed-exchange/v7";
+
+/** The v4 literal, the earliest a step leads from. */
+const MANAGED_EXCHANGE_V4 = "alcove-managed-exchange/v4";
 
 /**
  * The managed record's migrations, run in memory at every read of the store.
  * A migrated record is written at the current version by the next store
- * write that changes it, never by a read. The earlier literals are
- * development ones no step leads from.
+ * write that changes it, never by a read. A v4 record signs nothing, so its
+ * step adds the none form of `signingIdentity`. The literals before v4, and
+ * the v5 and v6 a staging build wrote, are development ones no step leads
+ * from.
  */
 export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
   Object.freeze({
     fileName: "A saved exchange",
     versionField: "schemaVersion",
     current: MANAGED_EXCHANGE_SCHEMA_VERSION,
-    steps: Object.freeze([]),
+    steps: Object.freeze([
+      Object.freeze({
+        from: MANAGED_EXCHANGE_V4,
+        to: MANAGED_EXCHANGE_SCHEMA_VERSION,
+        migrate: (document: Record<string, unknown>) => ({
+          ...document,
+          signingIdentity: { ...NO_SIGNING_IDENTITY },
+        }),
+      }),
+    ]),
     unchangedStatement: "The saved exchange was not changed.",
     failureRemedy:
       "Remove it from the list of saved exchanges, then import its backup " +
@@ -110,7 +126,7 @@ export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
   });
 
 /**
- * The `artifactVersion` literal this build writes for the v3 export/import
+ * The `artifactVersion` literal this build writes for the v4 export/import
  * artifact (see {@link ./managedExchangeArtifact.ts}). Distinct from
  * {@link MANAGED_EXCHANGE_SCHEMA_VERSION}: the artifact is a separate on-disk
  * format (the embedded document plus the key pair plus the local block), so it
@@ -120,10 +136,11 @@ export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
  * build that does not know the member reads it with a schema that drops what
  * it cannot name, so it would import a condition stripped of the operator's
  * answer and offer a fresh invitation over it. The whole file is refused on
- * the literal instead.
+ * the literal instead. It moves to v4 for the local block's signing identity,
+ * which a restore needs to name a lost identity before the run.
  */
 export const MANAGED_EXCHANGE_ARTIFACT_VERSION =
-  "alcove-managed-exchange-backup/v3";
+  "alcove-managed-exchange-backup/v4";
 
 /**
  * Upper bound on the operator's {@link ManagedExchangeRecord.label}, in
@@ -165,10 +182,50 @@ export function channelThisAppDoesNotRun(
 }
 
 /**
+ * The browser signing identity a recurring exchange signs its receipts with:
+ * the certificate fingerprint it is stored under in this browser
+ * (`../signingIdentityStore.ts`), which is also this browser's own
+ * fingerprint for the exchange. Its key is never in the record; a run loads
+ * it by this fingerprint before connecting, and a run finding none stops
+ * there.
+ */
+export interface ManagedSigningIdentity {
+  kind: "browser";
+  fingerprint: string;
+}
+
+/** The `signingIdentity` of a record that signs nothing. */
+export interface ManagedSigningIdentityNone {
+  kind: "none";
+}
+
+/** What the required `signingIdentity` field holds. */
+export type ManagedSigningIdentityField =
+  ManagedSigningIdentity | ManagedSigningIdentityNone;
+
+/** The `signingIdentity` value of a record that signs nothing. */
+export const NO_SIGNING_IDENTITY: ManagedSigningIdentityNone = {
+  kind: "none",
+};
+
+/** The validator for the record's required `signingIdentity` field. */
+const signingIdentityFieldSchema: ZodType<ManagedSigningIdentityField> =
+  z.union([
+    z
+      .object({
+        kind: z.literal("browser"),
+        fingerprint: z.string().regex(FINGERPRINT_REGEX),
+      })
+      .strict(),
+    z.object({ kind: z.literal("none") }).strict(),
+  ]);
+
+/**
  * The top-level document parts this app holds unchanged and may not run. A
- * `signing` block configures receipt signing, which this app does not do, so a
- * run here would complete without the receipt the document asks for -- unless
- * its mode is `none`, which asks for no receipt ({@link partAsksWhatThisAppLacks}).
+ * `signing` block asks for a receipt, which this app signs only with a browser
+ * identity the record names, so a run here without one would complete without
+ * the receipt the document asks for -- unless its mode is `none`, which asks
+ * for no receipt ({@link partAsksWhatThisAppLacks}).
  */
 export const DOCUMENT_PARTS_THIS_APP_DOES_NOT_RUN = [
   "signing",
@@ -180,13 +237,16 @@ export type DocumentPartThisAppDoesNotRun =
 
 /** Whether `part`, as `exchangeFile` states it, asks for something this app
  * does not do. A `signing` block asks for a receipt unless its mode is `none`,
- * which the block states explicitly and this app meets by signing nothing. */
+ * which this app meets by signing nothing; a `certificate` block is met where
+ * the record names a browser identity, and `session-derived` never is. */
 function partAsksWhatThisAppLacks(
   exchangeFile: ExchangeSpec,
   part: DocumentPartThisAppDoesNotRun,
+  signingIdentity: ManagedSigningIdentityField,
 ): boolean {
   const stated = exchangeFile[part];
-  return stated !== undefined && stated.mode !== "none";
+  if (stated === undefined || stated.mode === "none") return false;
+  return !(stated.mode === "certificate" && signingIdentity.kind === "browser");
 }
 
 /**
@@ -195,14 +255,26 @@ function partAsksWhatThisAppLacks(
  * its channel: the record schema refuses a secret beside one, so a record
  * stating one is a configuration only, and every surface that withholds the
  * run for one names it from here. A part that asks for nothing this app lacks
- * -- a `signing` block whose mode is `none` -- is held unchanged and runs.
+ * -- a `signing` block whose mode is `none`, or a `certificate` one beside a
+ * browser identity in `signingIdentity` -- is held unchanged and runs.
  */
 export function documentPartsThisAppDoesNotRun(
   exchangeFile: ExchangeSpec,
+  signingIdentity: ManagedSigningIdentityField = NO_SIGNING_IDENTITY,
 ): Array<DocumentPartThisAppDoesNotRun> {
   return DOCUMENT_PARTS_THIS_APP_DOES_NOT_RUN.filter((part) =>
-    partAsksWhatThisAppLacks(exchangeFile, part),
+    partAsksWhatThisAppLacks(exchangeFile, part, signingIdentity),
   );
+}
+
+/** The browser identity `record` signs with, or `undefined` where it signs
+ * nothing. */
+export function managedSigningFingerprint(
+  record: Pick<ManagedExchangeRecord, "signingIdentity">,
+): string | undefined {
+  return record.signingIdentity.kind === "browser"
+    ? record.signingIdentity.fingerprint
+    : undefined;
 }
 
 /**
@@ -298,7 +370,14 @@ export type ManagedExchangeRunOutcome =
  * stopped this one, which presents no signing certificate) is met after the
  * terms exchange, after sets of this party's may have moved, and is benign
  * too: its remedy is the partner's stopping signing for this exchange, or a
- * signed exchange run by hand. A
+ * signed exchange set up again; on an exchange that signs, it means the
+ * partner holds another fingerprint for this party. A
+ * `"refused-partner-certificate"` stop (this run refused the certificate the
+ * partner presented: none, unreadable, not its own, not for the partner's
+ * name, or not the fingerprint the exchange pinned) is met at the terms
+ * exchange, before any linkage key or data moves, and is not retryable: the
+ * same certificate refuses identically until the pin or the partner's
+ * signing changes. A
  * `"partner-stop-at-matching-start"` stop (the partner's first message of
  * matching was its local-fault abort) is met at the start of matching, after
  * sets of this party's may have moved; its remedy is the two parties running
@@ -322,6 +401,7 @@ export type ManagedExchangeFailureKind =
   | "partner-refused-terms"
   | "partner-protocol-refusal"
   | "partner-refused-certificate"
+  | "refused-partner-certificate"
   | "partner-stop-at-matching-start"
   | "partner-stopped-responding"
   | "shard-stalled"
@@ -507,7 +587,7 @@ export const NO_DEFAULT_RELAY_REFUSAL: ManagedDefaultRelayRefusalNone = {
  * docs/spec/MANAGED_EXCHANGE_RECORD.md for the field-by-field shape.
  */
 export interface ManagedExchangeRecord {
-  /** The v4 literal; a reader migrates an earlier version or refuses it (see
+  /** The v7 literal; a reader migrates an earlier version or refuses it (see
    * {@link MANAGED_EXCHANGE_SCHEMA_VERSION}). */
   schemaVersion: typeof MANAGED_EXCHANGE_SCHEMA_VERSION;
   /** Locally-generated identifier for this managed exchange, distinct from any
@@ -642,6 +722,11 @@ export interface ManagedExchangeRecord {
    * {@link NO_DEFAULT_RELAY_REFUSAL} where that attempt enrolled, none tried,
    * or no window has. Written only by the window's own bookkeeping. */
   defaultRelayRefusal: ManagedDefaultRelayRefusalField;
+  /** The browser identity the exchange signs its receipts with, held exactly
+   * beside a secret and a document whose `signing` block is in `certificate`
+   * mode; {@link NO_SIGNING_IDENTITY} where it signs nothing. The partner pin
+   * is the document's own `signing.partnerFingerprint`. */
+  signingIdentity: ManagedSigningIdentityField;
 }
 
 /**
@@ -704,6 +789,7 @@ export const lastRunSchema: ZodType<ManagedExchangeLastRun> = z.object({
       "partner-refused-terms",
       "partner-protocol-refusal",
       "partner-refused-certificate",
+      "refused-partner-certificate",
       "partner-stop-at-matching-start",
       "partner-stopped-responding",
       "shard-stalled",
@@ -849,7 +935,8 @@ export const keyPairFieldsSchema: ZodType<ManagedExchangeKeyPair> = z
 /**
  * The fields the configuration-only rule binds to the secret's presence, each
  * with the name its refusal gives it: a record without a `sharedSecret` holds
- * none of them, and holds the two condition fields in their none form only.
+ * none of them, and holds the condition fields and the signing identity in
+ * their none form only.
  */
 const SECRET_BOUND_FIELDS = [
   { field: "expires", named: "expires" },
@@ -868,19 +955,24 @@ const SECRET_BOUND_FIELDS = [
   { field: "previousSharedSecret", named: "previousSharedSecret" },
   { field: "heldAppUpdate", named: "held app update" },
   { field: "defaultRelayRefusal", named: "default relay refusal" },
+  { field: "signingIdentity", named: "signing identity" },
   { field: "workingDirectoryHandle", named: "platform handle" },
 ] as const satisfies ReadonlyArray<{
   field: keyof ManagedExchangeRecord;
   named: string;
 }>;
 
-/** Whether `record` holds the secret-bound `field`: present, or for the two
- * condition fields, in a form other than none. */
+/** Whether `record` holds the secret-bound `field`: present, or for the three
+ * fields with a none form, in another form. */
 function secretBoundFieldHeld(
   record: ManagedExchangeRecord,
   field: (typeof SECRET_BOUND_FIELDS)[number]["field"],
 ): boolean {
-  if (field === "heldAppUpdate" || field === "defaultRelayRefusal")
+  if (
+    field === "heldAppUpdate" ||
+    field === "defaultRelayRefusal" ||
+    field === "signingIdentity"
+  )
     return record[field].kind !== "none";
   return record[field] !== undefined;
 }
@@ -912,6 +1004,10 @@ function secretBoundFieldHeld(
  * stating such a part is a configuration only, and the narrowing that withholds
  * its run is the same one. `side` is held exactly when the connection is
  * webrtc, the one channel whose document names a `role` for it to stand for.
+ *
+ * The last two bound a browser signing identity: it is held only beside a
+ * `certificate` signing block, the one mode it meets, and never beside a
+ * schedule, since a scheduled run here does not sign yet.
  */
 const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
   .object({
@@ -945,6 +1041,7 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
     defaultRelayRefusal: defaultRelayRefusalFieldSchema.default(() => ({
       ...NO_DEFAULT_RELAY_REFUSAL,
     })),
+    signingIdentity: signingIdentityFieldSchema,
   })
   .refine(
     (record) =>
@@ -990,7 +1087,10 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
   .refine(
     (record) =>
       record.sharedSecret === undefined ||
-      documentPartsThisAppDoesNotRun(record.exchangeFile).length === 0,
+      documentPartsThisAppDoesNotRun(
+        record.exchangeFile,
+        record.signingIdentity,
+      ).length === 0,
     {
       message:
         "a record holding a sharedSecret runs in this app, so its document " +
@@ -1006,6 +1106,25 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
         "a record holds a side exactly when its connection is webrtc, the one " +
         "channel whose document names a role",
     },
+  )
+  .refine(
+    (record) =>
+      record.signingIdentity.kind === "none" ||
+      record.exchangeFile.signing?.mode === "certificate",
+    {
+      message:
+        "a signing identity is held only beside a document whose signing " +
+        "mode is certificate",
+    },
+  )
+  .refine(
+    (record) =>
+      record.signingIdentity.kind === "none" || record.schedule === undefined,
+    {
+      message:
+        "a record holding a signing identity holds no schedule: this app " +
+        "does not yet run a signing exchange on a schedule",
+    },
   );
 
 /**
@@ -1017,7 +1136,7 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
  *
  * @param migrations the record's migrations; this build's by default.
  * @throws {FormatMigrationError} if a migration fails, naming its cause.
- * @throws {ZodError} if the value is not a valid v4 record.
+ * @throws {ZodError} if the value is not a valid v7 record.
  */
 export function parseManagedExchangeRecord(
   raw: unknown,
@@ -1100,7 +1219,7 @@ export function runnableManagedExchangeOrRefuse(
 }
 
 /**
- * A per-entry read of the stored list: the entries that parsed as v4 records, and
+ * A per-entry read of the stored list: the entries that parsed as v7 records, and
  * the stored keys of the entries that did not. The unreadable half is the STORED
  * KEY rather than the entry's own `id`, which a failed parse leaves untrusted --
  * the same reason the diagnostic read's unreadable marker holds the key (see
@@ -1180,7 +1299,7 @@ export interface ManagedExchangeDiagnosticEssentials {
  * {@link parseManagedExchangeRecord} throws here exactly as it would on the
  * strict read; the caller catches that to mark the entry unreadable.
  *
- * @throws {ZodError} if the value is not a valid v4 record.
+ * @throws {ZodError} if the value is not a valid v7 record.
  */
 export function diagnoseManagedExchangeRecord(
   raw: unknown,
@@ -1236,6 +1355,10 @@ export interface ManagedExchangeFileComposition {
    * the command line's `connection.allowed_relays`. An empty list keeps no
    * TURN url; absent restricts none. */
   allowedRelays?: ReadonlyArray<string>;
+  /** The receipt-signing block of an exchange that signs, held with no
+   * identity file: the browser identity it signs with is the record's own
+   * {@link ManagedExchangeRecord.signingIdentity}. */
+  signing?: ExchangeSpec["signing"];
 }
 
 /**
@@ -1340,11 +1463,14 @@ export interface NewManagedExchange {
   /** `true` where the exchange uses the relay server a build offers switched
    * off. */
   defaultRelayOn?: boolean;
+  /** The browser identity the exchange signs with, where it signs; absent
+   * signs nothing. */
+  signingIdentity?: ManagedSigningIdentityField;
 }
 
 /**
  * Build a complete {@link ManagedExchangeRecord} from the caller's fields: assign
- * a fresh `id` and the v4 `schemaVersion`, then validate the whole record through
+ * a fresh `id` and the v7 `schemaVersion`, then validate the whole record through
  * the schema so the label cap, the credential-free document, and the secret
  * format are enforced at write. The optional local fields are attached only when
  * present, so an absent policy is an omitted key rather than an explicit
@@ -1352,6 +1478,8 @@ export interface NewManagedExchange {
  * {@link NO_STANDING_CONDITION} unless an import supplies one to retain, and
  * `heldAppUpdate` and `defaultRelayRefusal` hold {@link NO_HELD_APP_UPDATE}
  * and {@link NO_DEFAULT_RELAY_REFUSAL}: each is this device's alone.
+ * `signingIdentity` holds {@link NO_SIGNING_IDENTITY} unless the caller names
+ * one.
  *
  * @throws {ZodError} if the assembled record is invalid (an over-long label, a
  *   malformed secret, a document holding an `authentication` block).
@@ -1397,6 +1525,7 @@ export function buildManagedExchangeRecord(
     standingCondition: fields.standingCondition ?? NO_STANDING_CONDITION,
     heldAppUpdate: NO_HELD_APP_UPDATE,
     defaultRelayRefusal: NO_DEFAULT_RELAY_REFUSAL,
+    signingIdentity: fields.signingIdentity ?? NO_SIGNING_IDENTITY,
   };
   return parseManagedExchangeRecord(record);
 }
@@ -2034,9 +2163,11 @@ export function applyManagedExchangeHostKeyPin(
  * failure to tier (see {@link ./managedFailureTiers.ts}). The document's
  * webrtc `server` becomes the rotation's `signalingServer`, the coordination
  * server the re-invite named, holding only its host, port and path as a
- * fresh invitation's expanded locator does. The rest of the document, the
- * label, the schedule, and the handle remain untouched; the input record is
- * not mutated.
+ * fresh invitation's expanded locator does. A signing block's partner pin is
+ * dropped, so the first run on the new invitation pins the certificate the
+ * partner presents then, as a fresh exchange's first run does. The rest of
+ * the document, the label, the schedule, and the handle remain untouched; the
+ * input record is not mutated.
  *
  * @throws {Error} if the record's connection is not webrtc.
  * @throws {ZodError} if the rotated record is invalid (a malformed secret or
@@ -2061,6 +2192,7 @@ export function applyManagedExchangeReinviteRotation(
         ...connection,
         server: signalingServerLocator(rotation.signalingServer),
       },
+      ...signingWithoutPartnerPin(record.exchangeFile.signing),
     },
     sharedSecret: rotation.sharedSecret,
   };
@@ -2075,6 +2207,54 @@ export function applyManagedExchangeReinviteRotation(
   );
   next.standingCondition = NO_STANDING_CONDITION;
   return runnableManagedExchangeOrRefuse(parseManagedExchangeRecord(next));
+}
+
+/** `signing` with its partner pin removed, as the document's spread member,
+ * or no member where the document has no signing block. */
+function signingWithoutPartnerPin(
+  signing: ExchangeSpec["signing"],
+): Pick<ExchangeSpec, "signing"> {
+  if (signing === undefined) return {};
+  const { partnerFingerprint: _dropped, ...rest } = signing;
+  return { signing: rest };
+}
+
+/**
+ * Record the partner certificate fingerprint a run adopted at its first
+ * authenticated contact as the signing block's partner pin, producing a
+ * validated new record. A pin equal to it leaves the record as it is. Nothing
+ * else changes; the input record is not mutated.
+ *
+ * @throws {Error} if the document does not sign in `certificate` mode, or
+ *   already pins another fingerprint: core adopts only where none is on file,
+ *   and no write replaces a pin.
+ * @throws {ZodError} if `fingerprint` is malformed.
+ */
+export function applyManagedExchangePartnerSigningPin(
+  record: RunnableManagedExchangeRecord,
+  fingerprint: string,
+): RunnableManagedExchangeRecord {
+  const { signing } = record.exchangeFile;
+  if (signing?.mode !== "certificate")
+    throw new Error(
+      "a partner signing pin is recorded only for an exchange that signs " +
+        "in certificate mode",
+    );
+  if (signing.partnerFingerprint === fingerprint) return record;
+  if (signing.partnerFingerprint !== undefined)
+    throw new Error(
+      "this exchange already pins another partner signing fingerprint, " +
+        "which a run never replaces",
+    );
+  return runnableManagedExchangeOrRefuse(
+    parseManagedExchangeRecord({
+      ...record,
+      exchangeFile: {
+        ...record.exchangeFile,
+        signing: { ...signing, partnerFingerprint: fingerprint },
+      },
+    }),
+  );
 }
 
 /**
@@ -2172,9 +2352,9 @@ function ownRelayAfterPairImport(
  * (docs/spec/MANAGED_EXCHANGE_RECORD.md, "Replacing a saved copy"):
  *
  * - From the import: the document, `side`, secret, `expires`, max-age policy,
- *   relay registration, and rotation history, each absent where the import
- *   states none, and from a backup also its schedule, its own relays, and its
- *   use of this site's relay server.
+ *   relay registration, rotation history, and signing identity, each absent
+ *   where the import states none, and from a backup also its schedule, its
+ *   own relays, and its use of this site's relay server.
  * - From `stored`: the `id`, label, working-folder grant, held app update,
  *   and default relay refusal, and from a pair
  *   import also the schedule and the use of this site's relay server, which a
@@ -2216,6 +2396,7 @@ export function applyManagedExchangeImportReplace(
       raisedStandingCondition(stored) ?? imported.standingCondition,
     heldAppUpdate: stored.heldAppUpdate,
     defaultRelayRefusal: stored.defaultRelayRefusal,
+    signingIdentity: imported.signingIdentity,
     ...(stored.workingDirectoryHandle !== undefined
       ? { workingDirectoryHandle: stored.workingDirectoryHandle }
       : {}),
