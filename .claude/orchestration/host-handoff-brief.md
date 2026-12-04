@@ -29,7 +29,7 @@ Filling it (the commands a step copies, and the traps of the host build, are und
 - SSM waits. A wait loop that polls a host over SSM bounds each call (`timeout <seconds>` on the `aws ssm` command): an unbounded SSM check blocks for the whole outage, so it measures none.
 - Steps. Each step gives the exact command, then `Expected:` (what output means it worked) and `Record:` (the values the result file needs). A step the owner performs is one action from Owner actions, named by its number, with the exact names and values and what he sees when it worked.
 - UI labels. A step that names a label on a screen -- a button, a menu item, a field -- quotes it from the source at the commit the target serves (production: `origin/main`'s `apps/web`; a release: its tag), and the session checks each label against that source before handing the brief out.
-- Offline steps. A step that takes the host offline -- turning off its network, for example -- runs only in a quiet period, with nothing in flight. The owner, 2026-12-03: "This may surprise you, but a handoff that requires turning off the internet is going to have to wait for a quiet period."
+- Offline steps. A step that takes the host offline -- turning off its network, for example -- is handed out only in a quiet period, with nothing in flight in the container: the orchestrator keeps the brief until then rather than handing it out. The owner, 2026-12-03: "This may surprise you, but a handoff that requires turning off the internet is going to have to wait for a quiet period."
 
 ## Recipes
 
@@ -69,7 +69,7 @@ Agent-written, a proposal until the owner ratifies it. Read `CLAUDE.md` first; y
 - No report. Do not summarize the work in the conversation.
 - Write the result file named below: for each step, what ran and its outcome, and any value the orchestrator needs. The orchestrator reads that file; the owner does not carry context back.
 - End state. However the run ends -- its last step, a stop on a product defect, a failed check -- run the Clean up step, then write the result file in one write, as the last action: the orchestrator is waiting on that file and reads it as soon as it appears. Then send the one line `Hand-off done: <result file path>` and nothing more.
-- Ask the owner only for the actions Owner actions lists, one per message, naming its number, and wait for him to finish it before the next. Take every other step yourself. When a step has him do something, give it as one step per message and wait for his outcome before the next, never several steps at once.
+- Ask the owner only for the actions Owner actions lists, one per message, naming its number, and wait for him to finish it before the next; an action with several parts goes one part per message the same way. Take every other step yourself.
 - Never use the question tool (AskUserQuestion). Anything the owner must answer goes in prose, one step at a time.
 
 ## Host rules
