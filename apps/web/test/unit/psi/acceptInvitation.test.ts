@@ -12,6 +12,7 @@ import {
 import { validateCompatibility } from "@alcove/core/testing";
 
 import {
+  BROWSER_SFTP_RETAINED_FILES_REFUSAL,
   acceptorDeduplicateRefusal,
   acceptorExchangeDataSpec,
   acceptorMaySetDeduplicate,
@@ -301,6 +302,36 @@ describe("prepareAcceptedInvitation", () => {
         "which this browser does not run. Accept it with the Alcove " +
         "command-line tool instead.",
     );
+  });
+
+  test("refuses a one-directory SFTP invitation whose inviter declares it keeps the files on the hosted build, naming the command-line tool", async () => {
+    const encoded = await encode({
+      connectionEndpoint: { ...sftpEndpoint, path: "/exchange" },
+      inviterRetainsFiles: true,
+    });
+
+    const error = await prepareAcceptedInvitation(encoded, {
+      profile: "hosted",
+    }).catch((thrown: unknown) => thrown);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe(BROWSER_SFTP_RETAINED_FILES_REFUSAL);
+    expect((error as Error).message).not.toMatch(/retain_files|inviterRetains/);
+    expect(invitationDecodeRefusal(error)).toEqual({
+      kind: "refused",
+      message: expect.stringContaining(BROWSER_SFTP_RETAINED_FILES_REFUSAL),
+    });
+  });
+
+  test("admits an SFTP invitation whose inviter declares it keeps the files on the console build", async () => {
+    const encoded = await encode({
+      connectionEndpoint: sftpEndpoint,
+      inviterRetainsFiles: true,
+    });
+
+    const { endpoint } = await prepareAcceptedInvitation(encoded, {
+      profile: "console",
+    });
+    expect(endpoint).toEqual(sftpEndpoint);
   });
 
   test("refuses an SFTP endpoint whose host is not a plain address on the hosted build", async () => {

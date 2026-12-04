@@ -12,6 +12,7 @@ import "@mantine/core/styles.css";
 import { encodeInvitation, generateSharedSecret } from "@alcove/core";
 
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { BROWSER_SFTP_RETAINED_FILES_REFUSAL } from "@psi/acceptInvitation";
 import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
 import { RETRY_PASSWORD_LABEL } from "@exchange/InviterExchangeSection";
@@ -79,6 +80,7 @@ const ENDPOINT: SFTPEndpoint = {
 
 async function encodeSftpInvitation(
   endpoint: SFTPEndpoint = ENDPOINT,
+  declarations: Pick<InvitationToken, "inviterRetainsFiles"> = {},
 ): Promise<string> {
   const token: InvitationToken = {
     version: endpoint.relayUrl === undefined ? "1" : "2",
@@ -86,6 +88,7 @@ async function encodeSftpInvitation(
     sharedSecret: generateSharedSecret(),
     expires: new Date(Date.now() + 3600 * 1000).toISOString(),
     connectionEndpoint: endpoint,
+    ...declarations,
   };
   return encodeInvitation(token);
 }
@@ -348,5 +351,24 @@ describe("a hosted SFTP accept run in this tab", () => {
     expect(sftpRunHarness.openedWith[0]).toMatchObject({
       relayUrl: OWN_RELAY,
     });
+  });
+
+  test("refuses an invitation whose inviter keeps the files before the consent screen, dialing nothing", async () => {
+    window.location.hash = await encodeSftpInvitation(ENDPOINT, {
+      inviterRetainsFiles: true,
+    });
+    app.render(createElement(AcceptorScreen));
+
+    await expect
+      .element(page.getByText(BROWSER_SFTP_RETAINED_FILES_REFUSAL))
+      .toBeInTheDocument();
+    expect(
+      page
+        .getByRole("button", { name: "Continue: consent & your file" })
+        .query(),
+    ).toBeNull();
+    expect(sftpRunHarness.probedWith).toEqual([]);
+    expect(sftpRunHarness.openedWith).toEqual([]);
+    expect(lifecycleCalls).toHaveLength(0);
   });
 });

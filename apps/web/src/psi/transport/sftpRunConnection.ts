@@ -7,6 +7,7 @@
  */
 
 import {
+  BilateralModeMismatchError,
   DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
   FileSyncConnection,
   InternalConsistencyError,
@@ -21,6 +22,7 @@ import {
   BROWSER_HOST_KEY_MISMATCH_GUIDANCE,
   isBrowserHostKeyMismatch,
 } from "./browserSsh/browserHostKeyMismatch";
+import { BrowserSftpFileHandlingMismatchError } from "./browserSftpFileHandlingMismatch";
 import { BrowserSftpTransport } from "./browserSsh/browserSftpTransport";
 import { browserSftpSignInRecovery } from "./browserSsh/browserSftpSignInRefusal";
 
@@ -159,6 +161,9 @@ export async function openSftpRunConnection(
   } catch (error) {
     await abandon();
     if (signal.aborted) throw signal.reason as Error;
+    // Core's message names configuration keys the web app does not set.
+    if (error instanceof BilateralModeMismatchError)
+      throw new BrowserSftpFileHandlingMismatchError();
     // Marked so the alert shows the refusal and its browser step in place of
     // its fixed partner-verification or temporary-connection copy
     // (`hasRecoveryHint`).

@@ -86,7 +86,10 @@ export async function prepareAcceptedInvitation(
     );
   }
   if (endpoint.channel === "sftp" && profile !== "console") {
-    const refusal = browserSftpEndpointRefusal(endpoint);
+    const refusal = browserSftpEndpointRefusal(
+      endpoint,
+      token.inviterRetainsFiles === true,
+    );
     if (refusal !== undefined) throw new Error(refusal);
   }
 
@@ -116,13 +119,22 @@ function endpointDrivableHere(
   }
 }
 
+/** The refusal of an SFTP invitation whose inviter declares it keeps the
+ * exchange files. */
+export const BROWSER_SFTP_RETAINED_FILES_REFUSAL =
+  "This invitation keeps the exchange files on the SFTP server after the " +
+  "exchange, which this browser does not run. Accept it with the Alcove " +
+  "command-line tool instead.";
+
 /**
- * Why this browser cannot run an SFTP invitation's endpoint, or undefined
- * where it can: it runs one shared directory on a server named by a plain
- * address.
+ * Why this browser cannot run an SFTP invitation, or undefined where it can:
+ * it runs one shared directory on a server named by a plain address, and
+ * keeps no exchange file after the exchange, so an inviter that declares it
+ * keeps them is refused here rather than at the hello.
  */
 function browserSftpEndpointRefusal(
   endpoint: SFTPEndpoint,
+  inviterRetainsFiles: boolean,
 ): string | undefined {
   if (endpoint.inboundPath !== undefined || endpoint.outboundPath !== undefined)
     return (
@@ -136,6 +148,7 @@ function browserSftpEndpointRefusal(
       "this browser cannot run it. Accept it with the Alcove command-line " +
       "tool instead."
     );
+  if (inviterRetainsFiles) return BROWSER_SFTP_RETAINED_FILES_REFUSAL;
   return undefined;
 }
 

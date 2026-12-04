@@ -33,6 +33,11 @@ import {
   INVITER_DEFAULT_RELAY_OFF_REMEDY,
 } from "@psi/transport/defaultRelaySwitch";
 import {
+  BrowserSftpFileHandlingMismatchError,
+  SFTP_FILE_HANDLING_MISMATCH_MESSAGE,
+  SFTP_FILE_HANDLING_MISMATCH_TITLE,
+} from "@psi/transport/browserSftpFileHandlingMismatch";
+import {
   COORDINATION_SERVER_CHANGED_REFUSAL,
   MOUNTED_KEY_FILE_ABSENT_REFUSAL,
   MOUNTED_KEY_FILE_INVALID_REFUSAL,
@@ -1069,6 +1074,14 @@ function failureContentFor(
         "before running it again.",
       settingsCannotResolve: true,
       ...reportedCauseFields(relayedReport(error)),
+    };
+  // The partner's hello states a file handling this browser does not run.
+  // Try again runs once the partner changes it.
+  if (error instanceof BrowserSftpFileHandlingMismatchError)
+    return {
+      category: "exchange",
+      title: SFTP_FILE_HANDLING_MISMATCH_TITLE,
+      message: SFTP_FILE_HANDLING_MISMATCH_MESSAGE,
     };
   // A browser SFTP run stopped before signing in, by a refusal composed from
   // local values that states its own next step: shown as the alert's message,
