@@ -426,7 +426,9 @@ deadline for systems in its categories.
   Chromium and fails in the `-fips` image's validated module, Firefox, and
   Safari ([measurement](#ml-kem-and-ml-dsa-through-web-crypto-measured-2026-10-28)).
   The target parameter set is ML-DSA-87
-  ([The open decision](#the-open-decision)), which has not been measured.
+  ([The open decision](#the-open-decision)), which has been measured once,
+  in Node under certificate 5586's provider on linux/arm64
+  ([The dated wait](#the-dated-wait)), and nowhere else.
   SLH-DSA has not been measured.
 
 The signature plan is part of the open decision below.
@@ -516,6 +518,11 @@ key exchange.
   ([SECURITY_DESIGN.md](../SECURITY_DESIGN.md#transport-layer-authentication)).
   DTLS therefore sits beneath the application-layer wrap on every WebRTC
   exchange and is never the only protection.
+- **TLS to the project's hosts.** An agent-run probe on 2026-12-03 observed
+  that signal.data-bridge.org, relay.data-bridge.org, turn.data-bridge.org and
+  psi.data-bridge.org negotiate X25519MLKEM768 by default, that
+  registrar.data-bridge.org negotiates plain X25519, and that none offers
+  SecP256r1MLKEM768. The probe's output was not kept. This is an observation.
 
 ### ML-KEM and ML-DSA through Web Crypto, measured 2026-10-28
 
@@ -570,7 +577,27 @@ trigger:
 - **The `-fips` image's validated module.** The trigger is a FIPS provider the
   image can ship whose validation covers ML-KEM-1024 and ML-DSA-87. Whether the
   wait also holds where the image's Node can make the calls outside the
-  validated module is not decided.
+  validated module is not decided. On 2026-12-03 an agent-run measurement
+  tried a candidate: OpenSSL FIPS Provider 3.5.9, certificate 5586, validated
+  2026-11-13, which approves ML-KEM-512, -768 and -1024 and ML-DSA-44, -65
+  and -87. It was built per its security policy, section 11.1, into the
+  `-fips` image in place of the Amazon Linux 2023 provider (certificate
+  5438). Under the image's fips-only configuration on linux/arm64, Node's
+  `crypto.subtle` passed ML-KEM-1024, ML-DSA-87, ML-KEM-768 and ML-DSA-65 with
+  the module engaged: the provider was active, MD5 and a 1024-bit RSA key were
+  refused, and the engagement probe gave ENGAGED, with every classical check
+  it runs passing: AES-256-GCM, HKDF-SHA-256, HMAC-SHA-256, SHA-256, P-256
+  ECDH, the rotation draw, and AES key wrap. The image was built from main at
+  commit d6d0dab17, with Node v26.13.1 and the provider's OpenSSL 3.5.9.
+  linux/amd64 was not measured. The caveat is the environment: certificate 5586's tested
+  environments are Ubuntu, Debian, FreeBSD, Windows and macOS on an Apple M4,
+  with none on Amazon Linux, none on Linux on ARM, none in a container and no
+  vendor-affirmed environment. Its section 6.2 requires no operational
+  environment restriction. A swap gives up the arrangement in
+  [fips-variant-image.md](fips-variant-image.md#the-three-tiers-a-claim-has-to-distinguish).
+  Whether the image ships it is not decided, and a swap waits until Firefox
+  and Safari pass, since the hybrid key exchange and dual signing wait on them
+  too.
 - **Firefox.** The trigger is a Firefox release whose Web Crypto supports
   ML-KEM-1024 and ML-DSA-87.
 - **Safari.** The trigger is a Safari release whose Web Crypto supports
@@ -578,9 +605,11 @@ trigger:
   next check starts there.
 
 When a trigger fires, that runtime is measured again with the calls above,
-driven with ML-KEM-1024 and ML-DSA-87. Node and Chromium were measured only
-at ML-KEM-768 and ML-DSA-65, so they are measured at ML-KEM-1024 and
-ML-DSA-87 when the first trigger fires. The hybrid key exchange and dual
+driven with ML-KEM-1024 and ML-DSA-87. Chromium was measured only at
+ML-KEM-768 and ML-DSA-65, and Node at ML-KEM-1024 and ML-DSA-87 only under
+certificate 5586's provider on linux/arm64. So Chromium is measured at
+ML-KEM-1024 and ML-DSA-87 when the first trigger fires, and Node is measured
+there under any other provider. The hybrid key exchange and dual
 signing are reconsidered once
 every runtime passes.
 
@@ -593,10 +622,12 @@ runtime furthest behind: no WebKit Bugzilla bug for either algorithm existed on
 The other sources are read during that re-evaluation and on the periodic check,
 not followed:
 
-- **The `-fips` image's validated module.** CMVP sends no notification, so two
+- **The `-fips` image's validated module.** CMVP sends no notification, so three
   pages are re-read by hand: the
   [certificate 5438 page](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5438)
-  for a change to its approved algorithms, and the
+  for a change to its approved algorithms, the
+  [certificate 5586 page](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5586)
+  for a change to its approved algorithms or tested environments, and the
   [Modules In Process list](https://csrc.nist.gov/projects/cryptographic-module-validation-program/modules-in-process/modules-in-process-list)
   for a newer Amazon Linux 2023 OpenSSL FIPS Provider entering review. On
   2026-10-29 that list had no such entry. The
