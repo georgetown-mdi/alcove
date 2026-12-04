@@ -1,6 +1,12 @@
 import { describe, expect, test } from "vitest";
 
-import { consoleVerifyView } from "@console/consoleVerifyModel";
+import {
+  VERIFY_SLOT_ORDER,
+  consoleVerifyView,
+  verifySlotLabel,
+} from "@console/consoleVerifyModel";
+import { VERIFY_FILE_FIELDS } from "@jobContract/verifyReceipt";
+import { verifyReceiptArgv } from "@jobs/verifyChild";
 
 // What the console verify page shows for each answer of its server's
 // `alcove verify-receipt` child: the verdict with the CLI's report, and on a
@@ -61,12 +67,50 @@ describe("consoleVerifyView", () => {
     expect(view.message).not.toContain("\u202e");
   });
 
-  test.each(["file-not-in-folder", "busy", "failed", "error"] as const)(
+  test("titles a refusal as the CLI refusing the inputs", () => {
+    expect(
+      consoleVerifyView({ status: "refused", cliMessage: null }).title,
+    ).toBe("alcove verify-receipt refused these inputs");
+  });
+
+  test("names the slot whose file is no longer in the folder", () => {
+    expect(
+      consoleVerifyView({ status: "file-not-in-folder", field: "identityFile" })
+        .message,
+    ).toBe(
+      "The file chosen for Your signing identity (--identity-file) is not in your working folder. Choose it again, then verify again.",
+    );
+  });
+
+  test.each(["busy", "failed", "error"] as const)(
     "names what to do after %s",
     (status) => {
-      expect(consoleVerifyView({ status }).message).toMatch(
-        /(verify again|choose it again)/i,
-      );
+      expect(consoleVerifyView({ status }).message).toMatch(/verify again/i);
     },
   );
+});
+
+describe("the verify page's file slots", () => {
+  test("offers every file the request takes once, the signed receipt after the record", () => {
+    expect([...VERIFY_SLOT_ORDER].sort()).toEqual(
+      [...VERIFY_FILE_FIELDS].sort(),
+    );
+    expect(VERIFY_SLOT_ORDER.slice(0, 2)).toEqual(["record", "signedRecord"]);
+  });
+
+  test("labels a flag-read file with the flag the child's argv names it by", () => {
+    for (const field of VERIFY_SLOT_ORDER) {
+      const flagged = verifyReceiptArgv({
+        binaryPath: "/app/cli.js",
+        files: { record: "./r.json", [field]: "./f" },
+        partnerFingerprints: [],
+      }).find((arg) => arg.endsWith("=./f"));
+      const label = verifySlotLabel(field);
+      if (flagged === undefined) expect(label).not.toMatch(/\(--/);
+      else expect(label).toMatch(new RegExp(`\\(${flagged.split("=")[0]}\\)$`));
+    }
+    expect(verifySlotLabel("identityFile")).toBe(
+      "Your signing identity (--identity-file)",
+    );
+  });
 });

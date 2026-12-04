@@ -108,31 +108,42 @@ describe("resolveVerifyFiles", () => {
         record: ["run", "-record.json"],
         configFile: ["alcove.yaml"],
       }),
-    ).toEqual({ record: "./run/-record.json", configFile: "./alcove.yaml" });
+    ).toEqual({
+      kind: "resolved",
+      files: { record: "./run/-record.json", configFile: "./alcove.yaml" },
+    });
   });
 
-  test("refuses a path outside the working folder", () => {
+  const RECORD_NOT_IN_FOLDER = { kind: "file-not-in-folder", field: "record" };
+
+  test("refuses a path outside the working folder, naming its field", () => {
     const root = workingFolder();
     const outside = scratchDir("verify-outside");
     fs.writeFileSync(path.join(outside, "record.json"), "{}");
     fs.symlinkSync(path.join(outside, "record.json"), path.join(root, "link"));
 
-    expect(resolveVerifyFiles(root, { record: ["..", "record.json"] })).toBe(
-      null,
+    expect(resolveVerifyFiles(root, { record: ["..", "record.json"] })).toEqual(
+      RECORD_NOT_IN_FOLDER,
     );
-    expect(resolveVerifyFiles(root, { record: ["link"] })).toBe(null);
+    expect(resolveVerifyFiles(root, { record: ["link"] })).toEqual(
+      RECORD_NOT_IN_FOLDER,
+    );
     expect(
       resolveVerifyFiles(root, {
         record: ["run", "-record.json"],
         partnerTerms: [path.basename(outside), "record.json"],
       }),
-    ).toBe(null);
+    ).toEqual({ kind: "file-not-in-folder", field: "partnerTerms" });
   });
 
   test("refuses a path naming a folder or nothing", () => {
     const root = workingFolder();
-    expect(resolveVerifyFiles(root, { record: ["run"] })).toBe(null);
-    expect(resolveVerifyFiles(root, { record: ["absent.json"] })).toBe(null);
+    expect(resolveVerifyFiles(root, { record: ["run"] })).toEqual(
+      RECORD_NOT_IN_FOLDER,
+    );
+    expect(resolveVerifyFiles(root, { record: ["absent.json"] })).toEqual(
+      RECORD_NOT_IN_FOLDER,
+    );
   });
 });
 

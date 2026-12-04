@@ -26,6 +26,24 @@ export const VERIFY_FILE_FIELDS = [
 /** One of {@link VERIFY_FILE_FIELDS}. */
 export type VerifyFileField = (typeof VERIFY_FILE_FIELDS)[number];
 
+/** A file the CLI reads from a flag rather than a positional. */
+export type VerifyFlagFileField = Exclude<
+  VerifyFileField,
+  "record" | "input" | "result"
+>;
+
+/** The flag the verify child's argv names each flag-read file with. The page
+ * labels each slot from this table too, so a label names only a flag the
+ * child is given. */
+export const VERIFY_FILE_FLAGS: Readonly<Record<VerifyFlagFileField, string>> =
+  {
+    keys: "--keys",
+    signedRecord: "--signed-record",
+    configFile: "--config-file",
+    partnerTerms: "--partner-terms",
+    identityFile: "--identity-file",
+  };
+
 /** A verify request: each file as its path segments under the working
  * folder, the partner's pinned fingerprints, and the CSV delimiter. */
 export interface JobVerifyRequest {
@@ -97,3 +115,15 @@ export type JobVerifyResponse =
 /** The `400` reason for a path that names no regular file in the working
  * folder. */
 export const VERIFY_FILE_NOT_IN_FOLDER_REASON = "file-not-in-folder";
+
+/** The `400` body for a path that names no regular file in the working
+ * folder: the request field holding it, never the path it resolved to. */
+export interface VerifyFileNotInFolderBody {
+  reason: typeof VERIFY_FILE_NOT_IN_FOLDER_REASON;
+  field: VerifyFileField;
+}
+
+/** Whether `value` is one of {@link VERIFY_FILE_FIELDS}. */
+export function isVerifyFileField(value: unknown): value is VerifyFileField {
+  return (VERIFY_FILE_FIELDS as ReadonlyArray<unknown>).includes(value);
+}

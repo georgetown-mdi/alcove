@@ -1,4 +1,7 @@
-import { VERIFY_FILE_NOT_IN_FOLDER_REASON } from "@jobContract/verifyReceipt";
+import {
+  VERIFY_FILE_NOT_IN_FOLDER_REASON,
+  isVerifyFileField,
+} from "@jobContract/verifyReceipt";
 
 import {
   MAX_JOB_LISTING_RESPONSE_BYTES,
@@ -9,17 +12,20 @@ import {
 import type {
   JobVerifyRequest,
   JobVerifyResponse,
+  VerifyFileField,
   VerifyVerdict,
 } from "@jobContract/verifyReceipt";
 
 /**
  * How a console verify request ended: the server's answer
- * ({@link JobVerifyResponse}), `file-not-in-folder` for a chosen file no
- * longer in the working folder, `busy` while another check runs, or `error`
- * for anything else.
+ * ({@link JobVerifyResponse}), `file-not-in-folder` with the field of a
+ * chosen file no longer in the working folder, `busy` while another check
+ * runs, or `error` for anything else, an aborted request included.
  */
 export type ConsoleVerifyOutcome =
-  JobVerifyResponse | { status: "file-not-in-folder" | "busy" | "error" };
+  | JobVerifyResponse
+  | { status: "file-not-in-folder"; field: VerifyFileField }
+  | { status: "busy" | "error" };
 
 const VERDICTS: ReadonlyArray<VerifyVerdict> = [
   "verified",
@@ -53,9 +59,11 @@ function verifyResponseOf(body: unknown): ConsoleVerifyOutcome {
 
 /** Run `alcove verify-receipt` on the console's server over the files
  * `request` names (`POST /api/jobs/verify`, docs/spec/SERVER_JOB_API.md,
- * Verifying an exchange record). */
+ * Verifying an exchange record). Aborting `signal` closes the request, which
+ * stops the child. */
 export async function postConsoleVerify(
   request: JobVerifyRequest,
+  signal?: AbortSignal,
   fetchImpl: typeof fetch = fetch,
 ): Promise<ConsoleVerifyOutcome> {
   let response: Response;
@@ -64,6 +72,7 @@ export async function postConsoleVerify(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(request),
+      ...(signal !== undefined ? { signal } : {}),
     });
   } catch {
     return { status: "error" };
@@ -71,8 +80,10 @@ export async function postConsoleVerify(
   if (response.status === 409) return { status: "busy" };
   const body = await readJsonOrNull(response, MAX_JOB_LISTING_RESPONSE_BYTES);
   if (response.status === 400)
-    return isRecord(body) && body.reason === VERIFY_FILE_NOT_IN_FOLDER_REASON
-      ? { status: "file-not-in-folder" }
+    return isRecord(body) &&
+      body.reason === VERIFY_FILE_NOT_IN_FOLDER_REASON &&
+      isVerifyFileField(body.field)
+      ? { status: "file-not-in-folder", field: body.field }
       : { status: "error" };
   return response.ok ? verifyResponseOf(body) : { status: "error" };
 }

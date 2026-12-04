@@ -158,9 +158,53 @@ describe("POST /api/jobs/verify", () => {
     for (const record of [["link"], ["..", "record.json"], ["absent.json"]]) {
       const response = await postVerify({ files: { record } });
       expect(response.status).toBe(400);
-      expect(await response.json()).toEqual({ reason: "file-not-in-folder" });
+      expect(await response.json()).toEqual({
+        reason: "file-not-in-folder",
+        field: "record",
+      });
     }
     expect(fs.existsSync(argvFile)).toBe(false);
+  });
+
+  test("names the one field whose path is outside the folder, not the path", async () => {
+    const { argvFile } = seedManager();
+
+    const response = await postVerify({
+      files: { record: RECORD, identityFile: ["..", "identity.json"] },
+    });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      reason: "file-not-in-folder",
+      field: "identityFile",
+    });
+    expect(fs.existsSync(argvFile)).toBe(false);
+  });
+
+  test("passes --csv-delimiter only when the request has one", async () => {
+    const { argvFile } = seedManager();
+    const files = {
+      record: RECORD,
+      input: ["clients.csv"],
+      result: [RUN_FOLDER, "alcove-results-1.csv"],
+    };
+    const argvOf = async (body: unknown): Promise<Array<string>> => {
+      expect((await postVerify(body)).status).toBe(200);
+      return (
+        JSON.parse(fs.readFileSync(argvFile, "utf8")) as {
+          argv: Array<string>;
+        }
+      ).argv;
+    };
+
+    expect(
+      (await argvOf({ files })).some((arg) =>
+        arg.startsWith("--csv-delimiter"),
+      ),
+    ).toBe(false);
+    expect(await argvOf({ files, csvDelimiter: ";" })).toContain(
+      "--csv-delimiter=;",
+    );
   });
 
   test.each([

@@ -13,7 +13,10 @@ import {
   RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE,
 } from "@alcove/cli-contract";
 
-import { VERIFY_FILE_FIELDS } from "@jobContract/verifyReceipt";
+import {
+  VERIFY_FILE_FIELDS,
+  VERIFY_FILE_FLAGS,
+} from "@jobContract/verifyReceipt";
 
 import { resolveMountFile } from "./mountBrowse";
 import { runCapturedCliChild } from "./capturedCliChild";
@@ -21,6 +24,7 @@ import { runCapturedCliChild } from "./capturedCliChild";
 import type {
   JobVerifyRequest,
   VerifyFileField,
+  VerifyFlagFileField,
   VerifyVerdict,
 } from "@jobContract/verifyReceipt";
 import type { CapturedChildStop } from "./capturedCliChild";
@@ -67,45 +71,46 @@ export interface VerifyChildArgs {
   csvDelimiter?: string;
 }
 
-const FLAG_BY_FILE_FIELD: Record<
-  Exclude<VerifyFileField, "record" | "input" | "result">,
-  string
-> = {
-  keys: "--keys",
-  signedRecord: "--signed-record",
-  configFile: "--config-file",
-  partnerTerms: "--partner-terms",
-  identityFile: "--identity-file",
-};
+/** The request's files resolved for the child, or the first field naming no
+ * regular file in the working folder. */
+export type ResolvedVerifyFiles =
+  | { kind: "resolved"; files: VerifyChildArgs["files"] }
+  | { kind: "file-not-in-folder"; field: VerifyFileField };
 
 /**
  * Resolve each file a request names to a `./`-prefixed path relative to the
- * working folder, or null when any names no regular file inside it
- * ({@link resolveMountFile}). The `./` keeps a name that starts with "-" a
+ * working folder, or name the first field that names no regular file inside
+ * it ({@link resolveMountFile}). The `./` keeps a name that starts with "-" a
  * path, and the relative form keeps container paths out of what the CLI
  * prints.
  */
 export function resolveVerifyFiles(
   dataRoot: string,
   files: JobVerifyRequest["files"],
-): VerifyChildArgs["files"] | null {
+): ResolvedVerifyFiles {
   let realRoot: string;
   try {
     realRoot = fs.realpathSync(dataRoot);
   } catch {
-    return null;
+    return { kind: "file-not-in-folder", field: "record" };
   }
-  const resolved: Partial<Record<VerifyFileField, string>> = {};
+  const relativeOf = (segments: Array<string>): string | null => {
+    const file = resolveMountFile(dataRoot, segments);
+    return file === null
+      ? null
+      : `./${path.relative(realRoot, file.absolutePath)}`;
+  };
+  const record = relativeOf(files.record);
+  if (record === null) return { kind: "file-not-in-folder", field: "record" };
+  const resolved: VerifyChildArgs["files"] = { record };
   for (const field of VERIFY_FILE_FIELDS) {
     const segments = files[field];
-    if (segments === undefined) continue;
-    const file = resolveMountFile(dataRoot, segments);
-    if (file === null) return null;
-    resolved[field] = `./${path.relative(realRoot, file.absolutePath)}`;
+    if (field === "record" || segments === undefined) continue;
+    const relative = relativeOf(segments);
+    if (relative === null) return { kind: "file-not-in-folder", field };
+    resolved[field] = relative;
   }
-  return resolved.record === undefined
-    ? null
-    : { ...resolved, record: resolved.record };
+  return { kind: "resolved", files: resolved };
 }
 
 /**
@@ -122,8 +127,8 @@ export function verifyReceiptArgv(args: VerifyChildArgs): Array<string> {
     args.binaryPath,
     "verify-receipt",
     "--log-level=warn",
-    ...Object.entries(FLAG_BY_FILE_FIELD).flatMap(([field, flag]) => {
-      const value = files[field as VerifyFileField];
+    ...Object.entries(VERIFY_FILE_FLAGS).flatMap(([field, flag]) => {
+      const value = files[field as VerifyFlagFileField];
       return value === undefined ? [] : [`${flag}=${value}`];
     }),
     ...args.partnerFingerprints.map(

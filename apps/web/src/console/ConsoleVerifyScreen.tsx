@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Alert, Button, Group, Stack, Text, TextInput } from "@mantine/core";
 
@@ -17,59 +17,16 @@ import { postConsoleVerify } from "@psi/jobClient/verifyReceiptClient";
 
 import styles from "@styles/app.module.css";
 
+import {
+  VERIFY_SLOT_ORDER,
+  consoleVerifyView,
+  verifySlotHint,
+  verifySlotLabel,
+} from "./consoleVerifyModel";
 import { SecretsFilePicker } from "./SecretsFilePicker";
-import { consoleVerifyView } from "./consoleVerifyModel";
 
 import type { ConsoleVerifyView } from "./consoleVerifyModel";
 import type { VerifyFileField } from "@jobContract/verifyReceipt";
-
-/** Each file `alcove verify-receipt` reads, as the page offers it. */
-const FILE_SLOTS: ReadonlyArray<{
-  field: VerifyFileField;
-  label: string;
-  hint: string;
-}> = [
-  {
-    field: "record",
-    label: "Exchange record or signed receipt",
-    hint: "alcove-record-<time>.json or alcove-receipt-<time>.json, in the run's folder.",
-  },
-  {
-    field: "keys",
-    label: "Verification keys",
-    hint: "Optional. Without it, the keys file beside the record is read.",
-  },
-  {
-    field: "input",
-    label: "Your input CSV",
-    hint: "Optional, with your result. The input you contributed, to open the commitments.",
-  },
-  {
-    field: "result",
-    label: "Your result CSV",
-    hint: "Optional, with your input. The result file the run wrote.",
-  },
-  {
-    field: "signedRecord",
-    label: "Signed receipt",
-    hint: "Optional, beside an exchange record: alcove-receipt-<time>.json.",
-  },
-  {
-    field: "configFile",
-    label: "Your configuration",
-    hint: "Optional. Your alcove.yaml, for your terms and signing settings.",
-  },
-  {
-    field: "partnerTerms",
-    label: "Your partner's linkage terms",
-    hint: "Optional. Without it, the terms file beside the record is read.",
-  },
-  {
-    field: "identityFile",
-    label: "Your signing identity",
-    hint: "Optional. Its certificate confirms your own signature.",
-  },
-];
 
 /**
  * The console's "Verify an exchange record" page: the operator picks files in
@@ -86,15 +43,27 @@ export function ConsoleVerifyScreen() {
   const [delimiterChoice, setDelimiterChoice] = useState(
     INITIAL_CSV_DELIMITER_CHOICE,
   );
+  // Until the operator changes the delimiter, the CLI takes it from the
+  // configuration chosen, then the comma.
+  const [delimiterChanged, setDelimiterChanged] = useState(false);
   const [view, setView] = useState<ConsoleVerifyView>();
   // Every input is disabled while a check runs, so the verdict shown is
   // always for the selection on screen.
   const [running, setRunning] = useState(false);
 
+  const idBase = useId();
+  const chooseButtons = useRef<
+    Partial<Record<VerifyFileField, HTMLButtonElement | null>>
+  >({});
   const viewRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (view !== undefined) viewRef.current?.focus();
   }, [view]);
+
+  // Leaving the page closes the request, which stops the server's child and
+  // frees it for the next check.
+  const inFlight = useRef<AbortController>(undefined);
+  useEffect(() => () => inFlight.current?.abort(), []);
 
   function setFile(field: VerifyFileField, subPath: Array<string> | undefined) {
     setFiles((held) => {
@@ -103,6 +72,7 @@ export function ConsoleVerifyScreen() {
     });
     setChoosing(undefined);
     setView(undefined);
+    chooseButtons.current[field]?.focus();
   }
 
   const delimiter = resolveCsvDelimiter(delimiterChoice);
@@ -117,18 +87,25 @@ export function ConsoleVerifyScreen() {
 
   async function verify() {
     if (record === undefined) return;
+    const controller = new AbortController();
+    inFlight.current = controller;
     setRunning(true);
     setChoosing(undefined);
     setView(undefined);
-    const outcome = await postConsoleVerify({
-      files: { ...files, record },
-      ...(fingerprint.trim() !== ""
-        ? { partnerFingerprints: [fingerprint.trim()] }
-        : {}),
-      ...(files.input !== undefined && delimiter.ok
-        ? { csvDelimiter: delimiter.delimiter }
-        : {}),
-    });
+    const outcome = await postConsoleVerify(
+      {
+        files: { ...files, record },
+        ...(fingerprint.trim() !== ""
+          ? { partnerFingerprints: [fingerprint.trim()] }
+          : {}),
+        ...(files.input !== undefined && delimiterChanged && delimiter.ok
+          ? { csvDelimiter: delimiter.delimiter }
+          : {}),
+      },
+      controller.signal,
+    );
+    if (controller.signal.aborted) return;
+    inFlight.current = undefined;
     setView(consoleVerifyView(outcome));
     setRunning(false);
   }
@@ -141,28 +118,35 @@ export function ConsoleVerifyScreen() {
         verify-receipt on them, as on the command line.
       </p>
       <Stack gap="lg" mt="md">
-        {FILE_SLOTS.map((slot) => {
-          const chosen = files[slot.field];
+        {VERIFY_SLOT_ORDER.map((field) => {
+          const chosen = files[field];
+          const label = verifySlotLabel(field);
+          const hintId = `${idBase}-${field}-hint`;
+          const chosenId = `${idBase}-${field}-chosen`;
           return (
-            <div key={slot.field}>
+            <div key={field}>
               <Text size="sm" fw={600}>
-                {slot.label}
+                {label}
               </Text>
-              <Text size="xs" c="dimmed" mb={4}>
-                {slot.hint}
+              <Text id={hintId} size="xs" c="dimmed" mb={4}>
+                {verifySlotHint(field)}
               </Text>
               <Group gap="xs">
-                <Text size="sm" className={styles.mono}>
+                <Text id={chosenId} size="sm" className={styles.mono}>
                   {chosen === undefined
                     ? "None chosen"
                     : sanitizeForDisplay(chosen.join("/"))}
                 </Text>
                 <Button
+                  ref={(element) => {
+                    chooseButtons.current[field] = element;
+                  }}
                   size="xs"
                   variant="default"
-                  aria-label={`Choose: ${slot.label}`}
+                  aria-label={`Choose: ${label}`}
+                  aria-describedby={`${hintId} ${chosenId}`}
                   disabled={running}
-                  onClick={() => setChoosing(slot.field)}
+                  onClick={() => setChoosing(field)}
                 >
                   Choose
                 </Button>
@@ -170,18 +154,18 @@ export function ConsoleVerifyScreen() {
                   <Button
                     size="xs"
                     variant="subtle"
-                    aria-label={`Clear: ${slot.label}`}
+                    aria-label={`Clear: ${label}`}
                     disabled={running}
-                    onClick={() => setFile(slot.field, undefined)}
+                    onClick={() => setFile(field, undefined)}
                   >
                     Clear
                   </Button>
                 )}
               </Group>
-              {choosing === slot.field && (
+              {choosing === field && (
                 <SecretsFilePicker
                   purpose={VERIFY_BROWSE_PURPOSE}
-                  onSelect={(subPath) => setFile(slot.field, subPath)}
+                  onSelect={(subPath) => setFile(field, subPath)}
                 />
               )}
             </div>
@@ -203,6 +187,7 @@ export function ConsoleVerifyScreen() {
             disabled={running}
             onChange={(choice) => {
               setDelimiterChoice(choice);
+              setDelimiterChanged(true);
               setView(undefined);
             }}
           />
@@ -212,7 +197,7 @@ export function ConsoleVerifyScreen() {
         <Button disabled={!canVerify} onClick={() => void verify()}>
           Verify
         </Button>
-        <p className={styles.statusLine}>
+        <p role="status" className={styles.statusLine}>
           {running
             ? "Checking..."
             : oneCsvChosen
@@ -224,19 +209,21 @@ export function ConsoleVerifyScreen() {
       </div>
       <div ref={viewRef} tabIndex={-1} data-testid="verdict">
         {view !== undefined && (
-          <Alert
-            role={alertRoleFor(view.color)}
-            color={view.color}
-            title={view.title}
-            mt="md"
-          >
-            <Text size="sm">{view.message}</Text>
+          <>
+            <Alert
+              role={alertRoleFor(view.color)}
+              color={view.color}
+              title={view.title}
+              mt="md"
+            >
+              <Text size="sm">{view.message}</Text>
+            </Alert>
             {view.report !== undefined && (
               <pre className={styles.mono} style={{ whiteSpace: "pre-wrap" }}>
                 {view.report}
               </pre>
             )}
-          </Alert>
+          </>
         )}
       </div>
     </WorkShell>

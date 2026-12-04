@@ -12,7 +12,10 @@ import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
 
 import { defineJobRoute } from "../jobRoute";
 
-import type { JobVerifyResponse } from "@jobContract/verifyReceipt";
+import type {
+  JobVerifyResponse,
+  VerifyFileNotInFolderBody,
+} from "@jobContract/verifyReceipt";
 
 const VERIFY_CAUSE_HEAD = "alcove verify-receipt";
 
@@ -20,8 +23,8 @@ const VERIFY_CAUSE_HEAD = "alcove verify-receipt";
  * `POST /api/jobs/verify` -- run `alcove verify-receipt` over files in the
  * working folder and answer its verdict and report, or the CLI's message
  * when it gave none (docs/spec/SERVER_JOB_API.md, Verifying an exchange
- * record). `400` `{ "reason": "file-not-in-folder" }` for a path naming no
- * regular file inside the working folder; `409` (empty body) while another
+ * record). `400` `{ "reason": "file-not-in-folder", "field" }` for a path
+ * naming no regular file inside the working folder; `409` (empty body) while another
  * check runs; `503` once the console is shutting down. A client disconnect
  * stops the child, so the next check is not refused.
  */
@@ -51,7 +54,10 @@ export const route = defineJobRoute({
           return jobEmptyResponse(409);
         case "file-not-in-folder":
           return jobJsonResponse(
-            { reason: VERIFY_FILE_NOT_IN_FOLDER_REASON },
+            {
+              reason: VERIFY_FILE_NOT_IN_FOLDER_REASON,
+              field: result.field,
+            } satisfies VerifyFileNotInFolderBody,
             400,
           );
         case "failed":

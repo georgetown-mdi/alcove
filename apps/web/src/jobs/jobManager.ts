@@ -181,6 +181,10 @@ import type {
   SftpConnectionProjection,
 } from "@jobContract/sftpConnection";
 import type {
+  JobVerifyRequest,
+  VerifyFileField,
+} from "@jobContract/verifyReceipt";
+import type {
   LoadedConfigurationResponse,
   OpenedMountedConfiguration,
 } from "./configLoad";
@@ -191,7 +195,6 @@ import type { CapturedChildStop } from "./capturedCliChild";
 import type { CredentialFileField } from "@jobContract/connectionPathFields";
 import type { JobFolderView } from "@jobContract/jobFolderContents";
 import type { JobHandoff } from "@jobContract/jobHandoff";
-import type { JobVerifyRequest } from "@jobContract/verifyReceipt";
 import type { RecordUnavailableReason } from "@jobContract/recordUnavailableReason";
 import type { RelayEvent } from "@jobContract/relayEvent";
 import type { RendezvousLeg } from "./jobRendezvous";
@@ -2350,8 +2353,9 @@ export class JobManager {
 
   /**
    * Run `alcove verify-receipt` over the files `request` names in the working
-   * folder ({@link runVerifyChild}). `file-not-in-folder` when a path names no
-   * regular file there, and no child runs; `busy` while another verify child
+   * folder ({@link runVerifyChild}). `file-not-in-folder`, with the field
+   * holding it, when a path names no regular file there, and no child runs;
+   * `busy` while another verify child
    * runs ({@link runSingleFlight}). It reads only, so it runs beside an
    * exchange. Aborting `requestSignal` stops the child as a shutdown does,
    * so a closed tab releases the claim.
@@ -2359,11 +2363,16 @@ export class JobManager {
   async verifyReceipt(
     request: JobVerifyRequest,
     requestSignal?: AbortSignal,
-  ): Promise<VerifyChildResult | { kind: "file-not-in-folder" | "busy" }> {
+  ): Promise<
+    | VerifyChildResult
+    | { kind: "file-not-in-folder"; field: VerifyFileField }
+    | { kind: "busy" }
+  > {
     if (this.shuttingDown) throw new ConsoleShuttingDownError();
     if (this.singleFlightsRunning.has("verifyReceipt")) return { kind: "busy" };
-    const files = resolveVerifyFiles(this.dataRoot, request.files);
-    if (files === null) return { kind: "file-not-in-folder" };
+    const resolved = resolveVerifyFiles(this.dataRoot, request.files);
+    if (resolved.kind === "file-not-in-folder") return resolved;
+    const { files } = resolved;
     return this.runSingleFlight("verifyReceipt", (shutdownStop) => {
       const stop =
         requestSignal === undefined
