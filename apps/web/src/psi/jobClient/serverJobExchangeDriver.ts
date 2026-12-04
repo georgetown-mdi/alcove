@@ -367,13 +367,20 @@ export class JobAcceptanceRefusedError extends JobApiRequestError {
 /**
  * A console acceptance's create that failed past `alcove accept`'s own
  * refusals, after which the console could not remove the exchange files
- * `filesLeft` names.
+ * `filesLeft` names. `refusalReason` is the token the failure answered on its
+ * own, where it answered one.
  */
 export class JobAcceptanceFilesLeftError extends JobApiRequestError {
   constructor(
     readonly filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
+    refusalReason?: JobCreateRefusalReason,
   ) {
-    super(500, "the console could not remove a failed acceptance's files");
+    super(
+      500,
+      "the console could not remove a failed acceptance's files",
+      undefined,
+      refusalReason,
+    );
     this.name = "JobAcceptanceFilesLeftError";
   }
 }
@@ -557,10 +564,13 @@ export function createFetchJobApiClient(
             acceptance.cliMessage,
             acceptance.filesLeft,
           );
-        const filesLeft =
-          response.status === 500 ? acceptanceFilesLeftOf(body) : [];
-        if (filesLeft.length > 0)
-          throw new JobAcceptanceFilesLeftError(filesLeft);
+        const failed =
+          response.status === 500 ? acceptanceFilesLeftOf(body) : undefined;
+        if (failed !== undefined && failed.filesLeft.length > 0)
+          throw new JobAcceptanceFilesLeftError(
+            failed.filesLeft,
+            failed.reason,
+          );
         throw new JobApiRequestError(
           response.status,
           `POST /api/jobs failed with status ${response.status}`,

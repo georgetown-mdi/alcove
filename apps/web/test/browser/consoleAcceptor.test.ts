@@ -13,6 +13,7 @@ import {
   encodeInvitation,
   endpointRequiresRetainedFiles,
   generateSharedSecret,
+  sanitizeForDisplay,
 } from "@alcove/core";
 
 import {
@@ -667,7 +668,7 @@ describe("console acceptor of a webrtc invitation", () => {
       createRefusalOnce: {
         reason: "acceptance-refused",
         cliMessage:
-          "the CLI last wrote on stderr: this CSV has no column of type ssn",
+          "the CLI last wrote on stderr: this CSV has no column of type \u001b[31mssn",
         filesLeft: [],
       },
     });
@@ -680,17 +681,14 @@ describe("console acceptor of a webrtc invitation", () => {
       .toBeInTheDocument();
     await expect
       .element(
-        page.getByText("this CSV has no column of type ssn", { exact: false }),
+        page.getByText(sanitizeForDisplay("no column of type \u001b[31mssn"), {
+          exact: false,
+        }),
       )
       .toBeInTheDocument();
-    await expect
-      .element(
-        page.getByText(
-          "If the reason is your columns or input file, choose Back to your columns. If it is the invitation, ask your partner for a new invitation, then choose Start over with a fresh invitation to accept it.",
-          { exact: false },
-        ),
-      )
-      .toBeInTheDocument();
+    const alertText = document.querySelector('[role="alert"]')?.textContent;
+    expect(alertText).not.toContain("\u001b");
+    expect(alertText).not.toContain("If the reason is");
     const refusalButtons = Array.from(
       document.querySelectorAll('[role="alert"] button, [role="alert"] a'),
       (control) => control.textContent.trim(),
@@ -736,6 +734,41 @@ describe("console acceptor of a webrtc invitation", () => {
       page.getByText("Start over with a fresh invitation").query(),
     ).toBeNull();
     expect(page.getByRole("button", { name: "Try again" }).query()).toBeNull();
+  });
+
+  test("an acceptance whose files were left after a refusal names the refusal, the files, then the refusal's next step", async () => {
+    expectConsole(
+      "error",
+      "JobAcceptanceFilesLeftError: the console could not remove a failed acceptance's files",
+    );
+    stubServerJobAccept({
+      createFailureOnce: {
+        reason: COORDINATION_SERVER_CHANGED_REFUSAL,
+        filesLeft: [".alcove.key"],
+      },
+    });
+    window.location.hash = await encodeToken(WEBRTC_ENDPOINT);
+    app.render(createElement(AcceptorScreen));
+    await reachAcceptStart();
+
+    await expect
+      .element(page.getByText("The coordination server changed"))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText(
+          "The console could not remove .alcove.key from your working " +
+            "folder. Remove it first. The console did not start this " +
+            "exchange. Its coordination server was changed in another tab " +
+            "while the exchange was starting. Try again, and leave that " +
+            "setting alone until this exchange finishes.",
+        ),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Try again" }))
+      .toBeInTheDocument();
+    expect(page.getByText("The exchange did not start").query()).toBeNull();
   });
 
   test("offers Try again when the server changed between setting it and creating the run", async () => {

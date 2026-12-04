@@ -435,7 +435,7 @@ describe("consoleInvitationMintAlert", () => {
 });
 
 describe("the console acceptance's alerts", () => {
-  test("a refusal states the CLI's message and both next steps", () => {
+  test("a refusal states the CLI's message and nothing after it", () => {
     expect(
       consoleAcceptanceRefusedAlert(
         "the CLI last wrote on stderr: invitation expired at 2020-01-01T00:00:00.000Z; ask your partner for a new invitation",
@@ -447,25 +447,42 @@ describe("the console acceptance's alerts", () => {
         "The CLI refused to accept the invitation, and nothing was left in " +
         "your working folder. The CLI last wrote on stderr: invitation " +
         "expired at 2020-01-01T00:00:00.000Z; ask your partner for a new " +
-        "invitation. If the reason is your columns or input file, choose " +
-        "Back to your columns. If it is the invitation, ask your partner for " +
-        "a new invitation, then choose Start over with a fresh invitation to " +
-        "accept it.",
+        "invitation.",
     });
   });
 
-  test("a refusal names the files the console could not remove", () => {
+  test("a refusal names the CLI's message, then the files the console could not remove", () => {
     expect(
-      consoleAcceptanceRefusedAlert(null, ["alcove.yaml", ".alcove.key"])
-        .message,
+      consoleAcceptanceRefusedAlert(
+        "the CLI last wrote on stderr: this CSV has no column of type ssn",
+        ["alcove.yaml", ".alcove.key"],
+      ).message,
     ).toBe(
-      "The CLI refused to accept the invitation. It gave no reason. The " +
-        "console could not remove alcove.yaml and .alcove.key from your " +
-        "working folder; remove them first. If the reason is your columns " +
-        "or input file, choose Back to your columns. If it is the " +
-        "invitation, ask your partner for a new invitation, then choose " +
-        "Start over with a fresh invitation to accept it.",
+      "The CLI refused to accept the invitation. The CLI last wrote on " +
+        "stderr: this CSV has no column of type ssn. The console could not " +
+        "remove alcove.yaml and .alcove.key from your working folder. " +
+        "Remove them before you continue.",
     );
+  });
+
+  test("a refusal with no message says the CLI gave no reason", () => {
+    expect(consoleAcceptanceRefusedAlert(null, []).message).toBe(
+      "The CLI refused to accept the invitation, and nothing was left in " +
+        "your working folder. It gave no reason.",
+    );
+  });
+
+  test.each<[string, ReadonlyArray<"alcove.yaml" | ".alcove.key">]>([
+    ["nothing was left", []],
+    ["files were left", [".alcove.key"]],
+  ])("a refusal escapes the CLI's message once where %s", (_, filesLeft) => {
+    const { message } = consoleAcceptanceRefusedAlert(
+      "the CLI last wrote on stderr: bad \u0007 input.",
+      filesLeft,
+    );
+    expect(message).not.toContain("\u0007");
+    expect(message).toContain(sanitizeForDisplay("bad \u0007 input."));
+    expect(message).not.toContain("If the reason is");
   });
 
   test("any other failure names the files the console could not remove", () => {
@@ -478,20 +495,45 @@ describe("the console acceptance's alerts", () => {
     });
   });
 
-  test.each<[string, unknown, ReadonlyArray<string>]>([
+  test("a failure with an alert of its own keeps its title and follows the files with its message", () => {
+    expect(
+      consoleAcceptanceFilesLeftAlert(["alcove.yaml", ".alcove.key"], {
+        title: "The SFTP connection changed",
+        message: "The console did not start this exchange. Set it up again.",
+      }),
+    ).toEqual({
+      title: "The SFTP connection changed",
+      message:
+        "The console could not remove alcove.yaml and .alcove.key from your " +
+        "working folder. Remove them first. The console did not start this " +
+        "exchange. Set it up again.",
+    });
+  });
+
+  test.each<[string, unknown, ReturnType<typeof acceptanceFilesLeftOf>]>([
     [
       "the files a failure names that it knows",
       { filesLeft: [".alcove.key", "secrets.txt", "alcove.yaml"] },
-      ["alcove.yaml", ".alcove.key"],
+      { filesLeft: ["alcove.yaml", ".alcove.key"] },
     ],
     [
       "a refusal token beside a files list",
-      { reason: "working-folder-unwritable", filesLeft: ["alcove.yaml"] },
-      [],
+      { reason: "sftp-connection-changed", filesLeft: ["alcove.yaml"] },
+      { filesLeft: ["alcove.yaml"], reason: "sftp-connection-changed" },
     ],
-    ["an empty body", null, []],
-  ])("reads %s off a create's 500", (_, body, filesLeft) => {
-    expect(acceptanceFilesLeftOf(body)).toEqual(filesLeft);
+    [
+      "a refusal token with no files list",
+      { reason: "working-folder-unwritable" },
+      { filesLeft: [], reason: "working-folder-unwritable" },
+    ],
+    [
+      "an unknown token, dropped",
+      { reason: "sftp-connection-changed\u0007", filesLeft: [".alcove.key"] },
+      { filesLeft: [".alcove.key"] },
+    ],
+    ["an empty body", null, { filesLeft: [] }],
+  ])("reads %s off a create's 500", (_, body, read) => {
+    expect(acceptanceFilesLeftOf(body)).toEqual(read);
   });
 });
 

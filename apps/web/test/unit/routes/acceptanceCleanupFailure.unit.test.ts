@@ -115,14 +115,17 @@ async function postAcceptance(): Promise<Response> {
 const BOTH_FILES = [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key];
 
 describe("a failed acceptance whose files the console could not remove", () => {
-  test("a pair naming another relay than the console holds names both files left", async () => {
+  test("a pair naming another relay than the console holds names both files left and the refusal", async () => {
     const { manager, root } = await seedAccepting({
       relay: { turn: ["turn:other.test"] },
     });
     faults.removal = true;
     const response = await postAcceptance();
     expect(response.status).toBe(500);
-    expect(await response.json()).toEqual({ filesLeft: BOTH_FILES });
+    expect(await response.json()).toEqual({
+      reason: "coordination-server-changed",
+      filesLeft: BOTH_FILES,
+    });
     expect(fs.readdirSync(root).sort()).toEqual([...BOTH_FILES].sort());
     expect(manager.occupiedSlotId()).toBeNull();
   });

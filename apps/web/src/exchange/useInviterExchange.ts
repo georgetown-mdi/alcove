@@ -410,6 +410,16 @@ export function failureFor(
   };
 }
 
+/** The alert a job create refused with `reason` shows: fixed copy the token
+ * alone selects, as {@link failureFor} composes for that refusal. */
+export function jobCreateRefusalFailure(
+  reason: JobCreateRefusalReason,
+  context: JobCreateRefusalContext,
+): RunFailure {
+  const content = JOB_CREATE_REFUSAL_FAILURES[reason](context);
+  return { ...content, retry: retryDispositionFor(content, undefined) };
+}
+
 /**
  * The copy for a partner's abort in place of its set, by the fixed reason it
  * sent: classified `config`, since the partner's run refuses the same way
@@ -490,7 +500,7 @@ type JobCreateRefusalFailure = Omit<RunFailure, "retry" | "category"> & {
 };
 
 /** What a refusal's copy reads beyond its token. */
-interface JobCreateRefusalContext {
+export interface JobCreateRefusalContext {
   seat: ExchangeSeat;
   identityLocationPicked: boolean;
 }
