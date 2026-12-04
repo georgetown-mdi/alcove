@@ -414,7 +414,7 @@ Discarding a run deletes its folder. When the console can read the folder, the c
   - Your input and your result, chosen together, open the commitments.
   - A signed receipt beside an exchange record, your `alcove.yaml`, and your signing identity check the signatures. Choose your `alcove.yaml` when your identity is in the secrets folder: the CLI reads it from the path the file names.
 - **Only files in the working folder can be chosen.** To re-supply an input kept in a separate input folder (`JOB_INPUT_DIR`), copy it into the working folder first.
-- **Your partner's fingerprint** is passed as `--partner-fingerprint`. The field delimiter, offered once you choose your input, starts on "As your configuration sets it (comma if none)", which passes no `--csv-delimiter`, so the CLI takes your `alcove.yaml`'s `csv_delimiter`, or the comma. Any other choice is passed as `--csv-delimiter` and overrides it.
+- **Your partner's fingerprint** is passed as `--partner-fingerprint`. The field delimiter, offered once you choose your input, starts on "As the configuration you choose sets it (comma if none)", which passes no `--csv-delimiter`, so the CLI takes the `csv_delimiter` of the configuration you chose in "Your configuration", or the comma. Any other choice is passed as `--csv-delimiter` and overrides it.
 - **The page shows the verdict and the CLI's report**: verified, verification failed, or some checks could not run, with each line the CLI printed and anything it warned. Where the CLI gives no verdict, for example for a file that is not an exchange record, the page shows its message. Check the files you chose, then verify again.
 - **One check runs at a time.** It runs beside an exchange, since it writes nothing.
 

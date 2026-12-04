@@ -80,7 +80,7 @@ export function verifySlotHint(field: VerifyFileField): string {
  * the CLI then takes the configuration's `csv_delimiter`, then the comma. */
 export const CONFIGURED_CSV_DELIMITER_OPTION = {
   value: "configured",
-  label: "As your configuration sets it (comma if none)",
+  label: "As the configuration you choose sets it (comma if none)",
 };
 
 /** The choice the page starts on. */
@@ -147,8 +147,7 @@ export function consoleVerifyView(
       return {
         color: "error",
         title: "Could not read your working folder",
-        message:
-          "The console could not read your working folder. Check that it is mounted and readable on this console, then verify again.",
+        message: "Check that it is mounted and readable, then verify again.",
       };
     case "busy":
       return {

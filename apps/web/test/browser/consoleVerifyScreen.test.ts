@@ -201,7 +201,7 @@ describe("the console verify page's field delimiter", () => {
     await expect
       .element(
         select.getByRole("option", {
-          name: "As your configuration sets it (comma if none)",
+          name: "As the configuration you choose sets it (comma if none)",
         }),
       )
       .toBeInTheDocument();
