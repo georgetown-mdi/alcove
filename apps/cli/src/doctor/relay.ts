@@ -116,12 +116,19 @@ export interface RelayCheckTarget extends RelayCheckContact {
   mintedBy?: TurnProviderEntry["provider"];
 }
 
+/** A TURN url listed after the one a run allocates on. */
+export interface RelayCheckLaterUrl extends RunTurnServer {
+  /** The provider whose answer listed the url, where a mint did. */
+  mintedBy?: TurnProviderEntry["provider"];
+}
+
 /**
  * Core's plan, with what the check presents to the TURN url it asks and to
  * each WebSocket relay, one dial for each, in the plan's order.
  */
 export interface RelayCheckPlan extends RelayCheckHostPlan {
   contacted?: RelayCheckTarget;
+  notContacted: RelayCheckLaterUrl[];
   websocketDials: WebSocketRelayDial[];
 }
 
@@ -206,19 +213,17 @@ export function relayCheckPlan(
     throw new InternalConsistencyError(
       "relayCheckPlan: the WebSocket relay dials are not the plan's relays",
     );
-  const { contacted, ...rest } = plan;
+  const { contacted, notContacted, ...rest } = plan;
   const mintedBy =
-    contacted !== undefined &&
-    minted?.servers.some(
-      (server) =>
-        server.url === contacted.server.url &&
-        server.username === contacted.server.username &&
-        server.credential === contacted.server.credential,
-    ) === true
-      ? minted.provider
-      : undefined;
+    contacted === undefined ? undefined : mintedByOf(contacted.server, minted);
   return {
     ...rest,
+    notContacted: notContacted.map((server) => {
+      const laterMintedBy = mintedByOf(server, minted);
+      return laterMintedBy === undefined
+        ? server
+        : { ...server, mintedBy: laterMintedBy };
+    }),
     ...(contacted !== undefined && {
       contacted: {
         ...contacted,
@@ -228,6 +233,22 @@ export function relayCheckPlan(
     }),
     websocketDials,
   };
+}
+
+// The provider that minted `server`, where `minted` lists it with the same
+// credential.
+function mintedByOf(
+  server: RunTurnServer,
+  minted: Pick<ProviderTurnRun, "provider" | "servers"> | undefined,
+): TurnProviderEntry["provider"] | undefined {
+  return minted?.servers.some(
+    (mintedServer) =>
+      mintedServer.url === server.url &&
+      mintedServer.username === server.username &&
+      mintedServer.credential === server.credential,
+  ) === true
+    ? minted.provider
+    : undefined;
 }
 
 /**
@@ -527,16 +548,35 @@ export const NOT_CONTACTED_ACTION =
   "If this relay should be the one a run allocates on, list it first under " +
   "connection.turn and run this check again.";
 
+/**
+ * Why a run does not contact a later url a provider's answer listed. It
+ * takes no action: a provider entry names no url to reorder.
+ */
+export function laterMintedUrlNotContactedMeaning(
+  provider: TurnProviderEntry["provider"],
+): string {
+  return (
+    `a run of this configuration does not contact this relay: ` +
+    `${LATER_TURN_URL_NOT_CONTACTED}, and it lists another url from ` +
+    `${TURN_PROVIDER_NAMES[provider]}'s answer first, so the check does not ` +
+    "ask it."
+  );
+}
+
 function laterUrlRecord(
-  server: RunTurnServer,
+  server: RelayCheckLaterUrl,
   index: number,
 ): DoctorCheckRecord {
   const id = `turn_${index + 2}`;
   return withHeadline({
     id,
     status: "skipped",
-    meaning: LATER_URL_NOT_CONTACTED_MEANING,
-    action: NOT_CONTACTED_ACTION,
+    ...(server.mintedBy === undefined
+      ? {
+          meaning: LATER_URL_NOT_CONTACTED_MEANING,
+          action: NOT_CONTACTED_ACTION,
+        }
+      : { meaning: laterMintedUrlNotContactedMeaning(server.mintedBy) }),
     url: server.url,
     transport: turnUrlTransport(server.url),
   });
