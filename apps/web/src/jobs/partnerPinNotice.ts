@@ -67,11 +67,14 @@ export function partnerCertificatePinnedNotice(
   fingerprint: string | undefined,
   savedToWorkingFolder = false,
 ): string {
+  const unread =
+    "The console could not read the value back from this run's configuration";
   const value =
-    fingerprint === undefined
-      ? "The console could not read the value back from this run's " +
-        "configuration, so ask your partner for their fingerprint."
-      : `Your partner's fingerprint is ${fingerprint}.`;
+    fingerprint !== undefined
+      ? `Your partner's fingerprint is ${fingerprint}.`
+      : savedToWorkingFolder
+        ? `${unread}.`
+        : `${unread}, so ask your partner for their fingerprint.`;
   return (
     "This exchange had no partner fingerprint on file, so it pinned the " +
     `signing certificate your partner presented. ${value} ` +

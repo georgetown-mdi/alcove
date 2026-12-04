@@ -8,9 +8,13 @@ import {
   markFailureCause,
 } from "@alcove/core";
 
-import { classifyManagedRunFailure } from "@recurring/managedRunLaunchModel";
+import {
+  classifyManagedRunFailure,
+  managedRunRetryable,
+} from "@recurring/managedRunLaunchModel";
 import { failureFor } from "@exchange/useInviterExchange";
 import { rerunFailureLastRun } from "@psi/managed/managedRun";
+import { webRemedyForCause } from "@exchange/webFailureRemedy";
 
 import { managedRecordFixture as record } from "../../utils/managedRecordFixture";
 
@@ -57,25 +61,50 @@ function recurringFailure(
   );
 }
 
+const ABSENT_REMEDY =
+  "To keep running this exchange, ask your partner to stop signing receipts " +
+  "for it. Or, to sign receipts too, set up a new exchange with 'Sign a " +
+  "receipt' turned on under 'Signed receipt': a recurring exchange does not " +
+  "sign receipts yet.";
+
 describe("a partner that stops a recurring run over this party's certificate", () => {
-  test("a partner that signs gets core's sentence, then the way to sign or to keep the exchange", () => {
+  test.each(["absent", "divergent"] as const)(
+    "a %s refusal names the certificate and offers no retry",
+    (certificate) => {
+      const failure = recurringFailure(partnerCertificateStop(certificate));
+      expect(failure.kind).toBe("partner-refused-set");
+      expect(failure.title).toBe(
+        "Your partner refused this run over the signing certificate",
+      );
+      expect(failure.message).not.toMatch(/temporary connection problem/);
+      expect(failure.recovery).toBe("ask-partner");
+      expect(managedRunRetryable(failure)).toBe(false);
+      expect(failure.reportedCause).toBeUndefined();
+    },
+  );
+
+  test("a partner that signs gets core's sentence, then the way to keep the exchange before the way to sign", () => {
     const failure = recurringFailure(partnerCertificateStop("absent"));
-    expect(failure.reportedCause).toBe(
+    expect(failure.message).toBe(
       "Your partner stopped the exchange because they sign receipts and " +
-        "this exchange does not. To sign too, set up a new exchange with " +
-        "'Sign a receipt' turned on under 'Signed receipt': a recurring " +
-        "exchange does not sign receipts yet. To keep running this one, ask " +
-        "your partner to stop signing receipts for it.",
+        "this exchange does not. Running it again stops the same way. " +
+        ABSENT_REMEDY,
     );
   });
 
-  test("a partner holding another fingerprint gets core's sentence, then where to copy this party's", () => {
-    const failure = recurringFailure(partnerCertificateStop("divergent"));
-    expect(failure.reportedCause).toContain(
-      "they have a different signing fingerprint on file for you. Send your " +
-        "partner the fingerprint of the identity you sign with ('Copy " +
-        "fingerprint' under 'Signing identities' on the home page)",
-    );
+  test("the divergent remedy is the absent one, since a recurring run signs nothing", () => {
+    expect(
+      webRemedyForCause({
+        kind: "partner-refused-certificate",
+        certificate: "divergent",
+      }),
+    ).toBe(ABSENT_REMEDY);
+    expect(
+      webRemedyForCause({
+        kind: "partner-refused-certificate",
+        certificate: "absent",
+      }),
+    ).toBe(ABSENT_REMEDY);
   });
 
   test("a one-off seat keeps its own copy, with no recurring step", () => {

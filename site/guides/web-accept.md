@@ -83,6 +83,7 @@ You should see: **Exchange complete** with the downloads below.
 | --- | --- | --- |
 | `results.csv` (**Download result**) | One row per matched record: your ID, `partner_row` (your partner's row number for that record, counting from 0, so row 0 is the first data row, row 2 in Excel), and the columns your partner sends. With no ID column set, the first column is `your_row`, your own row number, counted the same way. | Keep private |
 | `alcove-record-<time>.json` (**Download record (safe to share)**) | What you and your partner agreed to and what matched, for your disclosure log | Keep; not secret |
+| `alcove-record-<time>.terms.json` (**Download agreed terms (holds your partner's linkage terms)**) | Both parties' agreed terms | Keep; not secret |
 <!--@include: ./_tables.md#keys-app-->
 
 Two outcomes have no `results.csv`:

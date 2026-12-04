@@ -27,21 +27,28 @@ const NEW_INVITATION_STEP =
   "Ask your partner for a new invitation, or start over and create one for " +
   "your partner to accept.";
 
-// A recurring exchange signs no receipt (docs/WEB_APP.md, Running it again).
+// A recurring exchange signs no receipt (docs/WEB_APP.md, Running it again),
+// so either refusal takes the step for one that does not sign.
+const RECURRING_CERTIFICATE_ABSENT_REMEDY =
+  "To keep running this exchange, ask your partner to stop signing receipts " +
+  "for it. Or, to sign receipts too, set up a new exchange with 'Sign a " +
+  "receipt' turned on under 'Signed receipt': a recurring exchange does not " +
+  "sign receipts yet.";
+
 const RECURRING_CERTIFICATE_REMEDIES: Record<
   FailureCauseOfKind<"partner-refused-certificate">["certificate"],
   string
 > = {
-  absent:
-    "To sign too, set up a new exchange with 'Sign a receipt' turned on " +
-    "under 'Signed receipt': a recurring exchange does not sign receipts " +
-    "yet. To keep running this one, ask your partner to stop signing " +
-    "receipts for it.",
-  divergent:
-    "Send your partner the fingerprint of the identity you sign with ('Copy " +
-    "fingerprint' under 'Signing identities' on the home page), for them to " +
-    "replace the one they hold.",
+  absent: RECURRING_CERTIFICATE_ABSENT_REMEDY,
+  divergent: RECURRING_CERTIFICATE_ABSENT_REMEDY,
 };
+
+/** A recurring run's remedy for a partner's refusal of its certificate. */
+export function recurringCertificateRemedy({
+  certificate,
+}: FailureCauseOfKind<"partner-refused-certificate">): string {
+  return RECURRING_CERTIFICATE_REMEDIES[certificate];
+}
 
 const WEB_FAILURE_REMEDIES: {
   readonly [K in FailureCauseKind]:
@@ -66,8 +73,7 @@ const WEB_FAILURE_REMEDIES: {
   "partner-stopped-at-matching": () => PARTNER_STOPPED_AT_MATCHING_REMEDY,
   // A one-off seat states this in its own copy first
   // (partnerCertificateStopCopy); this is a recurring run's.
-  "partner-refused-certificate": ({ certificate }) =>
-    RECURRING_CERTIFICATE_REMEDIES[certificate],
+  "partner-refused-certificate": recurringCertificateRemedy,
   // Not met by this app's SFTP run: it sets no side name and writes no message
   // without a rename (exchange.test.ts pins its options), and its transport
   // reports a cut-off rename as stalled (browserSftpTransport.test.ts).

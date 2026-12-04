@@ -155,6 +155,7 @@ You should see: **Exchange complete** with the downloads below.
 | --- | --- | --- |
 | `results.csv` (**Download result**) | One row per matched record: your ID, `partner_row` (your partner's row number for that record, counting from 0, so row 0 is the first data row, row 2 in Excel), and the columns your partner sends. With no ID column set, the first column is `your_row`, your own row number, counted the same way. | Keep private |
 | `alcove-record-<time>.json` (**Download record (safe to share)**) | What you and your partner agreed to and what matched, for your disclosure log | Keep; not secret |
+| `alcove-record-<time>.terms.json` (**Download agreed terms (holds your partner's linkage terms)**) | Both parties' agreed terms | Keep; not secret |
 <!--@include: ./_tables.md#keys-app-->
 
 Use your ID to join the result back to your file; you can ignore `partner_row`.
@@ -167,7 +168,7 @@ Two outcomes have no `results.csv`:
 > [!NOTE]
 > The files exist only in this page. Download each one before you close the tab or choose **Set up another exchange**.
 
-Keep the record, keys, input and result together as long as your records schedule requires.
+Keep the record, keys, agreed terms, input and result together as long as your records schedule requires.
 
 To run the same exchange again with this partner, follow [Run it on a schedule](./web-schedule.md) before you leave this screen: the save offer appears only here.
 

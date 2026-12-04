@@ -228,6 +228,13 @@ describe("the notice states the pin without naming a file", () => {
     expect(notice).toMatch(/ask your partner for their fingerprint/);
     expect(notice).not.toMatch(/compare/i);
   });
+
+  test("a pin saved to the working folder without a readable value asks for nothing", () => {
+    const notice = partnerCertificatePinnedNotice(undefined, true);
+    expect(notice).toMatch(/could not read the value back/);
+    expect(notice).toMatch(/saved to alcove\.yaml in your working folder/);
+    expect(notice).not.toMatch(/ask your partner/i);
+  });
 });
 
 // The CLI's pin notice as it writes it, naming the configuration file it

@@ -11,6 +11,8 @@
 
 import {
   RoundCapacityError,
+  failureCauseOf,
+  failureCauseSentence,
   isPartnerStopAtMatchingStart,
   isSetTooLargeError,
   isShardStalled,
@@ -86,10 +88,17 @@ import {
   ManagedInputFileMissingError,
 } from "@psi/managed/managedInputHandle";
 
+import {
+  recurringCertificateRemedy,
+  webFailureMessage,
+} from "@exchange/webFailureRemedy";
 import { dateTimeLabel } from "@psi/formatting";
 import { matchingKeyTurnedOffNotice } from "@psi/matchingKeyModel";
-import { webFailureMessage } from "@exchange/webFailureRemedy";
 
+import type {
+  FailureCauseOfKind,
+  MatchingKeyUnavailableReason,
+} from "@alcove/core";
 import type {
   ManagedExchangeRecord,
   TooLargeReading,
@@ -97,7 +106,6 @@ import type {
 import type { BenignRerunOutcome } from "@psi/managed/managedRun";
 import type { ManagedFailureTier } from "@psi/managed/managedFailureTiers";
 import type { ManagedLocalState } from "@psi/managed/managedLocalState";
-import type { MatchingKeyUnavailableReason } from "@alcove/core";
 
 export {
   INPUT_FAILURE_TITLE,
@@ -127,8 +135,9 @@ export {
  *   partner's set is larger than this browser can match, and the same files
  *   refuse identically every time. Not `"retry"`.
  * - `"ask-partner"` -- the cause is the partner's or is settled with them:
- *   their run refused to send its set and reported why, or this party refused
- *   what their run sent, and it fails identically every time. Not `"retry"`.
+ *   their run refused to send its set and reported why, or refused this run
+ *   over the signing certificate, or this party refused what their run sent,
+ *   and it fails identically every time. Not `"retry"`.
  * - `"none"` -- nothing to recover (informational; e.g. a missed window). */
 type ManagedRunRecovery =
   | "reinvite"
@@ -657,6 +666,26 @@ const PARTNER_STOP_AT_MATCHING_START_FAILURE: ManagedRunFailure = {
   recovery: "ask-partner",
 };
 
+/** The state of a live run the partner stopped over this party's signing
+ * certificate: core's sentence for the refusal, then this app's step. It takes
+ * the partner-refused-set state's kind, so it shares that state's recovery and
+ * withholds the launch error its message already states. Not the retry state:
+ * the same partner refuses identically until one side changes how it signs.
+ * The record stamps it as a transport failure, so a later visit reads the
+ * generic transport state. */
+function partnerRefusedCertificateFailure(
+  cause: FailureCauseOfKind<"partner-refused-certificate">,
+): ManagedRunFailure {
+  return {
+    kind: "partner-refused-set",
+    title: "Your partner refused this run over the signing certificate",
+    message:
+      `${failureCauseSentence(cause)} Running it again stops the same way. ` +
+      recurringCertificateRemedy(cause),
+    recovery: "ask-partner",
+  };
+}
+
 /** {@link partnerProtocolRefusalFailure} read back from the record. */
 const RECORDED_PARTNER_PROTOCOL_REFUSAL_FAILURE = partnerProtocolRefusalFailure(
   {
@@ -1120,7 +1149,9 @@ export function withShownCause(
  * managedRunTierFailure} maps it to copy. `now` and `local` feed that
  * derivation (expiry and the import marker). An error holding core's
  * `partner-stopped-responding` cause takes that cause's copy
- * ({@link partnerStoppedRespondingCopy}), with the wait it reached, and a
+ * ({@link partnerStoppedRespondingCopy}), with the wait it reached, one holding
+ * `partner-refused-certificate` takes its own
+ * ({@link partnerRefusedCertificateFailure}), and a
  * stalled split whose record did not take its stamp takes its own
  * ({@link SHARD_STALLED_FAILURE}).
  *
@@ -1228,6 +1259,9 @@ function classifyLaunchState(
       return unreachable;
     }
   }
+  const cause = failureCauseOf(error);
+  if (cause?.kind === "partner-refused-certificate")
+    return partnerRefusedCertificateFailure(cause);
   if (
     error instanceof ManagedSignalingEndpointRefusedError &&
     !dataExchangeStarted
