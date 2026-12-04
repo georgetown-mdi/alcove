@@ -405,6 +405,21 @@ Each run gets a folder of its own in your working folder (`JOB_DATA_ROOT`), name
 
 Discarding a run deletes its folder. When the console can read the folder, the confirm lists which of these files it holds, the shared secret included, so you can copy out what you need. When that check gets no answer, check the folder yourself before discarding.
 
+## Verifying an exchange record
+
+**Verify an exchange record**, linked from the start page, runs `alcove verify-receipt` in your working folder, as you would on the command line ([Verifying a receipt](CLI.md#verifying-a-receipt)). Your browser reads none of the files and checks nothing itself.
+
+- **Choose each file from your working folder** (`JOB_DATA_ROOT`). The exchange record or signed receipt is in its run's folder ([Where a run's files land](#where-a-runs-files-land)). The other files are optional:
+  - The verification keys and your partner's terms are read from beside the record when you choose none.
+  - Your input and your result, chosen together, open the commitments.
+  - A signed receipt beside an exchange record, your `alcove.yaml`, and your signing identity check the signatures. Choose your `alcove.yaml` when your identity is in the secrets folder: the CLI reads it from the path the file names.
+- **Only files in the working folder can be chosen.** To re-supply an input kept in a separate input folder (`JOB_INPUT_DIR`), copy it into the working folder first.
+- **Your partner's fingerprint** is passed as `--partner-fingerprint`, and the field delimiter, offered once you choose your input, as `--csv-delimiter`, in place of your `alcove.yaml`'s `csv_delimiter`.
+- **The page shows the verdict and the CLI's report**: verified, verification failed, or some checks could not run, with each line the CLI printed and anything it warned. Where the CLI gives no verdict, for example for a file that is not an exchange record, the page shows its message. Check the files you chose, then verify again.
+- **One check runs at a time.** It runs beside an exchange, since it writes nothing.
+
+The public web app's verify page checks the files in the browser tab instead. Contract: [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#verifying-an-exchange-record).
+
 ## Restarting cancels and forgets the exchange
 
 Job state is memory-only, so restarting the server cancels an exchange still running -- rerun it; the protocol cannot resume mid-run -- and forgets it. Its folder stays on disk. Nothing is deleted without you choosing it:
@@ -418,6 +433,23 @@ Job state is memory-only, so restarting the server cancels an exchange still run
 Within one server lifetime, reloading or reopening the console from the same browser finds an exchange still running and picks it back up. Leaving the page does not stop the exchange; only discarding it does.
 
 The endpoint contract, request schema, working-directory layout and file permissions, and gate and startup rules are in [SERVER_JOB_API.md](spec/SERVER_JOB_API.md).
+
+## What the console does without the CLI
+
+The console runs `alcove` to create an invitation, accept one, run an exchange, and verify a record. These steps are its own, each for the reason given:
+
+- **Writing `alcove.yaml` from your settings.** On the command line you write this file by hand, or `alcove init` writes it. The console writes it from the steps, and `alcove invite` reads it ([Creating an invitation](#creating-an-invitation)).
+- **Writing the run's copy of an opened SFTP or shared-folder configuration.** The run uses the shared folder and signing identity mounted on this console ([Opening a configuration from your folder](#opening-a-configuration-from-your-folder)).
+- **Saving your changes back into an opened `alcove.yaml`**, and the Allowed relays a retry sets. No `alcove` command edits `alcove.yaml`; on the command line you edit it by hand.
+- **Reading an opened configuration to fill in the steps.** No `alcove` command prints a configuration's settings.
+- **Finding a web app's coordination server from its address** (`/alcove.json`). `alcove invite` does this only when it contacts the server, and the console runs it offline, so the address is read before `alcove.yaml` is written.
+- **The accept link.** Offline, `alcove invite` prints the invitation alone; the console puts the web app's address in front of it.
+- **Profiling your input and its cleaning coverage.** These help you set up the terms; `alcove invite` and `alcove accept` check your input against the terms again.
+- **Checking the terms while you edit them.** The checks `alcove invite` runs decide.
+- **The partner accept kit** ([Sending the partner an accept kit](#sending-the-partner-an-accept-kit)). `alcove invite` prints only a command template.
+- **The scheduled-run hand-off** ([Graduating to a scheduled run](#graduating-to-a-scheduled-run)). No `alcove` command writes these instructions.
+- **The shared-folder checks before a run**: the folder report, an earlier exchange's files, and a signing identity in the shared folder. They warn before the run starts; `alcove exchange` refuses leftover files only once it runs.
+- **Authoring the SFTP connection, saving a pasted credential, and writing the sample input files.** On the command line you write the connection block and the credential file by hand, and the samples have no command-line form.
 
 ## See also
 

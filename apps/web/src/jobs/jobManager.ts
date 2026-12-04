@@ -138,6 +138,7 @@ import {
   signingIdentityTargetExists,
 } from "./signingIdentity";
 import { relayCheckOffer, runRelayCheck } from "./relayCheck";
+import { resolveVerifyFiles, runVerifyChild } from "./verifyChild";
 import { runTermsProposalApply, termsProposalDigest } from "./termsProposal";
 import { buildJobHandoff } from "./handoff";
 import { checkedMountedKeyFilePath } from "./mountedKeyFile";
@@ -190,6 +191,7 @@ import type { CapturedChildStop } from "./capturedCliChild";
 import type { CredentialFileField } from "@jobContract/connectionPathFields";
 import type { JobFolderView } from "@jobContract/jobFolderContents";
 import type { JobHandoff } from "@jobContract/jobHandoff";
+import type { JobVerifyRequest } from "@jobContract/verifyReceipt";
 import type { RecordUnavailableReason } from "@jobContract/recordUnavailableReason";
 import type { RelayEvent } from "@jobContract/relayEvent";
 import type { RendezvousLeg } from "./jobRendezvous";
@@ -197,6 +199,7 @@ import type { RunArtifactPaths } from "./runArtifacts";
 import type { SftpProbeResult } from "./sftpProbe";
 import type { SignalingServerProjection } from "@jobContract/signalingServer";
 import type { SigningFingerprintResult } from "./signingIdentity";
+import type { VerifyChildResult } from "./verifyChild";
 import type { WorkingFolderExchangeFileName } from "@jobContract/consoleInvitation";
 
 /**
@@ -387,7 +390,7 @@ export class AcceptanceFilesLeftError extends Error {
 /** What a refused child last wrote on stderr, as the cause link
  * {@link InvitationRefusedError.cliMessage} describes, or null where it wrote
  * nothing. */
-function refusalCliMessage(
+export function refusalCliMessage(
   message: string,
   stderrTail: PartnerOriginText | null,
 ): string | null {
@@ -939,7 +942,8 @@ type SingleFlightKind =
   | "relayCheck"
   | "signingFingerprint"
   | "termsApply"
-  | "invite";
+  | "invite"
+  | "verifyReceipt";
 
 /**
  * The single-exchange job manager and lifecycle. Owns the CLI driver, the event
@@ -2338,6 +2342,35 @@ export class JobManager {
       runRelayCheck({
         dataRoot: this.dataRoot,
         binaryPath: this.binaryPath,
+        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
+        stop,
+      }),
+    );
+  }
+
+  /**
+   * Run `alcove verify-receipt` over the files `request` names in the working
+   * folder ({@link runVerifyChild}). `file-not-in-folder` when a path names no
+   * regular file there, and no child runs; `busy` while another verify child
+   * runs ({@link runSingleFlight}). It reads only, so it runs beside an
+   * exchange.
+   */
+  async verifyReceipt(
+    request: JobVerifyRequest,
+  ): Promise<VerifyChildResult | { kind: "file-not-in-folder" | "busy" }> {
+    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    if (this.singleFlightsRunning.has("verifyReceipt")) return { kind: "busy" };
+    const files = resolveVerifyFiles(this.dataRoot, request.files);
+    if (files === null) return { kind: "file-not-in-folder" };
+    return this.runSingleFlight("verifyReceipt", (stop) =>
+      runVerifyChild({
+        binaryPath: this.binaryPath,
+        files,
+        partnerFingerprints: request.partnerFingerprints ?? [],
+        ...(request.csvDelimiter !== undefined
+          ? { csvDelimiter: request.csvDelimiter }
+          : {}),
+        cwd: this.dataRoot,
         ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
         stop,
       }),

@@ -12,12 +12,12 @@ import {
 } from "@alcove/core";
 
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { ConsoleVerifyScreen } from "@console/ConsoleVerifyScreen";
 import { DirectExchangeScreen } from "@exchange/DirectExchangeScreen";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { Lobby } from "@exchange/Lobby";
 import { NotFound } from "@components/NotFound";
 import { RecoveredExchangePanel } from "@exchange/RecoveredExchangePanel";
-import { VerifyReceiptScreen } from "@exchange/VerifyReceiptScreen";
 
 import { acceptToken } from "./routeStates";
 import { mintedInvitationResponse } from "./consoleMint";
@@ -432,7 +432,7 @@ export const CONSOLE_ROUTE_STATES: ReadonlyArray<ConsoleState> = [
     route: "/verify",
     state: "nothing loaded",
     heading: "Verify an exchange record",
-    node: () => Promise.resolve(createElement(VerifyReceiptScreen)),
+    node: () => Promise.resolve(createElement(ConsoleVerifyScreen)),
   },
   {
     route: "/direct",

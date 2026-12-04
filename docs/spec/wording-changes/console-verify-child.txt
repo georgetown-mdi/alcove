@@ -1,0 +1,34 @@
+# The console's verify route, run as an alcove verify-receipt child.
+- `GET` | `/api/jobs/mounts/folder/entries` | `200` `{ "configured": true, "readable", "entries" }` | List the working folder (`JOB_DATA_ROOT`), which the credential picker browses on a console with no secrets directory (see [Browsing the working folder for a credential](#browsing-the-working-folder-for-a-credential)). -> -
+- - -> `GET` | `/api/jobs/mounts/folder/entries` | `200` `{ "configured": true, "readable", "entries" }` | List the working folder (`JOB_DATA_ROOT`), which the credential picker browses on a console with no secrets directory (see [Browsing the working folder for a credential](#browsing-the-working-folder-for-a-credential)), and the verify page browses for the files it checks.
+- - -> `POST` | `/api/jobs/verify` | `200` typed envelope | Run `alcove verify-receipt` over files in the working folder and answer its verdict and report, or its message when it gave none (see [Verifying an exchange record](#verifying-an-exchange-record)). `400` (empty body) on a bad body, `400` `{ "reason": "file-not-in-folder" }` for a path naming no regular file in the working folder, `409` (empty body) while another verify child runs, `413` (empty body) past the body cap, `503` (empty body) once the server has begun shutting down.
+- - -> **The exit is reconciled to a closed set.**
+- - -> Verifying an exchange record
+- - -> `POST /api/jobs/verify` runs the CLI's [`verify-receipt`](../CLI.md#verifying-a-receipt) over files in the working folder, so the console's verify page checks an exchange record or signed receipt as the command line does, and the browser reads none of the files.
+- - -> The public web app's `/verify` page verifies in the tab and calls no endpoint.
+- - -> The body is a strict object, read under a 64 KiB cap (an arbitrary working value):
+- - -> `files`: `record`, and optionally `keys`, `input`, `result`, `signedRecord`, `configFile`, `partnerTerms`, and `identityFile`.
+- - -> Each is an array of 1 to 32 path segments under the data root, each segment at most 255 code units.
+- - -> `input` and `result` are given together or not at all, as the CLI requires.
+- - -> `partnerFingerprints`: at most two strings of at most 128 code units.
+- - -> Their shape is the CLI's to judge, so a malformed one is the CLI's refusal.
+- - -> `csvDelimiter`: as on [the exchange intent](#the-exchange-intent).
+- - -> Each path is resolved as a picked mount file is: every segment passes the single-segment shape rule, the path is confined to the data root lexically and then by realpath, and it names a regular file.
+- - -> A path failing any of these is `400` `{ "reason": "file-not-in-folder" }`, and no child runs.
+- - -> The argv:
+- - -> <node> <binaryPath> verify-receipt --log-level=warn [--keys=<keys>] [--signed-record=<signedRecord>] [--config-file=<configFile>] [--partner-terms=<partnerTerms>] [--identity-file=<identityFile>] [--partner-fingerprint=<fingerprint>]... [--csv-delimiter=<csvDelimiter>] <record> [<input> <result>]
+- - -> **The argv is a fixed template.**
+- - -> Each path is the resolved file relative to the data root's realpath, prefixed `./`, so a name starting with `-` stays a path and the CLI's report names the file as it sits in the working folder, not by its container path.
+- - -> Every other client value is a single `--flag=value` token, so a fingerprint starting with `-` reaches the CLI as the flag's value.
+- - -> The child runs with the data root as its working directory.
+- - -> Exit `0`, `65`, or `66` with a report on stdout is `200` `{ "status": "verdict", "verdict", "report", "cliMessage" }`, `verdict` being `verified`, `failed`, or `incomplete`.
+- - -> Any other exit, or one of those with no report, is `200` `{ "status": "refused", "cliMessage" }`.
+- - -> A child that could not be spawned, ended by a signal, or killed by the watchdog at 300 seconds (SIGKILL after a 5-second grace) is `200` `{ "status": "failed" }`.
+- - -> **The report is the CLI's stdout as it printed it**, trailing white space trimmed, read up to 64 KiB (an arbitrary working value; a longer one is `refused`).
+- - -> The CLI escapes what it prints, so the page shows it as given.
+- - -> `cliMessage` is what the child last wrote on stderr, as for a refused invitation ([Invite invocation](#invite-invocation)), or null; the `warn` log level keeps it to warnings and the refusal.
+- - -> **One check at a time, beside a run.**
+- - -> A request while a verify child runs is `409`, claimed synchronously and independent of the slot.
+- - -> The child writes nothing, so it runs while an exchange does, and a shutdown stops it and waits for it.
+- - -> The verify page's picker browses it with `purpose=verify`, which keeps the console's own files and the job working directories in the top-level listing, since a run's exchange record is in its job working directory; a file picked there is sent only to [the verify route](#verifying-an-exchange-record), whose child reads it.
+- - -> So does the verify child ([Verifying an exchange record](#verifying-an-exchange-record)), whose report and stderr the console only shows.

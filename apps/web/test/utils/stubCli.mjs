@@ -6,7 +6,7 @@
 // scenarios without a separate script per case.
 //
 // It also emulates the `probe-host-key`, `fingerprint`, `apply`, `doctor`,
-// `invite`, and `accept` subcommands the console spawns (self-contained branches
+// `invite`, `accept`, and `verify-receipt` subcommands the console spawns (self-contained branches
 // that never touch the exchange emulation).
 //
 // Environment variables (all optional):
@@ -132,7 +132,12 @@
 //                     When set, the `accept` subcommand writes its argv after
 //                     the binary, its cwd, and the path and content of its
 //                     `@` invitation argument to this path as JSON.
-//   STUB_CWD_FILE     When set, the child's own process.cwd() is written to this
+//   STUB_VERIFY_STDOUT When the `verify-receipt` subcommand is invoked, this
+//                     raw text is its stdout (default: a VERIFIED report). It
+//                     honors STUB_STDERR and STUB_EXIT_CODE, and writes its
+//                     argv after the binary and its cwd to
+//                     STUB_VERIFY_RECORD_FILE as JSON when that is set.
+//   STUB_CWD_FILE    When set, the child's own process.cwd() is written to this
 //                     path by the `fingerprint` branch, so a test can assert the
 //                     directory the driver spawned the child in -- which is what
 //                     decides whose ./alcove.yaml the real CLI would resolve.
@@ -300,6 +305,20 @@ if (process.argv[2] === "probe-host-key") {
 } else if (process.argv[2] === "accept") {
   prepareSubcommand();
   runAcceptStub();
+} else if (process.argv[2] === "verify-receipt") {
+  prepareSubcommand();
+  if (process.env.STUB_VERIFY_RECORD_FILE !== undefined)
+    fs.writeFileSync(
+      process.env.STUB_VERIFY_RECORD_FILE,
+      JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd() }),
+    );
+  if (process.env.STUB_STDERR !== undefined)
+    writeStdio(process.stderr, process.env.STUB_STDERR);
+  writeStdio(
+    process.stdout,
+    process.env.STUB_VERIFY_STDOUT ?? "VERIFIED: every check passed.\n",
+  );
+  exitAfterDelay(Number.parseInt(process.env.STUB_EXIT_CODE ?? "0", 10));
 } else {
   runExchangeStub();
 }

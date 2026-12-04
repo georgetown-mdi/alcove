@@ -1,0 +1,160 @@
+import fs from "node:fs";
+import path from "node:path";
+
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
+import { JobManager } from "@jobs/jobManager";
+
+import { route as VerifyRoute } from "../../../server/console/routes/verify";
+
+import { STUB_CLI_PATH, trackScratchDirs } from "../../utils/jobFixtures";
+
+// POST /api/jobs/verify runs `alcove verify-receipt` over files the operator
+// picked in the working folder: it answers the CLI's verdict and report, or
+// the CLI's message when it gave none, and refuses a path outside the folder
+// before any child runs.
+
+type Handler = (ctx: {
+  request: Request;
+  params: Record<string, string>;
+}) => unknown;
+
+const { scratchDir, cleanup } = trackScratchDirs();
+const RUN_FOLDER = "3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d4e";
+
+beforeEach(() => {
+  vi.stubEnv("VITE_DEPLOYMENT_PROFILE", "console");
+});
+
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  const seeded = (globalThis as { jobManagerInstance?: JobManager })
+    .jobManagerInstance;
+  await seeded?.shutdown();
+  (globalThis as { jobManagerInstance?: unknown }).jobManagerInstance =
+    undefined;
+  cleanup();
+});
+
+/** Seed the global manager over a working folder holding a run's record,
+ * and return the folder and the file the stub records its argv in. */
+function seedManager(childEnv: Record<string, string> = {}): {
+  root: string;
+  argvFile: string;
+} {
+  const root = scratchDir("routes-verify");
+  fs.mkdirSync(path.join(root, RUN_FOLDER));
+  fs.writeFileSync(path.join(root, RUN_FOLDER, "alcove-record-1.json"), "{}");
+  fs.writeFileSync(path.join(root, "clients.csv"), "id\n1\n");
+  fs.writeFileSync(path.join(root, RUN_FOLDER, "alcove-results-1.csv"), "");
+  const argvFile = path.join(scratchDir("routes-verify-argv"), "argv.json");
+  vi.stubEnv("JOB_DATA_ROOT", root);
+  (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
+    new JobManager({
+      dataRoot: root,
+      binaryPath: STUB_CLI_PATH,
+      childEnv: { STUB_VERIFY_RECORD_FILE: argvFile, ...childEnv },
+    });
+  return { root, argvFile };
+}
+
+async function postVerify(body: unknown): Promise<Response> {
+  const handler = (VerifyRoute.handlers as Record<string, Handler>).POST;
+  return (await handler({
+    request: new Request("http://localhost/api/jobs/verify", {
+      method: "POST",
+      headers: { host: "localhost", "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+    params: {},
+  })) as Response;
+}
+
+const RECORD = [RUN_FOLDER, "alcove-record-1.json"];
+
+describe("POST /api/jobs/verify", () => {
+  test("runs the CLI in the working folder and answers its verdict and report", async () => {
+    const { root, argvFile } = seedManager({
+      STUB_EXIT_CODE: "66",
+      STUB_VERIFY_STDOUT: "INCOMPLETE: some checks could not run.\n",
+    });
+
+    const response = await postVerify({
+      files: {
+        record: RECORD,
+        input: ["clients.csv"],
+        result: [RUN_FOLDER, "alcove-results-1.csv"],
+      },
+      partnerFingerprints: ["-starts-with-a-dash"],
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      status: "verdict",
+      verdict: "incomplete",
+      report: "INCOMPLETE: some checks could not run.",
+      cliMessage: null,
+    });
+    const recorded = JSON.parse(fs.readFileSync(argvFile, "utf8")) as {
+      argv: Array<string>;
+      cwd: string;
+    };
+    expect(recorded.cwd).toBe(fs.realpathSync(root));
+    expect(recorded.argv).toEqual([
+      "verify-receipt",
+      "--log-level=warn",
+      "--partner-fingerprint=-starts-with-a-dash",
+      `./${RUN_FOLDER}/alcove-record-1.json`,
+      "./clients.csv",
+      `./${RUN_FOLDER}/alcove-results-1.csv`,
+    ]);
+  });
+
+  test("answers the CLI's message when it gave no verdict", async () => {
+    seedManager({
+      STUB_EXIT_CODE: "64",
+      STUB_VERIFY_STDOUT: "",
+      STUB_STDERR: "error: the record has an unrecognized version\n",
+    });
+
+    const response = await postVerify({ files: { record: RECORD } });
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(body.status).toBe("refused");
+    expect(body.cliMessage).toContain("the record has an unrecognized version");
+  });
+
+  test("refuses a path outside the working folder, and runs nothing", async () => {
+    const { root, argvFile } = seedManager();
+    const outside = scratchDir("routes-verify-outside");
+    fs.writeFileSync(path.join(outside, "record.json"), "{}");
+    fs.symlinkSync(path.join(outside, "record.json"), path.join(root, "link"));
+
+    for (const record of [["link"], ["..", "record.json"], ["absent.json"]]) {
+      const response = await postVerify({ files: { record } });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ reason: "file-not-in-folder" });
+    }
+    expect(fs.existsSync(argvFile)).toBe(false);
+  });
+
+  test.each([
+    ["an input without its result", { record: RECORD, input: ["clients.csv"] }],
+    ["an unknown file field", { record: RECORD, output: ["clients.csv"] }],
+    ["a path given as one string", { record: "run/alcove-record-1.json" }],
+  ])("refuses %s as a bad request", async (_, files) => {
+    const { argvFile } = seedManager();
+    expect((await postVerify({ files })).status).toBe(400);
+    expect(fs.existsSync(argvFile)).toBe(false);
+  });
+
+  test("refuses a third fingerprint", async () => {
+    seedManager();
+    const response = await postVerify({
+      files: { record: RECORD },
+      partnerFingerprints: ["a", "b", "c"],
+    });
+    expect(response.status).toBe(400);
+  });
+});

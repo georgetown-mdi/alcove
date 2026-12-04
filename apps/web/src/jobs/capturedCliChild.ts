@@ -12,8 +12,8 @@ import type { PartnerOriginText } from "@alcove/core";
  * host-key probe ({@link ./sftpProbe}), the signing-identity fingerprint
  * ({@link ./signingIdentity}), the terms-proposal apply
  * ({@link ./termsProposal}), the relay check ({@link ./relayCheck}), the
- * invitation mint ({@link ./inviteChild}), and the acceptance
- * ({@link ./acceptChild}). Each
+ * invitation mint ({@link ./inviteChild}), the acceptance
+ * ({@link ./acceptChild}), and the verification ({@link ./verifyChild}). Each
  * is a request-scoped child that prints at most a single line and exits, so
  * all need the same three controls -- a no-shell argv
  * array, a capped stdout read, and a watchdog that bounds the child's lifetime

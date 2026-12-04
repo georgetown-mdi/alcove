@@ -57,7 +57,7 @@ function upperFirst(text: string): string {
  * alert shows that much: a longer message loses its beginning and keeps its
  * end.
  */
-function cliMessageSentence(cliMessage: string | null): string {
+export function cliMessageSentence(cliMessage: string | null): string {
   if (cliMessage === null) return "It gave no reason.";
   const shown = upperFirst(
     sanitizeForDisplay(

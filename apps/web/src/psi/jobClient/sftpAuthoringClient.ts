@@ -16,7 +16,10 @@ import type {
   AuthoredSftpServerRequest,
   SftpConnectionProjection,
 } from "@jobContract/sftpConnection";
-import type { SIGNING_IDENTITY_BROWSE_PURPOSE } from "@jobContract/mountBrowsePurpose";
+import type {
+  SIGNING_IDENTITY_BROWSE_PURPOSE,
+  VERIFY_BROWSE_PURPOSE,
+} from "@jobContract/mountBrowsePurpose";
 
 /**
  * The browser-side client for authoring the console's SFTP connection
@@ -121,10 +124,13 @@ function secretsEntriesOf(body: unknown): SecretsEntriesResult | null {
  * the working folder when none is mounted. */
 export type CredentialMount = "secrets" | "folder";
 
-/** What a mount browse picks: an SFTP credential file, or the signing
- * identity's location ({@link SIGNING_IDENTITY_BROWSE_PURPOSE}). */
+/** What a mount browse picks: an SFTP credential file, the signing
+ * identity's location ({@link SIGNING_IDENTITY_BROWSE_PURPOSE}), or a file to
+ * verify in the working folder ({@link VERIFY_BROWSE_PURPOSE}). */
 export type MountBrowsePurpose =
-  "credential" | typeof SIGNING_IDENTITY_BROWSE_PURPOSE;
+  | "credential"
+  | typeof SIGNING_IDENTITY_BROWSE_PURPOSE
+  | typeof VERIFY_BROWSE_PURPOSE;
 
 /** Build the `?subPath=...&subPath=...` query: one value per path segment, never a
  * single slash-joined string, so a `/` inside a value can never compose a

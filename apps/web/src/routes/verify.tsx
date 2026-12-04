@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { VerifyReceiptScreen } from "@exchange/VerifyReceiptScreen";
+import { VerifyPage } from "@exchange/VerifyPage";
 import { seo } from "@utils/seo";
 
 export const Route = createFileRoute("/verify")({
-  component: VerifyReceiptScreen,
+  component: VerifyPage,
   head: () => ({
     meta: seo({
       title: "Verify an exchange record - Alcove",

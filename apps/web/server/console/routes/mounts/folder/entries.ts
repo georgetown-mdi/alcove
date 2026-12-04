@@ -1,4 +1,5 @@
 import { jobJsonResponse, readJobApiConfig } from "@jobs/gate";
+import { VERIFY_BROWSE_PURPOSE } from "@jobContract/mountBrowsePurpose";
 import { gateJobRoute } from "@jobs/routeSupport";
 import { isConsoleOwnedFolderName } from "@jobs/consoleOwnedFiles";
 import { listMountEntries } from "@jobs/mountBrowse";
@@ -19,7 +20,9 @@ import { defineJobRoute } from "../../../jobRoute";
  * bytes are read. The console's own top-level files -- the key file, the
  * configuration and its saved copy, the signing identity and its certificate,
  * and the job working directories -- are left out, so the picker never offers
- * one of them as a credential.
+ * one of them as a credential. A listing asked with `purpose=verify`
+ * ({@link VERIFY_BROWSE_PURPOSE}) keeps them: a run's exchange record is in
+ * its job working directory.
  */
 export const route = defineJobRoute({
   path: "/api/jobs/mounts/folder/entries",
@@ -27,17 +30,19 @@ export const route = defineJobRoute({
     GET: ({ request }) => {
       const gate = gateJobRoute(request);
       if (gate.kind === "response") return gate.response;
-      const subPath = new URL(request.url).searchParams.getAll("subPath");
+      const params = new URL(request.url).searchParams;
+      const subPath = params.getAll("subPath");
       const listing = listMountEntries(readJobApiConfig().dataRoot, subPath);
+      const keepConsoleNames =
+        subPath.length > 0 || params.get("purpose") === VERIFY_BROWSE_PURPOSE;
       return jobJsonResponse({
         configured: true,
         readable: listing.readable,
-        entries:
-          subPath.length === 0
-            ? listing.entries.filter(
-                (entry) => !isConsoleOwnedFolderName(entry.name),
-              )
-            : listing.entries,
+        entries: keepConsoleNames
+          ? listing.entries
+          : listing.entries.filter(
+              (entry) => !isConsoleOwnedFolderName(entry.name),
+            ),
       });
     },
   },
