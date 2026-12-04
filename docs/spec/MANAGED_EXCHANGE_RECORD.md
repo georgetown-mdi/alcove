@@ -1922,6 +1922,8 @@ The same holds for a run's rotation in that window, and the question's
 statement of which copy is newer is read when the question is shown, so it can
 name a copy newer that a rotation has since moved past.
 
+Stated limit: the replaced record takes the import's document and signing identity whole, so on an exchange that signs, a replace clears the partner pin or puts the import's pin in its place, and a pair import, which names no signing identity, leaves the exchange signing nothing. The next run of an exchange left with no pin adopts the certificate the partner presents, as a first run does.
+
 ## The accounting of disclosures
 
 A managed exchange's **accounting of disclosures** is a second local sibling, in
