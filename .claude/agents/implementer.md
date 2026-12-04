@@ -31,9 +31,9 @@ caller, and treat a later message from the caller as new input.
   branch's work: an untracked leftover there blocks
   `require-clean-tree-for-review.mjs` on the branch's next review round.
   Anything the change itself needs belongs in the commit.
-- Never use `git stash` in a worktree: every worktree of the clone shares one
-  stash, so a pop can restore another session's work. Set work aside in a WIP
-  commit.
+- Never set work aside with `git stash` in a worktree: every worktree of the
+  clone shares one stash, so a pop can restore another session's work. Use a
+  WIP commit.
 - Kill every background or load process you start before you report, by the
   PID you started: it outlives you, and nothing reaps it. Never wait on a
   process by a `pgrep -f` pattern your own wait command also matches.

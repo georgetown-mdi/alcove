@@ -439,10 +439,10 @@ rebase-invariance verification costs no round, and a base sync costs a full
 standing-contract role round. A round runs after such a rebase only when that
 verifier refuses the move, and it is then the standing-contract round described
 below, run at the rebased head. Record the verification in the branch's ledger
-as above, a `rebase-invariance` entry from the pre-rebase head to the
-post-rebase head. The entry starts at the last reviewed head that `node
+as above, a `rebase-invariance` entry from the last reviewed head that `node
 .claude/scripts/check-review-ledger-dispositions.mjs --print-base
-PRIMARY/scratch/review-rounds/<key>.jsonl` prints, not the pre-rebase tip; when
+PRIMARY/scratch/review-rounds/<key>.jsonl` prints to the commit the rebase made
+from it, not from the pre-rebase tip; when
 a not-re-reviewed commit sits on top of it, verify the reviewed head's own
 rebase separately. Then re-record the fix commits the rebase re-authored: `node
 .claude/scripts/check-review-ledger-dispositions.mjs --remap
