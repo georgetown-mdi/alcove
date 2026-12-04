@@ -56,7 +56,7 @@ export interface InvitationFailedBody {
 /** The `500` body of an acceptance's create that failed past
  * `alcove accept`'s own refusals, where the console could not remove the
  * exchange files it left: those files, and the refusal token the failure
- * answers when no file is left, where it answers one. */
+ * would answer with no file left, where it answers one. */
 export interface AcceptanceFailedBody {
   reason?: JobCreateRefusalReason;
   filesLeft: Array<WorkingFolderExchangeFileName>;
