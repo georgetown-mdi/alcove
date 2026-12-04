@@ -20,12 +20,11 @@ the disclosed-columns panel,
 the alert naming the operator's own columns in the payload-declaration conflict notice,
 the grid's live regions,
 and the ledger's "You will send" row.
-So does the consent screen's chip list of what this party will send,
-so one name displays the same wherever either screen puts it.
+So one name displays the same wherever the screen puts it.
 
 A name the invitation declares is partner text, and it is escaped where the invitation summary is built.
-The two provenances meet in the conflict notice, and on the consent screen, where the declared names sit in the same panel as this party's own send.
-The split has a cost both screens accept:
+The two provenances meet in the conflict notice.
+The split has a cost the notice accepts:
 a declared name the operator's file also contains reaches them escaped in the notice and verbatim in the grid row the notice sends them to.
 The two forms are the same string only for a name of printable ASCII with no backslash.
 Escaping the half the operator cannot inspect costs reading one name in two forms.
