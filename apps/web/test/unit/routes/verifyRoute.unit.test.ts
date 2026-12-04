@@ -166,6 +166,20 @@ describe("POST /api/jobs/verify", () => {
     expect(fs.existsSync(argvFile)).toBe(false);
   });
 
+  test("answers an unreadable working folder as that, not as a missing record", async () => {
+    const { root, argvFile } = seedManager();
+    fs.renameSync(
+      root,
+      path.join(scratchDir("routes-verify-moved"), "working-folder"),
+    );
+
+    const response = await postVerify({ files: { record: RECORD } });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: "folder-unreadable" });
+    expect(fs.existsSync(argvFile)).toBe(false);
+  });
+
   test("names the one field whose path is outside the folder, not the path", async () => {
     const { argvFile } = seedManager();
 

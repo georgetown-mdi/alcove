@@ -1,8 +1,11 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  CONFIGURED_CSV_DELIMITER_OPTION,
+  INITIAL_VERIFY_DELIMITER_CHOICE,
   VERIFY_SLOT_ORDER,
   consoleVerifyView,
+  verifyCsvDelimiter,
   verifySlotLabel,
 } from "@console/consoleVerifyModel";
 import { VERIFY_FILE_FIELDS } from "@jobContract/verifyReceipt";
@@ -78,8 +81,17 @@ describe("consoleVerifyView", () => {
       consoleVerifyView({ status: "file-not-in-folder", field: "identityFile" })
         .message,
     ).toBe(
-      "The file chosen for Your signing identity (--identity-file) is not in your working folder. Choose it again, then verify again.",
+      'The file chosen for "Your signing identity" is not in your working folder. Choose it again, then verify again.',
     );
+  });
+
+  test("says the working folder could not be read, naming no file", () => {
+    expect(consoleVerifyView({ status: "folder-unreadable" })).toEqual({
+      color: "error",
+      title: "Could not read your working folder",
+      message:
+        "The console could not read your working folder. Check that it is mounted and readable on this console, then verify again.",
+    });
   });
 
   test.each(["busy", "failed", "error"] as const)(
@@ -88,6 +100,30 @@ describe("consoleVerifyView", () => {
       expect(consoleVerifyView({ status }).message).toMatch(/verify again/i);
     },
   );
+});
+
+describe("verifyCsvDelimiter", () => {
+  test("starts on the configuration option, which sends no delimiter", () => {
+    expect(INITIAL_VERIFY_DELIMITER_CHOICE.option).toBe(
+      CONFIGURED_CSV_DELIMITER_OPTION.value,
+    );
+    expect(verifyCsvDelimiter(INITIAL_VERIFY_DELIMITER_CHOICE)).toEqual({
+      ok: true,
+      delimiter: undefined,
+    });
+  });
+
+  test("sends a named or typed delimiter, and refuses one the CLI would", () => {
+    expect(verifyCsvDelimiter({ option: ";", other: "" })).toEqual({
+      ok: true,
+      delimiter: ";",
+    });
+    expect(verifyCsvDelimiter({ option: "other", other: "tab" })).toEqual({
+      ok: true,
+      delimiter: "\t",
+    });
+    expect(verifyCsvDelimiter({ option: "other", other: "ab" }).ok).toBe(false);
+  });
 });
 
 describe("the verify page's file slots", () => {

@@ -409,12 +409,12 @@ Discarding a run deletes its folder. When the console can read the folder, the c
 
 **Verify an exchange record**, linked from the start page, runs `alcove verify-receipt` in your working folder, as you would on the command line ([Verifying a receipt](CLI.md#verifying-a-receipt)). Your browser reads none of the files and checks nothing itself.
 
-- **Choose each file from your working folder** (`JOB_DATA_ROOT`). The exchange record or signed receipt is in its run's folder ([Where a run's files land](#where-a-runs-files-land)). A file the CLI reads from a flag has the flag beside its label, for example "Your signing identity (--identity-file)", since the CLI's messages name the flag. The other files are optional:
+- **Choose each file from your working folder** (`JOB_DATA_ROOT`). The exchange record or signed receipt is in its run's folder ([Where a run's files land](#where-a-runs-files-land)). A file the CLI reads from a flag has the flag beside its label, for example "Your signing identity (--identity-file)". The other files are optional:
   - The verification keys and your partner's terms are read from beside the record when you choose none.
   - Your input and your result, chosen together, open the commitments.
   - A signed receipt beside an exchange record, your `alcove.yaml`, and your signing identity check the signatures. Choose your `alcove.yaml` when your identity is in the secrets folder: the CLI reads it from the path the file names.
 - **Only files in the working folder can be chosen.** To re-supply an input kept in a separate input folder (`JOB_INPUT_DIR`), copy it into the working folder first.
-- **Your partner's fingerprint** is passed as `--partner-fingerprint`. The field delimiter, offered once you choose your input, is passed as `--csv-delimiter` only when you change it, and then overrides your `alcove.yaml`'s `csv_delimiter`.
+- **Your partner's fingerprint** is passed as `--partner-fingerprint`. The field delimiter, offered once you choose your input, starts on "As your configuration sets it (comma if none)", which passes no `--csv-delimiter`, so the CLI takes your `alcove.yaml`'s `csv_delimiter`, or the comma. Any other choice is passed as `--csv-delimiter` and overrides it.
 - **The page shows the verdict and the CLI's report**: verified, verification failed, or some checks could not run, with each line the CLI printed and anything it warned. Where the CLI gives no verdict, for example for a file that is not an exchange record, the page shows its message. Check the files you chose, then verify again.
 - **One check runs at a time.** It runs beside an exchange, since it writes nothing.
 

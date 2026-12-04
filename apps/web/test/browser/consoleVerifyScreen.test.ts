@@ -190,27 +190,42 @@ describe("the console verify page while a check runs", () => {
 });
 
 describe("the console verify page's field delimiter", () => {
-  test("sends no delimiter until the operator changes it, so the configuration's applies", async () => {
+  test("starts on the configuration's delimiter, sending none, and returns to it", async () => {
     const { verifyBodies, release } = stubJobApi();
     release();
     app.render(createElement(ConsoleVerifyScreen));
 
     await pickRecordInputAndResult();
-    await verifyButton().click();
+    const select = page.getByLabelText("How your file separates fields");
+    await expect.element(select).toHaveValue("configured");
     await expect
-      .element(page.getByText("VERIFIED: every check passed.", { exact: true }))
+      .element(
+        select.getByRole("option", {
+          name: "As your configuration sets it (comma if none)",
+        }),
+      )
       .toBeInTheDocument();
+
+    const verifyAndWait = async (): Promise<void> => {
+      await verifyButton().click();
+      await expect
+        .element(
+          page.getByText("VERIFIED: every check passed.", { exact: true }),
+        )
+        .toBeInTheDocument();
+    };
+
+    await verifyAndWait();
     expect(verifyBodies[0]).not.toHaveProperty("csvDelimiter");
 
-    await page
-      .getByLabelText("How your file separates fields")
-      .selectOptions(";");
-    await verifyButton().click();
-    await expect
-      .element(page.getByText("VERIFIED: every check passed.", { exact: true }))
-      .toBeInTheDocument();
-    expect(verifyBodies).toHaveLength(2);
+    await select.selectOptions(";");
+    await verifyAndWait();
     expect(verifyBodies[1]).toMatchObject({ csvDelimiter: ";" });
+
+    await select.selectOptions("configured");
+    await verifyAndWait();
+    expect(verifyBodies).toHaveLength(3);
+    expect(verifyBodies[2]).not.toHaveProperty("csvDelimiter");
   });
 });
 
@@ -286,7 +301,7 @@ describe("the console verify page's announcements and focus", () => {
     await expect
       .element(
         page.getByText(
-          "The file chosen for Your signing identity (--identity-file) is not in your working folder. Choose it again, then verify again.",
+          'The file chosen for "Your signing identity" is not in your working folder. Choose it again, then verify again.',
           { exact: true },
         ),
       )

@@ -24,7 +24,9 @@ const VERIFY_CAUSE_HEAD = "alcove verify-receipt";
  * working folder and answer its verdict and report, or the CLI's message
  * when it gave none (docs/spec/SERVER_JOB_API.md, Verifying an exchange
  * record). `400` `{ "reason": "file-not-in-folder", "field" }` for a path
- * naming no regular file inside the working folder; `409` (empty body) while another
+ * naming no regular file inside the working folder; `200`
+ * `{ "status": "folder-unreadable" }` when the working folder does not
+ * resolve; `409` (empty body) while another
  * check runs; `503` once the console is shutting down. A client disconnect
  * stops the child, so the next check is not refused.
  */
@@ -61,8 +63,9 @@ export const route = defineJobRoute({
             400,
           );
         case "failed":
+        case "folder-unreadable":
           return jobJsonResponse({
-            status: "failed",
+            status: result.kind,
           } satisfies JobVerifyResponse);
         case "refused":
           return jobJsonResponse({

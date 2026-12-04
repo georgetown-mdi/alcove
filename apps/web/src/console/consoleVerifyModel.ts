@@ -1,7 +1,12 @@
 import { VERIFY_FILE_FLAGS } from "@jobContract/verifyReceipt";
+import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 
 import { cliMessageSentence } from "./consoleInvitationModel";
 
+import type {
+  CsvDelimiterChoice,
+  CsvDelimiterResolution,
+} from "@components/csvDelimiterChoice";
 import type { ConsoleVerifyOutcome } from "@psi/jobClient/verifyReceiptClient";
 import type { StatusColour } from "@theme";
 import type { VerifyFileField } from "@jobContract/verifyReceipt";
@@ -71,6 +76,29 @@ export function verifySlotHint(field: VerifyFileField): string {
   return VERIFY_SLOT_TEXT[field].hint;
 }
 
+/** The delimiter option the page starts on, which sends no `--csv-delimiter`:
+ * the CLI then takes the configuration's `csv_delimiter`, then the comma. */
+export const CONFIGURED_CSV_DELIMITER_OPTION = {
+  value: "configured",
+  label: "As your configuration sets it (comma if none)",
+};
+
+/** The choice the page starts on. */
+export const INITIAL_VERIFY_DELIMITER_CHOICE: CsvDelimiterChoice = {
+  option: CONFIGURED_CSV_DELIMITER_OPTION.value,
+  other: "",
+};
+
+/** The `--csv-delimiter` value `choice` sends: none for
+ * {@link CONFIGURED_CSV_DELIMITER_OPTION}, else the resolved delimiter. */
+export function verifyCsvDelimiter(
+  choice: CsvDelimiterChoice,
+): { ok: true; delimiter: string | undefined } | CsvDelimiterResolution {
+  return choice.option === CONFIGURED_CSV_DELIMITER_OPTION.value
+    ? { ok: true, delimiter: undefined }
+    : resolveCsvDelimiter(choice);
+}
+
 /** What the console verify page shows for a check's outcome: an alert, and
  * the report `alcove verify-receipt` printed when it gave a verdict. */
 export interface ConsoleVerifyView {
@@ -113,7 +141,14 @@ export function consoleVerifyView(
       return {
         color: "error",
         title: "A file is no longer in your folder",
-        message: `The file chosen for ${verifySlotLabel(outcome.field)} is not in your working folder. Choose it again, then verify again.`,
+        message: `The file chosen for "${VERIFY_SLOT_TEXT[outcome.field].name}" is not in your working folder. Choose it again, then verify again.`,
+      };
+    case "folder-unreadable":
+      return {
+        color: "error",
+        title: "Could not read your working folder",
+        message:
+          "The console could not read your working folder. Check that it is mounted and readable on this console, then verify again.",
       };
     case "busy":
       return {

@@ -71,11 +71,13 @@ export interface VerifyChildArgs {
   csvDelimiter?: string;
 }
 
-/** The request's files resolved for the child, or the first field naming no
- * regular file in the working folder. */
+/** The request's files resolved for the child, the first field naming no
+ * regular file in the working folder, or a working folder that does not
+ * resolve. */
 export type ResolvedVerifyFiles =
   | { kind: "resolved"; files: VerifyChildArgs["files"] }
-  | { kind: "file-not-in-folder"; field: VerifyFileField };
+  | { kind: "file-not-in-folder"; field: VerifyFileField }
+  | { kind: "folder-unreadable" };
 
 /**
  * Resolve each file a request names to a `./`-prefixed path relative to the
@@ -92,7 +94,7 @@ export function resolveVerifyFiles(
   try {
     realRoot = fs.realpathSync(dataRoot);
   } catch {
-    return { kind: "file-not-in-folder", field: "record" };
+    return { kind: "folder-unreadable" };
   }
   const relativeOf = (segments: Array<string>): string | null => {
     const file = resolveMountFile(dataRoot, segments);

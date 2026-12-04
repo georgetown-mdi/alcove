@@ -593,7 +593,7 @@ The body is a strict object, read under a 64 KiB cap (an arbitrary working value
 - `partnerFingerprints`: at most two strings of at most 128 code units. Their shape is the CLI's to judge, so a malformed one is the CLI's refusal.
 - `csvDelimiter`: as on [the exchange intent](#the-exchange-intent).
 
-Each path is resolved as a picked mount file is: every segment passes the single-segment shape rule, the path is confined to the data root lexically and then by realpath, and it names a regular file. A path failing any of these is `400` `{ "reason": "file-not-in-folder", "field" }`, and no child runs. `field` is the first field of `files` to fail, in the order listed above, so the page can name the file to choose again; the path it resolved to is never answered. The argv:
+Each path is resolved as a picked mount file is: every segment passes the single-segment shape rule, the path is confined to the data root lexically and then by realpath, and it names a regular file. A path failing any of these is `400` `{ "reason": "file-not-in-folder", "field" }`, and no child runs. `field` is the first field of `files` to fail, in the order listed above, so the page can name the file to choose again; the path it resolved to is never answered. A data root that does not resolve is `200` `{ "status": "folder-unreadable" }`, and no child runs, so the page asks the operator to check the mount rather than to choose a file again. The argv:
 
 ```
 <node> <binaryPath> verify-receipt --log-level=warn [--keys=<keys>] [--signed-record=<signedRecord>] [--config-file=<configFile>] [--partner-terms=<partnerTerms>] [--identity-file=<identityFile>] [--partner-fingerprint=<fingerprint>]... [--csv-delimiter=<csvDelimiter>] <record> [<input> <result>]

@@ -145,6 +145,13 @@ describe("resolveVerifyFiles", () => {
       RECORD_NOT_IN_FOLDER,
     );
   });
+
+  test("reports a working folder that does not resolve, not the record", () => {
+    const missing = path.join(scratchDir("verify-gone"), "absent");
+    expect(
+      resolveVerifyFiles(missing, { record: ["run", "-record.json"] }),
+    ).toEqual({ kind: "folder-unreadable" });
+  });
 });
 
 describe("runVerifyChild", () => {

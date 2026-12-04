@@ -6,10 +6,6 @@ import { sanitizeForDisplay } from "@alcove/core";
 
 import { alertRoleFor } from "@theme";
 
-import {
-  INITIAL_CSV_DELIMITER_CHOICE,
-  resolveCsvDelimiter,
-} from "@components/csvDelimiterChoice";
 import { CsvDelimiterField } from "@components/CsvDelimiterField";
 import { VERIFY_BROWSE_PURPOSE } from "@jobContract/mountBrowsePurpose";
 import { WorkShell } from "@exchange/WorkShell";
@@ -18,8 +14,11 @@ import { postConsoleVerify } from "@psi/jobClient/verifyReceiptClient";
 import styles from "@styles/app.module.css";
 
 import {
+  CONFIGURED_CSV_DELIMITER_OPTION,
+  INITIAL_VERIFY_DELIMITER_CHOICE,
   VERIFY_SLOT_ORDER,
   consoleVerifyView,
+  verifyCsvDelimiter,
   verifySlotHint,
   verifySlotLabel,
 } from "./consoleVerifyModel";
@@ -41,11 +40,8 @@ export function ConsoleVerifyScreen() {
   const [choosing, setChoosing] = useState<VerifyFileField>();
   const [fingerprint, setFingerprint] = useState("");
   const [delimiterChoice, setDelimiterChoice] = useState(
-    INITIAL_CSV_DELIMITER_CHOICE,
+    INITIAL_VERIFY_DELIMITER_CHOICE,
   );
-  // Until the operator changes the delimiter, the CLI takes it from the
-  // configuration chosen, then the comma.
-  const [delimiterChanged, setDelimiterChanged] = useState(false);
   const [view, setView] = useState<ConsoleVerifyView>();
   // Every input is disabled while a check runs, so the verdict shown is
   // always for the selection on screen.
@@ -75,7 +71,7 @@ export function ConsoleVerifyScreen() {
     chooseButtons.current[field]?.focus();
   }
 
-  const delimiter = resolveCsvDelimiter(delimiterChoice);
+  const delimiter = verifyCsvDelimiter(delimiterChoice);
   const record = files.record;
   const oneCsvChosen =
     (files.input === undefined) !== (files.result === undefined);
@@ -98,7 +94,9 @@ export function ConsoleVerifyScreen() {
         ...(fingerprint.trim() !== ""
           ? { partnerFingerprints: [fingerprint.trim()] }
           : {}),
-        ...(files.input !== undefined && delimiterChanged && delimiter.ok
+        ...(files.input !== undefined &&
+        delimiter.ok &&
+        delimiter.delimiter !== undefined
           ? { csvDelimiter: delimiter.delimiter }
           : {}),
       },
@@ -184,10 +182,10 @@ export function ConsoleVerifyScreen() {
         {files.input !== undefined && (
           <CsvDelimiterField
             choice={delimiterChoice}
+            leadingOption={CONFIGURED_CSV_DELIMITER_OPTION}
             disabled={running}
             onChange={(choice) => {
               setDelimiterChoice(choice);
-              setDelimiterChanged(true);
               setView(undefined);
             }}
           />

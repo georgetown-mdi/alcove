@@ -39,7 +39,8 @@ function isCliMessage(value: unknown): value is string | null {
 
 function verifyResponseOf(body: unknown): ConsoleVerifyOutcome {
   if (!isRecord(body)) return { status: "error" };
-  if (body.status === "failed") return { status: "failed" };
+  if (body.status === "failed" || body.status === "folder-unreadable")
+    return { status: body.status };
   if (body.status === "refused" && isCliMessage(body.cliMessage))
     return { status: "refused", cliMessage: body.cliMessage };
   if (

@@ -99,8 +99,10 @@ export type VerifyVerdict = "verified" | "failed" | "incomplete";
 /**
  * A `200` answer: `verdict` with the report the CLI printed and what it last
  * wrote on stderr; `refused` when it exited with no verdict, with that
- * message; `failed` when it could not be run or was stopped. Each message is
- * the cause link described on `InvitationRefusedBody`, or null.
+ * message; `failed` when it could not be run or was stopped;
+ * `folder-unreadable` when the working folder could not be resolved, and no
+ * child ran. Each message is the cause link described on
+ * `InvitationRefusedBody`, or null.
  */
 export type JobVerifyResponse =
   | {
@@ -110,7 +112,7 @@ export type JobVerifyResponse =
       cliMessage: string | null;
     }
   | { status: "refused"; cliMessage: string | null }
-  | { status: "failed" };
+  | { status: "failed" | "folder-unreadable" };
 
 /** The `400` reason for a path that names no regular file in the working
  * folder. */
