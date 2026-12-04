@@ -209,9 +209,9 @@ describe("the notice states the pin without naming a file", () => {
   test("it gives the value and what to do next", () => {
     const notice = partnerCertificatePinnedNotice(ADOPTED_FINGERPRINT);
     expect(notice).toContain(ADOPTED_FINGERPRINT);
-    expect(notice).toMatch(/the fingerprint your partner sends you/);
-    // The invitation's channel is trusted, so the notice asks for no other.
-    expect(notice).not.toMatch(/channel|out of band|out-of-band/);
+    // The invitation's channel is trusted, so the notice asks for no
+    // comparison over another one.
+    expect(notice).not.toMatch(/compare|channel|out of band|out-of-band/i);
     // A partner may be a web party, whose fingerprint no command prints.
     expect(notice).not.toMatch(/alcove fingerprint/);
     // An adopted pin is not written back into the configuration in the mounted
@@ -225,6 +225,8 @@ describe("the notice states the pin without naming a file", () => {
     const notice = partnerCertificatePinnedNotice(undefined);
     expect(notice).toMatch(/pinned the signing certificate/);
     expect(notice).toMatch(/could not read the value back/);
+    expect(notice).toMatch(/ask your partner for their fingerprint/);
+    expect(notice).not.toMatch(/compare/i);
   });
 });
 

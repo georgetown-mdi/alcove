@@ -53,8 +53,8 @@ export function recordedPartnerFingerprint(
 }
 
 /**
- * The console's own first-contact notice. It states what was pinned and the
- * fingerprint to compare it with. Where the run's configuration is the
+ * The console's own first-contact notice. It states what was pinned and its
+ * fingerprint. Where the run's configuration is the
  * `alcove.yaml` in the working folder (`savedToWorkingFolder`), the pin is
  * saved there and the next exchange from that folder checks it; otherwise it
  * asks the operator to keep the value, since the next run pins nothing unless
@@ -70,10 +70,8 @@ export function partnerCertificatePinnedNotice(
   const value =
     fingerprint === undefined
       ? "The console could not read the value back from this run's " +
-        "configuration, so compare the fingerprint your partner reports " +
-        "with the one their receipt is signed under."
-      : `Your partner's fingerprint is ${fingerprint}. Compare it with the ` +
-        "fingerprint your partner sends you.";
+        "configuration, so ask your partner for their fingerprint."
+      : `Your partner's fingerprint is ${fingerprint}.`;
   return (
     "This exchange had no partner fingerprint on file, so it pinned the " +
     `signing certificate your partner presented. ${value} ` +

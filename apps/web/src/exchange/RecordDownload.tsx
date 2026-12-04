@@ -1,6 +1,6 @@
 import styles from "@styles/app.module.css";
 
-import { DownloadRow } from "./RunSurface";
+import { AGREED_TERMS_DOWNLOAD_LABEL, DownloadRow } from "./RunSurface";
 
 import type { JobExchangeRecordOfferState } from "./useJobExchangeRecordOffer";
 
@@ -99,8 +99,8 @@ export const CERTIFICATE_MISMATCH_RECORD_NOTICE =
   "the one pinned for them. Who received what this run disclosed is therefore in " +
   "doubt rather than simply unconfirmed: treat this run's output as possibly " +
   "disclosed to someone other than the partner you pinned. Confirm with your " +
-  "partner, over a channel you already trust, which certificate they hold before " +
-  "you rely on this run's result or run the exchange again.";
+  "partner which certificate they hold before you rely on this run's result " +
+  "or run the exchange again.";
 
 /**
  * The lead the seat shows over a record file the console holds and cannot read
@@ -286,6 +286,13 @@ export function RecordDownload({
             href={offer.downloads.keysUrl}
             fileName={offer.downloads.keysFileName}
           />
+          {offer.downloads.terms !== undefined && (
+            <DownloadRow
+              label={AGREED_TERMS_DOWNLOAD_LABEL}
+              href={offer.downloads.terms.url}
+              fileName={offer.downloads.terms.fileName}
+            />
+          )}
           {terminated && (
             <p className={styles.small}>{TERMINATED_RECORD_KEYS_NOTICE}</p>
           )}

@@ -1,16 +1,23 @@
 import { describe, expect, test } from "vitest";
 
-import { buildRunOutputs, failedRunRecordOffer } from "@psi/runOutputs";
 import {
-  getDefaultLinkageTerms,
-  serializeDualSignedRecord,
-} from "@alcove/core";
-import {
+  AGREED_TERMS_VERSION,
   minimalExchangeResult,
   minimalPreparedExchange,
 } from "@alcove/core/testing";
+import {
+  buildRunOutputs,
+  failedRunRecordOffer,
+  recordDownloadUrls,
+} from "@psi/runOutputs";
+import {
+  getDefaultLinkageTerms,
+  parseAgreedTerms,
+  serializeDualSignedRecord,
+} from "@alcove/core";
 
 import type {
+  AgreedTerms,
   DualSignedRecord,
   ExchangeResult,
   PreparedExchange,
@@ -70,9 +77,16 @@ function preparedKeeping(
   return { ...prepared, includeOwnColumns };
 }
 
+const agreedTerms: AgreedTerms = {
+  version: AGREED_TERMS_VERSION,
+  localTerms: prepared.linkageTerms,
+  partnerTerms: PARTNER_TERMS,
+};
+
 const audit = {
   record: { createdAt: "2026-07-08T14:32:00.000Z" },
   keys: { salts: {} },
+  agreedTerms,
 } as unknown as NonNullable<ExchangeResult["audit"]>;
 
 function receivedResult(withAudit: boolean): ExchangeResult {
@@ -117,9 +131,33 @@ describe("buildRunOutputs", () => {
       recordFileName: "alcove-record-2026-07-08T14-32-00-000Z.json",
       keysUrl: created[2],
       keysFileName: "alcove-record-2026-07-08T14-32-00-000Z.keys.json",
+      terms: {
+        url: created[3],
+        fileName: "alcove-record-2026-07-08T14-32-00-000Z.terms.json",
+      },
     });
-    expect(created).toHaveLength(3);
+    expect(created).toHaveLength(4);
     expect(revoked).toEqual([]);
+  });
+
+  test("the agreed-terms download is the file the CLI writes beside its record", async () => {
+    const { urls, blobs } = recordingUrls();
+    const outputs = buildRunOutputs(withheldResult(), prepared, urls);
+
+    // Named for the record as verify-receipt derives the name, and holding
+    // both parties' terms in the shape it parses.
+    const record = outputs.record;
+    expect(record?.terms?.fileName).toBe(
+      record?.recordFileName.replace(/\.json$/, ".terms.json"),
+    );
+    const text = await blobs[2].text();
+    expect(text.endsWith("}\n")).toBe(true);
+    expect(parseAgreedTerms(JSON.parse(text))).toEqual(agreedTerms);
+    expect(record === undefined ? [] : recordDownloadUrls(record)).toEqual([
+      record?.recordUrl,
+      record?.keysUrl,
+      record?.terms?.url,
+    ]);
   });
 
   test("a withheld result offers the record but no results url", () => {
@@ -129,7 +167,7 @@ describe("buildRunOutputs", () => {
     expect(outputs.kind).toBe("withheld");
     expect(outputs.matchedRecordCount).toBeUndefined();
     expect(outputs.record?.recordUrl).toBe(created[0]);
-    expect(created).toHaveLength(2);
+    expect(created).toHaveLength(3);
   });
 
   test("a count-only result yields the counted shape with no results blob", () => {
@@ -147,9 +185,9 @@ describe("buildRunOutputs", () => {
     // The completion headline states the count off the counted shape's own field,
     // so restating it as a matched-row figure would print the same number twice.
     expect(outputs.matchedRecordCount).toBeUndefined();
-    // No pairing exists to write, so no results blob is created at all: the two
-    // urls handed out are the record pair.
-    expect(created).toHaveLength(2);
+    // No pairing exists to write, so no results blob is created at all: the
+    // urls handed out are the record pair and its agreed terms.
+    expect(created).toHaveLength(3);
     expect(outputs.record?.recordUrl).toBe(created[0]);
   });
 
@@ -329,12 +367,12 @@ describe("buildRunOutputs", () => {
     );
 
     expect(outputs.receipt).toEqual({
-      receiptUrl: created[3],
+      receiptUrl: created[4],
       receiptFileName: "alcove-receipt-2026-07-08T14-32-00-000Z.json",
       ownFingerprint: "own-fp",
       partnerFingerprint: "partner-fp",
     });
-    expect(await blobs[3]?.text()).toBe(serializeDualSignedRecord(record));
+    expect(await blobs[4]?.text()).toBe(serializeDualSignedRecord(record));
   });
 
   test("an unsigned run offers no receipt", () => {
@@ -353,6 +391,7 @@ describe("failedRunRecordOffer", () => {
       certificateMismatchObserved: true,
     },
     keys: { salts: {} },
+    agreedTerms,
   } as unknown as NonNullable<ExchangeResult["audit"]>;
 
   test("offers the record pair with the outcome and marker the record states", async () => {
@@ -369,6 +408,10 @@ describe("failedRunRecordOffer", () => {
         recordFileName: "alcove-record-2026-07-08T14-32-00-000Z.json",
         keysUrl: created[1],
         keysFileName: "alcove-record-2026-07-08T14-32-00-000Z.keys.json",
+        terms: {
+          url: created[2],
+          fileName: "alcove-record-2026-07-08T14-32-00-000Z.terms.json",
+        },
       },
     });
     expect(await blobs[0].text()).toContain("receipt-swap-terminated");

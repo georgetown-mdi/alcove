@@ -230,6 +230,12 @@ export interface RecordDownloads {
   /** Download filename for {@link keysUrl}, paired with {@link recordFileName}
    * (same timestamp stem, `.keys.json` suffix). */
   keysFileName: string;
+  /** The agreed-terms file the CLI writes beside its record: both parties'
+   * linkage terms, which `alcove verify-receipt` reads from beside the record
+   * to check its agreed-terms hash (docs/spec/EXCHANGE_RECORD.md, Agreed-terms
+   * file). Named with the record's stem and a `.terms.json` suffix. Absent on a
+   * console run's record, whose file stays in the run's folder. */
+  terms?: { url: string; fileName: string };
 }
 
 /** A signed run's receipt download and the fingerprints it is signed under. */

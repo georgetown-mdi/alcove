@@ -901,7 +901,7 @@ Both parties present their signing certificate during the authenticated setup st
 - **It is set.** The presented certificate must match it. A different certificate ends the run there, with no result, no receipt, nothing disclosed, and the configuration unchanged. The match reads the certificate's body alone: one that matches the pin but fails its own signature, or names a party other than the one under which your partner agreed on the terms, is refused at the receipt swap, after the linkage keys and payload have crossed. To re-pin, replace `signing.partner_fingerprint` with the fingerprint your partner sends you: the command line prints it with `alcove fingerprint`, and the web app shows it under **Signed receipt**.
 - **It is not set.** The run pins the presented fingerprint, records it in the configuration file passed to `alcove exchange`, and prints the value and the file; the line also rides the [machine-readable event stream](#machine-readable-event-stream) as `partnerCertificatePinned`. It pins only a certificate that verifies under its own key and names the party under which your partner agreed on the terms; anything else ends the run with nothing pinned and nothing disclosed. The write renames a new file over the configuration, so the directory holding it must be writable: on a read-only configuration mount the run exits 64 before it connects, telling you to set `signing.partner_fingerprint` yourself or mount the configuration writable for the first run ([DEPLOYMENT.md](DEPLOYMENT.md#key-file-permissions-in-containers)).
 
-**Compare the printed fingerprint with the one your partner sends you before you rely on the receipts**, or set `signing.partner_fingerprint` yourself before the first run. Nothing is asked interactively, so a scheduled exchange pins and reports without a terminal. Trust model: [Pinned self-signed trust model](SECURITY_DESIGN.md#pinned-self-signed-trust-model).
+You can also set `signing.partner_fingerprint` yourself before the first run. Nothing is asked interactively, so a scheduled exchange pins and reports without a terminal. Trust model: [Pinned self-signed trust model](SECURITY_DESIGN.md#pinned-self-signed-trust-model).
 
 Two other outcomes end the run at the same point, with nothing disclosed and exit 76 (partner refusal): a partner that presents no certificate (it is not signing receipts), and a certificate this build cannot read. Both name what to ask the partner for.
 
@@ -1278,14 +1278,13 @@ Certificate mode naming no `identity_file`, or a path that holds no identity fil
 alcove exchange input.csv ./
 ```
 
-With no `signing.partner_fingerprint` on file, your side pins the certificate it is presented, records the fingerprint in the `alcove.yaml` the command was given, and states the value, the file, and the comparison to make; the line also rides the [event stream](#machine-readable-event-stream) as `partnerCertificatePinned`. Nothing is asked interactively. Recording the pin needs the configuration's directory writable; on a read-only mount the run exits 64 before it connects ([Pinning the partner's certificate](#pinning-the-partners-certificate)).
+With no `signing.partner_fingerprint` on file, your side pins the certificate it is presented, records the fingerprint in the `alcove.yaml` the command was given, and states the value and the file; the line also rides the [event stream](#machine-readable-event-stream) as `partnerCertificatePinned`. Nothing is asked interactively. Recording the pin needs the configuration's directory writable; on a read-only mount the run exits 64 before it connects ([Pinning the partner's certificate](#pinning-the-partners-certificate)).
 
 #### What the setup step authenticates
 
-The pin is authenticated by the channel the shared secret travelled: after a `--save` bootstrap, the SFTP server or shared folder's access controls; after `alcove invite` and `alcove accept`, the channel the invitation went over ([Pinned self-signed trust model](SECURITY_DESIGN.md#pinned-self-signed-trust-model)). To check it, do either:
+The pin is authenticated by the channel the shared secret travelled: after a `--save` bootstrap, the SFTP server or shared folder's access controls; after `alcove invite` and `alcove accept`, the channel the invitation went over ([Pinned self-signed trust model](SECURITY_DESIGN.md#pinned-self-signed-trust-model)).
 
-- **Compare the printed fingerprint with the one your partner sends you** before you rely on the receipts. Their value is what [`alcove fingerprint`](#signing-identity-fingerprint) prints on their side, or what the web app shows under **Signed receipt**.
-- **Pin it before the first run.** Ask for their value first and write it into `signing.partner_fingerprint`; the first exchange then holds the presented certificate to it.
+To pin it before the first run instead, write your partner's value into `signing.partner_fingerprint`; the first exchange then holds the presented certificate to it. Their value is what [`alcove fingerprint`](#signing-identity-fingerprint) prints on their side, or what the web app shows under **Signed receipt**.
 
 ### Every run after it
 

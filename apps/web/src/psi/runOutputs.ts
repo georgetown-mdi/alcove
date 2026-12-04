@@ -3,6 +3,7 @@ import {
   countIsPartnerReported,
   recordFileStamp,
   resultCsvDelimiter,
+  serializeAgreedTerms,
   serializeDualSignedRecord,
   serializeExchangeRecord,
   serializeVerificationKeys,
@@ -181,7 +182,8 @@ function resultCsvChunks(
   return chunks;
 }
 
-/** The record pair's two downloads, each body created through `jsonUrl`. */
+/** The record pair's downloads and its agreed-terms file, each body created
+ * through `jsonUrl`. */
 function recordDownloadsFor(
   audit: BuiltExchangeRecord,
   jsonUrl: (text: string) => string,
@@ -192,7 +194,21 @@ function recordDownloadsFor(
     recordFileName: `alcove-record-${stamp}.json`,
     keysUrl: jsonUrl(serializeVerificationKeys(audit.keys)),
     keysFileName: `alcove-record-${stamp}.keys.json`,
+    terms: {
+      url: jsonUrl(serializeAgreedTerms(audit.agreedTerms)),
+      fileName: `alcove-record-${stamp}.terms.json`,
+    },
   };
+}
+
+/** Every URL `record` holds, for the owner of in-browser downloads to
+ * revoke. */
+export function recordDownloadUrls(record: RecordDownloads): Array<string> {
+  return [
+    record.recordUrl,
+    record.keysUrl,
+    ...(record.terms !== undefined ? [record.terms.url] : []),
+  ];
 }
 
 /** A record offered for download, in the shape the exchange-record panel

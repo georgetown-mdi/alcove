@@ -324,18 +324,24 @@ describe("a console run that failed on a catalog cause", () => {
       "inviter",
       SAMPLES["partner-refused-certificate"][1],
       "Your partner has a different fingerprint for you",
-      "Send your partner the fingerprint under 'Your fingerprint, to share " +
-        "with your partner', for them to replace the one they hold, then " +
-        "start over and run the exchange again.",
+      "If you still have the identity they pinned, start over, choose its " +
+        "file under 'Where your signing identity is kept', and run the " +
+        "exchange again. If you do not, send your partner the fingerprint " +
+        "under 'Your fingerprint, to share with your partner', for them to " +
+        "replace the one they hold, then start over and run the exchange " +
+        "again.",
     ],
     [
       "acceptor",
       SAMPLES["partner-refused-certificate"][1],
       "Your partner has a different fingerprint for you",
-      "Send your partner the fingerprint under 'Your fingerprint, to share " +
-        "with your partner', for them to replace the one they hold, then ask " +
-        "your partner for a new invitation and choose Start over with a fresh " +
-        "invitation.",
+      "If you still have the identity they pinned, ask your partner for a " +
+        "new invitation, choose Start over with a fresh invitation, and " +
+        "choose its file under 'Where your signing identity is kept' when you " +
+        "accept it. If you do not, send your partner the fingerprint under " +
+        "'Your fingerprint, to share with your partner', for them to replace " +
+        "the one they hold, then ask your partner for a new invitation and " +
+        "choose Start over with a fresh invitation.",
     ],
   ] as const)(
     "a partner's refusal of this side's certificate names the %s's way back (%#)",

@@ -6,6 +6,7 @@ import { sanitizeForDisplay } from "@alcove/core";
 
 import {
   PICKED_IDENTITY_CREATE_COMMAND,
+  SIGNING_IDENTITY_LOCATION_HEADING,
   identityLocationLabel,
 } from "@psi/receiptsModel";
 import { SIGNING_IDENTITY_BROWSE_PURPOSE } from "@jobContract/mountBrowsePurpose";
@@ -64,7 +65,7 @@ export function SigningIdentityLocationField({
   return (
     <Stack gap="xs">
       <Text size="sm" fw={600}>
-        Where your signing identity is kept
+        {SIGNING_IDENTITY_LOCATION_HEADING}
       </Text>
       <Text size="xs" c="dimmed">
         By default the console creates it in your working folder. Point it at a

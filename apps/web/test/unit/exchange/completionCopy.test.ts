@@ -212,6 +212,8 @@ describe("the exchange-record copy", () => {
     expect(CERTIFICATE_MISMATCH_RECORD_NOTICE).toContain(
       "which certificate they hold",
     );
+    // The invitation's channel is trusted, so the copy names no other.
+    expect(CERTIFICATE_MISMATCH_RECORD_NOTICE).not.toMatch(/channel/i);
     expect(CERTIFICATE_MISMATCH_RECORD_NOTICE).not.toMatch(
       /stopped|failed|ended|because/i,
     );
@@ -454,6 +456,12 @@ describe("leaving a browser run with downloads not taken", () => {
     );
     expect(leftBehindConfirm(["keys", "receipt"])?.body).toContain(
       "You have not downloaded the verification keys or the signed receipt.",
+    );
+  });
+
+  test("names the agreed terms not yet downloaded", () => {
+    expect(leftBehindConfirm(["keys", "terms"])?.body).toContain(
+      "You have not downloaded the verification keys or the agreed terms.",
     );
   });
 });

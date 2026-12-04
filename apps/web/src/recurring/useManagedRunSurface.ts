@@ -47,6 +47,7 @@ import { runManagedExchangeInBrowser } from "@psi/managed/managedRunDriver";
 import { whenDiagnostic } from "@utils/diagnostics";
 
 import { appendSanitizedRunWarning } from "@psi/runWarnings";
+import { recordDownloadUrls } from "@psi/runOutputs";
 
 import { useBeforeUnloadPrompt } from "@exchange/useUnloadGuard";
 
@@ -292,10 +293,9 @@ export function useManagedRunSurface(id: string): ManagedRunSurfaceHost {
     return () => {
       if (outputs.kind === "matched")
         window.URL.revokeObjectURL(outputs.resultsUrl);
-      if (outputs.record !== undefined) {
-        window.URL.revokeObjectURL(outputs.record.recordUrl);
-        window.URL.revokeObjectURL(outputs.record.keysUrl);
-      }
+      if (outputs.record !== undefined)
+        for (const url of recordDownloadUrls(outputs.record))
+          window.URL.revokeObjectURL(url);
     };
   }, [outputs]);
 

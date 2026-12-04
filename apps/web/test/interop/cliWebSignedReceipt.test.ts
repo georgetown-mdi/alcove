@@ -17,7 +17,6 @@ import {
   FINGERPRINT_REGEX,
   generateSigningIdentity,
   parseSensitiveYaml,
-  serializeAgreedTerms,
   serializeSigningIdentity,
 } from "@alcove/core";
 
@@ -57,7 +56,8 @@ import type { ObjectUrls } from "@psi/runOutputs";
  * bytes the completion screen offers (`buildRunOutputs` over
  * `signedRunReceipt`). It is checked the way its holder would check it: with
  * the identity file the browser offered, the CLI's fingerprint the completion
- * screen lists, the input, and the result the screen offered.
+ * screen lists, the input, and the result, record, keys and agreed terms the
+ * screen offered.
  */
 
 const CLI_CSV =
@@ -218,8 +218,6 @@ async function saveWebDownloads(
   const { result, handshakeRole } = outcome;
   if (result.signedReceipt === undefined)
     throw new Error("the web party's run signed no receipt");
-  if (result.audit === undefined)
-    throw new Error("the web party's run built no record");
   const blobs = new Map<string, Blob>();
   const urls: ObjectUrls = {
     create: (blob) => {
@@ -256,13 +254,11 @@ async function saveWebDownloads(
     outputs.record.recordFileName,
   );
   await save(outputs.record.keysUrl, outputs.record.keysFileName);
-  // The web app offers no agreed-terms file; the CLI writes one beside its
-  // record, and verify-receipt reads both parties' terms from it.
-  writeFileSync(
-    record.replace(/\.json$/, ".terms.json"),
-    serializeAgreedTerms(result.audit.agreedTerms),
-    { mode: 0o600 },
-  );
+  if (outputs.record.terms === undefined)
+    throw new Error("the completion screen offers no agreed-terms file");
+  // Saved under the name the screen offers, which is where verify-receipt
+  // looks for it beside the record.
+  await save(outputs.record.terms.url, outputs.record.terms.fileName);
   return {
     record,
     result: await save(outputs.resultsUrl, "results.csv"),
@@ -320,6 +316,10 @@ async function expectBothReceiptsVerify(params: {
     "verify-receipt (the web party's receipt)",
   );
   expect(webVerify.output).toContain("SIGNED RECEIPT VERIFIED");
+  // The record verifies too: its agreed-terms hash is checked from the
+  // agreed-terms file the screen offered beside it.
+  expect(webVerify.output).toMatch(/^\s*VERIFIED: /m);
+  expect(webVerify.output).not.toContain("not checked");
 
   const cliVerify = await cli(
     [

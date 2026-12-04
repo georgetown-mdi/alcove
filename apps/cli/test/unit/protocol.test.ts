@@ -4798,9 +4798,9 @@ test("a first-contact pin is recorded and stated on both sinks, unattended", asy
   expect(pinned).toHaveLength(1);
   expect(pinned[0].message).toContain(ADOPTED_FINGERPRINT);
 
-  // The stderr line names the value, the file it went into, and the
-  // out-of-band check. The two parties run concurrently, so it is found by the
-  // file it names rather than by its position in the log.
+  // The stderr line names the value and the file it went into. The two
+  // parties run concurrently, so it is found by the file it names rather than
+  // by its position in the log.
   const displayedConfigA = pathAsDisplayed(configA);
   const stated = mockState.warnings.find((m) => m.includes(displayedConfigA));
   expect(stated).toBeDefined();
@@ -4811,7 +4811,9 @@ test("a first-contact pin is recorded and stated on both sinks, unattended", asy
   if (displayedConfigA !== configA)
     expect(stated).not.toContain(pathAsDisplayed(displayedConfigA));
   expect(stated).toContain(ADOPTED_FINGERPRINT);
-  expect(stated).toContain("Compare it with the fingerprint your partner");
+  // The invitation's channel is trusted, so the line asks for no comparison
+  // over another one.
+  expect(stated).not.toMatch(/compare/i);
 }, 20_000);
 
 test("a completed signed run does not warn about a missing receipt", async () => {
