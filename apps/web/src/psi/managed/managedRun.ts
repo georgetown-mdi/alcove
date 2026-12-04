@@ -407,6 +407,12 @@ function isPartnerRefusedSetAbort(error: unknown): boolean {
   );
 }
 
+// The partner's abort over this party's signing certificate: its run refuses
+// the same way at every window until one side changes how it signs.
+function isPartnerRefusedCertificate(error: unknown): boolean {
+  return failureCauseOf(error)?.kind === "partner-refused-certificate";
+}
+
 /**
  * The `lastRun` bookkeeping for a failed run the runner (not the critical
  * section) classifies, or `undefined` for a failure whose bookkeeping is owned
@@ -459,7 +465,10 @@ function isPartnerRefusedSetAbort(error: unknown): boolean {
  * different secrets until a re-invite. The partner's refusal of
  * this exchange's terms at the terms exchange ({@link termsDifferenceRefusedBy}
  * `"partner"`) records `partner-refused-terms`: the same terms refuse
- * identically until the two parties agree on them. `aborted` then records
+ * identically until the two parties agree on them. The partner's abort over
+ * this party's signing certificate (core's `partner-refused-certificate`
+ * cause) records `partner-refused-certificate`: the partner refuses the same
+ * way until one side changes how it signs. `aborted` then records
  * `cancelled`, before this party's refusal of what the partner sent
  * ({@link isPartnerProtocolRefusal}): a stopped run's teardown can cut a frame
  * short and raise that refusal. The refusal of a partner's local-fault abort
@@ -526,6 +535,8 @@ export function rerunFailureLastRun(
     return failedRun(at, "failed", "partner-storage");
   if (termsDifferenceRefusedBy(error) === "partner")
     return failedRun(at, "failed", "partner-refused-terms");
+  if (isPartnerRefusedCertificate(error))
+    return failedRun(at, "failed", "partner-refused-certificate");
   if (aborted) return failedRun(at, "failed", "cancelled");
   if (isPartnerStopAtMatchingStart(error))
     return failedRun(at, "failed", "partner-stop-at-matching-start");
@@ -545,7 +556,8 @@ export function rerunFailureLastRun(
  * after the terms exchange, `"partner-set-too-large"`,
  * `"partner-refused-set"` and `"partner-storage"` after the terms exchange,
  * `"partner-refused-terms"`
- * at the terms exchange, `"partner-protocol-refusal"` at any point from the
+ * at the terms exchange, `"partner-refused-certificate"` after it,
+ * `"partner-protocol-refusal"` at any point from the
  * version hello on (a version refusal is unauthenticated, so whoever passes
  * frames between the parties can cause it), `"relay-registration"` before
  * connecting, once the registrar
@@ -564,6 +576,7 @@ export type BenignRerunOutcome =
   | "partner-refused-set"
   | "partner-storage"
   | "partner-refused-terms"
+  | "partner-refused-certificate"
   | "partner-protocol-refusal"
   | "relay-registration"
   | "stopped";
@@ -630,6 +643,7 @@ export function benignRerunOutcome(
   if (error instanceof PartnerSecretNotSavedError) return "partner-storage";
   if (termsDifferenceRefusedBy(error) === "partner")
     return "partner-refused-terms";
+  if (isPartnerRefusedCertificate(error)) return "partner-refused-certificate";
   if (isPartnerProtocolRefusal(error)) return "partner-protocol-refusal";
   if (error instanceof ManagedRelayRegistrationError)
     return "relay-registration";

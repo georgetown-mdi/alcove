@@ -324,9 +324,9 @@ describe("a console run that failed on a catalog cause", () => {
       "inviter",
       SAMPLES["partner-refused-certificate"][1],
       "Your partner has a different fingerprint for you",
-      "If you still have the identity they pinned, start over, choose its " +
-        "file under 'Where your signing identity is kept', and run the " +
-        "exchange again. If you do not, send your partner the fingerprint " +
+      "If you still have the identity they pinned, start over, copy its " +
+        "file into your secrets folder and choose it under 'Where your " +
+        "signing identity is kept', and run the exchange again. If you do not, send your partner the fingerprint " +
         "under 'Your fingerprint, to share with your partner', for them to " +
         "replace the one they hold, then start over and run the exchange " +
         "again.",
@@ -336,9 +336,9 @@ describe("a console run that failed on a catalog cause", () => {
       SAMPLES["partner-refused-certificate"][1],
       "Your partner has a different fingerprint for you",
       "If you still have the identity they pinned, ask your partner for a " +
-        "new invitation, choose Start over with a fresh invitation, and " +
-        "choose its file under 'Where your signing identity is kept' when you " +
-        "accept it. If you do not, send your partner the fingerprint under " +
+        "new invitation, choose Start over with a fresh invitation, and copy " +
+        "its file into your secrets folder and choose it under 'Where your " +
+        "signing identity is kept' when you accept it. If you do not, send your partner the fingerprint under " +
         "'Your fingerprint, to share with your partner', for them to replace " +
         "the one they hold, then ask your partner for a new invitation and " +
         "choose Start over with a fresh invitation.",

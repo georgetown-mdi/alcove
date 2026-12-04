@@ -2610,6 +2610,14 @@ describe("inviter screen", () => {
       "Download agreed terms (holds your partner's linkage terms): " +
         "alcove-record-2026-07-08T14-32.terms.json",
     );
+    expect(
+      document.querySelector(`.${styles.small}:has(a[href="/verify"])`)
+        ?.textContent,
+    ).toBe(
+      "Check the record on the Verify page (opens in a new tab) with the " +
+        "keys. To check it with the command line's alcove verify-receipt, " +
+        "keep the agreed terms in the same folder as the record.",
+    );
   });
 
   test("post-create: completion offers the three downloads with caveats", async () => {

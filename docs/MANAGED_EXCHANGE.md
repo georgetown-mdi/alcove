@@ -388,6 +388,8 @@ sooner. One fires for each of these:
   large for this browser](#a-partners-set-too-large-for-this-browser)).
 - **The partner's run refused to send its set** (see [A partner's run that
   refuses to send its set](#a-partners-run-that-refuses-to-send-its-set)).
+- **Your partner signs receipts**, and this exchange does not (see [A partner
+  that signs receipts](#a-partner-that-signs-receipts)).
 - **Your partner could not save the new secret** that this device saved. While
   this device keeps the earlier secret your partner still holds, the next run
   can still reach them; a fresh invitation is the step if runs keep missing
@@ -403,7 +405,7 @@ sooner. One fires for each of these:
   confirmation (see [Telling a desync from an
   attack](#telling-a-desync-from-an-attack)).
 
-The seven conditions from your partner's terms change to the protocol failure recur
+The eight conditions from your partner's terms change to the protocol failure recur
 at every window until you act, or, for your partner's failed save, leave every
 window unable to reach your partner, so none is offered as retryable. Nor is
 your partner's run stopping as matching started: you both make sure you run the
@@ -576,6 +578,17 @@ second is a state of its own: the run screen, the next visit, and the
 notification say that the partner's run refused and to ask the partner, whose
 own run reported why. No retry is offered, and the run history states the same
 uncertain disclosure line as above.
+
+#### A partner that signs receipts
+
+A recurring exchange signs no receipt. A partner whose own run signs receipts
+stops each run of it after the terms exchange, which can be after this party's
+first set was sent. The run screen, the next visit, and the notification say
+that your partner signs receipts and this exchange does not, and give two ways
+forward: ask your partner to stop signing receipts for this exchange, or run
+each exchange by hand as a new exchange with signing turned on. No retry is
+offered, and the run history states the same uncertain disclosure line as
+above.
 
 #### Partner data that does not follow the protocol
 

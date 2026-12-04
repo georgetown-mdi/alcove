@@ -63,7 +63,7 @@ interface ConsoleRunContext {
 const OWN_FINGERPRINT_HEADING =
   "'Your fingerprint, to share with your partner'";
 
-const PICK_PINNED_IDENTITY = `choose its file under '${SIGNING_IDENTITY_LOCATION_HEADING}'`;
+const PICK_PINNED_IDENTITY = `copy its file into your secrets folder and choose it under '${SIGNING_IDENTITY_LOCATION_HEADING}'`;
 
 const WAIT_SETTING =
   `"${PEER_TIMEOUT_LABEL}" under ${CONNECTION_TUNING_HEADING} sets how ` +

@@ -67,17 +67,16 @@ export function partnerCertificatePinnedNotice(
   fingerprint: string | undefined,
   savedToWorkingFolder = false,
 ): string {
-  const unread =
-    "The console could not read the value back from this run's configuration";
   const value =
     fingerprint !== undefined
-      ? `Your partner's fingerprint is ${fingerprint}.`
+      ? `Your partner's fingerprint is ${fingerprint}. `
       : savedToWorkingFolder
-        ? `${unread}.`
-        : `${unread}, so ask your partner for their fingerprint.`;
+        ? ""
+        : "The console could not show the fingerprint it pinned, so ask " +
+          "your partner for their fingerprint. ";
   return (
     "This exchange had no partner fingerprint on file, so it pinned the " +
-    `signing certificate your partner presented. ${value} ` +
+    `signing certificate your partner presented. ${value}` +
     (savedToWorkingFolder
       ? "The pin is saved to alcove.yaml in your working folder, so the next " +
         "exchange from that folder checks your partner against it."

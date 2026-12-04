@@ -576,7 +576,7 @@ export function RunDownloads({
               onDownload={() => onDownload?.("terms")}
             />
           )}
-          <RecordPurposeNote />
+          <RecordPurposeNote withTerms={outputs.record.terms !== undefined} />
         </>
       )}
       {outputs.receipt !== undefined && (
@@ -681,10 +681,11 @@ export function leftBehindConfirm(
   };
 }
 
-/** Where to check the record, using its keys. The link opens a new tab:
- * navigating this page away would discard a one-off run's only copy of its
- * downloads. */
-function RecordPurposeNote() {
+/** Where to check the record, using its keys, and, where the agreed terms are
+ * offered beside it, what they are for: the Verify page cannot read that file.
+ * The link opens a new tab: navigating this page away would discard a one-off
+ * run's only copy of its downloads. */
+export function RecordPurposeNote({ withTerms }: { withTerms: boolean }) {
   return (
     <p className={styles.small}>
       Check the record on the{" "}
@@ -693,6 +694,9 @@ function RecordPurposeNote() {
         <VisuallyHidden> (opens in a new tab)</VisuallyHidden>
       </Link>{" "}
       with the keys.
+      {withTerms &&
+        " To check it with the command line's alcove verify-receipt, keep " +
+          "the agreed terms in the same folder as the record."}
     </p>
   );
 }
