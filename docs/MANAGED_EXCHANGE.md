@@ -334,10 +334,10 @@ its disclosure, and the next visit shows the state beside the run's date.
 
 Once an exchange has run, the app projects the largest result a further run on
 the same terms could produce, the two parties' declared record counts
-multiplied, and warns where you enter the schedule, beside the folder field,
-when that is above what this browser keeps. That is the most the terms allow, not
-what the next run will match: a run that matches fewer records may leave a
-result that fits. The remedy is the folder grant ([the
+multiplied, and warns in the **Run schedule** section when that is above what
+this browser keeps and the exchange has no folder. That is the most the terms
+allow, not what the next run will match: a run that matches fewer records may
+leave a result that fits. The remedy is the folder grant ([the
 arithmetic](spec/MANAGED_EXCHANGE_RECORD.md#the-parked-results-of-a-scheduled-run)).
 
 Each run writes its own file, named by the exchange's label and the run's date

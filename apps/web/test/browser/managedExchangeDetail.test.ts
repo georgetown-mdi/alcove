@@ -208,6 +208,15 @@ afterEach(async () => {
     await root.removeEntry(name, { recursive: true }).catch(() => undefined);
 });
 
+/** An origin-private-file-system directory, standing in for a granted folder:
+ * the surface reads only its name and the runtime's support for handles. */
+async function opfsDirectory(name: string): Promise<FileSystemDirectoryHandle> {
+  GRANTED_FOLDERS.push(name);
+  return (await navigator.storage.getDirectory()).getDirectoryHandle(name, {
+    create: true,
+  });
+}
+
 describe("managed exchange detail configuration", () => {
   test("the inviter sees read-only terms with a re-invite affordance, not an edit control", async () => {
     app.render(
@@ -497,17 +506,6 @@ describe("managed exchange detail schedule entry", () => {
     page.getByRole("checkbox", {
       name: "Run this exchange on an agreed schedule",
     });
-
-  /** An origin-private-file-system directory, standing in for a granted folder:
-   * the surface reads only its name and the runtime's support for handles. */
-  async function opfsDirectory(
-    name: string,
-  ): Promise<FileSystemDirectoryHandle> {
-    GRANTED_FOLDERS.push(name);
-    return (await navigator.storage.getDirectory()).getDirectoryHandle(name, {
-      create: true,
-    });
-  }
 
   test("offers the folder first, with keeping results here as what happens when it cannot take them", async () => {
     renderEntry();
@@ -3352,14 +3350,11 @@ describe("the results a scheduled run left for this visit", () => {
   /** The label the parked results file names are built from. */
   const RESULTS_LABEL = "Riverbend quarterly";
   const RESULTS_CSV = "id,county\nA-19,Riverbend\n";
-  /** The title the projected-size warning stands under where the schedule is
-   * entered, and a run-history title it does not stand under. It states a
-   * worst case, so it is not asserted as a prediction of what the next run
-   * will match. */
-  const SCHEDULE_SIZE_WARNING_TITLE =
+  /** The title the projected-size warning stands under in the run schedule
+   * section. It states a worst case, so it is not asserted as a prediction of
+   * what the next run will match. */
+  const SIZE_WARNING_TITLE =
     "A result on these terms could exceed what this browser keeps";
-  const HISTORY_SIZE_WARNING_TITLE =
-    "The next run's results could exceed what this browser keeps";
 
   const scheduled = (): ManagedExchangeSchedule => {
     const anchor = new Date(2026, 7, 4, 9, 0, 0, 0).toISOString();
@@ -3378,17 +3373,22 @@ describe("the results a scheduled run left for this visit", () => {
     parkedResultsRead: ParkedResultsRead | undefined,
     {
       schedule = true,
+      folder,
       onRetryParkedResultsRead = () => undefined,
       onClearParkedResults = () => Promise.resolve(),
     }: {
       schedule?: boolean;
+      folder?: FileSystemDirectoryHandle;
       onRetryParkedResultsRead?: () => void;
       onClearParkedResults?: () => Promise<void>;
     } = {},
   ) {
     app.render(
       managedDetail({
-        record: record("inviter", schedule ? { schedule: scheduled() } : {}),
+        record: record("inviter", {
+          ...(schedule ? { schedule: scheduled() } : {}),
+          ...(folder !== undefined ? { workingDirectoryHandle: folder } : {}),
+        }),
         parkedResultsRead,
         host: {
           retryParkedResultsRead: onRetryParkedResultsRead,
@@ -3577,8 +3577,10 @@ describe("the results a scheduled run left for this visit", () => {
     ).toBeNull();
   });
 
-  test("a projection past the bound warns once, at schedule entry", async () => {
-    renderParked({
+  /** A read whose last run declared counts that project a result past the
+   * bound. */
+  function projectedPastBound(): ParkedResultsRead {
+    return {
       kind: "parked",
       results: {
         version: PARKED_RESULTS_VERSION,
@@ -3592,50 +3594,58 @@ describe("the results a scheduled run left for this visit", () => {
           },
         ],
       },
-    });
+    };
+  }
+
+  test("a projection past the bound warns once, in the run schedule section, with no folder granted", async () => {
+    renderParked(projectedPastBound());
 
     await expect
-      .element(page.getByText(SCHEDULE_SIZE_WARNING_TITLE))
+      .element(page.getByText(SIZE_WARNING_TITLE))
       .toBeInTheDocument();
-    expect(page.getByText(HISTORY_SIZE_WARNING_TITLE).query()).toBeNull();
+    expect(page.getByText(SIZE_WARNING_TITLE).elements()).toHaveLength(1);
     expect(
       page
         .getByText("could match up to 108,000,000 rows", { exact: false })
         .elements(),
     ).toHaveLength(1);
+    expect(
+      page
+        .getByText(SIZE_WARNING_TITLE)
+        .element()
+        .closest(`#${MANAGED_SCHEDULE_SECTION_ID}`),
+    ).not.toBeNull();
   });
 
-  test("no such warning in the run history once the schedule is off", async () => {
+  test("no such warning where a folder is granted, which takes a result of any size", async () => {
+    renderParked(projectedPastBound(), {
+      folder: await opfsDirectory("size-warning-granted"),
+    });
+
+    // Waited on so the assertions below run against a rendered section rather
+    // than one still mounting.
+    await expect
+      .element(page.getByRole("heading", { name: "Run schedule" }))
+      .toBeInTheDocument();
+    expect(page.getByText(SIZE_WARNING_TITLE).query()).toBeNull();
+    expect(
+      page.getByText("could match up to", { exact: false }).elements(),
+    ).toHaveLength(0);
+  });
+
+  test("no such warning once the schedule is off", async () => {
     // The size bound applies only to an unattended scheduled run: an attended
     // run downloads its result directly rather than parking it, so the
-    // warning does not belong in the run history once the schedule is off,
-    // even where the last run's own counts still project past the bound.
-    renderParked(
-      {
-        kind: "parked",
-        results: {
-          version: PARKED_RESULTS_VERSION,
-          entries: [
-            {
-              kind: "results",
-              runAt: RUN_AT,
-              fileName: runResultsFileName(RESULTS_LABEL, RUN_AT),
-              csv: new Blob([RESULTS_CSV], { type: "text/csv" }),
-              pairTableFactors: { local: 12_000, partner: 9_000 },
-            },
-          ],
-        },
-      },
-      { schedule: false },
-    );
+    // warning does not belong on the page once the schedule is off, even
+    // where the last run's own counts still project past the bound.
+    renderParked(projectedPastBound(), { schedule: false });
 
     // Waited on so the assertions below run against a rendered page rather
     // than one still mounting.
     await expect
       .element(page.getByRole("heading", { name: "Run history" }))
       .toBeInTheDocument();
-    expect(page.getByText(SCHEDULE_SIZE_WARNING_TITLE).query()).toBeNull();
-    expect(page.getByText(HISTORY_SIZE_WARNING_TITLE).query()).toBeNull();
+    expect(page.getByText(SIZE_WARNING_TITLE).query()).toBeNull();
   });
 
   test("no such warning where the last run projects a result this browser keeps", async () => {
@@ -3645,8 +3655,7 @@ describe("the results a scheduled run left for this visit", () => {
     await expect
       .element(page.getByText(PARKED_RESULTS_RETENTION_NOTE))
       .toBeInTheDocument();
-    expect(page.getByText(SCHEDULE_SIZE_WARNING_TITLE).query()).toBeNull();
-    expect(page.getByText(HISTORY_SIZE_WARNING_TITLE).query()).toBeNull();
+    expect(page.getByText(SIZE_WARNING_TITLE).query()).toBeNull();
   });
 
   test("clearing removes what is kept here, behind a confirm, and reads the store again", async () => {

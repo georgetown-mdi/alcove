@@ -2368,8 +2368,8 @@ give this party no output -- parks nothing.
 - **Why the widest cost.** The projection warns rather than refuses, so it takes
   the direction that warns early: at the widest measured shape it reaches the
   bound while a narrower result of the same pair count still fits. A run whose
-  projection is over the bound is warned about where the operator enters the
-  schedule and in the run history, before the run it speaks about.
+  projection is over the bound is warned about once, in the run schedule
+  section, where no folder is granted, before the run it speaks about.
 
 **Why it cannot be a record field.** Two reasons, either sufficient. The export
 artifact must not hold row values, and a sibling store makes that exclusion

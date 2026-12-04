@@ -277,13 +277,16 @@ describe("the warning a projected result size raises", () => {
     expect(warning).toContain("might leave nothing here");
   });
 
-  test("offers the folder grant as the remedy, and names the grant where one is held", () => {
+  test("offers the folder grant as the remedy", () => {
     expect(projectedResultSizeWarning(declaring(over, over), false)).toContain(
       "Choose a folder for this exchange",
     );
-    const granted = projectedResultSizeWarning(declaring(over, over), true);
-    expect(granted).toContain("Results written to your folder");
-    expect(granted).not.toContain("Choose a folder");
+  });
+
+  test("is silent where a folder is granted, which takes a result of any size", () => {
+    expect(
+      projectedResultSizeWarning(declaring(over, over), true),
+    ).toBeUndefined();
   });
 
   test("is silent where the projection is inside the bound", () => {
