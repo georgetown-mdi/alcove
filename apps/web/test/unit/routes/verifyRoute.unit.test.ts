@@ -3,6 +3,8 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { waitFor } from "@alcove/testkit/waitFor";
+
 import { JobManager } from "@jobs/jobManager";
 
 import { route as VerifyRoute } from "../../../server/console/routes/verify";
@@ -58,16 +60,38 @@ function seedManager(childEnv: Record<string, string> = {}): {
   return { root, argvFile };
 }
 
-async function postVerify(body: unknown): Promise<Response> {
+async function postVerify(
+  body: unknown,
+  signal?: AbortSignal,
+): Promise<Response> {
   const handler = (VerifyRoute.handlers as Record<string, Handler>).POST;
   return (await handler({
     request: new Request("http://localhost/api/jobs/verify", {
       method: "POST",
       headers: { host: "localhost", "content-type": "application/json" },
       body: JSON.stringify(body),
+      ...(signal !== undefined ? { signal } : {}),
     }),
     params: {},
   })) as Response;
+}
+
+/** Whether a process with this pid still runs (a reaped child does not). */
+function processRuns(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/** The pid a stub child wrote to `pidFile`, once it has written it. */
+async function pidIn(pidFile: string): Promise<number> {
+  await waitFor(
+    () => fs.existsSync(pidFile) && fs.readFileSync(pidFile, "utf8") !== "",
+  );
+  return Number(fs.readFileSync(pidFile, "utf8"));
 }
 
 const RECORD = [RUN_FOLDER, "alcove-record-1.json"];
@@ -147,6 +171,32 @@ describe("POST /api/jobs/verify", () => {
     const { argvFile } = seedManager();
     expect((await postVerify({ files })).status).toBe(400);
     expect(fs.existsSync(argvFile)).toBe(false);
+  });
+
+  test("stops the child when the request is aborted, and takes the next check", async () => {
+    const pidFile = path.join(scratchDir("routes-verify-pid"), "pid");
+    seedManager({ STUB_DELAY_MS: "30000", STUB_PID_FILE: pidFile });
+
+    const first = new AbortController();
+    const firstResponse = postVerify(
+      { files: { record: RECORD } },
+      first.signal,
+    );
+    const firstPid = await pidIn(pidFile);
+    first.abort();
+    expect(await (await firstResponse).json()).toEqual({ status: "failed" });
+    expect(processRuns(firstPid)).toBe(false);
+
+    fs.rmSync(pidFile);
+    const second = new AbortController();
+    const secondResponse = postVerify(
+      { files: { record: RECORD } },
+      second.signal,
+    );
+    const secondPid = await pidIn(pidFile);
+    expect(secondPid).not.toBe(firstPid);
+    second.abort();
+    expect((await secondResponse).status).toBe(200);
   });
 
   test("refuses a third fingerprint", async () => {

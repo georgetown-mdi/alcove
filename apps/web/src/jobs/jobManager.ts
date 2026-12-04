@@ -2353,17 +2353,26 @@ export class JobManager {
    * folder ({@link runVerifyChild}). `file-not-in-folder` when a path names no
    * regular file there, and no child runs; `busy` while another verify child
    * runs ({@link runSingleFlight}). It reads only, so it runs beside an
-   * exchange.
+   * exchange. Aborting `requestSignal` stops the child as a shutdown does,
+   * so a closed tab releases the claim.
    */
   async verifyReceipt(
     request: JobVerifyRequest,
+    requestSignal?: AbortSignal,
   ): Promise<VerifyChildResult | { kind: "file-not-in-folder" | "busy" }> {
     if (this.shuttingDown) throw new ConsoleShuttingDownError();
     if (this.singleFlightsRunning.has("verifyReceipt")) return { kind: "busy" };
     const files = resolveVerifyFiles(this.dataRoot, request.files);
     if (files === null) return { kind: "file-not-in-folder" };
-    return this.runSingleFlight("verifyReceipt", (stop) =>
-      runVerifyChild({
+    return this.runSingleFlight("verifyReceipt", (shutdownStop) => {
+      const stop =
+        requestSignal === undefined
+          ? shutdownStop
+          : {
+              signal: AbortSignal.any([shutdownStop.signal, requestSignal]),
+              sigkillGraceMs: shutdownStop.sigkillGraceMs,
+            };
+      return runVerifyChild({
         binaryPath: this.binaryPath,
         files,
         partnerFingerprints: request.partnerFingerprints ?? [],
@@ -2373,8 +2382,8 @@ export class JobManager {
         cwd: this.dataRoot,
         ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
         stop,
-      }),
-    );
+      });
+    });
   }
 
   /**

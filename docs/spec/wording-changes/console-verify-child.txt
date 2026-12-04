@@ -24,11 +24,12 @@
 - - -> Exit `0`, `65`, or `66` with a report on stdout is `200` `{ "status": "verdict", "verdict", "report", "cliMessage" }`, `verdict` being `verified`, `failed`, or `incomplete`.
 - - -> Any other exit, or one of those with no report, is `200` `{ "status": "refused", "cliMessage" }`.
 - - -> A child that could not be spawned, ended by a signal, or killed by the watchdog at 300 seconds (SIGKILL after a 5-second grace) is `200` `{ "status": "failed" }`.
-- - -> **The report is the CLI's stdout as it printed it**, trailing white space trimmed, read up to 64 KiB (an arbitrary working value; a longer one is `refused`).
+- - -> **The report is the CLI's stdout as it printed it**, trailing white space trimmed, read up to 64 Ki UTF-16 code units (an arbitrary working value; a longer one is `refused`).
 - - -> The CLI escapes what it prints, so the page shows it as given.
 - - -> `cliMessage` is what the child last wrote on stderr, as for a refused invitation ([Invite invocation](#invite-invocation)), or null; the `warn` log level keeps it to warnings and the refusal.
 - - -> **One check at a time, beside a run.**
 - - -> A request while a verify child runs is `409`, claimed synchronously and independent of the slot.
 - - -> The child writes nothing, so it runs while an exchange does, and a shutdown stops it and waits for it.
+- - -> A client disconnect (`request.signal` abort) stops it the same way and releases the claim, so a closed tab does not hold off the next check until the watchdog.
 - - -> The verify page's picker browses it with `purpose=verify`, which keeps the console's own files and the job working directories in the top-level listing, since a run's exchange record is in its job working directory; a file picked there is sent only to [the verify route](#verifying-an-exchange-record), whose child reads it.
 - - -> So does the verify child ([Verifying an exchange record](#verifying-an-exchange-record)), whose report and stderr the console only shows.

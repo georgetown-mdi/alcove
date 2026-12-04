@@ -22,7 +22,8 @@ const VERIFY_CAUSE_HEAD = "alcove verify-receipt";
  * when it gave none (docs/spec/SERVER_JOB_API.md, Verifying an exchange
  * record). `400` `{ "reason": "file-not-in-folder" }` for a path naming no
  * regular file inside the working folder; `409` (empty body) while another
- * check runs; `503` once the console is shutting down.
+ * check runs; `503` once the console is shutting down. A client disconnect
+ * stops the child, so the next check is not refused.
  */
 export const route = defineJobRoute({
   path: "/api/jobs/verify",
@@ -39,7 +40,7 @@ export const route = defineJobRoute({
 
       let result: Awaited<ReturnType<typeof gate.manager.verifyReceipt>>;
       try {
-        result = await gate.manager.verifyReceipt(parsed.data);
+        result = await gate.manager.verifyReceipt(parsed.data, request.signal);
       } catch (error) {
         if (error instanceof ConsoleShuttingDownError)
           return jobEmptyResponse(503);

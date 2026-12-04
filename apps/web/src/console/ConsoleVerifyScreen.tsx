@@ -67,7 +67,7 @@ const FILE_SLOTS: ReadonlyArray<{
   {
     field: "identityFile",
     label: "Your signing identity",
-    hint: "Optional. Its certificate confirms your own signature; nothing is signed.",
+    hint: "Optional. Its certificate confirms your own signature.",
   },
 ];
 
@@ -87,6 +87,8 @@ export function ConsoleVerifyScreen() {
     INITIAL_CSV_DELIMITER_CHOICE,
   );
   const [view, setView] = useState<ConsoleVerifyView>();
+  // Every input is disabled while a check runs, so the verdict shown is
+  // always for the selection on screen.
   const [running, setRunning] = useState(false);
 
   const viewRef = useRef<HTMLDivElement>(null);
@@ -116,6 +118,7 @@ export function ConsoleVerifyScreen() {
   async function verify() {
     if (record === undefined) return;
     setRunning(true);
+    setChoosing(undefined);
     setView(undefined);
     const outcome = await postConsoleVerify({
       files: { ...files, record },
@@ -135,7 +138,7 @@ export function ConsoleVerifyScreen() {
       <h1>Verify an exchange record</h1>
       <p className={`${styles.small} ${styles.sub}`}>
         Choose the files from your working folder. The console runs alcove
-        verify-receipt on them, as on the command line, and changes nothing.
+        verify-receipt on them, as on the command line.
       </p>
       <Stack gap="lg" mt="md">
         {FILE_SLOTS.map((slot) => {
@@ -158,6 +161,7 @@ export function ConsoleVerifyScreen() {
                   size="xs"
                   variant="default"
                   aria-label={`Choose: ${slot.label}`}
+                  disabled={running}
                   onClick={() => setChoosing(slot.field)}
                 >
                   Choose
@@ -167,6 +171,7 @@ export function ConsoleVerifyScreen() {
                     size="xs"
                     variant="subtle"
                     aria-label={`Clear: ${slot.label}`}
+                    disabled={running}
                     onClick={() => setFile(slot.field, undefined)}
                   >
                     Clear
@@ -186,6 +191,7 @@ export function ConsoleVerifyScreen() {
           label="Your partner's certificate fingerprint"
           description="Optional. Confirms your partner's signature on a signed receipt."
           value={fingerprint}
+          disabled={running}
           onChange={(event) => {
             setFingerprint(event.currentTarget.value);
             setView(undefined);
@@ -194,6 +200,7 @@ export function ConsoleVerifyScreen() {
         {files.input !== undefined && (
           <CsvDelimiterField
             choice={delimiterChoice}
+            disabled={running}
             onChange={(choice) => {
               setDelimiterChoice(choice);
               setView(undefined);
