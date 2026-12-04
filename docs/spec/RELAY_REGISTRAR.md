@@ -107,7 +107,7 @@ The setting is read at start, and a value other than `on` or `off` stops the reg
 
 ## Tests
 
-- **The registrar as a process.** `scripts/relay-exchange-keys.test.mjs` starts `registrar.py` on a fixture table and drives the calls, the statuses, the bounds and each limit above: the token and proof routes, the compare-and-swap, the renewal, the verify prefix, the body and head bounds, the connection deadline and slot caps, the front's PROXY header, and enrollment without a token with its lapse, rate limit, cap on each client and ceiling. No test drives the request-line bound.
+- **The registrar as a process.** `scripts/relay-exchange-keys.test.mjs` starts `registrar.py` on a fixture table and drives the calls, the statuses, the bounds and each limit above: the token and proof routes, the compare-and-swap, the renewal, the verify prefix, the request-line, body and head bounds, the connection deadline and slot caps, the front's PROXY header, and enrollment without a token with its lapse, rate limit, cap on each client and ceiling, and the address it holds for each row in memory only.
 - **The authentication surface.** The same file reads `registrar.py` and holds `Authorization` to the one header authentication reads, and checks a preflight is answered without a credential and allows none.
 - **The proof.** `scripts/relay-exchange-keys.test.mjs` and `packages/core/test/relayRegistrarProof.test.ts` each derive the proof of [RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#the-registrar-request-proof)'s vectors.
 - **The client.** `packages/core/test/relayRegistrarClient.test.ts` drives core's registrar client against recorded answers of the shapes above.

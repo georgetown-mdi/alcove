@@ -43,7 +43,6 @@ import {
 } from "@alcove/core";
 
 import { ColumnChips } from "@components/ColumnChips";
-import { ColumnName } from "@components/ColumnName";
 import { LessCertainInfo } from "@components/LessCertainInfo";
 
 import {
@@ -234,9 +233,8 @@ function TermsTier({
 /**
  * The magnitude of this viewer's own outbound send, stated above the column-name
  * chips so a reader takes in how much leaves before which columns do. Renders only
- * where the set is known and non-empty; an empty set or a not-yet-chosen file state
- * their own case in this slot instead. Renders undimmed, unlike the empty-set
- * fallback text that occupies this slot when the set is empty.
+ * where the set is non-empty; an empty set states its own case in this slot
+ * instead. Renders undimmed, unlike the empty-set fallback text.
  */
 function OutboundSendCount({ count }: { count: number }) {
   return (
@@ -520,7 +518,6 @@ export function InvitationTerms({
   expires,
   inviterRetainsFiles,
   connectionEndpoint,
-  outboundColumns,
   acceptorDeduplicate,
   partnerDeclaresOwnDeduplicate,
   perspective = "review",
@@ -546,18 +543,6 @@ export function InvitationTerms({
    * retain mode from the endpoint would consent with nothing said -- and a
    * webrtc endpoint's relay is named before consent. */
   connectionEndpoint?: ConnectionEndpoint;
-  /** This viewer's OWN outbound disclosure: the columns it will send to its
-   * partner for matched records. Distinct from the terms' `payload.send`
-   * (what the INVITER sends). Rendered as a count and then chips in the
-   * always-visible core, in the same slot the inviter's "proposing" send block
-   * uses. The acceptor passes its live metadata disclosure here; the inviter does
-   * not.
-   *
-   * `[]` renders the explicit "no columns are sent" line; undefined renders no
-   * send list because the set is not yet known (e.g. before a file is chosen,
-   * where `review` shows a forward-reference instead). Neither value reaches the
-   * screen when the invitation gives the inviting party no result. */
-  outboundColumns?: Array<string>;
   /** The accepting party's OWN `deduplicate` value and the control that sets
    * it, on a seat where that party authors its own side. Supplied AND admitted
    * by the invitation ({@link acceptorMaySetDeduplicate}), the duplicate
@@ -707,8 +692,8 @@ export function InvitationTerms({
   // partner receiving no result (nothing is transmitted, gated on
   // partnerReceivesResult -- the viewer-relative split, not either raw summary
   // field, since the two sides read opposite ones), then for the acceptor the
-  // actual send list once a file is chosen, else the pre-file forward-reference.
-  // The precedence matches the CLI accept prompt's, so the two surfaces resolve an
+  // forward-reference to the columns step, where it confirms its own send. The
+  // precedence matches the CLI accept prompt's, so the two surfaces resolve an
   // overlapping case the same way.
   //
   // The displayed direction and the run's own gate are the same fact with an
@@ -716,29 +701,14 @@ export function InvitationTerms({
   // direction into this party's terms, and the compatibility check refuses a
   // partner presenting terms that disagree with that mirror.
   const countOnly = summary.algorithm === "psi-c";
-  // The set the count-only block takes the slot from: the inviter's declared send
-  // under "proposing", the acceptor's own resolved columns otherwise -- the same
-  // viewer-relative pair the blocks below render.
-  const viewerOutboundSend =
-    perspective === "proposing"
-      ? (summary.payload?.send ?? [])
-      : (outboundColumns ?? []);
   // psi-c admits no payload in either direction; a document or input metadata
   // declaring one is refused where the terms are authored and at the agreed-terms
   // run boundary (docs/spec/PSI_C.md, PSI-C). This throw is the render-side
   // safety check behind those refusals: rendering "no data columns in either
-  // direction" over a column would take the operator's consent to a disclosure
-  // that happens.
-  if (countOnly && viewerOutboundSend.length > 0)
-    throw new Error(
-      "count-only terms include a non-empty outbound column set: a psi-c " +
-        "exchange sends no data column in either direction",
-    );
-  // The mirror check on what the INVITATION declares: a psi-c document declaring a
-  // send or receive asks for the column movement the algorithm refuses, which would
-  // contradict the no-payload sentence rendered above. The invitation is
-  // partner-controlled, so this side cannot assume the authoring refusal ran --
-  // only that its own decode applied the same rule (core's LinkageTermsSchema).
+  // direction" over a declared column would take the operator's consent to a
+  // disclosure that happens. The invitation is partner-controlled, so this side
+  // cannot assume the authoring refusal ran -- only that its own decode applied
+  // the same rule (core's LinkageTermsSchema).
   if (countOnly && (sendCount > 0 || receiveCount > 0))
     throw new Error(
       "count-only terms declare a payload column: a psi-c exchange moves no " +
@@ -747,16 +717,8 @@ export function InvitationTerms({
   const outboundNoPayloadRenders = !countOnly && !partnerReceivesResult;
   const proposingSendChipsRender =
     perspective === "proposing" && !countOnly && !outboundNoPayloadRenders;
-  const outboundSendListRenders =
-    perspective !== "proposing" &&
-    !countOnly &&
-    !outboundNoPayloadRenders &&
-    outboundColumns !== undefined;
   const outboundForwardRefRenders =
-    perspective === "review" &&
-    !countOnly &&
-    !outboundNoPayloadRenders &&
-    outboundColumns === undefined;
+    perspective === "review" && !countOnly && !outboundNoPayloadRenders;
   // Every block that can occupy the outbound-send slot has the same caption, the
   // one naming the viewer's own send: the inviter's declared send under "proposing",
   // the acceptor's own otherwise. The caption follows the VIEWER, never the direction
@@ -766,14 +728,12 @@ export function InvitationTerms({
       ? "Columns sent to your partner"
       : "What you will send to your partner";
   // The "what you disclose" group renders when this viewer discloses anything: its
-  // outbound-send slot (which always holds one block under "proposing", and holds one
-  // for the acceptor once the gate or a chosen file answers it) and/or the egress
-  // request.
+  // outbound-send slot (which holds one block under either perspective) and/or the
+  // egress request.
   const showsDiscloseGroup =
     countOnly ||
     proposingSendChipsRender ||
     outboundNoPayloadRenders ||
-    outboundSendListRenders ||
     outboundForwardRefRenders ||
     egressNotice !== undefined;
   // The "what you receive" group renders when this viewer receives partner data: the
@@ -835,12 +795,10 @@ export function InvitationTerms({
   // from <name>" hears the not-yet-verified caveat as the heading's description
   // rather than a loose paragraph it may skip.
   const identityNoteId = useId();
-  // The visible send-columns captions name their chip list via aria-labelledby, so
+  // The visible send-columns caption names its chip list via aria-labelledby, so
   // the accessible name derives from the one visible caption rather than a second,
-  // separately-authored aria-label that could drift. Two ids because the inviter's
-  // "proposing" send and the acceptor's own outbound send are distinct captions.
+  // separately-authored aria-label that could drift.
   const proposingSendCaptionId = useId();
-  const outboundSendCaptionId = useId();
   const reduceMotion = useReducedMotion();
   // Tier captions are headings one level below the terms heading, so a screen reader
   // can jump between tiers by heading and the outline nests under the page's own
@@ -944,48 +902,12 @@ export function InvitationTerms({
             </Term>
           )}
 
-          {/* The acceptor's OWN outbound disclosure once a file is chosen (its live
-              metadata disclosure). */}
-          {outboundSendListRenders && (
-            <Term
-              label={outboundSendSlotLabel}
-              captionId={outboundSendCaptionId}
-            >
-              {outboundColumns.length > 0 ? (
-                <>
-                  {/* Counted off the same array the chips below render, so the two
-                      cannot disagree, and as a plain length -- none of the operator's
-                      header text enters the sentence. */}
-                  <OutboundSendCount count={outboundColumns.length} />
-                  {/* These are the operator's OWN CSV headers, read from the file
-                      they chose rather than from the partner's token, so each
-                      shows through ColumnName, the isolation every sink for a
-                      name of theirs uses: one header reads the same here as on
-                      the step that marks it to send. The names the invitation
-                      declares stay escaped wherever this panel shows them. */}
-                  <ColumnChips
-                    columns={outboundColumns.map((name, index) => (
-                      <ColumnName key={index} name={name} />
-                    ))}
-                    labelledBy={outboundSendCaptionId}
-                  />
-                </>
-              ) : (
-                <Text size="sm" c="dimmed">
-                  No columns are sent to your partner; only the linkage result
-                  (which of your rows matched) is produced.
-                </Text>
-              )}
-            </Term>
-          )}
-
-          {/* The review-screen forward-reference to the outbound disclosure,
-              occupying the slot the actual send list takes once a file is chosen.
-              Before a file is chosen outboundColumns is undefined, so the block
-              above cannot render, yet this is the acceptor's highest-stakes payload
-              fact and the consent checkbox sits on this screen. Rendered at normal
-              weight, NOT dimmed: it must read at least as prominently as the egress
-              request below. */}
+          {/* The review-screen forward-reference to the outbound disclosure: the
+              review comes before a file is chosen, so the columns step names the
+              send, yet this is the acceptor's highest-stakes payload fact and
+              consent is given before that step. Rendered at normal weight, NOT
+              dimmed: it must read at least as prominently as the egress request
+              below. */}
           {outboundForwardRefRenders && (
             <Term label={outboundSendSlotLabel}>
               <Text size="sm">

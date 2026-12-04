@@ -414,6 +414,43 @@ describe("console acceptor of a webrtc invitation", () => {
     expect(page.getByText("Save as a recurring exchange").query()).toBeNull();
   });
 
+  test("writes nothing to the console before consent commits beyond reading the mounted file", async () => {
+    const api = stubServerJobAccept();
+    window.location.hash = await encodeToken(WEBRTC_ENDPOINT);
+    app.render(createElement(AcceptorScreen));
+    const setupRequests = () =>
+      api.captured
+        .filter(
+          (request) =>
+            request.method !== "GET" &&
+            !request.url.startsWith("/api/jobs/inputs"),
+        )
+        .map((request) => `${request.method} ${request.url}`);
+
+    await page
+      .getByRole("button", { name: "Continue: consent & your file" })
+      .click();
+    await userEvent.fill(page.getByLabelText("Your name"), "Sam Alvarez");
+    await page.getByRole("button", { name: "Select cohort.csv" }).click();
+    await page.getByRole("button", { name: "Use this file" }).click();
+    await page.getByRole("checkbox").click();
+    await expect
+      .element(page.getByRole("button", { name: "Accept and continue" }))
+      .toBeEnabled();
+    // Consent given but not yet committed.
+    expect(setupRequests()).toEqual([]);
+
+    await page.getByRole("button", { name: "Accept and continue" }).click();
+    await page.getByRole("button", { name: "Start the exchange" }).click();
+    // The same observation sees the setup once the launch starts it.
+    await vi.waitFor(() =>
+      expect(setupRequests()).toEqual([
+        "PUT /api/jobs/webrtc",
+        "POST /api/jobs",
+      ]),
+    );
+  });
+
   test("the review's Allowed relays mark the invitation's TURN urls as typed, hold Continue on a refused line, and reach the run's create", async () => {
     const KEPT_URL = "turn:partner.example.net:3478";
     const LEFT_OUT_URL = "turns:other.example.net:443?transport=tcp";
