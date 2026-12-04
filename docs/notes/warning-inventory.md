@@ -37,7 +37,7 @@ Line numbers are as of staging `5bc628eac` and move with any edit above them.
   - **merge**: removed, its content stated by the named row.
   - **cut**: removed, with nothing in its place.
   - **ruled**: the owner's disposition, with its date.
-- No proposed disposition adds copy: E22's title replaces a longer one, and each shortened text replaces the text before it.
+- No proposed disposition adds copy: E22's link variant gets a title and body that together are shorter than the pair they replace, and each shortened text replaces the text before it.
 
 ## The test this pass applies
 
@@ -79,6 +79,7 @@ Line numbers are as of staging `5bc628eac` and move with any edit above them.
 11. K10, empty value: kept, since empty values match each other and so change what is disclosed; information is the alternative.
 12. R10 and R11, import questions: R10 is information, since nothing is imported until the operator answers; R11 is kept, since a second live copy falls behind.
 13. R19, unchanged input: information, since the next run links the same period again and discloses nothing new; keep is the alternative.
+14. R16, folder not set on the detail page: information, since nothing changed and runs keep the folder they had; keep, as for R5 and R17, is the alternative.
 
 ### The named rows
 
@@ -185,7 +186,7 @@ Line numbers are as of staging `5bc628eac` and move with any edit above them.
 | R13 | `recurring/ManagedTermsChange.tsx:83` | "Your partner's linkage terms changed" | Partner proposed new terms | Apply or decline | Runs held on old terms | hosted; no | status | keep: runs stay held until the operator applies or declines |
 | R14 | `recurring/ManagedExchangeDetail.tsx:657` | Result could exceed browser storage (schedule editor) | Scheduled; projected result large | Grant a folder or change terms | Result not kept | hosted; no | status | ruled 2026-12-03: removed from Local settings; R20 is the one result-size warning |
 | R15 | `recurring/ManagedExchangeDetail.tsx:670` | `SECRET_EXPIRES_BETWEEN_RUNS_TITLE` | Interval longer than the secret's age limit | Shorten interval or lengthen limit | Secret expires, runs fail | hosted; no | status | keep (close call): the secret expires between runs, and runs fail |
-| R16 | `recurring/ManagedExchangeDetail.tsx:912` | "That folder was not set" | Folder grant failed on the detail page | Choose again | Runs keep the old folder | hosted; no | status | information: nothing changed, and runs keep the folder they had |
+| R16 | `recurring/ManagedExchangeDetail.tsx:912` | "That folder was not set" | Folder grant failed on the detail page | Choose again | Runs keep the old folder | hosted; no | status | information (close call): nothing changed, and runs keep the folder they had |
 | R17 | `recurring/ManagedExchangeDetail.tsx:918` | "That folder was not removed" | Stop-using failed | Try again | Runs keep writing there | hosted; no | status | keep: runs keep writing to a folder the operator meant to stop using |
 | R18 | `recurring/ManagedExchangeDetail.tsx:991` | `REPEATED_MISS_TITLE` | Windows missed repeatedly | Coordinate with partner | Runs keep missing | hosted; no | status | keep: runs keep missing |
 | R19 | `recurring/ManagedExchangeDetail.tsx:996` | `UNCHANGED_INPUT_TITLE` | Input older than the last run | Replace the input file | Same period linked again | hosted; no | status | information (close call) |
