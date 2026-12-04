@@ -1,0 +1,5 @@
+# doctor relay: a later url a provider entry's mint returned takes no action.
+- Every later url's check is `skipped`, with a `meaning` that a run of this configuration does not contact it, since a run allocates on the first url alone, and an `action` to list it first and run the check again if it should be the run's relay. -> Every later url's check is `skipped`, with a `meaning` that a run of this configuration does not contact it, since a run allocates on the first url alone.
+- - -> A later url that a provider entry's mint returned has a `meaning` that also says the run lists another url from that provider's answer first, and no `action`, since a provider entry names no url to reorder.
+- - -> Every other later url's check has an `action` to list it first and run the check again if it should be the run's relay.
+- The human rendering prints that shared `meaning` and `action` once, under the last of them. -> The human rendering prints a `meaning` and `action` that consecutive later urls share once, under the last of them.

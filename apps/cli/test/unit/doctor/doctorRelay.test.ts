@@ -24,6 +24,7 @@ import type { ProbeDeps } from "../../../src/doctor/probe";
 import {
   ENROLLMENT_CHECK_ID,
   ENROLLMENT_FAILED_ACTION,
+  laterMintedUrlNotContactedMeaning,
   NOT_CONTACTED_ACTION,
   RELAY_CHECK_NO_RELAY,
   RELAY_CHECK_ROLE_REQUIRED,
@@ -1417,6 +1418,65 @@ test("an inline token warns, holding no part of it, and the check mints with it"
     urls: MINTED_443,
     credential: "minted-credential",
   });
+});
+
+test("a later minted url is skipped with no action, and a later static url still says to list it first", async () => {
+  const minted5349 = "turns:turn.cloudflare.com:5349?transport=tcp";
+  writeConfig(
+    webrtcConnection({
+      turn: [
+        CLOUDFLARE_ENTRY,
+        {
+          url: STATIC_TURN,
+          username: "static-user",
+          credential: "placeholder-not-a-secret",
+        },
+      ],
+    }),
+  );
+  const api = mintingApi([MINTED_443, minted5349]);
+
+  const report = await checkRelay({
+    configFile,
+    keyFile,
+    writeStatementLine: () => undefined,
+    fetch: api.fetch,
+    gather: scriptedGathering({ [MINTED_443]: true }, []),
+  });
+
+  expect(verdictOf(report).checks).toEqual([
+    { id: "turn_1", status: "ok", url: MINTED_443, transport: "tls" },
+    {
+      id: "turn_2",
+      status: "skipped",
+      meaning: laterMintedUrlNotContactedMeaning("cloudflare"),
+      url: minted5349,
+      transport: "tls",
+    },
+    {
+      id: "turn_3",
+      status: "skipped",
+      meaning: LATER_URL_MEANING,
+      action: NOT_CONTACTED_ACTION,
+      url: STATIC_TURN,
+      transport: "udp",
+    },
+  ]);
+  expect(laterMintedUrlNotContactedMeaning("cloudflare")).toBe(
+    "a run of this configuration does not contact this relay: a run " +
+      "allocates on the first TURN url it lists alone, and it lists another " +
+      "url from Cloudflare's answer first, so the check does not ask it.",
+  );
+  const lines = verdictLines(report);
+  const minted = lines.indexOf(
+    `SKIP: ${minted5349}, listed after the relay a run allocates on: not contacted.`,
+  );
+  expect(minted).toBeGreaterThan(0);
+  expect(lines[minted + 1]).toMatch(/^MEANING: /);
+  expect(
+    lines.filter((line) => line.startsWith("ACTION:  If this relay should be")),
+  ).toHaveLength(1);
+  expect(lines.at(-1)).toBe("ALL CHECKS PASSED");
 });
 
 test("a minted url allowed_relays leaves out is refused after the mint, naming Cloudflare as contacted", async () => {
