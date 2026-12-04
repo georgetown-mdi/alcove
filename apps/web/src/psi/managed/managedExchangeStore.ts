@@ -32,6 +32,7 @@ import {
   applyManagedExchangeImportReplace,
   applyManagedExchangeLastRun,
   applyManagedExchangeLocalEdits,
+  applyManagedExchangePartnerSigningPin,
   applyManagedExchangePayloadReceiveFill,
   applyManagedExchangePreviousSecretDropped,
   applyManagedExchangeReinviteRotation,
@@ -1431,6 +1432,31 @@ export async function persistManagedRunPayloadReceiveFill(
 ): Promise<ManagedExchangeRecord | undefined> {
   return modifyRunRecordIfCurrent(expected, (existing) =>
     applyManagedExchangePayloadReceiveFill(existing, columns),
+  );
+}
+
+/**
+ * Record the partner certificate fingerprint a run adopted at its first
+ * authenticated contact as the stored exchange's partner pin
+ * ({@link applyManagedExchangePartnerSigningPin}), inside one
+ * strict-durability readwrite transaction, so every later run checks the
+ * partner's certificate against it. Awaited at the terms exchange, before any
+ * key or payload moves: a rejection stops the run, so a run never goes on
+ * with a pin it did not keep.
+ *
+ * @throws {Error} if no record with `id` exists, it holds a configuration
+ *   only, its document does not sign in certificate mode, or it already pins
+ *   another fingerprint.
+ * @throws {ZodError} if the stored value or the resulting record is invalid.
+ */
+export async function persistManagedRunPartnerSigningPin(
+  id: string,
+  fingerprint: string,
+): Promise<RunnableManagedExchangeRecord> {
+  return modifyStoredRecord(
+    id,
+    (existing) => applyManagedExchangePartnerSigningPin(existing, fingerprint),
+    { runnable: true },
   );
 }
 

@@ -13,6 +13,7 @@ import {
 } from "@psi/managed/managedBackupState";
 import {
   channelThisAppDoesNotRun,
+  managedSigningFingerprint,
   raisedStandingCondition,
   runnableManagedExchange,
 } from "@psi/managed/managedExchangeRecord";
@@ -171,13 +172,15 @@ export function relayRegistrationPendingLine(
  * `tooLargeReading` is what a too-large run recorded of the set it refused;
  * `termsProposalStored` is whether a terms change waits on this
  * device for the operator's decision; `reach` is what the storage and
- * partner-storage tiers' next run can do. */
+ * partner-storage tiers' next run can do; `signs` is whether the exchange
+ * signs its receipts. */
 function tierStatus(
   tier: ManagedFailureTier,
   at: string,
   tooLargeReading: TooLargeReading,
   termsProposalStored: boolean,
   reach: SavedExchangeReach,
+  signs: boolean,
 ): string {
   switch (tier) {
     case "expired":
@@ -201,7 +204,11 @@ function tierStatus(
     case "partner-refused-terms":
       return `Last run stopped: your partner's run refused your linkage terms (${at}); agree on the terms through a terms update`;
     case "partner-refused-certificate":
-      return `Last run stopped: your partner signs receipts and this exchange does not (${at}); ask your partner to stop signing receipts for it`;
+      return signs
+        ? `Last run stopped: your partner has a different fingerprint for you (${at}); send your partner your fingerprint`
+        : `Last run stopped: your partner signs receipts and this exchange does not (${at}); ask your partner to stop signing receipts for it`;
+    case "refused-partner-certificate":
+      return `Last run stopped: your partner's signing certificate was refused (${at}); ask your partner whether they changed how they sign`;
     case "partner-protocol-refusal":
       return `Last run stopped: your partner's data did not follow the exchange protocol (${at}); check your Alcove versions with your partner`;
     case "partner-stop-at-matching-start":
@@ -340,6 +347,7 @@ function lastRunStatus(
     record.lastRun ?? {},
     local?.termsProposal !== undefined,
     reach,
+    managedSigningFingerprint(record) !== undefined,
   );
 }
 

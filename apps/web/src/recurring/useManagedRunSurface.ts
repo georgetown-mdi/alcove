@@ -296,6 +296,8 @@ export function useManagedRunSurface(id: string): ManagedRunSurfaceHost {
       if (outputs.record !== undefined)
         for (const url of recordDownloadUrls(outputs.record))
           window.URL.revokeObjectURL(url);
+      if (outputs.receipt !== undefined)
+        window.URL.revokeObjectURL(outputs.receipt.receiptUrl);
     };
   }, [outputs]);
 

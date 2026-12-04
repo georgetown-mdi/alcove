@@ -16,6 +16,7 @@ import { downloadBlob, triggerBlobDownload } from "@components/blobDownload";
 import {
   MAX_RECENT_RUNS,
   managedOwnRelayRead,
+  managedSigningFingerprint,
   runnableManagedExchange,
 } from "@psi/managed/managedExchangeRecord";
 import {
@@ -586,6 +587,9 @@ function LocalFieldsEditor({
       : buildScheduleFromEntry(schedule, Date.now(), record.schedule);
   }
 
+  // A signing record holds no schedule (the record schema refuses one).
+  const signsReceipts = managedSigningFingerprint(record) !== undefined;
+
   function save() {
     if (!canSave) return;
     // The schedule is a three-way edit: a resolved cadence to write, null to drop
@@ -610,7 +614,12 @@ function LocalFieldsEditor({
       <LocalLabelField draft={draft} />
       <Checkbox
         label="Run this exchange on an agreed schedule"
-        description="Enter the cadence and window you agreed on with your partner. It is never sent anywhere."
+        description={
+          signsReceipts
+            ? "This exchange signs receipts, and an exchange that signs receipts cannot run on a schedule yet. Run it from this page."
+            : "Enter the cadence and window you agreed on with your partner. It is never sent anywhere."
+        }
+        disabled={signsReceipts}
         checked={scheduleEnabled}
         onChange={(event) => {
           setScheduleEnabled(event.currentTarget.checked);

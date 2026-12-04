@@ -280,6 +280,7 @@ describe("the PSI engine factory of a web exchange", () => {
         side: "acceptor",
         sharedSecret: "stored-secret",
         exchangeFile: {},
+        signingIdentity: { kind: "none" },
       } as unknown as RunnableManagedExchangeRecord,
       source: {} as unknown as ManagedInputSource,
       signal: new AbortController().signal,

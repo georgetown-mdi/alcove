@@ -71,7 +71,7 @@ const CHANNEL_ELSEWHERE_STATUS =
 /** Why this app cannot run each part {@link documentPartsThisAppDoesNotRun}
  * names. */
 const UNRUNNABLE_PART_REASONS: Record<DocumentPartThisAppDoesNotRun, string> = {
-  signing: "this app does not sign exchange receipts",
+  signing: "this app signs receipts only for an exchange set up here",
 };
 
 /** The parts a document states that this app cannot run, named as the file

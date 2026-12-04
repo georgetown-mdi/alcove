@@ -4,6 +4,7 @@ import {
   MANAGED_EXCHANGE_SCHEMA_VERSION,
   NO_DEFAULT_RELAY_REFUSAL,
   NO_HELD_APP_UPDATE,
+  NO_SIGNING_IDENTITY,
   NO_STANDING_CONDITION,
   composeManagedExchangeFile,
 } from "@psi/managed/managedExchangeRecord";
@@ -28,6 +29,7 @@ export function managedRecordFixture(
     standingCondition: NO_STANDING_CONDITION,
     heldAppUpdate: NO_HELD_APP_UPDATE,
     defaultRelayRefusal: NO_DEFAULT_RELAY_REFUSAL,
+    signingIdentity: NO_SIGNING_IDENTITY,
     ...overrides,
   };
 }

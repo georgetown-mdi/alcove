@@ -10,6 +10,7 @@ import {
 } from "@alcove/core";
 
 import {
+  PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,
   PARTNER_REFUSED_CERTIFICATE_TITLE,
   RECURRING_CERTIFICATE_REMEDY,
 } from "@psi/managed/managedFailureCopy";
@@ -91,9 +92,13 @@ function recurringFailure(
 
 const REMEDY =
   "To keep running this exchange, ask your partner to stop signing receipts " +
-  "for it. Or, to sign receipts, run each exchange by hand: set up a new " +
-  "exchange with 'Sign a receipt' turned on under 'Signed receipt'. A " +
-  "recurring exchange cannot sign receipts yet.";
+  "for it. Or, to sign receipts, set up a new exchange with 'Sign a receipt' " +
+  "turned on under 'Signed receipt' and save it to run again.";
+
+const DIVERGENT_REMEDY =
+  "Send your partner the fingerprint of the identity this exchange signs " +
+  "with ('Copy fingerprint' under 'Signing identities' on the home page), " +
+  "for them to replace the one they hold, then run this exchange again.";
 
 describe("a partner that stops a recurring run over this party's certificate", () => {
   test.each(["absent", "divergent"] as const)(
@@ -122,7 +127,11 @@ describe("a partner that stops a recurring run over this party's certificate", (
     (certificate) => {
       const failure = recurringFailure(partnerCertificateStop(certificate));
       expect(failure.kind).toBe("partner-refused-certificate");
-      expect(failure.title).toBe("Your partner signs receipts");
+      expect(failure.title).toBe(
+        certificate === "absent"
+          ? "Your partner signs receipts"
+          : "Your partner has a different fingerprint for you",
+      );
       expect(failure.message).not.toMatch(/temporary connection problem/);
       expect(failure.recovery).toBe("ask-partner");
       expect(managedRunRetryable(failure)).toBe(false);
@@ -139,12 +148,26 @@ describe("a partner that stops a recurring run over this party's certificate", (
     );
   });
 
-  test("the divergent remedy is the absent one, since a recurring run signs nothing", () => {
+  test("a partner holding another fingerprint is answered with this exchange's own", () => {
     expect(RECURRING_CERTIFICATE_REMEDY).toBe(REMEDY);
-    for (const certificate of ["absent", "divergent"] as const)
-      expect(
-        webRemedyForCause({ kind: "partner-refused-certificate", certificate }),
-      ).toBe(REMEDY);
+    expect(PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY).toBe(DIVERGENT_REMEDY);
+    expect(
+      webRemedyForCause({
+        kind: "partner-refused-certificate",
+        certificate: "absent",
+      }),
+    ).toBe(REMEDY);
+    expect(
+      webRemedyForCause({
+        kind: "partner-refused-certificate",
+        certificate: "divergent",
+      }),
+    ).toBe(DIVERGENT_REMEDY);
+    expect(recurringFailure(partnerCertificateStop("divergent")).message).toBe(
+      "Your partner stopped the exchange because they have a different " +
+        "signing fingerprint on file for you. Running it again stops the " +
+        `same way. ${DIVERGENT_REMEDY}`,
+    );
   });
 
   test("a one-off seat keeps its own copy, with no recurring step", () => {
@@ -210,7 +233,7 @@ describe("a recurring run's certificate refusal read back from the record", () =
     );
     const [entry] = runHistoryEntries({ lastRun: stamped });
     expect(entry.failure).toBe(
-      "your partner signs receipts and this exchange does not",
+      "your partner's run refused how this exchange signs receipts",
     );
     expect(entry.disclosure).toMatch(/^The run did not complete/);
     expect(lastRunMayHaveSentPayload({ lastRun: stamped })).toBe(true);

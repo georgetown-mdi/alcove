@@ -90,7 +90,7 @@ describe("a signing block this app cannot run", () => {
     const lead = configurationOnlyLead(configuration("webrtc", { signing }));
 
     expect(lead).toContain("states signing, which this app cannot run");
-    expect(lead).toContain("does not sign exchange receipts");
+    expect(lead).toContain("signs receipts only for an exchange set up here");
     expect(lead).toContain("run the exchange with Alcove");
     expect(lead).not.toContain(".alcove.key");
     for (const value of Object.values(signing))

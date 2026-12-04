@@ -45,8 +45,12 @@ import type { ManagedLocalState } from "./managedLocalStateShape";
  *   linkage terms as differing from its own, before any key or data moved
  *   (terms agreed on with the partner through a terms update).
  * - `"partner-refused-certificate"` -- the partner's run signs receipts and
- *   stopped this one, which signs none (the partner stops signing for this
- *   exchange, or a signed exchange is run by hand).
+ *   stopped this one, which signs none or signs with an identity the partner
+ *   did not pin (the partner stops signing for this exchange or replaces its
+ *   pin, or a signing exchange is set up).
+ * - `"refused-partner-certificate"` -- this exchange signs and refused the
+ *   certificate the partner presented, before any key or data moved (a
+ *   re-invite, whose first run pins the partner's certificate again).
  * - `"partner-protocol-refusal"` -- this party refused what the partner sent
  *   as not following the exchange protocol (the two parties compare their
  *   versions of Alcove).
@@ -86,6 +90,7 @@ export type ManagedFailureTier =
   | "partner-storage"
   | "partner-refused-terms"
   | "partner-refused-certificate"
+  | "refused-partner-certificate"
   | "partner-protocol-refusal"
   | "partner-stop-at-matching-start"
   | "custody-unreadable"
@@ -316,6 +321,8 @@ function recordedFailureTier(
     return "partner-refused-terms";
   if (lastRun.failureKind === "partner-refused-certificate")
     return "partner-refused-certificate";
+  if (lastRun.failureKind === "refused-partner-certificate")
+    return "refused-partner-certificate";
   if (lastRun.failureKind === "partner-protocol-refusal")
     return "partner-protocol-refusal";
   if (lastRun.failureKind === "partner-stop-at-matching-start")

@@ -338,7 +338,9 @@ const FAILURE_KIND_LABELS: Record<
   "partner-storage": "your partner could not save the new secret",
   "partner-refused-terms": "your partner's run refused your linkage terms",
   "partner-refused-certificate":
-    "your partner signs receipts and this exchange does not",
+    "your partner's run refused how this exchange signs receipts",
+  "refused-partner-certificate":
+    "your partner's signing certificate was refused",
   "partner-protocol-refusal":
     "your partner's data did not follow the exchange protocol",
   "partner-stop-at-matching-start": "your partner's run stopped",
@@ -400,7 +402,9 @@ const OUTCOME_UNCERTAIN = `The run did not complete. ${DELIVERY_NOT_RECORDED}; c
  * `rerunFailureLastRun`), `"storage"` (persist-before-success), `"terms-change"`
  * and `"partner-refused-terms"` (stamped respectively for this party's refusal
  * and for the partner's abort at the terms exchange, which precedes every
- * linkage round and the payload frame), and `"partner-set-too-large"` without
+ * linkage round and the payload frame), `"refused-partner-certificate"` (this
+ * browser's refusal of the partner's certificate at the terms exchange, at
+ * the same point), and `"partner-set-too-large"` without
  * `refusedInRound` (a refusal at the terms exchange, which stored records
  * hold). The remaining kinds -- `"transport"` (the catch-all a mid-exchange
  * failure also lands in), `"too-large"` (a later round refuses this party's
@@ -429,7 +433,8 @@ function disclosurePrecedesExchange(lastRun: ManagedExchangeLastRun): boolean {
     failureKind === "auth" ||
     failureKind === "storage" ||
     failureKind === "terms-change" ||
-    failureKind === "partner-refused-terms"
+    failureKind === "partner-refused-terms" ||
+    failureKind === "refused-partner-certificate"
   );
 }
 

@@ -26,6 +26,9 @@ import {
   INPUT_FAILURE_TITLE,
   PARTIAL_ROTATION_FAILURE_TITLE,
   PARTNER_KEPT_SECRET_NEXT_RUN_REACHES,
+  PARTNER_PINNED_OTHER_FINGERPRINT_PROBLEM,
+  PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,
+  PARTNER_PINNED_OTHER_FINGERPRINT_TITLE,
   PARTNER_PROTOCOL_REFUSAL_PROBLEM,
   PARTNER_PROTOCOL_REFUSAL_TITLE,
   PARTNER_REFUSED_CERTIFICATE_PROBLEM,
@@ -47,6 +50,8 @@ import {
   RECORDED_PARTNER_PROTOCOL_REFUSAL_REMEDY,
   RECORDED_PARTNER_STOPPED_RESPONDING_MESSAGE,
   RECURRING_CERTIFICATE_REMEDY,
+  REFUSED_PARTNER_CERTIFICATE_PROBLEM,
+  REFUSED_PARTNER_CERTIFICATE_TITLE,
   REINVITE_IF_RUNS_KEEP_FAILING,
   SHARD_STALLED_MESSAGE,
   SHARD_STALLED_TITLE,
@@ -62,6 +67,7 @@ import {
   partnerProtocolRefusalCopy,
   partnerProtocolRefusalMessage,
   partnerStoppedRespondingCopy,
+  refusedPartnerCertificateRemedy,
   tooLargeFailureTitle,
   tooLargeSetProblem,
 } from "@psi/managed/managedFailureCopy";
@@ -82,8 +88,10 @@ import {
   storageReach,
 } from "@psi/managed/managedFailureTiers";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
+import { ManagedSigningIdentityMissingError } from "@psi/managed/managedSigningIdentity";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
+import { managedSigningFingerprint } from "@psi/managed/managedExchangeRecord";
 
 import {
   HandlePermissionError,
@@ -666,33 +674,107 @@ const PARTNER_STOP_AT_MATCHING_START_FAILURE: ManagedRunFailure = {
   recovery: "ask-partner",
 };
 
+/** The remedy for a partner holding another fingerprint for this party,
+ * preceded by the fingerprint this exchange signs with, which it asks the
+ * operator to send. */
+function pinnedOtherFingerprintRemedy(record: ManagedExchangeRecord): string {
+  const fingerprint = managedSigningFingerprint(record);
+  return fingerprint === undefined
+    ? PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY
+    : "This exchange signs with the signing identity whose fingerprint is " +
+        `${fingerprint}. ${PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY}`;
+}
+
 /** The state of a live run the partner stopped over this party's signing
- * certificate: core's sentence for the refusal, then this app's step. Not the
- * retry state: the same partner refuses identically until one side changes
- * how it signs. */
+ * certificate: core's sentence for the refusal, then this app's step, which
+ * differs for an exchange that signs, whose certificate the partner pinned
+ * another fingerprint for. Not the retry state: the same partner refuses
+ * identically until one side changes how it signs. */
 function partnerRefusedCertificateFailure(
   cause: FailureCauseOfKind<"partner-refused-certificate">,
+  record: ManagedExchangeRecord,
 ): ManagedRunFailure {
+  const divergent = cause.certificate === "divergent";
   return {
     kind: "partner-refused-certificate",
-    title: PARTNER_REFUSED_CERTIFICATE_TITLE,
+    title: divergent
+      ? PARTNER_PINNED_OTHER_FINGERPRINT_TITLE
+      : PARTNER_REFUSED_CERTIFICATE_TITLE,
     message:
       `${failureCauseSentence(cause)} Running it again stops the same way. ` +
-      RECURRING_CERTIFICATE_REMEDY,
+      (divergent
+        ? pinnedOtherFingerprintRemedy(record)
+        : RECURRING_CERTIFICATE_REMEDY),
     recovery: "ask-partner",
   };
 }
 
 /** {@link partnerRefusedCertificateFailure} read back from the record, which
- * does not hold which refusal it was. */
-const RECORDED_PARTNER_REFUSED_CERTIFICATE_FAILURE: ManagedRunFailure = {
-  kind: "partner-refused-certificate",
-  title: PARTNER_REFUSED_CERTIFICATE_TITLE,
-  message:
-    `The last run stopped because ${PARTNER_REFUSED_CERTIFICATE_PROBLEM}. ` +
-    `Running it again stops the same way. ${RECURRING_CERTIFICATE_REMEDY}`,
-  recovery: "ask-partner",
-};
+ * does not hold which refusal it was: an exchange that signs presents a
+ * certificate, so its partner refused another fingerprint, and one that signs
+ * nothing was refused for signing nothing. */
+function recordedPartnerRefusedCertificateFailure(
+  record: ManagedExchangeRecord,
+): ManagedRunFailure {
+  const signs = managedSigningFingerprint(record) !== undefined;
+  return {
+    kind: "partner-refused-certificate",
+    title: signs
+      ? PARTNER_PINNED_OTHER_FINGERPRINT_TITLE
+      : PARTNER_REFUSED_CERTIFICATE_TITLE,
+    message:
+      "The last run stopped because " +
+      (signs
+        ? PARTNER_PINNED_OTHER_FINGERPRINT_PROBLEM
+        : PARTNER_REFUSED_CERTIFICATE_PROBLEM) +
+      ". Running it again stops the same way. " +
+      (signs
+        ? pinnedOtherFingerprintRemedy(record)
+        : RECURRING_CERTIFICATE_REMEDY),
+    recovery: "ask-partner",
+  };
+}
+
+/** The state of a run of an exchange that signs, stopped because this browser
+ * refused the certificate the partner presented, live or recorded. Raised at
+ * the terms exchange, before any linkage key or data moves, and not the retry
+ * state: the same certificate refuses identically until a re-invite drops the
+ * pin or the partner signs as before. */
+function refusedPartnerCertificateFailure(
+  record: ManagedExchangeRecord,
+): ManagedRunFailure {
+  return {
+    kind: "refused-partner-certificate",
+    title: REFUSED_PARTNER_CERTIFICATE_TITLE,
+    message:
+      `The run stopped because ${REFUSED_PARTNER_CERTIFICATE_PROBLEM}. It ` +
+      "stopped before any linkage key or data was sent. Running it again " +
+      "stops the same way. " +
+      refusedPartnerCertificateRemedy(record.side ?? "inviter"),
+    recovery: "reinvite",
+  };
+}
+
+/** The state of a run of an exchange that signs, stopped before connecting
+ * because this browser holds no usable identity under the fingerprint the
+ * exchange signs with. Not the retry state: the run stops the same way until
+ * the identity is loaded here. */
+function signingIdentityMissingFailure(
+  error: ManagedSigningIdentityMissingError,
+): ManagedRunFailure {
+  return {
+    kind: "signing-identity-missing",
+    title: "This browser does not hold this exchange's signing identity",
+    message:
+      "This exchange signs its receipts with the signing identity whose " +
+      `fingerprint is ${error.fingerprint}, and this browser does not hold ` +
+      "it in a form it can sign with, so the run stopped before connecting " +
+      "and nothing left this device. Load the identity from its file with " +
+      "'Load an identity from a file' under 'Signing identities' on the home " +
+      "page, then run this exchange again.",
+    recovery: "none",
+  };
+}
 
 /** {@link partnerProtocolRefusalFailure} read back from the record. */
 const RECORDED_PARTNER_PROTOCOL_REFUSAL_FAILURE = partnerProtocolRefusalFailure(
@@ -903,7 +985,9 @@ export function managedRunTierFailure(
     case "partner-refused-terms":
       return PARTNER_REFUSED_TERMS_FAILURE;
     case "partner-refused-certificate":
-      return RECORDED_PARTNER_REFUSED_CERTIFICATE_FAILURE;
+      return recordedPartnerRefusedCertificateFailure(record);
+    case "refused-partner-certificate":
+      return refusedPartnerCertificateFailure(record);
     case "partner-protocol-refusal":
       return RECORDED_PARTNER_PROTOCOL_REFUSAL_FAILURE;
     case "partner-stop-at-matching-start":
@@ -1028,6 +1112,7 @@ export const MANAGED_RUN_NON_DISCLOSURE_ATTESTATION: Readonly<
   "partner-storage": "none",
   "partner-refused-terms": "alert-copy",
   "partner-refused-certificate": "none",
+  "refused-partner-certificate": "alert-copy",
   "partner-protocol-refusal": "none",
   "partner-stop-at-matching-start": "none",
   "partner-stopped-responding": "none",
@@ -1105,6 +1190,8 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   "partner-set-too-large": "withheld",
   "partner-refused-set": "withheld",
   "partner-refused-certificate": "withheld",
+  "refused-partner-certificate": "withheld",
+  "signing-identity-missing": "withheld",
   "partner-storage": "withheld",
   "terms-change": "withheld",
   "already-running": "withheld",
@@ -1259,9 +1346,15 @@ function classifyLaunchState(
     case "partner-refused-certificate": {
       const cause = failureCauseOf(error);
       if (cause?.kind === "partner-refused-certificate")
-        return partnerRefusedCertificateFailure(cause);
+        return partnerRefusedCertificateFailure(cause, records.afterRun);
       break;
     }
+    case "refused-partner-certificate":
+      return refusedPartnerCertificateFailure(records.afterRun);
+    case "signing-identity-missing":
+      if (error instanceof ManagedSigningIdentityMissingError)
+        return signingIdentityMissingFailure(error);
+      break;
     case "partner-protocol-refusal":
       if (isPartnerStopAtMatchingStart(error))
         return PARTNER_STOP_AT_MATCHING_START_FAILURE;

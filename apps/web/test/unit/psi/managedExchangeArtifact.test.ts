@@ -434,7 +434,7 @@ describe("rejection of malformed or tampered imports", () => {
 
   test("an unrecognized artifactVersion is rejected", () => {
     const artifact = JSON.parse(goodBytes());
-    artifact.artifactVersion = "alcove-managed-exchange-backup/v4";
+    artifact.artifactVersion = "alcove-managed-exchange-backup/v5";
     expect(() =>
       parseManagedExchangeArtifact(JSON.stringify(artifact)),
     ).toThrow();
@@ -1092,5 +1092,80 @@ describe("the rotation history", () => {
     expect(() =>
       parseManagedExchangeArtifact(JSON.stringify(artifact)),
     ).toThrow();
+  });
+});
+
+describe("the signing identity", () => {
+  const OWN = `${"S".repeat(42)}A`;
+  const PARTNER = `${"P".repeat(42)}A`;
+
+  function signingRecord(): RunnableManagedExchangeRecord {
+    return runnableRecord(
+      newExchange({
+        exchangeFile: composeManagedExchangeFile({
+          connection: webrtcLocator,
+          linkageTerms,
+          signing: { mode: "certificate", partnerFingerprint: PARTNER },
+        }),
+        signingIdentity: { kind: "browser", fingerprint: OWN },
+      }),
+    );
+  }
+
+  test("a backup names the identity by fingerprint, holds the pin in its document, and restores both", () => {
+    const artifact = encodeManagedExchangeArtifact(signingRecord());
+    expect(artifact.artifactVersion).toBe("alcove-managed-exchange-backup/v4");
+    expect(artifact.local.signingIdentity).toBe(OWN);
+    expect(artifact.exchangeDocument).toContain(PARTNER);
+
+    const restored = importManagedExchangeArtifact(
+      serializeManagedExchangeArtifact(artifact),
+    ).record;
+
+    expect(restored.signingIdentity).toEqual({
+      kind: "browser",
+      fingerprint: OWN,
+    });
+    expect(restored.exchangeFile.signing).toEqual({
+      mode: "certificate",
+      partnerFingerprint: PARTNER,
+    });
+  });
+
+  test("a backup of an exchange that signs nothing holds no identity", () => {
+    const artifact = encodeManagedExchangeArtifact(
+      runnableRecord(newExchange()),
+    );
+    expect(artifact.local).not.toHaveProperty("signingIdentity");
+  });
+
+  test("a v3 backup restores, signing nothing", () => {
+    const artifact = JSON.parse(
+      serializeManagedExchangeArtifact(
+        encodeManagedExchangeArtifact(
+          runnableRecord(newExchange({ schedule })),
+        ),
+      ),
+    ) as Record<string, unknown>;
+    artifact.artifactVersion = "alcove-managed-exchange-backup/v3";
+
+    const restored = importManagedExchangeArtifact(
+      JSON.stringify(artifact),
+    ).record;
+
+    expect(restored.signingIdentity).toEqual({ kind: "none" });
+    expect(restored.schedule).toEqual(schedule);
+  });
+
+  test("an identity that is not a fingerprint is refused", () => {
+    const artifact = JSON.parse(
+      serializeManagedExchangeArtifact(
+        encodeManagedExchangeArtifact(signingRecord()),
+      ),
+    ) as { local: Record<string, unknown> };
+    artifact.local.signingIdentity = "not a fingerprint";
+    expect(() =>
+      parseManagedExchangeArtifact(JSON.stringify(artifact)),
+    ).toThrow(ZodError);
   });
 });

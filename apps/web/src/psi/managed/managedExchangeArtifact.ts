@@ -20,9 +20,10 @@
  * - `local` holds the record fields the two CLI artifacts do not (`label`,
  *   `side`, `schedule`, `lastRun`, `standingCondition`, `tokenMaxAgeDays`, the
  *   relay registrar and the reason a pending registration has, the own
- *   relays and the use of this site's relay server, and a marker
- *   saying the source held a working folder), cleanly separable and ignorable
- *   by the CLI toolchain.
+ *   relays and the use of this site's relay server, the fingerprint of the
+ *   browser identity the exchange signs with, and a marker saying the source
+ *   held a working folder), cleanly separable and ignorable by the CLI
+ *   toolchain.
  *
  * `recentRuns` is left out: it is the list of earlier outcomes this device's
  * page shows, and an imported record starts it again from the `lastRun` the
@@ -46,6 +47,7 @@
  */
 
 import {
+  FINGERPRINT_REGEX,
   RelayRegistrarSchema,
   keyFileFieldNameForDisplay,
   migrateOnRead,
@@ -128,6 +130,10 @@ interface ManagedExchangeArtifactLocal {
   ownRelay?: OwnRelay;
   /** Present where the source record used this site's relay server. */
   defaultRelayOn?: true;
+  /** The certificate fingerprint of the browser identity the source record
+   * signs with, where it signs. The identity itself never travels: a restore
+   * names it, so a browser not holding it says so before any run. */
+  signingIdentity?: string;
   /** Read and never written: an artifact from a build that held a separate
    * input-file pointer sets it, and an import reads it as a held working folder,
    * since the folder is what the operator takes again here. */
@@ -227,6 +233,9 @@ export function encodeManagedExchangeArtifact(
         : {}),
       ...(record.ownRelay !== undefined ? { ownRelay: record.ownRelay } : {}),
       ...(record.defaultRelayOn === true ? { defaultRelayOn: true } : {}),
+      ...(record.signingIdentity.kind === "browser"
+        ? { signingIdentity: record.signingIdentity.fingerprint }
+        : {}),
       ...(record.workingDirectoryHandle !== undefined
         ? { heldOutputFolder: true }
         : {}),
@@ -265,6 +274,7 @@ const artifactLocalSchema: ZodType<ManagedExchangeArtifactLocal> = z
     relayRegistrationPendingReason: z.literal("reinvite").optional(),
     ownRelay: OwnRelaySchema.optional(),
     defaultRelayOn: z.literal(true).optional(),
+    signingIdentity: z.string().regex(FINGERPRINT_REGEX).optional(),
     heldInputFile: z.boolean().optional(),
     heldOutputFolder: z.boolean().optional(),
   })
@@ -296,15 +306,25 @@ const artifactSchema: ZodType<ManagedExchangeArtifact> = z
     },
   );
 
+/** The v3 backup literal, the earliest a step leads from. */
+const MANAGED_EXCHANGE_ARTIFACT_V3 = "alcove-managed-exchange-backup/v3";
+
 /** The backup file's migrations, run in memory at every import. A backup is
  * never rewritten: the next one an export writes is at the current version.
- * The earlier tags are development ones no step leads from. */
+ * A v3 backup's exchange signs nothing, so its step moves the version alone;
+ * the tags before v3 are development ones no step leads from. */
 export const MANAGED_EXCHANGE_ARTIFACT_MIGRATIONS: FormatMigrations<string> =
   Object.freeze({
     fileName: "The backup file",
     versionField: "artifactVersion",
     current: MANAGED_EXCHANGE_ARTIFACT_VERSION,
-    steps: Object.freeze([]),
+    steps: Object.freeze([
+      Object.freeze({
+        from: MANAGED_EXCHANGE_ARTIFACT_V3,
+        to: MANAGED_EXCHANGE_ARTIFACT_VERSION,
+        migrate: (document: Record<string, unknown>) => ({ ...document }),
+      }),
+    ]),
     failureRemedy:
       "Export the backup again from the device that holds the exchange, or " +
       "set up a new exchange with your partner.",
@@ -364,7 +384,7 @@ function unknownMembersNamedForDisplay(
  * `expires`, and any pending relay registration come from the key pair, and
  * the local fields pass through unchanged, so the first run of a restored
  * record retries a pending registration before it connects. Built through
- * {@link buildManagedExchangeRecord} -- a fresh `id`, the v4 `schemaVersion`,
+ * {@link buildManagedExchangeRecord} -- a fresh `id`, the v7 `schemaVersion`,
  * re-validated through the record schema -- so a malformed document or secret
  * is rejected and nothing is installed. Holds no working-folder handle: the
  * operator grants the folder again.
@@ -425,6 +445,14 @@ export function reconstructRecordFromArtifact(
       ? { ownRelay: artifact.local.ownRelay }
       : {}),
     ...(artifact.local.defaultRelayOn === true ? { defaultRelayOn: true } : {}),
+    ...(artifact.local.signingIdentity !== undefined
+      ? {
+          signingIdentity: {
+            kind: "browser",
+            fingerprint: artifact.local.signingIdentity,
+          },
+        }
+      : {}),
   });
 }
 

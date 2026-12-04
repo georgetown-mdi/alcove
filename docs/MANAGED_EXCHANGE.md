@@ -582,14 +582,39 @@ uncertain disclosure line as above.
 
 #### A partner that signs receipts
 
-A recurring exchange signs no receipt. A partner whose own run signs receipts
-stops each run of it after the terms exchange, which can be after this party's
-first set was sent. The run screen, the next visit, and the notification say
-that your partner signs receipts and this exchange does not, and give two ways
-forward: ask your partner to stop signing receipts for this exchange, or run
-each exchange by hand as a new exchange with signing turned on. No retry is
-offered, and the run history states the same uncertain disclosure line as
-above.
+A recurring exchange saved from a run that signed nothing signs no receipt. A
+partner whose own run signs receipts stops each run of it after the terms
+exchange, which can be after this party's first set was sent. The run screen,
+the next visit, and the notification say that your partner signs receipts and
+this exchange does not, and give two ways forward: ask your partner to stop
+signing receipts for this exchange, or set up a new exchange with signing
+turned on and save it to run again. No retry is offered, and the run history
+states the same uncertain disclosure line as above.
+
+#### An exchange that signs receipts
+
+An exchange saved from a run that signed a receipt keeps signing: each run
+signs with the signing identity that run used, and checks the partner's
+certificate against the fingerprint the partner presented then. Such an
+exchange cannot run on a schedule yet, so you run it from its page. Three
+states stop its runs, and none offers a retry:
+
+- **This browser does not hold the identity.** The run stops before
+  connecting and nothing leaves the device. The run screen names the
+  identity's fingerprint and says to load it from its file under **Signing
+  identities**. Nothing is recorded, so the next visit does not show it.
+- **Your partner's certificate is refused.** Their certificate is missing,
+  damaged, for another name, or not the one this exchange holds for them. The
+  run stops at the terms exchange, before any linkage key or data was sent.
+  The run screen, the next visit, and the list say to ask your partner whether
+  they changed how they sign. If they now sign with another identity, a
+  re-invite drops the fingerprint the exchange holds for them, and the first
+  run on the new invitation takes the certificate they present then.
+- **Your partner has a different fingerprint for you.** Their run stops yours
+  after the terms exchange, which can be after this party's first set was
+  sent. The run screen, the next visit, and the list say to send your partner
+  the fingerprint of the identity this exchange signs with, for them to replace
+  the one they hold.
 
 #### Partner data that does not follow the protocol
 
