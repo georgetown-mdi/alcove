@@ -53,8 +53,8 @@ import {
   runWithFailure,
   stagesFor,
 } from "./exchangeRun";
+import { failureFor, jobCreateRefusalFailure } from "./useInviterExchange";
 import { buildRunEvents } from "./runEvents";
-import { failureFor } from "./useInviterExchange";
 import { openHostedSftpRun } from "./hostedSftpRun";
 import { prepareAcceptorExchange } from "./acceptorExchange";
 import { useFailedRunRecord } from "./useFailedRunRecord";
@@ -716,6 +716,20 @@ export function useAcceptorExchange({
         return;
       }
       if (error instanceof JobAcceptanceFilesLeftError) {
+        // The refusal token the failure answered selects its own alert, with
+        // that alert's recovery; the files to remove come first.
+        if (error.refusalReason !== undefined) {
+          const cause = jobCreateRefusalFailure(error.refusalReason, {
+            seat: "acceptor",
+            identityLocationPicked:
+              receipts?.signing?.identityLocation !== undefined,
+          });
+          setFailure({
+            ...cause,
+            ...consoleAcceptanceFilesLeftAlert(error.filesLeft, cause),
+          });
+          return;
+        }
         setFailure({
           category: "config",
           ...consoleAcceptanceFilesLeftAlert(error.filesLeft),

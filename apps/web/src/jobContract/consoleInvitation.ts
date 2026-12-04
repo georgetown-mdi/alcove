@@ -6,6 +6,8 @@
 
 import { JOB_FILE_NAMES } from "./intentSchemas";
 
+import type { JobCreateRefusalReason } from "./jobCreateRefusal";
+
 /** The refusal a mint answers when `alcove invite` exited non-zero; the body
  * holds the CLI's message beside it ({@link InvitationRefusedBody}). */
 export const INVITATION_REFUSED_REASON = "invitation-refused";
@@ -53,8 +55,10 @@ export interface InvitationFailedBody {
 
 /** The `500` body of an acceptance's create that failed past
  * `alcove accept`'s own refusals, where the console could not remove the
- * exchange files it left, shaped as {@link InvitationFailedBody}. */
+ * exchange files it left: those files, and the refusal token the failure
+ * answers when no file is left, where it answers one. */
 export interface AcceptanceFailedBody {
+  reason?: JobCreateRefusalReason;
   filesLeft: Array<WorkingFolderExchangeFileName>;
 }
 

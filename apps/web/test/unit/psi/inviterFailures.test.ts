@@ -24,6 +24,7 @@ import {
   MOUNTED_SIGNING_IDENTITY_MISMATCH_REFUSAL,
   MOUNTED_SIGNING_PATHS_UNCONVERTED_REFUSAL,
   OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL,
+  SFTP_CONNECTION_CHANGED_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
   SFTP_FINGERPRINT_LIST_REFUSAL,
   SFTP_URL_DIRECTORY_REFUSAL,
@@ -42,12 +43,15 @@ import {
   dialAsAcceptor,
 } from "@psi/transport/rendezvous";
 import {
+  failureFor,
+  jobCreateRefusalFailure,
+} from "@exchange/useInviterExchange";
+import {
   recordRelaysLeftOut,
   withPeerRelaysLeftOut,
 } from "@psi/transport/iceGathering";
 import { AcceptedSignalingServerUnsetError } from "@psi/jobClient/signalingServerClient";
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
-import { failureFor } from "@exchange/useInviterExchange";
 
 import type { CSVRow, LinkageTerms, Metadata } from "@alcove/core";
 import type { JobInputSource } from "@psi/jobClient/serverJobExchangeDriver";
@@ -1012,4 +1016,27 @@ describe("failureFor", () => {
     );
     expect(failure.message).toContain(CSV_DELIMITER_SINGLE_COLUMN_REMEDY);
   });
+
+  test.each([
+    COORDINATION_SERVER_CHANGED_REFUSAL,
+    SFTP_CONNECTION_CHANGED_REFUSAL,
+    SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
+    WORKING_FOLDER_UNWRITABLE_REFUSAL,
+  ] as const)(
+    "the acceptor's alert for the token %s alone is the one its refused create shows",
+    (reason) => {
+      expect(
+        jobCreateRefusalFailure(reason, {
+          seat: "acceptor",
+          identityLocationPicked: false,
+        }),
+      ).toEqual(
+        failureFor(
+          "config",
+          new JobApiRequestError(500, "refused", undefined, reason),
+          { inputSource: WORK_FILE, seat: "acceptor" },
+        ),
+      );
+    },
+  );
 });

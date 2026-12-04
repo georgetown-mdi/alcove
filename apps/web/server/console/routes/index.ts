@@ -73,21 +73,37 @@ const MOUNTED_KEY_FILE_REFUSALS: Record<
   newer: MOUNTED_KEY_FILE_NEWER_REFUSAL,
 };
 
+/** What a create answers an error with: a status and a JSON body, or no
+ * body. `reason` is the refusal token the body names, where it names one. */
+interface CreateErrorAnswer {
+  status: number;
+  body?: object;
+  reason?: JobCreateRefusalReason;
+}
+
 /** A create rejection naming its refusal with a token and nothing else. */
-function refusalResponse(
+function refusalAnswer(
   reason: JobCreateRefusalReason,
   status = 400,
-): Response {
-  return jobJsonResponse({ reason }, status);
+): CreateErrorAnswer {
+  return { status, body: { reason }, reason };
+}
+
+function answerJson(body: object, status: number): CreateErrorAnswer {
+  return { status, body };
+}
+
+function answerEmpty(status: number): CreateErrorAnswer {
+  return { status };
 }
 
 /** One row of {@link CREATE_ERROR_RESPONSES}: the answer to an error of
  * `errorClass`, or undefined for any other error. */
-type CreateErrorResponse = (error: unknown) => Response | undefined;
+type CreateErrorResponse = (error: unknown) => CreateErrorAnswer | undefined;
 
 function answering<TError extends Error>(
   errorClass: abstract new (...args: Array<never>) => TError,
-  respond: (error: TError) => Response,
+  respond: (error: TError) => CreateErrorAnswer,
 ): CreateErrorResponse {
   return (error) => (error instanceof errorClass ? respond(error) : undefined);
 }
@@ -98,11 +114,11 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   // The single slot is occupied: return its occupant's id (only) so the
   // browser can re-attach to the running exchange.
   answering(ExchangeBusyError, (error) =>
-    jobJsonResponse({ id: error.activeJobId }, 409),
+    answerJson({ id: error.activeJobId }, 409),
   ),
-  answering(ConsoleShuttingDownError, () => jobEmptyResponse(503)),
+  answering(ConsoleShuttingDownError, () => answerEmpty(503)),
   // An invitation is being minted, which writes the working folder's files.
-  answering(InvitationMintBusyError, () => jobEmptyResponse(409)),
+  answering(InvitationMintBusyError, () => answerEmpty(409)),
   // `alcove accept` refused the invitation: its message, which the one sink
   // showing it escapes, and the files the console could not remove.
   answering(AcceptanceRefusedError, (error) => {
@@ -111,55 +127,61 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
       cliMessage: error.cliMessage,
       filesLeft: [...error.filesLeft],
     };
-    return jobJsonResponse(refused, 400);
+    return answerJson(refused, 400);
   }),
   // Any other failure of an acceptance after which the console could not
-  // remove the files its child wrote: the names, and nothing of the failure.
+  // remove the files its child wrote: the names, and the refusal token the
+  // failure answers on its own, so the alert can name its cause and next
+  // step. Nothing else of the failure.
   answering(AcceptanceFilesLeftError, (error) => {
-    const failed: AcceptanceFailedBody = { filesLeft: [...error.filesLeft] };
-    return jobJsonResponse(failed, 500);
+    const reason = createErrorAnswer(error.cause)?.reason;
+    const failed: AcceptanceFailedBody = {
+      ...(reason !== undefined ? { reason } : {}),
+      filesLeft: [...error.filesLeft],
+    };
+    return answerJson(failed, 500);
   }),
   answering(JobSigningIdentityExposedError, () =>
-    refusalResponse(SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL),
+    refusalAnswer(SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL),
   ),
   // A direct sftp run cannot pass on the saved connection's several host-key
   // fingerprints; the fix is in the saved connection, which the intent does
   // not state, so the body names the refusal.
   answering(ZeroSetupFingerprintListError, () =>
-    refusalResponse(SFTP_FINGERPRINT_LIST_REFUSAL),
+    refusalAnswer(SFTP_FINGERPRINT_LIST_REFUSAL),
   ),
   answering(ZeroSetupRemoteDirectoryError, () =>
-    refusalResponse(SFTP_URL_DIRECTORY_REFUSAL),
+    refusalAnswer(SFTP_URL_DIRECTORY_REFUSAL),
   ),
   answering(JobSftpCredentialConsoleOwnedError, () =>
-    refusalResponse(SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL),
+    refusalAnswer(SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL),
   ),
   // The key file beside the opened configuration is missing, is not a key
   // file, or a newer Alcove wrote it. The token says which, and nothing read
   // from the file.
   answering(MountedKeyFileRefusedError, (error) =>
-    refusalResponse(MOUNTED_KEY_FILE_REFUSALS[error.fault]),
+    refusalAnswer(MOUNTED_KEY_FILE_REFUSALS[error.fault]),
   ),
   // A signed run of the opened configuration whose own signing paths the
   // operator did not convert to the console's.
   answering(MountedSigningPathsUnconvertedError, () =>
-    refusalResponse(MOUNTED_SIGNING_PATHS_UNCONVERTED_REFUSAL),
+    refusalAnswer(MOUNTED_SIGNING_PATHS_UNCONVERTED_REFUSAL),
   ),
   // A signed run in place of a file signing with another identity than the
   // console's.
   answering(MountedSigningIdentityMismatchError, () =>
-    refusalResponse(MOUNTED_SIGNING_IDENTITY_MISMATCH_REFUSAL),
+    refusalAnswer(MOUNTED_SIGNING_IDENTITY_MISMATCH_REFUSAL),
   ),
   answering(OpenedConfigurationNotRunnableError, () =>
-    refusalResponse(OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL),
+    refusalAnswer(OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL),
   ),
   answering(OpenedConfigurationChannelError, () =>
-    refusalResponse(OPENED_CONFIGURATION_CHANNEL_REFUSAL),
+    refusalAnswer(OPENED_CONFIGURATION_CHANNEL_REFUSAL),
   ),
   // A filedrop run on a console with separate inbound and outbound folders
   // that does not keep every file.
   answering(JobRendezvousRetainRequiredError, () =>
-    refusalResponse(RENDEZVOUS_RETAIN_REQUIRED_REFUSAL),
+    refusalAnswer(RENDEZVOUS_RETAIN_REQUIRED_REFUSAL),
   ),
   // The working folder already holds an alcove.yaml or .alcove.key a webrtc
   // run would write when it starts, or that is not the run's invitation's:
@@ -170,54 +192,64 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   answering(WorkingFolderFilesRefusedError, (error) => {
     switch (error.fault) {
       case "present":
-        return refusalResponse(
+        return refusalAnswer(
           error.heldByConsoleExchange
             ? WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL
             : WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
         );
       case "absent":
-        return refusalResponse(WORKING_FOLDER_INVITATION_ABSENT_REFUSAL);
+        return refusalAnswer(WORKING_FOLDER_INVITATION_ABSENT_REFUSAL);
       case "unwritable":
-        return refusalResponse(WORKING_FOLDER_UNWRITABLE_REFUSAL, 500);
+        return refusalAnswer(WORKING_FOLDER_UNWRITABLE_REFUSAL, 500);
     }
   }),
   // The invitation names a coordination server other than the one the
   // console holds, which a later change on another tab or a restart replaced
   // or forgot.
   answering(SignalingServerChangedError, () =>
-    refusalResponse(COORDINATION_SERVER_CHANGED_REFUSAL),
+    refusalAnswer(COORDINATION_SERVER_CHANGED_REFUSAL),
   ),
   // The invitation names an SFTP server or directory other than the
   // connection the console holds.
   answering(SftpConnectionChangedError, () =>
-    refusalResponse(SFTP_CONNECTION_CHANGED_REFUSAL),
+    refusalAnswer(SFTP_CONNECTION_CHANGED_REFUSAL),
   ),
   // Core refused the configuration or hand-off composed from the intent; the
   // body names the composed field and the rule it broke.
   answering(JobIntentUncomposableError, (error) =>
-    jobJsonResponse({ error: error.detail }, 400),
+    answerJson({ error: error.detail }, 400),
   ),
   // A mounted input that names no regular file, a filedrop intent with no
   // rendezvous directory configured, an sftp intent with no connection
   // authored, a webrtc intent with no coordination server authored, or a
   // signing identity location that names nothing in the secrets mount is a
   // 400 (the manager left no workdir behind).
-  answering(JobInputNotFoundError, () => jobEmptyResponse(400)),
-  answering(JobRendezvousUnavailableError, () => jobEmptyResponse(400)),
-  answering(SftpUnavailableError, () => jobEmptyResponse(400)),
-  answering(SignalingServerUnavailableError, () => jobEmptyResponse(400)),
-  answering(SigningIdentityLocationError, () => jobEmptyResponse(400)),
+  answering(JobInputNotFoundError, () => answerEmpty(400)),
+  answering(JobRendezvousUnavailableError, () => answerEmpty(400)),
+  answering(SftpUnavailableError, () => answerEmpty(400)),
+  answering(SignalingServerUnavailableError, () => answerEmpty(400)),
+  answering(SigningIdentityLocationError, () => answerEmpty(400)),
 ];
 
-/** The answer {@link CREATE_ERROR_RESPONSES} gives `error`, or undefined
+/** The answer the first row of {@link CREATE_ERROR_RESPONSES} matching
+ * `error` gives, or undefined where none matches. */
+function createErrorAnswer(error: unknown): CreateErrorAnswer | undefined {
+  for (const respond of CREATE_ERROR_RESPONSES) {
+    const answer = respond(error);
+    if (answer !== undefined) return answer;
+  }
+  return undefined;
+}
+
+/** The response {@link CREATE_ERROR_RESPONSES} gives `error`, or undefined
  * where no row matches. Shared with the invitation mint, which refuses on the
  * same console state. */
 export function createErrorResponse(error: unknown): Response | undefined {
-  for (const respond of CREATE_ERROR_RESPONSES) {
-    const response = respond(error);
-    if (response !== undefined) return response;
-  }
-  return undefined;
+  const answer = createErrorAnswer(error);
+  if (answer === undefined) return undefined;
+  return answer.body === undefined
+    ? jobEmptyResponse(answer.status)
+    : jobJsonResponse(answer.body, answer.status);
 }
 
 /**

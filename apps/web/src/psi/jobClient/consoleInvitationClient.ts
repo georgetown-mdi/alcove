@@ -87,13 +87,18 @@ export function acceptanceRefusalOf(body: unknown):
   };
 }
 
-/** The files a failed acceptance left, read off a create's `500` body
- * holding no refusal token, or empty where it names none. */
-export function acceptanceFilesLeftOf(
-  body: unknown,
-): ReadonlyArray<WorkingFolderExchangeFileName> {
-  if (!isRecord(body) || body.reason !== undefined) return [];
-  return filesLeftOf(body.filesLeft);
+/** The files a failed acceptance left, read off a create's `500` body, with
+ * the refusal token the failure answered where the body names one this
+ * bundle knows; `filesLeft` is empty where it names none. */
+export function acceptanceFilesLeftOf(body: unknown): {
+  filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>;
+  reason?: JobCreateRefusalReason;
+} {
+  if (!isRecord(body)) return { filesLeft: [] };
+  return {
+    filesLeft: filesLeftOf(body.filesLeft),
+    ...(isJobCreateRefusalReason(body.reason) ? { reason: body.reason } : {}),
+  };
 }
 
 function refusalOf(status: number, body: unknown): ConsoleInvitationRefusal {

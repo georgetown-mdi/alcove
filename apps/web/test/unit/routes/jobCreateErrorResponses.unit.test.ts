@@ -212,6 +212,27 @@ describe("POST /api/jobs maps each create error to its answer", () => {
       JSON.stringify({ filesLeft: ["alcove.yaml"] }),
     ],
     [
+      "acceptance files left after a refusal with a token",
+      new AcceptanceFilesLeftError(
+        ["alcove.yaml", ".alcove.key"],
+        new SftpConnectionChangedError(),
+      ),
+      500,
+      JSON.stringify({
+        reason: "sftp-connection-changed",
+        filesLeft: ["alcove.yaml", ".alcove.key"],
+      }),
+    ],
+    [
+      "acceptance files left after a refusal core named",
+      new AcceptanceFilesLeftError(
+        [".alcove.key"],
+        new JobIntentUncomposableError("connection.path: too long"),
+      ),
+      500,
+      JSON.stringify({ filesLeft: [".alcove.key"] }),
+    ],
+    [
       "signing identity location",
       new SigningIdentityLocationError("names nothing"),
       400,

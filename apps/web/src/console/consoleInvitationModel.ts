@@ -166,21 +166,12 @@ export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
 const ACCEPTANCE_NOT_ACCEPTED_TITLE = "The invitation was not accepted";
 
 /**
- * What to do after `alcove accept` refused. Its exit code does not tell an
- * invitation it refuses for itself (expired, damaged, from a newer Alcove)
- * from an input or choice of this party's: both exit 64. So both steps are
- * offered, and the CLI's message says which applies.
- */
-const ACCEPTANCE_REFUSED_REMEDY =
-  "If the reason is your columns or input file, choose Back to your " +
-  "columns. If it is the invitation, ask your partner for a new invitation, " +
-  "then choose Start over with a fresh invitation to accept it.";
-
-/**
  * The alert for a console acceptance `alcove accept` refused. The
  * CLI's own message is escaped here, its one sink. Where the console could
  * not remove the files the CLI wrote, the alert names them and says to
- * remove them.
+ * remove them. Both an invitation the CLI refuses for itself and an input of
+ * this party's exit 64, so the CLI's message says which applies and the
+ * seat offers a button for each.
  */
 export function consoleAcceptanceRefusedAlert(
   cliMessage: string | null,
@@ -192,15 +183,15 @@ export function consoleAcceptanceRefusedAlert(
       title: ACCEPTANCE_NOT_ACCEPTED_TITLE,
       message:
         "The CLI refused to accept the invitation, and nothing was left in " +
-        `your working folder. ${cli} ${ACCEPTANCE_REFUSED_REMEDY}`,
+        `your working folder. ${cli}`,
     };
   const { names, pronoun } = namedFiles(filesLeft);
   return {
     title: ACCEPTANCE_NOT_ACCEPTED_TITLE,
     message:
       `The CLI refused to accept the invitation. ${cli} The console could ` +
-      `not remove ${names} from your working folder; remove ${pronoun} ` +
-      `first. ${ACCEPTANCE_REFUSED_REMEDY}`,
+      `not remove ${names} from your working folder. Remove ${pronoun} ` +
+      "before you continue.",
   };
 }
 
@@ -208,12 +199,22 @@ export function consoleAcceptanceRefusedAlert(
  * The alert for a console acceptance that failed past `alcove
  * accept`'s own refusals, or whose exchange did not start after it, and after
  * which the console could not remove the files the CLI wrote: it names them
- * and says to remove them.
+ * and says to remove them. Where the failure has an alert of its own,
+ * `cause`, the alert keeps its title and follows the files with its message,
+ * which states the cause and its next step.
  */
 export function consoleAcceptanceFilesLeftAlert(
   filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
+  cause?: { title: string; message: string },
 ): { title: string; message: string } {
   const { names, pronoun } = namedFiles(filesLeft);
+  if (cause !== undefined)
+    return {
+      title: cause.title,
+      message:
+        `The console could not remove ${names} from your working folder. ` +
+        `Remove ${pronoun} first. ${cause.message}`,
+    };
   return {
     title: "The exchange did not start",
     message:
