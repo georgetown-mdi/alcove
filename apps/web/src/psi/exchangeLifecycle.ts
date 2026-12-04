@@ -3,6 +3,7 @@ import {
   LinkageTermsUnsatisfiableError,
   OperatorConfigError,
   PeerAbortError,
+  breaksRoleTieOnIdentity,
   causeChainSome,
   classifyFailure,
   describeResolvedRunShape,
@@ -651,6 +652,9 @@ export async function runExchangeLifecycle<
     const psiLibrary = await psi;
     const result = await runExchange(secure, role, prepared, {
       psiLibrary,
+      breakRoleTieOnIdentity: breaksRoleTieOnIdentity(
+        acquired.channel ?? "webrtc",
+      ),
       // Advertised only inside the authenticated terms exchange, which every
       // run here is; the partner's view is reconciled against it.
       ...(observedHostKey !== undefined && {

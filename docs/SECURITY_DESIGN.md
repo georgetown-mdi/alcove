@@ -1,7 +1,7 @@
 ---
 title: "Alcove Security Design"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-03"
+last_reviewed: "2026-12-04"
 ---
 
 # Alcove security
@@ -212,7 +212,9 @@ Transport-layer authentication is the defined path for quick exchanges. It is no
 
 Quick exchanges rely on the transport: SSH for SFTP, and commonly SMB or krb5p for shared folders. WebRTC is not among them -- both parties derive the signaling ids they meet at from a shared secret, so the CLI refuses a secret-less webrtc run (exit 64) naming that cause. For an SFTP connection or a network-mounted shared folder, user and path management on the server limit who can listen in, which offloads trust to the server's administrator to keep the directory specific to the exchange. Parties who want a persistent shared secret can bootstrap one (see [Bootstrapping a shared secret](#bootstrapping-a-shared-secret)).
 
-On the CLI `sftp` channel the server's identity is pinned by `connection.server.host_key_fingerprint`, verified before authentication on every connection, with a mismatch aborting. The no-pin default is fail-closed: an unattended run with no pin fails, and a rotated key is never auto-accepted. The fingerprint is non-secret and pinned out of band; the invitation endpoint cannot hold it, so an attacker who seeds a configuration cannot pin their own key. How a pin is set, confirmed at a terminal, and rotated is in [CLI.md](CLI.md#sftp-host-key-trust); the construction is in [SFTP_CONNECTION.md](spec/SFTP_CONNECTION.md#sftp-host-key-verification). A shared folder makes no SSH connection, and the web path does not run the host-key check.
+On the CLI `sftp` channel the server's identity is pinned by `connection.server.host_key_fingerprint`, verified before authentication on every connection, with a mismatch aborting. The no-pin default is fail-closed: an unattended run with no pin fails, and a rotated key is never auto-accepted. The fingerprint is non-secret and pinned out of band; the invitation endpoint cannot hold it, so an attacker who seeds a configuration cannot pin their own key. How a pin is set, confirmed at a terminal, and rotated is in [CLI.md](CLI.md#sftp-host-key-trust); the construction is in [SFTP_CONNECTION.md](spec/SFTP_CONNECTION.md#sftp-host-key-verification). A shared folder makes no SSH connection.
+
+The hosted web app's SFTP run, in either seat, reaches the server through an SFTP relay and runs the same check before it presents a credential. With no pin it shows the operator the key the server presents through the relay, whether that relay is the party's own or the one the partner's invitation names (owner ruling, 2026-12-01), and signs in only on a yes. A yes keeps that key in the page's memory for that invitation, relay and server alone, so a retry on the loaded page compares against it, and it is not saved. An operator who says yes without checking the fingerprint by another route signs in to whatever server the relay reaches ([INVITATION_TOKEN.md](spec/INVITATION_TOKEN.md#the-sftp-relay-url)).
 
 Pinning is each party's local decision, so on its own it cannot catch a one-sided interception (one party pins an attacker's key, the other pins the real key, and the two views are never compared) or a server rekey between the two setups. For recurring exchanges the parties therefore reconcile: each advertises the host-key fingerprint it observed inside the authenticated post-handshake exchange, and a divergence raises a warning naming both values for the operators to disambiguate out of band. The check rides the authenticated channel, so the advertised fingerprint cannot be forged by an unauthenticated party; a party that observed no host key (a shared-folder or proxy path) reconciles to no divergence rather than a false alarm.
 

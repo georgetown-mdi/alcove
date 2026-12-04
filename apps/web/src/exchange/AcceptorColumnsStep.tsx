@@ -105,6 +105,7 @@ export function AcceptorColumnsStep({
   deduplicateChangedAfterConsent = false,
   connectionSection,
   connectionBlocked = false,
+  connectionHeld,
   exchangeFilesSection,
   exchangeFilesBlocked = false,
   connectionTuningBlocked = false,
@@ -152,6 +153,9 @@ export function AcceptorColumnsStep({
    * with no connection authored yet). ORs into the column-verdict gate so "Start
    * the exchange" cannot mint a run with nowhere to connect. */
   connectionBlocked?: boolean;
+  /** The blocked-launch sentence for {@link connectionBlocked}, where the
+   * connection card names the one field still to fill in. */
+  connectionHeld?: string;
   /** The file-handling card for a run the console conducts (retain mode and the
    * toggles that travel with it). Absent on a browser accept, which has no
    * shared directory to tune. */
@@ -285,6 +289,7 @@ export function AcceptorColumnsStep({
       deduplicatePairRefused,
       deduplicateChangedAfterConsent,
       connectionBlocked,
+      ...(connectionHeld !== undefined ? { connectionHeld } : {}),
       exchangeFilesBlocked,
       connectionTuningBlocked,
       runDiagnosticsBlocked,

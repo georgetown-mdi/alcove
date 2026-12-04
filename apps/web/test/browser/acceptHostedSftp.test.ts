@@ -1,0 +1,352 @@
+/// <reference types="@vitest/browser-playwright/context" />
+
+import { afterEach, describe, expect, test, vi } from "vitest";
+
+import { page, userEvent } from "vitest/browser";
+
+import { createElement } from "react";
+
+// Load Mantine's stylesheet so components render with their real geometry.
+import "@mantine/core/styles.css";
+
+import { encodeInvitation, generateSharedSecret } from "@alcove/core";
+
+import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/browserHostKeyTrust";
+import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
+import { RETRY_PASSWORD_LABEL } from "@exchange/InviterExchangeSection";
+import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
+
+import { lifecycleCall, lifecycleCalls } from "./moduleMocks";
+import { acceptorTerms } from "./acceptFixtures";
+import { createAppMount } from "./renderApp";
+import { expectConsole } from "./expectedConsole";
+
+import type { InvitationToken, SFTPEndpoint } from "@alcove/core";
+
+vi.mock("@tanstack/react-router", async () =>
+  (await import("./moduleMocks")).reactRouterMock(),
+);
+
+// The rendezvous dial runs only for a WebRTC accept; stubbed so nothing
+// reaches a signaling server.
+vi.mock("@psi/transport/rendezvous", async () =>
+  (await import("./moduleMocks")).rendezvousMock(),
+);
+
+// Stub the run lifecycle so a launch never runs by itself: each test drives
+// the captured run's acquire and callbacks.
+vi.mock("@psi/exchangeLifecycle", async (importOriginal) =>
+  (await import("./moduleMocks")).exchangeLifecycleMock(importOriginal),
+);
+
+// The browser SFTP connection, which loads by dynamic import: the probe
+// records each check of the server's key and presents a fixed key, and the
+// open records what the run signs in with and stops there, so nothing dials.
+const PRESENTED_KEY = {
+  fingerprint: `SHA256:${"B".repeat(43)}`,
+  keyType: "ssh-ed25519",
+};
+const sftpRunHarness = vi.hoisted(() => ({
+  probedWith: [] as Array<unknown>,
+  openedWith: [] as Array<Record<string, unknown>>,
+}));
+vi.mock("@psi/transport/sftpRunConnection", () => ({
+  browserSftpHostKeyProbe: (endpoint: unknown) => () => {
+    sftpRunHarness.probedWith.push(endpoint);
+    return Promise.resolve({
+      fingerprint: `SHA256:${"B".repeat(43)}`,
+      keyType: "ssh-ed25519",
+    });
+  },
+  openSftpRunConnection: (options: Record<string, unknown>) => {
+    sftpRunHarness.openedWith.push(options);
+    return Promise.reject(new Error("the test stops at the open"));
+  },
+}));
+
+const INVITATION_RELAY = "wss://sftp-relay.riverbend.example.gov/sftp";
+const OWN_RELAY = "wss://relay.lakeside.example.org/sftp";
+const PASSWORD = "first-typed-password";
+const RETYPED = "second-typed-password";
+
+const ENDPOINT: SFTPEndpoint = {
+  channel: "sftp",
+  host: "sftp.riverbend.example.gov",
+  path: "/exchanges/alcove",
+  relayUrl: INVITATION_RELAY,
+};
+
+async function encodeSftpInvitation(
+  endpoint: SFTPEndpoint = ENDPOINT,
+): Promise<string> {
+  const token: InvitationToken = {
+    version: endpoint.relayUrl === undefined ? "1" : "2",
+    linkageTerms: acceptorTerms,
+    sharedSecret: generateSharedSecret(),
+    expires: new Date(Date.now() + 3600 * 1000).toISOString(),
+    connectionEndpoint: endpoint,
+  };
+  return encodeInvitation(token);
+}
+
+const app = createAppMount();
+
+afterEach(() => {
+  app.unmount();
+  writeSftpRelaySetting(undefined);
+  lifecycleCalls.length = 0;
+  sftpRunHarness.probedWith.length = 0;
+  sftpRunHarness.openedWith.length = 0;
+  window.location.hash = "";
+});
+
+/** Open the invitation, consent, choose a file, and reach the columns step,
+ * where the SFTP account is typed. */
+async function reachColumns(endpoint?: SFTPEndpoint) {
+  window.location.hash = await encodeSftpInvitation(endpoint);
+  app.render(createElement(AcceptorScreen));
+  await userEvent.click(
+    page.getByRole("button", { name: "Continue: consent & your file" }),
+  );
+  await userEvent.click(page.getByRole("checkbox"));
+  await userEvent.fill(page.getByLabelText("Your name"), "Sam Alvarez");
+  const fileInput = document.querySelector('input[type="file"]');
+  await userEvent.upload(
+    page.elementLocator(fileInput as HTMLElement),
+    new File(["first_name,last_name\nAlice,Smith\n"], "cohort.csv", {
+      type: "text/csv",
+    }),
+  );
+  await userEvent.click(
+    page.getByRole("button", { name: "Accept and continue" }),
+  );
+  await expect
+    .element(page.getByRole("heading", { name: "Confirm your columns" }))
+    .toBeInTheDocument();
+}
+
+const start = () => page.getByRole("button", { name: "Start the exchange" });
+
+/** Type the account and start the run, returning it. */
+async function typeAccountAndStart(password = PASSWORD) {
+  await userEvent.fill(page.getByLabelText("Username"), "sam");
+  await userEvent.fill(
+    page.getByLabelText("Password", { exact: true }),
+    password,
+  );
+  await start().click();
+  await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
+  return lifecycleCall(0);
+}
+
+/** Run the captured run's acquire up to its open, answering the key question
+ * where one is asked, and return what the acquire ended with. */
+async function acquire(
+  index: number,
+  answer?: "Trust this key" | "Do not trust it",
+): Promise<unknown> {
+  const acquired = lifecycleCall(index)
+    .acquire({
+      signal: new AbortController().signal,
+      onCloseOutcome: () => {},
+      onStage: () => {},
+      onPsiProgress: () => {},
+      onStages: () => {},
+      onRunNotice: () => {},
+    })
+    .catch((error: unknown) => error);
+  if (answer !== undefined) {
+    const dialog = page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
+    await expect.element(dialog).toMatchTextContent(PRESENTED_KEY.fingerprint);
+    await expect.element(dialog).toMatchTextContent(ENDPOINT.host);
+    await page.getByRole("button", { name: answer }).click();
+  }
+  return acquired;
+}
+
+/** Every string this origin keeps in storage, with the page's URL. */
+function storedAndAddressed(): string {
+  const stored = [localStorage, sessionStorage].flatMap((storage) =>
+    Array.from({ length: storage.length }, (_, index) => {
+      const key = storage.key(index) ?? "";
+      return `${key}=${storage.getItem(key) ?? ""}`;
+    }),
+  );
+  return [...stored, location.href].join("\n");
+}
+
+describe("a hosted SFTP accept run in this tab", () => {
+  test("holds the start until the account is typed, the server fixed from the invitation", async () => {
+    await reachColumns();
+    const host = page.getByLabelText("SFTP server", { exact: true });
+    await expect.element(host).toHaveValue(ENDPOINT.host);
+    await expect.element(host).toHaveAttribute("readonly");
+    await expect
+      .element(page.getByLabelText("Directory"))
+      .toHaveValue("/exchanges/alcove");
+    await expect
+      .element(page.getByText(`names the SFTP relay ${INVITATION_RELAY}`))
+      .toBeInTheDocument();
+
+    await expect.element(start()).toBeDisabled();
+    await expect
+      .element(
+        page.getByText("Enter the username above to start the exchange."),
+      )
+      .toBeInTheDocument();
+    await userEvent.fill(page.getByLabelText("Username"), "sam");
+    await expect
+      .element(
+        page.getByText("Enter the password above to start the exchange."),
+      )
+      .toBeInTheDocument();
+    await userEvent.fill(
+      page.getByLabelText("Password", { exact: true }),
+      PASSWORD,
+    );
+    await expect.element(start()).toBeEnabled();
+  });
+
+  test("holds the start until a relay is set where the invitation names none", async () => {
+    const { relayUrl: _, ...withoutRelay } = ENDPOINT;
+    await reachColumns(withoutRelay);
+    await userEvent.fill(page.getByLabelText("Username"), "sam");
+    await userEvent.fill(
+      page.getByLabelText("Password", { exact: true }),
+      PASSWORD,
+    );
+    await expect.element(start()).toBeDisabled();
+    await expect
+      .element(
+        page.getByText("Set the SFTP relay above to start the exchange."),
+      )
+      .toBeInTheDocument();
+
+    await page.getByRole("button", { name: "Set the SFTP relay" }).click();
+    await userEvent.fill(page.getByLabelText("SFTP relay url"), OWN_RELAY);
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect.element(start()).toBeEnabled();
+  });
+
+  test("checks the key through the invitation's relay, keeps it on yes, and a retry on the loaded page uses it", async () => {
+    expectConsole("error", /^Error: The SFTP session closed\.$/);
+    await reachColumns();
+    const first = await typeAccountAndStart();
+
+    expect(await acquire(0, "Trust this key")).toEqual(
+      new Error("the test stops at the open"),
+    );
+    expect(sftpRunHarness.probedWith).toEqual([
+      { relayUrl: INVITATION_RELAY, password: PASSWORD },
+    ]);
+    expect(sftpRunHarness.openedWith).toHaveLength(1);
+    expect(sftpRunHarness.openedWith[0]).toMatchObject({
+      relayUrl: INVITATION_RELAY,
+      password: PASSWORD,
+      connection: {
+        channel: "sftp",
+        server: {
+          host: ENDPOINT.host,
+          path: "/exchanges/alcove",
+          username: "sam",
+          hostKeyFingerprint: PRESENTED_KEY.fingerprint,
+        },
+      },
+    });
+
+    first.onError({
+      category: "exchange",
+      error: new Error("The SFTP session closed."),
+    });
+    const retype = page
+      .getByRole("alert")
+      .getByLabelText(RETRY_PASSWORD_LABEL, { exact: true });
+    await expect.element(retype).toHaveValue("");
+    await userEvent.fill(retype, RETYPED);
+    const marker = {};
+    (window as unknown as { tryAgainMarker?: object }).tryAgainMarker = marker;
+    await page.getByRole("button", { name: "Try again" }).click();
+    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
+
+    expect(await acquire(1)).toEqual(new Error("the test stops at the open"));
+    expect(page.getByRole("dialog").query()).toBeNull();
+    expect(sftpRunHarness.probedWith).toHaveLength(1);
+    expect(sftpRunHarness.openedWith[1]).toMatchObject({
+      relayUrl: INVITATION_RELAY,
+      password: RETYPED,
+      connection: {
+        server: { hostKeyFingerprint: PRESENTED_KEY.fingerprint },
+      },
+    });
+    expect(
+      (window as unknown as { tryAgainMarker?: object }).tryAgainMarker,
+    ).toBe(marker);
+    delete (window as unknown as { tryAgainMarker?: object }).tryAgainMarker;
+
+    const kept = storedAndAddressed();
+    expect(kept).not.toContain(PASSWORD);
+    expect(kept).not.toContain(RETYPED);
+    expect(kept).not.toContain(PRESENTED_KEY.fingerprint);
+  });
+
+  test("pins nothing on no, and asks again on the next run", async () => {
+    expectConsole("error", /^UsageError: /);
+    await reachColumns();
+    const first = await typeAccountAndStart();
+
+    const refused = await acquire(0, "Do not trust it");
+    expect(refused).toBeInstanceOf(BrowserHostKeyFirstUseRefusedError);
+    expect(sftpRunHarness.openedWith).toHaveLength(0);
+
+    first.onError({ category: "exchange", error: refused });
+    await userEvent.fill(
+      page
+        .getByRole("alert")
+        .getByLabelText(RETRY_PASSWORD_LABEL, { exact: true }),
+      RETYPED,
+    );
+    await page.getByRole("button", { name: "Try again" }).click();
+    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
+    expect(await acquire(1, "Trust this key")).toEqual(
+      new Error("the test stops at the open"),
+    );
+    expect(sftpRunHarness.probedWith).toHaveLength(2);
+  });
+
+  test("a typed fingerprint is compared at sign-in, with no question asked", async () => {
+    await reachColumns();
+    const typed = "SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s";
+    await userEvent.fill(page.getByLabelText("Server fingerprint"), typed);
+    await typeAccountAndStart();
+
+    expect(await acquire(0)).toEqual(new Error("the test stops at the open"));
+    expect(page.getByRole("dialog").query()).toBeNull();
+    expect(sftpRunHarness.probedWith).toHaveLength(0);
+    expect(sftpRunHarness.openedWith[0]).toMatchObject({
+      connection: { server: { hostKeyFingerprint: [typed] } },
+    });
+  });
+
+  test("this browser's own relay replaces the invitation's", async () => {
+    writeSftpRelaySetting(OWN_RELAY);
+    await reachColumns();
+    await expect
+      .element(
+        page.getByText(
+          "This exchange uses your SFTP relay instead of the one your " +
+            "partner's invitation names.",
+        ),
+      )
+      .toBeInTheDocument();
+    await typeAccountAndStart();
+
+    await acquire(0, "Trust this key");
+    expect(sftpRunHarness.probedWith).toEqual([
+      { relayUrl: OWN_RELAY, password: PASSWORD },
+    ]);
+    expect(sftpRunHarness.openedWith[0]).toMatchObject({
+      relayUrl: OWN_RELAY,
+    });
+  });
+});

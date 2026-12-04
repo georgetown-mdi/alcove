@@ -124,6 +124,11 @@ import { PASTE_INVITATION_FIELD_ID } from "@psi/invitation";
 import { browserSigningProblem } from "@psi/browserSigning";
 
 import {
+  readSftpRelaySetting,
+  sftpRelayForExchange,
+} from "@psi/transport/sftpRelaySetting";
+
+import {
   ALLOWED_RELAYS_GUIDE_URL,
   CONSOLE_ALLOWED_RELAYS_GUIDE_URL,
 } from "./userGuide";
@@ -172,6 +177,18 @@ import {
   webrtcLocatorFromEndpoint,
 } from "./manageOfferModel";
 import { useBeforeUnloadPrompt, useUnloadGuard } from "./useUnloadGuard";
+
+import {
+  AcceptorHostedSftpCard,
+  acceptorHostedSftpValues,
+} from "./AcceptorHostedSftpCard";
+import {
+  hostedSftpConnection,
+  hostedSftpStartHeld,
+} from "./hostedSftpConnection";
+import { useConfirmedHostKeyMemory } from "./hostedSftpRun";
+import { useHostKeyConfirmation } from "./HostKeyConfirmDialog";
+
 import { AcceptorCleaningStep } from "./AcceptorCleaningStep";
 import { AcceptorColumnsStep } from "./AcceptorColumnsStep";
 import { AcceptorExchangeSection } from "./AcceptorExchangeSection";
@@ -212,6 +229,7 @@ import type {
 import type {
   CSVRow,
   Metadata,
+  SFTPConnectionConfig,
   SemanticType,
   Standardization,
   StandardizationStep,
@@ -558,6 +576,44 @@ function AcceptorInvitationScreen({
   // endpoint resolves too, so launch stays fail-closed until then.
   const sftpConnectionMissing =
     acceptSftpLocator !== undefined && sftpConnection == null;
+
+  // A hosted SFTP accept runs in this browser through an SFTP relay: this
+  // browser's own where one is set, otherwise the invitation's. The account is
+  // typed on the columns step; the password is held in this page alone and
+  // dropped when a run settles, so a retry asks for it again.
+  const hostedSftpEndpoint =
+    !consoleBuild &&
+    decode.status === "ready" &&
+    decode.invitation.endpoint.channel === "sftp"
+      ? decode.invitation.endpoint
+      : undefined;
+  const [hostedSftpAccount, setHostedSftpAccount] = useState({
+    username: "",
+    hostKeyFingerprint: "",
+  });
+  const [sftpPassword, setSftpPassword] = useState("");
+  const [ownSftpRelay, setOwnSftpRelay] = useState(readSftpRelaySetting);
+  const sftpRelay = sftpRelayForExchange(
+    hostedSftpEndpoint?.relayUrl,
+    () => ownSftpRelay,
+  );
+  const hostedSftpValues =
+    hostedSftpEndpoint === undefined
+      ? undefined
+      : acceptorHostedSftpValues(hostedSftpEndpoint, hostedSftpAccount);
+  const hostedSftpHeld =
+    hostedSftpValues === undefined
+      ? undefined
+      : hostedSftpStartHeld(hostedSftpValues, sftpPassword, sftpRelay);
+  // The connection and relay as they stood at Start, so an edit after it
+  // cannot redirect a run already going.
+  const [committedHostedSftp, setCommittedHostedSftp] = useState<{
+    connection: SFTPConnectionConfig;
+    relayUrl: string;
+  }>();
+  const { confirmPresentedKey, dialog: hostKeyDialog } =
+    useHostKeyConfirmation();
+  const confirmedKeys = useConfirmedHostKeyMemory();
 
   // On the review step, move focus to the terms heading once the decode resolves
   // to ready, to the block when this accept cannot go on from here, to the
@@ -997,6 +1053,15 @@ function AcceptorInvitationScreen({
     abandonRun,
   } = useAcceptorExchange({
     launch,
+    ...(committedHostedSftp !== undefined && {
+      hostedSftp: {
+        ...committedHostedSftp,
+        password: sftpPassword,
+        dropPassword: () => setSftpPassword(""),
+        confirmPresentedKey,
+        confirmedKeys,
+      },
+    }),
   });
 
   // Only the invitation outlives a reload; the review, the consent, the file,
@@ -1266,6 +1331,19 @@ function AcceptorInvitationScreen({
     // exchange must not start until the operator has authored a connection (with
     // the required host-key fingerprint) to the partner-named server.
     if (sftpConnectionMissing) return;
+    // The same for a hosted SFTP accept, whose connection and relay are fixed
+    // here for the run.
+    let hostedRun: typeof committedHostedSftp;
+    if (hostedSftpValues !== undefined) {
+      const connection = hostedSftpConnection(hostedSftpValues);
+      if (
+        hostedSftpHeld !== undefined ||
+        connection === undefined ||
+        (sftpRelay.kind !== "own" && sftpRelay.kind !== "invitation")
+      )
+        return;
+      hostedRun = { connection, relayUrl: sftpRelay.url };
+    }
     // The same, for a pair the run refuses: the review step disables its own
     // Continue, but browser history can restore a later step with the refused
     // value still set, and a launch under it aborts at the terms exchange.
@@ -1282,6 +1360,7 @@ function AcceptorInvitationScreen({
       goToStep("review");
       return;
     }
+    setCommittedHostedSftp(hostedRun);
     dispatch({
       type: "exchange-launched",
       ...acceptorLaunchPayload(editorState),
@@ -1892,11 +1971,31 @@ function AcceptorInvitationScreen({
                     onAuthored={authorSftpConnection}
                     onCleared={clearSftpConnection}
                   />
+                ) : hostedSftpEndpoint !== undefined ? (
+                  <AcceptorHostedSftpCard
+                    endpoint={hostedSftpEndpoint}
+                    account={hostedSftpAccount}
+                    password={sftpPassword}
+                    relay={sftpRelay}
+                    onAccountChange={(change) =>
+                      setHostedSftpAccount((account) => ({
+                        ...account,
+                        ...change,
+                      }))
+                    }
+                    onPasswordChange={setSftpPassword}
+                    onRelayChange={setOwnSftpRelay}
+                  />
                 ) : undefined
               }
               deduplicatePairRefused={pairRefusal !== undefined}
               deduplicateChangedAfterConsent={deduplicateChangedAfterConsent}
-              connectionBlocked={sftpConnectionMissing}
+              connectionBlocked={
+                sftpConnectionMissing || hostedSftpHeld !== undefined
+              }
+              {...(hostedSftpHeld !== undefined
+                ? { connectionHeld: hostedSftpHeld }
+                : {})}
               exchangeFilesSection={
                 acceptServerJob ? (
                   <>
@@ -2019,6 +2118,14 @@ function AcceptorInvitationScreen({
               jobId={jobId}
               reattached={reattached}
               reattaching={reattaching}
+              {...(committedHostedSftp !== undefined
+                ? {
+                    runPassword: {
+                      value: sftpPassword,
+                      onChange: setSftpPassword,
+                    },
+                  }
+                : {})}
               onTryAgain={tryAgain}
               onFixColumns={backToColumns}
               onAbandon={abandonRun}
@@ -2045,6 +2152,7 @@ function AcceptorInvitationScreen({
           </>
         )}
       </div>
+      {hostKeyDialog}
     </WorkShell>
   );
 }

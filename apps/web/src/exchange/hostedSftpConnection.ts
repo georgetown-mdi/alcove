@@ -15,6 +15,7 @@ import {
 } from "@console/sftpConnectionForm";
 
 import type { SFTPConnectionConfig } from "@alcove/core";
+import type { SftpRelayForExchange } from "@psi/transport/sftpRelaySetting";
 
 /** The form's field values, as typed. */
 export interface HostedSftpConnectionValues {
@@ -118,6 +119,31 @@ export function hostedSftpCreateHeld(
   if (password === "")
     return "Enter the password above to create the invitation.";
   if (errors.hostKeyFingerprint !== undefined) return correct;
+  return undefined;
+}
+
+/**
+ * Why "Start the exchange" holds a hosted SFTP accept, whose server, port and
+ * directory the invitation names: the relay first, then the account fields in
+ * the card's reading order. Undefined when the run can start.
+ */
+export function hostedSftpStartHeld(
+  values: HostedSftpConnectionValues,
+  password: string,
+  relay: SftpRelayForExchange,
+): string | undefined {
+  if (relay.kind === "none")
+    return "Set the SFTP relay above to start the exchange.";
+  if (relay.kind === "unreadable")
+    return "Change or remove the SFTP relay setting above to start the exchange.";
+  const errors = hostedSftpConnectionErrors(values);
+  if (errors.username !== undefined)
+    return "Enter the username above to start the exchange.";
+  if (password === "") return "Enter the password above to start the exchange.";
+  if (errors.hostKeyFingerprint !== undefined)
+    return "Correct the server fingerprint above to start the exchange.";
+  if (Object.keys(errors).length > 0)
+    return "This invitation's SFTP server cannot be used. Ask your partner to send a new invitation.";
   return undefined;
 }
 

@@ -1,6 +1,15 @@
+import { useState } from "react";
+
+import { PasswordInput } from "@mantine/core";
 import { describeResolvedMatching } from "@alcove/core";
 
 import styles from "@styles/app.module.css";
+
+import {
+  RETRY_PASSWORD_DESCRIPTION,
+  RETRY_PASSWORD_LABEL,
+} from "./InviterExchangeSection";
+import { runPasswordError } from "./hostedSftpConnection";
 
 import {
   BROWSER_RUN_KEEP_OPEN_BODY,
@@ -57,7 +66,8 @@ export const CONSOLE_ACCEPT_CHECK_BODY =
  * failure fixed in this party's SFTP connection returns to the confirm-columns
  * step too, where that connection is set, and offers no fresh invitation; one
  * whose step is outside this app offers no action. No failure clears any
- * operator input.
+ * operator input but a browser SFTP run's password, which the retry asks for
+ * again.
  */
 export function AcceptorExchangeSection({
   invitation,
@@ -71,6 +81,7 @@ export function AcceptorExchangeSection({
   jobId,
   reattached,
   reattaching,
+  runPassword,
   onTryAgain,
   onFixColumns,
   onAbandon,
@@ -111,6 +122,9 @@ export function AcceptorExchangeSection({
    * shows a reconnecting notice, before it resolves to the recovery view or the
    * run's alert. */
   reattaching: boolean;
+  /** The password of a browser SFTP run, dropped when a run ends and typed
+   * again beside the alert's retry. Omitted on every other run. */
+  runPassword?: { value: string; onChange: (password: string) => void };
   onTryAgain: () => void;
   /** Return to the confirm-columns step with every setting intact -- the
    * recovery of a prepare-time config failure and of one fixed in the SFTP
@@ -169,6 +183,10 @@ export function AcceptorExchangeSection({
   // A failure fixed in this party's SFTP connection is fixed on the columns
   // step; a fresh invitation names the same server.
   const connectionCanResolve = failure?.changeSftpConnection === true;
+  // A browser SFTP run's password is dropped when the run ends, so every retry
+  // takes it again, and a press without one says so instead of running.
+  const retryTakesPassword = retryable && runPassword !== undefined;
+  const [retryPasswordError, setRetryPasswordError] = useState<string>();
   const offersFreshInvitation =
     failure !== undefined &&
     !retryable &&
@@ -223,12 +241,37 @@ export function AcceptorExchangeSection({
               invitation.
             </p>
           )}
+          {retryTakesPassword && (
+            <PasswordInput
+              label={RETRY_PASSWORD_LABEL}
+              description={RETRY_PASSWORD_DESCRIPTION}
+              value={runPassword.value}
+              error={retryPasswordError}
+              errorProps={{ role: "alert" }}
+              autoComplete="new-password"
+              visibilityToggleFocusable
+              mb="sm"
+              onChange={(event) => {
+                runPassword.onChange(event.currentTarget.value);
+                setRetryPasswordError(undefined);
+              }}
+            />
+          )}
           {retryable && (
             <FailureRecoveryButton
               label={
                 failure.partnerNoShow === true ? "Keep waiting" : "Try again"
               }
-              onAct={onTryAgain}
+              onAct={() => {
+                const missing = retryTakesPassword
+                  ? runPasswordError(runPassword.value)
+                  : undefined;
+                if (missing !== undefined) {
+                  setRetryPasswordError(missing);
+                  return;
+                }
+                onTryAgain();
+              }}
               recordConfirm={recordConfirm}
               folder={discardFolder}
             />

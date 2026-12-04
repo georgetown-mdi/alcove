@@ -49,10 +49,13 @@ function summaryOf(setting: SftpRelayRead): string {
  */
 export function SftpRelaySetting({
   onChange,
+  intro = SFTP_RELAY_INTRO,
   read = readSftpRelaySetting,
   write = writeSftpRelaySetting,
 }: {
   onChange?: (setting: SftpRelayRead) => void;
+  /** What the relay is for, where the SFTP server is not the user's own. */
+  intro?: string;
   /** @internal */
   read?: () => SftpRelayRead;
   /** @internal */
@@ -139,7 +142,7 @@ export function SftpRelaySetting({
 
   return (
     <Stack gap="xs">
-      <Text size="sm">{SFTP_RELAY_INTRO}</Text>
+      <Text size="sm">{intro}</Text>
       <SettingSummaryLine
         summary={summaryOf(setting)}
         isSet={setting.kind !== "none"}

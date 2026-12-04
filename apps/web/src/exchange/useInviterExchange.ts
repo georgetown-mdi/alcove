@@ -6,7 +6,6 @@ import PSI from "@openmined/psi.js/psi_wasm_web";
 import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
-  DEFAULT_PEER_TIMEOUT_MS,
   InternalConsistencyError,
   LinkageTermsUnsatisfiableError,
   PSI_SET_REFUSED_ABORT_REASON,
@@ -89,7 +88,6 @@ import { browserSftpSignInRecovery } from "@psi/transport/browserSsh/browserSftp
 import { consoleJobColumnRefusalAlert } from "@psi/columnNames";
 import { consolePartnerCertificateRefusal } from "@console/partnerCertificateRefusal";
 import { createBrowserExchangeDriver } from "@psi/exchangeDriver";
-import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
 import { hasRecoveryHint } from "@psi/authenticateExchange";
 import { inviterExchangeDataSpec } from "@psi/authoring/advancedInvite";
@@ -149,6 +147,7 @@ import {
   partnerCertificateStopCopy,
 } from "./partnerCertificateCopy";
 import { buildRunEvents } from "./runEvents";
+import { openHostedSftpRun } from "./hostedSftpRun";
 import { useFailedRunRecord } from "./useFailedRunRecord";
 
 import {
@@ -159,12 +158,12 @@ import {
   timeOfDayLabel,
 } from "./exchangeRun";
 
-import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import type { DataConnection } from "peerjs";
 import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
 import type Peer from "peerjs";
 
-import type { SFTPConnectionConfig, SigningKeyHandle } from "@alcove/core";
+import type { HostedSftpRun } from "./hostedSftpRun";
+import type { SigningKeyHandle } from "@alcove/core";
 
 import type {
   Acquire,
@@ -1585,23 +1584,6 @@ export function consoleInvitationRequest({
   return { ...settings, ...minted };
 }
 
-/** What a hosted SFTP run connects with, read each time a run starts. */
-export interface HostedSftpRun {
-  /** The SFTP connection, with no credential in it. */
-  connection: SFTPConnectionConfig;
-  /** This party's own SFTP relay, which the invitation names. */
-  relayUrl: string;
-  /** The password typed for this run, held in memory only. */
-  password: string;
-  /** Drops the typed password. Called beside the update that records the
-   * run's failure or its outputs, so the render that first shows either has
-   * no password left to retry with. */
-  dropPassword: () => void;
-  /** Asks the operator whether to trust a server key seen for the first
-   * time. */
-  confirmPresentedKey: BrowserHostKeyTrustDeps["confirmPresentedKey"];
-}
-
 /**
  * The run half of the inviter console, started the moment the invitation is
  * minted: listen on the invitation's derived id, run the exchange when the
@@ -1947,10 +1929,8 @@ export function useInviterExchange({
       return { ...connection, psi, prepared };
     };
 
-    // A hosted SFTP run: first use checks the server's key with the operator,
-    // then the run signs in with the password typed for it and meets the
-    // partner in the shared directory, which assigns the handshake role. The
-    // SSH client loads here, on the first SFTP run, and on no other visit.
+    // A hosted SFTP run meets the partner in the shared directory, which
+    // assigns the handshake role.
     const sftpAcquire: Acquire = async (context) => {
       const { signal, onStage } = context;
       if (hostedSftp === undefined)
@@ -1960,38 +1940,14 @@ export function useInviterExchange({
       const token = browserRunInvitation(minted);
       const { psi, prepared } = await prepareRun(context);
       onStage(WAITING_STAGE_ID);
-      const { openSftpRunConnection, browserSftpHostKeyProbe } =
-        await import("@psi/transport/sftpRunConnection");
-      const endpoint = {
-        relayUrl: hostedSftp.relayUrl,
-        password: hostedSftp.password,
-      };
-      const { connection } = await establishBrowserHostKeyTrust(
-        hostedSftp.connection,
-        { attended: true, relay: "own" },
-        {
-          probe: browserSftpHostKeyProbe(endpoint),
-          confirmPresentedKey: hostedSftp.confirmPresentedKey,
-          enterServerFingerprint: () => Promise.resolve(undefined),
-        },
-      );
-      signal.throwIfAborted();
-      const waitUntil = Math.min(
-        Date.now() + DEFAULT_PEER_TIMEOUT_MS,
-        Date.parse(token.expires),
-      );
-      setListeningUntil(new Date(waitUntil));
-      const opened = await openSftpRunConnection({
-        ...endpoint,
-        connection: {
-          ...connection,
-          options: {
-            ...connection.options,
-            peerTimeoutMs: Math.max(1, waitUntil - Date.now()),
-          },
-        },
+      const opened = await openHostedSftpRun(
+        hostedSftp,
+        { basis: minted, expires: token.expires },
         signal,
-      });
+        (until) => {
+          if (!signal.aborted) setListeningUntil(until);
+        },
+      );
       return { ...opened, psi, prepared };
     };
 

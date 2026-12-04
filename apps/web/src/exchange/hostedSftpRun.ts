@@ -1,0 +1,163 @@
+/**
+ * A one-off browser SFTP run on the hosted build, on either side of the
+ * invitation: the connection typed for it, the relay it dials, the password
+ * held in memory for the run, and the server key a person confirmed, kept in
+ * this page's memory for later attempts on the same invitation
+ * (docs/spec/SFTP_CONNECTION.md, The browser SFTP path).
+ */
+
+import { useState } from "react";
+
+import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/core";
+
+import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
+import { invitationUsable } from "@psi/formatting";
+
+import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserHostKeyTrust";
+import type { RunConnection } from "@psi/transport/runConnection";
+import type { SFTPConnectionConfig } from "@alcove/core";
+
+/** What a confirmed server key is kept for. */
+export interface ConfirmedHostKeyScope {
+  /** The invitation the run belongs to, compared by identity. */
+  invitation: object;
+  /** The invitation's expiry; past it, the key is not recalled. */
+  expires: string | undefined;
+  relayUrl: string;
+  connection: SFTPConnectionConfig;
+}
+
+function connectionKey(scope: ConfirmedHostKeyScope): string {
+  const { host, port, path, username, hostKeyFingerprint } =
+    scope.connection.server;
+  return JSON.stringify([
+    scope.relayUrl,
+    host,
+    port,
+    path,
+    username,
+    hostKeyFingerprint,
+  ]);
+}
+
+/**
+ * The one server key confirmed in this page, for the invitation, relay and
+ * connection it was confirmed under. It is never written to storage, so it
+ * goes when the page closes; a different invitation, relay or connection, or
+ * the invitation's expiry, drops it.
+ */
+export class ConfirmedHostKeyMemory {
+  #kept: { invitation: object; key: string; fingerprint: string } | undefined;
+
+  /** The fingerprint kept for `scope`, or undefined where none is. */
+  recall(
+    scope: ConfirmedHostKeyScope,
+    now: Date = new Date(),
+  ): string | undefined {
+    const kept = this.#kept;
+    if (
+      kept === undefined ||
+      kept.invitation !== scope.invitation ||
+      kept.key !== connectionKey(scope) ||
+      (scope.expires !== undefined && !invitationUsable(scope.expires, now))
+    ) {
+      this.#kept = undefined;
+      return undefined;
+    }
+    return kept.fingerprint;
+  }
+
+  /** Keep `fingerprint` for `scope`, replacing any key kept before. */
+  keep(scope: ConfirmedHostKeyScope, fingerprint: string): void {
+    this.#kept = {
+      invitation: scope.invitation,
+      key: connectionKey(scope),
+      fingerprint,
+    };
+  }
+}
+
+/** A {@link ConfirmedHostKeyMemory} that lasts as long as the component. */
+export function useConfirmedHostKeyMemory(): ConfirmedHostKeyMemory {
+  const [memory] = useState(() => new ConfirmedHostKeyMemory());
+  return memory;
+}
+
+/** What a hosted SFTP run connects with, read each time a run starts. */
+export interface HostedSftpRun {
+  /** The SFTP connection, with no credential in it. */
+  connection: SFTPConnectionConfig;
+  /** The SFTP relay the run dials. */
+  relayUrl: string;
+  /** The password typed for this run, held in memory only. */
+  password: string;
+  /** Drops the typed password. Called beside the update that records the
+   * run's failure or its outputs, so the render that first shows either has
+   * no password left to retry with. */
+  dropPassword: () => void;
+  /** Asks the operator whether to trust a server key seen for the first
+   * time. */
+  confirmPresentedKey: BrowserHostKeyTrustDeps["confirmPresentedKey"];
+  /** The server key confirmed in this page, if any. */
+  confirmedKeys: ConfirmedHostKeyMemory;
+}
+
+/**
+ * Open a hosted SFTP run's connection: use the key confirmed earlier on this
+ * invitation where one is kept, otherwise check the server's key with the
+ * operator and keep it on a yes, then sign in with the typed password and
+ * meet the partner in the shared directory. The wait for the partner ends at
+ * the core peer wait or the invitation's expiry, whichever is first, and is
+ * reported through `onWaitUntil`. The SSH client loads here, on the first
+ * SFTP run.
+ */
+export async function openHostedSftpRun(
+  hosted: HostedSftpRun,
+  invitation: { basis: object; expires: string | undefined },
+  signal: AbortSignal,
+  onWaitUntil: (until: Date) => void = () => {},
+): Promise<RunConnection> {
+  const { openSftpRunConnection, browserSftpHostKeyProbe } =
+    await import("@psi/transport/sftpRunConnection");
+  const endpoint = { relayUrl: hosted.relayUrl, password: hosted.password };
+  const scope: ConfirmedHostKeyScope = {
+    invitation: invitation.basis,
+    expires: invitation.expires,
+    relayUrl: hosted.relayUrl,
+    connection: hosted.connection,
+  };
+  const kept = hosted.confirmedKeys.recall(scope);
+  const { connection, newPin } = await establishBrowserHostKeyTrust(
+    kept === undefined
+      ? hosted.connection
+      : {
+          ...hosted.connection,
+          server: { ...hosted.connection.server, hostKeyFingerprint: kept },
+        },
+    { attended: true },
+    {
+      probe: browserSftpHostKeyProbe(endpoint),
+      confirmPresentedKey: hosted.confirmPresentedKey,
+    },
+  );
+  if (newPin !== undefined) hosted.confirmedKeys.keep(scope, newPin);
+  signal.throwIfAborted();
+  const waitUntil = Math.min(
+    Date.now() + DEFAULT_PEER_TIMEOUT_MS,
+    invitation.expires === undefined
+      ? Infinity
+      : Date.parse(invitation.expires),
+  );
+  onWaitUntil(new Date(waitUntil));
+  return openSftpRunConnection({
+    ...endpoint,
+    connection: {
+      ...connection,
+      options: {
+        ...connection.options,
+        peerTimeoutMs: Math.max(1, waitUntil - Date.now()),
+      },
+    },
+    signal,
+  });
+}

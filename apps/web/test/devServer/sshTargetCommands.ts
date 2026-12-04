@@ -1,3 +1,4 @@
+import { createServer as createHttpsServer } from "node:https";
 import { createServer } from "node:http";
 import { once } from "node:events";
 
@@ -14,18 +15,19 @@ import {
   startCliSftpParty,
   stopCliSftpParty,
 } from "./sftpCliParty.ts";
+import { relayTlsCert } from "./relayTls.ts";
 
 import type {
   CliSftpPartyOutcome,
   CliSftpPartyRequest,
   CliSftpPartyStart,
 } from "./sftpCliParty.ts";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type {
   NativeSshdHostKeyType,
   NativeSshdServer,
 } from "@alcove/testkit/nativeSshd";
 import type { AddressInfo } from "node:net";
-import type { Server } from "node:http";
 import type { SftpRelay } from "@alcove/sftp-relay";
 
 /**
@@ -47,12 +49,17 @@ export interface SshTargetOptions {
   extraDirectives?: ReadonlyArray<string>;
   /** Also accept this password for {@link SshTarget.username}. */
   password?: string;
+  /** Serve the relay over `wss` under the run's test certificate
+   * (./relayTls.ts), as a relay url a page may save or an invitation may
+   * name must be. */
+  tls?: boolean;
 }
 
 /** A started target, as the page sees it. */
 export interface SshTarget {
   id: number;
-  /** The relay's `ws://` url, its path included. */
+  /** The relay's `ws://` url, or `wss://` one where started with `tls`, its
+   * path included. */
   relayUrl: string;
   username: string;
   hostKeyFingerprints: Partial<Record<NativeSshdHostKeyType, string>>;
@@ -91,9 +98,18 @@ async function startTarget(options: SshTargetOptions): Promise<SshTarget> {
       : { extraDirectives: options.extraDirectives }),
     ...(options.password === undefined ? {} : { password: options.password }),
   });
-  const server = createServer((_request, response) => {
+  const notFound = (_request: IncomingMessage, response: ServerResponse) => {
     response.writeHead(404).end();
-  });
+  };
+  let server: Server;
+  if (options.tls === true) {
+    const credentials = relayTlsCert();
+    if (credentials === null) {
+      await sshd.stop();
+      throw new Error("no test certificate can be minted for a wss relay here");
+    }
+    server = createHttpsServer(credentials, notFound);
+  } else server = createServer(notFound);
   const relay = attachSftpRelay(server, {
     target: { host: sshd.handle.host, port: sshd.handle.port },
     allowedOrigins: [options.origin],
@@ -106,7 +122,7 @@ async function startTarget(options: SshTargetOptions): Promise<SshTarget> {
   targets.set(id, { sshd, server, relay });
   return {
     id,
-    relayUrl: `ws://127.0.0.1:${port}${SFTP_RELAY_PATH}`,
+    relayUrl: `${options.tls === true ? "wss" : "ws"}://127.0.0.1:${port}${SFTP_RELAY_PATH}`,
     username: sshd.handle.usera.username,
     hostKeyFingerprints: sshd.handle.hostKeyFingerprints,
     remoteRoot: sshd.handle.remoteRoot,

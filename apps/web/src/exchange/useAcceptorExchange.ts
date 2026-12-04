@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import PSI from "@openmined/psi.js/psi_wasm_web";
 
 import {
+  InternalConsistencyError,
   assertFirstRoundWithinSetMaximum,
   getLogger,
   handshakeRoleForRendezvousRole,
@@ -54,6 +55,7 @@ import {
 } from "./exchangeRun";
 import { buildRunEvents } from "./runEvents";
 import { failureFor } from "./useInviterExchange";
+import { openHostedSftpRun } from "./hostedSftpRun";
 import { prepareAcceptorExchange } from "./acceptorExchange";
 import { useFailedRunRecord } from "./useFailedRunRecord";
 
@@ -80,6 +82,7 @@ import type { RunFailure, ServerJobRunChoices } from "./useInviterExchange";
 import type { AcceptedSignalingServer } from "@console/signalingServerModel";
 import type { ExchangeDriver } from "@psi/exchangeDriver";
 import type { ExchangeRun } from "./exchangeRun";
+import type { HostedSftpRun } from "./hostedSftpRun";
 import type { JobExchangeOptions } from "@jobContract/intentSchemas";
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { ReceiptsIntentFields } from "@psi/receiptsModel";
@@ -89,8 +92,8 @@ import type { Transport } from "@psi/transportChooser";
 const log = getLogger("useAcceptorExchange");
 
 /** The connection-endpoint channels the acceptor can drive, narrowed from the
- * token by {@link prepareAcceptedInvitation}: WebRTC always, file-drop or SFTP on
- * a console build. */
+ * token by {@link prepareAcceptedInvitation}: WebRTC and SFTP always, file-drop
+ * on a console build. */
 type AcceptEndpointChannel = AcceptableInvitation["endpoint"]["channel"];
 
 const ENDPOINT_CHANNEL_TRANSPORT: Record<AcceptEndpointChannel, Transport> = {
@@ -316,6 +319,10 @@ async function resolveJobInputSource(
  *  - The prepared exchange adopts the invitation's terms with the committed name
  *    and the confirm-columns edits ({@link prepareAcceptorExchange}).
  *
+ * On the hosted build an SFTP invitation runs in this browser through an SFTP
+ * relay ({@link openHostedSftpRun}), where the shared directory assigns the
+ * handshake role.
+ *
  * On a console build accepting a filedrop or SFTP invitation the console runs
  * the exchange through the job API instead ({@link acceptorServerJobConfig} ->
  * {@link createServerJobExchangeDriver}), mirroring the inviter's server-job
@@ -330,8 +337,11 @@ async function resolveJobInputSource(
  */
 export function useAcceptorExchange({
   launch,
+  hostedSftp,
 }: {
   launch: AcceptorLaunch | undefined;
+  /** A hosted SFTP accept's connection; unused on every other run. */
+  hostedSftp?: HostedSftpRun;
 }): {
   run: ExchangeRun;
   outputs: RunOutputs | undefined;
@@ -455,7 +465,8 @@ export function useAcceptorExchange({
     // The console transport this endpoint runs over, threaded to failureFor so a
     // console mounted-file create rejection (a workFile 400) names the file cause
     // and routes recovery to the file step. On a console build this is `filedrop`,
-    // `sftp` or `webrtc` (each -> server-job); off it, `browser` (-> WebRTC).
+    // `sftp` or `webrtc` (each -> server-job); off it, `browser` for WebRTC
+    // and `sftp` for SFTP, each run in this browser.
     const channel = transportForEndpointChannel(
       endpoint.channel,
       deploymentProfile() === "console",
@@ -482,17 +493,14 @@ export function useAcceptorExchange({
       );
     };
 
-    // The acceptor is the PSI initiator: it awaits the WASM library EARLY, to
-    // fail before dialing, then dials the inviter's derived id. The inverse of
-    // the inviter's late await.
-    const acquire: Acquire = async ({
+    // The acceptor awaits the WASM library EARLY, to fail before it connects,
+    // the inverse of the inviter's late await.
+    const prepareRun = async ({
       signal,
-      onCloseOutcome,
-      onStage,
       onStages,
       onPsiProgress,
       onRunNotice,
-    }) => {
+    }: Parameters<Acquire>[0]) => {
       const psi = loadPsiBackend(
         { loadWasm: () => PSI() as Promise<PSILibrary> },
         { isNode: false },
@@ -517,21 +525,25 @@ export function useAcceptorExchange({
       const undeclaredNotice = undeclaredColumnsRunNotice(prepared);
       if (undeclaredNotice !== undefined) onRunNotice(undeclaredNotice);
 
-      // Fail fast: await the WASM library before dialing, so a WASM-load failure
-      // is reported before this party publishes anything on the wire -- the
-      // inverse of the inviter's late await. The owner's later `await psi` on the
-      // same (now-resolved) promise is then instant.
+      // Fail fast: await the WASM library before connecting, so a WASM-load
+      // failure is reported before this party publishes anything on the wire.
+      // The owner's later `await psi` on the same (now-resolved) promise is
+      // then instant.
       await psi;
+      return { psi, prepared };
+    };
 
-      onStage(WAITING_STAGE_ID);
-      // Dial the inviter's derived id. acquire runs only on the browser path,
-      // which the selection below reaches only for a WebRTC endpoint; narrow to
-      // it fail-closed so a mis-selected non-WebRTC endpoint aborts rather than
-      // reaching dialAsAcceptor with an undrivable locator. dialAsAcceptor and
-      // the open after it each tear down their own failure, so acquisition
-      // stays atomic without a redundant destroy here.
+    // Dial the inviter's derived id. dialAsAcceptor and the open after it
+    // each tear down their own failure, so acquisition stays atomic without a
+    // redundant destroy here.
+    const acquire: Acquire = async (context) => {
+      const { signal, onCloseOutcome, onStage, onRunNotice } = context;
       if (endpoint.channel !== "webrtc")
-        throw new Error("the browser acceptor path requires a WebRTC endpoint");
+        throw new InternalConsistencyError(
+          "a WebRTC accept reached the browser with another endpoint",
+        );
+      const { psi, prepared } = await prepareRun(context);
+      onStage(WAITING_STAGE_ID);
       const relayPlan = await relayPlanForRun(
         token.sharedSecret,
         endpoint.relay,
@@ -566,15 +578,40 @@ export function useAcceptorExchange({
       return { ...connection, psi, prepared };
     };
 
+    // A hosted SFTP accept meets the inviter in the shared directory, which
+    // assigns the handshake role.
+    const sftpAcquire: Acquire = async (context) => {
+      if (hostedSftp === undefined)
+        throw new InternalConsistencyError(
+          "an SFTP accept reached the browser with no connection",
+        );
+      const { psi, prepared } = await prepareRun(context);
+      context.onStage(WAITING_STAGE_ID);
+      const opened = await openHostedSftpRun(
+        hostedSftp,
+        { basis: invitation, expires: token.expires },
+        context.signal,
+      );
+      return { ...opened, psi, prepared };
+    };
+
     const browserDriver = (): ExchangeDriver<RunOutputs> =>
-      createBrowserExchangeDriver<RunOutputs>({
-        acquire,
-        exchangeRole: handshakeRoleForRendezvousRole("acceptor"),
-        sharedSecret: token.sharedSecret,
-        expires: token.expires,
-        ...(current.signer !== undefined && { signer: current.signer }),
-        generateOutput,
-      });
+      endpoint.channel === "sftp"
+        ? createBrowserExchangeDriver<RunOutputs>({
+            acquire: sftpAcquire,
+            sharedSecret: token.sharedSecret,
+            expires: token.expires,
+            ...(current.signer !== undefined && { signer: current.signer }),
+            generateOutput,
+          })
+        : createBrowserExchangeDriver<RunOutputs>({
+            acquire,
+            exchangeRole: handshakeRoleForRendezvousRole("acceptor"),
+            sharedSecret: token.sharedSecret,
+            expires: token.expires,
+            ...(current.signer !== undefined && { signer: current.signer }),
+            generateOutput,
+          });
 
     // The intent arm the console runs this accept over: an SFTP endpoint takes
     // the sftp arm (the console connects to the operator-authored server), a
@@ -642,15 +679,15 @@ export function useAcceptorExchange({
     };
 
     // The launch reaches this hook only for an endpoint prepareAcceptedInvitation
-    // admitted -- WebRTC off the console (-> browser), or any console accept
-    // (-> server-job) --
+    // admitted -- WebRTC or SFTP off the console (-> browser), or any console
+    // accept (-> server-job) --
     // so the selection is one of those two live kinds. A residual non-drivable kind
     // (a save-file, which the guard fails closed before a launch can exist) is
     // shown as the run's own failure alert rather than thrown out of the start
     // effect, which would crash the render.
     // The sftp-configured flag is the selector's sftp-only input; an accepted sftp
-    // endpoint still resolves to server-job with it false (the connection is
-    // authored before launch), so it is passed constant false here.
+    // endpoint still resolves to server-job with it false on the console (the
+    // connection is authored before launch), so it is passed constant false here.
     const selection = selectExchangeDriver(channel, deploymentProfile(), false);
     if (selection.kind === "save-file") {
       setFailure(
@@ -669,6 +706,7 @@ export function useAcceptorExchange({
     // reports, and it chooses that refusal's copy.
     const raiseFailure = (category: ExchangeErrorCategory, error: unknown) => {
       setRun((prev) => runWithFailure(prev));
+      hostedSftp?.dropPassword();
       if (error instanceof JobAcceptanceRefusedError) {
         setFailure({
           category: "config",
@@ -707,7 +745,10 @@ export function useAcceptorExchange({
       client: jobApiClient,
       raiseFailure,
       setRun,
-      setOutputs,
+      setOutputs: (next) => {
+        setOutputs(next);
+        hostedSftp?.dropPassword();
+      },
       setRotatedSecret,
       setWarnings,
       setReattached,
@@ -731,6 +772,7 @@ export function useAcceptorExchange({
         whenDiagnostic(() => console.error(error));
         setFailure(failureFor("exchange", error));
         setRun((prev) => runWithFailure(prev));
+        hostedSftp?.dropPassword();
         return;
       }
       await driver.run(runEvents);

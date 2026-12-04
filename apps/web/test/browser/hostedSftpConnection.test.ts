@@ -241,12 +241,10 @@ describe("the first-use check of the server's key", () => {
         channel: "sftp",
         server: { host: "sftp.example.org", username: "ana" },
       },
-      { attended: true, relay: "own" },
+      { attended: true },
       {
         probe: () => Promise.resolve(PRESENTED),
         confirmPresentedKey: (presented, server) => confirm(presented, server),
-        enterServerFingerprint: () =>
-          Promise.reject(new Error("not asked through the party's own relay")),
       },
     );
     // Settled here, so a refusal is not unhandled while the dialog is open.

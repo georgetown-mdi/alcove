@@ -326,7 +326,7 @@ describe("runExchangeLifecycle", () => {
     expect(peer.disconnect).toHaveBeenCalled();
   });
 
-  test("runs in the role the connection's rendezvous assigned and advertises its observed host key", async () => {
+  test("runs in the role the connection's rendezvous assigned, breaks a role tie on identity as the CLI does on SFTP, and advertises its observed host key", async () => {
     const { mc } = makeFakeMc();
     const observedHostKey = {
       fingerprint: `SHA256:${"A".repeat(43)}`,
@@ -337,6 +337,7 @@ describe("runExchangeLifecycle", () => {
         connection: mc,
         release: () => {},
         handshakeRole: "responder",
+        channel: "sftp",
         observedHostKey,
         psi: Promise.resolve({} as PSILibrary),
         prepared: STUB_PREPARED,
@@ -357,6 +358,7 @@ describe("runExchangeLifecycle", () => {
     );
     const [, role, , options] = mockedRunExchange.mock.calls[0];
     expect(role).toBe("responder");
+    expect(options.breakRoleTieOnIdentity).toBe(true);
     expect(options.observedHostKey).toEqual(observedHostKey);
     options.onHostKeyDivergence?.("the two parties saw different keys");
     expect(s.onWarning).toHaveBeenCalledWith(
@@ -386,6 +388,28 @@ describe("runExchangeLifecycle", () => {
     expect(mockedRunExchange.mock.calls[0][1]).toBe("initiator");
     expect(mockedRunExchange.mock.calls[0][3]).not.toHaveProperty(
       "observedHostKey",
+    );
+  });
+
+  test("a connection that names no channel is WebRTC, whose role tie goes to the initiator", async () => {
+    const { mc } = makeFakeMc();
+    const acquire: Acquire = () =>
+      Promise.resolve({
+        connection: mc,
+        release: () => {},
+        psi: Promise.resolve({} as PSILibrary),
+        prepared: STUB_PREPARED,
+      });
+
+    await runExchangeLifecycle({
+      acquire,
+      exchangeRole: "initiator",
+      signal: new AbortController().signal,
+      ...seams(),
+    });
+
+    expect(mockedRunExchange.mock.calls[0][3].breakRoleTieOnIdentity).toBe(
+      false,
     );
   });
 

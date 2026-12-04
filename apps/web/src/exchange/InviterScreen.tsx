@@ -237,6 +237,7 @@ import { TopBar } from "./TopBar";
 import { YourFileSection } from "./YourFileSection";
 import { serverJobPeerWindowBody } from "./RunSurface";
 import { timelineSteps } from "./exchangeRun";
+import { useConfirmedHostKeyMemory } from "./hostedSftpRun";
 import { useHostKeyConfirmation } from "./HostKeyConfirmDialog";
 
 import {
@@ -831,6 +832,7 @@ export function InviterScreen() {
   );
   const { confirmPresentedKey, dialog: hostKeyDialog } =
     useHostKeyConfirmation();
+  const confirmedKeys = useConfirmedHostKeyMemory();
   // Which tuning controls the chosen transport can hold: the SFTP session mode
   // applies only where a session exists.
   const tuningCapabilities = connectionTuningCapabilitiesFor(transport);
@@ -888,6 +890,7 @@ export function InviterScreen() {
         password: sftpPassword,
         dropPassword: () => setSftpPassword(""),
         confirmPresentedKey,
+        confirmedKeys,
       },
     }),
   });

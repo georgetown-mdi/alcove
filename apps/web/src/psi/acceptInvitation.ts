@@ -6,6 +6,7 @@ import {
   countOnlyShapeViolation,
   decodeInvitation,
   deriveAcceptedLinkageTerms,
+  isBareSftpHost,
   isInvitationExpired,
   resolveLinkageCardinality,
   sanitizeErrorForDisplay,
@@ -38,7 +39,8 @@ export interface AcceptableInvitation {
   token: InvitationToken;
   /** The token's endpoint, narrowed to the channels this build can drive
    * ({@link endpointDrivableHere}). An SFTP endpoint contains only its
-   * credential-free locator; the operator authors the rest in the console. */
+   * credential-free locator; the operator authors the rest in the console,
+   * or types it in this browser on the hosted build. */
   endpoint: WebRTCEndpoint | FileDropEndpoint | SFTPEndpoint;
   /** The invitation as it was decoded, which a console acceptance hands the
    * console for `alcove accept` to read. */
@@ -83,6 +85,10 @@ export async function prepareAcceptedInvitation(
         "accept, so it cannot be run here.",
     );
   }
+  if (endpoint.channel === "sftp" && profile !== "console") {
+    const refusal = browserSftpEndpointRefusal(endpoint);
+    if (refusal !== undefined) throw new Error(refusal);
+  }
 
   // The two refusals `deriveAcceptedLinkageTerms` applies on the launch path,
   // raised here before the consent screen.
@@ -93,7 +99,7 @@ export async function prepareAcceptedInvitation(
 }
 
 /**
- * Whether this build can drive an endpoint: WebRTC always, file-drop and SFTP
+ * Whether this build can drive an endpoint: WebRTC and SFTP always, file-drop
  * on a console build only. The switch has no default, so a new channel fails
  * to compile here until classified.
  */
@@ -103,11 +109,34 @@ function endpointDrivableHere(
 ): boolean {
   switch (endpoint.channel) {
     case "webrtc":
+    case "sftp":
       return true;
     case "filedrop":
-    case "sftp":
       return profile === "console";
   }
+}
+
+/**
+ * Why this browser cannot run an SFTP invitation's endpoint, or undefined
+ * where it can: it runs one shared directory on a server named by a plain
+ * address.
+ */
+function browserSftpEndpointRefusal(
+  endpoint: SFTPEndpoint,
+): string | undefined {
+  if (endpoint.inboundPath !== undefined || endpoint.outboundPath !== undefined)
+    return (
+      "This invitation uses separate inbound and outbound SFTP directories, " +
+      "which this browser does not run. Accept it with the Alcove " +
+      "command-line tool instead."
+    );
+  if (!isBareSftpHost(endpoint.host))
+    return (
+      "This invitation names an SFTP server that is not a plain address, so " +
+      "this browser cannot run it. Accept it with the Alcove command-line " +
+      "tool instead."
+    );
+  return undefined;
 }
 
 /**
