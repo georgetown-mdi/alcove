@@ -189,7 +189,7 @@ Before any name in the zone serves, read its plan, its Logpush jobs and its Web 
 
 ### Redirecting to the second zone
 
-With `second_zone_id` set, `cloudflare_ruleset.redirects` answers every request on the first zone's site names with a `301` to the same path and query on the second zone's counterpart: the apex to the apex, `www` to the apex in one step, and the two public names and the demo site's name to theirs. The relay host's DNS-only names are not proxied, so no redirect rule reaches them, and they keep serving from the first zone.
+With `second_zone_id` set, `cloudflare_ruleset.redirects` answers every request on the first zone's site names with a `301` to the same path and query on the second zone's counterpart: the apex to the apex, `www` to the apex in one step, and the two public names and the demo site's name to theirs. The relay host's DNS-only names are not proxied, so no redirect rule reaches them, and they keep serving from the first zone. There is no separate switch: applying this root with `second_zone_id` set turns the redirect on, whatever else the apply is for.
 
 - **What stays:** the first zone's records and Pages custom domains are unchanged. The records stay proxied, so a request reaches the edge, which answers it with the redirect before it reaches Pages.
 - **The plan:** an in-place update of `cloudflare_ruleset.redirects`, its `www_to_apex` rule replaced by the five rules `zone.tf` lists, and nothing else. Not yet observed: no plan has listed the five rules, whose form is the applied `www` rule's.
@@ -280,7 +280,7 @@ Both public names are custom domains of the Pages project, each a proxied DNS re
 
 The root also declares the zone's own records:
 
-- **The site names redirect.** With the second zone set, every request on `data-bridge.org`, `www.data-bridge.org`, `psi.data-bridge.org`, `staging.data-bridge.org` and `demo.data-bridge.org` is answered at the edge with a `301` to the same path and query on its counterpart in `alcoveproject.org`, `www` going to the apex ([Redirecting to the second zone](#redirecting-to-the-second-zone)). Without it, `www.data-bridge.org` alone redirects, to the project site at `https://data-bridge.org`.
+- **The site names redirect.** With the second zone set, every request on `data-bridge.org`, `www.data-bridge.org`, `psi.data-bridge.org`, `staging.data-bridge.org` and `demo.data-bridge.org` is answered at the edge with a `301` to the same path and query on its counterpart in `alcoveproject.org`, `www` going to the apex ([Redirecting to the second zone](#redirecting-to-the-second-zone)). There is no separate switch: applying this root with `second_zone_id` set turns this redirect on. Without it, `www.data-bridge.org` alone redirects, to the project site at `https://data-bridge.org`.
 - **No mail.** No name in the zone sends or receives mail. Each name that answers with an address has a null MX (RFC 7505) and SPF `v=spf1 -all`, and DMARC `p=reject` at `_dmarc.data-bridge.org` covers every name, with no report address.
 - **CAA** records limit certificate issuance to the authorities that issue for the zone's names: Cloudflare's edge and Pages certificates, and Let's Encrypt for the relay host ([Certificate authorities](#certificate-authorities)).
 - **DNSSEC** is on, with the DS record at the registry ([DNSSEC](#dnssec)).

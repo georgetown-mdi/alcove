@@ -16,7 +16,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 
 ### Changed
 
-- BREAKING: the hosted web app is at `https://psi.alcoveproject.org`, the demo site at `demo.alcoveproject.org`, and the guides and documentation at `alcoveproject.org`; each `data-bridge.org` name redirects to its counterpart. `alcove invite https://psi.data-bridge.org` stops, since the CLI does not follow the redirect: give it the new address. A browser keeps the web app's saved exchanges, signing identities, and installed app per address, so a recurring exchange saved at the earlier address comes across only as a backup downloaded there before it redirected. See `docs/WEB_APP.md`.
+- BREAKING: the hosted web app is at `https://psi.alcoveproject.org`, the demo site at `demo.alcoveproject.org`, and the guides and documentation at `alcoveproject.org`; each `data-bridge.org` name redirects to its counterpart. `alcove invite https://psi.data-bridge.org` stops, since the CLI does not follow the redirect: give it the new address. A browser keeps the web app's saved exchanges, signing identities, and installed app per address, so what was saved at the earlier address stays with it and, since it redirects, cannot be reached; a recurring exchange comes across only as a backup taken there before the redirect. See `docs/WEB_APP.md`.
 
 ## [0.9.0-beta.1] - 2026-11-11
 
