@@ -71,7 +71,7 @@ tofu import cloudflare_zone_setting.min_tls_version '<zone-id>/min_tls_version'
 tofu import cloudflare_zone_setting.hsts '<zone-id>/security_header'
 ```
 
-The minimum TLS version is the one setting a state that already holds the others lacks. Until it is in state, `tofu plan -detailed-exitcode` exits `2` and lists `cloudflare_zone_setting.min_tls_version` as a create; import it with the line above, and the plan lists it as an update to `1.2` from the zone's current value, which the apply with the apply token sets. The plan exits `0` again only after that apply. The second zone's is imported or created with the rest of its baseline ([Adopting or creating it](#adopting-or-creating-it)).
+The minimum TLS version is the one setting a state that already holds the others lacks. Until it is in state, `tofu plan -detailed-exitcode` exits `2` and lists `cloudflare_zone_setting.min_tls_version` as a create; import it with the line above, and the plan lists it as an update to `1.2` only when the zone's current value differs, which the apply with the apply token sets. The plan exits `0` once the zone's value is `1.2`, after that apply or at once when it already is. The second zone's is imported or created with the rest of its baseline ([Adopting or creating it](#adopting-or-creating-it)).
 
 The Pages project and its domains are imported the same way, under the same names, with these import ids, measured on the web application's project on 2026-10-22:
 
@@ -102,7 +102,7 @@ Import the ruleset only when the zone already has an entry point for the redirec
 
 Run `tofu plan -detailed-exitcode`. Its exit code is the answer: `0` the zone and the Pages project match this root, `2` they differ and the plan lists how, `1` the plan could not run. Read a `2` as follows:
 
-- **`~` on a `cloudflare_zone_setting`, or on `content` or `proxied` of a record.** An edge setting or a record was changed in the dashboard; for `min_tls_version`, a value other than `1.2` before its first apply is the zone's own setting, not a drift. Apply to put it back, or change `cloudflare.tf` and apply, if the change was meant.
+- **`~` on a `cloudflare_zone_setting`, or on `content` or `proxied` of a record.** An edge setting or a record was changed in the dashboard. Apply to put it back, or change `cloudflare.tf` and apply, if the change was meant.
 - **`~` on the Pages project or a domain.** A project setting was changed in the dashboard. The same choice.
 - **`~` on `cloudflare_ruleset.redirects` or `cloudflare_zone_dnssec.zone`.** A redirect rule or the DNSSEC setting was changed in the dashboard. The same choice; for DNSSEC, read [DNSSEC](#dnssec) first.
 - **Anything that must be replaced.** Stop and read it. `prevent_destroy` makes the plan fail for the records and the project rather than proposing it.
