@@ -15,8 +15,7 @@ export { MAX_TRANSFORM_PATTERN_WEIGHTED_SIZE };
 // Refuses a partner-supplied transform pattern outside the linear-time
 // engine's dialect or over its weighted-size cap at terms validation, before
 // either party commits. See
-// docs/spec/TRANSFORM_REGEX_DIALECT.md#transform-regular-expression-dialect and
-// docs/spec/TRANSFORM_REGEX_DIALECT.md#transform-regex-linear-time-dialect.
+// docs/spec/TRANSFORM_REGEX_DIALECT.md#transform-regular-expression-dialect.
 
 /**
  * The `params` key for the raw pattern of each standardization function
