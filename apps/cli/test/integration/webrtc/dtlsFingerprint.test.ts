@@ -248,11 +248,14 @@ function endingOf(wait: Promise<unknown>): Promise<Ending> {
 
 // The peer test above leaves the offering peer reading `connected` when its
 // offer is changed; this is what the CLI's connection code does with that.
-test("between two CLI parties with the offer's fingerprint changed, the offering party fails before its channel-open budget, its data channel closed unopened and nothing delivered", async () => {
+test("between two CLI parties with the offer's fingerprint changed, both report a path failure and the offering party fails before its channel-open budget, its data channel closed unopened and nothing delivered", async () => {
   const sharedSecret = generateSharedSecret();
   const channelsOpened: Array<Role> = [];
   const messagesDelivered: Array<Role> = [];
-  const inviterPathFailures: Array<WebRtcPathFailure> = [];
+  const pathFailures: Record<Role, Array<WebRtcPathFailure>> = {
+    inviter: [],
+    acceptor: [],
+  };
   const watch = (role: Role, channel: RTCDataChannel): void => {
     channel.stateChanged.subscribe((state) => {
       if (state === "open") channelsOpened.push(role);
@@ -277,7 +280,7 @@ test("between two CLI parties with the offer's fingerprint changed, the offering
       rendezvousTimeoutMs: 60_000,
       closeFlushTimeoutMs: 5_000,
       onPathFailed: (failure) => {
-        if (role === "inviter") inviterPathFailures.push(failure);
+        pathFailures[role].push(failure);
       },
       peerConnectionFactory: (configuration: WeriftPeerConfiguration) => {
         const peer = new RTCPeerConnection(configuration);
@@ -315,7 +318,8 @@ test("between two CLI parties with the offer's fingerprint changed, the offering
   await new Promise((resolve) => setTimeout(resolve, SETTLE_AFTER_FAILURE_MS));
 
   expect(inviter.opened).toBe(false);
-  expect(inviterPathFailures).toEqual(["connection-failed"]);
+  expect(pathFailures.inviter).toEqual(["connection-failed"]);
+  expect(pathFailures.acceptor).toEqual(["connection-failed"]);
   expect(acceptor.opened).toBe(false);
   expect(!acceptor.opened && String(acceptor.error)).toMatch(
     "the data channel closed before it opened",

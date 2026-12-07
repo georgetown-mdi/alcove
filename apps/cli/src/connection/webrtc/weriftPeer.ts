@@ -484,7 +484,8 @@ export interface WebRtcPeerOptions {
  * A failure of the path to the partner that a fallback starts on:
  * - `channel-not-opened`: the channel-open budget expired, whether or not
  *   another attempt follows;
- * - `connection-failed`: the peer connection reported `failed`;
+ * - `connection-failed`: the peer connection reported `failed`, or its data
+ *   channel closed before it opened;
  * - `signaling-unreachable`: a registration with the coordination server
  *   failed with no refusal from it, or its socket dropped and so failed the
  *   wait. A certificate that did not verify is not one.
@@ -2333,6 +2334,7 @@ class Negotiation {
     channel.onopen = settleOpen;
     channel.onclose = () => {
       this.stopChannelOpenDeadline();
+      this.pathFailed("connection-failed");
       this.fail(
         new ConnectionError(
           "the data channel closed before it opened",
