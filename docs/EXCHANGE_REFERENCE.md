@@ -1895,9 +1895,9 @@ The cells:
 | `authentication.expires` | not applicable | refused | refused |
 | `authentication.token_max_age_days` | carried | authored | authored |
 | **[Signing](#signing)** | | | |
-| `signing.mode` | carried | authored | opens and is carried with a notice, but refused at run (a mode of `none` asks for no receipt and runs) |
-| `signing.identity_file` | carried | carried with a notice (a signed run waits for converting, which replaces it with a location you pick in the console) | opens and is carried with a notice, but refused at run |
-| `signing.partner_fingerprint` | authored (pinned on first contact) | authored | opens and is carried with a notice, but refused at run |
+| `signing.mode` | carried | authored | carried with a notice (a mode of `none` asks for no receipt and runs; `certificate` runs once imported with its key file and the identity you choose for it; `session-derived` is refused with the key file and does not run) |
+| `signing.identity_file` | carried | carried with a notice (a signed run waits for converting, which replaces it with a location you pick in the console) | carried (the browser opens no file it names; imported with its key file, you load the identity yourself or choose one already in the browser; the export names the file this browser offered where the configuration named none) |
+| `signing.partner_fingerprint` | authored (pinned on first contact) | authored | carried (the fingerprint a run checks the partner against, once imported with its key file), and authored where none is set (pinned on first contact) |
 | **Other top-level settings** | | | |
 | `retention_disposition` | carried | authored | authored |
 | `include_own_columns` | carried | authored | authored |
