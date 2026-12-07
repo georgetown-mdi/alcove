@@ -10,7 +10,7 @@ resolving its own round from the grouping the round's two frames hold,
 specified in
 [PROTOCOL.md](../spec/PROTOCOL.md#linkage-strategies-cascade-and-single-pass)
 ("Linkage strategies: cascade and single-pass") and
-[Fan-out runs under both linkage strategies](../spec/PROTOCOL.md#fan-out-runs-under-both-linkage-strategies).
+[Fan-out runs under both linkage strategies](../spec/FAN_OUT_MATCHING.md#fan-out-runs-under-both-linkage-strategies).
 This note records the design panel's finding on why the cascade's existing
 frames could not support the naive realization, and the protocol sketch that
 finding pointed at -- the sketch the shipped realization is built on. See
@@ -18,7 +18,7 @@ finding pointed at -- the sketch the shipped realization is built on. See
 
 This is design rationale. Nothing here binds an implementation; the normative
 rows live in
-[PROTOCOL.md](../spec/PROTOCOL.md#fan-out-matching-multi-value-key-candidates),
+[FAN_OUT_MATCHING.md](../spec/FAN_OUT_MATCHING.md#fan-out-matching-multi-value-key-candidates),
 and this note does not restate them. The resolution rule fan-out realizes
 under `single-pass`, the divergence hazard it closes, and the alternatives
 weighed to reach that strategy choice are recorded in
@@ -76,13 +76,13 @@ Realizing cascade fan-out was a larger change to the round loop with no
 correctness result worked out yet, not a gap in coverage of shipped behavior.
 This note exists so that the spec started from the timing defect above rather
 than re-discovering it, and reproduces the resolution rule
-[PROTOCOL.md](../spec/PROTOCOL.md#fan-out-matching-multi-value-key-candidates)
+[FAN_OUT_MATCHING.md](../spec/FAN_OUT_MATCHING.md#fan-out-matching-multi-value-key-candidates)
 already fixes rather than inventing a second one.
 
 The refusal that remains is not the strategy's: a count-only exchange
 refuses a fan-out in a party's own standardization for reasons of its own,
 while a both-sided `deduplicate` resolves one under either strategy
-([The combinations that stay unsupported](../spec/PROTOCOL.md#the-combinations-that-stay-unsupported)).
+([The combinations that stay unsupported](../spec/FAN_OUT_MATCHING.md#the-combinations-that-stay-unsupported)).
 
 ## What the spec had to resolve
 
@@ -104,11 +104,11 @@ checks
 [the normative double-match case](../spec/PROTOCOL.md#the-normative-double-match-case),
 [what the cascade realization owes](../spec/PROTOCOL.md#what-the-cascade-realization-owes),
 and
-[the combinations that stay unsupported](../spec/PROTOCOL.md#the-combinations-that-stay-unsupported).
+[the combinations that stay unsupported](../spec/FAN_OUT_MATCHING.md#the-combinations-that-stay-unsupported).
 The disclosure the grouping pays is a row of
-[The disclosure delta fan-out pays](../spec/PROTOCOL.md#the-disclosure-delta-fan-out-pays)
+[The disclosure delta fan-out pays](../spec/FAN_OUT_MATCHING.md#the-disclosure-delta-fan-out-pays)
 and its version consequence a paragraph of
-[Wire-format deltas](../spec/PROTOCOL.md#wire-format-deltas-existing-frames-only-and-no-version-bump),
+[Wire-format deltas](../spec/FAN_OUT_MATCHING.md#wire-format-deltas-existing-frames-only-and-no-version-bump),
 both sections above it. One reason stated above is
 corrected there: round `j + 1`'s candidate sets do not diverge, each party
 computing its own removals from its own round output and its own incidence,

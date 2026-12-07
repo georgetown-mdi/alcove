@@ -65,7 +65,7 @@ function parseDateWidthBound(
  * replace the width, `pad_left` raises it, `null_if` and `filter_regex` pass
  * it through, and every other step clears it, since clearing is always safe
  * and too small a width refuses a valid row. A derived width is at least 1. See
- * docs/spec/PROTOCOL.md#the-width-bound-a-per-key-candidate-cap-the-terms-declare.
+ * docs/spec/FAN_OUT_MATCHING.md#the-width-bound-a-per-key-candidate-cap-the-terms-declare.
  */
 export function elementValueWidthBound(
   steps: readonly TransformStep[] | undefined,

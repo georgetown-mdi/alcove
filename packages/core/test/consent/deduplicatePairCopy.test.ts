@@ -105,7 +105,7 @@ describe("the fan-out note", () => {
     // The note renders under every duplicate-matching pair, so it states no
     // pairing count; the pair's own sentence and the chained-grouping fact
     // state what each pair discloses. The removal and grouping sentences are
-    // docs/spec/PROTOCOL.md's, The disclosure delta fan-out pays.
+    // docs/spec/FAN_OUT_MATCHING.md's, The disclosure delta fan-out pays.
     expect(CONSENT_FACTS.fanOutCandidates.note).toBe(
       "A match on this key can rest on one part of a value, such as one word " +
         "of a name, which is weaker evidence than the whole value. A record " +

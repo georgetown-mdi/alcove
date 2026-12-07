@@ -29,7 +29,7 @@ const both: Output = { expectsOutput: true, shareWithPartner: true };
 
 // One key whose element splits its value into tokens, so a row realizing more
 // candidates than the width bound admits is dropped rather than refusing the
-// run. A declared fan-out runs under either strategy (docs/spec/PROTOCOL.md,
+// run. A declared fan-out runs under either strategy (docs/spec/FAN_OUT_MATCHING.md,
 // Fan-out runs under both linkage strategies). The delimiter is the space the
 // name cleaning leaves between tokens: it runs ahead of the element transform,
 // and it is what turns every other separator into one.

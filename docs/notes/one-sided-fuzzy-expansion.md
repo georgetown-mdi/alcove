@@ -4,7 +4,7 @@ title: "One-Sided Fuzzy Expansion"
 
 # One-sided fuzzy expansion: which party enumerates the variants
 
-_Status: decided, built, and applied. The normative rows -- the classification, the expanding party, the ceilings, and the refusals -- are in [PROTOCOL.md](../spec/PROTOCOL.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions); this note records the model behind them and what was set aside. See [docs/notes/README.md](README.md)._
+_Status: decided, built, and applied. The normative rows -- the classification, the expanding party, the ceilings, and the refusals -- are in [FAN_OUT_MATCHING.md](../spec/FAN_OUT_MATCHING.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions); this note records the model behind them and what was set aside. See [docs/notes/README.md](README.md)._
 
 Fuzzy linkage keys were described in one breath -- "generate the variants of the value and intersect the widened sets" -- as though transposing two digits of an SSN and comparing single-character edits were one mechanism. They are two, and the difference decides how many parties execute the expansion. Getting it wrong is not a crash: it is a run that quietly costs twice the work, or one that quietly matches fewer records than the agreed terms describe.
 
@@ -45,7 +45,7 @@ A key's `swap` names two elements whose values may have been entered the wrong w
 - **One-sided expansion.** The receiver assembles both orders and the sender the authored one. Two orders are the whole set the pair admits, so it is a full variant like a transposition.
 - **Sorting on both parties.** Each party places the pair's two values in sorted order, so a record and its reversed partner build one string.
 
-The two match the same value pairs. Sorting was taken because it adds no candidate: a swap key's width is 1 in both roles, so it costs no value slots and no receiver-case declaration. Both parties also read the key's elements in one order. A party's own reversed pair collides in both roles rather than only where that party expands, so the swap leaves the role-dependence limit in [PROTOCOL.md](../spec/PROTOCOL.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions) to the fuzzy kinds. The cost is a mixed-build pair: a build that sorts and one that expands do not meet on the same records, a limit the spec states.
+The two match the same value pairs. Sorting was taken because it adds no candidate: a swap key's width is 1 in both roles, so it costs no value slots and no receiver-case declaration. Both parties also read the key's elements in one order. A party's own reversed pair collides in both roles rather than only where that party expands, so the swap leaves the role-dependence limit in [FAN_OUT_MATCHING.md](../spec/FAN_OUT_MATCHING.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions) to the fuzzy kinds. The cost is a mixed-build pair: a build that sorts and one that expands do not meet on the same records, a limit the spec states.
 
 It is delivered at the key-read layer rather than as a fuzzy kind because the expansion sees one element's value at a time and cannot reach a sibling's, and because a swap reorders a key's arrangement where a fuzzy kind widens one element.
 

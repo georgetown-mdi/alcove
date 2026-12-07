@@ -425,7 +425,7 @@ export function matchedPairCount(associationTable: AssociationTable): number {
  * ({@link partyFansOut}) under a combination with no resolution for one,
  * before anything goes on the wire: a `psi` exchange whose
  * `linkage_strategy` is off the candidate-set allowlist
- * (docs/spec/PROTOCOL.md, The combinations that stay unsupported). A
+ * (docs/spec/FAN_OUT_MATCHING.md, The combinations that stay unsupported). A
  * count-only exchange resolves every declared width
  * ({@link termsResolveCandidateSets}).
  *

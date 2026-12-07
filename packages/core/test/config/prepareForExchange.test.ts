@@ -568,7 +568,7 @@ describe("prepareForExchange: a fan-out under psi-c", () => {
 
 describe("prepareForExchange: a fan-out transform runs under single-pass", () => {
   // The admitted half of the rule: both linkage strategies match a record's
-  // whole candidate set (docs/spec/PROTOCOL.md, Fan-out matching), so both
+  // whole candidate set (docs/spec/FAN_OUT_MATCHING.md, Fan-out matching), so both
   // authoring surfaces prepare and reach the terms exchange rather than being
   // refused. Single-pass is the strategy driven here because it is the one
   // whose declared width the prepared exchange records.

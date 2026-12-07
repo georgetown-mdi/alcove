@@ -203,7 +203,7 @@ export function expandsOnReceiverOnly(kind: GenerateFuzzyComparisons): boolean {
  * values to {@link assertFuzzyExpansionAccepts}: true for the three date kinds,
  * so the sender refuses a value that is not a canonical date as the receiver's
  * expansion does, and whether a run completes does not depend on which party
- * receives. See docs/spec/PROTOCOL.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions.
+ * receives. See docs/spec/FAN_OUT_MATCHING.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions.
  */
 export function checksInputWithoutExpanding(
   kind: GenerateFuzzyComparisons,
@@ -226,7 +226,7 @@ export function checksInputWithoutExpanding(
  * `valueWidthBound` (`elementValueWidthBound`) is clamped to
  * {@link MAX_FUZZY_EXPANSION_INPUT_LENGTH}, which also applies when it is
  * `undefined`. Pure, so both parties derive the same factor. See
- * docs/spec/PROTOCOL.md#the-width-bound-a-per-key-candidate-cap-the-terms-declare.
+ * docs/spec/FAN_OUT_MATCHING.md#the-width-bound-a-per-key-candidate-cap-the-terms-declare.
  */
 export function fuzzyCandidateCeiling(
   kind: GenerateFuzzyComparisons,

@@ -18,7 +18,7 @@
 //   - RAGGED, from a sender that declares a fan-out: per (key, record) a count
 //     word then that many value-index words, strictly ascending within the cell,
 //     with no absent marker -- an empty cell is a count of 0 (docs/spec/
-//     PROTOCOL.md, Wire-format deltas: existing frames only, and no version bump).
+//     FAN_OUT_MATCHING.md, Wire-format deltas: existing frames only, and no version bump).
 //
 // Both are read on the receiver from authenticated session state alone, so a
 // delta in either -- the marker value, the word order, the count prefix, the

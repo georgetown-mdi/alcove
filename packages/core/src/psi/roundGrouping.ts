@@ -10,7 +10,7 @@ import { indexInSorted, sortedDistinctInt32 } from "./int32Groups";
  * `groupStarts` is absent where every position stands for exactly one row (a
  * non-deduplicating party, which drops a value two or more of its rows
  * hold). A deduplicating ("many") party keeps such a value once, standing it
- * for the group of rows holding it (docs/spec/PROTOCOL.md, Matching
+ * for the group of rows holding it (docs/spec/FAN_OUT_MATCHING.md, Matching
  * multiplicity: the (record, value) incidence).
  *
  * Either way the list is row-major: one record's candidates are contiguous

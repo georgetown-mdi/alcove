@@ -356,7 +356,7 @@ export async function buildRoundSet(
  * The uniqueness rule applies per VALUE rather than per record, so a record
  * whose other candidates are unique keeps them, and a record whose every
  * candidate is a duplicate participates with nothing
- * (docs/spec/PROTOCOL.md, Value-level round participation). Keeps each
+ * (docs/spec/FAN_OUT_MATCHING.md, Value-level round participation). Keeps each
  * distinct value's first row, marked once a second row holds the value, and
  * reads the survivors off in first-seen order, which is the row-major order.
  *
@@ -1049,7 +1049,7 @@ export async function linkViaPSI(
   // Matched and out-of-candidacy diverge once a candidate set widens a round: a
   // record whose candidates matched but which the sweep left unpaired ends the
   // exchange unmatched and still must not enter a later round
-  // (docs/spec/PROTOCOL.md, Removal on a potential match). Without a widening
+  // (docs/spec/FAN_OUT_MATCHING.md, Removal on a potential match). Without a widening
   // the two coincide.
   let outOfCandidacy = new Uint8Array(0);
   const candidatesByIter: Array<RoundCandidates> = [];
@@ -2902,7 +2902,7 @@ export function getDistinctValuesAndIndices(
       }
       const width = values.length - starts[i];
       // Usage-typed rather than internal: realization drops an over-width row for
-      // the DECLARED fan-out producers alone (docs/spec/PROTOCOL.md, The width
+      // the DECLARED fan-out producers alone (docs/spec/FAN_OUT_MATCHING.md, The width
       // bound), so what reaches this bound at full width is a producer that rule
       // does not bind -- a fuzzy comparison, or an expansion from a function
       // outside FAN_OUT_FUNCTION_NAMES -- and each is a configuration its operator
@@ -2931,7 +2931,7 @@ export function getDistinctValuesAndIndices(
 // columns untouched.
 //
 // Two layouts, chosen by the sender's declared width and read the same way
-// on the receiver (docs/spec/PROTOCOL.md, Wire-format deltas):
+// on the receiver (docs/spec/FAN_OUT_MATCHING.md, Wire-format deltas):
 //   - fixed-width: one word per (key, record), -1 where the record has no
 //     value;
 //   - ragged: per (key, record) a count word then that many value-index
@@ -3010,7 +3010,7 @@ export function decodeFixedWidthIndexTable(
 /**
  * Decode the ragged layout a sender that declares a fan-out ships, validating it
  * against authenticated session state before it drives any allocation
- * (docs/spec/PROTOCOL.md, Wire-format deltas). In key-major then row order each
+ * (docs/spec/FAN_OUT_MATCHING.md, Wire-format deltas). In key-major then row order each
  * (key, record) cell is a count word `c` followed by `c` value-index words; there
  * is no absent marker, a record with no value for the key being `c = 0`.
  *
@@ -3098,7 +3098,7 @@ export function decodeRaggedIndexTable(
 // The candidate records each of one round's values stands for, on one party.
 // Uniqueness is per VALUE, not per record: a value two candidate records share is
 // ambiguous and leaves the round on a party that does not deduplicate, while those
-// records' other candidates stay in it (docs/spec/PROTOCOL.md, Value-level round
+// records' other candidates stay in it (docs/spec/FAN_OUT_MATCHING.md, Value-level round
 // participation). A "many" party keeps such a value instead and stands it for the
 // whole GROUP of its records holding it (docs/spec/DEDUPLICATING_MATCHES.md,
 // The per-side rules), which is the whole of
@@ -3301,7 +3301,7 @@ export interface SinglePassReplay {
 
 /**
  * Replay the cascade locally over both parties' index tables, applying the
- * record-level resolution rule (docs/spec/PROTOCOL.md, Record-level resolution).
+ * record-level resolution rule (docs/spec/FAN_OUT_MATCHING.md, Record-level resolution).
  * For each linkage key in the agreed order:
  *
  * 1. lift the round's value-level matches to record-level candidate pairs, several
@@ -3396,7 +3396,7 @@ export function replaySinglePassCascade(
   const blocks: Array<ClosureBlock> | undefined = bothSided ? [] : undefined;
   // The round each receiver record was accepted in. One round holds all of a
   // record's pairs: a record standing in any of round j's candidate pairs
-  // leaves candidacy for every later round (docs/spec/PROTOCOL.md, Removal on
+  // leaves candidacy for every later round (docs/spec/FAN_OUT_MATCHING.md, Removal on
   // a potential match), so the label per pair is read off its receiver row.
   const roundOfReceiverRow = bothSided
     ? new Int32Array(numReceiverRecords)

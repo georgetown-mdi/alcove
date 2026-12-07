@@ -45,7 +45,7 @@ Where a round's candidate pairs admit more than one largest pairing, the sweep k
 so the role, and each party's row order, decide which largest pairing the table holds.
 Code: `roundCandidatePairSweep` and `firstLargestPairing` in `packages/core/src/psi/roundResolution.ts`,
 fed ranks from the two groupings under the cascade and rows by `replaySinglePassCascade` (`packages/core/src/psi/link.ts`) under single-pass.
-Spec: the stated limit in [Record-level resolution: canonical order and tiebreak](../spec/PROTOCOL.md#record-level-resolution-canonical-order-and-tiebreak).
+Spec: the stated limit in [Record-level resolution: canonical order and tiebreak](../spec/FAN_OUT_MATCHING.md#record-level-resolution-canonical-order-and-tiebreak).
 
 **Driven input.**
 One `split_on` surname key splitting on the space the default name cleaning leaves where a hyphen was; three records a side, each holding two parts, forming one six-pair cycle
@@ -92,7 +92,7 @@ and the within-round uniqueness rule then reads the expanded candidates,
 so a variant can collide with another of a party's own records only when that party receives.
 Code: `expandsOnReceiverOnly` and `expandFuzzyComparisons` (`packages/core/src/fuzzyComparisons.ts`);
 the drop in `removeDuplicatesAndUndefineds` and `RoundValueParticipation` (`packages/core/src/psi/link.ts`).
-Spec: the stated limit in [Which party expands](../spec/PROTOCOL.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions),
+Spec: the stated limit in [Which party expands](../spec/FAN_OUT_MATCHING.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions),
 and its count-only reading in [Candidate sets under count-only](../spec/PSI_C.md#candidate-sets-under-count-only).
 
 **Driven inputs.**
@@ -107,7 +107,7 @@ Unlike the tie-break, this moves the number of pairs and the count.
 The realistic trigger is a party's own duplicate of one person entered with a one-year error in the date, or with two characters transposed.
 
 **Deterministic rule for `swap`, built.**
-Both parties place a `swap` key's pair in sorted order ([Where the expansion runs](../spec/PROTOCOL.md#where-the-expansion-runs-after-the-element-transform-into-the-cross-product)), so the key expands on neither.
+Both parties place a `swap` key's pair in sorted order ([Where the expansion runs](../spec/FAN_OUT_MATCHING.md#where-the-expansion-runs-after-the-element-transform-into-the-cross-product)), so the key expands on neither.
 X's two rows in the `swap` row above build one value, which the uniqueness rule drops in both roles:
 no pair in both roles under both strategies, and count 0 in both roles under `psi-c`,
 as [`roleSwapDeterminism.test.ts`](../../packages/core/test/roleSwapDeterminism.test.ts) pins.
@@ -134,7 +134,7 @@ On an element that both splits (`split_on`) and expands (`generate_fuzzy_compari
 which includes the expansion on the receiver only.
 A row that splits into more parts than the per-element fan-out factor, but fewer than the declared width, fits as the sender and is dropped as the receiver.
 Code: `readRowUnderPlan` (`packages/core/src/standardization.ts`), the drop through `dropRowFromKeyRound`.
-Spec: the stated limit "the width drop on a key that splits and expands can depend on the role" in [Which party expands](../spec/PROTOCOL.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions).
+Spec: the stated limit "the width drop on a key that splits and expands can depend on the role" in [Which party expands](../spec/FAN_OUT_MATCHING.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions).
 
 **Driven input.**
 A surname element split on spaces, bounded to two characters and expanded by `transpositions`, so the declared width is 40.
@@ -155,7 +155,7 @@ Measure the bound on the would-be expansion in both roles, so a sending party dr
 **Mechanism.**
 The three date expansions refuse the exchange at the first value that is not eight digits, and in the build measured only the expanding party read the value, so only the receiver refused.
 Code: `expandFuzzyComparisons` and the date candidate functions (`packages/core/src/fuzzyComparisons.ts`).
-Spec: the rule "both roles refuse a date value that is not eight digits" in [Which party expands](../spec/PROTOCOL.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions), which retires the limit this section measured.
+Spec: the rule "both roles refuse a date value that is not eight digits" in [Which party expands](../spec/FAN_OUT_MATCHING.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions), which retires the limit this section measured.
 
 **Driven input.**
 An `adjacent_years` element on date of birth behind a `replace_regex` that strips a leading `1990`.
@@ -168,7 +168,7 @@ These figures are from the 2026-11-04 build, which had no check on the sender.
 
 **Deterministic rule, built.**
 Check the shape in both roles: the sending party applies the receiver's check to each value it builds for a date element, and gives the receiver's refusal
-([Which party expands](../spec/PROTOCOL.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions); `checksInputWithoutExpanding`, `packages/core/src/fuzzyComparisons.ts`).
+([Which party expands](../spec/FAN_OUT_MATCHING.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions); `checksInputWithoutExpanding`, `packages/core/src/fuzzyComparisons.ts`).
 The driven input above is refused in both roles, under both strategies,
 as [`roleSwapDeterminism.test.ts`](../../packages/core/test/roleSwapDeterminism.test.ts) pins.
 - Where: as each round's values are built, not in a pass over every row before the rounds.

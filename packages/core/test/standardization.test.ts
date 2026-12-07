@@ -1979,7 +1979,7 @@ describe("buildKeyStrings", () => {
   test("a field holding several candidates is crossed, one key string each", () => {
     // Every candidate the record realizes reaches the key's candidate set: one
     // fanning field yields one key string per candidate, and two multiply into
-    // the cross-product (docs/spec/PROTOCOL.md, Fan-out matching).
+    // the cross-product (docs/spec/FAN_OUT_MATCHING.md, Fan-out matching).
     const oneFansOut = makeDataset({
       last_name: ["SMITH", "JONES"],
       date_of_birth: "19900115",
@@ -2455,7 +2455,7 @@ describe("buildKeyStrings", () => {
     // than a truncated candidate set, exactly as an absent value does, and the
     // drop is warned. By design, it is not a run refusal -- a partner-authored
     // delimiter that shatters one local value must not end the exchange
-    // (docs/spec/PROTOCOL.md, The width bound).
+    // (docs/spec/FAN_OUT_MATCHING.md, The width bound).
     const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
     const dataset = makeDataset({
       last_name: Array.from(
@@ -3299,7 +3299,7 @@ describe("buildKeyStrings", () => {
 
   // --- the declared fan-out's fate at the accumulation boundary --------------
   // Dropping an over-bound row is normative for the DECLARED fan-out producers
-  // (docs/spec/PROTOCOL.md, Fan-out matching), and the accumulating limb takes
+  // (docs/spec/FAN_OUT_MATCHING.md, Fan-out matching), and the accumulating limb takes
   // that fate at both its charges for a key whose multiplicity only they can
   // realize. The fate is read from the key's compiled steps before any element
   // runs, so a crossing keeps the refusal where a producer OUTSIDE the list can

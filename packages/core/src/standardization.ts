@@ -144,7 +144,7 @@ export type FieldValue = string | null | Set<string>;
  *   `""` is a real, matchable value here (docs/spec/PROTOCOL.md, Key input data).
  * - `ReadonlySet<string>` -- two or more distinct candidate values, each of which
  *   enters the round as its own PSI entry once fan-out matching runs
- *   (docs/spec/PROTOCOL.md, Fan-out matching). Never empty and never a singleton.
+ *   (docs/spec/FAN_OUT_MATCHING.md, Fan-out matching). Never empty and never a singleton.
  */
 export type KeyCandidates = string | ReadonlySet<string> | undefined;
 
@@ -1772,7 +1772,7 @@ function pipelineMultiplicitySources(
 /**
  * Where a realization's multiplicity came from, threaded out of the pipeline so
  * {@link buildKeyStrings} can bind the width bound's drop to the declared
- * producers alone (docs/spec/PROTOCOL.md, Fan-out matching, whose every rule
+ * producers alone (docs/spec/FAN_OUT_MATCHING.md, Fan-out matching, whose every rule
  * binds `split_on` and it alone).
  *
  * It is an observation of the steps that have already run, so it is what the
@@ -2190,7 +2190,7 @@ export class StandardizedField {
    * function OUTSIDE {@link FAN_OUT_FUNCTION_NAMES}.
    *
    * The width bound's drop is normative for the declared fan-out producers alone
-   * (docs/spec/PROTOCOL.md, Fan-out matching), so {@link buildKeyStrings} reads
+   * (docs/spec/FAN_OUT_MATCHING.md, Fan-out matching), so {@link buildKeyStrings} reads
    * this to keep multiplicity from any other producer fail-closed: passed
    * through to the strategy that refuses it rather than dropped.
    */
@@ -2985,7 +2985,7 @@ export function valueOverCeiling(result: FieldValue): number | undefined {
 // contributes its candidates to that element's position in the key's
 // cross-product, exactly as a fan-out on the field feeding the element does, so
 // one semantics and one width bound cover both authoring surfaces
-// (docs/spec/PROTOCOL.md, Fan-out matching). Joining the candidates into one
+// (docs/spec/FAN_OUT_MATCHING.md, Fan-out matching). Joining the candidates into one
 // string instead would match on a value neither party's data holds. An empty
 // array is the null realization: the record has no value for this element.
 //
@@ -3064,7 +3064,7 @@ function swapPairPositions(
  * product is not something the local operator alone controls. A fan-out never
  * REFUSES on it -- a row whose product is too wide to assemble is dropped like
  * any other over-width row -- so the refusal binds only the other candidate
- * producer, `generateFuzzyComparisons` (docs/spec/PROTOCOL.md, The width bound).
+ * producer, `generateFuzzyComparisons` (docs/spec/FAN_OUT_MATCHING.md, The width bound).
  *
  * It is {@link MAX_KEY_CANDIDATE_WIDTH}, the ceiling on any one key's declared
  * width, so the two coincide: a key the terms declare wider than a row can be
@@ -3201,7 +3201,7 @@ type AccumulationFate = "drop" | "refuse";
  *
  * `refuse` unless every producer that can expand the key is a declared fan-out
  * producer. A producer outside {@link FAN_OUT_FUNCTION_NAMES} is outside the
- * width bound's rules (docs/spec/PROTOCOL.md, Fan-out matching) and stays
+ * width bound's rules (docs/spec/FAN_OUT_MATCHING.md, Fan-out matching) and stays
  * fail-closed however wide it went. A key no producer can expand at all names
  * none to bind a drop to, so it takes that same fail-closed default; what holds
  * such a key is the per-value ceiling on each of its elements
@@ -3804,7 +3804,7 @@ function planKeyRead(
  * row builds, which is dropped the same way and warned.
  * Otherwise it returns the deduplicated cross-product across the elements'
  * candidate values -- one entry per distinct combination, and a set of more than
- * one entry is a fan-out (docs/spec/PROTOCOL.md, Fan-out matching).
+ * one entry is a fan-out (docs/spec/FAN_OUT_MATCHING.md, Fan-out matching).
  *
  * All returned strings belong to the same original row at `index`; the caller
  * is responsible for preserving that association when adding entries to the PSI
@@ -4130,7 +4130,7 @@ function readRowUnderPlan(
   }
 
   // Dropping on exceedance is normative for the DECLARED fan-out producers and
-  // for them alone -- every rule of docs/spec/PROTOCOL.md (Fan-out matching)
+  // for them alone -- every rule of docs/spec/FAN_OUT_MATCHING.md (Fan-out matching)
   // binds `split_on`. Multiplicity any other function realized is outside that
   // rule and stays fail-closed at both bounds below: it is never traded for a
   // completed run that matches fewer records than the terms describe, but
@@ -4149,7 +4149,7 @@ function readRowUnderPlan(
   // collapse is not measurable without the allocation this cap exists to prevent,
   // so a fan-out row is dropped on the projected count -- the same treatment an
   // over-width row gets, and never the run refusal, which the fan-out path does
-  // not take, by design (docs/spec/PROTOCOL.md, The width bound). Fuzzy
+  // not take, by design (docs/spec/FAN_OUT_MATCHING.md, The width bound). Fuzzy
   // expansion keeps the refusal, the fate it takes at the width bound below too,
   // as does multiplicity from a function outside FAN_OUT_FUNCTION_NAMES.
   // Sorting a swap pair reorders the values inside each combination and adds

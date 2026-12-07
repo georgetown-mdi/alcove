@@ -839,7 +839,7 @@ for (const party of ["starter", "joiner"] as const) {
 
 // --- a row named in two key rounds ---------------------------------------------
 // Removal on a potential match takes a record matched in one round out of every
-// later round's candidate set (docs/spec/PROTOCOL.md, Removal on a potential
+// later round's candidate set (docs/spec/FAN_OUT_MATCHING.md, Removal on a potential
 // match), so no partner row stands in two rounds' runs. Each round's pairing is
 // read on its own above, which leaves this one a rule over the whole list.
 const twoRoundKeys: Keys = [

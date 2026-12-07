@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest";
 // expect output and hold equal declared counts, so the party that initiates is
 // the receiver (resolveRole) and swapping the initiator swaps the roles with the
 // data unchanged. The ways the table does change with the role are stated limits
-// (docs/spec/PROTOCOL.md, Record-level resolution and Which party expands), and
+// (docs/spec/FAN_OUT_MATCHING.md, Record-level resolution and Which party expands), and
 // docs/notes/psi-run-to-run-determinism.md measures them; this file pins the
 // properties the note found to hold beside them.
 
