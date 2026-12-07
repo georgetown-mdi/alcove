@@ -72,6 +72,23 @@ variable "second_zone_apex" {
   description = "The second zone's apex name. Required when second_zone_id is set."
 }
 
+variable "second_zone_public_names" {
+  type        = map(string)
+  default     = {}
+  description = "The fully qualified names in the second zone the web application is also served on, keyed production and staging as public_names is. Required when second_zone_id is set."
+
+  validation {
+    condition     = length(var.second_zone_public_names) == 0 || toset(keys(var.second_zone_public_names)) == toset(["production", "staging"])
+    error_message = "second_zone_public_names must be empty or have exactly the keys production and staging."
+  }
+}
+
+variable "second_zone_demo_name" {
+  type        = string
+  default     = ""
+  description = "The name in the second zone the demo site is also served on. Required when second_zone_id is set."
+}
+
 variable "second_zone_dnssec" {
   type        = bool
   default     = false
