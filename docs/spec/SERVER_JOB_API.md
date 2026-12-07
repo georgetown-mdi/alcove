@@ -546,7 +546,7 @@ The address is trimmed and read as a URL:
 
 Each refusal is `{ "error": "<message>" }`: one sentence saying what was wrong with the address and one saying what to type instead.
 
-A `ws:` server is admitted with a warning in `warnings`, since its signaling, which includes the rendezvous ids and both parties' network addresses, is not encrypted; it is the operator's choice, and what a server on the console's own machine uses. A refused address leaves the authored server unchanged. Because the read of a web app takes time, each `PUT` and `DELETE` is counted: a `PUT` whose read finishes after a later `PUT` or `DELETE` took effect is a `409` and changes nothing, so the later request decides the setting. A refused `PUT` takes no effect, so it makes no earlier `PUT` a `409`.
+A `ws:` server is admitted with a warning in `warnings`, since its signaling, which includes the rendezvous ids and both parties' network addresses, is not encrypted; it is the operator's choice, and what a server on the console's own machine uses. The console renders it in the information status rather than the warning status, since the operator has just chosen the address, and it states the risk and the `wss://` remedy. A refused address leaves the authored server unchanged. Because the read of a web app takes time, each `PUT` and `DELETE` is counted: a `PUT` whose read finishes after a later `PUT` or `DELETE` took effect is a `409` and changes nothing, so the later request decides the setting. A refused `PUT` takes no effect, so it makes no earlier `PUT` a `409`.
 
 ## Probing the server host key
 

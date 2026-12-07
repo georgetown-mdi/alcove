@@ -107,8 +107,9 @@ const WEB_APP_REMEDY =
 /** The advisory a `ws:` server gets: the operator may choose it, and it is
  * what a broker on this machine uses. */
 export const SIGNALING_UNENCRYPTED_WARNING =
-  "ws:// is not encrypted, so the network between this console and the " +
-  "server can read the rendezvous ids and both parties' network addresses.";
+  "ws:// is not encrypted, so anyone on the network between here and the " +
+  "server can read the rendezvous ids and both parties' addresses. Use " +
+  "wss:// unless the server runs on this machine.";
 
 const authorBodySchema = z.strictObject({
   address: z.string().check(maxCodeUnits(MAX_SIGNALING_SERVER_URL_LENGTH)),
