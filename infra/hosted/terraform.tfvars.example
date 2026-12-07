@@ -27,3 +27,11 @@ dns_only_names = ["<each DNS-only name in the zone>"]
 second_zone_id     = ""
 second_zone_apex   = ""
 second_zone_dnssec = false
+
+# The second zone's site names, set with second_zone_id: the apex serves the
+# project site, and these the web application and the demo site.
+# second_zone_public_names = {
+#   production = "<production public name in the second zone>"
+#   staging    = "<staging public name in the second zone>"
+# }
+# second_zone_demo_name = "<demo site name in the second zone>"

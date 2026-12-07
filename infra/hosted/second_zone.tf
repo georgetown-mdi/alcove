@@ -1,12 +1,16 @@
 # The second zone's baseline: the zone settings, www redirect, no-mail records,
-# CAA and DNSSEC that cloudflare.tf and zone.tf declare for the first zone.
-# Empty second_zone_id declares none of it.
+# CAA and DNSSEC that cloudflare.tf and zone.tf declare for the first zone. Its
+# site names are in second_zone_sites.tf. Empty second_zone_id declares none of
+# it.
 
 locals {
   second_zone_enabled = var.second_zone_id != ""
   second_zone_www     = "www.${var.second_zone_apex}"
 
-  second_zone_mail_refusing_names = local.second_zone_enabled ? toset([var.second_zone_apex, local.second_zone_www]) : toset([])
+  second_zone_mail_refusing_names = local.second_zone_enabled ? toset(concat(
+    [var.second_zone_apex, local.second_zone_www, var.second_zone_demo_name],
+    values(var.second_zone_public_names),
+  )) : toset([])
 
   # The first zone's issuers: Google Trust Services for Cloudflare's edge and
   # Pages certificates, and Let's Encrypt for the relay host's names, which
