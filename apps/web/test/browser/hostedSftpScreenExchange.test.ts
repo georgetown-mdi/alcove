@@ -17,8 +17,22 @@ import { InviterScreen } from "@exchange/InviterScreen";
 import styles from "@styles/app.module.css";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
+import {
+  clearManagedExchanges,
+  getManagedExchange,
+  listManagedExchanges,
+} from "@psi/managed/managedExchangeStore";
+import { runManagedExchangeInBrowser } from "@psi/managed/managedRunDriver";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
+
 import { BROWSER_CSV } from "../liveWebrtc/browserPeer";
 import { createAppMount } from "./renderApp";
+
+declare module "vitest/internal/browser" {
+  interface BrowserCommands {
+    rerunCliSftpParty: (id: number) => Promise<void>;
+  }
+}
 
 /**
  * The hosted inviter's and acceptor's screens, unmocked below the router,
@@ -79,6 +93,7 @@ afterEach(async () => {
   window.location.hash = "";
   writeSftpRelaySetting(undefined);
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+  await clearManagedExchanges();
 });
 
 describe("the hosted inviter screen against a real SFTP server", () => {
@@ -161,7 +176,7 @@ describe("the hosted inviter screen against a real SFTP server", () => {
 
 describe("the hosted acceptor screen against a real SFTP server", () => {
   passwordTest(
-    "accepts the CLI's invitation through the relay it names, checks the server's key with the operator, and completes the exchange",
+    "accepts the CLI's invitation through the relay it names, checks the server's key with the operator, completes the exchange, and saved, runs it again unattended with the CLI",
     async () => {
       const target = await commands.startSshTarget({
         origin: location.origin,
@@ -214,7 +229,48 @@ describe("the hosted acceptor screen against a real SFTP server", () => {
       await page.getByRole("button", { name: "Trust this key" }).click();
 
       await expectCompletedWith(cli.id);
+
+      // Saved, the exchange keeps the connection the run signed in over, the
+      // key it checked, and the relay it dialed, and no password; its sign-in
+      // key is the line the page shows.
+      await page
+        .getByRole("button", { name: "Save as a recurring exchange" })
+        .click();
+      await expect
+        .element(page.getByText("Saved as a recurring exchange."))
+        .toBeInTheDocument();
+      const line =
+        document.querySelector(`.${styles.handoffCode}`)?.textContent ?? "";
+      expect(line).toMatch(/^ecdsa-sha2-nistp256 /);
+      await commands.authorizeSshKey(target.id, line);
+      const [saved] = await listManagedExchanges();
+      expect(saved.sftpRelayUrl).toBe(target.relayUrl);
+      expect(saved.exchangeFile.connection).toMatchObject({
+        channel: "sftp",
+        server: { hostKeyFingerprint: fingerprint },
+      });
+      expect(JSON.stringify(saved)).not.toContain(TEST_PASSWORD);
+      app.unmount();
+
+      // The next run, as a schedule starts it: no one at the page, the pin
+      // the save kept, and the CLI under the key file its run rotated.
+      await commands.rerunCliSftpParty(cli.id);
+      const record = runnableManagedExchangeOrRefuse(saved);
+      await runManagedExchangeInBrowser({
+        record,
+        source: {
+          kind: "file",
+          file: new File([BROWSER_CSV], "input.csv", { type: "text/csv" }),
+        },
+        signal: new AbortController().signal,
+        urls: { create: () => "blob:result", revoke: () => {} },
+      });
+      const outcome = await commands.cliSftpPartyOutcome(cli.id);
+      expect(outcome, outcome.output).toMatchObject({ exitCode: 0 });
+      const after = await getManagedExchange(saved.id);
+      expect(after?.lastRun?.outcome).toBe("succeeded");
+      expect(after?.sharedSecret).toBe(outcome.nextSecret);
     },
-    EXCHANGE_TEST_TIMEOUT_MS,
+    2 * EXCHANGE_TEST_TIMEOUT_MS,
   );
 });

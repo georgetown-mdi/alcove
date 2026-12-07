@@ -41,8 +41,8 @@ import {
 } from "@psi/columnNames";
 import { cleaningFanOutRefusedUnder } from "@psi/standardizationAuthoring";
 import { columnSamplesFromRows } from "@psi/columnSamples";
-import { createManagedExchange } from "@psi/managed/managedExchangeStore";
 import { deleteSftpConnection } from "@psi/jobClient/sftpAuthoringClient";
+import { depositManagedExchange } from "@psi/managed/managedSftpClientKey";
 import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
 import { fetchSignalingServer } from "@psi/jobClient/signalingServerClient";
 
@@ -241,9 +241,12 @@ import type { CoverageInput } from "@components/useNonEmptyRates";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 
+import type {
+  ManageOfferChoices,
+  ManagedDepositInputs,
+} from "./manageOfferModel";
 import type { ColumnSamples } from "@psi/columnSamples";
 import type { FileRejection } from "@mantine/dropzone";
-import type { ManageOfferChoices } from "./manageOfferModel";
 import type { RailStep } from "@psi/rail";
 import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
 import type { SftpEndpointLocator } from "@console/sftpConnectionForm";
@@ -611,6 +614,9 @@ function AcceptorInvitationScreen({
     connection: SFTPConnectionConfig;
     relayUrl: string;
   }>();
+  // The connection the run signed in over, pinned to the key it checked, for
+  // the save to keep.
+  const [signedInSftp, setSignedInSftp] = useState<SFTPConnectionConfig>();
   const { confirmPresentedKey, dialog: hostKeyDialog } =
     useHostKeyConfirmation();
   const confirmedKeys = useConfirmedHostKeyMemory();
@@ -1060,6 +1066,7 @@ function AcceptorInvitationScreen({
         dropPassword: () => setSftpPassword(""),
         confirmPresentedKey,
         confirmedKeys,
+        onSignedIn: setSignedInSftp,
       },
     }),
   });
@@ -1414,10 +1421,39 @@ function AcceptorInvitationScreen({
     )
       return;
     const { token: invitationToken, endpoint } = decode.invitation;
-    if (endpoint.channel !== "webrtc") return;
+    // An SFTP exchange keeps the connection its run signed in over and the
+    // relay it dialed; it uses no relay server and no own relay.
+    let carried: Pick<
+      ManagedDepositInputs,
+      | "connection"
+      | "sftpRelayUrl"
+      | "allowedRelays"
+      | "ownRelay"
+      | "defaultRelayOn"
+    >;
+    if (endpoint.channel === "webrtc")
+      carried = {
+        connection: webrtcLocatorFromEndpoint(endpoint),
+        allowedRelays: launched.allowedRelays,
+        ...(launched.ownRelay !== undefined
+          ? { ownRelay: launched.ownRelay }
+          : {}),
+        defaultRelayOn: launched.defaultRelayOn,
+      };
+    else if (
+      endpoint.channel === "sftp" &&
+      committedHostedSftp !== undefined &&
+      signedInSftp !== undefined
+    )
+      carried = {
+        connection: signedInSftp,
+        sftpRelayUrl: committedHostedSftp.relayUrl,
+        allowedRelays: undefined,
+      };
+    else return;
     dispatch({ type: "manage-offer-started" });
     try {
-      await createManagedExchange(
+      const { authorizedKeysLine } = await depositManagedExchange(
         buildManagedDeposit(
           {
             documentParts: {
@@ -1435,12 +1471,7 @@ function AcceptorInvitationScreen({
                 ? { csvDelimiter: committedCsvDelimiter }
                 : {}),
             },
-            connection: webrtcLocatorFromEndpoint(endpoint),
-            allowedRelays: launched.allowedRelays,
-            ...(launched.ownRelay !== undefined
-              ? { ownRelay: launched.ownRelay }
-              : {}),
-            defaultRelayOn: launched.defaultRelayOn,
+            ...carried,
             rotatedSecret,
             choices,
             ...(outputs?.receipt !== undefined
@@ -1455,7 +1486,10 @@ function AcceptorInvitationScreen({
           Date.now(),
         ),
       );
-      dispatch({ type: "manage-offer-deposited" });
+      dispatch({
+        type: "manage-offer-deposited",
+        ...(authorizedKeysLine !== undefined && { authorizedKeysLine }),
+      });
     } catch (error) {
       console.error(
         "managed exchange deposit failed:",
@@ -2138,13 +2172,16 @@ function AcceptorInvitationScreen({
               onFixColumns={backToColumns}
               onAbandon={abandonRun}
             />
-            {/* The manage offer is webrtc-only (its record composes a webrtc
-                locator from the invitation's endpoint) and is skippable: leaving
-                it untouched keeps the exchange one-off. It appears once the
-                exchange completes and holds the secret it rotated to. A
-                console run keeps that secret in the working folder instead.
-                A sample run is excluded, as on the inviter's side. */}
-            {decode.invitation.endpoint.channel === "webrtc" &&
+            {/* The manage offer is for a run in this tab, over the
+                invitation's webrtc endpoint or over SFTP through a relay, and
+                is skippable: leaving it untouched keeps the exchange one-off.
+                It appears once the exchange completes and holds the secret it
+                rotated to. A console run keeps that secret in the working
+                folder instead. A sample run is excluded, as on the inviter's
+                side. */}
+            {(decode.invitation.endpoint.channel === "webrtc" ||
+              (decode.invitation.endpoint.channel === "sftp" &&
+                signedInSftp !== undefined)) &&
               !acceptServerJob &&
               !sampleInUse &&
               launched !== undefined &&
@@ -2154,6 +2191,11 @@ function AcceptorInvitationScreen({
                 <ManageExchangeOffer
                   status={manageOffer.status}
                   refusal={manageOffer.refusal}
+                  sftp={decode.invitation.endpoint.channel === "sftp"}
+                  {...(manageOffer.status === "deposited" &&
+                    manageOffer.authorizedKeysLine !== undefined && {
+                      authorizedKeysLine: manageOffer.authorizedKeysLine,
+                    })}
                   signs={outputs.receipt !== undefined}
                   onManage={(choices) => void manageExchange(choices)}
                 />

@@ -49,6 +49,7 @@
 import {
   FINGERPRINT_REGEX,
   RelayRegistrarSchema,
+  UsageError,
   keyFileFieldNameForDisplay,
   migrateOnRead,
   newerFormatMemberMessage,
@@ -73,6 +74,7 @@ import {
   standingConditionSchema,
   tokenMaxAgeDaysSchema,
 } from "./managedExchangeRecord";
+import { managedBackupApplies } from "./managedBackupState";
 import { refuseDocumentNotHeld } from "./managedCommandLineImport";
 
 import type {
@@ -204,10 +206,18 @@ export function keyFileFieldsFromRecord(
  * `local` recording that the source held it, so an import can name the grant to
  * take again. The record's `id` is not included either, since an import
  * mints a fresh local record rather than copying this one.
+ *
+ * @throws {UsageError} where `record` runs over SFTP from this browser, which
+ *   no backup restores ({@link managedBackupApplies}).
  */
 export function encodeManagedExchangeArtifact(
   record: RunnableManagedExchangeRecord,
 ): ManagedExchangeArtifact {
+  if (!managedBackupApplies(record))
+    throw new UsageError(
+      "This exchange runs over SFTP and signs in with a key that cannot be " +
+        "copied out of this browser, so no backup file can restore it.",
+    );
   const standing = raisedStandingCondition(record);
   return {
     artifactVersion: MANAGED_EXCHANGE_ARTIFACT_VERSION,

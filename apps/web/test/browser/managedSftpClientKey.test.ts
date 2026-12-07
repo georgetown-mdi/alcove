@@ -6,6 +6,7 @@ import { commands } from "vitest/browser";
 import {
   assembleExchangeSpec,
   connectionFromLocator,
+  generateSharedSecret,
   getDefaultLinkageTerms,
 } from "@alcove/core";
 
@@ -22,12 +23,17 @@ import {
   openManagedExchangeDatabase,
 } from "@psi/managed/managedExchangeStore";
 import {
+  buildManagedExchangeRecord,
+  composeManagedExchangeFile,
+  runnableManagedExchangeOrRefuse,
+} from "@psi/managed/managedExchangeRecord";
+import {
   createManagedSftpExchange,
   getManagedSftpClientKey,
   managedSftpAuthorizedKeysLine,
 } from "@psi/managed/managedSftpClientKey";
-import { buildManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import { connectBrowserSsh } from "@psi/transport/browserSsh/browserSshClient";
+import { openManagedSftpRunConnection } from "@psi/managed/managedSftpRun";
 
 import type {
   SshTarget,
@@ -193,3 +199,80 @@ sshTest(
     await session.close();
   },
 );
+
+describe("the run connection of a saved SFTP exchange", () => {
+  /** A saved exchange that runs over SFTP through `relayUrl`, its server
+   * named by `target` where given. */
+  function runnableSftpExchange(
+    relayUrl: string,
+    target?: SshTarget,
+  ): NewManagedExchange {
+    return {
+      label: "",
+      exchangeFile: composeManagedExchangeFile({
+        connection: {
+          channel: "sftp",
+          server: {
+            host: target?.serverHost ?? "sftp.example.org",
+            ...(target !== undefined && { port: target.serverPort }),
+            path: target?.remoteRoot ?? "/exchange",
+            username: target?.username ?? "riverbend",
+          },
+        },
+        linkageTerms: getDefaultLinkageTerms("County Health Dept"),
+      }),
+      side: "acceptor",
+      sharedSecret: generateSharedSecret(),
+      sftpRelayUrl: relayUrl,
+    };
+  }
+
+  test("a scheduled run with no pinned server key is refused before it dials", async () => {
+    const { record } = await createManagedSftpExchange(
+      runnableSftpExchange("wss://relay.invalid/sftp"),
+    );
+
+    await expect(
+      openManagedSftpRunConnection(runnableManagedExchangeOrRefuse(record), {
+        signal: new AbortController().signal,
+      }),
+    ).rejects.toThrow(/not pinned/);
+    expect(await getManagedExchange(record.id)).toEqual(record);
+  });
+
+  sshTest(
+    "an attended first run stores the key the operator trusts before it waits for the partner",
+    async () => {
+      const target = await commands.startSshTarget({
+        origin: location.origin,
+        tls: true,
+      });
+      started.push(target.id);
+      const { record, authorizedKeysLine } = await createManagedSftpExchange(
+        runnableSftpExchange(target.relayUrl, target),
+      );
+      await commands.authorizeSshKey(target.id, authorizedKeysLine);
+      const presented: Array<string> = [];
+
+      await expect(
+        openManagedSftpRunConnection(runnableManagedExchangeOrRefuse(record), {
+          signal: new AbortController().signal,
+          peerWaitTimeoutMs: 1_000,
+          confirmPresentedKey: (key) => {
+            presented.push(key.fingerprint);
+            return Promise.resolve(true);
+          },
+        }),
+      ).rejects.toThrow();
+
+      expect(presented).toHaveLength(1);
+      const stored = await getManagedExchange(record.id);
+      const connection = stored?.exchangeFile.connection;
+      expect(
+        connection?.channel === "sftp"
+          ? connection.server.hostKeyFingerprint
+          : undefined,
+      ).toEqual(presented[0]);
+    },
+  );
+});

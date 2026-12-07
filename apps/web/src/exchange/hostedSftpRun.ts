@@ -100,6 +100,9 @@ export interface HostedSftpRun {
   confirmPresentedKey: BrowserHostKeyTrustDeps["confirmPresentedKey"];
   /** The server key confirmed in this page, if any. */
   confirmedKeys: ConfirmedHostKeyMemory;
+  /** Takes the connection a run signed in over, pinned to the server key it
+   * checked, which a saved exchange keeps. */
+  onSignedIn?: (connection: SFTPConnectionConfig) => void;
 }
 
 /**
@@ -149,7 +152,7 @@ export async function openHostedSftpRun(
       : Date.parse(invitation.expires),
   );
   onWaitUntil(new Date(waitUntil));
-  return openSftpRunConnection({
+  const opened = await openSftpRunConnection({
     ...endpoint,
     connection: {
       ...connection,
@@ -160,4 +163,6 @@ export async function openHostedSftpRun(
     },
     signal,
   });
+  hosted.onSignedIn?.(connection);
+  return opened;
 }

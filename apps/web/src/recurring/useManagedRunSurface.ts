@@ -84,6 +84,7 @@ import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
+import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import type { ManagedBackupMarker } from "@psi/managed/managedBackupState";
 import type { ManagedCompromiseGate } from "./managedRunRecoveryModel";
 import type { ManagedInputSource } from "@psi/managed/managedInputHandle";
@@ -190,9 +191,13 @@ export interface ManagedRunSurfaceHost {
  * record load, the store reads beside it, the run with its reload-and-classify on
  * failure, and every recovery and export the surface offers. Owns the
  * run's lifecycle too -- the unload prompt for the whole run, the abort on unmount,
- * and the revocation of each run's object URLs.
+ * and the revocation of each run's object URLs. `confirmPresentedKey` asks
+ * the operator about an SFTP server key the exchange has no pin for.
  */
-export function useManagedRunSurface(id: string): ManagedRunSurfaceHost {
+export function useManagedRunSurface(
+  id: string,
+  confirmPresentedKey?: BrowserHostKeyTrustDeps["confirmPresentedKey"],
+): ManagedRunSurfaceHost {
   const [reselected, setReselected] = useState<File>();
   const [surfaceState, dispatchSurface] = useReducer(
     managedRunSurfaceReducer,
@@ -381,6 +386,7 @@ export function useManagedRunSurface(id: string): ManagedRunSurfaceHost {
           },
           onResolvedMatching: (resolved) =>
             dispatchSurface({ type: "matching-resolved", matching: resolved }),
+          ...(confirmPresentedKey !== undefined && { confirmPresentedKey }),
           // Asked in a dialog while the partner's run waits at the terms
           // exchange. Tearing the run down answers no, so the exchange never
           // waits on a question nobody can see.

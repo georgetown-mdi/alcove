@@ -16,8 +16,9 @@
  * settings to edit and export, running nowhere here -- and
  * {@link runnableManagedExchange} is the narrowing every path that needs a
  * secret takes (see docs/spec/MANAGED_EXCHANGE_RECORD.md, "The
- * configuration-only record"). Every record on a channel this app does not run
- * is one, and holds no `side` either.
+ * configuration-only record"). Every record on a filedrop connection is one,
+ * and holds no `side` either; so is an sftp one unless it was saved here from
+ * a completed run and holds the relay its runs dial.
  */
 
 import {
@@ -27,6 +28,7 @@ import {
   InternalConsistencyError,
   KEY_FILE_FIELD_SCHEMAS,
   MAX_REGISTRAR_RETRY_AFTER_SECONDS,
+  MAX_SFTP_RELAY_URL_LENGTH,
   ROTATION_HISTORY_MAX_ENTRIES,
   RelayRegistrarSchema,
   SHARED_SECRET_REGEX,
@@ -41,6 +43,7 @@ import {
   migrateOnRead,
   offerablePrevious,
   pruneRotationHistory,
+  sftpRelayUrlRefusal,
   termsStatingDeclaredPayloadSend,
 } from "@alcove/core";
 
@@ -67,6 +70,7 @@ import type {
   OwnColumnSelection,
   RelayRegistrar,
   RotationHistoryEntry,
+  SFTPConnectionConfig,
   TermsUpdate,
   WebRTCExchangeLocator,
 } from "@alcove/core";
@@ -77,32 +81,37 @@ import type { DisclosureChoice } from "../metadataEditing";
 import type { ZodType } from "zod";
 
 /**
- * The `schemaVersion` literal this build writes for the v7 record. A reader
+ * The `schemaVersion` literal this build writes for the v8 record. A reader
  * migrates an earlier version {@link MANAGED_EXCHANGE_MIGRATIONS} leads from
  * and refuses any other value. The literal moves for a member a build not
  * knowing it would read past and lose state by, such as the
- * {@link ManagedStandingResponse} and the {@link ManagedSigningIdentity}: such
- * a build refuses the record whole rather than running it without what the
- * member holds. A later shape change is a new literal under a new version,
- * never an existing version holding speculative fields. v5 and v6 are skipped,
- * since staging builds wrote both before the record was folded back to v4.
+ * {@link ManagedStandingResponse}, the {@link ManagedSigningIdentity}, and
+ * the {@link ManagedExchangeRecord.sftpRelayUrl}: such a build refuses the
+ * record whole rather than running it without what the member holds. A later
+ * shape change is a new literal under a new version, never an existing
+ * version holding speculative fields. v5 and v6 are skipped, since staging
+ * builds wrote both before the record was folded back to v4.
  * `heldAppUpdate` and `defaultRelayRefusal` are the two exceptions: each holds
  * only what the exchange's page states about the last scheduled window, so a
  * build that drops them loses nothing a run reads
  * (docs/spec/MANAGED_EXCHANGE_RECORD.md, Versioning).
  */
-export const MANAGED_EXCHANGE_SCHEMA_VERSION = "alcove-managed-exchange/v7";
+export const MANAGED_EXCHANGE_SCHEMA_VERSION = "alcove-managed-exchange/v8";
 
 /** The v4 literal, the earliest a step leads from. */
 const MANAGED_EXCHANGE_V4 = "alcove-managed-exchange/v4";
+
+/** The v7 literal, whose records hold no SFTP run. */
+const MANAGED_EXCHANGE_V7 = "alcove-managed-exchange/v7";
 
 /**
  * The managed record's migrations, run in memory at every read of the store.
  * A migrated record is written at the current version by the next store
  * write that changes it, never by a read. A v4 record signs nothing, so its
- * step adds the none form of `signingIdentity`. The literals before v4, and
- * the v5 and v6 a staging build wrote, are development ones no step leads
- * from.
+ * step adds the none form of `signingIdentity`; a v7 record runs no SFTP
+ * exchange, so its step changes the version alone. The literals before v4,
+ * and the v5 and v6 a staging build wrote, are development ones no step
+ * leads from.
  */
 export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
   Object.freeze({
@@ -112,11 +121,16 @@ export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
     steps: Object.freeze([
       Object.freeze({
         from: MANAGED_EXCHANGE_V4,
-        to: MANAGED_EXCHANGE_SCHEMA_VERSION,
+        to: MANAGED_EXCHANGE_V7,
         migrate: (document: Record<string, unknown>) => ({
           ...document,
           signingIdentity: { ...NO_SIGNING_IDENTITY },
         }),
+      }),
+      Object.freeze({
+        from: MANAGED_EXCHANGE_V7,
+        to: MANAGED_EXCHANGE_SCHEMA_VERSION,
+        migrate: (document: Record<string, unknown>) => ({ ...document }),
       }),
     ]),
     unchangedStatement: "The saved exchange was not changed.",
@@ -156,29 +170,59 @@ export const MAX_LABEL_LENGTH = 120;
  * `connection.role`. */
 export type ManagedExchangeSide = "inviter" | "acceptor";
 
-/** The one channel this app conducts an exchange over: a live browser-to-browser
- * connection. A record on any other channel holds a configuration only. */
+/** The channel whose command-line configuration this app runs: a live
+ * browser-to-browser connection. A configuration imported on any other
+ * channel holds settings only. */
 const MANAGED_RUN_CHANNEL = "webrtc";
 
-/** A channel a stored document can name that this app does not conduct an
- * exchange over. */
+/** The other channel a record runs over here: SFTP through the record's own
+ * relay, held only by a record saved from a completed browser run
+ * ({@link ManagedExchangeRecord.sftpRelayUrl}). */
+const MANAGED_SFTP_CHANNEL = "sftp";
+
+/** A channel a stored document can name whose command-line configuration this
+ * app does not run. */
 export type ManagedElsewhereChannel = Exclude<
   ConnectionConfig["channel"],
   typeof MANAGED_RUN_CHANNEL
 >;
 
 /**
- * The channel a document's exchange runs over when this app cannot conduct it,
- * or undefined for the channel it runs. The one place "does this run here" is
- * read off a document's channel: every surface that withholds a run or a
- * schedule for the channel's sake, and names the channel in saying so, derives
- * it from here.
+ * The channel of a configuration-only document's exchange when this app does
+ * not run a configuration on it, or undefined for the channel it does. The
+ * one place "does an imported configuration run here" is read off a
+ * document's channel: every surface that withholds a configuration's run or
+ * its key file for the channel's sake, and names the channel in saying so,
+ * derives it from here. An SFTP exchange saved here from a completed run
+ * holds a secret and runs ({@link managedSftpRunTarget}); its channel is not
+ * read through this.
  */
 export function channelThisAppDoesNotRun(
   exchangeFile: ExchangeSpec,
 ): ManagedElsewhereChannel | undefined {
   const { channel } = exchangeFile.connection;
   return channel === MANAGED_RUN_CHANNEL ? undefined : channel;
+}
+
+/** What an SFTP record's run connects with: its connection, which states no
+ * credential, and the relay it reaches the server through. */
+export interface ManagedSftpRunTarget {
+  connection: SFTPConnectionConfig;
+  relayUrl: string;
+}
+
+/**
+ * The SFTP connection and relay a record's runs use, or undefined where the
+ * record does not run over SFTP here. The record schema holds `sftpRelayUrl`
+ * exactly beside a secret on an sftp connection.
+ */
+export function managedSftpRunTarget(
+  record: Pick<ManagedExchangeRecord, "exchangeFile" | "sftpRelayUrl">,
+): ManagedSftpRunTarget | undefined {
+  if (record.sftpRelayUrl === undefined) return undefined;
+  const { connection } = record.exchangeFile;
+  if (connection.channel !== MANAGED_SFTP_CHANNEL) return undefined;
+  return { connection, relayUrl: record.sftpRelayUrl };
 }
 
 /**
@@ -595,7 +639,7 @@ export const NO_DEFAULT_RELAY_REFUSAL: ManagedDefaultRelayRefusalNone = {
  * docs/spec/MANAGED_EXCHANGE_RECORD.md for the field-by-field shape.
  */
 export interface ManagedExchangeRecord {
-  /** The v7 literal; a reader migrates an earlier version or refuses it (see
+  /** The v8 literal; a reader migrates an earlier version or refuses it (see
    * {@link MANAGED_EXCHANGE_SCHEMA_VERSION}). */
   schemaVersion: typeof MANAGED_EXCHANGE_SCHEMA_VERSION;
   /** Locally-generated identifier for this managed exchange, distinct from any
@@ -609,16 +653,24 @@ export interface ManagedExchangeRecord {
    * {@link ExchangeSpec} both applications share. Contains no `authentication`
    * block (the secret lives in {@link sharedSecret}) and its connection block is
    * composed from a credential-free locator (see
-   * {@link composeManagedExchangeFile}), except a configuration-only sftp
-   * record's, which holds the imported connection with each credential as an
-   * `@path` reference (./managedCommandLineDocument.ts).
+   * {@link composeManagedExchangeFile}), except an sftp record's: a
+   * configuration-only one holds the imported connection with each credential
+   * as an `@path` reference (./managedCommandLineDocument.ts), and one that
+   * runs here holds the connection its saved run used, with no credential.
    */
   exchangeFile: ExchangeSpec;
-  /** This party's side of the partnership; dispatches a re-run to the matching
-   * rendezvous flow. Present exactly when the connection is webrtc: sftp and
-   * filedrop connections name no `role`, so a configuration imported on one of
-   * them has no side to record. */
+  /** This party's side of the partnership; dispatches a webrtc re-run to the
+   * matching rendezvous flow. Present exactly when the connection is webrtc or
+   * the record runs over sftp here: sftp and filedrop connections name no
+   * `role`, so a configuration imported on one of them has no side to record.
+   * An sftp run's handshake role comes from the shared directory, not from
+   * this field. */
   side?: ManagedExchangeSide;
+  /** The SFTP relay's `wss:` url this exchange's runs reach the server
+   * through: the relay the run it was saved from dialed. Present exactly
+   * beside a {@link sharedSecret} on an sftp connection; a change to this
+   * browser's own SFTP relay setting does not move it. */
+  sftpRelayUrl?: string;
   /**
    * A persisted pointer to the exchange's working folder, held where the File
    * System Access API exists. A run reads its input from the one file there named
@@ -640,10 +692,10 @@ export interface ManagedExchangeRecord {
    * withholds every run here: {@link runnableManagedExchange} is the one
    * narrowing to the record shape the run, rotation, re-invite, and backup paths
    * take, so a configuration-only record cannot be handed to any of them.
-   * Present only on a webrtc connection, the one channel this app runs, and
-   * only beside a document stating no part this app cannot run
-   * ({@link documentPartsThisAppDoesNotRun}), so a record on any other channel
-   * or stating such a part is a configuration only. */
+   * Present only on a webrtc connection, or on an sftp one beside
+   * {@link sftpRelayUrl}, and only beside a document stating no part this app
+   * cannot run ({@link documentPartsThisAppDoesNotRun}), so a record on
+   * filedrop or stating such a part is a configuration only. */
   sharedSecret?: string;
   /** ISO 8601 UTC instant after which {@link sharedSecret} must not be used;
    * absent means no bound is in force. A re-invite stamps the earlier of its
@@ -988,6 +1040,45 @@ function secretBoundFieldHeld(
 }
 
 /**
+ * The SFTP connection a saved browser run is stored with: the server's host,
+ * port, directory, username and host-key pins, and nothing else, so no
+ * credential or option of the run is carried into the record.
+ */
+export function sftpConnectionWithoutCredential(
+  connection: SFTPConnectionConfig,
+): SFTPConnectionConfig {
+  const { host, port, path, username, hostKeyFingerprint } = connection.server;
+  return {
+    channel: MANAGED_SFTP_CHANNEL,
+    server: {
+      host,
+      ...(port !== undefined && { port }),
+      ...(path !== undefined && { path }),
+      username,
+      ...(hostKeyFingerprint !== undefined && { hostKeyFingerprint }),
+    },
+  };
+}
+
+/** The server fields an sftp document states a credential in. */
+const SFTP_CREDENTIAL_FIELDS = [
+  "password",
+  "privateKey",
+  "privateKeyPassphrase",
+] as const satisfies ReadonlyArray<keyof SFTPConnectionConfig["server"]>;
+
+/** Whether an sftp document states no credential in any form. */
+function sftpDocumentStatesNoCredential(exchangeFile: ExchangeSpec): boolean {
+  const { connection } = exchangeFile;
+  return (
+    connection.channel === MANAGED_SFTP_CHANNEL &&
+    SFTP_CREDENTIAL_FIELDS.every(
+      (field) => connection.server[field] === undefined,
+    )
+  );
+}
+
+/**
  * The record validator. The interface is defined first and the schema derived as
  * a `z.ZodType<ManagedExchangeRecord>`, per the repo's validation convention. The
  * folder handle is validated only for its presence, not its structure: a
@@ -1007,13 +1098,15 @@ function secretBoundFieldHeld(
  * secret it does not have, a schedule nothing here would execute, or the
  * bookkeeping of runs it never made.
  *
- * The next two bind the secret to a document this app runs. A secret is held
- * only on a webrtc connection, the one channel this app runs, and only beside a
- * document stating no part this app cannot run
- * ({@link documentPartsThisAppDoesNotRun}), so a record on any other channel or
- * stating such a part is a configuration only, and the narrowing that withholds
- * its run is the same one. `side` is held exactly when the connection is
- * webrtc, the one channel whose document names a `role` for it to stand for.
+ * The next four bind the secret to a document this app runs. A secret is
+ * held only on a webrtc connection, or on an sftp one beside the relay its
+ * runs dial, and only beside a document stating no part this app cannot run
+ * ({@link documentPartsThisAppDoesNotRun}), so a record on filedrop or
+ * stating such a part is a configuration only, and the narrowing that
+ * withholds its run is the same one. `sftpRelayUrl` is held exactly beside a
+ * secret on sftp, and such a record states no credential, since its runs sign
+ * in with this browser's key, and none of the webrtc relay fields. `side` is
+ * held exactly when the connection is webrtc or the record runs over sftp.
  *
  * The last binds a browser signing identity to a `certificate` signing block,
  * the one mode it meets.
@@ -1025,6 +1118,13 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
     label: z.string().check(maxCodeUnits(MAX_LABEL_LENGTH)),
     exchangeFile: persistedExchangeFileSchema,
     side: z.enum(["inviter", "acceptor"]).optional(),
+    sftpRelayUrl: z
+      .string()
+      .check(maxCodeUnits(MAX_SFTP_RELAY_URL_LENGTH))
+      .refine((url) => sftpRelayUrlRefusal(url, "sftpRelayUrl") === undefined, {
+        message: "sftpRelayUrl must be an SFTP relay url core accepts",
+      })
+      .optional(),
     workingDirectoryHandle: z.custom<FileSystemDirectoryHandle>().optional(),
     sharedSecret: z.string().regex(SHARED_SECRET_REGEX).optional(),
     expires: z.iso.datetime().optional(),
@@ -1086,11 +1186,35 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
   .refine(
     (record) =>
       record.sharedSecret === undefined ||
-      record.exchangeFile.connection.channel === MANAGED_RUN_CHANNEL,
+      record.exchangeFile.connection.channel === MANAGED_RUN_CHANNEL ||
+      record.sftpRelayUrl !== undefined,
     {
       message:
         "a record holding a sharedSecret runs in this app, which runs webrtc " +
-        "exchanges only",
+        "exchanges and sftp ones beside an sftpRelayUrl only",
+    },
+  )
+  .refine(
+    (record) =>
+      record.sftpRelayUrl === undefined ||
+      (record.sharedSecret !== undefined &&
+        record.exchangeFile.connection.channel === MANAGED_SFTP_CHANNEL),
+    {
+      message:
+        "sftpRelayUrl is held only beside a sharedSecret on an sftp connection",
+    },
+  )
+  .refine(
+    (record) =>
+      record.sftpRelayUrl === undefined ||
+      (sftpDocumentStatesNoCredential(record.exchangeFile) &&
+        record.ownRelay === undefined &&
+        record.defaultRelayOn === undefined &&
+        record.relayRegistrar === undefined),
+    {
+      message:
+        "a record that runs over sftp states no credential, own relay, " +
+        "default relay, or relay registrar",
     },
   )
   .refine(
@@ -1109,11 +1233,12 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
   .refine(
     (record) =>
       (record.side !== undefined) ===
-      (record.exchangeFile.connection.channel === MANAGED_RUN_CHANNEL),
+      (record.exchangeFile.connection.channel === MANAGED_RUN_CHANNEL ||
+        record.sftpRelayUrl !== undefined),
     {
       message:
         "a record holds a side exactly when its connection is webrtc, the one " +
-        "channel whose document names a role",
+        "channel whose document names a role, or it runs over sftp",
     },
   )
   .refine(
@@ -1136,7 +1261,7 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
  *
  * @param migrations the record's migrations; this build's by default.
  * @throws {FormatMigrationError} if a migration fails, naming its cause.
- * @throws {ZodError} if the value is not a valid v7 record.
+ * @throws {ZodError} if the value is not a valid v8 record.
  */
 export function parseManagedExchangeRecord(
   raw: unknown,
@@ -1182,8 +1307,9 @@ export type RunnableManagedExchangeRecord = ManagedExchangeRecord & {
  * run is decided, and it decides on the record's own shape rather than on a
  * stored flag: a surface offering a run narrows first and shows the
  * configuration-only state where the narrowing fails. The record schema holds a
- * secret only on a webrtc connection, which always has a side, so the side is
- * read here for the narrowed type rather than as a second condition.
+ * secret only beside a side, on webrtc or on an sftp connection that runs
+ * here, so the side is read here for the narrowed type rather than as a
+ * second condition.
  */
 export function runnableManagedExchange(
   record: ManagedExchangeRecord,
@@ -1219,7 +1345,7 @@ export function runnableManagedExchangeOrRefuse(
 }
 
 /**
- * A per-entry read of the stored list: the entries that parsed as v7 records, and
+ * A per-entry read of the stored list: the entries that parsed as v8 records, and
  * the stored keys of the entries that did not. The unreadable half is the STORED
  * KEY rather than the entry's own `id`, which a failed parse leaves untrusted --
  * the same reason the diagnostic read's unreadable marker holds the key (see
@@ -1299,7 +1425,7 @@ export interface ManagedExchangeDiagnosticEssentials {
  * {@link parseManagedExchangeRecord} throws here exactly as it would on the
  * strict read; the caller catches that to mark the entry unreadable.
  *
- * @throws {ZodError} if the value is not a valid v7 record.
+ * @throws {ZodError} if the value is not a valid v8 record.
  */
 export function diagnoseManagedExchangeRecord(
   raw: unknown,
@@ -1321,9 +1447,11 @@ export function diagnoseManagedExchangeRecord(
  * {@link mintExchangeFile}'s input. */
 export interface ManagedExchangeFileComposition {
   /** The credential-free webrtc rendezvous locator the connection block is
-   * composed from. No credential is representable (see
-   * {@link WebRTCExchangeLocator}). */
-  connection: WebRTCExchangeLocator;
+   * composed from (no credential is representable, see
+   * {@link WebRTCExchangeLocator}), or the SFTP connection a saved run used,
+   * of which only the server's address, directory, username and host-key
+   * pins are kept. */
+  connection: WebRTCExchangeLocator | SFTPConnectionConfig;
   /** The validated linkage terms both parties agreed on. */
   linkageTerms: ExchangeSpec["linkageTerms"];
   /** This party's column metadata, when authored. */
@@ -1370,7 +1498,8 @@ export interface ManagedExchangeFileComposition {
  * field is rejected rather than stripped), with `allowedRelays` beside it where
  * given; the schema's parse result, never the raw input, is what the record
  * persists, so no credential is representable in a stored document and no
- * `authentication` block is ever assembled.
+ * `authentication` block is ever assembled. An SFTP connection keeps the
+ * fields {@link sftpConnectionWithoutCredential} names and no other.
  *
  * @throws {ZodError} if the assembled spec fails validation (an out-of-range port,
  *   a malformed locator, a smuggled unknown key on the locator, an allowed
@@ -1380,7 +1509,10 @@ export function composeManagedExchangeFile(
   composition: ManagedExchangeFileComposition,
 ): ExchangeSpec {
   const { connection: locator, allowedRelays, ...document } = composition;
-  const connection = connectionFromLocator(locator);
+  const connection =
+    locator.channel === MANAGED_SFTP_CHANNEL
+      ? sftpConnectionWithoutCredential(locator)
+      : connectionFromLocator(locator);
   return assembleExchangeSpec({
     ...document,
     connection:
@@ -1424,8 +1556,12 @@ export interface NewManagedExchange {
    * {@link composeManagedExchangeFile}). */
   exchangeFile: ExchangeSpec;
   /** This party's side of the partnership. Present exactly when the document's
-   * connection is webrtc (see {@link ManagedExchangeRecord.side}). */
+   * connection is webrtc or the record runs over sftp (see
+   * {@link ManagedExchangeRecord.side}). */
   side?: ManagedExchangeSide;
+  /** The SFTP relay an sftp exchange's runs dial, beside its secret (see
+   * {@link ManagedExchangeRecord.sftpRelayUrl}). */
+  sftpRelayUrl?: string;
   /** The current rotated shared secret. Absent only for a configuration-only
    * record, which holds settings to edit and export and runs nothing here (see
    * {@link ManagedExchangeRecord.sharedSecret}). */
@@ -1470,7 +1606,7 @@ export interface NewManagedExchange {
 
 /**
  * Build a complete {@link ManagedExchangeRecord} from the caller's fields: assign
- * a fresh `id` and the v7 `schemaVersion`, then validate the whole record through
+ * a fresh `id` and the v8 `schemaVersion`, then validate the whole record through
  * the schema so the label cap, the credential-free document, and the secret
  * format are enforced at write. The optional local fields are attached only when
  * present, so an absent policy is an omitted key rather than an explicit
@@ -1493,6 +1629,9 @@ export function buildManagedExchangeRecord(
     label: fields.label,
     exchangeFile: fields.exchangeFile,
     ...(fields.side !== undefined ? { side: fields.side } : {}),
+    ...(fields.sftpRelayUrl !== undefined
+      ? { sftpRelayUrl: fields.sftpRelayUrl }
+      : {}),
     ...(fields.sharedSecret !== undefined
       ? { sharedSecret: fields.sharedSecret }
       : {}),

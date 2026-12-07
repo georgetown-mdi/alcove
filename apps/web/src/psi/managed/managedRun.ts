@@ -30,7 +30,6 @@ import {
   TermsChangeRefusedError,
   classifyFailure,
   failureCauseOf,
-  handshakeRoleForRendezvousRole,
   isPartnerProtocolRefusal,
   isPartnerStopAtMatchingStart,
   isSetTooLargeError,
@@ -52,6 +51,7 @@ import {
 } from "./managedExpiry";
 import {
   ManagedExchangeNotRunnableError,
+  managedKeyExchangeRole,
   runManagedExchange,
 } from "./managedExchangeRun";
 import {
@@ -68,8 +68,9 @@ import { ManagedRelayRegistrationError } from "./managedRelayRegistration";
 import { ManagedRunStoppedError } from "./managedWindowRuns";
 import { ManagedSigningIdentityMissingError } from "./managedSigningIdentity";
 import { ManagedTermsChangeTakenOnError } from "./managedTermsProposal";
+import { managedSftpRunTarget } from "./managedExchangeRecord";
 
-import type { RoundSetLimitError } from "@alcove/core";
+import type { HandshakeRole, RoundSetLimitError } from "@alcove/core";
 
 import type {
   ManagedExchangeLastRun,
@@ -98,20 +99,20 @@ interface ManagedRerunSeams<TInput, THandshake, TExchange> {
    */
   acquireInput: (current: RunnableManagedExchangeRecord) => Promise<TInput>;
   /**
-   * Open the side-dispatched rendezvous, authenticate the partner, and yield the
-   * value the data exchange consumes. Receives the acquired input, the start
-   * of the key exchange to await once the partner has connected and before the
-   * key exchange starts, whatever the run's role -- it ends a run a stop came
-   * first for, and writes a responder's rotation-in-flight marker -- and the
-   * record as read inside the run+rotate lock, whose secret it authenticates
-   * with and whose side it dispatches on. The side
-   * dispatch and the fresh peer-id derivation live here (see
-   * {@link ./managedRendezvous.ts}); this module only guarantees it runs after
-   * the pre-connection checks and inside the run+rotate lock.
+   * Open the run's connection, authenticate the partner, and yield the value
+   * the data exchange consumes. Receives the acquired input, the start of the
+   * key exchange to await, with the handshake role the connection assigned,
+   * once the partner has connected and before the key exchange starts,
+   * whatever the run's role -- it ends a run a stop came first for, and writes
+   * a responder's rotation-in-flight marker -- and the record as read inside
+   * the run+rotate lock, whose secret it authenticates with and whose side it
+   * dispatches on. The side dispatch and the fresh peer-id derivation live
+   * here (see {@link ./managedRendezvous.ts}); this module only guarantees it
+   * runs after the pre-connection checks and inside the run+rotate lock.
    */
   handshake: (
     input: TInput,
-    beginKeyExchange: () => Promise<void>,
+    beginKeyExchange: (role?: HandshakeRole) => Promise<void>,
     current: RunnableManagedExchangeRecord,
   ) => Promise<THandshake>;
   /** Run the data exchange. Receives the handshake's output value, the
@@ -245,6 +246,8 @@ export async function runManagedRerun<TInput, THandshake, TExchange>(
   // Whether the handshake phase began. A failure before it is this run's own,
   // a stop asked or not, unless it is the stop's own abort reason.
   const phase = { handshakeBegan: false };
+  // The role the run's key exchange began in, once it has.
+  let keyExchangeRole: HandshakeRole | undefined;
 
   // The input guard, the single-writer lock, the persist-before-success rotation,
   // and the data exchange are runManagedExchange's, wired to this record's seams.
@@ -265,7 +268,14 @@ export async function runManagedRerun<TInput, THandshake, TExchange>(
       },
       handshake: async (input, beginKeyExchange, read) => {
         phase.handshakeBegan = true;
-        return seams.handshake(input, beginKeyExchange, read);
+        return seams.handshake(
+          input,
+          async (assigned) => {
+            keyExchangeRole = managedKeyExchangeRole(read, assigned);
+            await beginKeyExchange(keyExchangeRole);
+          },
+          read,
+        );
       },
       dataExchange: (
         handshake,
@@ -292,15 +302,20 @@ export async function runManagedRerun<TInput, THandshake, TExchange>(
       now,
     });
   } catch (caught) {
-    // The side read under the lock dispatched the run, so it names this
-    // side's role in the store order. A managed run's store is its save, so
-    // what it stored it also kept.
+    // The role the key exchange began in names this side's place in the store
+    // order, the side's own where a webrtc handshake named none. A managed
+    // run's store is its save, so what it stored it also kept.
+    const role =
+      keyExchangeRole ??
+      (current !== undefined && managedSftpRunTarget(current) === undefined
+        ? managedKeyExchangeRole(current)
+        : undefined);
     const error =
-      current === undefined
+      role === undefined
         ? caught
         : withPartnerSecretNotSaved(
             caught,
-            handshakeRoleForRendezvousRole(current.side),
+            role,
             rotation.stored,
             rotation.stored,
           );

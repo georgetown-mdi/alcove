@@ -23,6 +23,15 @@ export const HOST_KEY_TRUST_EFFECT =
   "Trusting it lets this exchange sign in to the server. Alcove keeps the " +
   "key for this invitation until you close this page, and does not save it.";
 
+/**
+ * What trusting the key does for a recurring exchange, which stores it with
+ * the exchange (`persistManagedExchangeHostKeyPin`).
+ */
+export const SAVED_HOST_KEY_TRUST_EFFECT =
+  "Trusting it lets this exchange sign in to the server. Alcove saves the " +
+  "key with this exchange, and later runs, scheduled ones too, check the " +
+  "server against it.";
+
 interface Pending {
   presented: PresentedHostKey;
   server: BrowserHostKeyServer;
@@ -30,14 +39,17 @@ interface Pending {
 }
 
 /**
- * The first-use check of an SFTP server, for a one-off run through either
- * party's relay: `confirmPresentedKey` shows the server and the key
- * it presented and resolves true only on the operator's yes, for
- * `establishBrowserHostKeyTrust`. The caller renders `dialog`. Closing the
- * dialog answers no, as do a newer request, for the one it replaces, and the
- * holder unmounting.
+ * The first-use check of an SFTP server, for a run through either party's
+ * relay: `confirmPresentedKey` shows the server and the key it presented and
+ * resolves true only on the operator's yes, for
+ * `establishBrowserHostKeyTrust`. `trustEffect` says what a yes keeps: a
+ * one-off run's by default. The caller renders `dialog`. Closing the dialog
+ * answers no, as do a newer request, for the one it replaces, and the holder
+ * unmounting.
  */
-export function useHostKeyConfirmation(): {
+export function useHostKeyConfirmation(
+  trustEffect: string = HOST_KEY_TRUST_EFFECT,
+): {
   confirmPresentedKey: BrowserHostKeyTrustDeps["confirmPresentedKey"];
   dialog: ReactElement;
 } {
@@ -88,7 +100,7 @@ export function useHostKeyConfirmation(): {
             fingerprint, and trust the key only if the two match.
           </Text>
           <Text size="sm" mt="xs">
-            {HOST_KEY_TRUST_EFFECT}
+            {trustEffect}
           </Text>
           <dl>
             <dt>Server</dt>

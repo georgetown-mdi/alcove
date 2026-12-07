@@ -12,6 +12,7 @@ import { attachSftpRelay } from "@alcove/sftp-relay";
 
 import {
   cliSftpPartyOutcome,
+  rerunCliSftpParty,
   startCliSftpParty,
   stopCliSftpParty,
 } from "./sftpCliParty.ts";
@@ -173,6 +174,8 @@ export const sshTargetCommands = {
     _context: unknown,
     id: number,
   ): Promise<CliSftpPartyOutcome> => cliSftpPartyOutcome(id),
+  rerunCliSftpParty: (_context: unknown, id: number): Promise<void> =>
+    rerunCliSftpParty(id),
   stopCliSftpParty: (_context: unknown, id: number): Promise<void> =>
     stopCliSftpParty(id),
 };

@@ -37,6 +37,7 @@ import {
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
 import {
+  MANAGED_EXCHANGE_SCHEMA_VERSION,
   MAX_LABEL_LENGTH,
   MAX_RECENT_RUNS,
   MAX_SCHEDULE_INTERVAL_DAYS,
@@ -294,6 +295,23 @@ async function putRawParkedStored(id: string, value: unknown): Promise<void> {
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error);
       transaction.onabort = () => reject(transaction.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/** The stored value under `id`, read past the validating read path. */
+async function rawGet(id: string): Promise<unknown> {
+  const db = await openManagedExchangeDatabase();
+  try {
+    return await new Promise<unknown>((resolve, reject) => {
+      const read = db
+        .transaction(MANAGED_EXCHANGE_STORE_NAME, "readonly")
+        .objectStore(MANAGED_EXCHANGE_STORE_NAME)
+        .get(id);
+      read.onsuccess = () => resolve(read.result);
+      read.onerror = () => reject(read.error);
     });
   } finally {
     db.close();
@@ -1171,9 +1189,24 @@ describe("deposit persists a managed record of the party's side", () => {
 describe("reader rejects unknown on a store read", () => {
   test("a future schemaVersion in the store rejects rather than loading", async () => {
     const created = await createRunnableExchange(newExchange());
-    await rawPut({ ...created, schemaVersion: "alcove-managed-exchange/v8" });
+    await rawPut({ ...created, schemaVersion: "alcove-managed-exchange/v9" });
     await expect(getManagedExchange(created.id)).rejects.toThrow();
     await expect(listManagedExchanges()).rejects.toThrow();
+  });
+
+  test("a record an earlier build stored as v7 reads as this version, and the next write stores this version", async () => {
+    const created = await createRunnableExchange(newExchange());
+    await rawPut({ ...created, schemaVersion: "alcove-managed-exchange/v7" });
+
+    expect(await getManagedExchange(created.id)).toEqual(created);
+    await recordManagedExchangeLastRun(
+      created.id,
+      { at: "2026-07-14T12:00:00.000Z", outcome: "succeeded" },
+      Date.parse("2026-07-14T12:00:00.000Z"),
+    );
+    expect(await rawGet(created.id)).toMatchObject({
+      schemaVersion: MANAGED_EXCHANGE_SCHEMA_VERSION,
+    });
   });
 });
 

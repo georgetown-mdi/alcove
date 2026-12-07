@@ -1519,6 +1519,18 @@ const ACCEPTOR_REINVITE_RECOVERY: ManagedReinviteRecoveryCopy = {
   ],
 };
 
+/** The recovery of an exchange that runs over SFTP, which no re-invite
+ * reaches: a fresh one-off exchange over SFTP, saved again, replaces it. */
+const SFTP_REINVITE_RECOVERY: ManagedReinviteRecoveryCopy = {
+  lead: "Run a one-off exchange with your partner and save it again.",
+  body: [
+    "An exchange that runs over SFTP cannot be re-invited from here. " +
+      "Create or accept a fresh invitation over SFTP with your partner, run " +
+      "it, and save it as a recurring exchange. Then remove this one with " +
+      "the Remove button below: its runs fail.",
+  ],
+};
+
 /**
  * The re-invite recovery copy for a record, chosen from the record's OWN `side`
  * through {@link canReinviteFromRecord} -- never an ambient flag, so a surface
@@ -1536,6 +1548,15 @@ export function managedReinviteRecoveryCopy(
   record: ManagedExchangeRecord,
   when: "now" | "if-runs-keep-failing" = "now",
 ): ManagedReinviteRecoveryCopy {
+  if (record.exchangeFile.connection.channel === "sftp")
+    return when === "now"
+      ? SFTP_REINVITE_RECOVERY
+      : {
+          ...SFTP_REINVITE_RECOVERY,
+          lead:
+            "If runs keep failing, run a one-off exchange with your partner " +
+            "and save it again.",
+        };
   const inviter = canReinviteFromRecord(record);
   const copy = inviter ? INVITER_REINVITE_RECOVERY : ACCEPTOR_REINVITE_RECOVERY;
   if (when === "now") return copy;

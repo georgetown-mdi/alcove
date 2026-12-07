@@ -8,12 +8,16 @@ import { describeResolvedMatching } from "@alcove/core";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 import { useOnlineStatus } from "@components/useOnlineStatus";
 
+import {
+  managedSftpRunTarget,
+  matchingKeyTurnedOffByWrite,
+} from "@psi/managed/managedExchangeRecord";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
-import { matchingKeyTurnedOffByWrite } from "@psi/managed/managedExchangeRecord";
 
 import {
   automaticBackupOnMarker,
   deriveManagedBackupState,
+  managedBackupApplies,
 } from "@psi/managed/managedBackupState";
 
 import { OFFLINE_EXCHANGE_REASON } from "@psi/offlineExchangeGate";
@@ -24,15 +28,22 @@ import {
   RunDownloads,
   RunWarningsAlert,
 } from "@exchange/RunSurface";
+import {
+  SAVED_HOST_KEY_TRUST_EFFECT,
+  useHostKeyConfirmation,
+} from "@exchange/HostKeyConfirmDialog";
 import { AppPage } from "@components/AppPage";
 import styles from "@styles/app.module.css";
 
+import {
+  RUN_IN_FLIGHT_EXPORT_NOTE,
+  SFTP_NO_BACKUP_NOTE,
+} from "./managedCronExportModel";
 import {
   RUN_OUTCOME_UNSAVED_NOTE,
   managedRunRetryable,
 } from "./managedRunLaunchModel";
 import { TermsChangeQuestion, TermsProposalPanel } from "./ManagedTermsChange";
-import { RUN_IN_FLIGHT_EXPORT_NOTE } from "./managedCronExportModel";
 
 import {
   BackupPanel,
@@ -50,6 +61,7 @@ import { DeleteExchangeButton } from "./SavedExchanges";
 import { ManagedConfigurationSurface } from "./ManagedConfigurationSurface";
 import { ManagedCronExportPanel } from "./ManagedCronExportPanel";
 import { ManagedExchangeDetail } from "./ManagedExchangeDetail";
+import { ManagedSftpSignInKey } from "./ManagedSftpSignInKey";
 import { managedStandingConditionView } from "./managedStandingConditionModel";
 import { useManagedRunSurface } from "./useManagedRunSurface";
 
@@ -71,7 +83,10 @@ import { managedUnrecordedRunFlagged } from "./managedSurfaceReadsModel";
  * this renders the state it holds.
  */
 export function ManagedRunSurface({ id }: { id: string }) {
-  const host = useManagedRunSurface(id);
+  const { confirmPresentedKey, dialog: hostKeyDialog } = useHostKeyConfirmation(
+    SAVED_HOST_KEY_TRUST_EFFECT,
+  );
+  const host = useManagedRunSurface(id, confirmPresentedKey);
   const {
     state: surfaceState,
     runInFlight,
@@ -465,14 +480,26 @@ export function ManagedRunSurface({ id }: { id: string }) {
             {running && matching !== undefined && (
               <p className={styles.sub}>{describeResolvedMatching(matching)}</p>
             )}
-            <BackupPanel
-              marker={load.backupMarker}
-              busy={exportBusy}
-              failed={exportFailed}
-              runInFlight={runInFlight}
-              scheduleOn={load.record.schedule !== undefined}
-              onBackUp={backUp}
-            />
+            {managedBackupApplies(load.record) ? (
+              <BackupPanel
+                marker={load.backupMarker}
+                busy={exportBusy}
+                failed={exportFailed}
+                runInFlight={runInFlight}
+                scheduleOn={load.record.schedule !== undefined}
+                onBackUp={backUp}
+              />
+            ) : (
+              <div className={styles.callout}>
+                <p className={styles.calloutLead}>
+                  No backup for this exchange
+                </p>
+                <p className={styles.small}>{SFTP_NO_BACKUP_NOTE}</p>
+              </div>
+            )}
+            {managedSftpRunTarget(load.record) !== undefined && (
+              <ManagedSftpSignInKey id={load.record.id} />
+            )}
             <ManagedCronExportPanel
               record={load.record}
               runInFlight={runInFlight}
@@ -511,6 +538,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
           </>
         )}
       </main>
+      {hostKeyDialog}
     </AppPage>
   );
 }

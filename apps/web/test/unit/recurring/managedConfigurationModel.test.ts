@@ -58,15 +58,23 @@ function configuration(
 
 describe("why nothing here runs the exchange", () => {
   test.each([
-    ["sftp", "SFTP (channel: sftp)"],
-    ["filedrop", "a shared folder (channel: filedrop)"],
+    [
+      "sftp",
+      "SFTP (channel: sftp)",
+      "runs only for an exchange saved from a run in this browser",
+    ],
+    [
+      "filedrop",
+      "a shared folder (channel: filedrop)",
+      "which this app cannot run",
+    ],
   ] as const)(
     "a %s configuration names its channel and the app's limit",
-    (channel, named) => {
+    (channel, named, limit) => {
       const lead = configurationOnlyLead(configuration(channel));
 
       expect(lead).toContain(named);
-      expect(lead).toContain("which this app cannot run");
+      expect(lead).toContain(limit);
       expect(lead).toContain("with Alcove on the command line");
     },
   );

@@ -325,7 +325,7 @@ describe("read-failed recovery listing", () => {
       ...good,
       id: "zzz-later-record",
       label: "Lakeside annual",
-      schemaVersion: "alcove-managed-exchange/v8",
+      schemaVersion: "alcove-managed-exchange/v9",
     };
     await rawPut(later);
 
@@ -360,7 +360,7 @@ describe("read-failed recovery listing", () => {
     await rawPut({
       ...good,
       id: "zzz-later-record",
-      schemaVersion: "alcove-managed-exchange/v8",
+      schemaVersion: "alcove-managed-exchange/v9",
     });
     await rawPut({
       ...good,
@@ -391,7 +391,7 @@ describe("read-failed recovery listing", () => {
       ...first,
       id: "zzz-later-record",
       label: "Hidden newer exchange",
-      schemaVersion: "alcove-managed-exchange/v8",
+      schemaVersion: "alcove-managed-exchange/v9",
     });
     await expect(listManagedExchanges()).rejects.toThrow();
 
