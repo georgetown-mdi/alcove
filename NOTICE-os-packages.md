@@ -87,17 +87,17 @@ source for every binary an image ships is the distribution's own, unmodified.
 
 ### The default image and the SFTP relay image: Alpine
 
-The base digest both pin resolves to Alpine 3.24.2, which the default image's
+The base digest both pin resolves to Alpine 3.25.0, which the default image's
 list's `alpine-release` row states.
 
 - **Build recipes and Alpine's own patches**: the aports repository,
   `https://gitlab.alpinelinux.org/alpine/aports`, on the stable branch for that
-  release (`3.24-stable`), under `main/<package>` or `community/<package>`. Each
+  release (`3.25-stable`), under `main/<package>` or `community/<package>`. Each
   package directory holds an `APKBUILD` naming the upstream source, with any
   Alpine patch beside it.
 - **Upstream sources**: the tarball each `APKBUILD` names, mirrored by Alpine at
   `https://distfiles.alpinelinux.org/distfiles/v<major.minor>/<tarball>`, for
-  example `v3.24/` for Alpine 3.24. The bare `/distfiles/<tarball>` path answers
+  example `v3.25/` for Alpine 3.25. The bare `/distfiles/<tarball>` path answers
   404.
 - **At a list row's version**: the version column is `pkgver-r<pkgrel>`. Find
   that pair in the history of the package's directory on the release branch. A
