@@ -48,17 +48,17 @@ To choose the columns sent, set up an exchange with [Invite a partner](./cli-inv
 
 ## A partner in the browser
 
-This invites a partner who uses the web app at `https://psi.data-bridge.org/`. Alcove takes the terms from your file's columns and sends your partner no column, your ID column included. To set the terms first, use [Invite a partner](./cli-invite.md) with its WebRTC tab instead: your partner pastes that invitation under **Have an invitation? Paste it here** in the web app.
+This invites a partner who uses the web app at `https://psi.alcoveproject.org/`. Alcove takes the terms from your file's columns and sends your partner no column, your ID column included. To set the terms first, use [Invite a partner](./cli-invite.md) with its WebRTC tab instead: your partner pastes that invitation under **Have an invitation? Paste it here** in the web app.
 
 ### 1. Create the invitation and wait
 
 From a new folder holding only your input file, run this without `-it`, so the link goes to a file:
 
 ```sh
-alcove invite --identity "Northside Health Plan" https://psi.data-bridge.org/ input.csv ./ > link.txt
+alcove invite --identity "Northside Health Plan" https://psi.alcoveproject.org/ input.csv ./ > link.txt
 ```
 
-`link.txt` holds an accept link of about 10,300 characters, `https://psi.data-bridge.org/accept#...`. The command then waits 15 minutes for your partner; leave it running.
+`link.txt` holds an accept link of about 10,300 characters, `https://psi.alcoveproject.org/accept#...`. The command then waits 15 minutes for your partner; leave it running.
 
 ### 2. Send your partner the link
 

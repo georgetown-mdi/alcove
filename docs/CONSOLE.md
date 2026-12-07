@@ -210,7 +210,7 @@ The container needs network egress and DNS to the server's host and port; how to
 Choose **over WebRTC, run here** on the review step to have the console's `alcove` connect to your partner, who accepts in the web app or with `alcove accept`. Set the coordination server beside that choice:
 
 - **The address starts empty.** Type a coordination server's `wss://` address, or a web app's `https://` address, from which the console reads `/alcove.json` as `alcove invite` does.
-- **Use the Alcove web app's server** fills in `https://psi.data-bridge.org`: your partner accepts there, and both computers contact its coordination server. What it observes: [PRIVACY.md](../PRIVACY.md#what-supporting-services-can-observe).
+- **Use the Alcove web app's server** fills in `https://psi.alcoveproject.org`: your partner accepts there, and both computers contact its coordination server. What it observes: [PRIVACY.md](../PRIVACY.md#what-supporting-services-can-observe).
 - **A web app's address gives a link to share**; a coordination server's own address gives the invitation as text only. Neither links to this console.
 - **A `ws://` address is allowed**, for a server on this machine; the card notes that it is not encrypted. The invitation does not record the scheme, so your partner's side connects over `wss://`.
 - **A server on this computer or local network is named as such**, since a partner elsewhere cannot reach it.

@@ -4,7 +4,7 @@ title: "Alcove Web App"
 
 # Using the Alcove web app
 
-The web app runs an exchange between two browsers. Your file is read and matched inside your browser and never uploaded to our servers. What is sent to your partner is encrypted first. A coordination server helps the two sides find each other. It never sees your data. Open it at [https://psi.data-bridge.org](https://psi.data-bridge.org). There is nothing to install. While you set up or run an exchange, **Help** in the top bar opens the step-by-step instructions on the project site in a new tab.
+The web app runs an exchange between two browsers. Your file is read and matched inside your browser and never uploaded to our servers. What is sent to your partner is encrypted first. A coordination server helps the two sides find each other. It never sees your data. Open it at [https://psi.alcoveproject.org](https://psi.alcoveproject.org). There is nothing to install. While you set up or run an exchange, **Help** in the top bar opens the step-by-step instructions on the project site in a new tab.
 
 This page is the reference for one exchange in the web app: what it needs, what each step decides, what its messages mean, its connection settings, and the files it gives you, with how to check the exchange record. The steps are in the guides [Invite with the web app](../site/guides/web-invite.md) and [Accept with the web app](../site/guides/web-accept.md). Intended readers are analysts and program staff at either party. To run the same exchange again on a schedule, see [MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md); to run exchanges from the command line or over an SFTP server, see [CLI.md](CLI.md).
 
@@ -107,7 +107,7 @@ Keep the record, the keys, your input, and your result together, for as long as 
 
 ## Checking a record later
 
-The Verify page, at [https://psi.data-bridge.org/verify](https://psi.data-bridge.org/verify) and titled **Verify an exchange record**, checks a record in your browser without uploading anything. The completion screen links to it under the record downloads.
+The Verify page, at [https://psi.alcoveproject.org/verify](https://psi.alcoveproject.org/verify) and titled **Verify an exchange record**, checks a record in your browser without uploading anything. The completion screen links to it under the record downloads.
 
 1. Choose the record and its verification keys, and choose **Verify**. This checks the files' structure.
 2. To check the record against the data, also supply your input CSV and your result CSV under **Re-supply your files to open the commitments**, and choose **Verify with these files**.
@@ -121,6 +121,15 @@ The page reports **Verified**, **Incomplete** (some checks could not run, for ex
 
 To exchange with the same partner on a schedule, choose **Save as a recurring exchange** on the exchange screen once the exchange completes, before you leave it. The offer is not shown to either side of a practice run with sample data. An exchange saved from a run that signed a receipt keeps signing: each run signs with the same identity and checks your partner's certificate against the one they presented on that run ([An exchange that signs receipts](MANAGED_EXCHANGE.md#an-exchange-that-signs-receipts)). An exchange saved from a run that signed nothing signs nothing; if your partner signs receipts, each run stops and says what to do. The exchange's page turns signing on or off later ([The receipt setting](MANAGED_EXCHANGE.md#the-receipt-setting)). Scheduled runs happen only in the web app installed on your computer and left running; see [Installing the app](MANAGED_EXCHANGE.md#installing-the-app) and [MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md).
 
+### Exchanges saved at psi.data-bridge.org
+
+The web app's earlier address, `https://psi.data-bridge.org`, redirects to `https://psi.alcoveproject.org`. Your browser keeps what the web app stores separately for each address, so nothing saved at the earlier address appears at this one:
+
+- **A recurring exchange** comes across as a backup file, downloaded from its page at the earlier address before that address redirected, and imported here ([Moving the exchange to another device](MANAGED_EXCHANGE.md#moving-the-exchange-to-another-device)). One with no such backup is set up again here with your partner.
+- **The installed app** is installed again from this address, with its start at sign-in and its folder permission ([Installing the app](MANAGED_EXCHANGE.md#installing-the-app)).
+- **A signing identity** is loaded again from the identity file you kept when you created it.
+- **An exchange over an SFTP server** authenticates with a browser key that no backup includes, so the key made here is authorized on the server as the first one was.
+
 ## Connection settings
 
 Each exchange has its own **Connection settings**: on the **Review & create** step of an invitation you create, under **live, in this browser**; on the review of an invitation you accept, below the terms; and on a saved exchange's page ([MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md#connection-settings)). They apply to that exchange only, and nothing is kept for the next one. Once the invitation is created, or the accepted exchange starts, they are fixed; a saved exchange keeps the ones it was created with. The relay fields show as one line until you choose **Set a relay**. What each of these servers learns: [What supporting services can observe](../PRIVACY.md#what-supporting-services-can-observe).
@@ -129,7 +138,7 @@ Each exchange has its own **Connection settings**: on the **Review & create** st
   - Enter a coordination server's `wss://` address, such as `wss://signaling.example.org/api/`. An address of another form is refused with a message saying what to enter. The address is not checked when you set it.
   - The invitation names it, and an invitation you accept keeps the server it names. Re-inviting your partner from a recurring exchange you created names the server on that exchange's page.
   - If the server does not answer when you invite, the exchange stops with a message naming it. Ask whoever runs it to check it, then choose **Try again**, or choose **Start over with a fresh invitation** and change the address.
-  - The command line app given this site's address (`alcove invite https://psi.data-bridge.org`) uses the site's own coordination server ([DEPLOYMENT.md](DEPLOYMENT.md#coordination-server)).
+  - The command line app given this site's address (`alcove invite https://psi.alcoveproject.org`) uses the site's own coordination server ([DEPLOYMENT.md](DEPLOYMENT.md#coordination-server)). Given the earlier address, `https://psi.data-bridge.org`, it stops, since it does not follow a redirect: give it this one.
 - **Use this site's relay server** is shown on a site that offers its own relay switched off. It starts off. Turned on, the exchange uses the site's relay, and an invitation you create names it. Off, the exchange uses it only where an invitation you accept names it, or where your own TURN server urls name its address exactly. Your partner can still bring the relay into an exchange, so to keep it out, both of you leave it out. When a connection does not open while the switch is off, the failure message says how to turn it on, unless the exchange's Allowed relays leave the relay out. When the site's relay server cannot take an exchange, the run says why and how long to wait, then connects without it, and a saved exchange's run history says the same of a scheduled run. Which sites offer the switch, and the demo site's relay: [The default relay](DEPLOYMENT.md#the-default-relay).
 - **TURN server urls** name a relay for when a firewall blocks a direct connection to your partner, one per line ([COMMUNICATION.md](COMMUNICATION.md#stunturn)). An invitation you create names them, less any relay its Allowed relays leave out, so your partner's browser uses them too.
 - **STUN server urls** name the servers that find your browser's public network address before it connects.

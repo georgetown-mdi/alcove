@@ -85,7 +85,7 @@ Choose **Over a shared folder, run here**. It uses the shared folder you added w
 
 == WebRTC
 
-Choose **Over WebRTC, run here**, then **Use the Alcove web app's server**. It fills in `https://psi.data-bridge.org`: your partner can accept in the web app there, and the server sees both of your network addresses, not your data.
+Choose **Over WebRTC, run here**, then **Use the Alcove web app's server**. It fills in `https://psi.alcoveproject.org`: your partner can accept in the web app there, and the server sees both of your network addresses, not your data.
 To use another coordination server, type its `wss://` address under **Coordination server or web app address** and choose **Set address and relay**.
 
 :::

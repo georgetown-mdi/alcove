@@ -4,7 +4,7 @@ The browser-based Alcove app: two parties run a peer-to-peer exchange over WebRT
 
 ## Running from source
 
-Most users do not need this: the hosted web app at [https://psi.data-bridge.org](https://psi.data-bridge.org) runs the same code with nothing to install. Run it from source to develop it or to try a change.
+Most users do not need this: the hosted web app at [https://psi.alcoveproject.org](https://psi.alcoveproject.org) runs the same code with nothing to install. Run it from source to develop it or to try a change.
 
 1. Clone this repository: `git clone https://github.com/georgetown-mdi/alcove.git` and `cd` into it.
 2. Install Node.js 26 or later, with npm.

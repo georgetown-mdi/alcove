@@ -14,6 +14,10 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - The hosted web app runs an SFTP exchange in the browser, as either party, through an SFTP relay; the partner accepts in a browser or with the CLI, and `alcove invite --sftp-relay` names the relay for a browser partner. Such an invitation names the relay, which makes it version 2: 0.9.0-beta.1 and later read it, 0.1.0 refuses it, and a malformed relay address refuses the whole invitation, in the CLI as well. See `docs/WEB_APP.md` and `docs/spec/INVITATION_TOKEN.md`.
 - The web app signs exchange receipts: both parties sign, with a signing identity the browser makes, keeps, or loads from a command line identity file, and the completion screen offers the receipt with both parties' fingerprints. A recurring exchange saved from a signed run signs each run, scheduled runs included, which file the receipt with their results, and its page turns signing on or off. See `docs/WEB_APP.md` and `docs/MANAGED_EXCHANGE.md`.
 
+### Changed
+
+- BREAKING: the hosted web app is at `https://psi.alcoveproject.org`, the demo site at `demo.alcoveproject.org`, and the guides and documentation at `alcoveproject.org`; each `data-bridge.org` name redirects to its counterpart. `alcove invite https://psi.data-bridge.org` stops, since the CLI does not follow the redirect: give it the new address. A browser keeps the web app's saved exchanges, signing identities, and installed app per address, so a recurring exchange saved at the earlier address comes across only as a backup downloaded there before it redirected. See `docs/WEB_APP.md`.
+
 ## [0.9.0-beta.1] - 2026-11-11
 
 ### Added

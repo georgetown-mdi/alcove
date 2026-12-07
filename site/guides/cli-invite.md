@@ -57,7 +57,7 @@ The path is read inside the container, so mount the shared folder at the same pa
 alcove init --identity "Northside Health Plan" input.csv
 ```
 
-Then replace the whole `connection:` block at the top of `alcove.yaml` with this one, which names the coordination server of the hosted web app. `signal.data-bridge.org` is the coordination server of the web app at `psi.data-bridge.org`.
+Then replace the whole `connection:` block at the top of `alcove.yaml` with this one, which names the coordination server of the hosted web app. `signal.data-bridge.org` is the coordination server of the web app at `psi.alcoveproject.org`.
 
 ```yaml
 connection:

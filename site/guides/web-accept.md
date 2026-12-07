@@ -8,7 +8,7 @@ next: "[Run it on a schedule](./web-schedule.md)"
 
 # Accept with the web app
 
-Review your partner's invitation at [psi.data-bridge.org](https://psi.data-bridge.org/), consent, and run the exchange from your browser.
+Review your partner's invitation at [psi.alcoveproject.org](https://psi.alcoveproject.org/), consent, and run the exchange from your browser.
 
 ## Before you open the link
 
