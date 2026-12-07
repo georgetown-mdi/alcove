@@ -1,6 +1,8 @@
 import { createServer as createHttpsServer } from "node:https";
 import { createServer } from "node:http";
+import { setTimeout as delay } from "node:timers/promises";
 import { once } from "node:events";
+import { readdir } from "node:fs/promises";
 
 import {
   findSshd,
@@ -12,6 +14,7 @@ import { attachSftpRelay } from "@alcove/sftp-relay";
 
 import {
   cliSftpPartyOutcome,
+  rerunCliSftpParty,
   startCliSftpParty,
   stopCliSftpParty,
 } from "./sftpCliParty.ts";
@@ -137,6 +140,36 @@ function running(id: number): RunningTarget {
   return target;
 }
 
+/** How long {@link waitForSharedDirectoryHello} waits for a party's hello:
+ * past a browser run's input read, PSI load and sign-in through the relay. */
+const HELLO_WAIT_MS = 90_000;
+
+/** A party's hello in the shared directory, as the rendezvous names it once
+ * written (docs/spec/FILE_SYNC.md, the hello row). */
+const HELLO_NAME = /-hello-\d+\.json$/;
+
+/**
+ * Wait until a party's hello is in the target's served directory, and return
+ * its name. A party that starts once a hello is there joins it, which makes
+ * it the key exchange's initiator and the party that wrote the hello the
+ * responder.
+ */
+async function waitForSharedDirectoryHello(id: number): Promise<string> {
+  const { backingDir } = running(id).sshd.handle;
+  const deadline = Date.now() + HELLO_WAIT_MS;
+  for (;;) {
+    const hello = (await readdir(backingDir)).find((name) =>
+      HELLO_NAME.test(name),
+    );
+    if (hello !== undefined) return hello;
+    if (Date.now() > deadline)
+      throw new Error(
+        `no party wrote a hello in ${backingDir} within ${HELLO_WAIT_MS} ms`,
+      );
+    await delay(100);
+  }
+}
+
 async function stopTarget(id: number): Promise<void> {
   const target = targets.get(id);
   if (target === undefined) return;
@@ -163,6 +196,10 @@ export const sshTargetCommands = {
   ): Promise<void> => running(id).sshd.authorizeKey(line),
   stopSshTarget: (_context: unknown, id: number): Promise<void> =>
     stopTarget(id),
+  waitForSharedDirectoryHello: (
+    _context: unknown,
+    id: number,
+  ): Promise<string> => waitForSharedDirectoryHello(id),
   startCliSftpParty: (
     _context: unknown,
     targetId: number,
@@ -173,6 +210,8 @@ export const sshTargetCommands = {
     _context: unknown,
     id: number,
   ): Promise<CliSftpPartyOutcome> => cliSftpPartyOutcome(id),
+  rerunCliSftpParty: (_context: unknown, id: number): Promise<void> =>
+    rerunCliSftpParty(id),
   stopCliSftpParty: (_context: unknown, id: number): Promise<void> =>
     stopCliSftpParty(id),
 };

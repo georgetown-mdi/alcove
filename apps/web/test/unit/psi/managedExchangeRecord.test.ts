@@ -9,6 +9,7 @@ import {
   connectionFromLocator,
   generateSharedSecret,
   getDefaultLinkageTerms,
+  handshakeRoleForRendezvousRole,
   termsAsTheRunStatedThem,
 } from "@alcove/core";
 import {
@@ -52,6 +53,7 @@ import {
   documentPartsThisAppDoesNotRun,
   managedAllowedRelays,
   managedOwnRelayRead,
+  managedSftpRunTarget,
   managedSigningFingerprint,
   parseManagedExchangeRecord,
   partitionReadableManagedExchanges,
@@ -65,6 +67,8 @@ import {
   standingConditionFrom,
   storedRecordAheadOfThisBuild,
 } from "@psi/managed/managedExchangeRecord";
+import { managedKeyExchangeRole } from "@psi/managed/managedExchangeRun";
+
 import {
   UNMOVABLE_CAUSE,
   UNMOVABLE_FIELD,
@@ -415,7 +419,7 @@ describe("a record an earlier version stored", () => {
 describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
   test("rejects an unrecognized schemaVersion rather than migrating", () => {
     const record = buildManagedExchangeRecord(newExchange());
-    const future = { ...record, schemaVersion: "alcove-managed-exchange/v8" };
+    const future = { ...record, schemaVersion: "alcove-managed-exchange/v9" };
     const result = safeParseManagedExchangeRecord(future);
     expect(result.success).toBe(false);
     expect(() => parseManagedExchangeRecord(future)).toThrow();
@@ -426,7 +430,7 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     expect(
       storedRecordAheadOfThisBuild({
         ...record,
-        schemaVersion: "alcove-managed-exchange/v8",
+        schemaVersion: "alcove-managed-exchange/v9",
       }),
     ).toBe(true);
     for (const schemaVersion of [
@@ -441,10 +445,10 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     expect(storedRecordAheadOfThisBuild({ ...record, label: 7 })).toBe(false);
   });
 
-  test("writes and accepts the v7 schemaVersion", () => {
+  test("writes and accepts the v8 schemaVersion", () => {
     const record = buildManagedExchangeRecord(newExchange());
-    expect(MANAGED_EXCHANGE_SCHEMA_VERSION).toBe("alcove-managed-exchange/v7");
-    expect(record.schemaVersion).toBe("alcove-managed-exchange/v7");
+    expect(MANAGED_EXCHANGE_SCHEMA_VERSION).toBe("alcove-managed-exchange/v8");
+    expect(record.schemaVersion).toBe("alcove-managed-exchange/v8");
     expect(record.signingIdentity).toEqual(NO_SIGNING_IDENTITY);
     expect(safeParseManagedExchangeRecord(record).success).toBe(true);
   });
@@ -463,6 +467,18 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     expect(migrated).toEqual(record);
     expect(migrated.signingIdentity).toEqual({ kind: "none" });
     expect(runnableManagedExchange(migrated)).toBeDefined();
+    expect(stored).toEqual(kept);
+  });
+
+  test("reads a v7 record as the same record, leaving the stored value as it was", () => {
+    const record = buildManagedExchangeRecord(newExchange({ schedule }));
+    const stored = {
+      ...record,
+      schemaVersion: "alcove-managed-exchange/v7",
+    };
+    const kept = structuredClone(stored);
+
+    expect(parseManagedExchangeRecord(stored)).toEqual(record);
     expect(stored).toEqual(kept);
   });
 
@@ -2438,7 +2454,7 @@ describe("diagnoseManagedExchangeRecord", () => {
     expect(() =>
       diagnoseManagedExchangeRecord({
         ...record,
-        schemaVersion: "alcove-managed-exchange/v8",
+        schemaVersion: "alcove-managed-exchange/v9",
       }),
     ).toThrow();
   });
@@ -2496,7 +2512,7 @@ describe("partitionReadableManagedExchanges", () => {
     const good = buildManagedExchangeRecord(newExchange({ label: "Good" }));
     const read = partitionReadableManagedExchanges(
       ["future", good.id],
-      [{ ...good, schemaVersion: "alcove-managed-exchange/v8" }, good],
+      [{ ...good, schemaVersion: "alcove-managed-exchange/v9" }, good],
     );
 
     expect(read.records.map((record) => record.id)).toEqual([good.id]);
@@ -3582,7 +3598,7 @@ describe("a record on a channel this app does not run", () => {
         exchangeFile: sftpDocument,
         sharedSecret: generateSharedSecret(),
       }),
-    ).toThrow(/webrtc exchanges only/);
+    ).toThrow(/sftp ones beside an sftpRelayUrl only/);
   });
 
   test("holds no side, and a webrtc record holds one", () => {
@@ -3596,6 +3612,117 @@ describe("a record on a channel this app does not run", () => {
     expect(() =>
       buildManagedExchangeRecord({ label: "", exchangeFile: exchangeFile() }),
     ).toThrow(/side exactly when/);
+  });
+});
+
+describe("an sftp exchange saved with the relay its run used", () => {
+  const relayUrl = "wss://relay.example.org/sftp";
+  const server = {
+    host: "sftp.example.org",
+    path: "/exchange",
+    username: "riverbend",
+  };
+  function sftpRunFields(
+    overrides: Partial<NewManagedExchange> = {},
+  ): NewManagedExchange {
+    return {
+      label: "Riverbend over SFTP",
+      exchangeFile: composeManagedExchangeFile({
+        connection: { channel: "sftp", server },
+        linkageTerms,
+      }),
+      side: "acceptor",
+      sharedSecret: generateSharedSecret(),
+      sftpRelayUrl: relayUrl,
+      ...overrides,
+    };
+  }
+
+  test("runs here, over its own connection and relay", () => {
+    const record = runnableManagedExchangeOrRefuse(
+      buildManagedExchangeRecord(sftpRunFields()),
+    );
+
+    expect(managedSftpRunTarget(record)).toEqual({
+      connection: { channel: "sftp", server },
+      relayUrl,
+    });
+    expect(managedSftpRunTarget(runnableRecord())).toBeUndefined();
+  });
+
+  test("keeps no sign-in credential the composed connection carried", () => {
+    const record = buildManagedExchangeRecord(
+      sftpRunFields({
+        exchangeFile: composeManagedExchangeFile({
+          connection: {
+            channel: "sftp",
+            server: { ...server, password: "hunter2", privateKey: "@key" },
+          },
+          linkageTerms,
+        }),
+      }),
+    );
+
+    expect(JSON.stringify(record.exchangeFile)).not.toContain("hunter2");
+    expect(managedSftpRunTarget(record)?.connection).toEqual({
+      channel: "sftp",
+      server,
+    });
+  });
+
+  test.each([
+    ["password", { password: "hunter2" }],
+    ["privateKey", { privateKey: "@key" }],
+    [
+      "privateKey and passphrase",
+      { privateKey: "@key", privateKeyPassphrase: "phrase" },
+    ],
+  ])("refuses a document stating a %s", (_name, credential) => {
+    const exchangeFile = assembleExchangeSpec({
+      connection: { channel: "sftp", server: { ...server, ...credential } },
+      linkageTerms,
+    });
+
+    expect(() =>
+      buildManagedExchangeRecord(sftpRunFields({ exchangeFile })),
+    ).toThrow();
+  });
+
+  test("holds the relay only beside a secret, and a side beside the relay", () => {
+    const { sharedSecret: _secret, ...configuration } = sftpRunFields();
+    expect(() => buildManagedExchangeRecord(configuration)).toThrow();
+    const { side: _side, ...sideless } = sftpRunFields();
+    expect(() => buildManagedExchangeRecord(sideless)).toThrow(
+      /side exactly when/,
+    );
+    expect(() =>
+      buildManagedExchangeRecord({
+        ...newExchange(),
+        sftpRelayUrl: relayUrl,
+      }),
+    ).toThrow();
+  });
+
+  test("refuses a relay that is not a wss url", () => {
+    expect(() =>
+      buildManagedExchangeRecord(
+        sftpRunFields({ sftpRelayUrl: "ws://relay.example.org/sftp" }),
+      ),
+    ).toThrow(/sftpRelayUrl/);
+  });
+
+  test("a key exchange with no assigned role is refused on it, and a webrtc record's follows its side", () => {
+    const record = runnableManagedExchangeOrRefuse(
+      buildManagedExchangeRecord(sftpRunFields()),
+    );
+
+    expect(() => managedKeyExchangeRole(record)).toThrow(
+      InternalConsistencyError,
+    );
+    expect(managedKeyExchangeRole(record, "responder")).toBe("responder");
+    expect(managedKeyExchangeRole(runnableRecord())).toBe(
+      handshakeRoleForRendezvousRole(runnableRecord().side),
+    );
   });
 });
 

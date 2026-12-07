@@ -789,6 +789,16 @@ const ONE_OFF_EXCHANGE_SURFACES = [
   "exchange/RunSectionTail.tsx",
 ];
 
+describe("the question about an SFTP server's key", () => {
+  test("is asked only on a page a person has open, so a scheduled run with no pinned key is refused", () => {
+    expect(appSymbolSites("useHostKeyConfirmation")).toEqual([
+      "exchange/AcceptorScreen.tsx: AcceptorInvitationScreen",
+      "exchange/InviterScreen.tsx: InviterScreen",
+      "recurring/ManagedRunSurface.tsx: ManagedRunSurface",
+    ]);
+  });
+});
+
 describe("writing a run's results into the granted folder", () => {
   test("is reached from the scheduled run and the attended run of a recurring exchange, and from nowhere else", () => {
     expect(appSymbolSites(RUN_RESULTS_WRITER)).toEqual([

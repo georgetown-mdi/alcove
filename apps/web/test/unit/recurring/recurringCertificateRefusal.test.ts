@@ -231,7 +231,10 @@ describe("a recurring run's certificate refusal read back from the record", () =
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
       /^Last run stopped: your partner signs receipts and this exchange does not \(.*\); ask your partner to stop signing receipts for it$/,
     );
-    const [entry] = runHistoryEntries({ lastRun: stamped });
+    const [entry] = runHistoryEntries({
+      exchangeFile: stored.exchangeFile,
+      lastRun: stamped,
+    });
     expect(entry.failure).toBe(
       "your partner's run refused how this exchange signs receipts",
     );

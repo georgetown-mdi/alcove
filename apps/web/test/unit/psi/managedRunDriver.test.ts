@@ -67,6 +67,7 @@ import { defaultRelayNotEnrolledNotice } from "../../../src/psi/transport/defaul
 import { disclosureRecord } from "../../utils/disclosureFixtures.js";
 import { getSigningIdentity } from "../../../src/psi/signingIdentityStore.js";
 import { noteUnfiledDisclosureRun } from "../../../src/psi/unfiledDisclosureStore.js";
+import { openManagedSftpRunConnection } from "../../../src/psi/managed/managedSftpRun.js";
 import { openPeerMessageConnection } from "../../../src/psi/transport/peerMessageConnection.js";
 import { parkWebSocketRelayConnection } from "../../../src/psi/transport/websocketRelayConnection.js";
 import { runManagedRerun } from "../../../src/psi/managed/managedRun.js";
@@ -220,6 +221,9 @@ vi.mock(
     };
   },
 );
+vi.mock("../../../src/psi/managed/managedSftpRun.js", () => ({
+  openManagedSftpRunConnection: vi.fn(),
+}));
 vi.mock("../../../src/psi/transport/peerMessageConnection.js", () => ({
   openPeerMessageConnection: vi.fn(),
 }));
@@ -1542,6 +1546,140 @@ describe("runManagedExchangeInBrowser", () => {
       expect(onWarning).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("a run of an exchange saved over SFTP", () => {
+  const SFTP_RECORD = {
+    ...RECORD,
+    side: "inviter",
+    sftpRelayUrl: "wss://relay.example.org/sftp",
+    exchangeFile: { connection: { channel: "sftp" } },
+  } as unknown as RunnableManagedExchangeRecord;
+
+  function sftpConnection(handshakeRole: HandshakeRole | undefined) {
+    const { mc, close } = makeParkedCloseMc();
+    const abortMarker = {
+      arm: vi.fn(() => Promise.resolve()),
+      write: vi.fn(() => Promise.resolve()),
+      seal: vi.fn(),
+    };
+    const release = vi.fn();
+    vi.mocked(openManagedSftpRunConnection).mockResolvedValueOnce({
+      connection: mc,
+      release,
+      ...(handshakeRole !== undefined && { handshakeRole }),
+      channel: "sftp",
+      abortMarker,
+    });
+    return { mc, close, release, abortMarker };
+  }
+
+  test.each(["initiator", "responder"] as const)(
+    "begins the key exchange and authenticates in the %s role the shared directory assigned, with no rendezvous",
+    async (handshakeRole) => {
+      const { mc, abortMarker } = sftpConnection(handshakeRole);
+      const confirmPresentedKey = vi.fn(() => Promise.resolve(true));
+
+      await runManagedExchangeInBrowser({
+        record: SFTP_RECORD,
+        source: SOURCE,
+        signal: new AbortController().signal,
+        urls: URLS,
+        confirmPresentedKey,
+      });
+
+      expect(openManagedSftpRunConnection).toHaveBeenCalledWith(
+        SFTP_RECORD,
+        expect.objectContaining({ confirmPresentedKey }),
+      );
+      expect(beginKeyExchange).toHaveBeenCalledWith(handshakeRole);
+      expect(mockedAuthenticate).toHaveBeenCalledWith(
+        mc,
+        handshakeRole,
+        RECORD.sharedSecret,
+        undefined,
+        undefined,
+        undefined,
+      );
+      expect(abortMarker.arm).toHaveBeenCalledWith(
+        expect.any(Uint8Array),
+        handshakeRole,
+      );
+      expect(abortMarker.write).not.toHaveBeenCalled();
+      expect(mockedRendezvous).not.toHaveBeenCalled();
+      expect(managedRunRelayPlan).not.toHaveBeenCalled();
+      expect(managedRelayRegistrarForRun).not.toHaveBeenCalled();
+    },
+  );
+
+  test.each([
+    ["initiator", { local: "previous", partner: "current" }],
+    ["responder", { local: "current", partner: "previous" }],
+  ] as const)(
+    "a heal in the %s role states the SFTP note, which names no party and no re-invite",
+    async (handshakeRole, secretUsed) => {
+      const { mc } = sftpConnection(handshakeRole);
+      mockedAuthenticate.mockResolvedValueOnce({
+        ...wrappedHandshake(mc),
+        secretUsed,
+      });
+      mockedRunExchange.mockImplementationOnce(async (...args) => {
+        await args[3].rotation?.partnerStored?.();
+        return minimalExchangeResult({
+          partnerTerms: getDefaultLinkageTerms("Managed re-run partner"),
+        });
+      });
+      const onWarning = vi.fn();
+
+      await runDriver(new AbortController().signal, onWarning, SFTP_RECORD);
+
+      const notes = onWarning.mock.calls
+        .map(([message]) => String(message))
+        .filter((message) => message.includes("another copy"));
+      expect(notes).toEqual([
+        expect.stringContaining("run a one-off exchange over SFTP"),
+      ]);
+      expect(notes[0]).not.toMatch(/re-invite|cut off before/);
+    },
+  );
+
+  test("a fault in the exchange writes the abort marker for the waiting partner", async () => {
+    const { abortMarker } = sftpConnection("initiator");
+    mockedRunExchange.mockRejectedValueOnce(new Error("the link dropped"));
+
+    await expect(
+      runDriver(new AbortController().signal, undefined, SFTP_RECORD),
+    ).rejects.toThrow("the link dropped");
+
+    expect(abortMarker.write).toHaveBeenCalledTimes(1);
+  });
+
+  test("a fault after the exchange completed writes no abort marker", async () => {
+    const { abortMarker } = sftpConnection("initiator");
+    mockedBuildRunOutputs.mockImplementationOnce(() => {
+      throw new Error("the outputs could not be built");
+    });
+
+    await expect(
+      runDriver(new AbortController().signal, undefined, SFTP_RECORD),
+    ).rejects.toThrow("the outputs could not be built");
+
+    expect(mockedRunExchange).toHaveBeenCalledTimes(1);
+    expect(abortMarker.write).not.toHaveBeenCalled();
+  });
+
+  test("a connection that assigned no role stops the run before the key exchange, without taking one from the side", async () => {
+    const { close, release } = sftpConnection(undefined);
+
+    await expect(
+      runDriver(new AbortController().signal, undefined, SFTP_RECORD),
+    ).rejects.toThrow(InternalConsistencyError);
+
+    expect(beginKeyExchange).not.toHaveBeenCalled();
+    expect(mockedAuthenticate).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("a first round over the per-set maximum", () => {

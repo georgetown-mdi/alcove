@@ -469,7 +469,7 @@ export type InviterScreenAction =
   | { type: "expert-mode-chosen"; expertMode: boolean }
   /** The managed-exchange deposit began, landed, or failed. */
   | { type: "manage-offer-started" }
-  | { type: "manage-offer-deposited" }
+  | { type: "manage-offer-deposited"; authorizedKeysLine?: string }
   | { type: "manage-offer-failed"; refusal?: AlertContent }
   /** A read of the mounted configuration is in flight. */
   | { type: "mounted-configuration-reading" }
@@ -827,7 +827,15 @@ function applyAction(
     case "manage-offer-started":
       return { ...state, manageOffer: { status: "depositing" } };
     case "manage-offer-deposited":
-      return { ...state, manageOffer: { status: "deposited" } };
+      return {
+        ...state,
+        manageOffer: {
+          status: "deposited",
+          ...(action.authorizedKeysLine !== undefined && {
+            authorizedKeysLine: action.authorizedKeysLine,
+          }),
+        },
+      };
     case "manage-offer-failed":
       return {
         ...state,

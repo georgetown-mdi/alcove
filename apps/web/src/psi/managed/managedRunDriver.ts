@@ -28,14 +28,16 @@ import PSI from "@openmined/psi.js/psi_wasm_web";
 
 import {
   InternalConsistencyError,
+  PeerAbortError,
   TermsChangeRefusedError,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   assertFirstRoundWithinSetMaximum,
+  breaksRoleTieOnIdentity,
+  causeChainSome,
   describeResolvedRunShape,
   exchangeRecordFromFailure,
   exchangeRecordOwedButUnbuilt,
   getLogger,
-  handshakeRoleForRendezvousRole,
   loadPsiBackend,
   payloadReceiveFilledNotice,
   projectPairTable,
@@ -67,6 +69,9 @@ import {
   persistManagedRunPayloadReceiveFill,
 } from "./managedExchangeStore";
 import { loadManagedSigner } from "./managedSigningIdentity";
+import { managedKeyExchangeRole } from "./managedExchangeRun";
+import { managedSftpRunTarget } from "./managedExchangeRecord";
+import { openManagedSftpRunConnection } from "./managedSftpRun";
 import { prepareManagedRerunExchange } from "./managedPreparedExchange";
 import { runManagedRerun } from "./managedRun";
 
@@ -110,6 +115,7 @@ import type {
   ManagedExchangeRunResult,
   ManagedRunSecretUsed,
 } from "./managedExchangeRun";
+import type { BrowserHostKeyTrustDeps } from "../transport/browserSsh/browserHostKeyTrust";
 import type { DefaultRelayRefusal } from "../transport/defaultRelayRefusal";
 import type { ManagedInputSource } from "./managedInputHandle";
 import type { ManagedRerunOptions } from "./managedRun";
@@ -138,6 +144,8 @@ interface ManagedRerunCarried {
   prepared: ReturnType<typeof prepareManagedRerunExchange>;
   exchangeRole: HandshakeRole;
   csvDelimiter: RunnableManagedExchangeRecord["exchangeFile"]["csvDelimiter"];
+  /** Whether the run is over SFTP, which the heal note reads. */
+  overSftp: boolean;
   /** The relay key registration this run owes its relay's registrar once the
    * data exchange ends, when it relays through the exchange's own relay: the
    * record's pre-rotation secret, held for the run only, signs the
@@ -244,6 +252,11 @@ export interface ManagedRunDriverConfig {
    * it for the next visit to apply or decline
    * ({@link ./managedTermsProposal.ts}). */
   decideTermsChange?: (change: TermsChange) => Promise<boolean>;
+  /** Asks the operator whether to trust an SFTP server key the exchange has
+   * no pin for, on an exchange that runs over SFTP. An attended run supplies
+   * it. Omitted -- a scheduled run -- a record with no pin is refused before
+   * it dials ({@link openManagedSftpRunConnection}). */
+  confirmPresentedKey?: BrowserHostKeyTrustDeps["confirmPresentedKey"];
 }
 
 /**
@@ -287,6 +300,7 @@ export function runManagedExchangeInBrowser(
     onDefaultRelayEnrollment,
     peerWaitTimeoutMs,
     decideTermsChange,
+    confirmPresentedKey,
   } = config;
 
   // Two gates on the notices this run's close can raise. This run's own outputs
@@ -353,30 +367,14 @@ export function runManagedExchangeInBrowser(
       // Inside the lock: open the side-dispatched rendezvous, authenticate the
       // partner, and yield the rotated secret plus the held exchange resources.
       handshake: async (input, beginKeyExchange, current) => {
-        const exchangeRole = handshakeRoleForRendezvousRole(current.side);
-        assertManagedRendezvousPossible(current);
+        const sftpRun = managedSftpRunTarget(current) !== undefined;
+        if (!sftpRun) assertManagedRendezvousPossible(current);
         // The identity is read before any contact, so a key this browser no
         // longer holds is named here rather than at the partner's refusal.
         const signer = await loadManagedSigner(current);
-        // A registration the registrar did not confirm is retried after every
-        // local refusal and before any contact with the partner, so a relay
-        // holding a key this run cannot mint under stops the run while the
-        // shared secret is still unchanged.
-        runRegistrar = managedRelayRegistrarForRun(current);
-        if (runRegistrar !== undefined)
-          await retryPendingManagedRelayRegistration(current, runRegistrar, {
-            signal,
-          });
-        const previousSharedSecret = managedRendezvousPreviousSecret(
-          current,
-          Date.now(),
-        );
-        if (previousSharedSecret !== undefined)
-          log.info(
-            "the record holds the shared secret from before a run that " +
-              "stopped partway, so this run also looks for the partner " +
-              "under that secret",
-          );
+        const previousSharedSecret = sftpRun
+          ? undefined
+          : await prepareWebRtcRun(current);
         const psiPromise = loadPsiBackend(
           { loadWasm: () => PSI() as Promise<PSILibrary> },
           { isNode: false },
@@ -385,76 +383,27 @@ export function runManagedExchangeInBrowser(
         // resolves, so keep the promise pending and await it after the channel
         // opens; a rejecting load on a torn-down run must not go unhandled.
         void psiPromise.catch(() => undefined);
-
-        const previousOption =
-          previousSharedSecret !== undefined ? { previousSharedSecret } : {};
-        const relayPlan = await managedRunRelayPlan(current, {
-          signal,
-          onRunNotice: emitRunNotice,
-          ...(onDefaultRelayEnrollment !== undefined && {
-            onDefaultRelayEnrollment,
-          }),
-          ...previousOption,
-        });
-        const runConnection = await openRunConnectionWithRelayFallback({
-          role: current.side,
-          sharedSecret: current.sharedSecret,
-          ...previousOption,
-          relays: relayPlan.websocketRelays,
-          ...((previousSharedSecret !== undefined ||
-            current.rotationInFlightSince !== undefined) && {
-            afterCutRotation: true,
-          }),
-          signal,
-          onCloseOutcome: emitCloseWarning,
-          onRunNotice: emitRunNotice,
-          openWebRtc: async ({ signal: webRtcSignal, onPathFailed }) => {
-            const acquisition = await beginManagedRendezvous(current, {
-              relayPlan,
-              signal: webRtcSignal,
-              onPathFailed,
-              ...previousOption,
-              ...(peerWaitTimeoutMs !== undefined ? { peerWaitTimeoutMs } : {}),
-            });
-            let peer: Peer;
-            let conn: DataConnection;
-            try {
-              if (acquisition.side === "inviter") {
-                peer = acquisition.peer;
-                conn = await waitForIncomingConnection(peer, {
-                  signal: webRtcSignal,
-                  onPathFailed,
-                  ...(peerWaitTimeoutMs !== undefined
-                    ? { timeoutMs: peerWaitTimeoutMs }
-                    : {}),
-                });
-              } else {
-                peer = acquisition.peer;
-                conn = acquisition.conn;
-              }
-            } catch (error) {
-              acquisition.peer.destroy();
-              throw error;
-            }
-            // A failed open hard-closes the raw channel and frees the broker
-            // id before it rejects. The signal is what lets a cancel cut the
-            // clean close's wait for the peer, on this teardown and on the
-            // data exchange's: without it the wait stands until the peer
-            // takes the final frame or the ceiling expires, a duration the
-            // peer chooses.
-            return openPeerRunConnection(peer, conn, {
-              onCloseOutcome: emitCloseWarning,
-              signal: webRtcSignal,
-              onPathFailed,
-            });
-          },
-        });
+        const runConnection = sftpRun
+          ? await openManagedSftpRunConnection(current, {
+              signal,
+              ...(peerWaitTimeoutMs !== undefined && { peerWaitTimeoutMs }),
+              ...(confirmPresentedKey !== undefined && {
+                confirmPresentedKey,
+              }),
+            })
+          : await openWebRtcRun(current, previousSharedSecret);
         // Closure-scoped so the catch's teardown closes whatever the try last
         // assigned: the opened connection, or the AEAD wrapper over it once the
         // handshake has produced it.
         let mc = runConnection.connection;
         try {
           openTransport = { runConnection, mc };
+          // An sftp run's role is assigned in the shared directory; a webrtc
+          // run's follows its side.
+          const exchangeRole = managedKeyExchangeRole(
+            current,
+            runConnection.handshakeRole,
+          );
           // A cancel that landed while the channel was opening fired the
           // listener above with nothing yet to close, and an aborted signal
           // never fires it again, so the state is read once here.
@@ -468,7 +417,7 @@ export function runManagedExchangeInBrowser(
           // Past this point no stop is honored, whatever the role, and a
           // responder's rotation-in-flight marker is durable before the key
           // exchange can rotate anything.
-          await beginKeyExchange();
+          await beginKeyExchange(exchangeRole);
           // current.expires stays enforced at the handshake and at the terms
           // exchange's commit points, covering a bound that lapses between the
           // pre-connection expiry check and here; the orchestration re-maps that
@@ -493,6 +442,9 @@ export function runManagedExchangeInBrowser(
           // opened connection beneath it.
           mc = auth.connection;
           openTransport = { runConnection, mc };
+          // From the key exchange to the exchange's end, a fault tells a
+          // waiting sftp partner at once, as the one-off run does.
+          await runConnection.abortMarker?.arm(auth.sessionKey, exchangeRole);
           const carried: ManagedRerunCarried = {
             mc,
             psiLibrary,
@@ -500,6 +452,7 @@ export function runManagedExchangeInBrowser(
             prepared: input.prepared,
             exchangeRole,
             csvDelimiter: current.exchangeFile.csvDelimiter,
+            overSftp: sftpRun,
             linkageTerms: current.exchangeFile.linkageTerms,
             nextSecretInputs: auth.nextSecretInputs,
             secretUsed: auth.secretUsed,
@@ -550,7 +503,7 @@ export function runManagedExchangeInBrowser(
         // A heal is stated once both sides saved the next secret: on the
         // responder at its own save, on the initiator once the partner's
         // frame shows it saved.
-        const healNote = managedHealNote(carried.secretUsed);
+        const healNote = managedHealNote(carried.secretUsed, carried.overSftp);
         const stateHeal = (): void => {
           if (healNote !== undefined) emitRunNotice(healNote);
         };
@@ -569,6 +522,7 @@ export function runManagedExchangeInBrowser(
             },
           }),
         });
+        let abortMarkerLive = true;
         try {
           const result = await runExchange(
             carried.mc,
@@ -578,6 +532,18 @@ export function runManagedExchangeInBrowser(
               psiLibrary: carried.psiLibrary,
               psiEngineFactory: browserPsiEngineFactory(),
               rotation,
+              breakRoleTieOnIdentity: breaksRoleTieOnIdentity(
+                carried.runConnection.channel ?? "webrtc",
+              ),
+              // The SFTP server key this party checked, advertised only inside
+              // the authenticated terms exchange and reconciled against the
+              // partner's view.
+              ...(carried.runConnection.observedHostKey !== undefined && {
+                observedHostKey: carried.runConnection.observedHostKey,
+                onHostKeyDivergence: emitRunNotice,
+                onPartnerHostKeyMalformed: () =>
+                  log.debug("the partner advertised a malformed SFTP host key"),
+              }),
               // A signing run checks the partner's certificate against the
               // stored pin, or on a first contact stores the one it adopts
               // before going on; a failed write stops the run.
@@ -649,6 +615,7 @@ export function runManagedExchangeInBrowser(
               ),
             },
           );
+          abortMarkerLive = false;
           // Terms agreed on with the partner leave nothing a kept proposal could
           // still take on. Best-effort: a proposal left behind is one the
           // operator can still decline.
@@ -677,6 +644,15 @@ export function runManagedExchangeInBrowser(
           builtOutputs = true;
           return outputs;
         } catch (error) {
+          // Not on a cancel, and not echoing the partner's own abort.
+          const { abortMarker } = carried.runConnection;
+          if (
+            abortMarker !== undefined &&
+            abortMarkerLive &&
+            !signal.aborted &&
+            !causeChainSome(error, (link) => link instanceof PeerAbortError)
+          )
+            await abortMarker.write();
           await fileTerminatedDisclosure(record.id, error, onWarning);
           // Core refuses a change it cannot continue under even once the
           // stored exchange took it on; that run's account is the new terms.
@@ -706,6 +682,103 @@ export function runManagedExchangeInBrowser(
   ).finally(() => {
     signal.removeEventListener("abort", cutRunOnCancel);
   });
+
+  /** A webrtc run's steps before it dials, returning the secret it also looks
+   * for the partner under. A registration the registrar did not confirm is
+   * retried after every local refusal and before any contact with the
+   * partner, so a relay holding a key this run cannot mint under stops the
+   * run while the shared secret is still unchanged. */
+  async function prepareWebRtcRun(
+    current: RunnableManagedExchangeRecord,
+  ): Promise<string | undefined> {
+    runRegistrar = managedRelayRegistrarForRun(current);
+    if (runRegistrar !== undefined)
+      await retryPendingManagedRelayRegistration(current, runRegistrar, {
+        signal,
+      });
+    const previousSharedSecret = managedRendezvousPreviousSecret(
+      current,
+      Date.now(),
+    );
+    if (previousSharedSecret !== undefined)
+      log.info(
+        "the record holds the shared secret from before a run that " +
+          "stopped partway, so this run also looks for the partner " +
+          "under that secret",
+      );
+    return previousSharedSecret;
+  }
+
+  /** Open a webrtc run's connection: the side-dispatched rendezvous over the
+   * run's relay plan, falling back to its WebSocket relays. */
+  async function openWebRtcRun(
+    current: RunnableManagedExchangeRecord,
+    previousSharedSecret: string | undefined,
+  ): Promise<RunConnection> {
+    const previousOption =
+      previousSharedSecret !== undefined ? { previousSharedSecret } : {};
+    const relayPlan = await managedRunRelayPlan(current, {
+      signal,
+      onRunNotice: emitRunNotice,
+      ...(onDefaultRelayEnrollment !== undefined && {
+        onDefaultRelayEnrollment,
+      }),
+      ...previousOption,
+    });
+    return openRunConnectionWithRelayFallback({
+      role: current.side,
+      sharedSecret: current.sharedSecret,
+      ...previousOption,
+      relays: relayPlan.websocketRelays,
+      ...((previousSharedSecret !== undefined ||
+        current.rotationInFlightSince !== undefined) && {
+        afterCutRotation: true,
+      }),
+      signal,
+      onCloseOutcome: emitCloseWarning,
+      onRunNotice: emitRunNotice,
+      openWebRtc: async ({ signal: webRtcSignal, onPathFailed }) => {
+        const acquisition = await beginManagedRendezvous(current, {
+          relayPlan,
+          signal: webRtcSignal,
+          onPathFailed,
+          ...previousOption,
+          ...(peerWaitTimeoutMs !== undefined ? { peerWaitTimeoutMs } : {}),
+        });
+        let peer: Peer;
+        let conn: DataConnection;
+        try {
+          if (acquisition.side === "inviter") {
+            peer = acquisition.peer;
+            conn = await waitForIncomingConnection(peer, {
+              signal: webRtcSignal,
+              onPathFailed,
+              ...(peerWaitTimeoutMs !== undefined
+                ? { timeoutMs: peerWaitTimeoutMs }
+                : {}),
+            });
+          } else {
+            peer = acquisition.peer;
+            conn = acquisition.conn;
+          }
+        } catch (error) {
+          acquisition.peer.destroy();
+          throw error;
+        }
+        // A failed open hard-closes the raw channel and frees the broker
+        // id before it rejects. The signal is what lets a cancel cut the
+        // clean close's wait for the peer, on this teardown and on the
+        // data exchange's: without it the wait stands until the peer
+        // takes the final frame or the ceiling expires, a duration the
+        // peer chooses.
+        return openPeerRunConnection(peer, conn, {
+          onCloseOutcome: emitCloseWarning,
+          signal: webRtcSignal,
+          onPathFailed,
+        });
+      },
+    });
+  }
 
   /** Register the rotated relay key a run owes its registrar; the run's
    * cancel ends the retries, never the attempt it meets. Never throws: a
@@ -950,6 +1023,9 @@ async function teardown(
   runConnection: RunConnection,
   mc: MessageConnection,
 ): Promise<void> {
+  // A marker written on a fault has already decided; otherwise the close
+  // would wait out the marker's grace before ending the session.
+  runConnection.abortMarker?.seal();
   try {
     runConnection.release();
   } catch (error) {

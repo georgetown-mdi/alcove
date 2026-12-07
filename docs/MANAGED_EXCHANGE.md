@@ -106,6 +106,46 @@ included. The console does not show it.
   stop before connecting until you do (see [An exchange that signs
   receipts](#an-exchange-that-signs-receipts)).
 
+### An exchange run over SFTP
+
+An exchange you ran over SFTP in this browser, as inviter or acceptor, can be
+saved as recurring once it completes. Its later runs, scheduled ones included,
+connect to the same SFTP server through the SFTP relay the completed run used,
+and sign in with a key this browser makes at the save, not your password,
+which is not saved.
+
+- **The sign-in key.** The browser does not let the key be exported. Once
+  saved, the screen shows it as one `authorized_keys` line, and the exchange's
+  page shows it again under **SFTP sign-in key**. Send the line to the server's
+  administrator to add to the account; until then, runs cannot sign in.
+- **The server's key.** The exchange keeps the server key the completed run
+  checked, and every run checks the server against it. If it holds none, a run
+  you start on the exchange's page asks you to check the key, as the exchange
+  screen did, and saves the key you trust; a scheduled run stops before
+  connecting until one is saved.
+- **Who goes first.** Each run takes its part in the key exchange from the
+  shared directory, as a one-off run does, whichever of you invited.
+
+Such an exchange does not do everything a WebRTC one does. Each of these is a
+current limit, and its page says what to do instead:
+
+- **No re-invite.** To recover, run a one-off exchange over SFTP with your
+  partner, save it as recurring, and remove this one.
+- **No export to the command line.** The command line cannot sign in with a
+  key that stays in this browser: set the exchange up there with a sign-in of
+  its own.
+- **No backup.** No backup file can restore the exchange, so none is offered
+  or written, and it cannot be moved to another device. If this browser's data
+  is cleared, run a one-off exchange over SFTP with your partner and save it
+  again.
+- **No Connection settings, Allowed relays, or Signed receipt setting on its
+  page.** Its runs use the SFTP relay they were saved with, and sign a receipt
+  as the run it was saved from did.
+
+A command-line SFTP configuration imported with its key file does not run
+here (see [Bringing a command-line configuration
+back](#bringing-a-command-line-configuration-back)).
+
 ## How a scheduled run happens
 
 A run with nobody present needs the app installed and running on Chromium (see
@@ -190,6 +230,8 @@ A scheduled exchange's page has a **Keep it running** section:
   `input.csv`, and whether this browser can connect to the coordination server
   the exchange saved, the one its runs use. Where a run would refuse that
   address, it says so and contacts no server.
+  An exchange that runs over SFTP reaches no coordination server, so its check
+  has no such line; it shows one only when this computer is offline.
   It starts no run, does not contact the partner or test the relay, and changes
   nothing the next window depends on.
 
@@ -943,7 +985,9 @@ copy that falls behind can no longer connect to your partner. The pair import:
   registrar imports only with its key file.
 - **Takes only an exchange this browser runs.** An sftp or filedrop
   configuration is refused with its key file; import the `alcove.yaml` on its
-  own to edit it here. A `signing` block with `mode: none` asks for no
+  own to edit it here. This browser runs an SFTP exchange only when it was
+  saved from a run here ([An exchange run over
+  SFTP](#an-exchange-run-over-sftp)). A `signing` block with `mode: none` asks for no
   receipt, so it runs here and is kept as written. One with
   `mode: session-derived` is refused, since Alcove does not sign that kind of
   receipt: set the mode to `certificate` or `none`, then import both files
@@ -975,7 +1019,8 @@ you export one.
 
 A configuration imported alone **does not run in this browser**: its row in the
 list says so, and its page says why. A webrtc configuration has no
-secret here; this browser runs no sftp or filedrop exchange; a webrtc
+secret here; this browser runs no filedrop exchange, and no sftp one but
+one saved from a run here; a webrtc
 configuration's `signing` block in `certificate` mode runs here only with the
 identity chosen when its key file is imported with it; and Alcove signs no
 `session-derived` receipt.
@@ -1089,7 +1134,10 @@ new secret, and the other side says it recovered from its own run that stopped
 partway. The run used the secret from before the cut run, and both sides saved
 a new secret in it. Each adds that if no run stopped partway, the exchange may also be
 running from another copy, and that a fresh invitation then leaves only one copy
-running, so a heal cannot hide a copy of the exchange used elsewhere. The
+running, so a heal cannot hide a copy of the exchange used elsewhere. On an
+exchange that runs over SFTP in this browser, either side can be the one that
+kept the secret, so both sides state one note that names neither, and its step
+is a one-off exchange over SFTP saved again, as it has no re-invite. The
 kept secret is not in a backup or a command-line export, so a copy moved that
 way cannot heal and is recovered by a fresh invitation. A handshake that
 fails closed replaces the report as the standing condition and takes the

@@ -78,13 +78,14 @@ import {
   succeededRun,
 } from "./managedRunRotate";
 import {
+  managedSftpRunTarget,
   runRotationPrevious,
   runnableManagedExchangeOrRefuse,
 } from "./managedExchangeRecord";
 import { enterManagedWindowRun } from "./managedWindowRuns";
 import { withManagedExchangeLock } from "./managedExchangeLock";
 
-import type { AuthResult } from "@alcove/core";
+import type { AuthResult, HandshakeRole } from "@alcove/core";
 
 import type {
   ManagedExchangeLastRun,
@@ -157,12 +158,14 @@ interface ManagedExchangeRunPhases<TInput, THandshake, TExchange> {
    * the input guard passed; receives the acquired input, the start of the key
    * exchange it must await after the partner connects and before the key
    * exchange starts, whatever its role, and the record as read inside the
-   * lock, whose secret it authenticates with. The start refuses a run a stop
+   * lock, whose secret it authenticates with. The start takes the handshake
+   * role the run's connection assigned ({@link managedKeyExchangeRole}),
+   * which every later step of the store order reads; it refuses a run a stop
    * came first for, moves it past every later stop, and on a responder run
    * writes the durable rotation-in-flight marker. */
   handshake: (
     input: TInput,
-    beginKeyExchange: () => Promise<void>,
+    beginKeyExchange: (role?: HandshakeRole) => Promise<void>,
     current: RunnableManagedExchangeRecord,
   ) => Promise<THandshake>;
   /** Begin and complete the data exchange. Receives the value the handshake
@@ -312,15 +315,18 @@ export async function runManagedExchange<TInput, THandshake, TExchange>(
       }
       throw error;
     }
-    // The initiator stores the next secret first, so only a responder can be
-    // left behind by a run cut partway.
-    const role = handshakeRoleForRendezvousRole(current.side);
-    const marksRotationInFlight = role === "responder";
+    // The role is the one the run's connection assigned
+    // (managedKeyExchangeRole), known only once the handshake begins the key
+    // exchange. The initiator stores the next secret first, so only a
+    // responder can be left behind by a run cut partway.
+    let keyExchangeRole: HandshakeRole | undefined;
     const handshake = await phases.handshake(
       input,
-      async () => {
+      async (assigned) => {
+        const role = managedKeyExchangeRole(current, assigned);
+        keyExchangeRole = role;
         enterKeyExchange?.();
-        if (marksRotationInFlight)
+        if (role === "responder")
           await markManagedExchangeRotationInFlight(
             record.id,
             new Date(now()).toISOString(),
@@ -328,6 +334,8 @@ export async function runManagedExchange<TInput, THandshake, TExchange>(
       },
       current,
     );
+    const role = keyExchangeRole ?? managedKeyExchangeRole(current);
+    const marksRotationInFlight = role === "responder";
     let rotatedSecret: string | undefined;
     let healedCutRotation = false;
     // How far the terms exchange got in the store order, which decides
@@ -439,6 +447,27 @@ export async function runManagedExchange<TInput, THandshake, TExchange>(
     }
     return { exchange, lastRun, lastRunSaved: true, rotatedSecret };
   }
+}
+
+/**
+ * The handshake role a run of `record` keys its store order on: `assigned`,
+ * the role its connection's rendezvous gave it, or where none was given, the
+ * role a webrtc run's side fixes.
+ *
+ * @throws {InternalConsistencyError} where `record` runs over sftp and no role
+ *   was assigned: its side does not fix one, the shared directory does.
+ */
+export function managedKeyExchangeRole(
+  record: RunnableManagedExchangeRecord,
+  assigned?: HandshakeRole,
+): HandshakeRole {
+  if (assigned !== undefined) return assigned;
+  if (managedSftpRunTarget(record) !== undefined)
+    throw new InternalConsistencyError(
+      `managed exchange ${record.id}: an sftp run began its key exchange ` +
+        "without the role its connection assigned",
+    );
+  return handshakeRoleForRendezvousRole(record.side);
 }
 
 /**

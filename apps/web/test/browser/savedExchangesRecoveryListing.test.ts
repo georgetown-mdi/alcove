@@ -30,6 +30,7 @@ import {
   recordManagedExchangeLastRun,
 } from "@psi/managed/managedExchangeStore";
 import {
+  MANAGED_EXCHANGE_SCHEMA_VERSION,
   composeManagedExchangeFile,
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
@@ -279,7 +280,7 @@ describe("read-failed recovery listing", () => {
         page.getByText(
           "A saved exchange is format version alcove-managed-exchange/v3, " +
             "and this version of Alcove could not move it to version " +
-            "alcove-managed-exchange/v7: it has no migration from version " +
+            `${MANAGED_EXCHANGE_SCHEMA_VERSION}: it has no migration from version ` +
             "alcove-managed-exchange/v3. The saved exchange was not changed. " +
             "Remove it from the list of saved exchanges, then import its " +
             "backup file or set the exchange up again with your partner.",
@@ -325,7 +326,7 @@ describe("read-failed recovery listing", () => {
       ...good,
       id: "zzz-later-record",
       label: "Lakeside annual",
-      schemaVersion: "alcove-managed-exchange/v8",
+      schemaVersion: "alcove-managed-exchange/v9",
     };
     await rawPut(later);
 
@@ -360,7 +361,7 @@ describe("read-failed recovery listing", () => {
     await rawPut({
       ...good,
       id: "zzz-later-record",
-      schemaVersion: "alcove-managed-exchange/v8",
+      schemaVersion: "alcove-managed-exchange/v9",
     });
     await rawPut({
       ...good,
@@ -391,7 +392,7 @@ describe("read-failed recovery listing", () => {
       ...first,
       id: "zzz-later-record",
       label: "Hidden newer exchange",
-      schemaVersion: "alcove-managed-exchange/v8",
+      schemaVersion: "alcove-managed-exchange/v9",
     });
     await expect(listManagedExchanges()).rejects.toThrow();
 

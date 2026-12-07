@@ -148,8 +148,12 @@ export function configurationOnlyLead(record: ManagedExchangeRecord): string {
           "with Alcove.";
   const channelLead =
     `This configuration uses ${ELSEWHERE_CHANNEL_NAMES[channel]}, which this ` +
-    "app cannot run. Edit its settings here and run the downloaded " +
-    "alcove.yaml with Alcove on the command line.";
+    (channel === "sftp"
+      ? "app runs only for an exchange saved from a run in this browser, " +
+        "not for an imported configuration. "
+      : "app cannot run. ") +
+    "Edit its settings here and run the downloaded alcove.yaml with Alcove " +
+    "on the command line.";
   return parts === undefined ? channelLead : `${channelLead} ${parts}`;
 }
 

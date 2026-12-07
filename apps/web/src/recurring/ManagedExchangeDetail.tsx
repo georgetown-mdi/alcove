@@ -426,11 +426,13 @@ function ConfigurationView({
       {linkageTermsRows(record.exchangeFile).map((row) => (
         <ConfigRowItem key={row.label} row={row} />
       ))}
-      <p className={`${styles.small} ${styles.sub}`}>
-        Re-inviting gives the exchange a new secret on the same terms. What you
-        can change is under {CHANGE_TERMS_TITLE} below; for anything else, set
-        up a <Link to="/exchange">new exchange</Link>.
-      </p>
+      {record.exchangeFile.connection.channel !== "sftp" && (
+        <p className={`${styles.small} ${styles.sub}`}>
+          Re-inviting gives the exchange a new secret on the same terms. What
+          you can change is under {CHANGE_TERMS_TITLE} below; for anything else,
+          set up a <Link to="/exchange">new exchange</Link>.
+        </p>
+      )}
       {canReinvite ? (
         <>
           {reinviteFailure !== undefined && (
@@ -466,6 +468,12 @@ function ConfigurationView({
             />
           )}
         </>
+      ) : record.exchangeFile.connection.channel === "sftp" ? (
+        <p className={styles.small}>
+          An exchange that runs over SFTP cannot be re-invited from here. To
+          give it a new secret, run a one-off exchange over SFTP with your
+          partner and save it again, then remove this one.
+        </p>
       ) : (
         <p className={styles.small}>
           Only your partner can re-invite, and only on the same terms. What you

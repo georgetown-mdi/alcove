@@ -19,6 +19,7 @@ import {
 import {
   MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME,
   MANAGED_EXCHANGE_STORE_NAME,
+  createManagedExchange,
   requestPersistentStorage,
   runTransaction,
 } from "./managedExchangeStore";
@@ -82,6 +83,24 @@ export async function createManagedSftpExchange(
     },
   );
   return { record, authorizedKeysLine };
+}
+
+/**
+ * Save the exchange a completed run offered to keep: an SFTP one with a client
+ * key generated for it ({@link createManagedSftpExchange}), returning its
+ * `authorized_keys` line, and any other through `createManagedExchange`.
+ *
+ * @throws what the save it takes throws.
+ */
+export async function depositManagedExchange(
+  fields: NewManagedExchange,
+): Promise<{ authorizedKeysLine?: string }> {
+  if (fields.sftpRelayUrl !== undefined) {
+    const { authorizedKeysLine } = await createManagedSftpExchange(fields);
+    return { authorizedKeysLine };
+  }
+  await createManagedExchange(fields);
+  return {};
 }
 
 /** Whether `value` is a `CryptoKey` of `type`. */

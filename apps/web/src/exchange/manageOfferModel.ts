@@ -28,6 +28,7 @@ import { rotationWriteBack } from "@psi/managed/managedRunRotate";
 import type {
   ExchangeSpec,
   Metadata,
+  SFTPConnectionConfig,
   Standardization,
   WebRTCEndpoint,
   WebRTCExchangeLocator,
@@ -45,10 +46,13 @@ export type ManageOfferStatus = "idle" | "depositing" | "deposited" | "error";
 /**
  * The offer's whole host-held state. A refusal is representable only beside
  * `error`, so a reset cannot clear the progress and leave a refusal disabling
- * the deposit with nothing on screen to explain it.
+ * the deposit with nothing on screen to explain it. An SFTP deposit's
+ * `authorized_keys` line, which the server must hold before the first run, is
+ * held beside `deposited`.
  */
 export type ManageOfferState =
-  | { status: Exclude<ManageOfferStatus, "error">; refusal?: undefined }
+  | { status: "idle" | "depositing"; refusal?: undefined }
+  | { status: "deposited"; refusal?: undefined; authorizedKeysLine?: string }
   | { status: "error"; refusal?: AlertContent };
 
 /** The offer's state before any deposit, and the value every path that abandons
@@ -129,7 +133,7 @@ export interface ManagedExchangeDocumentParts {
  */
 export function composeManagedDocument(
   parts: ManagedExchangeDocumentParts,
-  connection: WebRTCExchangeLocator,
+  connection: WebRTCExchangeLocator | SFTPConnectionConfig,
   allowedRelays?: ReadonlyArray<string>,
   partnerSigningFingerprint?: string,
 ): ExchangeSpec {
@@ -182,8 +186,13 @@ export interface ManageOfferChoices {
 export interface ManagedDepositInputs {
   /** This party's document parts, including its `side`. */
   documentParts: ManagedExchangeDocumentParts;
-  /** The locator the document's connection block is composed from. */
-  connection: WebRTCExchangeLocator;
+  /** The locator the document's connection block is composed from: the
+   * invitation's webrtc endpoint, or the SFTP connection the run signed in
+   * over, with the server key it checked and no credential. */
+  connection: WebRTCExchangeLocator | SFTPConnectionConfig;
+  /** The SFTP relay the run dialed, which later runs dial; present exactly
+   * beside an SFTP connection. */
+  sftpRelayUrl?: string;
   /** The list the exchange's own run used, which the record keeps as its own:
    * the list committed on the review of the invitation this browser accepted
    * or created; `undefined` where none was set. */
@@ -243,6 +252,9 @@ export function buildManagedDeposit(
     ),
     side: inputs.documentParts.side,
     sharedSecret: inputs.rotatedSecret,
+    ...(inputs.sftpRelayUrl !== undefined
+      ? { sftpRelayUrl: inputs.sftpRelayUrl }
+      : {}),
     ...(inputs.ownRelay !== undefined ? { ownRelay: inputs.ownRelay } : {}),
     ...(inputs.defaultRelayOn === true ? { defaultRelayOn: true } : {}),
     ...(tokenMaxAgeDays !== undefined ? { tokenMaxAgeDays } : {}),

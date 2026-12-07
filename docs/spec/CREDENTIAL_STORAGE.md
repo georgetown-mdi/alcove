@@ -614,9 +614,10 @@ a file. The code is `apps/web/src/psi/managed/managedSftpClientKey.ts`.
   record's `id`, and written in the same transaction as the record. IndexedDB
   stores a `CryptoKey` by structured clone, which keeps its non-extractable
   flag. The key is not part of the record and never enters the export artifact.
-  An SFTP record holds no secret, so the backup export refuses it and no backup
-  or pair import replaces it; an exchange created from an imported
-  configuration has no key.
+  The backup export and the command-line export refuse a record that runs over
+  SFTP, and no backup or pair import replaces one, since neither file could
+  carry the key; an exchange created from an imported configuration has no
+  key.
 - **The public key.** It is given as one OpenSSH `authorized_keys` line,
   `ecdsa-sha2-nistp256 <base64 public-key blob> alcove-exchange-<id>`, for the
   server's administrator to add to the exchange's account. The comment names
@@ -637,15 +638,19 @@ a file. The code is `apps/web/src/psi/managed/managedSftpClientKey.ts`.
   unencrypted into its IndexedDB files (driven on 2026-11-11 against Playwright's
   Chromium; other browsers not measured). The overview is in
   [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#the-sftp-client-key-at-rest).
-- **A stated limit: no page saves an SFTP exchange with a key yet, and no call
-  gives a key to an exchange saved without one,** such as one created from an
-  imported configuration. The browser SFTP driver stage adds both: the save,
-  which calls `createManagedSftpExchange` where
-  the exchange pages' manage offer (`manageExchange` in
-  `apps/web/src/exchange/InviterScreen.tsx` and `AcceptorScreen.tsx`) calls
-  `createManagedExchange` for a WebRTC exchange, and shows the
-  `authorized_keys` line it returns, and a key for an exchange that has none,
-  generated before its first run.
+- **Where it is made.** The exchange pages' manage offer (`manageExchange` in
+  `apps/web/src/exchange/InviterScreen.tsx` and `AcceptorScreen.tsx`) saves a
+  completed SFTP run through `depositManagedExchange`, which calls
+  `createManagedSftpExchange` where a WebRTC exchange's save calls
+  `createManagedExchange`, and shows the `authorized_keys` line it returns.
+  The exchange's page shows the line again (`ManagedSftpSignInKey`,
+  `apps/web/src/recurring/ManagedSftpSignInKey.tsx`), and each run signs in
+  with the key ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
+- **A stated limit: no call gives a key to an exchange saved without one.**
+  An exchange created from an imported configuration holds no secret and
+  runs nowhere here, so none is made for it. A record that runs over SFTP
+  whose key this browser does not hold is refused before its run connects,
+  and its page says to remove it and save a fresh one-off exchange.
 
 **Held by**: `apps/web/test/unit/psi/managedSftpClientKey.test.ts` (generation
 on save, the key read back after the store module is loaded again, deletion,

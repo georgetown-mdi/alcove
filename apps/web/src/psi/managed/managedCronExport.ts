@@ -501,9 +501,18 @@ export function composeManagedCronExportConfig(
   };
 }
 
+/** Why an exchange that runs over SFTP from this browser has no command-line
+ * export: the browser does not let the key it signs in with be exported. */
+export const SFTP_EXPORT_REFUSAL =
+  "This exchange runs over SFTP and signs in to the server with a key this " +
+  "browser does not let you export, so the command line could not sign in. " +
+  "To run it from the command line, set up the exchange there with a " +
+  "sign-in of its own.";
+
 /**
  * Compose a managed record into the CLI's two files and the command that runs
- * them: the configuration half above, plus the key file. The record is read,
+ * them: the configuration half above, plus the key file. An exchange that runs
+ * over SFTP from this browser is refused ({@link SFTP_EXPORT_REFUSAL}). The record is read,
  * never written, and no marker or download is involved. The record type is
  * the runnable one, so the key half cannot be asked of a record that holds no
  * secret.
@@ -518,6 +527,7 @@ export function composeManagedCronExportConfig(
 export function composeManagedCronExport(
   record: RunnableManagedExchangeRecord,
 ): ManagedCronExport {
+  if (record.sftpRelayUrl !== undefined) throw new Error(SFTP_EXPORT_REFUSAL);
   assertNoReinviteRegistrationPending(record);
   const commandLine = composeManagedCronExportConfig(record);
   const keyFields = keyFileFieldsFromRecord(record);

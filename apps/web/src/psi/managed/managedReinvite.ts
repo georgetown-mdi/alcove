@@ -91,10 +91,14 @@ export interface ReinviteLocation {
  * can: it holds the linkage terms in the inviter's namespace verbatim. The acceptor's
  * stored terms are its mirrored perspective and cannot be reversed to the original
  * inviter terms, so its recovery is to accept a fresh invitation from the partner, not
- * to re-mint one.
+ * to re-mint one. A re-invite names a coordination server, so an exchange that runs
+ * over SFTP has none: its recovery is a one-off exchange saved again.
  */
 export function canReinviteFromRecord(record: ManagedExchangeRecord): boolean {
-  return record.side === "inviter";
+  return (
+    record.side === "inviter" &&
+    record.exchangeFile.connection.channel === "webrtc"
+  );
 }
 
 /** The freshly minted re-invite artifacts plus the record write the recovery

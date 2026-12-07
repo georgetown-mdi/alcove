@@ -10,6 +10,7 @@
 import {
   automaticBackupOnMarker,
   deriveManagedBackupState,
+  managedBackupApplies,
 } from "@psi/managed/managedBackupState";
 import {
   channelThisAppDoesNotRun,
@@ -482,7 +483,9 @@ export function savedExchangeRow(
       signingIdentityLine: SIGNING_IDENTITY_MISSING_LINE,
     }),
     expired: managedExchangeLapsed(record, now),
-    backup: backupFor(local),
+    backup: managedBackupApplies(record)
+      ? backupFor(local)
+      : { kind: "not-applicable" },
     configurationOnly: false,
     ...(record.schedule !== undefined
       ? { schedule: scheduleLines(record.schedule, now) }

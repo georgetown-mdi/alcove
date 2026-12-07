@@ -464,7 +464,7 @@ export type AcceptorScreenAction =
   | { type: "browser-signing-chosen"; choice: BrowserSigningChoice }
   /** The managed-exchange deposit began, landed, or failed. */
   | { type: "manage-offer-started" }
-  | { type: "manage-offer-deposited" }
+  | { type: "manage-offer-deposited"; authorizedKeysLine?: string }
   | { type: "manage-offer-failed"; refusal?: AlertContent };
 
 /** What the review step's Connection settings name. They have no server
@@ -817,7 +817,15 @@ export function acceptorScreenReducer(
     case "manage-offer-started":
       return { ...state, manageOffer: { status: "depositing" } };
     case "manage-offer-deposited":
-      return { ...state, manageOffer: { status: "deposited" } };
+      return {
+        ...state,
+        manageOffer: {
+          status: "deposited",
+          ...(action.authorizedKeysLine !== undefined && {
+            authorizedKeysLine: action.authorizedKeysLine,
+          }),
+        },
+      };
     case "manage-offer-failed":
       return {
         ...state,

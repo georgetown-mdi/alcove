@@ -261,6 +261,19 @@ export async function cliSftpPartyOutcome(
   };
 }
 
+/**
+ * Once the CLI party's exchange has ended, run `alcove exchange` again in its
+ * directory, under the key file that run rotated: the next run of a recurring
+ * exchange, which `cliSftpPartyOutcome` then reports.
+ */
+export async function rerunCliSftpParty(id: number): Promise<void> {
+  const party = running(id);
+  await party.ended;
+  // The outcome reads the one result file a run writes.
+  rmSync(path.join(party.work, "results"), { recursive: true, force: true });
+  parties.set(id, spawnExchange(party.work));
+}
+
 /** Kill the CLI party if it is still running and remove its directory. */
 export async function stopCliSftpParty(id: number): Promise<void> {
   const party = parties.get(id);

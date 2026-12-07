@@ -34,6 +34,7 @@ import {
 } from "./managedExchangeArtifact";
 import { backupLocationNameFits } from "./managedLocalStateShape";
 import { composeManagedCronExport } from "./managedCronExport";
+import { managedBackupApplies } from "./managedBackupState";
 import { runnableManagedExchangeOrRefuse } from "./managedExchangeRecord";
 import { storedWorkingDirectoryUsable } from "./managedWorkingDirectory";
 
@@ -209,6 +210,7 @@ export type ManagedFolderBackup =
       previous?: PreviousFolderBackup;
     }
   | { kind: "no-folder" }
+  | { kind: "not-applicable" }
   | { kind: "ungranted"; state: HandlePermissionState }
   | { kind: "name-held"; fileName: string }
   | { kind: "write-failed"; error: unknown }
@@ -275,6 +277,7 @@ export async function backUpManagedExchangeToFolder(
         kind: "failed",
         error: new Error(`no managed exchange with id ${id}`),
       };
+    if (!managedBackupApplies(record)) return { kind: "not-applicable" };
     if (!storedWorkingDirectoryUsable(record.workingDirectoryHandle))
       return { kind: "no-folder" };
     if (runSecret !== undefined && record.sharedSecret !== runSecret)

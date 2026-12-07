@@ -22,6 +22,7 @@ import {
 import { OPT_IN_TOKEN_MAX_AGE_DAYS } from "@psi/tokenMaxAge";
 import { probeManagedStoreOpen } from "@psi/managed/managedExchangeStore";
 
+import { CopyableCode } from "@components/CopyableCode";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { workingDirectoryGrantSupported } from "@psi/managed/managedWorkingDirectory";
 
@@ -73,6 +74,8 @@ export function ManageExchangeOffer({
   status,
   refusal,
   signs = false,
+  sftp = false,
+  authorizedKeysLine,
   onManage,
 }: {
   status: ManageOfferStatus;
@@ -84,6 +87,11 @@ export function ManageExchangeOffer({
   /** Whether the run signed a receipt, which the saved exchange keeps doing
    * with the same identity. */
   signs?: boolean;
+  /** Whether the run went over SFTP, so the saved exchange signs in with a
+   * key this browser makes at the save. */
+  sftp?: boolean;
+  /** The saved SFTP exchange's `authorized_keys` line, shown once saved. */
+  authorizedKeysLine?: string;
   onManage: (choices: ManageOfferChoices) => void;
 }) {
   const [label, setLabel] = useState("");
@@ -128,6 +136,20 @@ export function ManageExchangeOffer({
           </Anchor>
           .
         </p>
+        {authorizedKeysLine !== undefined && (
+          <>
+            <p className={styles.small}>
+              Later runs sign in to the SFTP server with a key kept in this
+              browser, not a password. Before the next run, send this line to
+              the server&apos;s administrator to add to the account&apos;s
+              authorized_keys file. Until then, runs cannot sign in.
+            </p>
+            <CopyableCode
+              code={authorizedKeysLine}
+              ariaLabel="authorized_keys line"
+            />
+          </>
+        )}
       </div>
     );
 
@@ -187,6 +209,13 @@ export function ManageExchangeOffer({
           ? `After saving, its page lets you choose a folder for each run's ${MANAGED_INPUT_FILE_NAME} and set a schedule.`
           : "You will choose your input file for each run. This browser cannot give a site a folder to read it from."}
       </p>
+      {sftp && (
+        <p className={`${styles.small} ${styles.sub}`}>
+          Saving makes a sign-in key for the SFTP server in this browser. The
+          browser does not let the key be exported. The server&apos;s
+          administrator adds it to the account before the next run.
+        </p>
+      )}
       {signs && (
         <p className={`${styles.small} ${styles.sub}`}>
           Each run signs a receipt with the identity this run signed with, and

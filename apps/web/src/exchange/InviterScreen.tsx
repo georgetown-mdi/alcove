@@ -40,8 +40,8 @@ import {
 } from "@psi/columnNames";
 import { columnSamplesFromRows } from "@psi/columnSamples";
 import { consoleInvitationMintAlert } from "@console/consoleInvitationModel";
-import { createManagedExchange } from "@psi/managed/managedExchangeStore";
 import { deleteSftpConnection } from "@psi/jobClient/sftpAuthoringClient";
+import { depositManagedExchange } from "@psi/managed/managedSftpClientKey";
 import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
 import { fetchSftpConnection } from "@psi/jobClient/serverJobExchangeDriver";
 import { fetchSignalingServer } from "@psi/jobClient/signalingServerClient";
@@ -296,12 +296,15 @@ import type { JobInputSource } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 import type { Transport } from "@psi/transportChooser";
 
+import type {
+  ManageOfferChoices,
+  ManagedDepositInputs,
+} from "./manageOfferModel";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { ColumnSamples } from "@psi/columnSamples";
 import type { ConfigurationSaveState } from "@console/mountedConfiguration";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { InviterSpineStep } from "./inviterScreenModel";
-import type { ManageOfferChoices } from "./manageOfferModel";
 import type { PendingInvitation } from "./pendingInvitation";
 import type { Section } from "./stepRestore";
 import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
@@ -825,6 +828,9 @@ export function InviterScreen() {
     connection: SFTPConnectionConfig;
     relayUrl: string;
   }>();
+  // The connection the run signed in over, pinned to the key it checked, for
+  // the save to keep.
+  const [signedInSftp, setSignedInSftp] = useState<SFTPConnectionConfig>();
   const hostedSftpHeld = hostedSftpCreateHeld(
     hostedSftpValues,
     sftpPassword,
@@ -891,6 +897,7 @@ export function InviterScreen() {
         dropPassword: () => setSftpPassword(""),
         confirmPresentedKey,
         confirmedKeys,
+        onSignedIn: setSignedInSftp,
       },
     }),
   });
@@ -1026,15 +1033,42 @@ export function InviterScreen() {
     dispatch({ type: "manage-offer-started" });
     try {
       const endpoint = minted.connectionEndpoint;
-      if (endpoint?.channel !== "webrtc")
-        throw new Error("the invitation names no webrtc endpoint");
-      const connection = webrtcLocatorFromEndpoint({
-        channel: "webrtc",
-        host: endpoint.host,
-        ...(endpoint.port !== undefined ? { port: endpoint.port } : {}),
-        ...(endpoint.path !== undefined ? { path: endpoint.path } : {}),
-      });
-      await createManagedExchange(
+      // An SFTP exchange keeps the connection its run signed in over and the
+      // relay it dialed; it uses no relay server and no own relay.
+      let carried: Pick<
+        ManagedDepositInputs,
+        | "connection"
+        | "sftpRelayUrl"
+        | "allowedRelays"
+        | "ownRelay"
+        | "defaultRelayOn"
+      >;
+      if (transport === "sftp") {
+        if (committedHostedSftp === undefined || signedInSftp === undefined)
+          throw new Error("the run left no SFTP connection to save");
+        carried = {
+          connection: signedInSftp,
+          sftpRelayUrl: committedHostedSftp.relayUrl,
+          allowedRelays: undefined,
+        };
+      } else {
+        if (endpoint?.channel !== "webrtc")
+          throw new Error("the invitation names no webrtc endpoint");
+        carried = {
+          connection: webrtcLocatorFromEndpoint({
+            channel: "webrtc",
+            host: endpoint.host,
+            ...(endpoint.port !== undefined ? { port: endpoint.port } : {}),
+            ...(endpoint.path !== undefined ? { path: endpoint.path } : {}),
+          }),
+          allowedRelays: minted.allowedRelays,
+          ...(minted.ownRelay !== undefined
+            ? { ownRelay: minted.ownRelay }
+            : {}),
+          defaultRelayOn: minted.defaultRelayOn === true,
+        };
+      }
+      const { authorizedKeysLine } = await depositManagedExchange(
         buildManagedDeposit(
           {
             documentParts: {
@@ -1054,12 +1088,7 @@ export function InviterScreen() {
                 : {}),
               ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
             },
-            connection,
-            allowedRelays: minted.allowedRelays,
-            ...(minted.ownRelay !== undefined
-              ? { ownRelay: minted.ownRelay }
-              : {}),
-            defaultRelayOn: minted.defaultRelayOn === true,
+            ...carried,
             rotatedSecret,
             choices,
             ...(outputs?.receipt !== undefined
@@ -1074,7 +1103,10 @@ export function InviterScreen() {
           Date.now(),
         ),
       );
-      dispatch({ type: "manage-offer-deposited" });
+      dispatch({
+        type: "manage-offer-deposited",
+        ...(authorizedKeysLine !== undefined && { authorizedKeysLine }),
+      });
     } catch (error) {
       console.error(
         "managed exchange deposit failed:",
@@ -2616,13 +2648,14 @@ export function InviterScreen() {
               onReviewAppliedTerms={reviewAppliedTerms}
               onAbandon={abandonRun}
             />
-            {/* The manage offer is webrtc-only (its record composes a webrtc
-                locator) and is skippable: leaving it untouched keeps the exchange
-                one-off. It appears once the exchange completes and holds the
-                secret it rotated to. The sample demo is excluded: a standing
-                record of synthetic terms armed with a real secret is not a
-                partnership to manage. */}
-            {transport === "browser" &&
+            {/* The manage offer is for a run in this tab, over webrtc or
+                over SFTP through a relay, and is skippable: leaving it
+                untouched keeps the exchange one-off. It appears once the
+                exchange completes and holds the secret it rotated to. The
+                sample demo is excluded: a standing record of synthetic terms
+                armed with a real secret is not a partnership to manage. */}
+            {(transport === "browser" ||
+              (transport === "sftp" && signedInSftp !== undefined)) &&
               outputs !== undefined &&
               rotatedSecret !== undefined &&
               failure === undefined &&
@@ -2630,6 +2663,11 @@ export function InviterScreen() {
                 <ManageExchangeOffer
                   status={manageOffer.status}
                   refusal={manageOffer.refusal}
+                  sftp={transport === "sftp"}
+                  {...(manageOffer.status === "deposited" &&
+                    manageOffer.authorizedKeysLine !== undefined && {
+                      authorizedKeysLine: manageOffer.authorizedKeysLine,
+                    })}
                   signs={outputs.receipt !== undefined}
                   onManage={(choices) => void manageExchange(choices)}
                 />

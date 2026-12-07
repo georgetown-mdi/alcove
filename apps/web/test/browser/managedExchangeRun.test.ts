@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { waitFor } from "@alcove/testkit/waitFor";
 
 import {
+  InternalConsistencyError,
   deriveHistoryVerifier,
   generateSharedSecret,
   getDefaultLinkageTerms,
@@ -1013,6 +1014,128 @@ describe("runManagedExchange: persist-before-success end to end", () => {
     expect((await getManagedExchange(created.id))?.lastRun?.at).toBe(
       new Date(laterRunAt).toISOString(),
     );
+  });
+});
+
+describe("an sftp run keys its store order on the role its connection assigned", () => {
+  /** An sftp record saved on the inviter side, whose side alone would make
+   * it the responder: an initiator run here shows the assigned role wins. */
+  function sftpExchange(): NewManagedExchange {
+    return newExchange({
+      exchangeFile: composeManagedExchangeFile({
+        connection: {
+          channel: "sftp",
+          server: {
+            host: "sftp.example.org",
+            path: "/exchange",
+            username: "riverbend",
+          },
+        },
+        linkageTerms,
+      }),
+      side: "inviter",
+      sftpRelayUrl: "wss://relay.example.org/sftp",
+    });
+  }
+
+  test.each(["initiator", "responder"] as const)(
+    "a %s run persists the next secret before it counts as a success",
+    async (role) => {
+      const created = await createRunnableExchange(sftpExchange());
+      const rotatedSecret = generateSharedSecret();
+      let atKeyExchange: ManagedExchangeRecord | undefined;
+      let atPersist: ManagedExchangeRecord | undefined;
+
+      await runManagedExchange({
+        record: created,
+        runStartedAtMs: Date.now(),
+        acquireInput: () => Promise.resolve(undefined),
+        handshake: async (_input, beginKeyExchange) => {
+          await beginKeyExchange(role);
+          atKeyExchange = await getManagedExchange(created.id);
+          return "c";
+        },
+        dataExchange: async (
+          _carried,
+          persistNextSecret,
+          _mayHold,
+          partnerStored,
+        ) => {
+          await persistNextSecret(rotatedSecret);
+          atPersist = await getManagedExchange(created.id);
+          await partnerStored();
+          return "done";
+        },
+      });
+
+      // Only a responder can be left behind by a run cut partway, so only a
+      // responder marks the rotation in flight; only an initiator keeps the
+      // secret it used until the partner shows it stored the next one.
+      if (role === "responder") {
+        expect(atKeyExchange?.rotationInFlightSince).toBeDefined();
+        expect(atPersist).not.toHaveProperty("previousSharedSecret");
+      } else {
+        expect(atKeyExchange).not.toHaveProperty("rotationInFlightSince");
+        expect(atPersist?.previousSharedSecret).toBe(created.sharedSecret);
+      }
+      expect(atPersist?.sharedSecret).toBe(rotatedSecret);
+      expect(atPersist?.lastRun).toBeUndefined();
+      const stored = await getManagedExchange(created.id);
+      expect(stored?.sharedSecret).toBe(rotatedSecret);
+      expect(stored).not.toHaveProperty("previousSharedSecret");
+      expect(stored).not.toHaveProperty("rotationInFlightSince");
+      expect(stored?.lastRun?.outcome).toBe("succeeded");
+    },
+  );
+
+  test.each(["initiator", "responder"] as const)(
+    "a %s run that fails after its role is assigned and before the key exchange keeps its secret and counts no success",
+    async (role) => {
+      const created = await createRunnableExchange(sftpExchange());
+      const failure = new Error("the server closed the session");
+
+      await expect(
+        runManagedExchange({
+          record: created,
+          runStartedAtMs: Date.now(),
+          acquireInput: () => Promise.resolve(undefined),
+          handshake: async (_input, beginKeyExchange) => {
+            await beginKeyExchange(role);
+            throw failure;
+          },
+          dataExchange: () => Promise.resolve("never"),
+        }),
+      ).rejects.toBe(failure);
+
+      const stored = await getManagedExchange(created.id);
+      expect(stored?.sharedSecret).toBe(created.sharedSecret);
+      expect(stored?.lastRun).toBeUndefined();
+      // The responder's marker stands, so the next run reports the cut.
+      if (role === "responder")
+        expect(stored?.rotationInFlightSince).toBeDefined();
+      else expect(stored).not.toHaveProperty("rotationInFlightSince");
+    },
+  );
+
+  test("a key exchange begun with no assigned role is refused before any write", async () => {
+    const created = await createRunnableExchange(sftpExchange());
+
+    await expect(
+      runManagedExchange({
+        record: created,
+        runStartedAtMs: Date.now(),
+        acquireInput: () => Promise.resolve(undefined),
+        handshake: async (_input, beginKeyExchange) => {
+          await beginKeyExchange();
+          return "c";
+        },
+        dataExchange: () => Promise.resolve("never"),
+      }),
+    ).rejects.toBeInstanceOf(InternalConsistencyError);
+
+    const stored = await getManagedExchange(created.id);
+    expect(stored?.sharedSecret).toBe(created.sharedSecret);
+    expect(stored).not.toHaveProperty("rotationInFlightSince");
   });
 });
 

@@ -916,6 +916,15 @@ export function readManagedCommandLinePairImport(
 ): ManagedCommandLinePairRead {
   const { fields } = commandLineExchange(configurationSource);
   const channel = channelThisAppDoesNotRun(fields.exchangeFile);
+  if (channel === "sftp")
+    throw new ManagedConfigurationRefusedError(
+      "This configuration runs over SFTP. This app runs an SFTP exchange " +
+        "only when it was saved from a run in this browser, so its key file " +
+        "cannot be used here. Import the alcove.yaml on its own to edit its " +
+        "settings here and run the exchange with Alcove on the command " +
+        "line, or run a one-off SFTP exchange with your partner here and " +
+        "save it.",
+    );
   if (channel !== undefined)
     throw new ManagedConfigurationRefusedError(
       `This configuration runs over ${channel}, and this app runs webrtc ` +

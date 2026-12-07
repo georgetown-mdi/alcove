@@ -217,6 +217,14 @@ export const RUN_IN_FLIGHT_EXPORT_NOTE =
   "Download again once it ends: the run replaces the shared secret a " +
   "download now holds.";
 
+/** What the backup panel says in place of the download on an exchange that
+ * runs over SFTP from this browser, which no backup file restores. */
+export const SFTP_NO_BACKUP_NOTE =
+  "This exchange signs in to the SFTP server with a key this browser does " +
+  "not let you export, so a backup file could not restore it. If " +
+  "this browser's data is cleared, run a one-off exchange over SFTP with " +
+  "your partner and save it again.";
+
 /** What neither export takes with it, shown once in the backup panel beside
  * the command-line panel: the accounting of disclosures is kept in this
  * browser and is in no exported file. */

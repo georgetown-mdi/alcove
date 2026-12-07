@@ -6,7 +6,7 @@
  * elsewhere.
  */
 
-import type { ManagedExchangeSide } from "./managedExchangeRecord";
+import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 import type { ManagedRunSecretUsed } from "./managedExchangeRun";
 
 /** The step for a second copy, on the side that kept the previous secret:
@@ -31,30 +31,43 @@ const BEHIND_RUN_NOTE =
   "did, check whether this exchange also runs from another copy. " +
   BEHIND_SECOND_COPY_STEP;
 
+/** The note of an exchange that runs over SFTP, live and recorded. The shared
+ * directory assigns the roles each run, so it names neither party, and its
+ * step is the recovery that replaces a re-invite there. */
+const SFTP_HEAL_NOTE =
+  "This run recovered from an earlier run that stopped partway. If no run of " +
+  "yours or your partner's did, this exchange may also run from another " +
+  "copy: run a one-off exchange over SFTP with your partner, save it again, " +
+  "and remove this one, so that only one copy runs.";
+
 /**
  * The note a run states once both sides saved the next secret: the ahead
  * side's where this side used its previous secret, the behind side's where
  * the partner used its own, and `undefined` for a key exchange both completed
- * under the current secret.
+ * under the current secret. A run over SFTP states its own note.
  */
 export function managedHealNote(
   secretUsed: ManagedRunSecretUsed,
+  overSftp: boolean,
 ): string | undefined {
-  if (secretUsed.local === "previous") return AHEAD_RUN_NOTE;
-  if (secretUsed.partner === "previous") return BEHIND_RUN_NOTE;
-  return undefined;
+  if (secretUsed.local !== "previous" && secretUsed.partner !== "previous")
+    return undefined;
+  if (overSftp) return SFTP_HEAL_NOTE;
+  return secretUsed.local === "previous" ? AHEAD_RUN_NOTE : BEHIND_RUN_NOTE;
 }
 
 /**
  * The note the run history states beside a completed run marked
- * `healedCutRotation`, chosen by this record's side: over WebRTC only the
+ * `healedCutRotation`. Over WebRTC it is chosen by the record's side: only the
  * acceptor keeps a previous secret, so the acceptor of a heal run was the side
- * ahead and the inviter the side behind.
+ * ahead and the inviter the side behind. Over SFTP the entry does not record
+ * which side was ahead, so the note names neither.
  */
 export function recordedHealNote(
-  side: ManagedExchangeSide | undefined,
+  record: Pick<ManagedExchangeRecord, "side" | "exchangeFile">,
 ): string {
-  return side === "acceptor"
+  if (record.exchangeFile.connection.channel === "sftp") return SFTP_HEAL_NOTE;
+  return record.side === "acceptor"
     ? "This run recovered from the one before, cut off before your partner " +
         "saved the new secret. If no run stopped partway, ask your partner " +
         `whether they ran another copy. ${AHEAD_SECOND_COPY_STEP}`
