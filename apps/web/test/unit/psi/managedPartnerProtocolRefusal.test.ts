@@ -375,7 +375,10 @@ describe("a managed exchange that refused its partner's data", () => {
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
       /^Last run stopped: your partner's data did not follow the exchange protocol \(.*\); check your Alcove versions with your partner$/,
     );
-    const [entry] = runHistoryEntries({ lastRun: stamped });
+    const [entry] = runHistoryEntries({
+      exchangeFile: stored.exchangeFile,
+      lastRun: stamped,
+    });
     expect(entry.failure).toBe(
       "your partner's data did not follow the exchange protocol",
     );

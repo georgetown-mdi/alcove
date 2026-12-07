@@ -480,7 +480,10 @@ function nonSucceededDisclosure(lastRun: ManagedExchangeLastRun): string {
  * disclosures, not here.
  */
 export function runHistoryEntries(
-  record: Pick<ManagedExchangeRecord, "lastRun" | "recentRuns" | "side">,
+  record: Pick<
+    ManagedExchangeRecord,
+    "lastRun" | "recentRuns" | "side" | "exchangeFile"
+  >,
 ): Array<RunHistoryEntry> {
   return recentRunsOf(record).map((entry) => {
     const disclosure =
@@ -497,7 +500,7 @@ export function runHistoryEntries(
       ...(failure !== undefined ? { failure } : {}),
       disclosure,
       ...(entry.outcome === "succeeded" && entry.healedCutRotation === true
-        ? { healNote: recordedHealNote(record.side) }
+        ? { healNote: recordedHealNote(record) }
         : {}),
     };
   });

@@ -28,9 +28,14 @@ import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRec
 import { BROWSER_CSV } from "../liveWebrtc/browserPeer";
 import { createAppMount } from "./renderApp";
 
+import type * as ManagedExchangeStore from "@psi/managed/managedExchangeStore";
+import type { HandshakeRole } from "@alcove/core";
+import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
+
 declare module "vitest/internal/browser" {
   interface BrowserCommands {
     rerunCliSftpParty: (id: number) => Promise<void>;
+    waitForSharedDirectoryHello: (targetId: number) => Promise<string>;
   }
 }
 
@@ -46,6 +51,30 @@ declare module "vitest/internal/browser" {
 vi.mock("@tanstack/react-router", async () =>
   (await import("./moduleMocks")).reactRouterMock(),
 );
+
+/** The run a case cuts once this browser has stored the next secret: the
+ * rotation write completes, then the run is aborted before it can succeed. */
+const cutAfterStore = vi.hoisted(() => ({
+  controller: undefined as AbortController | undefined,
+  stored: 0,
+}));
+
+vi.mock("@psi/managed/managedExchangeStore", async (importOriginal) => {
+  const actual = await importOriginal<typeof ManagedExchangeStore>();
+  return {
+    ...actual,
+    persistManagedExchangeRotation: async (
+      ...args: Parameters<typeof actual.persistManagedExchangeRotation>
+    ) => {
+      await actual.persistManagedExchangeRotation(...args);
+      if (cutAfterStore.controller === undefined) return;
+      cutAfterStore.stored += 1;
+      cutAfterStore.controller.abort(
+        new Error("the run was cut after it stored the next secret"),
+      );
+    },
+  };
+});
 
 // A native sshd takes a password on Linux only, so this skips elsewhere; the
 // run's prerequisite gate (test/requireTestPrerequisites.ts) names a missing
@@ -88,7 +117,104 @@ async function expectCompletedWith(cliId: number): Promise<void> {
   });
 }
 
+/** Save the exchange the screen completed, and authorize the sign-in key line
+ * the page shows on the target's account. */
+async function saveAndAuthorize(
+  targetId: number,
+): Promise<ManagedExchangeRecord> {
+  await page
+    .getByRole("button", { name: "Save as a recurring exchange" })
+    .click();
+  await expect
+    .element(page.getByText("Saved as a recurring exchange."))
+    .toBeInTheDocument();
+  const line =
+    document.querySelector(`.${styles.handoffCode}`)?.textContent ?? "";
+  expect(line).toMatch(/^ecdsa-sha2-nistp256 /);
+  await commands.authorizeSshKey(targetId, line);
+  const [saved] = await listManagedExchanges();
+  app.unmount();
+  return saved;
+}
+
+/** A run of the saved exchange as a schedule starts it: no one at the page,
+ * and the pin the save kept. */
+async function runSaved(
+  id: string,
+  signal: AbortSignal = new AbortController().signal,
+): Promise<unknown> {
+  const stored = await getManagedExchange(id);
+  if (stored === undefined) throw new Error(`no saved exchange ${id}`);
+  return runManagedExchangeInBrowser({
+    record: runnableManagedExchangeOrRefuse(stored),
+    source: {
+      kind: "file",
+      file: new File([BROWSER_CSV], "input.csv", { type: "text/csv" }),
+    },
+    signal,
+    urls: { create: () => "blob:result", revoke: () => {} },
+  });
+}
+
+/** The CLI under the key file its last run left, and the saved exchange, run
+ * again: both complete, with no re-invite, and hold the same next secret. */
+async function expectRerunCompletes(id: string, cliId: number): Promise<void> {
+  await commands.rerunCliSftpParty(cliId);
+  await runSaved(id);
+  const outcome = await commands.cliSftpPartyOutcome(cliId);
+  expect(outcome, outcome.output).toMatchObject({ exitCode: 0 });
+  const after = await getManagedExchange(id);
+  expect(after?.lastRun?.outcome).toBe("succeeded");
+  expect(after?.sharedSecret).toBe(outcome.nextSecret);
+}
+
+/**
+ * Run the saved exchange with the CLI in `role`, and cut this browser's run
+ * once it has stored the next secret, before it succeeds; the CLI's run then
+ * fails on its own. The party that writes its hello first in the shared
+ * directory is the key exchange's responder, so the order the two start in
+ * decides the role.
+ */
+async function cutAfterStoringIn(
+  role: HandshakeRole,
+  id: string,
+  cliId: number,
+  targetId: number,
+): Promise<void> {
+  const before = await getManagedExchange(id);
+  const controller = new AbortController();
+  cutAfterStore.controller = controller;
+  cutAfterStore.stored = 0;
+  try {
+    let run: Promise<unknown>;
+    if (role === "initiator") {
+      await commands.rerunCliSftpParty(cliId);
+      await commands.waitForSharedDirectoryHello(targetId);
+      run = runSaved(id, controller.signal);
+    } else {
+      run = runSaved(id, controller.signal);
+      run.catch(() => undefined);
+      await commands.waitForSharedDirectoryHello(targetId);
+      await commands.rerunCliSftpParty(cliId);
+    }
+    await expect(run).rejects.toThrow();
+  } finally {
+    cutAfterStore.controller = undefined;
+  }
+  expect(cutAfterStore.stored).toBe(1);
+  const after = await getManagedExchange(id);
+  expect(after?.sharedSecret).not.toBe(before?.sharedSecret);
+  expect(after?.lastRun?.outcome).not.toBe("succeeded");
+  // Only the initiator keeps the secret it rotated from.
+  expect(after?.previousSharedSecret).toBe(
+    role === "initiator" ? before?.sharedSecret : undefined,
+  );
+  const outcome = await commands.cliSftpPartyOutcome(cliId);
+  expect(outcome.exitCode, outcome.output).not.toBe(0);
+}
+
 afterEach(async () => {
+  cutAfterStore.controller = undefined;
   app.unmount();
   window.location.hash = "";
   writeSftpRelaySetting(undefined);
@@ -98,7 +224,7 @@ afterEach(async () => {
 
 describe("the hosted inviter screen against a real SFTP server", () => {
   passwordTest(
-    "creates the invitation naming its wss relay, checks the server's key with the operator, and completes the exchange with the CLI",
+    "creates the invitation naming its wss relay, checks the server's key with the operator, completes the exchange with the CLI, and saved, runs it again unattended, also after a run cut once it stored the next secret as the initiator",
     async () => {
       const target = await commands.startSshTarget({
         origin: location.origin,
@@ -169,14 +295,21 @@ describe("the hosted inviter screen against a real SFTP server", () => {
       cleanups.push(() => commands.stopCliSftpParty(cli.id));
 
       await expectCompletedWith(cli.id);
+
+      const saved = await saveAndAuthorize(target.id);
+      expect(saved.side).toBe("inviter");
+      expect(saved.sftpRelayUrl).toBe(target.relayUrl);
+      await expectRerunCompletes(saved.id, cli.id);
+      await cutAfterStoringIn("initiator", saved.id, cli.id, target.id);
+      await expectRerunCompletes(saved.id, cli.id);
     },
-    EXCHANGE_TEST_TIMEOUT_MS,
+    4 * EXCHANGE_TEST_TIMEOUT_MS,
   );
 });
 
 describe("the hosted acceptor screen against a real SFTP server", () => {
   passwordTest(
-    "accepts the CLI's invitation through the relay it names, checks the server's key with the operator, completes the exchange, and saved, runs it again unattended with the CLI",
+    "accepts the CLI's invitation through the relay it names, checks the server's key with the operator, completes the exchange, and saved, runs it again unattended with the CLI, also after a run cut once it stored the next secret as the responder",
     async () => {
       const target = await commands.startSshTarget({
         origin: location.origin,
@@ -233,44 +366,19 @@ describe("the hosted acceptor screen against a real SFTP server", () => {
       // Saved, the exchange keeps the connection the run signed in over, the
       // key it checked, and the relay it dialed, and no password; its sign-in
       // key is the line the page shows.
-      await page
-        .getByRole("button", { name: "Save as a recurring exchange" })
-        .click();
-      await expect
-        .element(page.getByText("Saved as a recurring exchange."))
-        .toBeInTheDocument();
-      const line =
-        document.querySelector(`.${styles.handoffCode}`)?.textContent ?? "";
-      expect(line).toMatch(/^ecdsa-sha2-nistp256 /);
-      await commands.authorizeSshKey(target.id, line);
-      const [saved] = await listManagedExchanges();
+      const saved = await saveAndAuthorize(target.id);
+      expect(saved.side).toBe("acceptor");
       expect(saved.sftpRelayUrl).toBe(target.relayUrl);
       expect(saved.exchangeFile.connection).toMatchObject({
         channel: "sftp",
         server: { hostKeyFingerprint: fingerprint },
       });
       expect(JSON.stringify(saved)).not.toContain(TEST_PASSWORD);
-      app.unmount();
 
-      // The next run, as a schedule starts it: no one at the page, the pin
-      // the save kept, and the CLI under the key file its run rotated.
-      await commands.rerunCliSftpParty(cli.id);
-      const record = runnableManagedExchangeOrRefuse(saved);
-      await runManagedExchangeInBrowser({
-        record,
-        source: {
-          kind: "file",
-          file: new File([BROWSER_CSV], "input.csv", { type: "text/csv" }),
-        },
-        signal: new AbortController().signal,
-        urls: { create: () => "blob:result", revoke: () => {} },
-      });
-      const outcome = await commands.cliSftpPartyOutcome(cli.id);
-      expect(outcome, outcome.output).toMatchObject({ exitCode: 0 });
-      const after = await getManagedExchange(saved.id);
-      expect(after?.lastRun?.outcome).toBe("succeeded");
-      expect(after?.sharedSecret).toBe(outcome.nextSecret);
+      await expectRerunCompletes(saved.id, cli.id);
+      await cutAfterStoringIn("responder", saved.id, cli.id, target.id);
+      await expectRerunCompletes(saved.id, cli.id);
     },
-    2 * EXCHANGE_TEST_TIMEOUT_MS,
+    4 * EXCHANGE_TEST_TIMEOUT_MS,
   );
 });

@@ -114,7 +114,7 @@ connect to the same SFTP server through the SFTP relay the completed run used,
 and sign in with a key this browser makes at the save, not your password,
 which is not saved.
 
-- **The sign-in key.** The key cannot be copied out of this browser. Once
+- **The sign-in key.** The browser does not let the key be exported. Once
   saved, the screen shows it as one `authorized_keys` line, and the exchange's
   page shows it again under **SFTP sign-in key**. Send the line to the server's
   administrator to add to the account; until then, runs cannot sign in.
@@ -230,6 +230,8 @@ A scheduled exchange's page has a **Keep it running** section:
   `input.csv`, and whether this browser can connect to the coordination server
   the exchange saved, the one its runs use. Where a run would refuse that
   address, it says so and contacts no server.
+  An exchange that runs over SFTP reaches no coordination server, so its check
+  has no such line.
   It starts no run, does not contact the partner or test the relay, and changes
   nothing the next window depends on.
 
@@ -1132,7 +1134,10 @@ new secret, and the other side says it recovered from its own run that stopped
 partway. The run used the secret from before the cut run, and both sides saved
 a new secret in it. Each adds that if no run stopped partway, the exchange may also be
 running from another copy, and that a fresh invitation then leaves only one copy
-running, so a heal cannot hide a copy of the exchange used elsewhere. The
+running, so a heal cannot hide a copy of the exchange used elsewhere. On an
+exchange that runs over SFTP in this browser, either side can be the one that
+kept the secret, so both sides state one note that names neither, and its step
+is a one-off exchange over SFTP saved again, as it has no re-invite. The
 kept secret is not in a backup or a command-line export, so a copy moved that
 way cannot heal and is recovered by a fresh invitation. A handshake that
 fails closed replaces the report as the standing condition and takes the

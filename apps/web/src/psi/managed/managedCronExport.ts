@@ -502,11 +502,11 @@ export function composeManagedCronExportConfig(
 }
 
 /** Why an exchange that runs over SFTP from this browser has no command-line
- * export: the key it signs in with cannot leave the browser. */
+ * export: the browser does not let the key it signs in with be exported. */
 export const SFTP_EXPORT_REFUSAL =
-  "This exchange runs over SFTP and signs in to the server with a key that " +
-  "cannot be copied out of this browser, so the command line could not sign " +
-  "in. To run it from the command line, set up the exchange there with a " +
+  "This exchange runs over SFTP and signs in to the server with a key this " +
+  "browser does not let you export, so the command line could not sign in. " +
+  "To run it from the command line, set up the exchange there with a " +
   "sign-in of its own.";
 
 /**

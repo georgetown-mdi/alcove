@@ -144,6 +144,8 @@ interface ManagedRerunCarried {
   prepared: ReturnType<typeof prepareManagedRerunExchange>;
   exchangeRole: HandshakeRole;
   csvDelimiter: RunnableManagedExchangeRecord["exchangeFile"]["csvDelimiter"];
+  /** Whether the run is over SFTP, which the heal note reads. */
+  overSftp: boolean;
   /** The relay key registration this run owes its relay's registrar once the
    * data exchange ends, when it relays through the exchange's own relay: the
    * record's pre-rotation secret, held for the run only, signs the
@@ -450,6 +452,7 @@ export function runManagedExchangeInBrowser(
             prepared: input.prepared,
             exchangeRole,
             csvDelimiter: current.exchangeFile.csvDelimiter,
+            overSftp: sftpRun,
             linkageTerms: current.exchangeFile.linkageTerms,
             nextSecretInputs: auth.nextSecretInputs,
             secretUsed: auth.secretUsed,
@@ -500,7 +503,7 @@ export function runManagedExchangeInBrowser(
         // A heal is stated once both sides saved the next secret: on the
         // responder at its own save, on the initiator once the partner's
         // frame shows it saved.
-        const healNote = managedHealNote(carried.secretUsed);
+        const healNote = managedHealNote(carried.secretUsed, carried.overSftp);
         const stateHeal = (): void => {
           if (healNote !== undefined) emitRunNotice(healNote);
         };

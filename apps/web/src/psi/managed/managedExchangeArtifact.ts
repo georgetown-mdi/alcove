@@ -215,8 +215,8 @@ export function encodeManagedExchangeArtifact(
 ): ManagedExchangeArtifact {
   if (!managedBackupApplies(record))
     throw new UsageError(
-      "This exchange runs over SFTP and signs in with a key that cannot be " +
-        "copied out of this browser, so no backup file can restore it.",
+      "This exchange runs over SFTP and signs in with a key this browser " +
+        "does not let you export, so no backup file can restore it.",
     );
   const standing = raisedStandingCondition(record);
   return {

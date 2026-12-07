@@ -10,6 +10,7 @@ import {
   runReadinessCheck,
   signalingSocketUrl,
 } from "@recurring/readinessCheck";
+import { readinessLines, readinessReady } from "@recurring/keepRunningModel";
 import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
 
 import type { ReadinessRecord } from "@recurring/readinessCheck";
@@ -234,6 +235,39 @@ describe("runReadinessCheck", () => {
         expect(report.signaling).toBe(refusal);
       }
       expect(probe).not.toHaveBeenCalled();
+    },
+  );
+
+  test.each(["inviter", "acceptor"] as const)(
+    "an %s record that runs over SFTP reports no coordination server and probes nothing",
+    async (side) => {
+      const probe = vi.fn(() => Promise.resolve(true));
+      const record: ReadinessRecord = {
+        side,
+        label: "Riverbend quarterly",
+        exchangeFile: composeManagedExchangeFile({
+          connection: {
+            channel: "sftp",
+            server: {
+              host: "sftp.example.org",
+              path: "/exchange",
+              username: "exchange",
+            },
+          },
+          linkageTerms: getDefaultLinkageTerms("County Health Dept"),
+        }),
+      };
+      const report = await runReadinessCheck(record, {
+        ...readings,
+        probeSignalingServer: probe,
+      });
+      expect(report).toEqual({ installedRuntime: true, folder: "ready" });
+      expect(probe).not.toHaveBeenCalled();
+      expect(readinessLines(report).map((line) => line.id)).toEqual([
+        "installedRuntime",
+        "folder",
+      ]);
+      expect(readinessReady(report)).toBe(true);
     },
   );
 });

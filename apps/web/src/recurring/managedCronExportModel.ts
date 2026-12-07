@@ -220,8 +220,8 @@ export const RUN_IN_FLIGHT_EXPORT_NOTE =
 /** What the backup panel says in place of the download on an exchange that
  * runs over SFTP from this browser, which no backup file restores. */
 export const SFTP_NO_BACKUP_NOTE =
-  "This exchange signs in to the SFTP server with a key that cannot be " +
-  "copied out of this browser, so a backup file could not restore it. If " +
+  "This exchange signs in to the SFTP server with a key this browser does " +
+  "not let you export, so a backup file could not restore it. If " +
   "this browser's data is cleared, run a one-off exchange over SFTP with " +
   "your partner and save it again.";
 

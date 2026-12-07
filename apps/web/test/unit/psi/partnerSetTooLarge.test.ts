@@ -310,14 +310,16 @@ describe("a managed exchange", () => {
 
   test("the run history states nothing was disclosed for a refusal at the terms exchange", () => {
     expect(lastRunMayHaveSentPayload({ lastRun: stamped })).toBe(false);
-    expect(runHistoryEntries({ lastRun: stamped })[0].disclosure).toBe(
+    expect(runHistoryEntries(record({ lastRun: stamped }))[0].disclosure).toBe(
       "Nothing was disclosed - the run stopped before any data was exchanged.",
     );
   });
 
   test("the run history leaves a payload sent open for a refusal at a set's first part", () => {
     expect(lastRunMayHaveSentPayload({ lastRun: stampedInRound })).toBe(true);
-    expect(runHistoryEntries({ lastRun: stampedInRound })[0].disclosure).toBe(
+    expect(
+      runHistoryEntries(record({ lastRun: stampedInRound }))[0].disclosure,
+    ).toBe(
       "The run did not complete. Whether any data reached your partner is " +
         "not recorded here; check the accounting of disclosures below.",
     );

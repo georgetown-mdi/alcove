@@ -179,7 +179,10 @@ describe("this browser's refusal of the partner's certificate on a recurring run
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
       /^Last run stopped: your partner's signing certificate was refused \(.*\); ask your partner whether they changed how they sign$/,
     );
-    const [entry] = runHistoryEntries({ lastRun: refused });
+    const [entry] = runHistoryEntries({
+      exchangeFile: stored.exchangeFile,
+      lastRun: refused,
+    });
     expect(entry.failure).toBe(
       "your partner's signing certificate was refused",
     );
@@ -319,7 +322,10 @@ describe("a partner that presented no certificate to an exchange that signs", ()
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
       /^Last run stopped: your partner's run did not sign \(.*\); ask your partner to sign again, or turn off this exchange's receipt$/,
     );
-    const [entry] = runHistoryEntries({ lastRun: stopped });
+    const [entry] = runHistoryEntries({
+      exchangeFile: stored.exchangeFile,
+      lastRun: stopped,
+    });
     expect(entry.failure).toBe(
       "your partner's run did not sign, and this exchange signs receipts",
     );

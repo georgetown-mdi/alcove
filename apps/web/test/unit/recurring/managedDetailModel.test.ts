@@ -290,6 +290,41 @@ describe("runHistoryEntries renders each kept run", () => {
     },
   );
 
+  test.each(["inviter", "acceptor"] as const)(
+    "a healed run of an %s's exchange that runs over SFTP names neither party as the one ahead, and no re-invite",
+    (side) => {
+      const healed: ManagedExchangeLastRun = {
+        at: "2026-07-01T09:00:00.000Z",
+        outcome: "succeeded",
+        healedCutRotation: true,
+      };
+      const sftpRecord = record(side, {
+        exchangeFile: composeManagedExchangeFile({
+          connection: {
+            channel: "sftp",
+            server: {
+              host: "sftp.example.org",
+              path: "/exchange",
+              username: "exchange",
+            },
+          },
+          linkageTerms,
+        }),
+        sftpRelayUrl: "wss://relay.example.org/sftp-relay",
+        lastRun: healed,
+      });
+      const [entry] = runHistoryEntries(sftpRecord);
+      expect(entry.healNote).toBe(
+        "This run recovered from an earlier run that stopped partway. If no " +
+          "run of yours or your partner's did, this exchange may also run " +
+          "from another copy: run a one-off exchange over SFTP with your " +
+          "partner, save it again, and remove this one, so that only one " +
+          "copy runs.",
+      );
+      expect(entry.healNote).not.toMatch(/re-invite|cut off before/);
+    },
+  );
+
   test("a skipped window states that no run was started at all", () => {
     // The no-disclosure line the failures take speaks of a run that stopped; this
     // window had none to stop.

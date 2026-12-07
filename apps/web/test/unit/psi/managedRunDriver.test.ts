@@ -1612,6 +1612,37 @@ describe("a run of an exchange saved over SFTP", () => {
     },
   );
 
+  test.each([
+    ["initiator", { local: "previous", partner: "current" }],
+    ["responder", { local: "current", partner: "previous" }],
+  ] as const)(
+    "a heal in the %s role states the SFTP note, which names no party and no re-invite",
+    async (handshakeRole, secretUsed) => {
+      const { mc } = sftpConnection(handshakeRole);
+      mockedAuthenticate.mockResolvedValueOnce({
+        ...wrappedHandshake(mc),
+        secretUsed,
+      });
+      mockedRunExchange.mockImplementationOnce(async (...args) => {
+        await args[3].rotation?.partnerStored?.();
+        return minimalExchangeResult({
+          partnerTerms: getDefaultLinkageTerms("Managed re-run partner"),
+        });
+      });
+      const onWarning = vi.fn();
+
+      await runDriver(new AbortController().signal, onWarning, SFTP_RECORD);
+
+      const notes = onWarning.mock.calls
+        .map(([message]) => String(message))
+        .filter((message) => message.includes("another copy"));
+      expect(notes).toEqual([
+        expect.stringContaining("run a one-off exchange over SFTP"),
+      ]);
+      expect(notes[0]).not.toMatch(/re-invite|cut off before/);
+    },
+  );
+
   test("a fault in the exchange writes the abort marker for the waiting partner", async () => {
     const { abortMarker } = sftpConnection("initiator");
     mockedRunExchange.mockRejectedValueOnce(new Error("the link dropped"));

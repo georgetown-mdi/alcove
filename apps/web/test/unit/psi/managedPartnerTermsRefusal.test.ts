@@ -222,7 +222,10 @@ describe("a managed exchange whose partner refused its linkage terms", () => {
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
       /^Last run stopped: your partner's run refused your linkage terms \(.*\); agree on the terms through a terms update$/,
     );
-    const [entry] = runHistoryEntries({ lastRun: stamped });
+    const [entry] = runHistoryEntries({
+      exchangeFile: stored.exchangeFile,
+      lastRun: stamped,
+    });
     expect(entry.failure).toBe("your partner's run refused your linkage terms");
     expect(entry.disclosure).toMatch(/^Nothing was disclosed/);
     expect(lastRunMayHaveSentPayload({ lastRun: stamped })).toBe(false);

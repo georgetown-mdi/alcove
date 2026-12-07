@@ -113,11 +113,12 @@ export type SignalingReadiness =
   | "inviterAddressRefused"
   | "acceptorAddressRefused";
 
-/** Everything the readiness check found. */
+/** Everything the readiness check found. `signaling` is absent for an
+ * exchange that runs over SFTP, whose runs reach no coordination server. */
 export interface ReadinessReport {
   installedRuntime: boolean;
   folder: FolderReadiness;
-  signaling: SignalingReadiness;
+  signaling?: SignalingReadiness;
 }
 
 /** One line of the readiness result. */
@@ -202,7 +203,9 @@ export function readinessLines(report: ReadinessReport): Array<ReadinessLine> {
             "This page is a browser tab, which does not run this exchange on its own. Open this exchange in the installed app.",
         },
     { id: "folder", ...FOLDER_LINES[report.folder] },
-    { id: "signaling", ...SIGNALING_LINES[report.signaling] },
+    ...(report.signaling !== undefined
+      ? [{ id: "signaling" as const, ...SIGNALING_LINES[report.signaling] }]
+      : []),
   ];
 }
 

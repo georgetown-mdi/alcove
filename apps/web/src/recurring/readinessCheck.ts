@@ -195,18 +195,22 @@ function checkRecordSignaling(
     .then((answered) => (answered ? "answered" : "noAnswer"));
 }
 
-/** Run every readiness check for the saved exchange `record`. */
+/** Run every readiness check for the saved exchange `record`. Only a webrtc
+ * exchange's runs reach a coordination server, so only its check has a
+ * signaling result. */
 export async function runReadinessCheck(
   record: ReadinessRecord,
   dependencies: ReadinessCheckDependencies = browserReadinessCheck,
 ): Promise<ReadinessReport> {
   const [folder, signalingResult] = await Promise.all([
     dependencies.checkWorkingFolder(record.workingDirectoryHandle),
-    checkRecordSignaling(record, dependencies),
+    record.exchangeFile.connection.channel === "webrtc"
+      ? checkRecordSignaling(record, dependencies)
+      : undefined,
   ]);
   return {
     installedRuntime: dependencies.isInstalledRuntime(),
     folder,
-    signaling: signalingResult,
+    ...(signalingResult !== undefined && { signaling: signalingResult }),
   };
 }
