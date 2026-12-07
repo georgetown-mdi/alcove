@@ -30,6 +30,14 @@ resource "cloudflare_zone_setting" "second_zone_always_use_https" {
   value      = "on"
 }
 
+resource "cloudflare_zone_setting" "second_zone_min_tls_version" {
+  count = local.second_zone_enabled ? 1 : 0
+
+  zone_id    = var.second_zone_id
+  setting_id = "min_tls_version"
+  value      = "1.2"
+}
+
 resource "cloudflare_zone_setting" "second_zone_hsts" {
   count = local.second_zone_enabled ? 1 : 0
 
