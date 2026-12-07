@@ -70,7 +70,7 @@ import type {
 } from "../config";
 import { expandTilde } from "../fileUtils";
 import { resolveIdentity, resolveInvitationIdentity } from "../partyIdentity";
-import { loadCertificateModeIdentity } from "../certificateModeIdentity";
+import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity";
 import { createProvisionedServer } from "../serverProvision";
 import { readConnectionCredentials } from "../util/atSignRefs";
 import type { ResolvedConnectionCredentials } from "../util/atSignRefs";
@@ -1347,13 +1347,8 @@ async function validateInviteFromConfig(
   const inviterSigningFingerprint = await configuredSigningFingerprint(
     options.configFile,
     configIdentity,
+    log,
   );
-  if (inviterSigningFingerprint !== undefined)
-    log.info(
-      "the invitation includes your signing fingerprint " +
-        `${inviterSigningFingerprint}; your partner's acceptance pins it, so ` +
-        "their exchanges accept only your current signing identity.",
-    );
   renderInvitationTermsDisclosure(
     consentSurfaceSink({ log, toPromptStream: false }),
     configTerms,
@@ -1435,6 +1430,12 @@ async function validateInviteFromConfig(
         : {}),
     },
   );
+  if (inviterSigningFingerprint !== undefined)
+    log.info(
+      "the invitation includes your signing fingerprint " +
+        `${inviterSigningFingerprint}; your partner's acceptance pins it, so ` +
+        "their exchanges accept only your current signing identity.",
+    );
 
   return {
     mode: "offlineFromConfig",
@@ -1457,25 +1458,38 @@ async function validateInviteFromConfig(
  * The fingerprint of the signing identity the config at `configPath` signs
  * with, for the invitation to state so the acceptor pins it at accept, or
  * `undefined` where the config signs with no named identity: no `signing`
- * block, a mode other than `certificate`, or no `identity_file`. The acceptor
- * then pins at first contact, and nothing is refused here.
+ * block, a mode other than `certificate`, or no `identity_file`, or where no
+ * file is yet at the path `identity_file` names, which `log` notes. The
+ * acceptor then pins at first contact, and nothing is refused here.
  *
- * A named identity is loaded as `alcove exchange` loads it
- * ({@link loadCertificateModeIdentity}), so a file the run would refuse --
- * missing, malformed, or bound to a name other than `termsIdentity` -- is
+ * A file at the path is loaded as `alcove exchange` loads it
+ * ({@link loadExistingCertificateModeIdentity}), so one the run would refuse --
+ * malformed, unreadable, or bound to a name other than `termsIdentity` -- is
  * refused before the invitation is minted.
  */
 async function configuredSigningFingerprint(
   configPath: string,
   termsIdentity: string,
+  log: { info: (message: string) => void },
 ): Promise<string | undefined> {
   const signing = loadConfigSigning(configPath);
   if (signing?.mode !== "certificate" || signing.identityFile === undefined)
     return undefined;
-  const identity = await loadCertificateModeIdentity(
-    expandTilde(signing.identityFile),
+  const identityPath = expandTilde(signing.identityFile);
+  const identity = await loadExistingCertificateModeIdentity(
+    identityPath,
     termsIdentity,
   );
+  if (identity === undefined) {
+    log.info(
+      "no signing identity was found at " +
+        `${redactAndRenderOperatorSuppliedText(operatorSuppliedText(identityPath))}, ` +
+        "the path signing.identity_file names, so the invitation carries no " +
+        "signing fingerprint and your partner's first exchange pins your " +
+        "certificate instead.",
+    );
+    return undefined;
+  }
   return computeCertificateFingerprint(identity.certificate);
 }
 

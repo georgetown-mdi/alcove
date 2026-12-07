@@ -36,7 +36,10 @@ export async function loadCertificateModeIdentity(
   identityPath: string,
   termsIdentity: string | undefined,
 ): Promise<SigningIdentity> {
-  const identity = await loadSigningIdentity(identityPath);
+  const identity = await loadExistingCertificateModeIdentity(
+    identityPath,
+    termsIdentity,
+  );
   // The path is named once: the field is bounded only by a min(1), and a
   // second copy would spend the display budget on prose already read.
   if (identity === undefined) {
@@ -45,6 +48,20 @@ export async function loadCertificateModeIdentity(
     )}${MISSING_SIGNING_IDENTITY_REMEDY}`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
+  return identity;
+}
+
+/**
+ * {@link loadCertificateModeIdentity} for a caller that does not need the file
+ * yet: `undefined` when no file is at `identityPath`, and the same refusals
+ * for a file that is malformed, unreadable, or bound to another name.
+ */
+export async function loadExistingCertificateModeIdentity(
+  identityPath: string,
+  termsIdentity: string | undefined,
+): Promise<SigningIdentity | undefined> {
+  const identity = await loadSigningIdentity(identityPath);
+  if (identity === undefined) return undefined;
   assertIdentityMatchesAgreedTerms(identity.certificate, termsIdentity);
   return identity;
 }

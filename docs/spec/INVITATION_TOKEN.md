@@ -186,8 +186,8 @@ A browser party without one types the server's fingerprint, or is shown the key 
 `inviterSigningFingerprint` is the fingerprint of the certificate the inviting party signs its exchanges with, as `computeCertificateFingerprint` computes it ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning)).
 The acceptance pins it as the partner's fingerprint, so the accepting party's signed exchanges refuse any other certificate from the inviter from the first run on, instead of pinning whichever certificate the first run presents.
 
-`alcove invite` states it when it mints from a configuration whose `signing` block has `mode: certificate` and names an `identity_file`, after loading that identity as `alcove exchange` loads it: a missing or malformed file, or one bound to a name other than `linkage_terms.identity`, is refused before the mint.
-A configuration with no `signing` block, another mode, or no `identity_file` mints a token without it, as do the invitations that write a new configuration (an online `alcove invite`, and one whose terms are inferred from the input) and the web application's.
+`alcove invite` states it when it mints from a configuration whose `signing` block has `mode: certificate` and names an `identity_file`, after loading that identity as `alcove exchange` loads it: a malformed or unreadable file, or one bound to a name other than `linkage_terms.identity`, is refused before the mint.
+A configuration with no `signing` block, another mode, no `identity_file`, or no file yet at the path `identity_file` names mints a token without it (the last with a notice that the file was not found), as do the invitations that write a new configuration (an online `alcove invite`, and one whose terms are inferred from the input) and the web application's.
 
 `alcove accept` writes the value as `signing.partner_fingerprint`, replacing a pin the configuration already holds; a configuration with no `signing` block takes `mode: none` beside it, so the pin is in place when the operator turns signing on.
 A token without the member leaves a pin on file unchanged.

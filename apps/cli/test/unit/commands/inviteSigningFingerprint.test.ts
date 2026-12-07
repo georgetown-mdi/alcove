@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
 import {
   computeCertificateFingerprint,
@@ -12,7 +12,6 @@ import {
   getLogger,
   inferMetadata,
   OperatorConfigError,
-  sanitizeErrorForDisplay,
   UsageError,
 } from "@alcove/core";
 import type { SigningConfig } from "@alcove/core";
@@ -49,7 +48,11 @@ function configWithSigning(signing: SigningConfig | undefined): {
   return { dir, configPath, keyPath: path.join(dir, ".alcove.key") };
 }
 
-async function inviteFrom(configPath: string, keyPath: string) {
+async function inviteFrom(
+  configPath: string,
+  keyPath: string,
+  log: ReturnType<typeof getLogger> = silentLog,
+) {
   const ready = await validateInvite({
     resolved: { mode: "offline" },
     options: {
@@ -62,7 +65,7 @@ async function inviteFrom(configPath: string, keyPath: string) {
       verbosity: 0,
     },
     acceptTimeout: 900,
-    log: silentLog,
+    log,
   });
   return decodeInvitation(ready.invitation);
 }
@@ -97,10 +100,37 @@ test("validateInvite: a config naming no signing identity states no fingerprint 
   }
 });
 
-test("validateInvite: a named signing identity file that is missing is refused before the mint", async () => {
-  const { dir, configPath, keyPath } = configWithSigning({
+test("validateInvite: a named signing identity file that does not exist yet mints a token without the fingerprint and says so", async () => {
+  const missing = "/nonexistent/alcove-signing.json";
+  const { configPath, keyPath } = configWithSigning({
     mode: "certificate",
-    identityFile: "/nonexistent/alcove-signing.json",
+    identityFile: missing,
+  });
+  const log = getLogger("invite-signing-missing-test");
+  log.setLevel("silent");
+  const infoSpy = vi.spyOn(log, "info");
+  const token = await inviteFrom(configPath, keyPath, log);
+  expect(token.inviterSigningFingerprint).toBeUndefined();
+  expect(token.version).toBe("1");
+  const notices = infoSpy.mock.calls
+    .map(([message]) => String(message))
+    .filter((message) => message.includes("no signing identity was found"));
+  expect(notices).toEqual([
+    `no signing identity was found at ${missing}, the path ` +
+      "signing.identity_file names, so the invitation carries no signing " +
+      "fingerprint and your partner's first exchange pins your certificate " +
+      "instead.",
+  ]);
+});
+
+test("validateInvite: a signing identity file that is malformed is refused before the mint", async () => {
+  const dir = fs.mkdtempSync(path.join(tmpdir(), "alcove-invite-id-"));
+  tmpDirs.push(dir);
+  const identityFile = path.join(dir, "signing.json");
+  fs.writeFileSync(identityFile, "not an identity", { mode: 0o600 });
+  const { configPath, keyPath } = configWithSigning({
+    mode: "certificate",
+    identityFile,
   });
   let thrown: unknown;
   try {
@@ -109,11 +139,7 @@ test("validateInvite: a named signing identity file that is missing is refused b
     thrown = err;
   }
   expect(thrown).toBeInstanceOf(UsageError);
-  expect(sanitizeErrorForDisplay(thrown)).toContain(
-    "no signing identity was found at",
-  );
   expect(fs.existsSync(keyPath)).toBe(false);
-  expect(fs.readdirSync(dir)).toEqual(["alcove.yaml"]);
 });
 
 test("validateInvite: a signing identity bound to another name than the terms' is refused before the mint", async () => {

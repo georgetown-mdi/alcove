@@ -843,7 +843,7 @@ describe("every terms-time pin refusal states its own next step and condition", 
   test("the divergent refusal names a new invitation first, then where a partner in either app finds its new value", () => {
     const message = PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent;
     expect(message).toContain(
-      "ask them for a new invitation and accept it, which replaces the pin.",
+      "ask them for a new invitation that states their signing fingerprint and accept it, which replaces the pin.",
     );
     expect(message).toContain(
       "ask them for the new fingerprint (the command line prints it with " +
