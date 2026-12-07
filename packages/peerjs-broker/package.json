@@ -33,7 +33,7 @@
   ],
   "dependencies": {
     "@alcove/core": "file:../../packages/core",
-    "ws": "^8.23.0"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@alcove/testkit": "file:../../packages/testkit",
