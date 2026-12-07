@@ -16,6 +16,7 @@ import {
 } from "@psi/jobClient/jobDiagnosticLog";
 import {
   RUN_DIAGNOSTICS_DEFAULT,
+  SWEEP_CONFIRMATION_LABEL,
   SWEEP_CONFIRMATION_NOTICE,
   SWEEP_RETAIN_ESCALATION_NOTICE,
   SWEEP_UNCONFIRMED_PROBLEM,
@@ -82,7 +83,10 @@ describe("the run-diagnostics draft's intent fields", () => {
   });
 
   test("the confirmation states the concurrent-session condition the CLI reference states", () => {
-    expect(SWEEP_CONFIRMATION_NOTICE).toContain("no other session is using");
+    expect(SWEEP_CONFIRMATION_NOTICE).toContain(
+      "Clearing them while an exchange runs here stops that exchange.",
+    );
+    expect(SWEEP_CONFIRMATION_LABEL).toContain("No other session is using");
   });
 
   test("both fields are admitted by the create intent's own schema", () => {

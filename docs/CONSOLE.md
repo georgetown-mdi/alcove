@@ -212,7 +212,7 @@ Choose **over WebRTC, run here** on the review step to have the console's `alcov
 - **The address starts empty.** Type a coordination server's `wss://` address, or a web app's `https://` address, from which the console reads `/alcove.json` as `alcove invite` does.
 - **Use the Alcove web app's server** fills in `https://psi.data-bridge.org`: your partner accepts there, and both computers contact its coordination server. What it observes: [PRIVACY.md](../PRIVACY.md#what-supporting-services-can-observe).
 - **A web app's address gives a link to share**; a coordination server's own address gives the invitation as text only. Neither links to this console.
-- **A `ws://` address is allowed, with a warning**, for a server on this machine. The invitation does not record the scheme, so your partner's side connects over `wss://`.
+- **A `ws://` address is allowed**, for a server on this machine; the card notes that it is not encrypted. The invitation does not record the scheme, so your partner's side connects over `wss://`.
 - **A server on this computer or local network is named as such**, since a partner elsewhere cannot reach it.
 
 **A relay is set beside the coordination server.** Opening `/relay` starts a new invitation. **Set a relay** opens fields for TURN servers, a WebSocket relay, and a relay registrar with its exchange id; **Done** closes them, and the line then names the relay with **Change** and **Remove**. With no relay, the run connects directly, and a network that blocks direct connections on either side stops it.
@@ -350,7 +350,7 @@ A directory holding a **retain-mode transcript** refuses the sweep. The console 
   - Changing the location clears the fingerprint shown.
 - **Your fingerprint** runs `alcove fingerprint`, which creates the identity the first time and shows the same value after. Exchange fingerprints with your partner, and enter theirs in **your partner's fingerprint**.
   - The card and the closed section state what is pinned, or that nothing is.
-  - With nothing pinned, the run pins the certificate your partner presents and reports its fingerprint; the card warns of this, so you can enter the fingerprint your partner sends you before you run.
+  - With nothing pinned, the run pins the certificate your partner presents and reports its fingerprint. To pin it before you run, enter the fingerprint your partner sends you.
   - A pin adopted mid-run is not written back to a configuration in your folder, so enter it before the next exchange. A WebRTC exchange is the exception: its pin is saved to `alcove.yaml`.
   - Once pinned, any other certificate, or none, is refused before a linkage key or data row is sent; the run screen names the check that stopped it. A partner with a new identity sends you its fingerprint (the command line prints it with `alcove fingerprint`, and the web app shows it under **Signed receipt**), which replaces the value in **your partner's fingerprint**. A partner in the web app signs with **Sign a receipt** turned on under **Signed receipt**.
   - The identity is bound to the name it was created under. If this exchange names you differently, the run is refused; the console names both and the fixes: set **your name** to the bound name, or create a new identity with `alcove fingerprint --force --identity` (the card shows the command under **About your signing identity**), which gives a new fingerprint every partner must re-pin. Where the difference is surrounding space or Unicode form, only the second fix applies.

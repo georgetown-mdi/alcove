@@ -34,11 +34,9 @@ export const SWEEP_CONTROL_LABEL =
 /** What the card states before a sweep runs: the sweep deletes only Alcove's
  * own protocol files, but nothing locks the directory while it does. */
 export const SWEEP_CONFIRMATION_NOTICE =
-  "This deletes the exchange's own leftover files - the hellos, locks, " +
-  "acknowledgements, and messages a crashed or mismatched run left behind. " +
-  "Anything else in the folder is left alone. Confirm no other session is " +
-  "using this directory first: sweeping while an exchange is running there " +
-  "destroys it.";
+  "This deletes the hellos, locks, acknowledgements, and messages earlier " +
+  "runs left in this folder, and nothing else. Clearing them while an " +
+  "exchange runs here stops that exchange.";
 
 /** The acknowledgement the operator ticks to confirm the notice above. */
 export const SWEEP_CONFIRMATION_LABEL =

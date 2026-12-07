@@ -126,8 +126,8 @@ export function RunDiagnosticsCard({
         {draft.sweepExchangeFiles && (
           <>
             <Alert
-              color="warn"
-              icon={<IconAlertTriangle aria-hidden />}
+              color="info"
+              icon={<IconInfoCircle aria-hidden />}
               title="Before you clear them"
             >
               {SWEEP_CONFIRMATION_NOTICE}

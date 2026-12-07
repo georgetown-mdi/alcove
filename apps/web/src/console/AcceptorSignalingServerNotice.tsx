@@ -1,5 +1,4 @@
-import { Alert, Stack, Text } from "@mantine/core";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { Stack, Text } from "@mantine/core";
 
 import { sanitizeForDisplay } from "@alcove/core";
 
@@ -54,11 +53,11 @@ export function AcceptorSignalingServerNotice({
           addresses, not your data.
         </Text>
         {unencrypted && (
-          <Alert color="warn" icon={<IconAlertTriangle aria-hidden />}>
+          <Text size="sm" c="dimmed">
             This console reaches it over ws://, which is not encrypted, because
             you set this server at a ws:// address earlier. Use ws:// only for a
             server on this machine.
-          </Alert>
+          </Text>
         )}
         {!unencrypted && onThisComputer && (
           <Text size="sm" c="dimmed">

@@ -187,15 +187,15 @@ describe("the console's coordination server", () => {
 
   test("names a server a partner elsewhere cannot reach", () => {
     expect(signalingServerReachProblem(HOSTED)).toBeUndefined();
-    expect(
-      signalingServerReachProblem({ ...HOSTED, host: "127.0.0.1" }),
-    ).toContain("on this computer");
-    expect(signalingServerReachProblem({ ...HOSTED, host: "[::1]" })).toContain(
-      "on this computer",
+    expect(signalingServerReachProblem({ ...HOSTED, host: "127.0.0.1" })).toBe(
+      "A partner elsewhere cannot reach a server on this computer.",
     );
-    expect(
-      signalingServerReachProblem({ ...HOSTED, host: "10.0.0.4" }),
-    ).toContain("on your local network");
+    expect(signalingServerReachProblem({ ...HOSTED, host: "[::1]" })).toBe(
+      "A partner elsewhere cannot reach a server on this computer.",
+    );
+    expect(signalingServerReachProblem({ ...HOSTED, host: "10.0.0.4" })).toBe(
+      "A partner elsewhere cannot reach a server on your local network.",
+    );
   });
 });
 

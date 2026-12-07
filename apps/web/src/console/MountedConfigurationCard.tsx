@@ -1,5 +1,9 @@
 import { Alert, Button, Stack, Text, VisuallyHidden } from "@mantine/core";
-import { IconAlertCircle, IconAlertTriangle } from "@tabler/icons-react";
+import {
+  IconAlertCircle,
+  IconAlertTriangle,
+  IconInfoCircle,
+} from "@tabler/icons-react";
 
 import { sanitizeForDisplay } from "@alcove/core";
 
@@ -72,31 +76,44 @@ function announcementFor(state: MountedConfigurationState): string {
   }
 }
 
-/** The notices an open configuration puts beside a step, in one alert.
- * Renders nothing where there are none. */
+/** One group of the notices an open configuration puts beside a step, in one
+ * alert: the warnings under a title, the information without one. Renders
+ * nothing where there are none. */
 function NoticesAlert({
   notices,
-  title = NOTICES_TITLE,
+  color,
 }: {
   notices: ReadonlyArray<string>;
-  title?: string;
+  color: "warn" | "info";
 }) {
   if (notices.length === 0) return null;
-  return (
+  const lines = (
+    <Stack gap={4}>
+      {notices.map((notice, index) => (
+        <Text key={index} size="sm">
+          {notice}
+        </Text>
+      ))}
+    </Stack>
+  );
+  return color === "warn" ? (
     <Alert
       color="warn"
       role="presentation"
       classNames={{ body: styles.wrapLongText }}
       icon={<IconAlertTriangle aria-hidden />}
-      title={title}
+      title={NOTICES_TITLE}
     >
-      <Stack gap={4}>
-        {notices.map((notice, index) => (
-          <Text key={index} size="sm">
-            {notice}
-          </Text>
-        ))}
-      </Stack>
+      {lines}
+    </Alert>
+  ) : (
+    <Alert
+      color="info"
+      role="presentation"
+      classNames={{ body: styles.wrapLongText }}
+      icon={<IconInfoCircle aria-hidden />}
+    >
+      {lines}
     </Alert>
   );
 }
@@ -274,7 +291,8 @@ export function MountedConfigurationCard({
           )}
         </>
       )}
-      <NoticesAlert notices={notices} />
+      <NoticesAlert notices={notices.warnings} color="warn" />
+      <NoticesAlert notices={notices.information} color="info" />
       {state.status === "refused" && (
         <Alert
           color="error"

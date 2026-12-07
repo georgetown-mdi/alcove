@@ -15,7 +15,11 @@ import {
 } from "@alcove/core";
 
 import {
-  FIRST_CONTACT_PIN_ADVISORY,
+  HANDOFF_SHARED_DIRECTORY_PLACEHOLDER,
+  HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
+  buildJobHandoff,
+} from "@jobs/handoff";
+import {
   IDENTITY_AT_REST_NOTICE,
   IDENTITY_DEFAULT_LOCATION_LABEL,
   IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT,
@@ -47,11 +51,6 @@ import {
   receiptsWithResolvedIdentity,
   signingIdentityDivergence,
 } from "@psi/receiptsModel";
-import {
-  HANDOFF_SHARED_DIRECTORY_PLACEHOLDER,
-  HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
-  buildJobHandoff,
-} from "@jobs/handoff";
 import {
   composeConfigDocument,
   composeSftpConfigDocument,
@@ -1159,21 +1158,21 @@ describe("the receipts card's model", () => {
     ).toEqual([]);
   });
 
-  test("an unpinned partner warns and guides rather than blocking", () => {
+  test("an unpinned partner neither blocks nor warns", () => {
     // Such a run is the first authenticated contact the spawned child adopts a
-    // certificate on, and the job schema admits it, so the card warns rather
-    // than blocking: a block would refuse the operator a run the command line
-    // accepts, and the console's posture toward their own choices is to warn
-    // and guide (CLAUDE.md, Applications).
+    // certificate on, and the job schema admits it. The card's pin line states
+    // it (partnerPinStatement), and a fingerprint sent out of band is no more
+    // trustworthy than the invitation, so nothing beside it warns.
     const unpinned = draft({
       mode: "certificate",
       ownFingerprint: OWN_FINGERPRINT,
     });
     expect(problemsFor(unpinned)).toEqual([]);
-    expect(receiptsAdvisories(unpinned, SHARED_RENDEZVOUS)).toContainEqual({
-      message: FIRST_CONTACT_PIN_ADVISORY,
-      severity: "warning",
-    });
+    expect(
+      receiptsAdvisories(unpinned, SEPARATE_RENDEZVOUS).filter(
+        (advisory) => advisory.severity === "warning",
+      ),
+    ).toEqual([]);
   });
 
   test("the card states what is pinned, and plainly when nothing is", () => {
@@ -1294,30 +1293,6 @@ describe("the receipts card's model", () => {
         .filter((advisory) => advisory.severity === "warning")
         .map((advisory) => advisory.message),
     ).toEqual([IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY]);
-  });
-
-  test("the unpinned advisory asks for no second channel", () => {
-    // An exchange with no pin on file adopts the certificate its partner
-    // presents, so the run goes ahead. Copy that said the run would fail would
-    // describe something that does not happen. The invitation's channel is
-    // trusted, so the fingerprint comes the way the partner sends it.
-    expect(FIRST_CONTACT_PIN_ADVISORY).toMatch(
-      /pins the certificate your partner presents/,
-    );
-    expect(FIRST_CONTACT_PIN_ADVISORY).toMatch(
-      /the fingerprint your partner sends you/,
-    );
-    expect(FIRST_CONTACT_PIN_ADVISORY).not.toMatch(
-      /channel you trust|phone call|same email/,
-    );
-  });
-
-  test("the unpinned advisory states what the run does about it", () => {
-    // The operator is told the run reports the value it pinned, so they know
-    // there is something to take away and compare. Copy that only warned would
-    // leave a first contact looking like a dead end rather than a step with a
-    // follow-up.
-    expect(FIRST_CONTACT_PIN_ADVISORY).toMatch(/reports its fingerprint/);
   });
 
   test("signing states where both durable files land, before the run", () => {

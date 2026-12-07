@@ -1693,7 +1693,7 @@ describe("filedrop rendezvous facilitation", () => {
     const id = await manager.createJob(intent);
     return manager
       .getJob(id)!
-      .events.map((entry) => entry.event)
+      .events.map((logged) => logged.event)
       .filter((event) => event.type === "warning")
       .map((event) => event.message)
       .find(

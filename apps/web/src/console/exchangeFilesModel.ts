@@ -82,10 +82,8 @@ export const EXCHANGE_FILES_DEFAULT: ExchangeFilesDraft = {
  * write_without_renaming), shown while the operator can still turn it off.
  */
 export const WRITE_WITHOUT_RENAMING_NOTICE =
-  "Each exchange file is written directly under its final name, so it is " +
-  "visible before it is complete. This is only safe if the shared " +
-  "folder never passes a file to your partner while it is still being " +
-  "written. Alcove cannot check this.";
+  "Use this only if the shared folder never passes a file to your partner " +
+  "while it is still being written. Alcove cannot check this.";
 
 /**
  * What the card states about retain mode before the run starts, mirroring the

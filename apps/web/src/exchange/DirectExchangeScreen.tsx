@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { Alert, Anchor } from "@mantine/core";
-import { IconAlertCircle } from "@tabler/icons-react";
+import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 
 import { deleteSftpConnection } from "@psi/jobClient/sftpAuthoringClient";
@@ -369,8 +369,8 @@ export function DirectExchangeScreen() {
             {fileNotice !== undefined && (
               <Alert
                 role="note"
-                color="warn"
-                icon={<IconAlertCircle aria-hidden />}
+                color="info"
+                icon={<IconInfoCircle aria-hidden />}
                 title={fileNotice.title}
                 mb="md"
               >

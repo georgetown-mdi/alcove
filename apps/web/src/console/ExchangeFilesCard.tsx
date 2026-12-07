@@ -226,8 +226,8 @@ export function ExchangeFilesCard({
 
         {draft.writeWithoutRenaming && (
           <Alert
-            color="warn"
-            icon={<IconAlertTriangle aria-hidden />}
+            color="info"
+            icon={<IconInfoCircle aria-hidden />}
             title="Only safe on some shared folders"
           >
             {WRITE_WITHOUT_RENAMING_NOTICE}
