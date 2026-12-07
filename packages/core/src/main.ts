@@ -161,6 +161,9 @@ export { isProtocolTempName } from "./connection/fileSyncNames";
 // notice, which asks for a sweep only when the rendezvous folder holds a file the
 // entry guard would refuse over -- by the guard's own classification.
 export { isProtocolGrammarName } from "./connection/fileSyncNames";
+// The entry guard's own definition of a partner hello, named for the same
+// notice: the guard starts on one, so the notice does not count it.
+export { isPeerHelloName } from "./connection/fileSyncRendezvous";
 // The file name byte limit, named individually for the CLI's directory-listing
 // guard, which bounds each listed name by it.
 export { MAX_FILE_NAME_BYTES } from "./connection/fileSyncRendezvous";
@@ -464,6 +467,7 @@ export {
 export {
   PEER_ID_RANDOM_HEX_LENGTH,
   expandPeerIdTemplate,
+  ownPeerIdPredicate,
   parsePeerIdTemplate,
 } from "./config/peerIdTemplate";
 export type {

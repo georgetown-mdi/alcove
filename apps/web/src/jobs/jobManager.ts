@@ -2615,6 +2615,7 @@ export class JobManager {
           workdir,
           sweepExchangeFiles,
           intent.options?.retainFiles === true,
+          intent.options?.peerId,
         ))
           this.appendEvent(
             record,

@@ -11,7 +11,7 @@ import {
   Text,
   TextInput,
 } from "@mantine/core";
-import { IconAlertCircle } from "@tabler/icons-react";
+import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 
 import {
@@ -261,13 +261,7 @@ export function DirectConfirmSection({
           />
         </Radio.Group>
         {runsSinglePassLink(preview.linkageTerms) && (
-          <Alert
-            color="warn"
-            title={SINGLE_PASS_DISCLOSURE_TITLE}
-            // Pinned so the consent-critical warning is announced on selection
-            // even if Mantine's default role changes.
-            role="alert"
-          >
+          <Alert color="info" title={SINGLE_PASS_DISCLOSURE_TITLE}>
             {/* The terms preview below states it whenever it shows. */}
             {unlinkable !== undefined && SINGLE_PASS_TERMS_STATEMENT}
           </Alert>
@@ -286,12 +280,9 @@ export function DirectConfirmSection({
         </Text>
         {bothSidedNotice !== undefined && (
           <Alert
-            color="warn"
-            icon={<IconAlertCircle aria-hidden />}
+            color="info"
+            icon={<IconInfoCircle aria-hidden />}
             title="If your partner sets this too, the exchange stops"
-            // Pinned for the same reason the single-pass note above is: the
-            // combination is announced when the pair of controls makes it.
-            role="alert"
           >
             {bothSidedNotice}
           </Alert>

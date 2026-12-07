@@ -295,9 +295,9 @@ function columnRole(state: InviterScreenState, name: string) {
 }
 
 /** The notices the load control shows for a screen state, read the way the
- * screen reads them. */
+ * screen reads them, warnings then information. */
 function noticesOf(state: InviterScreenState): Array<string> {
-  return mountedConfigurationNotices(
+  const { warnings, information } = mountedConfigurationNotices(
     state.mountedConfiguration,
     state.editor === undefined
       ? undefined
@@ -306,6 +306,7 @@ function noticesOf(state: InviterScreenState): Array<string> {
         ? { termsSettingsStated: termsSettingsStatedBy(state.editor) }
         : {},
   );
+  return [...warnings, ...information];
 }
 
 /** The screen with the matched results going where this direction sends them,
@@ -1863,7 +1864,7 @@ describe("terms settings with no control reach the run and the hand-back", () =>
 
   test("the notice beside the load names each one", () => {
     const notice = noticesOf(openedAndRead()).find((text) =>
-      text.includes("has no control for"),
+      text.startsWith("Kept unchanged, with no control here"),
     );
     for (const field of [
       "linkage_terms.linkage_fields.constraints",

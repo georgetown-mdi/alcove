@@ -1681,9 +1681,10 @@ describe("filedrop rendezvous facilitation", () => {
    * is treated as unknown and is narrowed rather than cast. */
   async function notEmptyLeadFor(
     intent: JobFiledropExchangeIntent,
+    entry = "console-partner-lock.json",
   ): Promise<string | undefined> {
     const rvz = scratchDir("rvz");
-    fs.writeFileSync(path.join(rvz, "console-hello-48.json"), "");
+    fs.writeFileSync(path.join(rvz, entry), "");
     const manager = makeManager({
       events: [RESULT_EVENT],
       exitCode: 0,
@@ -1692,7 +1693,7 @@ describe("filedrop rendezvous facilitation", () => {
     const id = await manager.createJob(intent);
     return manager
       .getJob(id)!
-      .events.map((entry) => entry.event)
+      .events.map((logged) => logged.event)
       .filter((event) => event.type === "warning")
       .map((event) => event.message)
       .find(
@@ -1719,6 +1720,31 @@ describe("filedrop rendezvous facilitation", () => {
     expect(await notEmptyLeadFor(validIntent())).toContain(
       'Turn on "Clear leftover exchange files"',
     );
+  });
+
+  test("a partner's hello raises no lead, and the run's own peer_id decides whose it is", async () => {
+    const hello = "county-health-hello-48.json";
+    expect(await notEmptyLeadFor(validIntent(), hello)).toBeUndefined();
+    expect(
+      await notEmptyLeadFor(
+        validIntent({
+          options: { peerId: "county-health", timestampInFilename: true },
+        }),
+        hello,
+      ),
+    ).toContain("holds an earlier exchange's files");
+  });
+
+  test("under a peer_id with fields, a partner's hello raises no lead", async () => {
+    const templated = validIntent({
+      options: { peerId: "site-%Y%m%d", timestampInFilename: true },
+    });
+    expect(
+      await notEmptyLeadFor(templated, "county-health-hello-48.json"),
+    ).toBeUndefined();
+    expect(
+      await notEmptyLeadFor(templated, "site-20261207-hello-48.json"),
+    ).toContain("holds an earlier exchange's files");
   });
 });
 
@@ -1797,7 +1823,7 @@ describe("a split-provisioned filedrop console", () => {
       jobRendezvousDir: inbound,
       jobRendezvousOutboundDir: outbound,
     });
-    fs.writeFileSync(path.join(inbound, "console-hello-48.json"), "");
+    fs.writeFileSync(path.join(inbound, "console-partner-lock.json"), "");
     const id = await manager.createJob(
       validIntent({ options: RETAIN_OPTIONS }),
     );

@@ -196,3 +196,17 @@ export function matchesPeerIdTemplate(
   }
   return at === id.length;
 }
+
+/**
+ * Whether `id` is one a parsed `peer_id` writes under: the one id a value with
+ * no field expands to, or under a field any expansion. The file-sync entry
+ * guard tells this party's files from a partner's with it.
+ */
+export function ownPeerIdPredicate(
+  parts: ReadonlyArray<PeerIdPart>,
+): (id: string) => boolean {
+  const fixed = fixedPeerId(parts);
+  return fixed === undefined
+    ? (id) => matchesPeerIdTemplate(parts, id)
+    : (id) => id === fixed;
+}

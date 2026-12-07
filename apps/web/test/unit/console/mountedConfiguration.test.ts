@@ -90,6 +90,9 @@ const UPDATE_COMMAND = {
 
 const FINGERPRINT = "SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA";
 
+/** What a state with nothing to say beside the control yields. */
+const NO_NOTICES = { warnings: [], information: [] };
+
 /** A setting outside every block a run here composes, as a later schema
  * version could add one: the load names it as held, and no run applies it. */
 const UNCOMPOSED_SETTING = "added_setting";
@@ -357,9 +360,12 @@ describe("a webrtc configuration stating a relay", () => {
 
   test("its notices are those of any run here", () => {
     const { state } = mountedConfigurationRead(openedWebrtc());
-    expect(mountedConfigurationNotices(state, {})).toEqual([
-      carriedThroughNotice(["authentication.token_max_age_days"]),
-    ]);
+    expect(mountedConfigurationNotices(state, {})).toEqual({
+      warnings: [],
+      information: [
+        carriedThroughNotice(["authentication.token_max_age_days"]),
+      ],
+    });
   });
 
   test("one naming a relay registrar adds the enrollment step before its run", () => {
@@ -370,10 +376,12 @@ describe("a webrtc configuration stating a relay", () => {
       relayRegistrarNamed: true,
     });
     expect(state).toMatchObject({ relayEnrollment: true, runsInPlace: true });
-    expect(mountedConfigurationNotices(state, {})).toEqual([
-      carriedThroughNotice(["authentication.token_max_age_days"]),
-      RELAY_ENROLLMENT_NOTICE,
-    ]);
+    expect(mountedConfigurationNotices(state, {})).toEqual({
+      warnings: [RELAY_ENROLLMENT_NOTICE],
+      information: [
+        carriedThroughNotice(["authentication.token_max_age_days"]),
+      ],
+    });
     expect(RELAY_ENROLLMENT_NOTICE).toMatch(/^If this exchange is not yet/);
     expect(RELAY_ENROLLMENT_NOTICE).toContain("alcove invite or alcove accept");
     expect(RELAY_ENROLLMENT_NOTICE).toContain("alcove enroll-relay");
@@ -387,7 +395,7 @@ describe("a webrtc configuration stating a relay", () => {
       openedWebrtc({ relayCredentialMinted: true }),
     );
     expect(state).toMatchObject({ relayCredentialMinted: true });
-    const notices = mountedConfigurationNotices(state, {});
+    const notices = mountedConfigurationNotices(state, {}).warnings;
     expect(notices).toContain(RELAY_OWNER_ENROLLMENT_NOTICE);
     expect(notices).not.toContain(RELAY_ENROLLMENT_NOTICE);
     expect(RELAY_OWNER_ENROLLMENT_NOTICE).toContain("relay's owner");
@@ -400,7 +408,7 @@ describe("a webrtc configuration stating a relay", () => {
       ...answer,
       relayRegistrarNamed: true,
     });
-    const notices = mountedConfigurationNotices(state, {});
+    const notices = mountedConfigurationNotices(state, {}).warnings;
     expect(notices).toContain(RELAY_ENROLLMENT_NOTICE);
     expect(notices).not.toContain(RELAY_OWNER_ENROLLMENT_NOTICE);
   });
@@ -408,12 +416,7 @@ describe("a webrtc configuration stating a relay", () => {
   test("one naming no relay registrar adds nothing about it", () => {
     const { state } = mountedConfigurationRead(openedWebrtc());
     expect(state).not.toHaveProperty("relayEnrollment");
-    expect(mountedConfigurationNotices(state, {})).not.toContain(
-      RELAY_ENROLLMENT_NOTICE,
-    );
-    expect(mountedConfigurationNotices(state, {})).not.toContain(
-      RELAY_OWNER_ENROLLMENT_NOTICE,
-    );
+    expect(mountedConfigurationNotices(state, {}).warnings).toEqual([]);
   });
 
   test("a save leaves the state its answer names", () => {
@@ -494,12 +497,13 @@ describe("a webrtc configuration stating a relay", () => {
 
   test("what the input file cannot supply is still named after it", () => {
     const { state } = mountedConfigurationRead(openedWebrtc());
-    const notices = mountedConfigurationNotices(
+    const { warnings, information } = mountedConfigurationNotices(
       withTermsNotApplied(state, ["metadata"], ["metadata"]),
     );
-    expect(notices).toHaveLength(3);
-    expect(notices[0]).toContain("token_max_age_days");
-    expect(notices[1]).toContain("metadata");
+    expect(warnings).toEqual([]);
+    expect(information).toHaveLength(3);
+    expect(information[0]).toContain("token_max_age_days");
+    expect(information[1]).toContain("metadata");
   });
 });
 
@@ -514,9 +518,8 @@ describe("a record this flow has no control for opens and is named", () => {
       if (read.state.status !== "opened")
         throw new Error("expected an open configuration");
       expect(read.state.carriedThrough).toContain(spelling);
-      const notice = mountedConfigurationNotices(read.state)[0];
-      expect(notice).toContain(spelling);
-      expect(notice).toContain("keeps it unchanged");
+      const notice = mountedConfigurationNotices(read.state).information[0];
+      expect(notice).toBe(`Kept unchanged, with no control here: ${spelling}.`);
     },
   );
 
@@ -539,34 +542,30 @@ describe("a record this flow has no control for opens and is named", () => {
 });
 
 describe("the notices name the settings and say what happens to them", () => {
-  test("one held setting is named, with where it is edited", () => {
-    const notice = carriedThroughNotice([UNCOMPOSED_SETTING]);
-    expect(notice).toContain(UNCOMPOSED_SETTING);
-    expect(notice).toContain("keeps it unchanged");
-    expect(notice).toMatch(/Alcove on the command line/);
-  });
-
   test("a held setting the run does not apply says so", () => {
-    const notice = carriedThroughNotice([UNCOMPOSED_SETTING]);
-    expect(notice).toContain("The run started here does not apply it");
-    expect(notice).toContain("hands back states it as your file does");
+    expect(carriedThroughNotice([UNCOMPOSED_SETTING])).toBe(
+      `Kept unchanged, with no control here: ${UNCOMPOSED_SETTING}. ` +
+        `The run here does not apply ${UNCOMPOSED_SETTING}.`,
+    );
   });
 
   test("a record the run states is not named as unapplied", () => {
-    const notice = carriedThroughNotice(["expected_partner_deduplicate"]);
-    expect(notice).toContain("keeps it unchanged");
-    expect(notice).not.toContain("does not apply");
+    expect(carriedThroughNotice(["expected_partner_deduplicate"])).toBe(
+      "Kept unchanged, with no control here: expected_partner_deduplicate.",
+    );
   });
 
   test("several held settings are all named", () => {
-    const notice = carriedThroughNotice([
-      UNCOMPOSED_SETTING,
-      "expected_partner_deduplicate",
-    ]);
-    expect(notice).toContain(UNCOMPOSED_SETTING);
-    expect(notice).toContain("expected_partner_deduplicate");
-    expect(notice).toContain("keeps each unchanged");
-    expect(notice).toContain(`does not apply ${UNCOMPOSED_SETTING}`);
+    expect(
+      carriedThroughNotice([
+        UNCOMPOSED_SETTING,
+        "expected_partner_deduplicate",
+      ]),
+    ).toBe(
+      "Kept unchanged, with no control here: " +
+        `${UNCOMPOSED_SETTING}, expected_partner_deduplicate. ` +
+        `The run here does not apply ${UNCOMPOSED_SETTING}.`,
+    );
   });
 
   test("no held setting draws no notice", () => {
@@ -594,35 +593,39 @@ describe("the notices name the settings and say what happens to them", () => {
     expect(credentialWarningNotice([])).toBeUndefined();
   });
 
-  test("the held settings are stated before the credential to supply", () => {
+  test("the credential to supply is a warning, the held settings information", () => {
     const read = mountedConfigurationRead(
       opened({}, [UNCOMPOSED_SETTING], ["connection.server.password"]),
     );
-    const notices = mountedConfigurationNotices(read.state);
-    expect(notices).toHaveLength(2);
-    expect(notices[0]).toContain(UNCOMPOSED_SETTING);
-    expect(notices[1]).toContain("connection.server.password");
+    const { warnings, information } = mountedConfigurationNotices(read.state);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("connection.server.password");
+    expect(information).toHaveLength(1);
+    expect(information[0]).toContain(UNCOMPOSED_SETTING);
   });
 
   test("a channel this console cannot run says so and what to do", () => {
     const read = mountedConfigurationRead(opened({ channel: "filedrop" }));
-    const notices = mountedConfigurationNotices(
+    const { warnings, information } = mountedConfigurationNotices(
       withUnavailableTransport(read.state, "filedrop"),
     );
-    expect(notices).toHaveLength(1);
-    expect(notices[0]).toContain("shared folder");
-    expect(notices[0]).toContain("JOB_RENDEZVOUS_DIR");
-    expect(notices[0]).toContain(`choose ${CLOSE_CONFIGURATION_LABEL}`);
+    expect(information).toEqual([]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("shared folder");
+    expect(warnings[0]).toContain("JOB_RENDEZVOUS_DIR");
+    expect(warnings[0]).toContain(`choose ${CLOSE_CONFIGURATION_LABEL}`);
   });
 
   test("a setting the input file cannot supply is named, not dropped", () => {
-    const notice = termsNotAppliedNotice(["metadata", "standardization"]);
-    expect(notice).toContain("metadata, standardization");
-    expect(notice).toMatch(/Alcove on the command line/);
+    expect(termsNotAppliedNotice(["metadata", "standardization"])).toBe(
+      "Your input file cannot supply what this configuration states under " +
+        "metadata, standardization, so the steps below use what your " +
+        "columns support.",
+    );
     expect(termsNotAppliedNotice([])).toBeUndefined();
   });
 
-  test("what the file could not supply is stated last", () => {
+  test("each group keeps its own order", () => {
     const read = mountedConfigurationRead(
       opened(
         { channel: "filedrop" },
@@ -630,17 +633,18 @@ describe("the notices name the settings and say what happens to them", () => {
         ["connection.server.password"],
       ),
     );
-    const notices = mountedConfigurationNotices(
+    const { warnings, information } = mountedConfigurationNotices(
       withUnavailableTransport(
         withTermsNotApplied(read.state, ["metadata"]),
         "filedrop",
       ),
     );
-    expect(notices).toHaveLength(4);
-    expect(notices[0]).toContain("shared folder");
-    expect(notices[1]).toContain(UNCOMPOSED_SETTING);
-    expect(notices[2]).toContain("connection.server.password");
-    expect(notices[3]).toContain("metadata");
+    expect(warnings).toHaveLength(2);
+    expect(warnings[0]).toContain("shared folder");
+    expect(warnings[1]).toContain("connection.server.password");
+    expect(information).toHaveLength(2);
+    expect(information[0]).toContain(UNCOMPOSED_SETTING);
+    expect(information[1]).toContain("metadata");
   });
 
   test("a load that opened nothing takes neither added notice", () => {
@@ -658,16 +662,20 @@ describe("the notices name the settings and say what happens to them", () => {
     const read = mountedConfigurationRead(opened());
     const named = withTermsNotApplied(read.state, ["metadata"]);
     const cleared = withTermsNotApplied(named, []);
-    expect(mountedConfigurationNotices(named)).toHaveLength(1);
-    expect(mountedConfigurationNotices(cleared)).toEqual([]);
+    expect(mountedConfigurationNotices(named).information).toHaveLength(1);
+    expect(mountedConfigurationNotices(cleared)).toEqual(NO_NOTICES);
   });
 
   test("a state that opened nothing renders no notice", () => {
-    expect(mountedConfigurationNotices({ status: "absent" })).toEqual([]);
-    expect(mountedConfigurationNotices({ status: "unread" })).toEqual([]);
+    expect(mountedConfigurationNotices({ status: "absent" })).toEqual(
+      NO_NOTICES,
+    );
+    expect(mountedConfigurationNotices({ status: "unread" })).toEqual(
+      NO_NOTICES,
+    );
     expect(
       mountedConfigurationNotices({ status: "refused", error: "no" }),
-    ).toEqual([]);
+    ).toEqual(NO_NOTICES);
   });
 });
 
@@ -691,7 +699,8 @@ describe("no value of the document reaches a notice", () => {
       ),
     );
     const named = withTermsNotApplied(read.state, ["metadata"], ["metadata"]);
-    for (const notice of mountedConfigurationNotices(named)) {
+    const { warnings, information } = mountedConfigurationNotices(named);
+    for (const notice of [...warnings, ...information]) {
       expect(notice).not.toContain(secret);
       expect(notice).not.toContain(FINGERPRINT);
     }
@@ -738,7 +747,7 @@ describe("columns the configuration does not state", () => {
     const read = mountedConfigurationRead(opened());
     const notices = mountedConfigurationNotices(
       withTermsNotApplied(read.state, ["standardization"], ["metadata"]),
-    );
+    ).information;
     expect(notices).toHaveLength(2);
     expect(notices[0]).toContain("standardization");
     expect(notices[1]).toContain("does not state under metadata");
@@ -809,9 +818,12 @@ describe("a webrtc configuration stating no relay settings", () => {
   });
 
   test("names no channel notice, and no conversion", () => {
-    expect(mountedConfigurationNotices(state, {})).toEqual([
-      carriedThroughNotice(["authentication.token_max_age_days"]),
-    ]);
+    expect(mountedConfigurationNotices(state, {})).toEqual({
+      warnings: [],
+      information: [
+        carriedThroughNotice(["authentication.token_max_age_days"]),
+      ],
+    });
     expect(conversionOffered(state, false)).toBe(false);
     expect(withNewInvitation(state)).toBe(state);
   });

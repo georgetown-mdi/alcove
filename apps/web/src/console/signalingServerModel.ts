@@ -314,10 +314,8 @@ export function signalingServerReachProblem(
   const reach = signalingServerReach(server);
   if (reach === "anywhere") return undefined;
   return (
-    "This coordination server is on " +
-    (reach === "thisComputer" ? "this computer" : "your local network") +
-    ", so a partner elsewhere cannot reach it. Set a server your partner " +
-    "can reach as well, such as the Alcove web app's."
+    "A partner elsewhere cannot reach a server on " +
+    (reach === "thisComputer" ? "this computer." : "your local network.")
   );
 }
 

@@ -395,7 +395,7 @@ function trustAffirmation() {
 /** The single-pass disclosure alert on the confirm step. */
 function singlePassAlert() {
   return page
-    .getByRole("alert")
+    .getByRole("status")
     .filter({ hasText: SINGLE_PASS_DISCLOSURE_TITLE });
 }
 

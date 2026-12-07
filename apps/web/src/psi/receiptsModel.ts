@@ -260,18 +260,6 @@ export const PARTNER_FINGERPRINT_PROBLEM =
   "send you.";
 
 /**
- * What certificate mode says with no partner fingerprint pinned: a warning,
- * not a block. Such a run is a first authenticated contact, which pins the
- * certificate the partner presents and reports the value -- a run the command
- * line accepts, so the console states it rather than refusing the operator's
- * own choice (CLAUDE.md, Applications).
- */
-export const FIRST_CONTACT_PIN_ADVISORY =
-  "Nothing is pinned for your partner yet, so this exchange pins the " +
-  "certificate your partner presents and reports its fingerprint. To pin it " +
-  "before you run, enter the fingerprint your partner sends you above.";
-
-/**
  * What the card states about the pin this exchange holds: the fingerprint
  * itself where the operator entered one, and the first-contact state plainly
  * where they did not. Shown under certificate mode only, where a pin decides
@@ -920,16 +908,6 @@ export function receiptsAdvisories(
   rendezvous: JobRendezvousConfig | undefined,
 ): Array<ReceiptsAdvisory> {
   if (draft.mode !== "certificate") return [];
-  // First in the group, and a warning rather than an info: it is the one line
-  // here about what this run's receipt is worth, and the operator can still act
-  // on it before starting. Raised on the blank field alone -- a value that is
-  // not a canonical digest is a problem, not this, and a draft holding a pin
-  // raises nothing here, since what the card states there is the pin itself
-  // ({@link partnerPinStatement}).
-  const firstContact: Array<ReceiptsAdvisory> =
-    draft.partnerFingerprint.trim() === ""
-      ? [{ message: FIRST_CONTACT_PIN_ADVISORY, severity: "warning" }]
-      : [];
   const separatelyMounted =
     rendezvous?.configured === true && rendezvous.sharesDataRoot === false;
   // A picked location takes the key this run loads out of the mounted working
@@ -942,7 +920,6 @@ export function receiptsAdvisories(
   // location picked, rather than as a line inside the notice.
   if (draft.identityLocation !== undefined)
     return [
-      ...firstContact,
       ...(separatelyMounted
         ? []
         : [
@@ -965,7 +942,6 @@ export function receiptsAdvisories(
     rendezvous.sharesDataRoot === true &&
     rendezvous.sharesDataRootUncertain === false;
   return [
-    ...firstContact,
     ...(separatelyMounted
       ? []
       : [
@@ -988,9 +964,8 @@ export function receiptsAdvisories(
  * rule ({@link receiptsIntentFields}), not a presentation choice.
  *
  * A signed run with nothing pinned states that here as well as inside the
- * card, since it is the one state of this card an operator has to act on
- * before starting and the only other statement of it
- * ({@link FIRST_CONTACT_PIN_ADVISORY}) is behind the disclosure.
+ * card, since the only other statement of it ({@link partnerPinStatement}) is
+ * behind the disclosure.
  */
 export function receiptsSummary(draft: ReceiptsDraft): string {
   const fields = receiptsIntentFields(draft);

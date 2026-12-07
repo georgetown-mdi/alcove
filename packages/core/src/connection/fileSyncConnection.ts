@@ -20,8 +20,7 @@ import type {
 import {
   SYSTEM_PEER_ID_FIELD_SOURCE,
   expandPeerIdTemplate,
-  fixedPeerId,
-  matchesPeerIdTemplate,
+  ownPeerIdPredicate,
   parsePeerIdTemplate,
   type PeerIdFieldSource,
 } from "../config/peerIdTemplate";
@@ -396,7 +395,8 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
   private client: FileTransportClient;
   id: string;
   // Matches every id this configuration writes on any run (any expansion of a
-  // peer_id holding fields); unset otherwise, where `id` is the only one.
+  // peer_id holding fields); unset for a peer_id with no '%', where `id` is
+  // the only one.
   private ownIdFormat: ((id: string) => boolean) | undefined;
   role: string;
   options: Options;
@@ -809,8 +809,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
           parsed.parts,
           this.options.peerIdFieldSource,
         );
-        if (fixedPeerId(parsed.parts) === undefined)
-          this.ownIdFormat = (id) => matchesPeerIdTemplate(parsed.parts, id);
+        this.ownIdFormat = ownPeerIdPredicate(parsed.parts);
       }
       this.log = getLoggerForVerbosity(
         `filesync-${this.id.substring(0, 8)}`,

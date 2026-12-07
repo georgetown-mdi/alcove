@@ -805,7 +805,7 @@ describe("the console's own relay through alcove.yaml", () => {
     expect(openedSignalingServer(state)).toBe("wss://peers.test/psi/");
     expect(openedRelayTurnUrls(state)).toEqual([TURN_URL]);
     expect(runWithheldReason(state)).toBeUndefined();
-    expect(mountedConfigurationNotices(state)).toContain(
+    expect(mountedConfigurationNotices(state).warnings).toContain(
       RELAY_ENROLLMENT_NOTICE,
     );
     expect(JSON.stringify(response)).not.toContain("registrar.example.org");

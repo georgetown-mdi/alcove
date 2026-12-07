@@ -880,43 +880,19 @@ function carriedThroughStated(
 /**
  * What the operator is told about the settings the console holds without an
  * editor, or undefined when the document states none. The console writes each
- * back unchanged, and the command line is where they are edited. A held setting
- * the run itself does not apply is named again with that said, so the notice
- * promises nothing about the run keeping it in force.
+ * back unchanged. A held setting the run itself does not apply is named again
+ * with that said, so the notice promises nothing about the run keeping it in
+ * force.
  */
 export function carriedThroughNotice(
   fields: ReadonlyArray<string>,
 ): string | undefined {
   if (fields.length === 0) return undefined;
-  const one = fields.length === 1;
   const notApplied = fields.filter((field) => !heldSettingTheRunStates(field));
-  const sentences = [
-    one
-      ? "This configuration states a setting the console has no control " +
-        `for, and keeps it unchanged: ${nameList(fields)}.`
-      : "This configuration states settings the console has no control " +
-        `for, and keeps each unchanged: ${nameList(fields)}.`,
-  ];
-  if (notApplied.length === fields.length)
-    sentences.push(
-      one
-        ? "The run started here does not apply it, and the configuration " +
-            "the console hands back states it as your file does."
-        : "The run started here does not apply them, and the configuration " +
-            "the console hands back states them as your file does.",
-    );
-  else if (notApplied.length > 0)
-    sentences.push(
-      `The run started here does not apply ${nameList(notApplied)}, and ` +
-        "the configuration the console hands back states each setting as " +
-        "your file does.",
-    );
-  sentences.push(
-    one
-      ? "Edit it with Alcove on the command line."
-      : "Edit them with Alcove on the command line.",
-  );
-  return sentences.join(" ");
+  const kept = `Kept unchanged, with no control here: ${nameList(fields)}.`;
+  return notApplied.length === 0
+    ? kept
+    : `${kept} The run here does not apply ${nameList(notApplied)}.`;
 }
 
 /**
@@ -943,22 +919,16 @@ export function credentialWarningNotice(
  * their own input file cannot supply, or undefined where there are none. The
  * settings are named as the file spells them and the columns they describe are
  * not, the rule every notice here holds to. The steps below the control hold
- * what the file's own columns support; the command line runs the configuration
- * as it stands.
+ * what the file's own columns support.
  */
 export function termsNotAppliedNotice(
   fields: ReadonlyArray<string>,
 ): string | undefined {
   if (fields.length === 0) return undefined;
-  const shortfall =
-    "Your input file cannot supply everything this configuration states " +
-    `under ${nameList(fields)}, so the steps below hold what your own ` +
-    "columns support.";
-  return fields.length === 1
-    ? `${shortfall} To keep that setting as your file states it, run this ` +
-        "exchange with Alcove on the command line."
-    : `${shortfall} To keep those settings as your file states them, run ` +
-        "this exchange with Alcove on the command line.";
+  return (
+    "Your input file cannot supply what this configuration states under " +
+    `${nameList(fields)}, so the steps below use what your columns support.`
+  );
 }
 
 /**
@@ -1005,32 +975,45 @@ export function mountedConfigurationOfferable(
   return state.status === "unread" || state.status === "unavailable";
 }
 
-/** The whole of what an opened configuration puts beside the control, in the
- * order it renders: a channel this console has nothing to run over, then
- * the carry-through notice, since it is about the run itself, then the
- * credential the operator has to supply, then the relay enrollment step, and
- * last what their input file could not supply.
- * `run` is what the carry-through notice is narrowed by, absent until a file
- * is read. */
+/** What an opened configuration puts beside the control, in two groups. */
+export interface MountedConfigurationNotices {
+  /** What stops the run until the operator acts: a channel this console has
+   * nothing to run over, a credential to supply, and the relay enrollment
+   * step. */
+  warnings: Array<string>;
+  /** What the steps below keep or hold back from the file: settings with no
+   * control, settings the input cannot supply, and columns the file omits. */
+  information: Array<string>;
+}
+
+/** The notices an opened configuration puts beside the control, each group in
+ * the order it renders. `run` is what the carry-through notice is narrowed by,
+ * absent until a file is read. */
 export function mountedConfigurationNotices(
   state: MountedConfigurationState,
   run?: RunDisclosure,
-): Array<string> {
-  if (state.status !== "opened") return [];
-  return [
-    state.transportUnavailable === undefined
-      ? undefined
-      : TRANSPORT_UNAVAILABLE_NOTICE[state.transportUnavailable],
-    carriedThroughNotice(carriedThroughStated(state.carriedThrough, run)),
-    credentialWarningNotice(state.warnings),
-    state.relayEnrollment === true
-      ? RELAY_ENROLLMENT_NOTICE
-      : state.relayCredentialMinted === true
-        ? RELAY_OWNER_ENROLLMENT_NOTICE
-        : undefined,
-    termsNotAppliedNotice(state.notApplied ?? []),
-    columnsNotCoveredNotice(state.notCovered ?? []),
-  ].filter((notice): notice is string => notice !== undefined);
+): MountedConfigurationNotices {
+  if (state.status !== "opened") return { warnings: [], information: [] };
+  const present = (notices: Array<string | undefined>): Array<string> =>
+    notices.filter((notice): notice is string => notice !== undefined);
+  return {
+    warnings: present([
+      state.transportUnavailable === undefined
+        ? undefined
+        : TRANSPORT_UNAVAILABLE_NOTICE[state.transportUnavailable],
+      credentialWarningNotice(state.warnings),
+      state.relayEnrollment === true
+        ? RELAY_ENROLLMENT_NOTICE
+        : state.relayCredentialMinted === true
+          ? RELAY_OWNER_ENROLLMENT_NOTICE
+          : undefined,
+    ]),
+    information: present([
+      carriedThroughNotice(carriedThroughStated(state.carriedThrough, run)),
+      termsNotAppliedNotice(state.notApplied ?? []),
+      columnsNotCoveredNotice(state.notCovered ?? []),
+    ]),
+  };
 }
 
 /** The opened state with the channel this console cannot run named on it, so

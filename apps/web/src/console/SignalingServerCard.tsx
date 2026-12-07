@@ -9,7 +9,7 @@ import {
   TextInput,
   Textarea,
 } from "@mantine/core";
-import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
+import { IconInfoCircle } from "@tabler/icons-react";
 
 import { sanitizeForDisplay } from "@alcove/core";
 
@@ -387,8 +387,8 @@ export function SignalingServerCard({
         )}
         {reachProblem !== undefined && (
           <Alert
-            color="warn"
-            icon={<IconAlertTriangle aria-hidden />}
+            color="info"
+            icon={<IconInfoCircle aria-hidden />}
             title="Your partner may not reach this server"
           >
             {reachProblem}
@@ -397,8 +397,8 @@ export function SignalingServerCard({
         {server.warnings.map((warning) => (
           <Alert
             key={warning}
-            color="warn"
-            icon={<IconAlertTriangle aria-hidden />}
+            color="info"
+            icon={<IconInfoCircle aria-hidden />}
           >
             {sanitizeForDisplay(warning)}
           </Alert>
