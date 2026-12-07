@@ -69,7 +69,6 @@ import { detectFileConflicts, FileExistsError } from "./fileUtils";
 import {
   acceptedPinNotice,
   writeAcceptanceRecordReportingLoss,
-  writeAcceptedPinReportingLoss,
 } from "./acceptedTermsRecords";
 import {
   applyConnectionCredentials,
@@ -1148,8 +1147,8 @@ export async function runOnlineBootstrap(params: {
   /**
    * The online ACCEPTOR's pin of the inviter's signing fingerprint, where the
    * invitation states one: written as `signing.partner_fingerprint` in the
-   * acceptance hook's first write, or into the kept config on the reuse path,
-   * replacing any pin there. Absent, no pin is written.
+   * acceptance hook's first write. Not written on the reuse path, whose caller
+   * pins the kept config before the run starts. Absent, no pin is written.
    */
   inviterSigningFingerprint?: string;
   /**
@@ -1379,12 +1378,6 @@ export async function runOnlineBootstrap(params: {
                   },
                   eventStream,
                 },
-              );
-            if (params.inviterSigningFingerprint !== undefined)
-              writeAcceptedPinReportingLoss(
-                params.configPath,
-                params.inviterSigningFingerprint,
-                { log: getLogger(params.loggerName), eventStream },
               );
             // Unlike the offline path and the non-reuse branch below, there is
             // no config re-gate here: runProtocol already rotated and saved the

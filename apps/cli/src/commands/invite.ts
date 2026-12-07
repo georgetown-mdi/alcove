@@ -1433,8 +1433,9 @@ async function validateInviteFromConfig(
   if (inviterSigningFingerprint !== undefined)
     log.info(
       "the invitation includes your signing fingerprint " +
-        `${inviterSigningFingerprint}; your partner's acceptance pins it, so ` +
-        "their exchanges accept only your current signing identity.",
+        `${inviterSigningFingerprint}; a partner who accepts it with ` +
+        "'alcove accept' pins it, so their exchanges accept only your " +
+        "current signing identity.",
     );
 
   return {

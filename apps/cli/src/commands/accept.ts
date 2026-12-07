@@ -90,6 +90,7 @@ import {
 import {
   assertNoProvisionConflicts,
   provisionOfflineCommandFiles,
+  refuseLocalWriteFault,
   type OfflineProvisioningCommand,
 } from "./provision";
 import {
@@ -1616,11 +1617,39 @@ export async function handler(argv: Arguments): Promise<void> {
       // invitation's webrtc endpoint -- and that decision was made in
       // validateAccept. Everything from here (the config, key file, record,
       // result, and every consent record below) is written identically.
+      const inviterSigningFingerprint =
+        ready.accepted.inviterSigningFingerprint;
       if (ready.mode === "online" || ready.mode === "endpointRun") {
         // Opened at the decision to run, ahead of every step that can fail
         // from here, so each such failure ends the stream with its terminal
         // event.
         const eventStream = openEventStream(options.eventStream);
+        // A kept configuration takes the pin here, before the run contacts
+        // anything, as the offline acceptance's does: the run touches a kept
+        // configuration only after the terms exchange saved the rotated key,
+        // so a run stopped before then would leave the pin unwritten.
+        if (
+          ready.reuseExistingConfig &&
+          inviterSigningFingerprint !== undefined
+        ) {
+          const keptPinRefresh = refuseLocalWriteFault(
+            ACCEPT_PROVISIONING_COMMAND,
+            {
+              what: "your partner's signing fingerprint into the configuration",
+            },
+            () =>
+              persistAcceptedPartnerFingerprint(
+                options.configFile,
+                inviterSigningFingerprint,
+              ),
+          );
+          const keptPinNotice = acceptedPinNotice(
+            keptPinRefresh,
+            inviterSigningFingerprint,
+            options.configFile,
+          );
+          if (keptPinNotice !== undefined) log.info(keptPinNotice);
+        }
         const { outcome, configWriteError } = await runOnlineBootstrap({
           connection: ready.connection,
           dataSpec: ready.dataSpec,
@@ -1657,11 +1686,8 @@ export async function handler(argv: Arguments): Promise<void> {
           // presenting a value this acceptance did not consent to. The
           // in-memory binding set on `prepared` covers only this single run.
           expectedPartnerDeduplicate: ready.accepted.expectedPartnerDeduplicate,
-          ...(ready.accepted.inviterSigningFingerprint !== undefined
-            ? {
-                inviterSigningFingerprint:
-                  ready.accepted.inviterSigningFingerprint,
-              }
+          ...(inviterSigningFingerprint !== undefined
+            ? { inviterSigningFingerprint }
             : {}),
         });
         // The summary only; the exit code a failed persistence implies was set
@@ -1676,8 +1702,6 @@ export async function handler(argv: Arguments): Promise<void> {
         return;
       }
 
-      const inviterSigningFingerprint =
-        ready.accepted.inviterSigningFingerprint;
       const spec: ExchangeSpec = {
         connection: ready.connection,
         ...ready.dataSpec,

@@ -30,7 +30,6 @@ import {
   type AcceptedPinRefresh,
   diffLinkageTerms,
   type TermsUpdateWrite,
-  persistAcceptedPartnerFingerprint,
   persistExpectedPartnerDeduplicate,
   type ReconcileDiff,
 } from "./config";
@@ -172,41 +171,6 @@ export function acceptedPinNotice(
     (refresh === "replaced" ? ", replacing the fingerprint pinned there" : "") +
     ". A signed exchange refuses any other certificate from your partner."
   );
-}
-
-/**
- * {@link persistAcceptedPartnerFingerprint} without letting a failure stop
- * the caller, for a run that continues with the configuration it kept: a lost
- * write is logged with its cause, reported on the event stream, and sets the
- * persistence-loss exit code. The pin on file is then unchanged.
- */
-export function writeAcceptedPinReportingLoss(
-  configPath: string,
-  fingerprint: string,
-  report: {
-    log: {
-      info: (message: string) => void;
-      warn: (message: string) => void;
-    };
-    eventStream: EventStreamEmitter | undefined;
-  },
-): void {
-  let refresh: AcceptedPinRefresh;
-  try {
-    refresh = persistAcceptedPartnerFingerprint(configPath, fingerprint);
-  } catch (err) {
-    const notice =
-      `the exchange continues and the existing configuration at ` +
-      `${configPath} stands, but pinning your partner's signing ` +
-      `fingerprint from the invitation in it failed, so its ` +
-      `signing.partner_fingerprint is unchanged; set it to ${fingerprint} ` +
-      `by hand`;
-    report.log.warn(`${notice}: ${sanitizeErrorForDisplay(err)}`);
-    reportPersistenceLoss(notice, report.eventStream);
-    return;
-  }
-  const notice = acceptedPinNotice(refresh, fingerprint, configPath);
-  if (notice !== undefined) report.log.info(notice);
 }
 
 /**

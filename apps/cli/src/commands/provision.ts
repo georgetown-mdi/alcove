@@ -256,9 +256,8 @@ export function provisionConfigAndKey(
 }
 
 /**
- * The offline command a {@link provisionOfflineCommandFiles} failure names:
- * what the files were being written for, and the step to repeat once the path
- * is fixed.
+ * The command a {@link refuseLocalWriteFault} failure names: what the files
+ * were being written for, and the step to repeat once the path is fixed.
  */
 export interface OfflineProvisioningCommand {
   /** The object of the write, e.g. `"this acceptance"`. */
@@ -268,26 +267,50 @@ export interface OfflineProvisioningCommand {
 }
 
 /**
- * {@link provisionConfigAndKey} for an offline invite or acceptance, reporting
- * a write this machine's filesystem refused -- a permission or I/O fault -- as
- * a {@link UsageError} (exit 64) rather than the unavailable (69) the command
+ * Run `write`, a write to this machine's filesystem alone, reporting a fault
+ * the filesystem raised -- a permission or I/O fault -- as a
+ * {@link UsageError} (exit 64) rather than the unavailable (69) the command
  * boundary gives an error it does not classify. An error the boundary does
- * classify keeps its own code.
+ * classify keeps its own code. `written` names what was being written, and
+ * `pathFlags`, where given, the flags that name another path for it.
+ */
+export function refuseLocalWriteFault<T>(
+  command: OfflineProvisioningCommand,
+  written: { what: string; pathFlags?: string },
+  write: () => T,
+): T {
+  try {
+    return write();
+  } catch (err) {
+    // Every write here is local, so nothing that fails it is a transport.
+    if (exitCodeForError(err) !== 69) throw err;
+    const otherFlagsClause =
+      written.pathFlags !== undefined
+        ? `, or name another path with ${written.pathFlags}`
+        : "";
+    throw new UsageError(
+      `could not write ${written.what} for ${command.writingFor}: ` +
+        (err instanceof Error ? err.message : String(err)) +
+        `. Fix the permissions or the fault on that path${otherFlagsClause}, ` +
+        `then ${command.rerun}.`,
+    );
+  }
+}
+
+/**
+ * {@link provisionConfigAndKey} for an offline invite or acceptance, through
+ * {@link refuseLocalWriteFault}.
  */
 export function provisionOfflineCommandFiles(
   command: OfflineProvisioningCommand,
   ...args: Parameters<typeof provisionConfigAndKey>
 ): ReturnType<typeof provisionConfigAndKey> {
-  try {
-    return provisionConfigAndKey(...args);
-  } catch (err) {
-    // Every write here is local, so nothing that fails it is a transport.
-    if (exitCodeForError(err) !== 69) throw err;
-    throw new UsageError(
-      `could not write the configuration and key file for ${command.writingFor}: ` +
-        (err instanceof Error ? err.message : String(err)) +
-        ". Fix the permissions or the fault on that path, or name another " +
-        `path with --config-file or --key-file, then ${command.rerun}.`,
-    );
-  }
+  return refuseLocalWriteFault(
+    command,
+    {
+      what: "the configuration and key file",
+      pathFlags: "--config-file or --key-file",
+    },
+    () => provisionConfigAndKey(...args),
+  );
 }

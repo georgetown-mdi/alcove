@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, expect, test } from "vitest";
 import YAML from "yaml";
@@ -122,44 +122,59 @@ function signingOf(configPath: string): unknown {
   return YAML.parse(fs.readFileSync(configPath, "utf8")).signing;
 }
 
+/**
+ * Write the inviter's signing configuration and identity, and mint its
+ * invitation offline into `invitation.txt`. Returns the inviter's identity
+ * file, its fingerprint, and the invitation file.
+ */
+async function mintSigningInvitation(): Promise<{
+  inviterIdentityFile: string;
+  inviterFingerprint: string;
+  invitationFile: string;
+}> {
+  const inviterIdentityFile = path.join(work, "a-identity.json");
+  const inviterIdentity = await generateSigningIdentity("party-a");
+  saveSigningIdentity(inviterIdentityFile, inviterIdentity);
+  const inviterFingerprint = await computeCertificateFingerprint(
+    inviterIdentity.certificate,
+  );
+  const prepared = prepareForExchange(
+    {},
+    "party-a",
+    PROVISION_ROWS,
+    CSV_FIELDS,
+  );
+  saveConfig(path.join(work, "a.yaml"), {
+    connection: {
+      channel: "filedrop",
+      path: dropDir,
+      options: { pollIntervalMs: 1 },
+    },
+    linkageTerms: prepared.linkageTerms,
+    metadata: prepared.metadata,
+    signing: { mode: "certificate", identityFile: inviterIdentityFile },
+  });
+
+  const invite = await runCli([
+    "invite",
+    "--config-file",
+    path.join(work, "a.yaml"),
+    "--key-file",
+    path.join(work, "a.key"),
+    "--log-level",
+    "error",
+  ]);
+  expect(invite.exitCode).toBe(0);
+  const invitationFile = path.join(work, "invitation.txt");
+  fs.writeFileSync(invitationFile, invite.stdout.trim());
+  return { inviterIdentityFile, inviterFingerprint, invitationFile };
+}
+
 test(
   "an accepted invitation pins the inviter's signing identity, and refuses the one that replaces it",
   async () => {
-    const inviterIdentityFile = path.join(work, "a-identity.json");
-    const inviterIdentity = await generateSigningIdentity("party-a");
-    saveSigningIdentity(inviterIdentityFile, inviterIdentity);
-    const inviterFingerprint = await computeCertificateFingerprint(
-      inviterIdentity.certificate,
-    );
-    const prepared = prepareForExchange(
-      {},
-      "party-a",
-      PROVISION_ROWS,
-      CSV_FIELDS,
-    );
-    saveConfig(path.join(work, "a.yaml"), {
-      connection: {
-        channel: "filedrop",
-        path: dropDir,
-        options: { pollIntervalMs: 1 },
-      },
-      linkageTerms: prepared.linkageTerms,
-      metadata: prepared.metadata,
-      signing: { mode: "certificate", identityFile: inviterIdentityFile },
-    });
-
-    const invite = await runCli([
-      "invite",
-      "--config-file",
-      path.join(work, "a.yaml"),
-      "--key-file",
-      path.join(work, "a.key"),
-      "--log-level",
-      "error",
-    ]);
-    expect(invite.exitCode).toBe(0);
-    const invitationFile = path.join(work, "invitation.txt");
-    fs.writeFileSync(invitationFile, invite.stdout.trim());
+    const { inviterIdentityFile, inviterFingerprint, invitationFile } =
+      await mintSigningInvitation();
 
     const accept = await runCli([
       "accept",
@@ -222,6 +237,65 @@ test(
     expect(refused.stderr).toContain("ask them for a new invitation");
     expect(resultFilesIn(path.join(work, "b-out"))).toEqual([]);
     expect(signingOf(path.join(work, "b.yaml"))).toMatchObject({
+      partner_fingerprint: inviterFingerprint,
+    });
+  },
+  CASE_TIMEOUT_MS,
+);
+
+test(
+  "an online acceptance pins a kept configuration even when its run never reaches the inviter",
+  async () => {
+    const { inviterFingerprint, invitationFile } =
+      await mintSigningInvitation();
+
+    // A configuration kept from an earlier acceptance that pinned nothing.
+    const accept = await runCli([
+      "accept",
+      `@${invitationFile}`,
+      "--identity",
+      "party-b",
+      "--consent-to-terms",
+      "--no-run",
+      "--config-file",
+      path.join(work, "b.yaml"),
+      "--key-file",
+      path.join(work, "b-earlier.key"),
+      "--log-level",
+      "error",
+    ]);
+    expect(accept.exitCode, accept.stderr).toBe(0);
+    const kept = YAML.parseDocument(
+      fs.readFileSync(path.join(work, "b.yaml"), "utf8"),
+    );
+    kept.setIn(["connection", "path"], dropDir);
+    kept.delete("signing");
+    fs.writeFileSync(path.join(work, "b.yaml"), kept.toString());
+    expect(signingOf(path.join(work, "b.yaml"))).toBeUndefined();
+
+    // The inviter never runs, so the acceptance's run ends at the rendezvous,
+    // before any terms exchange.
+    const online = await runCli([
+      "accept",
+      pathToFileURL(dropDir).href,
+      `@${invitationFile}`,
+      path.join(work, "b-input.csv"),
+      "--identity",
+      "party-b",
+      "--consent-to-terms",
+      "--config-file",
+      path.join(work, "b.yaml"),
+      "--key-file",
+      path.join(work, "b.key"),
+      "--peer-timeout",
+      "2s",
+      "--log-level",
+      "error",
+    ]);
+    expect(online.exitCode, online.stderr).not.toBe(0);
+    expect(fs.existsSync(path.join(work, "b.key"))).toBe(false);
+    expect(signingOf(path.join(work, "b.yaml"))).toEqual({
+      mode: "none",
       partner_fingerprint: inviterFingerprint,
     });
   },
