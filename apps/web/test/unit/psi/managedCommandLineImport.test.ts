@@ -18,6 +18,7 @@ import { ZodError } from "zod";
 
 import {
   ManagedConfigurationRefusedError,
+  ManagedImportSigningIdentityNeededError,
   readManagedCommandLineConfiguration,
   readManagedCommandLinePair,
 } from "@psi/managed/managedCommandLineImport";
@@ -1188,14 +1189,17 @@ describe("a signing block whose mode is none", () => {
     expect(restored.sharedSecret).toBe(record.sharedSecret);
   });
 
-  test.each(["certificate", "session-derived"] as const)(
-    "a %s block stays withheld: refused with its key file, a configuration only alone",
-    (mode) => {
+  test.each([
+    ["certificate", ManagedImportSigningIdentityNeededError],
+    ["session-derived", ManagedConfigurationRefusedError],
+  ] as const)(
+    "a %s block is a configuration only alone, and its key file alone does not run it",
+    (mode, withKeyFile) => {
       const document = commandLineDocument({ signing: { mode } });
 
       expect(() =>
         readManagedCommandLinePair(configText(document), keyText()),
-      ).toThrow(ManagedConfigurationRefusedError);
+      ).toThrow(withKeyFile);
       const alone = readManagedCommandLineConfiguration(configText(document));
       expect(runnableManagedExchange(alone)).toBe(false);
       expect(documentPartsThisAppDoesNotRun(alone.exchangeFile)).toEqual([

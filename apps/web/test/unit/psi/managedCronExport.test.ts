@@ -755,6 +755,69 @@ describe("a signing block on the stored document", () => {
   });
 });
 
+describe("an exchange that signs with this browser's identity", () => {
+  const OWN = `${"S".repeat(42)}A`;
+  const PARTNER = `${"P".repeat(42)}A`;
+
+  function signingRecord(identityFile?: string): RunnableManagedExchangeRecord {
+    return runnableRecord(
+      newExchange({
+        exchangeFile: composeManagedExchangeFile({
+          connection: webrtcLocator,
+          linkageTerms,
+          signing: {
+            mode: "certificate",
+            partnerFingerprint: PARTNER,
+            ...(identityFile !== undefined ? { identityFile } : {}),
+          },
+        }),
+        signingIdentity: { kind: "browser", fingerprint: OWN },
+      }),
+    );
+  }
+
+  test("writes the pin and the file name this browser offers the identity under", () => {
+    const record = signingRecord();
+    const composed = composeManagedCronExport(record);
+
+    expect(parseExportedConfig(record).signing).toEqual({
+      mode: "certificate",
+      partnerFingerprint: PARTNER,
+      identityFile: "alcove-signing-identity-County-Health-Dept.json",
+    });
+    expect(composed.signingIdentityFile).toEqual({
+      path: "alcove-signing-identity-County-Health-Dept.json",
+      from: "browser",
+      fingerprint: OWN,
+    });
+    expect(composed.bindPaths).toEqual([]);
+    expect(record.exchangeFile.signing?.identityFile).toBeUndefined();
+  });
+
+  test("keeps the identity file an imported configuration named, and mounts it", () => {
+    const record = signingRecord("/srv/alcove/county.identity.json");
+    const composed = composeManagedCronExport(record);
+
+    expect(parseExportedConfig(record).signing?.identityFile).toBe(
+      "/srv/alcove/county.identity.json",
+    );
+    expect(composed.signingIdentityFile).toEqual({
+      path: "/srv/alcove/county.identity.json",
+      from: "configuration",
+      fingerprint: OWN,
+    });
+    expect(composed.bindPaths).toEqual([
+      { path: "/srv/alcove/county.identity.json", readOnly: true },
+    ]);
+  });
+
+  test("names no identity file for an exchange that signs nothing", () => {
+    expect(composeManagedCronExport(managedRecord()).signingIdentityFile).toBe(
+      undefined,
+    );
+  });
+});
+
 describe("the exportable top-level document fields", () => {
   test("admit every field the record composer itself writes", () => {
     // The allowlist is the composer's own output, so a document holding each

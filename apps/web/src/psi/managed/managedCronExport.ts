@@ -42,8 +42,11 @@
  *   record holds is written back as read too, and so is one a record that
  *   runs here holds: mode `none`, or `certificate` beside a browser signing
  *   identity, the only modes the record schema admits beside a secret. A
- *   `certificate` block is written with its partner pin and no
- *   `identity_file`, which `alcove exchange` refuses until one is set.
+ *   `certificate` block beside a browser identity is written with its partner
+ *   pin and an `identity_file`: the one the imported configuration named, or
+ *   else the file name this browser offers that identity's file under, in the
+ *   folder the command runs in. The browser never writes that file: its key
+ *   is not extractable, so the operator saves the file they hold there.
  * - It WRITES the relay key registration a record's runs make: the registrar
  *   as `connection.relay_registrar`, with the exchange's own TURN urls as the
  *   `connection.turn` entries whose credential each run mints -- the relay a
@@ -80,13 +83,17 @@ import {
   bindPathsIn,
 } from "@jobContract/handoffBindPaths";
 
+import { signingIdentityFileName } from "../signingIdentityStore";
+
 import {
   connectionFieldsNotHeld,
   fieldsOutsideComposableDocument,
   literalCredentialFields,
 } from "./managedCommandLineDocument";
+
 import { MANAGED_RELAY_REENROLLMENT_STEP } from "./managedRelayRegistration";
 import { keyFileFieldsFromRecord } from "./managedExchangeArtifact";
+import { managedSigningFingerprint } from "./managedExchangeRecord";
 
 import { MANAGED_INPUT_FILE_NAME } from "./managedInputHandle";
 import { shellJoinCommand } from "./recurringHandoff";
@@ -169,6 +176,24 @@ export interface ManagedCommandLineConfig {
   /** The absolute paths outside the folder the configuration names, which a
    * container run mounts at their own path. */
   bindPaths: Array<HandoffBindPath>;
+  /** The signing identity file {@link config} names, where the exchange signs
+   * with a browser identity ({@link ManagedExportedIdentityFile}). */
+  signingIdentityFile?: ManagedExportedIdentityFile;
+}
+
+/**
+ * The `signing.identity_file` an export of an exchange signing with a browser
+ * identity writes: `"configuration"` where the imported configuration named
+ * the path, `"browser"` where the export named the file this browser offers
+ * the identity's file under, a path relative to the folder the command runs
+ * in.
+ */
+export interface ManagedExportedIdentityFile {
+  path: string;
+  from: "configuration" | "browser";
+  /** The fingerprint of the browser identity the exchange signs with, which
+   * the file must hold for the partner's pin to accept a command-line run. */
+  fingerprint: string;
 }
 
 /**
@@ -356,8 +381,17 @@ function composeCronExportDocument(
 ): ExchangeSpec {
   const connection = heldConnectionOrRefuse(record.exchangeFile);
   assertNoStoredAuthentication(record.exchangeFile);
+  const identityFile = exportedIdentityFile(record);
   const document = ExchangeSpecSchema.parse({
     ...record.exchangeFile,
+    ...(identityFile !== undefined && record.exchangeFile.signing !== undefined
+      ? {
+          signing: {
+            ...record.exchangeFile.signing,
+            identityFile: identityFile.path,
+          },
+        }
+      : {}),
     connection: exportedConnection(connection, record),
     ...(record.tokenMaxAgeDays !== undefined
       ? { authentication: { tokenMaxAgeDays: record.tokenMaxAgeDays } }
@@ -365,6 +399,27 @@ function composeCronExportDocument(
   });
   assertComposableDocumentFields(document);
   return document;
+}
+
+/**
+ * The identity file an export of `record` names, where it signs with a
+ * browser identity: the path its document already states, or the file name
+ * this browser offers the identity's file under, which the identity's
+ * certificate makes the file name of the terms' own party.
+ */
+function exportedIdentityFile(
+  record: ManagedExchangeRecord,
+): ManagedExportedIdentityFile | undefined {
+  const { signing, linkageTerms } = record.exchangeFile;
+  const fingerprint = managedSigningFingerprint(record);
+  if (signing === undefined || fingerprint === undefined) return undefined;
+  if (signing.identityFile !== undefined)
+    return { path: signing.identityFile, from: "configuration", fingerprint };
+  return {
+    path: signingIdentityFileName(linkageTerms.identity ?? ""),
+    from: "browser",
+    fingerprint,
+  };
 }
 
 /** The units above seconds a `--peer-timeout` value is written in, largest
@@ -431,6 +486,7 @@ export function composeManagedCronExportConfig(
 ): ManagedCommandLineConfig {
   const document = composeCronExportDocument(record);
   const argv = exportedExchangeArgv(record.schedule);
+  const signingIdentityFile = exportedIdentityFile(record);
   return {
     config: {
       fileName: CRON_EXPORT_CONFIG_FILE_NAME,
@@ -441,6 +497,7 @@ export function composeManagedCronExportConfig(
     command: shellJoinCommand(argv),
     argv,
     bindPaths: bindPathsIn(document),
+    ...(signingIdentityFile !== undefined ? { signingIdentityFile } : {}),
   };
 }
 

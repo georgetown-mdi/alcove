@@ -1,7 +1,13 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { generateSharedSecret, getDefaultLinkageTerms } from "@alcove/core";
+import {
+  computeCertificateFingerprint,
+  generateSharedSecret,
+  generateSigningIdentity,
+  getDefaultLinkageTerms,
+  serializeSigningIdentity,
+} from "@alcove/core";
 
 import { page, userEvent } from "vitest/browser";
 
@@ -31,6 +37,7 @@ import {
   createSigningIdentity,
   deleteSigningIdentity,
   listSigningIdentities,
+  loadSigningIdentityFile,
 } from "@psi/signingIdentityStore";
 import {
   encodeManagedExchangeArtifact,
@@ -48,6 +55,7 @@ import {
   PAIR_IMPORTED_NOTICE,
 } from "@recurring/managedImportFiles";
 import { Lobby } from "@exchange/Lobby";
+import { SIGNING_IDENTITY_IMPORT_TITLE } from "@recurring/ImportSigningIdentityQuestion";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import styles from "@styles/app.module.css";
 
@@ -1326,5 +1334,153 @@ describe("saved list route: an alcove.yaml imports with the .alcove.key beside i
       .toBeInTheDocument();
     expect(document.body.innerHTML).not.toContain(listed.sharedSecret);
     expect(await listManagedExchanges()).toHaveLength(1);
+  });
+});
+
+describe("saved list route: a pair that signs asks for its signing identity", () => {
+  const PARTNER_PIN = `${"P".repeat(42)}A`;
+
+  afterEach(async () => {
+    for (const entry of await listSigningIdentities())
+      await deleteSigningIdentity(
+        entry.kind === "usable"
+          ? entry.identity.fingerprint
+          : entry.storedUnder,
+      );
+  });
+
+  /** The two files a command-line party signing as "County Health Dept"
+   * holds, pinning {@link PARTNER_PIN}. */
+  async function signingPair(): Promise<{
+    configuration: string;
+    key: string;
+    sharedSecret: string;
+  }> {
+    const own = await generateSigningIdentity("County Health Dept");
+    const record = runnableManagedExchangeOrRefuse(
+      buildManagedExchangeRecord(
+        newExchange({
+          label: "Exported",
+          side: "acceptor",
+          exchangeFile: composeManagedExchangeFile({
+            connection: { channel: "webrtc", host: "signaling.example.org" },
+            linkageTerms,
+            signing: { mode: "certificate", partnerFingerprint: PARTNER_PIN },
+          }),
+          signingIdentity: {
+            kind: "browser",
+            fingerprint: await computeCertificateFingerprint(own.certificate),
+          },
+        }),
+      ),
+    );
+    const exported = composeManagedCronExport(record);
+    return {
+      configuration: exported.config.text,
+      key: exported.key.text,
+      sharedSecret: record.sharedSecret,
+    };
+  }
+
+  async function choosePair(configuration: string, key: string) {
+    await expect
+      .element(page.getByRole("button", { name: "Import a file" }))
+      .toBeInTheDocument();
+    await userEvent.upload(
+      page.elementLocator(
+        document.querySelector('input[type="file"][multiple]') as HTMLElement,
+      ),
+      [
+        new File([configuration], "alcove.yaml"),
+        new File([key], ".alcove.key"),
+      ],
+    );
+    await expect
+      .element(page.getByText(SIGNING_IDENTITY_IMPORT_TITLE))
+      .toBeInTheDocument();
+  }
+
+  async function loadIdentityFile(name: string): Promise<string> {
+    const identity = await generateSigningIdentity(name);
+    await userEvent.upload(
+      page.elementLocator(
+        document.querySelector(
+          'input[type="file"][accept="application/json,.json"]',
+        ) as HTMLElement,
+      ),
+      new File([serializeSigningIdentity(identity)], "identity.json"),
+    );
+    return await computeCertificateFingerprint(identity.certificate);
+  }
+
+  test("loading the identity file lands the pair, signing with it under the configuration's pin", async () => {
+    const { configuration, key, sharedSecret } = await signingPair();
+    app.render(createElement(SavedExchanges));
+    await choosePair(configuration, key);
+    expect(await listManagedExchanges()).toHaveLength(0);
+
+    const fingerprint = await loadIdentityFile("County Health Dept");
+
+    await expect
+      .element(page.getByText(PAIR_IMPORTED_NOTICE.title))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText(fingerprint, { exact: false }))
+      .toBeInTheDocument();
+    const [stored] = await listManagedExchanges();
+    expect(stored.sharedSecret).toBe(sharedSecret);
+    expect(stored.signingIdentity).toEqual({ kind: "browser", fingerprint });
+    expect(stored.exchangeFile.signing?.partnerFingerprint).toBe(PARTNER_PIN);
+    expect(runnableManagedExchange(stored)).toBe(true);
+  });
+
+  test("an identity file for another party is refused, and nothing is imported or stored", async () => {
+    const { configuration, key } = await signingPair();
+    app.render(createElement(SavedExchanges));
+    await choosePair(configuration, key);
+
+    await loadIdentityFile("Riverbend Clinic");
+
+    await expect
+      .element(page.getByRole("alert"))
+      .toHaveTextContent(
+        'This file\'s identity signs as "Riverbend Clinic", not "County ' +
+          'Health Dept". Load the identity file for "County Health Dept".',
+      );
+    await expect
+      .element(page.getByText(SIGNING_IDENTITY_IMPORT_TITLE))
+      .toBeInTheDocument();
+    expect(await listManagedExchanges()).toHaveLength(0);
+    expect(await listSigningIdentities()).toEqual([]);
+  });
+
+  test("an identity this browser holds for the party is offered, and choosing it lands the pair", async () => {
+    const { identity } = await loadSigningIdentityFile(
+      serializeSigningIdentity(
+        await generateSigningIdentity("County Health Dept"),
+      ),
+    );
+    await loadSigningIdentityFile(
+      serializeSigningIdentity(
+        await generateSigningIdentity("Riverbend Clinic"),
+      ),
+    );
+    const { configuration, key } = await signingPair();
+    app.render(createElement(SavedExchanges));
+    await choosePair(configuration, key);
+
+    const offered = page.getByRole("button", { name: /^Use the identity / });
+    await expect.element(offered).toBeInTheDocument();
+    expect(offered.all()).toHaveLength(1);
+    await userEvent.click(offered);
+
+    await expect
+      .element(page.getByText(PAIR_IMPORTED_NOTICE.title))
+      .toBeInTheDocument();
+    const [stored] = await listManagedExchanges();
+    expect(stored.signingIdentity).toEqual({
+      kind: "browser",
+      fingerprint: identity.fingerprint,
+    });
   });
 });

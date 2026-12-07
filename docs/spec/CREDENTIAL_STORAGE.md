@@ -733,9 +733,21 @@ the ECDSA P-256 private key that signs for it. The code is
   only where its certificate's fingerprint is the one the invitation kept. A
   file holding any other identity stores nothing. The console keeps no
   invitation for a resume, so it offers no such load.
+- **A command-line exchange imported with its key file.** Where the
+  configuration signs, the import asks which identity it signs with: one
+  chosen from this store, or one loaded from a file through
+  `loadPartySigningIdentityFile`. Each is taken only where its certificate
+  names the party the configuration's terms state. A loaded file is refused as
+  `loadSigningIdentityFile` refuses it and is stored as that call stores it,
+  only where its certificate names that party; a file naming another party
+  stores nothing. The console offers no such import: its saved-exchange routes
+  redirect.
 - **A saved exchange that signs.** An exchange saved to run again from a
-  signed run keeps the identity's fingerprint and the partner's pin in its
-  record ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#persisted-across-runs)).
+  signed run, or imported from a command-line configuration that signs, keeps
+  the identity's fingerprint and the partner's pin in its record, the pin
+  being, for an imported exchange, the configuration's `partner_fingerprint`
+  or, where it names none, the certificate the partner presents at the first
+  run ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#persisted-across-runs)).
   Each run loads the identity by that fingerprint through the checked read
   above, and stops before connecting where none is usable. A scheduled run
   does the same with nobody present, so the stored `CryptoKey` signs a receipt
@@ -743,13 +755,12 @@ the ECDSA P-256 private key that signs for it. The code is
   which identity the exchange signs with, or turns signing off, through the
   same calls as the list; it takes only an identity whose certificate names the
   party name the agreed terms state.
-- **A stated limit: an exchange that signs does not run on a schedule yet.**
-  It runs only when the operator starts it.
 
 **Held by**: `apps/web/test/unit/psi/signingIdentityStore.test.ts` (a loaded
 identity file signs a receipt that verifies, every export path refused, a
 mismatched or damaged file refused, the offered file's name and fingerprint,
-and each refused stored entry); `apps/web/test/browser/signingIdentities.test.ts`
+each refused stored entry, and a file for the party stored while another
+party's file stores nothing); `apps/web/test/browser/signingIdentities.test.ts`
 (the same in Chromium's IndexedDB, and the list, with the offer kept through a
 refused make or load);
 `apps/web/test/interop/signingIdentityFileCli.test.ts` (a file the browser
@@ -763,6 +774,15 @@ signed exchange with either side inviting, and both receipts pass
 `alcove verify-receipt`); `apps/web/test/browser/pendingInvitationRecord.test.ts`
 (a resumed invitation's identity file loaded and stored, another identity's
 file and a mismatched one storing nothing, and the discard);
+`apps/web/test/unit/psi/managedCommandLineKeyImport.test.ts` (a
+configuration that signs asks for its identity once both files are read and
+writes nothing, runs with an identity for its party, and refuses one naming
+another party); `apps/web/test/unit/psi/managedCommandLineSigningImport.test.ts`
+(an imported exchange signs with the chosen identity under the configuration's
+pin, against a command-line partner, and its receipt verifies);
+`apps/web/test/browser/savedExchanges.test.ts` (the import's identity question
+in Chromium: a loaded file lands the pair, a file for another party is refused
+with nothing stored, and a held identity is offered);
 `apps/web/test/browser/verify.test.ts` (a receipt signed with a stored
 identity verifies on the Verify page with the certificate file it saves);
 `apps/web/test/browser/consoleInviter.test.ts` and

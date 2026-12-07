@@ -47,11 +47,12 @@
  * app cannot run -- a `signing` block asking for a receipt, held unchanged for
  * the file Alcove runs, every `@` in it as the text the file wrote. A block
  * whose mode is `none` asks for none and is held the same way on a record
- * that runs here. This app runs webrtc
- * exchanges without receipt signing, and that limit is met where a run would
- * start rather than here: such a record is a configuration only, which the
- * record's own shape keeps from every run (docs/spec/MANAGED_EXCHANGE_RECORD.md,
- * "The configuration-only record").
+ * that runs here. Imported alone, a block asking for a receipt makes the
+ * record a configuration only, which the record's own shape keeps from every
+ * run (docs/spec/MANAGED_EXCHANGE_RECORD.md, "The configuration-only record").
+ * Imported with its key file, a `certificate` block runs here with the browser
+ * signing identity the operator chooses for it, whose certificate names the
+ * configuration's own party; `session-derived` is refused.
  *
  * Three levels are guarded against an extra key: the top-level document, the
  * connection, and connection.server (the bespoke allowlist below, since the
@@ -94,6 +95,7 @@ import {
   OwnRelaySchema,
 } from "../transport/ownRelaySetting";
 import {
+  NO_SIGNING_IDENTITY,
   buildManagedExchangeRecord,
   channelThisAppDoesNotRun,
   documentPartsThisAppDoesNotRun,
@@ -117,6 +119,7 @@ import type {
   ManagedExchangeKeyFields,
   ManagedExchangeRecord,
   ManagedExchangeSide,
+  ManagedSigningIdentityField,
   NewManagedExchange,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
@@ -568,6 +571,112 @@ export function readManagedCommandLineConfiguration(
   return buildManagedExchangeRecord(fields);
 }
 
+/** The browser signing identity the operator chose for a command-line pair
+ * that signs, as this browser's store holds it. */
+export interface ManagedPairSigner {
+  /** The identity's certificate fingerprint. */
+  fingerprint: string;
+  /** The party name its certificate states. */
+  name: string;
+}
+
+/**
+ * Raised where a command-line pair signs receipts with a certificate
+ * (`signing.mode: certificate`) and the import was given no signing identity:
+ * the operator chooses one, from this browser or from its identity file, and
+ * the import runs again with it. Raised after both files are read, and
+ * nothing is written.
+ */
+export class ManagedImportSigningIdentityNeededError extends Error {
+  /** The party name the identity's certificate must state:
+   * `linkage_terms.identity`, as the file wrote it. */
+  readonly partyName: string;
+  /** The `signing.identity_file` the configuration names, as the file wrote
+   * it, or `undefined` where it names none. */
+  readonly identityFile: string | undefined;
+
+  constructor(partyName: string, identityFile: string | undefined) {
+    super("this configuration signs receipts and needs a signing identity");
+    this.name = "ManagedImportSigningIdentityNeededError";
+    this.partyName = partyName;
+    this.identityFile = identityFile;
+  }
+}
+
+/**
+ * Raised where the signing identity chosen for a command-line pair cannot
+ * sign it: its certificate names another party, or this browser no longer
+ * holds it in a form that passes its check. Its message is shown to the
+ * operator.
+ */
+export class ManagedPairSigningRefusedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ManagedPairSigningRefusedError";
+  }
+}
+
+/** The refusal of a pair asking for session-derived receipts. */
+const SESSION_DERIVED_PAIR_REFUSAL =
+  "This configuration asks for session-derived receipts (signing.mode: " +
+  "session-derived), which Alcove does not sign. Set signing.mode to " +
+  "certificate or none in the alcove.yaml, then import both files again.";
+
+/** The refusal of a certificate-mode pair that names no party. */
+const UNNAMED_SIGNING_PARTY_REFUSAL =
+  "This configuration signs receipts (signing.mode: certificate) but sets " +
+  "no linkage_terms.identity, the party name its certificate states. Set " +
+  "linkage_terms.identity to your party's name, then import both files again.";
+
+/**
+ * Refuse a pair whose `signing` block this app cannot sign: one asking for
+ * session-derived receipts, and a certificate block beside terms that name no
+ * party for the certificate to state.
+ *
+ * @throws {ManagedConfigurationRefusedError}
+ */
+function refusePairSigningNotRun(exchangeFile: ExchangeSpec): void {
+  const mode = exchangeFile.signing?.mode;
+  if (mode === "session-derived")
+    throw new ManagedConfigurationRefusedError(SESSION_DERIVED_PAIR_REFUSAL);
+  if (
+    mode === "certificate" &&
+    (exchangeFile.linkageTerms.identity ?? "") === ""
+  )
+    throw new ManagedConfigurationRefusedError(UNNAMED_SIGNING_PARTY_REFUSAL);
+}
+
+/**
+ * The `signingIdentity` a pair's record holds: none unless its `signing`
+ * block is in `certificate` mode, and then `signer`, whose certificate must
+ * name the configuration's own party.
+ *
+ * @throws {ManagedImportSigningIdentityNeededError} where the block signs and
+ *   no signer is given.
+ * @throws {ManagedPairSigningRefusedError} where the signer's certificate
+ *   names another party.
+ */
+function pairSigningIdentity(
+  exchangeFile: ExchangeSpec,
+  signer: ManagedPairSigner | undefined,
+): ManagedSigningIdentityField {
+  const { signing, linkageTerms } = exchangeFile;
+  if (signing?.mode !== "certificate") return NO_SIGNING_IDENTITY;
+  const partyName = linkageTerms.identity ?? "";
+  if (signer === undefined)
+    throw new ManagedImportSigningIdentityNeededError(
+      partyName,
+      signing.identityFile,
+    );
+  if (signer.name !== partyName)
+    throw new ManagedPairSigningRefusedError(
+      `The identity you chose signs as "${signer.name}", and this ` +
+        `configuration's linkage_terms.identity is "${partyName}". Choose ` +
+        `the identity for "${partyName}", or load its identity file.`,
+    );
+  return { kind: "browser", fingerprint: signer.fingerprint };
+}
+
 /**
  * Raised when a file chosen as a configuration's `.alcove.key` is not one: it
  * is over the size cap, does not parse, or holds something other than the pair
@@ -762,20 +871,29 @@ function newerKeyFileRefusal(
  * A configuration this app does not run -- another channel, or a part it
  * cannot run -- is refused with its key file rather than installed without it:
  * the record schema holds a secret only where this app runs the exchange, and
- * the operator chose the key file to run it here.
+ * the operator chose the key file to run it here. A `certificate` signing
+ * block runs here with `signer`, held as the record's `signingIdentity`, and
+ * its partner fingerprint stays in the document as the record's pin.
  *
  * @throws {UsageError} if the configuration is not parseable YAML.
  * @throws {ManagedConfigurationRefusedError} if the configuration is refused,
  *   or is one this app does not run.
  * @throws {ManagedKeyFileRefusedError} if the key file is refused.
+ * @throws {ManagedImportSigningIdentityNeededError} if the configuration
+ *   signs with a certificate and no `signer` is given.
+ * @throws {ManagedPairSigningRefusedError} if `signer` signs as another party.
  * @throws {ZodError} if the record built from the pair is not a valid record.
  */
 export function readManagedCommandLinePair(
   configurationSource: string,
   keySource: string,
+  signer?: ManagedPairSigner,
 ): RunnableManagedExchangeRecord {
-  return readManagedCommandLinePairImport(configurationSource, keySource)
-    .record;
+  return readManagedCommandLinePairImport(
+    configurationSource,
+    keySource,
+    signer,
+  ).record;
 }
 
 /** A command-line pair read into a record
@@ -794,6 +912,7 @@ export interface ManagedCommandLinePairRead {
 export function readManagedCommandLinePairImport(
   configurationSource: string,
   keySource: string,
+  signer?: ManagedPairSigner,
 ): ManagedCommandLinePairRead {
   const { fields } = commandLineExchange(configurationSource);
   const channel = channelThisAppDoesNotRun(fields.exchangeFile);
@@ -804,7 +923,14 @@ export function readManagedCommandLinePairImport(
         "alcove.yaml on its own to edit its settings here, and run the " +
         "exchange with Alcove.",
     );
-  const parts = documentPartsThisAppDoesNotRun(fields.exchangeFile);
+  refusePairSigningNotRun(fields.exchangeFile);
+  const { fields: key, unreadFieldNames } =
+    readManagedCommandLineKeyFileFields(keySource);
+  const signingIdentity = pairSigningIdentity(fields.exchangeFile, signer);
+  const parts = documentPartsThisAppDoesNotRun(
+    fields.exchangeFile,
+    signingIdentity,
+  );
   if (parts.length > 0)
     throw new ManagedConfigurationRefusedError(
       "This configuration holds " +
@@ -813,11 +939,10 @@ export function readManagedCommandLinePairImport(
         "Import the alcove.yaml on its own to edit its settings here, and " +
         "run the exchange with Alcove.",
     );
-  const { fields: key, unreadFieldNames } =
-    readManagedCommandLineKeyFileFields(keySource);
   const record = runnableManagedExchangeOrRefuse(
     buildManagedExchangeRecord({
       ...fields,
+      signingIdentity,
       sharedSecret: key.sharedSecret,
       ...(key.expires !== undefined ? { expires: key.expires } : {}),
       ...(key.relayRegistrationPendingSince !== undefined

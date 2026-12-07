@@ -22,7 +22,11 @@ import {
   openManagedExchangeDatabase,
   requestPersistentStorage,
 } from "@psi/managed/managedExchangeStore";
-import { MAX_KEY_FILE_IMPORT_BYTES } from "@psi/managed/managedCommandLineImport";
+
+import {
+  MAX_KEY_FILE_IMPORT_BYTES,
+  ManagedImportSigningIdentityNeededError,
+} from "@psi/managed/managedCommandLineImport";
 import { heldSigningIdentityFingerprints } from "@psi/signingIdentityStore";
 import { listManagedLocalState } from "@psi/managed/managedLocalState";
 
@@ -75,6 +79,7 @@ import {
   pairImportedNotice,
 } from "./managedImportFiles";
 import { BetweenVisitNotifications } from "./BetweenVisitNotifications";
+import { ImportSigningIdentityQuestion } from "./ImportSigningIdentityQuestion";
 import { loadSavedExchanges } from "./savedExchangesLoad";
 import { managedImportGrantNotice } from "./managedImportGrantNotice";
 import { removedBackupNote } from "./savedExchangesModel";
@@ -86,6 +91,7 @@ import type {
 import type { ManagedBackupImportOptions } from "@psi/managed/managedExchangeStore";
 import type { ManagedFolderBackupLocation } from "@psi/managed/managedBackupState";
 import type { ManagedImportGrantNotice } from "./managedImportGrantNotice";
+import type { ManagedPairImportAnswers } from "@psi/managed/managedExchangeImport";
 import type { RecoveryRow } from "./savedExchangesRecovery";
 import type { SavedExchangeRow } from "./savedExchangesModel";
 import type { SavedExchangesLoad } from "./savedExchangesLoad";
@@ -830,6 +836,7 @@ function ImportExchangeFile() {
     importing,
     answerLiveCopy,
     answerStoredCopy,
+    answerSigningIdentity,
     dismiss,
   } = useImportFile();
 
@@ -838,6 +845,14 @@ function ImportExchangeFile() {
       <p className={styles.calloutLead}>Import an exchange.</p>
       <p className={styles.small}>{IMPORT_FILE_CHOICES}</p>
       <p className={`${styles.small} ${styles.sub}`}>{KEY_FILE_CHOOSER_NOTE}</p>
+      {outcome.kind === "signing-identity" && (
+        <ImportSigningIdentityQuestion
+          partyName={outcome.partyName}
+          identityFile={outcome.identityFile}
+          onChoose={answerSigningIdentity}
+          onCancel={dismiss}
+        />
+      )}
       <ImportOutcomeAlerts
         outcome={outcome}
         onAnswerLiveCopy={answerLiveCopy}
@@ -874,10 +889,21 @@ type ImportOutcome =
       file: File;
     }
   /** The stored exchanges a pair may belong to, and the two files to take
-   * into one of them, or install beside them all, on the operator's word. */
+   * into one of them, or install beside them all, on the operator's word,
+   * with the signing identity already chosen for them. */
   | {
       kind: "stored-copy";
       copies: ReadonlyArray<ManagedStoredCopy>;
+      configurationFile: File;
+      keyFile: File;
+      signingIdentity: string | undefined;
+    }
+  /** A pair that signs with a certificate, held until the operator chooses
+   * the browser identity that signs it. */
+  | {
+      kind: "signing-identity";
+      partyName: string;
+      identityFile: string | undefined;
       configurationFile: File;
       keyFile: File;
     };
@@ -898,7 +924,10 @@ function fileRefusal(reason: string): ImportOutcome {
  * one or adding it beside all of them imports the file again with that
  * answer, and keeping them imports nothing. A pair that may belong to a stored
  * exchange is held the same way until the operator takes it into one, adds it
- * beside them all, or dismisses it. One file goes through
+ * beside them all, or dismisses it. A pair that signs with a certificate is
+ * held until the operator chooses the identity that signs it
+ * ({@link ImportSigningIdentityQuestion}), and that choice goes with any later
+ * answer. One file goes through
  * {@link importManagedExchangeFile}; a configuration with its key file through
  * {@link importManagedCommandLinePair}. A file over its cap -- the import cap
  * for the one file or the configuration, the key file's own for the key -- is
@@ -911,13 +940,16 @@ function useImportFile(): {
   importing: boolean;
   answerLiveCopy: (answer: ManagedBackupImportOptions) => void;
   answerStoredCopy: (answer: ManagedPairImportOptions) => void;
+  answerSigningIdentity: (fingerprint: string) => void;
   dismiss: () => void;
 } {
   const navigate = useNavigate();
   const [outcome, setOutcome] = useState<ImportOutcome>(NO_IMPORT_OUTCOME);
   const [importing, setImporting] = useState(false);
   useAppShellUpdateHold(
-    outcome.kind === "live-copy" || outcome.kind === "stored-copy",
+    outcome.kind === "live-copy" ||
+      outcome.kind === "stored-copy" ||
+      outcome.kind === "signing-identity",
     "file",
   );
   // The state renders the withheld control; the ref refuses a pick that lands
@@ -954,7 +986,7 @@ function useImportFile(): {
     primaryFile: File,
     keyFile: File | undefined,
     backupAnswer: ManagedBackupImportOptions = {},
-    pairAnswer: ManagedPairImportOptions = {},
+    pairAnswer: ManagedPairImportAnswers = {},
   ) {
     const refused =
       keyFile === undefined ? importFailureAlert : pairImportFailureAlert;
@@ -1004,6 +1036,18 @@ function useImportFile(): {
             copies: error.copies,
             configurationFile: primaryFile,
             keyFile,
+            signingIdentity: pairAnswer.signingIdentity,
+          });
+        else if (
+          error instanceof ManagedImportSigningIdentityNeededError &&
+          keyFile !== undefined
+        )
+          setOutcome({
+            kind: "signing-identity",
+            partyName: error.partyName,
+            identityFile: error.identityFile,
+            configurationFile: primaryFile,
+            keyFile,
           });
         else setOutcome({ kind: "failure", failure: refused(error) });
       } finally {
@@ -1022,7 +1066,23 @@ function useImportFile(): {
   function answerStoredCopy(answer: ManagedPairImportOptions) {
     if (outcome.kind !== "stored-copy" || inFlight.current) return;
     setOutcome(NO_IMPORT_OUTCOME);
-    runImport(outcome.configurationFile, outcome.keyFile, {}, answer);
+    runImport(
+      outcome.configurationFile,
+      outcome.keyFile,
+      {},
+      { ...answer, signingIdentity: outcome.signingIdentity },
+    );
+  }
+
+  function answerSigningIdentity(fingerprint: string) {
+    if (outcome.kind !== "signing-identity" || inFlight.current) return;
+    setOutcome(NO_IMPORT_OUTCOME);
+    runImport(
+      outcome.configurationFile,
+      outcome.keyFile,
+      {},
+      { signingIdentity: fingerprint },
+    );
   }
 
   return {
@@ -1031,6 +1091,7 @@ function useImportFile(): {
     importing,
     answerLiveCopy,
     answerStoredCopy,
+    answerSigningIdentity,
     dismiss: () => setOutcome(NO_IMPORT_OUTCOME),
   };
 }

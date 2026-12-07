@@ -33,6 +33,7 @@ import {
   getSigningIdentity,
   listSigningIdentities,
   loadExpectedSigningIdentityFile,
+  loadPartySigningIdentityFile,
   loadSigningIdentityFile,
   resumeIdentityFailureMessage,
   signingCertificateFile,
@@ -335,6 +336,37 @@ describe("loading the identity file a resumed invitation signs with", () => {
       ),
     ).rejects.toThrow(/does not match its certificate/);
     expect(writeCount()).toBe(0);
+  });
+});
+
+describe("loading the identity file a party signs with", () => {
+  test("the file for that party is stored as a load stores it", async () => {
+    const file = await commandLineIdentityFile("County Health Dept");
+
+    const loaded = await loadPartySigningIdentityFile(
+      file,
+      "County Health Dept",
+    );
+
+    expect(loaded.kind).toBe("loaded");
+    if (loaded.kind === "loaded") {
+      expect(loaded.added).toBe(true);
+      expect(loaded.identity.name).toBe("County Health Dept");
+      await expectExportRefused(loaded.identity.handle.privateKey);
+      await expect(
+        getSigningIdentity(loaded.identity.fingerprint),
+      ).resolves.toMatchObject({ fingerprint: loaded.identity.fingerprint });
+    }
+  });
+
+  test("another party's file names that party and stores nothing", async () => {
+    const file = await commandLineIdentityFile("Riverbend Clinic");
+
+    await expect(
+      loadPartySigningIdentityFile(file, "County Health Dept"),
+    ).resolves.toEqual({ kind: "other-party", name: "Riverbend Clinic" });
+    expect(writeCount()).toBe(0);
+    expect(await listSigningIdentities()).toEqual([]);
   });
 });
 

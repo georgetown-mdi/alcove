@@ -25,6 +25,7 @@ import {
 } from "@recurring/managedImportFiles";
 import {
   ManagedKeyFileRefusedError,
+  ManagedPairSigningRefusedError,
   readManagedCommandLineKeyFile,
   readManagedCommandLinePair,
 } from "@psi/managed/managedCommandLineImport";
@@ -228,6 +229,45 @@ describe("what the pair import says", () => {
     const reason = pairImportFailureReason(refusal);
     expect(reason).toContain("its expires is not a date and time");
     expect(reason).not.toContain(sharedSecret);
+  });
+
+  test("a landed pair that signs names the party and the identity it signs with", () => {
+    const fingerprint = `${"S".repeat(42)}A`;
+    const notice = pairImportedNotice(
+      readManagedCommandLinePair(
+        stringifyYaml(
+          snakeizeKeys({
+            ...composeManagedExchangeFile({
+              connection: webrtcLocator,
+              linkageTerms: getDefaultLinkageTerms("County Health Dept"),
+            }),
+            connection: {
+              ...connectionFromLocator(webrtcLocator),
+              role: "acceptor",
+            },
+            signing: {
+              mode: "certificate",
+              partnerFingerprint: `${"P".repeat(42)}A`,
+            },
+          }),
+        ),
+        JSON.stringify({ sharedSecret: generateSharedSecret() }),
+        { fingerprint, name: "County Health Dept" },
+      ),
+    );
+
+    expect(notice.consequences).toEqual([
+      "This browser signs this exchange's receipts as \"County Health " +
+        `Dept", with the identity whose fingerprint is ${fingerprint}.`,
+    ]);
+  });
+
+  test("an identity that cannot sign the pair states its own reason, escaped", () => {
+    expect(
+      pairImportFailureReason(
+        new ManagedPairSigningRefusedError('signs as "A‮B"'),
+      ),
+    ).toBe('signs as "A\\u202eB"');
   });
 
   test("a backup file as the configuration is named as a backup", () => {

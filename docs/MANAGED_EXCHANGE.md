@@ -637,7 +637,13 @@ states the same uncertain disclosure line as above.
 
 An exchange saved from a run that signed a receipt keeps signing: each run
 signs with the signing identity that run used, and checks the partner's
-certificate against the fingerprint the partner presented then. It runs on a
+certificate against the fingerprint the partner presented then. So does a
+command-line configuration that signs, imported with its key file ([Bringing a
+command-line configuration
+back](#bringing-a-command-line-configuration-back)): it signs with the
+identity chosen at the import, and checks the partner against the
+configuration's `partner_fingerprint`, or, where it names none, against the
+certificate the partner presents at the first run. Either runs on a
 schedule as any exchange does, and each scheduled run files its signed receipt
 by the rule its results follow (see [Where a scheduled run's results
 go](#where-a-scheduled-runs-results-go)). Four states stop its runs, and none
@@ -798,6 +804,20 @@ and `.alcove.key` brings the current secret back, replacing the copy here in
 place ([Bringing a command-line configuration
 back](#bringing-a-command-line-configuration-back)).
 
+An exchange that signs receipts exports its `signing` block with your
+partner's fingerprint and an `identity_file`: the path the configuration you
+imported named, or else the name this browser offers the identity's file
+under, in the same folder. This browser cannot write that file, since the
+identity's key cannot leave it. The panel names the file and the fingerprint
+of the identity it must hold, the one this browser signs with: your partner
+refuses a run signed with any other. For a name this browser chose, the panel
+says to save the file into the folder, where only you can read it: the file
+this browser offered when it made the identity, or the file you loaded the
+identity from. If you have neither, the exchange cannot sign on the command
+line, so keep running it here. For a path your configuration named, it says
+to check that the file there holds that identity. Without the file,
+`alcove exchange` stops before it contacts your partner, naming the path.
+
 Two things are not in the files:
 
 - **The schedule.** The command line does not read it; the cron entry or
@@ -922,10 +942,24 @@ copy that falls behind can no longer connect to your partner. The pair import:
   registrar](#when-your-relay-runs-a-registrar)). An `alcove.yaml` naming a
   registrar imports only with its key file.
 - **Takes only an exchange this browser runs.** An sftp or filedrop
-  configuration, or one whose `signing` block asks for a receipt, is refused
-  with its key file; import the `alcove.yaml` on its own to edit it here. A
-  `signing` block with `mode: none` asks for no receipt, so it runs here and is
-  kept as written.
+  configuration is refused with its key file; import the `alcove.yaml` on its
+  own to edit it here. A `signing` block with `mode: none` asks for no
+  receipt, so it runs here and is kept as written. One with
+  `mode: session-derived` is refused, since Alcove does not sign that kind of
+  receipt: set the mode to `certificate` or `none`, then import both files
+  again.
+- **Asks which identity signs a `certificate` block.** The import stops and
+  asks for the signing identity whose certificate names your party, as
+  `linkage_terms.identity` states it: one already in this browser, or the
+  identity file the command line signs with (`signing.identity_file`), loaded
+  as **Signing identities** loads one. An identity for another party is
+  refused and not added to this browser, and a configuration whose terms
+  name no party is refused. The exchange
+  then signs its receipts here, as [An exchange that signs
+  receipts](#an-exchange-that-signs-receipts) states, and checks your
+  partner's certificate against the configuration's `partner_fingerprint`.
+  The import names the party and the fingerprint of the identity it signs
+  with.
 - **Refuses a second copy.** An exchange is recognized by its shared secret: if
   this browser already holds the key file's secret, nothing is imported and the
   refusal names the exchange.
@@ -941,9 +975,11 @@ you export one.
 
 A configuration imported alone **does not run in this browser**: its row in the
 list says so, and its page says why. A webrtc configuration has no
-secret here; this browser runs no sftp or filedrop exchange; and it produces no
-signed receipt, which a `signing` block in `certificate` or `session-derived`
-mode asks for. Importing a configuration changes nothing on the other machine.
+secret here; this browser runs no sftp or filedrop exchange; a webrtc
+configuration's `signing` block in `certificate` mode runs here only with the
+identity chosen when its key file is imported with it; and Alcove signs no
+`session-derived` receipt.
+Importing a configuration changes nothing on the other machine.
 
 What the import accepts:
 

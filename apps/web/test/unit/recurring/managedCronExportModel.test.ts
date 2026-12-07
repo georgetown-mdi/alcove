@@ -12,6 +12,7 @@ import {
 
 import {
   CLI_BUILT_IN_STUN_URI,
+  identityFileExportNote,
   invitationRegistrarExportLine,
   managedConfigurationExportState,
   managedCronExportPanelState,
@@ -545,5 +546,71 @@ describe("a record the composer refuses", () => {
     if (state.kind !== "refused") return;
     expect(state.reason).toContain("authentication");
     expect(state.reason).not.toContain(secret);
+  });
+});
+
+describe("the signing identity file an export names", () => {
+  const OWN = `${"S".repeat(42)}A`;
+
+  /** The note the panel shows for a record signing with the browser identity
+   * `OWN`, whose configuration names `identityFile` where given. */
+  function noteForSigningRecord(identityFile?: string): string {
+    const state = exportableState(
+      managedRecord({
+        exchangeFile: composeManagedExchangeFile({
+          connection: webrtcLocator,
+          linkageTerms,
+          signing: {
+            mode: "certificate",
+            partnerFingerprint: `${"P".repeat(42)}A`,
+            ...(identityFile !== undefined ? { identityFile } : {}),
+          },
+        }),
+        signingIdentity: { kind: "browser", fingerprint: OWN },
+      }),
+    );
+    const file = state.composed.signingIdentityFile;
+    if (file === undefined)
+      throw new Error("the export named no identity file for a signing record");
+    return identityFileExportNote(file);
+  }
+
+  test("a file name the export chose says where the file comes from, the fingerprint it must hold, and what neither means", () => {
+    expect(noteForSigningRecord()).toBe(
+      "alcove.yaml signs receipts with the identity file " +
+        "alcove-signing-identity-County-Health-Dept.json, which this browser " +
+        "cannot write. Save it into the same folder under that name, where " +
+        "only you can read it. It must hold the identity whose fingerprint " +
+        `is ${OWN}, the one this browser signs with: it is the file this ` +
+        "browser offered when it made the identity, or the file you loaded " +
+        "the identity from. If you have neither, this exchange cannot sign " +
+        "on the command line, so keep running it here.",
+    );
+  });
+
+  test("a path the imported configuration named is to be checked for the fingerprint this browser signs with", () => {
+    const note = noteForSigningRecord("/srv/alcove/county.identity.json");
+
+    expect(note).toBe(
+      "alcove.yaml signs receipts with the identity file at " +
+        "/srv/alcove/county.identity.json, as the configuration you imported " +
+        "named it. On the machine that runs the schedule, check that the " +
+        "file is there and holds the identity whose fingerprint is " +
+        `${OWN}, the one this browser signs with: your partner refuses a ` +
+        "run signed with any other.",
+    );
+  });
+
+  test("a path the imported configuration named is escaped", () => {
+    const note = identityFileExportNote({
+      path: "/srv/alcove/county‮.json",
+      from: "configuration",
+      fingerprint: OWN,
+    });
+
+    expect(note).toContain(
+      `the identity file at ${sanitizeForDisplay("/srv/alcove/county‮.json")}`,
+    );
+    expect(note).not.toContain("‮");
   });
 });

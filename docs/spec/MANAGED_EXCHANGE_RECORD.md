@@ -193,10 +193,26 @@ and named among them.
 
 **Nor is a `certificate` block beside a browser identity.** A record naming
 one in `signingIdentity` signs its receipts with it, so it holds the block
-beside a secret and runs. The command-line import names no identity, so a
-command-line configuration that signs imports as a configuration only.
+beside a secret and runs. The command-line import names one only for a
+configuration imported with its key file, as [Importing the key file beside
+a configuration](#importing-the-key-file-beside-a-configuration) states, so a
+command-line configuration that signs, imported alone, is a configuration
+only.
 
-Limit: an exported configuration of an exchange that signs states its `certificate` block and the partner's pinned fingerprint with no `identity_file`, which `alcove exchange` refuses until one is set.
+The command-line export of an exchange that signs writes its `certificate`
+block with the partner's pinned fingerprint and an `identity_file`: the path
+the imported configuration stated, or, where it stated none, the file name
+this browser offers the identity's file under (`signingIdentityFileName`,
+`apps/web/src/psi/signingIdentityStore.ts`), relative to the folder the
+command runs in. This browser never writes that file, since the identity's key
+is not extractable. The export panel names the file and the fingerprint of
+the identity the file must hold, the one this browser signs with. For a file
+name the export chose, it says to save into the folder the file this browser
+offered when it made the identity or the file it was loaded from, and that
+without either the exchange cannot sign on the command line; for a path the
+imported configuration stated, it says to check that the file there holds
+that identity. Run without the file, `alcove exchange` stops before it contacts
+the partner (`apps/web/test/interop/managedSigningExport.test.ts`).
 
 **The withheld run is the record's shape, not a flag.** Every path that runs,
 rotates, re-invites, hands off, or backs up an exchange takes the narrowed record
@@ -286,11 +302,26 @@ and the rotation history, and no rotation-in-flight marker or previous secret.
   ISO 8601 date and time, or whose `rotationHistory` is not the list the key
   file schema admits. The refusal names each problem in fixed words and
   states no byte of the file: no field value, no parser message.
-- A configuration this app does not run -- on `sftp` or `filedrop`, or stating
-  a `signing` block whose mode is not `none` -- with its key file. The record schema holds a secret only
+- A configuration this app does not run -- on `sftp` or `filedrop` -- with its
+  key file. The record schema holds a secret only
   where this app runs the exchange, and the operator chose the key file to run
   it here, so the pair is refused, naming the reason and the configuration-only
   import as the way to edit it here, rather than installed without the key.
+- A configuration stating a `signing` block in `session-derived` mode, which
+  this app does not sign, and one in `certificate` mode whose terms name no
+  party (`linkage_terms.identity`) for a certificate to name. The refusal
+  names the setting to change and says to import both files again.
+- A configuration in `certificate` mode imported with no signing identity
+  chosen. The import stops after reading both files and asks for the browser
+  signing identity whose certificate names the terms' party: one this browser
+  holds, or the identity file, loaded as [Browser signing
+  identities](CREDENTIAL_STORAGE.md#browser-signing-identities) loads one
+  (`ImportSigningIdentityQuestion`, `apps/web/src/recurring/`). An identity
+  naming another party, and one this browser no longer holds in a form that
+  passes its check, are refused. The record then holds the chosen identity in
+  `signingIdentity` beside the document's `signing` block, kept as written,
+  whose `partner_fingerprint` is the record's pin, and the landed import names
+  the party and the identity's fingerprint.
 - Every configuration the configuration-only import refuses, and the app's
   backup artifact chosen as the configuration.
 - A pair whose exchange a stored record already is, where the rule below
@@ -331,7 +362,7 @@ the operator answers (`decideCommandLinePairTarget`,
 `apps/web/src/psi/managed/managedPairRecognition.ts`). The answers:
 
 - **Complete a configuration-only one.** The pair's document, `side`, max-age
-  policy, key pair, relay registrar, and pending registration are laid over the
+  policy, key pair, signing identity, relay registrar, and pending registration are laid over the
   configuration-only record, an absent policy clearing the stored one, and the
   `id`, label, and standing condition are kept
   (`applyManagedExchangeCommandLinePair`). A configuration-only record holds no
@@ -1922,7 +1953,7 @@ The same holds for a run's rotation in that window, and the question's
 statement of which copy is newer is read when the question is shown, so it can
 name a copy newer that a rotation has since moved past.
 
-Stated limit: the replaced record takes the import's document and signing identity whole, so on an exchange that signs, a replace clears the partner pin or puts the import's pin in its place, and a pair import, which names no signing identity, leaves the exchange signing nothing. The next run of an exchange left with no pin adopts the certificate the partner presents, as a first run does.
+Stated limit: the replaced record takes the import's document and signing identity whole, so on an exchange that signs, a replace clears the partner pin or puts the import's pin in its place, and a pair import leaves the exchange signing with the identity chosen at the import, or signing nothing where the configuration signs nothing. The next run of an exchange left with no pin adopts the certificate the partner presents, as a first run does.
 
 ## The accounting of disclosures
 
