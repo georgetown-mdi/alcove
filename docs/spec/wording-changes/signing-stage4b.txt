@@ -19,5 +19,5 @@
 - - -> The `receipt` field says where it went: `{kind: "written", fileName, directoryName}` where the granted folder took it, or `{kind: "kept", fileName, receipt}` holding the receipt as a `Blob` where no grant was held or the write failed.
 - - -> The receipt and the results are written separately, each to the folder when its own write succeeds and kept in this browser otherwise, so the two can land in different places; the run's entry records where each went.
 - - -> The receipt is kept whatever the results weighed.
-- - -> Where this browser would not store the results, the storage-refused entry holds the `receipt` field, and where it would not store that entry either, the run records the storage-refused entry with `receiptNotKept` in place of a kept receipt.
+- - -> Where this browser would not store the results, the storage-refused entry holds the `receipt` field, and where it would not store that entry either, the run records the storage-refused entry with `receiptNotKept` in place of a kept receipt, or with no receipt field in place of a written one, whose file stays in the folder.
 - - -> A kept receipt holds no row value either: public certificates, signatures, the agreed-terms hash, session-keyed payload MACs, the binder, and the partner's linkage terms ([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#signed-receipt-file), "Contents and custody").

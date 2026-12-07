@@ -563,7 +563,7 @@ async function recordUnattendedRefusal(
     } catch (error) {
       log.warn(
         `scheduled managed exchange ${id}: this browser would not store the ` +
-          `run's signed receipt either:`,
+          `refused entry with its receipt field either:`,
         error,
       );
     }

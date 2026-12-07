@@ -2367,7 +2367,8 @@ land in different places; the run's entry records where each went. The receipt
 is kept whatever the results weighed. Where this browser would not store the
 results, the storage-refused entry holds the `receipt` field, and where it
 would not store that entry either, the run records the storage-refused entry
-with `receiptNotKept` in place of a kept receipt.
+with `receiptNotKept` in place of a kept receipt, or with no receipt field in
+place of a written one, whose file stays in the folder.
 
 A written entry is the one results shape that leaves no row value at rest in the
 browser: the rows are in the operator's own folder, under whatever protection
