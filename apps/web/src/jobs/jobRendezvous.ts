@@ -6,6 +6,8 @@ import {
   isPeerHelloName,
   isProtocolGrammarName,
   lastPathSegment,
+  ownPeerIdPredicate,
+  parsePeerIdTemplate,
   pathsResolveToSameDir,
   renderedDisplayCost,
 } from "@alcove/core";
@@ -829,8 +831,10 @@ function describeRendezvousEntries(
  * undefined where it would not start on one. A run without the sweep starts on
  * a single hello whose writer is not this party, so on an accept it is the
  * inviting party's live hello, not an earlier exchange's file. A sweep deletes
- * it, and the outbound folder holds only this party's own files. Under a
- * `peer_id` holding fields any hello can be this party's, so none is passed.
+ * it, and the outbound folder holds only this party's own files. A hello is
+ * this party's own where the guard's own-id test says so: under a `peer_id`
+ * holding fields, any id the template expands to. A `peer_id` that does not
+ * parse never reaches the guard, so none is passed.
  */
 function startingPartnerHello(
   entries: ReadonlyArray<string>,
@@ -838,10 +842,15 @@ function startingPartnerHello(
   sweepExchangeFiles: boolean,
   ownPeerId: string | undefined,
 ): string | undefined {
-  if (sweepExchangeFiles || leg === "outbound" || ownPeerId?.includes("%"))
-    return undefined;
+  if (sweepExchangeFiles || leg === "outbound") return undefined;
+  let isOwnId: (id: string) => boolean = () => false;
+  if (ownPeerId !== undefined) {
+    const parsed = parsePeerIdTemplate(ownPeerId);
+    if (!parsed.ok) return undefined;
+    isOwnId = ownPeerIdPredicate(parsed.parts);
+  }
   const partnerHellos = entries.filter((entry) =>
-    isPeerHelloName(entry, (id) => id === ownPeerId),
+    isPeerHelloName(entry, isOwnId),
   );
   return partnerHellos.length === 1 ? partnerHellos[0] : undefined;
 }

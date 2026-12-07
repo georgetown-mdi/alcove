@@ -467,6 +467,7 @@ export {
 export {
   PEER_ID_RANDOM_HEX_LENGTH,
   expandPeerIdTemplate,
+  ownPeerIdPredicate,
   parsePeerIdTemplate,
 } from "./config/peerIdTemplate";
 export type {

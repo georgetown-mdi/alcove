@@ -14,6 +14,7 @@ import {
   expandPeerIdTemplate,
   fixedPeerId,
   matchesPeerIdTemplate,
+  ownPeerIdPredicate,
   parsePeerIdTemplate,
   peerIdTemplateBytes,
   type PeerIdFieldSource,
@@ -187,6 +188,27 @@ describe("matchesPeerIdTemplate", () => {
     const leading = parts("%Y%m%d-site");
     expect(matchesPeerIdTemplate(leading, "20261028-site")).toBe(true);
     expect(matchesPeerIdTemplate(leading, "site")).toBe(false);
+  });
+});
+
+describe("ownPeerIdPredicate", () => {
+  test("under a field, owns every expansion and nothing else", () => {
+    const template = parts("site-%Y%m%d");
+    const owns = ownPeerIdPredicate(template);
+    expect(owns(expandPeerIdTemplate(template, pinned()))).toBe(true);
+    expect(owns("site-19700101")).toBe(true);
+    for (const other of ["site", "site-%Y%m%d", "partner", "site-2026102x"])
+      expect(owns(other), other).toBe(false);
+  });
+
+  test("with no field, owns only the one id the value expands to", () => {
+    const escaped = ownPeerIdPredicate(parts("a%%b"));
+    expect(escaped("a%b")).toBe(true);
+    for (const other of ["a%%b", "ab", "partner"])
+      expect(escaped(other), other).toBe(false);
+    const plain = ownPeerIdPredicate(parts("agency-a"));
+    expect(plain("agency-a")).toBe(true);
+    expect(plain("agency-b")).toBe(false);
   });
 });
 

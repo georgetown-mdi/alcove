@@ -1734,6 +1734,18 @@ describe("filedrop rendezvous facilitation", () => {
       ),
     ).toContain("holds an earlier exchange's files");
   });
+
+  test("under a peer_id with fields, a partner's hello raises no lead", async () => {
+    const templated = validIntent({
+      options: { peerId: "site-%Y%m%d", timestampInFilename: true },
+    });
+    expect(
+      await notEmptyLeadFor(templated, "county-health-hello-48.json"),
+    ).toBeUndefined();
+    expect(
+      await notEmptyLeadFor(templated, "site-20261207-hello-48.json"),
+    ).toContain("holds an earlier exchange's files");
+  });
 });
 
 describe("a split-provisioned filedrop console", () => {

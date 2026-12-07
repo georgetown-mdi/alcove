@@ -1903,11 +1903,47 @@ describe("a partner's hello is not an earlier exchange's file", () => {
     expect(listing).toContain("county-health-hello-48.json");
   });
 
-  test("a hello is listed where a peer id with fields could have written it", () => {
-    const [, listing] = legContentWarnings(["county-health-hello-48.json"], {
-      ownPeerId: "county-health-%K",
+  describe("under a peer id with fields or an escaped '%'", () => {
+    for (const ownPeerId of ["site-%Y%m%d", "county-health-%K", "a%%b"])
+      test(`${ownPeerId}: a lone partner hello raises no leftover warning`, () => {
+        expect(legContentWarnings([partnerHello], { ownPeerId })).toEqual([]);
+        expect(
+          legContentWarnings([partnerHello], {
+            ownPeerId,
+            leg: "inbound",
+            retainFiles: true,
+          }),
+        ).toEqual([]);
+      });
+
+    test("a hello the template could have written is this party's and is listed", () => {
+      for (const [ownPeerId, ownHello] of [
+        ["site-%Y%m%d", "site-20261207-hello-48.json"],
+        ["county-health-%K", "county-health-0123456789abcdef-hello-48.json"],
+        ["a%%b", "a%b-hello-48.json"],
+      ]) {
+        const [lead, listing] = legContentWarnings([ownHello], { ownPeerId });
+        expect(lead, ownPeerId).toContain("holds an earlier exchange's files");
+        expect(listing, ownPeerId).toContain(ownHello);
+      }
     });
-    expect(listing).toContain("county-health-hello-48.json");
+
+    test("a file that is not a partner hello is still listed beside one", () => {
+      const lock = "site-20261207-3f2a9c1e-lock.json";
+      const [lead, listing] = legContentWarnings([partnerHello, lock], {
+        ownPeerId: "site-%Y%m%d",
+      });
+      expect(lead).toContain("holds an earlier exchange's files");
+      expect(listing).toContain(lock);
+      expect(listing).not.toContain(partnerHello);
+    });
+
+    test("a peer id that does not parse leaves every hello listed", () => {
+      const [, listing] = legContentWarnings([partnerHello], {
+        ownPeerId: "site-%q",
+      });
+      expect(listing).toContain(partnerHello);
+    });
   });
 
   test("a hello with no writer id is listed", () => {
