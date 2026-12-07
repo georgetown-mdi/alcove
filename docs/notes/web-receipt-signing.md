@@ -8,7 +8,7 @@ _Status: built, for the core signer (section 5), the browser's store of signing 
 The maintainer ruled that the hosted web app signs exchange receipts, one-off and recurring, as the CLI and console do under `signing.mode: certificate`.
 Every part states the maintainer's choice (owner ruling, 2026-12-01): parts 1 and 4 as a design review settled them and the maintainer ratified them, parts 2 and 3 as the maintainer ruled them.
 The saved exchange's record (stage 4a) names the identity by fingerprint and keeps the partner pin. Stage 4b runs such an exchange on a schedule, files each scheduled run's receipt with its results, and adds the exchange page's receipt setting; it has no partner fingerprint setting, since a re-invite is the way to pin again. A command-line exchange that signs imports with its key file and the identity the operator chooses for it, and the command-line export writes its signing block back with the pin and an `identity_file` (stage 4c); such an exchange runs on a schedule as one saved from a signed run does.
-The normative rows are in [PROTOCOL.md](../spec/PROTOCOL.md#signing-identity-and-certificate-pinning), [EXCHANGE_RECORD.md](../spec/EXCHANGE_RECORD.md#signed-receipt) and [CREDENTIAL_STORAGE.md](../spec/CREDENTIAL_STORAGE.md#browser-signing-identities); this note does not restate them.
+The normative rows are in [SIGNED_RECEIPT.md](../spec/SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning), [EXCHANGE_RECORD.md](../spec/EXCHANGE_RECORD.md#signed-receipt) and [CREDENTIAL_STORAGE.md](../spec/CREDENTIAL_STORAGE.md#browser-signing-identities); this note does not restate them.
 See [docs/notes/README.md](README.md)._
 
 At `256e68cf8` the web app signed nothing.
@@ -54,7 +54,7 @@ Stage 2's own unit test makes the first two signing measurements a check.
 - A browser key and a CLI key differ in who can sign with them.
   The browser key can be used by any script the app's origin serves and by anyone who opens the profile, and Chromium writes its bytes unencrypted to disk (`docs/spec/CREDENTIAL_STORAGE.md:630-637`).
   The CLI key is a plaintext file under owner-only permissions (`docs/SECURITY_DESIGN.md`, Custody and persistence).
-  The browser build also has no validated module beneath its signing path (`docs/spec/PROTOCOL.md:1613`).
+  The browser build also has no validated module beneath its signing path (`docs/spec/SIGNED_RECEIPT.md`, Module boundary).
 
 ### The options
 
@@ -106,7 +106,7 @@ The docs state this limit where they describe what a receipt proves.
 - Browser storage is lost without warning: Safari deletes a site's IndexedDB after about seven days of Safari use without an interaction on the site, `navigator.storage.persist()` is best-effort, storage pressure evicts, and clearing site data removes it (`docs/MANAGED_EXCHANGE.md:1365-1392`).
   The app already asks for persistent storage (`apps/web/src/psi/managed/managedExchangeStore.ts:226-240`).
 - The managed-exchange backup restores records and never a key (`CREDENTIAL_STORAGE.md:610-617`).
-- A partner whose pin no longer matches refuses at the terms exchange with `PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON` (`packages/core/src/partnerAbortFrame.ts:167`), before any linkage key or payload row moves, and leaves its pin unchanged (`PROTOCOL.md:1595`).
+- A partner whose pin no longer matches refuses at the terms exchange with `PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON` (`packages/core/src/partnerAbortFrame.ts:167`), before any linkage key or payload row moves, and leaves its pin unchanged (`SIGNED_RECEIPT.md`, Certificate presentation and first-contact pinning).
 - The browser maps no certificate abort reason to its own copy: `partnerRefusalCopy` knows two PSI reasons and nothing else (`apps/web/src/exchange/useInviterExchange.ts:356-376`).
 
 ### The options
@@ -160,7 +160,7 @@ Every path to a new key needs the re-key path explained where it is met (`.claud
 
 ### The facts
 
-- A certificate authorizes exactly the identity it states, compared over the full canonical string, and a party using another name needs another certificate (`PROTOCOL.md:1620`).
+- A certificate authorizes exactly the identity it states, compared over the full canonical string, and a party using another name needs another certificate (`SIGNED_RECEIPT.md`, Identity binding).
 - The CLI refuses a run whose own certificate does not authorize the name in its terms, before any linkage key or payload row crosses (`signingChecks.ts:167`).
 - The console keeps one identity per mount, bound when it is created, and meets a different name in the terms with a refusal that states both remedies, using the bound name or re-keying, and offers neither as a button ([console-signing-identity-custody.md](console-signing-identity-custody.md#why-a-name-the-terms-do-not-state-is-refused-too-and-guided-rather-than-re-bound)).
 - The web app takes the party's name on each exchange, trimmed, as its terms identity (`apps/web/src/exchange/DirectExchangeScreen.tsx:213`; the acceptor's "Your name or agency" field, `apps/web/src/exchange/AcceptorScreen.tsx:1619`).
@@ -176,7 +176,7 @@ Every path to a new key needs the re-key path explained where it is met (`.claud
   The profile needs a list of identities to show and delete.
 - **C. One identity per exchange**, as the SFTP client key is.
   A changed name is a new key, and a lost key touches one partnership.
-  A partner pinning this party in one exchange has nothing to reuse in the next, where the spec models one identity reused across exchanges and partners (`PROTOCOL.md:1581`).
+  A partner pinning this party in one exchange has nothing to reuse in the next, where the spec models one identity reused across exchanges and partners (`SIGNED_RECEIPT.md`, Signing identity and certificate pinning).
 
 ### The design review
 
@@ -208,7 +208,7 @@ A, one identity bound to the profile, is declined.
 ### The facts
 
 - Every web exchange runs the authenticated key exchange, so a one-off has the session key the signed-receipt step needs (`apps/web/src/psi/exchangeLifecycle.ts:582-587`).
-- With no pin on file, a party adopts the fingerprint presented at the terms exchange, after checking that the certificate verifies and authorizes the partner's agreed identity, and reports it (`PROTOCOL.md:1592`).
+- With no pin on file, a party adopts the fingerprint presented at the terms exchange, after checking that the certificate verifies and authorizes the partner's agreed identity, and reports it (`SIGNED_RECEIPT.md`, Certificate presentation and first-contact pinning).
   Its anchor is the channel the invitation and shared secret travelled, and nothing else (`SECURITY_DESIGN.md`, Pinned self-signed trust model).
 - A one-off web exchange stores nothing (`exchangeLifecycle.ts:565-567`).
 - The product principle: a second out-of-band message is no more trustworthy than the invitation, so it adds no protection (`.claude/product-principles.md`, The invitation channel is trusted).
@@ -315,7 +315,7 @@ The recurring exchange's receipt setting is in 4b rather than 3: offering it bef
 
 ## See also
 
-- [PROTOCOL.md](../spec/PROTOCOL.md#signing-identity-and-certificate-pinning) - the certificate, the pin, and identity binding
+- [SIGNED_RECEIPT.md](../spec/SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning) - the certificate, the pin, and identity binding
 - [EXCHANGE_RECORD.md](../spec/EXCHANGE_RECORD.md#signed-receipt) - the signed receipt's bytes and file
 - [CREDENTIAL_STORAGE.md](../spec/CREDENTIAL_STORAGE.md#browser-signing-identities) - how the browser holds its signing identities, on the pattern of its SFTP client key
 - [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#receipt-signing-identities) - custody and the pinned self-signed trust model

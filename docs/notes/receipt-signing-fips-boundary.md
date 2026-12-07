@@ -13,7 +13,7 @@ result. It extends the signing-identity decision in
 [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#receipt-signing-identities) rather
 than replacing it: the pinned self-signed trust model is untouched. The
 normative constructions are specified in
-[PROTOCOL.md](../spec/PROTOCOL.md#signing-identity-and-certificate-pinning) and
+[SIGNED_RECEIPT.md](../spec/SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning) and
 [EXCHANGE_RECORD.md](../spec/EXCHANGE_RECORD.md#signed-receipt); the provider
 measurements and certificate readings underneath the reasoning are in
 [fips-provider-surface.md](fips-provider-surface.md). See
@@ -65,7 +65,7 @@ for why the measurement that makes it look available is not a green light.
 Both signing operations run ECDSA over P-256 through `crypto.subtle`. The
 normative constructions -- the certificate body, the EC JWK public key, the
 pinned signature encoding, and the load-time rejections -- are specified in
-[PROTOCOL.md](../spec/PROTOCOL.md#signing-identity-and-certificate-pinning) and
+[SIGNED_RECEIPT.md](../spec/SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning) and
 [EXCHANGE_RECORD.md](../spec/EXCHANGE_RECORD.md#signed-receipt); this record
 keeps the reasoning and the two design choices the decision left open
 (below).
@@ -78,7 +78,7 @@ In the order the reasons matter.
 non-approved status is undiluted.** The signed-receipt step runs at the
 conclusion of a successful exchange, after the payload exchange -- it is evidence
 collection over a completed exchange, not a gate
-([PROTOCOL.md](../spec/PROTOCOL.md#the-signed-receipt-step)). The data has
+([SIGNED_RECEIPT.md](../spec/SIGNED_RECEIPT.md#the-signed-receipt-step)). The data has
 already moved before any signature exists. The receipt contains no payload
 contents and no key material, and the exchange's authentication anchor is the
 pre-shared secret in the handshake, not the signing identity. A reviewer asking
@@ -149,14 +149,14 @@ harmful move.
 
 ## What the migration surrenders, and what it does not
 
-[PROTOCOL.md](../spec/PROTOCOL.md#signing-identity-and-certificate-pinning)
+[SIGNED_RECEIPT.md](../spec/SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning)
 credits Ed25519 with three properties. Each was measured against WebCrypto ECDSA
 on the runtime this project targets rather than reasoned from documentation.
 
 **Single canonical encoding is not surrendered.** WebCrypto ECDSA emits a fixed
 64-byte raw `r || s` -- the fixed-width concatenation of IEEE Std 1363-2000's
 informative Annex E.3.1, specified in
-[PROTOCOL.md](../spec/PROTOCOL.md#signing-identity-and-certificate-pinning) --
+[SIGNED_RECEIPT.md](../spec/SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning) --
 never a DER structure, the first signature byte not being `0x30`. The encoding
 latitude that makes ECDSA signatures a canonicalization hazard elsewhere does
 not arise through this call surface. The
@@ -267,7 +267,7 @@ name, and the service the call lands on is not established here.
 - That the receipt is non-repudiable in a stronger sense because the algorithm
   changed. What a receipt proves is bounded by its trust model, not its
   primitive, and that boundary is stated in
-  [PROTOCOL.md](../spec/PROTOCOL.md#signing-identity-and-certificate-pinning).
+  [SIGNED_RECEIPT.md](../spec/SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning).
 
 ## The two questions the migration decided
 
@@ -358,7 +358,7 @@ before it is relied on again.
 
 - [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#receipt-signing-identities) -- the
   signing-identity decision this record extends, and the custody model.
-- [PROTOCOL.md](../spec/PROTOCOL.md#signing-identity-and-certificate-pinning) --
+- [SIGNED_RECEIPT.md](../spec/SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning) --
   the normative constructions: the certificate document, the self-signature, the
   fingerprint, and the signed-receipt step.
 - [EXCHANGE_RECORD.md](../spec/EXCHANGE_RECORD.md#signed-receipt) -- the receipt

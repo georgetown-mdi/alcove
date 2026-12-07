@@ -115,6 +115,7 @@ export const BOUNDARIES = [
       "PROTOCOL",
       "KEY_EXCHANGE",
       "PSI_C",
+      "SIGNED_RECEIPT",
       "SHARED_SECRET_ROTATION",
       "RELAY_CREDENTIALS",
       "RELAY_REGISTRAR",

@@ -91,7 +91,8 @@ import { declarePositionals } from "../util/positionals";
 import { csvDelimiterFlag, parseOrExit, singleValue } from "../util/flags";
 import { configureLogging, logLevelFlag } from "../util/logging";
 
-// Specified in docs/CLI.md, "Verifying a receipt", and docs/spec/PROTOCOL.md.
+// Specified in docs/CLI.md, "Verifying a receipt", and
+// docs/spec/SIGNED_RECEIPT.md.
 
 export function builder(cmd: Argv): Argv {
   const beforeLogging = addCsvDelimiterOption(

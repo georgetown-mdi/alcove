@@ -419,7 +419,7 @@ deadline for systems in its categories.
   p. 16), beside the stateful LMS, HSS, XMSS, and XMSS^MT of SP 800-208.
 - **What a change touches.** The certificate's format version and the signing
   identity's discriminant "move together with the signature scheme"
-  ([PROTOCOL.md](../spec/PROTOCOL.md#signing-identity-and-certificate-pinning)),
+  ([SIGNED_RECEIPT.md](../spec/SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning)),
   and a new key is a new fingerprint, which invalidates every pin a partner
   has recorded for the old one.
 - **Measured.** ML-DSA-65 through `crypto.subtle` passes in Node and
@@ -852,7 +852,7 @@ concatenated.
 - **Browser.** It must keep a static private key across runs in browser
   storage, a long-lived secret the web application does not hold today: its
   exchanges pass no signing identity to the receipt step
-  ([PROTOCOL.md](../spec/PROTOCOL.md#the-signed-receipt-step)), and its at-rest
+  ([SIGNED_RECEIPT.md](../spec/SIGNED_RECEIPT.md#the-signed-receipt-step)), and its at-rest
   posture is the weaker one
   ([SECURITY_DESIGN.md](../SECURITY_DESIGN.md#why-the-browser-at-rest-secret-is-weaker-than-the-cli-on-disk-key)).
   A one-shot exchange has nowhere to keep it.
