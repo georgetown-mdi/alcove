@@ -6212,8 +6212,7 @@ describe("handler: an invitation stating the inviter's signing fingerprint pins 
         expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
         const stderr = stderrWrites.join("");
         expect(stderr).toContain(
-          "could not write your partner's signing fingerprint into the " +
-            "configuration for this acceptance",
+          `could not write your partner's signing fingerprint into ${configFile} for this acceptance`,
         );
         expect(stderr).toContain("EACCES");
         expect(fs.readFileSync(configFile, "utf8")).toBe(before);

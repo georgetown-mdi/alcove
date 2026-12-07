@@ -1635,7 +1635,7 @@ export async function handler(argv: Arguments): Promise<void> {
           const keptPinRefresh = refuseLocalWriteFault(
             ACCEPT_PROVISIONING_COMMAND,
             {
-              what: "your partner's signing fingerprint into the configuration",
+              what: `your partner's signing fingerprint into ${redactAndRenderOperatorSuppliedText(operatorSuppliedText(options.configFile))}`,
             },
             () =>
               persistAcceptedPartnerFingerprint(
