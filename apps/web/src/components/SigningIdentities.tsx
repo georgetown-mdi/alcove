@@ -93,7 +93,12 @@ export function SaveCertificateButton({
  * or the section unmounting; a refused or failed make or load leaves it
  * offered, its alert shown beside the refusal.
  */
-export function SigningIdentities() {
+export function SigningIdentities({
+  onChanged,
+}: {
+  /** Called once a make, load, or delete has changed the identities held. */
+  onChanged?: () => void;
+} = {}) {
   const [listing, setListing] = useState<Array<SigningIdentityListing>>();
   const [unreadable, setUnreadable] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(NO_OUTCOME);
@@ -135,6 +140,7 @@ export function SigningIdentities() {
   function settle() {
     setBusy(false);
     reload();
+    onChanged?.();
   }
 
   function make() {
@@ -242,7 +248,10 @@ export function SigningIdentities() {
                   : entry.storedUnder
               }
               entry={entry}
-              onDeleted={reload}
+              onDeleted={() => {
+                reload();
+                onChanged?.();
+              }}
             />
           ))}
         </ul>

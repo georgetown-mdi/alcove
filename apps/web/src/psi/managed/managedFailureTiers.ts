@@ -51,6 +51,12 @@ import type { ManagedLocalState } from "./managedLocalStateShape";
  * - `"refused-partner-certificate"` -- this exchange signs and refused the
  *   certificate the partner presented, before any key or data moved (a
  *   re-invite, whose first run pins the partner's certificate again).
+ * - `"partner-stopped-signing"` -- this exchange signs and the partner
+ *   presented no certificate, before any key or data moved (the partner signs
+ *   again, or this exchange stops signing).
+ * - `"signing-identity-missing"` -- this browser holds no usable identity
+ *   under the fingerprint the exchange signs with, so the run stopped before
+ *   connecting (load the identity from its file).
  * - `"partner-protocol-refusal"` -- this party refused what the partner sent
  *   as not following the exchange protocol (the two parties compare their
  *   versions of Alcove).
@@ -91,6 +97,8 @@ export type ManagedFailureTier =
   | "partner-refused-terms"
   | "partner-refused-certificate"
   | "refused-partner-certificate"
+  | "partner-stopped-signing"
+  | "signing-identity-missing"
   | "partner-protocol-refusal"
   | "partner-stop-at-matching-start"
   | "custody-unreadable"
@@ -323,6 +331,10 @@ function recordedFailureTier(
     return "partner-refused-certificate";
   if (lastRun.failureKind === "refused-partner-certificate")
     return "refused-partner-certificate";
+  if (lastRun.failureKind === "partner-stopped-signing")
+    return "partner-stopped-signing";
+  if (lastRun.failureKind === "signing-identity-missing")
+    return "signing-identity-missing";
   if (lastRun.failureKind === "partner-protocol-refusal")
     return "partner-protocol-refusal";
   if (lastRun.failureKind === "partner-stop-at-matching-start")

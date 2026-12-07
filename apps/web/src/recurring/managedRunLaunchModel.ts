@@ -44,17 +44,22 @@ import {
   PARTNER_SET_TOO_LARGE_REMEDY,
   PARTNER_SET_TOO_LARGE_TITLE,
   PARTNER_STOPPED_RESPONDING_TITLE,
+  PARTNER_STOPPED_SIGNING_PROBLEM,
+  PARTNER_STOPPED_SIGNING_REMEDY,
+  PARTNER_STOPPED_SIGNING_TITLE,
   PARTNER_STOP_AT_MATCHING_START_MESSAGE,
   PARTNER_STOP_AT_MATCHING_START_TITLE,
   RAN_ELSEWHERE_IMPORT_REMEDY,
   RECORDED_PARTNER_PROTOCOL_REFUSAL_REMEDY,
   RECORDED_PARTNER_STOPPED_RESPONDING_MESSAGE,
+  RECORDED_SIGNING_IDENTITY_MISSING_TITLE,
   RECURRING_CERTIFICATE_REMEDY,
   REFUSED_PARTNER_CERTIFICATE_PROBLEM,
   REFUSED_PARTNER_CERTIFICATE_TITLE,
   REINVITE_IF_RUNS_KEEP_FAILING,
   SHARD_STALLED_MESSAGE,
   SHARD_STALLED_TITLE,
+  SIGNING_IDENTITY_MISSING_TITLE,
   SINGLE_COLUMN_DELIMITER_REMEDY,
   STORAGE_FAILURE_TITLE,
   TERMS_CHANGE_FAILURE_TITLE,
@@ -67,7 +72,9 @@ import {
   partnerProtocolRefusalCopy,
   partnerProtocolRefusalMessage,
   partnerStoppedRespondingCopy,
+  recordedSigningIdentityMissingMessage,
   refusedPartnerCertificateRemedy,
+  signingIdentityMissingMessage,
   tooLargeFailureTitle,
   tooLargeSetProblem,
 } from "@psi/managed/managedFailureCopy";
@@ -755,23 +762,56 @@ function refusedPartnerCertificateFailure(
   };
 }
 
+/** The state of a run of an exchange that signs, stopped at the terms
+ * exchange because the partner presented no signing certificate, live or
+ * recorded. Not the retry state, and no re-invite: a new invitation meets the
+ * same refusal until the partner signs or this exchange stops signing. */
+function partnerStoppedSigningFailure(
+  opening: "The run" | "The last run",
+): ManagedRunFailure {
+  return {
+    kind: "partner-stopped-signing",
+    title: PARTNER_STOPPED_SIGNING_TITLE,
+    message:
+      `${opening} stopped because ${PARTNER_STOPPED_SIGNING_PROBLEM}. It ` +
+      "stopped before any linkage key or data was sent. Running it again " +
+      `stops the same way. ${PARTNER_STOPPED_SIGNING_REMEDY}`,
+    recovery: "ask-partner",
+  };
+}
+
 /** The state of a run of an exchange that signs, stopped before connecting
  * because this browser holds no usable identity under the fingerprint the
- * exchange signs with. Not the retry state: the run stops the same way until
- * the identity is loaded here. */
+ * exchange signs with, as a live launch reads it off its error. Not the retry
+ * state: the run stops the same way until the identity is loaded here. */
 function signingIdentityMissingFailure(
-  error: ManagedSigningIdentityMissingError,
+  fingerprint: string,
+  record: ManagedExchangeRecord,
 ): ManagedRunFailure {
   return {
     kind: "signing-identity-missing",
-    title: "This browser does not hold this exchange's signing identity",
-    message:
-      "This exchange signs its receipts with the signing identity whose " +
-      `fingerprint is ${error.fingerprint}, and this browser does not hold ` +
-      "it in a form it can sign with, so the run stopped before connecting " +
-      "and nothing left this device. Load the identity from its file with " +
-      "'Load an identity from a file' under 'Signing identities' on the home " +
-      "page, then run this exchange again.",
+    title: SIGNING_IDENTITY_MISSING_TITLE,
+    message: signingIdentityMissingMessage(
+      fingerprint,
+      record.side ?? "inviter",
+    ),
+    recovery: "none",
+  };
+}
+
+/** {@link signingIdentityMissingFailure} read back from the record, which
+ * keeps no fingerprint from the run: the setting may have changed or the
+ * identity been loaded since, so the copy is in the past tense. */
+function recordedSigningIdentityMissingFailure(
+  record: ManagedExchangeRecord,
+): ManagedRunFailure {
+  return {
+    kind: "signing-identity-missing",
+    title: RECORDED_SIGNING_IDENTITY_MISSING_TITLE,
+    message: recordedSigningIdentityMissingMessage(
+      managedSigningFingerprint(record) !== undefined,
+      record.side ?? "inviter",
+    ),
     recovery: "none",
   };
 }
@@ -988,6 +1028,10 @@ export function managedRunTierFailure(
       return recordedPartnerRefusedCertificateFailure(record);
     case "refused-partner-certificate":
       return refusedPartnerCertificateFailure(record);
+    case "partner-stopped-signing":
+      return partnerStoppedSigningFailure("The last run");
+    case "signing-identity-missing":
+      return recordedSigningIdentityMissingFailure(record);
     case "partner-protocol-refusal":
       return RECORDED_PARTNER_PROTOCOL_REFUSAL_FAILURE;
     case "partner-stop-at-matching-start":
@@ -1113,6 +1157,8 @@ export const MANAGED_RUN_NON_DISCLOSURE_ATTESTATION: Readonly<
   "partner-refused-terms": "alert-copy",
   "partner-refused-certificate": "none",
   "refused-partner-certificate": "alert-copy",
+  "partner-stopped-signing": "alert-copy",
+  "signing-identity-missing": "alert-copy",
   "partner-protocol-refusal": "none",
   "partner-stop-at-matching-start": "none",
   "partner-stopped-responding": "none",
@@ -1191,6 +1237,7 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   "partner-refused-set": "withheld",
   "partner-refused-certificate": "withheld",
   "refused-partner-certificate": "withheld",
+  "partner-stopped-signing": "withheld",
   "signing-identity-missing": "withheld",
   "partner-storage": "withheld",
   "terms-change": "withheld",
@@ -1349,11 +1396,16 @@ function classifyLaunchState(
         return partnerRefusedCertificateFailure(cause, records.afterRun);
       break;
     }
+    case "partner-stopped-signing":
+      return partnerStoppedSigningFailure("The run");
     case "refused-partner-certificate":
       return refusedPartnerCertificateFailure(records.afterRun);
     case "signing-identity-missing":
       if (error instanceof ManagedSigningIdentityMissingError)
-        return signingIdentityMissingFailure(error);
+        return signingIdentityMissingFailure(
+          error.fingerprint,
+          records.afterRun,
+        );
       break;
     case "partner-protocol-refusal":
       if (isPartnerStopAtMatchingStart(error))

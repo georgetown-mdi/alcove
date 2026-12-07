@@ -16,7 +16,6 @@ import { downloadBlob, triggerBlobDownload } from "@components/blobDownload";
 import {
   MAX_RECENT_RUNS,
   managedOwnRelayRead,
-  managedSigningFingerprint,
   runnableManagedExchange,
 } from "@psi/managed/managedExchangeRecord";
 import {
@@ -116,6 +115,7 @@ import { KeepRunningSection } from "./KeepRunningSection";
 import { LocalDocumentFields } from "./LocalDocumentFields";
 import { MANAGED_SCHEDULE_SECTION_ID } from "./managedSectionIds";
 import { ManagedConnectionSettings } from "./ManagedConnectionSettings";
+import { ManagedReceiptSetting } from "./ManagedReceiptSetting";
 import { ManagedRelayRegistration } from "./ManagedRelayRegistration";
 import { ManagedTermsUpdate } from "./ManagedTermsUpdate";
 import { useInputFileModifiedAt } from "./useInputFileModifiedAt";
@@ -302,6 +302,11 @@ export function ManagedExchangeDetail({
         !isConsoleBuild() &&
         record.exchangeFile.connection.channel === "webrtc" && (
           <ManagedConnectionSettings record={record} onSave={saveLocalFields} />
+        )}
+      {runnableManagedExchange(record) &&
+        !isConsoleBuild() &&
+        record.exchangeFile.connection.channel === "webrtc" && (
+          <ManagedReceiptSetting record={record} onSave={saveLocalFields} />
         )}
       {runnableManagedExchange(record) && relayRegistrationShown && (
         <ManagedRelayRegistration
@@ -587,9 +592,6 @@ function LocalFieldsEditor({
       : buildScheduleFromEntry(schedule, Date.now(), record.schedule);
   }
 
-  // A signing record holds no schedule (the record schema refuses one).
-  const signsReceipts = managedSigningFingerprint(record) !== undefined;
-
   function save() {
     if (!canSave) return;
     // The schedule is a three-way edit: a resolved cadence to write, null to drop
@@ -614,12 +616,7 @@ function LocalFieldsEditor({
       <LocalLabelField draft={draft} />
       <Checkbox
         label="Run this exchange on an agreed schedule"
-        description={
-          signsReceipts
-            ? "This exchange signs receipts, and an exchange that signs receipts cannot run on a schedule yet. Run it from this page."
-            : "Enter the cadence and window you agreed on with your partner. It is never sent anywhere."
-        }
-        disabled={signsReceipts}
+        description="Enter the cadence and window you agreed on with your partner. It is never sent anywhere."
         checked={scheduleEnabled}
         onChange={(event) => {
           setScheduleEnabled(event.currentTarget.checked);
@@ -1159,6 +1156,10 @@ export function ParkedResultsView({
       ) : (
         rows.map((row) => {
           const parked = row.entry.kind === "results" ? row.entry : undefined;
+          const receipt =
+            "receipt" in row.entry && row.entry.receipt?.kind === "kept"
+              ? row.entry.receipt
+              : undefined;
           return (
             <div key={row.runAt} className={styles.dlRow}>
               <span className={styles.dlLabel}>{row.when}</span>
@@ -1172,10 +1173,21 @@ export function ParkedResultsView({
                   Download result
                 </Button>
               )}
+              {receipt !== undefined && (
+                <Button
+                  variant="light"
+                  mt="xs"
+                  onClick={() =>
+                    downloadBlob(receipt.fileName, receipt.receipt)
+                  }
+                >
+                  Download signed receipt
+                </Button>
+              )}
               <span
                 className={`${styles.dlNote} ${styles.small} ${styles.sub}`}
               >
-                {parked !== undefined
+                {parked !== undefined || receipt !== undefined
                   ? `Kept until ${row.until}.`
                   : `Recorded here until ${row.until}.`}
               </span>

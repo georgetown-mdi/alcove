@@ -373,11 +373,17 @@ export type ManagedExchangeRunOutcome =
  * signed exchange set up again; on an exchange that signs, it means the
  * partner holds another fingerprint for this party. A
  * `"refused-partner-certificate"` stop (this run refused the certificate the
- * partner presented: none, unreadable, not its own, not for the partner's
- * name, or not the fingerprint the exchange pinned) is met at the terms
- * exchange, before any linkage key or data moves, and is not retryable: the
- * same certificate refuses identically until the pin or the partner's
- * signing changes. A
+ * partner presented: unreadable, not its own, not for the partner's name, or
+ * not the fingerprint the exchange pinned) is met at the terms exchange,
+ * before any linkage key or data moves, and is not retryable: the same
+ * certificate refuses identically until the pin or the partner's signing
+ * changes. A `"partner-stopped-signing"` stop is the same refusal of a
+ * partner that presented no certificate at all, held apart because a
+ * re-invite does not answer it: the partner signs again, or this exchange
+ * stops signing. A `"signing-identity-missing"` stop (this browser holds no
+ * usable identity under the fingerprint the exchange signs with) is met
+ * before connecting, with nothing sent, and refuses identically until the
+ * identity is loaded or the exchange's signing changes. A
  * `"partner-stop-at-matching-start"` stop (the partner's first message of
  * matching was its local-fault abort) is met at the start of matching, after
  * sets of this party's may have moved; its remedy is the two parties running
@@ -402,6 +408,8 @@ export type ManagedExchangeFailureKind =
   | "partner-protocol-refusal"
   | "partner-refused-certificate"
   | "refused-partner-certificate"
+  | "partner-stopped-signing"
+  | "signing-identity-missing"
   | "partner-stop-at-matching-start"
   | "partner-stopped-responding"
   | "shard-stalled"
@@ -790,6 +798,8 @@ export const lastRunSchema: ZodType<ManagedExchangeLastRun> = z.object({
       "partner-protocol-refusal",
       "partner-refused-certificate",
       "refused-partner-certificate",
+      "partner-stopped-signing",
+      "signing-identity-missing",
       "partner-stop-at-matching-start",
       "partner-stopped-responding",
       "shard-stalled",
@@ -1005,9 +1015,8 @@ function secretBoundFieldHeld(
  * its run is the same one. `side` is held exactly when the connection is
  * webrtc, the one channel whose document names a `role` for it to stand for.
  *
- * The last two bound a browser signing identity: it is held only beside a
- * `certificate` signing block, the one mode it meets, and never beside a
- * schedule, since a scheduled run here does not sign yet.
+ * The last binds a browser signing identity to a `certificate` signing block,
+ * the one mode it meets.
  */
 const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
   .object({
@@ -1115,15 +1124,6 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
       message:
         "a signing identity is held only beside a document whose signing " +
         "mode is certificate",
-    },
-  )
-  .refine(
-    (record) =>
-      record.signingIdentity.kind === "none" || record.schedule === undefined,
-    {
-      message:
-        "a record holding a signing identity holds no schedule: this app " +
-        "does not yet run a signing exchange on a schedule",
     },
   );
 
@@ -3059,6 +3059,35 @@ export interface ManagedExchangeLocalEdits {
   /** A new coordination server for the document's webrtc connection, held
    * to the validation its runs apply. */
   signalingServer?: Pick<WebRTCExchangeLocator, "host" | "port" | "path">;
+  /** The fingerprint of the browser identity the exchange signs its receipts
+   * with, or `null` to sign nothing ({@link signingWithIdentity}). */
+  signingIdentity?: string | null;
+}
+
+/**
+ * The record fields a receipt-setting edit sets: the browser identity and a
+ * `certificate` signing block keeping the partner pin a certificate block
+ * already holds, or, for `null`, no identity and no signing block.
+ */
+function signingWithIdentity(
+  exchangeFile: ExchangeSpec,
+  fingerprint: string | null,
+): Pick<ManagedExchangeRecord, "exchangeFile" | "signingIdentity"> {
+  const { signing, ...rest } = exchangeFile;
+  if (fingerprint === null)
+    return { exchangeFile: rest, signingIdentity: NO_SIGNING_IDENTITY };
+  const pin =
+    signing?.mode === "certificate" ? signing.partnerFingerprint : undefined;
+  return {
+    exchangeFile: {
+      ...rest,
+      signing: {
+        mode: "certificate",
+        ...(pin !== undefined ? { partnerFingerprint: pin } : {}),
+      },
+    },
+    signingIdentity: { kind: "browser", fingerprint },
+  };
 }
 
 /** The edits that change the document rather than a record field. */
@@ -3125,9 +3154,9 @@ function connectionWithSignalingServer(
 /**
  * Apply local edits to a record, producing a validated new record. Only the
  * label, schedule, max-token-age policy, the document's five per-party
- * settings, and the connection settings update in place; a `null` drops the
- * corresponding optional field. The
- * result is re-validated through the schema, so an over-long label, a refused
+ * settings, the connection settings, and the receipt setting update in place;
+ * a `null` drops the corresponding optional field. The result is
+ * re-validated through the schema, so an over-long label, a refused
  * delimiter, an allowed relay not of core's entry form, or an own-columns or
  * matched-key choice on terms that cannot act on it is rejected here exactly
  * as at create or import. The input record is not mutated.
@@ -3172,6 +3201,11 @@ export function applyManagedExchangeLocalEdits(
         edits.signalingServer,
       ),
     };
+  if (edits.signingIdentity !== undefined)
+    Object.assign(
+      next,
+      signingWithIdentity(next.exchangeFile, edits.signingIdentity),
+    );
   setOrDelete(next, "ownRelay", edits.ownRelay);
   if (edits.defaultRelayOn === true) next.defaultRelayOn = true;
   else if (edits.defaultRelayOn === false) delete next.defaultRelayOn;

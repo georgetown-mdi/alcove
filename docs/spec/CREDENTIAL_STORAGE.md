@@ -737,7 +737,12 @@ the ECDSA P-256 private key that signs for it. The code is
   signed run keeps the identity's fingerprint and the partner's pin in its
   record ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#persisted-across-runs)).
   Each run loads the identity by that fingerprint through the checked read
-  above, and stops before connecting where none is usable.
+  above, and stops before connecting where none is usable. A scheduled run
+  does the same with nobody present, so the stored `CryptoKey` signs a receipt
+  for each scheduled run while the app is open. The exchange's page changes
+  which identity the exchange signs with, or turns signing off, through the
+  same calls as the list; it takes only an identity whose certificate names the
+  party name the agreed terms state.
 - **A stated limit: an exchange that signs does not run on a schedule yet.**
   It runs only when the operator starts it.
 

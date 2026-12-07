@@ -82,7 +82,7 @@ export function ManageExchangeOffer({
    * identically; undefined keeps the generic try-again copy. */
   refusal?: AlertContent;
   /** Whether the run signed a receipt, which the saved exchange keeps doing
-   * with the same identity, and which keeps it off a schedule. */
+   * with the same identity. */
   signs?: boolean;
   onManage: (choices: ManageOfferChoices) => void;
 }) {
@@ -184,15 +184,14 @@ export function ManageExchangeOffer({
       </p>
       <p className={`${styles.small} ${styles.sub}`}>
         {workingDirectoryGrantSupported()
-          ? `After saving, its page lets you choose a folder for each run's ${MANAGED_INPUT_FILE_NAME}${signs ? "." : " and set a schedule."}`
+          ? `After saving, its page lets you choose a folder for each run's ${MANAGED_INPUT_FILE_NAME} and set a schedule.`
           : "You will choose your input file for each run. This browser cannot give a site a folder to read it from."}
       </p>
       {signs && (
         <p className={`${styles.small} ${styles.sub}`}>
           Each run signs a receipt with the identity this run signed with, and
           checks your partner's certificate against the one they presented here.
-          An exchange that signs receipts cannot run on a schedule yet, so you
-          run it from its page.
+          You can turn receipts off on its page.
         </p>
       )}
       <TextInput

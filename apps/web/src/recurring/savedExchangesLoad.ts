@@ -42,6 +42,23 @@ export interface SavedExchangesLoadDeps {
   listLocalState: () => Promise<Map<string, ManagedLocalState>>;
   /** The instant the rows are derived as of (the expiry note is `now`-relative). */
   now: () => number;
+  /** The fingerprints of the signing identities this browser can sign with,
+   * for the rows' missing-identity line. A rejection states nothing about
+   * any row rather than failing the load; absent, no row states it. */
+  listHeldIdentities?: () => Promise<ReadonlySet<string>>;
+}
+
+/** The fingerprints {@link SavedExchangesLoadDeps.listHeldIdentities} reads,
+ * or `undefined` where it is absent or rejects. */
+async function heldIdentities(
+  deps: SavedExchangesLoadDeps,
+): Promise<ReadonlySet<string> | undefined> {
+  if (deps.listHeldIdentities === undefined) return undefined;
+  try {
+    return await deps.listHeldIdentities();
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -63,13 +80,14 @@ export async function loadSavedExchanges(
     return { kind: "unavailable" };
   }
   try {
-    const [records, localState] = await Promise.all([
+    const [records, localState, held] = await Promise.all([
       deps.listExchanges(),
       deps.listLocalState(),
+      heldIdentities(deps),
     ]);
     return {
       kind: "ready",
-      rows: savedExchangeRows(records, localState, deps.now()),
+      rows: savedExchangeRows(records, localState, deps.now(), held),
     };
   } catch {
     return { kind: "failed" };

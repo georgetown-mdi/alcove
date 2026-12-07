@@ -3475,6 +3475,75 @@ describe("the results a scheduled run left for this visit", () => {
     ).toBeNull();
   });
 
+  test("offers the signed receipt of a run whose results this browser would not store", async () => {
+    const downloads = captureDownloads();
+    try {
+      renderParked({
+        kind: "parked",
+        results: {
+          version: PARKED_RESULTS_VERSION,
+          entries: [
+            {
+              kind: "storage-refused",
+              runAt: RUN_AT,
+              receipt: {
+                kind: "kept",
+                fileName: "alcove-receipt-refused.json",
+                receipt: new Blob(['{"signed":true}'], {
+                  type: "application/json",
+                }),
+              },
+            },
+          ],
+        },
+      });
+
+      await expect
+        .element(page.getByText("would not store", { exact: false }))
+        .toBeInTheDocument();
+      expect(
+        page.getByRole("button", { name: "Download result" }).query(),
+      ).toBeNull();
+      await page
+        .getByRole("button", { name: "Download signed receipt" })
+        .click();
+
+      await downloads.settled();
+      expect(downloads.captured).toHaveLength(1);
+      expect(downloads.captured[0].fileName).toBe(
+        "alcove-receipt-refused.json",
+      );
+      expect(downloads.captured[0].text).toBe('{"signed":true}');
+    } finally {
+      downloads.restore();
+    }
+  });
+
+  test("says a refused run's signed receipt is gone too, where it was not kept", async () => {
+    renderParked({
+      kind: "parked",
+      results: {
+        version: PARKED_RESULTS_VERSION,
+        entries: [
+          { kind: "storage-refused", runAt: RUN_AT, receiptNotKept: true },
+        ],
+      },
+    });
+
+    await expect
+      .element(
+        page.getByText(
+          "This browser would not store this run's results or its signed " +
+            "receipt, so they are gone.",
+          { exact: false },
+        ),
+      )
+      .toBeInTheDocument();
+    expect(
+      page.getByRole("button", { name: "Download signed receipt" }).query(),
+    ).toBeNull();
+  });
+
   test("a store that did not answer never renders as nothing being here", async () => {
     renderParked({ kind: "unavailable" });
     await expect

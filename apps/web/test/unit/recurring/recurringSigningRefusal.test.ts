@@ -28,7 +28,11 @@ import {
 } from "@recurring/managedDetailModel";
 import { ManagedSigningIdentityMissingError } from "@psi/managed/managedSigningIdentity";
 import { deriveManagedFailureTier } from "@psi/managed/managedFailureTiers";
-import { savedExchangeRow } from "@recurring/savedExchangesModel";
+
+import {
+  SIGNING_IDENTITY_MISSING_LINE,
+  savedExchangeRow,
+} from "@recurring/savedExchangesModel";
 
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
@@ -82,13 +86,19 @@ const refused: ManagedExchangeLastRun = {
 
 const REFUSED_MESSAGE =
   "The run stopped because the signing certificate your partner presented " +
-  "is missing, damaged, for another name, or not the one this exchange " +
-  "holds for them. It stopped before any linkage key or data was sent. " +
-  "Running it again stops the same way. Ask your partner whether they " +
-  "changed how they sign. If they now sign with another identity, ";
+  "is damaged, for another name, or not the one this exchange holds for " +
+  "them. It stopped before any linkage key or data was sent. Running it " +
+  "again stops the same way. Ask your partner whether they changed how they " +
+  "sign. If they now sign with another identity, ";
+
+/** The refusals of a certificate the partner presented; the refusal of none
+ * at all is the partner that stopped signing, below. */
+const PRESENTED_REFUSALS = Object.keys(
+  PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
+).filter((kind) => kind !== "absent");
 
 describe("this browser's refusal of the partner's certificate on a recurring run", () => {
-  test.each(Object.keys(PARTNER_CERTIFICATE_REFUSAL_MESSAGES))(
+  test.each(PRESENTED_REFUSALS)(
     "a %s refusal stamps its own kind, whatever the phase",
     (kind) => {
       const error = ownRefusal(kind as PartnerCertificateRefusalKind);
@@ -245,33 +255,192 @@ describe("a partner refusing a signing exchange's certificate, read back from th
   });
 });
 
-describe("a signing identity this browser does not hold", () => {
-  const error = new ManagedSigningIdentityMissingError(OWN);
+describe("a partner that presented no certificate to an exchange that signs", () => {
+  const error = ownRefusal("absent");
+  const stopped: ManagedExchangeLastRun = {
+    at: new Date(RUN_AT).toISOString(),
+    outcome: "failed",
+    failureKind: "partner-stopped-signing",
+  };
+  const MESSAGE =
+    "stopped because your partner's run did not sign, and this exchange " +
+    "signs receipts. It stopped before any linkage key or data was sent. " +
+    "Running it again stops the same way. Ask your partner to sign receipts " +
+    "for this exchange again. Or, to run it without a receipt, turn off " +
+    "'Sign a receipt' under 'Signed receipt' on this exchange's page.";
 
-  test("is named before the run, records nothing, and is not retried", () => {
-    expect(rerunFailureLastRun(error, RUN_AT, false, false)).toBeUndefined();
-    expect(benignRerunOutcome(error, false)).toBe("signing-identity-missing");
-    const record = signingRecord();
+  test("stamps its own kind, whatever the phase", () => {
+    for (const dataExchangeStarted of [false, true]) {
+      const lastRun = rerunFailureLastRun(
+        error,
+        RUN_AT,
+        false,
+        dataExchangeStarted,
+      );
+      expect(lastRun).toEqual(stopped);
+      expect(lastRunSchema.safeParse(lastRun).success).toBe(true);
+      expect(benignRerunOutcome(error, dataExchangeStarted)).toBe(
+        "partner-stopped-signing",
+      );
+    }
+  });
+
+  test("the live alert names the partner's side and the receipt setting, with no retry or re-invite", () => {
+    const atLaunch = signingRecord();
     const failure = classifyManagedRunFailure(
       error,
-      { atLaunch: record, afterRun: record },
+      {
+        atLaunch,
+        afterRun: {
+          ...atLaunch,
+          lastRun: rerunFailureLastRun(error, RUN_AT, false, true),
+        },
+      },
       undefined,
       NOW,
-      false,
+      true,
     );
-    expect(failure.kind).toBe("signing-identity-missing");
-    expect(failure.title).toBe(
-      "This browser does not hold this exchange's signing identity",
-    );
-    expect(failure.message).toContain(`fingerprint is ${OWN}`);
-    expect(failure.message).toContain(
-      "the run stopped before connecting and nothing left this device",
-    );
-    expect(failure.message).toContain(
-      "'Load an identity from a file' under 'Signing identities'",
-    );
-    expect(failure.recovery).toBe("none");
+    expect(failure.kind).toBe("partner-stopped-signing");
+    expect(failure.title).toBe("Your partner did not sign");
+    expect(failure.message).toBe(`The run ${MESSAGE}`);
+    expect(failure.recovery).toBe("ask-partner");
     expect(managedRunRetryable(failure)).toBe(false);
     expect(failure.reportedCause).toBeUndefined();
+  });
+
+  test("the next visit, the list row, and the history name the state, and no payload was sent", () => {
+    const stored = signingRecord({ lastRun: stopped });
+    expect(deriveManagedFailureTier(stored, undefined, NOW)).toBe(
+      "partner-stopped-signing",
+    );
+    expect(managedRunFailureFromRecord(stored, undefined, NOW)?.message).toBe(
+      `The last run ${MESSAGE}`,
+    );
+    expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
+      /^Last run stopped: your partner's run did not sign \(.*\); ask your partner to sign again, or turn off this exchange's receipt$/,
+    );
+    const [entry] = runHistoryEntries({ lastRun: stopped });
+    expect(entry.failure).toBe(
+      "your partner's run did not sign, and this exchange signs receipts",
+    );
+    expect(lastRunMayHaveSentPayload({ lastRun: stopped })).toBe(false);
+  });
+});
+
+describe("a signing identity this browser does not hold", () => {
+  const error = new ManagedSigningIdentityMissingError(OWN);
+  const missing: ManagedExchangeLastRun = {
+    at: new Date(RUN_AT).toISOString(),
+    outcome: "failed",
+    failureKind: "signing-identity-missing",
+  };
+
+  test.each([
+    ["inviter", "re-invite your partner."],
+    ["acceptor", "ask your partner to re-invite you."],
+  ] as const)(
+    "is named before the run for the %s, records why, and is not retried",
+    (side, step) => {
+      expect(rerunFailureLastRun(error, RUN_AT, false, false)).toEqual(missing);
+      expect(benignRerunOutcome(error, false)).toBe("signing-identity-missing");
+      const record = signingRecord({ side });
+      const failure = classifyManagedRunFailure(
+        error,
+        { atLaunch: record, afterRun: record },
+        undefined,
+        NOW,
+        false,
+      );
+      expect(failure.kind).toBe("signing-identity-missing");
+      expect(failure.title).toBe(
+        "This browser does not hold this exchange's signing identity",
+      );
+      expect(failure.message).toBe(
+        "The run stopped before connecting, and nothing left this device: " +
+          "this exchange signs its receipts with the signing identity whose " +
+          `fingerprint is ${OWN}, and this browser cannot sign with it. Load ` +
+          "the identity from its file with 'Load an identity from a file' " +
+          "under 'Signing identities' on the home page, then run this " +
+          "exchange again. Without the file, choose another identity under " +
+          `'Signed receipt' on this exchange's page, then ${step}`,
+      );
+      expect(failure.recovery).toBe("none");
+      expect(managedRunRetryable(failure)).toBe(false);
+      expect(failure.reportedCause).toBeUndefined();
+    },
+  );
+
+  test("the next visit, the list row, and the history name the state, and no payload was sent", () => {
+    const stored = signingRecord({ lastRun: missing });
+    expect(deriveManagedFailureTier(stored, undefined, NOW)).toBe(
+      "signing-identity-missing",
+    );
+    const failure = managedRunFailureFromRecord(stored, undefined, NOW);
+    expect(failure?.title).toBe(
+      "This browser did not hold the signing identity",
+    );
+    expect(failure?.message).toBe(
+      "The last run stopped before connecting, and nothing left this " +
+        "device: this browser did not hold the signing identity this " +
+        "exchange signed with then. If this browser holds the identity this " +
+        "exchange signs with now, run it again. Otherwise, load that " +
+        "identity from its file with 'Load an identity from a file' under " +
+        "'Signing identities' on the home page, or choose another identity " +
+        "under 'Signed receipt' on this exchange's page, then re-invite " +
+        "your partner.",
+    );
+    expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
+      /^Last run stopped: this browser could not sign with the exchange's signing identity \(.*\); load its file under Signing identities$/,
+    );
+    expect(lastRunMayHaveSentPayload({ lastRun: missing })).toBe(false);
+  });
+
+  test.each([
+    ["the identity is loaded", OWN],
+    ["the setting switches to another identity", `${"T".repeat(42)}A`],
+  ])(
+    "read back after %s, it names no fingerprint and claims nothing of the present",
+    (_, fingerprint) => {
+      const stored = signingRecord({
+        lastRun: missing,
+        signingIdentity: { kind: "browser", fingerprint },
+        side: "acceptor",
+      });
+      const failure = managedRunFailureFromRecord(stored, undefined, NOW);
+      const copy = `${failure?.title} ${failure?.message}`;
+      expect(copy).not.toContain(OWN);
+      expect(copy).not.toContain(fingerprint);
+      expect(copy).not.toMatch(/does not hold|cannot sign|signs its receipts/);
+      expect(failure?.message).toContain(
+        "this browser did not hold the signing identity this exchange " +
+          "signed with then.",
+      );
+      expect(failure?.message).toMatch(/ask your partner to re-invite you\.$/);
+    },
+  );
+
+  test("read back once the exchange signs nothing, it says the next run does not stop this way", () => {
+    const stored = managedRecordFixture({ lastRun: missing });
+    expect(
+      managedRunFailureFromRecord(stored, undefined, NOW)?.message,
+    ).toContain("It signs nothing now, so run it again.");
+  });
+
+  test("the list row names an identity this browser does not hold, and only that", () => {
+    const stored = signingRecord();
+    expect(
+      savedExchangeRow(stored, undefined, NOW, new Set()).signingIdentityLine,
+    ).toBe(SIGNING_IDENTITY_MISSING_LINE);
+    expect(
+      savedExchangeRow(stored, undefined, NOW, new Set([OWN]))
+        .signingIdentityLine,
+    ).toBeUndefined();
+    expect(
+      savedExchangeRow(stored, undefined, NOW).signingIdentityLine,
+    ).toBeUndefined();
+    expect(
+      savedExchangeRow(managedRecordFixture(), undefined, NOW, new Set())
+        .signingIdentityLine,
+    ).toBeUndefined();
   });
 });

@@ -7,6 +7,7 @@ import {
   parkedResultsExpiryMs,
   parseParkedResults,
   retainParkedResults,
+  runReceiptFileName,
   runResultsFileName,
 } from "../../../src/psi/parkedResults.js";
 
@@ -69,6 +70,75 @@ describe("what a stored set of parked results admits", () => {
         version: PARKED_RESULTS_VERSION,
         entries: [{ ...parked(), fallback: "elsewhere" }],
       }),
+    ).toThrow();
+  });
+
+  test("round-trips a run's signed receipt, kept or written, beside results or on its own", () => {
+    const kept = {
+      kind: "kept" as const,
+      fileName: runReceiptFileName(LABEL, RUN_AT),
+      receipt: new Blob(["{}"], { type: "application/json" }),
+    };
+    const written = {
+      kind: "written" as const,
+      fileName: runReceiptFileName(LABEL, RUN_AT),
+      directoryName: "Riverbend results",
+    };
+    for (const receipt of [kept, written]) {
+      for (const value of [
+        results({ ...parked(), receipt }),
+        results({ kind: "receipt", runAt: RUN_AT, receipt }),
+        results({
+          kind: "too-large",
+          runAt: RUN_AT,
+          resultBytes: 1,
+          receipt,
+        }),
+        results({
+          kind: "written",
+          runAt: RUN_AT,
+          fileName: runResultsFileName(LABEL, RUN_AT),
+          directoryName: "Riverbend results",
+          receipt,
+        }),
+        results({ kind: "storage-refused", runAt: RUN_AT, receipt }),
+      ])
+        expect(parseParkedResults(value)).toEqual(value);
+    }
+    expect(() =>
+      parseParkedResults(
+        results({
+          kind: "receipt",
+          runAt: RUN_AT,
+          receipt: { ...kept, receipt: "{}" },
+        } as unknown as ParkedRunResults),
+      ),
+    ).toThrow();
+    expect(() =>
+      parseParkedResults(
+        results({
+          kind: "receipt",
+          runAt: RUN_AT,
+        } as unknown as ParkedRunResults),
+      ),
+    ).toThrow();
+  });
+
+  test("round-trips a refused run whose receipt was not kept either", () => {
+    const value = results({
+      kind: "storage-refused",
+      runAt: RUN_AT,
+      receiptNotKept: true,
+    });
+    expect(parseParkedResults(value)).toEqual(value);
+    expect(() =>
+      parseParkedResults(
+        results({
+          kind: "storage-refused",
+          runAt: RUN_AT,
+          receiptNotKept: false,
+        } as unknown as ParkedRunResults),
+      ),
     ).toThrow();
   });
 
@@ -295,6 +365,18 @@ describe("the name a run's results file takes", () => {
     const name = runResultsFileName("R".repeat(120), RUN_AT);
     expect(name).toBe(
       `alcove-results-${"R".repeat(40)}-2026-03-01T09-00-00-000Z.csv`,
+    );
+  });
+
+  test("names the run's signed receipt the same way, so the two sort together", () => {
+    expect(runReceiptFileName(LABEL, RUN_AT)).toBe(
+      "alcove-receipt-Riverbend-quarterly-2026-03-01T09-00-00-000Z.json",
+    );
+    expect(runReceiptFileName("../etc/passwd", RUN_AT)).toBe(
+      "alcove-receipt-etc-passwd-2026-03-01T09-00-00-000Z.json",
+    );
+    expect(runReceiptFileName("", RUN_AT)).toBe(
+      "alcove-receipt-2026-03-01T09-00-00-000Z.json",
     );
   });
 });

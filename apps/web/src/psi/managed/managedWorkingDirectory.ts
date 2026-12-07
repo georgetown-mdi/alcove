@@ -30,7 +30,7 @@
  * operator by the handle's own `name`, which is the leaf the picker returned.
  */
 
-import { runResultsFileName } from "../parkedResults";
+import { runReceiptFileName, runResultsFileName } from "../parkedResults";
 
 import {
   HandlePermissionError,
@@ -314,6 +314,33 @@ export async function writeRunResultsToWorkingFolder(
     runResultsFileName(record.label, runAt),
     csv,
     permission,
+  );
+}
+
+/**
+ * Write a completed scheduled run's signed receipt into the working folder its
+ * record holds, under {@link runReceiptFileName}'s name, by the same rule as its
+ * results ({@link writeRunResultsToWorkingFolder}).
+ *
+ * Never rejects, and never prompts.
+ */
+export async function writeRunReceiptToWorkingFolder(
+  record: Pick<ManagedExchangeRecord, "label" | "workingDirectoryHandle">,
+  runAt: string,
+  receipt: Blob,
+  permission?: HandlePermissionQuery,
+): Promise<RunResultsFolderWrite> {
+  const directory = record.workingDirectoryHandle;
+  if (directory === undefined || !storedWorkingDirectoryUsable(directory))
+    return { kind: "no-folder" };
+  return writeEntry(
+    directory,
+    runReceiptFileName(record.label, runAt),
+    receipt,
+    {
+      replaceHeld: true,
+      permission,
+    },
   );
 }
 

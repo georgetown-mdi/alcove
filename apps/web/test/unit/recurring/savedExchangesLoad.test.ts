@@ -57,6 +57,34 @@ describe("loadSavedExchanges", () => {
     expect(result.rows[0]?.label).toBe("Riverbend quarterly");
   });
 
+  test("a row names a signing identity this browser does not hold, and an unread list names none", async () => {
+    const OWN = `${"S".repeat(42)}A`;
+    const signing = record({
+      exchangeFile: {
+        ...record().exchangeFile,
+        signing: { mode: "certificate" },
+      },
+      signingIdentity: { kind: "browser", fingerprint: OWN },
+    });
+    const line = async (listHeldIdentities: () => Promise<Set<string>>) => {
+      const result = await loadSavedExchanges(
+        deps({
+          listExchanges: () => Promise.resolve([signing]),
+          listHeldIdentities,
+        }),
+      );
+      if (result.kind !== "ready") throw new Error("expected ready");
+      return result.rows[0]?.signingIdentityLine;
+    };
+    expect(await line(() => Promise.resolve(new Set()))).toContain(
+      "Its signing identity is not in this browser",
+    );
+    expect(await line(() => Promise.resolve(new Set([OWN])))).toBeUndefined();
+    expect(
+      await line(() => Promise.reject(new Error("the store is gone"))),
+    ).toBeUndefined();
+  });
+
   test("loading -> empty: resolves ready with no rows when the store is empty", async () => {
     const result = await loadSavedExchanges(deps());
     expect(result).toEqual({ kind: "ready", rows: [] });

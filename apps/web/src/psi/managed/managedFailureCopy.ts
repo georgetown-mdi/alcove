@@ -270,8 +270,8 @@ export const PARTNER_REFUSED_CERTIFICATE_PROBLEM =
  * it again). */
 export const RECURRING_CERTIFICATE_REMEDY =
   "To keep running this exchange, ask your partner to stop signing receipts " +
-  "for it. Or, to sign receipts, set up a new exchange with 'Sign a receipt' " +
-  "turned on under 'Signed receipt' and save it to run again.";
+  "for it. Or, to sign receipts too, turn on 'Sign a receipt' under " +
+  "'Signed receipt' on this exchange's page.";
 
 /** The title over a run of an exchange that signs, stopped by a partner that
  * holds another fingerprint for this party, in the one-off exchange's words. */
@@ -297,8 +297,8 @@ export const REFUSED_PARTNER_CERTIFICATE_TITLE =
 /** What stopped such a run, completing a sentence that ends "stopped
  * because". The record does not hold which refusal it was, so it names each. */
 export const REFUSED_PARTNER_CERTIFICATE_PROBLEM =
-  "the signing certificate your partner presented is missing, damaged, for " +
-  "another name, or not the one this exchange holds for them";
+  "the signing certificate your partner presented is damaged, for another " +
+  "name, or not the one this exchange holds for them";
 
 /** The remedy for such a run, live or recorded, for this party's side: a
  * re-invite drops the partner's pin, so the first run on the new invitation
@@ -314,6 +314,83 @@ export function refusedPartnerCertificateRemedy(
       : "ask your partner to re-invite you") +
     ": the first run on the new invitation takes the certificate they " +
     "present then."
+  );
+}
+
+/** The title over a run of an exchange that signs, stopped because the
+ * partner presented no signing certificate. */
+export const PARTNER_STOPPED_SIGNING_TITLE = "Your partner did not sign";
+
+/** What stopped such a run, completing a sentence that ends "stopped
+ * because". */
+export const PARTNER_STOPPED_SIGNING_PROBLEM =
+  "your partner's run did not sign, and this exchange signs receipts";
+
+/** The remedy for such a run, live or recorded: a re-invite meets the same
+ * refusal, so it is not offered. */
+export const PARTNER_STOPPED_SIGNING_REMEDY =
+  "Ask your partner to sign receipts for this exchange again. Or, to run it " +
+  "without a receipt, turn off 'Sign a receipt' under 'Signed receipt' on " +
+  "this exchange's page.";
+
+/** The title over a run of an exchange that signs, stopped before connecting
+ * because this browser holds no usable identity under its fingerprint. */
+export const SIGNING_IDENTITY_MISSING_TITLE =
+  "This browser does not hold this exchange's signing identity";
+
+/**
+ * Why such a run stopped and what to do, as the run ends. Without the
+ * identity's file, another identity is a new fingerprint for the partner,
+ * which a re-invite gives them.
+ */
+export function signingIdentityMissingMessage(
+  fingerprint: string,
+  side: "inviter" | "acceptor",
+): string {
+  return (
+    "The run stopped before connecting, and nothing left this device: " +
+    "this exchange signs its receipts with the signing identity whose " +
+    `fingerprint is ${fingerprint}, and this browser cannot sign with it. ` +
+    "Load the identity from its file with 'Load an identity from a file' " +
+    "under 'Signing identities' on the home page, then run this exchange " +
+    "again. Without the file, choose another identity under 'Signed " +
+    "receipt' on this exchange's page, then " +
+    (side === "inviter"
+      ? "re-invite your partner."
+      : "ask your partner to re-invite you.")
+  );
+}
+
+/** The title over such a run read back from the record, and over the
+ * notification a scheduled one raises: past tense, since the identity may be
+ * loaded or the setting changed by the time it is read. */
+export const RECORDED_SIGNING_IDENTITY_MISSING_TITLE =
+  "This browser did not hold the signing identity";
+
+/**
+ * Why such a run stopped, read back from the record, which keeps no
+ * fingerprint from the run: the setting may have changed since, so the copy
+ * names none and says what to do from what the record states now.
+ * `signsNow` is whether the exchange signs receipts now.
+ */
+export function recordedSigningIdentityMissingMessage(
+  signsNow: boolean,
+  side: "inviter" | "acceptor",
+): string {
+  const stopped =
+    "The last run stopped before connecting, and nothing left this device: " +
+    "this browser did not hold the signing identity this exchange signed " +
+    "with then.";
+  if (!signsNow) return `${stopped} It signs nothing now, so run it again.`;
+  return (
+    `${stopped} If this browser holds the identity this exchange signs ` +
+    "with now, run it again. Otherwise, load that identity from its file " +
+    "with 'Load an identity from a file' under 'Signing identities' on the " +
+    "home page, or choose another identity under 'Signed receipt' on this " +
+    "exchange's page, then " +
+    (side === "inviter"
+      ? "re-invite your partner."
+      : "ask your partner to re-invite you.")
   );
 }
 

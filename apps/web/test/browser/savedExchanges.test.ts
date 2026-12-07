@@ -10,6 +10,8 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import { SavedExchanges, SavedExchangesHome } from "@recurring/SavedExchanges";
+import { SIGNING_IDENTITY_MISSING_LINE } from "@recurring/savedExchangesModel";
+
 import {
   clearManagedExchanges,
   createManagedExchange,
@@ -26,6 +28,7 @@ import {
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
 import {
+  createSigningIdentity,
   deleteSigningIdentity,
   listSigningIdentities,
 } from "@psi/signingIdentityStore";
@@ -803,6 +806,67 @@ describe("signing identities: a new identity's file offer outlives a list reload
       .toBeInTheDocument();
     await expect
       .element(page.getByRole("button", { name: "Save to a file" }))
+      .toBeInTheDocument();
+  });
+});
+
+describe("saved list route: an exchange whose signing identity is not in this browser", () => {
+  afterEach(async () => {
+    for (const entry of await listSigningIdentities())
+      await deleteSigningIdentity(
+        entry.kind === "usable"
+          ? entry.identity.fingerprint
+          : entry.storedUnder,
+      );
+  });
+
+  /** A stored exchange that signs with the identity `fingerprint` names. */
+  async function signingExchange(fingerprint: string): Promise<void> {
+    await createRunnableExchange(
+      newExchange({
+        exchangeFile: composeManagedExchangeFile({
+          connection: { channel: "webrtc", host: "signaling.example.org" },
+          linkageTerms,
+          signing: { mode: "certificate" },
+        }),
+        signingIdentity: { kind: "browser", fingerprint },
+      }),
+    );
+  }
+
+  test("its row says so", async () => {
+    await signingExchange(`${"S".repeat(42)}A`);
+
+    app.render(createElement(SavedExchanges));
+
+    await expect
+      .element(page.getByText(SIGNING_IDENTITY_MISSING_LINE))
+      .toBeInTheDocument();
+  });
+
+  test("deleting the identity under 'Signing identities' raises the line without a page load", async () => {
+    const { identity, file } =
+      await createSigningIdentity("County Health Dept");
+    file.discard();
+    await signingExchange(identity.fingerprint);
+
+    app.render(createElement(SavedExchanges));
+    await expect
+      .element(page.getByText("Riverbend quarterly"))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Delete" }))
+      .toBeInTheDocument();
+    expect(page.getByText(SIGNING_IDENTITY_MISSING_LINE).query()).toBeNull();
+
+    await page.getByRole("button", { name: "Delete" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Delete" })
+      .click();
+
+    await expect
+      .element(page.getByText(SIGNING_IDENTITY_MISSING_LINE))
       .toBeInTheDocument();
   });
 });
