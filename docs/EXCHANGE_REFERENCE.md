@@ -1885,7 +1885,7 @@ The cells:
 | `connection.options.timestamp_in_filename` | authored | authored | not applicable |
 | `connection.options.lockless_rendezvous` | authored | authored | not applicable |
 | `connection.options.peer_id` | authored | authored (a value holding [fields](#fields-in-peer_id) opens and is carried; the name control takes none) | not applicable |
-| `connection.options.unexpected_files` | carried | authored | not applicable |
+| `connection.options.unexpected_files` | authored (`alcove config set`) | authored | not applicable |
 | `connection.options.connection_per_poll` | authored | authored | not applicable |
 | `connection.options.write_without_renaming` | authored | authored | not applicable |
 | `connection.provider_options` (sftp) | carried | refused | not applicable |
@@ -1893,14 +1893,14 @@ The cells:
 | **[Authentication](#authentication)** | | | |
 | `authentication.shared_secret` | not applicable | refused | refused |
 | `authentication.expires` | not applicable | refused | refused |
-| `authentication.token_max_age_days` | carried | authored | authored |
+| `authentication.token_max_age_days` | authored (`alcove config set`) | authored | authored |
 | **[Signing](#signing)** | | | |
-| `signing.mode` | carried | authored | carried with a notice (a mode of `none` asks for no receipt and runs; `certificate` runs once imported with its key file and the identity you choose for it; `session-derived` is refused with the key file and does not run) |
-| `signing.identity_file` | carried | carried with a notice (a signed run waits for converting, which replaces it with a location you pick in the console) | carried (the browser opens no file it names; imported with its key file, you load the identity yourself or choose one already in the browser; the export names the file this browser offered where the configuration named none) |
+| `signing.mode` | authored (`alcove config set`) | authored | carried with a notice (a mode of `none` asks for no receipt and runs; `certificate` runs once imported with its key file and the identity you choose for it; `session-derived` is refused with the key file and does not run) |
+| `signing.identity_file` | authored (`alcove config set`, only where the file names none) | carried with a notice (a signed run waits for converting, which replaces it with a location you pick in the console) | carried (the browser opens no file it names; imported with its key file, you load the identity yourself or choose one already in the browser; the export names the file this browser offered where the configuration named none) |
 | `signing.partner_fingerprint` | authored (pinned on first contact) | authored | carried (the fingerprint a run checks the partner against, once imported with its key file), and authored where none is set (pinned on first contact) |
 | **Other top-level settings** | | | |
-| `retention_disposition` | carried | authored | authored |
-| `include_own_columns` | carried | authored | authored |
+| `retention_disposition` | authored (`alcove config set`) | authored | authored |
+| `include_own_columns` | authored (`alcove config set`) | authored | authored |
 | `include_matching_key` | authored (`--include-matching-key` overrides it for one run) | authored | carried |
 | `csv_delimiter` | authored | authored | authored |
 | `format_version` | carried (`alcove init`, `alcove invite` and `alcove accept` write it) | not applicable | carried |

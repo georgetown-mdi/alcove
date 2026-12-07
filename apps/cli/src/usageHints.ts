@@ -15,6 +15,7 @@ export const COMMAND_NAMES: readonly string[] = [
   "exchange",
   "update",
   "apply",
+  "config",
   "fingerprint",
   "enroll-relay",
   "verify-receipt",

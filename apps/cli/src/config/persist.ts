@@ -104,7 +104,8 @@ function failureText(err: unknown): string {
  * document, and write the result back in place: the operator's comments, key
  * order and formatting survive, and the parse, edit and serialization go
  * through the sensitive-file chokepoint ({@link editSensitiveYamlDocument}).
- * Returns the edited text.
+ * `edit` is also given the text the document was parsed from, which its
+ * nodes' `range` offsets index. Returns the edited text.
  *
  * The write is {@link writeFileOwnerOnly}'s: owner-only permissions and an
  * atomic rename, the same {@link saveConfig} uses. With `write: false`
@@ -117,13 +118,16 @@ function failureText(err: unknown): string {
  */
 export function editConfigInPlace(
   configPath: string,
-  edit: (doc: Document) => void,
+  edit: (doc: Document, source: string) => void,
   options: { write?: boolean } = {},
 ): string {
+  const source = readConfigText(configPath);
   const serialized = editSensitiveYamlDocument(
-    readConfigText(configPath),
+    source,
     configFileLabel(configPath),
-    edit,
+    (doc) => {
+      edit(doc, source);
+    },
   );
   if (options.write !== false) writeFileOwnerOnly(configPath, serialized);
   return serialized;

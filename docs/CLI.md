@@ -19,6 +19,7 @@ Before a first SFTP exchange against a server you do not administer, work throug
 | Accept an invitation I was sent | `alcove accept` | [Offline acceptance](#offline-acceptance), [Online acceptance](#online-acceptance) |
 | Exchange with a partner who uses the web app | `alcove invite` with the web app's address | [Inviting over WebRTC](#inviting-over-webrtc) |
 | Run an exchange that is already set up | `alcove exchange` | [Recurring exchange](#recurring-exchange) |
+| Change one of my own settings, such as how often the shared folder is checked | `alcove config set` | [Changing your own settings](#changing-your-own-settings) |
 | Run it on a schedule | cron or the Task Scheduler | [Scheduling the run](#scheduling-the-run) |
 | Read an SFTP server's host key before a scheduled run | `alcove probe-host-key` | [Reading a host key](#reading-a-host-key-with-probe-host-key) |
 | Check a network folder before the first exchange over it | `alcove doctor` | [Checking a network shared folder](#checking-a-network-shared-folder) |
@@ -101,7 +102,7 @@ Exchange details are stored in two files: a configuration file and an authentica
 
 The shared secret and its expiry are stored in the key file, never in the configuration, and the application rotates them; they are not user-editable. Permissions, backup and handling of the key file: [Key file security](SECURITY_DESIGN.md#key-file-security).
 
-Command line arguments take precedence over values in the configuration file, so a scripted run can override one parameter without editing the stored configuration.
+Command line arguments take precedence over values in the configuration file, so a scripted run can override one parameter without editing the stored configuration. To change one of your own settings for every run, use [`alcove config set`](#changing-your-own-settings).
 
 **Credentials.** Credential and opaque string fields take `@`-file references: a value beginning with `@` is read from the file at that path, on the command line and in the configuration file (for example `--server-private-key=@/run/secrets/id_rsa`). Use one for every credential, so it stays out of process listings and shell history. Which fields take a reference, and what a leading `@` means in every other field: [File references](EXCHANGE_REFERENCE.md#file-references).
 
@@ -115,10 +116,12 @@ Written with `@path` references, the configuration holds no secret and can be co
 
 `alcove exchange` writes no credential. It edits an existing `alcove.yaml` only to record a pin, neither of them secret: the SFTP host key ([SFTP host-key trust](#sftp-host-key-trust)) and the partner's signing certificate fingerprint ([Pinning the partner's certificate](#pinning-the-partners-certificate)).
 
-A command that edits an existing `alcove.yaml` in place -- recording a pin, filling `linkage_terms.payload.receive` on a first run, writing the address of a server `invite` created, applying a terms update -- keeps every line it does not change exactly as written, spacing and comments included. The lines it adds or changes are written in the YAML writer's own style (`{ a: 1 }`, one space before a `#` comment), indented to match the lines around them. The exceptions:
+A command that edits an existing `alcove.yaml` in place -- recording a pin, filling `linkage_terms.payload.receive` on a first run, writing the address of a server `invite` created, applying a terms update, changing your own settings with `alcove config set` -- keeps every line it does not change exactly as written, spacing and comments included. The lines it adds or changes are written in the YAML writer's own style (`{ a: 1 }`, one space before a `#` comment), indented to match the lines around them. The exceptions:
 
-- A comment on the line of a key whose whole value is replaced is dropped with that value.
+- A comment on the line of a key whose list or mapping is replaced is dropped with it, along with the comments inside it. A comment on the line of a single value that changes is kept.
+- `alcove config set` writes nothing for a setting where its value or a mapping on its key path has a YAML anchor (`&name`), is an alias (`*name`), or holds a merge key (`<<`), and names the line to edit by hand instead.
 - A line the writer lays out together with the change is rewritten with it: all of a flow collection written across several lines when the change falls inside it, or a comment the writer moves off its key's line when the change is right below.
+- An edit inside a flow mapping (`{ ... }`) writes that mapping out again, so a value in it written with an escape (`"\x2D"`) may come back spelled differently (`"-"`), while it loads the same.
 - The whole file is rewritten in the writer's style where the change cannot be placed within the file's own layout -- for example inside a sequence entry written with extra space after its dash -- or where the file is too large for the line comparison, a working cap set in the code and raised on request.
 
 Every command removes surrounding whitespace from the `--key-file` value, including the carriage return a path read from a Windows-style text file ends in; a value that is only whitespace is refused.
@@ -566,6 +569,45 @@ If `--config-file` is not used and a configuration file already exists at the de
 - **A field absent from the URL**, with no override, is never a conflict.
 
 A pre-existing key file is refused as in [Existing files](#existing-files), before any connection is opened.
+
+## Changing your own settings
+
+```sh
+alcove config set [--config-file FILE] [SETTING FLAGS] [KEY=VALUE ...] [--unset NAME ...]
+```
+
+`alcove config set` changes this party's own settings in an existing `alcove.yaml`, in place. A setting flag on `alcove exchange` applies to one run; the same flag here writes the value for every run after. For example, to check the shared folder every 30 seconds:
+
+```sh
+alcove config set --polling-frequency 30s
+```
+
+### What it changes
+
+- **Settings with a flag** are set by that flag, with the values `alcove exchange` takes: `--connection-timeout`, `--peer-timeout`, `--inactivity-timeout`, `--polling-frequency`, `--max-reconnect-attempts`, `--retain-files`, `--timestamp-in-filename`, `--lockless-rendezvous`, `--peer-id`, `--ignore-files-older-than`, `--write-without-renaming`, `--connection-per-poll`, `--csv-delimiter`, `--include-matching-key`, `--partner-fingerprint`, and `--identity-file`. The `--no-` form of a yes-or-no flag writes `false`.
+- **Settings with no flag** are given as `KEY=VALUE`: `connection.options.unexpected_files`, `include_own_columns`, `retention_disposition`, `authentication.token_max_age_days`, and `signing.mode`, for example `retention_disposition="Records office, kept 7 years"`. A setting that has a flag is refused in this form, naming the flag.
+- **`--unset NAME`** removes a setting so its default applies. `NAME` is the flag without its dashes (`--unset polling-frequency`) or the key (`--unset retention_disposition`).
+- **`--retain-files`** also writes `lockless_rendezvous: true` and `timestamp_in_filename: true` where neither the file nor the command states them, as the flag does for one run.
+- **`--identity-file`** is written only where the configuration names no signing identity file. A file it already names is neither replaced nor removed; to use another, edit `signing.identity_file` yourself.
+- **The channel.** `--polling-frequency`, the file handling flags, and `connection.options.unexpected_files` apply only to `sftp` and `filedrop`, and `--connection-per-poll` only to `sftp`. On another channel they are refused, naming the file's channel.
+
+### What it refuses
+
+Each of these is refused by name (exit 64), and nothing is written. Change it in `alcove.yaml` yourself:
+
+- **Credentials**: the server password, private key and passphrase, the `server.provision` credentials, a TURN credential or API token, and the `--server-password` family of flags. Put the credential in a file and name it as an `@path` reference.
+- **The shared secret** and its expiry. They are kept in the key file, and Alcove rotates them.
+- **The terms**: `linkage_terms`, `metadata`, `standardization`, `expected_partner_deduplicate`, and `--identity`. Change them in `alcove.yaml`, then run `alcove update` ([Changing the terms](#changing-the-terms-of-an-established-partnership)).
+- **Paths**: `connection.path`, the server's `path`, the inbound and outbound pairs, and `--outbound-path`.
+- **Anything else**: the connection's address, channel and role, the relays, and a misspelled key.
+
+### How it writes
+
+- The command reads no key file and resolves no `@path` reference, so it runs where the credentials are not present.
+- It refuses a file that does not load as `alcove exchange` loads it, and loads the edited file again before writing it. One that would not load, such as `--retain-files` beside `lockless_rendezvous: false`, is refused naming the setting, and the file is left unchanged.
+- It edits the file in place as the other commands do ([Configuration](#configuration)): every line it does not change keeps its bytes and comments. The written file is owner-only.
+- Where the file already states every value given, nothing is written.
+- It lists each setting it changed on stderr, or in the `--log-file`, with the value before and after. Nothing goes to stdout.
 
 ## Changing the terms of an established partnership
 

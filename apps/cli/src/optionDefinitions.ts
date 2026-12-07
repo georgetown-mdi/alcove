@@ -524,61 +524,10 @@ export function addCommonBootstrapOptions(
       describe:
         "HTTP Basic password for --server-provision; use @path to read from " +
         "file",
-    })
-    .option("connection-timeout", {
-      type: "string",
-      describe:
-        "how long to wait for EACH attempt to connect to the primary " +
-        `exchange server (maximum: ${MAX_TIMEOUT_SECONDS / 86_400}d); an ` +
-        "unreachable server is re-dialed, so the whole wait is this once per " +
-        "attempt plus a second between attempts; set --max-reconnect-attempts " +
-        "0 to make it the whole wait. " +
-        DURATION_VALUE_HELP,
-    })
-    .option("peer-timeout", {
-      alias: "t",
-      type: "string",
-      describe:
-        "how long to wait for your partner to arrive before giving up " +
-        `(maximum: ${MAX_TIMEOUT_SECONDS / 86_400}d). ` +
-        DURATION_VALUE_HELP,
-    })
-    .option("inactivity-timeout", {
-      type: "string",
-      describe:
-        "how long your partner may send nothing once it has arrived, and " +
-        "(on sftp and filedrop) one operation on the server or shared " +
-        "folder may go unanswered, " +
-        "before the exchange fails " +
-        `(maximum: ${MAX_TIMEOUT_SECONDS / 86_400}d); overrides ` +
-        "connection.options.inactivity_timeout_ms. On webrtc it defaults " +
-        "to 1h; during matching each sign from your partner that it is " +
-        `still working restarts it, and ${PARTNER_SILENCE_BOUND_MS / 60_000} ` +
-        "minutes with nothing from them ends the run. The project's " +
-        "WebSocket relay closes a pairing idle for about 2h26m, so a " +
-        "longer value there waits no longer. " +
-        DURATION_VALUE_HELP,
-    })
-    .option("polling-frequency", {
-      type: "string",
-      describe:
-        "how often to poll the shared folder for the partner's files on " +
-        "the sftp/filedrop channels (default: 5s on sftp, 250ms on " +
-        "filedrop); overrides connection.options.poll_interval_ms. The sftp " +
-        "default keeps within SFTP servers' anti-flood limits; a sub-second " +
-        "value on sftp is accepted for a demo against a controlled server " +
-        "but warns. " +
-        FINE_DURATION_VALUE_HELP,
-    })
-    .option("max-reconnect-attempts", {
-      type: "number",
-      describe:
-        "how many times to retry a failed connection; default: 3. It also " +
-        "caps mid-exchange reconnections in the default held-session mode: " +
-        "past that many session drops the exchange fails, and " +
-        "--connection-per-poll is not charged against it.",
     });
-  const withoutVerbose = addLoggingOptions(beforeLogging)
+  const beforeFileHandling = addLoggingOptions(
+    addConnectionTuningOptions(beforeLogging),
+  )
     .option("record", {
       type: "boolean",
       default: true,
@@ -611,7 +560,99 @@ export function addCommonBootstrapOptions(
         "exchange's values need more heap than this process has, and over a " +
         "shared folder or SFTP when a message from your partner may need " +
         "more memory than this machine has available",
+    });
+  const withoutVerbose = addFileHandlingOptions(
+    beforeFileHandling,
+    describe["peer-id"],
+  ).option("outbound-path", {
+    type: "string",
+    describe:
+      describe["outbound-path"] ??
+      "use a separate outbound folder: the URL/positional path becomes " +
+        "the inbound folder your partner writes and this is the outbound " +
+        "folder you write, for managed shares and SFTP servers with " +
+        "distinct drop and pickup folders. Requires --retain-files; the two " +
+        "folders must differ. Leave unset for a single shared folder. " +
+        "Each party sets its own folders",
+  });
+  return addVerboseOption(withoutVerbose);
+}
+
+/**
+ * Add the connection tuning flags: the timeouts, the poll interval and the
+ * retry count. Declared once here for every command that takes them, so each
+ * keeps one name, type and description.
+ */
+export function addConnectionTuningOptions(cmd: Argv): Argv {
+  return cmd
+    .option("connection-timeout", {
+      type: "string",
+      describe:
+        "how long to wait for EACH attempt to connect to the primary " +
+        `exchange server (maximum: ${MAX_TIMEOUT_SECONDS / 86_400}d); an ` +
+        "unreachable server is re-dialed, so the whole wait is this once per " +
+        "attempt plus a second between attempts; set --max-reconnect-attempts " +
+        "0 to make it the whole wait. " +
+        DURATION_VALUE_HELP,
     })
+    .option("peer-timeout", {
+      alias: "t",
+      type: "string",
+      describe:
+        "how long to wait for your partner to arrive before giving up " +
+        `(maximum: ${MAX_TIMEOUT_SECONDS / 86_400}d). ` +
+        DURATION_VALUE_HELP,
+    })
+    .option("inactivity-timeout", {
+      type: "string",
+      describe:
+        "how long your partner may send nothing once it has arrived, and " +
+        "(on sftp and filedrop) one operation on the server or shared " +
+        "folder may go unanswered, " +
+        "before the exchange fails " +
+        `(maximum: ${MAX_TIMEOUT_SECONDS / 86_400}d); its key in ` +
+        "alcove.yaml is connection.options.inactivity_timeout_ms. On " +
+        "webrtc it defaults " +
+        "to 1h; during matching each sign from your partner that it is " +
+        `still working restarts it, and ${PARTNER_SILENCE_BOUND_MS / 60_000} ` +
+        "minutes with nothing from them ends the run. The project's " +
+        "WebSocket relay closes a pairing idle for about 2h26m, so a " +
+        "longer value there waits no longer. " +
+        DURATION_VALUE_HELP,
+    })
+    .option("polling-frequency", {
+      type: "string",
+      describe:
+        "how often to poll the shared folder for the partner's files on " +
+        "the sftp/filedrop channels (default: 5s on sftp, 250ms on " +
+        "filedrop); its key in alcove.yaml is " +
+        "connection.options.poll_interval_ms. The sftp " +
+        "default keeps within SFTP servers' anti-flood limits; a sub-second " +
+        "value on sftp is accepted for a demo against a controlled server " +
+        "but warns. " +
+        FINE_DURATION_VALUE_HELP,
+    })
+    .option("max-reconnect-attempts", {
+      type: "number",
+      describe:
+        "how many times to retry a failed connection; default: 3. It also " +
+        "caps mid-exchange reconnections in the default held-session mode: " +
+        "past that many session drops the exchange fails, and " +
+        "--connection-per-poll is not charged against it.",
+    });
+}
+
+/**
+ * Add the shared-folder file handling flags (`--retain-files` and the flags
+ * that go with it, `--peer-id`, `--connection-per-poll`,
+ * `--write-without-renaming`). Declared once here for every command that takes
+ * them; `peerIdDescribe` replaces the default `--peer-id` wording.
+ */
+export function addFileHandlingOptions(
+  cmd: Argv,
+  peerIdDescribe?: string,
+): Argv {
+  return cmd
     .option("lockless-rendezvous", {
       type: "boolean",
       describe:
@@ -623,7 +664,7 @@ export function addCommonBootstrapOptions(
     .option("peer-id", {
       type: "string",
       describe:
-        describe["peer-id"] ??
+        peerIdDescribe ??
         "identifier for this party; appears in filenames and logs. " +
           "%Y %m %d %H %M %S (UTC), %K (16 random hex characters) and %% " +
           "are filled in for each run. Requires timestamp_in_filename: " +
@@ -659,7 +700,7 @@ export function addCommonBootstrapOptions(
         "left once it is older than this duration, so the run can start " +
         "(default: this side's peer timeout; maximum: " +
         `${MAX_TIMEOUT_SECONDS / 86_400}d), or infinite to never ignore one; ` +
-        "overrides " +
+        "its key in alcove.yaml is " +
         "connection.options.ignore_files_older_than_ms. " +
         DURATION_VALUE_HELP,
     })
@@ -680,19 +721,7 @@ export function addCommonBootstrapOptions(
         "not allow renames. Only safe where the shared folder never passes " +
         "a file to your partner while it is still being written. Applies " +
         "to the sftp and filedrop channels; each party sets it independently",
-    })
-    .option("outbound-path", {
-      type: "string",
-      describe:
-        describe["outbound-path"] ??
-        "use a separate outbound folder: the URL/positional path becomes " +
-          "the inbound folder your partner writes and this is the outbound " +
-          "folder you write, for managed shares and SFTP servers with " +
-          "distinct drop and pickup folders. Requires --retain-files; the two " +
-          "folders must differ. Leave unset for a single shared folder. " +
-          "Each party sets its own folders",
     });
-  return addVerboseOption(withoutVerbose);
 }
 
 /** The options common to `invite` and `accept`, parsed from yargs `Arguments`. */

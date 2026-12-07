@@ -280,7 +280,7 @@ test("every command taking --peer-timeout also takes --inactivity-timeout", asyn
       "--inactivity-timeout how long your partner may send nothing",
     );
     expect(flat).toContain(
-      "overrides connection.options.inactivity_timeout_ms",
+      "its key in alcove.yaml is connection.options.inactivity_timeout_ms",
     );
   }
 });

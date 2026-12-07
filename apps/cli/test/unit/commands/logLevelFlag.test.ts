@@ -15,6 +15,7 @@ import {
 
 import { handler as acceptHandler } from "../../../src/commands/accept";
 import { handler as applyHandler } from "../../../src/commands/apply";
+import { handler as configSetHandler } from "../../../src/commands/configSet";
 import {
   mountHandler,
   probeHandler,
@@ -116,6 +117,7 @@ interface CommandEntryPoint {
 const COMMAND_ENTRY_POINTS: CommandEntryPoint[] = [
   { entryPoint: "accept.ts#handler", run: acceptHandler },
   { entryPoint: "apply.ts#handler", run: applyHandler },
+  { entryPoint: "configSet.ts#handler", run: configSetHandler },
   { entryPoint: "doctor.ts#mountHandler", run: mountHandler },
   { entryPoint: "doctor.ts#probeHandler", run: probeHandler },
   { entryPoint: "doctor.ts#relayHandler", run: relayHandler },
