@@ -20,3 +20,10 @@
 - - -> This document specifies how the web application's console server runs one exchange as an `alcove` CLI child process: the job's working directory and the modes of its files, the command line each kind of run is spawned with, the relay of the child's fd-3 event stream to the browser over SSE and its re-validation at the trust boundary, the reconciliation of the child's exit code with the events it emitted, the signal escalation that cancels it, and the memory-only job lifetime that governs orphans and shutdown.
 - - -> It does not cover the HTTP endpoints, the job-create intents the invocations are composed from, or the environment variables that configure the feature (see [SERVER_JOB_API.md](SERVER_JOB_API.md)), the construction of the fd-3 event stream (see [CLI_EVENTS.md](CLI_EVENTS.md)), or the display-sanitization escape format the relayed fields reuse (see [DISPLAY_ESCAPE.md](DISPLAY_ESCAPE.md#display-sanitization-escape-format)).
 - - -> Intended readers are implementors writing a supervisor against the job API and security auditors.
+- It is the spec-tier complement to the operator-facing overview in [CONSOLE.md](../CONSOLE.md), which says what the feature is for and how to turn it on; this document says how each request, file, and event is constructed. -> It is the spec-tier complement to the operator-facing overview in [CONSOLE.md](../CONSOLE.md), which says what the feature is for and how to turn it on; this document says how each request is constructed.
+- [CLI_EVENTS.md](CLI_EVENTS.md) - the CLI's fd-3 event stream this API consumes and re-validates -> -
+- - -> See also
+- - -> [SERVER_JOB_SUBPROCESS.md](SERVER_JOB_SUBPROCESS.md) - the CLI subprocess the endpoints drive: workdir, invocations, event relay, and job lifetime
+- - -> [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#single-party-console-trust-boundary) - the single-party console trust invariant the relay re-validation rests on
+- - -> [SERVER_JOB_API.md](SERVER_JOB_API.md) - the HTTP endpoints, intents, and environment variables that drive this subprocess
+- - -> [CLI_EVENTS.md](CLI_EVENTS.md) - the CLI's fd-3 event stream the relay consumes and re-validates
