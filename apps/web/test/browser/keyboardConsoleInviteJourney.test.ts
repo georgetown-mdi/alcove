@@ -105,12 +105,12 @@ const SIGNALING_SERVER = {
   port: 8443,
   path: "/api/",
   secure: true,
-  webAppOrigin: "https://psi.data-bridge.org",
+  webAppOrigin: "https://psi.alcoveproject.org",
   warnings: [],
 };
 
 const COORDINATION_REFUSAL =
-  "https://psi.data-bridge.org did not answer as an Alcove web app. Check " +
+  "https://psi.alcoveproject.org did not answer as an Alcove web app. Check " +
   "the address, then set it again.";
 
 /** The hosts a relay check of the working folder contacts. */
@@ -337,7 +337,7 @@ async function chooseWebrtcByKeyboard(): Promise<void> {
 async function setCoordinationServerByKeyboard(): Promise<void> {
   await typeInto(
     control("textbox", "Coordination server or web app address"),
-    "https://psi.data-bridge.org",
+    "https://psi.alcoveproject.org",
   );
   await activate(control("button", "Set address and relay"));
 }

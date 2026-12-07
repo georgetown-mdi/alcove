@@ -233,7 +233,7 @@ describe("the command-line export hands over two files", () => {
       .element(page.getByRole("link", { name: "Key file security" }))
       .toHaveAttribute(
         "href",
-        "https://data-bridge.org/docs/SECURITY_DESIGN#key-file-security",
+        "https://alcoveproject.org/docs/SECURITY_DESIGN#key-file-security",
       );
     // This invitation's relay names no STUN server, so a scheduled run falls back
     // to the CLI's built-in default and discloses the host's public address.
@@ -291,7 +291,7 @@ describe("the command-line export hands over two files", () => {
       .element(page.getByRole("link", { name: "Editing the scheduled lines" }))
       .toHaveAttribute(
         "href",
-        "https://data-bridge.org/docs/MANAGED_EXCHANGE#editing-the-scheduled-lines",
+        "https://alcoveproject.org/docs/MANAGED_EXCHANGE#editing-the-scheduled-lines",
       );
   });
 });

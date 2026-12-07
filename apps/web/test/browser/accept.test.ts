@@ -3694,7 +3694,7 @@ describe("AcceptorScreen: the review's Allowed relays", () => {
       .element(page.getByRole("link", { name: "More about Allowed relays" }))
       .toHaveAttribute(
         "href",
-        "https://data-bridge.org/docs/WEB_APP#allowed-relays",
+        "https://alcoveproject.org/docs/WEB_APP#allowed-relays",
       );
   });
 

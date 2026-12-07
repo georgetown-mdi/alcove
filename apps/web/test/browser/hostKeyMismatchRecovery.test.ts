@@ -93,7 +93,7 @@ function renderInviter(failure: RunFailure, { runPassword = false } = {}) {
     "encoded" | "deepLink" | "expires"
   > = {
     encoded: "TOKEN",
-    deepLink: "https://psi.data-bridge.org/accept#TOKEN",
+    deepLink: "https://psi.alcoveproject.org/accept#TOKEN",
     expires: EXPIRES,
   };
   function Section() {

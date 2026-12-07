@@ -270,7 +270,7 @@ describe("console inputs disabled state", () => {
       .element(page.getByRole("link", { name: "Running the container" }))
       .toHaveAttribute(
         "href",
-        "https://data-bridge.org/docs/CONSOLE#running-the-container",
+        "https://alcoveproject.org/docs/CONSOLE#running-the-container",
       );
     // The transient red fault must not be what shows for an intentional 404. The
     // ServerFilePicker notice title is the anchor: it belongs to the error branch
