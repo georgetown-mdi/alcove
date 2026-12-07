@@ -3,7 +3,7 @@
  * offline, with advance consent and no run, as an operator runs it in the
  * working folder by hand. The CLI decodes and checks the invitation, writes
  * `alcove.yaml` and `.alcove.key` there, and stops; the console's exchange
- * child then runs that pair. Contract: docs/spec/SERVER_JOB_API.md, "Accept
+ * child then runs that pair. Contract: docs/spec/SERVER_JOB_SUBPROCESS.md, "Accept
  * invocation".
  */
 

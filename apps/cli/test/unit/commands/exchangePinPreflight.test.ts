@@ -22,7 +22,7 @@ import type { Arguments } from "yargs";
 // the run reaches is what production reaches.
 //
 // A supervisor watching the machine channel reads this refusal as the run's
-// terminal `config` event, which is what docs/spec/SERVER_JOB_API.md rests its
+// terminal `config` event, which is what docs/spec/SERVER_JOB_SUBPROCESS.md rests its
 // statement that the console relay rebuilds it on: the event stream is opened
 // before the configuration is read.
 

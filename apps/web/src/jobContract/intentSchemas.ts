@@ -553,7 +553,7 @@ export interface JobWebrtcExchangeIntent extends JobExchangeIntentBase {
  * server hands `alcove accept` to write the working folder's `alcove.yaml`
  * and `.alcove.key` from, and this party's choices. The terms and secret are
  * the invitation's, read by the CLI rather than stated here. Contract:
- * docs/spec/SERVER_JOB_API.md, "Accept invocation".
+ * docs/spec/SERVER_JOB_SUBPROCESS.md, "Accept invocation".
  */
 interface JobAcceptanceIntentBase extends Omit<
   JobExchangeIntentBase,
@@ -612,7 +612,7 @@ export type JobAcceptanceIntent =
  * The body of `POST /api/jobs/invitation` for a webrtc inviter: the settings
  * of its run, which the console composes into the working folder's `alcove.yaml`
  * before `alcove invite` mints over it, and the invitation's lifetime. No
- * secret: the CLI generates it. Contract: docs/spec/SERVER_JOB_API.md,
+ * secret: the CLI generates it. Contract: docs/spec/SERVER_JOB_SUBPROCESS.md,
  * "Invite invocation".
  */
 export type JobWebrtcInvitationRequest =
@@ -665,7 +665,7 @@ export type JobFiledropInvitationRequest =
   InvitationRequestOf<JobFiledropExchangeIntent>;
 
 /** The body of `POST /api/jobs/invitation`, discriminated on `channel`.
- * Contract: docs/spec/SERVER_JOB_API.md, "Invite invocation". */
+ * Contract: docs/spec/SERVER_JOB_SUBPROCESS.md, "Invite invocation". */
 export type JobInvitationRequest =
   | JobWebrtcInvitationRequest
   | JobSftpInvitationRequest
@@ -902,7 +902,7 @@ export const jobCsvDelimiterSchema: z.ZodType<string> = z
 /**
  * The per-run controls on every arm of both modes: booleans that each select a
  * fixed CLI flag. `--force-retain-sweep` is not representable. Contract:
- * docs/spec/SERVER_JOB_API.md, "The per-run controls".
+ * docs/spec/SERVER_JOB_SUBPROCESS.md, "The per-run controls".
  */
 const jobRunControlFields = {
   diagnosticRun: z.boolean().optional(),
@@ -1487,7 +1487,7 @@ export const CONFIGURATION_CHANGED_SAVE_REFUSAL = "configuration-changed";
 /**
  * The fixed, server-chosen file names in a job workdir, so a client string
  * never becomes a file path. The CLI names a run's own artifacts by the run's
- * stamp ({@link ./runArtifactNames}). Contract: docs/spec/SERVER_JOB_API.md,
+ * stamp ({@link ./runArtifactNames}). Contract: docs/spec/SERVER_JOB_SUBPROCESS.md,
  * "Workdir layout".
  */
 export const JOB_FILE_NAMES = {

@@ -3,7 +3,7 @@
  * over the `alcove.yaml` the console wrote into the working folder, as an
  * operator runs it there by hand. The CLI generates the shared secret, writes
  * `.alcove.key` beside the configuration, and prints the token on stdout.
- * Contract: docs/spec/SERVER_JOB_API.md, "Invite invocation".
+ * Contract: docs/spec/SERVER_JOB_SUBPROCESS.md, "Invite invocation".
  */
 
 import { MAX_ENCODED_INVITATION_LENGTH, isBareFolderName } from "@alcove/core";

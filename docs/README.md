@@ -105,7 +105,8 @@ Step-by-step instructions for one reader's path through an exchange: agreeing on
 - [MANAGED_EXCHANGE_SCHEDULE.md](spec/MANAGED_EXCHANGE_SCHEDULE.md) - the schedule of a recurring web exchange: the window arithmetic, catch-up after a sleep, the retries inside a window, and the scheduled lines and command rules (mount paths, PowerShell and pasted-text quoting) of the command-line export
 - [CLI_EVENTS.md](spec/CLI_EVENTS.md) - the opt-in `--event-stream` output: framing, event types, error categories, and sanitization
 - [CLI_DOCTOR.md](spec/CLI_DOCTOR.md) - the `alcove doctor --json` document: fields, schema version, status values, checks, and exit codes
-- [SERVER_JOB_API.md](spec/SERVER_JOB_API.md) - the console's job API: request schema, SFTP connection, lifecycle, working-folder layout, event relay, and startup rules
+- [SERVER_JOB_API.md](spec/SERVER_JOB_API.md) - the console's job API: request schema, SFTP connection, and startup rules
+- [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md) - the console's CLI subprocess: working-folder layout, invocations, event relay, exit-code reconciliation, cancellation, and job lifetime
 - [DEPENDENCY_PINS.md](spec/DEPENDENCY_PINS.md) - how the pinned packages are versioned, the GitHub Action pin mirror, and the residuals npm's resolver leaves
 - [SFTP_STACK.md](spec/SFTP_STACK.md) - the SFTP stack internals and the checklist to re-verify them when `ssh2` or `ssh2-sftp-client` is upgraded
 - [WEBRTC_STACK.md](spec/WEBRTC_STACK.md) - the WebRTC stack internals and the checklists to re-verify them when `peerjs`, `peerjs-js-binarypack` or `werift` is upgraded

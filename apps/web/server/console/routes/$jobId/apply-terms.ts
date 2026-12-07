@@ -8,7 +8,7 @@ import { defineJobRoute } from "../../jobRoute";
  * `POST /api/jobs/:jobId/apply-terms` -- apply the partner's changed linkage
  * terms a run of the opened configuration stopped on to the mounted
  * `alcove.yaml`, by running the CLI's `alcove apply` on the proposal the run
- * wrote (docs/spec/SERVER_JOB_API.md, "Applying a partner's terms change").
+ * wrote (docs/spec/SERVER_JOB_SUBPROCESS.md, "Applying a partner's terms change").
  *
  * No request body. `404` on a malformed or unknown id and on a job with no
  * proposal to apply; `409` (empty body) while an apply runs or the run's

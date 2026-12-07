@@ -66,7 +66,7 @@ export class ZeroSetupRemoteDirectoryError extends Error {
  * one -- with the optional passphrase (`@path`) and keyboard-interactive
  * toggle alongside.
  *
- * The `sftp://` URL is core's `formatSftpUrl`: docs/spec/SERVER_JOB_API.md.
+ * The `sftp://` URL is core's `formatSftpUrl`: docs/spec/SERVER_JOB_SUBPROCESS.md.
  *
  * A split-directory entry adds `--outbound-path`, the CLI's own name for
  * the same split: the URL holds the inbound half and this flag the

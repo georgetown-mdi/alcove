@@ -25,7 +25,7 @@ import type {
  * `POST /api/jobs/invitation` -- mint an invitation through the CLI: the
  * console composes the run's `alcove.yaml` into the working folder and runs
  * `alcove invite` over it offline, which writes `.alcove.key` and prints the
- * token (docs/spec/SERVER_JOB_API.md, Invite invocation).
+ * token (docs/spec/SERVER_JOB_SUBPROCESS.md, Invite invocation).
  *
  * The body is a {@link JobInvitationRequest}, read under the create's
  * byte cap. `201 { token }`. A child that exited non-zero is a `400 { reason:
