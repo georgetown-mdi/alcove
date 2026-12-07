@@ -441,7 +441,7 @@ The console runs `alcove` to create an invitation, accept one, run an exchange, 
 
 - **Writing `alcove.yaml` from your settings.** On the command line you write this file by hand, or `alcove init` writes it. The console writes it from the steps, and `alcove invite` reads it ([Creating an invitation](#creating-an-invitation)).
 - **Writing the run's copy of an opened SFTP or shared-folder configuration.** The run uses the shared folder and signing identity mounted on this console ([Opening a configuration from your folder](#opening-a-configuration-from-your-folder)).
-- **Saving your changes back into an opened `alcove.yaml`**, and the Allowed relays a retry sets. No `alcove` command edits `alcove.yaml`; on the command line you edit it by hand.
+- **Saving your changes back into an opened `alcove.yaml`**, and the Allowed relays a retry sets. On the command line, [`alcove config set`](CLI.md#changing-your-own-settings) changes your own settings in place, and you edit the rest of the file by hand.
 - **Reading an opened configuration to fill in the steps.** No `alcove` command prints a configuration's settings.
 - **Finding a web app's coordination server from its address** (`/alcove.json`). `alcove invite` does this only when it contacts the server, and the console runs it offline, so the address is read before `alcove.yaml` is written.
 - **The accept link.** Offline, `alcove invite` prints the invitation alone; the console puts the web app's address in front of it.

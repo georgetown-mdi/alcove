@@ -17,6 +17,18 @@ export const SHARED_FOLDER_CHECK_DOC_URL = docsSectionUrl(
   "checking-a-network-shared-folder",
 );
 
+/** The CLI guide's section on changing an established partnership's terms. */
+export const TERMS_CHANGE_DOC_URL = docsSectionUrl(
+  "CLI",
+  "changing-the-terms-of-an-established-partnership",
+);
+
+/** The CLI guide's section on `alcove config set`. */
+export const OWN_SETTINGS_DOC_URL = docsSectionUrl(
+  "CLI",
+  "changing-your-own-settings",
+);
+
 /** The CLI guide's section on `alcove doctor relay`. */
 export const RELAY_CHECK_DOC_URL = docsSectionUrl(
   "CLI",

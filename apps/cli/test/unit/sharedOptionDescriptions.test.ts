@@ -3,6 +3,7 @@ import type { Argv } from "yargs";
 
 import { builder as acceptBuilder } from "../../src/commands/accept";
 import { builder as applyBuilder } from "../../src/commands/apply";
+import { builder as configSetBuilder } from "../../src/commands/configSet";
 import { builder as enrollRelayBuilder } from "../../src/commands/enrollRelay";
 import { builder as exchangeBuilder } from "../../src/commands/exchange";
 import { builder as fingerprintBuilder } from "../../src/commands/fingerprint";
@@ -14,7 +15,8 @@ import { builder as verifyReceiptBuilder } from "../../src/commands/verifyReceip
 import { builder as zeroSetupBuilder } from "../../src/commands/zeroSetup";
 
 // Each builder only chains, so a stand-in for yargs that returns itself from
-// every method collects the help text each option is declared with.
+// every method collects the help text each option is declared with. A hidden
+// option shows no help, so it is left out.
 function optionDescriptions(
   builder: (cmd: Argv) => Argv,
 ): Record<string, string> {
@@ -22,8 +24,11 @@ function optionDescriptions(
   const recorder: Argv = new Proxy({} as Argv, {
     get: (_target, method) => {
       if (method === "option")
-        return (name: string, config: { describe: string }) => {
-          described[name] = config.describe;
+        return (
+          name: string,
+          config: { describe: string; hidden?: boolean },
+        ) => {
+          if (config.hidden !== true) described[name] = config.describe;
           return recorder;
         };
       return () => recorder;
@@ -45,6 +50,7 @@ const COMMANDS: Record<string, (cmd: Argv) => Argv> = {
   "enroll-relay": enrollRelayBuilder,
   "verify-receipt": verifyReceiptBuilder,
   "probe-host-key": probeHostKeyBuilder,
+  "config set": configSetBuilder,
 };
 
 // Options whose help text states what the flag does on that command: the
@@ -55,6 +61,8 @@ const WORDED_PER_COMMAND = new Set([
   "key-file",
   "identity",
   "identity-file",
+  "include-matching-key",
+  "partner-fingerprint",
   "json",
   "consent-to-terms",
   "linkage-strategy",

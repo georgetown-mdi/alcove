@@ -47,6 +47,7 @@ import {
   builder as verifyReceiptBuilder,
   handler as verifyReceiptHandler,
 } from "./commands/verifyReceipt";
+import { builder as configBuilder } from "./commands/config";
 import { builder as doctorBuilder } from "./commands/doctor";
 import {
   builder as enrollRelayBuilder,
@@ -167,6 +168,13 @@ export function buildCli(argv: string[]): Argv {
         "Apply a partner's terms update to this party's configuration",
         applyBuilder,
         applyHandler,
+      )
+      // Registered with a builder and no handler, as `doctor` is: the
+      // builder demands a subcommand.
+      .command(
+        "config",
+        "Change this party's own settings in alcove.yaml (config set)",
+        configBuilder,
       )
       .command(
         "fingerprint",

@@ -524,7 +524,67 @@ export function addCommonBootstrapOptions(
       describe:
         "HTTP Basic password for --server-provision; use @path to read from " +
         "file",
+    });
+  const beforeFileHandling = addLoggingOptions(
+    addConnectionTuningOptions(beforeLogging),
+  )
+    .option("record", {
+      type: "boolean",
+      default: true,
+      describe:
+        "after a successful exchange, write a self-attested exchange record (a " +
+        "local artifact, not a signed receipt) and its private verification " +
+        "keys in the output folder (the working directory when the result " +
+        "goes to stdout); use --no-record to skip",
     })
+    .option("event-stream", {
+      type: "boolean",
+      describe:
+        "emit a machine-readable NDJSON event stream on file descriptor 3 for " +
+        "a supervising process. Exits 64 if fd 3 is not wired. No effect on " +
+        "an offline invite or accept, which runs no exchange. stdout and " +
+        "stderr are unchanged. Format: " +
+        "https://github.com/georgetown-mdi/alcove/blob/main/docs/" +
+        "spec/CLI_EVENTS.md",
+    })
+    .option("allow-memory-shortfall", {
+      type: "boolean",
+      describe:
+        "run an exchange whose PSI round needs more memory than this process " +
+        "has, with a warning, instead of refusing it before connecting. The " +
+        "run may then run out of memory partway through. It also reads, with " +
+        "a warning, an input file larger than this process's heap is " +
+        "estimated to hold, on every command that reads one. On invite and " +
+        "accept the PSI round check applies to every form that runs an " +
+        "exchange. It also goes on, with a warning, when a single-pass " +
+        "exchange's values need more heap than this process has, and over a " +
+        "shared folder or SFTP when a message from your partner may need " +
+        "more memory than this machine has available",
+    });
+  const withoutVerbose = addFileHandlingOptions(
+    beforeFileHandling,
+    describe["peer-id"],
+  ).option("outbound-path", {
+    type: "string",
+    describe:
+      describe["outbound-path"] ??
+      "use a separate outbound folder: the URL/positional path becomes " +
+        "the inbound folder your partner writes and this is the outbound " +
+        "folder you write, for managed shares and SFTP servers with " +
+        "distinct drop and pickup folders. Requires --retain-files; the two " +
+        "folders must differ. Leave unset for a single shared folder. " +
+        "Each party sets its own folders",
+  });
+  return addVerboseOption(withoutVerbose);
+}
+
+/**
+ * Add the connection tuning flags: the timeouts, the poll interval and the
+ * retry count. Declared once here for every command that takes them, so each
+ * keeps one name, type and description.
+ */
+export function addConnectionTuningOptions(cmd: Argv): Argv {
+  return cmd
     .option("connection-timeout", {
       type: "string",
       describe:
@@ -578,40 +638,19 @@ export function addCommonBootstrapOptions(
         "past that many session drops the exchange fails, and " +
         "--connection-per-poll is not charged against it.",
     });
-  const withoutVerbose = addLoggingOptions(beforeLogging)
-    .option("record", {
-      type: "boolean",
-      default: true,
-      describe:
-        "after a successful exchange, write a self-attested exchange record (a " +
-        "local artifact, not a signed receipt) and its private verification " +
-        "keys in the output folder (the working directory when the result " +
-        "goes to stdout); use --no-record to skip",
-    })
-    .option("event-stream", {
-      type: "boolean",
-      describe:
-        "emit a machine-readable NDJSON event stream on file descriptor 3 for " +
-        "a supervising process. Exits 64 if fd 3 is not wired. No effect on " +
-        "an offline invite or accept, which runs no exchange. stdout and " +
-        "stderr are unchanged. Format: " +
-        "https://github.com/georgetown-mdi/alcove/blob/main/docs/" +
-        "spec/CLI_EVENTS.md",
-    })
-    .option("allow-memory-shortfall", {
-      type: "boolean",
-      describe:
-        "run an exchange whose PSI round needs more memory than this process " +
-        "has, with a warning, instead of refusing it before connecting. The " +
-        "run may then run out of memory partway through. It also reads, with " +
-        "a warning, an input file larger than this process's heap is " +
-        "estimated to hold, on every command that reads one. On invite and " +
-        "accept the PSI round check applies to every form that runs an " +
-        "exchange. It also goes on, with a warning, when a single-pass " +
-        "exchange's values need more heap than this process has, and over a " +
-        "shared folder or SFTP when a message from your partner may need " +
-        "more memory than this machine has available",
-    })
+}
+
+/**
+ * Add the shared-folder file handling flags (`--retain-files` and the flags
+ * that go with it, `--peer-id`, `--connection-per-poll`,
+ * `--write-without-renaming`). Declared once here for every command that takes
+ * them; `peerIdDescribe` replaces the default `--peer-id` wording.
+ */
+export function addFileHandlingOptions(
+  cmd: Argv,
+  peerIdDescribe?: string,
+): Argv {
+  return cmd
     .option("lockless-rendezvous", {
       type: "boolean",
       describe:
@@ -623,7 +662,7 @@ export function addCommonBootstrapOptions(
     .option("peer-id", {
       type: "string",
       describe:
-        describe["peer-id"] ??
+        peerIdDescribe ??
         "identifier for this party; appears in filenames and logs. " +
           "%Y %m %d %H %M %S (UTC), %K (16 random hex characters) and %% " +
           "are filled in for each run. Requires timestamp_in_filename: " +
@@ -680,19 +719,7 @@ export function addCommonBootstrapOptions(
         "not allow renames. Only safe where the shared folder never passes " +
         "a file to your partner while it is still being written. Applies " +
         "to the sftp and filedrop channels; each party sets it independently",
-    })
-    .option("outbound-path", {
-      type: "string",
-      describe:
-        describe["outbound-path"] ??
-        "use a separate outbound folder: the URL/positional path becomes " +
-          "the inbound folder your partner writes and this is the outbound " +
-          "folder you write, for managed shares and SFTP servers with " +
-          "distinct drop and pickup folders. Requires --retain-files; the two " +
-          "folders must differ. Leave unset for a single shared folder. " +
-          "Each party sets its own folders",
     });
-  return addVerboseOption(withoutVerbose);
 }
 
 /** The options common to `invite` and `accept`, parsed from yargs `Arguments`. */

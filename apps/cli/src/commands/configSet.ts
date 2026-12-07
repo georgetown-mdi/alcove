@@ -1,0 +1,620 @@
+import type { Argv, Arguments } from "yargs";
+
+import {
+  IGNORE_FILES_OLDER_THAN_INFINITE,
+  MAX_RECONNECT_ATTEMPTS,
+  operatorSuppliedText,
+  redactAndRenderOperatorSuppliedText,
+  sanitizeForDisplay,
+  snakeizeKey,
+  UsageError,
+} from "@alcove/core";
+import type { ConnectionConfig, FileSyncOptions } from "@alcove/core";
+
+import { DEFAULT_CONFIG_PATH } from "../config";
+import { configFileRefusal } from "../config/persist";
+import {
+  persistOwnSettings,
+  type SettingChange,
+  type SettingEdit,
+  type SettingValue,
+} from "../config/settingsEdit";
+import { OWN_SETTINGS_DOC_URL, TERMS_CHANGE_DOC_URL } from "../docLinks";
+import {
+  addConnectionTuningOptions,
+  addCsvDelimiterOption,
+  addFileHandlingOptions,
+  addLoggingOptions,
+  configFileFlag,
+  warnConnectionPerPollShortInterval,
+  warnLowPollingFrequency,
+} from "../optionDefinitions";
+import { runOrExit } from "../util/exit";
+import {
+  csvDelimiterFlag,
+  durationFlagMs,
+  durationFlagSeconds,
+  MAX_TIMEOUT_SECONDS,
+  nonNegativeIntFlag,
+  singleValue,
+  windowFlagSeconds,
+} from "../util/flags";
+import { configureLogging, logLevelFlag } from "../util/logging";
+import { declarePositionals } from "../util/positionals";
+
+/** The command as an operator types it. */
+const CONFIG_SET_INVOCATION = "alcove config set";
+
+type Channel = ConnectionConfig["channel"];
+
+const EVERY_CHANNEL: readonly Channel[] = ["sftp", "filedrop", "webrtc"];
+const SHARED_FOLDER_CHANNELS: readonly Channel[] = ["sftp", "filedrop"];
+
+/** One of this party's own settings that `alcove config set` writes. */
+interface OwnSetting {
+  /**
+   * The name `--unset` takes: the flag without its dashes for a setting that
+   * has a flag, otherwise the key path.
+   */
+  name: string;
+  keyPath: readonly string[];
+  channels: readonly Channel[];
+  /** A flagged setting's value from the command line, in the file's units. */
+  fromFlag?: (argv: Arguments) => SettingValue | undefined;
+  /** A setting with no flag: its value from the text after `KEY=`. */
+  fromText?: (text: string) => SettingValue;
+  /** What a setting with no flag takes, for the help. */
+  textHelp?: string;
+  /** Refuse to replace or remove a value the file states, with this text. */
+  keepStatedValue?: string;
+}
+
+const optionKey = (key: string): readonly string[] => [
+  "connection",
+  "options",
+  key,
+];
+
+function flagged(
+  flag: string,
+  keyPath: readonly string[],
+  channels: readonly Channel[],
+  fromFlag: (argv: Arguments) => SettingValue | undefined,
+): OwnSetting {
+  return { name: flag, keyPath, channels, fromFlag };
+}
+
+function keyed(
+  keyPath: readonly string[],
+  channels: readonly Channel[],
+  textHelp: string,
+  fromText: (text: string) => SettingValue = (text) => text,
+): OwnSetting {
+  return { name: keyPath.join("."), keyPath, channels, fromText, textHelp };
+}
+
+const toggle =
+  (flag: string) =>
+  (argv: Arguments): boolean | undefined =>
+    argv[flag] as boolean | undefined;
+
+const text =
+  (flag: string) =>
+  (argv: Arguments): string | undefined =>
+    singleValue(argv, flag) as string | undefined;
+
+const timeoutMs =
+  (flag: string) =>
+  (argv: Arguments): number | undefined => {
+    const seconds = durationFlagSeconds(argv, flag, MAX_TIMEOUT_SECONDS);
+    return seconds === undefined ? undefined : seconds * 1000;
+  };
+
+function wholeDays(value: string): number {
+  if (!/^\d+$/.test(value.trim()))
+    throw new UsageError(
+      "authentication.token_max_age_days takes a whole number of days, " +
+        "for example authentication.token_max_age_days=90.",
+    );
+  return Number(value.trim());
+}
+
+const IDENTITY_FILE_KEPT =
+  "already names a signing identity file (signing.identity_file), which " +
+  `${CONFIG_SET_INVOCATION} does not replace or remove. To use another, ` +
+  "edit signing.identity_file in the file.";
+
+/**
+ * Every setting `alcove config set` writes. An allowlist: a key not here is
+ * refused, by the category {@link refusalFor} names.
+ */
+const OWN_SETTINGS: readonly OwnSetting[] = [
+  flagged(
+    "connection-timeout",
+    optionKey("server_connect_timeout_ms"),
+    EVERY_CHANNEL,
+    timeoutMs("connection-timeout"),
+  ),
+  flagged(
+    "peer-timeout",
+    optionKey("peer_timeout_ms"),
+    EVERY_CHANNEL,
+    timeoutMs("peer-timeout"),
+  ),
+  flagged(
+    "inactivity-timeout",
+    optionKey("inactivity_timeout_ms"),
+    EVERY_CHANNEL,
+    timeoutMs("inactivity-timeout"),
+  ),
+  flagged(
+    "polling-frequency",
+    optionKey("poll_interval_ms"),
+    SHARED_FOLDER_CHANNELS,
+    (argv) => durationFlagMs(argv, "polling-frequency"),
+  ),
+  flagged(
+    "max-reconnect-attempts",
+    optionKey("max_reconnect_attempts"),
+    EVERY_CHANNEL,
+    (argv) =>
+      nonNegativeIntFlag(
+        argv,
+        "max-reconnect-attempts",
+        MAX_RECONNECT_ATTEMPTS,
+      ),
+  ),
+  flagged(
+    "retain-files",
+    optionKey("retain_files"),
+    SHARED_FOLDER_CHANNELS,
+    toggle("retain-files"),
+  ),
+  flagged(
+    "timestamp-in-filename",
+    optionKey("timestamp_in_filename"),
+    SHARED_FOLDER_CHANNELS,
+    toggle("timestamp-in-filename"),
+  ),
+  flagged(
+    "lockless-rendezvous",
+    optionKey("lockless_rendezvous"),
+    SHARED_FOLDER_CHANNELS,
+    toggle("lockless-rendezvous"),
+  ),
+  flagged(
+    "peer-id",
+    optionKey("peer_id"),
+    SHARED_FOLDER_CHANNELS,
+    text("peer-id"),
+  ),
+  flagged(
+    "ignore-files-older-than",
+    optionKey("ignore_files_older_than_ms"),
+    SHARED_FOLDER_CHANNELS,
+    (argv) => {
+      const window = windowFlagSeconds(
+        argv,
+        "ignore-files-older-than",
+        MAX_TIMEOUT_SECONDS,
+      );
+      return window === undefined || window === IGNORE_FILES_OLDER_THAN_INFINITE
+        ? window
+        : window * 1000;
+    },
+  ),
+  flagged(
+    "write-without-renaming",
+    optionKey("write_without_renaming"),
+    SHARED_FOLDER_CHANNELS,
+    toggle("write-without-renaming"),
+  ),
+  flagged(
+    "connection-per-poll",
+    optionKey("connection_per_poll"),
+    ["sftp"],
+    toggle("connection-per-poll"),
+  ),
+  keyed(
+    optionKey("unexpected_files"),
+    SHARED_FOLDER_CHANNELS,
+    "error, warn, or ignore",
+  ),
+  flagged("csv-delimiter", ["csv_delimiter"], EVERY_CHANNEL, (argv) =>
+    csvDelimiterFlag(argv) === undefined
+      ? undefined
+      : String(argv["csv-delimiter"]),
+  ),
+  flagged(
+    "include-matching-key",
+    ["include_matching_key"],
+    EVERY_CHANNEL,
+    toggle("include-matching-key"),
+  ),
+  keyed(["include_own_columns"], EVERY_CHANNEL, "disclosed or all"),
+  keyed(
+    ["retention_disposition"],
+    EVERY_CHANNEL,
+    "where you file your copy of each exchange record",
+  ),
+  keyed(
+    ["authentication", "token_max_age_days"],
+    EVERY_CHANNEL,
+    "a whole number of days",
+    wholeDays,
+  ),
+  keyed(
+    ["signing", "mode"],
+    EVERY_CHANNEL,
+    "none, session-derived, or certificate",
+  ),
+  flagged(
+    "partner-fingerprint",
+    ["signing", "partner_fingerprint"],
+    EVERY_CHANNEL,
+    text("partner-fingerprint"),
+  ),
+  {
+    ...flagged(
+      "identity-file",
+      ["signing", "identity_file"],
+      EVERY_CHANNEL,
+      text("identity-file"),
+    ),
+    keepStatedValue: IDENTITY_FILE_KEPT,
+  },
+];
+
+type RefusalCategory = "credential" | "secret" | "terms" | "path" | "other";
+
+/**
+ * The flags other commands take that name a setting this command refuses by
+ * category. Declared hidden, so each is refused with its category's reason
+ * rather than as an unknown option.
+ */
+const REFUSED_FLAGS: Readonly<Record<string, RefusalCategory>> = {
+  "server-password": "credential",
+  "server-private-key": "credential",
+  "server-private-key-passphrase": "credential",
+  "server-provision-bearer": "credential",
+  "server-provision-username": "credential",
+  "server-provision-password": "credential",
+  identity: "terms",
+  "linkage-strategy": "terms",
+  "outbound-path": "path",
+};
+
+const CREDENTIAL_KEYS = new Set([
+  "password",
+  "private_key",
+  "private_key_passphrase",
+  "credential",
+  "bearer",
+  "api_token",
+]);
+
+const TERMS_BLOCKS = new Set([
+  "linkage_terms",
+  "metadata",
+  "standardization",
+  "expected_partner_deduplicate",
+]);
+
+const FOLDER_PATH_KEYS = new Set([
+  "connection.path",
+  "connection.inbound_path",
+  "connection.outbound_path",
+  "connection.server.path",
+  "connection.server.inbound_path",
+  "connection.server.outbound_path",
+]);
+
+/** The category a key this command does not write is refused by. */
+function keyCategory(keyPath: readonly string[]): RefusalCategory {
+  const [top, second] = keyPath;
+  if (
+    top === "authentication" &&
+    (second === "shared_secret" || second === "expires")
+  )
+    return "secret";
+  if (TERMS_BLOCKS.has(top)) return "terms";
+  if (top !== "connection") return "other";
+  const joined = keyPath.join(".");
+  if (
+    CREDENTIAL_KEYS.has(keyPath[keyPath.length - 1]) ||
+    joined === "connection.server.key" ||
+    joined.startsWith("connection.server.provision.auth")
+  )
+    return "credential";
+  return FOLDER_PATH_KEYS.has(joined) ? "path" : "other";
+}
+
+/** The refusal of `name`, a key or a flag, by its category. */
+function refusalFor(category: RefusalCategory, name: string): UsageError {
+  switch (category) {
+    case "credential":
+      return new UsageError(
+        `${name} is a credential, which ${CONFIG_SET_INVOCATION} does not ` +
+          "write. Put the credential in a file and name it in alcove.yaml " +
+          "as an @path reference.",
+      );
+    case "secret":
+      return new UsageError(
+        `${name} is not set in alcove.yaml: the shared secret and its ` +
+          "expiry are kept in the key file, and Alcove rotates them.",
+      );
+    case "terms":
+      return new UsageError(
+        `${name} is part of the terms you agree with your partner, which ` +
+          `${CONFIG_SET_INVOCATION} does not change. Change the terms in ` +
+          `alcove.yaml, then run alcove update: ${TERMS_CHANGE_DOC_URL}`,
+      );
+    case "path":
+      return new UsageError(
+        `${name} names a folder, which ${CONFIG_SET_INVOCATION} does not ` +
+          "change. Edit it in alcove.yaml.",
+      );
+    case "other":
+      return new UsageError(
+        `${name} is not a setting ${CONFIG_SET_INVOCATION} changes. Edit it ` +
+          `in alcove.yaml, or run ${CONFIG_SET_INVOCATION} --help for the ` +
+          "settings it changes.",
+      );
+  }
+}
+
+function keyPathOf(key: string): string[] {
+  return key.split(".").map((segment) => snakeizeKey(segment));
+}
+
+function settingAt(keyPath: readonly string[]): OwnSetting | undefined {
+  const joined = keyPath.join(".");
+  return OWN_SETTINGS.find((setting) => setting.keyPath.join(".") === joined);
+}
+
+/** A setting given as `KEY=VALUE`, or the refusal of it. */
+function keyedRequest(token: string): {
+  setting: OwnSetting;
+  value: SettingValue;
+} {
+  const equals = token.indexOf("=");
+  // The token is not echoed: it may be a value pasted on its own.
+  if (equals <= 0)
+    throw new UsageError(
+      "A setting with no flag is written KEY=VALUE, and one argument is " +
+        "not. Give KEY=VALUE, such as retention_disposition=TEXT, or a " +
+        "setting flag, such as --polling-frequency 5s.",
+    );
+  const key = token.slice(0, equals);
+  const setting = settingAt(keyPathOf(key));
+  if (setting === undefined) throw refusalFor(keyCategory(keyPathOf(key)), key);
+  if (setting.fromText === undefined)
+    throw new UsageError(
+      `${key} is set with --${setting.name}, not as KEY=VALUE: for ` +
+        `example, ${CONFIG_SET_INVOCATION} --${setting.name} VALUE.`,
+    );
+  return { setting, value: setting.fromText(token.slice(equals + 1)) };
+}
+
+/** The setting `--unset NAME` removes, or the refusal of NAME. */
+function unsetRequest(given: string): OwnSetting {
+  const name = given.replace(/^--/, "");
+  const byName = OWN_SETTINGS.find((setting) => setting.name === name);
+  if (byName !== undefined) return byName;
+  const category = REFUSED_FLAGS[name];
+  if (category !== undefined) throw refusalFor(category, `--${name}`);
+  const keyPath = keyPathOf(name);
+  const byKey = settingAt(keyPath);
+  if (byKey !== undefined)
+    throw new UsageError(
+      `--unset takes ${byKey.name} for ${byKey.keyPath.join(".")}: ` +
+        `${CONFIG_SET_INVOCATION} --unset ${byKey.name}.`,
+    );
+  throw refusalFor(keyCategory(keyPath), name);
+}
+
+function listOf(value: unknown): string[] {
+  if (value === undefined) return [];
+  return (Array.isArray(value) ? value : [value]).map(String);
+}
+
+interface SettingRequest {
+  setting: OwnSetting;
+  value: SettingValue | undefined;
+}
+
+/**
+ * The settings the command line asks to set or remove, after every refusal
+ * that needs no file: a refused flag or key, a key given in place of its
+ * flag, a setting given twice, and no setting at all.
+ */
+function requestedSettings(argv: Arguments): SettingRequest[] {
+  for (const [flag, category] of Object.entries(REFUSED_FLAGS))
+    if (argv[flag] !== undefined) throw refusalFor(category, `--${flag}`);
+  const requests: SettingRequest[] = [];
+  for (const setting of OWN_SETTINGS) {
+    const value = setting.fromFlag?.(argv);
+    if (value !== undefined) requests.push({ setting, value });
+  }
+  for (const token of listOf(argv["settings"]))
+    requests.push(keyedRequest(token));
+  for (const name of listOf(argv["unset"]))
+    requests.push({ setting: unsetRequest(name), value: undefined });
+  const seen = new Set<string>();
+  for (const { setting } of requests) {
+    if (seen.has(setting.name))
+      throw new UsageError(
+        `${setting.name} is given more than once; give each setting once.`,
+      );
+    seen.add(setting.name);
+  }
+  if (requests.length === 0)
+    throw new UsageError(
+      `${CONFIG_SET_INVOCATION} was given no setting to change. Give a ` +
+        "setting flag, such as --polling-frequency 5s, a KEY=VALUE for a " +
+        "setting with no flag, or --unset NAME.",
+    );
+  return requests;
+}
+
+function settingLabel(setting: OwnSetting): string {
+  return setting.fromFlag === undefined ? setting.name : `--${setting.name}`;
+}
+
+function refuseOffChannel(
+  configPath: string,
+  setting: OwnSetting,
+  channel: Channel,
+): void {
+  if (setting.channels.includes(channel)) return;
+  const channels = setting.channels.join(" and ");
+  throw configFileRefusal(
+    configPath,
+    `uses the ${channel} channel, and ${settingLabel(setting)} applies ` +
+      `only to ${channels}. Nothing was written.`,
+  );
+}
+
+function shownValue(value: unknown): string {
+  if (value === undefined) return "(not set)";
+  return typeof value === "string" ? JSON.stringify(value) : String(value);
+}
+
+function changeLine(change: SettingChange): string {
+  const after =
+    change.after === undefined
+      ? "(not set; the default applies)"
+      : shownValue(change.after);
+  return sanitizeForDisplay(
+    `  ${change.keyPath.join(".")}: ${shownValue(change.before)} -> ${after}`,
+  );
+}
+
+const KEY_FORM_HELP = OWN_SETTINGS.filter(
+  (setting) => setting.textHelp !== undefined,
+)
+  .map((setting) => `${setting.name} (${setting.textHelp ?? ""})`)
+  .join("; ");
+
+export function builder(cmd: Argv): Argv {
+  const withSettings = addFileHandlingOptions(
+    addConnectionTuningOptions(
+      declarePositionals(cmd, {
+        command: "config set",
+        usage: "[SETTING FLAGS] [KEY=VALUE ...] [--unset NAME ...]",
+        optional: ["settings"],
+      })
+        .usage(
+          "Usage: $0 config set [SETTING FLAGS] [KEY=VALUE ...] " +
+            "[--unset NAME ...] [options]\n\n" +
+            "Change this party's own settings in alcove.yaml, keeping every\n" +
+            "line it does not change, comments included. A setting flag takes\n" +
+            "the value 'alcove exchange' takes for one run and writes it for\n" +
+            "every run. A setting with no flag is given as KEY=VALUE.\n" +
+            "--unset NAME removes a setting so its default applies; NAME is\n" +
+            "the flag without its dashes, or the KEY. --identity-file is\n" +
+            "written only where the file names no signing identity file.\n" +
+            "Credentials, the shared secret, the linkage terms, and folder\n" +
+            "paths are not changed here: edit them in alcove.yaml.",
+        )
+        .epilog(`See ${OWN_SETTINGS_DOC_URL}`)
+        .positional("settings", {
+          type: "string",
+          array: true,
+          describe: `a setting with no flag, as KEY=VALUE: ${KEY_FORM_HELP}`,
+        })
+        .option("config-file", {
+          type: "string",
+          describe: `the configuration to change (default: ${DEFAULT_CONFIG_PATH})`,
+        })
+        .option("unset", {
+          type: "string",
+          describe:
+            "remove a setting so its default applies: the flag without its " +
+            "dashes, or the KEY; repeat it for each setting",
+        }),
+    ),
+  );
+  return Object.keys(REFUSED_FLAGS).reduce(
+    (built, flag) => built.option(flag, { type: "string", hidden: true }),
+    addLoggingOptions(addCsvDelimiterOption(withSettings))
+      .option("include-matching-key", {
+        type: "boolean",
+        describe:
+          "end your result file with a matched_on_key column naming the " +
+          "linkage key each pair matched on; --no-include-matching-key " +
+          "writes false",
+      })
+      .option("partner-fingerprint", {
+        type: "string",
+        describe:
+          "your partner's signing certificate fingerprint, written to " +
+          "signing.partner_fingerprint",
+      })
+      .option("identity-file", {
+        type: "string",
+        describe:
+          "your signing identity file, written to signing.identity_file " +
+          "only where the configuration names none",
+      }),
+  );
+}
+
+export async function handler(argv: Arguments): Promise<void> {
+  let closeLogging: (() => void) | undefined;
+  try {
+    await runOrExit("config-set", async () => {
+      const { log, close } = configureLogging({
+        logLevel: logLevelFlag(argv),
+        logFile: singleValue(argv, "log-file") as string | undefined,
+        name: "config-set",
+      });
+      closeLogging = close;
+      const configPath = configFileFlag(argv);
+      const requests = requestedSettings(argv);
+      const { changes, spec } = persistOwnSettings(configPath, (loaded) =>
+        requests.map(({ setting, value }): SettingEdit => {
+          refuseOffChannel(configPath, setting, loaded.connection.channel);
+          return {
+            keyPath: setting.keyPath,
+            value,
+            ...(setting.keepStatedValue !== undefined && {
+              keepStatedValue: setting.keepStatedValue,
+            }),
+          };
+        }),
+      );
+      const shownConfig = redactAndRenderOperatorSuppliedText(
+        operatorSuppliedText(configPath),
+      );
+      if (changes.length === 0) {
+        log.info(
+          `config file ${shownConfig} already states these settings; ` +
+            "nothing was written.",
+        );
+        return;
+      }
+      log.info(
+        [
+          `Changed config file ${shownConfig}:`,
+          ...changes.map(changeLine),
+        ].join("\n"),
+      );
+      const requested = (name: string): boolean =>
+        requests.some(({ setting }) => setting.name === name);
+      const channel = spec.connection.channel;
+      const options = spec.connection.options as FileSyncOptions | undefined;
+      if (requested("polling-frequency"))
+        warnLowPollingFrequency(channel, options?.pollIntervalMs, log);
+      if (requested("polling-frequency") || requested("connection-per-poll"))
+        warnConnectionPerPollShortInterval(
+          channel,
+          options?.connectionPerPoll,
+          options?.pollIntervalMs,
+          log,
+        );
+    });
+  } finally {
+    closeLogging?.();
+  }
+}

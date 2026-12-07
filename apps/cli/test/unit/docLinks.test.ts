@@ -4,8 +4,10 @@ import { describe, expect, test } from "vitest";
 
 import {
   OUT_OF_SYNC_TOKENS_DOC_URL,
+  OWN_SETTINGS_DOC_URL,
   RELAY_CHECK_DOC_URL,
   SHARED_FOLDER_CHECK_DOC_URL,
+  TERMS_CHANGE_DOC_URL,
   WINDOWS_TROUBLESHOOTING_URL,
   windowsTroubleshootingSection,
 } from "../../src/docLinks";
@@ -32,6 +34,16 @@ describe("the CLI's documentation links are full URLs", () => {
       SHARED_FOLDER_CHECK_DOC_URL,
       "https://data-bridge.org/docs/CLI#checking-a-network-shared-folder",
       "Checking a network shared folder",
+    ],
+    [
+      TERMS_CHANGE_DOC_URL,
+      "https://data-bridge.org/docs/CLI#changing-the-terms-of-an-established-partnership",
+      "Changing the terms of an established partnership",
+    ],
+    [
+      OWN_SETTINGS_DOC_URL,
+      "https://data-bridge.org/docs/CLI#changing-your-own-settings",
+      "Changing your own settings",
     ],
     [
       RELAY_CHECK_DOC_URL,
