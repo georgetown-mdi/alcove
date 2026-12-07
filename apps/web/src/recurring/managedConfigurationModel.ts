@@ -69,9 +69,16 @@ const CHANNEL_ELSEWHERE_STATUS =
   "Configuration only - this app cannot run it, run it with Alcove";
 
 /** Why this app cannot run each part {@link documentPartsThisAppDoesNotRun}
- * names. */
-const UNRUNNABLE_PART_REASONS: Record<DocumentPartThisAppDoesNotRun, string> = {
-  signing: "this app signs receipts only for an exchange set up here",
+ * names, as `record` states it. */
+const UNRUNNABLE_PART_REASONS: Record<
+  DocumentPartThisAppDoesNotRun,
+  (record: ManagedExchangeRecord) => string
+> = {
+  signing: (record) =>
+    record.exchangeFile.signing?.mode === "session-derived"
+      ? "Alcove does not sign session-derived receipts"
+      : "this app signs them only with an identity chosen when the " +
+        "alcove.yaml is imported together with its .alcove.key",
 };
 
 /** The parts a document states that this app cannot run, named as the file
@@ -96,7 +103,7 @@ function unrunnablePartsSentences(
   return (
     `This configuration states ${unrunnablePartNames(record).join(", ")}, ` +
     "which this app cannot run: " +
-    parts.map((part) => UNRUNNABLE_PART_REASONS[part]).join("; ") +
+    parts.map((part) => UNRUNNABLE_PART_REASONS[part](record)).join("; ") +
     ". The downloaded alcove.yaml keeps " +
     (one ? "it" : "them") +
     " as written."

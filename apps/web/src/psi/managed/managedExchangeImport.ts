@@ -58,12 +58,16 @@
 
 import { parseSensitiveYaml } from "@alcove/core";
 
+import { getSigningIdentity } from "../signingIdentityStore";
+
 import {
   MAX_ARTIFACT_IMPORT_BYTES,
   importManagedExchangeArtifact,
 } from "./managedExchangeArtifact";
+
 import {
   MAX_CONFIGURATION_IMPORT_BYTES,
+  ManagedPairSigningRefusedError,
   readManagedCommandLineConfiguration,
   readManagedCommandLinePairImport,
 } from "./managedCommandLineImport";
@@ -97,6 +101,9 @@ import type {
   ManagedStoredCopy,
 } from "./managedPairRecognition";
 import type { ManagedPlatformGrant } from "./managedExchangeArtifact";
+
+import type { BrowserSigningIdentity } from "../signingIdentityStore";
+import type { ManagedPairSigner } from "./managedCommandLineImport";
 
 /**
  * Raised when an import is refused because a record this browser holds already
@@ -250,6 +257,7 @@ export function managedInstallFields(
     exchangeFile: record.exchangeFile,
     side: record.side,
     sharedSecret: record.sharedSecret,
+    signingIdentity: record.signingIdentity,
     ...(record.expires !== undefined ? { expires: record.expires } : {}),
     ...(record.tokenMaxAgeDays !== undefined
       ? { tokenMaxAgeDays: record.tokenMaxAgeDays }
@@ -534,6 +542,11 @@ export interface ManagedPairImportDeps {
   now: () => Date;
   /** As {@link ManagedImportDeps.orderCopies}. */
   orderCopies?: ManagedOrderCopies;
+  /** Read this browser's signing identity stored under a fingerprint,
+   * checked against its certificate; `getSigningIdentity` where absent. */
+  readSigningIdentity?: (
+    fingerprint: string,
+  ) => Promise<BrowserSigningIdentity | undefined>;
 }
 
 /** The default boundaries: reconcile and install through the store, mark
@@ -545,7 +558,43 @@ const defaultPairDeps: ManagedPairImportDeps = {
   markImported: markManagedExchangeKeyImported,
   now: () => new Date(),
   orderCopies: orderManagedStoredCopies,
+  readSigningIdentity: getSigningIdentity,
 };
+
+/** The operator's answers a command-line pair import runs with. */
+export interface ManagedPairImportAnswers extends ManagedPairImportOptions {
+  /** The certificate fingerprint of the browser signing identity the
+   * operator chose for a configuration that signs with a certificate. */
+  signingIdentity?: string;
+}
+
+/** The refusal of a chosen identity this browser cannot sign with. */
+const CHOSEN_IDENTITY_UNUSABLE =
+  "The signing identity you chose is no longer in this browser, or its " +
+  "saved key cannot be used. Import the files again and load its identity " +
+  "file.";
+
+/**
+ * The identity stored under `fingerprint`, read through `read`, which checks
+ * the stored key against its certificate.
+ *
+ * @throws {ManagedPairSigningRefusedError} where none is stored there, or
+ *   the stored one fails its check.
+ */
+async function chosenSigner(
+  fingerprint: string,
+  read: NonNullable<ManagedPairImportDeps["readSigningIdentity"]>,
+): Promise<ManagedPairSigner> {
+  let identity: BrowserSigningIdentity | undefined;
+  try {
+    identity = await read(fingerprint);
+  } catch {
+    throw new ManagedPairSigningRefusedError(CHOSEN_IDENTITY_UNUSABLE);
+  }
+  if (identity?.fingerprint !== fingerprint)
+    throw new ManagedPairSigningRefusedError(CHOSEN_IDENTITY_UNUSABLE);
+  return { fingerprint, name: identity.name };
+}
 
 /**
  * Import a command-line `alcove.yaml` and the `.alcove.key` beside it as a
@@ -570,11 +619,19 @@ const defaultPairDeps: ManagedPairImportDeps = {
  * file. A landed import returns the `turn` urls the record did not keep and
  * the names of the key-file fields it did not read, for the notice to name.
  *
+ * A configuration that signs with a certificate imports only with
+ * `options.signingIdentity`, the browser identity the operator chose, read
+ * through `deps.readSigningIdentity` before anything is written.
+ *
  * @throws {ManagedImportBackupNotConfigurationError} if the configuration file
  *   is the app's backup; nothing is written.
  * @throws {UsageError} if the configuration is not parseable YAML.
  * @throws {ManagedConfigurationRefusedError} if the configuration is refused.
  * @throws {ManagedKeyFileRefusedError} if the key file is refused.
+ * @throws {ManagedImportSigningIdentityNeededError} if the configuration signs
+ *   with a certificate and no identity was chosen.
+ * @throws {ManagedPairSigningRefusedError} if the chosen identity signs as
+ *   another party or cannot be read.
  * @throws {ManagedImportAlreadyHeldError} if a stored record holds the key
  *   file's secret.
  * @throws {ManagedImportStoredCopyError} if the import stops to ask.
@@ -587,12 +644,19 @@ export async function importManagedCommandLinePair(
   configurationSource: string,
   keySource: string,
   deps: ManagedPairImportDeps = defaultPairDeps,
-  options: ManagedPairImportOptions = {},
+  options: ManagedPairImportAnswers = {},
 ): Promise<ManagedImportResult> {
   if (probeImportFile(configurationSource) === "backup")
     throw new ManagedImportBackupNotConfigurationError();
+  const signer =
+    options.signingIdentity === undefined
+      ? undefined
+      : await chosenSigner(
+          options.signingIdentity,
+          deps.readSigningIdentity ?? getSigningIdentity,
+        );
   const { record: imported, unreadKeyFileFields } =
-    readManagedCommandLinePairImport(configurationSource, keySource);
+    readManagedCommandLinePairImport(configurationSource, keySource, signer);
   const landed = (record: ManagedExchangeRecord): ManagedImportResult => ({
     record,
     missingGrants: [],

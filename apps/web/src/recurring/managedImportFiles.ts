@@ -10,6 +10,8 @@
 
 import { sanitizeForDisplay } from "@alcove/core";
 
+import { managedSigningFingerprint } from "@psi/managed/managedExchangeRecord";
+
 import { heldSettingsSentence } from "./managedConfigurationModel";
 
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
@@ -71,6 +73,22 @@ function unreadKeyFileFieldsSentence(
   );
 }
 
+/** The line naming the identity a landed pair signs its receipts with, or
+ * `undefined` where it signs none. */
+export function pairSigningIdentitySentence(
+  record: ManagedExchangeRecord,
+): string | undefined {
+  const fingerprint = managedSigningFingerprint(record);
+  if (fingerprint === undefined) return undefined;
+  const name = sanitizeForDisplay(
+    record.exchangeFile.linkageTerms.identity ?? "",
+  );
+  return (
+    `This browser signs this exchange's receipts as "${name}", with the ` +
+    `identity whose fingerprint is ${fingerprint}.`
+  );
+}
+
 /** What a pair import read from its files and did not keep, for
  * {@link pairImportedNotice} to name. */
 export interface PairImportDropped {
@@ -79,14 +97,15 @@ export interface PairImportDropped {
 }
 
 /** The notice a landed pair import shows: {@link PAIR_IMPORTED_NOTICE}, and a
- * line each for the settings the imported document states that this app
- * keeps unchanged without a control and the key-file fields it did not
- * read. */
+ * line each for the identity it signs with, the settings the imported
+ * document states that this app keeps unchanged without a control, and the
+ * key-file fields it did not read. */
 export function pairImportedNotice(
   record: ManagedExchangeRecord,
   dropped: PairImportDropped = {},
 ): ManagedImportGrantNotice {
   const lines = [
+    pairSigningIdentitySentence(record),
     heldSettingsSentence(record),
     unreadKeyFileFieldsSentence(dropped.keyFileFields ?? []),
   ].filter((line) => line !== undefined);

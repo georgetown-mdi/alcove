@@ -90,11 +90,23 @@ describe("a signing block this app cannot run", () => {
     const lead = configurationOnlyLead(configuration("webrtc", { signing }));
 
     expect(lead).toContain("states signing, which this app cannot run");
-    expect(lead).toContain("signs receipts only for an exchange set up here");
+    expect(lead).toContain(
+      "signs them only with an identity chosen when the alcove.yaml is " +
+        "imported together with its .alcove.key",
+    );
     expect(lead).toContain("run the exchange with Alcove");
-    expect(lead).not.toContain(".alcove.key");
+    expect(lead).not.toContain("was imported without its .alcove.key");
     for (const value of Object.values(signing))
       if (value !== "certificate") expect(lead).not.toContain(value);
+  });
+
+  test("session-derived signing names Alcove's limit, not the key file", () => {
+    const lead = configurationOnlyLead(
+      configuration("webrtc", { signing: { mode: "session-derived" } }),
+    );
+
+    expect(lead).toContain("Alcove does not sign session-derived receipts");
+    expect(lead).not.toContain(".alcove.key");
   });
 
   test("on another channel, the lead names the channel and the block", () => {

@@ -13,6 +13,7 @@ import styles from "@styles/app.module.css";
 
 import {
   RUN_IN_FLIGHT_EXPORT_NOTE,
+  identityFileExportNote,
   invitationRegistrarExportLine,
   managedCronExportPanelState,
   stunExportLine,
@@ -130,6 +131,11 @@ export function ManagedCronExportPanel({
                   </Anchor>
                   .
                 </p>
+                {state.composed.signingIdentityFile !== undefined && (
+                  <p className={styles.small}>
+                    {identityFileExportNote(state.composed.signingIdentityFile)}
+                  </p>
+                )}
                 {failed && (
                   <Alert
                     role="alert"

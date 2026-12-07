@@ -36,6 +36,7 @@ import { FormatMigrationError, sanitizeErrorForDisplay } from "@alcove/core";
 import {
   ManagedConfigurationRefusedError,
   ManagedKeyFileRefusedError,
+  ManagedPairSigningRefusedError,
 } from "@psi/managed/managedCommandLineImport";
 import { ManagedImportBackupNotConfigurationError } from "@psi/managed/managedExchangeImport";
 
@@ -104,14 +105,16 @@ export const OVERSIZE_KEY_FILE_REASON =
 /**
  * Which refusal an alcove.yaml imported with its `.alcove.key` is shown as,
  * where the refusal is about the files. A configuration or key file this app
- * will not take states its own reason, escaped for display at this one
- * altitude; neither reason holds a byte of the key file. A backup file is named
- * as one; everything else leaves the configuration file to check.
+ * will not take, and a signing identity chosen for it that cannot sign it,
+ * state their own reason, escaped for display at this one altitude; no reason
+ * holds a byte of the key file. A backup file is named as one; everything else
+ * leaves the configuration file to check.
  */
 export function pairImportFailureReason(error: unknown): string {
   if (
     error instanceof ManagedConfigurationRefusedError ||
-    error instanceof ManagedKeyFileRefusedError
+    error instanceof ManagedKeyFileRefusedError ||
+    error instanceof ManagedPairSigningRefusedError
   )
     return sanitizeErrorForDisplay(error);
   if (error instanceof ManagedImportBackupNotConfigurationError)

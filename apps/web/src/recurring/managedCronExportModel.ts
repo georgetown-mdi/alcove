@@ -40,6 +40,7 @@ import {
 import type {
   ManagedCommandLineConfig,
   ManagedCronExport,
+  ManagedExportedIdentityFile,
 } from "@psi/managed/managedCronExport";
 import type {
   ManagedExchangeRecord,
@@ -118,6 +119,32 @@ export function invitationRegistrarExportLine(
     "A command-line run of this exchange does not contact the registrar at " +
     `${sanitizeForDisplay(registrar)}: it uses your own relay, which comes ` +
     "first in the file."
+  );
+}
+
+/**
+ * What the export panel says of the signing identity file an exported
+ * `alcove.yaml` names: where a file name the export chose comes from, since
+ * this browser cannot write a file holding the identity's key, or the path an
+ * imported configuration named, to check on the scheduling machine.
+ */
+export function identityFileExportNote(
+  file: ManagedExportedIdentityFile,
+): string {
+  const path = sanitizeForDisplay(file.path);
+  if (file.from === "configuration")
+    return (
+      `alcove.yaml signs receipts with the identity file at ${path}, as the ` +
+      "configuration you imported named it. Check that the file is there on " +
+      "the machine that runs the schedule."
+    );
+  return (
+    `alcove.yaml signs receipts with the identity file ${path}, which this ` +
+    "browser cannot write. Save it into the same folder under that name, " +
+    "where only you can read it: it is the file this browser offered when " +
+    "it made the identity, or the file you loaded the identity from. If you " +
+    "have neither, this exchange cannot sign on the command line, so keep " +
+    "running it here."
   );
 }
 

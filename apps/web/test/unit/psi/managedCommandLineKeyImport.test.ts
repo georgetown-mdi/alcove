@@ -16,7 +16,9 @@ import { stringify as stringifyYaml } from "yaml";
 import {
   MAX_KEY_FILE_IMPORT_BYTES,
   ManagedConfigurationRefusedError,
+  ManagedImportSigningIdentityNeededError,
   ManagedKeyFileRefusedError,
+  ManagedPairSigningRefusedError,
   readManagedCommandLineConfiguration,
   readManagedCommandLineKeyFile,
   readManagedCommandLineKeyFileFields,
@@ -52,6 +54,7 @@ import type {
   ManagedPairReconcileOutcome,
   ManagedReplaceOutcome,
 } from "@psi/managed/managedExchangeStore";
+import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { FormatMigrations } from "@alcove/core";
 import type { ManagedPairImportDeps } from "@psi/managed/managedExchangeImport";
 
@@ -591,30 +594,180 @@ describe("reading a configuration with its key file", () => {
     expect((error as Error).message).toContain("on its own");
     expect(errorText(error)).not.toContain(sharedSecret);
   });
+});
 
-  test("a configuration with a signing block is refused with its key file", () => {
-    const sharedSecret = generateSharedSecret();
+describe("a configuration that signs, imported with its key file", () => {
+  const PARTNER_PIN = "0123456789012345678901234567890123456789abA";
+  const OWN_FINGERPRINT = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ";
+  const signing = {
+    mode: "certificate",
+    identityFile: "/run/signing/alcove-signing-identity.json",
+    partnerFingerprint: PARTNER_PIN,
+  } as const;
+
+  function signingConfiguration(
+    overrides: Record<string, unknown> = {},
+  ): string {
     const document = newExchange().exchangeFile;
-    const configuration = stringifyYaml(
+    return stringifyYaml(
       snakeizeKeys({
         ...document,
         connection: { ...document.connection, role: "inviter" },
-        signing: {
-          mode: "certificate",
-          identityFile: "./identity.json",
-          partnerFingerprint: "0123456789012345678901234567890123456789abA",
-        },
+        signing,
+        ...overrides,
       }),
     );
+  }
+
+  const ownSigner = {
+    fingerprint: OWN_FINGERPRINT,
+    name: "County Health Dept",
+  };
+
+  test("asks for the identity once both files are read, and writes nothing", () => {
+    const sharedSecret = generateSharedSecret();
     const error = thrownBy(() =>
       readManagedCommandLinePair(
-        configuration,
+        signingConfiguration(),
         commandLineKeyText({ sharedSecret }),
       ),
     );
-    expect(error).toBeInstanceOf(ManagedConfigurationRefusedError);
-    expect((error as Error).message).toContain("holds signing");
+    expect(error).toBeInstanceOf(ManagedImportSigningIdentityNeededError);
+    const needed = error as ManagedImportSigningIdentityNeededError;
+    expect(needed.partyName).toBe("County Health Dept");
+    expect(needed.identityFile).toBe(signing.identityFile);
     expect(errorText(error)).not.toContain(sharedSecret);
+    expect(
+      thrownBy(() =>
+        readManagedCommandLinePair(signingConfiguration(), "not json"),
+      ),
+    ).toBeInstanceOf(ManagedKeyFileRefusedError);
+  });
+
+  test("runs with an identity for its party, keeping its pin and identity file", () => {
+    const sharedSecret = generateSharedSecret();
+    const record = readManagedCommandLinePair(
+      signingConfiguration(),
+      commandLineKeyText({ sharedSecret }),
+      ownSigner,
+    );
+    expect(record.signingIdentity).toEqual({
+      kind: "browser",
+      fingerprint: OWN_FINGERPRINT,
+    });
+    expect(record.exchangeFile.signing).toEqual(signing);
+    expect(runnableManagedExchange(record)).toBe(true);
+  });
+
+  test("an identity whose certificate names another party is refused", () => {
+    const sharedSecret = generateSharedSecret();
+    const error = thrownBy(() =>
+      readManagedCommandLinePair(
+        signingConfiguration(),
+        commandLineKeyText({ sharedSecret }),
+        { ...ownSigner, name: "Riverbend Clinic" },
+      ),
+    );
+    expect(error).toBeInstanceOf(ManagedPairSigningRefusedError);
+    expect((error as Error).message).toBe(
+      'The identity you chose signs as "Riverbend Clinic", and this ' +
+        'configuration\'s linkage_terms.identity is "County Health Dept". ' +
+        'Choose the identity for "County Health Dept", or load its identity ' +
+        "file.",
+    );
+  });
+
+  test("session-derived signing is refused, saying what to change", () => {
+    const sharedSecret = generateSharedSecret();
+    const error = thrownBy(() =>
+      readManagedCommandLinePair(
+        signingConfiguration({ signing: { mode: "session-derived" } }),
+        commandLineKeyText({ sharedSecret }),
+        ownSigner,
+      ),
+    );
+    expect(error).toBeInstanceOf(ManagedConfigurationRefusedError);
+    expect((error as Error).message).toBe(
+      "This configuration asks for session-derived receipts (signing.mode: " +
+        "session-derived), which Alcove does not sign. Set signing.mode to " +
+        "certificate or none in the alcove.yaml, then import both files again.",
+    );
+    expect(errorText(error)).not.toContain(sharedSecret);
+  });
+
+  test("a certificate block beside terms naming no party is refused", () => {
+    const { identity: _unnamed, ...unnamedTerms } = linkageTerms;
+    const error = thrownBy(() =>
+      readManagedCommandLinePair(
+        signingConfiguration({ linkageTerms: unnamedTerms }),
+        commandLineKeyText({ sharedSecret: generateSharedSecret() }),
+        ownSigner,
+      ),
+    );
+    expect(error).toBeInstanceOf(ManagedConfigurationRefusedError);
+    expect((error as Error).message).toContain(
+      "sets no linkage_terms.identity",
+    );
+  });
+
+  test("the import reads the chosen identity and refuses one this browser cannot sign with", async () => {
+    const key = commandLineKeyText({ sharedSecret: generateSharedSecret() });
+    const read = vi.fn((fingerprint: string) =>
+      Promise.resolve(
+        fingerprint === OWN_FINGERPRINT
+          ? ({ ...ownSigner } as unknown as BrowserSigningIdentity)
+          : undefined,
+      ),
+    );
+    const deps = { ...recordingDeps(), readSigningIdentity: read };
+    const { record } = await importManagedCommandLinePair(
+      signingConfiguration(),
+      key,
+      deps,
+      { signingIdentity: OWN_FINGERPRINT },
+    );
+    expect(read).toHaveBeenCalledWith(OWN_FINGERPRINT);
+    expect(record.signingIdentity).toEqual({
+      kind: "browser",
+      fingerprint: OWN_FINGERPRINT,
+    });
+    expect(deps.installed).toEqual([record]);
+
+    for (const failing of [
+      () => Promise.resolve(undefined),
+      () => Promise.reject(new Error("the stored key must not be extractable")),
+    ]) {
+      const refusedDeps = { ...recordingDeps(), readSigningIdentity: failing };
+      const error = await rejectionOf(() =>
+        importManagedCommandLinePair(signingConfiguration(), key, refusedDeps, {
+          signingIdentity: OWN_FINGERPRINT,
+        }),
+      );
+      expect(error).toBeInstanceOf(ManagedPairSigningRefusedError);
+      expect(refusedDeps.installed).toHaveLength(0);
+      expect(refusedDeps.reconcile).not.toHaveBeenCalled();
+    }
+  });
+
+  test("completing a configuration-only record takes the chosen identity", () => {
+    const sharedSecret = generateSharedSecret();
+    const configurationOnly = readManagedCommandLineConfiguration(
+      signingConfiguration(),
+    );
+    const completed = applyManagedExchangeCommandLinePair(
+      configurationOnly,
+      readManagedCommandLinePair(
+        signingConfiguration(),
+        commandLineKeyText({ sharedSecret }),
+        ownSigner,
+      ),
+    );
+    expect(completed.id).toBe(configurationOnly.id);
+    expect(completed.signingIdentity).toEqual({
+      kind: "browser",
+      fingerprint: OWN_FINGERPRINT,
+    });
+    expect(completed.exchangeFile.signing).toEqual(signing);
   });
 });
 

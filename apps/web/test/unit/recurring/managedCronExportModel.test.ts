@@ -12,6 +12,7 @@ import {
 
 import {
   CLI_BUILT_IN_STUN_URI,
+  identityFileExportNote,
   invitationRegistrarExportLine,
   managedConfigurationExportState,
   managedCronExportPanelState,
@@ -545,5 +546,37 @@ describe("a record the composer refuses", () => {
     if (state.kind !== "refused") return;
     expect(state.reason).toContain("authentication");
     expect(state.reason).not.toContain(secret);
+  });
+});
+
+describe("the signing identity file an export names", () => {
+  test("a file name the export chose says where the file comes from, and what neither means", () => {
+    const note = identityFileExportNote({
+      path: "alcove-signing-identity-County-Health-Dept.json",
+      from: "browser",
+    });
+
+    expect(note).toBe(
+      "alcove.yaml signs receipts with the identity file " +
+        "alcove-signing-identity-County-Health-Dept.json, which this browser " +
+        "cannot write. Save it into the same folder under that name, where " +
+        "only you can read it: it is the file this browser offered when it " +
+        "made the identity, or the file you loaded the identity from. If you " +
+        "have neither, this exchange cannot sign on the command line, so keep " +
+        "running it here.",
+    );
+  });
+
+  test("a path the imported configuration named is to be checked, escaped", () => {
+    const note = identityFileExportNote({
+      path: "/srv/alcove/county‮.json",
+      from: "configuration",
+    });
+
+    expect(note).toContain(
+      `the identity file at ${sanitizeForDisplay("/srv/alcove/county‮.json")}`,
+    );
+    expect(note).not.toContain("‮");
+    expect(note).toContain("Check that the file is there");
   });
 });

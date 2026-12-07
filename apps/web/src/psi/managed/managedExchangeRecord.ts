@@ -2296,9 +2296,9 @@ export function applyManagedExchangeRotationInFlightCleared(
 /**
  * Complete a configuration-only record with a record read from a command-line
  * `alcove.yaml` and its `.alcove.key`, producing a validated new record: the
- * document, `side`, max-age policy, key pair, relay registrar, own relays,
- * pending registration, and rotation history come from the pair, an absent
- * policy clearing the stored one.
+ * document, `side`, max-age policy, key pair, signing identity, relay
+ * registrar, own relays, pending registration, and rotation history come from
+ * the pair, an absent policy clearing the stored one.
  * The `id`, label, and standing condition stay as stored. A
  * configuration-only record holds no schedule, run bookkeeping, rotation
  * marker, registrar, or folder grant, so the result holds only what the pair
@@ -2320,6 +2320,7 @@ export function applyManagedExchangeCommandLinePair(
     exchangeFile: imported.exchangeFile,
     side: imported.side,
     sharedSecret: imported.sharedSecret,
+    signingIdentity: imported.signingIdentity,
   };
   if (imported.expires !== undefined) next.expires = imported.expires;
   setOrDelete(next, "tokenMaxAgeDays", imported.tokenMaxAgeDays ?? null);
