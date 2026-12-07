@@ -171,8 +171,8 @@ describe.each([
 
 describe("lobby link to the step-by-step instructions", () => {
   test.each([
-    ["hosted", false, "https://data-bridge.org/instructions"],
-    ["console", true, "https://data-bridge.org/console-start"],
+    ["hosted", false, "https://alcoveproject.org/instructions"],
+    ["console", true, "https://alcoveproject.org/console-start"],
   ])(
     "the %s build links its instructions on the project site",
     async (_name, isConsole, href) => {
@@ -204,7 +204,7 @@ describe("lobby link to the step-by-step instructions", () => {
     });
     await expect
       .element(link)
-      .toHaveAttribute("href", "https://data-bridge.org/console-start");
+      .toHaveAttribute("href", "https://alcoveproject.org/console-start");
     await expect.element(link).toHaveAttribute("target", "_blank");
   });
 });
@@ -246,7 +246,7 @@ describe("lobby pointer to the other ways to use Alcove", () => {
     });
     await expect
       .element(link)
-      .toHaveAttribute("href", "https://data-bridge.org/instructions");
+      .toHaveAttribute("href", "https://alcoveproject.org/instructions");
     await expect.element(link).toHaveAttribute("target", "_blank");
     await expect.element(link).toHaveAttribute("rel", "noreferrer");
   });
@@ -293,16 +293,16 @@ describe("the site footer", () => {
       await expect.element(institute).toHaveAttribute("target", "_blank");
       await expect.element(institute).toHaveAttribute("rel", "noreferrer");
       const expected = [
-        ["Documentation", "https://data-bridge.org/docs/"],
+        ["Documentation", "https://alcoveproject.org/docs/"],
         [
           "Instructions",
           isConsole
-            ? "https://data-bridge.org/console-start"
-            : "https://data-bridge.org/instructions",
+            ? "https://alcoveproject.org/console-start"
+            : "https://alcoveproject.org/instructions",
         ],
-        ["Privacy", "https://data-bridge.org/PRIVACY"],
-        ["Security", "https://data-bridge.org/SECURITY"],
-        ["Support", "https://data-bridge.org/SUPPORT"],
+        ["Privacy", "https://alcoveproject.org/PRIVACY"],
+        ["Security", "https://alcoveproject.org/SECURITY"],
+        ["Support", "https://alcoveproject.org/SUPPORT"],
         ["Source code", "https://github.com/georgetown-mdi/alcove"],
       ] as const;
       for (const [name, href] of expected) {

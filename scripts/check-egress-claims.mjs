@@ -47,16 +47,22 @@ export const ALLOWLIST = [
       "Cloudflare's TURN credential API, which the CLI calls only where a connection.turn entry names Cloudflare as its provider; named in PRIVACY.md's container connection list and supporting-services table",
   },
   {
-    url: "https://psi.data-bridge.org",
+    url: "https://psi.alcoveproject.org",
     match: "exact",
     reason:
       "the hosted web app, filled into the console's coordination-server field only when the operator asks; the console reads its /alcove.json only once the operator sets it, as PRIVACY.md's console entry states, and the host is named there",
   },
   {
-    url: "https://demo.data-bridge.org",
+    url: "https://demo.alcoveproject.org",
     match: "exact",
     reason:
       "the demo site's origin, compared with the origin of an invitation link pasted on the start page and never contacted",
+  },
+  {
+    url: "https://demo.data-bridge.org",
+    match: "exact",
+    reason:
+      "the demo site's redirected origin, compared like the entry above with the origin of a pasted invitation link made there, and never contacted",
   },
   {
     url: "https://peerjs",
@@ -149,7 +155,7 @@ export const ALLOWLIST = [
       "the OIDC issuer in the same printed `cosign verify` command, which cosign compares against a certificate's issuer; an identifier the app never contacts",
   },
   {
-    url: "https://data-bridge.org",
+    url: "https://alcoveproject.org",
     match: "prefix",
     reason:
       "the base of operator-clicked hyperlinks into the project site's instructions and documentation, opened in a new tab: user navigation, not app-initiated egress; a prefix scoped to this host so a subdomain or any other host still fails",

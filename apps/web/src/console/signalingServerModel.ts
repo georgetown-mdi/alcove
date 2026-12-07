@@ -37,7 +37,7 @@ import type { JobSignalingServerEndpoint } from "@jobContract/intentSchemas";
 
 /** The public Alcove web app, which publishes the coordination server it uses
  * at `/alcove.json`. The console fills it in only when the operator asks. */
-export const HOSTED_WEB_APP_ADDRESS = "https://psi.data-bridge.org";
+export const HOSTED_WEB_APP_ADDRESS = "https://psi.alcoveproject.org";
 
 /** What the action that fills in {@link HOSTED_WEB_APP_ADDRESS} says it does,
  * beside the action. */

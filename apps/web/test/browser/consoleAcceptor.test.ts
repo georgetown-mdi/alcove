@@ -484,7 +484,7 @@ describe("console acceptor of a webrtc invitation", () => {
       .element(page.getByRole("link", { name: "More about Allowed relays" }))
       .toHaveAttribute(
         "href",
-        "https://data-bridge.org/docs/EXCHANGE_REFERENCE#connectionallowed_relays",
+        "https://alcoveproject.org/docs/EXCHANGE_REFERENCE#connectionallowed_relays",
       );
 
     await userEvent.fill(allowedField(), "turn:partner.example.net");

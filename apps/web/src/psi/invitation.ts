@@ -348,15 +348,22 @@ export function tokenFromInput(input: string): string {
 /** The origin of the project's demo site (docs/DEPLOYMENT.md, The demo site),
  * whose invitation links a build offering its default relay switched off
  * refuses on its start page. */
-export const DEMO_SITE_ORIGIN = "https://demo.data-bridge.org";
+export const DEMO_SITE_ORIGIN = "https://demo.alcoveproject.org";
 
-const DEMO_SITE_URL = new URL(DEMO_SITE_ORIGIN);
+/** The demo site's data-bridge.org origin, which redirects to
+ * {@link DEMO_SITE_ORIGIN}. Invitation links made on it still name it. */
+export const REDIRECTED_DEMO_SITE_ORIGIN = "https://demo.data-bridge.org";
+
+const DEMO_SITE_URLS = [DEMO_SITE_ORIGIN, REDIRECTED_DEMO_SITE_ORIGIN].map(
+  (origin) => new URL(origin),
+);
 
 /**
  * Whether `input`, pasted on the start page, is a full invitation link made
  * on the demo site: a url with the scheme, host and port of
- * {@link DEMO_SITE_ORIGIN}, its host compared with one trailing dot removed,
- * and the invitation in its fragment. A bare code is not.
+ * {@link DEMO_SITE_ORIGIN} or {@link REDIRECTED_DEMO_SITE_ORIGIN}, its host
+ * compared with one trailing dot removed, and the invitation in its fragment.
+ * A bare code is not.
  */
 export function isDemoSiteInvitationLink(input: string): boolean {
   const trimmed = input.trim();
@@ -370,10 +377,12 @@ export function isDemoSiteInvitationLink(input: string): boolean {
   }
   // URL drops a scheme's default port, so with the schemes equal, equal
   // `port` strings are equal effective ports.
-  return (
-    url.protocol === DEMO_SITE_URL.protocol &&
-    url.port === DEMO_SITE_URL.port &&
-    url.hostname.replace(/\.$/, "") === DEMO_SITE_URL.hostname
+  const hostname = url.hostname.replace(/\.$/, "");
+  return DEMO_SITE_URLS.some(
+    (demo) =>
+      url.protocol === demo.protocol &&
+      url.port === demo.port &&
+      hostname === demo.hostname,
   );
 }
 

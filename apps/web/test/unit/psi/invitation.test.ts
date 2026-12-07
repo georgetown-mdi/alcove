@@ -26,8 +26,10 @@ import {
 
 import {
   ACCEPT_ROUTE_PATH,
+  DEMO_SITE_ORIGIN,
   InvitationFileError,
   NoSignalingAddressError,
+  REDIRECTED_DEMO_SITE_ORIGIN,
   checkInviterSettings,
   deepLinkFor,
   generateInvitation,
@@ -2112,24 +2114,45 @@ describe("deepLinkFor", () => {
 });
 
 describe("isDemoSiteInvitationLink", () => {
+  describe.each([
+    ["the demo site's origin", DEMO_SITE_ORIGIN],
+    ["the demo site's redirected origin", REDIRECTED_DEMO_SITE_ORIGIN],
+  ])("on %s", (_label, origin) => {
+    const host = new URL(origin).host;
+    const upperHost = host.replace(/^demo\./, "DEMO.");
+
+    test.each([
+      `https://${host}/accept#CODE`,
+      `  https://${upperHost}:443/accept#CODE\n`,
+      `https://${host}./accept#CODE`,
+    ])("%j is a demo-site link", (input) => {
+      expect(isDemoSiteInvitationLink(input)).toBe(true);
+    });
+
+    test.each([
+      `https://${host}/accept`,
+      `http://${host}/accept#CODE`,
+      `https://${host}:8443/accept#CODE`,
+      `https://${host}../accept#CODE`,
+      `https://${host}.example.org/accept#CODE`,
+      `https://x${host}/accept#CODE`,
+    ])("%j is not", (input) => {
+      expect(isDemoSiteInvitationLink(input)).toBe(false);
+    });
+  });
+
   test.each([
+    "https://demo.alcoveproject.org/accept#CODE",
     "https://demo.data-bridge.org/accept#CODE",
-    "  https://DEMO.data-bridge.org:443/accept#CODE\n",
-    "https://demo.data-bridge.org./accept#CODE",
-  ])("%j is a demo-site link", (input) => {
+  ])("%j names one of the two demo origins", (input) => {
     expect(isDemoSiteInvitationLink(input)).toBe(true);
   });
 
   test.each([
     "CODE",
-    "https://demo.data-bridge.org/accept",
-    "http://demo.data-bridge.org/accept#CODE",
-    "https://demo.data-bridge.org:8443/accept#CODE",
-    "https://demo.data-bridge.org../accept#CODE",
-    "https://demo.data-bridge.org.example.org/accept#CODE",
-    "https://xdemo.data-bridge.org/accept#CODE",
     "not a url#CODE",
-  ])("%j is not", (input) => {
+    "https://psi.alcoveproject.org/accept#CODE",
+  ])("%j is not a demo-site link", (input) => {
     expect(isDemoSiteInvitationLink(input)).toBe(false);
   });
 });
