@@ -9,11 +9,23 @@ import {
   vi,
 } from "vitest";
 
-import { buildPeerConfiguration } from "../../../src/connection/webrtc/weriftPeer";
+import { generateSharedSecret } from "@alcove/core";
+
+import { openWebRtcMessageConnection } from "../../../src/connection/webrtc/webrtcMessageConnection";
+import {
+  DEFAULT_CHANNEL_OPEN_TIMEOUT_MS,
+  buildPeerConfiguration,
+} from "../../../src/connection/webrtc/weriftPeer";
 import { snapshotDiagnosticSinkAndLevel } from "../../loggingTestSupport";
+import { startBrokerProcess } from "../../signaling/brokerProcess";
 import { startRefusingStunServer } from "./refusingStunServer";
 
-import type { RTCIceServer } from "werift";
+import type { RTCDataChannel, RTCIceServer } from "werift";
+import type {
+  WebRtcPathFailure,
+  WeriftPeerConfiguration,
+} from "../../../src/connection/webrtc/weriftPeer";
+import type { BrokerProcess } from "../../signaling/brokerProcess";
 import type { RefusingStunServer } from "./refusingStunServer";
 
 /**
@@ -25,7 +37,8 @@ import type { RefusingStunServer } from "./refusingStunServer";
  * and its re-verification on a bump are in docs/spec/WEBRTC_STACK.md.
  *
  * Two real werift peers meet over loopback with host candidates only, as in
- * transport.test.ts, handing each other their descriptions directly.
+ * transport.test.ts, handing each other their descriptions directly; the last
+ * test runs two CLI parties through the real broker instead.
  */
 
 /** How long a handshake that must fail is given before the test reports a hang. */
@@ -40,6 +53,7 @@ const SETTLE_AFTER_FAILURE_MS = 2_000;
 const PAYLOAD = "fingerprint-check";
 
 let stunServer: RefusingStunServer;
+let broker: BrokerProcess;
 let hostOnlyIce: Array<RTCIceServer>;
 const openPeers: Array<RTCPeerConnection> = [];
 
@@ -47,6 +61,7 @@ snapshotDiagnosticSinkAndLevel();
 
 beforeAll(async () => {
   stunServer = await startRefusingStunServer();
+  broker = await startBrokerProcess();
   hostOnlyIce = stunServer.iceServers;
 }, 60_000);
 
@@ -55,6 +70,7 @@ afterEach(async () => {
 }, 60_000);
 
 afterAll(async () => {
+  await broker?.stop();
   await stunServer?.stop();
 });
 
@@ -216,3 +232,96 @@ describe.each(PAIRINGS)("$label", ({ builds }) => {
     60_000,
   );
 });
+
+type Role = "inviter" | "acceptor";
+
+/** How a party's wait for its channel ended, and when. */
+type Ending =
+  { opened: true; at: number } | { opened: false; error: unknown; at: number };
+
+function endingOf(wait: Promise<unknown>): Promise<Ending> {
+  return wait.then(
+    () => ({ opened: true, at: Date.now() }),
+    (error: unknown) => ({ opened: false, error, at: Date.now() }),
+  );
+}
+
+// The peer test above leaves the offering peer reading `connected` when its
+// offer is changed; this is what the CLI's connection code does with that.
+test("between two CLI parties with the offer's fingerprint changed, the offering party fails before its channel-open budget, its data channel closed unopened and nothing delivered", async () => {
+  const sharedSecret = generateSharedSecret();
+  const channelsOpened: Array<Role> = [];
+  const messagesDelivered: Array<Role> = [];
+  const inviterPathFailures: Array<WebRtcPathFailure> = [];
+  const watch = (role: Role, channel: RTCDataChannel): void => {
+    channel.stateChanged.subscribe((state) => {
+      if (state === "open") channelsOpened.push(role);
+    });
+    channel.onMessage.subscribe(() => messagesDelivered.push(role));
+  };
+
+  // The acceptor offers and the inviter answers; the inviter is handed the
+  // acceptor's offer with its fingerprint changed.
+  const open = (role: Role) =>
+    openWebRtcMessageConnection({
+      location: {
+        host: "127.0.0.1",
+        port: broker.port,
+        path: broker.path,
+        key: broker.key,
+        secure: false,
+      },
+      sharedSecret,
+      role,
+      iceServers: hostOnlyIce,
+      rendezvousTimeoutMs: 60_000,
+      closeFlushTimeoutMs: 5_000,
+      onPathFailed: (failure) => {
+        if (role === "inviter") inviterPathFailures.push(failure);
+      },
+      peerConnectionFactory: (configuration: WeriftPeerConfiguration) => {
+        const peer = new RTCPeerConnection(configuration);
+        openPeers.push(peer);
+        peer.onDataChannel.subscribe((channel) => watch(role, channel));
+        const createDataChannel = peer.createDataChannel.bind(peer);
+        vi.spyOn(peer, "createDataChannel").mockImplementation((...args) => {
+          const channel = createDataChannel(...args);
+          watch(role, channel);
+          return channel;
+        });
+        if (role === "inviter") {
+          const setRemoteDescription = peer.setRemoteDescription.bind(peer);
+          vi.spyOn(peer, "setRemoteDescription").mockImplementation(
+            (description) =>
+              setRemoteDescription(
+                description.type === "offer" && description.sdp !== undefined
+                  ? {
+                      ...description,
+                      sdp: withAlteredFingerprint(description.sdp),
+                    }
+                  : description,
+              ),
+          );
+        }
+        return peer;
+      },
+    });
+
+  const startedAt = Date.now();
+  const [inviter, acceptor] = await Promise.all([
+    endingOf(open("inviter")),
+    endingOf(open("acceptor")),
+  ]);
+  await new Promise((resolve) => setTimeout(resolve, SETTLE_AFTER_FAILURE_MS));
+
+  expect(inviter.opened).toBe(false);
+  expect(inviterPathFailures).toEqual(["connection-failed"]);
+  expect(acceptor.opened).toBe(false);
+  expect(!acceptor.opened && String(acceptor.error)).toMatch(
+    "the data channel closed before it opened",
+  );
+  // The budget runs from the partner's answer, which arrives after the start.
+  expect(acceptor.at - startedAt).toBeLessThan(DEFAULT_CHANNEL_OPEN_TIMEOUT_MS);
+  expect(channelsOpened).toEqual([]);
+  expect(messagesDelivered).toEqual([]);
+}, 90_000);

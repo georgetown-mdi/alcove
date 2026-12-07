@@ -166,17 +166,6 @@ request is held back with a range cap (`>=1.17.0 <1.18.0`) or a Dependabot
   (`.github/dependabot.yml`) ended, by the maintainer's decision: its
   published tarball was first rebuilt byte for byte from the upstream tag
   `v0.27.0`, and it showed no install scripts and no new capability.
-  werift 0.29.3, published 2026-12-02, was taken on 2026-12-07, also before
-  the cooldown ended, for the `sped` option the CLI sets so that its ICE
-  agent drops an unauthenticated Binding request
-  ([WEBRTC_STACK.md](WEBRTC_STACK.md#the-behavioural-assumptions)). Its
-  published tarball was first rebuilt from the upstream tag `v0.29.3`, the
-  registry's `gitHead`: all 421 CommonJS files, the 4 ESM bundles and the
-  sources embedded in the 421 source maps match byte for byte, and the 104
-  `.d.ts` files that differ do so only in types, since the rebuild had no Node
-  type library to infer them from. It declares no install script and
-  ships no native content, its dependency ranges are unchanged from 0.28.0,
-  and the one module it loads that 0.28.0 did not is `node:async_hooks`.
 - **Browser SSH client library (`@microsoft/dev-tunnels-ssh`).** The web app's SSH client reaches past its main entry. It is declared in `apps/web/package.json` at an exact version, the one exception to the ranges above, and pulled out of the routine Dependabot batch into the reviewed `cryptographic` group (`.github/dependabot.yml`). See [Upgrading the browser SSH client (@microsoft/dev-tunnels-ssh)](#upgrading-the-browser-ssh-client-microsoftdev-tunnels-ssh).
 - **PSI crypto addon (`@openmined/psi.js`).** Pinned by construction: an Alcove
   fork vendored as a local `file:` tarball

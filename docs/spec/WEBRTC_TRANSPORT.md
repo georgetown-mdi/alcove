@@ -577,7 +577,7 @@ release and the re-check on a werift bump are in
 [WEBRTC_STACK.md](WEBRTC_STACK.md#upgrading-the-cli-webrtc-peer-werift).
 
 A send waiting on the window ends when the data channel leaves `open`, when the
-peer connection leaves `connected`, or when the connection closes, and the send
+peer connection fails or closes (a `disconnected` it recovers from does not end the wait), or when the connection closes, and the send
 then fails with a transport error; nothing more of its frame is handed over.
 Otherwise a send whose frame has not all been handed over fails once the
 parked-receive budget below has elapsed from the send's start (1 h, or
