@@ -4,7 +4,7 @@
 // whether each engine compiles it and, per input, the first match's group
 // spans, whether the whole input matches, and every match a find-all loop
 // reaches. A difference is an re2js departure from RE2, the engine
-// docs/spec/PROTOCOL.md names. From an installed checkout (npm ci), on a
+// docs/spec/TRANSFORM_REGEX_DIALECT.md names. From an installed checkout (npm ci), on a
 // machine with Python 3 and internet access:
 //
 //   node scripts/compare-regex-with-re2.mjs [--python <interpreter>]

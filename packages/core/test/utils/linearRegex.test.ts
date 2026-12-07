@@ -120,7 +120,7 @@ describe("RE2 vs JavaScript class semantics", () => {
 // $-sequences resolve differently here than under String.prototype.replace.
 // Both parties hash the same partner-authored terms into their keys, so a
 // reimplementation that used a JavaScript RegExp here would derive
-// different keys from the same terms rather than fail. PROTOCOL.md states
+// different keys from the same terms rather than fail. TRANSFORM_REGEX_DIALECT.md states
 // the normative rule; these hold it.
 
 describe("replacement-string $-sequences", () => {
@@ -161,7 +161,7 @@ describe("replacement-string $-sequences", () => {
     expect(two.replaceAll("ab", "$3")).toBe("$3");
   });
 
-  // Every case of the PROTOCOL.md replacement rule, with the output re2js 2.8.8
+  // Every case of the TRANSFORM_REGEX_DIALECT.md replacement rule, with the output re2js 2.8.8
   // gives unaided. re2js 2.9 resolves `$0n`, an unknown `$<name>` and a name
   // not ended by `>` differently, so this table pins core's rule against the
   // installed release; run it on each re2js release a bump takes.
@@ -220,7 +220,7 @@ describe("replacement-string $-sequences", () => {
 });
 
 // --- Unicode-property and case-folding semantics -----------------------------
-// PROTOCOL.md admits \p{...} property classes and inline (?i) into the
+// TRANSFORM_REGEX_DIALECT.md admits \p{...} property classes and inline (?i) into the
 // dialect. re2js bakes its Unicode tables into the published build, and
 // both parties hash the same partner pattern into their keys, so an
 // update that changes those tables could silently shift which code

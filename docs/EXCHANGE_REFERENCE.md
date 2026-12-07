@@ -1742,7 +1742,7 @@ Parameter names are written in snake_case in YAML (`input_format`, `include_orig
 - In a linkage key's element transform, every regex step (`parse_date` included) counts against the work one row may spend deriving a key. A row that runs past it refuses the exchange, naming the step, or, in a key that `split_on` expands, is left out of that key's round with a warning ([TRANSFORM_REGEX_DIALECT.md](spec/TRANSFORM_REGEX_DIALECT.md#transform-regex-linear-time-dialect)).
 - Backreferences and lookarounds are not supported, and a few escapes and class semantics differ from JavaScript; a pattern outside the dialect is rejected at terms validation. Nested quantifiers such as `(a+)+` are accepted.
 
-The syntax, the size limit, and the JavaScript differences are specified in [PROTOCOL.md](spec/PROTOCOL.md#transform-regular-expression-dialect).
+The syntax, the size limit, and the JavaScript differences are specified in [TRANSFORM_REGEX_DIALECT.md](spec/TRANSFORM_REGEX_DIALECT.md#transform-regular-expression-dialect).
 
 #### String transformation
 
@@ -1769,7 +1769,7 @@ The syntax, the size limit, and the JavaScript differences are specified in [PRO
 | `replace_regex` | Replace all regex matches | `pattern` (required), `replacement` (default `""`) |
 | `extract_regex` | Keep the first capture group, or the whole match if the pattern has none; produce `null` if there is no match or the result is empty | `pattern` (required) |
 
-`parse_date` reads the year from `YYYY` or `YY`. A `YY` value resolves against a fixed cutoff both parties share, so both derive the same year, which may be a year not yet reached. In an `output_format`, `YY` is emitted literally; only `YYYY`, `MM`, and `DD` are substituted. The cutoff: [PROTOCOL.md](spec/PROTOCOL.md#transform-regular-expression-dialect).
+`parse_date` reads the year from `YYYY` or `YY`. A `YY` value resolves against a fixed cutoff both parties share, so both derive the same year, which may be a year not yet reached. In an `output_format`, `YY` is emitted literally; only `YYYY`, `MM`, and `DD` are substituted. The cutoff: [TRANSFORM_REGEX_DIALECT.md](spec/TRANSFORM_REGEX_DIALECT.md#transform-regular-expression-dialect).
 
 **Steps that can never produce a value are refused before the run.** An exchange is refused unless every agreed linkage key can match, so one dead key stops the run; the CLI reports it before any connection or credential, the web acceptor's confirm-columns step flags the key, and the browser editor badges the key and holds Generate shut. Agree on terms over keys both files can supply. Dead steps:
 

@@ -65,7 +65,7 @@ A declaration that accepts no column at all is handled the same way while a colu
 
 The disabled launch control states what closed the launch, tied to the control for keyboard and screen-reader users, and the reason is announced when it arises mid-session.
 
-Raw patterns run under a bounded, non-backtracking engine, so a pathological pattern cannot freeze the tab; raw patterns inside a partner-authored, token-embedded key transform stay read-only, bounded by the wire dialect (see [PROTOCOL.md](PROTOCOL.md#transform-regular-expression-dialect)).
+Raw patterns run under a bounded, non-backtracking engine, so a pathological pattern cannot freeze the tab; raw patterns inside a partner-authored, token-embedded key transform stay read-only, bounded by the wire dialect (see [TRANSFORM_REGEX_DIALECT.md](TRANSFORM_REGEX_DIALECT.md#transform-regular-expression-dialect)).
 
 The running send summary is the last look before launch; there is no separate confirmation. The metadata and cleaning the acceptor prepares are per-party and local, so they change only its own match rate and disclosure, never the agreed terms.
 

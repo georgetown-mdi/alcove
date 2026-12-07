@@ -84,7 +84,7 @@ Step-by-step instructions for one reader's path through an exchange: agreeing on
 - [SFTP_CONNECTION.md](spec/SFTP_CONNECTION.md) - the server-provisioning call, SFTP crash safety, and host-key verification
 - [SFTP_SESSION_RECOVERY.md](spec/SFTP_SESSION_RECOVERY.md) - how a dropped SFTP session is re-dialed, and its bounds
 - [PARSED_INPUT_BOUNDS.md](spec/PARSED_INPUT_BOUNDS.md) - bounds on a partner's input, the CSV-read ceiling and header sanitation, and the linkage-terms name rule
-- [TRANSFORM_REGEX_DIALECT.md](spec/TRANSFORM_REGEX_DIALECT.md) - the linear-time regular expression dialect of partner-authored transforms, and its bounds
+- [TRANSFORM_REGEX_DIALECT.md](spec/TRANSFORM_REGEX_DIALECT.md) - the linear-time regular expression dialect of partner-authored transforms (its syntax, operation semantics and versioning), and its bounds
 - [TRANSFORM_PARAMETER_BOUNDS.md](spec/TRANSFORM_PARAMETER_BOUNDS.md) - the type of each transform parameter, and the bounds on per-row work
 - [DISPLAY_ESCAPE.md](spec/DISPLAY_ESCAPE.md) - how partner- and server-chosen text is escaped where it is shown
 - [DISPLAY_REDACTION.md](spec/DISPLAY_REDACTION.md) - how private-key material is removed from what is shown, and the length budgets
