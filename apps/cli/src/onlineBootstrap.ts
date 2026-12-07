@@ -52,6 +52,7 @@ import type {
 } from "@alcove/core";
 
 import {
+  acceptedSigningBlock,
   applyConnectionOverrides,
   persistFilledPayloadReceive,
   saveConfig,
@@ -65,7 +66,10 @@ import {
   markConfigAppearedLate,
 } from "./failureRemedy";
 import { detectFileConflicts, FileExistsError } from "./fileUtils";
-import { writeAcceptanceRecordReportingLoss } from "./acceptedTermsRecords";
+import {
+  acceptedPinNotice,
+  writeAcceptanceRecordReportingLoss,
+} from "./acceptedTermsRecords";
 import {
   applyConnectionCredentials,
   readConnectionCredentials,
@@ -1141,6 +1145,13 @@ export async function runOnlineBootstrap(params: {
    */
   expectedPartnerDeduplicate?: boolean;
   /**
+   * The online ACCEPTOR's pin of the inviter's signing fingerprint, where the
+   * invitation states one: written as `signing.partner_fingerprint` in the
+   * acceptance hook's first write. Not written on the reuse path, whose caller
+   * pins the kept config before the run starts. Absent, no pin is written.
+   */
+  inviterSigningFingerprint?: string;
+  /**
    * The arrival wait THIS run alone is bounded by, in seconds: the online
    * inviter's `--accept-timeout`, which bounds its wait for the partner at the
    * rendezvous. Applied to the live connection here and to nothing that is
@@ -1407,6 +1418,13 @@ export async function runOnlineBootstrap(params: {
                   expectedPartnerDeduplicate: params.expectedPartnerDeduplicate,
                 }
               : {}),
+            ...(params.inviterSigningFingerprint !== undefined
+              ? {
+                  signing: acceptedSigningBlock(
+                    params.inviterSigningFingerprint,
+                  ),
+                }
+              : {}),
           };
           try {
             saveConfig(params.configPath, firstConfig, {
@@ -1418,6 +1436,14 @@ export async function runOnlineBootstrap(params: {
             throw err;
           }
           configWritten = true;
+          if (params.inviterSigningFingerprint !== undefined) {
+            const notice = acceptedPinNotice(
+              "set",
+              params.inviterSigningFingerprint,
+              params.configPath,
+            );
+            if (notice !== undefined) getLogger(params.loggerName).info(notice);
+          }
         },
       },
       // The online invite/accept run no file-sync entry-sweep (the sweep flags

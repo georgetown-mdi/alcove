@@ -50,13 +50,14 @@ The token is a JSON object with these members:
 
 | Member | JSON type | Required | Rule |
 | --- | --- | --- | --- |
-| `version` | string | yes | The decimal string of a positive integer no larger than the newest version this build reads, `"2"`. A larger one of up to nine digits, the syntax the decoder reads, is refused as made by a newer Alcove, naming both versions; a longer one, any other string and any value that is not a string, a number such as `1` or `3` included, are refused by the schema. |
+| `version` | string | yes | The decimal string of a positive integer no larger than the newest version this build reads, `"3"`. A larger one of up to nine digits, the syntax the decoder reads, is refused as made by a newer Alcove, naming both versions; a longer one, any other string and any value that is not a string, a number such as `1` or `3` included, are refused by the schema. |
 | `about` | object | no | The informational block; see [Version policy](#version-policy). |
 | `linkageTerms` | object | yes | A linkage-terms document, validated by `InvitationLinkageTermsSchema` (`packages/core/src/config/linkageTermsSchema.ts`): `LinkageTermsSchema` behind a key-folding pre-pass (below). |
 | `sharedSecret` | string | yes | `SHARED_SECRET_REGEX` (`packages/core/src/config/connection.ts`): 43 base64url characters, the last one in `[AEIMQUYcgkosw048]`, so the string decodes to exactly 32 bytes. |
 | `expires` | string | no | An ISO 8601 date-time in UTC with seconds, a `Z` suffix and any number of fractional-second digits (`z.iso.datetime()`); an offset, a time without seconds, a date alone, a lowercase `z`, or `null` is refused. |
 | `connectionEndpoint` | object | no | A credential-free locator; see [Connection endpoint](#connection-endpoint). |
 | `inviterRetainsFiles` | boolean | no | The inviting party's retain-mode declaration; see [Cross-field rules](#cross-field-rules). |
+| `inviterSigningFingerprint` | string | no | The fingerprint of the inviting party's signing certificate, `FINGERPRINT_REGEX` (`packages/core/src/config/signing.ts`): 43 base64url characters, the last one in `[AEIMQUYcgkosw048]`, so the string decodes to exactly 32 bytes; see [The inviter's signing fingerprint](#the-inviters-signing-fingerprint). |
 
 The top-level object is strict: a member outside this table is refused as made by a newer Alcove, naming the member.
 The encoder serializes only the members of this table, so a member outside it never reaches the wire from an Alcove mint.
@@ -78,14 +79,16 @@ The token is versioned under the same rule as the exchange file ([EXCHANGE_FILE.
   A decoder of any version skips every member of it, a member it does not know included.
   Every other position is strict.
 
-Version 1 holds every member above, the split directory pair and the webrtc `relay` of the endpoint included ([FILE_SYNC_MODES.md](FILE_SYNC_MODES.md#split-inboundoutbound-directories), [RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#the-invitations-relay-locator)), except the one the version table lists:
+Version 1 holds every member above, the split directory pair and the webrtc `relay` of the endpoint included ([FILE_SYNC_MODES.md](FILE_SYNC_MODES.md#split-inboundoutbound-directories), [RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#the-invitations-relay-locator)), except the ones the version table lists:
 
 | Version | Adds | The value its absence means to an older decoder |
 | --- | --- | --- |
 | 2 | `connectionEndpoint.relayUrl`, the [SFTP relay url](#the-sftp-relay-url) of an `sftp` endpoint | none, so a token naming one is always written at version 2 |
+| 3 | `inviterSigningFingerprint`, [the inviter's signing fingerprint](#the-inviters-signing-fingerprint) | none, so a token naming one is always written at version 3 |
 
-A token naming no SFTP relay url is written at version 1, so a decoder that reads only version 1 reads it.
-A decoder that reads only version 1 refuses a token naming one by its version, as made by a newer Alcove; a token naming one under a declared version 1 is refused by this build naming `connectionEndpoint.relayUrl` and version 2, and by a decoder that reads only version 1 as an endpoint key outside the allowlist, naming `relayUrl`.
+A token naming neither is written at version 1, so a decoder that reads only version 1 reads it; a token naming only the SFTP relay url is written at version 2.
+A decoder that reads only version 1 refuses a token naming the relay url by its version, as made by a newer Alcove; a token naming one under a declared version 1 is refused by this build naming `connectionEndpoint.relayUrl` and version 2, and by a decoder that reads only version 1 as an endpoint key outside the allowlist, naming `relayUrl`.
+A decoder that reads up to version 2 likewise refuses a token naming the inviter's fingerprint by its version, telling its operator to update Alcove; a token naming it under a declared version 1 or 2 is refused by this build naming `inviterSigningFingerprint` and version 3.
 
 ### Connection endpoint
 
@@ -178,6 +181,24 @@ A browser party without one types the server's fingerprint, or is shown the key 
 
 **Held by**: `packages/core/test/config/sftpRelayUrl.test.ts`; `packages/core/test/config/invitation.test.ts` ("decodeInvitation refuses a relay url as %s: %s", "a token declaring version 1 beside a relay url is refused naming the field"); `apps/web/test/unit/psi/sftpRelaySetting.test.ts`; `apps/web/test/browser/exchange.test.ts` ("names the party's relay in the invitation, runs here, and takes a refused password again on the same invitation"); `apps/web/test/browser/browserSftpExchange.test.ts` ("the browser invites by password, naming its relay, and the CLI accepts"); `apps/cli/test/unit/commands/accept.test.ts` ("validateAccept: offline accepts it and seeds a connection that names no relay"); `apps/cli/test/unit/commands/inviteSftpRelay.test.ts`; `apps/web/test/unit/psi/acceptInvitation.test.ts` ("refuses an invitation naming a malformed SFTP relay url before any connection, as unreadable"); `apps/web/test/browser/acceptHostedSftp.test.ts` ("checks the key through the invitation's relay, keeps it on yes, and a retry on the loaded page uses it", "this browser's own relay replaces the invitation's"); `apps/web/test/browser/hostedSftpScreenExchange.test.ts`.
 
+### The inviter's signing fingerprint
+
+`inviterSigningFingerprint` is the fingerprint of the certificate the inviting party signs its exchanges with, as `computeCertificateFingerprint` computes it ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning)).
+The acceptance pins it as the partner's fingerprint, so the accepting party's signed exchanges refuse any other certificate from the inviter from the first run on, instead of pinning whichever certificate the first run presents.
+
+`alcove invite` states it when it mints from a configuration whose `signing` block has `mode: certificate` and names an `identity_file`, after loading that identity as `alcove exchange` loads it: a malformed or unreadable file, or one bound to a name other than `linkage_terms.identity`, is refused before the mint.
+A configuration with no `signing` block, another mode, no `identity_file`, or no file yet at the path `identity_file` names mints a token without it (the last with a notice that the file was not found), as do the invitations that write a new configuration (an online `alcove invite`, and one whose terms are inferred from the input) and the web application's.
+
+`alcove accept` writes the value as `signing.partner_fingerprint`, replacing a pin the configuration already holds; a configuration with no `signing` block takes `mode: none` beside it, so the pin is in place when the operator turns signing on.
+A token without the member leaves a pin on file unchanged.
+The web application decodes and admits a token holding the member, and does not read it: its signed exchanges pin at first contact.
+
+**Limits**:
+- The fingerprint is as trustworthy as the channel that carried the token: nothing in the token is authenticated ([Accepting](#accepting)), and whoever can rewrite the token in transit can also replace `sharedSecret`.
+- An inviter that replaces its signing identity after the invitation is accepted is refused by the acceptor's next signed exchange; the remedy is a new invitation, whose acceptance replaces the pin, or the new fingerprint written into `signing.partner_fingerprint` by hand.
+
+**Held by**: `packages/core/test/config/invitation.test.ts` ("a token naming the inviter fingerprint round-trips at version 3", "a build reading up to version 2 refuses a token naming the inviter fingerprint, as made by a newer Alcove", "a token declaring version %s beside the inviter fingerprint is refused naming the field"); `apps/cli/test/unit/commands/inviteSigningFingerprint.test.ts`; `apps/cli/test/unit/commands/accept.test.ts` ("handler: an invitation stating the inviter's signing fingerprint pins it"); `apps/cli/test/integration/backendAgnostic/invitationSigningPin.test.ts`; `apps/web/test/unit/psi/acceptInvitation.test.ts` ("admits an invitation stating the inviter's signing fingerprint on either build").
+
 ### Cross-field rules
 
 `InvitationTokenSchema` refuses two pairings at both encode and decode, each reported on `inviterRetainsFiles`:
@@ -205,6 +226,7 @@ The checksum is no barrier to a crafted payload, so the per-field bounds below i
 | `parseBoundedJson` structure bounds | per object, per array, nesting depth | the decoded JSON, before `JSON.parse` ([PARSED_INPUT_BOUNDS.md](PARSED_INPUT_BOUNDS.md#application-layer-parsed-input-bounds)) |
 | `camelizeKeys` bounds | nesting depth and total node count | the `linkageTerms` fold ([PARSED_INPUT_BOUNDS.md](PARSED_INPUT_BOUNDS.md#application-layer-parsed-input-bounds)) |
 
+`sharedSecret` and `inviterSigningFingerprint` take no bound of their own: each regex admits exactly 43 characters.
 The linkage-terms document's own count, length, regex and parameter bounds apply to `linkageTerms` as they do to any terms document; they are in the documents named in the introduction.
 The string bounds count UTF-16 code units through `maxCodeUnits` (`packages/core/src/utils/maxCodeUnits.ts`).
 

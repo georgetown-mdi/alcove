@@ -31,18 +31,22 @@ import type {
 } from "@alcove/core";
 
 import {
+  acceptedSigningBlock,
   applyConnectionOverrides,
   csvDelimiterForRun,
   describeConfigSchemaError,
   errnoClause,
   persistExpectedPartnerDeduplicate,
+  persistAcceptedPartnerFingerprint,
   persistInvitationRelay,
   readConfigDocument,
   reconcileConflictError,
+  type AcceptedPinRefresh,
   type InvitationRelayRefresh,
   type ReconcileDiff,
 } from "../config";
 import {
+  acceptedPinNotice,
   deriveAcceptedInvitationTerms,
   diffKeptLinkageTerms,
   type AcceptedInvitationTerms,
@@ -86,6 +90,7 @@ import {
 import {
   assertNoProvisionConflicts,
   provisionOfflineCommandFiles,
+  refuseLocalWriteFault,
   type OfflineProvisioningCommand,
 } from "./provision";
 import {
@@ -1612,11 +1617,39 @@ export async function handler(argv: Arguments): Promise<void> {
       // invitation's webrtc endpoint -- and that decision was made in
       // validateAccept. Everything from here (the config, key file, record,
       // result, and every consent record below) is written identically.
+      const inviterSigningFingerprint =
+        ready.accepted.inviterSigningFingerprint;
       if (ready.mode === "online" || ready.mode === "endpointRun") {
         // Opened at the decision to run, ahead of every step that can fail
         // from here, so each such failure ends the stream with its terminal
         // event.
         const eventStream = openEventStream(options.eventStream);
+        // A kept configuration takes the pin here, before the run contacts
+        // anything, as the offline acceptance's does: the run touches a kept
+        // configuration only after the terms exchange saved the rotated key,
+        // so a run stopped before then would leave the pin unwritten.
+        if (
+          ready.reuseExistingConfig &&
+          inviterSigningFingerprint !== undefined
+        ) {
+          const keptPinRefresh = refuseLocalWriteFault(
+            ACCEPT_PROVISIONING_COMMAND,
+            {
+              what: `your partner's signing fingerprint into ${redactAndRenderOperatorSuppliedText(operatorSuppliedText(options.configFile))}`,
+            },
+            () =>
+              persistAcceptedPartnerFingerprint(
+                options.configFile,
+                inviterSigningFingerprint,
+              ),
+          );
+          const keptPinNotice = acceptedPinNotice(
+            keptPinRefresh,
+            inviterSigningFingerprint,
+            options.configFile,
+          );
+          if (keptPinNotice !== undefined) log.info(keptPinNotice);
+        }
         const { outcome, configWriteError } = await runOnlineBootstrap({
           connection: ready.connection,
           dataSpec: ready.dataSpec,
@@ -1653,6 +1686,9 @@ export async function handler(argv: Arguments): Promise<void> {
           // presenting a value this acceptance did not consent to. The
           // in-memory binding set on `prepared` covers only this single run.
           expectedPartnerDeduplicate: ready.accepted.expectedPartnerDeduplicate,
+          ...(inviterSigningFingerprint !== undefined
+            ? { inviterSigningFingerprint }
+            : {}),
         });
         // The summary only; the exit code a failed persistence implies was set
         // where that persistence was lost, so nothing here can raise or lower it.
@@ -1677,11 +1713,16 @@ export async function handler(argv: Arguments): Promise<void> {
         // linkage terms hold the INVITER's own side; this party's own value is
         // the mirror's false and rides `linkageTerms` in the spread above.
         expectedPartnerDeduplicate: ready.accepted.expectedPartnerDeduplicate,
+        ...(inviterSigningFingerprint !== undefined
+          ? { signing: acceptedSigningBlock(inviterSigningFingerprint) }
+          : {}),
       };
       const invitationRelay = ready.accepted.invitationRelay;
       // Widened by the assertion: the refresh callback assigns it, which
       // control-flow narrowing does not follow.
       let relayRefresh = undefined as InvitationRelayRefresh | undefined;
+      let pinRefresh: AcceptedPinRefresh =
+        inviterSigningFingerprint !== undefined ? "set" : "unchanged";
       // When reusing a pre-existing config, only the key file is written, after
       // the records below, leaving the rest of the user's config untouched.
       const reusedConfig = {
@@ -1704,6 +1745,13 @@ export async function handler(argv: Arguments): Promise<void> {
             keptConfigPath,
             invitationRelay,
           );
+          // A new invitation is how a pin changes, so the fingerprint it
+          // states replaces the one on file; a token stating none leaves it.
+          if (inviterSigningFingerprint !== undefined)
+            pinRefresh = persistAcceptedPartnerFingerprint(
+              keptConfigPath,
+              inviterSigningFingerprint,
+            );
         },
       };
       const { configPath, keyPath } = provisionOfflineCommandFiles(
@@ -1784,6 +1832,11 @@ export async function handler(argv: Arguments): Promise<void> {
             keptConfiguration: ready.reuseExistingConfig,
           }),
         );
+      const pinNotice =
+        inviterSigningFingerprint !== undefined
+          ? acceptedPinNotice(pinRefresh, inviterSigningFingerprint, configPath)
+          : undefined;
+      if (pinNotice !== undefined) log.info(pinNotice);
       log.info(
         `wrote key file to ${redactAndRenderOperatorSuppliedText(
           operatorSuppliedText(keyPath),

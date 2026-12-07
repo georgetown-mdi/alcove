@@ -1,8 +1,9 @@
 /**
  * The terms an acceptance adopts from an invitation, the comparison of those
  * terms against a configuration that already exists, and the fail-closed
- * record an acceptance writes into that configuration:
- * `expected_partner_deduplicate`.
+ * records an acceptance writes into that configuration:
+ * `expected_partner_deduplicate`, and `signing.partner_fingerprint` where the
+ * invitation states the inviter's signing fingerprint.
  *
  * Every entry point takes what it needs as arguments, so any command that
  * records consent to an invitation's terms drives the same derivation and the
@@ -14,6 +15,8 @@
 
 import {
   deriveAcceptedLinkageTerms,
+  operatorSuppliedText,
+  redactAndRenderOperatorSuppliedText,
   sanitizeErrorForDisplay,
 } from "@alcove/core";
 import type {
@@ -24,6 +27,7 @@ import type {
 } from "@alcove/core";
 
 import {
+  type AcceptedPinRefresh,
   diffLinkageTerms,
   type TermsUpdateWrite,
   persistExpectedPartnerDeduplicate,
@@ -46,6 +50,12 @@ export interface AcceptedInvitationTerms {
   expectedPartnerDeduplicate: boolean;
   /** The relay the invitation's webrtc endpoint names, if any. */
   invitationRelay: RelayLocator | undefined;
+  /**
+   * The inviter's signing fingerprint the invitation states, pinned as
+   * `signing.partner_fingerprint`; absent from a terms update, which changes
+   * no pin.
+   */
+  inviterSigningFingerprint?: string;
 }
 
 /**
@@ -58,7 +68,10 @@ export interface AcceptedInvitationTerms {
  * update keeps the value the configuration already holds.
  */
 export function deriveAcceptedInvitationTerms(
-  token: Pick<InvitationToken, "linkageTerms" | "connectionEndpoint">,
+  token: Pick<
+    InvitationToken,
+    "linkageTerms" | "connectionEndpoint" | "inviterSigningFingerprint"
+  >,
   identity: string,
   ownDeduplicate = false,
 ): AcceptedInvitationTerms {
@@ -73,6 +86,9 @@ export function deriveAcceptedInvitationTerms(
       token.connectionEndpoint?.channel === "webrtc"
         ? token.connectionEndpoint.relay
         : undefined,
+    ...(token.inviterSigningFingerprint !== undefined
+      ? { inviterSigningFingerprint: token.inviterSigningFingerprint }
+      : {}),
   };
 }
 
@@ -133,6 +149,28 @@ export function writeAcceptanceRecordReportingLoss(
     reportPersistenceLoss(notice, report.eventStream);
     return false;
   }
+}
+
+/**
+ * What an acceptance reports once it pinned the inviter's signing fingerprint
+ * in the configuration at `configPath`, or `undefined` where the pin on file
+ * was already that value.
+ */
+export function acceptedPinNotice(
+  refresh: AcceptedPinRefresh,
+  fingerprint: string,
+  configPath: string,
+): string | undefined {
+  if (refresh === "unchanged") return undefined;
+  const shown = redactAndRenderOperatorSuppliedText(
+    operatorSuppliedText(configPath),
+  );
+  return (
+    `pinned your partner's signing fingerprint ${fingerprint}, from the ` +
+    `invitation, as signing.partner_fingerprint in ${shown}` +
+    (refresh === "replaced" ? ", replacing the fingerprint pinned there" : "") +
+    ". A signed exchange refuses any other certificate from your partner."
+  );
 }
 
 /**

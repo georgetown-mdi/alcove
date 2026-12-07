@@ -15,6 +15,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - A completed SFTP exchange in the web app saves as recurring and runs again, on a schedule too, signing in to the server with a key the browser makes and cannot export. Such an exchange has no re-invite, backup, or command-line export. See `docs/MANAGED_EXCHANGE.md`.
 - The web app signs exchange receipts: both parties sign, with a signing identity the browser makes, keeps, or loads from a command line identity file, and the completion screen offers the receipt with both parties' fingerprints. A recurring exchange saved from a signed run signs each run, scheduled runs included, which file the receipt with their results, and its page turns signing on or off. See `docs/WEB_APP.md` and `docs/MANAGED_EXCHANGE.md`.
 - `alcove config set` changes a party's own settings in an existing configuration in place, keeping the rest of the file and its comments; credentials, the shared secret, the terms, and folder paths stay hand edits. See `docs/CLI.md`.
+- An invitation `alcove invite` makes from a configuration that signs states the inviter's signing fingerprint, and `alcove accept` pins it, so the acceptor's signed exchanges refuse any other signing identity from the inviter from the first run on. Such an invitation is version 3, which 0.9.0-beta.1 refuses. See `docs/CLI.md` and `docs/spec/INVITATION_TOKEN.md`.
 
 ## [0.9.0-beta.1] - 2026-11-11
 

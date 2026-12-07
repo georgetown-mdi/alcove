@@ -1,9 +1,6 @@
 import type { Argv, Arguments } from "yargs";
 
 import {
-  keepOperatorSuppliedText,
-  messageWithOperatorText,
-  operatorSuppliedText,
   getLogger,
   matchingKeyUnavailableReason,
   OperatorConfigError,
@@ -59,8 +56,7 @@ import {
   type KeyFileExpiryStatus,
 } from "../keyFile";
 import { optionalIdentity } from "../partyIdentity";
-import { assertIdentityMatchesAgreedTerms } from "../signingIdentityDivergence";
-import { loadSigningIdentity } from "../signingIdentityFile";
+import { loadCertificateModeIdentity } from "../certificateModeIdentity";
 import { displayExchangeDisclosure } from "../exchangeDisclosure";
 import {
   payloadReceiveFillConfirmation,
@@ -312,17 +308,6 @@ const MATCHING_KEY_FLAG_REFUSALS: Record<MatchingKeyUnavailableReason, string> =
       "no result, so this exchange writes no result file for you. Remove " +
       "--include-matching-key.",
   };
-
-/** What {@link resolveSigningPersist} states ahead of the identity path. */
-const MISSING_SIGNING_IDENTITY_PREAMBLE =
-  "signing is configured (mode: certificate) but no signing identity was " +
-  "found at ";
-
-/** What {@link resolveSigningPersist} states behind the identity path. */
-const MISSING_SIGNING_IDENTITY_REMEDY =
-  ", the path signing.identity_file names; create it there with 'alcove " +
-  "fingerprint --identity-file <that path>', or point signing.identity_file " +
-  "at the file you already hold";
 
 /**
  * Divisor applied to `token_max_age_days` to derive the "expiring soon" warning
@@ -585,8 +570,9 @@ function assertSigningIdentityNamed(signing: SigningConfig | undefined): void {
  * signing step, leaving the unsigned-record path unchanged) unless the block sets
  * `mode: certificate` -- the only mode this step supports; `none` and
  * `session-derived` are no-ops here. A `certificate`-mode block with no readable
- * identity file is a usage error (exit 64, via {@link loadSigningIdentity}), the
- * same classification a malformed key file gets: an operator who asked for signed
+ * identity file is a usage error (exit 64, via
+ * {@link loadCertificateModeIdentity}), the same classification a malformed key
+ * file gets: an operator who asked for signed
  * receipts but has no identity should be told, not silently given an unsigned
  * exchange.
  *
@@ -612,7 +598,7 @@ function assertSigningIdentityNamed(signing: SigningConfig | undefined): void {
  * `termsIdentity` is this run's `linkage_terms.identity` -- the identity the
  * partner verifies the loaded certificate against -- and a certificate bound to
  * anything else makes the run unfinishable, so it is refused here (see
- * {@link assertIdentityMatchesAgreedTerms}). Pass it on every call: a load that
+ * {@link loadCertificateModeIdentity}). Pass it on every call: a load that
  * skipped the check would leave the divergence to the exchange layer's own
  * refusal at the terms exchange, which spares this party's data but not the
  * connection, the credentials it presents, or the terms it puts on the wire.
@@ -630,18 +616,10 @@ export async function resolveSigningPersist(
 ): Promise<SigningPersist | null> {
   if (signing === undefined || signing.mode !== "certificate") return null;
   const identityPath = certificateModeIdentityPath(signing.identityFile);
-  const identity = await loadSigningIdentity(identityPath);
-  // The configured path is named once and referred back to thereafter: the field
-  // is bounded only by a min(1), while the composed message truncates at the
-  // display boundary, so a second copy of a long path would spend the remedy's
-  // headroom on prose the operator has already read.
-  if (identity === undefined) {
-    const message = messageWithOperatorText`${MISSING_SIGNING_IDENTITY_PREAMBLE}${operatorSuppliedText(
-      identityPath,
-    )}${MISSING_SIGNING_IDENTITY_REMEDY}`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
-  }
-  assertIdentityMatchesAgreedTerms(identity.certificate, termsIdentity);
+  const identity = await loadCertificateModeIdentity(
+    identityPath,
+    termsIdentity,
+  );
   return {
     signer: await signingKeyHandleFromIdentity(identity),
     identityFilePath: identityPath,

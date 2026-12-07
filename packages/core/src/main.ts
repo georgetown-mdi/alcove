@@ -776,7 +776,11 @@ export type {
   MetadataInferenceMode,
   OwnColumnSelection,
 } from "./config/metadata";
-export { FINGERPRINT_REGEX, partnerPinIsPresent } from "./config/signing";
+export {
+  FINGERPRINT_REGEX,
+  partnerPinIsPresent,
+  safeParseSigningConfig,
+} from "./config/signing";
 export type { SigningConfig } from "./config/signing";
 export {
   SIGNING_CERTIFICATE_VERSION,

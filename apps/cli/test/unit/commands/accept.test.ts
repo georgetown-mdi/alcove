@@ -5937,6 +5937,297 @@ describe("handler: offline accept-reuse refreshes the invitation's relay", () =>
   });
 });
 
+// --- the inviter's signing fingerprint is pinned at accept -----------------------
+
+describe("handler: an invitation stating the inviter's signing fingerprint pins it", () => {
+  const INVITER_FINGERPRINT = "abcdefghijklmnopqrstuvwxyz0123456789-_ABCDE";
+  const EARLIER_FINGERPRINT = "A".repeat(43);
+
+  function tokenPinning(fingerprint?: string): InvitationToken {
+    return {
+      ...sampleToken(FUTURE()),
+      ...(fingerprint !== undefined
+        ? { inviterSigningFingerprint: fingerprint }
+        : {}),
+    };
+  }
+
+  test("handler: a fresh configuration pins it under signing, unsigned until the operator signs", async () => {
+    const fixture = offlineAcceptFixture();
+    try {
+      const { stderrWrites } = await runOfflineAcceptCapturingStdio({
+        encoded: await encodeInvitation(tokenPinning(INVITER_FINGERPRINT)),
+        fixture,
+        flags: { "consent-to-terms": true },
+      });
+      const written = parseExchangeSpec(
+        YAML.parse(fs.readFileSync(fixture.configFile, "utf8")),
+      );
+      expect(written.signing).toEqual({
+        mode: "none",
+        partnerFingerprint: INVITER_FINGERPRINT,
+      });
+      const stderr = stderrWrites.join("");
+      expect(stderr).toContain(
+        `pinned your partner's signing fingerprint ${INVITER_FINGERPRINT}`,
+      );
+      expect(stderr).not.toContain("replacing");
+    } finally {
+      fs.rmSync(fixture.dir, { recursive: true, force: true });
+    }
+  });
+
+  test("handler: a fresh configuration from a token stating none has no signing block", async () => {
+    const fixture = offlineAcceptFixture();
+    try {
+      await runOfflineAcceptCapturingStdio({
+        encoded: await encodeInvitation(tokenPinning()),
+        fixture,
+        flags: { "consent-to-terms": true },
+      });
+      const raw = fs.readFileSync(fixture.configFile, "utf8");
+      expect(parseExchangeSpec(YAML.parse(raw)).signing).toBeUndefined();
+    } finally {
+      fs.rmSync(fixture.dir, { recursive: true, force: true });
+    }
+  });
+
+  test("handler: a re-invite replaces the pin a kept configuration holds, and nothing else of signing", async () => {
+    const { dir, input, configFile } = offlineAcceptFixture();
+    try {
+      saveConfig(configFile, {
+        connection: { channel: "filedrop", path: "/mnt/share" },
+        linkageTerms: sampleTerms("Acceptor Org"),
+        signing: {
+          mode: "certificate",
+          identityFile: "/run/signing/id.json",
+          partnerFingerprint: EARLIER_FINGERPRINT,
+        },
+      });
+      fs.appendFileSync(configFile, "# kept\n");
+      const raw = await runOfflineAcceptReuse({
+        configFile,
+        input,
+        token: tokenPinning(INVITER_FINGERPRINT),
+      });
+      expect(raw).toContain("# kept");
+      expect(parseExchangeSpec(YAML.parse(raw)).signing).toEqual({
+        mode: "certificate",
+        identityFile: "/run/signing/id.json",
+        partnerFingerprint: INVITER_FINGERPRINT,
+      });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("handler: a kept configuration with no signing block takes one holding the pin", async () => {
+    const { dir, input, configFile } = offlineAcceptFixture();
+    try {
+      writeExistingConfig(configFile);
+      const raw = await runOfflineAcceptReuse({
+        configFile,
+        input,
+        token: tokenPinning(INVITER_FINGERPRINT),
+      });
+      expect(parseExchangeSpec(YAML.parse(raw)).signing).toEqual({
+        mode: "none",
+        partnerFingerprint: INVITER_FINGERPRINT,
+      });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("handler: a token stating no fingerprint leaves a kept pin as it is, for first contact or the hand edit", async () => {
+    const { dir, input, configFile } = offlineAcceptFixture();
+    try {
+      saveConfig(configFile, {
+        connection: { channel: "filedrop", path: "/mnt/share" },
+        linkageTerms: sampleTerms("Acceptor Org"),
+        signing: { mode: "none", partnerFingerprint: EARLIER_FINGERPRINT },
+      });
+      const raw = await runOfflineAcceptReuse({
+        configFile,
+        input,
+        token: tokenPinning(),
+      });
+      expect(parseExchangeSpec(YAML.parse(raw)).signing).toEqual({
+        mode: "none",
+        partnerFingerprint: EARLIER_FINGERPRINT,
+      });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("handler: an online acceptance hands the fingerprint to the run that writes the configuration", async () => {
+    const { dir, input, configFile, keyFile } = offlineAcceptFixture();
+    const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
+    runOnlineBootstrapMock.mockResolvedValue({
+      outcome: "completed",
+      configWriteError: undefined,
+    });
+    const exit = captureProcessExit();
+    try {
+      await acceptHandler({
+        _: [],
+        $0: "alcove",
+        identity: "Agency B",
+        args: [
+          platformFileUrl("/mnt/share").href,
+          await encodeInvitation(tokenPinning(INVITER_FINGERPRINT)),
+          input,
+        ],
+        "consent-to-terms": true,
+        "config-file": configFile,
+        "key-file": keyFile,
+        "log-level": "silent",
+        record: false,
+      } as unknown as Arguments);
+      expect(exit).not.toHaveBeenCalled();
+      expect(runOnlineBootstrapMock).toHaveBeenCalledTimes(1);
+      expect(
+        runOnlineBootstrapMock.mock.calls[0][0].inviterSigningFingerprint,
+      ).toBe(INVITER_FINGERPRINT);
+    } finally {
+      exit.mockRestore();
+      runOnlineBootstrapMock.mockReset();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  const ONLINE_URL = platformFileUrl("/mnt/share").href;
+  const ONLINE_CONNECTION: ConnectionConfig = {
+    channel: "filedrop",
+    path: platformAbsolutePath("/mnt/share"),
+  };
+
+  /**
+   * Mock the run so it records the kept configuration's text as the run
+   * starts, before anything is contacted.
+   */
+  function configTextAtRunStart(configFile: string): { text?: string } {
+    const seen: { text?: string } = {};
+    vi.mocked(runOnlineBootstrap).mockImplementation(() => {
+      seen.text = fs.readFileSync(configFile, "utf8");
+      return Promise.resolve({
+        outcome: "completed",
+        configWriteError: undefined,
+      });
+    });
+    return seen;
+  }
+
+  test("handler: an online acceptance pins a kept configuration before the run starts", async () => {
+    const fixture = offlineAcceptFixture();
+    try {
+      writeExistingConfig(fixture.configFile, {
+        connection: ONLINE_CONNECTION,
+      });
+      const seen = configTextAtRunStart(fixture.configFile);
+      const { stderrWrites } = await runOfflineAcceptCapturingStdio({
+        encoded: await encodeInvitation(tokenPinning(INVITER_FINGERPRINT)),
+        fixture,
+        url: ONLINE_URL,
+        flags: { "consent-to-terms": true },
+      });
+      const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
+      expect(runOnlineBootstrapMock).toHaveBeenCalledTimes(1);
+      expect(runOnlineBootstrapMock.mock.calls[0][0].reuseExistingConfig).toBe(
+        true,
+      );
+      expect(seen.text).toBeDefined();
+      expect(parseExchangeSpec(YAML.parse(seen.text ?? "")).signing).toEqual({
+        mode: "none",
+        partnerFingerprint: INVITER_FINGERPRINT,
+      });
+      expect(stderrWrites.join("")).toContain(
+        `pinned your partner's signing fingerprint ${INVITER_FINGERPRINT}`,
+      );
+    } finally {
+      vi.mocked(runOnlineBootstrap).mockReset();
+      fs.rmSync(fixture.dir, { recursive: true, force: true });
+    }
+  });
+
+  test("handler: an online acceptance from a token stating no fingerprint leaves a kept configuration byte-identical", async () => {
+    const fixture = offlineAcceptFixture();
+    try {
+      saveConfig(fixture.configFile, {
+        connection: ONLINE_CONNECTION,
+        linkageTerms: sampleTerms("Acceptor Org"),
+        signing: { mode: "none", partnerFingerprint: EARLIER_FINGERPRINT },
+      });
+      const before = fs.readFileSync(fixture.configFile, "utf8");
+      const seen = configTextAtRunStart(fixture.configFile);
+      await runOfflineAcceptCapturingStdio({
+        encoded: await encodeInvitation(tokenPinning()),
+        fixture,
+        url: ONLINE_URL,
+        flags: { "consent-to-terms": true, "log-level": "silent" },
+      });
+      expect(vi.mocked(runOnlineBootstrap)).toHaveBeenCalledTimes(1);
+      expect(seen.text).toBe(before);
+      expect(fs.readFileSync(fixture.configFile, "utf8")).toBe(before);
+    } finally {
+      vi.mocked(runOnlineBootstrap).mockReset();
+      fs.rmSync(fixture.dir, { recursive: true, force: true });
+    }
+  });
+
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "handler: an online acceptance whose kept configuration cannot take the pin is refused before the run starts",
+    async () => {
+      const { dir, input, keyFile } = offlineAcceptFixture();
+      const readOnlyDir = path.join(dir, "read-only");
+      fs.mkdirSync(readOnlyDir);
+      const configFile = path.join(readOnlyDir, "alcove.yaml");
+      writeExistingConfig(configFile, { connection: ONLINE_CONNECTION });
+      const before = fs.readFileSync(configFile, "utf8");
+      fs.chmodSync(readOnlyDir, 0o555);
+      const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
+      const exit = captureProcessExit();
+      const { stderrWrites, restore } = captureStdio();
+      try {
+        await expect(
+          acceptHandler({
+            _: [],
+            $0: "alcove",
+            identity: "Agency B",
+            args: [
+              ONLINE_URL,
+              await encodeInvitation(tokenPinning(INVITER_FINGERPRINT)),
+              input,
+            ],
+            "consent-to-terms": true,
+            "config-file": configFile,
+            "key-file": keyFile,
+            "log-level": "error",
+            record: false,
+          } as unknown as Arguments),
+        ).rejects.toThrow("exit:64");
+        restore();
+        expect(exit).toHaveBeenCalledExactlyOnceWith(64);
+        expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+        const stderr = stderrWrites.join("");
+        expect(stderr).toContain(
+          `could not write your partner's signing fingerprint into ${configFile} for this acceptance`,
+        );
+        expect(stderr).toContain("EACCES");
+        expect(fs.readFileSync(configFile, "utf8")).toBe(before);
+        expect(fs.existsSync(keyFile)).toBe(false);
+      } finally {
+        restore();
+        exit.mockRestore();
+        runOnlineBootstrapMock.mockReset();
+        fs.chmodSync(readOnlyDir, 0o755);
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
+});
+
 // --- the acceptance's terms-side commitment reaches the config ------------------
 
 describe("the acceptance's terms-side commitment reaches the config", () => {

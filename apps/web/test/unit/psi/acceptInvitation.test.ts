@@ -257,6 +257,23 @@ describe("prepareAcceptedInvitation", () => {
     expect(endpoint).toEqual(sftpEndpoint);
   });
 
+  test("admits an invitation stating the inviter's signing fingerprint on either build", async () => {
+    const fingerprint = "abcdefghijklmnopqrstuvwxyz0123456789-_ABCDE";
+    for (const [profile, connectionEndpoint] of [
+      ["hosted", webrtcEndpoint],
+      ["console", filedropEndpoint],
+    ] as const) {
+      const encoded = await encode({
+        version: "3",
+        connectionEndpoint,
+        inviterSigningFingerprint: fingerprint,
+      });
+
+      const { token } = await prepareAcceptedInvitation(encoded, { profile });
+      expect(token.inviterSigningFingerprint).toBe(fingerprint);
+    }
+  });
+
   test("admits an SFTP endpoint naming its SFTP relay on a console build", async () => {
     const withRelay: ConnectionEndpoint = {
       ...sftpEndpoint,

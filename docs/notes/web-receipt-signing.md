@@ -221,8 +221,9 @@ A, one identity bound to the profile, is declined.
 
 ### The choice: A
 
-A one-off adopts the partner's certificate at the terms exchange and keeps its fingerprint for that run only, with no pin field and no change to the invitation.
+A one-off adopts the partner's certificate at the terms exchange and keeps its fingerprint for that run only, with no pin field.
 A design review settled this choice, and the maintainer ratified it (owner ruling, 2026-12-01: "Ratify both.").
+That choice also made no change to the invitation; C replaced that part (owner ruling, 2026-12-04), as amended below.
 
 - **What the operator sees.** The finished exchange lists both fingerprints, this party's and the partner's adopted one, as details of the receipt beside its download, which is what a third party needs to verify it.
   The screen does not ask the operator to compare fingerprints.
@@ -236,6 +237,13 @@ Why A:
 - **No field to explain** on two screens whose whole job is to get an exchange started.
 - **Pinning ahead stays available.**
   The recurring exchange's partner fingerprint setting, needed anyway for re-pinning (part 2), accepts a value before the first run, and a CLI partner pins ahead with its own `signing.partner_fingerprint`.
+
+### Amended: the invitation carries the inviter's fingerprint
+
+The maintainer adopted C after this choice (owner ruling, 2026-12-04: "OK, let's use the new design then, with the caveats you noted.").
+An invitation states the inviter's signing fingerprint, and the acceptance pins it, so the pin is fixed when the invitation is accepted rather than at the first signed run, and a re-invite is the way to pin again.
+The core and CLI side is built (`INVITATION_TOKEN.md`, The inviter's signing fingerprint).
+Until the web app reads the field, a web acceptance admits such an invitation and pins at first contact, as under A.
 
 ## 5. The stage 2 interface
 
