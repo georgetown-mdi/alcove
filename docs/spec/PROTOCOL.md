@@ -839,7 +839,7 @@ Matching multiplicity -- the (record, value) incidence of a round and the attrib
 
 #### Per-round candidacy under cascade
 
-> **Reachable:** this subsection and the four below fix the cascade's realization of a candidate set, and an exchange whose agreed terms declare one runs it end to end (`linkViaPSI`, `packages/core/src/psi/link.ts`). The combinations that stay refused, and the points each is refused at, are in [The combinations that stay unsupported](FAN_OUT_MATCHING.md#the-combinations-that-stay-unsupported).
+> **Reachable:** this subsection and the three below fix the cascade's realization of a candidate set, and an exchange whose agreed terms declare one runs it end to end (`linkViaPSI`, `packages/core/src/psi/link.ts`). The combinations that stay refused, and the points each is refused at, are in [The combinations that stay unsupported](FAN_OUT_MATCHING.md#the-combinations-that-stay-unsupported).
 
 The cascade's rules are written for a candidate set from **any** producer -- a `split_on` fan-out or a `generate_fuzzy_comparisons` kind -- rather than for `split_on` alone. Nothing in them reads which producer realized a candidate: the frames name positions and records, the resolution orders records, and how many positions one record may own is bounded once already, by the width its key declares ([The width bound](FAN_OUT_MATCHING.md#the-width-bound-a-per-key-candidate-cap-the-terms-declare)). A one-sided expansion is the ordinary case rather than a special one, and leaves the party that does not expand one position per record ([Which party expands](FAN_OUT_MATCHING.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions)).
 
