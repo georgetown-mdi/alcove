@@ -14,7 +14,7 @@ import {
  * relaxes the clause on the "one" side alone -- a pair is accepted when the
  * record on the MANY side has not already been accepted in this round,
  * whether or not the record on the "one" side has -- and `many-to-many`
- * relaxes both, accepting every candidate pair (docs/spec/PROTOCOL.md, The
+ * relaxes both, accepting every candidate pair (docs/spec/DEDUPLICATING_MATCHES.md, The
  * per-side rules).
  */
 export interface RoundAcceptance {

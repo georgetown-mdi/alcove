@@ -243,7 +243,7 @@ WebRTC keeps the initiator's tie, which the invitation already fixes.
 ## 6. Row order under a deduplicating cardinality
 
 **Mechanism.**
-Under `many-to-one` the relaxed sweep keeps each many-side record's first pair in canonical order ([The per-side rules](../spec/PROTOCOL.md#the-per-side-rules)).
+Under `many-to-one` the relaxed sweep keeps each many-side record's first pair in canonical order ([The per-side rules](../spec/DEDUPLICATING_MATCHES.md#the-per-side-rules)).
 For one many-side record that first pair is the one with its lowest-row partner, whichever side sends,
 so the table does not depend on the role, but does depend on the "one" party's row order.
 

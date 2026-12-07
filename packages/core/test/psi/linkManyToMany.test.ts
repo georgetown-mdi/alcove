@@ -83,7 +83,7 @@ import {
 // Both-sided deduplicating matching at the cascade boundary: each party keeps a
 // value several of its own records hold, contributes it once, and attributes a
 // match on it to every record holding it -- the "many" rule applied to both
-// parties (docs/spec/PROTOCOL.md, The per-side rules). A matched value stands
+// parties (docs/spec/DEDUPLICATING_MATCHES.md, The per-side rules). A matched value stands
 // for a GROUP on each side and contributes the two groups' product; every run
 // here drives both parties and checks they reconstruct the same pair set.
 //
@@ -223,7 +223,7 @@ test("two keys form two blocks, and no pair crosses them", async () => {
   // Each round's block stands alone: rows 0 and 1 pair off on key 0 and leave
   // candidacy, rows 2 and 3 pair off on key 1. A table that linked the two blocks
   // -- the cross-round accumulation the within-round rule does not take
-  // (docs/spec/PROTOCOL.md, Multiplicity is within-round) -- would hold pairs
+  // (docs/spec/DEDUPLICATING_MATCHES.md, Multiplicity is within-round) -- would hold pairs
   // between {0,1} and {2,3}, and none is here.
   const run = await manyToMany(
     [
@@ -300,7 +300,7 @@ test("each group expands in ascending record order, groups in the translated lis
 // --- the entity closure --------------------------------------------------------
 // The step that makes a both-sided table mean something: each party resolves its
 // own copy into entity clusters, locally and with no further frame
-// (docs/spec/PROTOCOL.md, The many-to-many entity closure). The tables here are the
+// (docs/spec/DEDUPLICATING_MATCHES.md, The many-to-many entity closure). The tables here are the
 // ones real runs produce; entityClosure.test.ts drives the block check on
 // hand-built tables, where it can be shown to refuse.
 
@@ -744,7 +744,7 @@ for (const party of ["starter", "joiner"] as const) {
 // --- the index checks over a round a candidate set widened ---------------------
 // The same rules where one record contributes several of a round's values, which
 // is what leaves two of this party's entries accepted with overlapping sets of
-// the partner's records rather than with one group each (docs/spec/PROTOCOL.md,
+// the partner's records rather than with one group each (docs/spec/DEDUPLICATING_MATCHES.md,
 // What this resolution owes). The starter's row 0 reaches both of the
 // joiner's records through its two candidates and its row 1 reaches one of them,
 // so the four records stand in one chained cluster over two blocks.
@@ -884,7 +884,7 @@ for (const party of ["starter", "joiner"] as const) {
 // resolved table, so the sender holds neither a round nor a block to check it
 // against. What it holds instead is the pair-count bound its own row count and
 // the partner's declared record count give -- the most pairs an honest run of
-// the two datasets can produce (docs/spec/PROTOCOL.md, The both-sided table's
+// the two datasets can produce (docs/spec/DEDUPLICATING_MATCHES.md, The both-sided table's
 // bound under single-pass).
 
 // The sender's inbound association-table frame, told apart from the client
@@ -1065,7 +1065,7 @@ test("a resolved table naming a row neither party counted is refused", async () 
 // The callback is optional and runExchange always supplies one, so the check
 // stands on its own: the differential vectors, the bench, and any other direct
 // caller drive the strategy without one and are entitled to the same refusal
-// (docs/spec/PROTOCOL.md, The `many-to-many` entity closure).
+// (docs/spec/DEDUPLICATING_MATCHES.md, The `many-to-many` entity closure).
 
 test("a table the closure check refuses aborts the receiver with no callback", async () => {
   closureCheck.calls = 0;

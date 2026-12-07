@@ -51,7 +51,7 @@ import {
 // Deduplicating matching: a "many" party keeps a value several of its records
 // hold, contributes it once to the round, and attributes a match on it to every
 // record holding it; its partner's within-round uniqueness rule stays unchanged
-// (docs/spec/PROTOCOL.md, Deduplicating cardinalities).
+// (docs/spec/DEDUPLICATING_MATCHES.md, Deduplicating cardinalities).
 //
 // The two parties hold MIRROR labels for the one procedure -- the declaring
 // party many-to-one, its partner one-to-many -- so every run drives both sides

@@ -524,7 +524,7 @@ export type PayloadReceiveFillAnswer =
  * run: the cardinality {@link runExchange} passes to the linkage
  * strategies, beside the two values it was resolved from. The label is read
  * from the calling party's own side, so the two parties hold mirror labels
- * for one procedure (docs/spec/PROTOCOL.md, Deduplicating cardinalities):
+ * for one procedure (docs/spec/DEDUPLICATING_MATCHES.md, Deduplicating cardinalities):
  * `(true, false)` gives the declaring party `many-to-one`; `(true, true)`
  * gives `many-to-many`, which {@link assertBothSidedDeduplicateImplemented}
  * requires a matching strategy for. A refusal is symmetric and aborts both
@@ -996,7 +996,7 @@ export interface ExchangeResult {
    * The entity-cluster diagnostic over the table above: how many clusters the
    * closure grouped this party's result into, over how many records of each
    * party, and the distribution of their shapes with the distinct matched
-   * values each formed on (docs/spec/PROTOCOL.md, Choosing linkage keys under
+   * values each formed on (docs/spec/DEDUPLICATING_MATCHES.md, Choosing linkage keys under
    * closure).
    *
    * Present on a `many-to-many` run this party holds the table of and the
@@ -1188,7 +1188,7 @@ export interface RunExchangeOptions {
    * what the other one reads of the match -- so a front end can name the run's
    * cardinality and project that table before the first round. Nothing here
    * refuses or warns on either: the pair-table advisory is a front end's
-   * discretion (docs/spec/PROTOCOL.md, The both-sided expansion has no ceiling
+   * discretion (docs/spec/DEDUPLICATING_MATCHES.md, The both-sided expansion has no ceiling
    * of its own), and {@link describeResolvedRunShape} is the shared composition
    * each seat renders.
    */

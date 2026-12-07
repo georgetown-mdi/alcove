@@ -243,7 +243,7 @@ export function termsCandidateSetRefusal(
 /**
  * Which linkage strategies pair the many-to-many cardinality both parties'
  * `deduplicate: true` resolves to
- * (docs/spec/PROTOCOL.md#deduplicating-cardinalities-many-to-x-matching).
+ * (docs/spec/DEDUPLICATING_MATCHES.md#deduplicating-cardinalities-many-to-x-matching).
  * A total table, typed `boolean`, like
  * {@link DEDUPLICATE_IMPLEMENTED_BY_STRATEGY}.
  *
@@ -333,7 +333,7 @@ export const LINKAGE_CARDINALITIES = [
 ] as const satisfies readonly LinkageCardinality[];
 
 // Read from the local party's side, so the two parties record mirror labels
-// (docs/spec/PROTOCOL.md#deduplicating-cardinalities-many-to-x-matching).
+// (docs/spec/DEDUPLICATING_MATCHES.md#deduplicating-cardinalities-many-to-x-matching).
 function linkageCardinalityFromDeduplicate(
   localDeduplicate: boolean,
   partnerDeduplicate: boolean,

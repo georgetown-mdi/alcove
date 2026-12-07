@@ -390,8 +390,9 @@ export const CONSENT_FACTS = {
    * from the same authenticated session state, so its process is sent neither
    * the group sizes and row positions nor its own records' membership
    * (docs/spec/PROTOCOL.md, Withholding the sender's table from a blind helper,
-   * and its composition with a deduplicating cardinality under Where the "one"
-   * party receives no output). Enforced in the register's own sense rather than
+   * and its composition with a deduplicating cardinality under
+   * docs/spec/DEDUPLICATING_MATCHES.md, Where the "one" party receives no
+   * output). Enforced in the register's own sense rather than
    * merely likely: the empty payload request mirrors to an empty `payload.send`
    * for the accepting party, which is held to exactly the columns its metadata
    * discloses before any data moves, so a run whose file would disclose a
@@ -438,8 +439,9 @@ export const CONSENT_FACTS = {
    * and the receiver suppresses its half of the association table entirely
    * while that party skips awaiting it, both sides deriving the decision from
    * the same authenticated session state (docs/spec/PROTOCOL.md, Withholding
-   * the sender's table from a blind helper, and its composition with a
-   * deduplicating cardinality under Where the "one" party receives no output).
+   * the sender's table from a blind helper, and
+   * docs/spec/DEDUPLICATING_MATCHES.md, Where the "one" party receives no
+   * output, for its composition with a deduplicating cardinality).
    * The declared-empty send is what binds the inviting party to disclosing no
    * column, which is the second condition the rule asks. Resolved by
    * `withholdsInviterAssociationTable` (consent/invitationSummary.ts) off the
@@ -543,9 +545,10 @@ export const CONSENT_FACTS = {
    * that round's matched values alone. All three are properties of the round
    * rather than of anyone's conduct. The normative rows are
    * docs/spec/PROTOCOL.md's (Fan-out matching, the disclosure delta fan-out
-   * pays, the per-side rules, which the pairing counts under a one-sided
-   * duplicate matching are read from, and the `many-to-many` entity closure,
-   * which the count under both parties' duplicate matching is read from), so a
+   * pays) and docs/spec/DEDUPLICATING_MATCHES.md's (the per-side rules, which
+   * the pairing counts under a one-sided duplicate matching are read from, and
+   * the `many-to-many` entity closure, which the count under both parties'
+   * duplicate matching is read from), so a
    * row reclassified there and not here is a divergence between a specification
    * and the sentence an acceptor consents on.
    */
@@ -568,9 +571,9 @@ export const CONSENT_FACTS = {
    * pairs that grouping rests on stand in the association table both parties
    * hold, so it is a property of the round rather than of anyone's conduct, and
    * the closure reading them is each party's own local pass. The normative row
-   * is docs/spec/PROTOCOL.md's (the `many-to-many` entity closure), so a row
-   * reclassified there and not here is a divergence between a specification and
-   * the sentence an acceptor consents on. Resolved by
+   * is docs/spec/DEDUPLICATING_MATCHES.md's (the `many-to-many` entity
+   * closure), so a row reclassified there and not here is a divergence between
+   * a specification and the sentence an acceptor consents on. Resolved by
    * `candidateSetChainsGrouping` (consent/invitationSummary.ts) over every
    * producer of a candidate set rather than over the `split_on` half alone, and
    * off the accept boundary's own verdict on the other party's value rather
@@ -768,7 +771,7 @@ export const COUNT_ONLY_DISCLOSURE_STATEMENT =
  * The disclosure statement beside the duplicate-matches headline when the result
  * reaches the accepting party; the sole-receiver shape takes
  * {@link DEDUPLICATE_SOLE_RECEIVER_DISCLOSURE_STATEMENT}. Drawn from
- * docs/spec/PROTOCOL.md (The disclosure delta a deduplicating match pays). The
+ * docs/spec/DEDUPLICATING_MATCHES.md (The disclosure delta a deduplicating match pays). The
  * closing unverified-count clause is the integrity limit and must stay. Rendering
  * it for a sole-receiver invitation would state a disclosure that client does
  * not make. Written in party names so it reads correctly from either side.

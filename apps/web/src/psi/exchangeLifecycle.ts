@@ -692,7 +692,7 @@ export async function runExchangeLifecycle<
       // run's own terms and is reported on every run; the deduplicating
       // cardinality and the pair-table projection are notices, and take the
       // slot this seat's transport warnings take. Core composes each and raises
-      // none -- the advisory is a front end's discretion (docs/spec/PROTOCOL.md,
+      // none -- the advisory is a front end's discretion (docs/spec/DEDUPLICATING_MATCHES.md,
       // The both-sided expansion has no ceiling of its own) -- and the owning
       // hook escapes what it folds.
       onProtocolConfirmed: (_partnerTerms, _resolvedRole, runShape) => {

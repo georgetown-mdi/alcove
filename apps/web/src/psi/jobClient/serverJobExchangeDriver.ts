@@ -1200,7 +1200,7 @@ function entityClusterShapeOf(value: unknown): EntityClusterShape | undefined {
  * the clusters of every shape sum to the cluster count, and the records each
  * shape holds, once per cluster of that shape, sum to each party's total. Core
  * composes the two halves from one pass over the same clusters
- * (docs/spec/PROTOCOL.md, Choosing linkage keys under closure), so a frame
+ * (docs/spec/DEDUPLICATING_MATCHES.md, Choosing linkage keys under closure), so a frame
  * whose halves disagree is malformed rather than a distribution to render. Each
  * running total is compared as it grows, keeping it inside the safe integers
  * the totals themselves are held to. */

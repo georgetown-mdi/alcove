@@ -530,7 +530,7 @@ list removes that comment.
 
 One top-level key states a commitment about the partner's *terms* rather than
 its payload: `expected_partner_deduplicate`, a sibling of `linkage_terms` and a
-boolean. It records the [`deduplicate`](PROTOCOL.md#deduplicating-cardinalities-many-to-x-matching)
+boolean. It records the [`deduplicate`](DEDUPLICATING_MATCHES.md#deduplicating-cardinalities-many-to-x-matching)
 an accepted invitation declared for the *inviting* party's own side. It is
 per-party and local -- never exchanged, cross-checked, or folded into the
 agreed-terms hash -- and it is enforced at run time rather than merely recorded.

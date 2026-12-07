@@ -10,7 +10,7 @@ import type {
   EntityClusterSummary,
 } from "../src/psi/entityClosure";
 
-// The sentence a party reads off its own many-to-many result (docs/spec/PROTOCOL.md,
+// The sentence a party reads off its own many-to-many result (docs/spec/DEDUPLICATING_MATCHES.md,
 // Choosing linkage keys under closure). The figures behind it are computed and
 // pinned in psi/entityClosure.test.ts; what is under test here is what the
 // operator is told about them.

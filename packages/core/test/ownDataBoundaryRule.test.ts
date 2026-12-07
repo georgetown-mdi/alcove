@@ -10,7 +10,7 @@ import type { CSVRow } from "../src/file";
 
 // A check reading this party's own configuration or data fires where that data
 // is first bound, and again at the run, because the binding can be redone
-// (docs/spec/PROTOCOL.md, Where each refusal over an invitation's own content
+// (docs/spec/DEDUPLICATING_MATCHES.md, Where each refusal over an invitation's own content
 // fires). The three binding points each have their own coverage -- the CLI's
 // online acceptance and its offline preflight (apps/cli/test/unit/commands/),
 // the web's columns step (apps/web/test/unit/acceptorColumns.test.ts) -- and

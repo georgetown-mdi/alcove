@@ -2430,7 +2430,7 @@ signed receipt, where it signed one.
 - **The projection.** The results file holds one row per matched pair, so a
   projected pair count converts to a file size through the writer's bytes per
   pair -- the arithmetic behind the pair-table advisory
-  ([PROTOCOL.md](PROTOCOL.md#deriving-one-table-from-the-exchanged-association-maps),
+  ([DEDUPLICATING_MATCHES.md](DEDUPLICATING_MATCHES.md#deriving-one-table-from-the-exchanged-association-maps),
   "The advisory bound is 10,000,000 projected pairs"), whose measurement this
   reads: **`RESULT_BYTES_PER_PAIR` = 41**, the widest of the shapes measured
   there. The pair count is the product of the two DECLARED

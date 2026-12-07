@@ -16,7 +16,7 @@ import type { AssociationTable } from "../../src/types";
 
 // The closure step a party runs locally over the table the cascade left
 // it, and the check that holds its result to the round-diagonal shape the
-// both-sided cardinality actually produces (docs/spec/PROTOCOL.md, The
+// both-sided cardinality actually produces (docs/spec/DEDUPLICATING_MATCHES.md, The
 // many-to-many entity closure). The runs that drive it through linkViaPSI are
 // in linkManyToMany.test.ts; here the tables are hand-built so the check
 // can be shown to REFUSE shapes no real run produces.
@@ -139,7 +139,7 @@ describe("assertRoundDiagonalClosure", () => {
   });
 
   test("a cluster chaining two blocks of one round passes", () => {
-    // The smallest chained cluster (docs/spec/PROTOCOL.md, The smallest chained
+    // The smallest chained cluster (docs/spec/DEDUPLICATING_MATCHES.md, The smallest chained
     // cluster): our row 0 contributed both matched values, so the blocks {0,1}
     // x {0} and {0} x {1} join into one cluster of three pairs where the 2x2
     // product would hold four. Block-diagonal excluded it; round-diagonal

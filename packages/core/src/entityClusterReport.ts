@@ -23,7 +23,7 @@ export const ENTITY_CLUSTER_SHAPES_NAMED = 6;
  * A cluster spanning a large share of either party's matched records is the
  * signature of a key that named a group rather than a person, while a result
  * whose clusters are mostly `1 x 1` matched close to one-to-one and has nothing
- * to break up (docs/spec/PROTOCOL.md, Choosing linkage keys under closure).
+ * to break up (docs/spec/DEDUPLICATING_MATCHES.md, Choosing linkage keys under closure).
  * A small test run may see the guide on an ordinary result.
  */
 export const ENTITY_CLUSTER_GUIDE_SHARE = 0.1;
@@ -55,7 +55,7 @@ function describeShape(shape: EntityClusterShape): string {
  * State what the entity closure grouped this party's result into: how many
  * clusters, over how many records of each party, and the distribution of their
  * shapes with the distinct matched values each formed on
- * (docs/spec/PROTOCOL.md, Choosing linkage keys under closure).
+ * (docs/spec/DEDUPLICATING_MATCHES.md, Choosing linkage keys under closure).
  *
  * Composed for a `many-to-many` run alone, the one cardinality whose closure
  * produces clusters a party cannot read off the table's shape. It states a
