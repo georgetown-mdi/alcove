@@ -348,6 +348,50 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
       expect(notice?.tag).toContain(tier);
     });
 
+  test("a scheduled run of an exchange that signs names each signing stop and its remedy", () => {
+    const signingRecord = (lastRun: ManagedExchangeLastRun) =>
+      record({
+        lastRun,
+        exchangeFile: {
+          ...record().exchangeFile,
+          signing: { mode: "certificate", partnerFingerprint: "P".repeat(43) },
+        },
+        signingIdentity: { kind: "browser", fingerprint: "S".repeat(43) },
+      });
+    const noticeFor = (failureKind: ManagedExchangeLastRun["failureKind"]) =>
+      betweenVisitNotice({
+        record: signingRecord(failed(failureKind)),
+        local: undefined,
+        caughtUpMisses: 0,
+        disposition: "failed",
+        now: NOW,
+      });
+
+    const missing = noticeFor("signing-identity-missing");
+    expect(missing?.kind).toBe("signing-identity-missing");
+    expect(missing?.title).toBe(
+      "This browser does not hold this exchange's signing identity",
+    );
+    expect(missing?.body).toContain("stopped before connecting");
+    expect(missing?.body).toContain("under 'Signing identities'");
+
+    const stopped = noticeFor("partner-stopped-signing");
+    expect(stopped?.kind).toBe("partner-stopped-signing");
+    expect(stopped?.title).toBe("Your partner did not sign");
+    expect(stopped?.body).toContain("turn off 'Sign a receipt'");
+
+    const refused = noticeFor("refused-partner-certificate");
+    expect(refused?.kind).toBe("refused-partner-certificate");
+    expect(refused?.title).toBe(
+      "Your partner's signing certificate was refused",
+    );
+
+    const pinnedOther = noticeFor("partner-refused-certificate");
+    expect(pinnedOther?.title).toBe(
+      "Your partner has a different fingerprint for you",
+    );
+  });
+
   test("a standing state's tag repeats, so the next window says nothing more", () => {
     const tagFor = (at: string) =>
       betweenVisitNotice({

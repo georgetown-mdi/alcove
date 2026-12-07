@@ -3721,6 +3721,8 @@ describe("the rotation-in-flight marker", () => {
     "partner-refused-terms": false,
     "partner-refused-certificate": false,
     "refused-partner-certificate": false,
+    "partner-stopped-signing": false,
+    "signing-identity-missing": false,
     "partner-protocol-refusal": false,
     "partner-stop-at-matching-start": false,
     "partner-stopped-responding": false,
@@ -4231,12 +4233,69 @@ describe("an exchange that signs its receipts", () => {
     ).toThrow();
   });
 
-  test("holds no schedule: a scheduled run here does not sign yet", () => {
-    expect(() =>
-      buildManagedExchangeRecord(
-        signingFields(PARTNER_FINGERPRINT, { schedule }),
-      ),
-    ).toThrow(/holds no schedule/);
+  test("holds a schedule: a scheduled run signs as an attended one does", () => {
+    const record = buildManagedExchangeRecord(
+      signingFields(PARTNER_FINGERPRINT, { schedule }),
+    );
+    expect(record.schedule).toEqual(schedule);
+    expect(managedSigningFingerprint(record)).toBe(SIGNING_FINGERPRINT);
+  });
+
+  test("the receipt setting switches the identity and keeps the partner pin", () => {
+    const record = buildManagedExchangeRecord(signingFields());
+    const other = `${"O".repeat(42)}A`;
+
+    const switched = applyManagedExchangeLocalEdits(record, {
+      signingIdentity: other,
+    });
+
+    expect(switched.signingIdentity).toEqual({
+      kind: "browser",
+      fingerprint: other,
+    });
+    expect(switched.exchangeFile.signing).toEqual({
+      mode: "certificate",
+      partnerFingerprint: PARTNER_FINGERPRINT,
+    });
+    expect(record.signingIdentity).toEqual({
+      kind: "browser",
+      fingerprint: SIGNING_FINGERPRINT,
+    });
+  });
+
+  test("the receipt setting turned off drops the identity and the signing block, pin and all", () => {
+    const record = buildManagedExchangeRecord(signingFields());
+
+    const off = applyManagedExchangeLocalEdits(record, {
+      signingIdentity: null,
+    });
+
+    expect(off.signingIdentity).toEqual(NO_SIGNING_IDENTITY);
+    expect(off.exchangeFile.signing).toBeUndefined();
+    expect(managedSigningFingerprint(off)).toBeUndefined();
+    expect(runnableManagedExchange(off)).toBe(true);
+  });
+
+  test("the receipt setting turned on signs with an unpinned certificate block, which the first contact pins", () => {
+    const record = buildManagedExchangeRecord(
+      newExchange({
+        exchangeFile: composeManagedExchangeFile({
+          connection: webrtcLocator,
+          linkageTerms,
+        }),
+      }),
+    );
+
+    const on = applyManagedExchangeLocalEdits(record, {
+      signingIdentity: SIGNING_FINGERPRINT,
+    });
+
+    expect(on.signingIdentity).toEqual({
+      kind: "browser",
+      fingerprint: SIGNING_FINGERPRINT,
+    });
+    expect(on.exchangeFile.signing).toEqual({ mode: "certificate" });
+    expect(runnableManagedExchange(on)).toBe(true);
   });
 
   test("a pin adopted at the first contact is stored, and the same one again changes nothing", () => {

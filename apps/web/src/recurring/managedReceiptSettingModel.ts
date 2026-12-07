@@ -1,0 +1,95 @@
+/**
+ * The pure half of a saved exchange's receipt setting
+ * ({@link ./ManagedReceiptSetting.tsx}): what a choice saves, why it cannot be
+ * saved, and what the page says about the partner's side of a change. No React,
+ * no IndexedDB.
+ *
+ * The identity's certificate names this party, and the agreed terms fix that
+ * name, so an identity for another name is refused with the words the invite
+ * and accept screens use ({@link browserSigningProblem}).
+ */
+
+import { browserSigningProblem } from "@psi/browserSigning";
+
+import type { BrowserSigningChoice } from "@psi/browserSigning";
+import type { ManagedExchangeLocalEdits } from "@psi/managed/managedExchangeRecord";
+
+/** How a choice differs from what the exchange stores: no change, signing
+ * turned on or off, or another identity in place of the stored one. */
+export type ReceiptSettingChange = "none" | "turn-on" | "turn-off" | "switch";
+
+/** How `choice` differs from the stored fingerprint `stored`, `undefined`
+ * where the exchange signs nothing. A choice with signing on and no identity
+ * picked yet changes nothing until one is. */
+export function receiptSettingChange(
+  stored: string | undefined,
+  choice: BrowserSigningChoice,
+): ReceiptSettingChange {
+  if (choice.kind === "off") return stored === undefined ? "none" : "turn-off";
+  const fingerprint = choice.identity?.fingerprint;
+  if (fingerprint === undefined || fingerprint === stored) return "none";
+  return stored === undefined ? "turn-on" : "switch";
+}
+
+/** What saving `choice` writes, or the sentence saying why it cannot be saved.
+ * `partyName` is the name this party's agreed terms state. */
+export function receiptSettingEdit(
+  choice: BrowserSigningChoice,
+  partyName: string,
+):
+  | { ok: true; edits: Pick<ManagedExchangeLocalEdits, "signingIdentity"> }
+  | { ok: false; problem: string } {
+  const problem = browserSigningProblem(choice, partyName);
+  if (problem !== undefined) return { ok: false, problem };
+  return {
+    ok: true,
+    edits: {
+      signingIdentity:
+        choice.kind === "on" && choice.identity !== undefined
+          ? choice.identity.fingerprint
+          : null,
+    },
+  };
+}
+
+/** What the page says about the partner's runs after a change, or `undefined`
+ * where it changes nothing on their side worth saying. `side` is this party's:
+ * only the inviter can re-invite. */
+export function receiptSettingPartnerNote(
+  change: ReceiptSettingChange,
+  side: "inviter" | "acceptor",
+): string | undefined {
+  switch (change) {
+    case "none":
+      return undefined;
+    case "turn-on":
+      return (
+        "Your partner has to sign receipts for this exchange too: each run " +
+        "stops if they do not."
+      );
+    case "turn-off":
+      return (
+        "Each run stops until your partner turns off receipts for this " +
+        "exchange too."
+      );
+    case "switch":
+      return (
+        "Your partner's runs check the identity this exchange signed with " +
+        "before, and refuse another. After saving, " +
+        (side === "inviter"
+          ? "re-invite your partner"
+          : "ask your partner to re-invite you") +
+        " so their runs take the new one."
+      );
+  }
+}
+
+/** What the setting says where the identity the exchange signs with is not in
+ * this browser, so no run can sign until it is loaded or another is chosen. */
+export function signingIdentityNotHeldNote(fingerprint: string): string {
+  return (
+    "This exchange signs with the identity whose fingerprint is " +
+    `${fingerprint}, and it is not in this browser, so its runs stop before ` +
+    "connecting. Load that identity from its file, or choose another."
+  );
+}

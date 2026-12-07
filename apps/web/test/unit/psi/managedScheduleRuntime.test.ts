@@ -1,12 +1,20 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
+  SIGNED_RECEIPT_VERSION,
+  computeCertificateFingerprint,
   describeResolvedRunShape,
   generateSharedSecret,
+  generateSigningIdentity,
   getDefaultLinkageTerms,
   getLogger,
+  parseDualSignedRecord,
   payloadReceiveFilledNotice,
+  serializeDualSignedRecord,
+  signingKeyHandleFromIdentity,
+  verifyDualSignedRecord,
 } from "@alcove/core";
+import { signReceiptContent } from "@alcove/core/testing";
 
 import {
   buildManagedExchangeRecord,
@@ -37,8 +45,12 @@ import {
   recordParkedResultsRefusal,
   recordResultsTooLarge,
   recordResultsWrittenToFolder,
+  recordRunReceipt,
 } from "../../../src/psi/parkedResultsStore.js";
 import { MAX_PARKED_RESULT_BYTES } from "../../../src/psi/resultSizeProjection.js";
+
+import type { DualSignedRecord } from "@alcove/core";
+import type { ReceiptContent } from "@alcove/core/testing";
 
 import type {
   ManagedExchangeRecord,
@@ -86,6 +98,7 @@ vi.mock("../../../src/psi/parkedResultsStore.js", () => ({
   recordParkedResultsRefusal: vi.fn(),
   recordResultsTooLarge: vi.fn(),
   recordResultsWrittenToFolder: vi.fn(),
+  recordRunReceipt: vi.fn(),
 }));
 
 // The record store is IndexedDB too. The backup a completed run takes reads the
@@ -117,6 +130,7 @@ const mockedPark = vi.mocked(parkRunResults);
 const mockedRefusal = vi.mocked(recordParkedResultsRefusal);
 const mockedWrittenNote = vi.mocked(recordResultsWrittenToFolder);
 const mockedTooLarge = vi.mocked(recordResultsTooLarge);
+const mockedReceipt = vi.mocked(recordRunReceipt);
 
 const RECORD = {
   id: "record-under-test",
@@ -705,6 +719,219 @@ describe("the counts a run declared", () => {
       attempt(),
     );
     expect(mockedPark.mock.calls[0][1].pairTableFactors).toBeUndefined();
+  });
+});
+
+describe("the signed receipt of a scheduled run of an exchange that signs", () => {
+  beforeEach(() => {
+    mockedPark.mockResolvedValue(undefined);
+    mockedWrittenNote.mockResolvedValue(undefined);
+    mockedTooLarge.mockResolvedValue(undefined);
+    mockedReceipt.mockResolvedValue(undefined);
+  });
+
+  /** A receipt this browser's identity signed as the initiator and its
+   * partner as the responder, with both certificate fingerprints. */
+  async function signedReceipt() {
+    const own = await generateSigningIdentity("Riverbend County");
+    const partner = await generateSigningIdentity("State Education Agency");
+    const content: ReceiptContent = {
+      termsHash: "dGVybXNIYXNo",
+      initiatorToResponderPayload: "aTJyUGF5bG9hZA",
+      responderToInitiatorPayload: "cjJpUGF5bG9hZA",
+      binder: "YmluZGVy",
+    };
+    const record: DualSignedRecord = {
+      version: SIGNED_RECEIPT_VERSION,
+      content,
+      initiator: {
+        certificate: own.certificate,
+        signature: await signReceiptContent(
+          await signingKeyHandleFromIdentity(own),
+          content,
+          "initiator",
+        ),
+      },
+      responder: {
+        certificate: partner.certificate,
+        signature: await signReceiptContent(
+          await signingKeyHandleFromIdentity(partner),
+          content,
+          "responder",
+        ),
+      },
+    };
+    return {
+      record,
+      ownFingerprint: await computeCertificateFingerprint(own.certificate),
+      partnerFingerprint: await computeCertificateFingerprint(
+        partner.certificate,
+      ),
+    };
+  }
+
+  /** A completed signed run whose outputs, the receipt among them, are built
+   * through the runtime's own URL boundary as the outputs builder builds them. */
+  function signedRun(
+    config: ManagedRunDriverConfig,
+    receipt: Awaited<ReturnType<typeof signedReceipt>>,
+    matched: boolean,
+  ) {
+    const receiptOutputs = {
+      receipt: {
+        receiptUrl: config.urls.create(
+          new Blob([serializeDualSignedRecord(receipt.record)], {
+            type: "application/json",
+          }),
+        ),
+        receiptFileName: "alcove-receipt-2026-03-01.json",
+        ownFingerprint: receipt.ownFingerprint,
+        partnerFingerprint: receipt.partnerFingerprint,
+      },
+    };
+    return completedRun(
+      matched
+        ? {
+            kind: "matched",
+            resultsUrl: config.urls.create(
+              new Blob(["id,value\n1,a\n"], { type: "text/csv" }),
+            ),
+            matchedRecordCount: 1,
+            ...receiptOutputs,
+          }
+        : { kind: "withheld", ...receiptOutputs },
+    );
+  }
+
+  /** Whether `text` is a receipt both parties' signatures verify, against
+   * the fingerprints the run reported. */
+  async function verifies(
+    text: string,
+    receipt: Awaited<ReturnType<typeof signedReceipt>>,
+  ): Promise<string> {
+    const report = await verifyDualSignedRecord(
+      parseDualSignedRecord(JSON.parse(text)),
+      {
+        pinnedFingerprints: [
+          receipt.ownFingerprint,
+          receipt.partnerFingerprint,
+        ],
+        expectedTermsHash: receipt.record.content.termsHash,
+        recordReceiptBinder: receipt.record.content.binder,
+        expectedIdentities: [
+          receipt.record.initiator.certificate.identity,
+          receipt.record.responder.certificate.identity,
+        ],
+      },
+    );
+    return report.outcome;
+  }
+
+  test("is written into the granted folder beside the results, and verifies", async () => {
+    const receipt = await signedReceipt();
+    const folder = grantedFolder();
+    mockedRun.mockImplementation((config) =>
+      Promise.resolve(signedRun(config, receipt, true)),
+    );
+
+    await browserScheduleTickSeams(new AbortController().signal).runAttempt(
+      attemptFor(folder.record),
+    );
+
+    const names = folder.written.map(({ fileName }) => fileName);
+    expect(names).toEqual([
+      "alcove-receipt-Riverbend-quarterly-2026-03-01T09-00-00-000Z.json",
+      "alcove-results-Riverbend-quarterly-2026-03-01T09-00-00-000Z.csv",
+    ]);
+    expect(await verifies(folder.written[0].text, receipt)).toBe("verified");
+    expect(mockedWrittenNote.mock.calls[0][1].receipt).toEqual({
+      kind: "written",
+      fileName: names[0],
+      directoryName: "Riverbend results",
+    });
+    expect(mockedPark).not.toHaveBeenCalled();
+    expect(mockedReceipt).not.toHaveBeenCalled();
+  });
+
+  test("is kept in this browser with the results where no folder was granted, and verifies", async () => {
+    const receipt = await signedReceipt();
+    mockedRun.mockImplementation((config) =>
+      Promise.resolve(signedRun(config, receipt, true)),
+    );
+
+    await browserScheduleTickSeams(new AbortController().signal).runAttempt(
+      attempt(),
+    );
+
+    const [, parked] = mockedPark.mock.calls[0];
+    expect(parked.kind).toBe("results");
+    const kept = parked.receipt;
+    if (kept?.kind !== "kept") throw new Error("the receipt was not kept");
+    expect(kept.fileName).toBe(
+      "alcove-receipt-Riverbend-quarterly-2026-03-01T09-00-00-000Z.json",
+    );
+    expect(await verifies(await kept.receipt.text(), receipt)).toBe("verified");
+  });
+
+  test("is kept beside a result too large to keep", async () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    const receipt = await signedReceipt();
+    mockedRun.mockImplementation((config) => {
+      const run = sizedRun(config, MAX_PARKED_RESULT_BYTES + 1);
+      const signed = signedRun(config, receipt, false);
+      return Promise.resolve({
+        ...run,
+        exchange: { ...run.exchange, receipt: signed.exchange.receipt },
+      });
+    });
+
+    await browserScheduleTickSeams(new AbortController().signal).runAttempt(
+      attempt(),
+    );
+
+    expect(mockedTooLarge.mock.calls[0][1].receipt?.kind).toBe("kept");
+    warn.mockRestore();
+  });
+
+  test("of a run with no results file is filed on its own", async () => {
+    const receipt = await signedReceipt();
+    const folder = grantedFolder();
+    mockedRun.mockImplementation((config) =>
+      Promise.resolve(signedRun(config, receipt, false)),
+    );
+
+    await browserScheduleTickSeams(new AbortController().signal).runAttempt(
+      attemptFor(folder.record),
+    );
+
+    expect(folder.written).toHaveLength(1);
+    expect(await verifies(folder.written[0].text, receipt)).toBe("verified");
+    expect(mockedReceipt).toHaveBeenCalledWith(RECORD.id, {
+      kind: "receipt",
+      runAt: RUN_AT,
+      receipt: {
+        kind: "written",
+        fileName: folder.written[0].fileName,
+        directoryName: "Riverbend results",
+      },
+    });
+  });
+
+  test("never turns a completed run into a failed attempt when it cannot be filed", async () => {
+    const error = vi.spyOn(log, "error").mockImplementation(() => undefined);
+    const receipt = await signedReceipt();
+    mockedRun.mockImplementation((config) =>
+      Promise.resolve(signedRun(config, receipt, false)),
+    );
+    mockedReceipt.mockRejectedValue(new Error("the store is gone"));
+
+    await expect(
+      browserScheduleTickSeams(new AbortController().signal).runAttempt(
+        attempt(),
+      ),
+    ).resolves.toBeUndefined();
+    expect(error).toHaveBeenCalled();
+    error.mockRestore();
   });
 });
 

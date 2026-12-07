@@ -231,7 +231,7 @@ describe("this browser's own refusal of the partner's certificate", () => {
     expect(identities).toMatch(/>\s*Signing identities\s*</);
     expect(identities).toContain('"Copy fingerprint"');
     expect(source("../../../src/recurring/SavedExchanges.tsx")).toContain(
-      "<SigningIdentities />",
+      "<SigningIdentities onChanged={refresh} />",
     );
     const receipts = source("../../../src/console/ReceiptsCard.tsx");
     expect(receipts).toContain(`label="Your partner's fingerprint"`);

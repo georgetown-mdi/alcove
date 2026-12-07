@@ -35,6 +35,9 @@ import {
   IMPORTED_FAILURE_TITLE,
   INPUT_FAILURE_TITLE,
   PARTIAL_ROTATION_FAILURE_TITLE,
+  PARTNER_PINNED_OTHER_FINGERPRINT_PROBLEM,
+  PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,
+  PARTNER_PINNED_OTHER_FINGERPRINT_TITLE,
   PARTNER_PROTOCOL_REFUSAL_PROBLEM,
   PARTNER_PROTOCOL_REFUSAL_TITLE,
   PARTNER_REFUSED_CERTIFICATE_PROBLEM,
@@ -49,11 +52,17 @@ import {
   PARTNER_SET_TOO_LARGE_PROBLEM,
   PARTNER_SET_TOO_LARGE_REMEDY,
   PARTNER_SET_TOO_LARGE_TITLE,
+  PARTNER_STOPPED_SIGNING_PROBLEM,
+  PARTNER_STOPPED_SIGNING_REMEDY,
+  PARTNER_STOPPED_SIGNING_TITLE,
   PARTNER_STOP_AT_MATCHING_START_TITLE,
   RAN_ELSEWHERE_IMPORT_REMEDY,
   RECORDED_PARTNER_PROTOCOL_REFUSAL_REMEDY,
   RECURRING_CERTIFICATE_REMEDY,
+  REFUSED_PARTNER_CERTIFICATE_PROBLEM,
+  REFUSED_PARTNER_CERTIFICATE_TITLE,
   REPEATED_MISS_TITLE,
+  SIGNING_IDENTITY_MISSING_TITLE,
   SINGLE_COLUMN_DELIMITER_REMEDY,
   TERMS_CHANGE_FAILURE_TITLE,
   TERMS_DIFFERENCE_TITLE,
@@ -61,11 +70,13 @@ import {
   TOO_LARGE_REMEDY,
   TOO_LARGE_SET_SOURCE,
   UNEXPLAINED_FAILURE_TITLE,
+  refusedPartnerCertificateRemedy,
   repeatedMissCoordination,
   tooLargeFailureTitle,
   tooLargeSetProblem,
 } from "./managedFailureCopy";
 import {
+  managedSigningFingerprint,
   parseStoredInstant,
   standingCompromiseResponse,
 } from "./managedExchangeRecord";
@@ -94,6 +105,9 @@ export type BetweenVisitNoticeKind =
   | "partner-storage"
   | "partner-refused-terms"
   | "partner-refused-certificate"
+  | "refused-partner-certificate"
+  | "partner-stopped-signing"
+  | "signing-identity-missing"
   | "partner-protocol-refusal"
   | "partner-stop-at-matching-start"
   | "terms-change"
@@ -155,6 +169,9 @@ const NOTICE_TITLES: Record<
   "partner-storage": PARTNER_SECRET_NOT_SAVED_TITLE,
   "partner-refused-terms": TERMS_DIFFERENCE_TITLE,
   "partner-refused-certificate": PARTNER_REFUSED_CERTIFICATE_TITLE,
+  "refused-partner-certificate": REFUSED_PARTNER_CERTIFICATE_TITLE,
+  "partner-stopped-signing": PARTNER_STOPPED_SIGNING_TITLE,
+  "signing-identity-missing": SIGNING_IDENTITY_MISSING_TITLE,
   "partner-protocol-refusal": PARTNER_PROTOCOL_REFUSAL_TITLE,
   "partner-stop-at-matching-start": PARTNER_STOP_AT_MATCHING_START_TITLE,
   unexplained: UNEXPLAINED_FAILURE_TITLE,
@@ -172,6 +189,9 @@ const NOTIFIED_FAILURE_TIERS: ReadonlySet<ManagedFailureTier> = new Set([
   "partner-storage",
   "partner-refused-terms",
   "partner-refused-certificate",
+  "refused-partner-certificate",
+  "partner-stopped-signing",
+  "signing-identity-missing",
   "partner-protocol-refusal",
   "partner-stop-at-matching-start",
   "unexplained",
@@ -419,15 +439,57 @@ function failureNotice(
         `same way until you agree on them. ${PARTNER_REFUSED_TERMS_REMEDY}`,
       tag: noticeTag(record.id, "partner-refused-terms"),
     };
-  if (tier === "partner-refused-certificate")
+  if (tier === "partner-refused-certificate") {
+    // An exchange that signs presented a certificate, so its partner holds
+    // another fingerprint for this party, as the next visit reads it.
+    const signs = managedSigningFingerprint(record) !== undefined;
     return {
       kind: "partner-refused-certificate",
-      title: NOTICE_TITLES["partner-refused-certificate"],
+      title: signs
+        ? PARTNER_PINNED_OTHER_FINGERPRINT_TITLE
+        : NOTICE_TITLES["partner-refused-certificate"],
       body:
-        `${name} stopped because ${PARTNER_REFUSED_CERTIFICATE_PROBLEM}, and ` +
-        `every later window stops the same way. ` +
-        RECURRING_CERTIFICATE_REMEDY,
+        `${name} stopped because ` +
+        (signs
+          ? PARTNER_PINNED_OTHER_FINGERPRINT_PROBLEM
+          : PARTNER_REFUSED_CERTIFICATE_PROBLEM) +
+        ", and every later window stops the same way. " +
+        (signs
+          ? PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY
+          : RECURRING_CERTIFICATE_REMEDY),
       tag: noticeTag(record.id, "partner-refused-certificate"),
+    };
+  }
+  if (tier === "refused-partner-certificate")
+    return {
+      kind: "refused-partner-certificate",
+      title: NOTICE_TITLES["refused-partner-certificate"],
+      body:
+        `${name} stopped because ${REFUSED_PARTNER_CERTIFICATE_PROBLEM}, and ` +
+        "every later window stops the same way. " +
+        refusedPartnerCertificateRemedy(record.side ?? "inviter"),
+      tag: noticeTag(record.id, "refused-partner-certificate"),
+    };
+  if (tier === "partner-stopped-signing")
+    return {
+      kind: "partner-stopped-signing",
+      title: NOTICE_TITLES["partner-stopped-signing"],
+      body:
+        `${name} stopped because ${PARTNER_STOPPED_SIGNING_PROBLEM}, and ` +
+        `every later window stops the same way. ` +
+        PARTNER_STOPPED_SIGNING_REMEDY,
+      tag: noticeTag(record.id, "partner-stopped-signing"),
+    };
+  if (tier === "signing-identity-missing")
+    return {
+      kind: "signing-identity-missing",
+      title: NOTICE_TITLES["signing-identity-missing"],
+      body:
+        `${name} stopped before connecting: this browser cannot sign with ` +
+        "its signing identity, and later windows stop the same way. Open " +
+        "this app and load the identity from its file under 'Signing " +
+        "identities' on the home page.",
+      tag: noticeTag(record.id, "signing-identity-missing"),
     };
   if (tier === "partner-protocol-refusal")
     return {

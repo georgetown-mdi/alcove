@@ -92,8 +92,8 @@ function recurringFailure(
 
 const REMEDY =
   "To keep running this exchange, ask your partner to stop signing receipts " +
-  "for it. Or, to sign receipts, set up a new exchange with 'Sign a receipt' " +
-  "turned on under 'Signed receipt' and save it to run again.";
+  "for it. Or, to sign receipts too, turn on 'Sign a receipt' under " +
+  "'Signed receipt' on this exchange's page.";
 
 const DIVERGENT_REMEDY =
   "Send your partner the fingerprint of the identity this exchange signs " +

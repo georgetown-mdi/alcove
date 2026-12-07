@@ -34,6 +34,7 @@ import type {
   ParkedResultsEntry,
   ParkedResultsFallback,
   ParkedRunResults,
+  RunReceiptDelivery,
   TooLargeRunResults,
   WrittenRunResults,
 } from "@psi/parkedResults";
@@ -197,16 +198,41 @@ function tooLargeSummary(entry: TooLargeRunResults): string {
  * that left them here, one this browser would not store them for, or one whose
  * results were larger than it keeps. Each state names the run's own standing --
  * it completed and filed its disclosure -- so none is read as a failed run. */
+function resultsSummary(entry: ParkedResultsEntry): string {
+  switch (entry.kind) {
+    case "storage-refused":
+      return (
+        "This browser would not store this run's results, so they are gone. " +
+        "The run itself completed and filed its disclosure."
+      );
+    case "too-large":
+      return tooLargeSummary(entry);
+    case "written":
+      return writtenSummary(entry);
+    case "results":
+      return parkedSummary(entry);
+    case "receipt":
+      return "This run left no results file for you.";
+  }
+}
+
+/** What a row says about the run's signed receipt: where it was written, or
+ * that it is here to download. */
+function receiptSummary(receipt: RunReceiptDelivery): string {
+  return receipt.kind === "written"
+    ? `Its signed receipt was written to ${receipt.fileName} in the folder ` +
+        `you chose (${receipt.directoryName}).`
+    : "Its signed receipt is ready to download.";
+}
+
+/** What a row says about a run: its results, and its signed receipt where the
+ * run signed one. */
 function rowSummary(entry: ParkedResultsEntry): string {
-  if (entry.kind === "storage-refused")
-    return (
-      "This browser would not store this run's results, so they are gone. " +
-      "The run itself completed and filed its disclosure."
-    );
-  if (entry.kind === "too-large") return tooLargeSummary(entry);
-  return entry.kind === "written"
-    ? writtenSummary(entry)
-    : parkedSummary(entry);
+  const results = resultsSummary(entry);
+  const receipt = "receipt" in entry ? entry.receipt : undefined;
+  return receipt === undefined
+    ? results
+    : `${results} ${receiptSummary(receipt)}`;
 }
 
 /** The declared counts the most recent run that reported any left here, or
@@ -260,9 +286,9 @@ export function projectedResultSizeWarning(
  * it. It says everything goes, because a note of a result written to the
  * granted folder goes with the rows it is not holding. */
 export const CLEAR_PARKED_RESULTS_NOTE =
-  "This clears everything scheduled runs left here, including results kept " +
-  "in this browser. Results in your folder and the accounting of disclosures " +
-  "stay. It cannot be undone.";
+  "This clears everything scheduled runs left here, including results and " +
+  "signed receipts kept in this browser. Files in your folder and the " +
+  "accounting of disclosures stay. It cannot be undone.";
 
 /**
  * The parked runs as rows, newest run first -- the order a returning operator

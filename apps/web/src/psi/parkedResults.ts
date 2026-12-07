@@ -6,7 +6,8 @@
  * A run with nobody present has no taker for its result file. The run writes the
  * file into the exchange's working folder and leaves only a note of where it went;
  * whenever that grant or write does not hold, it keeps the results CSV here, beside the record it ran from, until the operator
- * returns for it.
+ * returns for it. A run that signed a receipt files it the same way, beside its
+ * results or on its own where the run produced none.
  *
  * What this holds at rest is NOT what the managed record and the accounting of
  * disclosures hold. Those hold presence, shape, and aggregate counts; an entry
@@ -67,6 +68,19 @@ interface ParkedRunEntry {
   pairTableFactors?: PairTableFactors;
 }
 
+/** Where a scheduled run's signed receipt went: into the granted folder beside
+ * its results, or kept here as the run's results are kept. */
+export type RunReceiptDelivery =
+  | { kind: "written"; fileName: string; directoryName: string }
+  | { kind: "kept"; fileName: string; receipt: Blob };
+
+/** One scheduled run with no results file that signed a receipt: a count-only
+ * run, or one whose agreed terms give this party no output. */
+export interface RunReceiptOnly extends ParkedRunEntry {
+  kind: "receipt";
+  receipt: RunReceiptDelivery;
+}
+
 /** One scheduled run's results, waiting for the operator. */
 export interface ParkedRunResults extends ParkedRunEntry {
   kind: "results";
@@ -80,6 +94,8 @@ export interface ParkedRunResults extends ParkedRunEntry {
   /** Why the working folder did not take these results, where one was
    * held ({@link ParkedResultsFallback}). */
   fallback?: ParkedResultsFallback;
+  /** Where the run's signed receipt went, where it signed one. */
+  receipt?: RunReceiptDelivery;
 }
 
 /** One scheduled run's results as written into the folder the operator granted.
@@ -94,6 +110,8 @@ export interface WrittenRunResults extends ParkedRunEntry {
   directoryName: string;
   /** How many rows the results table has, where the run reported it. */
   matchedRecordCount?: number;
+  /** Where the run's signed receipt went, where it signed one. */
+  receipt?: RunReceiptDelivery;
 }
 
 /** A scheduled run whose results this browser would not store: the run itself
@@ -121,11 +139,18 @@ export interface TooLargeRunResults extends ParkedRunEntry {
    * held ({@link ParkedResultsFallback}); the remedy this state names is the
    * one for it. */
   fallback?: ParkedResultsFallback;
+  /** Where the run's signed receipt went, where it signed one: it is kept
+   * here whatever the results weighed. */
+  receipt?: RunReceiptDelivery;
 }
 
 /** One entry of a managed exchange's parked results. */
 export type ParkedResultsEntry =
-  ParkedRunResults | WrittenRunResults | RefusedRunResults | TooLargeRunResults;
+  | ParkedRunResults
+  | WrittenRunResults
+  | RefusedRunResults
+  | TooLargeRunResults
+  | RunReceiptOnly;
 
 /** One managed exchange's parked results, oldest run first. */
 export interface ParkedResults {
@@ -142,6 +167,31 @@ const fallbackSchema: ZodType<ParkedResultsFallback> = z.enum([
   "write-failed",
 ]);
 
+// A Blob has no structure Zod can describe, so the check is the runtime brand
+// itself: a value read back from the store is the Blob structured clone
+// rebuilt, and anything else is a stored value this reader refuses.
+const blobSchema = z.custom<Blob>((value) => value instanceof Blob);
+
+const receiptDeliverySchema: ZodType<RunReceiptDelivery> = z.discriminatedUnion(
+  "kind",
+  [
+    z
+      .object({
+        kind: z.literal("written"),
+        fileName: z.string().min(1),
+        directoryName: z.string().min(1),
+      })
+      .strict(),
+    z
+      .object({
+        kind: z.literal("kept"),
+        fileName: z.string().min(1),
+        receipt: blobSchema,
+      })
+      .strict(),
+  ],
+);
+
 /** The fields every entry holds, spread into each shape below: the union is
  * `.strict()` shape by shape, so a shared base has to be spread rather than
  * extended. */
@@ -156,12 +206,10 @@ const entrySchema: ZodType<ParkedResultsEntry> = z.discriminatedUnion("kind", [
       ...runEntryFields,
       kind: z.literal("results"),
       fileName: z.string().min(1),
-      // A Blob has no structure Zod can describe, so the check is the runtime
-      // brand itself: a value read back from the store is the Blob structured
-      // clone rebuilt, and anything else is a stored value this reader refuses.
-      csv: z.custom<Blob>((value) => value instanceof Blob),
+      csv: blobSchema,
       matchedRecordCount: z.int().min(0).optional(),
       fallback: fallbackSchema.optional(),
+      receipt: receiptDeliverySchema.optional(),
     })
     .strict(),
   z
@@ -171,6 +219,14 @@ const entrySchema: ZodType<ParkedResultsEntry> = z.discriminatedUnion("kind", [
       fileName: z.string().min(1),
       directoryName: z.string().min(1),
       matchedRecordCount: z.int().min(0).optional(),
+      receipt: receiptDeliverySchema.optional(),
+    })
+    .strict(),
+  z
+    .object({
+      ...runEntryFields,
+      kind: z.literal("receipt"),
+      receipt: receiptDeliverySchema,
     })
     .strict(),
   z
@@ -186,6 +242,7 @@ const entrySchema: ZodType<ParkedResultsEntry> = z.discriminatedUnion("kind", [
       resultBytes: z.int().min(0),
       matchedRecordCount: z.int().min(0).optional(),
       fallback: fallbackSchema.optional(),
+      receipt: receiptDeliverySchema.optional(),
     })
     .strict(),
 ]);
@@ -296,4 +353,12 @@ export function runResultsFileName(label: string, runAt: string): string {
   const slug = exchangeLabelFileFragment(label);
   const stamp = recordFileStamp(runAt);
   return `alcove-results-${slug === "" ? "" : `${slug}-`}${stamp}.csv`;
+}
+
+/** The name a scheduled run's signed receipt takes, stamped like its results
+ * file ({@link runResultsFileName}) so the two sort together. */
+export function runReceiptFileName(label: string, runAt: string): string {
+  const slug = exchangeLabelFileFragment(label);
+  const stamp = recordFileStamp(runAt);
+  return `alcove-receipt-${slug === "" ? "" : `${slug}-`}${stamp}.json`;
 }

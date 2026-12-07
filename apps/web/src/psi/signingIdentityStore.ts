@@ -508,6 +508,18 @@ export async function listSigningIdentities(): Promise<
   });
 }
 
+/** The fingerprints of the identities this browser can sign with: the usable
+ * entries {@link listSigningIdentities} lists. */
+export async function heldSigningIdentityFingerprints(): Promise<
+  ReadonlySet<string>
+> {
+  return new Set(
+    (await listSigningIdentities()).flatMap((entry) =>
+      entry.kind === "usable" ? [entry.identity.fingerprint] : [],
+    ),
+  );
+}
+
 /** Delete the identity stored under `storedUnder`. Idempotent. */
 export async function deleteSigningIdentity(
   storedUnder: string,

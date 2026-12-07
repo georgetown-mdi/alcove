@@ -34,6 +34,7 @@ import type {
   ParkedResults,
   ParkedResultsEntry,
   ParkedRunResults,
+  RunReceiptOnly,
   TooLargeRunResults,
   WrittenRunResults,
 } from "./parkedResults";
@@ -246,6 +247,21 @@ export async function recordResultsTooLarge(
   now: number = Date.now(),
 ): Promise<void> {
   await appendEntry(id, tooLarge, now);
+}
+
+/**
+ * Record the signed receipt of a run that produced no results file, so the next
+ * visit offers it or says where it was written.
+ *
+ * @throws if the entry cannot be written; the caller reports the lost receipt
+ *   to the diagnostic log.
+ */
+export async function recordRunReceipt(
+  id: string,
+  receipt: RunReceiptOnly,
+  now: number = Date.now(),
+): Promise<void> {
+  await appendEntry(id, receipt, now);
 }
 
 /**

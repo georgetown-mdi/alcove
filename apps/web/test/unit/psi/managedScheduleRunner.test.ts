@@ -2,7 +2,9 @@ import {
   AuthenticationError,
   ConnectionError,
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
+  PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   PeerAbortError,
+  ReceiptVerificationError,
   generateSharedSecret,
   getDefaultLinkageTerms,
 } from "@alcove/core";
@@ -43,6 +45,7 @@ import { ManagedExchangeNotRunnableError } from "@psi/managed/managedExchangeRun
 import { ManagedInputError } from "@psi/managed/managedInputGuard";
 import { ManagedRunStoppedError } from "@psi/managed/managedWindowRuns";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
+import { ManagedSigningIdentityMissingError } from "@psi/managed/managedSigningIdentity";
 import { PartnerNoShowError } from "@psi/transport/waitForConnection";
 import { PartnerSecretNotSavedError } from "@psi/partnerSecretNotSaved";
 import { RotationPersistError } from "@psi/managed/managedRunRotate";
@@ -1091,6 +1094,45 @@ describe("a window whose run raised a standing condition", () => {
     await tickManagedSchedules(runner.seams);
 
     expect(runner.advances[0].advance.standingCondition).toBeUndefined();
+  });
+});
+
+describe("a window of an exchange that signs, whose run could not sign or check the partner's signing", () => {
+  // Each stops the same way on every attempt until the operator or the
+  // partner changes how the exchange signs, so the window ends at the first
+  // attempt; and none is a handshake that failed closed, so none raises the
+  // standing condition that asks for a new invitation.
+  test.each([
+    [
+      "this browser holds no identity under the exchange's fingerprint",
+      new ManagedSigningIdentityMissingError(`${"S".repeat(42)}A`),
+    ],
+    [
+      "the partner presented no certificate",
+      new ReceiptVerificationError(PARTNER_CERTIFICATE_REFUSAL_MESSAGES.absent),
+    ],
+    [
+      "the partner's certificate is not the one pinned",
+      new ReceiptVerificationError(
+        PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
+      ),
+    ],
+  ])("%s: one attempt, and no standing condition", async (_name, error) => {
+    const record = recordWith();
+    const runner = harness({
+      records: [record],
+      startAt: "2026-01-06T14:00:00.000Z",
+      script: [{ kind: "fail", error }],
+    });
+
+    const [entry] = await tickManagedSchedules(runner.seams);
+
+    expect(entry.attempts).toBe(1);
+    expect(entry.disposition).toBe("failed");
+    expect(runner.advances[0].advance.standingCondition).toBeUndefined();
+    expect(runner.stored.get(record.id)?.standingCondition).toEqual(
+      NO_STANDING_CONDITION,
+    );
   });
 });
 

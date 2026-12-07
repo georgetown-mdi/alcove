@@ -82,7 +82,9 @@ import { ManagedInputError } from "./managedInputGuard";
 import { ManagedRelayRegistrationError } from "./managedRelayRegistration";
 import { ManagedRunStoppedError } from "./managedWindowRuns";
 import { ManagedSignalingEndpointRefusedError } from "./managedRendezvous";
+import { ManagedSigningIdentityMissingError } from "./managedSigningIdentity";
 import { RotationPersistError } from "./managedRunRotate";
+import { isSigningCertificateRefusal } from "./managedRun";
 
 import type {
   ManagedDefaultRelayRefusalField,
@@ -776,7 +778,9 @@ function attemptProvesContact(
  * Only the no-show and a failure with no determinate local cause (a dropped
  * connection, a broker fault) are retried inside the window. Every other
  * failure -- a lapsed bound, a stored copy the run cannot use, a
- * refused saved signaling address, an unusable input, a terms shortfall, a
+ * refused saved signaling address, a signing identity this browser does not
+ * hold, a signing certificate either party refused, an unusable input, a
+ * terms shortfall, a
  * refused disclosure, a relay key registration the registrar refused, a
  * failed rotation persist, a rotation the safety check refused over a
  * replaced secret, a partner that could not save the secret this side saved,
@@ -815,6 +819,11 @@ function managedScheduleWindowVerdict(
       provesContact,
       standing: "partner-storage",
     };
+  // Read before the trust boundary, which the refusal of a partner's
+  // certificate also meets: the run records it as its own benign kind, so the
+  // window raises no condition over it.
+  if (isSigningCertificateRefusal(error))
+    return { disposition: "failed", retryable: false, provesContact };
   if (isTrustBoundaryFailure(classifyFailure(error)))
     return {
       disposition: "failed",
@@ -829,6 +838,7 @@ function managedScheduleWindowVerdict(
     error instanceof ManagedExchangeExpiredError ||
     error instanceof ManagedExchangeNotRunnableError ||
     error instanceof ManagedSignalingEndpointRefusedError ||
+    error instanceof ManagedSigningIdentityMissingError ||
     error instanceof ManagedInputError ||
     error instanceof LinkageTermsUnsatisfiableError ||
     error instanceof ManagedExchangeSecretChangedError ||

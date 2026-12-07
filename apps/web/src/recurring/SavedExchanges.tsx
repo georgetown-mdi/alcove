@@ -23,6 +23,7 @@ import {
   requestPersistentStorage,
 } from "@psi/managed/managedExchangeStore";
 import { MAX_KEY_FILE_IMPORT_BYTES } from "@psi/managed/managedCommandLineImport";
+import { heldSigningIdentityFingerprints } from "@psi/signingIdentityStore";
 import { listManagedLocalState } from "@psi/managed/managedLocalState";
 
 import { HOSTED_RELAY_POINTER, Lobby } from "@exchange/Lobby";
@@ -94,11 +95,14 @@ import type { SavedExchangesLoad } from "./savedExchangesLoad";
  * {@link SavedExchangesLoad} (or `undefined` while a read is in flight), the last
  * load that settled (kept through a reload, `undefined` only before the first), and a
  * `reload` that re-runs the load -- the delete affordance calls it so a delete that
- * removes the offending record recovers a now-readable list to the normal surface. */
+ * removes the offending record recovers a now-readable list to the normal surface.
+ * `refresh` re-runs it keeping the current load shown until the new one settles,
+ * for a change to the signing identities, which moves only a row's line. */
 function useSavedExchangesLoad(): {
   load: SavedExchangesLoad | undefined;
   settled: SavedExchangesLoad | undefined;
   reload: () => void;
+  refresh: () => void;
 } {
   const [load, setLoad] = useState<SavedExchangesLoad>();
   const [settled, setSettled] = useState<SavedExchangesLoad>();
@@ -110,6 +114,7 @@ function useSavedExchangesLoad(): {
       listExchanges: listManagedExchanges,
       listLocalState: listManagedLocalState,
       now: Date.now,
+      listHeldIdentities: heldSigningIdentityFingerprints,
     }).then((result) => {
       if (!live) return;
       setLoad(result);
@@ -123,7 +128,10 @@ function useSavedExchangesLoad(): {
     setLoad(undefined);
     setNonce((current) => current + 1);
   }, []);
-  return { load, settled, reload };
+  const refresh = useCallback(() => {
+    setNonce((current) => current + 1);
+  }, []);
+  return { load, settled, reload, refresh };
 }
 
 /**
@@ -144,7 +152,7 @@ function useSavedExchangesLoad(): {
  * `/saved` so the empty state's restore-from-backup affordance stays discoverable.
  */
 export function SavedExchangesHome() {
-  const { load, settled, reload } = useSavedExchangesLoad();
+  const { load, settled, reload, refresh } = useSavedExchangesLoad();
   const routedOn = load ?? settled;
 
   if (routedOn === undefined)
@@ -164,6 +172,7 @@ export function SavedExchangesHome() {
     <SavedExchangesSurface
       load={load === undefined ? undefined : routedOn}
       reload={reload}
+      refresh={refresh}
       storeUsable
     />
   );
@@ -208,7 +217,7 @@ function DelayedLoader() {
  * Each row joins its record to the local sibling state, for its backup marker.
  */
 export function SavedExchanges() {
-  const { load, settled, reload } = useSavedExchangesLoad();
+  const { load, settled, reload, refresh } = useSavedExchangesLoad();
 
   if (load?.kind === "unavailable") return <StorageUnavailable />;
 
@@ -216,6 +225,7 @@ export function SavedExchanges() {
     <SavedExchangesSurface
       load={load}
       reload={reload}
+      refresh={refresh}
       storeUsable={settled !== undefined && settled.kind !== "unavailable"}
     />
   );
@@ -232,10 +242,13 @@ export function SavedExchanges() {
 function SavedExchangesSurface({
   load,
   reload,
+  refresh,
   storeUsable,
 }: {
   load: Exclude<SavedExchangesLoad, { kind: "unavailable" }> | undefined;
   reload: () => void;
+  /** Re-run the load keeping this one shown, once the identities change. */
+  refresh: () => void;
   storeUsable: boolean;
 }) {
   return (
@@ -252,7 +265,7 @@ function SavedExchangesSurface({
         ) : (
           <SavedExchangesList rows={load.rows} reload={reload} />
         )}
-        {storeUsable && <SigningIdentities />}
+        {storeUsable && <SigningIdentities onChanged={refresh} />}
       </main>
     </AppPage>
   );
@@ -290,6 +303,9 @@ function SavedExchangesList({
                 <span className={`${styles.small} ${styles.sub}`}>
                   {row.relayRegistrationLine}
                 </span>
+              )}
+              {row.signingIdentityLine !== undefined && (
+                <span className={styles.small}>{row.signingIdentityLine}</span>
               )}
               <BackupLine row={row} />
             </div>

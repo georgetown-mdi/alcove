@@ -420,18 +420,42 @@ const OWN_PARTNER_CERTIFICATE_REFUSALS: ReadonlySet<string> = new Set(
   Object.values(PARTNER_CERTIFICATE_REFUSAL_MESSAGES),
 );
 
-// This run's own refusal of the certificate the partner presented, raised at
-// the terms exchange before any linkage key or data moves: the same
-// certificate refuses the same way at every run. Identified by the literal
-// core raised, as the one-off exchange's copy identifies it.
-function isRefusedPartnerCertificate(error: unknown): boolean {
+/**
+ * Whether `error` is this run's own refusal of the certificate the partner
+ * presented, raised at the terms exchange before any linkage key or data
+ * moves: the same certificate refuses the same way at every run. Identified by
+ * the literal core raised, as the one-off exchange's copy identifies it.
+ */
+export function isRefusedPartnerCertificate(error: unknown): boolean {
+  return ownPartnerCertificateRefusal(error) !== undefined;
+}
+
+/** Whether `error` refused a signing certificate, either party's refusal of
+ * the other's: the same certificates refuse the same way at every run. */
+export function isSigningCertificateRefusal(error: unknown): boolean {
+  return (
+    isPartnerRefusedCertificate(error) || isRefusedPartnerCertificate(error)
+  );
+}
+
+// That refusal of a partner that presented no certificate: a re-invite meets
+// the same refusal, so its remedy is the partner signing again or this
+// exchange signing nothing.
+function isPartnerStoppedSigning(error: unknown): boolean {
+  return (
+    ownPartnerCertificateRefusal(error) ===
+    PARTNER_CERTIFICATE_REFUSAL_MESSAGES.absent
+  );
+}
+
+function ownPartnerCertificateRefusal(error: unknown): string | undefined {
   for (let link = error; link instanceof Error; link = link.cause)
     if (
       link instanceof ReceiptVerificationError &&
       OWN_PARTNER_CERTIFICATE_REFUSALS.has(link.message)
     )
-      return true;
-  return false;
+      return link.message;
+  return undefined;
 }
 
 /**
@@ -459,11 +483,12 @@ function isRefusedPartnerCertificate(error: unknown): boolean {
  * - {@link ManagedRunStoppedError}: unrecorded -- this window's re-invite or
  *   relay enrollment stopped the run before its key exchange started, so
  *   nothing failed and the partner saw no key exchange.
- * - {@link ManagedSigningIdentityMissingError}: unrecorded -- the run stopped
- *   before connecting, and the identity store already holds what is missing.
  * - {@link ManagedExchangeNotRunnableError}: records `custody-unreadable` --
  *   the stored copy the run would rotate could not be used, refused before
  *   the input or any connection, and it refuses the same way at the next run.
+ * - {@link ManagedSigningIdentityMissingError}: records
+ *   `signing-identity-missing` -- the run stopped before connecting, and it
+ *   stops the same way until the identity is loaded here.
  *
  * Everything else is this run's to stamp. Read before the `aborted` check,
  * since it is a deterministic local state an abort cannot produce:
@@ -495,7 +520,9 @@ function isRefusedPartnerCertificate(error: unknown): boolean {
  * certificate the partner presented ({@link isRefusedPartnerCertificate})
  * records `refused-partner-certificate`: it is raised at the terms exchange,
  * before any linkage key or data moves, and refuses identically until the pin
- * or the partner's signing changes. `aborted` then records
+ * or the partner's signing changes. Where the partner presented no certificate
+ * at all ({@link isPartnerStoppedSigning}) it records
+ * `partner-stopped-signing` instead. `aborted` then records
  * `cancelled`, before this party's refusal of what the partner sent
  * ({@link isPartnerProtocolRefusal}): a stopped run's teardown can cut a frame
  * short and raise that refusal. The refusal of a partner's local-fault abort
@@ -527,12 +554,13 @@ export function rerunFailureLastRun(
     error instanceof ManagedRelayRegistrationError ||
     error instanceof ManagedTermsChangeTakenOnError ||
     error instanceof ManagedExchangeSecretChangedError ||
-    error instanceof ManagedRunStoppedError ||
-    error instanceof ManagedSigningIdentityMissingError
+    error instanceof ManagedRunStoppedError
   )
     return undefined;
   if (error instanceof ManagedExchangeNotRunnableError)
     return failedRun(at, "failed", "custody-unreadable");
+  if (error instanceof ManagedSigningIdentityMissingError)
+    return failedRun(at, "failed", "signing-identity-missing");
   if (error instanceof LinkageTermsUnsatisfiableError && !dataExchangeStarted)
     return failedRun(at, "failed", "terms-shortfall");
   if (error instanceof PartnerNoShowError && !dataExchangeStarted)
@@ -565,6 +593,8 @@ export function rerunFailureLastRun(
     return failedRun(at, "failed", "partner-refused-terms");
   if (isPartnerRefusedCertificate(error))
     return failedRun(at, "failed", "partner-refused-certificate");
+  if (isPartnerStoppedSigning(error))
+    return failedRun(at, "failed", "partner-stopped-signing");
   if (isRefusedPartnerCertificate(error))
     return failedRun(at, "failed", "refused-partner-certificate");
   if (aborted) return failedRun(at, "failed", "cancelled");
@@ -588,7 +618,8 @@ export function rerunFailureLastRun(
  * `"partner-refused-set"` and `"partner-storage"` after the terms exchange,
  * `"partner-refused-terms"`
  * at the terms exchange, `"partner-refused-certificate"` after it,
- * `"refused-partner-certificate"` at the terms exchange,
+ * `"refused-partner-certificate"` and `"partner-stopped-signing"` at the terms
+ * exchange,
  * `"partner-protocol-refusal"` at any point from the
  * version hello on (a version refusal is unauthenticated, so whoever passes
  * frames between the parties can cause it), `"relay-registration"` before
@@ -610,6 +641,7 @@ export type BenignRerunOutcome =
   | "partner-refused-terms"
   | "partner-refused-certificate"
   | "refused-partner-certificate"
+  | "partner-stopped-signing"
   | "signing-identity-missing"
   | "partner-protocol-refusal"
   | "relay-registration"
@@ -678,6 +710,7 @@ export function benignRerunOutcome(
   if (termsDifferenceRefusedBy(error) === "partner")
     return "partner-refused-terms";
   if (isPartnerRefusedCertificate(error)) return "partner-refused-certificate";
+  if (isPartnerStoppedSigning(error)) return "partner-stopped-signing";
   if (isRefusedPartnerCertificate(error)) return "refused-partner-certificate";
   if (error instanceof ManagedSigningIdentityMissingError)
     return "signing-identity-missing";

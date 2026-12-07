@@ -65,6 +65,51 @@ describe("the rows a returning operator reads", () => {
     expect(row.entry.kind).toBe("results");
   });
 
+  test("state where a run's signed receipt went, after what became of its results", () => {
+    const receipt = new Blob(["{}"], { type: "application/json" });
+    const [written, kept, alone] = parkedResultsRows({
+      version: PARKED_RESULTS_VERSION,
+      entries: [
+        {
+          kind: "receipt",
+          runAt: "2026-03-15T09:00:00.000Z",
+          receipt: { kind: "kept", fileName: "alcove-receipt-c.json", receipt },
+        },
+        {
+          kind: "results",
+          runAt: LATER,
+          fileName: "alcove-results-b.csv",
+          csv: new Blob(["id\n1\n"], { type: "text/csv" }),
+          receipt: { kind: "kept", fileName: "alcove-receipt-b.json", receipt },
+        },
+        {
+          kind: "written",
+          runAt: EARLIER,
+          fileName: "alcove-results-a.csv",
+          directoryName: "Riverbend results",
+          receipt: {
+            kind: "written",
+            fileName: "alcove-receipt-a.json",
+            directoryName: "Riverbend results",
+          },
+        },
+      ],
+    });
+    expect(written.summary).toBe(
+      "Results were written to alcove-results-a.csv in the folder you chose " +
+        "(Riverbend results). Nothing of them is kept in this browser. Its " +
+        "signed receipt was written to alcove-receipt-a.json in the folder " +
+        "you chose (Riverbend results).",
+    );
+    expect(kept.summary).toBe(
+      "Results ready to download. Its signed receipt is ready to download.",
+    );
+    expect(alone.summary).toBe(
+      "This run left no results file for you. Its signed receipt is ready " +
+        "to download.",
+    );
+  });
+
   test("state a refusal as the run standing and the results gone, not a failed run", () => {
     const row = parkedResultsRows(results())[0];
     expect(row.summary).toContain("would not store");
@@ -391,8 +436,10 @@ describe("what the operator is told about keeping results here", () => {
     expect(CLEAR_PARKED_RESULTS_NOTE).toContain(
       "everything scheduled runs left here",
     );
-    expect(CLEAR_PARKED_RESULTS_NOTE).toContain("results kept in this browser");
-    expect(CLEAR_PARKED_RESULTS_NOTE).toContain("Results in your folder");
+    expect(CLEAR_PARKED_RESULTS_NOTE).toContain(
+      "results and signed receipts kept in this browser",
+    );
+    expect(CLEAR_PARKED_RESULTS_NOTE).toContain("Files in your folder");
     expect(CLEAR_PARKED_RESULTS_NOTE).toContain("accounting of disclosures");
     expect(CLEAR_PARKED_RESULTS_NOTE).toContain("cannot be undone");
   });

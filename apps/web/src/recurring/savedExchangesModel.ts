@@ -129,7 +129,17 @@ export interface SavedExchangeRow {
   /** The pending relay key registration
    * ({@link relayRegistrationPendingLine}). */
   relayRegistrationLine?: string;
+  /** The missing-identity line, for an exchange that signs with an identity
+   * this browser does not hold ({@link SIGNING_IDENTITY_MISSING_LINE}). */
+  signingIdentityLine?: string;
 }
+
+/** What a row says where the exchange signs with an identity this browser
+ * does not hold: its runs stop before connecting, and the two ways forward. */
+export const SIGNING_IDENTITY_MISSING_LINE =
+  "Its signing identity is not in this browser, so its runs stop before " +
+  "connecting. Load the identity's file under 'Signing identities' below, " +
+  "or choose another identity on the exchange's page.";
 
 /**
  * The line a record shows while no registrar has confirmed the relay key of
@@ -209,6 +219,10 @@ function tierStatus(
         : `Last run stopped: your partner signs receipts and this exchange does not (${at}); ask your partner to stop signing receipts for it`;
     case "refused-partner-certificate":
       return `Last run stopped: your partner's signing certificate was refused (${at}); ask your partner whether they changed how they sign`;
+    case "partner-stopped-signing":
+      return `Last run stopped: your partner's run did not sign (${at}); ask your partner to sign again, or turn off this exchange's receipt`;
+    case "signing-identity-missing":
+      return `Last run stopped: this browser could not sign with the exchange's signing identity (${at}); load its file under Signing identities`;
     case "partner-protocol-refusal":
       return `Last run stopped: your partner's data did not follow the exchange protocol (${at}); check your Alcove versions with your partner`;
     case "partner-stop-at-matching-start":
@@ -427,12 +441,17 @@ function scheduleLines(
  * lapsed-`expires` note when the secret has lapsed; the backup state is derived from
  * the marker's presence. `now` is injected so the expiry note is pure and testable.
  *
- * A record with an agreed schedule also has its schedule lines.
+ * A record with an agreed schedule also has its schedule lines, and one that
+ * signs with an identity `heldIdentities` does not hold has its missing-identity
+ * line ({@link SIGNING_IDENTITY_MISSING_LINE}). `heldIdentities` is the
+ * fingerprints of the identities this browser can sign with, `undefined` where
+ * they could not be read, which states nothing.
  */
 export function savedExchangeRow(
   record: ManagedExchangeRecord,
   local: ManagedLocalState | undefined,
   now: number,
+  heldIdentities?: ReadonlySet<string>,
 ): SavedExchangeRow {
   if (!runnableManagedExchange(record))
     return {
@@ -448,12 +467,20 @@ export function savedExchangeRow(
       configurationOnly: true,
     };
   const relayRegistrationLine = relayRegistrationPendingLine(record);
+  const signingFingerprint = managedSigningFingerprint(record);
+  const signingIdentityMissing =
+    signingFingerprint !== undefined &&
+    heldIdentities !== undefined &&
+    !heldIdentities.has(signingFingerprint);
   return {
     id: record.id,
     label: record.label,
     sideLabel: SIDE_LABEL[record.side],
     status: lastRunStatus(record, local, now),
     ...(relayRegistrationLine !== undefined && { relayRegistrationLine }),
+    ...(signingIdentityMissing && {
+      signingIdentityLine: SIGNING_IDENTITY_MISSING_LINE,
+    }),
     expired: managedExchangeLapsed(record, now),
     backup: backupFor(local),
     configurationOnly: false,
@@ -469,8 +496,9 @@ export function savedExchangeRows(
   records: ReadonlyArray<ManagedExchangeRecord>,
   localState: ReadonlyMap<string, ManagedLocalState>,
   now: number,
+  heldIdentities?: ReadonlySet<string>,
 ): Array<SavedExchangeRow> {
   return records.map((record) =>
-    savedExchangeRow(record, localState.get(record.id), now),
+    savedExchangeRow(record, localState.get(record.id), now, heldIdentities),
   );
 }

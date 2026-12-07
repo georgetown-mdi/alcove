@@ -59,13 +59,15 @@ import {
   recordParkedResultsRefusal,
   recordResultsTooLarge,
   recordResultsWrittenToFolder,
+  recordRunReceipt,
 } from "../parkedResultsStore";
-import { runResultsFileName } from "../parkedResults";
+import { runReceiptFileName, runResultsFileName } from "../parkedResults";
 
 import {
   removeBackupFromWorkingFolder,
   unallocatedResultsMessage,
   writeBackupToWorkingFolder,
+  writeRunReceiptToWorkingFolder,
   writeRunResultsToWorkingFolder,
 } from "./managedWorkingDirectory";
 import { automaticBackupOnMarker } from "./managedBackupState";
@@ -93,7 +95,12 @@ import { runManagedExchangeInBrowser } from "./managedRunDriver";
 import { tickManagedSchedules } from "./managedScheduleRunner";
 
 import type { ObjectUrls, RunOutputs } from "../runOutputs";
-import type { ParkedResultsFallback, ParkedRunResults } from "../parkedResults";
+import type {
+  ParkedResultsFallback,
+  ParkedRunResults,
+  RunReceiptDelivery,
+} from "../parkedResults";
+import type { ReceiptDownloads } from "../exchangeLifecycle";
 
 import type { PairTableFactors } from "../resultSizeProjection";
 
@@ -453,9 +460,11 @@ async function runUnattendedAttempt(
  * outcome. A refusal the store will not even record the state of ends in the
  * diagnostic log, which is all that is left.
  *
- * A run with no results table -- a count-only run, or one whose agreed terms give
- * this party no output -- delivers nothing: there is no file to write or keep, and
- * the run's own bookkeeping already states what it did.
+ * A run that signed a receipt delivers it the same way, beside its results
+ * ({@link deliverUnattendedReceipt}). A run with no results table -- a
+ * count-only run, or one whose agreed terms give this party no output --
+ * delivers only that receipt, where it signed one: there is no results file to
+ * write or keep, and the run's own bookkeeping already states what it did.
  */
 async function deliverUnattendedResults(
   record: ManagedExchangeRecord,
@@ -464,9 +473,19 @@ async function deliverUnattendedResults(
   pairTableFactors: PairTableFactors | undefined,
 ): Promise<void> {
   const outputs = result.exchange;
-  if (outputs.kind !== "matched") return;
   const id = record.id;
   const runAt = result.lastRun.at;
+  const receipt = await deliverUnattendedReceipt(
+    record,
+    outputs.receipt,
+    created,
+    runAt,
+  );
+  if (outputs.kind !== "matched") {
+    if (receipt !== undefined)
+      await recordUnattendedReceipt(id, runAt, receipt, pairTableFactors);
+    return;
+  }
   const csv = created.get(outputs.resultsUrl);
   if (csv === undefined) {
     log.error(
@@ -483,6 +502,7 @@ async function deliverUnattendedResults(
       ? { matchedRecordCount: outputs.matchedRecordCount }
       : {}),
     ...(pairTableFactors !== undefined ? { pairTableFactors } : {}),
+    ...(receipt !== undefined ? { receipt } : {}),
   };
   const fallback = await writeUnattendedResultsToFolder(
     record,
@@ -516,9 +536,14 @@ async function deliverUnattendedResults(
       error,
     );
   }
+  if (receipt?.kind === "kept")
+    log.warn(
+      `scheduled managed exchange ${id}: the run's signed receipt was to be ` +
+        `kept with its results, so this browser did not store it either`,
+    );
   try {
     // The smallest entry there is, written where a larger one just failed; the
-    // run's declared counts are left off it for that reason.
+    // run's declared counts and its receipt are left off it for that reason.
     await recordParkedResultsRefusal(id, runAt);
   } catch (error) {
     log.error(
@@ -645,8 +670,80 @@ export async function backUpUnattendedRun(
  * bounds its pair table. */
 type RunEntryDetails = Pick<
   ParkedRunResults,
-  "matchedRecordCount" | "pairTableFactors"
+  "matchedRecordCount" | "pairTableFactors" | "receipt"
 >;
+
+/**
+ * Deliver a completed unattended run's signed receipt, where it signed one:
+ * write it into the working folder by the rule its results follow, and keep it
+ * for this browser's entry where there is no such folder or the write does not
+ * land. `undefined` where the run signed none, or its receipt file is not one
+ * this runtime allocated.
+ *
+ * Never rejects.
+ */
+async function deliverUnattendedReceipt(
+  record: ManagedExchangeRecord,
+  receipt: ReceiptDownloads | undefined,
+  created: ReadonlyMap<string, Blob>,
+  runAt: string,
+): Promise<RunReceiptDelivery | undefined> {
+  if (receipt === undefined) return undefined;
+  const id = record.id;
+  const blob = created.get(receipt.receiptUrl);
+  if (blob === undefined) {
+    log.error(
+      `scheduled managed exchange ${id}: the run's signed receipt was not ` +
+        `built through this runtime's own allocation, so it was not kept`,
+    );
+    return undefined;
+  }
+  const write = await writeRunReceiptToWorkingFolder(record, runAt, blob);
+  if (write.kind === "written")
+    return {
+      kind: "written",
+      fileName: write.fileName,
+      directoryName: write.directoryName,
+    };
+  if (write.kind !== "no-folder")
+    log.warn(
+      `scheduled managed exchange ${id}: the run's signed receipt could not ` +
+        `be written to the working folder, so this browser keeps it:`,
+      write.kind === "ungranted" ? write.state : write.error,
+    );
+  return {
+    kind: "kept",
+    fileName: runReceiptFileName(record.label, runAt),
+    receipt: blob,
+  };
+}
+
+/**
+ * Record the signed receipt of a run that produced no results file. Never
+ * rejects: a receipt the store will not take leaves only the diagnostic log.
+ */
+async function recordUnattendedReceipt(
+  id: string,
+  runAt: string,
+  receipt: RunReceiptDelivery,
+  pairTableFactors: PairTableFactors | undefined,
+): Promise<void> {
+  try {
+    await recordRunReceipt(id, {
+      kind: "receipt",
+      runAt,
+      receipt,
+      ...(pairTableFactors !== undefined ? { pairTableFactors } : {}),
+    });
+  } catch (error) {
+    log.error(
+      `scheduled managed exchange ${id}: this browser would not store the ` +
+        `run's signed receipt or the note of where it was written; the run ` +
+        `itself stands and its disclosure is filed:`,
+      error,
+    );
+  }
+}
 
 /** What the diagnostic line for a result above the bound says to do about the
  * folder that would have taken it, one phrase per outcome that reached the
