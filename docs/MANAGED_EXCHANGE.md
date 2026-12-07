@@ -983,7 +983,7 @@ copy that falls behind can no longer connect to your partner. The pair import:
   registrar imports only with its key file.
 - **Takes only an exchange this browser runs.** An sftp or filedrop
   configuration is refused with its key file; import the `alcove.yaml` on its
-  own to edit it here. This browser runs an sftp exchange only when it was
+  own to edit it here. This browser runs an SFTP exchange only when it was
   saved from a run here ([An exchange run over
   SFTP](#an-exchange-run-over-sftp)). A `signing` block with `mode: none` asks for no
   receipt, so it runs here and is kept as written. One with

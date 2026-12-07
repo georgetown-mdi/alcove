@@ -1,13 +1,19 @@
 import { useEffect, useState } from "react";
 
+import { Text } from "@mantine/core";
+
 import { CopyableCode } from "@components/CopyableCode";
 import { managedSftpAuthorizedKeysLine } from "@psi/managed/managedSftpClientKey";
 
 import styles from "@styles/app.module.css";
 
-/** What the panel shows: nothing yet, the line, or that no key is held. */
+/** What the panel shows: nothing yet, the line, that no key is held, or that
+ * the read failed, which says nothing about whether a key is held. */
 type SignInKeyRead =
-  { kind: "reading" } | { kind: "held"; line: string } | { kind: "none" };
+  | { kind: "reading" }
+  | { kind: "held"; line: string }
+  | { kind: "none" }
+  | { kind: "readFailed" };
 
 /**
  * The `authorized_keys` line of the client key an exchange that runs over
@@ -19,14 +25,17 @@ export function ManagedSftpSignInKey({ id }: { id: string }) {
   const [read, setRead] = useState<SignInKeyRead>({ kind: "reading" });
   useEffect(() => {
     let live = true;
-    void managedSftpAuthorizedKeysLine(id)
-      .catch(() => undefined)
-      .then((line) => {
+    void managedSftpAuthorizedKeysLine(id).then(
+      (line) => {
         if (live)
           setRead(
             line === undefined ? { kind: "none" } : { kind: "held", line },
           );
-      });
+      },
+      () => {
+        if (live) setRead({ kind: "readFailed" });
+      },
+    );
     return () => {
       live = false;
     };
@@ -36,7 +45,7 @@ export function ManagedSftpSignInKey({ id }: { id: string }) {
   return (
     <div className={styles.callout}>
       <h2 className={styles.eyebrow}>SFTP sign-in key</h2>
-      {read.kind === "held" ? (
+      {read.kind === "held" && (
         <>
           <p className={styles.small}>
             Runs sign in to the SFTP server with a key kept in this browser. The
@@ -45,12 +54,18 @@ export function ManagedSftpSignInKey({ id }: { id: string }) {
           </p>
           <CopyableCode code={read.line} ariaLabel="authorized_keys line" />
         </>
-      ) : (
+      )}
+      {read.kind === "none" && (
         <p className={styles.small}>
           This browser holds no sign-in key for this exchange, so its runs
           cannot sign in. Remove the exchange, then run a one-off exchange over
           SFTP with your partner and save it again.
         </p>
+      )}
+      {read.kind === "readFailed" && (
+        <Text size="sm" c="error">
+          The sign-in key could not be read; reload the page to try again.
+        </Text>
       )}
     </div>
   );

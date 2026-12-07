@@ -1556,21 +1556,22 @@ describe("a run of an exchange saved over SFTP", () => {
     exchangeFile: { connection: { channel: "sftp" } },
   } as unknown as RunnableManagedExchangeRecord;
 
-  function sftpConnection(handshakeRole: HandshakeRole) {
+  function sftpConnection(handshakeRole: HandshakeRole | undefined) {
     const { mc, close } = makeParkedCloseMc();
     const abortMarker = {
       arm: vi.fn(() => Promise.resolve()),
       write: vi.fn(() => Promise.resolve()),
       seal: vi.fn(),
     };
+    const release = vi.fn();
     vi.mocked(openManagedSftpRunConnection).mockResolvedValueOnce({
       connection: mc,
-      release: vi.fn(),
-      handshakeRole,
+      release,
+      ...(handshakeRole !== undefined && { handshakeRole }),
       channel: "sftp",
       abortMarker,
     });
-    return { mc, close, abortMarker };
+    return { mc, close, release, abortMarker };
   }
 
   test.each(["initiator", "responder"] as const)(
@@ -1620,6 +1621,33 @@ describe("a run of an exchange saved over SFTP", () => {
     ).rejects.toThrow("the link dropped");
 
     expect(abortMarker.write).toHaveBeenCalledTimes(1);
+  });
+
+  test("a fault after the exchange completed writes no abort marker", async () => {
+    const { abortMarker } = sftpConnection("initiator");
+    mockedBuildRunOutputs.mockImplementationOnce(() => {
+      throw new Error("the outputs could not be built");
+    });
+
+    await expect(
+      runDriver(new AbortController().signal, undefined, SFTP_RECORD),
+    ).rejects.toThrow("the outputs could not be built");
+
+    expect(mockedRunExchange).toHaveBeenCalledTimes(1);
+    expect(abortMarker.write).not.toHaveBeenCalled();
+  });
+
+  test("a connection that assigned no role stops the run before the key exchange, without taking one from the side", async () => {
+    const { close, release } = sftpConnection(undefined);
+
+    await expect(
+      runDriver(new AbortController().signal, undefined, SFTP_RECORD),
+    ).rejects.toThrow(InternalConsistencyError);
+
+    expect(beginKeyExchange).not.toHaveBeenCalled();
+    expect(mockedAuthenticate).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
   });
 });
 

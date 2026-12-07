@@ -114,7 +114,12 @@ describe("a command-line pair on sftp", () => {
     const configuration = serializeExchangeDocument(sftpRecord().exchangeFile);
 
     expect(() => readManagedCommandLinePairImport(configuration, "{}")).toThrow(
-      /runs an sftp exchange only when it is saved from a run/,
+      "This configuration runs over SFTP. This app runs an SFTP exchange " +
+        "only when it was saved from a run in this browser, so its key file " +
+        "cannot be used here. Import the alcove.yaml on its own to edit its " +
+        "settings here and run the exchange with Alcove on the command " +
+        "line, or run a one-off SFTP exchange with your partner here and " +
+        "save it.",
     );
   });
 });

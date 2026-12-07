@@ -13,7 +13,7 @@
 - - -> A record that runs over SFTP whose key this browser does not hold is refused before its run connects, and its page says to remove it and save a fresh one-off exchange.
 - - -> `sftpRelayUrl` | string or absent | The `wss:` url of the SFTP relay this exchange's runs reach the server through: the relay the run it was saved from dialed, validated as core validates an SFTP relay url (`sftpRelayUrlRefusal`) and at most `MAX_SFTP_RELAY_URL_LENGTH` code units. Present exactly beside a `sharedSecret` on an `sftp` connection, so it is what marks a record that [runs over SFTP](#a-record-that-runs-over-sftp); a reader refuses it on any other record. A change to this browser's own SFTP relay setting does not move it. Never in the export artifact or the command-line export, neither of which this app writes for such a record.
 - - -> So the narrowing that withholds a keyless record's run withholds the run of every imported configuration on a channel this app does not run: the limit is met where a run would start, not at the import.
-- - -> On `sftp` the refusal says this app runs an sftp exchange only when it is saved from a run in this browser ([A record that runs over SFTP](#a-record-that-runs-over-sftp)).
+- - -> On `sftp` the refusal says this app runs an SFTP exchange only when it was saved from a run in this browser ([A record that runs over SFTP](#a-record-that-runs-over-sftp)).
 - - -> A record that runs over SFTP
 - - -> A record holding `sftpRelayUrl` runs over SFTP in this browser, through that relay, attended or on a schedule.
 - - -> One route writes one: the save an exchange page offers once its own SFTP run has completed (`manageExchange` in `apps/web/src/exchange/InviterScreen.tsx` and `AcceptorScreen.tsx`), offered only after that run signed in.
@@ -48,7 +48,7 @@
 - - -> `managedBackupApplies` is false for it, so no backup file is written (`encodeManagedExchangeArtifact` refuses it), no scheduled run backs it up into its folder (the folder backup returns `not-applicable`), and neither the list nor the between-visit notice asks for one.
 - - -> The exchange's page shows, in place of the backup panel, that a backup could not restore it and that after the browser's data is cleared the remedy is a one-off exchange saved again.
 - - -> **No pair import onto sftp.**
-- - -> A command-line configuration on `sftp` with its key file is refused, as the [pair import](#importing-the-key-file-beside-a-configuration) states: an imported configuration holds no relay a run here dials and no key the server lists, so this app runs an sftp exchange only when it is saved from a run in this browser.
+- - -> A command-line configuration on `sftp` with its key file is refused, as the [pair import](#importing-the-key-file-beside-a-configuration) states: an imported configuration holds no relay a run here dials and no key the server lists, so this app runs an SFTP exchange only when it was saved from a run in this browser.
 - - -> It has two steps.
 - - -> The other, from `alcove-managed-exchange/v7` to `alcove-managed-exchange/v8`, moves the version alone, since a v7 record runs no SFTP exchange and so holds no `sftpRelayUrl`.
 - - -> The version moved for that field so that a build that does not know it names such a record as a newer version's, rather than refusing its secret on `sftp` as a damaged record.

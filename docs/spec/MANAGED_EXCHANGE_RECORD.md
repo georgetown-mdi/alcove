@@ -312,7 +312,7 @@ and the rotation history, and no rotation-in-flight marker or previous secret.
   where this app runs the exchange, and the operator chose the key file to run
   it here, so the pair is refused, naming the reason and the configuration-only
   import as the way to edit it here, rather than installed without the key. On
-  `sftp` the refusal says this app runs an sftp exchange only when it is saved
+  `sftp` the refusal says this app runs an SFTP exchange only when it was saved
   from a run in this browser ([A record that runs over
   SFTP](#a-record-that-runs-over-sftp)).
 - A configuration stating a `signing` block in `session-derived` mode, which
@@ -564,7 +564,7 @@ offer it says what to do instead:
 - **No pair import onto sftp.** A command-line configuration on `sftp` with
   its key file is refused, as the [pair import](#importing-the-key-file-beside-a-configuration)
   states: an imported configuration holds no relay a run here dials and no
-  key the server lists, so this app runs an sftp exchange only when it is
+  key the server lists, so this app runs an SFTP exchange only when it was
   saved from a run in this browser.
 
 #### Role: a local `side` field, not the document

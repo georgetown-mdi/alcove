@@ -38,7 +38,6 @@ import {
   exchangeRecordFromFailure,
   exchangeRecordOwedButUnbuilt,
   getLogger,
-  handshakeRoleForRendezvousRole,
   loadPsiBackend,
   payloadReceiveFilledNotice,
   projectPairTable,
@@ -70,6 +69,7 @@ import {
   persistManagedRunPayloadReceiveFill,
 } from "./managedExchangeStore";
 import { loadManagedSigner } from "./managedSigningIdentity";
+import { managedKeyExchangeRole } from "./managedExchangeRun";
 import { managedSftpRunTarget } from "./managedExchangeRecord";
 import { openManagedSftpRunConnection } from "./managedSftpRun";
 import { prepareManagedRerunExchange } from "./managedPreparedExchange";
@@ -390,17 +390,18 @@ export function runManagedExchangeInBrowser(
               }),
             })
           : await openWebRtcRun(current, previousSharedSecret);
-        // An sftp run's role is assigned in the shared directory; a webrtc
-        // run's follows its side.
-        const exchangeRole =
-          runConnection.handshakeRole ??
-          handshakeRoleForRendezvousRole(current.side);
         // Closure-scoped so the catch's teardown closes whatever the try last
         // assigned: the opened connection, or the AEAD wrapper over it once the
         // handshake has produced it.
         let mc = runConnection.connection;
         try {
           openTransport = { runConnection, mc };
+          // An sftp run's role is assigned in the shared directory; a webrtc
+          // run's follows its side.
+          const exchangeRole = managedKeyExchangeRole(
+            current,
+            runConnection.handshakeRole,
+          );
           // A cancel that landed while the channel was opening fired the
           // listener above with nothing yet to close, and an aborted signal
           // never fires it again, so the state is read once here.
@@ -518,6 +519,7 @@ export function runManagedExchangeInBrowser(
             },
           }),
         });
+        let abortMarkerLive = true;
         try {
           const result = await runExchange(
             carried.mc,
@@ -610,6 +612,7 @@ export function runManagedExchangeInBrowser(
               ),
             },
           );
+          abortMarkerLive = false;
           // Terms agreed on with the partner leave nothing a kept proposal could
           // still take on. Best-effort: a proposal left behind is one the
           // operator can still decline.
@@ -642,6 +645,7 @@ export function runManagedExchangeInBrowser(
           const { abortMarker } = carried.runConnection;
           if (
             abortMarker !== undefined &&
+            abortMarkerLive &&
             !signal.aborted &&
             !causeChainSome(error, (link) => link instanceof PeerAbortError)
           )
