@@ -303,6 +303,38 @@ describe("a saved exchange's receipt setting", () => {
       .toBeInTheDocument();
   });
 
+  test("drops the missing-identity alert once that identity is loaded from its file", async () => {
+    const made = await createSigningIdentity(PARTY);
+    const contents = made.file.contents();
+    made.file.discard();
+    await deleteSigningIdentity(made.identity.fingerprint);
+    renderSaving(record(made.identity.fingerprint));
+
+    const missingAlert = () =>
+      page.getByText("The signing identity is missing");
+    await expect.element(missingAlert()).toBeInTheDocument();
+    await userEvent.click(cardHeader());
+    await userEvent.upload(
+      page.elementLocator(
+        document.querySelector('input[type="file"]') as HTMLElement,
+      ),
+      new File([contents], made.file.fileName),
+    );
+    await expect
+      .element(
+        page.getByRole("button", {
+          name: `Make a new identity for "${PARTY}"`,
+        }),
+      )
+      .toBeEnabled();
+    await userEvent.click(cardHeader());
+
+    await expect
+      .element(cardHeader().getByText(`Signed as "${PARTY}"`))
+      .toBeInTheDocument();
+    await expect.element(missingAlert()).not.toBeInTheDocument();
+  });
+
   test("is not on the console's page, which runs no exchange in the browser", async () => {
     build.console = true;
     renderSaving(record());

@@ -339,23 +339,55 @@ export const SIGNING_IDENTITY_MISSING_TITLE =
   "This browser does not hold this exchange's signing identity";
 
 /**
- * Why such a run stopped and what to do, live or recorded: `opening` is
- * "The run" or "The last run". Without the identity's file, another identity
- * is a new fingerprint for the partner, which a re-invite gives them.
+ * Why such a run stopped and what to do, as the run ends. Without the
+ * identity's file, another identity is a new fingerprint for the partner,
+ * which a re-invite gives them.
  */
 export function signingIdentityMissingMessage(
-  opening: "The run" | "The last run",
   fingerprint: string,
   side: "inviter" | "acceptor",
 ): string {
   return (
-    `${opening} stopped before connecting, and nothing left this device: ` +
+    "The run stopped before connecting, and nothing left this device: " +
     "this exchange signs its receipts with the signing identity whose " +
     `fingerprint is ${fingerprint}, and this browser cannot sign with it. ` +
     "Load the identity from its file with 'Load an identity from a file' " +
     "under 'Signing identities' on the home page, then run this exchange " +
     "again. Without the file, choose another identity under 'Signed " +
     "receipt' on this exchange's page, then " +
+    (side === "inviter"
+      ? "re-invite your partner."
+      : "ask your partner to re-invite you.")
+  );
+}
+
+/** The title over such a run read back from the record, and over the
+ * notification a scheduled one raises: past tense, since the identity may be
+ * loaded or the setting changed by the time it is read. */
+export const RECORDED_SIGNING_IDENTITY_MISSING_TITLE =
+  "This browser did not hold the signing identity";
+
+/**
+ * Why such a run stopped, read back from the record, which keeps no
+ * fingerprint from the run: the setting may have changed since, so the copy
+ * names none and says what to do from what the record states now.
+ * `signsNow` is whether the exchange signs receipts now.
+ */
+export function recordedSigningIdentityMissingMessage(
+  signsNow: boolean,
+  side: "inviter" | "acceptor",
+): string {
+  const stopped =
+    "The last run stopped before connecting, and nothing left this device: " +
+    "this browser did not hold the signing identity this exchange signed " +
+    "with then.";
+  if (!signsNow) return `${stopped} It signs nothing now, so run it again.`;
+  return (
+    `${stopped} If this browser holds the identity this exchange signs ` +
+    "with now, run it again. Otherwise, load that identity from its file " +
+    "with 'Load an identity from a file' under 'Signing identities' on the " +
+    "home page, or choose another identity under 'Signed receipt' on this " +
+    "exchange's page, then " +
     (side === "inviter"
       ? "re-invite your partner."
       : "ask your partner to re-invite you.")

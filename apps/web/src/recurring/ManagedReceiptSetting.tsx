@@ -114,11 +114,14 @@ export function ManagedReceiptSetting({
   );
   return (
     <div className={styles.callout}>
-      {!read.held && stored !== undefined && change === "none" && (
-        <Alert color="warn" title="The signing identity is missing" mb="sm">
-          {signingIdentityNotHeldNote(stored)}
-        </Alert>
-      )}
+      {!read.held &&
+        stored !== undefined &&
+        choice.kind === "on" &&
+        choice.identity === undefined && (
+          <Alert color="warn" title="The signing identity is missing" mb="sm">
+            {signingIdentityNotHeldNote(stored)}
+          </Alert>
+        )}
       <SignedReceiptCard
         choice={choice}
         partyName={partyName}

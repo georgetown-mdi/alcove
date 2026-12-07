@@ -87,8 +87,7 @@ setting, on its page. It starts from how the run you saved it from signed, and
 offers the choices of the invite and accept screens: turn on **Sign a receipt**
 and choose an identity, make one, or load one from its file, or turn it off.
 **Save receipt setting** applies the change to later runs, scheduled ones
-included. The console does not show it, because the console's browser runs no
-exchange.
+included. The console does not show it.
 
 - **Your name is fixed.** The agreed terms state your party name, so an
   identity made for another name is refused, and the setting says a different
@@ -374,9 +373,8 @@ and time, so a later run never overwrites an earlier one. A count-only run, or
 one whose terms give this party no output, writes no file.
 
 **A signed receipt goes with the results.** A scheduled run of an exchange that
-signs receipts writes its signed receipt beside its results, named like them
-(`alcove-receipt-<label>-<date and time>.json`), or keeps it in this browser
-when the folder cannot take it. A run with no results file keeps its receipt
+signs receipts writes its signed receipt beside its results, named like them,
+or keeps it in this browser when the folder cannot take it. A run with no results file keeps its receipt
 the same way. The exchange's page offers a kept receipt for download beside
 the results, and the clear control removes it with them. A kept receipt holds
 no row of your data.

@@ -370,7 +370,7 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
     const missing = noticeFor("signing-identity-missing");
     expect(missing?.kind).toBe("signing-identity-missing");
     expect(missing?.title).toBe(
-      "This browser does not hold this exchange's signing identity",
+      "This browser did not hold the signing identity",
     );
     expect(missing?.body).toContain("stopped before connecting");
     expect(missing?.body).toContain("under 'Signing identities'");

@@ -52,6 +52,7 @@ import {
   RAN_ELSEWHERE_IMPORT_REMEDY,
   RECORDED_PARTNER_PROTOCOL_REFUSAL_REMEDY,
   RECORDED_PARTNER_STOPPED_RESPONDING_MESSAGE,
+  RECORDED_SIGNING_IDENTITY_MISSING_TITLE,
   RECURRING_CERTIFICATE_REMEDY,
   REFUSED_PARTNER_CERTIFICATE_PROBLEM,
   REFUSED_PARTNER_CERTIFICATE_TITLE,
@@ -71,6 +72,7 @@ import {
   partnerProtocolRefusalCopy,
   partnerProtocolRefusalMessage,
   partnerStoppedRespondingCopy,
+  recordedSigningIdentityMissingMessage,
   refusedPartnerCertificateRemedy,
   signingIdentityMissingMessage,
   tooLargeFailureTitle,
@@ -780,10 +782,9 @@ function partnerStoppedSigningFailure(
 
 /** The state of a run of an exchange that signs, stopped before connecting
  * because this browser holds no usable identity under the fingerprint the
- * exchange signs with, live or recorded. Not the retry state: the run stops
- * the same way until the identity is loaded here. */
+ * exchange signs with, as a live launch reads it off its error. Not the retry
+ * state: the run stops the same way until the identity is loaded here. */
 function signingIdentityMissingFailure(
-  opening: "The run" | "The last run",
   fingerprint: string,
   record: ManagedExchangeRecord,
 ): ManagedRunFailure {
@@ -791,7 +792,6 @@ function signingIdentityMissingFailure(
     kind: "signing-identity-missing",
     title: SIGNING_IDENTITY_MISSING_TITLE,
     message: signingIdentityMissingMessage(
-      opening,
       fingerprint,
       record.side ?? "inviter",
     ),
@@ -800,21 +800,18 @@ function signingIdentityMissingFailure(
 }
 
 /** {@link signingIdentityMissingFailure} read back from the record, which
- * names the fingerprint it signs with; one whose receipt setting was turned
- * off since signs nothing, so its next run does not stop this way. */
+ * keeps no fingerprint from the run: the setting may have changed or the
+ * identity been loaded since, so the copy is in the past tense. */
 function recordedSigningIdentityMissingFailure(
   record: ManagedExchangeRecord,
 ): ManagedRunFailure {
-  const fingerprint = managedSigningFingerprint(record);
-  if (fingerprint !== undefined)
-    return signingIdentityMissingFailure("The last run", fingerprint, record);
   return {
     kind: "signing-identity-missing",
-    title: SIGNING_IDENTITY_MISSING_TITLE,
-    message:
-      "The last run stopped before connecting, and nothing left this " +
-      "device: this browser could not sign with the identity this exchange " +
-      "signed with then. It signs nothing now, so run it again.",
+    title: RECORDED_SIGNING_IDENTITY_MISSING_TITLE,
+    message: recordedSigningIdentityMissingMessage(
+      managedSigningFingerprint(record) !== undefined,
+      record.side ?? "inviter",
+    ),
     recovery: "none",
   };
 }
@@ -1406,7 +1403,6 @@ function classifyLaunchState(
     case "signing-identity-missing":
       if (error instanceof ManagedSigningIdentityMissingError)
         return signingIdentityMissingFailure(
-          "The run",
           error.fingerprint,
           records.afterRun,
         );
