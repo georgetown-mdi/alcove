@@ -34,6 +34,8 @@ import {
 } from "@psi/managed/managedExchangeImport";
 import {
   applyManagedExchangeCommandLinePair,
+  applyManagedExchangeImportReplace,
+  applyManagedExchangeLocalEdits,
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
   runnableManagedExchange,
@@ -768,6 +770,42 @@ describe("a configuration that signs, imported with its key file", () => {
       fingerprint: OWN_FINGERPRINT,
     });
     expect(completed.exchangeFile.signing).toEqual(signing);
+  });
+
+  test("runs on a schedule: a replace keeps the stored one, and one can be set", () => {
+    const schedule = {
+      anchor: "2026-01-06T14:00:00.000Z",
+      intervalDays: 7,
+      windowSeconds: 10_800,
+      nextWindow: "2026-01-13T14:00:00.000Z",
+      consecutiveMisses: 0,
+    };
+    const imported = runnableManagedExchangeOrRefuse(
+      readManagedCommandLinePair(
+        signingConfiguration(),
+        commandLineKeyText({ sharedSecret: generateSharedSecret() }),
+        ownSigner,
+      ),
+    );
+    const scheduledCopy = buildManagedExchangeRecord(
+      newExchange({ side: "inviter", schedule }),
+    );
+
+    const replaced = applyManagedExchangeImportReplace(
+      scheduledCopy,
+      imported,
+      "command-line",
+    );
+    expect(replaced.schedule).toEqual(schedule);
+    expect(replaced.signingIdentity).toEqual({
+      kind: "browser",
+      fingerprint: OWN_FINGERPRINT,
+    });
+    expect(replaced.exchangeFile.signing).toEqual(signing);
+
+    expect(
+      applyManagedExchangeLocalEdits(imported, { schedule }).schedule,
+    ).toEqual(schedule);
   });
 });
 

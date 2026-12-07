@@ -643,7 +643,7 @@ command-line configuration
 back](#bringing-a-command-line-configuration-back)): it signs with the
 identity chosen at the import, and checks the partner against the
 configuration's `partner_fingerprint`, or, where it names none, against the
-certificate the partner presents at the first run. It runs on a
+certificate the partner presents at the first run. Either runs on a
 schedule as any exchange does, and each scheduled run files its signed receipt
 by the rule its results follow (see [Where a scheduled run's results
 go](#where-a-scheduled-runs-results-go)). Four states stop its runs, and none
