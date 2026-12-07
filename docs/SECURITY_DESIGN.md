@@ -457,7 +457,7 @@ The policy is the strictest under which a production build completes an exchange
 
 ## Receipt signing identities
 
-A certificate-backed receipt is third-party-verifiable proof that a specific data set flowed between the two parties (see [PROTOCOL.md](spec/PROTOCOL.md#signing-identity-and-certificate-pinning)). That verifiability rests on a long-lived signing identity per party: a P-256 keypair and a self-signed certificate stating the party's `identity`. This is separate from the shared secret, which rotates every exchange; the signing key is stable for its whole life, because a partner pins its certificate fingerprint once and every later receipt must verify against the same key. The two are kept in separate files with separate lifecycles.
+A certificate-backed receipt is third-party-verifiable proof that a specific data set flowed between the two parties (see [SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning)). That verifiability rests on a long-lived signing identity per party: a P-256 keypair and a self-signed certificate stating the party's `identity`. This is separate from the shared secret, which rotates every exchange; the signing key is stable for its whole life, because a partner pins its certificate fingerprint once and every later receipt must verify against the same key. The two are kept in separate files with separate lifecycles.
 
 A receipt evidences only that a specific data set flowed between these two parties, third-party-verifiably in the certificate-backed mode. It does not prove where either party's data came from, that the data is accurate, or that either party met a legal or contractual duty.
 

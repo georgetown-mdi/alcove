@@ -146,8 +146,8 @@ interface CertificateAdvertisementParse {
 // certificate is reported as malformed for the caller to refuse on: the value
 // is the trust anchor a receipt rests on. The bounded wire schema runs at this
 // parse, so every partner-controlled field is length-capped before any
-// fingerprint or signature work touches it (docs/spec/PROTOCOL.md, "Signing
-// identity and certificate pinning").
+// fingerprint or signature work touches it (docs/spec/SIGNED_RECEIPT.md,
+// "Signing identity and certificate pinning").
 const certificateField = z
   .unknown()
   .optional()

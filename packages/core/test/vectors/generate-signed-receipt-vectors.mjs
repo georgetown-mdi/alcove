@@ -49,7 +49,7 @@ const ALGORITHM = "ecdsa-p256-sha256";
 const fromBase64Url = (s) => new Uint8Array(Buffer.from(s, "base64url"));
 const toBase64Url = (bytes) => Buffer.from(bytes).toString("base64url");
 
-/** The certificate body exactly as docs/spec/PROTOCOL.md specifies it. */
+/** The certificate body exactly as docs/spec/SIGNED_RECEIPT.md specifies it. */
 function certificateBody(identity, publicKey) {
   return {
     version: CERTIFICATE_VERSION,

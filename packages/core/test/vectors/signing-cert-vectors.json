@@ -117,6 +117,6 @@
   ],
   "externalAnchors": {
     "signatureProducer": "OpenSSL 4.1.0 23 Oct 2026 (Library: OpenSSL 4.1.0 23 Oct 2026)",
-    "note": "Every checked-in self-signature was produced by the openssl CLI named above (openssl dgst -sha256 -sign, DER read back through openssl asn1parse and re-encoded as the fixed-length raw r||s), over signed bytes this generator assembles from docs/spec/PROTOCOL.md. A suite that parses these certificates is therefore accepting a signature produced outside this codebase."
+    "note": "Every checked-in self-signature was produced by the openssl CLI named above (openssl dgst -sha256 -sign, DER read back through openssl asn1parse and re-encoded as the fixed-length raw r||s), over signed bytes this generator assembles from docs/spec/SIGNED_RECEIPT.md. A suite that parses these certificates is therefore accepting a signature produced outside this codebase."
   }
 }

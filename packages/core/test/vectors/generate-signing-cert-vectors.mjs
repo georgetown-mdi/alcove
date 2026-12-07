@@ -22,9 +22,9 @@
 //     the vector is what provides interop with an implementation outside this
 //     codebase.
 //
-// The `domain` labels and body shape below restate docs/spec/PROTOCOL.md by
-// design, not import it from signingIdentity.ts: a divergence between the two
-// shows up as a checked-in certificate that no longer parses.
+// The `domain` labels and body shape below restate docs/spec/SIGNED_RECEIPT.md
+// by design, not import it from signingIdentity.ts: a divergence between the
+// two shows up as a checked-in certificate that no longer parses.
 
 import { execFileSync } from "node:child_process";
 import { createPrivateKey } from "node:crypto";
@@ -46,7 +46,7 @@ const SIGNATURE_DOMAIN = "alcove-signing-cert-signature/v2";
 
 const toBase64Url = (bytes) => Buffer.from(bytes).toString("base64url");
 
-/** The certificate body exactly as docs/spec/PROTOCOL.md specifies it. */
+/** The certificate body exactly as docs/spec/SIGNED_RECEIPT.md specifies it. */
 function certificateBody(identity, publicKey) {
   return {
     version: CERTIFICATE_VERSION,
@@ -146,9 +146,9 @@ data.externalAnchors = {
     "Every checked-in self-signature was produced by the openssl CLI named " +
     "above (openssl dgst -sha256 -sign, DER read back through openssl " +
     "asn1parse and re-encoded as the fixed-length raw r||s), over signed bytes " +
-    "this generator assembles from docs/spec/PROTOCOL.md. A suite that parses " +
-    "these certificates is therefore accepting a signature produced outside " +
-    "this codebase.",
+    "this generator assembles from docs/spec/SIGNED_RECEIPT.md. A suite that " +
+    "parses these certificates is therefore accepting a signature produced " +
+    "outside this codebase.",
 };
 
 writeFileSync(path, JSON.stringify(data, null, 2) + "\n");

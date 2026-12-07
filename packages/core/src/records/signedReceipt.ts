@@ -37,9 +37,9 @@ import { InternalConsistencyError, ConnectionError } from "../errors.js";
 // parties sign one shared receipt content over signer-bound bytes and swap
 // signatures over the live channel, producing one dual-signed record. The
 // step, its trust model, and what the content admits are in
-// docs/spec/PROTOCOL.md ("The signed-receipt step"); the byte layout every
-// derivation here must reproduce is docs/spec/EXCHANGE_RECORD.md ("Signed
-// receipt").
+// docs/spec/SIGNED_RECEIPT.md ("The signed-receipt step"); the byte layout
+// every derivation here must reproduce is docs/spec/EXCHANGE_RECORD.md
+// ("Signed receipt").
 //
 // This module reuses the certificate/pinning primitives
 // (signingIdentity.ts), the canonical encoding (utils/canonical.ts), and the
@@ -102,8 +102,8 @@ const RECEIPT_BINDER_BYTES = 32;
 
 /**
  * Derive the per-exchange replay binder folded into the signed receipt
- * content; its derivation and what it pairs are in docs/spec/PROTOCOL.md
- * ("Replay binder").
+ * content; its derivation and what it pairs are in
+ * docs/spec/SIGNED_RECEIPT.md ("Replay binder").
  *
  * Both parties must call this with the SAME `role` argument, the initiator's:
  * the role suffix is HKDF domain separation, not a per-party value, so
@@ -639,7 +639,7 @@ export interface SignedReceiptExchangeInputs {
  * Known limitation, accepted not mitigated: this is post-result evidence,
  * not a fair exchange -- a party may capture the partner's signature and
  * decline to send its own; any failure terminates the run. See
- * docs/spec/PROTOCOL.md.
+ * docs/spec/SIGNED_RECEIPT.md.
  */
 export async function exchangeSignedReceipt(
   conn: MessageConnection,

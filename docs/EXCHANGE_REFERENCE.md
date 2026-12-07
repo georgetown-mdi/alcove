@@ -1320,7 +1320,7 @@ authentication:
 
 ## Signing
 
-Optional. Configures signing of exchange receipts and trust in the partner's signing identity; absent in exchanges that do not sign receipts. The block holds only non-secret references: the signing **private key is never in the config** but in a separate owner-read-only identity file (`signing.identity_file`), and `signing.partner_fingerprint` is a public value. The trust model and certificate format are in [PROTOCOL.md](spec/PROTOCOL.md#signing-identity-and-certificate-pinning) and [SECURITY_DESIGN.md](SECURITY_DESIGN.md#receipt-signing-identities).
+Optional. Configures signing of exchange receipts and trust in the partner's signing identity; absent in exchanges that do not sign receipts. The block holds only non-secret references: the signing **private key is never in the config** but in a separate owner-read-only identity file (`signing.identity_file`), and `signing.partner_fingerprint` is a public value. The trust model and certificate format are in [SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning) and [SECURITY_DESIGN.md](SECURITY_DESIGN.md#receipt-signing-identities).
 
 ### `signing.mode`
 
@@ -1335,7 +1335,7 @@ The receipt signing mode:
 | `session-derived` | A MAC under the key-exchange session key: tamper-evident, not non-repudiation, not third-party verifiable. Not implemented: a configuration selecting it is refused before the exchange runs |
 | `certificate` | Signs with this party's long-lived signing identity; the only mode with third-party-verifiable non-repudiation |
 
-`certificate` requires a named party ([`linkage_terms.identity`](#linkage_termsidentity)) and is refused before the exchange runs without one. It does not require [`signing.partner_fingerprint`](#signingpartner_fingerprint): a run with none on file pins the certificate the partner presents at the authenticated setup step, and a run with no authenticated setup step to pin on is refused. Under `certificate` mode an authenticated CLI exchange produces a signed receipt: both parties sign the same terms and data-flow facts and swap signatures, each verifying the partner's pinned certificate first (see [PROTOCOL.md](spec/PROTOCOL.md#the-signed-receipt-step)). [`alcove verify-receipt`](CLI.md#verifying-the-signed-receipt) verifies a stored receipt later.
+`certificate` requires a named party ([`linkage_terms.identity`](#linkage_termsidentity)) and is refused before the exchange runs without one. It does not require [`signing.partner_fingerprint`](#signingpartner_fingerprint): a run with none on file pins the certificate the partner presents at the authenticated setup step, and a run with no authenticated setup step to pin on is refused. Under `certificate` mode an authenticated CLI exchange produces a signed receipt: both parties sign the same terms and data-flow facts and swap signatures, each verifying the partner's pinned certificate first (see [SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#the-signed-receipt-step)). [`alcove verify-receipt`](CLI.md#verifying-the-signed-receipt) verifies a stored receipt later.
 
 ### `signing.identity_file`
 
@@ -1379,7 +1379,7 @@ signing:
 
 No setting names the receipt's location. Under `certificate` mode the CLI writes the signed receipt to a timestamped `alcove-receipt-<time>.json` in the run's output folder, or the working directory when the result goes to stdout, with the same stamp as the exchange record ([Where a run's files go](spec/EXCHANGE_RECORD.md#where-a-runs-files-go)). The file is written owner-only. It holds no payload contents and no private keys: only public certificates, signatures, the terms and data-flow attestation, and a copy of the partner's linkage terms. It binds both parties' identities and the agreed terms, so it is not anonymous. What a holder learns: [EXCHANGE_RECORD.md](spec/EXCHANGE_RECORD.md#receipt-privacy-properties).
 
-A receipt is accepted only if the identity the partner used in its agreed terms exactly matches the one its certificate authorizes. A party that uses a different identity string needs a regenerated certificate; see [PROTOCOL.md](spec/PROTOCOL.md#signing-identity-and-certificate-pinning).
+A receipt is accepted only if the identity the partner used in its agreed terms exactly matches the one its certificate authorizes. A party that uses a different identity string needs a regenerated certificate; see [SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning).
 
 ---
 

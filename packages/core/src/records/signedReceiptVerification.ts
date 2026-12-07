@@ -33,7 +33,7 @@ import { CanonicalEncodingError } from "../utils/canonical.js";
 // outside the record (a pinned fingerprint, or the verifier's own signing
 // identity): signature verification alone proves only that whoever holds the
 // two certificates' keys signed this content. Trust model:
-// docs/spec/PROTOCOL.md, Signing identity and certificate pinning.
+// docs/spec/SIGNED_RECEIPT.md, Signing identity and certificate pinning.
 
 /**
  * Whether a certificate's own self-signature verifies. The self-signature covers

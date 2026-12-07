@@ -36,9 +36,9 @@ import { firstNameTerms, prepared } from "../utils/support";
 // present their self-signed certificate on the terms envelope, each holds the
 // presented value to the pin it has on file, and a party with none adopts the
 // presented fingerprint as its first authenticated contact
-// (docs/spec/PROTOCOL.md, "Signing identity and certificate pinning"). Every
-// refusal here fires before the bootstrap frame and before any linkage key or
-// payload row moves, which is what these tests hold.
+// (docs/spec/SIGNED_RECEIPT.md, "Signing identity and certificate pinning").
+// Every refusal here fires before the bootstrap frame and before any linkage
+// key or payload row moves, which is what these tests hold.
 
 const psiLibrary = await PSI();
 

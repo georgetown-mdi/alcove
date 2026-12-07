@@ -19,7 +19,7 @@ import { UsageError } from "../errors.js";
 // answers authoritatively: whether the point is on the curve.
 //
 // Rationale and the FIPS boundary: docs/notes/receipt-signing-fips-boundary.md.
-// Normative constructions: docs/spec/PROTOCOL.md.
+// Normative constructions: docs/spec/SIGNED_RECEIPT.md.
 
 /** P-256 field element width: the fixed byte length of a JWK `x`, `y`, or `d`
  * (RFC 7518 section 6.2, left-padded to the field size). */
@@ -45,8 +45,8 @@ const ECDSA_P256_SHA256 = { name: "ECDSA", hash: "SHA-256" } as const;
  * the signed-receipt step wraps a partner-trust failure in a security-kind
  * `ReceiptVerificationError` (exit 76) instead.
  */
-// Exit-code mapping: docs/spec/PROTOCOL.md, Signing identity and certificate
-// pinning.
+// Exit-code mapping: docs/spec/SIGNED_RECEIPT.md, Signing identity and
+// certificate pinning.
 export class SigningError extends UsageError {
   constructor(message: string) {
     super(message);
