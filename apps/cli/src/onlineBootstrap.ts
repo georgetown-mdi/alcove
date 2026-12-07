@@ -52,6 +52,7 @@ import type {
 } from "@alcove/core";
 
 import {
+  acceptedSigningBlock,
   applyConnectionOverrides,
   persistFilledPayloadReceive,
   saveConfig,
@@ -65,7 +66,11 @@ import {
   markConfigAppearedLate,
 } from "./failureRemedy";
 import { detectFileConflicts, FileExistsError } from "./fileUtils";
-import { writeAcceptanceRecordReportingLoss } from "./acceptedTermsRecords";
+import {
+  acceptedPinNotice,
+  writeAcceptanceRecordReportingLoss,
+  writeAcceptedPinReportingLoss,
+} from "./acceptedTermsRecords";
 import {
   applyConnectionCredentials,
   readConnectionCredentials,
@@ -1141,6 +1146,13 @@ export async function runOnlineBootstrap(params: {
    */
   expectedPartnerDeduplicate?: boolean;
   /**
+   * The online ACCEPTOR's pin of the inviter's signing fingerprint, where the
+   * invitation states one: written as `signing.partner_fingerprint` in the
+   * acceptance hook's first write, or into the kept config on the reuse path,
+   * replacing any pin there. Absent, no pin is written.
+   */
+  inviterSigningFingerprint?: string;
+  /**
    * The arrival wait THIS run alone is bounded by, in seconds: the online
    * inviter's `--accept-timeout`, which bounds its wait for the partner at the
    * rendezvous. Applied to the live connection here and to nothing that is
@@ -1368,6 +1380,12 @@ export async function runOnlineBootstrap(params: {
                   eventStream,
                 },
               );
+            if (params.inviterSigningFingerprint !== undefined)
+              writeAcceptedPinReportingLoss(
+                params.configPath,
+                params.inviterSigningFingerprint,
+                { log: getLogger(params.loggerName), eventStream },
+              );
             // Unlike the offline path and the non-reuse branch below, there is
             // no config re-gate here: runProtocol already rotated and saved the
             // key before invoking this step, so a config deleted during the
@@ -1407,6 +1425,13 @@ export async function runOnlineBootstrap(params: {
                   expectedPartnerDeduplicate: params.expectedPartnerDeduplicate,
                 }
               : {}),
+            ...(params.inviterSigningFingerprint !== undefined
+              ? {
+                  signing: acceptedSigningBlock(
+                    params.inviterSigningFingerprint,
+                  ),
+                }
+              : {}),
           };
           try {
             saveConfig(params.configPath, firstConfig, {
@@ -1418,6 +1443,14 @@ export async function runOnlineBootstrap(params: {
             throw err;
           }
           configWritten = true;
+          if (params.inviterSigningFingerprint !== undefined) {
+            const notice = acceptedPinNotice(
+              "set",
+              params.inviterSigningFingerprint,
+              params.configPath,
+            );
+            if (notice !== undefined) getLogger(params.loggerName).info(notice);
+          }
         },
       },
       // The online invite/accept run no file-sync entry-sweep (the sweep flags

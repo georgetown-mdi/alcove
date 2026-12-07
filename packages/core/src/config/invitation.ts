@@ -10,6 +10,7 @@ import { redactAndFitUnescaped } from "../utils/sanitizeErrorForDisplay.js";
 import { DEFAULT_MAX_DISPLAY_LENGTH } from "../utils/sanitizeForDisplay.js";
 import { SHARED_SECRET_REGEX, relayLocatorSchema } from "./connection.js";
 import type { RelayLocator } from "./connection.js";
+import { FINGERPRINT_REGEX } from "./signing.js";
 import {
   directoryFormsAreExclusive,
   fileSyncDirectories,
@@ -381,6 +382,14 @@ export interface InvitationToken {
    * declared. The schemas refuse it where the endpoint contradicts it.
    */
   inviterRetainsFiles?: boolean;
+  /**
+   * The fingerprint of the inviter's signing certificate, in the form
+   * `signing.partner_fingerprint` takes. The acceptor pins it at accept, so
+   * its first run refuses any other certificate. Absent where the inviter
+   * signs with no identity it can name, and the acceptor then pins at first
+   * contact (docs/spec/INVITATION_TOKEN.md#the-inviters-signing-fingerprint).
+   */
+  inviterSigningFingerprint?: string;
 }
 
 /** @internal */
@@ -453,16 +462,22 @@ export function parsedBodyRefusals(
 /**
  * The format version table of the invitation token
  * (docs/spec/INVITATION_TOKEN.md#version-policy). An older reader takes no
- * value for the SFTP relay url's absence, so a token naming one is written at
- * version 2 and every other token at version 1.
+ * value for the absence of the SFTP relay url or the inviter's signing
+ * fingerprint, so a token naming either is written at that field's version and
+ * every other token at version 1.
  */
 export const INVITATION_VERSION_POLICY: FormatVersionPolicy = Object.freeze({
-  current: 2,
+  current: 3,
   features: Object.freeze([
     Object.freeze({
       path: Object.freeze(["connectionEndpoint", "relayUrl"]),
       name: "connectionEndpoint.relayUrl",
       version: 2,
+    }),
+    Object.freeze({
+      path: Object.freeze(["inviterSigningFingerprint"]),
+      name: "inviterSigningFingerprint",
+      version: 3,
     }),
   ]),
 });
@@ -514,6 +529,14 @@ const InvitationTokenBodySchema = z.strictObject(
     connectionEndpoint: ConnectionEndpointSchema.optional(),
     // No default: absence means nothing declared.
     inviterRetainsFiles: z.boolean().optional(),
+    inviterSigningFingerprint: z
+      .string()
+      .regex(
+        FINGERPRINT_REGEX,
+        "invitation inviterSigningFingerprint must be an unpadded base64url " +
+          "SHA-256 digest (43 characters)",
+      )
+      .optional(),
   },
   {
     error: newerFormatMemberErrorMap(

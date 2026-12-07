@@ -1,0 +1,229 @@
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { afterEach, beforeEach, expect, test } from "vitest";
+import YAML from "yaml";
+
+import {
+  computeCertificateFingerprint,
+  generateSigningIdentity,
+  prepareForExchange,
+} from "@alcove/core";
+import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
+
+import { saveConfig } from "../../../src/config";
+import { saveSigningIdentity } from "../../../src/signingIdentityFile";
+
+/**
+ * The inviter's signing fingerprint carried by the invitation and pinned by
+ * the acceptance, end to end through the CLI as two operators run it: the
+ * inviter signs from its config, the acceptor accepts and later turns signing
+ * on, and a signed exchange between them succeeds. Once the inviter replaces
+ * its signing identity, the acceptor's next run refuses the new certificate
+ * before any payload moves.
+ *
+ * Every step is a real child process so each party reads its own files as an
+ * operator's run would. filedrop only: the pin check is transport-agnostic.
+ */
+
+const require = createRequire(import.meta.url);
+const here = path.dirname(fileURLToPath(import.meta.url));
+const cliEntry = path.join(here, "../../../src/index.ts");
+
+const CSV_HEADER = "ssn,last_name,first_name,date_of_birth";
+const CSV_FIELDS = ["ssn", "last_name", "first_name", "date_of_birth"];
+const INVITER_CSV =
+  `${CSV_HEADER}\n` +
+  "123456789,SMITH,JOHN,19900115\n" +
+  "234567890,JONES,MARY,19850623\n";
+const ACCEPTOR_CSV =
+  `${CSV_HEADER}\n` +
+  "123456789,SMITH,JOHN,19900115\n" +
+  "456789012,WHITE,JAMES,19880520\n";
+const PROVISION_ROWS = [
+  {
+    ssn: "123456789",
+    last_name: "SMITH",
+    first_name: "JOHN",
+    date_of_birth: "19900115",
+  },
+];
+
+const PEER_TIMEOUT = "45s";
+const PARTY_DEADLINE_MS = 120_000;
+const CASE_TIMEOUT_MS = 300_000;
+
+interface FinishedRun {
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
+}
+
+let work: string;
+let dropDir: string;
+
+beforeEach(() => {
+  work = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-invitation-pin-"));
+  dropDir = path.join(work, "drop");
+  fs.mkdirSync(dropDir);
+  fs.writeFileSync(path.join(work, "a-input.csv"), INVITER_CSV);
+  fs.writeFileSync(path.join(work, "b-input.csv"), ACCEPTOR_CSV);
+});
+
+afterEach(() => {
+  fs.rmSync(work, { recursive: true, force: true });
+});
+
+function runCli(args: string[]): Promise<FinishedRun> {
+  const child = spawn(
+    process.execPath,
+    [require.resolve("tsx/cli"), cliEntry, ...args],
+    { cwd: work, stdio: ["ignore", "pipe", "pipe"] },
+  );
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString()));
+  child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
+  const deadline = setTimeout(() => child.kill("SIGKILL"), PARTY_DEADLINE_MS);
+  return new Promise((resolve) => {
+    child.once("close", (exitCode) => {
+      clearTimeout(deadline);
+      resolve({ exitCode, stdout, stderr });
+    });
+  });
+}
+
+function exchangeArgs(party: "a" | "b"): string[] {
+  return [
+    "exchange",
+    path.join(work, `${party}-input.csv`),
+    path.join(work, `${party}-out`),
+    "--config-file",
+    path.join(work, `${party}.yaml`),
+    "--key-file",
+    path.join(work, `${party}.key`),
+    "--peer-timeout",
+    PEER_TIMEOUT,
+    "--log-level",
+    "error",
+  ];
+}
+
+function resultFilesIn(folder: string): string[] {
+  if (!fs.existsSync(folder)) return [];
+  return fs.readdirSync(folder).filter((name) => name.endsWith(".csv"));
+}
+
+function signingOf(configPath: string): unknown {
+  return YAML.parse(fs.readFileSync(configPath, "utf8")).signing;
+}
+
+test(
+  "an accepted invitation pins the inviter's signing identity, and refuses the one that replaces it",
+  async () => {
+    const inviterIdentityFile = path.join(work, "a-identity.json");
+    const inviterIdentity = await generateSigningIdentity("party-a");
+    saveSigningIdentity(inviterIdentityFile, inviterIdentity);
+    const inviterFingerprint = await computeCertificateFingerprint(
+      inviterIdentity.certificate,
+    );
+    const prepared = prepareForExchange(
+      {},
+      "party-a",
+      PROVISION_ROWS,
+      CSV_FIELDS,
+    );
+    saveConfig(path.join(work, "a.yaml"), {
+      connection: {
+        channel: "filedrop",
+        path: dropDir,
+        options: { pollIntervalMs: 1 },
+      },
+      linkageTerms: prepared.linkageTerms,
+      metadata: prepared.metadata,
+      signing: { mode: "certificate", identityFile: inviterIdentityFile },
+    });
+
+    const invite = await runCli([
+      "invite",
+      "--config-file",
+      path.join(work, "a.yaml"),
+      "--key-file",
+      path.join(work, "a.key"),
+      "--log-level",
+      "error",
+    ]);
+    expect(invite.exitCode).toBe(0);
+    const invitationFile = path.join(work, "invitation.txt");
+    fs.writeFileSync(invitationFile, invite.stdout.trim());
+
+    const accept = await runCli([
+      "accept",
+      `@${invitationFile}`,
+      "--identity",
+      "party-b",
+      "--consent-to-terms",
+      "--no-run",
+      "--config-file",
+      path.join(work, "b.yaml"),
+      "--key-file",
+      path.join(work, "b.key"),
+      "--log-level",
+      "error",
+    ]);
+    expect(accept.exitCode).toBe(0);
+    expect(signingOf(path.join(work, "b.yaml"))).toEqual({
+      mode: "none",
+      partner_fingerprint: inviterFingerprint,
+    });
+
+    // The acceptor points the invitation's folder at its own copy of the
+    // shared folder, and turns signing on, keeping the pin the acceptance wrote.
+    const acceptorIdentityFile = path.join(work, "b-identity.json");
+    saveSigningIdentity(
+      acceptorIdentityFile,
+      await generateSigningIdentity("party-b"),
+    );
+    const acceptorConfig = YAML.parseDocument(
+      fs.readFileSync(path.join(work, "b.yaml"), "utf8"),
+    );
+    acceptorConfig.setIn(["connection", "path"], dropDir);
+    acceptorConfig.setIn(["signing", "mode"], "certificate");
+    acceptorConfig.setIn(["signing", "identity_file"], acceptorIdentityFile);
+    fs.writeFileSync(path.join(work, "b.yaml"), acceptorConfig.toString());
+
+    const [signedA, signedB] = await Promise.all([
+      runCli(exchangeArgs("a")),
+      runCli(exchangeArgs("b")),
+    ]);
+    expect(signedB.exitCode, signedB.stderr).toBe(0);
+    expect(signedA.exitCode, signedA.stderr).toBe(0);
+    expect(resultFilesIn(path.join(work, "b-out"))).toHaveLength(1);
+
+    // The inviter replaces its signing identity without a new invitation.
+    saveSigningIdentity(
+      inviterIdentityFile,
+      await generateSigningIdentity("party-a"),
+    );
+    fs.rmSync(path.join(work, "b-out"), { recursive: true, force: true });
+
+    const [, refused] = await Promise.all([
+      runCli(exchangeArgs("a")),
+      runCli(exchangeArgs("b")),
+    ]);
+    expect(refused.exitCode, refused.stderr).toBe(PARTNER_REFUSED_EXIT_CODE);
+    expect(refused.stderr).toContain(
+      "The run stopped before any linkage key or payload row was sent",
+    );
+    expect(refused.stderr).toContain("ask them for a new invitation");
+    expect(resultFilesIn(path.join(work, "b-out"))).toEqual([]);
+    expect(signingOf(path.join(work, "b.yaml"))).toMatchObject({
+      partner_fingerprint: inviterFingerprint,
+    });
+  },
+  CASE_TIMEOUT_MS,
+);

@@ -1,6 +1,7 @@
 import type { Argv, Arguments } from "yargs";
 
 import {
+  computeCertificateFingerprint,
   getLogger,
   encodeInvitation,
   INVITATION_ACCEPT_ROUTE_PATH,
@@ -56,6 +57,7 @@ import {
   loadConfigCompleteFileSyncConnection,
   loadConfigLinkageSource,
   loadConfigProvisionedSFTPConnection,
+  loadConfigSigning,
   loadConfigWebRTCConnection,
   persistProvisionedServerAddress,
   persistStatedPayloadSend,
@@ -66,7 +68,9 @@ import type {
   SFTPConnectionAwaitingAddress,
   WebRTCConnectionAwaitingAddress,
 } from "../config";
+import { expandTilde } from "../fileUtils";
 import { resolveIdentity, resolveInvitationIdentity } from "../partyIdentity";
+import { loadCertificateModeIdentity } from "../certificateModeIdentity";
 import { createProvisionedServer } from "../serverProvision";
 import { readConnectionCredentials } from "../util/atSignRefs";
 import type { ResolvedConnectionCredentials } from "../util/atSignRefs";
@@ -1340,6 +1344,16 @@ async function validateInviteFromConfig(
   // exchange would refuse, so the partner never accepts an invitation the
   // first run refuses.
   assertTermsRunnable(configTerms, configSource);
+  const inviterSigningFingerprint = await configuredSigningFingerprint(
+    options.configFile,
+    configIdentity,
+  );
+  if (inviterSigningFingerprint !== undefined)
+    log.info(
+      "the invitation includes your signing fingerprint " +
+        `${inviterSigningFingerprint}; your partner's acceptance pins it, so ` +
+        "their exchanges accept only your current signing identity.",
+    );
   renderInvitationTermsDisclosure(
     consentSurfaceSink({ log, toPromptStream: false }),
     configTerms,
@@ -1416,6 +1430,9 @@ async function validateInviteFromConfig(
       // retain mode is the one to declare. Taken as the single boolean the reader
       // lifts out; a config that does not turn retain mode on declares nothing.
       ...(configSource.retainsFiles ? { inviterRetainsFiles: true } : {}),
+      ...(inviterSigningFingerprint !== undefined
+        ? { inviterSigningFingerprint }
+        : {}),
     },
   );
 
@@ -1434,6 +1451,32 @@ async function validateInviteFromConfig(
     expires,
     sharedSecret,
   };
+}
+
+/**
+ * The fingerprint of the signing identity the config at `configPath` signs
+ * with, for the invitation to state so the acceptor pins it at accept, or
+ * `undefined` where the config signs with no named identity: no `signing`
+ * block, a mode other than `certificate`, or no `identity_file`. The acceptor
+ * then pins at first contact, and nothing is refused here.
+ *
+ * A named identity is loaded as `alcove exchange` loads it
+ * ({@link loadCertificateModeIdentity}), so a file the run would refuse --
+ * missing, malformed, or bound to a name other than `termsIdentity` -- is
+ * refused before the invitation is minted.
+ */
+async function configuredSigningFingerprint(
+  configPath: string,
+  termsIdentity: string,
+): Promise<string | undefined> {
+  const signing = loadConfigSigning(configPath);
+  if (signing?.mode !== "certificate" || signing.identityFile === undefined)
+    return undefined;
+  const identity = await loadCertificateModeIdentity(
+    expandTilde(signing.identityFile),
+    termsIdentity,
+  );
+  return computeCertificateFingerprint(identity.certificate);
 }
 
 /**

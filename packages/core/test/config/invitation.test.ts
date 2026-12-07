@@ -1350,6 +1350,119 @@ test("a webrtc endpoint may not name an SFTP relay url", async () => {
   ).rejects.toThrow(/credential-free locator.*relayUrl/s);
 });
 
+// --- Inviter's signing fingerprint -------------------------------------------
+
+const INVITER_FINGERPRINT = "abcdefghijklmnopqrstuvwxyz0123456789-_ABCDE";
+
+// The table of a build that reads up to version 2, before the fingerprint.
+const READS_UP_TO_VERSION_2: FormatVersionPolicy = {
+  current: 2,
+  features: [
+    {
+      path: ["connectionEndpoint", "relayUrl"],
+      name: "connectionEndpoint.relayUrl",
+      version: 2,
+    },
+  ],
+};
+
+test("a token naming no inviter fingerprint is written at version 1", async () => {
+  const decoded = await decodeInvitation(
+    await encodeInvitation(baseToken),
+    READS_UP_TO_VERSION_2,
+  );
+  expect(decoded.version).toBe("1");
+  expect(decoded).not.toHaveProperty("inviterSigningFingerprint");
+});
+
+test("a token naming the inviter fingerprint round-trips at version 3", async () => {
+  const decoded = await decodeInvitation(
+    await encodeInvitation({
+      ...baseToken,
+      inviterSigningFingerprint: INVITER_FINGERPRINT,
+    }),
+  );
+  expect(decoded.version).toBe("3");
+  expect(decoded.inviterSigningFingerprint).toBe(INVITER_FINGERPRINT);
+});
+
+test("a token naming both the relay url and the inviter fingerprint is written at version 3", async () => {
+  const decoded = await decodeInvitation(
+    await encodeInvitation({
+      ...baseToken,
+      connectionEndpoint: { ...SFTP_ENDPOINT, relayUrl: RELAY_URL },
+      inviterSigningFingerprint: INVITER_FINGERPRINT,
+    }),
+  );
+  expect(decoded.version).toBe("3");
+});
+
+test("a build reading up to version 2 refuses a token naming the inviter fingerprint, as made by a newer Alcove", async () => {
+  const encoded = await encodeInvitation({
+    ...baseToken,
+    inviterSigningFingerprint: INVITER_FINGERPRINT,
+  });
+  const error = await decodeInvitation(encoded, READS_UP_TO_VERSION_2).catch(
+    (err: unknown) => err,
+  );
+  expect(isNewerInvitationVersionError(error)).toBe(true);
+  expect((error as ZodError).issues[0]?.message).toBe(
+    "The invitation is format version 3, made by a newer version of Alcove " +
+      "than this one, which reads up to version 2. Update Alcove, then open " +
+      "the invitation again.",
+  );
+});
+
+test.each(["1", "2"])(
+  "a token declaring version %s beside the inviter fingerprint is refused naming the field",
+  async (version) => {
+    const issue = await decodeRefusal(
+      await encodeRawInvitation({
+        ...baseToken,
+        version,
+        inviterSigningFingerprint: INVITER_FINGERPRINT,
+      }),
+    );
+    expect(issue).toMatchObject({
+      path: ["inviterSigningFingerprint"],
+      message:
+        `The invitation declares format version ${version}, but its field ` +
+        '"inviterSigningFingerprint" needs version 3. Set version to 3, or ' +
+        "remove the field.",
+    });
+  },
+);
+
+test.each([
+  ["a short value", INVITER_FINGERPRINT.slice(0, 42)],
+  ["a padded value", `${INVITER_FINGERPRINT}=`],
+  ["standard base64", `${INVITER_FINGERPRINT.slice(0, 41)}+/`],
+  [
+    "a last character with unused bits set",
+    `${INVITER_FINGERPRINT.slice(0, 42)}B`,
+  ],
+  ["an SSH host-key fingerprint", `SHA256:${"A".repeat(43)}`],
+])(
+  "decodeInvitation refuses an inviter fingerprint as %s, without echoing it",
+  async (_shape, value) => {
+    const issue = await decodeRefusal(
+      await encodeRawInvitation({
+        ...baseToken,
+        version: "3",
+        inviterSigningFingerprint: value,
+      }),
+    );
+    expect(issue.path).toEqual(["inviterSigningFingerprint"]);
+    expect(issue.message).not.toContain(value);
+  },
+);
+
+test("encodeInvitation refuses a malformed inviter fingerprint", async () => {
+  await expect(
+    encodeInvitation({ ...baseToken, inviterSigningFingerprint: "abc" }),
+  ).rejects.toThrow(ZodError);
+});
+
 // --- Retain-mode declaration -------------------------------------------------
 
 test("round-trips the inviter's retain-mode declaration on the token", async () => {

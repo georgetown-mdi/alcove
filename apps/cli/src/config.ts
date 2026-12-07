@@ -51,6 +51,11 @@ export {
 } from "./config/persist";
 export type { InvitationRelayRefresh } from "./config/persist";
 export {
+  acceptedSigningBlock,
+  persistAcceptedPartnerFingerprint,
+} from "./config/acceptedPin";
+export type { AcceptedPinRefresh } from "./config/acceptedPin";
+export {
   persistTermsUpdate,
   termsUpdateInvalidTerm,
 } from "./config/termsUpdate";
@@ -62,6 +67,7 @@ export {
   loadConfigCompleteFileSyncConnection,
   loadConfigLinkageSource,
   loadConfigProvisionedSFTPConnection,
+  loadConfigSigning,
   loadConfigWebRTCConnection,
   persistProvisionedServerAddress,
   readConfigDocument,

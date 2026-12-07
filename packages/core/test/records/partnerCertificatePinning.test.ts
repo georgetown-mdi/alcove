@@ -780,7 +780,7 @@ describe("every terms-time pin refusal states its own next step and condition", 
     // The claim the mark makes: the message names what to do, not only what
     // went wrong. Every one of the five ends in an instruction.
     expect((raised as Error).message).toMatch(
-      /Ask your partner |ask them for its fingerprint/,
+      /Ask your partner |ask them for a new invitation/,
     );
   });
 
@@ -840,11 +840,18 @@ describe("every terms-time pin refusal states its own next step and condition", 
     },
   );
 
-  test("the divergent refusal names where a partner in either app finds its new value", () => {
-    expect(PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent).toContain(
-      "ask them for its fingerprint (the command line prints it with " +
+  test("the divergent refusal names a new invitation first, then where a partner in either app finds its new value", () => {
+    const message = PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent;
+    expect(message).toContain(
+      "ask them for a new invitation and accept it, which replaces the pin.",
+    );
+    expect(message).toContain(
+      "ask them for the new fingerprint (the command line prints it with " +
         "'alcove fingerprint', and the web app shows it under 'Signed " +
         "receipt') and replace signing.partner_fingerprint with it.",
+    );
+    expect(message.indexOf("new invitation")).toBeLessThan(
+      message.indexOf("new fingerprint"),
     );
   });
 

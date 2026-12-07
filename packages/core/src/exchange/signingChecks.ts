@@ -308,8 +308,9 @@ const PARTNER_CERTIFICATE_REFUSALS = {
       "your partner's signing certificate is not the one pinned in " +
       "signing.partner_fingerprint. The run stopped before any linkage key " +
       "or payload row was sent, and the pin on file is unchanged. If your " +
-      "partner changed signing identity, ask them for its fingerprint " +
-      `(${WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT}) and replace ` +
+      "partner changed signing identity, ask them for a new invitation and " +
+      "accept it, which replaces the pin. Or ask them for the new " +
+      `fingerprint (${WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT}) and replace ` +
       "signing.partner_fingerprint with it.",
   },
 } as const satisfies Partial<

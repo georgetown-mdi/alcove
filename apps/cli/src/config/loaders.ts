@@ -5,6 +5,7 @@ import type {
   LinkageTerms,
   Metadata,
   ProvisionedServerAddress,
+  SigningConfig,
   Standardization,
 } from "@alcove/core";
 import {
@@ -16,6 +17,7 @@ import {
   rawDecodeErrorDescription,
   redactAndRenderOperatorSuppliedText,
   safeParseConnectionConfigAwaitingAddress,
+  safeParseSigningConfig,
   safeParseLinkageTermsTheReaderWrote,
   safeParseMetadataTheReaderWrote,
   safeParseStandardizationTheReaderWrote,
@@ -565,6 +567,36 @@ function loadConfigConnectionBlock(
           result.error.issues.map((issue) => ({
             ...issue,
             path: ["connection", ...issue.path],
+          })),
+          "camelized",
+        ),
+    );
+  return result.data;
+}
+
+/**
+ * The `signing` block of the config at `configPath`, validated through the
+ * signing schema, or `undefined` where the config states none: an offline
+ * `invite` states the fingerprint of the identity it names. A block that fails
+ * the schema is a {@link UsageError}, as `alcove exchange` refuses it.
+ */
+export function loadConfigSigning(
+  configPath: string,
+): SigningConfig | undefined {
+  const raw = readConfigDocument(configPath, { whenMissing: "refuse" });
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw))
+    return undefined;
+  const block = (raw as Record<string, unknown>)["signing"];
+  if (block === undefined) return undefined;
+  const result = safeParseSigningConfig(block);
+  if (!result.success)
+    throw configFileRefusal(
+      configPath,
+      "has an invalid signing block: " +
+        describeSchemaIssues(
+          result.error.issues.map((issue) => ({
+            ...issue,
+            path: ["signing", ...issue.path],
           })),
           "camelized",
         ),
