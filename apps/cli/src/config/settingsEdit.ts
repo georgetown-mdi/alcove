@@ -158,7 +158,11 @@ function anchorLineAlong(
   const startOf = (node: unknown, fallback: number): number =>
     (isNode(node) ? node.range?.[0] : undefined) ?? fallback;
   let node: unknown = doc.contents;
-  let offset = startOf(node, 0);
+  const rootAnchor = isNode(node) ? node.anchor : undefined;
+  let offset =
+    rootAnchor === undefined
+      ? startOf(node, 0)
+      : Math.max(0, source.lastIndexOf(`&${rootAnchor}`, startOf(node, 0)));
   for (const segment of keyPath) {
     if (isAliasOrAnchored(node)) return lineAt(offset);
     if (!isMap(node)) return undefined;
@@ -201,8 +205,9 @@ function applyEdit(
   if (anchorLine !== undefined)
     throw configFileRefusal(
       configPath,
-      `uses a YAML anchor or alias for ${edit.label} at line ${anchorLine}, ` +
-        "so alcove config set does not change it. Edit that line by hand.",
+      `uses a YAML anchor, alias, or merge key for ${edit.label} at line ` +
+        `${anchorLine}, so alcove config set does not change it. ` +
+        "Edit that line by hand.",
     );
   const before: unknown = doc.getIn(keyPath);
   const stated = before !== undefined && before !== null;

@@ -620,8 +620,9 @@ describe("a YAML anchor or alias on the edited key's path", () => {
     const { exit, stderr } = await runSet(args);
     expect(exit).toBe("exit:64");
     expect(stderr).toContain(
-      `uses a YAML anchor or alias for ${label} at line ${line}, so ` +
-        "alcove config set does not change it. Edit that line by hand.",
+      `uses a YAML anchor, alias, or merge key for ${label} at line ` +
+        `${line}, so alcove config set does not change it. ` +
+        "Edit that line by hand.",
     );
     expect(fs.readFileSync(configFile, "utf8")).toBe(text);
   }
@@ -741,6 +742,11 @@ describe("a YAML anchor or alias on the edited key's path", () => {
       "--peer-timeout",
       lineOf(text, "<<"),
     );
+  });
+
+  test("an anchored document names the line of its anchor", async () => {
+    seed(`--- &root\n${FILEDROP}`);
+    await expectRefused(["--peer-timeout", "5m"], "--peer-timeout", 1);
   });
 
   test("an anchor and alias off the path are left as written", async () => {
