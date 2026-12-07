@@ -174,7 +174,7 @@ The console runs `alcove` with no terminal, so a run whose partner changed its t
   - **Start over** leaves `alcove.yaml` as it was; the next run stops the same way until your partner returns to the agreed terms.
 - **For any other run** there is no file to apply the change to: agree on the terms with your partner and start over.
 
-The endpoint contract is in [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#applying-a-partners-terms-change).
+The endpoint contract is in [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md#applying-a-partners-terms-change).
 
 ## Quick exchange: no invitation
 
@@ -187,7 +187,7 @@ The lobby's "Skip the invitation" card opens a quick exchange, for when both par
 - **Trust rests entirely on the transport.** There is no shared secret and no application-layer encryption, so the SSH connection or the shared folder's access controls protect the exchange ([Bootstrapping a shared secret](SECURITY_DESIGN.md#bootstrapping-a-shared-secret)).
 - **Each party still writes its own self-attested exchange record.**
 
-The confirm step names your record identifier: the first column whose name Alcove treats as an identifier (such as `id`, `client_id`, or `Client ID`), a record number such as `case_number` only when no id column of another kind follows it. With none, the result's first column is `your_row`, numbering rows from 0 ([The result file](CLI.md#the-result-file)). The intent and argv: [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#the-zero-setup-intent).
+The confirm step names your record identifier: the first column whose name Alcove treats as an identifier (such as `id`, `client_id`, or `Client ID`), a record number such as `case_number` only when no id column of another kind follows it. With none, the result's first column is `your_row`, numbering rows from 0 ([The result file](CLI.md#the-result-file)). The intent: [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#the-zero-setup-intent). The argv: [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md#zero-setup-invocation).
 
 ## Authoring the SFTP connection
 
@@ -304,7 +304,7 @@ An SFTP or shared-folder invitation is accepted on the console as `alcove accept
 - **When `alcove accept` refuses**, the alert shows its reason, and the console removes the files it wrote, as for a WebRTC invitation ([Accepting a WebRTC invitation](#accepting-a-webrtc-invitation)).
 - **A pasted SFTP credential is kept while these files name it**, as for an invitation the console created ([Authoring the SFTP connection](#authoring-the-sftp-connection)).
 
-A retry runs over these files while they are as the last run left them. Discarding a run that never reached your partner removes both files, only if both are exactly as the run wrote them. The scheduled-run hand-off is these files ([Graduating to a scheduled run](#graduating-to-a-scheduled-run)). Contract: [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#accept-invocation).
+A retry runs over these files while they are as the last run left them. Discarding a run that never reached your partner removes both files, only if both are exactly as the run wrote them. The scheduled-run hand-off is these files ([Graduating to a scheduled run](#graduating-to-a-scheduled-run)). Contract: [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md#accept-invocation).
 
 ## Choosing how the exchange handles its files
 
@@ -433,7 +433,7 @@ Job state is memory-only, so restarting the server cancels an exchange still run
 
 Within one server lifetime, reloading or reopening the console from the same browser finds an exchange still running and picks it back up. Leaving the page does not stop the exchange; only discarding it does.
 
-The endpoint contract, request schema, working-directory layout and file permissions, and gate and startup rules are in [SERVER_JOB_API.md](spec/SERVER_JOB_API.md).
+The endpoint contract, request schema, and gate and startup rules are in [SERVER_JOB_API.md](spec/SERVER_JOB_API.md); the working-directory layout and file permissions are in [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md).
 
 ## What the console does without the CLI
 
@@ -457,5 +457,6 @@ The console runs `alcove` to create an invitation, accept one, run an exchange, 
 - [CLI.md](CLI.md) - the command-line tool the console drives, and the reference for a run that has graduated to a schedule
 - [DEPLOYMENT.md](DEPLOYMENT.md) - the container image, the account it runs as, network requirements, and restricting the container's outbound network access
 - [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) - the field-level meaning of every setting the console composes into a configuration
-- [SERVER_JOB_API.md](spec/SERVER_JOB_API.md) - the endpoint contract, request schema, working-directory layout, and gate and startup rules behind the console
+- [SERVER_JOB_API.md](spec/SERVER_JOB_API.md) - the endpoint contract, request schema, and gate and startup rules behind the console
+- [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md) - the working-directory layout, the CLI subprocess invocations, the event relay, and the job lifetime behind the console
 - [SECURITY_DESIGN.md](SECURITY_DESIGN.md#single-party-console-trust-boundary) - the single-party trust invariant the console rests on

@@ -532,5 +532,6 @@ The spec-tier counterparts that specify how these controls are built:
 - [CREDENTIAL_STORAGE.md](spec/CREDENTIAL_STORAGE.md) - the owner-only on-disk write path for the key file, signing identity, and result CSV
 - [CANONICAL_ENCODING.md](spec/CANONICAL_ENCODING.md) - the RFC 8785 byte encoding receipts and commitments are computed over
 - [SERVER_JOB_API.md](spec/SERVER_JOB_API.md) - the console's server-side job API
+- [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md) - the console's CLI subprocess and the re-validation of its relayed events
 - [MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md) and [MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md) - the managed exchange lifecycle and its persisted record
 - [COMPLIANCE.md](COMPLIANCE.md) - the NIST SP 800-53 control mapping and Section 508 status

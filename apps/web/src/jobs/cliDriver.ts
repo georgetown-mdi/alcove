@@ -46,7 +46,7 @@ import type { RelayEvent } from "@jobContract/relayEvent";
  * supervisor reading one job stream tells a relay degradation from a CLI notice
  * by the field alone.
  *
- * docs/spec/SERVER_JOB_API.md (Warning sources on the job stream) is the
+ * docs/spec/SERVER_JOB_SUBPROCESS.md (Warning sources on the job stream) is the
  * registry every value is described in, and where a new synthesized notice
  * claims one. A value here that collides with a CLI one fails
  * relayWarningSources.test.ts.

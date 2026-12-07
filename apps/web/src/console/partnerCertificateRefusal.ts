@@ -19,7 +19,7 @@ import type { ExchangeSeat } from "@exchange/exchangeRun";
  * The refusal is identified from the whole literal core raised, found in the
  * failure text the relay delivered. That text holds the refusal whole on the
  * path the seat reads -- the relayed cause chain, whose per-link budget is
- * wider than any of the five (docs/spec/SERVER_JOB_API.md, the terminal error's
+ * wider than any of the five (docs/spec/SERVER_JOB_SUBPROCESS.md, the terminal error's
  * cause chain) -- and a refusal that arrives cut reaches the operator in core's
  * own words, which name the cause correctly and a remedy they have to translate.
  */

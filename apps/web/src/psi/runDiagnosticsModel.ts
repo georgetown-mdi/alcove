@@ -2,7 +2,7 @@
  * The pure model behind the console's "Diagnostics and recovery" card: the two
  * per-run controls for a run that misbehaves (capture a detailed log, sweep a
  * shared folder's leftover protocol files) and what the card refuses before
- * the run starts (docs/spec/SERVER_JOB_API.md, "The per-run controls").
+ * the run starts (docs/spec/SERVER_JOB_SUBPROCESS.md, "The per-run controls").
  */
 
 /** The operator's per-run diagnostic and recovery choices for one exchange. */

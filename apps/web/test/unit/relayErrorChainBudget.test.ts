@@ -394,7 +394,7 @@ describe("the relayed chain is the relay's own derivation, never the source's", 
     // outgoing event, not even under a name of the source's own choosing. This
     // says nothing about a sibling ARRAY field the source sent under its own
     // name -- those take the per-value escape with no entry-count bound (see
-    // docs/spec/SERVER_JOB_API.md).
+    // docs/spec/SERVER_JOB_SUBPROCESS.md).
     expect(JSON.stringify(event)).not.toContain(flood[0]);
   });
 
