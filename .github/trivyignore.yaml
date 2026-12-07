@@ -40,23 +40,4 @@
 #       statement: "why this was accepted"
 #       expired_at: 2026-01-01
 
-vulnerabilities:
-  - id: CVE-2026-124709
-    purls:
-      - pkg:apk/alpine/libcrypto3
-      - pkg:apk/alpine/libssl3
-    statement: "A denial of service through a memory leak in OpenSSL's QUIC stream handling, in the Alpine packages of the default and SFTP relay images (3.5.9-r0, fixed in 3.5.9-r2). No Alcove role reaches it: node bundles its own OpenSSL and links neither library, and the images' other users of them (apk, busybox ssl_client, libldap and the Samba client tools) speak TLS over TCP, never QUIC, and libarchive uses libcrypto3 only, for hashing and encryption, with no network connections; measured with ldd and apk info -r on both images built from staging on 2026-12-01. Cleared by moving node:26-alpine to a digest whose libcrypto3 and libssl3 are 3.5.9-r2 or later in both Dockerfiles that pin it: the default image's (docs/spec/DEPENDENCY_PINS.md, Bumping the default base image) and the SFTP relay image's (packages/sftp-relay/Dockerfile, a separate pin); the index published 2026-12-01 still carries 3.5.9-r0. The entry comes out only once both images carry a fixed digest."
-    expired_at: 2026-12-15
-  - id: CVE-2026-107494
-    purls:
-      - pkg:apk/alpine/libcrypto3
-      - pkg:apk/alpine/libssl3
-    statement: "A denial of service through unbounded QUIC frame queueing in OpenSSL, in the Alpine packages of the default and SFTP relay images (3.5.9-r0, fixed in 3.5.10-r0). No Alcove role reaches it: node bundles its own OpenSSL and links neither library, and the images' other users of them (apk, busybox ssl_client, libldap and the Samba client tools) speak TLS over TCP, never QUIC, and libarchive uses libcrypto3 only, for hashing and encryption, with no network connections; measured with ldd and apk info -r on both images built from staging on 2026-12-01. Cleared by moving node:26-alpine to a digest whose libcrypto3 and libssl3 are 3.5.10-r0 or later in both Dockerfiles that pin it: the default image's (docs/spec/DEPENDENCY_PINS.md, Bumping the default base image) and the SFTP relay image's (packages/sftp-relay/Dockerfile, a separate pin); the index published 2026-12-01, still the latest on 2026-12-02, carries 3.5.9-r0. The entry comes out only once both images carry a fixed digest."
-    expired_at: 2026-12-15
-  - id: CVE-2026-140044
-    purls:
-      - pkg:apk/alpine/busybox
-      - pkg:apk/alpine/busybox-binsh
-      - pkg:apk/alpine/ssl_client
-    statement: "Information disclosure by BusyBox's httpd applet serving an unconfigured document root, in the Alpine busybox, busybox-binsh and ssl_client packages of the default and SFTP relay images (1.37.0-r31, fixed in 1.37.0-r32). No Alcove role reaches it: busybox in both images is built without the httpd applet (busybox --list omits it), no httpd link exists, and neither image's entrypoint nor any file under /etc, /usr/local/bin, /app or /opt names httpd; measured on both images built from staging on 2026-12-02 for linux/arm64. Cleared by moving node:26-alpine to a digest whose busybox, busybox-binsh and ssl_client are 1.37.0-r32 or later in both Dockerfiles that pin it: the default image's (docs/spec/DEPENDENCY_PINS.md, Bumping the default base image) and the SFTP relay image's (packages/sftp-relay/Dockerfile, a separate pin); the index published 2026-12-01, still the latest on 2026-12-02, carries 1.37.0-r31. The entry comes out only once both images carry a fixed digest."
-    expired_at: 2026-12-15
+vulnerabilities: []
