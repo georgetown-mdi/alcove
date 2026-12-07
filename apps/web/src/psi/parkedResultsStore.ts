@@ -34,6 +34,7 @@ import type {
   ParkedResults,
   ParkedResultsEntry,
   ParkedRunResults,
+  RefusedRunResults,
   RunReceiptOnly,
   TooLargeRunResults,
   WrittenRunResults,
@@ -220,17 +221,18 @@ export async function recordResultsWrittenToFolder(
  * Record that this browser would not store a run's results, so the operator meets
  * a named state at the next visit rather than finding nothing where results
  * should be. The entry holds no rows, which is what lets it be written where the
- * results themselves were refused.
+ * results themselves were refused; it holds the run's signed receipt where the
+ * caller passes one.
  *
- * @throws if even this entry cannot be written; the caller has no state left to
- *   record and reports the run to the diagnostic log instead.
+ * @throws if this entry cannot be written; the caller reports it to the
+ *   diagnostic log, or records a smaller entry in its place.
  */
 export async function recordParkedResultsRefusal(
   id: string,
-  runAt: string,
+  refused: RefusedRunResults,
   now: number = Date.now(),
 ): Promise<void> {
-  await appendEntry(id, { kind: "storage-refused", runAt }, now);
+  await appendEntry(id, refused, now);
 }
 
 /**

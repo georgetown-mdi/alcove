@@ -181,7 +181,11 @@ describe("a saved exchange's receipt setting", () => {
     );
     await expect
       .element(
-        page.getByText("Your partner has to sign receipts for this exchange"),
+        page.getByText(
+          "Your partner has to sign receipts for this exchange too: each run " +
+            "stops if they do not. The first run accepts the certificate " +
+            "your partner signs with, and later runs refuse any other.",
+        ),
       )
       .toBeInTheDocument();
     await userEvent.click(saveButton());
@@ -226,7 +230,8 @@ describe("a saved exchange's receipt setting", () => {
       .element(
         page.getByText(
           "Each run stops until your partner turns off receipts for this " +
-            "exchange too.",
+            "exchange too. This also forgets the certificate your partner " +
+            "signs with.",
         ),
       )
       .toBeInTheDocument();

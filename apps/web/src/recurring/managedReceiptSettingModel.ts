@@ -65,12 +65,14 @@ export function receiptSettingPartnerNote(
     case "turn-on":
       return (
         "Your partner has to sign receipts for this exchange too: each run " +
-        "stops if they do not."
+        "stops if they do not. The first run accepts the certificate your " +
+        "partner signs with, and later runs refuse any other."
       );
     case "turn-off":
       return (
         "Each run stops until your partner turns off receipts for this " +
-        "exchange too."
+        "exchange too. This also forgets the certificate your partner " +
+        "signs with."
       );
     case "switch":
       return (

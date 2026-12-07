@@ -1659,12 +1659,35 @@ describe("a scheduled run's results wait for the next visit", () => {
   test("a refused write records its named state, holding no rows", async () => {
     const created = await createRunnableExchange(newExchange());
 
-    await recordParkedResultsRefusal(created.id, RUN_AT);
+    await recordParkedResultsRefusal(created.id, {
+      kind: "storage-refused",
+      runAt: RUN_AT,
+    });
 
     const read = await readParkedResults(created.id);
     expect(read.kind === "parked" && read.results.entries).toEqual([
       { kind: "storage-refused", runAt: RUN_AT },
     ]);
+  });
+
+  test("a refused write keeps the run's signed receipt, and reads it back", async () => {
+    const created = await createRunnableExchange(newExchange());
+
+    await recordParkedResultsRefusal(created.id, {
+      kind: "storage-refused",
+      runAt: RUN_AT,
+      receipt: {
+        kind: "kept",
+        fileName: "alcove-receipt-2026-03-01.json",
+        receipt: new Blob(['{"signed":true}'], { type: "application/json" }),
+      },
+    });
+
+    const read = await readParkedResults(created.id);
+    const entry = read.kind === "parked" ? read.results.entries[0] : undefined;
+    if (entry?.kind !== "storage-refused" || entry.receipt?.kind !== "kept")
+      throw new Error("the refused entry did not keep the receipt");
+    expect(await entry.receipt.receipt.text()).toBe('{"signed":true}');
   });
 
   test("the stated retention is applied on every read, and takes the bytes with it", async () => {
@@ -1728,7 +1751,10 @@ describe("a scheduled run's results wait for the next visit", () => {
     // would destroy whatever the refused value holds.
     await expect(parkRunResults(created.id, parkedRun())).rejects.toThrow();
     await expect(
-      recordParkedResultsRefusal(created.id, RUN_AT),
+      recordParkedResultsRefusal(created.id, {
+        kind: "storage-refused",
+        runAt: RUN_AT,
+      }),
     ).rejects.toThrow();
     expect(await rawParkedStored(created.id)).toEqual(stored);
   });

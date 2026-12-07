@@ -116,6 +116,31 @@ describe("the rows a returning operator reads", () => {
     expect(row.summary).toContain("completed and filed its disclosure");
   });
 
+  test("offer a refused run's receipt, or say it is gone with the results", () => {
+    const receipt = new Blob(["{}"], { type: "application/json" });
+    const [lost, kept] = parkedResultsRows({
+      version: PARKED_RESULTS_VERSION,
+      entries: [
+        {
+          kind: "storage-refused",
+          runAt: EARLIER,
+          receipt: { kind: "kept", fileName: "alcove-receipt-a.json", receipt },
+        },
+        { kind: "storage-refused", runAt: LATER, receiptNotKept: true },
+      ],
+    });
+    expect(kept.summary).toBe(
+      "This browser would not store this run's results, so they are gone. " +
+        "The run itself completed and filed its disclosure. Its signed " +
+        "receipt is ready to download.",
+    );
+    expect(lost.summary).toBe(
+      "This browser would not store this run's results or its signed " +
+        "receipt, so they are gone. The run itself completed and filed its " +
+        "disclosure.",
+    );
+  });
+
   test("show each run's own removal date, the retention counted from its run", () => {
     const [refused, parked] = parkedResultsRows(results());
     // A week between the runs is a week between their removals: the retention is

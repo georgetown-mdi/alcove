@@ -377,7 +377,10 @@ describe("what a completed unattended run leaves for the next visit", () => {
 
     // A named state under the same run instant, so the operator meets it at the
     // next visit rather than finding nothing where results should be.
-    expect(mockedRefusal).toHaveBeenCalledWith(RECORD.id, RUN_AT);
+    expect(mockedRefusal).toHaveBeenCalledWith(RECORD.id, {
+      kind: "storage-refused",
+      runAt: RUN_AT,
+    });
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });
@@ -871,6 +874,57 @@ describe("the signed receipt of a scheduled run of an exchange that signs", () =
       "alcove-receipt-Riverbend-quarterly-2026-03-01T09-00-00-000Z.json",
     );
     expect(await verifies(await kept.receipt.text(), receipt)).toBe("verified");
+  });
+
+  test("is kept on the refused state when this browser will not store the results", async () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    const receipt = await signedReceipt();
+    mockedRun.mockImplementation((config) =>
+      Promise.resolve(signedRun(config, receipt, true)),
+    );
+    mockedPark.mockRejectedValue(new Error("the quota refused it"));
+    mockedRefusal.mockResolvedValue(undefined);
+
+    await browserScheduleTickSeams(new AbortController().signal).runAttempt(
+      attempt(),
+    );
+
+    expect(mockedRefusal).toHaveBeenCalledTimes(1);
+    const [id, refused] = mockedRefusal.mock.calls[0];
+    expect(id).toBe(RECORD.id);
+    expect(refused.kind).toBe("storage-refused");
+    expect(refused.runAt).toBe(RUN_AT);
+    expect(refused.receiptNotKept).toBeUndefined();
+    const kept = refused.receipt;
+    if (kept?.kind !== "kept") throw new Error("the receipt was not kept");
+    expect(kept.fileName).toBe(
+      "alcove-receipt-Riverbend-quarterly-2026-03-01T09-00-00-000Z.json",
+    );
+    expect(await verifies(await kept.receipt.text(), receipt)).toBe("verified");
+    warn.mockRestore();
+  });
+
+  test("is recorded as not kept when this browser will not store it either", async () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    const receipt = await signedReceipt();
+    mockedRun.mockImplementation((config) =>
+      Promise.resolve(signedRun(config, receipt, true)),
+    );
+    mockedPark.mockRejectedValue(new Error("the quota refused it"));
+    mockedRefusal
+      .mockRejectedValueOnce(new Error("the quota refused the receipt"))
+      .mockResolvedValue(undefined);
+
+    await browserScheduleTickSeams(new AbortController().signal).runAttempt(
+      attempt(),
+    );
+
+    expect(mockedRefusal).toHaveBeenCalledTimes(2);
+    expect(mockedRefusal.mock.calls[1]).toEqual([
+      RECORD.id,
+      { kind: "storage-refused", runAt: RUN_AT, receiptNotKept: true },
+    ]);
+    warn.mockRestore();
   });
 
   test("is kept beside a result too large to keep", async () => {

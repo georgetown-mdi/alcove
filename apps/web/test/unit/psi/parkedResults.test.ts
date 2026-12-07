@@ -101,6 +101,7 @@ describe("what a stored set of parked results admits", () => {
           directoryName: "Riverbend results",
           receipt,
         }),
+        results({ kind: "storage-refused", runAt: RUN_AT, receipt }),
       ])
         expect(parseParkedResults(value)).toEqual(value);
     }
@@ -121,12 +122,21 @@ describe("what a stored set of parked results admits", () => {
         } as unknown as ParkedRunResults),
       ),
     ).toThrow();
+  });
+
+  test("round-trips a refused run whose receipt was not kept either", () => {
+    const value = results({
+      kind: "storage-refused",
+      runAt: RUN_AT,
+      receiptNotKept: true,
+    });
+    expect(parseParkedResults(value)).toEqual(value);
     expect(() =>
       parseParkedResults(
         results({
           kind: "storage-refused",
           runAt: RUN_AT,
-          receipt: kept,
+          receiptNotKept: false,
         } as unknown as ParkedRunResults),
       ),
     ).toThrow();

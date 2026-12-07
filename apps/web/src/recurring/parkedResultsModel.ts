@@ -202,8 +202,11 @@ function resultsSummary(entry: ParkedResultsEntry): string {
   switch (entry.kind) {
     case "storage-refused":
       return (
-        "This browser would not store this run's results, so they are gone. " +
-        "The run itself completed and filed its disclosure."
+        (entry.receiptNotKept === true
+          ? "This browser would not store this run's results or its signed " +
+            "receipt, so they are gone. "
+          : "This browser would not store this run's results, so they are " +
+            "gone. ") + "The run itself completed and filed its disclosure."
       );
     case "too-large":
       return tooLargeSummary(entry);

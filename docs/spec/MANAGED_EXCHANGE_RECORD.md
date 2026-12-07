@@ -2351,20 +2351,23 @@ optional `pairTableFactors`, the two declared record counts described under
 | --- | --- | --- |
 | Results | `fileName` (the download name: the exchange's label and the run's stamp), `csv` (the results file as a `Blob`), optional `matchedRecordCount`, optional `fallback` (`"ungranted"` \| `"write-failed"`), optional `receipt` | The run's results, waiting for the operator; `fallback` names why a granted folder did not take them, and is absent where no grant was held |
 | Written | `kind: "written"`, `fileName`, `directoryName` (the granted folder's own name, the leaf a handle reports -- no path is disclosed to the app), optional `matchedRecordCount`, optional `receipt` | The run's results are in the granted folder; this entry is the note saying where, and holds no rows |
-| Storage refused | `kind: "storage-refused"` | This browser would not store that run's results; the rows are gone and the run itself stands |
+| Storage refused | `kind: "storage-refused"`, optional `receipt`, optional `receiptNotKept` (`true`) | This browser would not store that run's results; the rows are gone and the run itself completed. `receiptNotKept` is present where the run's signed receipt was to be kept here and this browser would not store it either |
 | Too large | `kind: "too-large"`, `resultBytes` (what the results file weighed), optional `matchedRecordCount`, optional `fallback` (`"ungranted"` \| `"write-failed"`), optional `receipt` | The run's results were above the size this browser keeps; none of them are here, none were shortened to fit, and the run itself stands. `fallback` names which folder outcome preceded the bound, on the same values the results shape holds, and is absent where no grant was held |
 | Receipt | `kind: "receipt"`, `receipt` | The run signed a receipt and produced no results file |
 
-**A signed receipt goes where the results go.** A scheduled run of an exchange
-that signs files its signed receipt as it files its results, under the name
-`alcove-receipt-<label>-<stamp>.json`, stamped as the results file is. The
-`receipt` field says where it went: `{kind: "written", fileName, directoryName}`
-where the granted folder took it, or `{kind: "kept", fileName, receipt}` holding
-the receipt as a `Blob` where no grant was held or the write failed. The receipt
-is written to the folder apart from the results, and kept whatever the results
-weighed. The storage-refused shape holds no receipt: where the receipt was to
-be kept here with the refused results, the diagnostic log states that it was not
-stored either.
+**A signed receipt is filed by the rule its results follow.** A scheduled run of
+an exchange that signs files its signed receipt as it files its results, under
+the name `alcove-receipt-<label>-<stamp>.json`, stamped as the results file is.
+The `receipt` field says where it went: `{kind: "written", fileName,
+directoryName}` where the granted folder took it, or `{kind: "kept", fileName,
+receipt}` holding the receipt as a `Blob` where no grant was held or the write
+failed. The receipt and the results are written separately, each to the folder
+when its own write succeeds and kept in this browser otherwise, so the two can
+land in different places; the run's entry records where each went. The receipt
+is kept whatever the results weighed. Where this browser would not store the
+results, the storage-refused entry holds the `receipt` field, and where it
+would not store that entry either, the run records the storage-refused entry
+with `receiptNotKept` in place of a kept receipt.
 
 A written entry is the one results shape that leaves no row value at rest in the
 browser: the rows are in the operator's own folder, under whatever protection
@@ -2480,7 +2483,8 @@ value.
 
 **What the format literal does and does not decide.** An optional field added to
 a shape -- `fallback` on the results and too-large shapes, `receipt` on those and
-the written shape -- or a shape added beside them, as the receipt shape is, leaves
+the written and storage-refused shapes, `receiptNotKept` on the storage-refused
+shape -- or a shape added beside them, as the receipt shape is, leaves
 `alcove-parked-results/v2` where it is. Moving it would refuse every entry an
 operator has not collected yet, which is the loss the reader-rejects-unknown rule
 exists to bound rather than to cause. A newer build reads an entry holding no

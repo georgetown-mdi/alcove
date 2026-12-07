@@ -460,9 +460,10 @@ async function runUnattendedAttempt(
  * outcome. A refusal the store will not even record the state of ends in the
  * diagnostic log, which is all that is left.
  *
- * A run that signed a receipt delivers it the same way, beside its results
- * ({@link deliverUnattendedReceipt}). A run with no results table -- a
- * count-only run, or one whose agreed terms give this party no output --
+ * A run that signed a receipt delivers it by the same rule in a write of its
+ * own ({@link deliverUnattendedReceipt}), so the two can land in different
+ * places, and the entry records where each went. A run with no results table
+ * -- a count-only run, or one whose agreed terms give this party no output --
  * delivers only that receipt, where it signed one: there is no results file to
  * write or keep, and the run's own bookkeeping already states what it did.
  */
@@ -536,20 +537,50 @@ async function deliverUnattendedResults(
       error,
     );
   }
-  if (receipt?.kind === "kept")
-    log.warn(
-      `scheduled managed exchange ${id}: the run's signed receipt was to be ` +
-        `kept with its results, so this browser did not store it either`,
-    );
+  await recordUnattendedRefusal(id, runAt, receipt);
+}
+
+/**
+ * Record that this browser would not store a run's results, keeping the run's
+ * signed receipt on that entry where it signed one, so the next visit offers
+ * the receipt as it does for a run with no results file. Where the store will
+ * not take a kept receipt either, the entry records that it was not kept. Never
+ * rejects: a state the store will not take leaves only the diagnostic log.
+ */
+async function recordUnattendedRefusal(
+  id: string,
+  runAt: string,
+  receipt: RunReceiptDelivery | undefined,
+): Promise<void> {
+  if (receipt !== undefined) {
+    try {
+      await recordParkedResultsRefusal(id, {
+        kind: "storage-refused",
+        runAt,
+        receipt,
+      });
+      return;
+    } catch (error) {
+      log.warn(
+        `scheduled managed exchange ${id}: this browser would not store the ` +
+          `run's signed receipt either:`,
+        error,
+      );
+    }
+  }
   try {
     // The smallest entry there is, written where a larger one just failed; the
-    // run's declared counts and its receipt are left off it for that reason.
-    await recordParkedResultsRefusal(id, runAt);
+    // run's declared counts are left off it for that reason.
+    await recordParkedResultsRefusal(id, {
+      kind: "storage-refused",
+      runAt,
+      ...(receipt?.kind === "kept" ? { receiptNotKept: true } : {}),
+    });
   } catch (error) {
     log.error(
       `scheduled managed exchange ${id}: this browser would not store the ` +
         `run's results, and would not record that either; the run itself ` +
-        `stands and its disclosure is filed:`,
+        `completed and its disclosure is filed:`,
       error,
     );
   }

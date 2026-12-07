@@ -421,7 +421,11 @@ const FAILING_SITES: ReadonlyArray<FailingSite> = [
   {
     name: "recordParkedResultsRefusal",
     refused: on(RESULTS, "put"),
-    act: (record) => recordParkedResultsRefusal(record.id, AT),
+    act: (record) =>
+      recordParkedResultsRefusal(record.id, {
+        kind: "storage-refused",
+        runAt: AT,
+      }),
   },
   {
     name: "clearParkedResults",
@@ -522,7 +526,10 @@ describe("every transaction asks the durability its mode needs and closes", () =
     await markManagedExchangeImported(configuration.id, AT);
     await markManagedExchangeKeyImported(configuration.id, AT);
     await clearManagedExchangeTermsProposal(configuration.id);
-    await recordParkedResultsRefusal(record.id, AT);
+    await recordParkedResultsRefusal(record.id, {
+      kind: "storage-refused",
+      runAt: AT,
+    });
     await readParkedResults(record.id);
     await clearParkedResults(record.id);
     await appendDisclosureRecordToStore(record.id, await disclosureRecord());

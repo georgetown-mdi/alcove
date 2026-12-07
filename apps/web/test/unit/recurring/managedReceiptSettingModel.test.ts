@@ -82,12 +82,16 @@ describe("what the setting says of the partner's side", () => {
     );
   });
 
-  test("turning signing on or off asks the partner to match it", () => {
-    expect(receiptSettingPartnerNote("turn-on", "inviter")).toContain(
-      "Your partner has to sign receipts for this exchange too",
+  test("turning signing on or off asks the partner to match it, and says what becomes of their certificate", () => {
+    expect(receiptSettingPartnerNote("turn-on", "inviter")).toBe(
+      "Your partner has to sign receipts for this exchange too: each run " +
+        "stops if they do not. The first run accepts the certificate your " +
+        "partner signs with, and later runs refuse any other.",
     );
-    expect(receiptSettingPartnerNote("turn-off", "acceptor")).toContain(
-      "until your partner turns off receipts for this exchange too",
+    expect(receiptSettingPartnerNote("turn-off", "acceptor")).toBe(
+      "Each run stops until your partner turns off receipts for this " +
+        "exchange too. This also forgets the certificate your partner " +
+        "signs with.",
     );
     expect(receiptSettingPartnerNote("none", "inviter")).toBeUndefined();
   });

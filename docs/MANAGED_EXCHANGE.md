@@ -373,11 +373,14 @@ and time, so a later run never overwrites an earlier one. A count-only run, or
 one whose terms give this party no output, writes no file.
 
 **A signed receipt goes with the results.** A scheduled run of an exchange that
-signs receipts writes its signed receipt beside its results, named like them,
-or keeps it in this browser when the folder cannot take it. A run with no results file keeps its receipt
-the same way. The exchange's page offers a kept receipt for download beside
-the results, and the clear control removes it with them. A kept receipt holds
-no row of your data.
+signs receipts writes its signed receipt to the folder, named like its results,
+or keeps it in this browser when the folder cannot take it. The receipt and the
+results are written separately, so one can land in the folder while the other
+is kept here; the exchange's page says where each went. A run with no results
+file keeps its receipt the same way, and so does a run whose results this
+browser would not store. The exchange's page offers a kept receipt for
+download, and the clear control removes it with the results. A kept receipt
+holds no row of your data.
 
 An attended re-run also writes its results into the working folder, beside the
 download its completion screen offers. Where the browser asks again for folder
@@ -635,8 +638,8 @@ states the same uncertain disclosure line as above.
 An exchange saved from a run that signed a receipt keeps signing: each run
 signs with the signing identity that run used, and checks the partner's
 certificate against the fingerprint the partner presented then. It runs on a
-schedule as any exchange does, and each scheduled run's signed receipt goes
-where its results go (see [Where a scheduled run's results
+schedule as any exchange does, and each scheduled run files its signed receipt
+by the rule its results follow (see [Where a scheduled run's results
 go](#where-a-scheduled-runs-results-go)). Four states stop its runs, and none
 offers a retry:
 

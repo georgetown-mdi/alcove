@@ -6,8 +6,9 @@
  * A run with nobody present has no taker for its result file. The run writes the
  * file into the exchange's working folder and leaves only a note of where it went;
  * whenever that grant or write does not hold, it keeps the results CSV here, beside the record it ran from, until the operator
- * returns for it. A run that signed a receipt files it the same way, beside its
- * results or on its own where the run produced none.
+ * returns for it. A run that signed a receipt files it by the same rule in a
+ * write of its own, so the receipt and the results can land in different
+ * places; the run's entry says where each went.
  *
  * What this holds at rest is NOT what the managed record and the accounting of
  * disclosures hold. Those hold presence, shape, and aggregate counts; an entry
@@ -68,8 +69,8 @@ interface ParkedRunEntry {
   pairTableFactors?: PairTableFactors;
 }
 
-/** Where a scheduled run's signed receipt went: into the granted folder beside
- * its results, or kept here as the run's results are kept. */
+/** Where a scheduled run's signed receipt went: into the granted folder, or
+ * kept here. */
 export type RunReceiptDelivery =
   | { kind: "written"; fileName: string; directoryName: string }
   | { kind: "kept"; fileName: string; receipt: Blob };
@@ -120,6 +121,12 @@ export interface WrittenRunResults extends ParkedRunEntry {
  * where results should be. */
 export interface RefusedRunResults extends ParkedRunEntry {
   kind: "storage-refused";
+  /** Where the run's signed receipt went, where it signed one and this
+   * browser stored the receipt or the note of it. */
+  receipt?: RunReceiptDelivery;
+  /** Set where the run signed a receipt that was to be kept here and this
+   * browser would not store it either, so it is gone with the results. */
+  receiptNotKept?: true;
 }
 
 /** A scheduled run whose results were larger than this browser keeps
@@ -233,6 +240,8 @@ const entrySchema: ZodType<ParkedResultsEntry> = z.discriminatedUnion("kind", [
     .object({
       ...runEntryFields,
       kind: z.literal("storage-refused"),
+      receipt: receiptDeliverySchema.optional(),
+      receiptNotKept: z.literal(true).optional(),
     })
     .strict(),
   z
