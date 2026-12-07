@@ -16,6 +16,7 @@ import "@mantine/core/styles.css";
 import {
   CLI_BUILT_IN_STUN_URI,
   RUN_IN_FLIGHT_EXPORT_NOTE,
+  identityFileExportNote,
   runElsewhereNotice,
 } from "@recurring/managedCronExportModel";
 import {
@@ -175,6 +176,44 @@ describe("the command-line export hands over two files", () => {
       expect(key.text).toContain(created.sharedSecret);
       // The panel hands the secret to the operator's disk, never to the screen.
       expect(app.container.textContent).not.toContain(created.sharedSecret);
+    } finally {
+      downloads.restore();
+    }
+  });
+
+  test("an exchange signing with this browser's identity names the identity file to save beside them", async () => {
+    const created = await createManagedExchange(
+      newExchange({
+        exchangeFile: composeManagedExchangeFile({
+          connection: { channel: "webrtc", host: "signaling.example.org" },
+          linkageTerms,
+          signing: {
+            mode: "certificate",
+            partnerFingerprint: `${"P".repeat(42)}A`,
+          },
+        }),
+        signingIdentity: { kind: "browser", fingerprint: `${"S".repeat(42)}A` },
+      }),
+    );
+    const downloads = captureDownloads();
+    try {
+      app.render(createElement(ManagedRunSurface, { id: created.id }));
+      await openExportPanel();
+
+      await expect
+        .element(
+          page.getByText(
+            identityFileExportNote({
+              path: "alcove-signing-identity-County-Health-Dept.json",
+              from: "browser",
+            }),
+          ),
+        )
+        .toBeInTheDocument();
+      await downloadBothFiles(downloads);
+      expect(downloads.captured[0].text).toContain(
+        "identity_file: alcove-signing-identity-County-Health-Dept.json",
+      );
     } finally {
       downloads.restore();
     }
