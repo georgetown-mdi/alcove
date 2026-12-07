@@ -8,12 +8,7 @@ import type { FileSyncOptions } from "@alcove/core";
 
 import { buildCli } from "../../../src/cliParser";
 import { loadConfig } from "../../../src/config/exchangeConfig";
-import {
-  detachAnchorsAlong,
-  editConfigInPlace,
-} from "../../../src/config/persist";
 import { saveKeyFile } from "../../../src/keyFile";
-import { parseSensitiveYaml } from "../../../src/sensitiveFile";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
 
@@ -590,8 +585,13 @@ describe("signing.identity_file", () => {
   });
 });
 
-describe("an edit to an anchored value", () => {
+describe("a YAML anchor or alias on the edited key's path", () => {
   const OTHER_FINGERPRINT = `${"A".repeat(42)}A`;
+
+  /** The 1-based line of `text` that contains `fragment`. */
+  function lineOf(text: string, fragment: string): number {
+    return text.split("\n").findIndex((line) => line.includes(fragment)) + 1;
+  }
 
   /** {@link FILEDROP} with `retention_disposition: &shared <value>` ahead of the terms. */
   function anchoredDisposition(value: string, rest: string): string {
@@ -601,139 +601,179 @@ describe("an edit to an anchored value", () => {
     ).concat(rest);
   }
 
-  function changeLines(stderr: string): string[] {
-    return stderr.split("\n").filter((line) => line.startsWith("  "));
+  /** {@link FILEDROP} with `signing: *s`, the block anchored under `about`. */
+  function aliasedSigning(): string {
+    return (
+      `${FILEDROP}about:\n  saved: &s\n    mode: certificate\n` +
+      "    identity_file: /run/signing/ours.json\n" +
+      `    partner_fingerprint: ${PARTNER_FINGERPRINT}\n` +
+      "signing: *s\n"
+    );
   }
 
-  test("leaves the terms that alias an option at their old value", async () => {
+  async function expectRefused(
+    args: readonly string[],
+    label: string,
+    line: number,
+  ): Promise<void> {
+    const text = fs.readFileSync(configFile, "utf8");
+    const { exit, stderr } = await runSet(args);
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain(
+      `uses a YAML anchor or alias for ${label} at line ${line}, so ` +
+        "alcove config set does not change it. Edit that line by hand.",
+    );
+    expect(fs.readFileSync(configFile, "utf8")).toBe(text);
+  }
+
+  describe("an anchored setting aliased by another key is refused, set or unset", () => {
+    test.each<[string, string, string[], string[], string]>([
+      [
+        "linkage_terms aliasing retain_files",
+        FILEDROP.replace(
+          "  path: /mnt/share/drop\n",
+          "  path: /mnt/share/drop\n  options:\n    retain_files: &flag false\n",
+        )
+          .replace("share_with_partner: false", "share_with_partner: *flag")
+          .replace("deduplicate: false", "deduplicate: *flag"),
+        ["--retain-files"],
+        ["--unset", "retain-files"],
+        "--retain-files",
+      ],
+      [
+        "linkage_terms.identity",
+        FILEDROP.replace(
+          "linkage_terms:\n",
+          "retention_disposition: &shared Test Party\nlinkage_terms:\n",
+        ).replace("identity: Test Party", "identity: *shared"),
+        ["retention_disposition=Records office"],
+        ["--unset", "retention_disposition"],
+        "retention_disposition",
+      ],
+      [
+        "signing.identity_file",
+        anchoredDisposition(
+          "/run/signing/ours.json",
+          "signing:\n  mode: certificate\n  identity_file: *shared\n",
+        ),
+        ["retention_disposition=/run/signing/other.json"],
+        ["--unset", "retention_disposition"],
+        "retention_disposition",
+      ],
+      [
+        "signing.partner_fingerprint",
+        anchoredDisposition(
+          PARTNER_FINGERPRINT,
+          "signing:\n  mode: certificate\n  partner_fingerprint: *shared\n",
+        ),
+        [`retention_disposition=${OTHER_FINGERPRINT}`],
+        ["--unset", "retention_disposition"],
+        "retention_disposition",
+      ],
+    ])("%s", async (_name, text, setArgs, unsetArgs, label) => {
+      seed(text);
+      const line = lineOf(text, "&");
+      await expectRefused(setArgs, label, line);
+      await expectRefused(unsetArgs, label, line);
+    });
+  });
+
+  test.each<[string, string[], string]>([
+    ["--unset identity-file", ["--unset", "identity-file"], "--identity-file"],
+    [
+      "--unset partner-fingerprint",
+      ["--unset", "partner-fingerprint"],
+      "--partner-fingerprint",
+    ],
+    [
+      "--partner-fingerprint",
+      ["--partner-fingerprint", OTHER_FINGERPRINT],
+      "--partner-fingerprint",
+    ],
+  ])(
+    "%s through a signing block written as an alias is refused",
+    async (_name, args, label) => {
+      const text = aliasedSigning();
+      seed(text);
+      expect(loaded().signing?.identityFile).toBe("/run/signing/ours.json");
+      await expectRefused(args, label, lineOf(text, "signing: *s"));
+    },
+  );
+
+  test("a key whose value is an alias is refused", async () => {
+    const text = FILEDROP.replace(
+      "  path: /mnt/share/drop\n",
+      "  path: /mnt/share/drop\n  options:\n    peer_timeout_ms: &t 1000\n" +
+        "    inactivity_timeout_ms: *t\n",
+    );
+    seed(text);
+    await expectRefused(
+      ["--inactivity-timeout", "5s"],
+      "--inactivity-timeout",
+      lineOf(text, "*t"),
+    );
+  });
+
+  test("an anchored block on the path is refused", async () => {
+    const text = FILEDROP.replace(
+      "  path: /mnt/share/drop\n",
+      "  path: /mnt/share/drop\n  options: &m { peer_timeout_ms: 1000 }\n",
+    ).concat("about:\n  copy: *m\n");
+    seed(text);
+    await expectRefused(
+      ["--connection-timeout", "30s"],
+      "--connection-timeout",
+      lineOf(text, "&m"),
+    );
+  });
+
+  test("a merge key in a block on the path is refused", async () => {
+    const text =
+      "%YAML 1.1\n---\nabout:\n  base: &base\n    peer_timeout_ms: 1000\n" +
+      FILEDROP.replace(
+        "  path: /mnt/share/drop\n",
+        "  path: /mnt/share/drop\n  options:\n    <<: *base\n",
+      );
+    seed(text);
+    expect(loadedOptions().peerTimeoutMs).toBe(1000);
+    await expectRefused(
+      ["--peer-timeout", "5m"],
+      "--peer-timeout",
+      lineOf(text, "<<"),
+    );
+  });
+
+  test("an anchor and alias off the path are left as written", async () => {
+    const anchors = [
+      "    peer_timeout_ms: &t 1000 # ours\n",
+      "    inactivity_timeout_ms: *t\n",
+      "retention_disposition: &who Test Party\n",
+      "  identity: *who\n",
+    ];
     seed(
       FILEDROP.replace(
         "  path: /mnt/share/drop\n",
-        "  path: /mnt/share/drop\n  options:\n    retain_files: &flag false # ours\n",
+        `  path: /mnt/share/drop\n  options:\n${anchors[0]}${anchors[1]}`,
       )
-        .replace(
-          "share_with_partner: false",
-          "share_with_partner: *flag # agreed",
-        )
-        .replace("deduplicate: false", "deduplicate: *flag"),
+        .replace("linkage_terms:\n", `${anchors[2]}linkage_terms:\n`)
+        .replace("  identity: Test Party\n", anchors[3]),
     );
-    const { exit, stderr } = await runSet(["--retain-files"]);
+    const { exit } = await runSet([
+      "--polling-frequency",
+      "5s",
+      "--connection-timeout",
+      "30s",
+    ]);
     expect(exit).toBe("");
-    expect(loadedOptions().retainFiles).toBe(true);
-    expect(loaded().linkageTerms).toMatchObject({
-      output: { shareWithPartner: false },
-      deduplicate: false,
+    expect(loadedOptions()).toMatchObject({
+      pollIntervalMs: 5000,
+      serverConnectTimeoutMs: 30_000,
+      peerTimeoutMs: 1000,
+      inactivityTimeoutMs: 1000,
     });
+    expect(loaded().linkageTerms?.identity).toBe("Test Party");
     const written = fs.readFileSync(configFile, "utf8");
-    expect(written).toContain("    share_with_partner: false # agreed\n");
-    expect(written).toContain("  deduplicate: false\n");
-    expect(changeLines(stderr)).toEqual([
-      "  connection.options.retain_files: false -> true",
-      expect.stringContaining("connection.options.lockless_rendezvous:"),
-      expect.stringContaining("connection.options.timestamp_in_filename:"),
-    ]);
-  });
-
-  test("leaves linkage_terms.identity at its old value", async () => {
-    seed(
-      FILEDROP.replace(
-        "linkage_terms:\n",
-        "retention_disposition: &who Test Party\nlinkage_terms:\n",
-      ).replace("identity: Test Party", "identity: *who"),
-    );
-    const { exit, stderr } = await runSet([
-      "retention_disposition=Records office",
-    ]);
-    expect(exit).toBe("");
-    expect(loaded().retentionDisposition).toBe("Records office");
-    expect(loaded().linkageTerms?.identity).toBe("Test Party");
-    expect(changeLines(stderr)).toEqual([
-      expect.stringMatching(/^ {2}retention_disposition: .* -> /),
-    ]);
-  });
-
-  test("leaves signing.identity_file at its old value", async () => {
-    seed(
-      anchoredDisposition(
-        "/run/signing/ours.json",
-        "signing:\n  mode: certificate\n  identity_file: *shared\n",
-      ),
-    );
-    const { exit, stderr } = await runSet([
-      "retention_disposition=/run/signing/other.json",
-    ]);
-    expect(exit).toBe("");
-    expect(loaded().retentionDisposition).toBe("/run/signing/other.json");
-    expect(loaded().signing?.identityFile).toBe("/run/signing/ours.json");
-    expect(changeLines(stderr)).toHaveLength(1);
-  });
-
-  test("leaves signing.partner_fingerprint at its old value", async () => {
-    seed(
-      anchoredDisposition(
-        PARTNER_FINGERPRINT,
-        "signing:\n  mode: certificate\n  partner_fingerprint: *shared\n",
-      ),
-    );
-    const { exit, stderr } = await runSet([
-      `retention_disposition=${OTHER_FINGERPRINT}`,
-    ]);
-    expect(exit).toBe("");
-    expect(loaded().retentionDisposition).toBe(OTHER_FINGERPRINT);
-    expect(loaded().signing?.partnerFingerprint).toBe(PARTNER_FINGERPRINT);
-    expect(changeLines(stderr)).toHaveLength(1);
-  });
-
-  test("an anchor with no alias takes the value given", async () => {
-    seed(anchoredDisposition("Filed", ""));
-    expect((await runSet(["retention_disposition=Shredded"])).exit).toBe("");
-    expect(loaded().retentionDisposition).toBe("Shredded");
-  });
-
-  test("removing an anchored value leaves its aliases at that value", async () => {
-    seed(
-      FILEDROP.replace(
-        "linkage_terms:\n",
-        "retention_disposition: &who Test Party\nlinkage_terms:\n",
-      ).replace("identity: Test Party", "identity: *who"),
-    );
-    expect((await runSet(["--unset", "retention_disposition"])).exit).toBe("");
-    expect(loaded().retentionDisposition).toBeUndefined();
-    expect(loaded().linkageTerms?.identity).toBe("Test Party");
-  });
-
-  test("detaches an anchored collection the path passes through", () => {
-    fs.writeFileSync(
-      configFile,
-      [
-        "outer: &outer",
-        "  inner: &inner",
-        "    value: &value 1 # on the anchor",
-        "    other: 2",
-        "copy_of_outer: *outer",
-        "copy_of_inner: *inner # on the alias",
-        "copy_of_value: *value",
-        "",
-      ].join("\n"),
-    );
-    const keyPath = ["outer", "inner", "value"];
-    const written = editConfigInPlace(
-      configFile,
-      (doc) => {
-        detachAnchorsAlong(doc, keyPath);
-        doc.setIn(keyPath, 5);
-      },
-      { write: false },
-    );
-    expect(parseSensitiveYaml(written, "test document")).toEqual({
-      outer: { inner: { value: 5, other: 2 } },
-      copy_of_outer: { inner: { value: 1, other: 2 } },
-      copy_of_inner: { value: 1, other: 2 },
-      copy_of_value: 1,
-    });
-    expect(written).not.toContain("&");
-    expect(written).not.toContain("*");
-    expect(written).toContain("# on the alias\n");
+    for (const line of anchors) expect(written).toContain(line);
   });
 });
 

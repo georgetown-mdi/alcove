@@ -1,7 +1,7 @@
 import type { ExchangeSpec } from "@alcove/core";
 import { parseExchangeSpec } from "@alcove/core";
 
-import { isMap } from "yaml";
+import { isAlias, isMap, isNode, isScalar } from "yaml";
 import type { Document } from "yaml";
 
 import { writeFileOwnerOnly } from "../fileUtils";
@@ -11,7 +11,6 @@ import { describeConfigSchemaError, readConfigDocument } from "./loaders";
 import {
   configFileLabel,
   configFileRefusal,
-  detachAnchorsAlong,
   editConfigInPlace,
   normalizeKeyPathSpelling,
 } from "./persist";
@@ -26,6 +25,8 @@ export type SettingValue = string | number | boolean;
  */
 export interface SettingEdit {
   keyPath: readonly string[];
+  /** The name a refusal of this edit gives the setting: the flag or key asked for. */
+  label: string;
   value: SettingValue | undefined;
   /**
    * Where set, a value the file already states is neither replaced nor
@@ -61,10 +62,11 @@ const RETAIN_MODE_IMPLIED = [
  * again before anything is written; a document that would not load is
  * refused and the file is left unchanged. Setting
  * `connection.options.retain_files` to true also writes the two options it
- * needs where neither the file nor the edits state them. An anchored value an
- * edit changes is first detached from its aliases ({@link detachAnchorsAlong}),
- * so a key the edits do not name keeps its value. Nothing is written
- * where nothing changed; otherwise the write is {@link writeFileOwnerOnly}'s.
+ * needs where neither the file nor the edits state them. An edit whose key
+ * path meets a YAML anchor, alias, or merge key is refused
+ * ({@link anchorLineAlong}): `setIn` changes an anchored scalar in place, so
+ * every alias of it would follow. Nothing is written where nothing changed;
+ * otherwise the write is {@link writeFileOwnerOnly}'s.
  *
  * @throws {UsageError} for a file that cannot be read or does not load, a
  *   refused edit, or an edited document that would not load.
@@ -83,9 +85,9 @@ export function persistOwnSettings(
   const changes: SettingChange[] = [];
   const serialized = editConfigInPlace(
     configPath,
-    (doc) => {
+    (doc, source) => {
       for (const edit of edits) {
-        const change = applyEdit(configPath, doc, edit);
+        const change = applyEdit(configPath, doc, source, edit);
         if (change !== undefined) changes.push(change);
       }
       const setsRetain = edits.some(
@@ -96,7 +98,11 @@ export function persistOwnSettings(
           normalizeKeyPathSpelling(configPath, doc, keyPath);
           if (doc.getIn(keyPath) !== undefined) continue;
           if (edits.some((edit) => samePath(edit.keyPath, keyPath))) continue;
-          const change = applyEdit(configPath, doc, { keyPath, value: true });
+          const change = applyEdit(configPath, doc, source, {
+            keyPath,
+            label: keyPath.join("."),
+            value: true,
+          });
           if (change !== undefined) changes.push(change);
         }
     },
@@ -134,19 +140,75 @@ function samePath(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((segment, i) => segment === b[i]);
 }
 
+/**
+ * The 1-based line in `source` of the first YAML anchor or alias on
+ * `keyPath`, or `undefined` where there is none: on the document, on each
+ * mapping the path passes through, on the key, or on its value; an alias used
+ * as a key in a mapping on the path; or a merge key (`<<`) there, which the
+ * loader honors in a `%YAML 1.1` document. A line is the key's own where the
+ * node has one, so an anchored block names the line holding `key: &name`.
+ */
+function anchorLineAlong(
+  doc: Document,
+  source: string,
+  keyPath: readonly string[],
+): number | undefined {
+  const lineAt = (offset: number): number =>
+    source.slice(0, offset).split("\n").length;
+  const startOf = (node: unknown, fallback: number): number =>
+    (isNode(node) ? node.range?.[0] : undefined) ?? fallback;
+  let node: unknown = doc.contents;
+  let offset = startOf(node, 0);
+  for (const segment of keyPath) {
+    if (isAliasOrAnchored(node)) return lineAt(offset);
+    if (!isMap(node)) return undefined;
+    const marked = node.items.find(
+      (pair) => isAlias(pair.key) || isMergeKey(pair.key),
+    );
+    if (marked !== undefined) return lineAt(startOf(marked.key, offset));
+    const pair = node.items.find(
+      (item) => isScalar(item.key) && item.key.value === segment,
+    );
+    if (pair === undefined) return undefined;
+    offset = startOf(pair.key, startOf(pair.value, offset));
+    if (isAliasOrAnchored(pair.key)) return lineAt(offset);
+    node = pair.value;
+  }
+  return isAliasOrAnchored(node) ? lineAt(offset) : undefined;
+}
+
+function isAliasOrAnchored(node: unknown): boolean {
+  return isAlias(node) || (isNode(node) && node.anchor !== undefined);
+}
+
+function isMergeKey(key: unknown): boolean {
+  return (
+    isScalar(key) &&
+    typeof key.value === "symbol" &&
+    key.value.description === "<<"
+  );
+}
+
 function applyEdit(
   configPath: string,
   doc: Document,
+  source: string,
   edit: SettingEdit,
 ): SettingChange | undefined {
   const { keyPath, value } = edit;
   normalizeKeyPathSpelling(configPath, doc, keyPath);
+  const anchorLine = anchorLineAlong(doc, source, keyPath);
+  if (anchorLine !== undefined)
+    throw configFileRefusal(
+      configPath,
+      `uses a YAML anchor or alias for ${edit.label} at line ${anchorLine}, ` +
+        "so alcove config set does not change it. Edit that line by hand.",
+    );
   const before: unknown = doc.getIn(keyPath);
   const stated = before !== undefined && before !== null;
   if (before === value || (value === undefined && !stated)) return undefined;
   if (edit.keepStatedValue !== undefined && stated)
     throw configFileRefusal(configPath, edit.keepStatedValue);
-  detachAnchorsAlong(doc, keyPath);
   try {
     if (value === undefined) {
       doc.deleteIn(keyPath);

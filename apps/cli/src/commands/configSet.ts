@@ -579,6 +579,7 @@ export async function handler(argv: Arguments): Promise<void> {
           refuseOffChannel(configPath, setting, loaded.connection.channel);
           return {
             keyPath: setting.keyPath,
+            label: settingLabel(setting),
             value,
             ...(setting.keepStatedValue !== undefined && {
               keepStatedValue: setting.keepStatedValue,

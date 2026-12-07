@@ -140,10 +140,11 @@ that promises, and what it does not, is bounded:
   it does not change keeps its bytes and comments. A comment on the line of a
   single value the edit changes is kept. What such an edit loses -- a comment
   on the line of a list or mapping it replaces, a flow collection rewritten
-  whole -- is listed in `docs/CLI.md`, Configuration. An edit `alcove config
-  set` makes to an anchored value, or to a value inside an anchored mapping,
-  leaves the keys that referred to it at their old values: each alias is
-  written out as the value it had (`detachAnchorsAlong`).
+  whole, an escaped value in a rewritten flow mapping spelled another way --
+  is listed in `docs/CLI.md`, Configuration. `alcove config set` refuses an
+  edit, writing nothing, where the setting's value or a mapping on its key
+  path has a YAML anchor, is an alias, or holds a merge key, and names that
+  line (`anchorLineAlong`, `apps/cli/src/config/settingsEdit.ts`).
 - **Not loaded: two `role` and `is_payload` pairs.** A `metadata` column
   stated as `role: payload` with `is_payload: false`, or `role: ignored` with
   `is_payload: true`, has no choice in the console's column step, so the console
