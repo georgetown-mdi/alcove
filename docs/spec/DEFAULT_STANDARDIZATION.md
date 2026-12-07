@@ -22,7 +22,7 @@ source. It does not cover the step functions themselves (see
 [Available functions](../EXCHANGE_REFERENCE.md#available-functions)), the
 regular-expression dialect they execute under or the normative `parse_date`
 semantics (see
-[PROTOCOL.md](PROTOCOL.md#transform-regular-expression-dialect)), or the rule
+[TRANSFORM_REGEX_DIALECT.md](TRANSFORM_REGEX_DIALECT.md#transform-regular-expression-dialect)), or the rule
 that binds a linkage field to an input column (see
 [PROTOCOL.md](PROTOCOL.md#linkage-participation-the-role-axis)). Intended
 readers are implementors, security auditors, and maintainers changing a
@@ -824,7 +824,7 @@ Result: eight digits, `YYYYMMDD`, for a date in 1900 or later. A value the
 input format cannot parse is dropped, as is one that parses to a date the
 calendar does not have; the normative parsing, two-digit-year, and
 calendar-check rules are in
-[PROTOCOL.md](PROTOCOL.md#transform-regular-expression-dialect).
+[TRANSFORM_REGEX_DIALECT.md](TRANSFORM_REGEX_DIALECT.md#transform-regular-expression-dialect).
 
 Two screens follow the parse, on the `YYYYMMDD` value:
 
@@ -2205,10 +2205,10 @@ role wins over the transform (see
 - [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md) - the configuration
   reference these defaults substitute for: the transformation and step schemas,
   the step-function catalog, and the metadata block
-- [PROTOCOL.md](PROTOCOL.md) - the regex dialect and `parse_date` semantics the
-  steps run under, the field-to-column binding rule, and how a standardized
-  value becomes a linkage key
-- [TRANSFORM_REGEX_DIALECT.md](TRANSFORM_REGEX_DIALECT.md) - the bounds on
+- [PROTOCOL.md](PROTOCOL.md) - the field-to-column binding rule, and how a
+  standardized value becomes a linkage key
+- [TRANSFORM_REGEX_DIALECT.md](TRANSFORM_REGEX_DIALECT.md) - the regex dialect
+  and `parse_date` semantics the steps run under, and the bounds on
   partner-authored transform patterns
 - [TRANSFORM_PARAMETER_BOUNDS.md](TRANSFORM_PARAMETER_BOUNDS.md) - the bounds on
   partner-authored transform parameters

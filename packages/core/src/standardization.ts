@@ -544,7 +544,7 @@ export const YEAR_FORMAT_TOKENS: readonly DateFormatToken[] = ["YYYY", "YY"];
  * 1969-2068 (the POSIX two-digit-year convention). A fixed constant, not a
  * clock read: both parties resolve every `YY` against this same number
  * (window edges pinned in standardization.test.ts; full window in
- * PROTOCOL.md).
+ * docs/spec/TRANSFORM_REGEX_DIALECT.md).
  */
 const TWO_DIGIT_YEAR_PIVOT = 68;
 
@@ -669,7 +669,7 @@ export function dateFormatComponents(
  * The characters a `parse_date` step emits for one date: the output format with
  * EVERY occurrence of each substituted token replaced by its (padded) component
  * value, in the fixed order all YYYY, then all MM, then all DD
- * (docs/spec/PROTOCOL.md). The factory renders through this, and so does the
+ * (docs/spec/TRANSFORM_REGEX_DIALECT.md). The factory renders through this, and so does the
  * terms-level collapse verdict below, which renders probe dates to measure what a
  * later step reads out of them -- so a layout the verdict measures is the one the
  * runtime actually emits.
@@ -1172,7 +1172,7 @@ function regexParamRefusalIssue(refusal: PatternRefusal): {
  * cap ({@link patternRefusal}, one compile for both) -- the same
  * engine and the same checks the linkage-terms gate applies, so the editor accepts
  * the patterns an exchange will execute and rejects what RE2 drops (backreferences,
- * lookaround) or what the gate would refuse as too large. See docs/spec/PROTOCOL.md.
+ * lookaround) or what the gate would refuse as too large. See docs/spec/TRANSFORM_REGEX_DIALECT.md.
  *
  * The length cap matches {@link MAX_TRANSFORM_PATTERN_LENGTH} (the same bound the
  * linkage-terms validation gate applies to wire patterns). The refine below

@@ -4,7 +4,7 @@
 // domain. That file pins the patterns/inputs where re2js and `new RegExp` AGREE
 // (its expected values are computed with `new RegExp`). This file pins the
 // inputs where they DIVERGE -- the documented RE2-vs-JavaScript class and
-// code-point differences (PROTOCOL.md) -- so the expected values CANNOT be
+// code-point differences (TRANSFORM_REGEX_DIALECT.md) -- so the expected values CANNOT be
 // computed with `new RegExp`; they are computed with re2js itself, mirroring the
 // standardization factories' use of the linearRegex wrapper.
 //

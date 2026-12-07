@@ -8,7 +8,7 @@ import { MatcherInputBase, RE2JS } from "re2js";
 // would hang it; re2js (RE2 semantics: linear time, no backtracking) closes
 // that class rather than screening for it. Pure JS, so the CLI and the
 // browser run the identical engine build, which PSI's byte-identical keys
-// require. The dialect is pinned in docs/spec/PROTOCOL.md ("Transform
+// require. The dialect is pinned in docs/spec/TRANSFORM_REGEX_DIALECT.md ("Transform
 // regular-expression dialect") and rejected at terms validation
 // (config/transformRegexDialect.ts) before any per-row run; there is no
 // fallback to `RegExp`, which would reopen the ReDoS hole.
@@ -283,7 +283,7 @@ function underScanBudget<T>(
 // its `$$` form before the engine sees it, which keeps it literal on every
 // release: `$0` (as in `$01`), and a `$<name>` that does not name a group, the
 // name running to the first `>` or space. The output is the one
-// docs/spec/PROTOCOL.md (Transform regular-expression dialect) requires.
+// docs/spec/TRANSFORM_REGEX_DIALECT.md (Transform regular-expression dialect) requires.
 const UNSTABLE_REPLACEMENT_SEQUENCE = /\$(?:\$|0|<([^> ]*)(>?))/g;
 
 function literalizeUnstableSequences(
@@ -317,7 +317,7 @@ export interface CompiledLinearRegex {
    * `String.prototype.replace` on two cases: a leading-zero reference (`$01`)
    * and an unknown `$<name>` are emitted literally here, where JavaScript
    * resolves the first to group 1 and substitutes empty for the second.
-   * Normative in docs/spec/PROTOCOL.md (Transform regular-expression
+   * Normative in docs/spec/TRANSFORM_REGEX_DIALECT.md (Transform regular-expression
    * dialect), applied here rather than left to the engine release; the cases
    * are checks in test/utils/linearRegex.test.ts. With a `budget`, the search
    * is charged to it ({@link ScanBudget}).

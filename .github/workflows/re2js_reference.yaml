@@ -12,7 +12,7 @@ name: re2js Reference Comparison
 #
 #   node scripts/compare-regex-with-re2.mjs
 #
-# The reference is C++ RE2 itself, the engine docs/spec/PROTOCOL.md names,
+# The reference is C++ RE2 itself, the engine docs/spec/TRANSFORM_REGEX_DIALECT.md names,
 # through the google-re2 wheel at the version scripts/re2-reference/requirements.txt
 # pins, which bundles its RE2 build; Go's regexp is a reimplementation of RE2,
 # not RE2.

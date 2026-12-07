@@ -162,12 +162,12 @@ export const UNCOVERED_VECTORS = [
   {
     vectors: "transform-regex-divergent-vectors.json",
     versionedBy:
-      "nothing: the transform dialect may change between releases, and the release notes name each change of meaning (docs/spec/PROTOCOL.md, Transform regular-expression dialect). packages/core/test/utils/linear-regex-golden.jsonl guards the engine.",
+      "nothing: the transform dialect may change between releases, and the release notes name each change of meaning (docs/spec/TRANSFORM_REGEX_DIALECT.md, Transform regular-expression dialect). packages/core/test/utils/linear-regex-golden.jsonl guards the engine.",
   },
   {
     vectors: "transform-regex-vectors.json",
     versionedBy:
-      "nothing: the transform dialect may change between releases, and the release notes name each change of meaning (docs/spec/PROTOCOL.md, Transform regular-expression dialect). packages/core/test/utils/linear-regex-golden.jsonl guards the engine.",
+      "nothing: the transform dialect may change between releases, and the release notes name each change of meaning (docs/spec/TRANSFORM_REGEX_DIALECT.md, Transform regular-expression dialect). packages/core/test/utils/linear-regex-golden.jsonl guards the engine.",
   },
   {
     vectors: "webrtc-interop-vectors.json",

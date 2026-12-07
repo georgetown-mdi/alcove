@@ -17,7 +17,7 @@
 // `new RegExp` agree: in-dialect patterns on BMP inputs that JS `RegExp` can
 // evaluate without catastrophic backtracking. They exclude the one
 // known divergence -- `.` matches a code point under RE2 but a UTF-16 code unit
-// under JS, so the two differ on a non-BMP input (documented in PROTOCOL.md) --
+// under JS, so the two differ on a non-BMP input (documented in TRANSFORM_REGEX_DIALECT.md) --
 // and the linear-time behavior on the former-ReDoS patterns, checked separately
 // (linearRegex.test.ts and the parse_date many-token vector below, which uses a
 // matching input so the JS reference terminates).
