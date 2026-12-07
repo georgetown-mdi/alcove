@@ -231,7 +231,7 @@ A scheduled exchange's page has a **Keep it running** section:
   the exchange saved, the one its runs use. Where a run would refuse that
   address, it says so and contacts no server.
   An exchange that runs over SFTP reaches no coordination server, so its check
-  has no such line.
+  has no such line; it shows one only when this computer is offline.
   It starts no run, does not contact the partner or test the relay, and changes
   nothing the next window depends on.
 

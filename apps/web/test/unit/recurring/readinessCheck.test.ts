@@ -239,7 +239,7 @@ describe("runReadinessCheck", () => {
   );
 
   test.each(["inviter", "acceptor"] as const)(
-    "an %s record that runs over SFTP reports no coordination server and probes nothing",
+    "an %s record that runs over SFTP reports no coordination server, probes nothing, and reports an offline computer",
     async (side) => {
       const probe = vi.fn(() => Promise.resolve(true));
       const record: ReadinessRecord = {
@@ -268,6 +268,14 @@ describe("runReadinessCheck", () => {
         "folder",
       ]);
       expect(readinessReady(report)).toBe(true);
+      const offline = await runReadinessCheck(record, {
+        ...readings,
+        isOnline: () => false,
+        probeSignalingServer: probe,
+      });
+      expect(offline.signaling).toBe("offline");
+      expect(readinessReady(offline)).toBe(false);
+      expect(probe).not.toHaveBeenCalled();
     },
   );
 });

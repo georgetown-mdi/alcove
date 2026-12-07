@@ -211,9 +211,9 @@ export function ManageExchangeOffer({
       </p>
       {sftp && (
         <p className={`${styles.small} ${styles.sub}`}>
-          Saving makes a sign-in key for the SFTP server in this browser, which
-          does not let the key be exported. The server&apos;s administrator adds
-          it to the account before the next run.
+          Saving makes a sign-in key for the SFTP server in this browser. The
+          browser does not let the key be exported. The server&apos;s
+          administrator adds it to the account before the next run.
         </p>
       )}
       {signs && (

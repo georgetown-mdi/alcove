@@ -196,8 +196,8 @@ function checkRecordSignaling(
 }
 
 /** Run every readiness check for the saved exchange `record`. Only a webrtc
- * exchange's runs reach a coordination server, so only its check has a
- * signaling result. */
+ * exchange's runs reach a coordination server, so only its check probes one;
+ * any other exchange's check reports only an offline computer. */
 export async function runReadinessCheck(
   record: ReadinessRecord,
   dependencies: ReadinessCheckDependencies = browserReadinessCheck,
@@ -206,7 +206,9 @@ export async function runReadinessCheck(
     dependencies.checkWorkingFolder(record.workingDirectoryHandle),
     record.exchangeFile.connection.channel === "webrtc"
       ? checkRecordSignaling(record, dependencies)
-      : undefined,
+      : dependencies.isOnline()
+        ? undefined
+        : ("offline" as const),
   ]);
   return {
     installedRuntime: dependencies.isInstalledRuntime(),
