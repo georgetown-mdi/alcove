@@ -994,7 +994,7 @@ describe("each leg's preflight names the mount it is about", () => {
   test("a split console's notices distinguish the two folders", () => {
     const dataRoot = tempDir("data");
     const inbound = tempDir("inbound");
-    fs.writeFileSync(path.join(inbound, "console-hello-48.json"), "");
+    fs.writeFileSync(path.join(inbound, "console-partner-lock.json"), "");
     const workdir = path.join(dataRoot, "current-job");
     const inboundWarnings = rendezvousStartupWarnings(
       inbound,
@@ -1482,7 +1482,7 @@ describe("rendezvousStartupWarnings emptiness branch", () => {
   test("the lead reaches the operator with its whole recovery", () => {
     // The sink caps what it renders, and the clause the cap would eat first is
     // the one that keeps the recovery from looking like "empty this folder".
-    const [lead] = renderedContentWarnings(["console-hello-48.json"]);
+    const [lead] = renderedContentWarnings(["console-partner-lock.json"]);
     expect(lead).toContain("an exchange refuses to start on");
     expect(lead).toContain('Turn on "Clear leftover exchange files"');
     expect(lead).toContain(
@@ -1613,10 +1613,10 @@ describe("rendezvousStartupWarnings emptiness branch", () => {
     const [lead, listing] = renderedContentWarnings([
       "patients.csv",
       "alcove.yaml",
-      "console-hello-48.json",
+      "console-partner-lock.json",
     ]);
     expect(lead).toContain("holds an earlier exchange's files");
-    expect(listing).toContain("console-hello-48.json");
+    expect(listing).toContain("console-partner-lock.json");
     expect(listing).not.toContain("patients.csv");
     expect(listing).not.toContain("alcove.yaml");
   });
@@ -1639,15 +1639,15 @@ describe("rendezvousStartupWarnings emptiness branch", () => {
   });
 
   test("one exchange file among foreign names is the only name listed", () => {
-    const exchangeName = `drop${String.fromCharCode(7)}ping-hello-48.json`;
+    const exchangeName = `drop${String.fromCharCode(7)}ping-lock.json`;
     const [lead, listing] = renderedContentWarnings([
       ...foreignNames,
       exchangeName,
     ]);
     expect(lead).toContain("holds an earlier exchange's files");
-    expect(listing).toContain("drop\\x07ping-hello-48.json");
+    expect(listing).toContain("drop\\x07ping-lock.json");
     expect(listing).not.toContain("\\\\x07");
-    expect(listing).toMatch(/ holds drop\\x07ping-hello-48\.json$/);
+    expect(listing).toMatch(/ holds drop\\x07ping-lock\.json$/);
     for (const foreign of [...foreignNames, "\\x01"])
       expect(listing).not.toContain(foreign);
     for (const rendered of [lead, listing]) {
@@ -1691,7 +1691,7 @@ describe("rendezvousStartupWarnings emptiness branch", () => {
   test("leftovers beside the job's own workdir are reported without naming it", () => {
     const shared = tempDir("shared");
     const workdir = subDir(shared, "0f6e2c1a-current");
-    fs.writeFileSync(path.join(shared, "console-hello-48.json"), "");
+    fs.writeFileSync(path.join(shared, "console-partner-lock.json"), "");
     const warnings = rendezvousStartupWarnings(
       shared,
       "shared",
@@ -1701,7 +1701,7 @@ describe("rendezvousStartupWarnings emptiness branch", () => {
       SWEEP_OFF,
     ).filter(isContentWarning);
     expect(warnings).toHaveLength(2);
-    expect(warnings[1]).toContain("console-hello-48.json");
+    expect(warnings[1]).toContain("console-partner-lock.json");
     expect(warnings[1]).not.toContain("0f6e2c1a-current");
   });
 
@@ -1733,11 +1733,11 @@ describe("rendezvousStartupWarnings emptiness branch", () => {
     // The partner syncs its own files into this directory, so an entry name is
     // partner-controlled text on its way to a display sink. Escaping it here as
     // well would reach the operator doubled: the transform is not idempotent.
-    const bellName = `drop${String.fromCharCode(7)}ping-hello-48.json`;
+    const bellName = `drop${String.fromCharCode(7)}ping-lock.json`;
     const [, composed] = contentWarnings([bellName]);
     expect(composed).toContain(bellName);
     const rendered = sanitizeForDisplay(composed);
-    expect(rendered).toContain("drop\\x07ping-hello-48.json");
+    expect(rendered).toContain("drop\\x07ping-lock.json");
     expect(rendered).not.toContain("\\\\x07");
   });
 
@@ -1756,7 +1756,7 @@ describe("rendezvousStartupWarnings emptiness branch", () => {
   });
 
   test("a mount whose names all escape wide is counted rather than named", () => {
-    const wide = `${String.fromCharCode(0xe9).repeat(120)}-hello-48.json`;
+    const wide = `${String.fromCharCode(0xe9).repeat(120)}-lock.json`;
     const [, listing] = renderedContentWarnings([wide]);
     expect(listing).toContain("1 entry");
     expect(listing).not.toContain("\\xe9");
@@ -1767,13 +1767,13 @@ describe("rendezvousStartupWarnings emptiness branch", () => {
     const wide = `${String.fromCharCode(0xe9).repeat(120)}-hello-48.json`;
     const bell = `drop${String.fromCharCode(7)}ping-hello-48.json`;
     const shapes: Array<Array<string>> = [
-      ["console-hello-48.json"],
+      ["console-partner-lock.json"],
       retainedTranscript,
       Array.from(
         { length: 4 * MAX_NAMED_RENDEZVOUS_ENTRIES },
         (_unused, index) => `m-${String(index).padStart(3, "0")}.json`,
       ),
-      [`${"x".repeat(241)}-hello-48.json`],
+      [`${"x".repeat(245)}-lock.json`],
       [
         "a-hello-48.json",
         `${"x".repeat(241)}-hello-48.json`,
@@ -1797,7 +1797,7 @@ describe("rendezvousStartupWarnings emptiness branch", () => {
     "an unlistable mount says so rather than looking empty",
     () => {
       const rendezvous = tempDir("rendezvous");
-      fs.writeFileSync(path.join(rendezvous, "console-hello-48.json"), "");
+      fs.writeFileSync(path.join(rendezvous, "console-partner-lock.json"), "");
       fs.chmodSync(rendezvous, 0o300);
       try {
         const dataRoot = tempDir("data");
@@ -1822,6 +1822,114 @@ describe("rendezvousStartupWarnings emptiness branch", () => {
       }
     },
   );
+});
+
+/** The preflight over a mount holding `entries`, on `leg`, reduced to the
+ * warnings about what it holds. */
+function legContentWarnings(
+  entries: Array<string>,
+  options: {
+    leg?: RendezvousLeg;
+    sweepExchangeFiles?: boolean;
+    retainFiles?: boolean;
+    ownPeerId?: string;
+  } = {},
+): Array<string> {
+  const rendezvous = tempDir("rendezvous");
+  const dataRoot = tempDir("data");
+  for (const entry of entries)
+    fs.writeFileSync(path.join(rendezvous, entry), "");
+  return rendezvousStartupWarnings(
+    rendezvous,
+    options.leg ?? "shared",
+    tempDir("input"),
+    dataRoot,
+    path.join(dataRoot, "current-job"),
+    options.sweepExchangeFiles ?? SWEEP_OFF,
+    options.retainFiles ?? false,
+    options.ownPeerId,
+  ).filter(isContentWarning);
+}
+
+describe("a partner's hello is not an earlier exchange's file", () => {
+  // The accepting console's run starts while the inviting party's run waits in
+  // the same shared folder, so its one hello is there at the preflight. The
+  // exchange's entry guard starts on a single partner hello.
+  const partnerHello = "3f2a9c1e-hello-48.json";
+
+  test("a lone partner hello raises no leftover warning", () => {
+    expect(legContentWarnings([partnerHello])).toEqual([]);
+    expect(legContentWarnings([partnerHello], { retainFiles: true })).toEqual(
+      [],
+    );
+    expect(
+      legContentWarnings([partnerHello], { leg: "inbound", retainFiles: true }),
+    ).toEqual([]);
+  });
+
+  test("a hello under another configured id is still the partner's", () => {
+    expect(
+      legContentWarnings([partnerHello], { ownPeerId: "county-health" }),
+    ).toEqual([]);
+  });
+
+  test("beside another leftover, the partner hello is left out of the listing", () => {
+    const [lead, listing] = legContentWarnings([
+      partnerHello,
+      "county-health-3f2a9c1e-lock.json",
+    ]);
+    expect(lead).toContain("holds an earlier exchange's files");
+    expect(listing).toContain("county-health-3f2a9c1e-lock.json");
+    expect(listing).not.toContain(partnerHello);
+  });
+
+  test("several partner hellos are listed, since the guard refuses them", () => {
+    const [, listing] = legContentWarnings([
+      partnerHello,
+      "5b7d0a44-hello-48.json",
+    ]);
+    expect(listing).toContain(partnerHello);
+    expect(listing).toContain("5b7d0a44-hello-48.json");
+  });
+
+  test("a hello under this party's own configured id is listed", () => {
+    const [lead, listing] = legContentWarnings(
+      ["county-health-hello-48.json"],
+      {
+        ownPeerId: "county-health",
+      },
+    );
+    expect(lead).toContain("holds an earlier exchange's files");
+    expect(listing).toContain("county-health-hello-48.json");
+  });
+
+  test("a hello is listed where a peer id with fields could have written it", () => {
+    const [, listing] = legContentWarnings(["county-health-hello-48.json"], {
+      ownPeerId: "county-health-%K",
+    });
+    expect(listing).toContain("county-health-hello-48.json");
+  });
+
+  test("a hello with no writer id is listed", () => {
+    const [, listing] = legContentWarnings(["-hello-48.json"]);
+    expect(listing).toContain("-hello-48.json");
+  });
+
+  test("a sweeping launch lists the partner hello it deletes", () => {
+    const [lead, listing] = legContentWarnings([partnerHello], {
+      sweepExchangeFiles: SWEEP_ON,
+    });
+    expect(lead).toContain('"Clear leftover exchange files" is on');
+    expect(listing).toContain(partnerHello);
+  });
+
+  test("a hello in the outbound folder is this party's own and is listed", () => {
+    const [, listing] = legContentWarnings([partnerHello], {
+      leg: "outbound",
+      retainFiles: true,
+    });
+    expect(listing).toContain(partnerHello);
+  });
 });
 
 // Every notice shape below is driven across every leg, through the real display
@@ -2010,7 +2118,7 @@ const NOTICE_SHAPES: Array<NoticeShape> = [
     label: "the lead of a mount holding exchange files",
     arrange: (mount, leg) => {
       fs.mkdirSync(mount, { recursive: true });
-      fs.writeFileSync(path.join(mount, "console-hello-48.json"), "");
+      fs.writeFileSync(path.join(mount, "console-partner-lock.json"), "");
       return { args: isolatedArgs(mount, leg) };
     },
     match: /holds an earlier exchange's files/,
@@ -2024,7 +2132,7 @@ const NOTICE_SHAPES: Array<NoticeShape> = [
     label: "the lead of a mount holding exchange files on a sweeping launch",
     arrange: (mount, leg) => {
       fs.mkdirSync(mount, { recursive: true });
-      fs.writeFileSync(path.join(mount, "console-hello-48.json"), "");
+      fs.writeFileSync(path.join(mount, "console-partner-lock.json"), "");
       return { args: isolatedArgs(mount, leg, SWEEP_ON) };
     },
     match: /holds an earlier exchange's files/,
@@ -2035,11 +2143,11 @@ const NOTICE_SHAPES: Array<NoticeShape> = [
     label: "the listing of what a mount holds",
     arrange: (mount, leg) => {
       fs.mkdirSync(mount, { recursive: true });
-      fs.writeFileSync(path.join(mount, "console-hello-48.json"), "");
+      fs.writeFileSync(path.join(mount, "console-partner-lock.json"), "");
       return { args: isolatedArgs(mount, leg) };
     },
     match: /shared folder holds (?!an earlier)/,
-    tail: () => "console-hello-48.json",
+    tail: () => "console-partner-lock.json",
     namesMount: false,
   },
   {

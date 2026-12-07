@@ -511,13 +511,14 @@ const keepsAdvertisedHello = (err: unknown): boolean =>
   err instanceof PeerIdsTooLongError ||
   err instanceof PeerIdsPrefixError;
 
-// True when `name` is a peer's hello (`<peerId>-hello-<byteCount>.json`): it
-// recovers a non-empty id (peerIdFromControlName), and that id is not one the
-// querying party writes (isOwnId: its own id, or under a peer_id holding
-// fields, any run's). The single definition of "a peer hello", shared by the
-// entry guard and the in-flight lock/lockless scans: a bare `-hello-<n>.json`
-// (empty id) is never a peer hello, at entry or injected mid-rendezvous.
-/** @internal */
+/**
+ * True when `name` is a peer's hello (`<peerId>-hello-<byteCount>.json`): it
+ * recovers a non-empty id (peerIdFromControlName), and that id is not one the
+ * querying party writes (isOwnId: its own id, or under a peer_id holding
+ * fields, any run's). The single definition of "a peer hello", shared by the
+ * entry guard, the in-flight lock/lockless scans, and the console's start-of-run
+ * notice: a bare `-hello-<n>.json` (empty id) is never a peer hello.
+ */
 export function isPeerHelloName(
   name: string,
   isOwnId: (id: string) => boolean,

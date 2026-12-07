@@ -3,6 +3,7 @@ import path from "node:path";
 
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
+  isPeerHelloName,
   isProtocolGrammarName,
   lastPathSegment,
   pathsResolveToSameDir,
@@ -823,6 +824,28 @@ function describeRendezvousEntries(
   return `${head}${listed}${omitted > 0 ? andMoreSuffix(omitted) : ""}`;
 }
 
+/**
+ * The one partner hello in `entries` the exchange's entry guard starts on, or
+ * undefined where it would not start on one. A run without the sweep starts on
+ * a single hello whose writer is not this party, so on an accept it is the
+ * inviting party's live hello, not an earlier exchange's file. A sweep deletes
+ * it, and the outbound folder holds only this party's own files. Under a
+ * `peer_id` holding fields any hello can be this party's, so none is passed.
+ */
+function startingPartnerHello(
+  entries: ReadonlyArray<string>,
+  leg: RendezvousLeg,
+  sweepExchangeFiles: boolean,
+  ownPeerId: string | undefined,
+): string | undefined {
+  if (sweepExchangeFiles || leg === "outbound" || ownPeerId?.includes("%"))
+    return undefined;
+  const partnerHellos = entries.filter((entry) =>
+    isPeerHelloName(entry, (id) => id === ownPeerId),
+  );
+  return partnerHellos.length === 1 ? partnerHellos[0] : undefined;
+}
+
 /** The operator's own directories a rendezvous mount is compared against. */
 type OverlapSubject = "dataRoot" | "inputDir";
 
@@ -911,6 +934,10 @@ function nestedRendezvousNotice(
  * A split console runs this per leg, so every notice names which mount it is
  * about. This only decides which warning to raise -- it does not create the
  * directory, enforce a mode, or reject a symlinked mount.
+ *
+ * `ownPeerId` is the run's configured `peer_id`, absent where the run writes
+ * under a random id; it tells this party's hello from its partner's
+ * ({@link startingPartnerHello}).
  */
 export function rendezvousStartupWarnings(
   rendezvousDir: string,
@@ -920,6 +947,7 @@ export function rendezvousStartupWarnings(
   jobWorkdir: string,
   sweepExchangeFiles: boolean,
   retainFiles = false,
+  ownPeerId?: string,
 ): Array<string> {
   const label = legNoun(leg);
   const warnings: Array<string> = [];
@@ -983,10 +1011,15 @@ export function rendezvousStartupWarnings(
           ),
         );
       }
-      if (entries !== undefined && entries.length > 0)
+      const partnerHello =
+        entries === undefined
+          ? undefined
+          : startingPartnerHello(entries, leg, sweepExchangeFiles, ownPeerId);
+      const leftovers = entries?.filter((entry) => entry !== partnerHello);
+      if (leftovers !== undefined && leftovers.length > 0)
         warnings.push(
           notEmptyLead(rendezvousDir, leg, sweepExchangeFiles, retainFiles),
-          describeRendezvousEntries(entries, leg),
+          describeRendezvousEntries(leftovers, leg),
         );
     }
   }
