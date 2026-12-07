@@ -74,6 +74,7 @@ Step-by-step instructions for one reader's path through an exchange: agreeing on
 
 - [PROTOCOL.md](spec/PROTOCOL.md) - the PSI algorithm, linkage, and the steps after linkage
 - [SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md) - the signed receipt: the signing identity and certificate pinning, the signed-receipt step, and the verification of a stored receipt
+- [DEDUPLICATING_MATCHES.md](spec/DEDUPLICATING_MATCHES.md) - the deduplicating cardinalities: the per-side rules, the association table derived from the exchanged maps, the both-sided table's bound, the disclosure a deduplicating match pays, and the `many-to-many` entity closure
 - [PSI_C.md](spec/PSI_C.md) - the PSI-C count-only algorithm: its rounds, how the count is computed and reported, its refusals, and what each party learns
 - [KEY_EXCHANGE.md](spec/KEY_EXCHANGE.md) - the P-256 authenticated key exchange and the derivation of the WebRTC rendezvous peer ids
 - [SHARED_SECRET_ROTATION.md](spec/SHARED_SECRET_ROTATION.md) - how the shared secret is replaced after each run, how a run cut between the two saves heals, and when a secret expires

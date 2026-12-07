@@ -47,7 +47,7 @@ export interface ResolvedRunShape extends ResolvedMatching {
 /**
  * The projected pair count above which {@link describeResolvedRunShape}
  * composes the pair-table advisory. Advisory only: nothing refuses on it
- * (docs/spec/PROTOCOL.md#deriving-one-table-from-the-exchanged-association-maps,
+ * (docs/spec/DEDUPLICATING_MATCHES.md#deriving-one-table-from-the-exchanged-association-maps,
  * which also derives the value).
  */
 export const PAIR_TABLE_ADVISORY_MAX_PAIRS = 10_000_000;
@@ -80,7 +80,7 @@ function isDeclarableRecordCount(count: number): boolean {
 /**
  * Project the derived pair table's size, or `undefined` unless the cardinality
  * is `many-to-many`, the only one bounded by a product
- * (docs/spec/PROTOCOL.md#deriving-one-table-from-the-exchanged-association-maps).
+ * (docs/spec/DEDUPLICATING_MATCHES.md#deriving-one-table-from-the-exchanged-association-maps).
  * Declared times declared, so both parties project the same figure. A worst
  * case, not a prediction.
  */
@@ -214,7 +214,7 @@ interface ResolvedRunShapeNotices {
 /**
  * Compose what a front end shows for a resolved run before the first round.
  * Pure: the advisory is each front end's to render
- * (docs/spec/PROTOCOL.md#deriving-one-table-from-the-exchanged-association-maps).
+ * (docs/spec/DEDUPLICATING_MATCHES.md#deriving-one-table-from-the-exchanged-association-maps).
  * Both strings are first-party prose over integers, with no partner-authored
  * text.
  */

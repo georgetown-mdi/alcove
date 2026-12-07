@@ -1077,7 +1077,7 @@ export interface LinkageTerms {
   output: Output;
   /**
    * Whether several of this party's records may match the same partner record
-   * (docs/spec/PROTOCOL.md#deduplicating-cardinalities-many-to-x-matching).
+   * (docs/spec/DEDUPLICATING_MATCHES.md#deduplicating-cardinalities-many-to-x-matching).
    * Consistency: none; the pair resolves the cardinality.
    */
   deduplicate: boolean;

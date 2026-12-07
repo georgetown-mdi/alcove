@@ -15,7 +15,7 @@ import {
  *
  * Both halves are this cluster's members in their own party's row space, ascending
  * and distinct. A cluster always holds at least one record of each party, every
- * vertex reaching the graph through a pair (docs/spec/PROTOCOL.md, The
+ * vertex reaching the graph through a pair (docs/spec/DEDUPLICATING_MATCHES.md, The
  * `many-to-many` entity closure).
  */
 interface EntityCluster {
@@ -124,7 +124,7 @@ function rowsByCluster(
 /**
  * The entity clusters of an association table: the closure step a party runs
  * LOCALLY, over the table it already holds, with no additional exchange
- * (docs/spec/PROTOCOL.md, The `many-to-many` entity closure).
+ * (docs/spec/DEDUPLICATING_MATCHES.md, The `many-to-many` entity closure).
  *
  * Both output-entitled parties end the cascade holding the same table, so both
  * compute the same clusters from it -- the agreement is a property of that one
@@ -167,7 +167,7 @@ export function entityClusters(table: AssociationTable): Array<EntityCluster> {
  * One block of a both-sided round: the records of each party that contributed
  * one matched value, in their own party's row space. Every pair between them is
  * accepted, `many-to-many` acceptance being total, so a block is the whole
- * `m x n` product (docs/spec/PROTOCOL.md, The `many-to-many` entity closure).
+ * `m x n` product (docs/spec/DEDUPLICATING_MATCHES.md, The `many-to-many` entity closure).
  *
  * A record contributing several of a round's matched values stands in several
  * of that round's blocks, which is what joins them into one cluster.
@@ -184,7 +184,7 @@ export interface ClosureBlock {
  *
  * A block is one matched value, so `distinctValues` is the blocks a cluster's
  * records stand in: one for a single block, more for a chain
- * (docs/spec/PROTOCOL.md, Choosing linkage keys under closure).
+ * (docs/spec/DEDUPLICATING_MATCHES.md, Choosing linkage keys under closure).
  */
 export interface EntityClusterShape {
   readonly localRows: number;
@@ -197,7 +197,7 @@ export interface EntityClusterShape {
  * The cluster diagnostic a party reads off its own `many-to-many` result: how
  * many entity clusters the run produced, how many records of each party they
  * hold between them, and the distribution of their shapes, largest first
- * (docs/spec/PROTOCOL.md, Choosing linkage keys under closure).
+ * (docs/spec/DEDUPLICATING_MATCHES.md, Choosing linkage keys under closure).
  *
  * Every figure is a count over this party's own table and the round's own
  * blocks, so the summary names no record, no row index, and no linkage-key
@@ -223,7 +223,7 @@ export interface EntityClusterSummary {
 /**
  * Requires a matched table's entity clusters to be round-diagonal: a cluster may
  * span several blocks of one round and never two rounds
- * (docs/spec/PROTOCOL.md, The `many-to-many` entity closure).
+ * (docs/spec/DEDUPLICATING_MATCHES.md, The `many-to-many` entity closure).
  *
  * Four conditions hold the shape, and this refuses each -- a cluster whose
  * pairs were matched in two different rounds, a block split across two clusters,

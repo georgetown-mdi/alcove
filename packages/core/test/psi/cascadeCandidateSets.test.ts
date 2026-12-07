@@ -474,7 +474,7 @@ test("a group split across two of the one side's records resolves as single-pass
 // The many side omits its grouping where each of its records owns one matched
 // position, so the "one" side cannot tell which of its widened record's matched
 // positions an entry rests on and holds every entry naming that record to the
-// lowest of them (docs/spec/PROTOCOL.md, Deriving one table from the exchanged
+// lowest of them (docs/spec/DEDUPLICATING_MATCHES.md, Deriving one table from the exchanged
 // association maps). Here the "one" side's single record owns both of the
 // round's matched positions and the many side's two records each own one.
 

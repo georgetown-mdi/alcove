@@ -223,7 +223,7 @@ interface AcceptorDeduplicateRefusal {
  * The refusal the accepting party's `deduplicate` value meets against this
  * invitation, or `undefined` when the pair runs. It resolves the pair at the
  * run's own boundary, so it refuses exactly the pairs the run refuses
- * (docs/spec/PROTOCOL.md, "Deduplicating cardinalities: many-to-X matching").
+ * (docs/spec/DEDUPLICATING_MATCHES.md, "Deduplicating cardinalities: many-to-X matching").
  * A refusal the closed default also meets is `terms`. Never throws, since the
  * accept screen reads it while rendering; the message is escaped here.
  */

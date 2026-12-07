@@ -540,7 +540,7 @@ describe("the consent summary's refused-pair register", () => {
   test("withholds it where the cascade pairs the candidate set both parties widen", () => {
     // The other half: the cascade resolves many-to-many over the two parties'
     // candidate sets, so a deduplicating invitation whose key splits a value
-    // is one the accept takes (docs/spec/PROTOCOL.md, The `many-to-many`
+    // is one the accept takes (docs/spec/DEDUPLICATING_MATCHES.md, The `many-to-many`
     // entity closure).
     const terms = {
       ...baseTerms,

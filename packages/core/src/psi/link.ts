@@ -165,7 +165,7 @@ export function mappedElementSource(
 // The second pass's entry, one per accepted pair: one row of the answering
 // party. The positions of the first pass are resolved to rows there, and the
 // receiver takes each pair's round from its own list, so the entry is the row
-// alone (docs/spec/PROTOCOL.md, Deriving one table from the exchanged
+// alone (docs/spec/DEDUPLICATING_MATCHES.md, Deriving one table from the exchanged
 // association maps).
 /** @internal exported for the mapped-element wire-message tests. */
 export function returnedElementSource(
@@ -451,7 +451,7 @@ export class RoundSetCounter {
  * The set holds each DISTINCT value once, so it stays bounded by this
  * party's row count and no derived frame or dataset bound moves; the
  * multiplicity is re-expanded locally when a match comes back
- * (docs/spec/PROTOCOL.md, The per-side rules). Values appear in
+ * (docs/spec/DEDUPLICATING_MATCHES.md, The per-side rules). Values appear in
  * first-occurrence order and each group's rows ascend, which is what makes
  * the expansion ordering reproducible on both parties. Like
  * {@link removeDuplicatesAndUndefineds}, it holds any number of distinct
@@ -521,7 +521,7 @@ function sentOwnerRuns(
 
 // One block of a round: for one matched value, the local rows that contributed
 // it and the partner ranks that did, whose whole product a both-sided round
-// accepts (docs/spec/PROTOCOL.md, The `many-to-many` entity closure).
+// accepts (docs/spec/DEDUPLICATING_MATCHES.md, The `many-to-many` entity closure).
 interface RoundBlock {
   readonly localRows: Array<number>;
   readonly partnerRanks: Array<number>;
@@ -575,7 +575,7 @@ function returnedListRules(
  * The label is read from the resolving party's own side, so the two parties of one
  * deduplicating exchange hold mirror labels for the single mirrored procedure they
  * run: the declaring "many" party resolves `many-to-one` and its partner
- * `one-to-many` (docs/spec/PROTOCOL.md, Deduplicating cardinalities).
+ * `one-to-many` (docs/spec/DEDUPLICATING_MATCHES.md, Deduplicating cardinalities).
  */
 export type LinkageCardinality =
   "one-to-one" | "one-to-many" | "many-to-one" | "many-to-many";
@@ -630,10 +630,10 @@ function singlePassResolves(cardinality: LinkageCardinality): boolean {
  * uniqueness rule did not already drop that value, the "many" party applies
  * it on the partner's behalf and drops the value from the round, so the
  * exchange cannot silently deliver `many-to-many` multiplicity neither
- * party's terms declared (docs/spec/PROTOCOL.md, Deriving one table from the
+ * party's terms declared (docs/spec/DEDUPLICATING_MATCHES.md, Deriving one table from the
  * exchanged association maps). The dropped group's rows stay eligible for
  * later keys, exactly as a value this party dropped itself
- * (docs/spec/PROTOCOL.md, Multiplicity is within-round).
+ * (docs/spec/DEDUPLICATING_MATCHES.md, Multiplicity is within-round).
  *
  * This party's own set holds each value once, so a repeat can only come from
  * the partner's: refused upstream on the starter role
@@ -960,7 +960,7 @@ class RoundGrouping implements RoundGroupingExchange {
  * KEEPS such a value, contributing it once and attributing a match to every
  * record holding it, while the "one" side is unchanged; the label is this
  * party's own, so a `"many-to-one"` party's partner runs `"one-to-many"` and
- * the two mirror one procedure (docs/spec/PROTOCOL.md, Deduplicating
+ * the two mirror one procedure (docs/spec/DEDUPLICATING_MATCHES.md, Deduplicating
  * cardinalities). Under `"many-to-many"` both sides apply the "many" rule,
  * so a matched value stands for a group on each side and the pair set is the
  * two groups' product; the returned table is held to the round-diagonal shape
@@ -998,7 +998,7 @@ class RoundGrouping implements RoundGroupingExchange {
  *   the PARTNER keeps its within-dataset duplicates (`"one-to-many"` and
  *   `"many-to-many"`), several of its rows then linking to one of this
  *   party's, which makes the half non-decreasing instead
- *   (docs/spec/PROTOCOL.md, Deriving one table from the exchanged
+ *   (docs/spec/DEDUPLICATING_MATCHES.md, Deriving one table from the exchanged
  *   association maps).
  */
 export async function linkViaPSI(
@@ -1039,7 +1039,7 @@ export async function linkViaPSI(
   const resolvesCandidateSets = candidateSetIsImplementedForStrategy("cascade");
   // Both sides keeping their within-dataset duplicates is what stands a matched
   // value for a GROUP on each side, so the round's pairs fall into blocks and
-  // the table is held to the closure over them (docs/spec/PROTOCOL.md, The
+  // the table is held to the closure over them (docs/spec/DEDUPLICATING_MATCHES.md, The
   // `many-to-many` entity closure).
   const bothSided = sides.localKeepsDuplicates && sides.partnerKeepsDuplicates;
   const readCandidates: (value: KeyCandidates) => KeyCandidates =
@@ -1077,7 +1077,7 @@ export async function linkViaPSI(
   // accepted with it. Held per round where this party holds the partner's exact
   // partition, and `undefined` where it does not -- a deduplicating partner
   // that omitted its grouping, whose entries name one position standing for a
-  // group (docs/spec/PROTOCOL.md, Deriving one table from the exchanged
+  // group (docs/spec/DEDUPLICATING_MATCHES.md, Deriving one table from the exchanged
   // association maps).
   const partnerEntriesByIter: Array<ExpectedRoundEntries | undefined> = [];
   // A round is built and resolved on an open connection, over as many entries
@@ -1460,7 +1460,7 @@ export async function linkViaPSI(
   // partner record. Where it does not -- a deduplicating partner that omitted
   // its grouping -- an entry names one position and expands to the whole group
   // of ours behind it, the reading the single-valued deduplicating cascade uses
-  // (docs/spec/PROTOCOL.md, Deriving one table from the exchanged association
+  // (docs/spec/DEDUPLICATING_MATCHES.md, Deriving one table from the exchanged association
   // maps). Either way the rows come out in ascending row order, and the groups
   // in the order of the list being translated, which is the ordering the
   // originating party reconstructs its own table from.
@@ -1656,7 +1656,7 @@ export async function linkViaPSI(
   // differ must come back holding different rows -- a partner record accepted
   // in round j has left candidacy for every later round. Without it the "one"
   // partner, not this party's own data, would decide which of our records
-  // group together (docs/spec/PROTOCOL.md, Deriving one table from the
+  // group together (docs/spec/DEDUPLICATING_MATCHES.md, Deriving one table from the
   // exchanged association maps).
   //
   // Where the partner keeps its duplicates too, each of our entries comes back
@@ -2078,7 +2078,7 @@ export type SinglePassStageId =
  * the same frames: the index table already holds each party's per-(key,
  * record) candidates, so which side keeps a value several of its records
  * hold is a rule of the receiver's replay rather than anything on the wire
- * (docs/spec/PROTOCOL.md, The per-side rules). Under `many-to-many` both
+ * (docs/spec/DEDUPLICATING_MATCHES.md, The per-side rules). Under `many-to-many` both
  * sides keep them, the receiver holds its own pairs to the round-diagonal
  * closure over the round's blocks, and the sender -- which reads no round
  * and no block -- holds the table it receives to a pair-count bound of its
@@ -2393,7 +2393,7 @@ export async function linkViaSinglePassPSI(
     // the distinctness that otherwise makes the local half STRICTLY
     // ascending and caps the table's length is relaxed on exactly that
     // half, leaving it non-decreasing with the length pinned by the many
-    // side's row count instead (docs/spec/PROTOCOL.md, Deriving one table
+    // side's row count instead (docs/spec/DEDUPLICATING_MATCHES.md, Deriving one table
     // from the exchanged association maps). Which half that is comes from
     // this party's own resolved label, not the table; the other half -- one
     // entry per record the many side matched -- is the anchor. Under a
@@ -2427,7 +2427,7 @@ export async function linkViaSinglePassPSI(
       // length and the table is held to its own pair-count bound instead: this
       // party's rows times the record count the partner declared on the terms
       // exchange, the most pairs an honest run of these two datasets can hold
-      // (docs/spec/PROTOCOL.md, The both-sided table's bound under
+      // (docs/spec/DEDUPLICATING_MATCHES.md, The both-sided table's bound under
       // single-pass). Both factors are authenticated session state.
       assertPartnerPairTable(participant.id, localHalf, partnerHalf, maxPairs);
     else if (sides.partnerKeepsDuplicates)
@@ -2642,7 +2642,7 @@ export async function linkViaSinglePassPSI(
   // round-diagonal shape the entity closure rests on, over the blocks it built
   // per matched value, exactly as the cascade holds the table it derives from
   // the exchanged association maps. The sender reads no round and no block, so
-  // this is the one party that can take the check (docs/spec/PROTOCOL.md, The
+  // this is the one party that can take the check (docs/spec/DEDUPLICATING_MATCHES.md, The
   // `many-to-many` entity closure).
   if (replay.closure !== undefined) {
     const clusters = assertRoundDiagonalClosure(
@@ -3100,7 +3100,8 @@ export function decodeRaggedIndexTable(
 // ambiguous and leaves the round on a party that does not deduplicate, while those
 // records' other candidates stay in it (docs/spec/PROTOCOL.md, Value-level round
 // participation). A "many" party keeps such a value instead and stands it for the
-// whole GROUP of its records holding it (The per-side rules), which is the whole of
+// whole GROUP of its records holding it (docs/spec/DEDUPLICATING_MATCHES.md,
+// The per-side rules), which is the whole of
 // the per-side difference a deduplicating cardinality makes here. A record out of
 // candidacy contributes nothing either way, which is how a value ambiguous in one
 // round becomes usable in a later one.
@@ -3326,13 +3327,13 @@ export interface SinglePassReplay {
  * receiver's; a "many" sender needs no {@link RoundValueParticipation},
  * its group being just the rows its own ascending loop reaches -- and step
  * 2's acceptance clause binds the MANY side's record alone
- * (docs/spec/PROTOCOL.md, The per-side rules). Which side is which is read
+ * (docs/spec/DEDUPLICATING_MATCHES.md, The per-side rules). Which side is which is read
  * from the receiver's label, reproducing what the cascade computes from
  * the two parties' mirror labels for the same exchange. Where both sides
  * keep them a matched value stands for a group on each side, the round's
  * pairs fall into one block per matched value, and those blocks are
  * returned beside the table for the closure check the cascade runs over its
- * own (docs/spec/PROTOCOL.md, The `many-to-many` entity closure).
+ * own (docs/spec/DEDUPLICATING_MATCHES.md, The `many-to-many` entity closure).
  *
  * On inputs where every cell holds at most one value and neither side
  * deduplicates this reduces to the single-valued cascade: each round's

@@ -600,7 +600,7 @@ export function runManagedExchangeInBrowser(
               // deduplicating cardinality and the pair-table projection are
               // notices and take this wiring's notice slot, where the shape
               // raises them. Core composes each and raises none -- a front end's
-              // discretion (docs/spec/PROTOCOL.md, "The both-sided expansion has
+              // discretion (docs/spec/DEDUPLICATING_MATCHES.md, "The both-sided expansion has
               // no ceiling of its own").
               onProtocolConfirmed: (_partnerTerms, _resolvedRole, runShape) => {
                 const { localDeduplicate, partnerDeduplicate, cardinality } =

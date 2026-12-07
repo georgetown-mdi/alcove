@@ -497,7 +497,7 @@ export interface InvitationSummary {
    * `deduplicate` pair whose grouping chains: the terms declare a candidate set
    * the exchange matches on and a `deduplicate`, and the accept boundary takes
    * the pair the other party's `deduplicate` would complete, so one group can
-   * hold two records no key links (docs/spec/PROTOCOL.md, The `many-to-many`
+   * hold two records no key links (docs/spec/DEDUPLICATING_MATCHES.md, The `many-to-many`
    * entity closure). False wherever that party cannot set the value, such as a
    * sole-receiver document. Unlike {@link fansOut}, it covers every
    * candidate-set producer (fuzzy comparison, `split_on`). The other
@@ -1199,7 +1199,7 @@ function summarizeKey(
  *   `assertPayloadSendDisclosed`. An absent `receive` binds nothing and reads
  *   as disclosure.
  *
- * Deduplication adds no condition (docs/spec/PROTOCOL.md, Where the "one" party
+ * Deduplication adds no condition (docs/spec/DEDUPLICATING_MATCHES.md, Where the "one" party
  * receives no output). A document no acceptance can reach resolves false:
  * `deriveAcceptedLinkageTerms` refuses it (pinned in the same test).
  */
@@ -1232,7 +1232,7 @@ export function withholdsAcceptorAssociationTable(
  * (`partnerLearnsOwnMembership` / `partnerOwnMembershipWithheld`) and the
  * grouping fact (`partnerReadsDuplicateGrouping` /
  * `partnerDuplicateGroupingWithheld`). Deduplication adds no condition
- * (docs/spec/PROTOCOL.md, Where the "one" party receives no output).
+ * (docs/spec/DEDUPLICATING_MATCHES.md, Where the "one" party receives no output).
  */
 export function withholdsInviterAssociationTable(terms: LinkageTerms): boolean {
   if (!runsSinglePassLink(terms)) return false;

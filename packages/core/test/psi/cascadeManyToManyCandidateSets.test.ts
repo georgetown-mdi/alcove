@@ -10,7 +10,7 @@ import { runCascade, tablesOf } from "../utils/support";
 // A candidate set under `many-to-many`, held against a reference built from the
 // two parties' incidences: the oracle is correct by construction where
 // acceptance is total, so it says what the pair set MUST be rather than only
-// that two resolvers agree on it (docs/spec/PROTOCOL.md, What this resolution
+// that two resolvers agree on it (docs/spec/DEDUPLICATING_MATCHES.md, What this resolution
 // owes). Both parties are driven over every fixture in both role assignments.
 // The equality between the two strategies over this cardinality is asserted
 // beside it, in strategyDifferentialVectors.test.ts.
@@ -44,7 +44,7 @@ function incidence(
  * two parties' incidences: for each round, the union over its matched values of
  * the product of the records contributing that value on each side,
  * deduplicated, after which every record the round touched leaves candidacy
- * (docs/spec/PROTOCOL.md, What this resolution owes).
+ * (docs/spec/DEDUPLICATING_MATCHES.md, What this resolution owes).
  *
  * Correct by construction because acceptance is total: no order, no tiebreak
  * and no within-round removal enters it, so the reference needs none of the
@@ -249,7 +249,7 @@ test("the chained cluster holds three pairs over four records", async () => {
   // The spec's own smallest case, read as the closure rather than as a pair
   // set: one cluster of two records a side, holding three pairs where the
   // product would hold four, and joining a record of each party that shares no
-  // value (docs/spec/PROTOCOL.md, The smallest chained cluster).
+  // value (docs/spec/DEDUPLICATING_MATCHES.md, The smallest chained cluster).
   const [starter, joiner] = await manyToManyTables(
     [[new Set(["ab", "cd"]), "cd"]],
     [["ab", "cd"]],

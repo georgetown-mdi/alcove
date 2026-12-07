@@ -145,7 +145,7 @@ export interface PartnerIndexRules {
    * is the protocol's own widening rather than a fault: the cascade's returned
    * mapped-element list on the "many" side of a deduplicating exchange, where
    * several of this party's records legitimately name one partner row
-   * (docs/spec/PROTOCOL.md, Deriving one table from the exchanged association
+   * (docs/spec/DEDUPLICATING_MATCHES.md, Deriving one table from the exchanged association
    * maps).
    *
    * The grouping keeps that relaxation from handing the partner the pairing:
@@ -163,7 +163,7 @@ export interface PartnerIndexRules {
    * resolved association table naming the "one" side's rows under a
    * deduplicating cardinality, where several of the MANY side's records
    * link to one of them and the resolver -- not this party -- computed the
-   * pairing (docs/spec/PROTOCOL.md, Deriving one table from the exchanged
+   * pairing (docs/spec/DEDUPLICATING_MATCHES.md, Deriving one table from the exchanged
    * association maps). There is no counterpart grouping to check against at
    * that call site, which is what separates this from
    * {@link repeatsGroupedBy}; the two relaxations here are alternatives
@@ -336,7 +336,7 @@ function claimantKey(entries: ReadonlyArray<number>): string {
  * Read a returned mapped-element list that comes back as RUNS -- one run per
  * outbound entry, holding the partner rows of every one of its records accepted
  * with that entry's -- and resolve which of the partner's rows each of its ranks
- * stands for (docs/spec/PROTOCOL.md, Deriving one table from the exchanged
+ * stands for (docs/spec/DEDUPLICATING_MATCHES.md, Deriving one table from the exchanged
  * association maps).
  *
  * What the list is held to is the pairing this party resolved for itself, read
@@ -553,7 +553,7 @@ type PartnerIndexTableAnchorHalf = Omit<PartnerIndexTableHalf, "repeats">;
  * entry per matched record; under a deduplicating cardinality it is the
  * half naming the MANY side's rows, whichever party those belong to, since
  * the "one" side's rows are what a group of them repeats
- * (docs/spec/PROTOCOL.md, Deriving one table from the exchanged
+ * (docs/spec/DEDUPLICATING_MATCHES.md, Deriving one table from the exchanged
  * association maps). Either bound is a quantity this party holds
  * independently of the frame -- one of its own counts, or a record count
  * held on the authenticated terms exchange.
@@ -640,7 +640,7 @@ interface PartnerPairTableHalf {
  *
  * The two-half form for a both-sided deduplicating cardinality, where each
  * party's records may group the other's and neither half is distinct
- * (docs/spec/PROTOCOL.md, Deriving one table from the exchanged association
+ * (docs/spec/DEDUPLICATING_MATCHES.md, Deriving one table from the exchanged association
  * maps). {@link assertPartnerIndexTable} takes the distinct half's range check
  * as the length bound; with no such half the bound is passed in, and it must be
  * a product of counts this party holds -- its own row count and the record

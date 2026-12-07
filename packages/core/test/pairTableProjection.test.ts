@@ -20,7 +20,7 @@ import { bothOutput, firstNameTerms, prepared } from "./utils/support";
 // The run's resolved cardinality and its projected pair table are named for the
 // operator at the post-terms, pre-round boundary. Core composes both strings
 // and raises neither: the advisory is a front end's discretion
-// (docs/spec/PROTOCOL.md, The both-sided expansion has no ceiling of its own),
+// (docs/spec/DEDUPLICATING_MATCHES.md, The both-sided expansion has no ceiling of its own),
 // so what the run path owes a front end is the resolved shape, and what this
 // module owes is one composition every seat renders.
 
@@ -234,7 +234,7 @@ test("claims no partner disclosure where the run withholds the partner's half", 
   // The single-pass blind-helper configuration: the "one" party is the resolved
   // sender, expects no output, and discloses no payload, so its half of the table
   // is suppressed entirely and it reads neither the group sizes nor its own
-  // membership (docs/spec/PROTOCOL.md, The disclosure delta a deduplicating match
+  // membership (docs/spec/DEDUPLICATING_MATCHES.md, The disclosure delta a deduplicating match
   // pays). Telling the "many" party its partner learns the group sizes there
   // overstates what the run discloses.
   const withheld = describeResolvedRunShape(

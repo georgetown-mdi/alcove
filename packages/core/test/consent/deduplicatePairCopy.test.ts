@@ -84,7 +84,7 @@ describe("describeDeduplicatePair", () => {
 
   test("states the grouping a record matching on several values makes", () => {
     // The both-sided pair groups records no linkage key links, through a record
-    // that matched on several values of one key (docs/spec/PROTOCOL.md, The
+    // that matched on several values of one key (docs/spec/DEDUPLICATING_MATCHES.md, The
     // many-to-many entity closure). It is a disclosure of the pairing, so the
     // sentence an acceptor consents on states it.
     expect(describePair(true, true)).toContain(
@@ -126,7 +126,7 @@ describe("the chained-grouping fact", () => {
   test("states the grouping as a fact the run holds", () => {
     // The pairs a chained group rests on stand in the association table both
     // parties hold, so the grouping is the run's rather than the partner's
-    // word (docs/spec/PROTOCOL.md, The `many-to-many` entity closure).
+    // word (docs/spec/DEDUPLICATING_MATCHES.md, The `many-to-many` entity closure).
     expect(fact.basis).toBe("enforced");
   });
 

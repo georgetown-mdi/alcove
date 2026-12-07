@@ -514,7 +514,7 @@ test("a record whose candidates cross the accumulation charge contributes nothin
 // --- both parties deduplicating, end to end ----------------------------------
 // The same three producers under the cardinality the agreed `(true, true)` pair
 // resolves to, which pairs every candidate a round produces and closes the
-// table into entity clusters (docs/spec/PROTOCOL.md, The `many-to-many` entity
+// table into entity clusters (docs/spec/DEDUPLICATING_MATCHES.md, The `many-to-many` entity
 // closure). Each case here is the section above's fixture with both parties'
 // `deduplicate` set, so what it adds is that an authored candidate set reaches
 // that cardinality's round rather than a refusal.

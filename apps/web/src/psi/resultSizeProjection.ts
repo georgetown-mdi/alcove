@@ -2,7 +2,7 @@
  * How large a scheduled run's results file is projected to be, and the size above
  * which this browser keeps none of it ({@link ./parkedResults.ts}). One row per
  * matched pair under every cardinality, so a pair count converts to bytes through
- * the writer's bytes per pair (docs/spec/PROTOCOL.md, The both-sided expansion has
+ * the writer's bytes per pair (docs/spec/DEDUPLICATING_MATCHES.md, The both-sided expansion has
  * no ceiling of its own).
  */
 
@@ -18,7 +18,7 @@ export const MAX_PARKED_RESULT_BYTES = MAX_CSV_FILE_BYTES;
 
 /**
  * The widest measured cost of one matched pair in the results file
- * (docs/spec/PROTOCOL.md, The both-sided expansion has no ceiling of its own).
+ * (docs/spec/DEDUPLICATING_MATCHES.md, The both-sided expansion has no ceiling of its own).
  * The widest, because the projection only warns; the refusal weighs the built file.
  */
 export const RESULT_BYTES_PER_PAIR = 41;
