@@ -316,7 +316,7 @@ Two boundaries the occupancy holds:
 Within those, an attempt is re-made only for a partner who never arrived, for
 a failure with no determinate local cause, and for a refusal of the
 single-writer lock (above). A lapsed `expires`, a stored copy the
-run cannot use, an unusable input, a shortfall against the standing terms, a refused disclosure, a failed rotation
+run cannot use, a signing identity this browser does not hold, an unusable input, a shortfall against the standing terms, a refused disclosure, a signing certificate either party refused, a failed rotation
 persist on either side, and a handshake that failed closed each reproduce identically on the
 next attempt, so each ends the window's occupancy where it happened.
 

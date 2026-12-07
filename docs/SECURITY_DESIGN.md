@@ -1,7 +1,7 @@
 ---
 title: "Alcove Security Design"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-04"
+last_reviewed: "2026-12-07"
 ---
 
 # Alcove security
@@ -396,8 +396,8 @@ A run with nobody present writes its results file into the working folder it rea
 - **What bounds it.** Four things bound a value this build can read. A retention of 30 days from the run, applied the next time the app reads or writes the store rather than by a sweep, so an exchange nobody revisits and that never runs again keeps the bytes past that mark. A size above which nothing is kept at all, the app's own CSV intake cap: a result past it is neither kept nor trimmed, and the operator meets a recorded state naming the size and the folder grant as its remedy. A clear control that removes everything kept for the exchange at once, without removing the exchange. And removing the managed exchange. A value this build cannot read is bounded by the last two alone (see [MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#the-parked-results-of-a-scheduled-run), "Reader-rejects-unknown, with no recovery arm"). Downloading a result does not remove the parked copy.
 - **What the operator is told, and when.** The statement is made where the exchange is put on a schedule and again where the results are collected, in both cases after the folder grant, which is offered first. Keeping the results one way or the other is on by default. Where a further run on the terms the last one declared projects a result above the size this browser keeps, both places say so before that run happens.
 - **The folder route moves the rows, it does not copy them.** Results written into the granted folder are not also kept in browser storage. What stays in the browser is a note of where they went: the run instant, the file name, the folder's own name, how many records matched, and the two record counts the parties declared for that run. A grant the platform will not honour with nobody present, a revoked grant, and a failed write each keep the results in the browser instead, and the next visit says which happened.
-- **What is not parked.** The results file alone. The run's self-attested exchange record is in the accounting of disclosures.
-- **The clear is the operator's own control over what is at rest.** It removes the rows, the notes of results written to a granted folder, and the states recorded where results were not kept -- everything this exchange's runs left, in one step, and the key itself, so no envelope stays behind. What is in the operator's own folder is theirs to remove there.
+- **What is parked beside them.** The results file, and the run's signed receipt where the exchange signs one. The receipt goes where the results go, into the granted folder or kept in the browser, and holds no row value. The run's self-attested exchange record is not parked: it is in the accounting of disclosures.
+- **The clear is the operator's own control over what is at rest.** It removes the rows, the kept receipts, the notes of files written to a granted folder, and the states recorded where results were not kept -- everything this exchange's runs left, in one step, and the key itself, so no envelope stays behind. What is in the operator's own folder is theirs to remove there.
 
 An operator who does not want linkage results at rest in a browser has two options: keep the working folder writable, where the rows land in their own filesystem, or run the exchange attended, where the results go to the download the operator takes -- and into the working folder too, where one is granted -- and nothing of them is kept in the browser. The second holds on every browser; the first depends on a File System Access API the browser may not offer.
 
@@ -471,6 +471,14 @@ The signing identity is persisted in its own file, separate from the per-directo
 
 A certificate-mode exchange configured with no `identity_file` is refused before any credential, terms, or data are sent, alongside the other pre-flight configuration refusals (exit 64). `alcove verify-receipt` refuses nothing on the same input: it leaves this party's own certificate unanchored and grades the verdict short of verified.
 
+### A receipt signed in the browser
+
+The hosted web application signs with an identity kept in browser storage, made there or loaded from the command line's identity file ([CREDENTIAL_STORAGE.md](spec/CREDENTIAL_STORAGE.md#browser-signing-identities)). A receipt it signs is the same artifact the command line signs, with the same certificate format, and shows the same things: the agreed-terms hash, a session-keyed digest of what flowed in each direction, each party's name, and the certificate each party signed with ([EXCHANGE_RECORD.md](spec/EXCHANGE_RECORD.md#signed-receipt)).
+
+- **It does not state how either key is held.** Neither the certificate nor the receipt records whether a key was in browser storage, in a file, or in a container's mount, so a verifier cannot tell a browser-signed receipt from a command-line one, and a verified receipt says nothing about how well either party kept its key.
+- **What reaches the browser key.** Script running in the app's origin, or anyone who opens the browser profile in the browser, can sign receipts in the identity's name. No page or script can export the private key, but someone who reads the profile's files on disk can read it, as for [the SFTP client key](#the-sftp-client-key-at-rest) (measured in Chromium for that key, not for this one).
+- **A saved exchange signs with nobody present.** A recurring exchange that signs signs each scheduled run while the installed app is open, and files the receipt with the run's results ([Results of a scheduled run at rest](#results-of-a-scheduled-run-at-rest)). Where this browser no longer holds the identity, the run stops before connecting and records why.
+
 ### Pinned self-signed trust model
 
 Trust in a partner's signing key is established by pinning its certificate fingerprint, not by validating a certificate-authority chain. A self-signed certificate vouches only for possession of its own key, so the pinned fingerprint is the trust anchor: a partner certificate is trusted only if its self-signature verifies and its fingerprint matches the pinned `signing.partner_fingerprint`, and a receipt is accepted only if its asserted identity exactly matches the one the certificate binds. The fingerprint is a hash of a public certificate, so it is not secret; the channel it arrives over must be authentic but need not be confidential. This is the SSH-host-key / certificate-pinning model.
@@ -479,7 +487,7 @@ Trust in a partner's signing key is established by pinning its certificate finge
 
 Pinning the partner's fingerprint before the first run -- the partner sends the value `alcove fingerprint` prints, or the one the web app shows, and the operator writes it into `signing.partner_fingerprint` -- makes the first run hold the presented certificate to that value and refuse a partnership that does not match it. In both cases a later exchange whose partner certificate differs from the pin is a hard refusal, before any data crosses, and the pin on file is never overwritten by a run.
 
-The hosted web application has no pin setting: every exchange it signs adopts the partner's certificate at first contact, and its completion screen lists both fingerprints.
+The hosted web application has no pin setting: every exchange it signs adopts the partner's certificate at first contact, and its completion screen lists both fingerprints. An exchange saved to run again keeps the pin it adopted, and every later run, a scheduled one included, refuses a partner certificate that differs from it. A re-invite drops the pin, and so does turning signing off on the exchange's page. The first signed run on the new invitation, or after signing is turned back on, adopts the certificate the partner presents then.
 
 The certificate is a small canonical-JSON document signed over its RFC 8785 bytes, not X.509, and no certificate authority is used. An authority-backed mode (an agency using its own CA) is not built; the certificate's `version` format discriminant and `algorithm` field leave room for it.
 

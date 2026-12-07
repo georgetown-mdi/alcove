@@ -33,7 +33,8 @@ exchange keeps, in this browser only:
 - the schedule you enter, the run history, and the [accounting of
   disclosures](#the-accounting-of-disclosures);
 - a pointer to its working folder, never a copy of your input file;
-- the results of a scheduled run that could not be written to that folder (see
+- the results and signed receipt of a scheduled run that could not be written
+  to that folder (see
   [Where a scheduled run's results go](#where-a-scheduled-runs-results-go)).
 
 Nothing is kept on a server. [Removing the
@@ -78,6 +79,33 @@ accepted or created. A backup holds it, the command-line export writes it as
 An empty list allows no relay server, so the runs connect without one, and the
 page says so. **Remove**, then saving, deletes the list, so the runs use every
 relay they list.
+
+### The receipt setting
+
+A saved exchange that runs in this browser has its own **Signed receipt**
+setting, on its page. It starts from how the run you saved it from signed, and
+offers the choices of the invite and accept screens: turn on **Sign a receipt**
+and choose an identity, make one, or load one from its file, or turn it off.
+**Save receipt setting** applies the change to later runs, scheduled ones
+included. The console does not show it, because the console's browser runs no
+exchange.
+
+- **Your name is fixed.** The agreed terms state your party name, so an
+  identity made for another name is refused, and the setting says a different
+  name needs a new identity.
+- **Turning it on.** Your partner has to sign receipts for this exchange too,
+  or each run stops. The first signed run takes the certificate your partner
+  presents and checks every later run against it.
+- **Turning it off.** Each run stops until your partner turns off receipts for
+  this exchange too. The exchange also forgets the fingerprint it held for
+  your partner.
+- **Choosing another identity.** Your partner's runs check the identity this
+  exchange signed with before, and refuse another. After saving, re-invite
+  your partner, or ask them to re-invite you, so their runs take the new one.
+- **An identity that is not in this browser.** The setting names its
+  fingerprint and says to load it from its file or choose another; its runs
+  stop before connecting until you do (see [An exchange that signs
+  receipts](#an-exchange-that-signs-receipts)).
 
 ## How a scheduled run happens
 
@@ -345,6 +373,14 @@ Each run writes its own file, named by the exchange's label and the run's date
 and time, so a later run never overwrites an earlier one. A count-only run, or
 one whose terms give this party no output, writes no file.
 
+**A signed receipt goes with the results.** A scheduled run of an exchange that
+signs receipts writes its signed receipt beside its results, named like them
+(`alcove-receipt-<label>-<date and time>.json`), or keeps it in this browser
+when the folder cannot take it. A run with no results file keeps its receipt
+the same way. The exchange's page offers a kept receipt for download beside
+the results, and the clear control removes it with them. A kept receipt holds
+no row of your data.
+
 An attended re-run also writes its results into the working folder, beside the
 download its completion screen offers. Where the browser asks again for folder
 access, the re-run asks for edit access before it reads its input, and declining
@@ -391,6 +427,10 @@ sooner. One fires for each of these:
   refuses to send its set](#a-partners-run-that-refuses-to-send-its-set)).
 - **Your partner signs receipts**, and this exchange does not (see [A partner
   that signs receipts](#a-partner-that-signs-receipts)).
+- **An exchange that signs stopped**: this browser does not hold its signing
+  identity, your partner did not sign, your partner's certificate was refused,
+  or your partner holds a different fingerprint for you (see [An exchange that
+  signs receipts](#an-exchange-that-signs-receipts)).
 - **Your partner could not save the new secret** that this device saved. While
   this device keeps the earlier secret your partner still holds, the next run
   can still reach them; a fresh invitation is the step if runs keep missing
@@ -406,7 +446,7 @@ sooner. One fires for each of these:
   confirmation (see [Telling a desync from an
   attack](#telling-a-desync-from-an-attack)).
 
-The eight conditions from your partner's terms change to the protocol failure recur
+The nine conditions from your partner's terms change to the protocol failure recur
 at every window until you act, or, for your partner's failed save, leave every
 window unable to reach your partner, so none is offered as retryable. Nor is
 your partner's run stopping as matching started: you both make sure you run the
@@ -587,34 +627,46 @@ partner whose own run signs receipts stops each run of it after the terms
 exchange, which can be after this party's first set was sent. The run screen,
 the next visit, and the notification say that your partner signs receipts and
 this exchange does not, and give two ways forward: ask your partner to stop
-signing receipts for this exchange, or set up a new exchange with signing
-turned on and save it to run again. No retry is offered, and the run history
+signing receipts for this exchange, or turn on **Sign a receipt** under
+**Signed receipt** on this exchange's page (see [The receipt
+setting](#the-receipt-setting)). No retry is offered, and the run history
 states the same uncertain disclosure line as above.
 
 #### An exchange that signs receipts
 
 An exchange saved from a run that signed a receipt keeps signing: each run
 signs with the signing identity that run used, and checks the partner's
-certificate against the fingerprint the partner presented then. Such an
-exchange cannot run on a schedule yet, so you run it from its page. Three
-states stop its runs, and none offers a retry:
+certificate against the fingerprint the partner presented then. It runs on a
+schedule as any exchange does, and each scheduled run's signed receipt goes
+where its results go (see [Where a scheduled run's results
+go](#where-a-scheduled-runs-results-go)). Four states stop its runs, and none
+offers a retry:
 
 - **This browser does not hold the identity.** The run stops before
-  connecting and nothing leaves the device. The run screen names the
-  identity's fingerprint and says to load it from its file under **Signing
-  identities**. Nothing is recorded, so the next visit does not show it.
-- **Your partner's certificate is refused.** Their certificate is missing,
+  connecting and nothing leaves the device. The run screen and the next visit
+  name the identity's fingerprint and say to load it from its file under
+  **Signing identities**; without the file, choose another identity in the
+  receipt setting and re-invite your partner, or ask them to re-invite you.
+  The notification says the same. The saved exchanges list marks an exchange
+  whose identity is not in this browser before any run meets it.
+- **Your partner did not sign.** Their run presented no certificate, so
+  they no longer sign receipts for this exchange. The run stops at the terms
+  exchange, before any linkage key or data was sent. The run screen, the next
+  visit, and the notification say to ask your partner to sign receipts for
+  this exchange again, or to turn off **Sign a receipt** on this exchange's
+  page.
+- **Your partner's certificate is refused.** Their certificate is
   damaged, for another name, or not the one this exchange holds for them. The
   run stops at the terms exchange, before any linkage key or data was sent.
-  The run screen, the next visit, and the list say to ask your partner whether
-  they changed how they sign. If they now sign with another identity, a
+  The run screen, the next visit, the list, and the notification say to ask
+  your partner whether they changed how they sign. If they now sign with another identity, a
   re-invite drops the fingerprint the exchange holds for them, and the first
   run on the new invitation takes the certificate they present then.
 - **Your partner has a different fingerprint for you.** Their run stops yours
   after the terms exchange, which can be after this party's first set was
-  sent. The run screen, the next visit, and the list say to send your partner
-  the fingerprint of the identity this exchange signs with, for them to replace
-  the one they hold.
+  sent. The run screen, the next visit, the list, and the notification say to
+  send your partner the fingerprint of the identity this exchange signs with,
+  for them to replace the one they hold.
 
 #### Partner data that does not follow the protocol
 
