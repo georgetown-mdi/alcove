@@ -558,9 +558,14 @@ describe("the committed lists", () => {
         .filter((line) => line.startsWith("#"))
         .join("\n");
       expect(header).toContain(imageConfig(variant).query);
-      expect(header).toContain("linux/amd64 and linux/arm64");
+      const comparedOn = readListComparisonDate(text);
+      const statement = architecturesStatement(comparedOn)
+        .map((line) => `#   ${line}`)
+        .join("\n");
+      expect(header).toContain(statement);
       expect(header).toContain("compares linux/amd64 only");
-      expect(readListComparisonDate(text)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      if (comparedOn !== null)
+        expect(comparedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     });
 
     it(`a regeneration of ${image.listFile} restates no date of its own`, () => {

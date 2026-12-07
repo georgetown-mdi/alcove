@@ -10,9 +10,12 @@
 # base pin: node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb
 # query: apk list --installed
 # architectures:
-#   linux/amd64 and linux/arm64 were built and queried on 2026-12-07 and
-#   agree on every package's name, version and license, so one list holds
-#   for both. The drift check on .github/workflows/image_smoke.yaml
+#   no comparison between architectures is stated: this list was
+#   generated from one queried image by a run that named no date on
+#   which the two were compared. State one by re-running with
+#   --architectures-compared <YYYY-MM-DD>, the day linux/amd64 and
+#   linux/arm64 were built without a layer cache, queried, and found
+#   to agree. The drift check on .github/workflows/image_smoke.yaml
 #   compares linux/amd64 only, that job building no other architecture.
 # license field: the string the package manager declares, not an audit of
 #   the package's contents. A disjunctive expression is recorded as

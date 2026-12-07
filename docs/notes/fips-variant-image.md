@@ -640,11 +640,16 @@ trust was placed in the bytes at pin time, so the signature is checked by hand
 when the values are resolved. No build runs any of this.
 
 The committed pair is v26.14.0, released 2026-11-30 and checked on 2026-12-07.
-The hashes were read from the `SHASUMS256.txt` that `nodejs.org` serves for that
-release and match `sha256sum` over the downloaded tarballs, and both
+Its `SHASUMS256.txt.sig` is an EdDSA signature made 2026-11-30 by
+`5BE8A3F6C8A5C01D106C0AD820B1A390B168D356` (Antoine du Hamel), a fingerprint
+listed under the Node.js releasers in `nodejs/node`'s README. The signature
+verified as `Good signature` under `gpgv` against the `gpg/pubring.kbx` keyring
+of the `nodejs/release-keys` repository on GitHub. `keys.openpgp.org` was not
+reachable from where the check ran, so this record has one channel. Both
+hashes match the signed `SHASUMS256.txt` lines for the two tarballs the
+Dockerfile fetches. `sha256sum` over the downloaded tarballs was checked on the
+host on 2026-12-07 and was not re-run with the signature check, and both
 architectures' image builds passed the committed `sha256sum -c` on 2026-12-07.
-The detached signature on that file was not verified, so this record holds no
-signature check.
 
 The pair before it, v26.13.1, was checked on 2026-11-29. Its
 `SHASUMS256.txt.sig` is an EdDSA signature made 2026-11-11 by
