@@ -190,7 +190,7 @@ test(
 );
 
 async function gatherOnce(
-  configuration: ReturnType<typeof buildPeerConfiguration>,
+  configuration: ConstructorParameters<typeof RTCPeerConnection>[0],
 ): Promise<void> {
   const peer = new RTCPeerConnection(configuration);
   try {

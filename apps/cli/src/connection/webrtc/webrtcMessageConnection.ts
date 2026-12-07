@@ -77,7 +77,7 @@ export const DEFAULT_WEBRTC_INACTIVITY_TIMEOUT_MS = 60 * 60 * 1000;
  * rather than hanging an unattended run forever.
  *
  * It is the safety check rather than the usual exit against a peer that has gone:
- * werift's own consent-freshness check leaves the `connected` state about
+ * werift's own consent-freshness check takes the connection to `failed` about
  * thirty seconds after a peer disappears (measured), and the drain watches that
  * (see {@link drainOutbound}). The ceiling covers the remaining case -- a peer
  * that answers ICE but stops acknowledging data.
@@ -167,7 +167,7 @@ export const FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE =
  * The liveness condition is not belt-and-braces. An acknowledgement never comes
  * from a peer that has gone, so a drain that watched only the clock would turn
  * a partner's crash into a wait as long as the ceiling. werift's
- * consent-freshness check leaves the `connected` state about thirty seconds
+ * consent-freshness check takes the connection to `failed` about thirty seconds
  * after the peer disappears -- slow, but two orders of magnitude below it.
  */
 async function drainOutbound(

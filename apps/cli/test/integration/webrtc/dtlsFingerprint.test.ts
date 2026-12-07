@@ -1,6 +1,15 @@
 import { RTCPeerConnection } from "werift";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 
+import { buildPeerConfiguration } from "../../../src/connection/webrtc/weriftPeer";
 import { snapshotDiagnosticSinkAndLevel } from "../../loggingTestSupport";
 import { startRefusingStunServer } from "./refusingStunServer";
 
@@ -51,6 +60,27 @@ afterAll(async () => {
 
 type Side = "offer" | "answer";
 
+/**
+ * How a peer connection is built: from the configuration the CLI hands its
+ * factory, which offers DTLS 1.2 and 1.3, or on werift's default options,
+ * which offer DTLS 1.2 alone, as a partner CLI on werift 0.28.0 does.
+ */
+type PeerBuild = "cli" | "werift-default";
+type Pairing = Record<Side, PeerBuild>;
+
+/** The pairings a run can meet: a partner CLI on either release, as offerer or answerer. */
+const PAIRINGS: ReadonlyArray<{ label: string; builds: Pairing }> = [
+  { label: "two CLI peers", builds: { offer: "cli", answer: "cli" } },
+  {
+    label: "a CLI offerer and a default-options answerer",
+    builds: { offer: "cli", answer: "werift-default" },
+  },
+  {
+    label: "a default-options offerer and a CLI answerer",
+    builds: { offer: "werift-default", answer: "cli" },
+  },
+];
+
 /** What a pair of peers did with one negotiation. */
 interface Outcome {
   /** Data channels that reached `open` on either peer. */
@@ -90,9 +120,18 @@ function sdpOf(peer: RTCPeerConnection): string {
  * `undefined`), send a payload from each end as soon as its channel opens, and
  * report what happened.
  */
-async function negotiate(alteredSide: Side | undefined): Promise<Outcome> {
-  const offerer = new RTCPeerConnection({ iceServers: hostOnlyIce });
-  const answerer = new RTCPeerConnection({ iceServers: hostOnlyIce });
+async function negotiate(
+  alteredSide: Side | undefined,
+  builds: Pairing,
+): Promise<Outcome> {
+  const build = (kind: PeerBuild): RTCPeerConnection =>
+    new RTCPeerConnection(
+      kind === "cli"
+        ? buildPeerConfiguration(hostOnlyIce)
+        : { iceServers: hostOnlyIce },
+    );
+  const offerer = build(builds.offer);
+  const answerer = build(builds.answer);
   openPeers.push(offerer, answerer);
 
   let channelsOpened = 0;
@@ -149,23 +188,31 @@ async function negotiate(alteredSide: Side | undefined): Promise<Outcome> {
   };
 }
 
-test("a pair whose descriptions name the certificates presented delivers a message each way", async () => {
-  const outcome = await negotiate(undefined);
+describe.each(PAIRINGS)("$label", ({ builds }) => {
+  test("a pair whose descriptions name the certificates presented delivers a message each way", async () => {
+    const outcome = await negotiate(undefined, builds);
 
-  expect(outcome.channelsOpened).toBe(2);
-  expect(outcome.messagesDelivered).toEqual([PAYLOAD, PAYLOAD]);
-  expect(outcome.finalStates).toEqual(["connected", "connected"]);
-}, 60_000);
+    expect(outcome.channelsOpened).toBe(2);
+    expect(outcome.messagesDelivered).toEqual([PAYLOAD, PAYLOAD]);
+    expect(outcome.finalStates).toEqual(["connected", "connected"]);
+  }, 60_000);
 
-test.each(["offer", "answer"] as const)(
-  "a peer handed a description whose %s fingerprint names a different certificate refuses the connection",
-  async (alteredSide) => {
-    const outcome = await negotiate(alteredSide);
+  test.each(["offer", "answer"] as const)(
+    "a peer handed a description whose %s fingerprint names a different certificate refuses the connection",
+    async (alteredSide) => {
+      const outcome = await negotiate(alteredSide, builds);
 
-    expect(outcome.channelsOpened).toBe(0);
-    expect(outcome.messagesDelivered).toEqual([]);
-    expect(outcome.finalStates).toContain("failed");
-    expect(outcome.finalStates).not.toContain("connected");
-  },
-  60_000,
-);
+      expect(outcome.channelsOpened).toBe(0);
+      expect(outcome.messagesDelivered).toEqual([]);
+      // The peer handed the altered description is the one that must refuse.
+      // Its partner may still read `connected`: between two CLI peers on
+      // werift 0.29.3, a DTLS server whose client refused it keeps that state
+      // with its DTLS transport closed, and no channel opens.
+      const [offererState, answererState] = outcome.finalStates;
+      expect(alteredSide === "offer" ? answererState : offererState).toBe(
+        "failed",
+      );
+    },
+    60_000,
+  );
+});

@@ -439,6 +439,16 @@ test("a connection with neither STUN nor TURN resolves to no servers", () => {
 
 // --- the configuration the peer connection is built with --------------------
 
+/**
+ * The options every configuration contains, whatever its list: werift drops an
+ * incoming Binding request with no valid MESSAGE-INTEGRITY only under `sped`,
+ * and DTLS 1.2 stays offered for a partner on werift's default options.
+ */
+const VERIFIED_INCOMING_CHECKS = {
+  sped: true,
+  dtls: { protocolVersions: ["1.2", "1.3"] },
+};
+
 test("a configured list is passed through verbatim, with no warning", () => {
   const warnings: Array<string> = [];
   const iceServers = [
@@ -447,6 +457,7 @@ test("a configured list is passed through verbatim, with no warning", () => {
   ];
   expect(buildPeerConfiguration(iceServers, (m) => warnings.push(m))).toEqual({
     iceServers,
+    ...VERIFIED_INCOMING_CHECKS,
   });
   expect(warnings).toEqual([]);
 });
@@ -462,7 +473,7 @@ test.each([
   // An empty list is NOT passed through: to werift an empty `iceServers` and an
   // absent one both mean "use the built-in default", so omitting it keeps the
   // two from looking different when they are not.
-  expect(configuration).toEqual({});
+  expect(configuration).toEqual(VERIFIED_INCOMING_CHECKS);
   expect(warnings).toEqual([NO_ICE_SERVERS_WARNING]);
 });
 
@@ -501,7 +512,7 @@ test.each([
       (m) => warnings.push(m),
       leftOut,
     );
-    expect(configuration).toEqual({});
+    expect(configuration).toEqual(VERIFIED_INCOMING_CHECKS);
     expect(warnings).toEqual([relaysLeftOutWarning(leftOut, true)]);
     expect(warnings[0]).not.toBe(NO_ICE_SERVERS_WARNING);
     expect(warnings[0]).not.toContain(NO_ICE_SERVERS_WARNING);
@@ -533,7 +544,7 @@ test("an emptied TURN list beside a stun url warns once, without the built-in de
   const leftOut = ["turn:relay.example.org"];
   expect(
     buildPeerConfiguration(iceServers, (m) => warnings.push(m), leftOut),
-  ).toEqual({ iceServers });
+  ).toEqual({ iceServers, ...VERIFIED_INCOMING_CHECKS });
   expect(warnings).toEqual([relaysLeftOutWarning(leftOut)]);
   expect(warnings[0]).toContain("connection.allowed_relays");
   expect(warnings[0]).not.toContain(WERIFT_BUILT_IN_STUN_URI);
@@ -550,7 +561,7 @@ test("a list that keeps a TURN url warns nothing though allowed_relays left anot
     buildPeerConfiguration(iceServers, (m) => warnings.push(m), [
       "turn:relay.example.org",
     ]),
-  ).toEqual({ iceServers });
+  ).toEqual({ iceServers, ...VERIFIED_INCOMING_CHECKS });
   expect(warnings).toEqual([]);
 });
 

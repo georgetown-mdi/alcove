@@ -874,12 +874,14 @@ out ICE. Waiting for the channel's close to complete is the confirmation that
 everything ahead of it arrived. The wait is bounded, and it ends early when the
 peer connection is already no longer up -- which covers a partner detected as
 gone before the close began. It is not the usual reading of a partner that
-vanishes: werift leaves the `connected` state about thirty seconds after a peer
-disappears, so a partner lost during the teardown itself costs the whole
-ceiling. werift's only post-open departure from `connected` is `failed`, which
-the partner's packets arriving again do not undo, so the CLI treats any
-departure as the partner lost; `apps/cli/test/unit/connection/webrtcPostOpenLoss.test.ts`
-drives that on a loopback pair.
+vanishes: werift takes the connection to `failed` about thirty seconds after a
+peer disappears, so a partner lost during the teardown itself costs the whole
+ceiling. On the way werift reports `disconnected`, which the partner's packets
+arriving again undo; they do not undo `failed`. So the CLI treats `failed` and
+`closed` as the partner lost and `disconnected` as still up;
+`apps/cli/test/unit/connection/webrtcPostOpenLoss.test.ts` drives the states on
+a loopback pair, and `apps/cli/test/integration/webrtc/pathSilence.test.ts` an
+exchange that continues across `disconnected`.
 
 The condition in step 1 is the SCTP association's send and unacknowledged queues
 both being empty. It is not the channel's `bufferedAmount`: that
@@ -1249,8 +1251,8 @@ What ends the wait on a partner that has gone is whichever comes first:
     receive with `peer connection closed`. A partner that crashes or loses its
     network is reported by PeerJS closing the connection when ICE fails; how
     long Chromium takes to report it mid-exchange is not measured.
-  - On the CLI any departure from `connected` fails the connection, about 30 s
-    after a partner disappears (measured,
+  - On the CLI the peer connection reaching `failed` or `closed` fails the
+    connection, about 30 s after a partner disappears (measured,
     [WEBRTC_STACK.md](WEBRTC_STACK.md#the-behavioural-assumptions)).
   - Through the WebSocket relay, a partner whose socket ends closes this side
     with 4000 at once, and a lost socket is dropped 90 to 120 s after its last
