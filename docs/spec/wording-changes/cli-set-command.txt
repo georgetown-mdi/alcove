@@ -1,0 +1,5 @@
+- - -> **An in-place edit does not go through this writer.**
+- - -> `alcove config set`, like the other commands that edit an existing `alcove.yaml` in place (recording a pin, applying a terms update), changes the parsed document itself (`editConfigInPlace`, `apps/cli/src/config/persist.ts`): every line it does not change keeps its bytes and comments.
+- - -> A comment on the line of a single value the edit changes is kept.
+- - -> What such an edit loses -- a comment on the line of a list or mapping it replaces, a flow collection rewritten whole -- is listed in `docs/CLI.md`, Configuration.
+- - -> An edit `alcove config set` makes to an anchored value, or to a value inside an anchored mapping, leaves the keys that referred to it at their old values: each alias is written out as the value it had (`detachAnchorsAlong`).

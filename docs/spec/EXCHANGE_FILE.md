@@ -137,9 +137,13 @@ that promises, and what it does not, is bounded:
   like the other commands that edit an existing `alcove.yaml` in place
   (recording a pin, applying a terms update), changes the parsed document
   itself (`editConfigInPlace`, `apps/cli/src/config/persist.ts`): every line
-  it does not change keeps its bytes and comments. What such an edit loses
-  -- a comment on the line of a replaced value, a flow collection rewritten
-  whole -- is listed in `docs/CLI.md`, Configuration.
+  it does not change keeps its bytes and comments. A comment on the line of a
+  single value the edit changes is kept. What such an edit loses -- a comment
+  on the line of a list or mapping it replaces, a flow collection rewritten
+  whole -- is listed in `docs/CLI.md`, Configuration. An edit `alcove config
+  set` makes to an anchored value, or to a value inside an anchored mapping,
+  leaves the keys that referred to it at their old values: each alias is
+  written out as the value it had (`detachAnchorsAlong`).
 - **Not loaded: two `role` and `is_payload` pairs.** A `metadata` column
   stated as `role: payload` with `is_payload: false`, or `role: ignored` with
   `is_payload: true`, has no choice in the console's column step, so the console

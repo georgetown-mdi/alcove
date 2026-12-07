@@ -15,8 +15,8 @@ import {
   UsageError,
 } from "@alcove/core";
 
-import { isMap, isScalar } from "yaml";
-import type { Document } from "yaml";
+import { isAlias, isCollection, isMap, isNode, isScalar, visit } from "yaml";
+import type { Alias, Document, Node } from "yaml";
 
 import { writeFileOwnerOnly } from "../fileUtils";
 import { editSensitiveYamlDocument } from "../sensitiveFile";
@@ -202,6 +202,58 @@ export function normalizeKeyPathSpelling(
     });
     node = node.get(segment, true);
   }
+}
+
+/**
+ * Detach every anchored node along `keyPath` -- each collection the path
+ * passes through and the node at its end -- from the aliases that refer to it,
+ * so a following `setIn`/`deleteIn` on that path changes only that key.
+ *
+ * `setIn` changes an existing scalar in place, which every alias of it
+ * follows. Here each alias of an anchored node on the path is replaced with a
+ * copy of the node as it is, with no anchor on the copy or inside it, and the
+ * anchor is then dropped. Every key the edit does not name keeps its value;
+ * the line that held an alias states that value instead.
+ */
+export function detachAnchorsAlong(
+  doc: Document,
+  keyPath: readonly string[],
+): void {
+  let node: unknown = doc.contents;
+  for (const segment of keyPath) {
+    if (!isCollection(node)) return;
+    node = node.get(segment, true);
+    if (isNode(node) && !isAlias(node) && node.anchor !== undefined)
+      detachAnchor(doc, node);
+  }
+}
+
+function detachAnchor(doc: Document, anchored: Exclude<Node, Alias>): void {
+  // Collected before any replacement: visit() walks into a returned node, so a
+  // node holding an alias of itself would otherwise be copied without end.
+  const aliases = new Set<Alias>();
+  visit(doc, {
+    Alias(_key, alias) {
+      if (alias.resolve(doc) === anchored) aliases.add(alias);
+    },
+  });
+  visit(doc, {
+    Alias(_key, alias) {
+      if (!aliases.has(alias)) return undefined;
+      // clone() is typed as returning NodeBase but returns the node's own class.
+      const copy = anchored.clone() as Exclude<Node, Alias>;
+      visit(copy, {
+        Node(_innerKey, inner) {
+          if (!isAlias(inner)) inner.anchor = undefined;
+        },
+      });
+      copy.commentBefore = alias.commentBefore;
+      copy.comment = alias.comment;
+      copy.spaceBefore = alias.spaceBefore;
+      return copy;
+    },
+  });
+  anchored.anchor = undefined;
 }
 
 /**

@@ -118,7 +118,8 @@ Written with `@path` references, the configuration holds no secret and can be co
 
 A command that edits an existing `alcove.yaml` in place -- recording a pin, filling `linkage_terms.payload.receive` on a first run, writing the address of a server `invite` created, applying a terms update, changing your own settings with `alcove config set` -- keeps every line it does not change exactly as written, spacing and comments included. The lines it adds or changes are written in the YAML writer's own style (`{ a: 1 }`, one space before a `#` comment), indented to match the lines around them. The exceptions:
 
-- A comment on the line of a key whose whole value is replaced is dropped with that value.
+- A comment on the line of a key whose list or mapping is replaced is dropped with it, along with the comments inside it. A comment on the line of a single value that changes is kept.
+- Where `alcove config set` changes a value that has an anchor (`&name`), or one inside an anchored mapping, each alias of it (`*name`) is written out as the value it had, so the keys that referred to it keep their values.
 - A line the writer lays out together with the change is rewritten with it: all of a flow collection written across several lines when the change falls inside it, or a comment the writer moves off its key's line when the change is right below.
 - The whole file is rewritten in the writer's style where the change cannot be placed within the file's own layout -- for example inside a sequence entry written with extra space after its dash -- or where the file is too large for the line comparison, a working cap set in the code and raised on request.
 

@@ -11,6 +11,7 @@ import { describeConfigSchemaError, readConfigDocument } from "./loaders";
 import {
   configFileLabel,
   configFileRefusal,
+  detachAnchorsAlong,
   editConfigInPlace,
   normalizeKeyPathSpelling,
 } from "./persist";
@@ -60,7 +61,9 @@ const RETAIN_MODE_IMPLIED = [
  * again before anything is written; a document that would not load is
  * refused and the file is left unchanged. Setting
  * `connection.options.retain_files` to true also writes the two options it
- * needs where neither the file nor the edits state them. Nothing is written
+ * needs where neither the file nor the edits state them. An anchored value an
+ * edit changes is first detached from its aliases ({@link detachAnchorsAlong}),
+ * so a key the edits do not name keeps its value. Nothing is written
  * where nothing changed; otherwise the write is {@link writeFileOwnerOnly}'s.
  *
  * @throws {UsageError} for a file that cannot be read or does not load, a
@@ -143,6 +146,7 @@ function applyEdit(
   if (before === value || (value === undefined && !stated)) return undefined;
   if (edit.keepStatedValue !== undefined && stated)
     throw configFileRefusal(configPath, edit.keepStatedValue);
+  detachAnchorsAlong(doc, keyPath);
   try {
     if (value === undefined) {
       doc.deleteIn(keyPath);
