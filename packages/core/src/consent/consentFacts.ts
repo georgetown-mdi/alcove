@@ -544,7 +544,7 @@ export const CONSENT_FACTS = {
    * key, matched or not, where a cascade round states each party's grouping of
    * that round's matched values alone. All three are properties of the round
    * rather than of anyone's conduct. The normative rows are
-   * docs/spec/PROTOCOL.md's (Fan-out matching, the disclosure delta fan-out
+   * docs/spec/FAN_OUT_MATCHING.md's (Fan-out matching, the disclosure delta fan-out
    * pays) and docs/spec/DEDUPLICATING_MATCHES.md's (the per-side rules, which
    * the pairing counts under a one-sided duplicate matching are read from, and
    * the `many-to-many` entity closure, which the count under both parties'

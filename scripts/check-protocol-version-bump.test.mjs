@@ -349,7 +349,7 @@ describe("the rule once a release marker arms it", () => {
     const { status, stderr } = runCheck(root);
     expect(status).toBe(1);
     expect(stderr).toContain("psi-engine-wire-vectors.json has moved");
-    expect(stderr).toContain("docs/spec/PROTOCOL.md");
+    expect(stderr).toContain("docs/spec/FAN_OUT_MATCHING.md");
     expect(stderr).toContain("Wire-format deltas");
     // The block it prints records the NEXT version, never a rewrite of the one
     // that shipped.

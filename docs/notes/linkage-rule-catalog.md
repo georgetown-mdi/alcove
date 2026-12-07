@@ -123,7 +123,7 @@ Within a band:
 1. A refinement runs before the rule that contains it.
 2. Otherwise rules with a full SSN run before rules with the last four digits, and those before rules with neither.
 
-A refinement adds a match only where one party holds two records tied on the broader rule's value, which a one-to-one round drops as ambiguous ([PROTOCOL.md](../spec/PROTOCOL.md#value-level-round-participation)).
+A refinement adds a match only where one party holds two records tied on the broader rule's value, which a one-to-one round drops as ambiguous ([FAN_OUT_MATCHING.md](../spec/FAN_OUT_MATCHING.md#value-level-round-participation)).
 In Alcove a record dropped as ambiguous stays eligible for later rounds, so the order of a refinement and the rule containing it decides which rule is credited with a pair, not whether the pair matches.
 Why precision order: [linkage-rule-grounding.md](linkage-rule-grounding.md#why-precision-order).
 

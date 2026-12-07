@@ -31,7 +31,7 @@ export interface ResolvedRound {
   /**
    * Every sender rank standing in ANY of the round's candidate pairs,
    * accepted or discarded, ascending and without repeats: the round's
-   * removal set for that party (docs/spec/PROTOCOL.md, Removal on a
+   * removal set for that party (docs/spec/FAN_OUT_MATCHING.md, Removal on a
    * potential match).
    */
   readonly touchedSenderRanks: Array<number>;
@@ -41,7 +41,7 @@ export interface ResolvedRound {
 
 /**
  * The record-level resolution both linkage strategies run, over the same
- * candidate-pair input: the deterministic sweep of docs/spec/PROTOCOL.md,
+ * candidate-pair input: the deterministic sweep of docs/spec/FAN_OUT_MATCHING.md,
  * Record-level resolution: canonical order and tiebreak, which accepts the
  * first largest pairing under `one-to-one` and the greedy relaxed clause under
  * a deduplicating cardinality (The per-side rules).
@@ -235,7 +235,7 @@ function* relaxedSweep(
 
 /**
  * The one-to-one resolution: the lexicographically first maximum matching of
- * the round's pairs in canonical order (docs/spec/PROTOCOL.md, Record-level
+ * the round's pairs in canonical order (docs/spec/FAN_OUT_MATCHING.md, Record-level
  * resolution: canonical order and tiebreak). It holds a largest pairing
  * containing every pair accepted so far, and accepts the next pair when the
  * pairing can be rebuilt around it at the same size, which one augmenting-path

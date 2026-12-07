@@ -85,7 +85,7 @@ Two things were not part of the ruling. `deduplicate` stays refused: what a coun
 
 ## Candidate sets: one count rule for psi and psi-c
 
-*Ruled by the maintainer; built for `psi` and `psi-c`.* The rule for `psi` is in [Record-level resolution](../spec/PROTOCOL.md#record-level-resolution-canonical-order-and-tiebreak), and the count-only construction in [Candidate sets under count-only](../spec/PSI_C.md#candidate-sets-under-count-only). This section records why, and does not restate either.
+*Ruled by the maintainer; built for `psi` and `psi-c`.* The rule for `psi` is in [Record-level resolution](../spec/FAN_OUT_MATCHING.md#record-level-resolution-canonical-order-and-tiebreak), and the count-only construction in [Candidate sets under count-only](../spec/PSI_C.md#candidate-sets-under-count-only). This section records why, and does not restate either.
 
 A candidate set -- a split surname, an adjacent or day/month-swapped date, a fuzzy variant -- lets one record match several partner records in one round, and a one-to-one rule has to choose among them.
 

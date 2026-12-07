@@ -1,5 +1,5 @@
 // A brute-force reference for the one-to-one resolution, written from its
-// definition (docs/spec/PROTOCOL.md, Record-level resolution: canonical order
+// definition (docs/spec/FAN_OUT_MATCHING.md, Record-level resolution: canonical order
 // and tiebreak) rather than from the shipped search: the largest pairing's
 // size by trying every way to pair each sender, and the first largest pairing
 // by keeping each pair in canonical order when the pairs kept with it still

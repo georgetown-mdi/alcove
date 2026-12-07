@@ -334,7 +334,7 @@ test("a swap key still matches a partner whose fields agree", async () => {
 // Both bounds are the key builder's, so what this section adds is that they hold
 // for a CASCADE candidate set: a record past either one contributes nothing to
 // that key's round and stays eligible for the next, where a record at the cap
-// contributes every candidate it declares (docs/spec/PROTOCOL.md, The width
+// contributes every candidate it declares (docs/spec/FAN_OUT_MATCHING.md, The width
 // bound). The round's own per-record ceiling on a partner's grouping is pinned
 // in partnerIndexValidation.ts.
 

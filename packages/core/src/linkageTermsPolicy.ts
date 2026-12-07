@@ -177,7 +177,7 @@ export function assertDeduplicateImplemented(terms: LinkageTerms): void {
  * grouping frames (docs/spec/PROTOCOL.md#per-round-candidacy-under-cascade).
  * A total table, typed `boolean`, so a new strategy refuses a candidate set
  * until its resolution is written
- * (docs/spec/PROTOCOL.md#the-combinations-that-stay-unsupported).
+ * (docs/spec/FAN_OUT_MATCHING.md#the-combinations-that-stay-unsupported).
  *
  * @internal exported for the tests that drive its readers over every strategy.
  */
@@ -228,7 +228,7 @@ export function termsResolveCandidateSets(
 /**
  * The refusal for a candidate set declared under a strategy that resolves
  * none, or `undefined`
- * (docs/spec/PROTOCOL.md#the-combinations-that-stay-unsupported).
+ * (docs/spec/FAN_OUT_MATCHING.md#the-combinations-that-stay-unsupported).
  * Shared by the schema refine and `assertFanOutImplemented`; fixed literals
  * only.
  */

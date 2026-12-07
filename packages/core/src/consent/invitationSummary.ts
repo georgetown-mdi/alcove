@@ -471,7 +471,7 @@ export interface InvitationSummary {
   fansOut: boolean;
   /**
    * Whether the exchange matches on those candidates. True for either linkage
-   * strategy under `psi` (docs/spec/PROTOCOL.md, Fan-out runs under both
+   * strategy under `psi` (docs/spec/FAN_OUT_MATCHING.md, Fan-out runs under both
    * linkage strategies) and under `psi-c` (docs/spec/PSI_C.md, Candidate sets under count-only).
    * Meaningful only with {@link fansOut}.
    */

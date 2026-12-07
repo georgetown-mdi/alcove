@@ -349,7 +349,7 @@ Within a band two tie-breaks apply (reasoning):
 
 A refinement adds a match only by splitting a value two of one party's records
 share, which a one-to-one round drops as ambiguous
-([PROTOCOL.md](../spec/PROTOCOL.md#value-level-round-participation)). Records
+([FAN_OUT_MATCHING.md](../spec/FAN_OUT_MATCHING.md#value-level-round-participation)). Records
 dropped as ambiguous stay eligible for later rounds, so the order of a
 refinement and the rule containing it decides which rule is credited with a
 pair, not whether the pair matches.

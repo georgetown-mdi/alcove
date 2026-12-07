@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // PROTOCOL_VERSION bump check after the compatibility policy binds:
 // `npm run check:protocol-version-bump`;
-// `--root <tree>` reads another tree. Enforces docs/spec/PROTOCOL.md's
+// `--root <tree>` reads another tree. Enforces docs/spec/FAN_OUT_MATCHING.md's
 // "Wire-format deltas: existing frames only, and no version bump": from release
 // 1.0.0 on, a wire-format delta takes a version bump.
 //
@@ -63,7 +63,7 @@ export const CHECK_SOURCE = "scripts/check-protocol-version-bump.mjs";
 
 /** The paragraph stating the rule, named by every failure this check reports. */
 export const SPEC_PARAGRAPH =
-  'docs/spec/PROTOCOL.md, "Wire-format deltas: existing frames only, and no version bump"';
+  'docs/spec/FAN_OUT_MATCHING.md, "Wire-format deltas: existing frames only, and no version bump"';
 
 /**
  * The vectors files pinning what PROTOCOL_VERSION covers: the content of the

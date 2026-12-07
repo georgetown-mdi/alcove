@@ -1,7 +1,7 @@
 /**
  * The declared fan-out producers, the per-key width the agreed terms declare,
  * and the effective key count the slot arithmetic is derived from
- * (docs/spec/PROTOCOL.md#the-width-bound-a-per-key-candidate-cap-the-terms-declare).
+ * (docs/spec/FAN_OUT_MATCHING.md#the-width-bound-a-per-key-candidate-cap-the-terms-declare).
  * Kept apart from `standardization.ts`, which re-exports it, so the connection
  * and protocol layers bound a partner frame without importing the pipeline.
  */
@@ -20,7 +20,7 @@ import { keyRoundCount } from "./linkageKeyCondition.js";
  * the list for an element's candidate factor. Hand-listed, since the registry
  * cannot tell which factory returns a multi-value `Set`; an unlisted
  * producer's candidates skip the width-bound drop and stay fail-closed
- * (docs/spec/PROTOCOL.md#the-width-bound-a-per-key-candidate-cap-the-terms-declare).
+ * (docs/spec/FAN_OUT_MATCHING.md#the-width-bound-a-per-key-candidate-cap-the-terms-declare).
  * Frozen because the list decides drop versus refusal at run time.
  */
 export const FAN_OUT_FUNCTION_NAMES: readonly string[] = Object.freeze([
@@ -65,7 +65,7 @@ export function withNoListedFanOutFunctions<T>(body: () => T): T {
  * disclosure meaning: raise it on demand, within the exact-double headroom of
  * {@link MAX_EFFECTIVE_KEY_COUNT} the tests pin. A record wider than its key's
  * width is dropped from that key, not refused
- * (docs/spec/PROTOCOL.md#the-width-bound-a-per-key-candidate-cap-the-terms-declare).
+ * (docs/spec/FAN_OUT_MATCHING.md#the-width-bound-a-per-key-candidate-cap-the-terms-declare).
  */
 export const FAN_OUT_CANDIDATES_PER_ELEMENT = 20;
 
@@ -80,7 +80,7 @@ export const MAX_KEY_CANDIDATE_WIDTH = 1024;
  * The ceiling on the sum of a party's per-key widths, its effective key count.
  * Bounding the sum keeps `effectiveKeyCount * MAX_RECORD_COUNT` exact in a
  * double
- * (docs/spec/PROTOCOL.md#the-width-bound-a-per-key-candidate-cap-the-terms-declare).
+ * (docs/spec/FAN_OUT_MATCHING.md#the-width-bound-a-per-key-candidate-cap-the-terms-declare).
  */
 export const MAX_EFFECTIVE_KEY_COUNT =
   MAX_LINKAGE_ENTRIES * FAN_OUT_CANDIDATES_PER_ELEMENT;
@@ -158,7 +158,7 @@ function keySite(keyIndex: number | undefined): string {
  * (fan-out, and {@link fuzzyCandidateCeiling} at the
  * {@link elementValueWidthBound}). A `swap` adds no factor: both parties sort
  * the pair's values into one order
- * (docs/spec/PROTOCOL.md#the-width-bound-a-per-key-candidate-cap-the-terms-declare).
+ * (docs/spec/FAN_OUT_MATCHING.md#the-width-bound-a-per-key-candidate-cap-the-terms-declare).
  *
  * @throws {UsageError} if the width exceeds {@link MAX_KEY_CANDIDATE_WIDTH}.
  */
@@ -222,7 +222,7 @@ export function termsDeclareCandidateSet(terms: LinkageTerms): boolean {
  * counts twice), the same on both parties. Times a declared record count it gives
  * that party's value slots. Local standardization is not read
  * ({@link localFanOutFactor})
- * (docs/spec/PROTOCOL.md#the-width-bound-a-per-key-candidate-cap-the-terms-declare).
+ * (docs/spec/FAN_OUT_MATCHING.md#the-width-bound-a-per-key-candidate-cap-the-terms-declare).
  *
  * @throws {UsageError} if the sum exceeds {@link MAX_EFFECTIVE_KEY_COUNT}.
  */
@@ -284,7 +284,7 @@ export function declaredWidthRefusal(
 /**
  * The factor a party's own standardization multiplies its declared record
  * count by: a local fan-out is declared as extra records, not extra width
- * (docs/spec/PROTOCOL.md#the-width-bound-a-per-key-candidate-cap-the-terms-declare).
+ * (docs/spec/FAN_OUT_MATCHING.md#the-width-bound-a-per-key-candidate-cap-the-terms-declare).
  * `declaresLocalFanOut` covers only the fields a linkage key reads
  * (`StandardizedDataset.declaresFanOut`).
  */

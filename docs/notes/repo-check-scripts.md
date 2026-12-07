@@ -508,7 +508,7 @@ The decision to sign keylessly, and the probe runs behind the issuer and identit
 
 ### Why it is a check
 
-[PROTOCOL.md](../spec/PROTOCOL.md) states that a wire-format delta ships within `PROTOCOL_VERSION` 1 below release 1.0.0,
+[FAN_OUT_MATCHING.md](../spec/FAN_OUT_MATCHING.md#wire-format-deltas-existing-frames-only-and-no-version-bump) states that a wire-format delta ships within `PROTOCOL_VERSION` 1 below release 1.0.0,
 and takes a bump from 1.0.0 onward.
 The floor is 1.0.0 because releases below it carry no compatibility promise and partners upgrade together.
 The release that obligation binds arrives long after the sentence was written, nothing fails when it is forgotten,

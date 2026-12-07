@@ -205,7 +205,7 @@ export function deriveAcceptedLinkageTerms(
   // this party holding the inviter's document and setting its own side, so a
   // pair no strategy of the two documents matches is refused here as well as at
   // the run boundary rather than only there, which is what keeps it off the
-  // consent surfaces (docs/spec/PROTOCOL.md, The combinations that stay
+  // consent surfaces (docs/spec/FAN_OUT_MATCHING.md, The combinations that stay
   // unsupported).
   assertBothSidedDeduplicateImplemented(derived, inviterTerms);
   // Fail closed on an inviter config that mirrors to an incoherent acceptor config

@@ -34,7 +34,7 @@ import type { AssociationTable } from "../src/types";
 const psiLibrary = await PSI();
 
 // Fan-out matching is specified for single-pass and for it alone
-// (docs/spec/PROTOCOL.md, Fan-out matching). Most of these drive
+// (docs/spec/FAN_OUT_MATCHING.md, Fan-out matching). Most of these drive
 // linkViaSinglePassPSI directly, over candidate sets handed to it, so a rule can
 // be exercised on the exact shape it governs; the end-to-end section at the
 // bottom runs the whole path instead -- authored terms, key realization, the
@@ -619,7 +619,7 @@ test("terms that declare a fan-out no row realizes produce the fan-out-free tabl
 });
 
 // --- the two axes composed: a fan-out under a deduplicating cardinality -------
-// The axes are independent and compose (docs/spec/PROTOCOL.md, Matching
+// The axes are independent and compose (docs/spec/FAN_OUT_MATCHING.md, Matching
 // multiplicity): fan-out gives one record several values for a key, a
 // deduplicating cardinality gives one value several records on the many side,
 // and the round's attribution rule lifts a value-level match through both at
