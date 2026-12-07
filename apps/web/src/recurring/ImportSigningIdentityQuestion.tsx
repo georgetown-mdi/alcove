@@ -8,7 +8,7 @@ import {
   MAX_SIGNING_IDENTITY_FILE_BYTES,
   OVERSIZE_IDENTITY_FILE_MESSAGE,
   listSigningIdentities,
-  loadSigningIdentityFile,
+  loadPartySigningIdentityFile,
   signingIdentityFailureMessage,
 } from "@psi/signingIdentityStore";
 import { IDENTITY_LIST_FAILED_MESSAGE } from "@psi/browserSigning";
@@ -54,8 +54,8 @@ export function otherPartyIdentityReason(
  * which browser identity signs its receipts. It offers the identities this
  * browser holds for the configuration's party, each by its fingerprint, and
  * loading an identity file, which is stored non-extractable as the identity
- * list stores it. A loaded file naming another party is refused here, and the
- * question stays open.
+ * list stores it. A loaded file naming another party is refused here without
+ * being stored, and the question stays open.
  */
 export function ImportSigningIdentityQuestion({
   partyName,
@@ -112,15 +112,15 @@ export function ImportSigningIdentityQuestion({
     setBusy(true);
     void file
       .text()
-      .then(loadSigningIdentityFile)
+      .then((source) => loadPartySigningIdentityFile(source, partyName))
       .then(
-        ({ identity }) => {
+        (loaded) => {
           if (unmounted.current) return;
-          if (identity.name !== partyName) {
-            setRefusal(otherPartyIdentityReason(identity.name, partyName));
+          if (loaded.kind === "other-party") {
+            setRefusal(otherPartyIdentityReason(loaded.name, partyName));
             return;
           }
-          onChoose(identity.fingerprint);
+          onChoose(loaded.identity.fingerprint);
         },
         (error: unknown) => setRefusal(signingIdentityFailureMessage(error)),
       )

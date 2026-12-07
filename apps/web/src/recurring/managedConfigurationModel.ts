@@ -69,16 +69,23 @@ const CHANNEL_ELSEWHERE_STATUS =
   "Configuration only - this app cannot run it, run it with Alcove";
 
 /** Why this app cannot run each part {@link documentPartsThisAppDoesNotRun}
- * names, as `record` states it. */
+ * names, as `record` states it. Importing with the key file is offered only
+ * on a channel whose pair import this app accepts. */
 const UNRUNNABLE_PART_REASONS: Record<
   DocumentPartThisAppDoesNotRun,
   (record: ManagedExchangeRecord) => string
 > = {
-  signing: (record) =>
-    record.exchangeFile.signing?.mode === "session-derived"
-      ? "Alcove does not sign session-derived receipts"
-      : "this app signs them only with an identity chosen when the " +
-        "alcove.yaml is imported together with its .alcove.key",
+  signing: (record) => {
+    if (record.exchangeFile.signing?.mode === "session-derived")
+      return "Alcove does not sign session-derived receipts";
+    if (channelThisAppDoesNotRun(record.exchangeFile) !== undefined)
+      return "this app does not sign receipts for an exchange it does not run";
+    return (
+      "this app signs receipts only for an exchange whose alcove.yaml is " +
+      "imported together with its .alcove.key, where you choose the " +
+      "identity it signs with"
+    );
+  },
 };
 
 /** The parts a document states that this app cannot run, named as the file
@@ -126,9 +133,9 @@ const SHOWN_DOCUMENT_FIELDS: ReadonlySet<string> = new Set([
  * What a configuration-only surface leads with: why this browser does not run
  * the exchange, and where it does run. A channel this app does not conduct is
  * named first, since a key file would not change it, then each part the
- * document states that this app cannot run, which a key file would not change
- * either; on this app's own channel with no such part, the reason is the key
- * file that stayed with the command line.
+ * document states that this app cannot run, with why
+ * ({@link UNRUNNABLE_PART_REASONS}); on this app's own channel with no such
+ * part, the reason is the key file that stayed with the command line.
  */
 export function configurationOnlyLead(record: ManagedExchangeRecord): string {
   const channel = channelThisAppDoesNotRun(record.exchangeFile);

@@ -191,6 +191,9 @@ export interface ManagedCommandLineConfig {
 export interface ManagedExportedIdentityFile {
   path: string;
   from: "configuration" | "browser";
+  /** The fingerprint of the browser identity the exchange signs with, which
+   * the file must hold for the partner's pin to accept a command-line run. */
+  fingerprint: string;
 }
 
 /**
@@ -408,13 +411,14 @@ function exportedIdentityFile(
   record: ManagedExchangeRecord,
 ): ManagedExportedIdentityFile | undefined {
   const { signing, linkageTerms } = record.exchangeFile;
-  if (signing === undefined || managedSigningFingerprint(record) === undefined)
-    return undefined;
+  const fingerprint = managedSigningFingerprint(record);
+  if (signing === undefined || fingerprint === undefined) return undefined;
   if (signing.identityFile !== undefined)
-    return { path: signing.identityFile, from: "configuration" };
+    return { path: signing.identityFile, from: "configuration", fingerprint };
   return {
     path: signingIdentityFileName(linkageTerms.identity ?? ""),
     from: "browser",
+    fingerprint,
   };
 }
 

@@ -206,6 +206,7 @@ describe("a signing exchange exported from this browser to the command line", ()
     expect(exported.signingIdentityFile).toEqual({
       path: file.fileName,
       from: "browser",
+      fingerprint: identity.fingerprint,
     });
     const scheduledConfig = path.join(
       workspace.scheduleDir,

@@ -206,6 +206,7 @@ describe("the command-line export hands over two files", () => {
             identityFileExportNote({
               path: "alcove-signing-identity-County-Health-Dept.json",
               from: "browser",
+              fingerprint: `${"S".repeat(42)}A`,
             }),
           ),
         )

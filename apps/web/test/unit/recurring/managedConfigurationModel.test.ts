@@ -89,10 +89,10 @@ describe("a signing block this app cannot run", () => {
   test("on webrtc, the lead names the block and why, not the key file", () => {
     const lead = configurationOnlyLead(configuration("webrtc", { signing }));
 
-    expect(lead).toContain("states signing, which this app cannot run");
     expect(lead).toContain(
-      "signs them only with an identity chosen when the alcove.yaml is " +
-        "imported together with its .alcove.key",
+      "states signing, which this app cannot run: this app signs receipts " +
+        "only for an exchange whose alcove.yaml is imported together with " +
+        "its .alcove.key, where you choose the identity it signs with.",
     );
     expect(lead).toContain("run the exchange with Alcove");
     expect(lead).not.toContain("was imported without its .alcove.key");
@@ -109,12 +109,19 @@ describe("a signing block this app cannot run", () => {
     expect(lead).not.toContain(".alcove.key");
   });
 
-  test("on another channel, the lead names the channel and the block", () => {
-    const lead = configurationOnlyLead(configuration("sftp", { signing }));
+  test.each(["sftp", "filedrop"] as const)(
+    "on %s, the lead names the channel and the block, and offers no import with the key file",
+    (channel) => {
+      const lead = configurationOnlyLead(configuration(channel, { signing }));
 
-    expect(lead).toContain("SFTP (channel: sftp)");
-    expect(lead).toContain("states signing, which this app cannot run");
-  });
+      expect(lead).toContain("(channel: ");
+      expect(lead).toContain(
+        "states signing, which this app cannot run: this app does not sign " +
+          "receipts for an exchange it does not run.",
+      );
+      expect(lead).not.toContain(".alcove.key");
+    },
+  );
 
   test("the list row withholds the run for the same reason", () => {
     expect(configurationOnlyStatus(configuration("webrtc", { signing }))).toBe(

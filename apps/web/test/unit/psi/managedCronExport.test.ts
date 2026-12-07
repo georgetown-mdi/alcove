@@ -788,6 +788,7 @@ describe("an exchange that signs with this browser's identity", () => {
     expect(composed.signingIdentityFile).toEqual({
       path: "alcove-signing-identity-County-Health-Dept.json",
       from: "browser",
+      fingerprint: OWN,
     });
     expect(composed.bindPaths).toEqual([]);
     expect(record.exchangeFile.signing?.identityFile).toBeUndefined();
@@ -803,6 +804,7 @@ describe("an exchange that signs with this browser's identity", () => {
     expect(composed.signingIdentityFile).toEqual({
       path: "/srv/alcove/county.identity.json",
       from: "configuration",
+      fingerprint: OWN,
     });
     expect(composed.bindPaths).toEqual([
       { path: "/srv/alcove/county.identity.json", readOnly: true },

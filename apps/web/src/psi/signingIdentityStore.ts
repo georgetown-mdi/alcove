@@ -387,6 +387,30 @@ export async function loadExpectedSigningIdentityFile(
   return { kind: "loaded", ...(await storeLoadedIdentity(document)) };
 }
 
+/** What {@link loadPartySigningIdentityFile} returns. */
+export type PartySigningIdentityLoad =
+  | ({ kind: "loaded" } & LoadedSigningIdentity)
+  /** The file's identity signs as `name`, another party, and nothing was
+   * stored. */
+  | { kind: "other-party"; name: string };
+
+/**
+ * Load the identity file for an identity whose certificate names `partyName`,
+ * refused and stored as {@link loadSigningIdentityFile} refuses and stores it.
+ * A file whose identity signs as any other party stores nothing.
+ *
+ * @throws {SigningIdentityRefusedError}
+ */
+export async function loadPartySigningIdentityFile(
+  source: string,
+  partyName: string,
+): Promise<PartySigningIdentityLoad> {
+  const document = await readLoadableIdentityFile(source);
+  if (document.certificate.identity !== partyName)
+    return { kind: "other-party", name: document.certificate.identity };
+  return { kind: "loaded", ...(await storeLoadedIdentity(document)) };
+}
+
 /** The certificate file of an identity, which holds no private key: what a
  * partner or the Verify page reads as this party's exported certificate. */
 export interface SigningCertificateFile {

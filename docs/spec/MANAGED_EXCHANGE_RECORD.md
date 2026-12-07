@@ -205,10 +205,13 @@ the imported configuration stated, or, where it stated none, the file name
 this browser offers the identity's file under (`signingIdentityFileName`,
 `apps/web/src/psi/signingIdentityStore.ts`), relative to the folder the
 command runs in. This browser never writes that file, since the identity's key
-is not extractable. The export panel names the file, says to save into the
-folder the file this browser offered when it made the identity or the file it
-was loaded from, and says that without either the exchange cannot sign on the
-command line. Run without the file, `alcove exchange` stops before it contacts
+is not extractable. The export panel names the file and the fingerprint of
+the identity the file must hold, the one this browser signs with. For a file
+name the export chose, it says to save into the folder the file this browser
+offered when it made the identity or the file it was loaded from, and that
+without either the exchange cannot sign on the command line; for a path the
+imported configuration stated, it says to check that the file there holds
+that identity. Run without the file, `alcove exchange` stops before it contacts
 the partner (`apps/web/test/interop/managedSigningExport.test.ts`).
 
 **The withheld run is the record's shape, not a flag.** Every path that runs,

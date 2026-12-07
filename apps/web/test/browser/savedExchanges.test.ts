@@ -1434,7 +1434,7 @@ describe("saved list route: a pair that signs asks for its signing identity", ()
     expect(runnableManagedExchange(stored)).toBe(true);
   });
 
-  test("an identity file for another party is refused, and nothing is imported", async () => {
+  test("an identity file for another party is refused, and nothing is imported or stored", async () => {
     const { configuration, key } = await signingPair();
     app.render(createElement(SavedExchanges));
     await choosePair(configuration, key);
@@ -1451,6 +1451,7 @@ describe("saved list route: a pair that signs asks for its signing identity", ()
       .element(page.getByText(SIGNING_IDENTITY_IMPORT_TITLE))
       .toBeInTheDocument();
     expect(await listManagedExchanges()).toHaveLength(0);
+    expect(await listSigningIdentities()).toEqual([]);
   });
 
   test("an identity this browser holds for the party is offered, and choosing it lands the pair", async () => {
