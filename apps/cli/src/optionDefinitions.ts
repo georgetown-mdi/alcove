@@ -610,8 +610,9 @@ export function addConnectionTuningOptions(cmd: Argv): Argv {
         "(on sftp and filedrop) one operation on the server or shared " +
         "folder may go unanswered, " +
         "before the exchange fails " +
-        `(maximum: ${MAX_TIMEOUT_SECONDS / 86_400}d); overrides ` +
-        "connection.options.inactivity_timeout_ms. On webrtc it defaults " +
+        `(maximum: ${MAX_TIMEOUT_SECONDS / 86_400}d); its key in ` +
+        "alcove.yaml is connection.options.inactivity_timeout_ms. On " +
+        "webrtc it defaults " +
         "to 1h; during matching each sign from your partner that it is " +
         `still working restarts it, and ${PARTNER_SILENCE_BOUND_MS / 60_000} ` +
         "minutes with nothing from them ends the run. The project's " +
@@ -624,7 +625,8 @@ export function addConnectionTuningOptions(cmd: Argv): Argv {
       describe:
         "how often to poll the shared folder for the partner's files on " +
         "the sftp/filedrop channels (default: 5s on sftp, 250ms on " +
-        "filedrop); overrides connection.options.poll_interval_ms. The sftp " +
+        "filedrop); its key in alcove.yaml is " +
+        "connection.options.poll_interval_ms. The sftp " +
         "default keeps within SFTP servers' anti-flood limits; a sub-second " +
         "value on sftp is accepted for a demo against a controlled server " +
         "but warns. " +
@@ -698,7 +700,7 @@ export function addFileHandlingOptions(
         "left once it is older than this duration, so the run can start " +
         "(default: this side's peer timeout; maximum: " +
         `${MAX_TIMEOUT_SECONDS / 86_400}d), or infinite to never ignore one; ` +
-        "overrides " +
+        "its key in alcove.yaml is " +
         "connection.options.ignore_files_older_than_ms. " +
         DURATION_VALUE_HELP,
     })

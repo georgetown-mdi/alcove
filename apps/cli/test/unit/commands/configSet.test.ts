@@ -351,12 +351,17 @@ describe("each refused category is refused by name, with nothing written", () =>
     [
       "a folder path",
       ["connection.path=/mnt/other"],
-      "connection.path names a folder",
+      "connection.path names a path",
     ],
     [
       "the outbound path flag",
       ["--outbound-path", "/mnt/out"],
-      "--outbound-path names a folder",
+      "--outbound-path names a path",
+    ],
+    [
+      "the server path",
+      ["connection.server.path=/x"],
+      "connection.server.path names a path",
     ],
     [
       "the server host",
@@ -367,6 +372,11 @@ describe("each refused category is refused by name, with nothing written", () =>
       "a misspelled key",
       ["retention_dispositon=x"],
       "retention_dispositon is not a setting",
+    ],
+    [
+      "an unset naming an inherited object property",
+      ["--unset", "toString"],
+      "toString is not a setting alcove config set changes",
     ],
     [
       "a flagged setting's key",
@@ -500,6 +510,20 @@ describe("the write", () => {
     );
     expect(stderr).toContain("retain_files requires lockless_rendezvous");
     expect(fs.readFileSync(configFile, "utf8")).toBe(FILEDROP);
+  });
+
+  test("--retain-files does not undo an --unset of a setting it needs", async () => {
+    seed(FILEDROP);
+    expect((await runSet(["--lockless-rendezvous"])).exit).toBe("");
+    const before = fs.readFileSync(configFile, "utf8");
+    const { exit, stderr } = await runSet([
+      "--retain-files",
+      "--unset",
+      "lockless-rendezvous",
+    ]);
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain("retain_files requires lockless_rendezvous");
+    expect(fs.readFileSync(configFile, "utf8")).toBe(before);
   });
 
   test("writes nothing for a value the schema refuses, naming the setting", async () => {

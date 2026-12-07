@@ -351,7 +351,7 @@ function refusalFor(category: RefusalCategory, name: string): UsageError {
       );
     case "path":
       return new UsageError(
-        `${name} names a folder, which ${CONFIG_SET_INVOCATION} does not ` +
+        `${name} names a path, which ${CONFIG_SET_INVOCATION} does not ` +
           "change. Edit it in alcove.yaml.",
       );
     case "other":
@@ -401,7 +401,9 @@ function unsetRequest(given: string): OwnSetting {
   const name = given.replace(/^--/, "");
   const byName = OWN_SETTINGS.find((setting) => setting.name === name);
   if (byName !== undefined) return byName;
-  const category = REFUSED_FLAGS[name];
+  const category = Object.hasOwn(REFUSED_FLAGS, name)
+    ? REFUSED_FLAGS[name]
+    : undefined;
   if (category !== undefined) throw refusalFor(category, `--${name}`);
   const keyPath = keyPathOf(name);
   const byKey = settingAt(keyPath);

@@ -60,8 +60,8 @@ const RETAIN_MODE_IMPLIED = [
  * again before anything is written; a document that would not load is
  * refused and the file is left unchanged. Setting
  * `connection.options.retain_files` to true also writes the two options it
- * needs where the file states neither. Nothing is written where nothing
- * changed; otherwise the write is {@link writeFileOwnerOnly}'s.
+ * needs where neither the file nor the edits state them. Nothing is written
+ * where nothing changed; otherwise the write is {@link writeFileOwnerOnly}'s.
  *
  * @throws {UsageError} for a file that cannot be read or does not load, a
  *   refused edit, or an edited document that would not load.
@@ -92,6 +92,7 @@ export function persistOwnSettings(
         for (const keyPath of RETAIN_MODE_IMPLIED) {
           normalizeKeyPathSpelling(configPath, doc, keyPath);
           if (doc.getIn(keyPath) !== undefined) continue;
+          if (edits.some((edit) => samePath(edit.keyPath, keyPath))) continue;
           const change = applyEdit(configPath, doc, { keyPath, value: true });
           if (change !== undefined) changes.push(change);
         }

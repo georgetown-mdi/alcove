@@ -585,7 +585,7 @@ alcove config set --polling-frequency 30s
 - **Settings with a flag** are set by that flag, with the values `alcove exchange` takes: `--connection-timeout`, `--peer-timeout`, `--inactivity-timeout`, `--polling-frequency`, `--max-reconnect-attempts`, `--retain-files`, `--timestamp-in-filename`, `--lockless-rendezvous`, `--peer-id`, `--ignore-files-older-than`, `--write-without-renaming`, `--connection-per-poll`, `--csv-delimiter`, `--include-matching-key`, `--partner-fingerprint`, and `--identity-file`. The `--no-` form of a yes-or-no flag writes `false`.
 - **Settings with no flag** are given as `KEY=VALUE`: `connection.options.unexpected_files`, `include_own_columns`, `retention_disposition`, `authentication.token_max_age_days`, and `signing.mode`, for example `retention_disposition="Records office, kept 7 years"`. A setting that has a flag is refused in this form, naming the flag.
 - **`--unset NAME`** removes a setting so its default applies. `NAME` is the flag without its dashes (`--unset polling-frequency`) or the key (`--unset retention_disposition`).
-- **`--retain-files`** also writes `lockless_rendezvous: true` and `timestamp_in_filename: true` where the file states neither, as the flag does for one run.
+- **`--retain-files`** also writes `lockless_rendezvous: true` and `timestamp_in_filename: true` where neither the file nor the command states them, as the flag does for one run.
 - **`--identity-file`** is written only where the configuration names no signing identity file. A file it already names is neither replaced nor removed; to use another, edit `signing.identity_file` yourself.
 - **The channel.** `--polling-frequency`, the file handling flags, and `connection.options.unexpected_files` apply only to `sftp` and `filedrop`, and `--connection-per-poll` only to `sftp`. On another channel they are refused, naming the file's channel.
 
@@ -596,7 +596,7 @@ Each of these is refused by name (exit 64), and nothing is written. Change it in
 - **Credentials**: the server password, private key and passphrase, the `server.provision` credentials, a TURN credential or API token, and the `--server-password` family of flags. Put the credential in a file and name it as an `@path` reference.
 - **The shared secret** and its expiry. They are kept in the key file, and Alcove rotates them.
 - **The terms**: `linkage_terms`, `metadata`, `standardization`, `expected_partner_deduplicate`, and `--identity`. Change them in `alcove.yaml`, then run `alcove update` ([Changing the terms](#changing-the-terms-of-an-established-partnership)).
-- **Folder paths**: `connection.path`, the server's `path`, the inbound and outbound pairs, and `--outbound-path`.
+- **Paths**: `connection.path`, the server's `path`, the inbound and outbound pairs, and `--outbound-path`.
 - **Anything else**: the connection's address, channel and role, the relays, and a misspelled key.
 
 ### How it writes
