@@ -21,6 +21,10 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 
 - The key exchange adds the post-quantum ML-KEM-1024 beside P-256 ECDH where both parties' runtimes provide it, as the CLI and Chromium-based browsers do, so a recorded exchange stays confidential against someone who later breaks P-256 with a quantum computer, even if they hold the shared secret; any other pair, and the FIPS image, uses P-256 alone. See `docs/spec/KEY_EXCHANGE.md`.
 
+### Changed
+
+- BREAKING: the hosted web app is at `https://psi.alcoveproject.org`, the demo site at `demo.alcoveproject.org`, and the guides and documentation at `alcoveproject.org`; each `data-bridge.org` name redirects to its counterpart. `alcove invite https://psi.data-bridge.org` stops, since the CLI does not follow the redirect: give it the new address. A browser keeps the web app's saved exchanges, signing identities, and installed app per address, so a recurring exchange saved at the earlier address comes across only as a backup downloaded there before it redirected. See `docs/WEB_APP.md`.
+
 ## [0.9.0-beta.1] - 2026-11-11
 
 ### Added

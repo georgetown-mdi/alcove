@@ -13,7 +13,7 @@ Agents are the testers: no human usability session is run, and no partner is ask
 
 1. If `.claude/orchestration/ruleset.md` is not already in your context, read it before proceeding -- it holds the session rules this command's steps assume.
 2. Run in a Claude Code session on the host, the owner's machine, from the repository root.
-   The dev container cannot run an audit day: from it `staging.data-bridge.org` does not answer, `signal.data-bridge.org` is outside its egress allowlist (`.devcontainer/init-firewall.sh`), and it has no browser and cannot download one (measured 2026-11-02).
+   The dev container cannot run an audit day: from it the staging site does not answer, `signal.data-bridge.org` is outside its egress allowlist (`.devcontainer/init-firewall.sh`), and it has no browser and cannot download one (measured 2026-11-02).
    A container session hands the day to the host with a hand-off brief (`.claude/orchestration/host-handoff-brief.md`) whose step is this command and whose result file is the day's summary.
 3. Read `.claude/audit/paired-web-exchange/journey.md`: the journey, the planted mismatch, the correct outcome and the critical errors. No tester sees it.
 
@@ -29,7 +29,7 @@ At the first that fails, write `D/summary.md` naming it, and stop.
   The tool is pinned and run by npx, never added to a `package.json`: it enters no lockfile and no shipped artifact, so the new-dependency steps of `CONTRIBUTING.md`, Dependency Policy, do not apply.
   It is Apache-2.0, and neither it nor the `playwright` and `playwright-core` releases it pins exactly declares an install script (read from the registry 2026-11-02), so it runs under the repository's `strict-allow-scripts` (`docs/spec/THIRD_PARTY_CODE.md`, The install-script policy (`allowScripts`)).
   A version change edits this file and `.claude/agents/journey-tester.md` together.
-- **Staging.** `curl -sS -o /dev/null -w '%{http_code}\n' https://staging.data-bridge.org/` prints `200`.
+- **Staging.** `curl -sS -o /dev/null -w '%{http_code}\n' https://staging.alcoveproject.org/` prints `200`.
   The target is staging, never production (`docs/DEPLOYMENT.md` names both).
 - **Coordination server.** `curl -sS -m 10 https://signal.data-bridge.org/api/health` prints `ready`.
 - **Staging head.** `git fetch origin staging`, then record `git rev-parse origin/staging`.
@@ -38,7 +38,7 @@ At the first that fails, write `D/summary.md` naming it, and stop.
 
 The smoke, run with the same CLI, session `smoke-a` in `D/smoke/a/` and session `smoke-b` in `D/smoke/b/`, so one `results.csv` never overwrites the other:
 
-1. `open https://staging.data-bridge.org/` in `smoke-a`. If no browser starts, run `install-browser` for the one the error names and record it. Record the footer's `Commit` text.
+1. `open https://staging.alcoveproject.org/` in `smoke-a`. If no browser starts, run `install-browser` for the one the error names and record it. Record the footer's `Commit` text.
 2. Isolation: `localstorage-set audit-probe 1` in `smoke-a`, then `open` the site in `smoke-b` and `localstorage-get audit-probe` there. Expected: no value.
 3. In `smoke-a`, follow `site/guides/web-invite.md`, Practice with sample data, its "In a different browser" path: download the partner CSV, create the invitation, and write the invitation link from the page into `D/smoke/link.txt`, recording how it was read and its length.
 4. In `smoke-b`, open the link, `upload` the downloaded partner CSV by absolute path, accept, and start.
@@ -67,7 +67,7 @@ Run one trial at a time, or two at once: four testers is the writing-spawn cap o
    ```
    Role: <inviter | acceptor>. Form: <cold | guided>.
    Trial directory: <absolute T>. Role directory: <absolute T>/<role>.
-   Browser session: <date>-<trial>-<role>. Site: https://staging.data-bridge.org/
+   Browser session: <date>-<trial>-<role>. Site: https://staging.alcoveproject.org/
    Timeout command: <timeout | gtimeout>.
    Your partner starts at the same time.
    ```
