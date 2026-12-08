@@ -37,6 +37,7 @@ import {
   signingIdentityDivergence,
 } from "@psi/receiptsModel";
 import { browserSigningProblem } from "@psi/browserSigning";
+import { cliMessageSentence } from "@console/consoleInvitationModel";
 import { runDiagnosticsProblems } from "@psi/runDiagnosticsModel";
 
 import {
@@ -50,6 +51,8 @@ import {
   OPENED_SIGNALING_SERVER_NOTE,
   OPENED_SIGNALING_SERVER_UNREADABLE,
   REOPEN_CONFIGURATION_LABEL,
+  SETTINGS_ALREADY_SAVED,
+  SETTINGS_SAVED,
   START_OPENED_EXCHANGE_LABEL,
 } from "@console/mountedConfiguration";
 import {
@@ -177,6 +180,8 @@ export function ReviewCreateSection({
   onNavigate,
   configurationSave,
   onSaveConfiguration,
+  savesOwnSettings = false,
+  configurationSaveHeld = false,
   onReopenConfiguration,
   conversion,
   allowedRelays,
@@ -291,9 +296,16 @@ export function ReviewCreateSection({
    * {@link onSaveConfiguration}. */
   configurationSave?: ConfigurationSaveState;
   /** Save the settings these steps edit into the opened configuration's file.
-   * Offered only where that configuration withholds the run
-   * ({@link runWithheld}), since a run hands back its own configuration. */
+   * Offered where that configuration withholds the run ({@link runWithheld}),
+   * since a run hands back its own configuration, and for an opened sftp or
+   * filedrop configuration ({@link savesOwnSettings}). */
   onSaveConfiguration?: () => void;
+  /** The save writes an sftp or filedrop configuration's own settings through
+   * `alcove config set`, which its saved copy states. */
+  savesOwnSettings?: boolean;
+  /** The steps hold a setting the save cannot write yet, which its card
+   * reports as a problem. */
+  configurationSaveHeld?: boolean;
   /** Open the configuration again, offered beside a save refused over a file
    * that changed since it was opened. */
   onReopenConfiguration?: () => void;
@@ -511,7 +523,8 @@ export function ReviewCreateSection({
   // present when the section mounts still announces.
   const readiness = useDeferredAnnouncement(createStatus.announcement);
   const saveOffered =
-    runWithheld !== undefined && onSaveConfiguration !== undefined;
+    (runWithheld !== undefined || savesOwnSettings) &&
+    onSaveConfiguration !== undefined;
   const configurationSaving = configurationSave?.status === "saving";
   // An opened configuration makes no invitation, whether this step runs it or
   // withholds the run, so the step offers no invitation duration.
@@ -885,7 +898,7 @@ export function ReviewCreateSection({
       {saveOffered && (
         <div className={styles.workFoot}>
           <Button
-            disabled={problems.length > 0}
+            disabled={problems.length > 0 || configurationSaveHeld}
             loading={configurationSaving}
             onClick={onSaveConfiguration}
           >
@@ -901,10 +914,17 @@ export function ReviewCreateSection({
           >
             {configurationSave?.status === "saved"
               ? configurationSave.unchanged === true
-                ? CONFIGURATION_ALREADY_SAVED
-                : CONFIGURATION_SAVED
+                ? savesOwnSettings
+                  ? SETTINGS_ALREADY_SAVED
+                  : CONFIGURATION_ALREADY_SAVED
+                : savesOwnSettings
+                  ? SETTINGS_SAVED
+                  : CONFIGURATION_SAVED
               : configurationSave?.status === "failed"
-                ? sanitizeForDisplay(configurationSave.message)
+                ? sanitizeForDisplay(configurationSave.message) +
+                  (configurationSave.cliMessage !== undefined
+                    ? ` ${cliMessageSentence(configurationSave.cliMessage)}`
+                    : "")
                 : ""}
           </p>
           {configurationSave?.status === "failed" &&

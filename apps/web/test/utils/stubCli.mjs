@@ -6,8 +6,9 @@
 // scenarios without a separate script per case.
 //
 // It also emulates the `probe-host-key`, `fingerprint`, `apply`, `doctor`,
-// `invite`, `accept`, and `verify-receipt` subcommands the console spawns (self-contained branches
-// that never touch the exchange emulation).
+// `invite`, `accept`, `config set`, and `verify-receipt` subcommands the
+// console spawns (self-contained branches that never touch the exchange
+// emulation).
 //
 // Environment variables (all optional):
 //   STUB_FD3_EVENTS   JSON array of event objects to write to fd 3, in order.
@@ -129,6 +130,17 @@
 //                     The `accept` subcommand's exit code (default 0), its
 //                     stderr, and its wait before exiting, in place of the
 //                     variables the exchange run sharing its environment reads.
+//   STUB_CONFIG_SET_CONTENT
+//                     When the `config set` subcommand exits 0, this content
+//                     replaces the file --config-file names; unset, the file
+//                     is left as it is.
+//   STUB_CONFIG_SET_EXIT_CODE, STUB_CONFIG_SET_STDERR, STUB_CONFIG_SET_DELAY_MS
+//                     The `config set` subcommand's exit code (default 0), its
+//                     stderr, and its wait before exiting. It honors
+//                     STUB_PID_FILE and STUB_IGNORE_SIGTERM.
+//   STUB_CONFIG_SET_RECORD_FILE
+//                     When set, the `config set` subcommand writes its argv
+//                     after the binary and its cwd to this path as JSON.
 //   STUB_ACCEPT_RECORD_FILE
 //                     When set, the `accept` subcommand writes its argv after
 //                     the binary, its cwd, and the path and content of its
@@ -307,6 +319,9 @@ if (process.argv[2] === "probe-host-key") {
 } else if (process.argv[2] === "accept") {
   prepareSubcommand();
   runAcceptStub();
+} else if (process.argv[2] === "config" && process.argv[3] === "set") {
+  prepareSubcommand();
+  runConfigSetStub();
 } else if (process.argv[2] === "verify-receipt") {
   prepareSubcommand();
   if (process.env.STUB_VERIFY_RECORD_FILE !== undefined)
@@ -406,6 +421,31 @@ function runAcceptStub() {
 // STUB_APPLY_EXIT_CODE, when set, replaces the whole run with that exit -- its
 // own variable, since one child environment serves the exchange a test stages
 // alongside it.
+// The `config set` subcommand the console's settings save spawns: record its
+// argv and cwd, replace the configuration with STUB_CONFIG_SET_CONTENT on a
+// 0 exit, write STUB_CONFIG_SET_STDERR, then exit.
+function runConfigSetStub() {
+  if (process.env.STUB_CONFIG_SET_RECORD_FILE !== undefined)
+    fs.writeFileSync(
+      process.env.STUB_CONFIG_SET_RECORD_FILE,
+      JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd() }),
+    );
+  const exitCode = Number.parseInt(
+    process.env.STUB_CONFIG_SET_EXIT_CODE ?? "0",
+    10,
+  );
+  const configFile = flagValue(process.argv, "--config-file");
+  if (
+    exitCode === 0 &&
+    configFile !== undefined &&
+    process.env.STUB_CONFIG_SET_CONTENT !== undefined
+  )
+    fs.writeFileSync(configFile, process.env.STUB_CONFIG_SET_CONTENT);
+  if (process.env.STUB_CONFIG_SET_STDERR !== undefined)
+    writeStdio(process.stderr, process.env.STUB_CONFIG_SET_STDERR);
+  exitAfterDelay(exitCode, "STUB_CONFIG_SET_DELAY_MS");
+}
+
 function runApplyStub() {
   const chunks = [];
   process.stdin.on("data", (chunk) => chunks.push(chunk));

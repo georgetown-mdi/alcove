@@ -4,7 +4,13 @@ import path from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { stringify as stringifyYaml } from "yaml";
 
-import { getDefaultLinkageTerms, snakeizeKeys } from "@alcove/core";
+import {
+  getDefaultLinkageTerms,
+  partnerOriginText,
+  snakeizeKeys,
+} from "@alcove/core";
+
+import { JobManager } from "@jobs/jobManager";
 
 import { route as ConfigRoute } from "../../../server/console/routes/config";
 
@@ -355,5 +361,91 @@ describe("PUT /api/jobs/config", () => {
     expect(again.status).toBe(200);
     expect(await again.json()).toEqual({ written: true, unchanged: true });
     expect(fs.readFileSync(path.join(dataRoot, "alcove.yaml"))).toEqual(saved);
+  });
+});
+
+async function saveSettings(body: unknown): Promise<Response> {
+  return (await handlersOf(ConfigRoute).POST({
+    request: new Request("http://localhost/api/jobs/config", {
+      method: "POST",
+      headers: { host: "localhost", "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+    params: {},
+  })) as Response;
+}
+
+describe("POST /api/jobs/config", () => {
+  test("is 404 when the API is disabled", async () => {
+    vi.stubEnv("JOB_DATA_ROOT", "");
+    expect((await saveSettings({ pollIntervalMs: 100 })).status).toBe(404);
+  });
+
+  test("admits only the own settings it names: a path, a credential, or terms is a 400", async () => {
+    const dataRoot = enable();
+    writeConfiguration(dataRoot, savedSftpDocument());
+    await load();
+    const before = fs.readFileSync(path.join(dataRoot, "alcove.yaml"));
+    for (const body of [
+      { path: "/elsewhere" },
+      { password: "fake-password-for-tests" },
+      { linkageTerms: getDefaultLinkageTerms("County Health") },
+      { sweepExchangeFiles: true },
+    ]) {
+      const response = await saveSettings(body);
+      expect(response.status).toBe(400);
+    }
+    expect(fs.readFileSync(path.join(dataRoot, "alcove.yaml"))).toEqual(before);
+  });
+
+  test("refuses a mount whose configuration was never opened, for opening it again", async () => {
+    const dataRoot = enable();
+    writeConfiguration(dataRoot, savedSftpDocument());
+    const response = await saveSettings({ pollIntervalMs: 100 });
+    expect(response.status).toBe(400);
+    const body = (await response.json()) as { error: string; reason: string };
+    expect(body.error).toContain("Open alcove.yaml again");
+    expect(body.reason).toBe("configuration-changed");
+  });
+
+  test("answers unchanged where the steps changed nothing", async () => {
+    const dataRoot = enable();
+    writeConfiguration(dataRoot, savedSftpDocument());
+    await load();
+    const response = await saveSettings({});
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ written: true, unchanged: true });
+  });
+
+  test("a refusal by alcove config set leads with the console's line and adds the CLI's own", async () => {
+    enable();
+    vi.spyOn(
+      JobManager.prototype,
+      "saveOpenedConfigurationSettings",
+    ).mockResolvedValue({
+      kind: "cli-refused",
+      stderrTail: partnerOriginText(
+        '--peer-timeout: invalid duration "2500ms"',
+      ),
+    });
+    const response = await saveSettings({ peerTimeoutMs: 2500 });
+    expect(response.status).toBe(400);
+    const body = (await response.json()) as {
+      error: string;
+      cliMessage: string;
+    };
+    expect(body.error).toBe(
+      "alcove config set did not save your changes to alcove.yaml.",
+    );
+    expect(body.cliMessage).toContain("invalid duration");
+  });
+
+  test("a save already running is a 409", async () => {
+    enable();
+    vi.spyOn(
+      JobManager.prototype,
+      "saveOpenedConfigurationSettings",
+    ).mockResolvedValue({ kind: "busy" });
+    expect((await saveSettings({ pollIntervalMs: 100 })).status).toBe(409);
   });
 });

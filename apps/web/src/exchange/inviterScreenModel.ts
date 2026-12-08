@@ -36,6 +36,7 @@ import {
 } from "@console/loadedConfig";
 import { CONNECTION_TUNING_DEFAULT } from "@console/connectionTuningModel";
 import { EXCHANGE_FILES_DEFAULT } from "@console/exchangeFilesModel";
+import { openedOwnSettings } from "@console/configurationHandBack";
 
 import { EMPTY_SAVE_FIELDS } from "./saveExchangeModel";
 import { MANAGE_OFFER_IDLE } from "./manageOfferModel";
@@ -67,6 +68,7 @@ import type { LoadedEnforcementRecords } from "@console/loadedConfig";
 import type { MountedConfigurationAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { MountedConfigurationState } from "@console/mountedConfiguration";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
+import type { OwnSettings } from "@console/configurationHandBack";
 import type { SftpConnectionFormValues } from "@console/sftpConnectionForm";
 import type { Transport } from "@psi/transportChooser";
 
@@ -264,6 +266,10 @@ export interface InviterScreenState {
    * (docs/spec/EXCHANGE_FILE.md, "The record that must survive"). Empty where
    * no configuration is open, or the open one states none. */
   loadedEnforcementRecords: LoadedEnforcementRecords;
+  /** The own settings the open of an sftp or filedrop configuration filled
+   * in, or its last settings save wrote (`openedOwnSettings`): what a save
+   * compares the steps against. Undefined while none such is open. */
+  openedOwnSettings: OwnSettings | undefined;
 }
 
 /** What the open configuration states about the terms, every part of it an
@@ -333,6 +339,7 @@ export const INVITER_SCREEN_INITIAL: InviterScreenState = {
   loadedTermsBaseline: undefined,
   openedConfigurationKeys: undefined,
   loadedEnforcementRecords: {},
+  openedOwnSettings: undefined,
 };
 
 /** Everything that moves the inviter console. */
@@ -477,6 +484,8 @@ export type InviterScreenAction =
    * covers in one action, so no step is left showing a value from another
    * configuration; a refusal or an absent mount fills none. */
   | { type: "mounted-configuration-read"; answer: MountedConfigurationAnswer }
+  /** A settings save wrote these own settings into the open configuration. */
+  | { type: "opened-settings-saved"; settings: OwnSettings }
   /** The open configuration's terms reached the file the import binds them
    * against, with the settings that file's own columns could not supply named
    * for the notice beside the load control. The transport the loaded channel
@@ -922,8 +931,12 @@ function applyAction(
         loadedTermsFile: undefined,
         loadedTermsBaseline: undefined,
         loadedEnforcementRecords: loaded.records,
+        openedOwnSettings: openedOwnSettings(loaded),
       };
     }
+    case "opened-settings-saved":
+      if (state.openedOwnSettings === undefined) return state;
+      return { ...state, openedOwnSettings: action.settings };
     case "loaded-terms-applied": {
       // The draft was rebuilt against the file the screen held when the import
       // ran. A commit or a void landing first leaves that file off the step, and
@@ -980,6 +993,7 @@ function applyAction(
         openedConfigurationKeys: undefined,
         loadedSftpForm: undefined,
         loadedEnforcementRecords: {},
+        openedOwnSettings: undefined,
         connectionTuning: CONNECTION_TUNING_DEFAULT,
         exchangeFiles: EXCHANGE_FILES_DEFAULT,
         receipts: {

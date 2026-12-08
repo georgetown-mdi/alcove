@@ -1467,6 +1467,78 @@ export const jobConfigurationHandBackSchema: z.ZodType<JobConfigurationHandBack>
     })
     .refine(certificateModeNamesThisParty, UNNAMED_CERTIFICATE_PARTY_ISSUE);
 
+/**
+ * This party's own settings the console's steps changed on an opened sftp or
+ * filedrop configuration, written into it by `alcove config set` (`POST
+ * /api/jobs/config`). A field is present only where the steps changed it
+ * since the open or the last save: a value writes it, `null` removes it so its
+ * default applies, and an absent field is left as the file states it. No field
+ * names a credential, the shared secret, the terms, a path, or a next-run-only
+ * option. Contract: docs/spec/SERVER_JOB_API.md, "Saving settings to an
+ * opened configuration".
+ */
+export interface JobConfigurationSettings {
+  pollIntervalMs?: number | null;
+  peerTimeoutMs?: number | null;
+  inactivityTimeoutMs?: number | null;
+  serverConnectTimeoutMs?: number | null;
+  maxReconnectAttempts?: number | null;
+  retainFiles?: boolean | null;
+  timestampInFilename?: boolean | null;
+  locklessRendezvous?: boolean | null;
+  peerId?: string | null;
+  unexpectedFiles?: "error" | "warn" | "ignore" | null;
+  writeWithoutRenaming?: boolean | null;
+  connectionPerPoll?: boolean | null;
+  ignoreFilesOlderThanMs?:
+    number | typeof IGNORE_FILES_OLDER_THAN_INFINITE | null;
+  csvDelimiter?: string | null;
+  includeMatchingKey?: boolean | null;
+  includeOwnColumns?: OwnColumnSelection | null;
+  retentionDisposition?: string | null;
+  tokenMaxAgeDays?: number | null;
+  signingMode?: SigningConfig["mode"] | null;
+  partnerFingerprint?: string | null;
+}
+
+/** Zod schema for {@link JobConfigurationSettings}: strict, each value bounded
+ * as on the job intent. The CLI checks the edited file as a whole. */
+export const jobConfigurationSettingsSchema: z.ZodType<JobConfigurationSettings> =
+  z.strictObject({
+    pollIntervalMs: jobExchangeOptionsFields.pollIntervalMs.nullable(),
+    peerTimeoutMs: jobExchangeOptionsFields.peerTimeoutMs.nullable(),
+    inactivityTimeoutMs:
+      jobExchangeOptionsFields.inactivityTimeoutMs.nullable(),
+    serverConnectTimeoutMs:
+      jobExchangeOptionsFields.serverConnectTimeoutMs.nullable(),
+    maxReconnectAttempts:
+      jobExchangeOptionsFields.maxReconnectAttempts.nullable(),
+    retainFiles: jobExchangeOptionsFields.retainFiles.nullable(),
+    timestampInFilename:
+      jobExchangeOptionsFields.timestampInFilename.nullable(),
+    locklessRendezvous: jobExchangeOptionsFields.locklessRendezvous.nullable(),
+    peerId: configuredOnlyOptionsFields.peerId.nullable(),
+    unexpectedFiles: configuredOnlyOptionsFields.unexpectedFiles.nullable(),
+    writeWithoutRenaming:
+      jobExchangeOptionsFields.writeWithoutRenaming.nullable(),
+    connectionPerPoll: z.boolean().optional().nullable(),
+    ignoreFilesOlderThanMs:
+      jobExchangeOptionsFields.ignoreFilesOlderThanMs.nullable(),
+    csvDelimiter: jobExchangeIntentCommonFields.csvDelimiter.nullable(),
+    includeMatchingKey:
+      jobExchangeIntentCommonFields.includeMatchingKey.nullable(),
+    includeOwnColumns:
+      jobExchangeIntentCommonFields.includeOwnColumns.nullable(),
+    retentionDisposition:
+      jobExchangeIntentCommonFields.retentionDisposition.nullable(),
+    tokenMaxAgeDays: jobExchangeIntentCommonFields.tokenMaxAgeDays.nullable(),
+    signingMode: z
+      .enum(["none", "session-derived", "certificate"])
+      .optional()
+      .nullable(),
+    partnerFingerprint: partnerFingerprintSchema.optional().nullable(),
+  });
+
 /** The signing identity file's name in the mounted data root. The leading dot
  * keeps it out of the input picker ({@link isAdmissibleInputName}). */
 export const SIGNING_IDENTITY_FILE_NAME = ".alcove-signing-identity.json";

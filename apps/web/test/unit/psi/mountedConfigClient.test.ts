@@ -5,6 +5,7 @@ import { getDefaultLinkageTerms } from "@alcove/core";
 import {
   fetchMountedConfiguration,
   saveOpenedConfiguration,
+  saveOpenedConfigurationSettings,
 } from "@psi/jobClient/mountedConfigClient";
 
 // The browser's read of the mounted configuration. It fails toward
@@ -370,6 +371,44 @@ describe("saving the opened configuration back", () => {
       Promise.reject(new Error("offline"))) as unknown as typeof fetch;
     expect(await saveOpenedConfiguration(HAND_BACK, failing)).toEqual({
       kind: "unavailable",
+    });
+  });
+});
+
+describe("saving an opened configuration's settings", () => {
+  test("sends the changed settings over POST to the load's route", async () => {
+    const requests: Array<{ url: string; init: RequestInit | undefined }> = [];
+    const fetchImpl = ((url: string, init?: RequestInit) => {
+      requests.push({ url, init });
+      return Promise.resolve(
+        new Response(JSON.stringify({ written: true }), { status: 200 }),
+      );
+    }) as unknown as typeof fetch;
+    const settings = { pollIntervalMs: 2000, peerId: null };
+    expect(await saveOpenedConfigurationSettings(settings, fetchImpl)).toEqual({
+      kind: "written",
+    });
+    expect(requests[0].url).toBe("/api/jobs/config");
+    expect(requests[0].init?.method).toBe("POST");
+    expect(JSON.parse(String(requests[0].init?.body))).toEqual(settings);
+  });
+
+  test("a save already running reads as busy", async () => {
+    const { fetchImpl } = answering(409, undefined);
+    expect(await saveOpenedConfigurationSettings({}, fetchImpl)).toEqual({
+      kind: "busy",
+    });
+  });
+
+  test("a refusal by alcove config set carries its own message", async () => {
+    const { fetchImpl } = answering(400, {
+      error: "alcove config set did not save your changes.",
+      cliMessage: "invalid duration",
+    });
+    expect(await saveOpenedConfigurationSettings({}, fetchImpl)).toEqual({
+      kind: "refused",
+      error: "alcove config set did not save your changes.",
+      cliMessage: "invalid duration",
     });
   });
 });

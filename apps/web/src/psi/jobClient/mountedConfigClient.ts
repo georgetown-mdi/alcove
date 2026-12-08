@@ -12,7 +12,10 @@ import type {
   DisclosedExchangeDocument,
   InPlaceSigningIdentity,
 } from "@jobContract/disclosedConfiguration";
-import type { JobConfigurationHandBack } from "@jobContract/intentSchemas";
+import type {
+  JobConfigurationHandBack,
+  JobConfigurationSettings,
+} from "@jobContract/intentSchemas";
 
 /**
  * The browser's read of `GET /api/jobs/config`: the command-line configuration
@@ -213,8 +216,17 @@ export type ConfigurationHandBackAnswer =
   | { kind: "written"; unchanged?: true }
   /** The console refused, in its own words: what stopped it and what to do.
    * `changedSinceOpened` where the file is not the one the console opened or
-   * last saved, which opening it again resolves. */
-  | { kind: "refused"; error: string; changedSinceOpened?: true }
+   * last saved, which opening it again resolves. `cliMessage` where
+   * `alcove config set` refused: its labelled stderr tail, raw apart from
+   * control characters, or null where it wrote none. */
+  | {
+      kind: "refused";
+      error: string;
+      changedSinceOpened?: true;
+      cliMessage?: string | null;
+    }
+  /** Another save is running. */
+  | { kind: "busy" }
   /** The request did not answer -- a network fault, or a non-2xx that is not
    * a refusal. */
   | { kind: "unavailable" };
@@ -226,25 +238,49 @@ const UNNAMED_HAND_BACK_REFUSAL =
 
 /**
  * Hand the settings the authoring steps edit back into the configuration the
- * operator opened (`PUT /api/jobs/config`): a webrtc configuration. The console keeps the file's connection itself, so nothing of it is
- * sent or read back.
+ * operator opened (`PUT /api/jobs/config`): a webrtc configuration. The
+ * console keeps the file's connection itself, so nothing of it is sent or read
+ * back.
  */
 export async function saveOpenedConfiguration(
   handBack: JobConfigurationHandBack,
   fetchImpl: typeof fetch = fetch,
 ): Promise<ConfigurationHandBackAnswer> {
+  return sendConfigurationSave("PUT", handBack, fetchImpl);
+}
+
+/**
+ * Write the own-side settings the steps changed into the opened sftp or
+ * filedrop configuration (`POST /api/jobs/config`), which the console does by
+ * running `alcove config set` on the file.
+ */
+export async function saveOpenedConfigurationSettings(
+  settings: JobConfigurationSettings,
+  fetchImpl: typeof fetch = fetch,
+): Promise<ConfigurationHandBackAnswer> {
+  return sendConfigurationSave("POST", settings, fetchImpl);
+}
+
+/** One save request to `/api/jobs/config`, and its answer narrowed. */
+async function sendConfigurationSave(
+  method: "PUT" | "POST",
+  sent: JobConfigurationHandBack | JobConfigurationSettings,
+  fetchImpl: typeof fetch,
+): Promise<ConfigurationHandBackAnswer> {
   try {
     const response = await fetchImpl("/api/jobs/config", {
-      method: "PUT",
+      method,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(handBack),
+      body: JSON.stringify(sent),
     });
+    if (response.status === 409) return { kind: "busy" };
     if (response.status === 400) {
       const body: unknown = await readJsonOrNull(
         response,
         MAX_JOB_STATUS_RESPONSE_BYTES,
       );
       const error = isRecord(body) ? body.error : undefined;
+      const cliMessage = isRecord(body) ? body.cliMessage : undefined;
       return {
         kind: "refused",
         error:
@@ -253,6 +289,9 @@ export async function saveOpenedConfiguration(
             : UNNAMED_HAND_BACK_REFUSAL,
         ...(isRecord(body) && body.reason === CONFIGURATION_CHANGED_SAVE_REFUSAL
           ? { changedSinceOpened: true as const }
+          : {}),
+        ...(typeof cliMessage === "string" || cliMessage === null
+          ? { cliMessage }
           : {}),
       };
     }

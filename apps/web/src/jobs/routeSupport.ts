@@ -303,6 +303,12 @@ export const MAX_VERIFY_BODY_BYTES = 64 * 1024;
 export const MAX_CONFIG_HAND_BACK_BODY_BYTES = 32 * 1024 ** 2;
 
 /**
+ * The byte cap on a `POST /api/jobs/config` settings body: a score of short
+ * settings, the retention note the longest. An arbitrary working value.
+ */
+export const MAX_CONFIG_SETTINGS_BODY_BYTES = 64 * 1024;
+
+/**
  * The outcome of reading a job request body under a byte cap:
  * - `too-large`: the body exceeded the cap (mapped to 413).
  * - `invalid`: the body was absent, failed part-way through the stream, was not

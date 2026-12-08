@@ -117,6 +117,7 @@ import {
   spawnExchangeJob,
   spawnZeroSetupJob,
 } from "./cliDriver";
+import { changesAnySetting, runConfigSetChild } from "./settingsChild";
 import {
   consoleOwnedCredentialField,
   credentialReferencePath,
@@ -160,6 +161,7 @@ import type {
 import type {
   JobAcceptanceIntent,
   JobConfigurationHandBack,
+  JobConfigurationSettings,
   JobCreateIntent,
   JobExchangeIntent,
   JobInputFileReference,
@@ -341,6 +343,47 @@ export class InvitationRefusedError extends Error {
 }
 
 const INVITATION_REFUSED_MESSAGE = "alcove invite created no invitation";
+
+/**
+ * Thrown by {@link JobManager.createJob} while a settings save runs: the run
+ * would compose from the configuration the save is changing. The routes map
+ * it to a 409.
+ */
+export class ConfigurationSaveBusyError extends Error {
+  constructor() {
+    super("settings are being saved to the configuration");
+    this.name = "ConfigurationSaveBusyError";
+  }
+}
+
+/** The message reaching the operator when a settings save finds an exchange
+ * in the console's slot. */
+export const EXCHANGE_RUNNING_SAVE_MESSAGE =
+  "An exchange is running, so your changes were not saved to alcove.yaml. " +
+  "Save again once it ends.";
+
+/**
+ * How a settings save of the opened configuration ended
+ * ({@link JobManager.saveOpenedConfigurationSettings}):
+ * - `saved`: `alcove config set` changed the file.
+ * - `unchanged`: there was nothing to change, or the file already stated it.
+ * - `busy`: another save is running.
+ * - `refused`: the console refused before running anything; `message` says
+ *   why, and `reason` is set where opening the file again is the way on.
+ * - `cli-refused`: the command exited non-zero, with its stderr tail.
+ * - `failed`: the command could not be run, or ran past its budget.
+ */
+export type ConfigurationSettingsSaveResult =
+  | { kind: "saved" }
+  | { kind: "unchanged" }
+  | { kind: "busy" }
+  | {
+      kind: "refused";
+      message: string;
+      reason?: typeof CONFIGURATION_CHANGED_SAVE_REFUSAL;
+    }
+  | { kind: "cli-refused"; stderrTail: PartnerOriginText | null }
+  | { kind: "failed" };
 
 /**
  * Thrown by {@link JobManager.mintInvitation} when a mint failed past
@@ -939,14 +982,16 @@ interface JobManagerOptions {
 }
 
 /** A captured CLI child that runs one at a time: the host-key probe, the relay
- * check, the signing fingerprint, the terms apply, and the invitation mint. */
+ * check, the signing fingerprint, the terms apply, the invitation mint, the
+ * verification, and the settings save. */
 type SingleFlightKind =
   | "hostKeyProbe"
   | "relayCheck"
   | "signingFingerprint"
   | "termsApply"
   | "invite"
-  | "verifyReceipt";
+  | "verifyReceipt"
+  | "configSave";
 
 /**
  * The single-exchange job manager and lifecycle. Owns the CLI driver, the event
@@ -1104,6 +1149,8 @@ export class JobManager {
     if (this.shuttingDown) throw new ConsoleShuttingDownError();
     if (this.singleFlightsRunning.has("invite"))
       throw new InvitationMintBusyError();
+    if (this.singleFlightsRunning.has("configSave"))
+      throw new ConfigurationSaveBusyError();
 
     let signalingServer: AuthoredSignalingServer | undefined;
     let pairToRunOver: WorkingFolderPair | undefined;
@@ -2871,6 +2918,66 @@ export class JobManager {
   }
 
   /**
+   * Write the own-side settings the steps changed into the opened
+   * configuration's file by running `alcove config set` on it
+   * ({@link runConfigSetChild}), one save at a time. Refused, with nothing
+   * run, while an exchange occupies the slot or a terms apply runs, and
+   * where the file is not the bytes this console opened or last saved. After
+   * a write, the configuration is opened again from the new bytes, so a later
+   * run composes from what the file now states.
+   *
+   * @throws {ConsoleShuttingDownError} after {@link shutdown}.
+   * @throws {ConfigurationLoadRefusedError} when the written file is not a
+   *   configuration the console can open.
+   */
+  async saveOpenedConfigurationSettings(
+    settings: JobConfigurationSettings,
+  ): Promise<ConfigurationSettingsSaveResult> {
+    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    if (this.singleFlightsRunning.has("configSave")) return { kind: "busy" };
+    // A run in the slot composes from the opened configuration, and one run
+    // in place reads the file itself, so neither may see it change mid-run.
+    const running = this.activeSlotRecord();
+    if (
+      this.slot?.phase === "starting" ||
+      (running !== null && running.terminal === null)
+    )
+      return { kind: "refused", message: EXCHANGE_RUNNING_SAVE_MESSAGE };
+    if (this.singleFlightsRunning.has("termsApply"))
+      return { kind: "refused", message: CONFIGURATION_TERMS_APPLY_MESSAGE };
+    const opened = this.openedConfiguration;
+    if (
+      opened === undefined ||
+      !mountedConfigurationUnchanged(this.dataRoot, opened.source)
+    )
+      return {
+        kind: "refused",
+        message: CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
+        reason: CONFIGURATION_CHANGED_SAVE_REFUSAL,
+      };
+    if (!changesAnySetting(settings)) return { kind: "unchanged" };
+    const configPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.config);
+    if (configPath === null) return { kind: "failed" };
+    return this.runSingleFlight("configSave", async (stop) => {
+      const result = await runConfigSetChild({
+        binaryPath: this.binaryPath,
+        configPath,
+        settings,
+        cwd: this.dataRoot,
+        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
+        stop,
+      });
+      if (result.kind === "failed") return { kind: "failed" };
+      if (result.kind === "refused")
+        return { kind: "cli-refused", stderrTail: result.stderrTail };
+      if (mountedConfigurationUnchanged(this.dataRoot, opened.source))
+        return { kind: "unchanged" };
+      this.openMountedConfiguration();
+      return { kind: "saved" };
+    });
+  }
+
+  /**
    * The active record when the slot holds one matching this id and it has not
    * been deleted, else undefined. A deleted (but not-yet-freed) slot shows
    * 404 here.
@@ -3008,7 +3115,11 @@ export class JobManager {
       record.termsProposal !== "available"
     )
       return { kind: "unavailable" };
-    if (this.singleFlightsRunning.has("termsApply") || record.terminal === null)
+    if (
+      this.singleFlightsRunning.has("termsApply") ||
+      this.singleFlightsRunning.has("configSave") ||
+      record.terminal === null
+    )
       return { kind: "busy" };
     if (
       basis.openedSource === undefined ||

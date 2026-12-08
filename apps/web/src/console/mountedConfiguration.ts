@@ -18,11 +18,8 @@ import type {
   InPlaceSigningIdentity,
   OpenedChannel,
 } from "@jobContract/disclosedConfiguration";
-import type {
-  JobChannel,
-  JobConfigurationHandBack,
-} from "@jobContract/intentSchemas";
 import type { ReceiptsDraft, ReceiptsSigningMode } from "@psi/receiptsModel";
+import type { JobChannel } from "@jobContract/intentSchemas";
 import type { LoadedAuthoringState } from "./loadedConfig";
 import type { WebRTCEndpoint } from "@alcove/core";
 import type { WorkingFolderCommandLines } from "@psi/dockerRunCommand";
@@ -734,12 +731,18 @@ export function connectionSettingsHeldNotice(
  * still hold what was saved is derived by comparison
  * ({@link configurationSaveShown}); `unchanged` where the file already held
  * those settings and was left as it is. A failed save sets `reopens` where
- * opening the configuration again is the way on. */
+ * opening the configuration again is the way on, and `cliMessage` where
+ * `alcove config set` refused, shown after `message`. */
 export type ConfigurationSaveState =
   | { status: "idle" }
   | { status: "saving" }
   | { status: "saved"; handBack: string; unchanged?: true }
-  | { status: "failed"; message: string; reopens?: true };
+  | {
+      status: "failed";
+      message: string;
+      reopens?: true;
+      cliMessage?: string | null;
+    };
 
 /** What the review step says once the settings are written to the folder. */
 export const CONFIGURATION_SAVED =
@@ -755,6 +758,22 @@ export const CONFIGURATION_ALREADY_SAVED =
   "The alcove.yaml in your working folder already holds these settings, so " +
   "nothing was written. Run it with Alcove on the command line.";
 
+/** What the review step says once an sftp or shared-folder configuration's
+ * settings are written. */
+export const SETTINGS_SAVED =
+  "Saved your changes to alcove.yaml in your working folder. Opening it " +
+  "again, or running it with Alcove on the command line, uses them.";
+
+/** What the review step says when an sftp or shared-folder configuration
+ * already held the settings, so the save wrote nothing. */
+export const SETTINGS_ALREADY_SAVED =
+  "The alcove.yaml in your working folder already holds these settings, so " +
+  "nothing was written.";
+
+/** What the review step says when a save is already running. */
+export const CONFIGURATION_SAVE_BUSY =
+  "A save is already running. Wait for it to finish, then save again.";
+
 /** The label of the control that opens the configuration again after a save
  * refused over a file that changed since it was opened. */
 export const REOPEN_CONFIGURATION_LABEL = "Open alcove.yaml again";
@@ -764,11 +783,11 @@ export const CONFIGURATION_SAVE_UNAVAILABLE =
   "The console did not answer, so your changes were not saved to " +
   "alcove.yaml. Save again.";
 
-/** The save state one answer from the console leaves for `sent`, the hand-back
- * the save sent. */
+/** The save state one answer from the console leaves for `sent`, what the
+ * steps held when the save was sent. */
 export function configurationSaveState(
   answer: ConfigurationHandBackAnswer,
-  sent: JobConfigurationHandBack,
+  sent: object,
 ): ConfigurationSaveState {
   switch (answer.kind) {
     case "written":
@@ -784,7 +803,12 @@ export function configurationSaveState(
         ...(answer.changedSinceOpened === true
           ? { reopens: true as const }
           : {}),
+        ...(answer.cliMessage !== undefined
+          ? { cliMessage: answer.cliMessage }
+          : {}),
       };
+    case "busy":
+      return { status: "failed", message: CONFIGURATION_SAVE_BUSY };
     case "unavailable":
       return { status: "failed", message: CONFIGURATION_SAVE_UNAVAILABLE };
   }
@@ -792,12 +816,12 @@ export function configurationSaveState(
 
 /**
  * The save state the review step shows: a written save is shown as saved only
- * while `current`, the hand-back the steps hold now, is the one it sent, and
- * as idle once the steps hold anything else.
+ * while `current`, what the steps hold now, is what it sent, and as idle once
+ * the steps hold anything else.
  */
 export function configurationSaveShown(
   save: ConfigurationSaveState,
-  current: JobConfigurationHandBack | undefined,
+  current: object | undefined,
 ): ConfigurationSaveState {
   if (
     save.status === "saved" &&

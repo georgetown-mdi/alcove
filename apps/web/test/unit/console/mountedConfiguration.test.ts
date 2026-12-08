@@ -8,6 +8,7 @@ import {
   CONFIGURATION_LOAD_SEALED,
   CONFIGURATION_READ_UNAVAILABLE,
   CONFIGURATION_SAVED,
+  CONFIGURATION_SAVE_BUSY,
   CONFIGURATION_SAVE_UNAVAILABLE,
   CONVERT_CONFIGURATION_LABEL,
   CREATE_INVITATION_FROM_SETTINGS_LABEL,
@@ -447,6 +448,24 @@ describe("a webrtc configuration stating a relay", () => {
         HAND_BACK,
       ),
     ).toEqual({ status: "failed", message: "Open it again.", reopens: true });
+    expect(configurationSaveState({ kind: "busy" }, HAND_BACK)).toEqual({
+      status: "failed",
+      message: CONFIGURATION_SAVE_BUSY,
+    });
+    expect(
+      configurationSaveState(
+        {
+          kind: "refused",
+          error: "alcove config set did not save your changes.",
+          cliMessage: "invalid duration",
+        },
+        HAND_BACK,
+      ),
+    ).toEqual({
+      status: "failed",
+      message: "alcove config set did not save your changes.",
+      cliMessage: "invalid duration",
+    });
   });
 
   test("a written save is shown while the steps hold what it sent", () => {

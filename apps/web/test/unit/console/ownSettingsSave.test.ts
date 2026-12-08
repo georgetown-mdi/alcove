@@ -1,0 +1,329 @@
+import { describe, expect, test } from "vitest";
+
+import { getDefaultLinkageTerms } from "@alcove/core";
+
+import {
+  changedOwnSettings,
+  openedOwnSettings,
+  ownSettings,
+  ownSettingsAfterSave,
+  ownSettingsHeld,
+} from "@console/configurationHandBack";
+import { authoringStateFromDocument } from "@console/loadedConfig";
+import { jobConfigurationSettingsSchema } from "@jobContract/intentSchemas";
+
+import type { DisclosedExchangeDocument } from "@jobContract/disclosedConfiguration";
+import type { JobConfigurationSettings } from "@jobContract/intentSchemas";
+import type { LoadedAuthoringState } from "@console/loadedConfig";
+import type { OwnSettingsDrafts } from "@console/configurationHandBack";
+
+// The settings save of an opened sftp or filedrop configuration: what the
+// steps send, and that a file holding what was sent opens to the steps as the
+// operator left them.
+
+const PIN = "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg";
+
+function filedropDocument(
+  overrides: Partial<DisclosedExchangeDocument> = {},
+): DisclosedExchangeDocument {
+  return {
+    channel: "filedrop",
+    linkageTerms: getDefaultLinkageTerms("County Health"),
+    ...overrides,
+  };
+}
+
+function draftsOf(loaded: LoadedAuthoringState): OwnSettingsDrafts {
+  if (loaded.channel !== "sftp" && loaded.channel !== "filedrop")
+    throw new Error("the fixture is not an sftp or filedrop configuration");
+  return {
+    channel: loaded.channel,
+    connectionTuning: loaded.connectionTuning,
+    exchangeFiles: loaded.exchangeFiles,
+    csvDelimiter:
+      loaded.csvDelimiter.option === "other"
+        ? loaded.csvDelimiter.other
+        : loaded.csvDelimiter.option,
+    includeOwnColumns:
+      loaded.ownColumns === "none" ? undefined : loaded.ownColumns,
+    includeMatchingKey: loaded.matchingKey ? true : undefined,
+    receipts: loaded.receipts,
+  };
+}
+
+const OPTION_NAMES = [
+  "pollIntervalMs",
+  "peerTimeoutMs",
+  "inactivityTimeoutMs",
+  "serverConnectTimeoutMs",
+  "maxReconnectAttempts",
+  "retainFiles",
+  "timestampInFilename",
+  "locklessRendezvous",
+  "peerId",
+  "unexpectedFiles",
+  "writeWithoutRenaming",
+  "connectionPerPoll",
+  "ignoreFilesOlderThanMs",
+] as const;
+
+/** The document as the file reads once `alcove config set` wrote `settings`
+ * (docs/EXCHANGE_REFERENCE.md): a value set, null removed. */
+function withSettings(
+  document: DisclosedExchangeDocument,
+  settings: JobConfigurationSettings,
+): DisclosedExchangeDocument {
+  const next: Record<string, unknown> = { ...document };
+  const options: Record<string, unknown> = { ...document.options };
+  const signing: Record<string, unknown> = { ...document.signing };
+  for (const [name, value] of Object.entries(settings)) {
+    const target = (OPTION_NAMES as ReadonlyArray<string>).includes(name)
+      ? options
+      : name === "signingMode" || name === "partnerFingerprint"
+        ? signing
+        : next;
+    const key = name === "signingMode" ? "mode" : name;
+    if (value === null) delete target[key];
+    else target[key] = value;
+  }
+  return {
+    ...(next as unknown as DisclosedExchangeDocument),
+    options,
+    ...(Object.keys(signing).length > 0
+      ? { signing: signing as unknown as DisclosedExchangeDocument["signing"] }
+      : {}),
+  };
+}
+
+/** Open `document`, apply `edit` to the steps, save, and open the result. */
+function saveThenOpen(
+  document: DisclosedExchangeDocument,
+  edit: (drafts: OwnSettingsDrafts) => OwnSettingsDrafts,
+) {
+  const opened = authoringStateFromDocument(document);
+  const edited = edit(draftsOf(opened));
+  const sent = changedOwnSettings(
+    openedOwnSettings(opened)!,
+    ownSettings(edited),
+    { termsAsOpened: true },
+  );
+  expect(jobConfigurationSettingsSchema.safeParse(sent).success).toBe(true);
+  const reopened = authoringStateFromDocument(withSettings(document, sent));
+  return { sent, edited, reopened };
+}
+
+describe("a saved setting opens as the operator left it", () => {
+  test("the check interval and the timeouts", () => {
+    const { sent, edited, reopened } = saveThenOpen(
+      filedropDocument({ options: { peerTimeoutMs: 120_000 } }),
+      (drafts) => ({
+        ...drafts,
+        connectionTuning: {
+          ...drafts.connectionTuning,
+          pollInterval: { magnitude: "2", unit: "s" },
+          peerTimeout: { magnitude: "10", unit: "m" },
+          inactivityTimeout: { magnitude: "90", unit: "s" },
+        },
+      }),
+    );
+    expect(sent).toEqual({
+      pollIntervalMs: 2000,
+      peerTimeoutMs: 600_000,
+      inactivityTimeoutMs: 90_000,
+    });
+    expect(reopened.connectionTuning.pollInterval).toEqual(
+      edited.connectionTuning.pollInterval,
+    );
+    expect(reopened.connectionTuning.peerTimeout).toEqual(
+      edited.connectionTuning.peerTimeout,
+    );
+    expect(reopened.connectionTuning.inactivityTimeout).toEqual(
+      edited.connectionTuning.inactivityTimeout,
+    );
+  });
+
+  test("the retry count, the connect timeout and the session per check", () => {
+    const { sent, edited, reopened } = saveThenOpen(
+      filedropDocument({
+        channel: "sftp",
+        options: { maxReconnectAttempts: 3 },
+      }),
+      (drafts) => ({
+        ...drafts,
+        connectionTuning: {
+          ...drafts.connectionTuning,
+          maxReconnectAttempts: "",
+          serverConnectTimeout: { magnitude: "30", unit: "s" },
+          connectionPerPoll: true,
+        },
+      }),
+    );
+    expect(sent).toEqual({
+      maxReconnectAttempts: null,
+      serverConnectTimeoutMs: 30_000,
+      connectionPerPoll: true,
+    });
+    expect(reopened.connectionTuning).toEqual(edited.connectionTuning);
+  });
+
+  test("the file handling and the age past which files are ignored", () => {
+    const { sent, edited, reopened } = saveThenOpen(
+      filedropDocument(),
+      (drafts) => ({
+        ...drafts,
+        exchangeFiles: {
+          ...drafts.exchangeFiles,
+          retainFiles: true,
+          timestampInFilename: "on",
+          locklessRendezvous: "off",
+          peerId: "site-a",
+          unexpectedFiles: "warn",
+          writeWithoutRenaming: true,
+        },
+        connectionTuning: {
+          ...drafts.connectionTuning,
+          ignoreFilesOlderThanInfinite: true,
+        },
+      }),
+    );
+    expect(sent).toEqual({
+      retainFiles: true,
+      timestampInFilename: true,
+      locklessRendezvous: false,
+      peerId: "site-a",
+      unexpectedFiles: "warn",
+      writeWithoutRenaming: true,
+      ignoreFilesOlderThanMs: "infinite",
+    });
+    expect(reopened.exchangeFiles).toEqual(edited.exchangeFiles);
+    expect(reopened.connectionTuning.ignoreFilesOlderThanInfinite).toBe(true);
+  });
+
+  test("the receipts, the retention note and the token age limit", () => {
+    const { sent, reopened } = saveThenOpen(
+      filedropDocument({ retentionDisposition: "kept a year" }),
+      (drafts) => ({
+        ...drafts,
+        receipts: {
+          ...drafts.receipts,
+          mode: "certificate",
+          partnerFingerprint: PIN,
+          retentionDisposition: "  ",
+          maxAgeEnabled: true,
+          maxAgeDays: 30,
+        },
+      }),
+    );
+    expect(sent).toEqual({
+      signingMode: "certificate",
+      partnerFingerprint: PIN,
+      retentionDisposition: null,
+      tokenMaxAgeDays: 30,
+    });
+    expect(reopened.receipts).toEqual({
+      mode: "certificate",
+      partnerFingerprint: PIN,
+      retentionDisposition: "",
+      maxAgeEnabled: true,
+      maxAgeDays: 30,
+    });
+  });
+
+  test("the delimiter and the result columns", () => {
+    const { sent, reopened } = saveThenOpen(filedropDocument(), (drafts) => ({
+      ...drafts,
+      csvDelimiter: "|",
+      includeOwnColumns: "all",
+      includeMatchingKey: true,
+    }));
+    expect(sent).toEqual({
+      csvDelimiter: "|",
+      includeOwnColumns: "all",
+      includeMatchingKey: true,
+    });
+    expect(reopened.csvDelimiter.option).toBe("|");
+    expect(reopened.ownColumns).toBe("all");
+    expect(reopened.matchingKey).toBe(true);
+  });
+});
+
+describe("the settings a save sends", () => {
+  const opened = authoringStateFromDocument(
+    filedropDocument({
+      options: { peerTimeoutMs: 120_000 },
+      includeOwnColumns: "all",
+    }),
+  );
+  const baseline = openedOwnSettings(opened)!;
+
+  test("an open the operator left alone sends nothing", () => {
+    expect(
+      changedOwnSettings(baseline, ownSettings(draftsOf(opened)), {
+        termsAsOpened: true,
+      }),
+    ).toEqual({});
+  });
+
+  test("the result columns ride only while the terms are as opened, and stay as read otherwise", () => {
+    const current = ownSettings({
+      ...draftsOf(opened),
+      includeOwnColumns: undefined,
+    });
+    expect(
+      changedOwnSettings(baseline, current, { termsAsOpened: false }),
+    ).toEqual({});
+    expect(
+      changedOwnSettings(baseline, current, { termsAsOpened: true }),
+    ).toEqual({ includeOwnColumns: null });
+    expect(
+      ownSettingsAfterSave(baseline, current, { termsAsOpened: false })
+        .includeOwnColumns,
+    ).toBe("all");
+    expect(
+      ownSettingsAfterSave(baseline, current, { termsAsOpened: true })
+        .includeOwnColumns,
+    ).toBeUndefined();
+  });
+
+  test("no settings for another channel", () => {
+    expect(
+      openedOwnSettings(
+        authoringStateFromDocument(filedropDocument({ channel: "webrtc" })),
+      ),
+    ).toBeUndefined();
+  });
+});
+
+describe("a save waits for a field the steps report as a problem", () => {
+  const drafts = draftsOf(authoringStateFromDocument(filedropDocument()));
+
+  test("nothing held for the settings as opened", () => {
+    expect(ownSettingsHeld(drafts)).toBe(false);
+  });
+
+  test.each([
+    [
+      "a timeout that is not a number",
+      {
+        connectionTuning: {
+          ...drafts.connectionTuning,
+          peerTimeout: { magnitude: "soon", unit: "s" as const },
+        },
+      },
+    ],
+    [
+      "a partner fingerprint of the wrong form",
+      { receipts: { ...drafts.receipts, partnerFingerprint: "not-a-pin" } },
+    ],
+    [
+      "a retention note with a control character",
+      { receipts: { ...drafts.receipts, retentionDisposition: "a\u0007b" } },
+    ],
+    [
+      "a token age limit out of range",
+      { receipts: { ...drafts.receipts, maxAgeEnabled: true, maxAgeDays: 0 } },
+    ],
+  ])("%s", (_name, change) => {
+    expect(ownSettingsHeld({ ...drafts, ...change })).toBe(true);
+  });
+});

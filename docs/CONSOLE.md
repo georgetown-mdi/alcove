@@ -147,6 +147,10 @@ If you already run this exchange with `alcove` on the command line, choose **Ope
   - The linkage keys are your file's, so Matching keys does not offer the precision choice. It offers **Use the built-in rules** instead, which replaces them with the ones a new invitation starts with; where those differ from your file's, the review step then warns as for any other change ([Choosing the matching keys](WEB_APP.md#choosing-the-matching-keys)).
 - **You supply the credential again.** No credential value leaves the console's server, so the connection step opens on your file's sign-in method with the credential empty.
 - **A setting the console has no control for is kept unchanged** and named beside the load -- each side's disclosure commitments, prior consent, what it receives, and how it matches. Edit those with `alcove` on the command line.
+- **Save changes to alcove.yaml** on the review step keeps your own settings in an SFTP or shared-folder file, so the next run, here or on the command line, uses them. The console runs [`alcove config set`](CLI.md#changing-your-own-settings) on the file with each setting you changed: connection tuning, file handling, field delimiter, receipt mode and partner pin, retention note, and the inactivity limit, plus the own-column and matched-key choices while the terms are as you opened them. A setting you cleared is removed, so its default applies.
+  - The command edits the file as it does on the command line. It writes no terms, connection, credential, or signing identity: change the terms with your partner as the review step's warning says, and the rest by hand.
+  - The save waits while a field on the steps shows a problem. It is refused, and nothing is written, while an exchange or a terms apply is running, and when `alcove.yaml` changed since you opened or last saved it, or the console restarted; **Open alcove.yaml again** reloads it.
+  - A value the command refuses is shown in its own words, with the file unchanged.
 - **Your file's paths stay yours until you convert them.** The scheduled-run hand-off states your file's shared folder, signing identity, and SFTP credential file references (`@path`) as written; an inline credential is shown as a placeholder. Converting them to the console's own paths is a separate step offered beside the load, which names each setting it replaces.
   - The run always uses the shared folder you mounted.
   - A signed run waits for the conversion when your file names its own `signing.identity_file`, since the console signs only with its own identity. Turn the receipt off to run unsigned, or run the file on the command line.
@@ -437,11 +441,11 @@ The endpoint contract, request schema, and gate and startup rules are in [SERVER
 
 ## What the console does without the CLI
 
-The console runs `alcove` to create an invitation, accept one, run an exchange, and verify a record. These steps are its own, each for the reason given:
+The console runs `alcove` to create an invitation, accept one, run an exchange, verify a record, and save your own settings into an opened SFTP or shared-folder `alcove.yaml`. These steps are its own, each for the reason given:
 
 - **Writing `alcove.yaml` from your settings.** On the command line you write this file by hand, or `alcove init` writes it. The console writes it from the steps, and `alcove invite` reads it ([Creating an invitation](#creating-an-invitation)).
 - **Writing the run's copy of an opened SFTP or shared-folder configuration.** The run uses the shared folder and signing identity mounted on this console ([Opening a configuration from your folder](#opening-a-configuration-from-your-folder)).
-- **Saving your changes back into an opened `alcove.yaml`**, and the Allowed relays a retry sets. On the command line, [`alcove config set`](CLI.md#changing-your-own-settings) changes your own settings in place, and you edit the rest of the file by hand.
+- **Saving your changes back into an opened `webrtc` `alcove.yaml`**, and the Allowed relays a retry sets. On the command line, [`alcove config set`](CLI.md#changing-your-own-settings) changes your own settings in place, and you edit the rest of the file by hand.
 - **Reading an opened configuration to fill in the steps.** No `alcove` command prints a configuration's settings.
 - **Finding a web app's coordination server from its address** (`/alcove.json`). `alcove invite` does this only when it contacts the server, and the console runs it offline, so the address is read before `alcove.yaml` is written.
 - **The accept link.** Offline, `alcove invite` prints the invitation alone; the console puts the web app's address in front of it.
