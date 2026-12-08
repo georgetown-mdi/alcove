@@ -13,6 +13,7 @@ import {
   CONVERT_CONFIGURATION_LABEL,
   CREATE_INVITATION_FROM_SETTINGS_LABEL,
   IN_PLACE_IDENTITY_WRITTEN_NOTICE,
+  MAKE_TERMS_UPDATE_LABEL,
   MOUNTED_CONFIGURATION_UNREAD,
   NO_CONFIGURATION_IN_FOLDER,
   OPENED_EXCHANGE_RUNS_IN_PLACE,
@@ -53,7 +54,6 @@ import {
 } from "@console/mountedConfiguration";
 
 import { PREVIOUS_CONFIGURATION_FILE_NAME } from "@jobContract/intentSchemas";
-import { buildImageReference } from "@psi/dockerRunCommand";
 
 import type {
   DisclosedExchangeDocument,
@@ -73,22 +73,6 @@ const HAND_BACK: JobConfigurationHandBack = {
   linkageTerms: getDefaultLinkageTerms("County Health"),
   csvDelimiter: "|",
   signing: { mode: "none" },
-};
-
-/** The terms update the operator runs: the image over their working folder. */
-const UPDATE_COMMAND = {
-  runCommand:
-    'docker run --rm --user "$(id -u):$(id -g)" --mount ' +
-    '"type=bind,src=/path/to/your/working-folder,dst=/work" ' +
-    `${buildImageReference()} update`,
-  windowsRunCommand:
-    "docker run --rm --mount " +
-    '"type=bind,src=C:\\path\\to\\your\\working-folder,dst=/work" ' +
-    `${buildImageReference()} update`,
-  podmanRunCommand:
-    "podman run --rm --userns=keep-id:uid=1000,gid=1000 --mount " +
-    '"type=bind,src=/path/to/your/working-folder,dst=/work" ' +
-    `${buildImageReference()} update`,
 };
 
 const FINGERPRINT = "SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA";
@@ -894,10 +878,10 @@ describe("a webrtc configuration stating no relay settings", () => {
     );
     expect(warning?.message).toContain("undo the change before you start");
     expect(warning?.message).toContain(
-      "start, then run the alcove update command below for your system",
+      `To change them, edit alcove.yaml, open it again, and choose ${MAKE_TERMS_UPDATE_LABEL}.`,
     );
     expect(warning?.message).not.toMatch(/close the configuration/);
-    expect(warning?.command).toEqual(UPDATE_COMMAND);
+    expect(warning?.message).not.toMatch(/alcove update/);
   });
 });
 
@@ -1021,7 +1005,7 @@ describe("the identity a signed run in place signs with", () => {
 describe("the terms of an opened configuration changed here", () => {
   const conducted = mountedConfigurationRead(opened()).state;
 
-  test("a run of the opened configuration names update and apply", () => {
+  test("a run of the opened configuration names the edit and the review step's update", () => {
     const warning = editedTermsWarning(conducted, {
       termsEdited: true,
       continuesOpenedExchange: true,
@@ -1029,10 +1013,9 @@ describe("the terms of an opened configuration changed here", () => {
     expect(warning?.message).toMatch(/still holds its terms as they were/);
     expect(warning?.message).toMatch(/This run is refused/);
     expect(warning?.message).toContain(
-      "run the alcove update command below for your system, and send",
+      `To change the terms, edit alcove.yaml, open it again, and choose ${MAKE_TERMS_UPDATE_LABEL}.`,
     );
-    expect(warning?.message).toContain("to apply with alcove apply.");
-    expect(warning?.command).toEqual(UPDATE_COMMAND);
+    expect(warning?.message).not.toMatch(/alcove update/);
   });
 
   test("unchanged terms raise nothing", () => {

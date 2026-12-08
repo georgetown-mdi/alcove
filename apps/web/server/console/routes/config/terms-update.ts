@@ -1,0 +1,73 @@
+import { ConsoleShuttingDownError, refusalCliMessage } from "@jobs/jobManager";
+import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
+import { TERMS_UPDATE_EXCHANGE_RUNNING_REASON } from "@jobContract/termsUpdate";
+import { gateJobRoute } from "@jobs/routeSupport";
+
+import { defineJobRoute } from "../../jobRoute";
+
+import type { JobTermsUpdateResponse } from "@jobContract/termsUpdate";
+
+/** The cause link's head for the CLI's reason. */
+const TERMS_UPDATE_CAUSE_HEAD = "alcove update";
+
+/**
+ * `POST /api/jobs/config/terms-update` -- make a terms update from the opened
+ * configuration by running `alcove update` on the working folder's
+ * `alcove.yaml` and `.alcove.key`, and answer the update it printed
+ * (docs/spec/SERVER_JOB_API.md, Making a terms update).
+ *
+ * No request body. `409` (empty body) while another request is reading or
+ * writing those files, `409 { "reason": "exchange-running" }` while an
+ * exchange is starting or its child has not exited, `503` once the console
+ * is shutting down. A completed attempt is a `200`
+ * {@link JobTermsUpdateResponse}.
+ */
+export const route = defineJobRoute({
+  path: "/api/jobs/config/terms-update",
+  handlers: {
+    POST: async ({ request }) => {
+      const gate = gateJobRoute(request);
+      if (gate.kind === "response") return gate.response;
+
+      let result: Awaited<ReturnType<typeof gate.manager.makeTermsUpdate>>;
+      try {
+        result = await gate.manager.makeTermsUpdate();
+      } catch (error) {
+        if (error instanceof ConsoleShuttingDownError)
+          return jobEmptyResponse(503);
+        return jobEmptyResponse(500);
+      }
+      switch (result.kind) {
+        case "busy":
+          return jobEmptyResponse(409);
+        case "exchange-running":
+          return jobJsonResponse(
+            { reason: TERMS_UPDATE_EXCHANGE_RUNNING_REASON },
+            409,
+          );
+        case "made":
+          return jobJsonResponse({
+            status: "made",
+            update: result.update,
+          } satisfies JobTermsUpdateResponse);
+        case "refused":
+          return jobJsonResponse({
+            status: "refused",
+            cliMessage: refusalCliMessage(
+              TERMS_UPDATE_CAUSE_HEAD,
+              result.stderrTail,
+            ),
+          } satisfies JobTermsUpdateResponse);
+        case "configuration-changed":
+        case "timeout":
+          return jobJsonResponse({
+            status: result.kind,
+          } satisfies JobTermsUpdateResponse);
+        case "failed":
+          return jobJsonResponse({
+            status: "error",
+          } satisfies JobTermsUpdateResponse);
+      }
+    },
+  },
+});

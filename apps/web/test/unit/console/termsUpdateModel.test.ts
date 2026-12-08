@@ -1,0 +1,100 @@
+import { describe, expect, test } from "vitest";
+
+import {
+  TERMS_UPDATE_NOT_MADE_TEXT,
+  termsUpdateOffered,
+  termsUpdateStatusLine,
+} from "@console/termsUpdateModel";
+import { withNewInvitation } from "@console/mountedConfiguration";
+
+import type { MountedConfigurationState } from "@console/mountedConfiguration";
+
+// Where the review step offers to make a terms update, and what each answer
+// says. The offer is shown only for an opened configuration whose terms the
+// steps hold unchanged and whose key file is usable.
+
+const OPENED: MountedConfigurationState = {
+  status: "opened",
+  channel: "sftp",
+  carriedThrough: [],
+  warnings: [],
+};
+
+describe("the offer", () => {
+  test("is shown for an opened configuration with unchanged terms", () => {
+    expect(termsUpdateOffered(OPENED, { termsEdited: false })).toBe(true);
+    expect(
+      termsUpdateOffered(
+        { ...OPENED, channel: "webrtc", runsInPlace: true },
+        { termsEdited: false },
+      ),
+    ).toBe(true);
+  });
+
+  test("is withheld once the steps' terms differ from the file's", () => {
+    expect(termsUpdateOffered(OPENED, { termsEdited: true })).toBe(false);
+  });
+
+  test("is withheld for a key file the command cannot use", () => {
+    for (const keyFileFault of ["absent", "invalid", "newer"] as const)
+      expect(
+        termsUpdateOffered({ ...OPENED, keyFileFault }, { termsEdited: false }),
+      ).toBe(false);
+  });
+
+  test("is withheld for a new invitation from the file's settings", () => {
+    expect(
+      termsUpdateOffered(withNewInvitation(OPENED), { termsEdited: false }),
+    ).toBe(false);
+  });
+
+  test("is withheld where no configuration is open", () => {
+    for (const state of [
+      { status: "unread" },
+      { status: "absent" },
+      { status: "refused", error: "no" },
+    ] as Array<MountedConfigurationState>)
+      expect(termsUpdateOffered(state, { termsEdited: false })).toBe(false);
+  });
+});
+
+describe("what each answer says", () => {
+  test("a made update shows no line, only the update", () => {
+    expect(
+      termsUpdateStatusLine({ kind: "made", update: "a.b" }),
+    ).toBeUndefined();
+  });
+
+  test("a refusal leads with the console's words, shows the CLI's escaped, then the next step", () => {
+    expect(
+      termsUpdateStatusLine({
+        kind: "refused",
+        cliMessage: "alcove update: the shared secret has expired\u0007",
+      }),
+    ).toBe(
+      "The command line did not make the terms update. Alcove update: the " +
+        "shared secret has expired\\x07. Fix what it names in alcove.yaml " +
+        "or .alcove.key, open alcove.yaml again, then make the update again.",
+    );
+    expect(termsUpdateStatusLine({ kind: "refused", cliMessage: null })).toBe(
+      "The command line did not make the terms update. It gave no reason. " +
+        "Fix what it names in alcove.yaml or .alcove.key, open alcove.yaml " +
+        "again, then make the update again.",
+    );
+  });
+
+  test("each request that ran nothing says why", () => {
+    for (const kind of [
+      "configuration-changed",
+      "exchange-running",
+      "busy",
+      "error",
+    ] as const)
+      expect(termsUpdateStatusLine({ kind })).toBe(
+        TERMS_UPDATE_NOT_MADE_TEXT[kind],
+      );
+    expect(TERMS_UPDATE_NOT_MADE_TEXT["configuration-changed"]).toMatch(
+      /Open it again/,
+    );
+  });
+});

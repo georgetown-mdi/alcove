@@ -6,7 +6,7 @@
 // scenarios without a separate script per case.
 //
 // It also emulates the `probe-host-key`, `fingerprint`, `apply`, `doctor`,
-// `invite`, `accept`, `config set`, and `verify-receipt` subcommands the
+// `invite`, `accept`, `config set`, `update`, and `verify-receipt` subcommands the
 // console spawns (self-contained branches that never touch the exchange
 // emulation).
 //
@@ -144,6 +144,17 @@
 //   STUB_CONFIG_SET_RECORD_FILE
 //                     When set, the `config set` subcommand writes its argv
 //                     after the binary and its cwd to this path as JSON.
+//   STUB_UPDATE_STDOUT, STUB_UPDATE_CONTENT
+//                     When the `update` subcommand exits 0, this text is its
+//                     stdout, and this content replaces the file
+//                     --config-file names; each unset, nothing is written.
+//   STUB_UPDATE_EXIT_CODE, STUB_UPDATE_STDERR, STUB_UPDATE_DELAY_MS
+//                     The `update` subcommand's exit code (default 0), its
+//                     stderr, and its wait before exiting. It honors
+//                     STUB_PID_FILE and STUB_IGNORE_SIGTERM.
+//   STUB_UPDATE_RECORD_FILE
+//                     When set, the `update` subcommand writes its argv after
+//                     the binary and its cwd to this path as JSON.
 //   STUB_ACCEPT_RECORD_FILE
 //                     When set, the `accept` subcommand writes its argv after
 //                     the binary, its cwd, and the path and content of its
@@ -325,6 +336,9 @@ if (process.argv[2] === "probe-host-key") {
 } else if (process.argv[2] === "config" && process.argv[3] === "set") {
   prepareSubcommand();
   runConfigSetStub();
+} else if (process.argv[2] === "update") {
+  prepareSubcommand();
+  runUpdateStub();
 } else if (process.argv[2] === "verify-receipt") {
   prepareSubcommand();
   if (process.env.STUB_VERIFY_RECORD_FILE !== undefined)
@@ -447,6 +461,34 @@ function runConfigSetStub() {
   if (process.env.STUB_CONFIG_SET_STDERR !== undefined)
     writeStdio(process.stderr, process.env.STUB_CONFIG_SET_STDERR);
   exitAfterDelay(exitCode, "STUB_CONFIG_SET_DELAY_MS");
+}
+
+// The `update` subcommand the console's terms update spawns: record its argv
+// and cwd, replace the configuration with STUB_UPDATE_CONTENT and print
+// STUB_UPDATE_STDOUT on a 0 exit, write STUB_UPDATE_STDERR, then exit.
+function runUpdateStub() {
+  if (process.env.STUB_UPDATE_RECORD_FILE !== undefined)
+    fs.writeFileSync(
+      process.env.STUB_UPDATE_RECORD_FILE,
+      JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd() }),
+    );
+  const exitCode = Number.parseInt(
+    process.env.STUB_UPDATE_EXIT_CODE ?? "0",
+    10,
+  );
+  const configFile = flagValue(process.argv, "--config-file");
+  if (exitCode === 0) {
+    if (
+      configFile !== undefined &&
+      process.env.STUB_UPDATE_CONTENT !== undefined
+    )
+      fs.writeFileSync(configFile, process.env.STUB_UPDATE_CONTENT);
+    if (process.env.STUB_UPDATE_STDOUT !== undefined)
+      writeStdio(process.stdout, process.env.STUB_UPDATE_STDOUT);
+  }
+  if (process.env.STUB_UPDATE_STDERR !== undefined)
+    writeStdio(process.stderr, process.env.STUB_UPDATE_STDERR);
+  exitAfterDelay(exitCode, "STUB_UPDATE_DELAY_MS");
 }
 
 function runApplyStub() {

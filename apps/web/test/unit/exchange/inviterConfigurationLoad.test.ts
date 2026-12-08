@@ -6,6 +6,7 @@ import {
   disclosedColumnNames,
   getDefaultLinkageTerms,
   inferMetadataForEveryColumn,
+  termsUpdateFor,
 } from "@alcove/core";
 
 import {
@@ -2033,6 +2034,44 @@ describe("the terms an opened configuration built are compared, not tracked", ()
       sftpDocument(),
     );
     expect(reopened.loadedTermsBaseline).toBeUndefined();
+  });
+});
+
+// `alcove update` fills `linkage_terms.payload.send` from the metadata where
+// the file states other columns, and the console opens the file again: the
+// steps' terms must still be the file's, or the update would raise the
+// edited-terms warning and withdraw its own offer.
+describe("the terms after alcove update fills payload.send", () => {
+  const terms = getDefaultLinkageTerms("County Health");
+  const metadata = documentColumns();
+  const before = withFileRead(
+    loadedInto(
+      INVITER_SCREEN_INITIAL,
+      sftpDocument({ linkageTerms: terms, metadata }),
+    ),
+  );
+  const filled = termsUpdateFor(terms, metadata).linkageTerms;
+
+  test("the update states a send list the file did not", () => {
+    expect(terms.payload?.send).toBeUndefined();
+    expect(filled.payload?.send?.map(({ name }) => name)).toContain(
+      "program_code",
+    );
+  });
+
+  test("the file opened again builds the terms the steps already hold", () => {
+    if (before.editor === undefined) throw new Error("expected an editor");
+    const after = withFileRead(
+      loadedInto(
+        INVITER_SCREEN_INITIAL,
+        sftpDocument({ linkageTerms: filled, metadata }),
+      ),
+    );
+    expect(after.loadedTermsBaseline).toBeDefined();
+    expect(after.loadedTermsBaseline).toBe(before.loadedTermsBaseline);
+    expect(
+      termsEditedSinceOpened(after.loadedTermsBaseline, before.editor),
+    ).toBe(false);
   });
 });
 

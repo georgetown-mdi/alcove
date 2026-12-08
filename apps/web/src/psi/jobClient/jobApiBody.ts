@@ -21,7 +21,8 @@ export const MAX_JOB_STATUS_RESPONSE_BYTES = 16 * 1024;
 /**
  * The cap on `POST /api/jobs/invitation`'s answer: a token within core's
  * `MAX_ENCODED_INVITATION_LENGTH`, or a refusal holding the CLI's fitted
- * message, with headroom.
+ * message, with headroom. `POST /api/jobs/config/terms-update` answers under
+ * it too: core's `MAX_ENCODED_TERMS_UPDATE_LENGTH` is the same bound.
  */
 export const MAX_INVITATION_MINT_RESPONSE_BYTES = 128 * 1024;
 

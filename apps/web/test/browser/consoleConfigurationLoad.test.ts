@@ -23,6 +23,7 @@ import {
   EDITED_TERMS_TITLE,
   IN_PLACE_IDENTITY_FILE_NOTICE,
   IN_PLACE_IDENTITY_WRITTEN_NOTICE,
+  MAKE_TERMS_UPDATE_LABEL,
   NO_CONFIGURATION_IN_FOLDER,
   OPENED_ALLOWED_RELAYS_ONLY,
   OPENED_EXCHANGE_CONTINUES,
@@ -143,6 +144,9 @@ function openedBody(document: unknown): unknown {
   };
 }
 
+/** The update `POST /api/jobs/config/terms-update` answers. */
+const TERMS_UPDATE = "eyJraW5kIjoidGVybXMtdXBkYXRlIn0.bWFjLXRhZw";
+
 /** Each body a `PUT /api/jobs/config` sent, in order. */
 const savedBodies: Array<unknown> = [];
 
@@ -219,6 +223,8 @@ function stubConfigRoute(
           signalingServerSet ? SIGNALING_PROJECTION : { configured: false },
         );
       }
+      if (url === "/api/jobs/config/terms-update" && init?.method === "POST")
+        return json({ status: "made", update: TERMS_UPDATE });
       if (url === "/api/jobs/config") {
         configReads.push(url);
         return saved && mount.afterSave !== undefined
@@ -1212,6 +1218,14 @@ describe("the review step of an opened configuration's run", () => {
 
   test("a changed term is warned of until it is undone", async () => {
     await goToReview();
+    const makeTermsUpdate = page.getByRole("button", {
+      name: MAKE_TERMS_UPDATE_LABEL,
+    });
+    await makeTermsUpdate.click();
+    await page.getByRole("button", { name: "Show full update" }).click();
+    await expect
+      .element(page.getByLabelText("Terms update", { exact: true }))
+      .toHaveValue(TERMS_UPDATE);
     const direction = page.getByLabelText("Who receives the matched results");
     const continueToReview = page.getByRole("button", {
       name: "Continue to review & create",
@@ -1240,14 +1254,13 @@ describe("the review step of an opened configuration's run", () => {
     );
     await continueToReview.click();
     await expect
-      .element(page.getByText(/dst=\/work" \S+ update/).first())
-      .toBeInTheDocument();
-    await expect
       .element(page.getByText(EDITED_TERMS_TITLE).first())
       .toBeInTheDocument();
     await expect
       .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
       .toBeEnabled();
+    // The update states the file's terms, so it is not offered for these.
+    await expect.element(makeTermsUpdate).not.toBeInTheDocument();
 
     await page.getByRole("button", { name: "Change results go to" }).click();
     await userEvent.selectOptions(direction, opened);
@@ -1255,9 +1268,12 @@ describe("the review step of an opened configuration's run", () => {
     await expect
       .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
       .toBeInTheDocument();
-    await expect
-      .element(page.getByText(/alcove update/).first())
-      .not.toBeInTheDocument();
+    await expect.element(makeTermsUpdate).toBeInTheDocument();
+    expect(app.container.textContent).not.toContain(EDITED_TERMS_TITLE);
+    // The update made before the change is not shown again.
+    expect(
+      page.getByLabelText("Terms update", { exact: true }).query(),
+    ).toBeNull();
   });
 
   test("Matching keys offers Use the built-in rules over the configuration's keys, before and after an edit, in no note", async () => {
