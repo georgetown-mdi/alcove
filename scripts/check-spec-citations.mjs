@@ -71,6 +71,10 @@ export const FIXTURE_FILES = new Map([
     "Its ledger fixtures cite anchors in a spec file that does not exist.",
   ],
   [
+    ".claude/hooks/fixtures/pr-ready/",
+    "Pull-request bodies replayed through the checklist check as GitHub held them; their citations name sections as they stood then.",
+  ],
+  [
     "docs/spec/wording-changes/",
     "The wording-change lists: their old sides quote text from before a change, retired anchors included; their new sides repeat text the spec files already hold.",
   ],

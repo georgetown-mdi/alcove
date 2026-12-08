@@ -1,0 +1,35 @@
+## Summary
+
+A saved web exchange can now sign: saving a run that signed a receipt keeps the signing identity it used and the partner's pinned fingerprint, and each later attended run of that saved exchange loads the identity, checks it before connecting, signs, and offers the receipt with both fingerprints. This is stage 4a of three; scheduling a signing exchange stays refused until 4b.
+
+
+## Background
+
+Stage 4 projected at about 1,700 non-test lines, so it was split: 4a (this PR) the record, the backup, saving a signed run, attended signed runs and the pin; 4b scheduled signing, the exchange page's receipt setting and an editable partner pin, and the security-design statement; 4c command-line import and export. Three choices in 4a are the implementing session's, agent-written and not owner rulings: the backup format moves from v3 to v4 together with the record; one field, the chosen identity's fingerprint, records both the identity chosen and this browser's own fingerprint; and the interim no-scheduling limit is one limits sentence in the record spec, enforced by the record schema and a disabled schedule checkbox.
+
+## Changes
+
+- `apps/web/src/psi/managed/managedExchangeRecord.ts`: the record moves from `alcove-managed-exchange/v4` to `/v7` with a required signing-identity field and one migration step from v4 (to "signs nothing"); a record at v5 or v6 has no step and is refused as a failed migration. The schema refuses a schedule beside a signing identity, and `session-derived` signing stays refused.
+- `managedExchangeArtifact.ts`: the backup moves from `/v3` to `/v4`; `local.signingIdentity` holds the fingerprint, so a restore in a new browser says which identity is missing.
+- `managedRun.ts`, `managedRunDriver.ts`, `managedSigningIdentity.ts`, `managedExchangeStore.ts`: each run loads the identity through `getSigningIdentity` (which runs `assertSigningKeyHandle`) before connecting; a missing, switched or failing identity stops the run before anything is sent or recorded, with no retry and copy that says how to load the identity file. With no pin on file the run adopts the partner's fingerprint and saves it before going on (a failed save stops the run); a pin on file is never replaced; a re-invite drops it.
+- `managedFailureCopy.ts`, `managedFailureTiers.ts`, `webFailureRemedy.ts`, `managedRunLaunchModel.ts`: a recorded `refused-partner-certificate` failure stops before any data moves and offers a re-invite, not a retry; the live and recorded refusals show this exchange's own signing fingerprint beside the remedy that asks the operator to send it.
+- `InviterScreen.tsx`, `AcceptorScreen.tsx`, `ManageExchangeOffer.tsx`, `manageOfferModel.ts`: saving a signed one-off as recurring keeps its signing and the partner pin from the receipt.
+- `apps/web/src/recurring/`: the launch model, detail and list states for a signing exchange; the schedule checkbox disabled for one; the receipt's download URL revoked when the run surface clears.
+- Docs: `docs/MANAGED_EXCHANGE.md` (An exchange that signs receipts), `docs/spec/MANAGED_EXCHANGE_RECORD.md` (v7, the migration, the limits sentences: no scheduling yet, the export without `identity_file`, and a replace resetting the partner pin), `docs/spec/CREDENTIAL_STORAGE.md`, `docs/spec/PROTOCOL.md`, `docs/WEB_APP.md`, `docs/RELEASES.md`, `docs/notes/web-receipt-signing.md` (status and stage plan), with `docs/spec/wording-changes/signing-stage4.txt`.
+
+## Test plan
+
+Ran: typecheck, lint, format; the apps/web unit suite; the three changed browser test files; `npm run check:all`.
+New tests cover: the v4 to v7 migration and the v5/v6 refusal; the backup v3 to v4 step and a restore naming a missing identity; saving a signed run with its identity and pin; the identity check before connecting (missing, switched, failing) with nothing sent or recorded; pin adoption, the failed pin save, a pin never replaced, the re-invite dropping it; the refused-certificate failure; the schedule refused beside a signing identity.
+
+## Out of scope / follow-on
+
+- 4b: scheduled signing, the exchange page's receipt setting, the editable partner pin, the missing-identity state on the saved-exchanges list, and the security-design statement on browser-signed receipts.
+- 4b also: a partner that stopped signing gets its own failure copy with no re-invite; the stored failure kind cannot yet tell it from a partner signing with another identity.
+- 4c: command-line import and export. Until then, exporting a saved exchange that signs writes the `certificate` block and the pin without an identity file, which the CLI refuses to run until one is set.
+
+## Checklist
+
+- [x] Docs: enumerated `docs/` and `docs/spec/` and updated affected pages or added new ones at the appropriate level of detail for the document tier (`/docs` high level + design; `/docs/spec` low level + details) -- updated docs/MANAGED_EXCHANGE.md, docs/spec/MANAGED_EXCHANGE_RECORD.md, docs/spec/CREDENTIAL_STORAGE.md, docs/spec/PROTOCOL.md, docs/WEB_APP.md, docs/RELEASES.md and the design note, with the wording-change list
+- [x] `CHANGELOG.md` `[Unreleased]` updated
+- [x] Security review of 6c47927e5 -- security-reviewer round 2 at 4ed253603 (9 claims on identity loading, key material, pin adoption and keeping, migration, restore, scheduling, the saved one-off, display: 8 hold; claim 4's restore case narrowed to a stated limit in MANAGED_EXCHANGE_RECORD.md), after lens round 1 at a54a25f6d; the docs commit 6c47927e5 not re-reviewed (a spec limit sentence)
