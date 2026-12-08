@@ -8,7 +8,10 @@
 //      per event) is judged by its latest run, keyed by workflow and name.
 //   2. Checklist: scripts/check-pr-checklist.mjs passes on the pull request's
 //      current body, title, number and head, handed over in PR_JSON with
-//      GITHUB_ACTIONS set, which is how the PR Checklist workflow runs it.
+//      GITHUB_ACTIONS set, which is how the PR Checklist workflow runs it. The
+//      script is this checkout's copy, where the workflow runs the pull
+//      request's, so a branch that changes the checklist rules is judged here
+//      by the rules this checkout holds.
 //   3. Ledger: .claude/scripts/check-review-ledger-dispositions.mjs passes on
 //      the branch's rounds ledger, the head and the current body (`--body`). The
 //      ledger is the primary checkout's scratch/review-rounds/<key>.jsonl, keyed
@@ -17,8 +20,11 @@
 //      whose whole body is one fenced code block, the form
 //      ../scripts/format-squash-message.mjs --fenced prints.
 //
-// `gh pr ready --undo`, `--help`, and a pull request that is not a draft pass.
-// The pull request is read by one `gh pr view` naming what `gh pr ready` named:
+// `gh pr ready --undo`, `--help`, a pull request that is not a draft, and a
+// pull request whose base repository is not this checkout's (the GitHub
+// repository `origin` points at from the call's directory, compared with the
+// pull request's URL, case aside) pass. A repository either side of that comparison cannot name leaves
+// the pull request gated. The pull request is read by one `gh pr view` naming what `gh pr ready` named:
 // a number, URL or branch, none (the cwd's branch), `-R`/`--repo`, and a
 // GH_REPO assignment in front of the command. It runs from the call's
 // directory, moved by a leading `cd`.
@@ -36,6 +42,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { parseRepositorySlug } from "../../scripts/check-merge-gate-identities.mjs";
 import { commandOf, eventCwd, eventForTools } from "./lib/event.mjs";
 import { ledgerPath } from "./lib/reviewLock.mjs";
 import {
@@ -73,6 +80,7 @@ const VIEW_FIELDS = [
   "number",
   "title",
   "body",
+  "url",
   "isDraft",
   "headRefName",
   "headRefOid",
@@ -203,6 +211,7 @@ function viewPullRequest(cwd, invocation) {
     pr !== null &&
     typeof pr === "object" &&
     Number.isInteger(pr.number) &&
+    typeof pr.url === "string" &&
     typeof pr.isDraft === "boolean" &&
     typeof pr.headRefName === "string" &&
     pr.headRefName !== "" &&
@@ -216,6 +225,33 @@ function viewPullRequest(cwd, invocation) {
     return { error: "`gh pr view` answered without a field this hook reads" };
   }
   return { pr: { ...pr, body: typeof pr.body === "string" ? pr.body : "" } };
+}
+
+/** The OWNER/REPO a github.com pull request URL names, or null. */
+function pullRequestRepository(url) {
+  const match = /^https?:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/\d+/i.exec(url);
+  return match === null ? null : match[1];
+}
+
+/** The OWNER/REPO `origin` points at from the call's directory, or null. */
+function originRepository(cwd) {
+  const result = runChild("git", ["config", "--get", "remote.origin.url"], {
+    cwd,
+  });
+  if (result.error !== undefined || result.status !== 0) return null;
+  return parseRepositorySlug(result.stdout);
+}
+
+/**
+ * Whether the pull request is in another GitHub repository than this
+ * checkout's, which this repository's checklist and ledger rules do not govern.
+ * An unreadable side leaves the pull request gated.
+ */
+function inAnotherRepository(pr, cwd) {
+  const named = pullRequestRepository(pr.url);
+  if (named === null) return false;
+  const origin = originRepository(cwd);
+  return origin !== null && origin.toLowerCase() !== named.toLowerCase();
 }
 
 /** A rollup entry's identity: a rerun of a check shares it. */
@@ -322,8 +358,8 @@ function checklistFinding(pr, scratch) {
   if (failure === null && result.status === 0) return null;
   if (failure === null && result.status === 1) {
     return (
-      "PR checklist: scripts/check-pr-checklist.mjs, run as the PR Checklist " +
-      "workflow runs it, fails:\n" +
+      "PR checklist: this checkout's scripts/check-pr-checklist.mjs, run as " +
+      "the PR Checklist workflow runs it but from this checkout, fails:\n" +
       outputLines(result.stderr, (line) => line.startsWith("  ")) +
       `\n  Fix the body or title with \`gh pr edit ${pr.number} --body-file <file>\` ` +
       "(or `--title`) under .github/PULL_REQUEST_TEMPLATE.md, Checklist, then retry."
@@ -438,7 +474,7 @@ function gate(invocation, cwd) {
     );
   }
   const { pr } = viewed;
-  if (!pr.isDraft) return;
+  if (!pr.isDraft || inAnotherRepository(pr, cwd)) return;
 
   const scratch = mkdtempSync(join(tmpdir(), "pr-ready-gate-"));
   let findings;

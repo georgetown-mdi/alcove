@@ -35,6 +35,7 @@ const FAILING_BODY = readFileSync(
 );
 const FAILING_HEAD = "6c47927e5bd0b6caf3c04b785bf6e0650599ec1e";
 const FAILING_TITLE = "Sign the runs of a saved exchange";
+const THIS_REPOSITORY_URL = "https://github.com/georgetown-mdi/alcove.git";
 
 const temporaries = [];
 afterEach(() => {
@@ -55,6 +56,7 @@ function makeRepo() {
   const git = (...args) =>
     execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
   git("init", "-q", "-b", "staging");
+  git("remote", "add", "origin", THIS_REPOSITORY_URL);
   git("config", "user.email", "test@example.com");
   git("config", "user.name", "Test");
   writeFileSync(join(dir, "file.txt"), "base\n");
@@ -129,6 +131,7 @@ function draft(overrides = {}) {
     number: 2965,
     title: PASSING_TITLE,
     body: PASSING_BODY,
+    url: "https://github.com/georgetown-mdi/alcove/pull/2965",
     isDraft: true,
     headRefName: "pr-ready-gate-fixture",
     headRefOid: PASSING_HEAD,
@@ -162,6 +165,69 @@ describe("block-premature-pr-ready hook", () => {
   it("allows a pull request that is already ready, checking nothing", () => {
     const result = verdict(draft({ isDraft: false, statusCheckRollup: [] }));
     expect(result.status).toBe(0);
+  });
+
+  describe("which repository's pull requests it gates", () => {
+    // Fails the CI, checklist and squash conditions at once.
+    const failingEverything = (url) =>
+      draft({
+        url,
+        title: FAILING_TITLE,
+        body: FAILING_BODY,
+        headRefOid: FAILING_HEAD,
+        statusCheckRollup: [],
+        commits: [{ oid: "a" }, { oid: "b" }],
+      });
+
+    function verdictWithOrigin(origin, view) {
+      const { dir, git } = makeRepo();
+      git("remote", "remove", "origin");
+      if (origin !== null) git("remote", "add", "origin", origin);
+      const gh = stubGh({ view });
+      return runHook("gh pr ready 2965", { env: gh.env, cwd: dir });
+    }
+
+    const other = "https://github.com/georgetown-mdi/psi-engine/pull/7";
+    const here = "https://github.com/georgetown-mdi/alcove/pull/2965";
+
+    it("passes a draft in another repository that fails every condition", () => {
+      const result = verdictWithOrigin(
+        THIS_REPOSITORY_URL,
+        failingEverything(other),
+      );
+      expect(result.stderr).toBe("");
+      expect(result.status).toBe(0);
+    });
+
+    it("refuses the same draft in this repository", () => {
+      expectRefused(
+        verdictWithOrigin(THIS_REPOSITORY_URL, failingEverything(here)),
+        "- CI:",
+        "- PR checklist:",
+        "- Squash comment:",
+      );
+    });
+
+    it("matches the repository across remote forms and letter case", () => {
+      for (const origin of [
+        "git@github.com:Georgetown-MDI/Alcove.git",
+        "ssh://git@github.com/georgetown-mdi/alcove",
+      ]) {
+        expectRefused(
+          verdictWithOrigin(origin, failingEverything(here)),
+          "- CI:",
+        );
+      }
+    });
+
+    it("gates a pull request when origin names no github.com repository", () => {
+      for (const origin of [null, "https://example.com/a/b.git"]) {
+        expectRefused(
+          verdictWithOrigin(origin, failingEverything(other)),
+          "- CI:",
+        );
+      }
+    });
   });
 
   describe("parsing the command", () => {
@@ -388,7 +454,7 @@ describe("block-premature-pr-ready hook", () => {
       );
       expectRefused(
         result,
-        "PR checklist: scripts/check-pr-checklist.mjs",
+        "PR checklist: this checkout's scripts/check-pr-checklist.mjs",
         'checked box without a "-- <resolution>" clause',
         "gh pr edit 2963 --body-file",
       );

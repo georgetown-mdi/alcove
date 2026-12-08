@@ -581,7 +581,7 @@ The hook tests the four conditions when `gh pr ready` is issued, so readiness no
 
 ### How it reads the pull request
 
-One `gh pr view --json` call reads the body, title, head, commits, comments and status check rollup, so all four conditions judge one snapshot.
+One `gh pr view --json` call reads the URL, body, title, head, commits, comments and status check rollup, so all four conditions judge one snapshot.
 Measured on 2026-12-08 against open pull requests here, that call took 0.7 to 1.6 s and the whole hook about 1 to 1.4 s; the two local scripts add about 0.3 s each.
 The checklist script reads the REST pull-request shape, so the hook writes the four fields `prFromJson` reads into a `PR_JSON` file, and sets `GITHUB_ACTIONS` so the title rule runs as it does on the runner.
 The rollup lists every run of a check on the head, one per event or rerun: a live pull request listed its PR Checklist three times, two skipped as a draft and one passed.
@@ -604,6 +604,8 @@ An unexpected error before a `gh pr ready` is found fails open, as every Bash ho
 - A rollup with no check registered refuses, since right after a push it is empty until CI starts.
 - The squash comment is recognized by shape alone: a comment whose whole body is one backtick-fenced block with a non-blank line inside. Whether the block is a correct squash message stays the formatter's and the session's.
 - A pull request that is not a draft passes unchecked, since `gh pr ready` leaves it as it is.
+- A pull request whose base repository is not this checkout's passes unchecked, since the checklist and ledger rules are this repository's. The two are compared as the pull request's URL against the repository `origin` points at; if either cannot be read as a github.com repository, the pull request is gated.
+- The checklist runs this checkout's copy of the script, where the PR Checklist workflow runs the pull request's, so a branch that changes the checklist rules is judged by the rules this checkout holds.
 - The command line is read with the limits the shared helpers state in `lib/shell.mjs`; a `gh pr ready` after a `;` inside quoted text is read as a real one and gated.
 
 ## Orchestration ruleset read gate
