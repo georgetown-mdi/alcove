@@ -192,7 +192,8 @@ function notTaken<E extends Error>(
  *
  * - `interactive` and the change can continue this run: refuses without
  *   asking where `configPath` would not load with the partner's terms
- *   written into it; otherwise asks, and on yes writes them through the
+ *   written into it, or where that write meets a YAML anchor, alias, or
+ *   merge key; otherwise asks, and on yes writes them through the
  *   write `alcove apply` makes (`termsUpdateWrite`) and resolves, so the run
  *   continues under them. A no refuses, and nothing is written.
  * - otherwise: writes the partner's terms as a terms update beside the

@@ -766,7 +766,6 @@ export async function handler(argv: Arguments): Promise<void> {
           connection,
           signing: exchangeDataSpec.signing,
           linkageTerms: exchangeDataSpec.linkageTerms,
-          termsChangeWritten: stdinAnswersPrompts(input),
           acceptanceRecordWritten: false,
         }),
       );

@@ -80,8 +80,9 @@ function expectRefusedUnchanged(
   fs.writeFileSync(configFile, text);
   expect(write).toThrow(
     `uses a YAML anchor, alias, or merge key for ${label} at line ${line}, ` +
-      "so alcove does not change it. Write the value out on that line " +
-      "instead, then run the command again.",
+      "so alcove does not change it. Remove the anchor, alias, or merge " +
+      "key on that line so each value is written out in full, then run the " +
+      "command again.",
   );
   expect(fs.readFileSync(configFile, "utf8")).toBe(text);
 }
@@ -173,6 +174,18 @@ describe("a terms writer", () => {
       "&d",
     ],
     ["an anchored document", `--- &doc\n${FILEDROP}`, "linkage_terms", "&doc"],
+    [
+      "an anchor inside linkage_terms another key aliases",
+      `${FILEDROP.replace("identity: Test Party", "identity: &who Test Party")}about:\n  who: *who\n`,
+      "linkage_terms",
+      "&who",
+    ],
+    [
+      "an anchored block inside linkage_terms a merge key outside uses",
+      `%YAML 1.1\n---\n${FILEDROP.replace("  output:\n", "  output: &out\n")}about:\n  <<: *out\n`,
+      "linkage_terms",
+      "&out",
+    ],
   ])(
     "refuses %s and leaves the file unchanged",
     (_name, text, label, marker) => {
@@ -184,6 +197,17 @@ describe("a terms writer", () => {
       );
     },
   );
+
+  test("writes the update over an anchor inside linkage_terms that no key outside it uses", () => {
+    const text = FILEDROP.replace(
+      "  linkage_fields:\n    - name: ssn\n",
+      "  linkage_fields:\n    - name: &f ssn\n",
+    ).replace("        - field: ssn\n", "        - field: *f\n");
+    fs.writeFileSync(configFile, text);
+    persistTermsUpdate(configFile, update);
+    expect(loaded().linkageTerms?.identity).toBe("Other Party");
+    expect(fs.readFileSync(configFile, "utf8")).not.toContain("&f");
+  });
 
   test("writes the update into a file whose anchors are off its path", () => {
     const text = FILEDROP.replace(
@@ -209,13 +233,11 @@ describe("the pre-connection check of a run's writes", () => {
         connection: spec.connection,
         signing: { mode: "certificate", identityFile: "/x.json" },
         linkageTerms: spec.linkageTerms,
-        termsChangeWritten: true,
         acceptanceRecordWritten: true,
       }),
     ).toEqual([
       ["connection", "server", "host_key_fingerprint"],
       ["signing", "partner_fingerprint"],
-      ["linkage_terms"],
       ["linkage_terms", "payload", "receive"],
       ["expected_partner_deduplicate"],
     ]);
@@ -237,7 +259,6 @@ describe("the pre-connection check of a run's writes", () => {
           ...spec.linkageTerms!,
           payload: { receive: [] },
         },
-        termsChangeWritten: false,
         acceptanceRecordWritten: false,
       }),
     ).toEqual([]);
@@ -253,7 +274,9 @@ describe("the pre-connection check of a run's writes", () => {
     ).toThrow(
       "uses a YAML anchor, alias, or merge key for " +
         `expected_partner_deduplicate at line ${lineOf(text, "&d")}, so ` +
-        "this run, which may write it, stopped before connecting.",
+        "this run, which may write it, stopped before connecting. Remove " +
+        "the anchor, alias, or merge key on that line so each value is " +
+        "written out in full, then run the command again.",
     );
     expect(fs.readFileSync(configFile, "utf8")).toBe(text);
   });

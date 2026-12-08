@@ -247,6 +247,36 @@ test.each([
   },
 );
 
+test("a server block another key aliases is refused before the server is created", async () => {
+  const dir = scratch();
+  const configPath = writeConfig(dir, sftpCreate);
+  const text = fs
+    .readFileSync(configPath, "utf8")
+    .replace(/^ {2}server:$/m, "  server: &srv")
+    .concat("about:\n  copy: *srv\n");
+  expect(text).toContain("  server: &srv\n");
+  fs.writeFileSync(configPath, text);
+  const fetch = stubFetch(JSON.stringify({ host: "sftp-7.example.org" }));
+  const err = await validateInvite({
+    resolved: { mode: "offline" },
+    options: optionsIn(dir),
+    acceptTimeout: 900,
+    log: quietLog(),
+  }).catch((raised: unknown) => raised);
+  expect(err).toBeInstanceOf(UsageError);
+  const line = text.split("\n").indexOf("  server: &srv") + 1;
+  expect((err as Error).message).toContain(
+    "uses a YAML anchor, alias, or merge key for connection.server.host at " +
+      `line ${line}, so this run, which may write it, stopped before ` +
+      "creating a server or an invitation. Remove the anchor, alias, or " +
+      "merge key on that line so each value is written out in full, then " +
+      "run the command again.",
+  );
+  expect(fetch).not.toHaveBeenCalled();
+  expect(fs.readFileSync(configPath, "utf8")).toBe(text);
+  expect(fs.existsSync(path.join(dir, ".alcove.key"))).toBe(false);
+});
+
 test("an unknown mode in an sftp configuration is refused before any call", async () => {
   const dir = scratch();
   const configPath = writeConfig(dir, sftpCreate);

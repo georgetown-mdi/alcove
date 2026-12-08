@@ -14,6 +14,7 @@ import { runProtocol } from "../../../src/protocol";
 import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import { captureFd3 } from "../../eventStreamTestSupport";
 import { captureProcessExit } from "../../exitCapture";
+import { captureStdio } from "../../loggingTestSupport";
 
 // A run that would write into its configuration after making contact -- here
 // the certificate pin a first authenticated contact records -- is refused
@@ -44,31 +45,25 @@ afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test("a pin the run would record through an anchored signing block stops the run before it connects", async () => {
+/** A filedrop configuration whose linkage terms state `linkageTermsLine`
+ * as their key line, followed by `rest`, with its key file and input. */
+function writeRun(
+  linkageTermsLine: string,
+  rest: string,
+): { text: string; configFile: string; drop: string; argv: Arguments } {
   const configFile = path.join(dir, "alcove.yaml");
   const keyFile = path.join(dir, ".alcove.key");
-  const identityFile = path.join(dir, "signing-identity.json");
   const input = path.join(dir, "in.csv");
   const drop = path.join(dir, "drop");
   fs.writeFileSync(input, "ssn\n123456789\n");
-  saveSigningIdentity(
-    identityFile,
-    await generateSigningIdentity("Test Party"),
-    { exclusive: true },
-  );
-  // Certificate mode with no partner_fingerprint: the run would pin the
-  // certificate its partner presents into this block, which `about.copy`
-  // aliases.
   const text =
     `connection:\n  channel: filedrop\n  path: '${drop}'\n` +
-    "linkage_terms:\n  version: 1.0.0\n  identity: Test Party\n" +
+    `${linkageTermsLine}\n  version: 1.0.0\n  identity: Test Party\n` +
     '  date: "2025-01-01"\n  algorithm: psi\n' +
     "  output:\n    expects_output: true\n    share_with_partner: false\n" +
     "  deduplicate: false\n  linkage_fields:\n    - name: ssn\n      type: ssn\n" +
     "  linkage_keys:\n    - name: SSN\n      elements:\n        - field: ssn\n" +
-    "  payload:\n    receive: []\n" +
-    `signing: &s\n  mode: certificate\n  identity_file: '${identityFile}'\n` +
-    "about:\n  copy: *s\n";
+    `  payload:\n    receive: []\n${rest}`;
   fs.writeFileSync(configFile, text);
   saveKeyFile(keyFile, {
     sharedSecret: SHARED_SECRET,
@@ -83,6 +78,24 @@ test("a pin the run would record through an anchored signing block stops the run
     "log-level": "silent",
     "event-stream": true,
   } as unknown as Arguments;
+  return { text, configFile, drop, argv };
+}
+
+test("a pin the run would record through an anchored signing block stops the run before it connects", async () => {
+  const identityFile = path.join(dir, "signing-identity.json");
+  saveSigningIdentity(
+    identityFile,
+    await generateSigningIdentity("Test Party"),
+    { exclusive: true },
+  );
+  // Certificate mode with no partner_fingerprint: the run would pin the
+  // certificate its partner presents into this block, which `about.copy`
+  // aliases.
+  const { text, configFile, drop, argv } = writeRun(
+    "linkage_terms:",
+    `signing: &s\n  mode: certificate\n  identity_file: '${identityFile}'\n` +
+      "about:\n  copy: *s\n",
+  );
   const exitSpy = captureProcessExit();
   try {
     const { lines } = await captureFd3(async () => {
@@ -95,7 +108,9 @@ test("a pin the run would record through an anchored signing block stops the run
     expect(String(lines[0].message)).toContain(
       "uses a YAML anchor, alias, or merge key for " +
         `signing.partner_fingerprint at line ${line}, so this run, which ` +
-        "may write it, stopped before connecting.",
+        "may write it, stopped before connecting. Remove the anchor, alias, " +
+        "or merge key on that line so each value is written out in full, " +
+        "then run the command again.",
     );
   } finally {
     exitSpy.mockRestore();
@@ -103,5 +118,33 @@ test("a pin the run would record through an anchored signing block stops the run
   expect(establishHostKeyTrust).not.toHaveBeenCalled();
   expect(runProtocol).not.toHaveBeenCalled();
   expect(fs.existsSync(drop)).toBe(false);
+  expect(fs.readFileSync(configFile, "utf8")).toBe(text);
+});
+
+test("an attended run whose linkage_terms another key aliases connects, leaving a terms change to its own write", async () => {
+  const { text, configFile, argv } = writeRun(
+    "linkage_terms: &t",
+    "about:\n  copy: *t\n",
+  );
+  vi.mocked(runProtocol).mockRejectedValue(new Error("connected"));
+  const stdinIsTTY = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+  Object.defineProperty(process.stdin, "isTTY", {
+    value: true,
+    configurable: true,
+  });
+  const exitSpy = captureProcessExit();
+  const stdio = captureStdio();
+  try {
+    await captureFd3(async () => {
+      await expect(handler(argv)).rejects.toThrow(/^exit:/);
+    });
+  } finally {
+    stdio.restore();
+    exitSpy.mockRestore();
+    if (stdinIsTTY !== undefined)
+      Object.defineProperty(process.stdin, "isTTY", stdinIsTTY);
+    else delete (process.stdin as { isTTY?: boolean }).isTTY;
+  }
+  expect(runProtocol).toHaveBeenCalledTimes(1);
   expect(fs.readFileSync(configFile, "utf8")).toBe(text);
 });

@@ -1654,7 +1654,6 @@ export async function handler(argv: Arguments): Promise<void> {
             exchangeRunConfigWrites({
               connection: ready.connection,
               linkageTerms: ready.dataSpec.linkageTerms,
-              termsChangeWritten: false,
               acceptanceRecordWritten: true,
             }),
           );

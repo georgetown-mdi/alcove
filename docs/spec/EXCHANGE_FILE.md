@@ -144,10 +144,16 @@ that promises, and what it does not, is bounded:
   is listed in `docs/CLI.md`, Configuration. Each such edit is refused,
   writing nothing, where the value it changes or a mapping on its key path
   has a YAML anchor, is an alias, or holds a merge key, and the refusal names
-  that line (`refuseAnchoredWrite`, `apps/cli/src/config/persist.ts`). A run
-  that records a value into its configuration after making contact makes the
-  same check on that value's key path before it connects
-  (`assertRunConfigWritesUnanchored`).
+  that line (`refuseAnchoredWrite`, `apps/cli/src/config/persist.ts`). An
+  edit is refused the same way where the value it replaces or removes defines
+  an anchor that an alias outside that value uses, and the refusal names the
+  anchor's line. A run that records a value into its configuration after
+  making contact makes the same check on that value's key path before it
+  connects (`assertRunConfigWritesUnanchored`), except for a partner's changed
+  linkage terms taken on at a terminal, which are checked when the change
+  arrives, inside the terms exchange and before any linkage key or data moves.
+  `alcove invite` keeping a configuration makes the check before it creates a
+  server or an invitation.
 - **Not loaded: two `role` and `is_payload` pairs.** A `metadata` column
   stated as `role: payload` with `is_payload: false`, or `role: ignored` with
   `is_payload: true`, has no choice in the console's column step, so the console

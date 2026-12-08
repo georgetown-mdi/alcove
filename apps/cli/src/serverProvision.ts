@@ -100,6 +100,19 @@ export async function wakeProvisionedServer(
 }
 
 /**
+ * The create-mode `server.provision` block {@link createProvisionedServer}
+ * calls, or `undefined` when the connection states none or a start-mode one.
+ */
+export function createModeProvisionOf(
+  connection: ConnectionConfigAwaitingAddress,
+): ServerProvision | undefined {
+  const provision = serverProvisionOf(connection);
+  return provision !== undefined && provisionModeOf(provision) === "create"
+    ? provision
+    : undefined;
+}
+
+/**
  * Have a connection's create-mode `server.provision` endpoint make a new
  * server, and resolve to the address it returns; `undefined` when the
  * connection states no block or a start-mode one. The block's auth `@path`
@@ -111,9 +124,8 @@ export async function createProvisionedServer(
   connection: ConnectionConfigAwaitingAddress,
   log: { info: (message: string) => void },
 ): Promise<ProvisionedServerAddress | undefined> {
-  const stated = serverProvisionOf(connection);
-  if (stated === undefined || provisionModeOf(stated) !== "create")
-    return undefined;
+  const stated = createModeProvisionOf(connection);
+  if (stated === undefined) return undefined;
   const provision = resolveServerProvisionAtSignRefs(stated);
   provisionRequest(provision);
   log.info(

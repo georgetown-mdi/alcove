@@ -21,8 +21,8 @@ import {
   UsageError,
 } from "@alcove/core";
 
-import { isAlias, isMap, isNode, isScalar } from "yaml";
-import type { Document } from "yaml";
+import { isAlias, isCollection, isMap, isNode, isScalar, visit } from "yaml";
+import type { Document, Node } from "yaml";
 
 import { writeFileOwnerOnly } from "../fileUtils";
 import { editSensitiveYamlDocument } from "../sensitiveFile";
@@ -122,9 +122,11 @@ function failureText(err: unknown): string {
  * has its spelling normalized ({@link normalizeKeyPathSpelling}) and is
  * refused where it meets a YAML anchor, alias, or merge key
  * ({@link anchorLineAlong}): `setIn` changes an anchored node in place, so
- * every alias of it elsewhere in the file would change with it. The refusal
- * names the line and ends with `anchorRefusal`, the consequence and the
- * remedy, {@link WRITER_ANCHOR_REFUSAL} unless given. An edit that writes a
+ * every alias of it elsewhere in the file would change with it, and replacing
+ * a value that defines an anchor an alias outside it uses leaves that alias
+ * with nothing to name. The refusal names the line and ends with
+ * `anchorRefusal`, the consequence and the remedy,
+ * {@link WRITER_ANCHOR_REFUSAL} unless given. An edit that writes a
  * path only on a condition it reads off the document leaves it out of
  * `writes` and checks it with {@link refuseAnchoredWrite} where it writes.
  *
@@ -169,10 +171,13 @@ export function editConfigInPlace(
 export type ConfigWrite =
   readonly string[] | { keyPath: readonly string[]; label: string };
 
+/** The next step a refused write outside `alcove config set` states. */
+const ANCHOR_REMEDY =
+  "Remove the anchor, alias, or merge key on that line so each value is " +
+  "written out in full, then run the command again.";
+
 /** What a refused write by a command other than `alcove config set` states. */
-const WRITER_ANCHOR_REFUSAL =
-  "alcove does not change it. Write the value out on that line instead, " +
-  "then run the command again.";
+const WRITER_ANCHOR_REFUSAL = `alcove does not change it. ${ANCHOR_REMEDY}`;
 
 /**
  * Normalize the spelling of `write`'s key path in `doc`, then refuse it where
@@ -207,6 +212,9 @@ export function refuseAnchoredWrite(
  * as a key in a mapping on the path; or a merge key (`<<`) there, which the
  * loader honors in a `%YAML 1.1` document. A line is the key's own where the
  * node has one, so an anchored block names the line holding `key: &name`.
+ * Past those, the line of an anchor defined inside the value that an alias
+ * outside the value uses, since a write replacing or removing the value
+ * would leave that alias naming nothing.
  */
 function anchorLineAlong(
   doc: Document,
@@ -217,12 +225,14 @@ function anchorLineAlong(
     source.slice(0, offset).split("\n").length;
   const startOf = (node: unknown, fallback: number): number =>
     (isNode(node) ? node.range?.[0] : undefined) ?? fallback;
+  // A node's range starts at its content, after its `&name`.
+  const anchorStart = (node: Node & { anchor: string }): number =>
+    Math.max(0, source.lastIndexOf(`&${node.anchor}`, startOf(node, 0)));
   let node: unknown = doc.contents;
-  const rootAnchor = isNode(node) ? node.anchor : undefined;
   let offset =
-    rootAnchor === undefined
-      ? startOf(node, 0)
-      : Math.max(0, source.lastIndexOf(`&${rootAnchor}`, startOf(node, 0)));
+    isNode(node) && node.anchor !== undefined
+      ? anchorStart(node as Node & { anchor: string })
+      : startOf(node, 0);
   for (const segment of keyPath) {
     if (isAliasOrAnchored(node)) return lineAt(offset);
     if (!isMap(node)) return undefined;
@@ -238,7 +248,24 @@ function anchorLineAlong(
     if (isAliasOrAnchored(pair.key)) return lineAt(offset);
     node = pair.value;
   }
-  return isAliasOrAnchored(node) ? lineAt(offset) : undefined;
+  if (isAliasOrAnchored(node)) return lineAt(offset);
+  if (!isCollection(node)) return undefined;
+  const defined = new Set<Node>();
+  visit(node, (_key, inner) => {
+    if (isNode(inner) && inner.anchor !== undefined) defined.add(inner);
+  });
+  if (defined.size === 0) return undefined;
+  const value = node;
+  let used: (Node & { anchor: string }) | undefined;
+  visit(doc, (_key, outer) => {
+    if (outer === value) return visit.SKIP;
+    if (!isAlias(outer)) return undefined;
+    const target = outer.resolve(doc);
+    if (target === undefined || !defined.has(target)) return undefined;
+    used = target as Node & { anchor: string };
+    return visit.BREAK;
+  });
+  return used === undefined ? undefined : lineAt(anchorStart(used));
 }
 
 function isAliasOrAnchored(node: unknown): boolean {
@@ -254,25 +281,26 @@ function isMergeKey(key: unknown): boolean {
 }
 
 /**
- * Refuse a run, before it opens a connection, whose configuration file at
- * `configPath` puts a YAML anchor, alias, or merge key on a key path the run
- * may write once it has made contact ({@link exchangeRunConfigWrites}): the
- * check {@link editConfigInPlace} makes at that write, made where stopping
- * costs the partner nothing. Nothing is written.
+ * Refuse a run, before it opens a connection or creates a server, whose
+ * configuration file at `configPath` puts a YAML anchor, alias, or merge key
+ * on a key path the run may write once it has made contact
+ * ({@link exchangeRunConfigWrites}) or created the server: the check
+ * {@link editConfigInPlace} makes at that write, made where stopping costs
+ * the partner nothing. Nothing is written. `stoppedBefore` names the
+ * step the refusal comes ahead of, `connecting` unless given.
  *
  * @throws {UsageError} naming the first such path and its line.
  */
 export function assertRunConfigWritesUnanchored(
   configPath: string,
   writes: readonly ConfigWrite[],
+  stoppedBefore = "connecting",
 ): void {
   if (writes.length === 0) return;
   editConfigInPlace(configPath, () => undefined, {
     writes,
     write: false,
-    anchorRefusal:
-      "this run, which may write it, stopped before connecting. Write the " +
-      "value out on that line instead, then run the command again.",
+    anchorRefusal: `this run, which may write it, stopped before ${stoppedBefore}. ${ANCHOR_REMEDY}`,
   });
 }
 
@@ -280,14 +308,16 @@ export function assertRunConfigWritesUnanchored(
  * The key paths of the configuration file a run writes once it has made
  * contact, from what the run loaded: a first-use SFTP host-key pin, a
  * certificate pin adopted at first authenticated contact, a receive list
- * filled from the partner's terms, the partner's terms taken on at a
- * terminal, and an acceptance's `expected_partner_deduplicate` record.
+ * filled from the partner's terms, and an acceptance's
+ * `expected_partner_deduplicate` record. A partner's changed terms taken on
+ * at a terminal are left out: they are checked when the change arrives,
+ * inside the terms exchange and before any linkage key or data moves, while
+ * checking here would stop every run the partner changes nothing in.
  */
 export function exchangeRunConfigWrites(run: {
   connection: ConnectionConfig;
   signing?: SigningConfig | undefined;
   linkageTerms: LinkageTerms | undefined;
-  termsChangeWritten: boolean;
   acceptanceRecordWritten: boolean;
 }): string[][] {
   const writes: string[][] = [];
@@ -301,7 +331,6 @@ export function exchangeRunConfigWrites(run: {
     !partnerPinIsPresent(run.signing.partnerFingerprint)
   )
     writes.push(["signing", "partner_fingerprint"]);
-  if (run.termsChangeWritten) writes.push(["linkage_terms"]);
   if (
     run.linkageTerms !== undefined &&
     run.linkageTerms.payload?.receive === undefined

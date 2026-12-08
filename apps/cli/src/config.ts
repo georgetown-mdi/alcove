@@ -76,6 +76,7 @@ export {
   loadConfigSigning,
   loadConfigWebRTCConnection,
   persistProvisionedServerAddress,
+  PROVISIONED_SERVER_ADDRESS_WRITES,
   readConfigDocument,
   readConfigLinkageSource,
 } from "./config/loaders";

@@ -643,6 +643,17 @@ export function persistProvisionedServerAddress(
 }
 
 /**
+ * Every key path {@link persistProvisionedServerAddress} may write, for a
+ * check made before the endpoint answers which of them it states.
+ */
+export const PROVISIONED_SERVER_ADDRESS_WRITES: readonly string[][] = [
+  "host",
+  "port",
+  "path",
+  "host_key_fingerprint",
+].map((field) => ["connection", "server", field]);
+
+/**
  * The linkage-terms source for `invite`'s config-as-source path: the config
  * named at `configPath`, or `undefined` when no file exists there (the
  * caller then falls back to inferring terms from an input file).
