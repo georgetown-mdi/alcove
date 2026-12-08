@@ -60,9 +60,10 @@ Run only when the owner invokes this command; never start the docket unasked.
    closing list it returns `presented`, the lines either lens flags, ranked by
    score with each lens's verdict and reason, and `standing`, the lines both
    lenses scored uncontroversial; `problems` names any line a lens left
-   unscored, which is presented, and any call a gatherer found but did not
-   list, with its count and description: present each of those as an unjudged
-   item of its session, since no lens saw it; a problem saying a session's
+   unscored, which is presented. Each session's `unlisted` holds the calls
+   its gatherer found but did not list, as `{count, description}` entries:
+   read that field, not the problem text, and present each entry as an
+   unjudged item of its session, since no lens saw it; a problem saying a session's
    gatherer returned nothing means none of that session's calls were judged or shown, so re-run
    that session or read its sources by hand before the docket goes on. A
    standing line is not presented: record it as standing, the same way as a

@@ -398,6 +398,7 @@ describe.each(SHAPES)("scoring ($shape args)", ({ deliver }) => {
       standing: [],
       excludedAsRuled: [],
       skippedPrs: [],
+      unlisted: [],
     });
     expect(result.sessions[1].presented.map((row) => row.id)).toEqual(["B1"]);
     expect(result.problems).toEqual([
@@ -564,9 +565,34 @@ describe.each(SHAPES)("scoring ($shape args)", ({ deliver }) => {
       respond,
     );
     expect(result.sessions[0].standing.map((row) => row.id)).toEqual(["A1"]);
-    expect(result.problems).toEqual([
-      'Session "relay session": the gatherer found 6 calls it did not list, so none of those were judged and they are presented unjudged: relay defaults in scratch/relay/STATE.md; the key rotation PRs.',
+    expect(result.sessions[0].unlisted).toEqual([
+      { count: 4, description: "relay defaults in scratch/relay/STATE.md" },
+      { count: 2, description: "the key rotation PRs" },
     ]);
+    expect(result.problems).toEqual([
+      'Session "relay session": the gatherer found 6 calls it did not list; they were not judged and are listed in this session\'s unlisted.',
+    ]);
+  });
+
+  it("keeps each session's unlisted calls on that session only", async () => {
+    const { respond } = stub({
+      gather: {
+        A: found([call("A1")], {
+          unlisted: [{ count: 3, description: "the relay defaults" }],
+        }),
+        B: found([call("B1")]),
+      },
+      judge: {
+        ...judged("A", { A1: "uncontroversial" }),
+        ...judged("B", { B1: "uncontroversial" }),
+        ...judged("CL", { CL1: "uncontroversial", CL2: "uncontroversial" }),
+      },
+    });
+    const result = await run(args, respond);
+    expect(result.sessions[0].unlisted).toEqual([
+      { count: 3, description: "the relay defaults" },
+    ]);
+    expect(result.sessions[1].unlisted).toEqual([]);
   });
 
   it("reports an unlisted call even when the gatherer listed none", async () => {
@@ -584,6 +610,9 @@ describe.each(SHAPES)("scoring ($shape args)", ({ deliver }) => {
     expect(
       spawned.filter(({ options }) => options.label.startsWith("judge:")),
     ).toEqual([]);
+    expect(result.sessions[0].unlisted).toEqual([
+      { count: 1, description: "the retain rule" },
+    ]);
     expect(result.problems).toEqual([
       expect.stringContaining("found 1 call it did not list"),
     ]);

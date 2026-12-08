@@ -459,6 +459,7 @@ const sessionResults = sessions.map((session) => {
       standing: [],
       excludedAsRuled: [],
       skippedPrs: [],
+      unlisted: [],
     };
   }
   const unlisted = Array.isArray(found.unlisted) ? found.unlisted : [];
@@ -467,12 +468,8 @@ const sessionResults = sessions.map((session) => {
       (sum, entry) => sum + (Number.isInteger(entry?.count) ? entry.count : 0),
       0,
     );
-    const described = unlisted
-      .map((entry) => entry?.description)
-      .filter(isText)
-      .join("; ");
     problems.push(
-      `${batch}: the gatherer found ${count > 0 ? count : "some"} ${count === 1 ? "call" : "calls"} it did not list, so none of those were judged and they are presented unjudged: ${described || "no description given"}.`,
+      `${batch}: the gatherer found ${count > 0 ? count : "some"} ${count === 1 ? "call" : "calls"} it did not list; they were not judged and are listed in this session's unlisted.`,
     );
   }
   const scored = result.batches.map((entry) =>
@@ -487,6 +484,7 @@ const sessionResults = sessions.map((session) => {
     standing: scored.flatMap((entry) => entry.standing),
     excludedAsRuled: found.excludedAsRuled || [],
     skippedPrs: found.skippedPrs || [],
+    unlisted,
   };
 });
 
