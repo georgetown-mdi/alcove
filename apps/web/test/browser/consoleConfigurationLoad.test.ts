@@ -147,6 +147,22 @@ function openedBody(document: unknown): unknown {
 /** The update `POST /api/jobs/config/terms-update` answers. */
 const TERMS_UPDATE = "eyJraW5kIjoidGVybXMtdXBkYXRlIn0.bWFjLXRhZw";
 
+/** Holds the answer of `POST /api/jobs/config/terms-update` until a test
+ * releases it. */
+const termsUpdateHold: { gate?: Promise<void>; release?: () => void } = {};
+
+/** Hold the next terms update's answer; the returned function releases it and
+ * waits for the page to have taken it in. */
+function holdTermsUpdate(): () => Promise<void> {
+  termsUpdateHold.gate = new Promise<void>((resolve) => {
+    termsUpdateHold.release = resolve;
+  });
+  return async () => {
+    termsUpdateHold.release?.();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  };
+}
+
 /** Each body a `PUT /api/jobs/config` sent, in order. */
 const savedBodies: Array<unknown> = [];
 
@@ -224,7 +240,9 @@ function stubConfigRoute(
         );
       }
       if (url === "/api/jobs/config/terms-update" && init?.method === "POST")
-        return json({ status: "made", update: TERMS_UPDATE });
+        return (termsUpdateHold.gate ?? Promise.resolve()).then(() =>
+          json({ status: "made", update: TERMS_UPDATE }),
+        );
       if (url === "/api/jobs/config") {
         configReads.push(url);
         return saved && mount.afterSave !== undefined
@@ -302,6 +320,8 @@ afterEach(() => {
   serverAddresses.splice(0);
   writes.splice(0);
   configReads.splice(0);
+  termsUpdateHold.gate = undefined;
+  termsUpdateHold.release = undefined;
   mintHarness.mints = 0;
 });
 
@@ -1273,6 +1293,62 @@ describe("the review step of an opened configuration's run", () => {
     // The update made before the change is not shown again.
     expect(
       page.getByLabelText("Terms update", { exact: true }).query(),
+    ).toBeNull();
+  });
+
+  test("an update still being made when the terms change is not shown once they are undone", async () => {
+    await goToReview();
+    const release = holdTermsUpdate();
+    const makeTermsUpdate = page.getByRole("button", {
+      name: MAKE_TERMS_UPDATE_LABEL,
+    });
+    await makeTermsUpdate.click();
+    const direction = page.getByLabelText("Who receives the matched results");
+    const continueToReview = page.getByRole("button", {
+      name: "Continue to review & create",
+    });
+    await page.getByRole("button", { name: "Change results go to" }).click();
+    const opened = (direction.element() as HTMLSelectElement).value;
+    await userEvent.selectOptions(
+      direction,
+      opened === "inviter" ? "partner" : "inviter",
+    );
+    await continueToReview.click();
+    await expect
+      .element(page.getByText(EDITED_TERMS_TITLE).first())
+      .toBeInTheDocument();
+    await page.getByRole("button", { name: "Change results go to" }).click();
+    await userEvent.selectOptions(direction, opened);
+    await continueToReview.click();
+    await expect.element(makeTermsUpdate).toBeEnabled();
+    await release();
+    expect(
+      page.getByRole("button", { name: "Show full update" }).query(),
+    ).toBeNull();
+    await expect.element(makeTermsUpdate).toBeInTheDocument();
+  });
+
+  test("an update still being made when the configuration is closed and opened again is not shown", async () => {
+    await goToReview();
+    const release = holdTermsUpdate();
+    await page.getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL }).click();
+    window.history.back();
+    window.history.back();
+    await page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }).click();
+    await openConfiguration();
+    await release();
+    await commitFile();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await expect
+      .element(page.getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL }))
+      .toBeInTheDocument();
+    expect(
+      page.getByRole("button", { name: "Show full update" }).query(),
     ).toBeNull();
   });
 

@@ -801,19 +801,22 @@ export function InviterScreen() {
     termsEditedSinceOpened(loadedTermsBaseline, editor);
   // A terms update made from the opened configuration as the file states it,
   // cleared when the configuration is opened again or closed, or the steps'
-  // terms change, so a shown update is always the file's.
+  // terms change, so a shown update is always the file's; an answer that
+  // arrives after such a change is dropped.
   const [termsUpdate, setTermsUpdate] = useState<ConsoleTermsUpdateState>(
     CONSOLE_TERMS_UPDATE_IDLE,
   );
+  const termsUpdateGeneration = useRef(0);
   useEffect(() => {
+    termsUpdateGeneration.current += 1;
     setTermsUpdate(CONSOLE_TERMS_UPDATE_IDLE);
   }, [mountedConfiguration.status, openedTermsEdited]);
   async function makeTermsUpdate(): Promise<void> {
+    const generation = termsUpdateGeneration.current;
     setTermsUpdate({ status: "making" });
-    setTermsUpdate({
-      status: "done",
-      outcome: await makeConsoleTermsUpdate(),
-    });
+    const outcome = await makeConsoleTermsUpdate();
+    if (generation !== termsUpdateGeneration.current) return;
+    setTermsUpdate({ status: "done", outcome });
   }
   // An opened sftp or filedrop configuration runs from a copy in the job's
   // folder, so its own Save writes the steps' own settings into the file;

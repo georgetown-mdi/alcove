@@ -35,6 +35,8 @@
 - - -> The update holds the linkage terms and the payload column names and no secret, credential, or connection detail; it is not confidential in the way an invitation is ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#relation-to-the-invitation-token)).
 - - -> **Where it is offered.**
 - - -> The review step offers it for an opened configuration on any channel whose key file is usable and whose terms on the steps are the file's: the update states the file's terms, never the steps'.
+- - -> **Limit: the offer follows the terms the open placed.**
+- - -> The console offers the update while the terms on the steps are those the open placed from the file; where the open could not place all of them, which its notice names, the steps can differ from the file, and the update still states the file's terms.
 - - -> Terms update invocation
 - - -> `POST /api/jobs/config/terms-update` ([Making a terms update](SERVER_JOB_API.md#making-a-terms-update)) runs `<node> <binaryPath> update --log-level=warn --config-file=<dataRoot>/alcove.yaml --key-file=<dataRoot>/.alcove.key`, spawned through the captured-child boundary with `cwd` the data root, no shell, stdin ignored, and a 15 s watchdog escalating to `SIGKILL` 5 s later.
 - - -> Every argv element is a server constant or a server-anchored path; no request value reaches it.
