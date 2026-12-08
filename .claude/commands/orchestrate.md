@@ -22,8 +22,16 @@ Add it to the continuation brief's owner notes, never replacing what is there, s
 2. When a continuation brief exists, read the newest:
    the line `ls -t scratch | grep -m1 '^continuation-.*\.md$'` prints in the primary checkout, newest by modification time.
    A brief whose first line begins `Closed out`, as the follow-ups pass leaves it, is history: start from the board, and keep this session's brief in a new file.
-   Any other brief is this session's own, resumed after a compaction or a rotation: keep writing it, and enter the state it records, as that state's command sets out; with none recorded, the state is Working.
+   Any other brief is this session's own, resumed after a compaction or a `/clear`: keep it, and enter the state it records, as that state's command sets out; with none recorded, the state is Working.
    A new brief is `scratch/continuation-<date -I>.md`, with the next letter added (`b`, `c`) when that name is taken.
+   The session keeps three files under `scratch/`, the two beside the brief taking its date and letter:
+   - The brief is a state document, rewritten in place when anything in it changes and never appended to as a timeline:
+     the state; the owner's notes still in force, in his words; each branch in flight on one entry, cut to one line or deleted when it merges; the background tasks; the queue and the next step; and the paths of the other two files and of each docket's rulings file.
+     It shrinks as work lands.
+   - `session-log-<date -I>.md` is append-only, for history no resume needs: what landed, what was tried, what an agent reported.
+     No resume reads it; the docket and the follow-ups pass search it with `grep` when they need history.
+     Its name must not begin `continuation-`, or the line above would pick it as the brief.
+   - `pending-<date -I>.md` collects what waits for the follow-ups pass, which reads it whole: each answer and ruling the owner gives outside a docket, verbatim, potential follow-ups, and the shortlist's delivered list.
 3. If you have questions before you start, ask them now and wait for the answers.
 
 ## The work

@@ -46,6 +46,8 @@ describe("instruct-compaction-summary hook", () => {
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("Keep, in the summary, what no file holds");
     expect(result.stdout).toContain("the continuation brief's contents");
+    expect(result.stdout).toContain("the session's history");
+    expect(result.stdout).toContain("scratch/session-log-*.md");
     expect(result.stdout).toContain("by task id");
   });
 

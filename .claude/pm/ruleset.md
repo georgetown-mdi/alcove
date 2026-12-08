@@ -239,7 +239,8 @@ the first. In order:
 - Declining to file is a legitimate outcome. Say what the concern is worth and
   where it should live instead.
 - A session files NO work item before its follow-ups pass. It lists each as a
-  potential follow-up in its continuation brief, and that owner-triggered pass
+  potential follow-up in its pending file (`.claude/commands/orchestrate.md`,
+  First, step 2), and that owner-triggered pass
   at the end of the session (`.claude/commands/follow-ups.md`) decides it with
   a PM consult, relaying the owner's delegation verbatim. Two filings are not
   held: one the owner asks for -- his own word, or a delegation the caller
@@ -248,14 +249,14 @@ the first. In order:
   than work.
 - A review finding deferred to a held follow-up names it in its ledger entry
   as `"followUp": "<slug>"`, the slug lowercase letters and digits joined by
-  single hyphens, and the continuation brief lists it on a line starting
+  single hyphens, and the session's pending file lists it on a line starting
   `Potential follow-up <slug>:`, so the pull request does not wait on a
-  filing. The brief is gitignored and host-local, so
+  filing. That file is gitignored and host-local, so
   `check-review-ledger-dispositions.mjs` checks the slug's shape only, never
-  that the brief lists it; the follow-ups pass resolves it. A deferral to a
+  that the file lists it; the follow-ups pass resolves it. A deferral to a
   held follow-up also carries `"surface": "internal"` or a limits line on the
   branch, so a follow-up the pass declines leaves no reachable limit
-  undocumented. The pass records each held follow-up's outcome on its brief
+  undocumented. The pass records each held follow-up's outcome on its pending-file
   line, and for one a ledger entry names by `followUp`, also in that entry: a
   filed one gains `"board": "<board>/<itemId>"` beside its slug; a declined one
   becomes `"disposition": "limit"` with the decline's reason as its `note` (the

@@ -31,6 +31,10 @@
 // .claude/commands/orchestrate.md, First, states; a newest brief whose first
 // line begins `Closed out` is history, so the line then names no brief.
 //
+// SIZE. The line states the brief's byte size, and over one Read page tells
+// the session to rewrite it to live state before other work, since a resume
+// then reads it cut or only in part. Advisory text only; nothing is refused.
+//
 // The output is `hookSpecificOutput.additionalContext`, which the harness adds
 // to the compacted context. A SessionStart hook cannot block; this one fails
 // open, emitting nothing on an unreadable event or an unexpected error.
@@ -60,6 +64,11 @@ const OWN_CHECKOUT = fileURLToPath(new URL("../..", import.meta.url));
 const BRIEF_NAME = /^continuation-.*\.md$/;
 const CLOSED_PREFIX = "Closed out";
 
+// One Read page: the Read tool's 25,000-token page at about 2.3 bytes a token,
+// the density measured on continuation briefs against the tool's page banners
+// on 2026-12-08 (2.24-2.43). Re-measure on a harness bump.
+const READ_PAGE_BYTES = 57_500;
+
 // The main worktree, which git lists first from any of a repository's
 // worktrees; the directory itself when git gives no answer.
 function primaryCheckout(directory) {
@@ -77,8 +86,9 @@ function startsClosed(path) {
   return buffer.toString("utf8") === CLOSED_PREFIX;
 }
 
-// The newest continuation brief in `scratchDir` by modification time, or null
-// when the directory holds none or the newest is closed.
+// The newest continuation brief in `scratchDir` by modification time, as its
+// path and byte size, or null when the directory has none or the newest is
+// closed.
 function newestOpenBrief(scratchDir) {
   let entries;
   try {
@@ -98,31 +108,44 @@ function newestOpenBrief(scratchDir) {
     }
     if (!stats.isFile()) continue;
     if (newest === null || stats.mtimeMs > newest.mtimeMs) {
-      newest = { path, mtimeMs: stats.mtimeMs };
+      newest = { path, mtimeMs: stats.mtimeMs, size: stats.size };
     }
   }
   if (newest === null) return null;
   try {
-    return startsClosed(newest.path) ? null : newest.path;
+    return startsClosed(newest.path)
+      ? null
+      : { path: newest.path, size: newest.size };
   } catch {
     return null;
   }
 }
 
-function reminder(briefPath, scratchDir) {
+function briefSentence(brief) {
+  const read =
+    ` Then read the continuation brief ${brief.path} (${brief.size} bytes) ` +
+    "and carry on in the state it records, Working when it records none.";
+  if (brief.size <= READ_PAGE_BYTES) return read;
+  return (
+    read +
+    ` It is over one Read page (${READ_PAGE_BYTES} bytes): before other work, ` +
+    "rewrite it to live state only and move its history to the session log."
+  );
+}
+
+function reminder(brief, scratchDir) {
   const rules =
     "This context was just compacted. For the orchestrating session: read " +
     `${RULESET_FILE} again before the next Agent or Workflow call, which is ` +
     "refused until you do.";
-  const brief =
-    briefPath === null
+  const briefLine =
+    brief === null
       ? ` No open continuation brief is in ${scratchDir}: start one as ` +
         ".claude/commands/orchestrate.md, First, sets out, in the Working state."
-      : ` Then read the continuation brief ${briefPath} and carry on in the ` +
-        "state it records, Working when it records none.";
+      : briefSentence(brief);
   const spawned =
     " A spawned agent ignores this line and carries on with its own task.";
-  return rules + brief + spawned;
+  return rules + briefLine + spawned;
 }
 
 function main() {

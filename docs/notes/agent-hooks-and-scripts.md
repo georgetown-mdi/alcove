@@ -635,6 +635,22 @@ Measured that way, 2026-11-06:
   The top-level window applies to a spawned agent on any model, and an agent definition's `autoCompactWindow` lowers it but did not raise it.
   The 2026-11-29 window runs used the same stand-in API reporting scripted usage in 10k steps, so each figure is the first step at or past the trigger.
 
+### Why the brief is a state document and the line states its size
+
+A brief written as an append-only timeline reached 90-97 KB in one working day, measured 2026-12-08 over the briefs of the weeks before,
+of which the live state was 1-6 KB and the timeline 80-96%.
+Past one Read page, a resume reads the brief cut or only a `tail` of it, and read whole it raises what every compaction reloads,
+so the room before the next compaction shrinks with each day of one brief.
+So the brief is rewritten in place to live state, history goes to an append-only session log no resume reads,
+and what waits for the follow-ups pass goes to a pending file, which bounds the brief by the work in flight rather than by the session's length
+(`.claude/commands/orchestrate.md`, First, step 2).
+The log's name does not begin `continuation-`, since the newest such file by modification time is taken as the brief.
+
+The SessionStart line states the brief's byte size, and over 57,500 bytes asks for the rewrite before other work.
+That bound is one Read page: the Read tool returns at most 25,000 tokens a call, with a banner on the cut page,
+and briefs measured 2.24-2.43 bytes a token against those banners, about 2.3.
+The line is advisory: no gate refuses work over the bound.
+
 ### Why idle compaction stays on
 
 The orchestrating session of 2026-11-06 ended a turn at 237k with background work out and compacted itself 55 minutes later, at 237,395, reporting "Compacted while idle, before the prompt cache expired".
@@ -645,6 +661,7 @@ Idle compaction fires below the 300k target, but only when the cache is about to
 - The 290-310k trigger was measured against reported usage, not a real 300k context, and the real-session figure is still to be read from a compact boundary.
 - The stand-in API did not bring on an idle compaction: 62 minutes idle at 205k produced none, so the idle case rests on the one real session, whose background agent had stopped with its own command still running.
 - A newest continuation brief is found by modification time in the primary checkout's `scratch/`, the rule `/orchestrate` states; a brief kept elsewhere is not found.
+- The Read page size and the 2.3 bytes a token are harness behavior and brief content measured on Claude Code 2.1.337; a harness bump can move the 57,500-byte bound.
 - The record lives in the temp directory, so after a reboot a compacted session counts as not orchestrating and gets no line, though the ruleset-read gate still refuses its first spawn.
 
 ## Measured claim literals

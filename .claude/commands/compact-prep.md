@@ -26,7 +26,9 @@ before proceeding -- its Session lifecycle section defines this state.
 1. Change nothing about the work: agents in flight keep running, nothing
    stops, and no branch, fix round or spawn starts as part of the preparation.
 2. At the next point where no step of your own is half done, bring the
-   continuation brief current. Record in it the state the session was in
+   continuation brief current: live state only, any history in it moved to
+   the session log, as `.claude/commands/orchestrate.md`, First, step 2,
+   sets out. Record in it the state the session was in
    before this preparation -- Working, Wind-down, or another state the
    ruleset's Session lifecycle names, never Compact-prep itself -- and the
    latest shortlist's candidates the session has not taken.
