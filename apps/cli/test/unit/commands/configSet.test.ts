@@ -52,7 +52,11 @@ let dir: string;
 let configFile: string;
 let keyFile: string;
 
-/** An sftp configuration whose credential references name real files. */
+/**
+ * An sftp configuration whose credential references name real files. The
+ * paths are single-quoted: a double-quoted YAML scalar reads a Windows path's
+ * backslashes as escapes.
+ */
 function sftpConfig(): string {
   const password = path.join(dir, "sftp-password");
   const wakeToken = path.join(dir, "wake-token");
@@ -63,12 +67,12 @@ function sftpConfig(): string {
   server:
     host: sftp.example.org
     username: agency-a
-    password: "@${password}"
+    password: '@${password}'
     path: /drop
     provision:
       host: wake.example.org
       auth:
-        bearer: "@${wakeToken}" # the wake call's token
+        bearer: '@${wakeToken}' # the wake call's token
 ${LINKAGE_TERMS}`;
 }
 

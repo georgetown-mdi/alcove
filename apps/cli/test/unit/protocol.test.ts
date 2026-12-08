@@ -2667,6 +2667,26 @@ test("runProtocol writes no key when the partner never arrives (accept-timeout)"
   expect(fs.existsSync(keyFile)).toBe(false);
 });
 
+/**
+ * Wait until each of `handlers` signal handlers has made its last step, the
+ * exit at `code`. The command promises settle while a handler is still tearing
+ * down, and a handler that exits after the test restores the stub calls the
+ * real `process.exit`.
+ */
+async function awaitSignalExits(
+  exitSpy: ReturnType<typeof recordProcessExit>,
+  code: number,
+  handlers: number,
+): Promise<void> {
+  await vi.waitFor(
+    () =>
+      expect(exitSpy.mock.calls).toEqual(
+        Array.from({ length: handlers }, () => [code]),
+      ),
+    { timeout: 5_000 },
+  );
+}
+
 test("runProtocol writes no key when SIGINT cancels before the handshake completes", async () => {
   // Cancelling the lone inviter mid-wait (before any peer arrives, so before the
   // handshake) must leave no usable credential: the in-memory setup secret is
@@ -6827,9 +6847,7 @@ test("runProtocol logs an 'error in flight when SIGINT arrived' error when inter
       { timeout: 10_000 },
     );
     process.emit("SIGINT");
-    await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(130), {
-      timeout: 5_000,
-    });
+    await awaitSignalExits(exitSpy, 130, 2);
 
     rejectA(new Error("synthetic transport failure"));
     rejectB(new Error("synthetic transport failure"));
@@ -6907,9 +6925,7 @@ test("runProtocol sanitizes a hostile cause chain in the signal in-flight log", 
       { timeout: 10_000 },
     );
     process.emit("SIGINT");
-    await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(130), {
-      timeout: 5_000,
-    });
+    await awaitSignalExits(exitSpy, 130, 2);
 
     const hostile = () =>
       new Error("transport failed", {
@@ -6997,9 +7013,7 @@ test("SIGINT logs recovery message when tokenRotated=true", async () => {
     );
 
     process.emit("SIGINT");
-    await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(130), {
-      timeout: 5_000,
-    });
+    await awaitSignalExits(exitSpy, 130, 2);
 
     // Both saved: the initiator cannot tell whether its partner did, and the
     // responder can. Each states the failure site's wording.
@@ -7144,6 +7158,7 @@ test("warns on a close failure when the open completes after cleanup began", asy
         ).toBe(true),
       { timeout: 5_000 },
     );
+    await awaitSignalExits(exitSpy, 130, 1);
   } finally {
     openSpy.mockRestore();
     closeSpy.mockRestore();
@@ -7217,9 +7232,7 @@ test("SIGTERM logs recovery message when tokenRotated=true", async () => {
     );
 
     process.emit("SIGTERM");
-    await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(143), {
-      timeout: 5_000,
-    });
+    await awaitSignalExits(exitSpy, 143, 2);
 
     expect(
       mockState.warnings.some((m) =>
@@ -7295,9 +7308,7 @@ test("runProtocol resolves (does not reject) when interrupted by SIGINT mid-runE
       { timeout: 10_000 },
     );
     process.emit("SIGINT");
-    await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(130), {
-      timeout: 5_000,
-    });
+    await awaitSignalExits(exitSpy, 130, 2);
 
     // Simulate the production scenario: doCleanup closes the connection, so a
     // real runExchange would throw. We force that here by rejecting the mock
@@ -7372,9 +7383,7 @@ test("runProtocol resolves (does not reject) when interrupted by SIGTERM mid-run
       { timeout: 10_000 },
     );
     process.emit("SIGTERM");
-    await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(143), {
-      timeout: 5_000,
-    });
+    await awaitSignalExits(exitSpy, 143, 2);
 
     rejectA(new Error("synthetic post-signal failure"));
     rejectB(new Error("synthetic post-signal failure"));
@@ -8459,9 +8468,7 @@ test.each([
     try {
       await savedOnA;
       process.emit("SIGINT");
-      await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(130), {
-        timeout: 5_000,
-      });
+      await awaitSignalExits(exitSpy, 130, 2);
       failA(inFlight?.() ?? new Error("test cleanup"));
       failB(new Error("test cleanup"));
       const [initiator] = await Promise.allSettled([pA, pB]);
@@ -8595,9 +8602,7 @@ test("an online setup whose configuration step failed, then interrupted: the sig
   try {
     await waiting;
     process.emit("SIGINT");
-    await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(130), {
-      timeout: 5_000,
-    });
+    await awaitSignalExits(exitSpy, 130, 2);
     for (const reject of pending) reject(new Error("test cleanup"));
     const [initiator] = await Promise.allSettled([pA, pB]);
 
@@ -8643,9 +8648,7 @@ test("an online setup a signal reaches as its terms exchange finishes runs no co
     fs.writeFileSync(configPath, "written after the signal");
   });
   try {
-    await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(130), {
-      timeout: 5_000,
-    });
+    await awaitSignalExits(exitSpy, 130, 2);
     for (const reject of pending) reject(new Error("test cleanup"));
     const [initiator] = await Promise.allSettled([pA, pB]);
 
@@ -8733,9 +8736,7 @@ test.each([
     try {
       await responderWaiting;
       process.emit("SIGINT");
-      await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(130), {
-        timeout: 5_000,
-      });
+      await awaitSignalExits(exitSpy, 130, 2);
 
       expect(
         mockState.warnings.filter((m) => m === PARTNER_STEPS.interrupted),
