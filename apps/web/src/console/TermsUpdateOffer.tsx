@@ -1,25 +1,27 @@
-import { Button } from "@mantine/core";
+import { Alert, Button, Text } from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
 
+import {
+  MAKE_TERMS_UPDATE_LABEL,
+  TERMS_UPDATE_COPY_LABEL,
+} from "@exchange/termsUpdateLabels";
 import { CopyRow } from "@exchange/RunSurface";
 import styles from "@styles/app.module.css";
 
 import {
-  MAKE_TERMS_UPDATE_LABEL,
-  REOPEN_CONFIGURATION_LABEL,
-} from "./mountedConfiguration";
-import {
-  TERMS_UPDATE_COPY_LABEL,
   TERMS_UPDATE_NEXT_STEP,
   TERMS_UPDATE_OFFER_TEXT,
   termsUpdateStatusLine,
+  termsUpdateWarningNotice,
 } from "./termsUpdateModel";
+import { REOPEN_CONFIGURATION_LABEL } from "./mountedConfiguration";
 
 import type { ConsoleTermsUpdateState } from "./termsUpdateModel";
 
 /**
  * The review step's offer to make a terms update from the opened
  * configuration (`termsUpdateOffered`): the action, then the update to copy
- * with the next step, or why none was made.
+ * with the next step and any warning the command gave, or why none was made.
  */
 export function TermsUpdateOffer({
   state,
@@ -35,6 +37,8 @@ export function TermsUpdateOffer({
   const outcome = state.status === "done" ? state.outcome : undefined;
   const statusLine =
     outcome === undefined ? undefined : termsUpdateStatusLine(outcome);
+  const warningNotice =
+    outcome === undefined ? undefined : termsUpdateWarningNotice(outcome);
   return (
     <>
       <div className={styles.workFoot}>
@@ -64,6 +68,16 @@ export function TermsUpdateOffer({
           hint={TERMS_UPDATE_NEXT_STEP}
           value={outcome.update}
         />
+      )}
+      {warningNotice !== undefined && (
+        <Alert
+          color="warn"
+          role="presentation"
+          classNames={{ body: styles.wrapLongText }}
+          icon={<IconAlertTriangle aria-hidden />}
+        >
+          <Text size="sm">{warningNotice}</Text>
+        </Alert>
       )}
     </>
   );

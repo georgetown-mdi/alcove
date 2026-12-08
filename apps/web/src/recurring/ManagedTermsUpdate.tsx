@@ -5,6 +5,10 @@ import { Button, Checkbox, Group, Stack, Textarea } from "@mantine/core";
 import { isDisclosedToPartner, termsDeltaSections } from "@alcove/core";
 
 import {
+  MAKE_TERMS_UPDATE_LABEL,
+  TERMS_UPDATE_COPY_LABEL,
+} from "@exchange/termsUpdateLabels";
+import {
   ManagedTermsUpdateRefusedError,
   applyManagedTermsUpdate,
   makeManagedTermsUpdate,
@@ -32,7 +36,6 @@ import {
   APPLY_TERMS_UPDATE_LABEL,
   APPLY_TERMS_UPDATE_TEXT,
   CHANGE_TERMS_TITLE,
-  MAKE_TERMS_UPDATE_LABEL,
   MATCHING_COLUMN_NOTE,
   READ_TERMS_UPDATE_LABEL,
   SAVE_SENT_COLUMNS_LABEL,
@@ -43,7 +46,6 @@ import {
   SENT_COLUMNS_SAVED_TEXT,
   SENT_COLUMNS_TEXT,
   TERMS_UPDATE_COPY_HINT,
-  TERMS_UPDATE_COPY_LABEL,
   TERMS_UPDATE_INPUT_LABEL,
   TERMS_UPDATE_NOT_MADE_TEXT,
   TERMS_UPDATE_WITHHELD_TEXT,

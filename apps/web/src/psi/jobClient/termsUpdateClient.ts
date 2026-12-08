@@ -14,7 +14,8 @@ import {
  * How asking the console to make a terms update from the opened
  * configuration ended (`POST /api/jobs/config/terms-update`,
  * docs/spec/SERVER_JOB_API.md, Making a terms update):
- * - `made`: `alcove update` printed `update`.
+ * - `made`: `alcove update` printed `update`; `cliWarning`, where it warned,
+ *   is its warning, raw as `cliMessage` is.
  * - `refused`: it refused; `cliMessage` is its message, raw apart from
  *   control characters, which the one sink showing it escapes, or null.
  * - `configuration-changed`: `alcove.yaml` changed after it was opened, or
@@ -25,7 +26,7 @@ import {
  *   included.
  */
 export type TermsUpdateOutcome =
-  | { kind: "made"; update: string }
+  | { kind: "made"; update: string; cliWarning?: string }
   | { kind: "refused"; cliMessage: string | null }
   | {
       kind: "configuration-changed" | "exchange-running" | "busy" | "error";
@@ -59,10 +60,14 @@ export async function makeConsoleTermsUpdate(
     MAX_INVITATION_MINT_RESPONSE_BYTES,
   );
   if (!isRecord(body)) return { kind: "error" };
-  if (body.status === "made")
-    return isEncodedTermsUpdate(body.update)
-      ? { kind: "made", update: body.update }
+  if (body.status === "made") {
+    const { update, cliWarning } = body;
+    if (!isEncodedTermsUpdate(update)) return { kind: "error" };
+    if (cliWarning === undefined) return { kind: "made", update };
+    return typeof cliWarning === "string"
+      ? { kind: "made", update, cliWarning }
       : { kind: "error" };
+  }
   if (
     body.status === "refused" &&
     (typeof body.cliMessage === "string" || body.cliMessage === null)

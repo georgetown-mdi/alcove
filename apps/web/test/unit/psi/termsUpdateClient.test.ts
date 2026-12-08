@@ -38,6 +38,24 @@ describe("makeConsoleTermsUpdate", () => {
       { kind: "made", update: UPDATE },
     ],
     [
+      "a made update the CLI warned about",
+      answering({
+        status: "made",
+        update: UPDATE,
+        cliWarning: "alcove update: payload.send is rewritten",
+      }),
+      {
+        kind: "made",
+        update: UPDATE,
+        cliWarning: "alcove update: payload.send is rewritten",
+      },
+    ],
+    [
+      "a made update whose warning is not text",
+      answering({ status: "made", update: UPDATE, cliWarning: null }),
+      { kind: "error" },
+    ],
+    [
       "a refusal with the CLI's message",
       answering({ status: "refused", cliMessage: "alcove update: expired" }),
       { kind: "refused", cliMessage: "alcove update: expired" },

@@ -7,7 +7,7 @@ import { defineJobRoute } from "../../jobRoute";
 
 import type { JobTermsUpdateResponse } from "@jobContract/termsUpdate";
 
-/** The cause link's head for the CLI's reason. */
+/** The cause link's head for the CLI's reason or warning. */
 const TERMS_UPDATE_CAUSE_HEAD = "alcove update";
 
 /**
@@ -45,11 +45,17 @@ export const route = defineJobRoute({
             { reason: TERMS_UPDATE_EXCHANGE_RUNNING_REASON },
             409,
           );
-        case "made":
+        case "made": {
+          const cliWarning = refusalCliMessage(
+            TERMS_UPDATE_CAUSE_HEAD,
+            result.stderrTail,
+          );
           return jobJsonResponse({
             status: "made",
             update: result.update,
+            ...(cliWarning !== null ? { cliWarning } : {}),
           } satisfies JobTermsUpdateResponse);
+        }
         case "refused":
           return jobJsonResponse({
             status: "refused",

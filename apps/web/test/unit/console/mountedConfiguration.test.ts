@@ -13,7 +13,6 @@ import {
   CONVERT_CONFIGURATION_LABEL,
   CREATE_INVITATION_FROM_SETTINGS_LABEL,
   IN_PLACE_IDENTITY_WRITTEN_NOTICE,
-  MAKE_TERMS_UPDATE_LABEL,
   MOUNTED_CONFIGURATION_UNREAD,
   NO_CONFIGURATION_IN_FOLDER,
   OPENED_EXCHANGE_RUNS_IN_PLACE,
@@ -52,6 +51,7 @@ import {
   withTermsNotApplied,
   withUnavailableTransport,
 } from "@console/mountedConfiguration";
+import { MAKE_TERMS_UPDATE_LABEL } from "@exchange/termsUpdateLabels";
 
 import { PREVIOUS_CONFIGURATION_FILE_NAME } from "@jobContract/intentSchemas";
 

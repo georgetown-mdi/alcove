@@ -56,10 +56,6 @@ export const SEND_TERMS_UPDATE_TEXT =
   "secret. Your partner applies it on this exchange's page or with alcove " +
   "apply.";
 
-export const MAKE_TERMS_UPDATE_LABEL = "Make a terms update";
-
-export const TERMS_UPDATE_COPY_LABEL = "Terms update";
-
 export const TERMS_UPDATE_COPY_HINT =
   "Send all of it to your partner, unchanged. If a run happens before they " +
   "apply it, make a new one.";

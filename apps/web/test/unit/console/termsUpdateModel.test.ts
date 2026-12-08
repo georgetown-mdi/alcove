@@ -4,6 +4,7 @@ import {
   TERMS_UPDATE_NOT_MADE_TEXT,
   termsUpdateOffered,
   termsUpdateStatusLine,
+  termsUpdateWarningNotice,
 } from "@console/termsUpdateModel";
 import { withNewInvitation } from "@console/mountedConfiguration";
 
@@ -63,6 +64,29 @@ describe("what each answer says", () => {
     expect(
       termsUpdateStatusLine({ kind: "made", update: "a.b" }),
     ).toBeUndefined();
+    expect(
+      termsUpdateWarningNotice({ kind: "made", update: "a.b" }),
+    ).toBeUndefined();
+  });
+
+  test("a made update the CLI warned about shows its warning, escaped, beside the update", () => {
+    const outcome = {
+      kind: "made",
+      update: "a.b",
+      cliWarning: "alcove update: payload.send is rewritten to match\u0007",
+    } as const;
+    expect(termsUpdateStatusLine(outcome)).toBeUndefined();
+    expect(termsUpdateWarningNotice(outcome)).toBe(
+      "The command line warned while making the update. Alcove update: " +
+        "payload.send is rewritten to match\\x07.",
+    );
+  });
+
+  test("only a made update shows a warning notice", () => {
+    expect(
+      termsUpdateWarningNotice({ kind: "refused", cliMessage: "expired" }),
+    ).toBeUndefined();
+    expect(termsUpdateWarningNotice({ kind: "error" })).toBeUndefined();
   });
 
   test("a refusal leads with the console's words, shows the CLI's escaped, then the next step", () => {

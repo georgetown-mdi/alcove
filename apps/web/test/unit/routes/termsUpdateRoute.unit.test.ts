@@ -92,7 +92,25 @@ describe("POST /api/jobs/config/terms-update", () => {
     }).openMountedConfiguration();
     const response = await post();
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ status: "made", update: UPDATE });
+    expect(await response.json()).toStrictEqual({
+      status: "made",
+      update: UPDATE,
+    });
+  });
+
+  test("answers the warning alcove update wrote beside the update it printed", async () => {
+    seedManager({
+      STUB_UPDATE_STDOUT: `${UPDATE}\n`,
+      STUB_UPDATE_STDERR:
+        "[WARN] [update] linkage_terms.payload.send in alcove.yaml named " +
+        "other columns than its metadata sends.\n",
+    }).openMountedConfiguration();
+    const response = await post();
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(body.status).toBe("made");
+    expect(body.update).toBe(UPDATE);
+    expect(body.cliWarning).toMatch(/named other columns/);
   });
 
   test("answers a refusal with the command's labelled message", async () => {
@@ -121,6 +139,24 @@ describe("POST /api/jobs/config/terms-update", () => {
     [{ kind: "exchange-running" }, 409, { reason: "exchange-running" }],
     [{ kind: "timeout" }, 200, { status: "timeout" }],
     [{ kind: "failed" }, 200, { status: "error" }],
+    [
+      { kind: "made", update: UPDATE, stderrTail: null },
+      200,
+      { status: "made", update: UPDATE },
+    ],
+    [
+      {
+        kind: "made",
+        update: UPDATE,
+        stderrTail: partnerOriginText("rewritten to match"),
+      },
+      200,
+      {
+        status: "made",
+        update: UPDATE,
+        cliWarning: expect.stringContaining("rewritten to match"),
+      },
+    ],
     [
       { kind: "refused", stderrTail: partnerOriginText("refused here") },
       200,

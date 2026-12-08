@@ -1,10 +1,11 @@
 /**
  * The `alcove update` child that makes a terms update from the working
  * folder's `alcove.yaml` and `.alcove.key`, as an operator runs it there by
- * hand. The CLI reads both files, may fill `linkage_terms.payload.send` in
- * the configuration, and prints the update on stdout; this driver writes
- * nothing. Contract: docs/spec/SERVER_JOB_SUBPROCESS.md, "Terms update
- * invocation".
+ * hand. The CLI reads both files and prints the update on stdout. It writes
+ * `linkage_terms.payload.send` in the configuration where the file leaves it
+ * unset, and replaces it, warning on stderr, where it names other columns
+ * than the metadata sends; this driver writes nothing. Contract:
+ * docs/spec/SERVER_JOB_SUBPROCESS.md, "Terms update invocation".
  */
 
 import { MAX_ENCODED_TERMS_UPDATE_LENGTH } from "@alcove/core";
@@ -25,17 +26,19 @@ const TERMS_UPDATE_SIGKILL_GRACE_MS = 5_000;
 /** The update and the line break `alcove update` prints after it. */
 const TERMS_UPDATE_STDOUT_CAP = MAX_ENCODED_TERMS_UPDATE_LENGTH + 2;
 
-/** The stderr kept for a refusal: the CLI writes its reason last. */
+/** The stderr kept for a refusal, whose reason the CLI writes last, or for
+ * the warnings of a made update. */
 const TERMS_UPDATE_STDERR_TAIL_CAP = 8192;
 
 /**
- * How the child ended: `made` with the update it printed; `refused` when it
- * exited non-zero, with what it last wrote on stderr; `timeout` when the
- * watchdog killed it; `failed` when it could not be spawned, a signal ended
- * it, or it printed something other than one update.
+ * How the child ended: `made` with the update it printed and what it wrote
+ * on stderr, its warnings; `refused` when it exited non-zero, with what it
+ * last wrote on stderr; `timeout` when the watchdog killed it; `failed` when
+ * it could not be spawned, a signal ended it, or it printed something other
+ * than one update.
  */
 export type TermsUpdateChildResult =
-  | { kind: "made"; update: string }
+  | { kind: "made"; update: string; stderrTail: PartnerOriginText | null }
   | { kind: "refused"; stderrTail: PartnerOriginText | null }
   | { kind: "timeout" }
   | { kind: "failed" };
@@ -50,7 +53,8 @@ export interface TermsUpdateChildArgs {
 /**
  * The child's argv: a fixed template whose every element is a server
  * constant or a server-anchored path in a single `--flag=value` token. No
- * request value reaches it.
+ * request value reaches it. The log level keeps stderr to warnings and the
+ * refusal.
  *
  * @internal exported for testing
  */
@@ -58,6 +62,7 @@ export function termsUpdateArgv(args: TermsUpdateChildArgs): Array<string> {
   return [
     args.binaryPath,
     "update",
+    "--log-level=warn",
     `--config-file=${args.configPath}`,
     `--key-file=${args.keyPath}`,
   ];
@@ -98,9 +103,11 @@ export async function runTermsUpdateChild(
   if (outcome.kind === "timedOut") return { kind: "timeout" };
   if (outcome.kind !== "exited" || outcome.code === null)
     return { kind: "failed" };
-  if (outcome.code !== 0)
-    return { kind: "refused", stderrTail: outcome.stderrTail ?? null };
+  const stderrTail = outcome.stderrTail ?? null;
+  if (outcome.code !== 0) return { kind: "refused", stderrTail };
   const update =
     outcome.stdout === undefined ? undefined : termsUpdateOf(outcome.stdout);
-  return update === undefined ? { kind: "failed" } : { kind: "made", update };
+  return update === undefined
+    ? { kind: "failed" }
+    : { kind: "made", update, stderrTail };
 }

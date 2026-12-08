@@ -23,7 +23,6 @@ import {
   EDITED_TERMS_TITLE,
   IN_PLACE_IDENTITY_FILE_NOTICE,
   IN_PLACE_IDENTITY_WRITTEN_NOTICE,
-  MAKE_TERMS_UPDATE_LABEL,
   NO_CONFIGURATION_IN_FOLDER,
   OPENED_ALLOWED_RELAYS_ONLY,
   OPENED_EXCHANGE_CONTINUES,
@@ -37,6 +36,7 @@ import {
 } from "@console/mountedConfiguration";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
 import { InviterScreen } from "@exchange/InviterScreen";
+import { MAKE_TERMS_UPDATE_LABEL } from "@exchange/termsUpdateLabels";
 import { isolatedColumnName } from "@components/ColumnName";
 
 import { disclosureToggle, openDisclosure } from "./collapsePanels";

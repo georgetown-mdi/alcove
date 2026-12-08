@@ -4,6 +4,7 @@ import {
   PREVIOUS_CONFIGURATION_FILE_NAME,
   runsInPlace,
 } from "@jobContract/intentSchemas";
+import { MAKE_TERMS_UPDATE_LABEL } from "@exchange/termsUpdateLabels";
 
 import {
   HELD_TERMS_SETTINGS,
@@ -410,10 +411,6 @@ export function runWithheldReason(
 /** The title of the warning an edit of an opened configuration's terms draws
  * ({@link editedTermsWarning}). */
 export const EDITED_TERMS_TITLE = "Your partner holds the terms you opened";
-
-/** The label of the review step's action making a terms update from the
- * opened configuration, the web app's own for the same action. */
-export const MAKE_TERMS_UPDATE_LABEL = "Make a terms update";
 
 /** How the edited-terms warning ({@link editedTermsWarning}) says to change
  * the terms with the partner: in the file, then the review step's action. */

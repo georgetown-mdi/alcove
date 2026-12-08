@@ -20,11 +20,11 @@ import {
 
 import {
   EDITED_TERMS_TITLE,
-  MAKE_TERMS_UPDATE_LABEL,
   START_OPENED_EXCHANGE_LABEL,
 } from "@console/mountedConfiguration";
 import { CONNECTION_TUNING_DEFAULT } from "@console/connectionTuningModel";
 import { EXCHANGE_FILES_DEFAULT } from "@console/exchangeFilesModel";
+import { MAKE_TERMS_UPDATE_LABEL } from "@exchange/termsUpdateLabels";
 import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
 import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
 import { ReviewCreateSection } from "@exchange/ReviewCreateSection";
@@ -403,6 +403,40 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
     await expect
       .element(page.getByLabelText("Terms update", { exact: true }))
       .toHaveValue("eyJraW5kIjoidCJ9.bWFj");
+    expect(app.container.textContent).not.toContain("warned");
+  });
+
+  test("a made terms update the command line warned about shows its warning beside the update", async () => {
+    render(editorFromCsv("Dana Okafor", csv), {
+      continuesOpenedExchange: true,
+      termsUpdateOffer: createElement(TermsUpdateOffer, {
+        state: {
+          status: "done",
+          outcome: {
+            kind: "made",
+            update: "eyJraW5kIjoidCJ9.bWFj",
+            cliWarning:
+              "the CLI last wrote on stderr: linkage_terms.payload.send " +
+              "is rewritten to match",
+          },
+        },
+        onMake: () => undefined,
+        onReopen: () => undefined,
+      }),
+    });
+
+    await expect
+      .element(page.getByText(TERMS_UPDATE_NEXT_STEP))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText(
+          "The command line warned while making the update. The CLI last " +
+            "wrote on stderr: linkage_terms.payload.send is rewritten to " +
+            "match.",
+        ),
+      )
+      .toBeInTheDocument();
   });
 
   test("a refused terms update shows the command line's reason and offers no update", async () => {

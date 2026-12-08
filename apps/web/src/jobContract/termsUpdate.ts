@@ -21,7 +21,8 @@ export function isEncodedTermsUpdate(value: unknown): value is string {
 
 /**
  * The `200` answer:
- * - `made`: `alcove update` exited 0 and printed `update`.
+ * - `made`: `alcove update` exited 0 and printed `update`; `cliWarning`, where
+ *   it warned, is its labelled stderr, raw as `cliMessage` is.
  * - `refused`: it exited non-zero; `cliMessage` is its labelled stderr tail,
  *   raw apart from control characters, or null where it wrote none.
  * - `configuration-changed`: `alcove.yaml` is not the file this console
@@ -30,7 +31,7 @@ export function isEncodedTermsUpdate(value: unknown): value is string {
  * - `error`: the child could not run, or printed no update.
  */
 export type JobTermsUpdateResponse =
-  | { status: "made"; update: string }
+  | { status: "made"; update: string; cliWarning?: string }
   | { status: "refused"; cliMessage: string | null }
   | { status: "configuration-changed" | "timeout" | "error" };
 

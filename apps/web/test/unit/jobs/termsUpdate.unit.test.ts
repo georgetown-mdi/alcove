@@ -42,6 +42,14 @@ afterEach(() => {
 /** What a made update looks like on stdout: one line of base64url BODY.MAC. */
 const UPDATE = "eyJraW5kIjoidGVybXMtdXBkYXRlIn0.bWFjLXRhZw";
 
+/** What `alcove update --log-level=warn` writes on stderr where it replaces
+ * a stated payload.send, and nothing else on a 0 exit. */
+const REPLACED_SEND_WARNING =
+  "[2026-12-08T20:08:25.997Z] [WARN] [update] linkage_terms.payload.send " +
+  "in /data/alcove.yaml named other columns than its metadata sends. The " +
+  "terms update states the columns the metadata sends, and payload.send in " +
+  "/data/alcove.yaml is rewritten to match.";
+
 function documentText(payloadSend?: Array<string>): string {
   const terms = validLinkageTerms();
   return stringifyYaml(
@@ -106,6 +114,7 @@ describe("the alcove update child", () => {
     ).toEqual([
       "/opt/alcove/index.js",
       "update",
+      "--log-level=warn",
       "--config-file=/data/alcove.yaml",
       "--key-file=/data/.alcove.key",
     ]);
@@ -146,7 +155,16 @@ describe("the alcove update child", () => {
     expect(await run({ STUB_UPDATE_STDOUT: `${UPDATE}\n` })).toEqual({
       kind: "made",
       update: UPDATE,
+      stderrTail: null,
     });
+    const warned = await run({
+      STUB_UPDATE_STDOUT: `${UPDATE}\n`,
+      STUB_UPDATE_STDERR: `${REPLACED_SEND_WARNING}\n`,
+    });
+    expect(warned.kind === "made" ? warned.update : undefined).toBe(UPDATE);
+    expect(warned.kind === "made" ? String(warned.stderrTail) : "").toContain(
+      "is rewritten to match",
+    );
     expect(await run({ STUB_UPDATE_STDOUT: "not an update\n" })).toEqual({
       kind: "failed",
     });
@@ -191,6 +209,7 @@ describe("making a terms update from the opened configuration", () => {
     expect(await manager.makeTermsUpdate()).toEqual({
       kind: "made",
       update: UPDATE,
+      stderrTail: null,
     });
     const { argv, cwd } = JSON.parse(fs.readFileSync(record, "utf8")) as {
       argv: Array<string>;
@@ -198,6 +217,7 @@ describe("making a terms update from the opened configuration", () => {
     };
     expect(argv).toEqual([
       "update",
+      "--log-level=warn",
       `--config-file=${path.join(root, "alcove.yaml")}`,
       `--key-file=${path.join(root, ".alcove.key")}`,
     ]);
@@ -217,6 +237,28 @@ describe("making a terms update from the opened configuration", () => {
       await manager.saveOpenedConfigurationSettings({ peerTimeoutMs: 60_000 }),
     ).toEqual({ kind: "unchanged" });
     expect((await manager.makeTermsUpdate()).kind).toBe("made");
+  });
+
+  test("where the command replaced payload.send, the made update answers its warning", async () => {
+    const root = mountedRoot();
+    fs.writeFileSync(path.join(root, "alcove.yaml"), documentText(["county"]));
+    const replaced = documentText(["program_code"]);
+    const manager = managerFor(root, {
+      STUB_UPDATE_CONTENT: replaced,
+      STUB_UPDATE_STDERR: `${REPLACED_SEND_WARNING}\n`,
+    });
+    manager.openMountedConfiguration();
+    const result = await manager.makeTermsUpdate();
+    expect(result.kind).toBe("made");
+    expect(result.kind === "made" ? String(result.stderrTail) : "").toContain(
+      "named other columns than its metadata sends",
+    );
+    expect(fs.readFileSync(path.join(root, "alcove.yaml"), "utf8")).toBe(
+      replaced,
+    );
+    expect(
+      await manager.saveOpenedConfigurationSettings({ peerTimeoutMs: 60_000 }),
+    ).toEqual({ kind: "unchanged" });
   });
 
   test("a refusal by the command answers its stderr and leaves the file as opened", async () => {

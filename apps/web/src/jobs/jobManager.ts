@@ -3124,11 +3124,11 @@ export class JobManager {
    * another request holds those files, while a run is starting or its child
    * has not exited, which may rotate the secret the update is made under, or
    * where the file is not the bytes this console opened or last saved. Where
-   * a made update wrote the file (it fills `linkage_terms.payload.send`), the
-   * configuration is opened again from the new bytes, so a later save, apply
-   * or run is not refused as changed; an open that refuses them leaves
-   * nothing opened, and the next of those asks for the file to be opened
-   * again.
+   * a made update wrote the file (it fills or replaces
+   * `linkage_terms.payload.send`), the configuration is opened again from
+   * the new bytes, so a later save, apply or run is not refused as changed;
+   * an open that refuses them leaves nothing opened, and the next of those
+   * asks for the file to be opened again.
    *
    * @throws {ConsoleShuttingDownError} after {@link shutdown}.
    */

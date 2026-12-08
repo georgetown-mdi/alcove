@@ -19,9 +19,6 @@ export const TERMS_UPDATE_OFFER_TEXT =
   "If you changed the terms in alcove.yaml, make a terms update and send it " +
   "to your partner before you start.";
 
-/** The label of the made update's copy row. */
-export const TERMS_UPDATE_COPY_LABEL = "Terms update";
-
 /** The next step beside a made update. */
 export const TERMS_UPDATE_NEXT_STEP =
   "Send all of it to your partner, unchanged. They apply it with alcove " +
@@ -61,6 +58,19 @@ export function termsUpdateOffered(
     state.keyFileFault === undefined &&
     !termsEdited
   );
+}
+
+const TERMS_UPDATE_WARNED_LEAD =
+  "The command line warned while making the update.";
+
+/** The notice beside a made update the CLI warned about, its own warning
+ * escaped here; undefined where it gave none. */
+export function termsUpdateWarningNotice(
+  outcome: TermsUpdateOutcome,
+): string | undefined {
+  return outcome.kind === "made" && outcome.cliWarning !== undefined
+    ? `${TERMS_UPDATE_WARNED_LEAD} ${cliMessageSentence(outcome.cliWarning)}`
+    : undefined;
 }
 
 /** The line a finished request shows, the CLI's own message escaped here;

@@ -175,7 +175,7 @@ The terms, column roles, and cleaning steps are reapplied to whichever input fil
 
 Edit the terms, or the `metadata` that decides which columns you disclose, in `alcove.yaml`, then open it again. The review step of an opened configuration offers **Make a terms update** while the terms on the steps are your file's and the `.alcove.key` beside it is usable. The console runs [`alcove update`](CLI.md#making-an-update) on the `alcove.yaml` and `.alcove.key` in your folder, and shows the update it prints for copying. Send all of it to your partner, unchanged; they apply it with `alcove apply`, or on their exchange's page in the web app.
 
-- `alcove update` writes the columns you disclose into `linkage_terms.payload.send` where your file leaves it unset; the console then opens the file again, and the steps keep their terms.
+- `alcove update` writes the columns you disclose into `linkage_terms.payload.send` where your file leaves it unset. Where it names other columns, the command replaces them with the columns you disclose, and the console shows the command's warning beside the update. Either way the console then opens the file again, and the steps keep their terms.
 - A refusal is shown in the command's own words, with the file unchanged. Fix what it names, open `alcove.yaml` again, and make the update again.
 - No update is made while an exchange or a terms apply is running, while the console is saving to `alcove.yaml` or creating an invitation, or when `alcove.yaml` changed since you opened it or the console restarted; **Open alcove.yaml again** reloads it.
 - The offer is withdrawn while the terms on the steps differ from your file's: the update states your file's terms, not the steps'.
