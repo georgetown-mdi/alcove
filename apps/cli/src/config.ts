@@ -40,7 +40,9 @@ export type {
 } from "./config/reconcileDiffs";
 export {
   assertPartnerFingerprintRecordable,
+  assertRunConfigWritesUnanchored,
   errnoClause,
+  exchangeRunConfigWrites,
   persistExpectedPartnerDeduplicate,
   persistFilledPayloadReceive,
   persistHostKeyFingerprint,

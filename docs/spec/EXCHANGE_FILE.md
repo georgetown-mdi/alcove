@@ -141,10 +141,13 @@ that promises, and what it does not, is bounded:
   single value the edit changes is kept. What such an edit loses -- a comment
   on the line of a list or mapping it replaces, a flow collection rewritten
   whole, an escaped value in a rewritten flow mapping spelled another way --
-  is listed in `docs/CLI.md`, Configuration. `alcove config set` refuses an
-  edit, writing nothing, where the setting's value or a mapping on its key
-  path has a YAML anchor, is an alias, or holds a merge key, and names that
-  line (`anchorLineAlong`, `apps/cli/src/config/settingsEdit.ts`).
+  is listed in `docs/CLI.md`, Configuration. Each such edit is refused,
+  writing nothing, where the value it changes or a mapping on its key path
+  has a YAML anchor, is an alias, or holds a merge key, and the refusal names
+  that line (`refuseAnchoredWrite`, `apps/cli/src/config/persist.ts`). A run
+  that records a value into its configuration after making contact makes the
+  same check on that value's key path before it connects
+  (`assertRunConfigWritesUnanchored`).
 - **Not loaded: two `role` and `is_payload` pairs.** A `metadata` column
   stated as `role: payload` with `is_payload: false`, or `role: ignored` with
   `is_payload: true`, has no choice in the console's column step, so the console

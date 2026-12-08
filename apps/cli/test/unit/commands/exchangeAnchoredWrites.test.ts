@@ -1,0 +1,107 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { Arguments } from "yargs";
+
+import { generateSigningIdentity } from "@alcove/core";
+
+import { handler } from "../../../src/commands/exchange";
+import { establishHostKeyTrust } from "../../../src/hostKeyTrust";
+import { saveKeyFile } from "../../../src/keyFile";
+import { runProtocol } from "../../../src/protocol";
+import { saveSigningIdentity } from "../../../src/signingIdentityFile";
+import { captureFd3 } from "../../eventStreamTestSupport";
+import { captureProcessExit } from "../../exitCapture";
+
+// A run that would write into its configuration after making contact -- here
+// the certificate pin a first authenticated contact records -- is refused
+// before it connects where the file reaches that value through a YAML anchor,
+// since the write itself would refuse it only once the partner was reached.
+
+vi.mock("../../../src/protocol", async (importActual) => ({
+  ...(await importActual<typeof import("../../../src/protocol")>()),
+  runProtocol: vi.fn(),
+}));
+
+vi.mock("../../../src/hostKeyTrust", async (importActual) => ({
+  ...(await importActual<typeof import("../../../src/hostKeyTrust")>()),
+  establishHostKeyTrust: vi.fn(),
+}));
+
+const SHARED_SECRET = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
+let dir: string;
+
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-anchored-run-"));
+  vi.mocked(runProtocol).mockReset();
+  vi.mocked(establishHostKeyTrust).mockReset();
+});
+
+afterEach(() => {
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("a pin the run would record through an anchored signing block stops the run before it connects", async () => {
+  const configFile = path.join(dir, "alcove.yaml");
+  const keyFile = path.join(dir, ".alcove.key");
+  const identityFile = path.join(dir, "signing-identity.json");
+  const input = path.join(dir, "in.csv");
+  const drop = path.join(dir, "drop");
+  fs.writeFileSync(input, "ssn\n123456789\n");
+  saveSigningIdentity(
+    identityFile,
+    await generateSigningIdentity("Test Party"),
+    { exclusive: true },
+  );
+  // Certificate mode with no partner_fingerprint: the run would pin the
+  // certificate its partner presents into this block, which `about.copy`
+  // aliases.
+  const text =
+    `connection:\n  channel: filedrop\n  path: '${drop}'\n` +
+    "linkage_terms:\n  version: 1.0.0\n  identity: Test Party\n" +
+    '  date: "2025-01-01"\n  algorithm: psi\n' +
+    "  output:\n    expects_output: true\n    share_with_partner: false\n" +
+    "  deduplicate: false\n  linkage_fields:\n    - name: ssn\n      type: ssn\n" +
+    "  linkage_keys:\n    - name: SSN\n      elements:\n        - field: ssn\n" +
+    "  payload:\n    receive: []\n" +
+    `signing: &s\n  mode: certificate\n  identity_file: '${identityFile}'\n` +
+    "about:\n  copy: *s\n";
+  fs.writeFileSync(configFile, text);
+  saveKeyFile(keyFile, {
+    sharedSecret: SHARED_SECRET,
+    expires: new Date(Date.now() + 365 * 86_400_000).toISOString(),
+  });
+  const argv = {
+    _: [],
+    $0: "alcove",
+    input,
+    "config-file": configFile,
+    "key-file": keyFile,
+    "log-level": "silent",
+    "event-stream": true,
+  } as unknown as Arguments;
+  const exitSpy = captureProcessExit();
+  try {
+    const { lines } = await captureFd3(async () => {
+      await expect(handler(argv)).rejects.toThrow("exit:64");
+    });
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ type: "error", exitCode: 64 });
+    const line =
+      text.split("\n").findIndex((l) => l.startsWith("signing: &s")) + 1;
+    expect(String(lines[0].message)).toContain(
+      "uses a YAML anchor, alias, or merge key for " +
+        `signing.partner_fingerprint at line ${line}, so this run, which ` +
+        "may write it, stopped before connecting.",
+    );
+  } finally {
+    exitSpy.mockRestore();
+  }
+  expect(establishHostKeyTrust).not.toHaveBeenCalled();
+  expect(runProtocol).not.toHaveBeenCalled();
+  expect(fs.existsSync(drop)).toBe(false);
+  expect(fs.readFileSync(configFile, "utf8")).toBe(text);
+});

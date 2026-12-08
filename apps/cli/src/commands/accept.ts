@@ -33,9 +33,11 @@ import type {
 import {
   acceptedSigningBlock,
   applyConnectionOverrides,
+  assertRunConfigWritesUnanchored,
   csvDelimiterForRun,
   describeConfigSchemaError,
   errnoClause,
+  exchangeRunConfigWrites,
   partnerPinReplacement,
   persistExpectedPartnerDeduplicate,
   persistAcceptedPartnerFingerprint,
@@ -1643,6 +1645,19 @@ export async function handler(argv: Arguments): Promise<void> {
         // from here, so each such failure ends the stream with its terminal
         // event.
         const eventStream = openEventStream(options.eventStream);
+        // The run writes a kept configuration after it has made contact; a
+        // value it writes that the file reaches through a YAML anchor, alias,
+        // or merge key is refused here instead.
+        if (ready.reuseExistingConfig)
+          assertRunConfigWritesUnanchored(
+            options.configFile,
+            exchangeRunConfigWrites({
+              connection: ready.connection,
+              linkageTerms: ready.dataSpec.linkageTerms,
+              termsChangeWritten: false,
+              acceptanceRecordWritten: true,
+            }),
+          );
         // A kept configuration takes the pin here, before the run contacts
         // anything, as the offline acceptance's does: the run touches a kept
         // configuration only after the terms exchange saved the rotated key,
