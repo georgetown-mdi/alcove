@@ -272,8 +272,8 @@ async function uploadFile(
 }
 
 // The Mantine Dropzone renders a hidden file input; the page's dropzones appear
-// in DOM order (record, keys, then the two re-supply CSVs once the section is
-// open).
+// in DOM order (record, keys, agreed terms, then the two re-supply CSVs once
+// the section is open).
 async function uploadAt(index: number, file: File): Promise<void> {
   await uploadFile(() => {
     const inputs = document.querySelectorAll('input[type="file"]');
@@ -433,8 +433,8 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
         name: "Re-supply your files to open the commitments",
       }),
     );
-    await uploadAt(2, csvFile("input.csv", INPUT_CSV));
-    await uploadAt(3, csvFile("result.csv", RESULT_CSV));
+    await uploadAt(3, csvFile("input.csv", INPUT_CSV));
+    await uploadAt(4, csvFile("result.csv", RESULT_CSV));
 
     // Paste both parties' linkage terms so the agreed-terms hash is checked too.
     await userEvent.fill(
@@ -478,8 +478,8 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
         name: "Re-supply your files to open the commitments",
       }),
     );
-    await uploadAt(2, csvFile("semi-input.csv", INPUT_CSV));
-    await uploadAt(3, csvFile("semi-result.csv", SEMICOLON_RESULT_CSV));
+    await uploadAt(3, csvFile("semi-input.csv", INPUT_CSV));
+    await uploadAt(4, csvFile("semi-result.csv", SEMICOLON_RESULT_CSV));
     const delimiterSelect = page.getByRole("combobox", {
       name: "How your file separates fields",
     });
@@ -614,8 +614,8 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
         name: "Re-supply your files to open the commitments",
       }),
     );
-    await uploadAt(2, csvFile("input.csv", INPUT_CSV));
-    await uploadAt(3, csvFile("result.csv", RESULT_CSV));
+    await uploadAt(3, csvFile("input.csv", INPUT_CSV));
+    await uploadAt(4, csvFile("result.csv", RESULT_CSV));
     await userEvent.click(
       page.getByRole("button", { name: "Verify with these files" }),
     );
@@ -666,9 +666,9 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
         name: "Re-supply your files to open the commitments",
       }),
     );
-    await uploadAt(2, csvFile("input.csv", INPUT_CSV));
+    await uploadAt(3, csvFile("input.csv", INPUT_CSV));
     await uploadAt(
-      3,
+      4,
       // Our row 0 pairs the partner's row 1 -- the null cell -- so the result
       // holds it as an empty cell.
       csvFile("result.csv", "pid,partner_row,clinic\nP0,1,\nP1,0,north\n"),
@@ -713,9 +713,9 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
         name: "Re-supply your files to open the commitments",
       }),
     );
-    await uploadAt(2, csvFile("input.csv", INPUT_CSV));
+    await uploadAt(3, csvFile("input.csv", INPUT_CSV));
     await uploadAt(
-      3,
+      4,
       // Our row 0 pairs the partner's row 1, whose committed value was "south";
       // re-supplying a different non-empty value mismatches without an empty
       // cell anywhere in the re-supplied payload.
@@ -866,7 +866,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
         name: "Re-supply your files to open the commitments",
       }),
     );
-    await uploadAt(2, csvFile("input.csv", INPUT_CSV));
+    await uploadAt(3, csvFile("input.csv", INPUT_CSV));
 
     // One of the two re-supply files is present: the top-level Verify button
     // must not silently ignore it, and the warning must be visible outside the
@@ -887,7 +887,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .toBeInTheDocument();
 
     // Supplying the second CSV clears the warning and re-enables the button.
-    await uploadAt(3, csvFile("result.csv", RESULT_CSV));
+    await uploadAt(4, csvFile("result.csv", RESULT_CSV));
     await expect
       .element(page.getByRole("button", { name: "Verify", exact: true }))
       .toBeEnabled();
@@ -915,8 +915,8 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
         name: "Re-supply your files to open the commitments",
       }),
     );
-    await uploadAt(2, csvFile("input.csv", INPUT_CSV));
-    await uploadAt(3, csvFile("result.csv", RESULT_CSV));
+    await uploadAt(3, csvFile("input.csv", INPUT_CSV));
+    await uploadAt(4, csvFile("result.csv", RESULT_CSV));
     await userEvent.fill(
       page.getByLabelText("Your linkage terms"),
       JSON.stringify(LOCAL_CONFIG),
@@ -973,8 +973,8 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
         name: "Re-supply your files to open the commitments",
       }),
     );
-    await uploadAt(2, csvFile("input.csv", INPUT_CSV));
-    await uploadAt(3, csvFile("result.csv", RESULT_CSV));
+    await uploadAt(3, csvFile("input.csv", INPUT_CSV));
+    await uploadAt(4, csvFile("result.csv", RESULT_CSV));
 
     // Swap in a different (still valid) record: the stale re-supply state from
     // the previous exchange must not silently feed the next verify.
@@ -1035,8 +1035,8 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
         name: "Re-supply your files to open the commitments",
       }),
     );
-    await uploadAt(2, csvFile("input.csv", INPUT_CSV));
-    await uploadAt(3, csvFile("result.csv", RESULT_CSV));
+    await uploadAt(3, csvFile("input.csv", INPUT_CSV));
+    await uploadAt(4, csvFile("result.csv", RESULT_CSV));
     await userEvent.fill(
       page.getByLabelText("Your linkage terms"),
       JSON.stringify(LOCAL_CONFIG),
@@ -1289,8 +1289,8 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
         name: "Re-supply your files to open the commitments",
       }),
     );
-    await uploadAt(2, csvFile("input.csv", INPUT_CSV));
-    await uploadAt(3, csvFile("result.csv", RESULT_CSV));
+    await uploadAt(3, csvFile("input.csv", INPUT_CSV));
+    await uploadAt(4, csvFile("result.csv", RESULT_CSV));
     await userEvent.fill(
       page.getByLabelText("Your linkage terms"),
       JSON.stringify(LOCAL_CONFIG),
@@ -1552,7 +1552,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
         name: "Re-supply your files to open the commitments",
       }),
     );
-    await uploadAt(2, csvFile("input.csv", INPUT_CSV));
+    await uploadAt(3, csvFile("input.csv", INPUT_CSV));
     await userEvent.click(
       page.getByRole("button", {
         name: "Check the partner's signatures with the signed receipt",
@@ -1605,7 +1605,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
         name: "Re-supply your files to open the commitments",
       }),
     );
-    await uploadAt(2, csvFile("input.csv", INPUT_CSV));
+    await uploadAt(3, csvFile("input.csv", INPUT_CSV));
     await userEvent.click(
       page.getByRole("button", {
         name: "Check the partner's signatures with the signed receipt",

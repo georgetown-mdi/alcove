@@ -33,10 +33,11 @@ function jobKeysUrl(jobId: string): string {
 
 /** The record pair's download hrefs and save names, stamped from the record's
  * own `createdAt` as the in-browser path ({@link @psi/runOutputs}) stamps its
- * files. */
+ * files, with the agreed-terms file beside them where the console holds it. */
 export function jobRecordDownloads(
   jobId: string,
   createdAt: string,
+  termsAvailable: boolean,
 ): RecordDownloads {
   const stamp = recordFileStamp(createdAt);
   return {
@@ -44,6 +45,14 @@ export function jobRecordDownloads(
     recordFileName: `alcove-record-${stamp}.json`,
     keysUrl: jobKeysUrl(jobId),
     keysFileName: `alcove-record-${stamp}.keys.json`,
+    ...(termsAvailable
+      ? {
+          terms: {
+            url: `/api/jobs/${jobId}/terms`,
+            fileName: `alcove-record-${stamp}.terms.json`,
+          },
+        }
+      : {}),
   };
 }
 
@@ -78,6 +87,7 @@ interface JobStatusFields {
   recordOutcome?: unknown;
   recordCertificateMismatchObserved?: unknown;
   recordUnavailableReason?: unknown;
+  recordTermsAvailable?: unknown;
 }
 
 /** The answer for each reason the console can give for withholding the pair.
@@ -132,7 +142,11 @@ export function fetchJobExchangeRecordOffer(
         outcome,
         recordCertificateMismatchObserved:
           status.recordCertificateMismatchObserved === true,
-        downloads: jobRecordDownloads(jobId, status.recordCreatedAt),
+        downloads: jobRecordDownloads(
+          jobId,
+          status.recordCreatedAt,
+          status.recordTermsAvailable === true,
+        ),
       };
     },
   });

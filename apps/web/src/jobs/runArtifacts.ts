@@ -1,11 +1,13 @@
 import fs from "node:fs";
+import path from "node:path";
 
 import {
   latestRunStamp,
   parseRunArtifactName,
   runArtifactNames,
 } from "@jobContract/runArtifactNames";
-import { resolveWorkdirFile } from "./workdir";
+
+import { jobFileExists, resolveWorkdirFile } from "./workdir";
 
 import type {
   RunArtifactKind,
@@ -43,6 +45,34 @@ export function latestRunStampIn(workdir: string): string | null {
  * listing, so a file the console cannot read still counts. */
 export function runArtifactKindsIn(workdir: string): Set<RunArtifactKind> {
   return new Set(runArtifactsIn(workdir).map(({ kind }) => kind));
+}
+
+/**
+ * The agreed-terms file the CLI writes beside a run's record, for a record path
+ * {@link runArtifactPaths} composed: the same run's `terms` name in the same
+ * directory. Null for a path whose last segment is not a record's name.
+ */
+export function agreedTermsPathBesideRecord(recordPath: string): string | null {
+  const parsed = parseRunArtifactName(path.basename(recordPath));
+  if (parsed?.kind !== "record") return null;
+  return resolveWorkdirFile(
+    path.dirname(recordPath),
+    runArtifactNames(parsed.stamp).terms,
+  );
+}
+
+/**
+ * The agreed-terms file a job's status and download routes offer: the one beside
+ * the record, under the record's own availability gate, and only once it is on
+ * disk. The CLI's write of it is non-fatal, so an offered record can lack it.
+ */
+export function servableAgreedTermsPath(view: {
+  recordAvailable: boolean;
+  recordPath: string | null;
+}): string | null {
+  if (!view.recordAvailable || view.recordPath === null) return null;
+  const termsPath = agreedTermsPathBesideRecord(view.recordPath);
+  return termsPath !== null && jobFileExists(termsPath) ? termsPath : null;
 }
 
 /**

@@ -962,8 +962,19 @@ export type {
   EntityClusterShape,
   EntityClusterSummary,
 } from "./psi/entityClosure";
-export { parseAgreedTerms, serializeAgreedTerms } from "./records/agreedTerms";
+export {
+  AGREED_TERMS_VERSION,
+  MAX_AGREED_TERMS_FILE_BYTES,
+  parseAgreedTerms,
+  serializeAgreedTerms,
+} from "./records/agreedTerms";
 export type { AgreedTerms } from "./records/agreedTerms";
+export { verificationTerms } from "./records/verificationTerms";
+export type {
+  AgreedTermsFileDifference,
+  VerificationTerms,
+  VerificationTermsSources,
+} from "./records/verificationTerms";
 export {
   EXCHANGE_KEYS_MIGRATIONS,
   EXCHANGE_KEYS_VERSION,

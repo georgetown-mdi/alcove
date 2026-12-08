@@ -681,8 +681,8 @@ export function leftBehindConfirm(
   };
 }
 
-/** Where to check the record, using its keys, and, where the agreed terms are
- * offered beside it, what they are for: the Verify page cannot read that file.
+/** Where to check the record, using its keys and, where they are offered beside
+ * it, the agreed terms, which the command line reads from beside the record.
  * The link opens a new tab: navigating this page away would discard a one-off
  * run's only copy of its downloads. */
 export function RecordPurposeNote({ withTerms }: { withTerms: boolean }) {
@@ -693,7 +693,7 @@ export function RecordPurposeNote({ withTerms }: { withTerms: boolean }) {
         Verify page
         <VisuallyHidden> (opens in a new tab)</VisuallyHidden>
       </Link>{" "}
-      with the keys.
+      with the keys{withTerms && " and the agreed terms"}.
       {withTerms &&
         " To check it with the command line's alcove verify-receipt, keep " +
           "the agreed terms in the same folder as the record."}
