@@ -266,7 +266,7 @@ loud load-time validation error, never a silent reinterpretation of a value into
 something it did not mean and never a run over a subset of what the file states.
 
 `alcove invite` is outside that property where it reads a connection block
-alone, measured for `connection.sftp_relay`. A CLI built before the field was
+alone, measured for `connection.sftp_relay`. A CLI that predates the field was
 run on a file whose sftp connection holds it:
 
 - `alcove exchange` refused the file at load, exit 64, with

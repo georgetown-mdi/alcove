@@ -99,6 +99,7 @@ function sftpConnection(variant: Variant, server: Record<string, unknown>) {
       },
       ...server,
     },
+    sftpRelay: `wss://${host(variant, "sftp-relay")}/sftp`,
     options: fileSyncOptions(variant),
     providerOptions: { readyTimeout: doubled(variant, 20_000) },
   };

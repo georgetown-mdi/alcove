@@ -1895,6 +1895,7 @@ The cells:
 | `connection.server.secure` (webrtc) | authored | carried (shown on the review step as the address's scheme) | refused |
 | `connection.server.key` (webrtc) | carried | carried | refused |
 | `connection.server.username` (webrtc) | not applicable | not applicable | refused |
+| `connection.sftp_relay` (sftp) | authored (an online `alcove invite --sftp-relay` saves it) | refused | refused |
 | `connection.role` | authored | carried | carried |
 | `connection.stun` | carried | carried | refused |
 | `connection.turn` | carried | carried (its urls shown on the review step) | refused, except beside `connection.relay_registrar` (see that row and [MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#what-the-exports-write)) |
