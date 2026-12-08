@@ -1769,7 +1769,7 @@ export async function handler(argv: Arguments): Promise<void> {
             keptConfigPath,
             [
               ["expected_partner_deduplicate"],
-              ...invitationRelayWrites(keptConfigPath),
+              ...invitationRelayWrites(keptConfigPath, invitationRelay),
               ...(inviterSigningFingerprint !== undefined
                 ? [["signing", "partner_fingerprint"]]
                 : []),

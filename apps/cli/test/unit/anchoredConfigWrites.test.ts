@@ -190,13 +190,16 @@ describe("the invitation relay writer", () => {
   const WEBRTC_BLOCK =
     "  channel: webrtc\n  server:\n    host: peer.example.org\n";
 
-  test.each<[string, typeof RELAY | undefined]>([
-    ["set", RELAY],
-    ["removed", undefined],
+  const RELAY_IN_FILE =
+    "  invitation_relay:\n    turn:\n      - turns:old.example.org:443\n";
+
+  test.each<[string, typeof RELAY | undefined, string]>([
+    ["set", RELAY, ""],
+    ["removed", undefined, RELAY_IN_FILE],
   ])(
     "refuses a connection block written as an alias, the relay %s, with exit 64",
-    (_name, relay) => {
-      const text = `about:\n  saved: &c\n  ${WEBRTC_BLOCK.trimEnd().replace(/\n/g, "\n  ")}\nconnection: *c\n${TERMS}`;
+    (_name, relay, relayInFile) => {
+      const text = `about:\n  saved: &c\n  ${(WEBRTC_BLOCK + relayInFile).trimEnd().replace(/\n/g, "\n  ")}\nconnection: *c\n${TERMS}`;
       fs.writeFileSync(configFile, text);
       expect(loaded().connection.channel).toBe("webrtc");
       let caught: unknown;
@@ -227,16 +230,29 @@ describe("the invitation relay writer", () => {
         persistInvitationRelay(configFile, relay ? RELAY : undefined),
       ).toBe("notWebrtc");
       expect(fs.readFileSync(configFile, "utf8")).toBe(text);
-      expect(invitationRelayWrites(configFile)).toEqual([]);
+      expect(
+        invitationRelayWrites(configFile, relay ? RELAY : undefined),
+      ).toEqual([]);
     },
   );
+
+  test("writes nothing, and does not refuse, where no relay is in the file or the invitation", () => {
+    const text = `about:\n  saved: &c\n  ${WEBRTC_BLOCK.trimEnd().replace(/\n/g, "\n  ")}\nconnection: *c\n${TERMS}`;
+    fs.writeFileSync(configFile, text);
+    expect(persistInvitationRelay(configFile, undefined)).toBe("absent");
+    expect(fs.readFileSync(configFile, "utf8")).toBe(text);
+    expect(invitationRelayWrites(configFile, undefined)).toEqual([]);
+    expect(invitationRelayWrites(configFile, RELAY)).toEqual([
+      ["connection", "invitation_relay"],
+    ]);
+  });
 
   test("names the relay path to write only where the channel, read resolved, is webrtc", () => {
     fs.writeFileSync(
       configFile,
       `about:\n  ch: &ch webrtc\nconnection:\n${WEBRTC_BLOCK.replace("channel: webrtc", "channel: *ch")}${TERMS}`,
     );
-    expect(invitationRelayWrites(configFile)).toEqual([
+    expect(invitationRelayWrites(configFile, RELAY)).toEqual([
       ["connection", "invitation_relay"],
     ]);
   });

@@ -127,11 +127,11 @@ function failureText(err: unknown): string {
  * a value that defines an anchor an alias outside it uses leaves that alias
  * with nothing to name. The refusal names the line and ends with
  * `anchorRefusal`, the consequence and the remedy,
- * {@link WRITER_ANCHOR_REFUSAL} unless given. A path is checked before any
- * read of the document decides whether it is written, so a value read to
- * decide is read resolved ({@link requireScalarAt}). An edit that leaves a
- * path out of `writes` checks it with {@link refuseAnchoredWrite} before such
- * a read.
+ * {@link WRITER_ANCHOR_REFUSAL} unless given. A path in `writes` is checked
+ * before any read of the document decides whether it is written, so a value
+ * read to decide is read resolved ({@link requireScalarAt}). An edit that
+ * leaves a path out of `writes` checks it with {@link refuseAnchoredWrite}
+ * once its own read has decided a write happens.
  *
  * Throws if the file cannot be read ({@link ConfigReadError}) or parsed, or a
  * write is refused: every caller edits a file it has just loaded, and a silent
@@ -801,9 +801,11 @@ const INVITATION_RELAY_WRITE: readonly string[] = [
  *
  * `relay === undefined` removes the field. A connection block whose channel
  * is not webrtc holds no relay and is left as it is, whatever anchors the file
- * uses. On a webrtc channel, read resolved, a YAML anchor, alias, or merge key
- * on the field's path is refused ({@link refuseAnchoredWrite}). Edited through
- * {@link editConfigInPlace}, and written only when the field changed.
+ * uses, and so is one with no relay in the file when `relay` is undefined,
+ * since nothing is written. Where a write happens, on a webrtc channel read
+ * resolved, a YAML anchor, alias, or merge key on the field's path is refused
+ * ({@link refuseAnchoredWrite}). Edited through {@link editConfigInPlace}, and
+ * written only when the field changed.
  */
 export function persistInvitationRelay(
   configPath: string,
@@ -818,6 +820,10 @@ export function persistInvitationRelay(
     (doc, source) => {
       normalizeKeyPathSpelling(configPath, doc, ["connection", "channel"]);
       if (resolvedValueAt(doc, ["connection", "channel"]) !== "webrtc") return;
+      if (relay === undefined && resolvedValueAt(doc, field) === undefined) {
+        outcome = "absent";
+        return;
+      }
       refuseAnchoredWrite(configPath, doc, source, field);
       if (relay === undefined) {
         outcome = doc.hasIn(field) ? "removed" : "absent";
@@ -851,19 +857,26 @@ export function persistInvitationRelay(
 
 /**
  * The key paths {@link persistInvitationRelay} will write in the file at
- * `configPath`: the relay's where the connection's channel, read resolved, is
- * webrtc, and none otherwise, for an acceptance that checks every write it
+ * `configPath` for `relay`: the relay's where the connection's channel, read
+ * resolved, is webrtc and either `relay` is defined or the file holds a relay
+ * to remove, and none otherwise, for an acceptance that checks every write it
  * makes before the first.
  */
-export function invitationRelayWrites(configPath: string): string[][] {
-  let webrtc = false as boolean;
+export function invitationRelayWrites(
+  configPath: string,
+  relay: RelayLocator | undefined,
+): string[][] {
+  let writesRelay = false as boolean;
   editConfigInPlace(
     configPath,
     (doc) => {
       normalizeKeyPathSpelling(configPath, doc, ["connection", "channel"]);
-      webrtc = resolvedValueAt(doc, ["connection", "channel"]) === "webrtc";
+      writesRelay =
+        resolvedValueAt(doc, ["connection", "channel"]) === "webrtc" &&
+        (relay !== undefined ||
+          resolvedValueAt(doc, INVITATION_RELAY_WRITE) !== undefined);
     },
     { writes: [], write: false },
   );
-  return webrtc ? [[...INVITATION_RELAY_WRITE]] : [];
+  return writesRelay ? [[...INVITATION_RELAY_WRITE]] : [];
 }
