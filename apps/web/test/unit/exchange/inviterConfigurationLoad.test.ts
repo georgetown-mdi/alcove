@@ -419,6 +419,21 @@ describe("a shared-folder configuration", () => {
       retainFiles: true,
     });
   });
+
+  test("holds the own settings it filled in as the baseline a save compares against", () => {
+    expect(state.openedOwnSettings?.retainFiles).toBe(true);
+    const saved = { ...state.openedOwnSettings!, peerId: "site-a" };
+    expect(
+      inviterScreenReducer(state, {
+        type: "opened-settings-saved",
+        settings: saved,
+      }).openedOwnSettings,
+    ).toBe(saved);
+    expect(
+      inviterScreenReducer(state, { type: "loaded-configuration-discarded" })
+        .openedOwnSettings,
+    ).toBeUndefined();
+  });
 });
 
 describe("a setting the file omits keeps the authoring default", () => {

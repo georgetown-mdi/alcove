@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   AcceptanceFilesLeftError,
   AcceptanceRefusedError,
+  ConfigurationSaveBusyError,
   ConsoleShuttingDownError,
   ExchangeBusyError,
+  InvitationMintBusyError,
   JobIntentUncomposableError,
   JobRendezvousRetainRequiredError,
   JobRendezvousUnavailableError,
@@ -18,6 +20,7 @@ import {
   SftpUnavailableError,
   SignalingServerChangedError,
   SignalingServerUnavailableError,
+  TermsApplyBusyError,
 } from "@jobs/jobManager";
 import {
   ZeroSetupFingerprintListError,
@@ -77,6 +80,9 @@ const reason = (token: string): string => JSON.stringify({ reason: token });
 describe("POST /api/jobs maps each create error to its answer", () => {
   test.each([
     ["busy", new ExchangeBusyError("job-1"), 409, '{"id":"job-1"}'],
+    ["minting", new InvitationMintBusyError(), 409, ""],
+    ["saving settings", new ConfigurationSaveBusyError(), 409, ""],
+    ["applying terms", new TermsApplyBusyError(), 409, ""],
     ["shutting down", new ConsoleShuttingDownError(), 503, ""],
     [
       "signing identity exposed",
@@ -280,5 +286,13 @@ describe("POST /api/jobs/invitation answers a refused mint as the create does", 
     ],
   ] as const)("%s", async (_label, error, body) => {
     expect(await mintRefusedWith(error)).toEqual({ status: 400, body });
+  });
+
+  test.each([
+    ["minting", new InvitationMintBusyError()],
+    ["saving settings", new ConfigurationSaveBusyError()],
+    ["applying terms", new TermsApplyBusyError()],
+  ] as const)("%s is an empty 409", async (_label, error) => {
+    expect(await mintRefusedWith(error)).toEqual({ status: 409, body: "" });
   });
 });

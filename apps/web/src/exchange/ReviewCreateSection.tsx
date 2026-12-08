@@ -37,11 +37,14 @@ import {
   signingIdentityDivergence,
 } from "@psi/receiptsModel";
 import { browserSigningProblem } from "@psi/browserSigning";
+import { cliMessageSentence } from "@console/consoleInvitationModel";
 import { runDiagnosticsProblems } from "@psi/runDiagnosticsModel";
 
 import {
-  CONFIGURATION_ALREADY_SAVED,
-  CONFIGURATION_SAVED,
+  CONFIG_EXCHANGE_FILES,
+  exchangeFilesProblems,
+} from "@console/exchangeFilesModel";
+import {
   CONVERT_CONFIGURATION_LABEL,
   OPENED_ALLOWED_RELAYS_ONLY,
   OPENED_EXCHANGE_CONTINUES,
@@ -51,11 +54,8 @@ import {
   OPENED_SIGNALING_SERVER_UNREADABLE,
   REOPEN_CONFIGURATION_LABEL,
   START_OPENED_EXCHANGE_LABEL,
+  configurationSavedLine,
 } from "@console/mountedConfiguration";
-import {
-  CONFIG_EXCHANGE_FILES,
-  exchangeFilesProblems,
-} from "@console/exchangeFilesModel";
 import {
   COORDINATION_SERVER_LOADING,
   COORDINATION_SERVER_MISSING,
@@ -177,6 +177,8 @@ export function ReviewCreateSection({
   onNavigate,
   configurationSave,
   onSaveConfiguration,
+  savesOwnSettings = false,
+  configurationSaveHeld = false,
   onReopenConfiguration,
   conversion,
   allowedRelays,
@@ -291,9 +293,16 @@ export function ReviewCreateSection({
    * {@link onSaveConfiguration}. */
   configurationSave?: ConfigurationSaveState;
   /** Save the settings these steps edit into the opened configuration's file.
-   * Offered only where that configuration withholds the run
-   * ({@link runWithheld}), since a run hands back its own configuration. */
+   * Offered where that configuration withholds the run ({@link runWithheld}),
+   * since a run hands back its own configuration, and for an opened sftp or
+   * filedrop configuration ({@link savesOwnSettings}). */
   onSaveConfiguration?: () => void;
+  /** The save writes an sftp or filedrop configuration's own settings through
+   * `alcove config set`, which its saved copy states. */
+  savesOwnSettings?: boolean;
+  /** The steps hold a setting the save cannot write yet, which its card
+   * reports as a problem. */
+  configurationSaveHeld?: boolean;
   /** Open the configuration again, offered beside a save refused over a file
    * that changed since it was opened. */
   onReopenConfiguration?: () => void;
@@ -511,8 +520,12 @@ export function ReviewCreateSection({
   // present when the section mounts still announces.
   const readiness = useDeferredAnnouncement(createStatus.announcement);
   const saveOffered =
-    runWithheld !== undefined && onSaveConfiguration !== undefined;
+    (runWithheld !== undefined || savesOwnSettings) &&
+    onSaveConfiguration !== undefined;
   const configurationSaving = configurationSave?.status === "saving";
+  const saveReopenRefused =
+    configurationSave?.status === "saved" &&
+    configurationSave.reopenRefusal !== undefined;
   // An opened configuration makes no invitation, whether this step runs it or
   // withholds the run, so the step offers no invitation duration.
   const makesInvitation = !continuesOpenedExchange && runWithheld === undefined;
@@ -885,7 +898,7 @@ export function ReviewCreateSection({
       {saveOffered && (
         <div className={styles.workFoot}>
           <Button
-            disabled={problems.length > 0}
+            disabled={problems.length > 0 || configurationSaveHeld}
             loading={configurationSaving}
             onClick={onSaveConfiguration}
           >
@@ -894,21 +907,23 @@ export function ReviewCreateSection({
           <p
             role="status"
             className={
-              configurationSave?.status === "failed"
+              configurationSave?.status === "failed" || saveReopenRefused
                 ? `${styles.statusLine} ${styles.statusLineDanger}`
                 : `${styles.statusLine} ${styles.statusLineOk}`
             }
           >
             {configurationSave?.status === "saved"
-              ? configurationSave.unchanged === true
-                ? CONFIGURATION_ALREADY_SAVED
-                : CONFIGURATION_SAVED
+              ? configurationSavedLine(configurationSave, savesOwnSettings)
               : configurationSave?.status === "failed"
-                ? sanitizeForDisplay(configurationSave.message)
+                ? sanitizeForDisplay(configurationSave.message) +
+                  (configurationSave.cliMessage !== undefined
+                    ? ` ${cliMessageSentence(configurationSave.cliMessage)}`
+                    : "")
                 : ""}
           </p>
-          {configurationSave?.status === "failed" &&
-            configurationSave.reopens === true &&
+          {((configurationSave?.status === "failed" &&
+            configurationSave.reopens === true) ||
+            saveReopenRefused) &&
             onReopenConfiguration !== undefined && (
               <Button variant="default" onClick={onReopenConfiguration}>
                 {REOPEN_CONFIGURATION_LABEL}

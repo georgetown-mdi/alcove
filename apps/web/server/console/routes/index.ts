@@ -1,6 +1,7 @@
 import {
   AcceptanceFilesLeftError,
   AcceptanceRefusedError,
+  ConfigurationSaveBusyError,
   ConsoleShuttingDownError,
   ExchangeBusyError,
   InvitationMintBusyError,
@@ -17,6 +18,7 @@ import {
   SftpUnavailableError,
   SignalingServerChangedError,
   SignalingServerUnavailableError,
+  TermsApplyBusyError,
 } from "@jobs/jobManager";
 import {
   COORDINATION_SERVER_CHANGED_REFUSAL,
@@ -119,6 +121,10 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   answering(ConsoleShuttingDownError, () => answerEmpty(503)),
   // An invitation is being minted, which writes the working folder's files.
   answering(InvitationMintBusyError, () => answerEmpty(409)),
+  // Settings are being saved to the configuration the run would compose from.
+  answering(ConfigurationSaveBusyError, () => answerEmpty(409)),
+  // A partner's terms change is being applied to the working folder's file.
+  answering(TermsApplyBusyError, () => answerEmpty(409)),
   // `alcove accept` refused the invitation: its message, which the one sink
   // showing it escapes, and the files the console could not remove.
   answering(AcceptanceRefusedError, (error) => {

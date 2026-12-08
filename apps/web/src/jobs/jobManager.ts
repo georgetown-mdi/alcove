@@ -30,6 +30,7 @@ import {
   CONFIGURATION_CHANGED_SAVE_REFUSAL,
   JOB_FILE_NAMES,
   isAcceptanceIntent,
+  isJobChannel,
 } from "@jobContract/intentSchemas";
 import {
   runArtifactNames,
@@ -106,27 +107,30 @@ import {
 
 import {
   CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
+  CONFIGURATION_INVITATION_MINT_MESSAGE,
   CONFIGURATION_IN_USE_MESSAGE,
   CONFIGURATION_TERMS_APPLY_MESSAGE,
   ConfigurationHandBackRefusedError,
   handBackMountedConfiguration,
 } from "./configHandBack";
 import {
-  buildSynthesizedWarningEvent,
-  resolveCliBinaryPath,
-  spawnExchangeJob,
-  spawnZeroSetupJob,
-} from "./cliDriver";
-import {
-  consoleOwnedCredentialField,
-  credentialReferencePath,
-} from "./consoleOwnedFiles";
-import {
+  ConfigurationLoadRefusedError,
   mountedConfigurationUnchanged,
   mountedInPlaceConfiguration,
   openMountedConfiguration,
   signingPathSettings,
 } from "./configLoad";
+import {
+  buildSynthesizedWarningEvent,
+  resolveCliBinaryPath,
+  spawnExchangeJob,
+  spawnZeroSetupJob,
+} from "./cliDriver";
+import { changesAnySetting, runConfigSetChild } from "./settingsChild";
+import {
+  consoleOwnedCredentialField,
+  credentialReferencePath,
+} from "./consoleOwnedFiles";
 import {
   namesSigningIdentity,
   resolveSigningIdentityPath,
@@ -160,6 +164,7 @@ import type {
 import type {
   JobAcceptanceIntent,
   JobConfigurationHandBack,
+  JobConfigurationSettings,
   JobCreateIntent,
   JobExchangeIntent,
   JobInputFileReference,
@@ -341,6 +346,70 @@ export class InvitationRefusedError extends Error {
 }
 
 const INVITATION_REFUSED_MESSAGE = "alcove invite created no invitation";
+
+/**
+ * Thrown by {@link JobManager.createJob}, {@link JobManager.mintInvitation}
+ * and {@link JobManager.handBackOpenedConfiguration} while a settings save
+ * runs: the run would compose from the configuration the save is changing, a
+ * mint would replace the file, and a hand-back would write it. The routes map
+ * it to a 409.
+ */
+export class ConfigurationSaveBusyError extends Error {
+  constructor() {
+    super("settings are being saved to the configuration");
+    this.name = "ConfigurationSaveBusyError";
+  }
+}
+
+/**
+ * Thrown by {@link JobManager.createJob} and {@link JobManager.mintInvitation}
+ * while a terms apply runs: `alcove apply` reads the working folder's
+ * `alcove.yaml` and writes it back, which a run or a mint would read or
+ * replace in between. The routes map it to a 409.
+ */
+export class TermsApplyBusyError extends Error {
+  constructor() {
+    super("a terms change is being applied to the configuration");
+    this.name = "TermsApplyBusyError";
+  }
+}
+
+/** The message reaching the operator when a settings save finds an exchange
+ * in the console's slot. */
+export const EXCHANGE_RUNNING_SAVE_MESSAGE =
+  "An exchange is running, so your changes were not saved to alcove.yaml. " +
+  "Save again once it ends.";
+
+/** The message reaching the operator when a settings save is sent for an
+ * opened configuration on another channel than sftp or filedrop. */
+export const SETTINGS_SAVE_CHANNEL_MESSAGE =
+  "The alcove.yaml in your working folder does not exchange over SFTP or a " +
+  "shared folder, so these settings were not saved to it. Open alcove.yaml " +
+  "again, then save.";
+
+/**
+ * How a settings save of the opened configuration ended
+ * ({@link JobManager.saveOpenedConfigurationSettings}):
+ * - `saved`: `alcove config set` changed the file; `reopenRefusal` where the
+ *   console could not open what it wrote, in the refusal's own words.
+ * - `unchanged`: there was nothing to change, or the file already stated it.
+ * - `busy`: another save is running.
+ * - `refused`: the console refused before running anything; `message` says
+ *   why, and `reason` is set where opening the file again is the way on.
+ * - `cli-refused`: the command exited non-zero, with its stderr tail.
+ * - `failed`: the command could not be run, or ran past its budget.
+ */
+export type ConfigurationSettingsSaveResult =
+  | { kind: "saved"; reopenRefusal?: string }
+  | { kind: "unchanged" }
+  | { kind: "busy" }
+  | {
+      kind: "refused";
+      message: string;
+      reason?: typeof CONFIGURATION_CHANGED_SAVE_REFUSAL;
+    }
+  | { kind: "cli-refused"; stderrTail: PartnerOriginText | null }
+  | { kind: "failed" };
 
 /**
  * Thrown by {@link JobManager.mintInvitation} when a mint failed past
@@ -939,14 +1008,27 @@ interface JobManagerOptions {
 }
 
 /** A captured CLI child that runs one at a time: the host-key probe, the relay
- * check, the signing fingerprint, the terms apply, and the invitation mint. */
+ * check, the signing fingerprint, the terms apply, the invitation mint, the
+ * verification, and the settings save. */
 type SingleFlightKind =
   | "hostKeyProbe"
   | "relayCheck"
   | "signingFingerprint"
   | "termsApply"
   | "invite"
-  | "verifyReceipt";
+  | "verifyReceipt"
+  | "configSave";
+
+/** The single-flight children that read or write the working folder's
+ * `alcove.yaml` or `.alcove.key`, which hold both files from their checks
+ * until the child exits ({@link JobManager.workingFolderFilesHolder}). */
+type WorkingFolderSingleFlightKind = Extract<
+  SingleFlightKind,
+  "invite" | "termsApply" | "configSave"
+>;
+
+const WORKING_FOLDER_SINGLE_FLIGHTS: ReadonlyArray<WorkingFolderSingleFlightKind> =
+  ["invite", "termsApply", "configSave"];
 
 /**
  * The single-exchange job manager and lifecycle. Owns the CLI driver, the event
@@ -1022,10 +1104,10 @@ export class JobManager {
   private signalingAuthoringCommittedTicket = 0;
   /**
    * The single-flight captured children running ({@link runSingleFlight}).
-   * Each kind is independent of the exchange slot and of the others; a
-   * concurrent request of a running kind is refused by its entry point, and a
-   * save is refused while `termsApply` runs
-   * ({@link handBackOpenedConfiguration}).
+   * A concurrent request of a running kind is refused by its entry point. The
+   * kinds holding the working folder's files exclude each other and every
+   * other writer of those files ({@link workingFolderFilesHolder}); the rest
+   * are independent of the exchange slot and of each other.
    */
   private readonly singleFlightsRunning = new Set<SingleFlightKind>();
   /**
@@ -1102,8 +1184,7 @@ export class JobManager {
     // re-attaches to, whatever else this create would be refused for.
     if (this.slot !== null) throw new ExchangeBusyError(this.slotId()!);
     if (this.shuttingDown) throw new ConsoleShuttingDownError();
-    if (this.singleFlightsRunning.has("invite"))
-      throw new InvitationMintBusyError();
+    this.refuseWhileWorkingFolderFilesHeld();
 
     let signalingServer: AuthoredSignalingServer | undefined;
     let pairToRunOver: WorkingFolderPair | undefined;
@@ -1746,7 +1827,8 @@ export class JobManager {
    * key. The pair is then held by its secret's digest, which a run stating
    * the token's secret, and each retry, runs over.
    *
-   * Refused while an exchange holds the slot or another mint runs, and with
+   * Refused while an exchange holds the slot or another request holds the
+   * working folder's files ({@link workingFolderFilesHolder}), and with
    * the exchange files present, unless they are a minted pair no run has
    * changed, which this mint replaces. A child that exits non-zero, or whose
    * token and key disagree, leaves nothing in the working folder, unless the
@@ -1761,8 +1843,7 @@ export class JobManager {
   ): Promise<{ token: string }> {
     if (this.slot !== null) throw new ExchangeBusyError(this.slotId()!);
     if (this.shuttingDown) throw new ConsoleShuttingDownError();
-    if (this.singleFlightsRunning.has("invite"))
-      throw new InvitationMintBusyError();
+    this.refuseWhileWorkingFolderFilesHeld();
     const identityPath = resolveSigningIdentityPath({
       dataRoot: this.dataRoot,
       secretsDir: this.jobSecretsDir,
@@ -2033,12 +2114,50 @@ export class JobManager {
 
   /**
    * Handle the pair of a discarded run: an acceptor's is removed where
-   * unchanged ({@link removeUnchangedPair}); a minted invitation's stays, as
+   * unchanged ({@link removeUnchangedPair}), unless a child holds the files
+   * ({@link workingFolderFilesHolder}); a minted invitation's stays, as
    * `alcove invite`'s files do, for a retry to run over, until a later mint
    * replaces it ({@link replaceUnusedMintedPair}).
    */
   private discardPair(pair: WorkingFolderPair): void {
-    if (!pair.minted) this.removeUnchangedPair(pair, "was discarded");
+    if (pair.minted) return;
+    if (this.workingFolderFilesHolder() !== undefined) {
+      log.info(
+        "Left alcove.yaml and .alcove.key in the working folder after an exchange was discarded: the console was changing them.",
+      );
+      return;
+    }
+    this.removeUnchangedPair(pair, "was discarded");
+  }
+
+  /**
+   * The single-flight child holding the working folder's `alcove.yaml` and
+   * `.alcove.key`, if one runs. While one does, every other request that
+   * would read or write either file is refused before it touches them: a
+   * child reads the file before it writes it, so a write landing between
+   * the two is replaced, or replaces the child's. A run holds them through
+   * the exchange slot, which each request checks on its own terms.
+   */
+  private workingFolderFilesHolder():
+    WorkingFolderSingleFlightKind | undefined {
+    return WORKING_FOLDER_SINGLE_FLIGHTS.find((kind) =>
+      this.singleFlightsRunning.has(kind),
+    );
+  }
+
+  /** Refuse a create or a mint while a child holds the working folder's
+   * files ({@link workingFolderFilesHolder}), each with its busy error. */
+  private refuseWhileWorkingFolderFilesHeld(): void {
+    switch (this.workingFolderFilesHolder()) {
+      case "invite":
+        throw new InvitationMintBusyError();
+      case "configSave":
+        throw new ConfigurationSaveBusyError();
+      case "termsApply":
+        throw new TermsApplyBusyError();
+      case undefined:
+        return;
+    }
   }
 
   /**
@@ -2814,14 +2933,17 @@ export class JobManager {
    * ({@link handBackMountedConfiguration}), only while that file holds the
    * bytes this console opened or last wrote, so a save never replaces what a
    * run or another editor wrote since, such as a partner's recorded
-   * fingerprint; and never while a run or a terms apply
-   * ({@link applyTermsProposal}) is using the file. Returns whether the
-   * file was written: a hand-back of the configuration the file already
-   * states writes nothing. A signed save of a file run in place that names no
-   * identity file writes the path `signing.identityLocation` resolves to.
+   * fingerprint; and never while a run, a terms apply
+   * ({@link applyTermsProposal}), a settings save
+   * ({@link saveOpenedConfigurationSettings}), or an invitation mint is using
+   * the file. Returns whether the file was written: a hand-back of the
+   * configuration the file already states writes nothing. A signed save of a file run in place that
+   * names no identity file writes the path `signing.identityLocation`
+   * resolves to.
    *
    * @throws {ConfigurationHandBackRefusedError} when the file changed since,
-   *   or a run or a terms apply is using it, or the write is refused.
+   *   or a run, a terms apply or a mint is using it, or the write is refused.
+   * @throws {ConfigurationSaveBusyError} while a settings save runs.
    * @throws {ConfigurationLoadRefusedError} when the mount no longer holds a
    *   configuration this hand-back applies to.
    * @throws {SigningIdentityLocationError} when that location does not resolve
@@ -2838,12 +2960,20 @@ export class JobManager {
         running.terminal === null)
     )
       throw new ConfigurationHandBackRefusedError(CONFIGURATION_IN_USE_MESSAGE);
-    // The apply's CLI child reads the whole file and writes it back, so a
-    // save landing between the two would be replaced.
-    if (this.singleFlightsRunning.has("termsApply"))
-      throw new ConfigurationHandBackRefusedError(
-        CONFIGURATION_TERMS_APPLY_MESSAGE,
-      );
+    switch (this.workingFolderFilesHolder()) {
+      case "termsApply":
+        throw new ConfigurationHandBackRefusedError(
+          CONFIGURATION_TERMS_APPLY_MESSAGE,
+        );
+      case "configSave":
+        throw new ConfigurationSaveBusyError();
+      case "invite":
+        throw new ConfigurationHandBackRefusedError(
+          CONFIGURATION_INVITATION_MINT_MESSAGE,
+        );
+      case undefined:
+        break;
+    }
     const opened = this.openedConfiguration;
     if (
       opened === undefined ||
@@ -2868,6 +2998,83 @@ export class JobManager {
     this.openedConfiguration = { ...opened, source: written };
     this.consoleWrittenConfiguration = written;
     return { written: true };
+  }
+
+  /**
+   * Write the own-side settings the steps changed into the opened
+   * configuration's file by running `alcove config set` on it
+   * ({@link runConfigSetChild}), one save at a time. Refused, with nothing
+   * run, while an exchange occupies the slot or a terms apply or a mint runs,
+   * where the file is not the bytes this console opened or last saved, and
+   * where it is not an sftp or filedrop configuration. After a write, the configuration
+   * is opened again from the new bytes, so a later run composes from what the
+   * file now states; an open that refuses them still answers `saved`, with
+   * the refusal.
+   *
+   * @throws {ConsoleShuttingDownError} after {@link shutdown}.
+   */
+  async saveOpenedConfigurationSettings(
+    settings: JobConfigurationSettings,
+  ): Promise<ConfigurationSettingsSaveResult> {
+    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    const holder = this.workingFolderFilesHolder();
+    if (holder === "configSave") return { kind: "busy" };
+    // A run in the slot composes from the opened configuration, and one run
+    // in place reads the file itself, so neither may see it change mid-run.
+    const running = this.activeSlotRecord();
+    if (
+      this.slot?.phase === "starting" ||
+      (running !== null && running.terminal === null)
+    )
+      return { kind: "refused", message: EXCHANGE_RUNNING_SAVE_MESSAGE };
+    if (holder === "termsApply")
+      return { kind: "refused", message: CONFIGURATION_TERMS_APPLY_MESSAGE };
+    if (holder === "invite")
+      return {
+        kind: "refused",
+        message: CONFIGURATION_INVITATION_MINT_MESSAGE,
+      };
+    const opened = this.openedConfiguration;
+    if (
+      opened === undefined ||
+      !mountedConfigurationUnchanged(this.dataRoot, opened.source)
+    )
+      return {
+        kind: "refused",
+        message: CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
+        reason: CONFIGURATION_CHANGED_SAVE_REFUSAL,
+      };
+    if (
+      opened.document === undefined ||
+      !isJobChannel(opened.document.connection.channel)
+    )
+      return { kind: "refused", message: SETTINGS_SAVE_CHANNEL_MESSAGE };
+    if (!changesAnySetting(settings)) return { kind: "unchanged" };
+    const configPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.config);
+    if (configPath === null) return { kind: "failed" };
+    return this.runSingleFlight("configSave", async (stop) => {
+      const result = await runConfigSetChild({
+        binaryPath: this.binaryPath,
+        configPath,
+        settings,
+        cwd: this.dataRoot,
+        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
+        stop,
+      });
+      if (result.kind === "failed") return { kind: "failed" };
+      if (result.kind === "refused")
+        return { kind: "cli-refused", stderrTail: result.stderrTail };
+      if (mountedConfigurationUnchanged(this.dataRoot, opened.source))
+        return { kind: "unchanged" };
+      try {
+        this.openMountedConfiguration();
+      } catch (error) {
+        if (error instanceof ConfigurationLoadRefusedError)
+          return { kind: "saved", reopenRefusal: error.message };
+        throw error;
+      }
+      return { kind: "saved" };
+    });
   }
 
   /**
@@ -2983,8 +3190,9 @@ export class JobManager {
    * ({@link runTermsProposalApply}); the console writes nothing itself.
    *
    * `unavailable` where no live job has the id or its run wrote no proposal
-   * this console can apply, or one was already applied; `busy` while an apply
-   * is running or the run's child has not exited; `configuration-changed`
+   * this console can apply, or one was already applied; `busy` while a child
+   * holds the working folder's files ({@link workingFolderFilesHolder}) or
+   * the run's child has not exited; `configuration-changed`
    * where the mounted `alcove.yaml` is no longer the one the run was opened
    * from, so the change the operator was shown is not the one the file would
    * take on; `proposal-changed` where the proposal file is no longer the
@@ -3008,7 +3216,10 @@ export class JobManager {
       record.termsProposal !== "available"
     )
       return { kind: "unavailable" };
-    if (this.singleFlightsRunning.has("termsApply") || record.terminal === null)
+    if (
+      this.workingFolderFilesHolder() !== undefined ||
+      record.terminal === null
+    )
       return { kind: "busy" };
     if (
       basis.openedSource === undefined ||

@@ -109,9 +109,12 @@ import {
   spineProblems,
 } from "@psi/inviterModel";
 import { inviterLedgerRows, ledgerOutcomeOf } from "@psi/ledger";
-import { matchingKeyWithheldReason } from "@psi/matchingKeyModel";
+import {
+  matchingKeyField,
+  matchingKeyWithheldReason,
+} from "@psi/matchingKeyModel";
+import { ownColumnsActionable, ownColumnsField } from "@psi/ownColumnsModel";
 import { outputForDirection } from "@psi/authoring/advancedInvite";
-import { ownColumnsActionable } from "@psi/ownColumnsModel";
 
 import {
   allowedRelayLinesError,
@@ -179,6 +182,15 @@ import {
   unconvertedSigningWithheldReason,
 } from "@console/mountedConfiguration";
 import {
+  changedOwnSettings,
+  configurationHandBack,
+  ownSettings,
+  ownSettingsAfterSave,
+  ownSettingsChoicesHeldBack,
+  ownSettingsCovered,
+  ownSettingsHeld,
+} from "@console/configurationHandBack";
+import {
   editorWithLoadedTerms,
   termsEditedSinceOpened,
   termsSettingsStatedBy,
@@ -186,9 +198,9 @@ import {
 import {
   fetchMountedConfiguration,
   saveOpenedConfiguration,
+  saveOpenedConfigurationSettings,
 } from "@psi/jobClient/mountedConfigClient";
 import { MountedConfigurationCard } from "@console/MountedConfigurationCard";
-import { configurationHandBack } from "@console/configurationHandBack";
 
 import {
   INVITER_SCREEN_INITIAL,
@@ -505,6 +517,7 @@ export function InviterScreen() {
     minting,
     mountedConfiguration,
     name,
+    openedOwnSettings,
     reading,
     receipts,
     browserSigning,
@@ -778,6 +791,73 @@ export function InviterScreen() {
     loadedTermsFile !== undefined &&
     loadedTermsFile === acquired &&
     termsEditedSinceOpened(loadedTermsBaseline, editor);
+  // An opened sftp or filedrop configuration runs from a copy in the job's
+  // folder, so its own Save writes the steps' own settings into the file;
+  // starting a run does not. The two choices narrowed to the terms are sent
+  // only while the terms are still the file's, since this save writes none.
+  const settingsTerms =
+    editor === undefined ? undefined : reviewValidation(editor).terms;
+  const settingsTermsAsOpened =
+    settingsTerms !== undefined &&
+    loadedTermsBaseline !== undefined &&
+    loadedTermsFile === acquired &&
+    !openedTermsEdited;
+  const ownSettingsDrafts =
+    openedOwnSettings !== undefined &&
+    editor !== undefined &&
+    (configurationChannel === "sftp" || configurationChannel === "filedrop")
+      ? {
+          channel: configurationChannel,
+          connectionTuning,
+          exchangeFiles,
+          csvDelimiter,
+          includeOwnColumns:
+            settingsTerms === undefined
+              ? undefined
+              : ownColumnsField(
+                  editor.draft.includeOwnColumns ?? "none",
+                  settingsTerms,
+                ).includeOwnColumns,
+          includeMatchingKey:
+            settingsTerms === undefined
+              ? undefined
+              : matchingKeyField(editor.draft.includeMatchingKey, settingsTerms)
+                  .includeMatchingKey,
+          receipts,
+        }
+      : undefined;
+  const currentOwnSettings =
+    ownSettingsDrafts === undefined
+      ? undefined
+      : ownSettings(ownSettingsDrafts);
+
+  async function saveOwnSettings(): Promise<void> {
+    if (openedOwnSettings === undefined || currentOwnSettings === undefined)
+      return;
+    const sent = currentOwnSettings;
+    const termsAsOpened = settingsTermsAsOpened;
+    const heldBack = ownSettingsChoicesHeldBack(openedOwnSettings, sent, {
+      termsAsOpened,
+    });
+    setConfigurationSave({ status: "saving" });
+    const answer = await saveOpenedConfigurationSettings(
+      changedOwnSettings(openedOwnSettings, sent, { termsAsOpened }),
+    );
+    if (answer.kind === "written")
+      dispatch({
+        type: "opened-settings-saved",
+        settings: ownSettingsAfterSave(openedOwnSettings, sent, {
+          termsAsOpened,
+        }),
+      });
+    setConfigurationSave(
+      configurationSaveState(
+        answer,
+        ownSettingsCovered(sent, { termsAsOpened }),
+        { heldBack },
+      ),
+    );
+  }
   const openedConfigurationKeysShown = keysFromOpenedConfiguration(screenState);
   // A signed console run of an opened configuration naming signing paths of
   // its own waits for the operator to convert it to the console's; one run in
@@ -2301,13 +2381,26 @@ export function InviterScreen() {
                 )}
                 configurationSave={configurationSaveShown(
                   configurationSave,
-                  currentHandBack,
+                  currentOwnSettings !== undefined
+                    ? ownSettingsCovered(currentOwnSettings, {
+                        termsAsOpened: settingsTermsAsOpened,
+                      })
+                    : currentHandBack,
                 )}
                 {...(saveBackOffered
                   ? {
                       onSaveConfiguration: () => void saveConfiguration(),
                       onReopenConfiguration: () =>
                         void openMountedConfiguration(),
+                    }
+                  : {})}
+                {...(ownSettingsDrafts !== undefined
+                  ? {
+                      onSaveConfiguration: () => void saveOwnSettings(),
+                      onReopenConfiguration: () =>
+                        void openMountedConfiguration(),
+                      savesOwnSettings: true,
+                      configurationSaveHeld: ownSettingsHeld(ownSettingsDrafts),
                     }
                   : {})}
                 {...(signingWithheldConversion !== undefined

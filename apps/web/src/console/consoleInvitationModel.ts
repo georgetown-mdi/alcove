@@ -102,8 +102,9 @@ export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
       return {
         title: "The console is busy",
         message:
-          "The console is running an exchange or creating another " +
-          "invitation, so no invitation was created. Let it finish, or " +
+          "The console is running an exchange, creating another " +
+          "invitation, or changing the alcove.yaml in your working folder, " +
+          "so no invitation was created. Let it finish, or " +
           "discard the exchange from the recovery panel, then create the " +
           "invitation again.",
       };
