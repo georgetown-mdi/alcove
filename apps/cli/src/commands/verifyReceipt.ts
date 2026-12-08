@@ -170,9 +170,9 @@ export function builder(cmd: Argv): Argv {
       type: "string",
       describe:
         "the partner's linkage terms (config or exported terms), for the " +
-        "agreed-terms hash check; the record's agreed-terms file " +
-        "(<record>.terms.json) and a signed receipt hold them, and this " +
-        "stands in for a record with neither",
+        "agreed-terms hash check, compared with the copy in the record's " +
+        "agreed-terms file (<record>.terms.json); a signed receipt holds " +
+        "them too, and this stands in for a record with neither",
     });
   return addLoggingOptions(beforeLogging);
 }
@@ -394,6 +394,9 @@ export interface SuppliedVerificationInputs {
   /** Whether the partner's terms were in hand: carried by the signed
    * receipt, or supplied on `--partner-terms`. */
   partnerTerms: boolean;
+  /** The path of the agreed-terms file beside the record, which this command
+   * found itself rather than the operator naming it. */
+  agreedTermsFile?: string;
   /** Whether this section includes the note explaining a config that defines no
    * `linkage_terms`. A run reporting both artifacts prints it once, under the
    * first agreed-terms line it explains. Defaults to including it. */
@@ -482,7 +485,16 @@ function verdictExitCode(
 
 /** The line naming a half the agreed-terms file beside the record states
  * differently from the source the terms hash was checked with. */
-function agreedTermsFileLine(difference: AgreedTermsFileDifference): string {
+function agreedTermsFileLine(
+  difference: AgreedTermsFileDifference,
+  agreedTermsFile: string | undefined,
+): string {
+  const file =
+    agreedTermsFile === undefined
+      ? "agreed-terms file"
+      : `agreed-terms file ${redactAndRenderOperatorSuppliedText(
+          operatorSuppliedText(agreedTermsFile),
+        )}`;
   const whose =
     difference.half === "localTerms" ? "your terms" : "the partner's terms";
   const source =
@@ -491,7 +503,7 @@ function agreedTermsFileLine(difference: AgreedTermsFileDifference): string {
       : difference.half === "localTerms"
         ? "the terms in --config-file"
         : "the terms in --partner-terms";
-  return `  agreed-terms file: its copy of ${whose} DOES NOT MATCH ${source}`;
+  return `  ${file}: its copy of ${whose} DOES NOT MATCH ${source}`;
 }
 
 /** The headline of a failure that re-supplied files from another run of the
@@ -526,10 +538,15 @@ export function formatVerificationReport(
             "so the record was altered. The files you supplied check out."
         : !signatureFailed && resuppliedFilesAreFromAnotherRun(report)
           ? RESULT_FROM_ANOTHER_RUN_HEADLINE
-          : "VERIFICATION FAILED: a check below did not match. Either the " +
-            "exchange record was altered, or an input, result, or terms file " +
-            "you supplied is not from this exchange; this check cannot tell " +
-            "which.",
+          : report.agreedTermsFileDifferences !== undefined
+            ? "VERIFICATION FAILED: a check below did not match. Either the " +
+              "exchange record was altered, or the agreed-terms file beside " +
+              "it, or an input, result, or terms file you supplied, is not " +
+              "from this exchange; this check cannot tell which."
+            : "VERIFICATION FAILED: a check below did not match. Either the " +
+              "exchange record was altered, or an input, result, or terms " +
+              "file you supplied is not from this exchange; this check " +
+              "cannot tell which.",
     );
   else if (report.outcome === "incomplete")
     lines.push(
@@ -556,7 +573,7 @@ export function formatVerificationReport(
   const configNote = configTermsNote(supplied);
   if (configNote !== undefined) lines.push(configNote);
   for (const difference of report.agreedTermsFileDifferences ?? [])
-    lines.push(agreedTermsFileLine(difference));
+    lines.push(agreedTermsFileLine(difference, supplied.agreedTermsFile));
   // Each note crossed the display boundary where it was composed, escaping the
   // one column name it draws from the supplied files and leaving its own
   // sentence whole; re-sanitizing here would cut the sentence at the per-value
@@ -1336,6 +1353,9 @@ export async function handler(argv: Arguments): Promise<void> {
         configFile,
         localTerms: localTerms !== undefined,
         partnerTerms: partnerTerms !== undefined,
+        ...(artifact.kind === "record"
+          ? { agreedTermsFile: agreedTermsPathFor(recordPath) }
+          : {}),
       };
       const lines: string[] = [];
       let exitCode = 0;

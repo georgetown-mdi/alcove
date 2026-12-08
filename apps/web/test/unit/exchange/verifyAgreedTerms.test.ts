@@ -3,17 +3,22 @@ import { describe, expect, test } from "vitest";
 import {
   AGREED_TERMS_VERSION,
   SIGNED_RECEIPT_VERSION,
+  computeCertificateFingerprint,
+  generateSigningIdentity,
   serializeAgreedTerms,
+  signingKeyHandleFromIdentity,
   verificationTerms,
   verifyExchangeRecord,
 } from "@alcove/core";
 
-import { buildExchangeRecord } from "@alcove/core/testing";
+import { buildExchangeRecord, signReceiptContent } from "@alcove/core/testing";
 
 import {
   pageVerificationTerms,
   parseAgreedTermsDocument,
+  signedVerdictViewModel,
   verdictViewModel,
+  verifySignedRecord,
 } from "@exchange/verifyReceiptModel";
 
 import type {
@@ -23,6 +28,8 @@ import type {
   LinkageTerms,
   VerificationKeys,
 } from "@alcove/core";
+
+import type { ReceiptContent } from "@alcove/core/testing";
 
 type ExchangeRecordInputs = Parameters<typeof buildExchangeRecord>[0];
 
@@ -70,6 +77,53 @@ async function record(): Promise<{
   keys: VerificationKeys;
 }> {
   return buildExchangeRecord(inputs);
+}
+
+/** A receipt both parties signed over the record's terms hash, holding the
+ * partner's terms in its envelope, with the fingerprints anchoring each slot. */
+async function signedReceipt(built: ExchangeRecord): Promise<{
+  receipt: DualSignedRecord;
+  anchors: { pinnedFingerprint: string; ownCertificateFingerprint: string };
+}> {
+  const us = await generateSigningIdentity("Party A");
+  const partner = await generateSigningIdentity("Party B");
+  const content: ReceiptContent = {
+    termsHash: built.termsHash,
+    initiatorToResponderPayload: "aTJyUGF5bG9hZA",
+    responderToInitiatorPayload: "cjJpUGF5bG9hZA",
+    binder: "YmluZGVy",
+  };
+  return {
+    receipt: {
+      version: SIGNED_RECEIPT_VERSION,
+      content,
+      initiator: {
+        certificate: us.certificate,
+        signature: await signReceiptContent(
+          await signingKeyHandleFromIdentity(us),
+          content,
+          "initiator",
+        ),
+      },
+      responder: {
+        certificate: partner.certificate,
+        signature: await signReceiptContent(
+          await signingKeyHandleFromIdentity(partner),
+          content,
+          "responder",
+        ),
+      },
+      partnerTerms: PARTNER_TERMS,
+    },
+    anchors: {
+      pinnedFingerprint: await computeCertificateFingerprint(
+        partner.certificate,
+      ),
+      ownCertificateFingerprint: await computeCertificateFingerprint(
+        us.certificate,
+      ),
+    },
+  };
 }
 
 describe("parseAgreedTermsDocument", () => {
@@ -162,5 +216,63 @@ describe("the agreed-terms file on the Verify page", () => {
         (row) => row.explanation,
       ),
     ).toEqual(["Its copy of your terms differs from the terms you pasted."]);
+  });
+});
+
+describe("the agreed-terms file beside a signed receipt with no record", () => {
+  // What the page runs when a receipt and an agreed-terms file are loaded and
+  // no record verdict is produced to name the file's differences.
+  async function signedVerdictWith(file: AgreedTerms) {
+    const { record: built } = await record();
+    const { receipt, anchors } = await signedReceipt(built);
+    const { terms } = pageVerificationTerms({ receipt, agreedTermsFile: file });
+    const report = await verifySignedRecord(receipt, anchors, {
+      localTerms: terms.localTerms,
+      partnerTerms: terms.partnerTerms,
+    });
+    return signedVerdictViewModel(
+      report,
+      {
+        localTerms: terms.localTerms !== undefined,
+        partnerTerms: terms.partnerTerms !== undefined,
+      },
+      terms.agreedTermsFileDifferences,
+    );
+  }
+
+  test("a partner half differing from the receipt's copy fails the signed verdict and names the half", async () => {
+    const view = await signedVerdictWith(
+      agreedTermsFile({ ...PARTNER_TERMS, identity: "Party C" }),
+    );
+    expect(view.termsHash.status).toBe(
+      "Matches the terms this exchange agreed on",
+    );
+    expect(view.headline.tone).toBe("failed");
+    expect(view.headline.title).toBe("Signed receipt verification failed");
+    expect(view.headline.detail).toContain(
+      "it or the agreed-terms file you loaded is not from the exchange",
+    );
+    expect(view.agreedTermsFile).toEqual([
+      {
+        label: "The agreed-terms file",
+        status: "Does not match",
+        tone: "failed",
+        explanation:
+          "Its copy of your partner's terms differs from the copy in the " +
+          "signed receipt.",
+      },
+    ]);
+  });
+
+  test("a matching file checks the hash and fails nothing", async () => {
+    const view = await signedVerdictWith(agreedTermsFile());
+    expect(view.termsHash.status).toBe(
+      "Matches the terms this exchange agreed on",
+    );
+    expect(view.termsHash.tone).toBe("verified");
+    expect(view.agreedTermsFile).toEqual([]);
+    // Short of verified only because no record pairs the receipt to a run.
+    expect(view.headline.tone).toBe("incomplete");
+    expect(view.runBinding.tone).not.toBe("failed");
   });
 });

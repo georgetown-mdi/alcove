@@ -1640,13 +1640,14 @@ describe("handler", () => {
       expect(named.stdout).toContain(
         "agreed-terms hash: re-derives and matches",
       );
+      const termsPath = recordPath.replace(/\.json$/, ".terms.json");
       expect(named.stdout).toContain(
-        "agreed-terms file: its copy of your terms DOES NOT MATCH the terms " +
-          "in --config-file",
+        `agreed-terms file ${termsPath}: its copy of your terms DOES NOT ` +
+          "MATCH the terms in --config-file",
       );
       expect(named.stdout).toContain(
-        "agreed-terms file: its copy of the partner's terms DOES NOT MATCH " +
-          "the terms in --partner-terms",
+        `agreed-terms file ${termsPath}: its copy of the partner's terms ` +
+          "DOES NOT MATCH the terms in --partner-terms",
       );
       expect(named.exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
 
@@ -1798,11 +1799,18 @@ describe("handler", () => {
       expect(stdout).toContain("agreed-terms hash: re-derives and matches");
       expect(stdout).not.toContain("agreed-terms hash: DOES NOT MATCH");
       expect(stdout).toContain(
-        "agreed-terms file: its copy of the partner's terms DOES NOT MATCH " +
-          "the copy in the signed receipt",
+        `agreed-terms file ${recordPath.replace(/\.json$/, ".terms.json")}: ` +
+          "its copy of the partner's terms DOES NOT MATCH the copy in the " +
+          "signed receipt",
       );
       expect(stdout).not.toContain("its copy of your terms");
       expect(stdout).toMatch(/^VERIFICATION FAILED/);
+      // The command found the file itself, so the headline names it apart
+      // from the files the operator supplied.
+      expect(stdout).toContain(
+        "or the agreed-terms file beside it, or an input, result, or terms " +
+          "file you supplied, is not from this exchange",
+      );
       expect(exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
     });
 
@@ -1815,7 +1823,7 @@ describe("handler", () => {
       });
       expect(exits).toEqual([]);
       expect(stdout).toContain("agreed-terms hash: re-derives and matches");
-      expect(stdout).not.toContain("agreed-terms file:");
+      expect(stdout).not.toContain("its copy of");
       expect(stdout).not.toContain("VERIFICATION FAILED");
     });
 

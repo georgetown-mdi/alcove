@@ -594,6 +594,20 @@ function agreedTermsFileExplanation(
       : "the terms you pasted";
   return `Its copy of ${whose} differs from ${source}.`;
 }
+
+/** One failed row per half the agreed-terms file states differently, the
+ * same in the record verdict and the signed verdict. */
+function agreedTermsFileRows(
+  differences: ReadonlyArray<AgreedTermsFileDifference>,
+): Array<VerdictRow> {
+  return differences.map((difference) => ({
+    label: "The agreed-terms file",
+    status: "Does not match",
+    tone: "failed",
+    explanation: agreedTermsFileExplanation(difference),
+  }));
+}
+
 const TERMS_NOT_CHECKED_RECEIPT_WITHOUT_TERMS =
   "The signed receipt you loaded holds no copy of your partner's linkage " +
   "terms. Load the agreed-terms file saved beside the record, or paste both " +
@@ -694,13 +708,8 @@ export function verdictViewModel(
       tone: termsRow.tone,
       explanation: termsExplanation,
     },
-    agreedTermsFile: (report.agreedTermsFileDifferences ?? []).map(
-      (difference) => ({
-        label: "The agreed-terms file",
-        status: "Does not match",
-        tone: "failed",
-        explanation: agreedTermsFileExplanation(difference),
-      }),
+    agreedTermsFile: agreedTermsFileRows(
+      report.agreedTermsFileDifferences ?? [],
     ),
     warnings: [...warnings],
     signatureNote: signedRecordVerified
@@ -789,6 +798,10 @@ export interface SignedVerdictViewModel {
   headline: VerdictHeadline;
   parties: Array<SignedPartyViewModel>;
   termsHash: VerdictRow;
+  /** One row per half the loaded agreed-terms file states differently from
+   * the source the hash was checked with, as the record verdict shows them;
+   * empty when there is none. */
+  agreedTermsFile: Array<VerdictRow>;
   /** Whether this receipt is the run whose exchange record was loaded beside it. */
   runBinding: VerdictRow;
   /** What to do about a slot nothing outside the record anchors, and what an
@@ -828,6 +841,14 @@ const SIGNED_FAILED_HEADLINE: VerdictHeadline = {
     "A check below did not match. Either the signed receipt was altered, or " +
     "it is not from the exchange or the partner you are checking it against. " +
     "This check cannot tell which.",
+};
+
+const SIGNED_AGREED_TERMS_FILE_FAILED_HEADLINE: VerdictHeadline = {
+  ...SIGNED_FAILED_HEADLINE,
+  detail:
+    "A check below did not match. Either the signed receipt was altered, or " +
+    "it or the agreed-terms file you loaded is not from the exchange or the " +
+    "partner you are checking it against. This check cannot tell which.",
 };
 
 const CERTIFICATE_BINDING_COPY: Record<CertificateBindingStatus, RowCopy> = {
@@ -1150,6 +1171,10 @@ function guidanceLine(guidance: SignedReceiptVerdictGuidance): string {
  * `termsSupplied` states which of the two terms documents the run held, so a
  * not-checked agreed-terms hash names the one it is short of rather than both.
  * The default stands for a run that held neither.
+ *
+ * `agreedTermsFileDifferences` are the halves a loaded agreed-terms file states
+ * differently from the terms the hash was checked with; any one fails the
+ * verdict, as it fails the record verdict.
  */
 export function signedVerdictViewModel(
   report: DualSignedRecordVerificationReport,
@@ -1157,6 +1182,7 @@ export function signedVerdictViewModel(
     localTerms: false,
     partnerTerms: false,
   },
+  agreedTermsFileDifferences: ReadonlyArray<AgreedTermsFileDifference> = [],
 ): SignedVerdictViewModel {
   const verdict = decideSignedReceiptVerdict(report);
   const termsRow = verdictRow(
@@ -1165,7 +1191,10 @@ export function signedVerdictViewModel(
     SIGNED_TERMS_COPY,
   );
   return {
-    headline: signedHeadline(verdict.headline),
+    headline:
+      agreedTermsFileDifferences.length > 0
+        ? SIGNED_AGREED_TERMS_FILE_FAILED_HEADLINE
+        : signedHeadline(verdict.headline),
     parties: verdict.parties.map(signedPartyViewModel),
     termsHash:
       verdict.termsHash.status === "not-checked"
@@ -1174,6 +1203,7 @@ export function signedVerdictViewModel(
             explanation: signedTermsNotCheckedExplanation(termsSupplied),
           }
         : termsRow,
+    agreedTermsFile: agreedTermsFileRows(agreedTermsFileDifferences),
     runBinding: runBindingRow(verdict.runBinding),
     guidance: verdict.guidance.map(guidanceLine),
     // Never recomputed: deriving the binder needs the exchange session key.

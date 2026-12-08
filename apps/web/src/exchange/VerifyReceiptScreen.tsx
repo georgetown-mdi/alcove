@@ -669,10 +669,16 @@ export function VerifyReceiptScreen() {
             partnerTerms: partnerTermsForRun,
           },
         );
-        signedView = signedVerdictViewModel(report, {
-          localTerms: localTermsForRun !== undefined,
-          partnerTerms: partnerTermsForRun !== undefined,
-        });
+        // With no record verdict to name them, an agreed-terms file's
+        // differences fail this verdict instead.
+        signedView = signedVerdictViewModel(
+          report,
+          {
+            localTerms: localTermsForRun !== undefined,
+            partnerTerms: partnerTermsForRun !== undefined,
+          },
+          recordReport === undefined ? terms.agreedTermsFileDifferences : [],
+        );
       }
       // An input changed while this run was reading files and computing, so its
       // result describes inputs the page no longer holds: the edit already
@@ -856,6 +862,9 @@ export function VerifyReceiptScreen() {
                   <SignedPartySection key={party.label} party={party} />
                 ))}
                 <VerdictCheckRow row={signedVerdict.termsHash} />
+                {signedVerdict.agreedTermsFile.map((row) => (
+                  <VerdictCheckRow key={row.explanation} row={row} />
+                ))}
                 <VerdictCheckRow row={signedVerdict.runBinding} />
               </Stack>
               {signedVerdict.guidance.length > 0 && (
