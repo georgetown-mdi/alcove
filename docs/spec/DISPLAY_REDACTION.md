@@ -296,7 +296,7 @@ Fixed first-party copy (a semantic-type label) and composed entries (a compact l
 What it bounds is the accidental omission: a deliberate `as Displayable` assertion, or a hand-built `TemplateStringsArray` passed to `displayText` as an ordinary argument, bypasses it.
 One value on the CLI prompt is outside the brand's reach because it never enters the summary: the acceptor's own outbound-send column names, read from its operator's input file rather than from the partner's token, are escaped inline where the prompt's renderer emits them, which is their sink.
 On the confirmation path, that emit reaches the prompt's own stream as well as the log.
-The two fingerprints the prompt names where an acceptance replaces a pin never enter the summary either, and are printed unescaped: the configuration's schema and the token's admit only a `FINGERPRINT_REGEX` value, 43 base64url characters (`packages/core/src/config/signing.ts`).
+The two fingerprints the prompt names where an acceptance replaces a pin never enter the summary either, and are escaped at their sink like every other partner-supplied value.
 
 That walk sees only the summary positions a fixture populates, so an optional field no fixture reaches holds nothing to inspect and passes it vacuously.
 What closes that, without reintroducing a per-field list, is a companion check that reads the optional property paths off the `InvitationSummary` declaration and the summary structs nested under it - with the TypeScript compiler API, at test time, array and tuple indices collapsed so a path reads `linkageKeys[].elements[].transforms[].effect`.

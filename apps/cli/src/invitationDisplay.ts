@@ -14,6 +14,7 @@ import {
   ONE_FIELD_KEY_COPY,
   PROPOSED_NOT_APPLIED_NOTES,
   redactAndSanitizeForDisplay,
+  sanitizeForDisplay,
   summarizeInvitation,
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
@@ -1163,9 +1164,8 @@ export function displayInvitation(params: {
 
 /**
  * The partner signing fingerprint accepting replaces, and the invitation's
- * that replaces it. Both are printed as they are: the configuration's and the
- * invitation's schemas each admit only the 43 base64url characters of a
- * fingerprint.
+ * that replaces it. Both are escaped at this sink, like every other
+ * partner-supplied value on the surface.
  */
 function logPartnerPinReplacement(
   emit: ConsentSurfaceSink,
@@ -1177,8 +1177,8 @@ function logPartnerPinReplacement(
       " replaces the signing fingerprint your configuration pins for your " +
       "partner:",
   );
-  emit(`  on file:            ${pinned}`);
-  emit(`  in this invitation: ${invitation}`);
+  emit(`  on file:            ${sanitizeForDisplay(pinned)}`);
+  emit(`  in this invitation: ${sanitizeForDisplay(invitation)}`);
   if (promptFollows)
     emit(
       "  Decline if you did not expect your partner's signing identity to " +
