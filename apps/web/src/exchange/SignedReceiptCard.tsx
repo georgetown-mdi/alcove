@@ -130,7 +130,7 @@ export function SignedReceiptCard({
     void createSigningIdentity(partyName)
       .then(
         (created) => {
-          if (unmounted.current) {
+          if (unmounted.current || fixedRef.current) {
             created.file.discard();
             return;
           }
@@ -160,7 +160,7 @@ export function SignedReceiptCard({
       .then(loadSigningIdentityFile)
       .then(
         ({ identity }) => {
-          if (unmounted.current) return;
+          if (unmounted.current || fixedRef.current) return;
           replaceOffer(undefined);
           setMade(undefined);
           choose(identity);

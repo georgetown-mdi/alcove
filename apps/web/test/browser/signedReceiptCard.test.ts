@@ -59,6 +59,13 @@ import type { SigningIdentity } from "@alcove/core";
  * that cannot be read does. */
 const listing = vi.hoisted(() => ({ fails: false }));
 
+/** While set, reading a loaded identity file waits for it, as a slow file
+ * does. */
+const loading = vi.hoisted(() => ({
+  gate: undefined as Promise<void> | undefined,
+  read: 0,
+}));
+
 vi.mock("@psi/signingIdentityStore", async (importOriginal) => {
   const actual = await importOriginal<typeof SigningIdentityStore>();
   return {
@@ -67,6 +74,12 @@ vi.mock("@psi/signingIdentityStore", async (importOriginal) => {
       listing.fails
         ? Promise.reject(new Error("the identity store could not be opened"))
         : actual.listSigningIdentities(),
+    loadSigningIdentityFile: async (text: string) => {
+      await loading.gate;
+      const loaded = await actual.loadSigningIdentityFile(text);
+      loading.read += 1;
+      return loaded;
+    },
   };
 });
 
@@ -208,6 +221,8 @@ beforeEach(async () => {
 
 afterEach(async () => {
   listing.fails = false;
+  loading.gate = undefined;
+  loading.read = 0;
   await flushPendingUpdates();
   app.unmount();
   await clearIdentities();
@@ -347,6 +362,42 @@ describe("the signed-receipt setting on the invite's review step", () => {
     await expect
       .element(signer())
       .toHaveTextContent(second.identity.fingerprint);
+  });
+
+  test("a file load that finishes after an invitation is minted leaves the backup file offer and the chosen identity in place", async () => {
+    app.render(createElement(Harness));
+    await turnSigningOn();
+    await userEvent.click(makeButton("Dana Okafor"));
+    await expect
+      .element(page.getByText('Made "Dana Okafor"'))
+      .toBeInTheDocument();
+    const [made] = await listSigningIdentities();
+    if (made.kind !== "usable") throw new Error("no identity was made");
+    const signer = () => page.getByLabelText("Signer in the run");
+    await expect.element(signer()).toHaveTextContent(made.identity.fingerprint);
+
+    let release: () => void = () => undefined;
+    loading.gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await userEvent.upload(
+      page.elementLocator(
+        document.querySelector('input[type="file"]') as HTMLElement,
+      ),
+      new File(
+        [serializeSigningIdentity(loadable)],
+        "alcove-signing-identity.json",
+      ),
+    );
+    await userEvent.click(page.getByRole("button", { name: MINT }));
+    release();
+    await vi.waitFor(() => expect(loading.read).toBe(1));
+    await flushPendingUpdates();
+
+    await expect
+      .element(page.getByRole("button", { name: "Save to a file" }))
+      .toBeInTheDocument();
+    await expect.element(signer()).toHaveTextContent(made.identity.fingerprint);
   });
 
   test("a store that cannot be listed says so in one sentence, and a new identity can still be made", async () => {
