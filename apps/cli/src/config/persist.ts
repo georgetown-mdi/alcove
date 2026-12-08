@@ -375,7 +375,10 @@ export function requireScalarAt(
  * holding an alias with no anchor, is read as written, and its serialization
  * refuses it.
  */
-function resolvedValueAt(doc: Document, keyPath: readonly string[]): unknown {
+export function resolvedValueAt(
+  doc: Document,
+  keyPath: readonly string[],
+): unknown {
   let value: unknown;
   try {
     value = doc.toJS();
@@ -783,7 +786,7 @@ export function persistExpectedPartnerDeduplicate(
 export type InvitationRelayRefresh = "set" | "removed" | "absent" | "notWebrtc";
 
 /** The key path {@link persistInvitationRelay} writes. */
-export const INVITATION_RELAY_WRITE: readonly string[] = [
+const INVITATION_RELAY_WRITE: readonly string[] = [
   "connection",
   "invitation_relay",
 ];
@@ -797,10 +800,10 @@ export const INVITATION_RELAY_WRITE: readonly string[] = [
  * not stay in force after the operator was shown this invitation's.
  *
  * `relay === undefined` removes the field. A connection block whose channel
- * is not webrtc holds no relay and is left as it is. A YAML anchor, alias, or
- * merge key on the field's path is refused whatever the channel, ahead of the
- * channel read. Edited through {@link editConfigInPlace}, and written only
- * when the field changed.
+ * is not webrtc holds no relay and is left as it is, whatever anchors the file
+ * uses. On a webrtc channel, read resolved, a YAML anchor, alias, or merge key
+ * on the field's path is refused ({@link refuseAnchoredWrite}). Edited through
+ * {@link editConfigInPlace}, and written only when the field changed.
  */
 export function persistInvitationRelay(
   configPath: string,
@@ -812,9 +815,10 @@ export function persistInvitationRelay(
   const field = INVITATION_RELAY_WRITE;
   const serialized = editConfigInPlace(
     configPath,
-    (doc) => {
+    (doc, source) => {
       normalizeKeyPathSpelling(configPath, doc, ["connection", "channel"]);
       if (resolvedValueAt(doc, ["connection", "channel"]) !== "webrtc") return;
+      refuseAnchoredWrite(configPath, doc, source, field);
       if (relay === undefined) {
         outcome = doc.hasIn(field) ? "removed" : "absent";
         doc.deleteIn(field);
@@ -838,9 +842,28 @@ export function persistInvitationRelay(
         }),
       );
     },
-    { writes: [field], write: false },
+    { writes: [], write: false },
   );
   if (outcome === "set" || outcome === "removed")
     writeFileOwnerOnly(configPath, serialized);
   return outcome;
+}
+
+/**
+ * The key paths {@link persistInvitationRelay} will write in the file at
+ * `configPath`: the relay's where the connection's channel, read resolved, is
+ * webrtc, and none otherwise, for an acceptance that checks every write it
+ * makes before the first.
+ */
+export function invitationRelayWrites(configPath: string): string[][] {
+  let webrtc = false as boolean;
+  editConfigInPlace(
+    configPath,
+    (doc) => {
+      normalizeKeyPathSpelling(configPath, doc, ["connection", "channel"]);
+      webrtc = resolvedValueAt(doc, ["connection", "channel"]) === "webrtc";
+    },
+    { writes: [], write: false },
+  );
+  return webrtc ? [[...INVITATION_RELAY_WRITE]] : [];
 }

@@ -38,7 +38,7 @@ import {
   describeConfigSchemaError,
   errnoClause,
   exchangeRunConfigWrites,
-  INVITATION_RELAY_WRITE,
+  invitationRelayWrites,
   partnerPinReplacement,
   persistExpectedPartnerDeduplicate,
   persistAcceptedPartnerFingerprint,
@@ -1769,7 +1769,7 @@ export async function handler(argv: Arguments): Promise<void> {
             keptConfigPath,
             [
               ["expected_partner_deduplicate"],
-              INVITATION_RELAY_WRITE,
+              ...invitationRelayWrites(keptConfigPath),
               ...(inviterSigningFingerprint !== undefined
                 ? [["signing", "partner_fingerprint"]]
                 : []),

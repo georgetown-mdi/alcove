@@ -10,6 +10,7 @@ import { parseExchangeSpec } from "@alcove/core";
 import {
   assertRunConfigWritesUnanchored,
   exchangeRunConfigWrites,
+  invitationRelayWrites,
   persistHostKeyFingerprint,
   persistInvitationRelay,
   persistPartnerFingerprint,
@@ -213,6 +214,32 @@ describe("the invitation relay writer", () => {
       expect(fs.readFileSync(configFile, "utf8")).toBe(text);
     },
   );
+
+  test.each<[string, string | undefined]>([
+    ["set", "relay"],
+    ["removed", undefined],
+  ])(
+    "leaves a connection block written as an alias on a channel that is not webrtc, the relay %s",
+    (_name, relay) => {
+      const text = `about:\n  saved: &c\n    channel: filedrop\n    path: /mnt/share/drop\nconnection: *c\n${TERMS}`;
+      fs.writeFileSync(configFile, text);
+      expect(
+        persistInvitationRelay(configFile, relay ? RELAY : undefined),
+      ).toBe("notWebrtc");
+      expect(fs.readFileSync(configFile, "utf8")).toBe(text);
+      expect(invitationRelayWrites(configFile)).toEqual([]);
+    },
+  );
+
+  test("names the relay path to write only where the channel, read resolved, is webrtc", () => {
+    fs.writeFileSync(
+      configFile,
+      `about:\n  ch: &ch webrtc\nconnection:\n${WEBRTC_BLOCK.replace("channel: webrtc", "channel: *ch")}${TERMS}`,
+    );
+    expect(invitationRelayWrites(configFile)).toEqual([
+      ["connection", "invitation_relay"],
+    ]);
+  });
 
   test("sets the relay where connection.channel is an alias, leaving it in place", () => {
     const text = `about:\n  ch: &ch webrtc\nconnection:\n${WEBRTC_BLOCK.replace("channel: webrtc", "channel: *ch")}${TERMS}`;

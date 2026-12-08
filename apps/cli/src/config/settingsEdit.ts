@@ -12,7 +12,9 @@ import {
   configFileLabel,
   configFileRefusal,
   editConfigInPlace,
+  normalizeKeyPathSpelling,
   refuseAnchoredWrite,
+  resolvedValueAt,
 } from "./persist";
 
 /** A scalar value one setting takes in `alcove.yaml`. */
@@ -95,18 +97,12 @@ export function persistOwnSettings(
       );
       if (setsRetain)
         for (const keyPath of RETAIN_MODE_IMPLIED) {
-          const implied = { keyPath, label: keyPath.join(".") };
-          refuseAnchoredWrite(
-            configPath,
-            doc,
-            source,
-            implied,
-            SETTING_ANCHOR_REFUSAL,
-          );
-          if (doc.getIn(keyPath) !== undefined) continue;
+          normalizeKeyPathSpelling(configPath, doc, keyPath);
+          if (resolvedValueAt(doc, keyPath) !== undefined) continue;
           if (edits.some((edit) => samePath(edit.keyPath, keyPath))) continue;
           const change = applyEdit(configPath, doc, source, {
-            ...implied,
+            keyPath,
+            label: keyPath.join("."),
             value: true,
           });
           if (change !== undefined) changes.push(change);
