@@ -36,6 +36,7 @@ import {
   csvDelimiterForRun,
   describeConfigSchemaError,
   errnoClause,
+  partnerPinReplacement,
   persistExpectedPartnerDeduplicate,
   persistAcceptedPartnerFingerprint,
   persistInvitationRelay,
@@ -43,6 +44,7 @@ import {
   reconcileConflictError,
   type AcceptedPinRefresh,
   type InvitationRelayRefresh,
+  type PartnerPinReplacement,
   type ReconcileDiff,
 } from "../config";
 import {
@@ -354,6 +356,12 @@ type AcceptReady = {
    * and marks the invitation's TURN urls on the review; absent when unset.
    */
   allowedRelays?: ReadonlyArray<string>;
+  /**
+   * The kept configuration's `signing.partner_fingerprint` and the different
+   * fingerprint the invitation states, which accepting writes over it;
+   * absent where accepting leaves the pin as it is or writes the first one.
+   */
+  pinReplacement?: PartnerPinReplacement;
 } & (
   | {
       mode: "online";
@@ -697,6 +705,12 @@ export async function validateAccept(params: {
     keptConfig.connection.allowedRelays !== undefined
       ? { allowedRelays: keptConfig.connection.allowedRelays }
       : {};
+  const pinReplacement = partnerPinReplacement(
+    keptConfig?.signing?.partnerFingerprint,
+    token.inviterSigningFingerprint,
+  );
+  const keptPinReplacement =
+    pinReplacement !== undefined ? { pinReplacement } : {};
   // Ahead of the identity question, which neither the connection nor the
   // invitation's folders depend on, so a refusal asks the operator nothing.
   const online =
@@ -880,6 +894,7 @@ export async function validateAccept(params: {
         stop,
         reuseExistingConfig,
         ...keptAllowedRelays,
+        ...keptPinReplacement,
       };
     }
 
@@ -904,6 +919,7 @@ export async function validateAccept(params: {
       credentials,
       reuseExistingConfig,
       ...keptAllowedRelays,
+      ...keptPinReplacement,
     };
   }
 
@@ -1078,6 +1094,7 @@ export async function validateAccept(params: {
       prepared,
       reuseExistingConfig,
       ...keptAllowedRelays,
+      ...keptPinReplacement,
     };
   }
 
@@ -1097,6 +1114,7 @@ export async function validateAccept(params: {
     ...(endpointCanRunExchange && stop !== undefined ? { stop } : {}),
     reuseExistingConfig,
     ...keptAllowedRelays,
+    ...keptPinReplacement,
   };
 }
 
@@ -1564,6 +1582,7 @@ export async function handler(argv: Arguments): Promise<void> {
         runsExchangeThrough,
         endpointDirectories,
         allowedRelays: ready.allowedRelays,
+        pinReplacement: ready.pinReplacement,
       });
       // With --consent-to-terms, skip the prompt and proceed on the recorded
       // advance consent. Log the bypass so an unattended run's own log shows the

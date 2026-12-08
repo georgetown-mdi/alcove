@@ -32,6 +32,7 @@ import { logFileSeparateFromStderr } from "./util/logging";
 import { writePromptLine } from "./util/prompt";
 
 import type { DialedBrokerHostAndPort } from "./connection/webrtc/brokerClient";
+import type { PartnerPinReplacement } from "./config/acceptedPin";
 import type {
   ConsentFactId,
   Displayable,
@@ -868,6 +869,10 @@ export function logDecisionFacts(
  * `allowedRelays` is the `allowed_relays` of the configuration the acceptance
  * keeps, which governs every later run: each of the invitation's TURN urls is
  * marked kept or left out by it. Absent, no url is marked.
+ *
+ * `pinReplacement` is the partner fingerprint the kept configuration pins and
+ * the different one the invitation states, present only when accepting
+ * replaces the first with the second ({@link logPartnerPinReplacement}).
  */
 export function displayInvitation(params: {
   token: Parameters<typeof summarizeInvitation>[0];
@@ -878,6 +883,7 @@ export function displayInvitation(params: {
   endpointDirectories?: EndpointDirectoriesOnSurface;
   surface?: ConsentSurfaceKind;
   allowedRelays?: ReadonlyArray<string>;
+  pinReplacement?: PartnerPinReplacement;
 }): void {
   const {
     token,
@@ -888,6 +894,7 @@ export function displayInvitation(params: {
     endpointDirectories,
     surface = "invitation",
     allowedRelays,
+    pinReplacement,
   } = params;
   const summary = summarizeInvitation(token);
   if (runsExchangeThrough !== undefined)
@@ -1134,10 +1141,11 @@ export function displayInvitation(params: {
   if (summary.expires !== undefined)
     emit(`  ${marked("expires", "invitationExpiry")}: ${summary.expires}`);
 
-  // Only this block and, where the invitation supplies them, the two
-  // directory lines print after this, so the prompt is answered against
-  // these facts, not the tail of the key list; the directory lines come
-  // last so the paths are on screen at the question. Both headings say
+  // Only this block, the two directory lines where the invitation supplies
+  // them, and a pin replacement print after this, so the prompt is answered
+  // against these facts, not the tail of the key list; the directory lines
+  // and the pin replacement come last so they are on screen at the
+  // question. Both headings say
   // "repeated" since the block introduces nothing new; only the framing
   // differs -- with no prompt following, a heading suggesting a decision
   // follows would be wrong.
@@ -1149,4 +1157,31 @@ export function displayInvitation(params: {
   logDecisionFacts(emit, summary, ownOutboundSend);
   if (endpointDirectories !== undefined)
     logEndpointDirectoryLines(emit, endpointDirectories.directories);
+  if (pinReplacement !== undefined)
+    logPartnerPinReplacement(emit, pinReplacement, promptFollows);
+}
+
+/**
+ * The partner signing fingerprint accepting replaces, and the invitation's
+ * that replaces it. Both are printed as they are: the configuration's and the
+ * invitation's schemas each admit only the 43 base64url characters of a
+ * fingerprint.
+ */
+function logPartnerPinReplacement(
+  emit: ConsentSurfaceSink,
+  { pinned, invitation }: PartnerPinReplacement,
+  promptFollows: boolean,
+): void {
+  emit(
+    (promptFollows ? "Accepting" : "This acceptance") +
+      " replaces the signing fingerprint your configuration pins for your " +
+      "partner:",
+  );
+  emit(`  on file:            ${pinned}`);
+  emit(`  in this invitation: ${invitation}`);
+  if (promptFollows)
+    emit(
+      "  Decline if you did not expect your partner's signing identity to " +
+        "change.",
+    );
 }

@@ -17,6 +17,37 @@ import {
 export type AcceptedPinRefresh = "set" | "replaced" | "unchanged";
 
 /**
+ * A pin an acceptance is about to replace: the fingerprint on file and the
+ * different one the invitation states.
+ */
+export interface PartnerPinReplacement {
+  /** The configuration's `signing.partner_fingerprint`. */
+  pinned: string;
+  /** The fingerprint the invitation states. */
+  invitation: string;
+}
+
+/**
+ * The replacement accepting an invitation stating `inviterSigningFingerprint`
+ * makes to a configuration pinning `pinnedFingerprint`, or `undefined` where
+ * there is no pin on file, the invitation states none, or the two are equal:
+ * the cases {@link persistAcceptedPartnerFingerprint} reports other than
+ * `"replaced"`.
+ */
+export function partnerPinReplacement(
+  pinnedFingerprint: string | undefined,
+  inviterSigningFingerprint: string | undefined,
+): PartnerPinReplacement | undefined {
+  if (
+    pinnedFingerprint === undefined ||
+    inviterSigningFingerprint === undefined ||
+    pinnedFingerprint === inviterSigningFingerprint
+  )
+    return undefined;
+  return { pinned: pinnedFingerprint, invitation: inviterSigningFingerprint };
+}
+
+/**
  * The `signing` block a configuration an acceptance writes takes from an
  * invitation stating the inviter's fingerprint: the pin, under `mode: none`
  * until the operator turns signing on, so the first signed run already
