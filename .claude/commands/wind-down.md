@@ -33,7 +33,9 @@ before proceeding -- its Session lifecycle section defines this state.
    not held for it, and reports the run as step 4 says
    (`.claude/orchestration/ruleset.md`, Decisions, briefs and reporting).
    The only thing not started is a new board item.
-3. Keep the continuation brief current as each branch lands.
+3. Keep the continuation brief current as each branch lands: cut the
+   branch's entry to one line or delete it, and append its history to the
+   session log (`.claude/commands/orchestrate.md`, First, step 2).
 4. When everything started has concluded, report in a few lines: each branch
    and its PR, each run whose result is hours away with its result path, and
    what waits on the owner -- a host step, a ruling -- with what it waits on. A branch that cannot reach its conclusion without the

@@ -53,7 +53,9 @@ Run only when the owner invokes this command; never start the docket unasked.
    `.claude/scripts/judgment-call-controversy-workflow.mjs` in this repository
    (`git rev-parse --show-toplevel` gives the root) and `args` set to
    `{"since": "<when the last docket ran>", "sessions": [{"name": "<session>", "prs": [<its PRs since then>], "sources": [<the files recording its calls>], "notes": "<optional>"}], "closingList": [<the lines>]}`,
-   one `sessions` entry for each session that worked since the last docket.
+   one `sessions` entry for each session that worked since the last docket,
+   its `sources` including its session log and pending file
+   (`.claude/commands/orchestrate.md`, First, step 2).
    It gathers every judgment call since then, with no limit on how many, and
    has two independent lenses judge each one and each closing-list line; a
    session's calls go to the lenses in batches of at most 30. For each session and for the
@@ -143,9 +145,9 @@ next item waits for its answer.
 
 ## Record and act on each ruling
 
-Record each ruling verbatim as the owner gives it, in the session's own
-record -- `scratch/docket-<date -I>/rulings.md` and the continuation
-brief -- then present the next item. A
+Record each ruling verbatim as the owner gives it in
+`scratch/docket-<date -I>/rulings.md`, which the continuation brief names by
+path, then present the next item. A
 question the owner asks is not a ruling: answer it, say the decision is still
 open, and end the turn; record a ruling only when the owner's words pick an
 option. A premise he sets for an answer ("ignore X", "assume Y") is framing,

@@ -23,6 +23,8 @@ const RULESET = fileURLToPath(
 const MARKER_SUBDIR = "alcove-orchestration-reads";
 const SESSION = "8f2b1c66-0000-4000-8000-0123456789ab";
 const BRIEF_TEXT = "Branches in flight: feature-x, round 2 open.";
+// The hook's one-Read-page bound, in bytes.
+const READ_PAGE_BYTES = 57_500;
 
 const dirs = [];
 
@@ -116,6 +118,29 @@ describe("remind-after-compaction hook", () => {
     expect(added).not.toContain(BRIEF_TEXT);
     expect(added).not.toContain("# Alcove orchestration ruleset");
     expect(added.length).toBeLessThan(800);
+  });
+
+  it("states the brief's size and asks for nothing more under one Read page", () => {
+    const { markerRoot, checkout, scratch } = setup();
+    const text = "x".repeat(READ_PAGE_BYTES - 1);
+    const brief = writeBrief(scratch, "continuation-2026-12-08.md", 5, text);
+    const added = context(compacted(checkout), markerRoot);
+    expect(added).toContain(`${brief} (${READ_PAGE_BYTES} bytes)`);
+    expect(added).not.toContain("over one Read page");
+  });
+
+  it("asks for a rewrite to live state over one Read page", () => {
+    const { markerRoot, checkout, scratch } = setup();
+    const text = "x".repeat(READ_PAGE_BYTES);
+    const brief = writeBrief(scratch, "continuation-2026-12-08.md", 5, text);
+    const added = context(compacted(checkout), markerRoot);
+    expect(added).toContain(`${brief} (${READ_PAGE_BYTES + 1} bytes)`);
+    expect(added).toContain(
+      `It is over one Read page (${READ_PAGE_BYTES} bytes): before other ` +
+        "work, rewrite it to live state only and move its history to the " +
+        "session log.",
+    );
+    expect(added).not.toContain("xxxx");
   });
 
   it("names the ruleset and no brief when scratch holds none", () => {

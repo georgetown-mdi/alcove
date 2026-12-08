@@ -15,8 +15,8 @@
 //   or follow-up value not of its shape, a limits file absent at the head, or a
 //   quoted phrase that file does not hold (an anchor is not resolved; a board
 //   item and a follow-up are checked for shape only, the follow-up because the
-//   continuation brief listing it is host-local and gitignored). A follow-up
-//   also needs what a `limit` entry does, `"surface": "internal"` or a
+//   session's pending file listing it is host-local and gitignored). A
+//   follow-up also needs what a `limit` entry does, `"surface": "internal"` or a
 //   `limitsLine` the head holds, so a follow-up the pass declines leaves no
 //   reachable limit undocumented;
 // - a `limit` entry whose `"surface"` is `"reachable"` or absent and which names

@@ -8,7 +8,9 @@
 // What the summary keeps is what no file holds; what a file holds -- above all
 // the continuation brief an orchestrating session keeps current -- it names by
 // path and drops, since the session reads the file again and a summary that
-// restates it carries the same text twice for the rest of the context.
+// restates it carries the same text twice for the rest of the context. The
+// session's history is dropped too: it belongs in the session log, which no
+// resume reads.
 //
 // IT NEVER BLOCKS. Exit 2 or a `{"decision": "block"}` reply skips a proactive
 // compaction and fails the recovery compaction after a context-limit error, so
@@ -28,13 +30,15 @@ const INSTRUCTIONS = [
   "Write the summary for a session that reads its files again after the compaction.",
   "",
   "Keep, in the summary, what no file holds:",
-  "- the owner's own words in this context that the continuation brief does not yet quote: instructions, rulings, corrections, and any question put to him and not yet answered;",
+  "- the owner's own words in this context that no file yet quotes (the continuation brief, the pending file it names, a docket's rulings file): instructions, rulings, corrections, and any question put to him and not yet answered;",
+  "- the session's history that the session log does not hold yet: what landed, was tried or was decided and has not been appended to it;",
   "- the step in progress when the compaction came, and the next action it was about to take;",
   "- a decision being presented to the owner, and how far the presentation got;",
   "- the background agents and commands still running, by task id, with what each is for, and any result that arrived and has not been acted on.",
   "",
   "Drop what a file or the board already holds, naming the file by path instead:",
   "- the continuation brief's contents (scratch/continuation-*.md): the branches in flight, their review state, the shortlist and what comes next;",
+  "- the session's history -- what landed, was tried or was decided earlier -- once the session log the brief names (scratch/session-log-*.md) holds it; history goes there, never into the brief;",
   "- the text of .claude/orchestration/ruleset.md, CLAUDE.md, CONTRIBUTING.md, commands, briefs, reports, diffs, logs and tool output that can be read again;",
   "- board item bodies.",
   "",

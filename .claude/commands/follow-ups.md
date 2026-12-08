@@ -30,10 +30,13 @@ It is the session's last step: the board alone holds the state afterwards.
 1. If any branch is still in flight, wind down first as
    `.claude/commands/wind-down.md` does, without its readiness report and final
    hold.
-2. List every open thread the session turned up -- each potential follow-up
-   in PR bodies, review dispositions and agent reports, each confirmed review
-   finding not fixed on a branch, each parked Decision item, each run still
-   under way -- so none is left in prose alone. Each confirmed finding not
+2. Read the session's pending file whole, and each docket's rulings file the
+   continuation brief names (`.claude/commands/orchestrate.md`, First, step
+   2); search the session log with `grep` only for the history a line needs.
+   List every open thread the session turned up -- each potential follow-up
+   in the pending file, PR bodies, review dispositions and agent reports, each
+   confirmed review finding not fixed on a branch, each parked Decision item,
+   each run still under way -- so none is left in prose alone. Each confirmed finding not
    fixed on a branch joins the potential follow-ups, and so does each
    shortlist candidate the continuation brief records as not taken: each is
    a board item already, so step 5 weighs it for an update, never a filing. For each potential follow-up,
@@ -49,7 +52,7 @@ It is the session's last step: the board alone holds the state afterwards.
    (`.claude/pm/ruleset.md`, Filing and updating items).
 4. File only what you and the PM both agree on, each with an epic and an
    implementation order. Write every held follow-up's outcome on its line in
-   the continuation brief, and for one a ledger entry names by slug, also in
+   the pending file, and for one a ledger entry names by slug, also in
    that entry, as the PM ruleset's same section states. Raise a disagreement with the owner rather
    than settling it. One side conceding on evidence the other verified in the
    repository is agreement, not a disagreement to raise. A PM question that
@@ -57,7 +60,8 @@ It is the session's last step: the board alone holds the state afterwards.
    the report, never put to the owner mid-pass.
 5. In the same pass, update every open item that a filing, the session's work,
    or a ruling affects, and write onto its item each ruling the session
-   recorded -- the docket's, and each answer the owner gave mid-work -- in
+   recorded -- the docket's in its rulings file, and each answer the owner
+   gave mid-work in the pending file -- in
    its verbatim text with its consequences, a revised ruling with its
    revision, each body written under the `edit-issue.mjs --body-file`
    whole-body rule in `.claude/pm/ruleset.md`, Filing and updating items. A
@@ -73,10 +77,11 @@ It is the session's last step: the board alone holds the state afterwards.
    the session started.
 7. Make the continuation brief's first line `Closed out <date -I>: the board
    alone holds the state.`, so the next `/orchestrate` starts from the board.
+   The session log and the pending file stay as they are.
 8. Report in a few lines what was filed and updated. For each run still under
    way, print one sentence the owner can give a new session to watch it and
    act on its result. State the final action items: only what the owner alone
    can take and no board item carries, each with the one line the ruleset
    requires on why the session cannot; with none, say so in one line. Also
-   list the delivered items the continuation brief holds, which the owner
+   list the delivered items the pending file lists, which the owner
    confirms and closes.
