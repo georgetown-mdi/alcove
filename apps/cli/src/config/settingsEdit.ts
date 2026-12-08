@@ -12,7 +12,6 @@ import {
   configFileLabel,
   configFileRefusal,
   editConfigInPlace,
-  normalizeKeyPathSpelling,
   refuseAnchoredWrite,
 } from "./persist";
 
@@ -96,12 +95,18 @@ export function persistOwnSettings(
       );
       if (setsRetain)
         for (const keyPath of RETAIN_MODE_IMPLIED) {
-          normalizeKeyPathSpelling(configPath, doc, keyPath);
+          const implied = { keyPath, label: keyPath.join(".") };
+          refuseAnchoredWrite(
+            configPath,
+            doc,
+            source,
+            implied,
+            SETTING_ANCHOR_REFUSAL,
+          );
           if (doc.getIn(keyPath) !== undefined) continue;
           if (edits.some((edit) => samePath(edit.keyPath, keyPath))) continue;
           const change = applyEdit(configPath, doc, source, {
-            keyPath,
-            label: keyPath.join("."),
+            ...implied,
             value: true,
           });
           if (change !== undefined) changes.push(change);

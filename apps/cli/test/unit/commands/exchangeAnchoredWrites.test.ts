@@ -121,6 +121,46 @@ test("a pin the run would record through an anchored signing block stops the run
   expect(fs.readFileSync(configFile, "utf8")).toBe(text);
 });
 
+test.each<[string, boolean]>([
+  ["connects where its terms fill no receive list", false],
+  ["stops before connecting where its terms fill one", true],
+])(
+  "a run whose linkage_terms another key aliases, with no receive list, %s",
+  async (_name, expectsOutput) => {
+    const { configFile, argv } = writeRun(
+      "linkage_terms: &t",
+      "about:\n  copy: *t\n",
+    );
+    const text = fs
+      .readFileSync(configFile, "utf8")
+      .replace("  payload:\n    receive: []\n", "")
+      .replace("expects_output: true", `expects_output: ${expectsOutput}`);
+    fs.writeFileSync(configFile, text);
+    vi.mocked(runProtocol).mockRejectedValue(new Error("connected"));
+    const exitSpy = captureProcessExit();
+    const stdio = captureStdio();
+    let lines: Array<Record<string, unknown>>;
+    try {
+      ({ lines } = await captureFd3(async () => {
+        await expect(handler(argv)).rejects.toThrow(/^exit:/);
+      }));
+    } finally {
+      stdio.restore();
+      exitSpy.mockRestore();
+    }
+    if (expectsOutput) {
+      expect(runProtocol).not.toHaveBeenCalled();
+      expect(lines[0]).toMatchObject({ type: "error", exitCode: 64 });
+      expect(String(lines[0].message)).toContain(
+        "uses a YAML anchor, alias, or merge key for " +
+          "linkage_terms.payload.receive at line 4, " +
+          "so this run, which may write it, stopped before connecting.",
+      );
+    } else expect(runProtocol).toHaveBeenCalledTimes(1);
+    expect(fs.readFileSync(configFile, "utf8")).toBe(text);
+  },
+);
+
 test("an attended run whose linkage_terms another key aliases connects, leaving a terms change to its own write", async () => {
   const { text, configFile, argv } = writeRun(
     "linkage_terms: &t",

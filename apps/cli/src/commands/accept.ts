@@ -38,6 +38,7 @@ import {
   describeConfigSchemaError,
   errnoClause,
   exchangeRunConfigWrites,
+  INVITATION_RELAY_WRITE,
   partnerPinReplacement,
   persistExpectedPartnerDeduplicate,
   persistAcceptedPartnerFingerprint,
@@ -1645,18 +1646,20 @@ export async function handler(argv: Arguments): Promise<void> {
         // from here, so each such failure ends the stream with its terminal
         // event.
         const eventStream = openEventStream(options.eventStream);
-        // The run writes a kept configuration after it has made contact; a
-        // value it writes that the file reaches through a YAML anchor, alias,
-        // or merge key is refused here instead.
+        // The run writes a kept configuration here and after it has made
+        // contact; a value it writes that the file reaches through a YAML
+        // anchor, alias, or merge key is refused before the first write.
         if (ready.reuseExistingConfig)
-          assertRunConfigWritesUnanchored(
-            options.configFile,
-            exchangeRunConfigWrites({
+          assertRunConfigWritesUnanchored(options.configFile, [
+            ...(inviterSigningFingerprint !== undefined
+              ? [["signing", "partner_fingerprint"]]
+              : []),
+            ...exchangeRunConfigWrites({
               connection: ready.connection,
               linkageTerms: ready.dataSpec.linkageTerms,
               acceptanceRecordWritten: true,
             }),
-          );
+          ]);
         // A kept configuration takes the pin here, before the run contacts
         // anything, as the offline acceptance's does: the run touches a kept
         // configuration only after the terms exchange saved the rotated key,
@@ -1760,6 +1763,19 @@ export async function handler(argv: Arguments): Promise<void> {
       // the records below, leaving the rest of the user's config untouched.
       const reusedConfig = {
         reuse: (keptConfigPath: string): void => {
+          // Each write below is its own, so a path one of them would refuse
+          // is refused here, before the first leaves the file changed.
+          assertRunConfigWritesUnanchored(
+            keptConfigPath,
+            [
+              ["expected_partner_deduplicate"],
+              INVITATION_RELAY_WRITE,
+              ...(inviterSigningFingerprint !== undefined
+                ? [["signing", "partner_fingerprint"]]
+                : []),
+            ],
+            "writing the configuration or the key file",
+          );
           // The operator has just re-consented to THIS invitation's terms (the
           // prompt above, or --consent-to-terms, gates every write here), so
           // the machine-managed consent record is rewritten while the

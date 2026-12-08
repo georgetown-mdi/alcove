@@ -11,9 +11,11 @@ import {
   assertRunConfigWritesUnanchored,
   exchangeRunConfigWrites,
   persistHostKeyFingerprint,
+  persistInvitationRelay,
   persistPartnerFingerprint,
   persistTermsUpdate,
 } from "../../src/config";
+import { exitCodeForError } from "../../src/util/exit";
 
 // Every in-place writer refuses a key path that meets a YAML anchor, alias, or
 // merge key, as `alcove config set` does: setIn would change the shared node,
@@ -53,6 +55,7 @@ const SFTP = `connection:
 ${TERMS}`;
 
 const PARTNER_FP = "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg";
+const HOST_FP = `SHA256:${"A".repeat(43)}`;
 
 let dir: string;
 let configFile: string;
@@ -139,6 +142,34 @@ describe("a pin writer", () => {
     expect(written).toContain("  who: *who\n");
   });
 
+  test("the host-key pin records where connection.channel is an alias, leaving it in place", () => {
+    const text = `about:\n  ch: &ch sftp\n${SFTP.replace("channel: sftp", "channel: *ch")}`;
+    fs.writeFileSync(configFile, text);
+    persistHostKeyFingerprint(configFile, HOST_FP);
+    const written = fs.readFileSync(configFile, "utf8");
+    expect(loaded().connection).toMatchObject({
+      channel: "sftp",
+      server: { hostKeyFingerprint: HOST_FP },
+    });
+    expect(written).toContain("  ch: &ch sftp\n");
+    expect(written).toContain("  channel: *ch\n");
+  });
+
+  test("the partner pin records where signing.mode is an alias, leaving it in place", () => {
+    const text =
+      `about:\n  mode: &m certificate\n${FILEDROP}` +
+      "signing:\n  mode: *m\n  identity_file: /run/signing/ours.json\n";
+    fs.writeFileSync(configFile, text);
+    persistPartnerFingerprint(configFile, PARTNER_FP);
+    const written = fs.readFileSync(configFile, "utf8");
+    expect(loaded().signing).toMatchObject({
+      mode: "certificate",
+      partnerFingerprint: PARTNER_FP,
+    });
+    expect(written).toContain("  mode: &m certificate\n");
+    expect(written).toContain("  mode: *m\n");
+  });
+
   test("the host-key pin refuses an anchored value another key aliases", () => {
     const text = SFTP.replace(
       "    path: /drop\n",
@@ -146,10 +177,54 @@ describe("a pin writer", () => {
     ).concat("about:\n  copy: *k\n");
     expectRefusedUnchanged(
       text,
-      () => persistHostKeyFingerprint(configFile, "SHA256:new"),
+      () => persistHostKeyFingerprint(configFile, HOST_FP),
       "connection.server.host_key_fingerprint",
       lineOf(text, "&k"),
     );
+  });
+});
+
+describe("the invitation relay writer", () => {
+  const RELAY = { turn: ["turns:relay.example.org:443"] };
+  const WEBRTC_BLOCK =
+    "  channel: webrtc\n  server:\n    host: peer.example.org\n";
+
+  test.each<[string, typeof RELAY | undefined]>([
+    ["set", RELAY],
+    ["removed", undefined],
+  ])(
+    "refuses a connection block written as an alias, the relay %s, with exit 64",
+    (_name, relay) => {
+      const text = `about:\n  saved: &c\n  ${WEBRTC_BLOCK.trimEnd().replace(/\n/g, "\n  ")}\nconnection: *c\n${TERMS}`;
+      fs.writeFileSync(configFile, text);
+      expect(loaded().connection.channel).toBe("webrtc");
+      let caught: unknown;
+      try {
+        persistInvitationRelay(configFile, relay);
+      } catch (err) {
+        caught = err;
+      }
+      expect(exitCodeForError(caught)).toBe(64);
+      expect((caught as Error).message).toContain(
+        "uses a YAML anchor, alias, or merge key for " +
+          `connection.invitation_relay at line ${lineOf(text, "connection: *c")}, ` +
+          "so alcove does not change it.",
+      );
+      expect(fs.readFileSync(configFile, "utf8")).toBe(text);
+    },
+  );
+
+  test("sets the relay where connection.channel is an alias, leaving it in place", () => {
+    const text = `about:\n  ch: &ch webrtc\nconnection:\n${WEBRTC_BLOCK.replace("channel: webrtc", "channel: *ch")}${TERMS}`;
+    fs.writeFileSync(configFile, text);
+    expect(persistInvitationRelay(configFile, RELAY)).toBe("set");
+    expect(loaded().connection).toMatchObject({
+      channel: "webrtc",
+      invitationRelay: RELAY,
+    });
+    const written = fs.readFileSync(configFile, "utf8");
+    expect(written).toContain("  ch: &ch webrtc\n");
+    expect(written).toContain("  channel: *ch\n");
   });
 });
 
@@ -262,6 +337,22 @@ describe("the pre-connection check of a run's writes", () => {
         acceptanceRecordWritten: false,
       }),
     ).toEqual([]);
+  });
+
+  test("leaves out the receive list where the terms fill none", () => {
+    const spec = parseExchangeSpec(YAML.parse(FILEDROP));
+    const terms = spec.linkageTerms!;
+    for (const linkageTerms of [
+      { ...terms, algorithm: "psi-c" as const },
+      { ...terms, output: { ...terms.output, expectsOutput: false } },
+    ])
+      expect(
+        exchangeRunConfigWrites({
+          connection: spec.connection,
+          linkageTerms,
+          acceptanceRecordWritten: false,
+        }),
+      ).toEqual([]);
   });
 
   test("refuses an anchored path with the run stopped before connecting, writing nothing", () => {

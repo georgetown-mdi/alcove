@@ -43,6 +43,7 @@ export {
   assertRunConfigWritesUnanchored,
   errnoClause,
   exchangeRunConfigWrites,
+  INVITATION_RELAY_WRITE,
   persistExpectedPartnerDeduplicate,
   persistFilledPayloadReceive,
   persistHostKeyFingerprint,

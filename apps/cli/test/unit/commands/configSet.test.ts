@@ -719,6 +719,20 @@ describe("a YAML anchor or alias on the edited key's path", () => {
     );
   });
 
+  test("--retain-files is refused where an option it needs is written as an alias", async () => {
+    const text = FILEDROP.replace(
+      "  path: /mnt/share/drop\n",
+      "  path: /mnt/share/drop\n  options:\n" +
+        "    timestamp_in_filename: &on true\n    lockless_rendezvous: *on\n",
+    );
+    seed(text);
+    await expectRefused(
+      ["--retain-files"],
+      "connection.options.lockless_rendezvous",
+      lineOf(text, "*on"),
+    );
+  });
+
   test("an anchored block on the path is refused", async () => {
     const text = FILEDROP.replace(
       "  path: /mnt/share/drop\n",

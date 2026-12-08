@@ -1542,12 +1542,9 @@ describe("persistPartnerFingerprint", () => {
         expectInMessage: "absent or non-scalar",
       },
       {
-        // An alias-spelled mode reaches getIn as an Alias node rather than the
-        // string it resolves to, so it takes the generic branch too: refusing a
-        // config no hand-authored file writes, rather than reading a mode
-        // through a reference.
-        source: "defaults: &m certificate\nsigning:\n  mode: *m\n",
-        expectInMessage: "absent or non-scalar",
+        // An alias is read as the string it resolves to.
+        source: "defaults: &m none\nsigning:\n  mode: *m\n",
+        expectInMessage: '"none"',
       },
     ];
     for (const { source, expectInMessage } of fixtures) {

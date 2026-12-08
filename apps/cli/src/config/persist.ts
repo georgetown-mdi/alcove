@@ -14,6 +14,7 @@ import {
   OperatorConfigError,
   operatorSuppliedText,
   partnerPinIsPresent,
+  payloadReceiveFillsOnFirstRun,
   redactAndRenderOperatorSuppliedText,
   removeUnsetPayloadReceiveNote,
   snakeizeKey,
@@ -126,9 +127,11 @@ function failureText(err: unknown): string {
  * a value that defines an anchor an alias outside it uses leaves that alias
  * with nothing to name. The refusal names the line and ends with
  * `anchorRefusal`, the consequence and the remedy,
- * {@link WRITER_ANCHOR_REFUSAL} unless given. An edit that writes a
- * path only on a condition it reads off the document leaves it out of
- * `writes` and checks it with {@link refuseAnchoredWrite} where it writes.
+ * {@link WRITER_ANCHOR_REFUSAL} unless given. A path is checked before any
+ * read of the document decides whether it is written, so a value read to
+ * decide is read resolved ({@link requireScalarAt}). An edit that leaves a
+ * path out of `writes` checks it with {@link refuseAnchoredWrite} before such
+ * a read.
  *
  * Throws if the file cannot be read ({@link ConfigReadError}) or parsed, or a
  * write is refused: every caller edits a file it has just loaded, and a silent
@@ -308,11 +311,13 @@ export function assertRunConfigWritesUnanchored(
  * The key paths of the configuration file a run writes once it has made
  * contact, from what the run loaded: a first-use SFTP host-key pin, a
  * certificate pin adopted at first authenticated contact, a receive list
- * filled from the partner's terms, and an acceptance's
- * `expected_partner_deduplicate` record. A partner's changed terms taken on
- * at a terminal are left out: they are checked when the change arrives,
- * inside the terms exchange and before any linkage key or data moves, while
- * checking here would stop every run the partner changes nothing in.
+ * filled from the partner's terms where the terms fill one
+ * ({@link payloadReceiveFillsOnFirstRun}, whatever the partner sends), and an
+ * acceptance's `expected_partner_deduplicate` record. A partner's changed
+ * terms taken on at a terminal are left out: they are checked when the change
+ * arrives, inside the terms exchange and before any linkage key or data
+ * moves, while checking here would stop every run the partner changes nothing
+ * in.
  */
 export function exchangeRunConfigWrites(run: {
   connection: ConnectionConfig;
@@ -333,7 +338,7 @@ export function exchangeRunConfigWrites(run: {
     writes.push(["signing", "partner_fingerprint"]);
   if (
     run.linkageTerms !== undefined &&
-    run.linkageTerms.payload?.receive === undefined
+    payloadReceiveFillsOnFirstRun(run.linkageTerms)
   )
     writes.push(["linkage_terms", "payload", "receive"]);
   if (run.acceptanceRecordWritten)
@@ -342,13 +347,10 @@ export function exchangeRunConfigWrites(run: {
 }
 
 /**
- * Refuse the edit unless the scalar at `keyPath` is `expected`, with
+ * Refuse the edit unless the value at `keyPath`, read as the loaded
+ * configuration reads it ({@link resolvedValueAt}), is `expected`, with
  * `refusal` given what was found there: the value in quotes, or "absent or
  * non-scalar".
- *
- * `getIn` does not resolve aliases, so an alias-spelled value is treated as a
- * non-string node and refused even when it would resolve to `expected` -- the
- * safe direction, and not a form a hand-authored config uses.
  */
 export function requireScalarAt(
   configPath: string,
@@ -357,11 +359,41 @@ export function requireScalarAt(
   expected: string,
   refusal: (found: string) => string,
 ): void {
-  const value = doc.getIn(keyPath);
+  const value = resolvedValueAt(doc, keyPath);
   if (value === expected) return;
   const found =
     typeof value === "string" ? `"${value}"` : "absent or non-scalar";
   throw configFileRefusal(configPath, refusal(found));
+}
+
+/**
+ * The value at `keyPath` in `doc` as the loaded configuration sees it: an
+ * alias followed and a merge key applied, as `YAML.parse` resolves them, and
+ * each key matched by its snake_case spelling. For a value an edit only reads
+ * to decide whether to write, where `getIn` would stop at an alias. Undefined
+ * where the path is absent. A document that does not resolve, such as one
+ * holding an alias with no anchor, is read as written, and its serialization
+ * refuses it.
+ */
+function resolvedValueAt(doc: Document, keyPath: readonly string[]): unknown {
+  let value: unknown;
+  try {
+    value = doc.toJS();
+  } catch {
+    return doc.getIn(keyPath);
+  }
+  for (const segment of keyPath) {
+    if (typeof value !== "object" || value === null || Array.isArray(value))
+      return undefined;
+    const record = value as Record<string, unknown>;
+    const keys = Object.keys(record);
+    const key = keys.includes(segment)
+      ? segment
+      : keys.find((candidate) => snakeizeKey(candidate) === segment);
+    if (key === undefined) return undefined;
+    value = record[key];
+  }
+  return value;
 }
 
 /**
@@ -750,6 +782,12 @@ export function persistExpectedPartnerDeduplicate(
  */
 export type InvitationRelayRefresh = "set" | "removed" | "absent" | "notWebrtc";
 
+/** The key path {@link persistInvitationRelay} writes. */
+export const INVITATION_RELAY_WRITE: readonly string[] = [
+  "connection",
+  "invitation_relay",
+];
+
 /**
  * Write, overwrite, or remove `connection.invitation_relay` in an existing
  * `alcove.yaml` from the invitation an acceptance has just consented to,
@@ -759,8 +797,10 @@ export type InvitationRelayRefresh = "set" | "removed" | "absent" | "notWebrtc";
  * not stay in force after the operator was shown this invitation's.
  *
  * `relay === undefined` removes the field. A connection block whose channel
- * is not webrtc holds no relay and is left as it is. Edited through
- * {@link editConfigInPlace}, and written only when the field changed.
+ * is not webrtc holds no relay and is left as it is. A YAML anchor, alias, or
+ * merge key on the field's path is refused whatever the channel, ahead of the
+ * channel read. Edited through {@link editConfigInPlace}, and written only
+ * when the field changed.
  */
 export function persistInvitationRelay(
   configPath: string,
@@ -769,13 +809,12 @@ export function persistInvitationRelay(
   // Widened by the assertion: the edit callback assigns it, which control-flow
   // narrowing does not follow.
   let outcome = "notWebrtc" as InvitationRelayRefresh;
+  const field = INVITATION_RELAY_WRITE;
   const serialized = editConfigInPlace(
     configPath,
-    (doc, source) => {
+    (doc) => {
       normalizeKeyPathSpelling(configPath, doc, ["connection", "channel"]);
-      if (doc.getIn(["connection", "channel"]) !== "webrtc") return;
-      const field = ["connection", "invitation_relay"];
-      refuseAnchoredWrite(configPath, doc, source, field);
+      if (resolvedValueAt(doc, ["connection", "channel"]) !== "webrtc") return;
       if (relay === undefined) {
         outcome = doc.hasIn(field) ? "removed" : "absent";
         doc.deleteIn(field);
@@ -799,7 +838,7 @@ export function persistInvitationRelay(
         }),
       );
     },
-    { writes: [], write: false },
+    { writes: [field], write: false },
   );
   if (outcome === "set" || outcome === "removed")
     writeFileOwnerOnly(configPath, serialized);

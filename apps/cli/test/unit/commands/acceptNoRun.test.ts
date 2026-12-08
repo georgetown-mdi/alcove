@@ -1015,6 +1015,60 @@ describe("handler: an acceptance that stops", () => {
     expect(surface).not.toContain("requests columns from you that");
   });
 
+  test.each<[string, (text: string) => string, string | undefined, string]>([
+    [
+      "the relay path",
+      (text) =>
+        `${text.replace(/^connection:/m, "connection: &c")}about:\n  copy: *c\n`,
+      undefined,
+      "connection.invitation_relay",
+    ],
+    [
+      "the signing path",
+      (text) => `${text}signing: &s\n  mode: none\nabout:\n  copy: *s\n`,
+      "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg",
+      "signing.partner_fingerprint",
+    ],
+  ])(
+    "an offline acceptance keeping a configuration with an anchor on %s refuses before writing anything",
+    async (_name, anchor, inviterSigningFingerprint, label) => {
+      const input = writeInput();
+      const options = await keptConfiguration(true, input);
+      const text = anchor(fs.readFileSync(options.configFile, "utf8"));
+      fs.writeFileSync(options.configFile, text);
+      const encoded = await encodeInvitation({
+        ...requestingToken([REQUESTED], undefined),
+        ...(inviterSigningFingerprint !== undefined
+          ? { inviterSigningFingerprint }
+          : {}),
+      });
+      const exit = captureProcessExit();
+      const stdio = captureStdio();
+      try {
+        await expect(
+          acceptHandler(
+            handlerArgv([encoded, input], {
+              "consent-to-terms": true,
+              "config-file": options.configFile,
+              "key-file": options.keyFile,
+            }),
+          ),
+        ).rejects.toThrow("exit:64");
+      } finally {
+        stdio.restore();
+        exit.mockRestore();
+      }
+      expect(stdio.stderrWrites.join("")).toContain(
+        `uses a YAML anchor, alias, or merge key for ${label} at line `,
+      );
+      expect(stdio.stderrWrites.join("")).toContain(
+        "stopped before writing the configuration or the key file.",
+      );
+      expect(fs.readFileSync(options.configFile, "utf8")).toBe(text);
+      expect(fs.existsSync(options.keyFile)).toBe(false);
+    },
+  );
+
   test("a kept configuration that sends every requested column runs", async () => {
     runOnlineBootstrapMock.mockResolvedValue({
       outcome: "completed",
