@@ -15,6 +15,7 @@ import {
 
 import { authenticateExchange } from "./authenticateExchange";
 import { browserPsiEngineFactory } from "./workers/psiCryptoWorkerClient";
+import { browserRunSigningOptions } from "./browserSigning";
 import { openPeerRunConnection } from "./transport/runConnection";
 import { signedRunReceipt } from "./signedRunReceipt";
 import { withPartnerSecretNotSaved } from "./partnerSecretNotSaved";
@@ -394,8 +395,13 @@ interface RunExchangeLifecycleOptions<
   expires?: string;
   /** This party's signing identity. Given, the run signs a receipt with the
    * partner, adopting the certificate the partner presents at the terms
-   * exchange; absent, it signs nothing. */
+   * exchange unless {@link partnerFingerprint} pins one; absent, it signs
+   * nothing. */
   signer?: SigningKeyHandle;
+  /** The inviter's signing fingerprint the accepted invitation states, which
+   * a signing acceptor pins: the terms exchange refuses any other
+   * certificate. Unused without {@link signer}. */
+  partnerFingerprint?: string;
   signal: AbortSignal;
   generateOutput: GenerateOutput<TOutputs>;
   onStages: (stages: Array<StageDefinition>) => void;
@@ -472,6 +478,7 @@ export async function runExchangeLifecycle<
     sharedSecret,
     expires,
     signer,
+    partnerFingerprint,
     signal,
     generateOutput,
     onStages,
@@ -675,10 +682,11 @@ export async function runExchangeLifecycle<
           rotatedSecret = nextSecret;
         },
       },
-      ...(signer !== undefined && {
+      ...browserRunSigningOptions(
         signer,
-        sessionKey: authenticated.sessionKey,
-      }),
+        authenticated.sessionKey,
+        partnerFingerprint,
+      ),
       // Run the PSI masking in Web Workers off the UI thread, so the tab stays
       // responsive and the WebRTC peer keepalives keep firing during a round.
       // runExchange disposes this engine on every exchange-end path

@@ -1842,6 +1842,9 @@ export function InviterScreen() {
             lifetimeSeconds: editor.draft.lifetimeSeconds,
             ...(connectionEndpoint !== undefined ? { connectionEndpoint } : {}),
             retainsFiles: declaresRetainedFiles,
+            ...(signingFingerprint !== undefined
+              ? { inviterSigningFingerprint: signingFingerprint }
+              : {}),
             ...(consoleMint !== undefined ? { mint: consoleMint } : {}),
           });
       // The bilateral file-handling choices are captured beside the locator:

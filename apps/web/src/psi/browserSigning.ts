@@ -102,6 +102,47 @@ export function browserSigner(
   return choice.kind === "on" ? choice.identity?.handle : undefined;
 }
 
+/**
+ * The partner pin an accepted invitation gives a run in this browser: the
+ * inviter's signing fingerprint where the invitation states one, and none
+ * otherwise, so the run pins the certificate the inviter presents at the
+ * terms exchange.
+ */
+export function acceptedInvitationPin(token: {
+  inviterSigningFingerprint?: string;
+}): { partnerFingerprint?: string } {
+  return token.inviterSigningFingerprint !== undefined
+    ? { partnerFingerprint: token.inviterSigningFingerprint }
+    : {};
+}
+
+/**
+ * The signing options a one-off run in this browser passes `runExchange`:
+ * none where it signs nothing; otherwise the signer, the handshake's session
+ * key, and, where the accepted invitation states the inviter's signing
+ * fingerprint, that fingerprint as the partner pin, so the terms exchange
+ * refuses any other certificate before any linkage key or payload row moves.
+ * Without it the run pins the certificate the partner presents there.
+ */
+export function browserRunSigningOptions(
+  signer: SigningKeyHandle | undefined,
+  sessionKey: Uint8Array<ArrayBuffer>,
+  partnerFingerprint: string | undefined,
+):
+  | Record<string, never>
+  | {
+      signer: SigningKeyHandle;
+      sessionKey: Uint8Array<ArrayBuffer>;
+      partnerFingerprint?: string;
+    } {
+  if (signer === undefined) return {};
+  return {
+    signer,
+    sessionKey,
+    ...(partnerFingerprint !== undefined ? { partnerFingerprint } : {}),
+  };
+}
+
 /** The fingerprint of the identity a run signs with, or `undefined` where it
  * signs nothing. */
 export function browserSigningFingerprint(

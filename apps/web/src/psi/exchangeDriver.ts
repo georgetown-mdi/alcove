@@ -113,6 +113,9 @@ interface BrowserExchangeDriverConfig<
   expires?: string;
   /** This party's signing identity, on a run that signs a receipt. */
   signer?: SigningKeyHandle;
+  /** The inviter's signing fingerprint the accepted invitation states, which
+   * a signing run pins ({@link runExchangeLifecycle}). */
+  partnerFingerprint?: string;
   generateOutput: GenerateOutput<TOutputs>;
 }
 
@@ -130,6 +133,7 @@ export function createBrowserExchangeDriver<
     sharedSecret,
     expires,
     signer,
+    partnerFingerprint,
     generateOutput,
   } = config;
   return {
@@ -150,6 +154,7 @@ export function createBrowserExchangeDriver<
         sharedSecret,
         expires,
         ...(signer !== undefined && { signer }),
+        ...(partnerFingerprint !== undefined && { partnerFingerprint }),
         generateOutput,
         signal,
         onStages,

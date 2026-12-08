@@ -1726,7 +1726,7 @@ describe("a run with a signing identity", () => {
     return makeResources().acquire;
   }
 
-  test("passes the signer and the handshake's session key to runExchange, and no partner pin", async () => {
+  test("passes the signer and the handshake's session key to runExchange, and no partner pin unless given one", async () => {
     mockedRunExchange.mockResolvedValue(STUB_EXCHANGE_RESULT);
     const ours = await generateSigningIdentity("Stand-in Party");
     const signer = await signingKeyHandleFromIdentity(ours);
@@ -1742,6 +1742,42 @@ describe("a run with a signing identity", () => {
     const options = mockedRunExchange.mock.calls[0]?.[3];
     expect(options.signer).toBe(signer);
     expect(options.sessionKey).toEqual(new Uint8Array(32));
+    expect(options).not.toHaveProperty("partnerFingerprint");
+  });
+
+  test("passes the invitation's partner pin beside the signer", async () => {
+    mockedRunExchange.mockResolvedValue(STUB_EXCHANGE_RESULT);
+    const ours = await generateSigningIdentity("Stand-in Party");
+    const signer = await signingKeyHandleFromIdentity(ours);
+    const pin = "p".repeat(43);
+
+    await runExchangeLifecycle({
+      acquire: acquireStub(),
+      exchangeRole: "responder",
+      signer,
+      partnerFingerprint: pin,
+      signal: new AbortController().signal,
+      ...seams(),
+    });
+
+    const options = mockedRunExchange.mock.calls[0]?.[3];
+    expect(options.signer).toBe(signer);
+    expect(options.partnerFingerprint).toBe(pin);
+  });
+
+  test("a run that signs nothing passes no partner pin", async () => {
+    mockedRunExchange.mockResolvedValue(STUB_EXCHANGE_RESULT);
+
+    await runExchangeLifecycle({
+      acquire: acquireStub(),
+      exchangeRole: "responder",
+      partnerFingerprint: "p".repeat(43),
+      signal: new AbortController().signal,
+      ...seams(),
+    });
+
+    const options = mockedRunExchange.mock.calls[0]?.[3];
+    expect(options).not.toHaveProperty("signer");
     expect(options).not.toHaveProperty("partnerFingerprint");
   });
 

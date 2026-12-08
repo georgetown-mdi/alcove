@@ -29,6 +29,7 @@ import {
   discardServerJob,
   writeAttachment,
 } from "@psi/jobClient/consoleJobAttachment";
+import { acceptedInvitationPin } from "@psi/browserSigning";
 import { createBrowserExchangeDriver } from "@psi/exchangeDriver";
 import { dialAsAcceptor } from "@psi/transport/rendezvous";
 import { openOneShotPeerConnection } from "@psi/exchangeLifecycle";
@@ -594,13 +595,17 @@ export function useAcceptorExchange({
       return { ...opened, psi, prepared };
     };
 
+    const signing = {
+      ...(current.signer !== undefined && { signer: current.signer }),
+      ...acceptedInvitationPin(token),
+    };
     const browserDriver = (): ExchangeDriver<RunOutputs> =>
       endpoint.channel === "sftp"
         ? createBrowserExchangeDriver<RunOutputs>({
             acquire: sftpAcquire,
             sharedSecret: token.sharedSecret,
             expires: token.expires,
-            ...(current.signer !== undefined && { signer: current.signer }),
+            ...signing,
             generateOutput,
           })
         : createBrowserExchangeDriver<RunOutputs>({
@@ -608,7 +613,7 @@ export function useAcceptorExchange({
             exchangeRole: handshakeRoleForRendezvousRole("acceptor"),
             sharedSecret: token.sharedSecret,
             expires: token.expires,
-            ...(current.signer !== undefined && { signer: current.signer }),
+            ...signing,
             generateOutput,
           });
 

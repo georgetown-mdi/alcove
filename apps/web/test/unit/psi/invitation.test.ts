@@ -555,6 +555,32 @@ describe("generateInvitation", () => {
     expect(serialized).not.toContain("private_key");
   });
 
+  test("states the fingerprint of the identity the run signs with, at the version that field takes", async () => {
+    const fingerprint = "abcdefghijklmnopqrstuvwxyz0123456789-_ABCDE";
+    const { encoded } = await generateInvitation({
+      allowedRelays: undefined,
+      inviterName: "County Health Dept",
+      file: csvStream(),
+      location,
+      inviterSigningFingerprint: fingerprint,
+    });
+    const token = await decodeInvitation(encoded);
+    expect(token.inviterSigningFingerprint).toBe(fingerprint);
+    expect(token.version).toBe("3");
+  });
+
+  test("states no fingerprint for a run that signs nothing", async () => {
+    const { encoded } = await generateInvitation({
+      allowedRelays: undefined,
+      inviterName: "County Health Dept",
+      file: csvStream(),
+      location,
+    });
+    const token = await decodeInvitation(encoded);
+    expect(token).not.toHaveProperty("inviterSigningFingerprint");
+    expect(token.version).not.toBe("3");
+  });
+
   test("declares retain mode on the token when the exchange runs it", async () => {
     // The console mints the file-sync invitations, so it is where the partner's
     // consent display gets told the exchange leaves a permanent transcript.

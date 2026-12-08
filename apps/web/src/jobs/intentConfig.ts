@@ -233,8 +233,9 @@ export type AcceptedConnection =
 /**
  * The edits an acceptance makes to the `alcove.yaml` `alcove accept` wrote:
  * each of this party's choices the command takes no flag for, at the key the
- * console's own composition states it under (connection options one key
- * each, so an option the operator left unset keeps what the CLI wrote), and
+ * console's own composition states it under (connection options and the
+ * signing block one key each, so an option the operator left unset, and the
+ * inviter's fingerprint `alcove accept` pinned, keep what the CLI wrote), and
  * the connection the console holds where the invitation's endpoint cannot
  * state it. On webrtc that is `connection.server.secure: false` for a
  * coordination server with no TLS; on sftp the whole `connection.server`
@@ -261,7 +262,11 @@ export function acceptanceConfigurationEdits(
     [["include_matching_key"], intent.includeMatchingKey],
     [["retention_disposition"], intent.retentionDisposition],
     [["authentication", "token_max_age_days"], intent.tokenMaxAgeDays],
-    [["signing"], signing],
+    // One key each, so the pin `alcove accept` wrote from the invitation is
+    // kept unless the operator entered one of their own.
+    [["signing", "mode"], signing?.mode],
+    [["signing", "identity_file"], signing?.identityFile],
+    [["signing", "partner_fingerprint"], signing?.partnerFingerprint],
     ...acceptedConnectionChoices(intent, connection),
     ...Object.entries(
       snakeizeKeys(options ?? {}) as Record<string, unknown>,

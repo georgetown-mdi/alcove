@@ -241,6 +241,27 @@ describe("a console WebRTC invitation", () => {
     await expectCommandLineParity({ minted, consoleFolder, inputDir });
   });
 
+  test("signing a receipt states the fingerprint of the receipts card's identity", async () => {
+    const { manager, consoleFolder, inputDir, request } =
+      await consoleMinting();
+    const identity = await manager.resolveSigningFingerprint({
+      identityLabel: INVITER_IDENTITY,
+      exportCertificate: false,
+    });
+    if (identity.kind !== "ok")
+      throw new Error(`the console made no identity: ${identity.kind}`);
+    const minted = await manager.mintInvitation(
+      request({
+        lifetimeSeconds: LIFETIME_SECONDS,
+        signing: { mode: "certificate" },
+      }),
+    );
+    expect(
+      (await decodeInvitation(minted.token)).inviterSigningFingerprint,
+    ).toBe(identity.fingerprint);
+    await expectCommandLineParity({ minted, consoleFolder, inputDir });
+  });
+
   test("is refused by the CLI once it has expired", async () => {
     const { manager, request } = await consoleMinting();
     const minted = await manager.mintInvitation(
