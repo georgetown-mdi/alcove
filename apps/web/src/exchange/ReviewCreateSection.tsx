@@ -115,6 +115,8 @@ import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
 import type { SftpRelayRead } from "@psi/transport/sftpRelaySetting";
 import type { SignalingServerProjection } from "@jobContract/signalingServer";
 
+import type { ReactNode } from "react";
+
 import type {
   HostedSftpConnectionErrors,
   HostedSftpConnectionValues,
@@ -152,6 +154,7 @@ export function ReviewCreateSection({
   runWithheld,
   continuesOpenedExchange = false,
   editedTermsWarning,
+  termsUpdateOffer,
   connectionSettingsHeld,
   rendezvous,
   exchangeFiles,
@@ -228,6 +231,9 @@ export function ReviewCreateSection({
    * which the partner does not hold (`editedTermsWarning`). Undefined where
    * there is nothing to warn of. */
   editedTermsWarning?: EditedTermsWarning;
+  /** The offer to make a terms update from the opened configuration, shown
+   * beneath that warning; absent where it is not offered. */
+  termsUpdateOffer?: ReactNode;
   /** Why the file-handling and connection-tuning cards take no edits, standing
    * in for them: the opened configuration's connection block is saved as the
    * file states it (`connectionSettingsHeldNotice`). Undefined where the
@@ -945,6 +951,7 @@ export function ReviewCreateSection({
         </div>
       )}
       <EditedTermsNotice warning={editedTermsWarning} />
+      {termsUpdateOffer}
       {continuesOpenedExchange && (
         <p className={styles.small}>
           {openedRunsInPlace && transport === "webrtc"

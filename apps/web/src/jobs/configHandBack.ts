@@ -91,6 +91,12 @@ export const CONFIGURATION_INVITATION_MINT_MESSAGE =
   "were not saved. When it finishes, open alcove.yaml again and redo your " +
   "changes.";
 
+/** The message reaching the operator when a terms update is being made from
+ * the working folder's file, which may write it. */
+export const CONFIGURATION_TERMS_UPDATE_MESSAGE =
+  "A terms update is being made from alcove.yaml, so your changes were not " +
+  "saved. Save again once it finishes.";
+
 /**
  * Write `handBack` into the mounted configuration: re-read the file, compose
  * the edited settings over it with its connection unchanged, and replace it.

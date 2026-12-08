@@ -86,6 +86,7 @@ import { readJobFolderContents } from "./jobFolder";
 import { resolveAuthoredSignalingServer } from "./signalingServer";
 import { runAcceptChild } from "./acceptChild";
 import { runInviteChild } from "./inviteChild";
+import { runTermsUpdateChild } from "./termsUpdateChild";
 
 import { JobInputNotFoundError, jobInputFilePath } from "./workInputs";
 import {
@@ -110,6 +111,7 @@ import {
   CONFIGURATION_INVITATION_MINT_MESSAGE,
   CONFIGURATION_IN_USE_MESSAGE,
   CONFIGURATION_TERMS_APPLY_MESSAGE,
+  CONFIGURATION_TERMS_UPDATE_MESSAGE,
   ConfigurationHandBackRefusedError,
   handBackMountedConfiguration,
 } from "./configHandBack";
@@ -174,6 +176,7 @@ import type {
 } from "@jobContract/intentSchemas";
 
 import type { TermsProposalApplyResult } from "./termsProposal";
+import type { TermsUpdateChildResult } from "./termsUpdateChild";
 
 import type { AcceptedConnection, ConfigurationEdit } from "./intentConfig";
 import type {
@@ -373,6 +376,31 @@ export class TermsApplyBusyError extends Error {
     this.name = "TermsApplyBusyError";
   }
 }
+
+/**
+ * Thrown by {@link JobManager.createJob} and {@link JobManager.mintInvitation}
+ * while a terms update is being made: `alcove update` reads the working
+ * folder's `alcove.yaml` and may write it back, which a run or a mint would
+ * read or replace in between. The routes map it to a 409.
+ */
+export class TermsUpdateBusyError extends Error {
+  constructor() {
+    super("a terms update is being made from the configuration");
+    this.name = "TermsUpdateBusyError";
+  }
+}
+
+/**
+ * How a terms update of the opened configuration ended
+ * ({@link JobManager.makeTermsUpdate}): the child's own result, or why
+ * nothing ran -- `busy` while another request holds the working folder's
+ * files, `exchange-running` while a run is starting or its child has not
+ * exited, and `configuration-changed` where the file is not the one this
+ * console opened.
+ */
+export type TermsUpdateMakeResult =
+  | TermsUpdateChildResult
+  | { kind: "busy" | "exchange-running" | "configuration-changed" };
 
 /** The message reaching the operator when a settings save finds an exchange
  * in the console's slot. */
@@ -1009,7 +1037,7 @@ interface JobManagerOptions {
 
 /** A captured CLI child that runs one at a time: the host-key probe, the relay
  * check, the signing fingerprint, the terms apply, the invitation mint, the
- * verification, and the settings save. */
+ * verification, the settings save, and the terms update. */
 type SingleFlightKind =
   | "hostKeyProbe"
   | "relayCheck"
@@ -1017,18 +1045,19 @@ type SingleFlightKind =
   | "termsApply"
   | "invite"
   | "verifyReceipt"
-  | "configSave";
+  | "configSave"
+  | "termsUpdate";
 
 /** The single-flight children that read or write the working folder's
  * `alcove.yaml` or `.alcove.key`, which hold both files from their checks
  * until the child exits ({@link JobManager.workingFolderFilesHolder}). */
 type WorkingFolderSingleFlightKind = Extract<
   SingleFlightKind,
-  "invite" | "termsApply" | "configSave"
+  "invite" | "termsApply" | "configSave" | "termsUpdate"
 >;
 
 const WORKING_FOLDER_SINGLE_FLIGHTS: ReadonlyArray<WorkingFolderSingleFlightKind> =
-  ["invite", "termsApply", "configSave"];
+  ["invite", "termsApply", "configSave", "termsUpdate"];
 
 /**
  * The single-exchange job manager and lifecycle. Owns the CLI driver, the event
@@ -2155,6 +2184,8 @@ export class JobManager {
         throw new ConfigurationSaveBusyError();
       case "termsApply":
         throw new TermsApplyBusyError();
+      case "termsUpdate":
+        throw new TermsUpdateBusyError();
       case undefined:
         return;
     }
@@ -2935,14 +2966,16 @@ export class JobManager {
    * run or another editor wrote since, such as a partner's recorded
    * fingerprint; and never while a run, a terms apply
    * ({@link applyTermsProposal}), a settings save
-   * ({@link saveOpenedConfigurationSettings}), or an invitation mint is using
-   * the file. Returns whether the file was written: a hand-back of the
-   * configuration the file already states writes nothing. A signed save of a file run in place that
+   * ({@link saveOpenedConfigurationSettings}), an invitation mint, or a terms
+   * update ({@link makeTermsUpdate}) is using the file. Returns whether the
+   * file was written: a hand-back of the configuration the file already
+   * states writes nothing. A signed save of a file run in place that
    * names no identity file writes the path `signing.identityLocation`
    * resolves to.
    *
    * @throws {ConfigurationHandBackRefusedError} when the file changed since,
-   *   or a run, a terms apply or a mint is using it, or the write is refused.
+   *   or a run, a terms apply, a mint or a terms update is using it, or the
+   *   write is refused.
    * @throws {ConfigurationSaveBusyError} while a settings save runs.
    * @throws {ConfigurationLoadRefusedError} when the mount no longer holds a
    *   configuration this hand-back applies to.
@@ -2970,6 +3003,10 @@ export class JobManager {
       case "invite":
         throw new ConfigurationHandBackRefusedError(
           CONFIGURATION_INVITATION_MINT_MESSAGE,
+        );
+      case "termsUpdate":
+        throw new ConfigurationHandBackRefusedError(
+          CONFIGURATION_TERMS_UPDATE_MESSAGE,
         );
       case undefined:
         break;
@@ -3004,8 +3041,9 @@ export class JobManager {
    * Write the own-side settings the steps changed into the opened
    * configuration's file by running `alcove config set` on it
    * ({@link runConfigSetChild}), one save at a time. Refused, with nothing
-   * run, while an exchange occupies the slot or a terms apply or a mint runs,
-   * where the file is not the bytes this console opened or last saved, and
+   * run, while an exchange occupies the slot or a terms apply, a mint or a
+   * terms update runs, where the file is not the bytes this console opened
+   * or last saved, and
    * where it is not an sftp or filedrop configuration. After a write, the configuration
    * is opened again from the new bytes, so a later run composes from what the
    * file now states; an open that refuses them still answers `saved`, with
@@ -3034,6 +3072,8 @@ export class JobManager {
         kind: "refused",
         message: CONFIGURATION_INVITATION_MINT_MESSAGE,
       };
+    if (holder === "termsUpdate")
+      return { kind: "refused", message: CONFIGURATION_TERMS_UPDATE_MESSAGE };
     const opened = this.openedConfiguration;
     if (
       opened === undefined ||
@@ -3074,6 +3114,62 @@ export class JobManager {
         throw error;
       }
       return { kind: "saved" };
+    });
+  }
+
+  /**
+   * Make a terms update from the opened configuration by running
+   * `alcove update` on the working folder's `alcove.yaml` and `.alcove.key`
+   * ({@link runTermsUpdateChild}), one request at a time. Nothing runs while
+   * another request holds those files, while a run is starting or its child
+   * has not exited, which may rotate the secret the update is made under, or
+   * where the file is not the bytes this console opened or last saved. Where
+   * a made update wrote the file (it fills or replaces
+   * `linkage_terms.payload.send`), the configuration is opened again from
+   * the new bytes, so a later save, apply or run is not refused as changed;
+   * an open that refuses them leaves nothing opened, and the next of those
+   * asks for the file to be opened again.
+   *
+   * @throws {ConsoleShuttingDownError} after {@link shutdown}.
+   */
+  async makeTermsUpdate(): Promise<TermsUpdateMakeResult> {
+    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    if (this.workingFolderFilesHolder() !== undefined) return { kind: "busy" };
+    const running = this.activeSlotRecord();
+    if (
+      this.slot?.phase === "starting" ||
+      (running !== null && running.terminal === null)
+    )
+      return { kind: "exchange-running" };
+    const opened = this.openedConfiguration;
+    if (
+      opened === undefined ||
+      !mountedConfigurationUnchanged(this.dataRoot, opened.source)
+    )
+      return { kind: "configuration-changed" };
+    const configPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.config);
+    const keyPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.key);
+    if (configPath === null || keyPath === null) return { kind: "failed" };
+    return this.runSingleFlight("termsUpdate", async (stop) => {
+      const result = await runTermsUpdateChild({
+        binaryPath: this.binaryPath,
+        configPath,
+        keyPath,
+        cwd: this.dataRoot,
+        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
+        stop,
+      });
+      if (
+        result.kind === "made" &&
+        !mountedConfigurationUnchanged(this.dataRoot, opened.source)
+      ) {
+        try {
+          this.openMountedConfiguration();
+        } catch (error) {
+          if (!(error instanceof ConfigurationLoadRefusedError)) throw error;
+        }
+      }
+      return result;
     });
   }
 

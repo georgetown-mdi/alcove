@@ -24,19 +24,20 @@ import {
 } from "@console/mountedConfiguration";
 import { CONNECTION_TUNING_DEFAULT } from "@console/connectionTuningModel";
 import { EXCHANGE_FILES_DEFAULT } from "@console/exchangeFilesModel";
+import { MAKE_TERMS_UPDATE_LABEL } from "@exchange/termsUpdateLabels";
 import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
 import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
 import { ReviewCreateSection } from "@exchange/ReviewCreateSection";
-
-import { workingFolderCommand } from "@psi/dockerRunCommand";
+import { TERMS_UPDATE_NEXT_STEP } from "@console/termsUpdateModel";
+import { TermsUpdateOffer } from "@console/TermsUpdateOffer";
 
 import { createAppMount } from "./renderApp";
-import { expectWorkingFolderCommandPerShell } from "./workingFolderCommandBlocks";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
 import type { AdvancedInviteDraft } from "@psi/authoring/advancedInvite";
 import type { ConnectionSettingsText } from "@recurring/managedConnectionSettingsModel";
 import type { EditedTermsWarning } from "@console/mountedConfiguration";
+import type { ReactNode } from "react";
 
 const INERT_COALESCE_NOTICE_NAME = "A default value will not be substituted";
 
@@ -64,6 +65,7 @@ function render(
     continuesOpenedExchange?: boolean;
     runWithheld?: string;
     editedTermsWarning?: EditedTermsWarning;
+    termsUpdateOffer?: ReactNode;
     connectionSettings?: Parameters<
       typeof ReviewCreateSection
     >[0]["connectionSettings"];
@@ -355,15 +357,10 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
   test("changed terms are warned of, and the run can still start", async () => {
     render(editorFromCsv("Dana Okafor", csv), {
       continuesOpenedExchange: true,
-      editedTermsWarning: {
-        message: WARNING,
-        command: workingFolderCommand(["update"]),
-      },
+      editedTermsWarning: { message: WARNING },
     });
 
     await expect.element(page.getByText(WARNING)).toBeInTheDocument();
-    // The alcove update command it names, for each shell.
-    expectWorkingFolderCommandPerShell(app.container, " update");
     await expect
       .element(page.getByText(EDITED_TERMS_TITLE).first())
       .toBeInTheDocument();
@@ -381,5 +378,86 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
       .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
       .toBeInTheDocument();
     expect(app.container.textContent).not.toContain(EDITED_TERMS_TITLE);
+  });
+
+  test("a made terms update is shown to copy, with the next step", async () => {
+    render(editorFromCsv("Dana Okafor", csv), {
+      continuesOpenedExchange: true,
+      termsUpdateOffer: createElement(TermsUpdateOffer, {
+        state: {
+          status: "done",
+          outcome: { kind: "made", update: "eyJraW5kIjoidCJ9.bWFj" },
+        },
+        onMake: () => undefined,
+        onReopen: () => undefined,
+      }),
+    });
+
+    await expect
+      .element(page.getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL }))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText(TERMS_UPDATE_NEXT_STEP))
+      .toBeInTheDocument();
+    await page.getByRole("button", { name: "Show full update" }).click();
+    await expect
+      .element(page.getByLabelText("Terms update", { exact: true }))
+      .toHaveValue("eyJraW5kIjoidCJ9.bWFj");
+    expect(app.container.textContent).not.toContain("warned");
+  });
+
+  test("a made terms update the command line warned about shows its warning beside the update", async () => {
+    render(editorFromCsv("Dana Okafor", csv), {
+      continuesOpenedExchange: true,
+      termsUpdateOffer: createElement(TermsUpdateOffer, {
+        state: {
+          status: "done",
+          outcome: {
+            kind: "made",
+            update: "eyJraW5kIjoidCJ9.bWFj",
+            cliWarning:
+              "the CLI last wrote on stderr: linkage_terms.payload.send " +
+              "is rewritten to match",
+          },
+        },
+        onMake: () => undefined,
+        onReopen: () => undefined,
+      }),
+    });
+
+    await expect
+      .element(page.getByText(TERMS_UPDATE_NEXT_STEP))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText(
+          "The command line warned while making the update. The CLI last " +
+            "wrote on stderr: linkage_terms.payload.send is rewritten to " +
+            "match.",
+        ),
+      )
+      .toBeInTheDocument();
+  });
+
+  test("a refused terms update shows the command line's reason and offers no update", async () => {
+    render(editorFromCsv("Dana Okafor", csv), {
+      continuesOpenedExchange: true,
+      termsUpdateOffer: createElement(TermsUpdateOffer, {
+        state: {
+          status: "done",
+          outcome: {
+            kind: "refused",
+            cliMessage: "alcove update: the shared secret has expired",
+          },
+        },
+        onMake: () => undefined,
+        onReopen: () => undefined,
+      }),
+    });
+
+    await expect
+      .element(page.getByText(/the shared secret has expired/))
+      .toBeInTheDocument();
+    expect(app.container.textContent).not.toContain(TERMS_UPDATE_NEXT_STEP);
   });
 });

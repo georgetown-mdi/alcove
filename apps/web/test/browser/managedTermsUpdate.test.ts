@@ -30,7 +30,6 @@ import { ManagedTermsUpdate } from "@recurring/ManagedTermsUpdate";
 
 import {
   IDENTIFIER_COLUMN_NOTE,
-  MAKE_TERMS_UPDATE_LABEL,
   MATCHING_COLUMN_NOTE,
   READ_TERMS_UPDATE_LABEL,
   SAVE_SENT_COLUMNS_LABEL,
@@ -40,6 +39,7 @@ import {
   TERMS_UPDATE_NOT_APPLIED_TEXT,
 } from "@recurring/managedTermsUpdateModel";
 import { ACCEPT_TERMS_CHANGE_LABEL } from "@recurring/managedTermsChangeModel";
+import { MAKE_TERMS_UPDATE_LABEL } from "@exchange/termsUpdateLabels";
 
 import {
   CLI_TERMS_UPDATE,

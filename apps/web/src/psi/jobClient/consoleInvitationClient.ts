@@ -26,7 +26,8 @@ import type { JobInvitationRequest } from "@jobContract/intentSchemas";
  * - `console-state`: a refusal token about the console's own state, as a
  *   job create names it.
  * - `busy`: an exchange holds the console, another invitation is being
- *   created, or a settings save or a terms apply is changing `alcove.yaml`.
+ *   created, or a settings save, a terms apply or a terms update is using
+ *   `alcove.yaml`.
  * - `failed`: any other answer, or none.
  *
  * `filesLeft` names the exchange files the console could not remove after a

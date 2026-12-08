@@ -203,6 +203,13 @@ import {
 import { MountedConfigurationCard } from "@console/MountedConfigurationCard";
 
 import {
+  CONSOLE_TERMS_UPDATE_IDLE,
+  termsUpdateOffered,
+} from "@console/termsUpdateModel";
+import { TermsUpdateOffer } from "@console/TermsUpdateOffer";
+import { makeConsoleTermsUpdate } from "@psi/jobClient/termsUpdateClient";
+
+import {
   INVITER_SCREEN_INITIAL,
   INVITER_SPINE_ORDER,
   inviterScreenReducer,
@@ -315,6 +322,7 @@ import type {
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { ColumnSamples } from "@psi/columnSamples";
 import type { ConfigurationSaveState } from "@console/mountedConfiguration";
+import type { ConsoleTermsUpdateState } from "@console/termsUpdateModel";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { InviterSpineStep } from "./inviterScreenModel";
 import type { PendingInvitation } from "./pendingInvitation";
@@ -791,6 +799,25 @@ export function InviterScreen() {
     loadedTermsFile !== undefined &&
     loadedTermsFile === acquired &&
     termsEditedSinceOpened(loadedTermsBaseline, editor);
+  // A terms update made from the opened configuration as the file states it,
+  // cleared when the configuration is opened again or closed, or the steps'
+  // terms change, so a shown update is always the file's; an answer that
+  // arrives after such a change is dropped.
+  const [termsUpdate, setTermsUpdate] = useState<ConsoleTermsUpdateState>(
+    CONSOLE_TERMS_UPDATE_IDLE,
+  );
+  const termsUpdateGeneration = useRef(0);
+  useEffect(() => {
+    termsUpdateGeneration.current += 1;
+    setTermsUpdate(CONSOLE_TERMS_UPDATE_IDLE);
+  }, [mountedConfiguration.status, openedTermsEdited]);
+  async function makeTermsUpdate(): Promise<void> {
+    const generation = termsUpdateGeneration.current;
+    setTermsUpdate({ status: "making" });
+    const outcome = await makeConsoleTermsUpdate();
+    if (generation !== termsUpdateGeneration.current) return;
+    setTermsUpdate({ status: "done", outcome });
+  }
   // An opened sftp or filedrop configuration runs from a copy in the job's
   // folder, so its own Save writes the steps' own settings into the file;
   // starting a run does not. The two choices narrowed to the terms are sent
@@ -2379,6 +2406,19 @@ export function InviterScreen() {
                   termsEdited: openedTermsEdited,
                   continuesOpenedExchange,
                 })}
+                {...(termsUpdateOffered(mountedConfiguration, {
+                  termsEdited: openedTermsEdited,
+                })
+                  ? {
+                      termsUpdateOffer: (
+                        <TermsUpdateOffer
+                          state={termsUpdate}
+                          onMake={() => void makeTermsUpdate()}
+                          onReopen={() => void openMountedConfiguration()}
+                        />
+                      ),
+                    }
+                  : {})}
                 connectionSettingsHeld={connectionSettingsHeldNotice(
                   mountedConfiguration,
                 )}

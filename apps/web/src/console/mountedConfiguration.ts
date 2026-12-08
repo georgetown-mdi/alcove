@@ -4,7 +4,7 @@ import {
   PREVIOUS_CONFIGURATION_FILE_NAME,
   runsInPlace,
 } from "@jobContract/intentSchemas";
-import { workingFolderCommand } from "@psi/dockerRunCommand";
+import { MAKE_TERMS_UPDATE_LABEL } from "@exchange/termsUpdateLabels";
 
 import {
   HELD_TERMS_SETTINGS,
@@ -24,7 +24,6 @@ import type { ReceiptsDraft, ReceiptsSigningMode } from "@psi/receiptsModel";
 import type { JobChannel } from "@jobContract/intentSchemas";
 import type { LoadedAuthoringState } from "./loadedConfig";
 import type { WebRTCEndpoint } from "@alcove/core";
-import type { WorkingFolderCommandLines } from "@psi/dockerRunCommand";
 
 /**
  * The console's offer to open the command-line configuration sitting in its
@@ -413,23 +412,22 @@ export function runWithheldReason(
  * ({@link editedTermsWarning}). */
 export const EDITED_TERMS_TITLE = "Your partner holds the terms you opened";
 
-/** The command making a terms update from the alcove.yaml in the operator's
- * working folder. Their partner's own command is named bare, since how the
- * partner runs Alcove is theirs. */
-const TERMS_UPDATE_COMMAND = workingFolderCommand(["update"]);
+/** How the edited-terms warning ({@link editedTermsWarning}) says to change
+ * the terms with the partner: in the file, then the review step's action. */
+const CHANGE_TERMS_IN_FILE =
+  "edit alcove.yaml, open it again, and choose " +
+  `${MAKE_TERMS_UPDATE_LABEL}.`;
 
-/** The edited-terms warning ({@link editedTermsWarning}): what it says, and
- * the `alcove update` command its message points to. */
+/** The edited-terms warning ({@link editedTermsWarning}). */
 export interface EditedTermsWarning {
   message: string;
-  command: WorkingFolderCommandLines;
 }
 
 /**
  * What the review step says when the terms the draft builds are not the terms
  * the opened configuration built (`termsEditedSinceOpened`): the partner holds
- * the file's terms and refuses an exchange wherever the two differ, and
- * `alcove update` with `alcove apply` is how both sides change them. The
+ * the file's terms and refuses an exchange wherever the two differ, and a
+ * terms update made from the edited file is how both sides change them. The
  * operator can still start the run.
  *
  * Undefined where no edit reaches the partner that way: nothing is open, the
@@ -455,20 +453,14 @@ export function editedTermsWarning(
         "Starting the exchange saves these terms to alcove.yaml, and your " +
         "partner refuses the run until they apply them. To keep the terms " +
         "your partner holds, undo the change before you start. To change " +
-        "them, start, then run the alcove update command below for your " +
-        "system and send what it prints to your partner to apply with " +
-        "alcove apply.",
-      command: TERMS_UPDATE_COMMAND,
+        `them, ${CHANGE_TERMS_IN_FILE}`,
     };
   return {
     message:
       changed +
       "This run is refused wherever the two differ. To run the terms your " +
       "partner holds, undo the change, or close the configuration and open " +
-      "it again. To change the terms, edit alcove.yaml, run the alcove " +
-      "update command below for your system, and send what it prints to " +
-      "your partner to apply with alcove apply.",
-    command: TERMS_UPDATE_COMMAND,
+      `it again. To change the terms, ${CHANGE_TERMS_IN_FILE}`,
   };
 }
 

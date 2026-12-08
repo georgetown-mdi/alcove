@@ -30,7 +30,6 @@ import {
   mountedConfigurationNotices,
   mountedConfigurationOfferable,
 } from "./mountedConfiguration";
-import { WorkingFolderCommandLines } from "./WorkingFolderCommandLines";
 
 import type {
   EditedTermsWarning,
@@ -145,13 +144,7 @@ export function EditedTermsNotice({
           icon={<IconAlertTriangle aria-hidden />}
           title={EDITED_TERMS_TITLE}
         >
-          <Stack gap={4}>
-            <Text size="sm">{warning.message}</Text>
-            <WorkingFolderCommandLines
-              command={warning.command}
-              ariaLabel="terms update command"
-            />
-          </Stack>
+          <Text size="sm">{warning.message}</Text>
         </Alert>
       )}
     </>
