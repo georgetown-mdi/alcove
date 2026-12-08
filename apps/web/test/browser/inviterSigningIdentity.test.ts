@@ -39,6 +39,22 @@ vi.mock("@psi/exchangeLifecycle", async (importOriginal) =>
   (await import("./moduleMocks")).exchangeLifecycleMock(importOriginal),
 );
 
+// The parameters each mint was given, before it delegates to the real
+// generateInvitation.
+const mints = vi.hoisted(() => [] as Array<Record<string, unknown>>);
+vi.mock("@psi/invitation", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    generateInvitation: (params: Record<string, unknown>) => {
+      mints.push(params);
+      return (actual.generateInvitation as (p: unknown) => Promise<unknown>)(
+        params,
+      );
+    },
+  };
+});
+
 const INVITER_CSV =
   "client_id,first_name,last_name,dob\n" +
   "1,Ann,Lee,01/02/1990\n2,Bo,Ray,03/04/1985\n";
@@ -59,6 +75,7 @@ beforeEach(async () => {
 afterEach(async () => {
   app.unmount();
   lifecycleCalls.length = 0;
+  mints.length = 0;
   vi.mocked(listenAsInviter).mockReset();
   window.sessionStorage.clear();
   window.localStorage.clear();
@@ -166,5 +183,28 @@ describe("InviterScreen: the signing identity of an invitation", () => {
       recordFingerprint: first.identity.fingerprint,
       tokenFingerprint: first.identity.fingerprint,
     });
+  });
+
+  test("the chosen identity's fingerprint is what the mint is given", async () => {
+    const { identity, file } = await createSigningIdentity("Dana Okafor");
+    file.discard();
+    await openReview();
+    await signWith(identity.fingerprint);
+
+    await create();
+
+    expect(mints).toHaveLength(1);
+    expect(mints[0]).toMatchObject({
+      inviterSigningFingerprint: identity.fingerprint,
+    });
+  });
+
+  test("no identity chosen, the mint is given no fingerprint", async () => {
+    await openReview();
+
+    await create();
+
+    expect(mints).toHaveLength(1);
+    expect(mints[0]).not.toHaveProperty("inviterSigningFingerprint");
   });
 });
