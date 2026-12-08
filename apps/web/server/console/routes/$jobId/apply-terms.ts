@@ -11,10 +11,11 @@ import { defineJobRoute } from "../../jobRoute";
  * wrote (docs/spec/SERVER_JOB_SUBPROCESS.md, "Applying a partner's terms change").
  *
  * No request body. `404` on a malformed or unknown id and on a job with no
- * proposal to apply; `409` (empty body) while an apply runs or the run's
- * child has not exited; `503` once the console is shutting down. A completed
- * attempt is `200 { "status" }`: `applied`, `refused`, `timeout`, `error`,
- * `configuration-changed`, `proposal-changed`, or `run-terms-differ`.
+ * proposal to apply; `409` (empty body) while an apply, a settings save, or
+ * an invitation mint runs, or the run's child has not exited; `503` once the
+ * console is shutting down. A completed attempt is `200 { "status" }`:
+ * `applied`, `refused`, `timeout`, `error`, `configuration-changed`,
+ * `proposal-changed`, or `run-terms-differ`.
  */
 export const route = defineJobRoute({
   path: "/api/jobs/$jobId/apply-terms",

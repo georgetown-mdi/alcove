@@ -84,6 +84,13 @@ export const CONFIGURATION_TERMS_APPLY_MESSAGE =
   "working folder, so your changes were not saved. When it finishes, open " +
   "alcove.yaml again and redo your changes.";
 
+/** The message reaching the operator when an invitation is being created in
+ * the working folder, which replaces the file. */
+export const CONFIGURATION_INVITATION_MINT_MESSAGE =
+  "An invitation is being created in your working folder, so your changes " +
+  "were not saved. When it finishes, open alcove.yaml again and redo your " +
+  "changes.";
+
 /**
  * Write `handBack` into the mounted configuration: re-read the file, compose
  * the edited settings over it with its connection unchanged, and replace it.

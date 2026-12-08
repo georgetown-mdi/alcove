@@ -9,6 +9,7 @@ import { waitFor } from "@alcove/testkit/waitFor";
 
 import {
   CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
+  CONFIGURATION_INVITATION_MINT_MESSAGE,
   CONFIGURATION_TERMS_APPLY_MESSAGE,
 } from "@jobs/configHandBack";
 import {
@@ -16,18 +17,28 @@ import {
   EXCHANGE_RUNNING_SAVE_MESSAGE,
   JobManager,
   SETTINGS_SAVE_CHANNEL_MESSAGE,
+  TermsApplyBusyError,
 } from "@jobs/jobManager";
 import { configSetArgv, runConfigSetChild } from "@jobs/settingsChild";
+import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
 
 import {
   STUB_CLI_PATH,
   VALID_SHARED_SECRET,
+  acceptStubEnv,
+  inviteInputDir,
+  inviteStubEnv,
   trackScratchDirs,
+  validFiledropAcceptanceIntent,
   validIntent,
   validLinkageTerms,
+  validWebrtcInvitationRequest,
 } from "../../utils/jobFixtures";
 
-import type { JobFiledropExchangeIntent } from "@jobContract/intentSchemas";
+import type {
+  JobFiledropExchangeIntent,
+  JobFiledropInvitationRequest,
+} from "@jobContract/intentSchemas";
 import type { JobRecord } from "@jobs/jobManager";
 
 const { scratchDir, cleanup: removeScratchDirs } = trackScratchDirs();
@@ -379,5 +390,154 @@ describe("saving an opened configuration's settings", () => {
       await manager.saveOpenedConfigurationSettings({ pollIntervalMs: 100 }),
     ).toEqual({ kind: "refused", message: CONFIGURATION_TERMS_APPLY_MESSAGE });
     expect(await applying).toEqual({ kind: "applied" });
+  });
+});
+
+describe("one request at a time holds the working folder's files", () => {
+  function filedropInvitationRequest(): JobFiledropInvitationRequest {
+    const { signalingServer: _server, ...base } =
+      validWebrtcInvitationRequest();
+    return { ...base, channel: "filedrop" };
+  }
+
+  function folderBytes(root: string): Record<string, string> {
+    return Object.fromEntries(
+      fs
+        .readdirSync(root, { withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => [
+          entry.name,
+          fs.readFileSync(path.join(root, entry.name), "utf8"),
+        ]),
+    );
+  }
+
+  /** A manager over a working folder holding the unused filedrop invitation
+   * it minted, opened, whose `invite` and `config set` children each run for
+   * a while after they read and write. */
+  async function mintedFolder(
+    stub: NodeJS.ProcessEnv = {},
+  ): Promise<{ manager: JobManager; root: string }> {
+    const root = scratchDir("config-save-minted");
+    const manager = new JobManager({
+      dataRoot: root,
+      binaryPath: STUB_CLI_PATH,
+      jobInputDir: inviteInputDir(scratchDir),
+      jobRendezvousDir: scratchDir("rvz"),
+      childEnv: {
+        ...(await inviteStubEnv()),
+        STUB_DELAY_MS: "300",
+        STUB_CONFIG_SET_DELAY_MS: "300",
+        ...stub,
+      },
+    });
+    managers.push(manager);
+    await manager.mintInvitation(filedropInvitationRequest());
+    manager.openMountedConfiguration();
+    return { manager, root };
+  }
+
+  test("a mint is refused while a settings save runs, and the minted pair is kept", async () => {
+    const { manager, root } = await mintedFolder();
+    const before = folderBytes(root);
+    const saving = manager.saveOpenedConfigurationSettings({
+      pollIntervalMs: 100,
+    });
+    await expect(
+      manager.mintInvitation(filedropInvitationRequest()),
+    ).rejects.toBeInstanceOf(ConfigurationSaveBusyError);
+    expect(folderBytes(root)).toEqual(before);
+    expect(await saving).toEqual({ kind: "unchanged" });
+    expect(folderBytes(root)).toEqual(before);
+  });
+
+  test("a settings save and a hand-back are refused while a mint runs, and neither writes", async () => {
+    const record = path.join(scratchDir("record"), "config-set.json");
+    const { manager, root } = await mintedFolder({
+      STUB_CONFIG_SET_RECORD_FILE: record,
+    });
+    const minting = manager.mintInvitation(filedropInvitationRequest());
+    expect(
+      await manager.saveOpenedConfigurationSettings({ pollIntervalMs: 100 }),
+    ).toEqual({
+      kind: "refused",
+      message: CONFIGURATION_INVITATION_MINT_MESSAGE,
+    });
+    expect(() =>
+      manager.handBackOpenedConfiguration({
+        linkageTerms: validLinkageTerms(),
+        signing: { mode: "certificate" },
+      }),
+    ).toThrow(CONFIGURATION_INVITATION_MINT_MESSAGE);
+    const minted = await minting;
+    expect(minted.token).not.toBe("");
+    expect(fs.existsSync(record)).toBe(false);
+    expect(Object.keys(folderBytes(root)).sort()).toEqual(
+      [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key].sort(),
+    );
+  });
+
+  test("a create and a mint are refused while a terms apply runs, and neither writes", async () => {
+    const root = mountedRoot();
+    const manager = managerFor(root, {
+      STUB_EXIT_CODE: "64",
+      STUB_TERMS_PROPOSAL: "proposal",
+      STUB_APPLY_DELAY_MS: "300",
+      STUB_APPLY_EXIT_CODE: "0",
+      STUB_FD3_EVENTS: JSON.stringify([
+        {
+          v: 1,
+          type: "error",
+          category: "config",
+          message: "this run is not attended.",
+          termsChange: { proposalWritten: true, otherTerms: [] },
+        },
+      ]),
+    });
+    manager.openMountedConfiguration();
+    const id = await manager.createJob(openedIntent());
+    await settledRun(manager, id);
+    const before = folderBytes(root);
+
+    const applying = manager.applyTermsProposal(id);
+    await manager.deleteJob(id);
+    expect(manager.occupiedSlotId()).toBeNull();
+    await expect(manager.createJob(openedIntent())).rejects.toBeInstanceOf(
+      TermsApplyBusyError,
+    );
+    await expect(
+      manager.mintInvitation(filedropInvitationRequest()),
+    ).rejects.toBeInstanceOf(TermsApplyBusyError);
+    expect(manager.occupiedSlotId()).toBeNull();
+    await applying;
+    expect(folderBytes(root)).toEqual(before);
+  });
+
+  test("discarding an acceptance's run while a settings save runs leaves its pair", async () => {
+    const root = scratchDir("config-save-accepted");
+    const manager = new JobManager({
+      dataRoot: root,
+      binaryPath: STUB_CLI_PATH,
+      jobInputDir: inviteInputDir(scratchDir),
+      jobRendezvousDir: scratchDir("rvz"),
+      childEnv: {
+        ...acceptStubEnv({ connection: { channel: "filedrop", path: "x" } }),
+        STUB_FD3_EVENTS: JSON.stringify([]),
+        STUB_CONFIG_SET_DELAY_MS: "300",
+      },
+    });
+    managers.push(manager);
+    const id = await manager.createJob(validFiledropAcceptanceIntent());
+    await settledRun(manager, id);
+    manager.openMountedConfiguration();
+    const before = folderBytes(root);
+
+    const saving = manager.saveOpenedConfigurationSettings({
+      pollIntervalMs: 100,
+    });
+    expect(await manager.deleteJob(id)).toBe(true);
+    expect(folderBytes(root)).toEqual(before);
+    expect(await saving).toEqual({ kind: "unchanged" });
+    expect(folderBytes(root)).toEqual(before);
   });
 });
