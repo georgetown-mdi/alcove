@@ -523,66 +523,6 @@ describe("the open configuration over the files it is derived across", () => {
       .not.toBeInTheDocument();
   });
 
-  test("a saved-back configuration offers no terms update, edited, saved or undone", async () => {
-    stubConfigRoute(
-      {
-        status: 200,
-        body: {
-          ...(openedBody({
-            channel: "webrtc",
-            signalingServer: "wss://signal.example.org/api/",
-            linkageTerms: CONFIG_DOCUMENT.linkageTerms,
-            metadata: STATED_COLUMNS,
-          }) as Record<string, unknown>),
-          keyFileFault: "absent",
-        },
-      },
-      { files: [CLIENTS_FILE] },
-    );
-    app.render(createElement(InviterScreen));
-    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
-    await openConfiguration();
-    await commitFile();
-    await page
-      .getByRole("button", { name: "Continue to matching & sharing" })
-      .click();
-    const direction = page.getByLabelText("Who receives the matched results");
-    const continueToReview = page.getByRole("button", {
-      name: "Continue to review & create",
-    });
-    const makeTermsUpdate = page.getByRole("button", {
-      name: MAKE_TERMS_UPDATE_LABEL,
-    });
-    await continueToReview.click();
-    await expect
-      .element(
-        page.getByRole("button", { name: "Save changes to alcove.yaml" }),
-      )
-      .toBeInTheDocument();
-    await page.getByRole("button", { name: "Change results go to" }).click();
-    const opened = (direction.element() as HTMLSelectElement).value;
-    await userEvent.selectOptions(
-      direction,
-      opened === "inviter" ? "partner" : "inviter",
-    );
-    await continueToReview.click();
-    await page
-      .getByRole("button", { name: "Save changes to alcove.yaml" })
-      .click();
-    await expect
-      .element(page.getByText(CONFIGURATION_SAVED).first())
-      .toBeInTheDocument();
-    await page.getByRole("button", { name: "Change results go to" }).click();
-    await userEvent.selectOptions(direction, opened);
-    await continueToReview.click();
-    await expect
-      .element(
-        page.getByRole("button", { name: "Save changes to alcove.yaml" }),
-      )
-      .toBeInTheDocument();
-    await expect.element(makeTermsUpdate).not.toBeInTheDocument();
-  });
-
   test("a refused save of a held run shows the refusal escaped", async () => {
     const refusal = "Change\u202e them\u200b.";
     stubConfigRoute(

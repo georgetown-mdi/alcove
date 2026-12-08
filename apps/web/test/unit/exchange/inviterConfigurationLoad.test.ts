@@ -24,19 +24,16 @@ import { RECEIPTS_DEFAULT, receiptsIntentFields } from "@psi/receiptsModel";
 import {
   CONFIGURATION_LOAD_SEALED,
   MOUNTED_CONFIGURATION_UNREAD,
-  configurationSaveState,
   editedTermsWarning,
   mountedConfigurationNotices,
   mountedConfigurationOfferable,
   runWithheldReason,
-  termsFileHolds,
 } from "@console/mountedConfiguration";
 import {
   INITIAL_CSV_DELIMITER_CHOICE,
   resolveCsvDelimiter,
 } from "@components/csvDelimiterChoice";
 import {
-  canonicalPartnerBoundTerms,
   csvDelimiterFromDocument,
   editorWithLoadedTerms,
   termsEditedSinceOpened,
@@ -2012,60 +2009,6 @@ describe("the terms an opened configuration built are compared, not tracked", ()
     expect(renamed.editor?.draft.identity).toBe("County Health, renamed");
     expect(edited(renamed)).toBe(false);
     expect(edited(withOutputDirection(renamed, other))).toBe(true);
-  });
-
-  describe("against the file after a written save", () => {
-    type ConfigurationSaveState = ReturnType<typeof configurationSaveState>;
-
-    function differsFromFile(
-      state: InviterScreenState,
-      save: ConfigurationSaveState,
-    ): boolean {
-      if (state.editor === undefined)
-        throw new Error("expected a seated editor");
-      return termsEditedSinceOpened(
-        termsFileHolds(state.loadedTermsBaseline, save),
-        state.editor,
-      );
-    }
-
-    function writtenSaveOf(state: InviterScreenState): ConfigurationSaveState {
-      if (state.editor === undefined)
-        throw new Error("expected a seated editor");
-      return configurationSaveState(
-        { kind: "written" },
-        { saved: true },
-        { termsSent: canonicalPartnerBoundTerms(state.editor) },
-      );
-    }
-
-    const changed = withOutputDirection(applied, other);
-    const idle: ConfigurationSaveState = { status: "idle" };
-
-    test("with no save, the file holds the terms the open placed", () => {
-      expect(differsFromFile(applied, idle)).toBe(false);
-      expect(differsFromFile(changed, idle)).toBe(true);
-    });
-
-    test("a saved change is the file's, so the steps holding it match the file", () => {
-      const saved = writtenSaveOf(changed);
-      expect(differsFromFile(changed, saved)).toBe(false);
-      expect(edited(changed)).toBe(true);
-    });
-
-    test("a saved change undone on the steps differs from the file", () => {
-      const saved = writtenSaveOf(changed);
-      if (direction === undefined) throw new Error("expected a direction");
-      const undone = withOutputDirection(changed, direction);
-      expect(edited(undone)).toBe(false);
-      expect(differsFromFile(undone, saved)).toBe(true);
-    });
-
-    test("a save that sent no terms leaves the open's terms as the file's", () => {
-      const saved = configurationSaveState({ kind: "written" }, { saved: 1 });
-      expect(differsFromFile(applied, saved)).toBe(false);
-      expect(differsFromFile(changed, saved)).toBe(true);
-    });
   });
 
   test("the terms applied over the next file are the new comparison", () => {

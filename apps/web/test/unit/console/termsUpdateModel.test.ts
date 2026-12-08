@@ -6,7 +6,10 @@ import {
   termsUpdateStatusLine,
   termsUpdateWarningNotice,
 } from "@console/termsUpdateModel";
-import { withNewInvitation } from "@console/mountedConfiguration";
+import {
+  runWithheldReason,
+  withNewInvitation,
+} from "@console/mountedConfiguration";
 
 import type { MountedConfigurationState } from "@console/mountedConfiguration";
 
@@ -55,6 +58,30 @@ describe("the offer", () => {
       { status: "absent" },
       { status: "refused", error: "no" },
     ] as Array<MountedConfigurationState>)
+      expect(termsUpdateOffered(state, { termsEdited: false })).toBe(false);
+  });
+
+  test("is never shown where the console offers to save the configuration back", () => {
+    const states: Array<MountedConfigurationState> = [];
+    for (const channel of ["sftp", "filedrop", "webrtc"] as const)
+      for (const runsInPlace of [false, true])
+        for (const keyFileFault of [
+          undefined,
+          "absent",
+          "invalid",
+          "newer",
+        ] as const)
+          states.push({
+            ...OPENED,
+            channel,
+            ...(runsInPlace ? { runsInPlace: true } : {}),
+            ...(keyFileFault !== undefined ? { keyFileFault } : {}),
+          });
+    const savedBack = states.filter(
+      (state) => runWithheldReason(state) !== undefined,
+    );
+    expect(savedBack.length).toBeGreaterThan(0);
+    for (const state of savedBack)
       expect(termsUpdateOffered(state, { termsEdited: false })).toBe(false);
   });
 });
