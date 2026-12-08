@@ -273,8 +273,9 @@ export function builder(cmd: Argv): Argv {
         "sftp invitation only: the wss:// url of the SFTP relay in front of " +
         "the server, which the invitation names so a partner using the web " +
         "app can reach the server (for example " +
-        "wss://sftp-relay.example.org/sftp). The command itself connects " +
-        "over SSH and does not use it.",
+        "wss://sftp-relay.example.org/sftp). Default: connection.sftp_relay " +
+        "of the configuration; an online invitation saves it there. The " +
+        "command itself connects over SSH and does not use it.",
     });
 }
 
@@ -1033,7 +1034,7 @@ async function validateOnlineInvite(
   const serverURL = isWebAppAddress(url)
     ? await resolveWebAppSignalingServer(url)
     : url;
-  const connection = withWebRTCPeerRole(
+  const urlConnection = withWebRTCPeerRole(
     inviterConnectionFromURL(
       serverURL,
       connectionOverridesFrom(options),
@@ -1041,6 +1042,12 @@ async function validateOnlineInvite(
     ),
     "inviter",
   );
+  // The saved configuration keeps --sftp-relay as connection.sftp_relay, as it
+  // keeps --turn and --stun, so an invite from it later names the same relay.
+  const connection =
+    urlConnection.channel === "sftp" && params.sftpRelay !== undefined
+      ? { ...urlConnection, sftpRelay: params.sftpRelay }
+      : urlConnection;
   // Read before the invitation is printed: an unreadable file must not leave
   // a printed invitation behind.
   const credentials = readConnectionCredentials(connection);
@@ -1390,7 +1397,9 @@ async function validateInviteFromConfig(
           endpointFieldsComplete,
         )
       : undefined;
-  const connectionEndpoint = withSftpRelay(
+  // An sftp endpoint names the configuration's connection.sftp_relay, which
+  // --sftp-relay replaces for this invitation alone.
+  const configEndpoint =
     connection?.channel === "webrtc"
       ? offlineWebRTCEndpoint(connection)
       : connection !== undefined && provisionedAddress !== undefined
@@ -1400,10 +1409,25 @@ async function validateInviteFromConfig(
               fileSyncConnectionStatingHost(fileSyncConnection),
               params.folderNames ?? {},
             )
-          : undefined,
+          : undefined;
+  const connectionEndpoint = withSftpRelay(
+    configEndpoint,
     params.sftpRelay,
     log,
   );
+  if (
+    configEndpoint?.channel === "sftp" &&
+    configEndpoint.relayUrl !== undefined &&
+    params.sftpRelay !== undefined &&
+    params.sftpRelay !== configEndpoint.relayUrl
+  )
+    log.info(
+      "the invitation names the SFTP relay --sftp-relay gives, in place of " +
+        "connection.sftp_relay in " +
+        `${redactAndRenderOperatorSuppliedText(
+          operatorSuppliedText(options.configFile),
+        )}, which is unchanged.`,
+    );
   warnFolderNamesIgnored(params.folderNames ?? {}, connectionEndpoint, log);
   if (connectionEndpoint?.channel === "filedrop")
     log.info(filedropFolderNamesNotice(connectionEndpoint));

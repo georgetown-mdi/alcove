@@ -1,0 +1,9 @@
+# connection.sftp_relay in the exchange file, and the older-CLI measurement.
+- One function judges the url in the token and the browser party's own override alike: `sftpRelayUrlRefusal` (`packages/core/src/config/sftpRelayUrl.ts`), which returns an `SftpRelayUrlError` naming the rule it broke in `problem`, checked in this order: -> One function judges the url in the token, the CLI configuration's `connection.sftp_relay`, `--sftp-relay`, and the browser party's own override alike: `sftpRelayUrlRefusal` (`packages/core/src/config/sftpRelayUrl.ts`), which returns an `SftpRelayUrlError` naming the rule it broke in `problem`, checked in this order:
+- A CLI inviter writes it with `alcove invite --sftp-relay` (`apps/cli/src/commands/invite.ts`); a browser inviter writes its own, below. -> A CLI inviter writes it from the configuration's `connection.sftp_relay`, or from `alcove invite --sftp-relay` in its place (`apps/cli/src/commands/invite.ts`); a browser inviter writes its own, below.
+- - -> A configuration whose `sftp_relay` breaks the rule is refused when it is read, with the rule's message starting with `sftp_relay`.
+- - -> `alcove invite` is outside that property where it reads a connection block alone, measured for `connection.sftp_relay`.
+- - -> A CLI built before the field was run on a file whose sftp connection holds it:
+- - -> `alcove exchange` refused the file at load, exit 64, with `connection: Unrecognized key: "sftp_relay"` and the newer-version sentence below, before any connection opened.
+- - -> `alcove invite`, offline from the same file, read the connection block alone, whose parse drops the key without a report.
+- - -> It exited 0 and printed an invitation naming the server and no SFTP relay, so a partner using the web app reaches the server only through a relay of their own.

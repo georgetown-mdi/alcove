@@ -781,6 +781,29 @@ An invite that stops after the call may leave a server the endpoint created and 
 - When the endpoint's answer is a usable address that this configuration's `server` block cannot hold -- a returned `path` beside `inbound_path`, for example -- the refusal names the created server's host (never the returned path, which may hold a token).
 - When the answer itself is refused -- by its status, or as too large, not JSON, or holding a field out of range or any other field -- or does not arrive in time, Alcove has no address it can show. The endpoint's own logs are the lead for finding the server and removing it.
 
+### `connection.sftp_relay`
+
+*Type:* string  
+*Required:* no  
+*Applies to:* `sftp`
+
+The `wss://` address of the [SFTP relay](COMMUNICATION.md#websocket-to-tcp-proxy) in front of `connection.server`, for a partner who accepts in the web app: a browser cannot open a connection to an SFTP server itself, so it reaches the server through that relay.
+
+- **Form.** The rule [`--sftp-relay`](CLI.md#offline-invitation) applies: a `wss://` url naming a host, an optional port, and a path, in canonical form, with no user name, query, fragment, or port 0. Any other is a usage error (exit 64) naming `sftp_relay` ([INVITATION_TOKEN.md](spec/INVITATION_TOKEN.md#the-sftp-relay-url)).
+- **In an invitation.** `alcove invite` names it in the invitation it makes from this configuration; `--sftp-relay` replaces it for that invitation and leaves the file unchanged. An online invite over an `sftp://` or `ssh://` URL writes its `--sftp-relay` here in the configuration it saves.
+- **In a run.** A command-line run connects to the server over SSH and does not read it.
+
+```yaml
+connection:
+  channel: sftp
+  sftp_relay: "wss://sftp-relay.example.org/sftp"
+  server:
+    host: sftp.example.org
+    path: /exchanges/agency-a-agency-b/
+    username: alcove
+    private_key: "@/run/secrets/id_ed25519"
+```
+
 ### `connection.role`
 
 *Type:* string (`inviter` | `acceptor`)  

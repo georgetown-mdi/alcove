@@ -129,7 +129,7 @@ An `sftp` endpoint's `relayUrl` names that relay, beside the server's `host`, `p
 A browser party dials the relay the invitation names, and the relay connects only to the target fixed at its own start: the invitation chooses which relay the browser dials, and the relay's operator, not the url, chooses where that relay connects.
 
 **The rule.**
-One function judges the url in the token and the browser party's own override alike: `sftpRelayUrlRefusal` (`packages/core/src/config/sftpRelayUrl.ts`), which returns an `SftpRelayUrlError` naming the rule it broke in `problem`, checked in this order:
+One function judges the url in the token, the CLI configuration's `connection.sftp_relay`, `--sftp-relay`, and the browser party's own override alike: `sftpRelayUrlRefusal` (`packages/core/src/config/sftpRelayUrl.ts`), which returns an `SftpRelayUrlError` naming the rule it broke in `problem`, checked in this order:
 
 | `problem` | Refused |
 | --- | --- |
@@ -158,7 +158,8 @@ The canonical-form rule catches every other rewrite the parser makes, such as an
 **Who sets it, and what it can do.**
 
 - **The partner.** The url in the token is remote partner content, judged at decode and at mint.
-  A CLI inviter writes it with `alcove invite --sftp-relay` (`apps/cli/src/commands/invite.ts`); a browser inviter writes its own, below.
+  A CLI inviter writes it from the configuration's `connection.sftp_relay`, or from `alcove invite --sftp-relay` in its place (`apps/cli/src/commands/invite.ts`); a browser inviter writes its own, below.
+  A configuration whose `sftp_relay` breaks the rule is refused when it is read, with the rule's message starting with `sftp_relay`.
   `--sftp-relay` does not check that a browser can run the connection it names: a browser partner refuses, at decode, separate inbound and outbound directories, a server not named by a plain host, and a declared `inviterRetainsFiles`.
   The hosted web app's acceptor dials it unless that browser sets its own url (owner ruling, 2026-12-01); a token whose url breaks the rule is refused at decode, before any connection, as an invitation that could not be read (`invitationDecodeRefusal`, `apps/web/src/exchange/invitationDecodeRefusal.ts`).
   The CLI and the console connect to the server over TCP and do not read it.

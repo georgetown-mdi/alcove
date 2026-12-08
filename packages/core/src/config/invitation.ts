@@ -23,7 +23,7 @@ import { DialPortSchema } from "./dialPort.js";
 import { parseBoundedJson } from "../utils/boundedJson.js";
 import { fromBase64Url, toBase64Url } from "../utils/crypto.js";
 import { UsageError } from "../errors.js";
-import { sftpRelayUrlRefusal } from "./sftpRelayUrl.js";
+import { sftpRelayUrlSchema } from "./sftpRelayUrl.js";
 import {
   declaredFormatVersion,
   droppedMemberIssues,
@@ -243,18 +243,7 @@ const SFTPEndpointSchema = z.strictObject(
       .min(1)
       .check(maxCodeUnits(MAX_ENDPOINT_PATH_LENGTH))
       .optional(),
-    relayUrl: z
-      .string()
-      .superRefine((url, ctx) => {
-        const refusal = sftpRelayUrlRefusal(url, "relayUrl");
-        if (refusal !== undefined)
-          ctx.addIssue({
-            code: "custom",
-            message: refusal.message,
-            params: { sftpRelayUrlProblem: refusal.problem },
-          });
-      })
-      .optional(),
+    relayUrl: sftpRelayUrlSchema("relayUrl").optional(),
     // No identity field: the acceptor configures its SSH identity in its own
     // connection block.
   },

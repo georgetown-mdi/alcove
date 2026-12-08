@@ -1,0 +1,129 @@
+import { describe, expect, test } from "vitest";
+import YAML from "yaml";
+
+import { safeParseConnectionConfig } from "../../src/config/connection";
+import type { SFTPConnectionConfig } from "../../src/config/connection";
+import { endpointFromConnection } from "../../src/config/endpointProducer";
+import { serializeExchangeDocument } from "../../src/config/exchangeDocument";
+import { safeParseExchangeSpec } from "../../src/config/exchangeSpec";
+import {
+  MAX_SFTP_RELAY_URL_LENGTH,
+  sftpRelayUrlRefusal,
+} from "../../src/config/sftpRelayUrl";
+
+const RELAY = "wss://sftp-relay.example.org/sftp";
+
+const sftpConnection = (sftpRelay: unknown) => ({
+  channel: "sftp",
+  sftp_relay: sftpRelay,
+  server: {
+    host: "sftp.example.org",
+    path: "/exchanges/drop",
+    username: "agency-a",
+  },
+});
+
+const linkageTerms = {
+  version: "1.0.0",
+  identity: "Agency A",
+  date: "2025-01-01",
+  algorithm: "psi",
+  output: { expects_output: true, share_with_partner: true },
+  deduplicate: false,
+  linkage_fields: [{ name: "ssn", type: "ssn" }],
+  linkage_keys: [{ name: "SSN", elements: [{ field: "ssn" }] }],
+};
+
+describe("connection.sftp_relay", () => {
+  test("takes a wss url", () => {
+    const parsed = safeParseConnectionConfig(sftpConnection(RELAY));
+    expect(parsed.success).toBe(true);
+    if (parsed.success)
+      expect((parsed.data as SFTPConnectionConfig).sftpRelay).toBe(RELAY);
+  });
+
+  // One url for each refusal the --sftp-relay rule has.
+  test.each([
+    [
+      "tooLong",
+      `wss://sftp.example.org/${"a".repeat(MAX_SFTP_RELAY_URL_LENGTH)}`,
+    ],
+    ["delimiter", "wss://user@sftp.example.org/sftp"],
+    ["notUrl", "sftp-relay.example.org/sftp"],
+    ["notWss", "ws://sftp-relay.example.org/sftp"],
+    ["portZero", "wss://sftp-relay.example.org:0/sftp"],
+    ["notCanonical", "wss://Sftp-Relay.example.org/sftp"],
+  ])("refuses a url the rule refuses as %s, in its words", (problem, url) => {
+    const refusal = sftpRelayUrlRefusal(url, "sftp_relay");
+    expect(refusal?.problem).toBe(problem);
+    const parsed = safeParseConnectionConfig(sftpConnection(url));
+    expect(parsed.success).toBe(false);
+    if (parsed.success) return;
+    expect(parsed.error.issues).toEqual([
+      expect.objectContaining({
+        path: ["sftpRelay"],
+        message: refusal?.message,
+      }),
+    ]);
+  });
+
+  test("is no key of a webrtc connection", () => {
+    const parsed = safeParseConnectionConfig({
+      channel: "webrtc",
+      server: { host: "peer.example.org" },
+      sftp_relay: RELAY,
+    });
+    expect(parsed.success).toBe(false);
+  });
+
+  test("an exchange file holding it loads, and writes it back", () => {
+    const parsed = safeParseExchangeSpec({
+      connection: sftpConnection(RELAY),
+      linkage_terms: linkageTerms,
+    });
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
+    const written = YAML.parse(serializeExchangeDocument(parsed.data)) as {
+      connection: Record<string, unknown>;
+    };
+    expect(written.connection.sftp_relay).toBe(RELAY);
+  });
+});
+
+describe("endpointFromConnection on an sftp connection", () => {
+  const server = { host: "sftp.example.org", username: "agency-a" };
+
+  test("names sftp_relay as the endpoint's relayUrl", () => {
+    expect(
+      endpointFromConnection({
+        channel: "sftp",
+        sftpRelay: RELAY,
+        server: { ...server, path: "/exchanges/drop" },
+      }),
+    ).toEqual({
+      channel: "sftp",
+      host: "sftp.example.org",
+      path: "/exchanges/drop",
+      relayUrl: RELAY,
+    });
+    expect(
+      endpointFromConnection({
+        channel: "sftp",
+        sftpRelay: RELAY,
+        server: { ...server, inboundPath: "/in", outboundPath: "/out" },
+      }),
+    ).toEqual({
+      channel: "sftp",
+      host: "sftp.example.org",
+      inboundPath: "/in",
+      outboundPath: "/out",
+      relayUrl: RELAY,
+    });
+  });
+
+  test("names no relay where the connection has none", () => {
+    expect(
+      endpointFromConnection({ channel: "sftp", server }),
+    ).not.toHaveProperty("relayUrl");
+  });
+});
