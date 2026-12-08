@@ -212,8 +212,10 @@ export async function fetchMountedConfiguration(
 /** What one hand-back of the opened configuration answers. */
 export type ConfigurationHandBackAnswer =
   /** The console wrote the settings into the `alcove.yaml` in the folder, or,
-   * with `unchanged`, found the file already states them and left it. */
-  | { kind: "written"; unchanged?: true }
+   * with `unchanged`, found the file already states them and left it.
+   * `reopenRefusal` where it wrote the file but could not open it again: the
+   * console's reason, in its own words. */
+  | { kind: "written"; unchanged?: true; reopenRefusal?: string }
   /** The console refused, in its own words: what stopped it and what to do.
    * `changedSinceOpened` where the file is not the one the console opened or
    * last saved, which opening it again resolves. `cliMessage` where
@@ -302,9 +304,14 @@ async function sendConfigurationSave(
     );
     if (!isRecord(body) || body.written !== true)
       return { kind: "unavailable" };
-    return body.unchanged === true
-      ? { kind: "written", unchanged: true }
-      : { kind: "written" };
+    const { reopenRefusal } = body;
+    return {
+      kind: "written",
+      ...(body.unchanged === true ? { unchanged: true as const } : {}),
+      ...(typeof reopenRefusal === "string" && reopenRefusal.length > 0
+        ? { reopenRefusal }
+        : {}),
+    };
   } catch {
     return { kind: "unavailable" };
   }

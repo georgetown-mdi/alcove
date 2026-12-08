@@ -1,3 +1,5 @@
+import { sanitizeForDisplay } from "@alcove/core";
+
 import {
   PREVIOUS_CONFIGURATION_FILE_NAME,
   runsInPlace,
@@ -730,13 +732,21 @@ export function connectionSettingsHeldNotice(
  * that was written holds the hand-back it sent, as JSON, so whether the steps
  * still hold what was saved is derived by comparison
  * ({@link configurationSaveShown}); `unchanged` where the file already held
- * those settings and was left as it is. A failed save sets `reopens` where
- * opening the configuration again is the way on, and `cliMessage` where
+ * those settings and was left as it is, `heldBack` where a settings save left
+ * the result column choices unsent, and `reopenRefusal` where the console
+ * wrote the file but could not open it again. A failed save sets `reopens`
+ * where opening the configuration again is the way on, and `cliMessage` where
  * `alcove config set` refused, shown after `message`. */
 export type ConfigurationSaveState =
   | { status: "idle" }
   | { status: "saving" }
-  | { status: "saved"; handBack: string; unchanged?: true }
+  | {
+      status: "saved";
+      handBack: string;
+      unchanged?: true;
+      heldBack?: true;
+      reopenRefusal?: string;
+    }
   | {
       status: "failed";
       message: string;
@@ -770,12 +780,27 @@ export const SETTINGS_ALREADY_SAVED =
   "The alcove.yaml in your working folder already holds these settings, so " +
   "nothing was written.";
 
+/** What the review step adds when a settings save left the own-column and
+ * matched-key choices unsent, since the terms on the steps are not the
+ * file's. */
+export const SETTINGS_CHOICES_HELD_BACK =
+  "Your choices for the columns your result file adds were not saved, " +
+  "since they are written to alcove.yaml only while the terms on these " +
+  "steps are the file's.";
+
+/** What the review step says when a settings save wrote the file but the
+ * console could not open it again; the refusal's own reason follows. */
+export const SETTINGS_SAVED_REOPEN_REFUSED =
+  "Saved your changes to alcove.yaml in your working folder, but the " +
+  "console could not open it again.";
+
 /** What the review step says when a save is already running. */
 export const CONFIGURATION_SAVE_BUSY =
   "A save is already running. Wait for it to finish, then save again.";
 
 /** The label of the control that opens the configuration again after a save
- * refused over a file that changed since it was opened. */
+ * refused over a file that changed since it was opened, or one written that
+ * the console could not open again. */
 export const REOPEN_CONFIGURATION_LABEL = "Open alcove.yaml again";
 
 /** What the review step says when the save did not answer. */
@@ -783,11 +808,13 @@ export const CONFIGURATION_SAVE_UNAVAILABLE =
   "The console did not answer, so your changes were not saved to " +
   "alcove.yaml. Save again.";
 
-/** The save state one answer from the console leaves for `sent`, what the
- * steps held when the save was sent. */
+/** The save state one answer from the console leaves for `sent`, what of the
+ * steps the save covered; `heldBack` where it left the result column choices
+ * unsent. */
 export function configurationSaveState(
   answer: ConfigurationHandBackAnswer,
   sent: object,
+  { heldBack = false }: { heldBack?: boolean } = {},
 ): ConfigurationSaveState {
   switch (answer.kind) {
     case "written":
@@ -795,6 +822,10 @@ export function configurationSaveState(
         status: "saved",
         handBack: JSON.stringify(sent),
         ...(answer.unchanged === true ? { unchanged: true as const } : {}),
+        ...(heldBack ? { heldBack: true as const } : {}),
+        ...(answer.reopenRefusal !== undefined
+          ? { reopenRefusal: answer.reopenRefusal }
+          : {}),
       };
     case "refused":
       return {
@@ -829,6 +860,27 @@ export function configurationSaveShown(
   )
     return { status: "idle" };
   return save;
+}
+
+/** What the review step says of a written save: `savesOwnSettings` where it
+ * wrote an sftp or filedrop configuration's own settings. */
+export function configurationSavedLine(
+  save: Extract<ConfigurationSaveState, { status: "saved" }>,
+  savesOwnSettings: boolean,
+): string {
+  if (!savesOwnSettings)
+    return save.unchanged === true
+      ? CONFIGURATION_ALREADY_SAVED
+      : CONFIGURATION_SAVED;
+  const lines = [
+    save.reopenRefusal !== undefined
+      ? `${SETTINGS_SAVED_REOPEN_REFUSED} ${sanitizeForDisplay(save.reopenRefusal)}`
+      : save.unchanged === true
+        ? SETTINGS_ALREADY_SAVED
+        : SETTINGS_SAVED,
+  ];
+  if (save.heldBack === true) lines.push(SETTINGS_CHOICES_HELD_BACK);
+  return lines.join(" ");
 }
 
 /**

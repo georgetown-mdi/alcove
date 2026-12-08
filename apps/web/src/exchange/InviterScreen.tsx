@@ -186,6 +186,8 @@ import {
   configurationHandBack,
   ownSettings,
   ownSettingsAfterSave,
+  ownSettingsChoicesHeldBack,
+  ownSettingsCovered,
   ownSettingsHeld,
 } from "@console/configurationHandBack";
 import {
@@ -834,6 +836,9 @@ export function InviterScreen() {
       return;
     const sent = currentOwnSettings;
     const termsAsOpened = settingsTermsAsOpened;
+    const heldBack = ownSettingsChoicesHeldBack(openedOwnSettings, sent, {
+      termsAsOpened,
+    });
     setConfigurationSave({ status: "saving" });
     const answer = await saveOpenedConfigurationSettings(
       changedOwnSettings(openedOwnSettings, sent, { termsAsOpened }),
@@ -845,7 +850,13 @@ export function InviterScreen() {
           termsAsOpened,
         }),
       });
-    setConfigurationSave(configurationSaveState(answer, sent));
+    setConfigurationSave(
+      configurationSaveState(
+        answer,
+        ownSettingsCovered(sent, { termsAsOpened }),
+        { heldBack },
+      ),
+    );
   }
   const openedConfigurationKeysShown = keysFromOpenedConfiguration(screenState);
   // A signed console run of an opened configuration naming signing paths of
@@ -2370,7 +2381,11 @@ export function InviterScreen() {
                 )}
                 configurationSave={configurationSaveShown(
                   configurationSave,
-                  currentOwnSettings ?? currentHandBack,
+                  currentOwnSettings !== undefined
+                    ? ownSettingsCovered(currentOwnSettings, {
+                        termsAsOpened: settingsTermsAsOpened,
+                      })
+                    : currentHandBack,
                 )}
                 {...(saveBackOffered
                   ? {

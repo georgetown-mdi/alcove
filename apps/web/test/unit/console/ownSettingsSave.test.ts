@@ -3,14 +3,25 @@ import { describe, expect, test } from "vitest";
 import { getDefaultLinkageTerms } from "@alcove/core";
 
 import {
+  SETTINGS_CHOICES_HELD_BACK,
+  SETTINGS_SAVED,
+  configurationSaveShown,
+  configurationSaveState,
+  configurationSavedLine,
+} from "@console/mountedConfiguration";
+import {
   changedOwnSettings,
   openedOwnSettings,
   ownSettings,
   ownSettingsAfterSave,
+  ownSettingsChoicesHeldBack,
+  ownSettingsCovered,
   ownSettingsHeld,
 } from "@console/configurationHandBack";
 import { authoringStateFromDocument } from "@console/loadedConfig";
 import { jobConfigurationSettingsSchema } from "@jobContract/intentSchemas";
+import { matchingKeyField } from "@psi/matchingKeyModel";
+import { ownColumnsField } from "@psi/ownColumnsModel";
 
 import type { DisclosedExchangeDocument } from "@jobContract/disclosedConfiguration";
 import type { JobConfigurationSettings } from "@jobContract/intentSchemas";
@@ -33,6 +44,8 @@ function filedropDocument(
   };
 }
 
+/** The drafts the review step holds for an open of `loaded`, with the two
+ * result column choices narrowed to its terms as the screen narrows them. */
 function draftsOf(loaded: LoadedAuthoringState): OwnSettingsDrafts {
   if (loaded.channel !== "sftp" && loaded.channel !== "filedrop")
     throw new Error("the fixture is not an sftp or filedrop configuration");
@@ -44,9 +57,12 @@ function draftsOf(loaded: LoadedAuthoringState): OwnSettingsDrafts {
       loaded.csvDelimiter.option === "other"
         ? loaded.csvDelimiter.other
         : loaded.csvDelimiter.option,
-    includeOwnColumns:
-      loaded.ownColumns === "none" ? undefined : loaded.ownColumns,
-    includeMatchingKey: loaded.matchingKey ? true : undefined,
+    includeOwnColumns: ownColumnsField(loaded.ownColumns, loaded.linkageTerms)
+      .includeOwnColumns,
+    includeMatchingKey: matchingKeyField(
+      loaded.matchingKey ? true : undefined,
+      loaded.linkageTerms,
+    ).includeMatchingKey,
     receipts: loaded.receipts,
   };
 }
@@ -291,6 +307,89 @@ describe("the settings a save sends", () => {
         authoringStateFromDocument(filedropDocument({ channel: "webrtc" })),
       ),
     ).toBeUndefined();
+  });
+});
+
+describe("choices the file states under terms that narrow them away", () => {
+  const document = filedropDocument({
+    linkageTerms: {
+      ...getDefaultLinkageTerms("County Health"),
+      output: { expectsOutput: false, shareWithPartner: true },
+    },
+    includeOwnColumns: "all",
+    includeMatchingKey: true,
+  });
+
+  test("saving another setting sends neither, and leaves both keys in the file", () => {
+    const { sent } = saveThenOpen(document, (drafts) => ({
+      ...drafts,
+      csvDelimiter: "|",
+    }));
+    expect(sent).toEqual({ csvDelimiter: "|" });
+    const written = withSettings(document, sent);
+    expect(written.includeOwnColumns).toBe("all");
+    expect(written.includeMatchingKey).toBe(true);
+  });
+});
+
+describe("what the review step says of a written save", () => {
+  const opened = authoringStateFromDocument(
+    filedropDocument({ includeOwnColumns: "all" }),
+  );
+  const baseline = openedOwnSettings(opened)!;
+  const current = ownSettings({
+    ...draftsOf(opened),
+    csvDelimiter: "|",
+    includeOwnColumns: "disclosed",
+  });
+
+  /** The save the screen records for `current`, and what it then shows while
+   * the steps state `current` under `termsNow`. */
+  function shownAfterSave(termsAsOpened: boolean, termsNow = termsAsOpened) {
+    const save = configurationSaveState(
+      { kind: "written" },
+      ownSettingsCovered(current, { termsAsOpened }),
+      {
+        heldBack: ownSettingsChoicesHeldBack(baseline, current, {
+          termsAsOpened,
+        }),
+      },
+    );
+    return configurationSaveShown(
+      save,
+      ownSettingsCovered(current, { termsAsOpened: termsNow }),
+    );
+  }
+
+  test("a save that held the column choices back names them as not saved", () => {
+    expect(
+      changedOwnSettings(baseline, current, { termsAsOpened: false }),
+    ).toEqual({ csvDelimiter: "|" });
+    const shown = shownAfterSave(false);
+    if (shown.status !== "saved") throw new Error("the save is not shown");
+    expect(configurationSavedLine(shown, true)).toBe(
+      `${SETTINGS_SAVED} ${SETTINGS_CHOICES_HELD_BACK}`,
+    );
+  });
+
+  test("a save that sent them claims them saved", () => {
+    const shown = shownAfterSave(true);
+    if (shown.status !== "saved") throw new Error("the save is not shown");
+    expect(configurationSavedLine(shown, true)).toBe(SETTINGS_SAVED);
+  });
+
+  test("a held-back save is not shown saved once the terms are the file's again", () => {
+    expect(shownAfterSave(false, true)).toEqual({ status: "idle" });
+  });
+
+  test("nothing is held back where the choices are as the file states them", () => {
+    expect(
+      ownSettingsChoicesHeldBack(
+        baseline,
+        { ...current, includeOwnColumns: "all" },
+        { termsAsOpened: false },
+      ),
+    ).toBe(false);
   });
 });
 

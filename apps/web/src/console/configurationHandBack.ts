@@ -120,9 +120,12 @@ export function openedOwnSettings(
     connectionTuning: loaded.connectionTuning,
     exchangeFiles: loaded.exchangeFiles,
     csvDelimiter: delimiter.ok ? delimiter.delimiter : undefined,
-    includeOwnColumns:
-      loaded.ownColumns === "none" ? undefined : loaded.ownColumns,
-    includeMatchingKey: loaded.matchingKey ? true : undefined,
+    includeOwnColumns: ownColumnsField(loaded.ownColumns, loaded.linkageTerms)
+      .includeOwnColumns,
+    includeMatchingKey: matchingKeyField(
+      loaded.matchingKey ? true : undefined,
+      loaded.linkageTerms,
+    ).includeMatchingKey,
     receipts: loaded.receipts,
   });
 }
@@ -176,6 +179,39 @@ export function changedOwnSettings(
     changed[name] = current[name] ?? null;
   }
   return changed;
+}
+
+/**
+ * What of `current` a save covers, which the review step compares the steps
+ * against to show it saved: all of it while `termsAsOpened`, and otherwise all
+ * but the two choices {@link changedOwnSettings} does not send, so a save never
+ * shows those as saved.
+ */
+export function ownSettingsCovered(
+  current: OwnSettings,
+  { termsAsOpened }: { termsAsOpened: boolean },
+): Partial<OwnSettings> {
+  if (termsAsOpened) return current;
+  const {
+    includeOwnColumns: _ownColumns,
+    includeMatchingKey: _matchingKey,
+    ...covered
+  } = current;
+  return covered;
+}
+
+/** Whether a save of `current` leaves either of the two choices it does not
+ * send on the steps only: stated otherwise than `baseline` states it. */
+export function ownSettingsChoicesHeldBack(
+  baseline: OwnSettings,
+  current: OwnSettings,
+  { termsAsOpened }: { termsAsOpened: boolean },
+): boolean {
+  return (
+    !termsAsOpened &&
+    (current.includeOwnColumns !== baseline.includeOwnColumns ||
+      current.includeMatchingKey !== baseline.includeMatchingKey)
+  );
 }
 
 /** The own settings the file states after a written save of

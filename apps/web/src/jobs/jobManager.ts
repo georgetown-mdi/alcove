@@ -30,6 +30,7 @@ import {
   CONFIGURATION_CHANGED_SAVE_REFUSAL,
   JOB_FILE_NAMES,
   isAcceptanceIntent,
+  isJobChannel,
 } from "@jobContract/intentSchemas";
 import {
   runArtifactNames,
@@ -112,6 +113,13 @@ import {
   handBackMountedConfiguration,
 } from "./configHandBack";
 import {
+  ConfigurationLoadRefusedError,
+  mountedConfigurationUnchanged,
+  mountedInPlaceConfiguration,
+  openMountedConfiguration,
+  signingPathSettings,
+} from "./configLoad";
+import {
   buildSynthesizedWarningEvent,
   resolveCliBinaryPath,
   spawnExchangeJob,
@@ -122,12 +130,6 @@ import {
   consoleOwnedCredentialField,
   credentialReferencePath,
 } from "./consoleOwnedFiles";
-import {
-  mountedConfigurationUnchanged,
-  mountedInPlaceConfiguration,
-  openMountedConfiguration,
-  signingPathSettings,
-} from "./configLoad";
 import {
   namesSigningIdentity,
   resolveSigningIdentityPath,
@@ -345,9 +347,10 @@ export class InvitationRefusedError extends Error {
 const INVITATION_REFUSED_MESSAGE = "alcove invite created no invitation";
 
 /**
- * Thrown by {@link JobManager.createJob} while a settings save runs: the run
- * would compose from the configuration the save is changing. The routes map
- * it to a 409.
+ * Thrown by {@link JobManager.createJob} and
+ * {@link JobManager.handBackOpenedConfiguration} while a settings save runs:
+ * the run would compose from the configuration the save is changing, and a
+ * hand-back would write the file beside it. The routes map it to a 409.
  */
 export class ConfigurationSaveBusyError extends Error {
   constructor() {
@@ -362,10 +365,18 @@ export const EXCHANGE_RUNNING_SAVE_MESSAGE =
   "An exchange is running, so your changes were not saved to alcove.yaml. " +
   "Save again once it ends.";
 
+/** The message reaching the operator when a settings save is sent for an
+ * opened configuration on another channel than sftp or filedrop. */
+export const SETTINGS_SAVE_CHANNEL_MESSAGE =
+  "The alcove.yaml in your working folder does not exchange over SFTP or a " +
+  "shared folder, so these settings were not saved to it. Open alcove.yaml " +
+  "again, then save.";
+
 /**
  * How a settings save of the opened configuration ended
  * ({@link JobManager.saveOpenedConfigurationSettings}):
- * - `saved`: `alcove config set` changed the file.
+ * - `saved`: `alcove config set` changed the file; `reopenRefusal` where the
+ *   console could not open what it wrote, in the refusal's own words.
  * - `unchanged`: there was nothing to change, or the file already stated it.
  * - `busy`: another save is running.
  * - `refused`: the console refused before running anything; `message` says
@@ -374,7 +385,7 @@ export const EXCHANGE_RUNNING_SAVE_MESSAGE =
  * - `failed`: the command could not be run, or ran past its budget.
  */
 export type ConfigurationSettingsSaveResult =
-  | { kind: "saved" }
+  | { kind: "saved"; reopenRefusal?: string }
   | { kind: "unchanged" }
   | { kind: "busy" }
   | {
@@ -2861,14 +2872,17 @@ export class JobManager {
    * ({@link handBackMountedConfiguration}), only while that file holds the
    * bytes this console opened or last wrote, so a save never replaces what a
    * run or another editor wrote since, such as a partner's recorded
-   * fingerprint; and never while a run or a terms apply
-   * ({@link applyTermsProposal}) is using the file. Returns whether the
-   * file was written: a hand-back of the configuration the file already
-   * states writes nothing. A signed save of a file run in place that names no
-   * identity file writes the path `signing.identityLocation` resolves to.
+   * fingerprint; and never while a run, a terms apply
+   * ({@link applyTermsProposal}), or a settings save
+   * ({@link saveOpenedConfigurationSettings}) is using the file. Returns
+   * whether the file was written: a hand-back of the configuration the file
+   * already states writes nothing. A signed save of a file run in place that
+   * names no identity file writes the path `signing.identityLocation`
+   * resolves to.
    *
    * @throws {ConfigurationHandBackRefusedError} when the file changed since,
    *   or a run or a terms apply is using it, or the write is refused.
+   * @throws {ConfigurationSaveBusyError} while a settings save runs.
    * @throws {ConfigurationLoadRefusedError} when the mount no longer holds a
    *   configuration this hand-back applies to.
    * @throws {SigningIdentityLocationError} when that location does not resolve
@@ -2891,6 +2905,8 @@ export class JobManager {
       throw new ConfigurationHandBackRefusedError(
         CONFIGURATION_TERMS_APPLY_MESSAGE,
       );
+    if (this.singleFlightsRunning.has("configSave"))
+      throw new ConfigurationSaveBusyError();
     const opened = this.openedConfiguration;
     if (
       opened === undefined ||
@@ -2921,14 +2937,14 @@ export class JobManager {
    * Write the own-side settings the steps changed into the opened
    * configuration's file by running `alcove config set` on it
    * ({@link runConfigSetChild}), one save at a time. Refused, with nothing
-   * run, while an exchange occupies the slot or a terms apply runs, and
-   * where the file is not the bytes this console opened or last saved. After
-   * a write, the configuration is opened again from the new bytes, so a later
-   * run composes from what the file now states.
+   * run, while an exchange occupies the slot or a terms apply runs, where the
+   * file is not the bytes this console opened or last saved, and where it is
+   * not an sftp or filedrop configuration. After a write, the configuration
+   * is opened again from the new bytes, so a later run composes from what the
+   * file now states; an open that refuses them still answers `saved`, with
+   * the refusal.
    *
    * @throws {ConsoleShuttingDownError} after {@link shutdown}.
-   * @throws {ConfigurationLoadRefusedError} when the written file is not a
-   *   configuration the console can open.
    */
   async saveOpenedConfigurationSettings(
     settings: JobConfigurationSettings,
@@ -2955,6 +2971,11 @@ export class JobManager {
         message: CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
         reason: CONFIGURATION_CHANGED_SAVE_REFUSAL,
       };
+    if (
+      opened.document === undefined ||
+      !isJobChannel(opened.document.connection.channel)
+    )
+      return { kind: "refused", message: SETTINGS_SAVE_CHANNEL_MESSAGE };
     if (!changesAnySetting(settings)) return { kind: "unchanged" };
     const configPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.config);
     if (configPath === null) return { kind: "failed" };
@@ -2972,7 +2993,13 @@ export class JobManager {
         return { kind: "cli-refused", stderrTail: result.stderrTail };
       if (mountedConfigurationUnchanged(this.dataRoot, opened.source))
         return { kind: "unchanged" };
-      this.openMountedConfiguration();
+      try {
+        this.openMountedConfiguration();
+      } catch (error) {
+        if (error instanceof ConfigurationLoadRefusedError)
+          return { kind: "saved", reopenRefusal: error.message };
+        throw error;
+      }
       return { kind: "saved" };
     });
   }

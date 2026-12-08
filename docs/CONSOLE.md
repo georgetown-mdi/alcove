@@ -151,6 +151,8 @@ If you already run this exchange with `alcove` on the command line, choose **Ope
   - The command edits the file as it does on the command line. It writes no terms, connection, credential, or signing identity: change the terms with your partner as the review step's warning says, and the rest by hand.
   - The save waits while a field on the steps shows a problem. It is refused, and nothing is written, while an exchange or a terms apply is running, and when `alcove.yaml` changed since you opened or last saved it, or the console restarted; **Open alcove.yaml again** reloads it.
   - A value the command refuses is shown in its own words, with the file unchanged.
+  - Where the terms on the steps are not your file's, the save leaves the own-column and matched-key choices out and says so.
+  - Where the console cannot open the file the command wrote, the save is reported as written with the reason the file did not open; fix the file, then choose **Open alcove.yaml again**.
 - **Your file's paths stay yours until you convert them.** The scheduled-run hand-off states your file's shared folder, signing identity, and SFTP credential file references (`@path`) as written; an inline credential is shown as a placeholder. Converting them to the console's own paths is a separate step offered beside the load, which names each setting it replaces.
   - The run always uses the shared folder you mounted.
   - A signed run waits for the conversion when your file names its own `signing.identity_file`, since the console signs only with its own identity. Turn the receipt off to run unsigned, or run the file on the command line.

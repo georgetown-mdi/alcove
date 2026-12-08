@@ -393,7 +393,18 @@ describe("saving an opened configuration's settings", () => {
     expect(JSON.parse(String(requests[0].init?.body))).toEqual(settings);
   });
 
-  test("a save already running reads as busy", async () => {
+  test("a write the console could not open again is written, with the refusal", async () => {
+    const { fetchImpl } = answering(200, {
+      written: true,
+      reopenRefusal: "Check the file, then open it again.",
+    });
+    expect(await saveOpenedConfigurationSettings({}, fetchImpl)).toEqual({
+      kind: "written",
+      reopenRefusal: "Check the file, then open it again.",
+    });
+  });
+
+  test("a save already running is busy", async () => {
     const { fetchImpl } = answering(409, undefined);
     expect(await saveOpenedConfigurationSettings({}, fetchImpl)).toEqual({
       kind: "busy",

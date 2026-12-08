@@ -1,4 +1,8 @@
-import { ConsoleShuttingDownError, refusalCliMessage } from "@jobs/jobManager";
+import {
+  ConfigurationSaveBusyError,
+  ConsoleShuttingDownError,
+  refusalCliMessage,
+} from "@jobs/jobManager";
 import {
   MAX_CONFIG_HAND_BACK_BODY_BYTES,
   MAX_CONFIG_SETTINGS_BODY_BYTES,
@@ -73,13 +77,16 @@ const CONFIG_SET_FAILED_MESSAGE =
  * the settings refuse is a `400 { error }`, as is one whose identity location
  * names nothing in the secrets mount, and one over a file that a run
  * is using, or that changed since it was opened or last saved here, which
- * adds `reason: "configuration-changed"`.
+ * adds `reason: "configuration-changed"`. A hand-back while a settings save
+ * runs is a `409`.
  *
  * `POST /api/jobs/config` writes the own-side settings the steps changed into
- * an opened configuration by running `alcove config set` on it: the body is a
- * {@link jobConfigurationSettingsSchema} body and the answer is the PUT's
- * `{ written: true }`, with `unchanged: true` where nothing was changed. A
- * save already running is a `409`. A refusal before the command runs is a
+ * an opened sftp or filedrop configuration by running `alcove config set` on
+ * it: the body is a {@link jobConfigurationSettingsSchema} body and the answer
+ * is the PUT's `{ written: true }`, with `unchanged: true` where nothing was
+ * changed, and `reopenRefusal` where the file was written but the console
+ * could not open it again. A save already running is a `409`. A refusal
+ * before the command runs, a configuration on another channel included, is a
  * `400 { error, reason? }` as the PUT's; one by the command adds
  * `cliMessage`, its labelled stderr tail, or null where it wrote none.
  */
@@ -118,6 +125,8 @@ export const route = defineJobRoute({
       try {
         ({ written } = gate.manager.handBackOpenedConfiguration(parsed.data));
       } catch (error) {
+        if (error instanceof ConfigurationSaveBusyError)
+          return jobEmptyResponse(409);
         if (error instanceof ConfigurationHandBackRefusedError)
           return jobJsonResponse(
             {
@@ -172,7 +181,11 @@ export const route = defineJobRoute({
       }
       switch (result.kind) {
         case "saved":
-          return jobJsonResponse({ written: true });
+          return jobJsonResponse(
+            result.reopenRefusal !== undefined
+              ? { written: true, reopenRefusal: result.reopenRefusal }
+              : { written: true },
+          );
         case "unchanged":
           return jobJsonResponse({ written: true, unchanged: true });
         case "busy":

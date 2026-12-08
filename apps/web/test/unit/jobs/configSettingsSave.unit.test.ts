@@ -15,6 +15,7 @@ import {
   ConfigurationSaveBusyError,
   EXCHANGE_RUNNING_SAVE_MESSAGE,
   JobManager,
+  SETTINGS_SAVE_CHANNEL_MESSAGE,
 } from "@jobs/jobManager";
 import { configSetArgv, runConfigSetChild } from "@jobs/settingsChild";
 
@@ -267,6 +268,48 @@ describe("saving an opened configuration's settings", () => {
     expect(fs.existsSync(record)).toBe(false);
   });
 
+  test("is refused, running nothing, for an opened configuration on another channel", async () => {
+    const root = mountedRoot();
+    fs.writeFileSync(
+      path.join(root, "alcove.yaml"),
+      stringifyYaml(
+        snakeizeKeys({
+          connection: {
+            channel: "webrtc",
+            role: "acceptor",
+            server: { host: "peers.test", path: "/psi/" },
+          },
+          linkageTerms: validLinkageTerms(),
+        }),
+      ),
+    );
+    const record = path.join(scratchDir("record"), "config-set.json");
+    const manager = managerFor(root, { STUB_CONFIG_SET_RECORD_FILE: record });
+    manager.openMountedConfiguration();
+    expect(
+      await manager.saveOpenedConfigurationSettings({ pollIntervalMs: 100 }),
+    ).toEqual({ kind: "refused", message: SETTINGS_SAVE_CHANNEL_MESSAGE });
+    expect(fs.existsSync(record)).toBe(false);
+  });
+
+  test("a written file the console cannot open again answers saved, with the open's refusal", async () => {
+    const root = mountedRoot();
+    const manager = managerFor(root, {
+      STUB_CONFIG_SET_CONTENT: "not_an_exchange: true\n",
+    });
+    manager.openMountedConfiguration();
+    const result = await manager.saveOpenedConfigurationSettings({
+      pollIntervalMs: 100,
+    });
+    expect(result).toEqual({
+      kind: "saved",
+      reopenRefusal: expect.stringContaining("open it again") as unknown,
+    });
+    expect(fs.readFileSync(path.join(root, "alcove.yaml"), "utf8")).toBe(
+      "not_an_exchange: true\n",
+    );
+  });
+
   test("is refused while a run of the opened configuration is in progress", async () => {
     const root = mountedRoot();
     const record = path.join(scratchDir("record"), "config-set.json");
@@ -295,6 +338,12 @@ describe("saving an opened configuration's settings", () => {
     await expect(manager.createJob(openedIntent())).rejects.toBeInstanceOf(
       ConfigurationSaveBusyError,
     );
+    expect(() =>
+      manager.handBackOpenedConfiguration({
+        linkageTerms: validLinkageTerms(),
+        signing: { mode: "certificate" },
+      }),
+    ).toThrow(ConfigurationSaveBusyError);
     expect(await first).toEqual({ kind: "unchanged" });
   });
 

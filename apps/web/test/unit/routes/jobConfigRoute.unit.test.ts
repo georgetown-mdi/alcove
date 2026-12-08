@@ -10,7 +10,7 @@ import {
   snakeizeKeys,
 } from "@alcove/core";
 
-import { JobManager } from "@jobs/jobManager";
+import { ConfigurationSaveBusyError, JobManager } from "@jobs/jobManager";
 
 import { route as ConfigRoute } from "../../../server/console/routes/config";
 
@@ -286,6 +286,17 @@ describe("PUT /api/jobs/config", () => {
     expect((await handBack(settings)).status).toBe(404);
   });
 
+  test("is 409 while a settings save runs", async () => {
+    enable();
+    vi.spyOn(
+      JobManager.prototype,
+      "handBackOpenedConfiguration",
+    ).mockImplementation(() => {
+      throw new ConfigurationSaveBusyError();
+    });
+    expect((await handBack(settings)).status).toBe(409);
+  });
+
   test("admits no connection from the browser", async () => {
     const dataRoot = enable();
     writeConfiguration(dataRoot, webrtcDocuments()[0]);
@@ -447,5 +458,35 @@ describe("POST /api/jobs/config", () => {
       "saveOpenedConfigurationSettings",
     ).mockResolvedValue({ kind: "busy" });
     expect((await saveSettings({ pollIntervalMs: 100 })).status).toBe(409);
+  });
+
+  test("refuses an opened webrtc configuration, leaving the file as it is", async () => {
+    const dataRoot = enable();
+    writeConfiguration(dataRoot, webrtcDocuments()[0]);
+    await load();
+    const before = fs.readFileSync(path.join(dataRoot, "alcove.yaml"));
+    const response = await saveSettings({ pollIntervalMs: 100 });
+    expect(response.status).toBe(400);
+    expect(((await response.json()) as { error: string }).error).toContain(
+      "does not exchange over SFTP or a shared folder",
+    );
+    expect(fs.readFileSync(path.join(dataRoot, "alcove.yaml"))).toEqual(before);
+  });
+
+  test("a written file the console could not open again answers written, with the refusal", async () => {
+    enable();
+    vi.spyOn(
+      JobManager.prototype,
+      "saveOpenedConfigurationSettings",
+    ).mockResolvedValue({
+      kind: "saved",
+      reopenRefusal: "Check the file, then open it again.",
+    });
+    const response = await saveSettings({ pollIntervalMs: 100 });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      written: true,
+      reopenRefusal: "Check the file, then open it again.",
+    });
   });
 });

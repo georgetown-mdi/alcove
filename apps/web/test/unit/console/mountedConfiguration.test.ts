@@ -19,10 +19,12 @@ import {
   OPENED_SIGNALING_SERVER_NOTE,
   RELAY_ENROLLMENT_NOTICE,
   RELAY_OWNER_ENROLLMENT_NOTICE,
+  SETTINGS_SAVED_REOPEN_REFUSED,
   carriedThroughNotice,
   columnsNotCoveredNotice,
   configurationSaveShown,
   configurationSaveState,
+  configurationSavedLine,
   connectionSettingsHeldNotice,
   conversionOffered,
   conversionStatement,
@@ -485,6 +487,26 @@ describe("a webrtc configuration stating a relay", () => {
     expect(
       configurationSaveShown(failed, { ...HAND_BACK, csvDelimiter: ";" }),
     ).toEqual(failed);
+  });
+
+  test("a settings save written but not opened again is saved, with the refusal's own reason", () => {
+    const reason =
+      "The alcove.yaml in your working folder is not an Alcove exchange " +
+      "configuration. Check the file, then open it again.";
+    const saved = configurationSaveState(
+      { kind: "written", reopenRefusal: reason },
+      HAND_BACK,
+    );
+    expect(saved).toEqual({
+      status: "saved",
+      handBack: JSON.stringify(HAND_BACK),
+      reopenRefusal: reason,
+    });
+    if (saved.status !== "saved") throw new Error("the save is not saved");
+    expect(configurationSavedLine(saved, true)).toBe(
+      `${SETTINGS_SAVED_REOPEN_REFUSED} ${reason}`,
+    );
+    expect(configurationSavedLine(saved, true)).not.toContain("did not save");
   });
 
   test("the saved message names the copy of the file kept beside it", () => {
