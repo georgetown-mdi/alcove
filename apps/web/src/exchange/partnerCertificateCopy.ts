@@ -86,39 +86,39 @@ export function partnerCertificateStopCopy(
   return undefined;
 }
 
-/**
- * The refusals of the partner's certificate a run in this browser can raise.
- * It passes core no partner fingerprint (`runExchangeLifecycle`), so it never
- * raises `divergent`.
- */
-type OwnRefusalKind = Exclude<PartnerCertificateRefusalKind, "divergent">;
-
-/** This browser's own copy for each of those refusals, by seat. */
-const OWN_REFUSAL_COPY: Record<OwnRefusalKind, (seat: ExchangeSeat) => string> =
-  {
-    unreadable: (seat) =>
-      "Your partner presented a signing certificate this version of Alcove " +
-      "cannot read, so the exchange stopped before any of your data was " +
-      "sent. Ask your partner to check that you both run the same version. " +
-      "If you do, their signing identity is damaged: ask them to make a new " +
-      `one, then ${FRESH_INVITATION_STEP[seat]}. To exchange without a ` +
-      `receipt instead, ${startOverSigningStep(seat, "off")}.`,
-    absent: (seat) =>
-      "Your partner is not signing receipts, so the exchange stopped before " +
-      "any of your data was sent. Ask them to sign receipts, then " +
-      `${FRESH_INVITATION_STEP[seat]}. To exchange without a receipt ` +
-      `instead, ${startOverSigningStep(seat, "off")}.`,
-    unverified: (seat) =>
-      "Your partner's signing certificate does not verify under its own key, " +
-      "so the exchange stopped before any of your data was sent. Their " +
-      "signing identity is damaged: ask them to make a new one, then " +
-      `${FRESH_INVITATION_STEP[seat]}.`,
-    unauthorizedIdentity: (seat) =>
-      "Your partner's signing certificate is for a name other than the one in " +
-      "their terms, so the exchange stopped before any of your data was " +
-      "sent. Ask your partner to sign as the name in their terms, then " +
-      `${FRESH_INVITATION_STEP[seat]}.`,
-  };
+/** This browser's own copy for each refusal of the partner's certificate a
+ * run here raises, by seat. */
+const OWN_REFUSAL_COPY: Record<
+  PartnerCertificateRefusalKind,
+  (seat: ExchangeSeat) => string
+> = {
+  unreadable: (seat) =>
+    "Your partner presented a signing certificate this version of Alcove " +
+    "cannot read, so the exchange stopped before any of your data was " +
+    "sent. Ask your partner to check that you both run the same version. " +
+    "If you do, their signing identity is damaged: ask them to make a new " +
+    `one, then ${FRESH_INVITATION_STEP[seat]}. To exchange without a ` +
+    `receipt instead, ${startOverSigningStep(seat, "off")}.`,
+  absent: (seat) =>
+    "Your partner is not signing receipts, so the exchange stopped before " +
+    "any of your data was sent. Ask them to sign receipts, then " +
+    `${FRESH_INVITATION_STEP[seat]}. To exchange without a receipt ` +
+    `instead, ${startOverSigningStep(seat, "off")}.`,
+  unverified: (seat) =>
+    "Your partner's signing certificate does not verify under its own key, " +
+    "so the exchange stopped before any of your data was sent. Their " +
+    "signing identity is damaged: ask them to make a new one, then " +
+    `${FRESH_INVITATION_STEP[seat]}.`,
+  unauthorizedIdentity: (seat) =>
+    "Your partner's signing certificate is for a name other than the one in " +
+    "their terms, so the exchange stopped before any of your data was " +
+    "sent. Ask your partner to sign as the name in their terms, then " +
+    `${FRESH_INVITATION_STEP[seat]}.`,
+  divergent: (seat) =>
+    "Your partner signs with a different identity from the one this " +
+    "exchange expects, so the exchange stopped before any of your data " +
+    `was sent. If they changed signing identity, ${FRESH_INVITATION_STEP[seat]}.`,
+};
 
 /**
  * This browser's copy for its own terms-time refusal of the partner's
@@ -129,7 +129,9 @@ export function ownCertificateRefusalCopy(
   failureText: string,
   seat: ExchangeSeat,
 ): string | undefined {
-  for (const kind of Object.keys(OWN_REFUSAL_COPY) as Array<OwnRefusalKind>)
+  for (const kind of Object.keys(
+    OWN_REFUSAL_COPY,
+  ) as Array<PartnerCertificateRefusalKind>)
     if (failureText.includes(PARTNER_CERTIFICATE_REFUSAL_MESSAGES[kind]))
       return OWN_REFUSAL_COPY[kind](seat);
   return undefined;

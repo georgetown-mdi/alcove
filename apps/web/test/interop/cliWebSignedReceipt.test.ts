@@ -1,5 +1,6 @@
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -15,6 +16,8 @@ import { stringify as stringifyYaml } from "yaml";
 
 import {
   FINGERPRINT_REGEX,
+  PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
+  decodeInvitation,
   generateSigningIdentity,
   parseSensitiveYaml,
   serializeSigningIdentity,
@@ -26,6 +29,7 @@ import {
   loadSigningIdentityFile,
 } from "@psi/signingIdentityStore";
 import { buildRunOutputs } from "@psi/runOutputs";
+import { ownCertificateRefusalCopy } from "@exchange/partnerCertificateCopy";
 import { signedRunReceipt } from "@psi/signedRunReceipt";
 
 import { createFakeIndexedDb } from "../utils/fakeIndexedDb";
@@ -49,7 +53,9 @@ import type { ObjectUrls } from "@psi/runOutputs";
 /**
  * A web party and a CLI party that both sign complete one live exchange over a
  * shared file-drop directory, with either side inviting, and the receipt each
- * keeps passes the real `alcove verify-receipt`.
+ * keeps passes the real `alcove verify-receipt`. An invitation stating the
+ * inviter's signing fingerprint is pinned by the acceptor before its first
+ * send, and one stating none is pinned at first contact.
  *
  * The web party signs with an identity from the app's own store
  * (`signingIdentityStore.ts`, over a fake IndexedDB), and its receipt is the
@@ -163,8 +169,17 @@ async function fingerprintMade(
   return lines[0];
 }
 
-/** Give the CLI party's configuration the connection and a certificate-mode
- * block with no pin, as an operator turning on signed receipts does. */
+/** The CLI party's configuration, parsed. */
+function cliConfig(): Record<string, unknown> {
+  return parseSensitiveYaml(
+    readFileSync(workspace.cliConfig, "utf8"),
+    "CLI configuration",
+  ) as Record<string, unknown>;
+}
+
+/** Give the CLI party's configuration the connection and certificate mode,
+ * keeping any pin an acceptance wrote, as an operator turning on signed
+ * receipts does. */
 function cliSignsReceipts(): void {
   fillInFileDropConnection({
     configPath: workspace.cliConfig,
@@ -172,15 +187,66 @@ function cliSignsReceipts(): void {
     pollIntervalMs: POLL_INTERVAL_MS,
     peerTimeoutMs: PEER_TIMEOUT_MS,
   });
-  const config = parseSensitiveYaml(
-    readFileSync(workspace.cliConfig, "utf8"),
-    "CLI configuration",
-  ) as Record<string, unknown>;
+  const config = cliConfig();
   config.signing = {
+    ...(config.signing as Record<string, unknown> | undefined),
     mode: "certificate",
     identity_file: workspace.cliIdentityFile,
   };
   writeFileSync(workspace.cliConfig, stringifyYaml(config));
+}
+
+/**
+ * The invitation the CLI party mints once its configuration signs: a first
+ * `alcove invite` writes the configuration, the operator turns signing on, and
+ * a second `alcove invite` over that configuration states the fingerprint of
+ * the identity file it names.
+ */
+async function cliInvitesSigning(): Promise<string> {
+  await cli(
+    ["invite", "--identity", CLI_IDENTITY, workspace.cliInput],
+    "invite",
+  );
+  cliSignsReceipts();
+  rmSync(path.join(workspace.cliDir, ".alcove.key"));
+  return invitationFrom(await cli(["invite", workspace.cliInput], "invite"));
+}
+
+/** The CLI party replaces its signing identity with a new one under the same
+ * name, without a new invitation. */
+async function cliReplacesIdentity(): Promise<void> {
+  writeFileSync(
+    workspace.cliIdentityFile,
+    serializeSigningIdentity(await generateSigningIdentity(CLI_IDENTITY)),
+    { mode: 0o600 },
+  );
+}
+
+/** A signing web acceptor of `token`, with an identity it made. */
+async function webAcceptorSigning(token: string): Promise<{
+  setup: WebPartySetup;
+  webIdentityFile: string;
+  webFingerprint: string;
+}> {
+  const { identity, file } = await createSigningIdentity(WEB_IDENTITY);
+  const webIdentityFile = path.join(workspace.webDir, file.fileName);
+  writeFileSync(webIdentityFile, file.contents(), { mode: 0o600 });
+  chmodSync(webIdentityFile, 0o600);
+  file.discard();
+  const stored = await getSigningIdentity(identity.fingerprint);
+  if (stored === undefined) throw new Error("the made identity is not held");
+  return {
+    setup: {
+      ...(await acceptAsWebParty({
+        token,
+        identity: stored.name,
+        inputCsvPath: workspace.webInput,
+      })),
+      signer: stored.handle,
+    },
+    webIdentityFile,
+    webFingerprint: identity.fingerprint,
+  };
 }
 
 async function runBothParties(setup: WebPartySetup): Promise<WebPartyOutcome> {
@@ -297,8 +363,11 @@ async function expectBothReceiptsVerify(params: {
   const { web, webIdentityFile, webFingerprint, cliFingerprint } = params;
   expect(web.ownFingerprint).toBe(webFingerprint);
   expect(web.partnerFingerprint).toBe(cliFingerprint);
-  // The CLI adopted the web party's certificate at first contact.
-  expect(readFileSync(workspace.cliConfig, "utf8")).toContain(webFingerprint);
+  // The CLI pinned the web party's certificate, at accept or at first
+  // contact.
+  expect(cliConfig().signing).toMatchObject({
+    partner_fingerprint: webFingerprint,
+  });
 
   const webVerify = await cli(
     [
@@ -338,7 +407,7 @@ async function expectBothReceiptsVerify(params: {
 }
 
 describe("a web party and a CLI party that both sign", () => {
-  test("the CLI invites with a fingerprint starting with a dash; the web party signs with an identity it made", async () => {
+  test("the CLI invites before it signs, with a fingerprint starting with a dash; the web party pins it at first contact", async () => {
     writeFileSync(
       workspace.cliIdentityFile,
       serializeSigningIdentity(
@@ -358,34 +427,85 @@ describe("a web party and a CLI party that both sign", () => {
       "invite",
     );
     cliSignsReceipts();
+    const token = invitationFrom(invite);
+    expect(await decodeInvitation(token)).not.toHaveProperty(
+      "inviterSigningFingerprint",
+    );
 
-    const { identity, file } = await createSigningIdentity(WEB_IDENTITY);
-    const webIdentityFile = path.join(workspace.webDir, file.fileName);
-    writeFileSync(webIdentityFile, file.contents(), { mode: 0o600 });
-    chmodSync(webIdentityFile, 0o600);
-    file.discard();
-    const stored = await getSigningIdentity(identity.fingerprint);
-    if (stored === undefined) throw new Error("the made identity is not held");
-
-    const setup: WebPartySetup = {
-      ...(await acceptAsWebParty({
-        token: invitationFrom(invite),
-        identity: stored.name,
-        inputCsvPath: workspace.webInput,
-      })),
-      signer: stored.handle,
-    };
+    const { setup, webIdentityFile, webFingerprint } =
+      await webAcceptorSigning(token);
+    expect(setup).not.toHaveProperty("partnerFingerprint");
     const outcome = await runBothParties(setup);
 
     await expectBothReceiptsVerify({
       web: await saveWebDownloads(outcome, setup),
       webIdentityFile,
-      webFingerprint: identity.fingerprint,
+      webFingerprint,
       cliFingerprint: cliFp,
     });
   });
 
-  test("the web party invites, signing with an identity loaded from a file; the CLI accepts", async () => {
+  test("the CLI invites signing; the web party pins the fingerprint the invitation states before the first send", async () => {
+    const cliFp = await fingerprintMade(
+      workspace.cliIdentityFile,
+      CLI_IDENTITY,
+    );
+    const token = await cliInvitesSigning();
+    expect((await decodeInvitation(token)).inviterSigningFingerprint).toBe(
+      cliFp,
+    );
+
+    const { setup, webIdentityFile, webFingerprint } =
+      await webAcceptorSigning(token);
+    expect(setup.partnerFingerprint).toBe(cliFp);
+    const outcome = await runBothParties(setup);
+
+    await expectBothReceiptsVerify({
+      web: await saveWebDownloads(outcome, setup),
+      webIdentityFile,
+      webFingerprint,
+      cliFingerprint: cliFp,
+    });
+  });
+
+  test("the CLI replaces its identity after inviting; the web party refuses it before any data is sent", async () => {
+    await fingerprintMade(workspace.cliIdentityFile, CLI_IDENTITY);
+    const token = await cliInvitesSigning();
+    await cliReplacesIdentity();
+    const { setup } = await webAcceptorSigning(token);
+
+    const [cliRun, web] = await Promise.allSettled([
+      startCli({
+        args: ["exchange", workspace.cliInput, workspace.cliOutput],
+        cwd: workspace.cliDir,
+        timeoutMs: CLI_DEADLINE_MS,
+      }),
+      runWebPartyExchange({
+        dropDir: workspace.dropDir,
+        setup,
+        pollIntervalMs: POLL_INTERVAL_MS,
+        peerTimeoutMs: PEER_TIMEOUT_MS,
+      }),
+    ]);
+    if (web.status === "fulfilled")
+      throw new Error("the web party ran against the replaced identity");
+    const refusal = String((web.reason as Error).message);
+    expect(refusal).toContain(PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent);
+    expect(ownCertificateRefusalCopy(refusal, "acceptor")).toContain(
+      "ask your partner for a new invitation",
+    );
+    if (cliRun.status === "rejected") throw cliRun.reason;
+    expect(cliRun.value.exitCode, cliRun.value.output).not.toBe(0);
+    expect(
+      existsSync(workspace.cliOutput)
+        ? readdirSync(workspace.cliOutput).filter((name) =>
+            name.endsWith(".csv"),
+          )
+        : [],
+    ).toEqual([]);
+  });
+
+  test("the web party invites, signing with an identity loaded from a file; the CLI pins it at accept", async () => {
     const cliFp = await fingerprintMade(
       workspace.cliIdentityFile,
       CLI_IDENTITY,
@@ -401,7 +521,11 @@ describe("a web party and a CLI party that both sign", () => {
       identity: identity.name,
       inputCsvPath: workspace.webInput,
       dropDir: workspace.dropDir,
+      signingFingerprint: webFp,
     });
+    expect(
+      (await decodeInvitation(minted.encoded)).inviterSigningFingerprint,
+    ).toBe(webFp);
     await cli(
       [
         "accept",
@@ -413,6 +537,10 @@ describe("a web party and a CLI party that both sign", () => {
       ],
       "accept",
     );
+    expect(cliConfig().signing).toEqual({
+      mode: "none",
+      partner_fingerprint: webFp,
+    });
     cliSignsReceipts();
 
     const setup: WebPartySetup = { ...minted, signer: identity.handle };

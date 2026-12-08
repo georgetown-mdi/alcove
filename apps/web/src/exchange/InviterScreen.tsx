@@ -1842,6 +1842,9 @@ export function InviterScreen() {
             lifetimeSeconds: editor.draft.lifetimeSeconds,
             ...(connectionEndpoint !== undefined ? { connectionEndpoint } : {}),
             retainsFiles: declaresRetainedFiles,
+            ...(signingFingerprint !== undefined
+              ? { inviterSigningFingerprint: signingFingerprint }
+              : {}),
             ...(consoleMint !== undefined ? { mint: consoleMint } : {}),
           });
       // The bilateral file-handling choices are captured beside the locator:
@@ -2430,6 +2433,7 @@ export function InviterScreen() {
                   dispatch({ type: "receipts-chosen", draft })
                 }
                 browserSigning={browserSigning}
+                browserSigningFixed={minting || invitation !== undefined}
                 onBrowserSigning={(choice) =>
                   dispatch({ type: "browser-signing-chosen", choice })
                 }

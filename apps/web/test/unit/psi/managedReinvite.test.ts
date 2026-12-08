@@ -165,6 +165,32 @@ describe("composeManagedReinvite", () => {
     expect(reinvite.deepLink.startsWith(`${location.origin}/`)).toBe(true);
   });
 
+  test("states the fingerprint of the identity the exchange signs with", async () => {
+    const fingerprint = `${"s".repeat(42)}A`;
+    const record = inviterRecord({
+      exchangeFile: composeManagedExchangeFile({
+        connection: { channel: "webrtc", ...SAVED_SERVER },
+        linkageTerms: getDefaultLinkageTerms("County Health Dept"),
+        signing: {
+          mode: "certificate",
+          partnerFingerprint: `${"p".repeat(42)}A`,
+        },
+      }),
+      signingIdentity: { kind: "browser", fingerprint },
+    });
+    const token = await decodeInvitation(
+      (await composeManagedReinvite(record, location, seams)).encoded,
+    );
+    expect(token.inviterSigningFingerprint).toBe(fingerprint);
+  });
+
+  test("an exchange that signs nothing states no fingerprint", async () => {
+    const token = await decodeInvitation(
+      (await composeManagedReinvite(inviterRecord(), location, seams)).encoded,
+    );
+    expect(token).not.toHaveProperty("inviterSigningFingerprint");
+  });
+
   test("a location naming no coordination server mints nothing", async () => {
     await expect(
       composeManagedReinvite(

@@ -164,6 +164,7 @@ export function ReviewCreateSection({
   inPlaceSigningIdentity,
   onReceipts,
   browserSigning,
+  browserSigningFixed = false,
   onBrowserSigning,
   onLifetime,
   onTransport,
@@ -260,6 +261,9 @@ export function ReviewCreateSection({
   /** Whether a browser run signs a receipt, and with which identity: the
    * hosted build's signed-receipt card, on the browser transport. */
   browserSigning?: BrowserSigningChoice;
+  /** Whether the identity is fixed on what a minted invitation states, so the
+   * card shows it and offers no change. */
+  browserSigningFixed?: boolean;
   onBrowserSigning?: (choice: BrowserSigningChoice) => void;
   onLifetime: (seconds: number) => void;
   onTransport: (transport: Transport) => void;
@@ -802,6 +806,7 @@ export function ReviewCreateSection({
       {offeredSigning !== undefined && (
         <SignedReceiptCard
           choice={offeredSigning}
+          fixed={browserSigningFixed}
           partyName={termsIdentity}
           onChoice={(choice) => onBrowserSigning?.(choice)}
         />

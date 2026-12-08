@@ -191,14 +191,26 @@ export function acceptedConfigDocument({
   server = TEST_SIGNALING_SERVER,
   relay,
   connection,
+  inviterSigningFingerprint,
 }: {
   server?: JobSignalingServerEndpoint;
   relay?: RelayLocator;
   connection?: Record<string, unknown>;
+  /** The fingerprint the invitation stated, which `alcove accept` pins under
+   * an unsigned block. */
+  inviterSigningFingerprint?: string;
 } = {}): string {
   return serializeExchangeDocument({
     linkageTerms: { ...validLinkageTerms(), identity: "Accepting Org" },
     expectedPartnerDeduplicate: false,
+    ...(inviterSigningFingerprint !== undefined
+      ? {
+          signing: {
+            mode: "none",
+            partnerFingerprint: inviterSigningFingerprint,
+          },
+        }
+      : {}),
     connection: (connection as ExchangeSpec["connection"] | undefined) ?? {
       channel: "webrtc",
       server: {

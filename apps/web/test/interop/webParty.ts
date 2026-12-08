@@ -13,6 +13,10 @@ import {
 import PSI from "@openmined/psi.js/psi_wasm_web";
 
 import {
+  acceptedInvitationPin,
+  browserRunSigningOptions,
+} from "@psi/browserSigning";
+import {
   acceptorColumnsEditorState,
   acceptorInitialColumnsState,
   acceptorLaunchPayload,
@@ -52,6 +56,9 @@ export interface WebPartySetup {
   /** The identity a signing party signs its receipt with, from this browser's
    * store; absent, the party signs nothing. */
   signer?: SigningKeyHandle;
+  /** The inviter's signing fingerprint the accepted invitation states, which
+   * a signing acceptor pins; absent, it pins at first contact. */
+  partnerFingerprint?: string;
 }
 
 /** What a web party mints when it holds the inviter seat: its own setup plus the
@@ -99,6 +106,7 @@ export async function acceptAsWebParty(params: {
     }),
     sharedSecret: decoded.sharedSecret,
     expires: decoded.expires,
+    ...acceptedInvitationPin(decoded),
   };
 }
 
@@ -117,8 +125,11 @@ export async function inviteAsWebParty(params: {
   identity: string;
   inputCsvPath: string;
   dropDir: string;
+  /** The fingerprint of the identity this party signs with, which the
+   * invitation states; absent where it signs nothing. */
+  signingFingerprint?: string;
 }): Promise<WebInvitation> {
-  const { identity, inputCsvPath, dropDir } = params;
+  const { identity, inputCsvPath, dropDir, signingFingerprint } = params;
   const { rawRows, columns } = await readCsv(inputCsvPath);
   const minted = await generateInvitation({
     allowedRelays: undefined,
@@ -134,6 +145,9 @@ export async function inviteAsWebParty(params: {
       },
     },
     connectionEndpoint: { channel: "filedrop", path: dropDir },
+    ...(signingFingerprint !== undefined
+      ? { inviterSigningFingerprint: signingFingerprint }
+      : {}),
   });
   return {
     encoded: minted.encoded,
@@ -257,9 +271,11 @@ export async function exchangeOver(
         nextSecret = stored;
       },
     },
-    // What runExchangeLifecycle passes a run given a signer: the handshake's
-    // session key beside it, and no partner pin.
-    ...(setup.signer !== undefined && { signer: setup.signer, sessionKey }),
+    ...browserRunSigningOptions(
+      setup.signer,
+      sessionKey,
+      setup.partnerFingerprint,
+    ),
   });
   return {
     partnerIdentity: result.partnerTerms.identity,

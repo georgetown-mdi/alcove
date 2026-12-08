@@ -8,6 +8,7 @@ import type {
   ExchangeOutputs,
 } from "../../../src/psi/exchangeLifecycle.js";
 import type { ExchangeDriverEvents } from "../../../src/psi/exchangeDriver.js";
+import type { SigningKeyHandle } from "@alcove/core";
 
 // The driver is a pass-through onto the lifecycle, so the lifecycle is what a
 // test of it must not run: mocking it leaves exactly the wiring behind.
@@ -116,5 +117,28 @@ describe("createBrowserExchangeDriver", () => {
     expect(mockedRunLifecycle).toHaveBeenCalledWith(
       expect.objectContaining({ onWarning: undefined }),
     );
+  });
+
+  test("forwards the signer and the inviter's fingerprint pin, and passes neither when absent", async () => {
+    // The pin is what refuses a partner certificate the invitation did not
+    // name, so a driver that dropped it would return a signing run to pinning
+    // whatever certificate the partner presents, with nothing failing.
+    const signer = {} as SigningKeyHandle;
+
+    await createBrowserExchangeDriver({
+      ...driverConfig(),
+      signer,
+      partnerFingerprint: "F".repeat(43),
+    }).run(driverEvents());
+
+    expect(mockedRunLifecycle).toHaveBeenLastCalledWith(
+      expect.objectContaining({ signer, partnerFingerprint: "F".repeat(43) }),
+    );
+
+    await createBrowserExchangeDriver(driverConfig()).run(driverEvents());
+
+    const [options] = mockedRunLifecycle.mock.lastCall ?? [];
+    expect(options).not.toHaveProperty("signer");
+    expect(options).not.toHaveProperty("partnerFingerprint");
   });
 });

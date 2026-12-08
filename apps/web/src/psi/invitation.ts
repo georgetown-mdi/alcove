@@ -501,6 +501,13 @@ export async function generateInvitation(
      * on webrtc.
      */
     retainsFiles?: boolean;
+    /**
+     * The fingerprint of the identity this browser's run signs with, stated
+     * on the token so the partner pins it at accept; omitted where the run
+     * signs nothing. A console mint ignores it: `alcove invite` states the
+     * fingerprint of the identity file its configuration names.
+     */
+    inviterSigningFingerprint?: string;
     /** Reads the default relay in use; {@link defaultRelayInUse} of
      * `defaultRelayOn` when omitted. */
     defaultRelay?: () => DefaultRelaySetting | undefined;
@@ -580,6 +587,9 @@ export async function generateInvitation(
     expires,
     connectionEndpoint: resolvedEndpoint,
     ...(declaresRetainedFiles ? { inviterRetainsFiles: true } : {}),
+    ...(params.inviterSigningFingerprint !== undefined
+      ? { inviterSigningFingerprint: params.inviterSigningFingerprint }
+      : {}),
   };
 
   const encoded = await encodeInvitation(token);

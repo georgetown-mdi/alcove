@@ -242,8 +242,8 @@ Why A:
 
 The maintainer adopted C after this choice (owner ruling, 2026-12-04: "OK, let's use the new design then, with the caveats you noted.").
 An invitation states the inviter's signing fingerprint, and the acceptance pins it, so the pin is fixed when the invitation is accepted rather than at the first signed run, and a re-invite is the way to pin again.
-The core and CLI side is built (`INVITATION_TOKEN.md`, The inviter's signing fingerprint).
-Until the web app reads the field, a web acceptance admits such an invitation and pins at first contact, as under A.
+The core, CLI, web and console sides are built (`INVITATION_TOKEN.md`, The inviter's signing fingerprint).
+A web acceptance of an invitation that states no fingerprint, such as one minted unsigned, pins at first contact, as under A.
 
 ## 5. The stage 2 interface
 

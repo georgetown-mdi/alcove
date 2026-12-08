@@ -127,6 +127,10 @@ const OWN_REFUSALS: Array<{
     "Your partner's signing certificate is for a name other than the one in " +
     "their terms, so the exchange stopped before any of your data was sent. " +
     "Ask your partner to sign as the name in their terms, then ";
+  const divergent =
+    "Your partner signs with a different identity from the one this exchange " +
+    "expects, so the exchange stopped before any of your data was sent. If " +
+    "they changed signing identity, ";
   return [
     {
       kind: "unreadable",
@@ -168,6 +172,11 @@ const OWN_REFUSALS: Array<{
       inviter: unauthorizedIdentity + INVITER_FRESH,
       acceptor: unauthorizedIdentity + ACCEPTOR_FRESH,
     },
+    {
+      kind: "divergent",
+      inviter: divergent + INVITER_FRESH,
+      acceptor: divergent + ACCEPTOR_FRESH,
+    },
   ];
 })();
 
@@ -194,28 +203,23 @@ describe("this browser's own refusal of the partner's certificate", () => {
   );
 
   test("every refusal a run in this browser can raise has its own copy", () => {
-    // A run here passes core no partner fingerprint, so the divergent refusal
-    // is the one it cannot raise (exchangeLifecycle.test.ts, "no partner pin").
     expect(OWN_REFUSALS.map(({ kind }) => kind).sort()).toEqual(
-      Object.keys(PARTNER_CERTIFICATE_REFUSAL_MESSAGES)
-        .filter((kind) => kind !== "divergent")
-        .sort(),
+      Object.keys(PARTNER_CERTIFICATE_REFUSAL_MESSAGES).sort(),
     );
   });
 
-  test("the divergent refusal takes none of this browser's copy", () => {
-    // The browser holds no pin to enter a new fingerprint in, so its copy has
-    // no step for a divergent pin to send the operator to.
-    for (const seat of ["inviter", "acceptor"] as const)
-      expect(
-        failureFor(
-          "security",
-          new ReceiptVerificationError(
-            PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
-          ),
-          { seat },
-        ).title,
-      ).not.toBe("The exchange stopped on a trust check");
+  test("an acceptor whose inviter signs with another identity than its invitation states is sent to a new invitation", () => {
+    // The acceptor pins the fingerprint the invitation states, and no screen
+    // holds a pin to edit, so a new invitation is the only fix.
+    const { message } = failureFor(
+      "security",
+      new ReceiptVerificationError(
+        PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
+      ),
+      { seat: "acceptor" },
+    );
+    expect(message).toContain("ask your partner for a new invitation");
+    expect(message).not.toMatch(/fingerprint/i);
   });
 
   test("every control the certificate copy names is labelled so in its source", () => {

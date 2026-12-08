@@ -665,6 +665,57 @@ describe("alcove accept", () => {
     expect(fs.statSync(configPathIn(dataRoot)).mode & 0o777).toBe(0o600);
   });
 
+  describe("of an invitation stating the inviter's signing fingerprint", () => {
+    const INVITER_FINGERPRINT = "I".repeat(42) + "A";
+
+    async function acceptedSigning(
+      signing: NonNullable<
+        Parameters<typeof validWebrtcAcceptanceIntent>[0]
+      >["signing"],
+    ): Promise<{ signing: unknown; dataRoot: string }> {
+      const { manager, dataRoot } = await managerFor({
+        ...acceptStubEnv({ inviterSigningFingerprint: INVITER_FINGERPRINT }),
+        STUB_FD3_EVENTS: JSON.stringify([]),
+      });
+      const id = await manager.createJob(
+        validWebrtcAcceptanceIntent({ signing }),
+      );
+      await exited(manager, id);
+      const document = parseYaml(
+        fs.readFileSync(configPathIn(dataRoot), "utf8"),
+      ) as { signing?: unknown };
+      return { signing: document.signing, dataRoot };
+    }
+
+    test("a signed acceptance keeps the pin alcove accept wrote", async () => {
+      const { signing, dataRoot } = await acceptedSigning({
+        mode: "certificate",
+      });
+      expect(signing).toEqual({
+        mode: "certificate",
+        identity_file: signingIdentityPath(dataRoot),
+        partner_fingerprint: INVITER_FINGERPRINT,
+      });
+    });
+
+    test("an unsigned acceptance leaves the block alcove accept wrote", async () => {
+      const { signing } = await acceptedSigning({ mode: "none" });
+      expect(signing).toEqual({
+        mode: "none",
+        partner_fingerprint: INVITER_FINGERPRINT,
+      });
+    });
+
+    test("a fingerprint the operator entered replaces it", async () => {
+      const entered = "O".repeat(42) + "A";
+      const { signing } = await acceptedSigning({
+        mode: "certificate",
+        partnerFingerprint: entered,
+      });
+      expect(signing).toMatchObject({ partner_fingerprint: entered });
+    });
+  });
+
   test("a refusal leaves nothing in the working folder and frees the slot for the next acceptance", async () => {
     const { manager, dataRoot } = await managerFor({
       STUB_ACCEPT_EXIT_CODE: "65",

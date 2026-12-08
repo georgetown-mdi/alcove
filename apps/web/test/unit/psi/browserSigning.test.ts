@@ -8,6 +8,8 @@ import {
 import {
   BROWSER_SIGNING_OFF,
   NO_SIGNING_IDENTITY_PROBLEM,
+  acceptedInvitationPin,
+  browserRunSigningOptions,
   browserSigner,
   browserSigningFingerprint,
   browserSigningProblem,
@@ -111,6 +113,47 @@ describe("resumeSigning", () => {
       });
     },
   );
+});
+
+describe("acceptedInvitationPin", () => {
+  test("pins the inviter's fingerprint an invitation states", () => {
+    expect(
+      acceptedInvitationPin({
+        inviterSigningFingerprint: IDENTITY.fingerprint,
+      }),
+    ).toEqual({ partnerFingerprint: IDENTITY.fingerprint });
+  });
+
+  test("an invitation stating none pins nothing, so the run pins at first contact", () => {
+    expect(acceptedInvitationPin({})).toEqual({});
+  });
+});
+
+describe("browserRunSigningOptions", () => {
+  const sessionKey = new Uint8Array(32);
+
+  test("a run that signs passes the pin beside the signer and session key", () => {
+    expect(
+      browserRunSigningOptions(HANDLE, sessionKey, IDENTITY.fingerprint),
+    ).toEqual({
+      signer: HANDLE,
+      sessionKey,
+      partnerFingerprint: IDENTITY.fingerprint,
+    });
+  });
+
+  test("a run with no pin passes none", () => {
+    expect(browserRunSigningOptions(HANDLE, sessionKey, undefined)).toEqual({
+      signer: HANDLE,
+      sessionKey,
+    });
+  });
+
+  test("a run that signs nothing passes nothing, the pin included", () => {
+    expect(
+      browserRunSigningOptions(undefined, sessionKey, IDENTITY.fingerprint),
+    ).toEqual({});
+  });
 });
 
 describe("signedRunReceipt", () => {

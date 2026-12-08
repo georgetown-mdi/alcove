@@ -35,6 +35,8 @@
  *   `expires` is the earlier of that instant and the max-age stamp, so the fresh
  *   setup secret is refused past the invitation's expiry until the first
  *   successful run replaces it (see {@link buildReinviteRotation}).
+ * - `inviterSigningFingerprint` -- the fingerprint of the identity the record
+ *   signs with, where it signs, so the partner's accept pins the current one.
  *
  * The ongoing cost of this recovery, which the copy must not hide: every
  * re-invite puts a fresh live setup secret on the out-of-band channel, so the
@@ -60,7 +62,11 @@ import {
   webrtcEndpointWithRelay,
 } from "../invitation";
 import { invitationRelayWithDefault } from "../transport/defaultRelay";
-import { managedAllowedRelays } from "./managedExchangeRecord";
+
+import {
+  managedAllowedRelays,
+  managedSigningFingerprint,
+} from "./managedExchangeRecord";
 import { managedSignalingEndpoint } from "./managedRendezvous";
 import { rotationWriteBack } from "./managedRunRotate";
 
@@ -160,8 +166,8 @@ function buildReinviteRotation(
 /**
  * Build the fresh invitation token a re-invite mints from the stored inviter
  * document: the document's linkage terms, `signalingEndpoint`
- * ({@link reinviteSignalingEndpoint}), the fresh setup secret, and the
- * bounded setup expiry.
+ * ({@link reinviteSignalingEndpoint}), the fresh setup secret, the bounded
+ * setup expiry, and the fingerprint of the identity the record signs with.
  * Where the document holds metadata, `payload.send` is stated from it, as a
  * first mint states it; without metadata the terms
  * are sent as stored. The token holds no credential -- the endpoint is
@@ -176,6 +182,7 @@ function buildReinviteToken(
   relay: RelayUrls | undefined,
 ): InvitationToken {
   const { linkageTerms, metadata } = record.exchangeFile;
+  const inviterSigningFingerprint = managedSigningFingerprint(record);
   return {
     version: "1",
     linkageTerms:
@@ -185,6 +192,9 @@ function buildReinviteToken(
     sharedSecret: freshSecret,
     expires: tokenExpires,
     connectionEndpoint: webrtcEndpointWithRelay(signalingEndpoint, relay),
+    ...(inviterSigningFingerprint !== undefined
+      ? { inviterSigningFingerprint }
+      : {}),
   };
 }
 
