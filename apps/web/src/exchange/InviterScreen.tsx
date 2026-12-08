@@ -2433,6 +2433,7 @@ export function InviterScreen() {
                   dispatch({ type: "receipts-chosen", draft })
                 }
                 browserSigning={browserSigning}
+                browserSigningFixed={minting || invitation !== undefined}
                 onBrowserSigning={(choice) =>
                   dispatch({ type: "browser-signing-chosen", choice })
                 }

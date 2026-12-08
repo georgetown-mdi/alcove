@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
-import { createElement, useReducer } from "react";
+import { createElement, useReducer, useState } from "react";
 
 import "@mantine/core/styles.css";
 
@@ -17,6 +17,7 @@ import {
 import {
   IDENTITY_LIST_FAILED_MESSAGE,
   NO_SIGNING_IDENTITY_PROBLEM,
+  browserSigningFingerprint,
 } from "@psi/browserSigning";
 import {
   INVITER_SCREEN_INITIAL,
@@ -100,9 +101,13 @@ const loadable = (() => {
 })();
 
 const RENAME = "Rename the party";
+const MINT = "Stand in for a minted invitation";
+const START_OVER = "Stand in for starting over";
 
 /** The review step over the invite screen's reducer, with a control that
- * types another party name, as the name field does. */
+ * types another party name, as the name field does, and controls that stand
+ * in for an invitation minted and for starting over. The signer the state
+ * holds is shown, as the run reads it. */
 function Harness() {
   const [state, dispatch] = useReducer(inviterScreenReducer, undefined, () =>
     inviterScreenReducer(INVITER_SCREEN_INITIAL, {
@@ -112,6 +117,7 @@ function Harness() {
       editor: editorFromCsv("Dana Okafor", csv),
     }),
   );
+  const [minted, setMinted] = useState(false);
   if (state.editor === undefined) throw new Error("the harness read no file");
   return createElement(
     "div",
@@ -123,6 +129,21 @@ function Harness() {
         onClick: () => dispatch({ type: "name-changed", name: "Sam Rivera" }),
       },
       RENAME,
+    ),
+    createElement(
+      "button",
+      { type: "button", onClick: () => setMinted(true) },
+      MINT,
+    ),
+    createElement(
+      "button",
+      { type: "button", onClick: () => setMinted(false) },
+      START_OVER,
+    ),
+    createElement(
+      "p",
+      { "aria-label": "Signer in the run" },
+      browserSigningFingerprint(state.browserSigning) ?? "none",
     ),
     createElement(ReviewCreateSection, {
       editor: state.editor,
@@ -141,6 +162,7 @@ function Harness() {
       receipts: RECEIPTS_DEFAULT,
       onReceipts: () => undefined,
       browserSigning: state.browserSigning,
+      browserSigningFixed: minted,
       onBrowserSigning: (choice) =>
         dispatch({ type: "browser-signing-chosen", choice }),
       onLifetime: () => undefined,
@@ -273,6 +295,58 @@ describe("the signed-receipt setting on the invite's review step", () => {
       .toBeInTheDocument();
     await expect.element(createButton()).toBeDisabled();
     await expect.element(makeButton("Sam Rivera")).toBeInTheDocument();
+  });
+
+  test("once an invitation is minted the identity is shown and cannot be changed, and starting over makes it editable again", async () => {
+    const first = await createSigningIdentity("County Health Dept");
+    first.file.discard();
+    const second = await createSigningIdentity("County Health Dept");
+    second.file.discard();
+    app.render(createElement(Harness));
+    await turnSigningOn();
+    await userEvent.selectOptions(
+      page.getByRole("combobox", { name: "Sign as" }),
+      first.identity.fingerprint,
+    );
+    const signer = () => page.getByLabelText("Signer in the run");
+    await expect
+      .element(signer())
+      .toHaveTextContent(first.identity.fingerprint);
+    await expect
+      .element(page.getByRole("combobox", { name: "Sign as" }))
+      .toBeEnabled();
+    await expect.element(makeButton("County Health Dept")).toBeEnabled();
+
+    await userEvent.click(page.getByRole("button", { name: MINT }));
+    await expect
+      .element(page.getByRole("combobox", { name: "Sign as" }))
+      .toBeDisabled();
+    await expect
+      .element(page.getByRole("checkbox", { name: "Sign a receipt" }))
+      .toBeDisabled();
+    await expect
+      .element(makeButton("County Health Dept"))
+      .not.toBeInTheDocument();
+    await expect
+      .element(
+        page.getByRole("button", { name: "Load an identity from a file" }),
+      )
+      .not.toBeInTheDocument();
+    await expect
+      .element(page.getByLabelText("Your fingerprint", { exact: true }))
+      .toHaveTextContent(first.identity.fingerprint);
+    await expect
+      .element(signer())
+      .toHaveTextContent(first.identity.fingerprint);
+
+    await userEvent.click(page.getByRole("button", { name: START_OVER }));
+    await userEvent.selectOptions(
+      page.getByRole("combobox", { name: "Sign as" }),
+      second.identity.fingerprint,
+    );
+    await expect
+      .element(signer())
+      .toHaveTextContent(second.identity.fingerprint);
   });
 
   test("a store that cannot be listed says so in one sentence, and a new identity can still be made", async () => {

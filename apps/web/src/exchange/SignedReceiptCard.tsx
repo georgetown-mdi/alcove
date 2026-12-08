@@ -62,11 +62,15 @@ function summaryOf(choice: BrowserSigningChoice): string {
 export function SignedReceiptCard({
   choice,
   partyName,
+  fixed = false,
   onChoice,
 }: {
   choice: BrowserSigningChoice;
   /** The party name the exchange's terms state. */
   partyName: string;
+  /** The identity is fixed on what a minted invitation states: shown, with no
+   * change offered. */
+  fixed?: boolean;
   onChoice: (choice: BrowserSigningChoice) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -80,6 +84,8 @@ export function SignedReceiptCard({
   const offer = useRef<SigningIdentityFileOffer | undefined>(undefined);
   const unmounted = useRef(false);
   const resetFileChoice = useRef<() => void>(null);
+  const fixedRef = useRef(fixed);
+  fixedRef.current = fixed;
 
   const reload = useCallback(() => {
     void listSigningIdentities().then(
@@ -114,6 +120,7 @@ export function SignedReceiptCard({
   }
 
   function choose(identity: BrowserSigningIdentity) {
+    if (fixedRef.current) return;
     onChoice({ kind: "on", identity });
   }
 
@@ -194,6 +201,7 @@ export function SignedReceiptCard({
           label="Sign a receipt"
           description="You and your partner both sign it. The exchange stops if your partner does not sign."
           checked={choice.kind === "on"}
+          disabled={fixed}
           onChange={(event) => {
             if (event.currentTarget.checked) {
               onChoice({ kind: "on", identity: undefined });
@@ -208,6 +216,7 @@ export function SignedReceiptCard({
         {choice.kind === "on" && (
           <>
             <NativeSelect
+              disabled={fixed}
               label="Sign as"
               value={chosen?.fingerprint ?? ""}
               data={[
@@ -263,27 +272,29 @@ export function SignedReceiptCard({
                 {nameProblem}
               </Text>
             )}
-            <Group gap="sm">
-              <Button
-                variant="default"
-                disabled={busy || partyName === ""}
-                onClick={make}
-              >
-                {`Make a new identity for "${partyName}"`}
-              </Button>
-              <FileButton
-                accept="application/json,.json"
-                onChange={load}
-                resetRef={resetFileChoice}
-                disabled={busy}
-              >
-                {(props) => (
-                  <Button variant="default" disabled={busy} {...props}>
-                    Load an identity from a file
-                  </Button>
-                )}
-              </FileButton>
-            </Group>
+            {!fixed && (
+              <Group gap="sm">
+                <Button
+                  variant="default"
+                  disabled={busy || partyName === ""}
+                  onClick={make}
+                >
+                  {`Make a new identity for "${partyName}"`}
+                </Button>
+                <FileButton
+                  accept="application/json,.json"
+                  onChange={load}
+                  resetRef={resetFileChoice}
+                  disabled={busy}
+                >
+                  {(props) => (
+                    <Button variant="default" disabled={busy} {...props}>
+                      Load an identity from a file
+                    </Button>
+                  )}
+                </FileButton>
+              </Group>
+            )}
             {made !== undefined && (
               <NewIdentityFileOffer
                 name={made.name}
