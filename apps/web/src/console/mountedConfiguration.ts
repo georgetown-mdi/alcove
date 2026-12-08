@@ -724,7 +724,9 @@ export function connectionSettingsHeldNotice(
  * that was written holds the hand-back it sent, as JSON, so whether the steps
  * still hold what was saved is derived by comparison
  * ({@link configurationSaveShown}); `unchanged` where the file already held
- * those settings and was left as it is, `heldBack` where a settings save left
+ * those settings and was left as it is, `termsSent` the partner-bound terms the
+ * save wrote, in the canonical form {@link termsFileHolds} compares in,
+ * `heldBack` where a settings save left
  * the result column choices unsent, and `reopenRefusal` where the console
  * wrote the file but could not open it again. A failed save sets `reopens`
  * where opening the configuration again is the way on, and `cliMessage` where
@@ -735,6 +737,7 @@ export type ConfigurationSaveState =
   | {
       status: "saved";
       handBack: string;
+      termsSent?: string;
       unchanged?: true;
       heldBack?: true;
       reopenRefusal?: string;
@@ -802,17 +805,21 @@ export const CONFIGURATION_SAVE_UNAVAILABLE =
 
 /** The save state one answer from the console leaves for `sent`, what of the
  * steps the save covered; `heldBack` where it left the result column choices
- * unsent. */
+ * unsent, `termsSent` the terms a written save put in the file. */
 export function configurationSaveState(
   answer: ConfigurationHandBackAnswer,
   sent: object,
-  { heldBack = false }: { heldBack?: boolean } = {},
+  {
+    heldBack = false,
+    termsSent,
+  }: { heldBack?: boolean; termsSent?: string } = {},
 ): ConfigurationSaveState {
   switch (answer.kind) {
     case "written":
       return {
         status: "saved",
         handBack: JSON.stringify(sent),
+        ...(termsSent !== undefined ? { termsSent } : {}),
         ...(answer.unchanged === true ? { unchanged: true as const } : {}),
         ...(heldBack ? { heldBack: true as const } : {}),
         ...(answer.reopenRefusal !== undefined
@@ -852,6 +859,22 @@ export function configurationSaveShown(
   )
     return { status: "idle" };
   return save;
+}
+
+/**
+ * The partner-bound terms the opened configuration's file holds, as this
+ * screen last committed them: the terms a written save sent, since the console
+ * treats the bytes it wrote as the file, and otherwise `baseline`, the terms
+ * the open placed. Compared with the steps' terms to tell whether a terms
+ * update would state what the steps hold.
+ */
+export function termsFileHolds(
+  baseline: string | undefined,
+  save: ConfigurationSaveState,
+): string | undefined {
+  return save.status === "saved" && save.termsSent !== undefined
+    ? save.termsSent
+    : baseline;
 }
 
 /** What the review step says of a written save: `savesOwnSettings` where it

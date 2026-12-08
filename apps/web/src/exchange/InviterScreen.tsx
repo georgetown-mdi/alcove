@@ -179,8 +179,15 @@ import {
   opensInPlace,
   runWithheldReason,
   runsOpenedConfiguration,
+  termsFileHolds,
   unconvertedSigningWithheldReason,
 } from "@console/mountedConfiguration";
+import {
+  canonicalPartnerBoundTerms,
+  editorWithLoadedTerms,
+  termsEditedSinceOpened,
+  termsSettingsStatedBy,
+} from "@console/loadedConfig";
 import {
   changedOwnSettings,
   configurationHandBack,
@@ -190,11 +197,6 @@ import {
   ownSettingsCovered,
   ownSettingsHeld,
 } from "@console/configurationHandBack";
-import {
-  editorWithLoadedTerms,
-  termsEditedSinceOpened,
-  termsSettingsStatedBy,
-} from "@console/loadedConfig";
 import {
   fetchMountedConfiguration,
   saveOpenedConfiguration,
@@ -639,9 +641,11 @@ export function InviterScreen() {
   async function saveConfiguration(): Promise<void> {
     if (currentHandBack === undefined) return;
     const sent = currentHandBack;
+    const termsSent =
+      editor === undefined ? undefined : canonicalPartnerBoundTerms(editor);
     setConfigurationSave({ status: "saving" });
     const answer = await saveOpenedConfiguration(sent);
-    setConfigurationSave(configurationSaveState(answer, sent));
+    setConfigurationSave(configurationSaveState(answer, sent, { termsSent }));
   }
 
   // Convert the open configuration to the console's own paths: the run's
@@ -799,18 +803,28 @@ export function InviterScreen() {
     loadedTermsFile !== undefined &&
     loadedTermsFile === acquired &&
     termsEditedSinceOpened(loadedTermsBaseline, editor);
+  // Whether the steps' terms differ from the ones the file holds: a save the
+  // console wrote makes its terms the file's, which the open's terms are not.
+  const termsFile = termsFileHolds(loadedTermsBaseline, configurationSave);
+  const termsDifferFromFile =
+    editor !== undefined &&
+    loadedTermsFile !== undefined &&
+    loadedTermsFile === acquired &&
+    termsEditedSinceOpened(termsFile, editor);
   // A terms update made from the opened configuration as the file states it,
-  // cleared when the configuration is opened again or closed, or the steps'
-  // terms change, so a shown update is always the file's; an answer that
-  // arrives after such a change is dropped.
+  // cleared when the configuration is opened again or closed, a save is
+  // written, or the steps' terms change, so a shown update is always the
+  // file's; an answer that arrives after such a change is dropped.
   const [termsUpdate, setTermsUpdate] = useState<ConsoleTermsUpdateState>(
     CONSOLE_TERMS_UPDATE_IDLE,
   );
   const termsUpdateGeneration = useRef(0);
+  const writtenSave =
+    configurationSave.status === "saved" ? configurationSave : undefined;
   useEffect(() => {
     termsUpdateGeneration.current += 1;
     setTermsUpdate(CONSOLE_TERMS_UPDATE_IDLE);
-  }, [mountedConfiguration.status, openedTermsEdited]);
+  }, [mountedConfiguration.status, termsDifferFromFile, writtenSave]);
   async function makeTermsUpdate(): Promise<void> {
     const generation = termsUpdateGeneration.current;
     setTermsUpdate({ status: "making" });
@@ -2407,7 +2421,7 @@ export function InviterScreen() {
                   continuesOpenedExchange,
                 })}
                 {...(termsUpdateOffered(mountedConfiguration, {
-                  termsEdited: openedTermsEdited,
+                  termsEdited: termsDifferFromFile,
                 })
                   ? {
                       termsUpdateOffer: (
