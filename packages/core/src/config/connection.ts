@@ -15,6 +15,7 @@ import { boundedArray } from "../utils/boundedArray.js";
 import { MAX_TIMER_MS } from "../utils/promise.js";
 import { DialPortSchema } from "./dialPort.js";
 import { SftpPortSchema } from "./sftpUrl.js";
+import { sftpRelayUrlSchema } from "./sftpRelayUrl.js";
 import {
   fixedPeerId,
   parsePeerIdTemplate,
@@ -1844,6 +1845,14 @@ export interface WebRTCConnectionConfig {
 export interface SFTPConnectionConfig {
   channel: "sftp";
   server: SFTPServer;
+  /**
+   * The `wss://` url of the SFTP relay in front of {@link server}, which
+   * `alcove invite` names in the invitation in place of an absent
+   * `--sftp-relay`, so a partner using the web app can reach the server.
+   * Refused by the rule that refuses `--sftp-relay` (`sftpRelayUrlRefusal`,
+   * sftpRelayUrl.ts). A run connects over SSH and does not read it.
+   */
+  sftpRelay?: string;
   options?: FileSyncOptions;
   /**
    * Opaque key-value map passed verbatim to the underlying transport library.
@@ -1980,6 +1989,7 @@ const WebRTCConnectionConfigSchema = z.strictObject(
 const SFTPConnectionConfigSchema = z.object({
   channel: z.literal("sftp"),
   server: SFTPServerSchema,
+  sftpRelay: sftpRelayUrlSchema("sftp_relay").optional(),
   options: FileSyncOptionsSchema.optional(),
   providerOptions: z.record(z.string(), z.unknown()).optional(),
 });

@@ -59,6 +59,10 @@ export const ALLOWED_OMISSIONS = new Map([
     "Only for a party running a WebSocket relay of its own beside its TURN relay; the reference sets it up.",
   ],
   [
+    "connection.sftp_relay",
+    "Only for an SFTP server with an SFTP relay in front of it, for a partner who accepts in the web app; the reference sets it up.",
+  ],
+  [
     "connection.invitation_relay",
     "Written by alcove accept from the invitation; not authored by hand.",
   ],

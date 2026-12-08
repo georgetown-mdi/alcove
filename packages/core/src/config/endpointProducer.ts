@@ -60,7 +60,8 @@ export const PLACEHOLDER_SSH_USERNAME = "REPLACE_WITH_SSH_USERNAME";
  * inbound stays inbound. The mirror swap that makes the two parties images
  * of each other lives only at the accept-side `connectionFromEndpoint`;
  * swapping here too would double-swap and undo it. A shared connection
- * emits a single `path`.
+ * emits a single `path`. An sftp connection's `sftpRelay` becomes the
+ * endpoint's `relayUrl`.
  *
  * On `webrtc` the locator is the peer-coordination server's own
  * host/port/path -- where the acceptor's signaling socket goes -- and the
@@ -127,6 +128,10 @@ export function endpointFromConnection(
     requireFits("connection path", server.path, MAX_ENDPOINT_PATH_LENGTH);
     requireFits("inbound_path", server.inboundPath, MAX_ENDPOINT_PATH_LENGTH);
     requireFits("outbound_path", server.outboundPath, MAX_ENDPOINT_PATH_LENGTH);
+    const relayUrl =
+      connection.sftpRelay !== undefined
+        ? { relayUrl: connection.sftpRelay }
+        : {};
     if (server.inboundPath !== undefined)
       // Split-directory connection: emit the inviter's pair verbatim (the
       // acceptor mirror-swaps it at connectionFromEndpoint; do not pre-swap).
@@ -136,6 +141,7 @@ export function endpointFromConnection(
         port: reachablePort(server.port),
         inboundPath: server.inboundPath,
         outboundPath: server.outboundPath,
+        ...relayUrl,
       };
     return {
       channel: "sftp",
@@ -144,6 +150,7 @@ export function endpointFromConnection(
       // Shared mode: the inviter's remote working directory (omitted for a
       // bare-host connection, which uses the server's default directory).
       path: server.path,
+      ...relayUrl,
     };
   }
 

@@ -6,6 +6,8 @@
  * (docs/spec/INVITATION_TOKEN.md#the-sftp-relay-url).
  */
 
+import { z } from "zod";
+
 import { UsageError } from "../errors.js";
 
 /** Upper bound on an SFTP relay url, in UTF-16 code units. */
@@ -90,4 +92,21 @@ export function sftpRelayUrlRefusal(
       `${name} is not in canonical form; write it as ${canonical}`,
     );
   return undefined;
+}
+
+/**
+ * A string schema holding the url to {@link sftpRelayUrlRefusal}, whose
+ * refusal becomes the issue message, starting with `name`, and names the rule
+ * in `params.sftpRelayUrlProblem`.
+ */
+export function sftpRelayUrlSchema(name: string): z.ZodType<string> {
+  return z.string().superRefine((url, ctx) => {
+    const refusal = sftpRelayUrlRefusal(url, name);
+    if (refusal !== undefined)
+      ctx.addIssue({
+        code: "custom",
+        message: refusal.message,
+        params: { sftpRelayUrlProblem: refusal.problem },
+      });
+  });
 }

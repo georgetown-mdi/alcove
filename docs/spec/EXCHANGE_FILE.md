@@ -265,6 +265,23 @@ The critical property across all four cases: an incompatibility is reported as a
 loud load-time validation error, never a silent reinterpretation of a value into
 something it did not mean and never a run over a subset of what the file states.
 
+`alcove invite` is outside that property where it reads a connection block
+alone, measured for `connection.sftp_relay`. A CLI that predates the field was
+run on a file whose sftp connection holds it:
+
+- `alcove exchange` refused the file at load, exit 64, with
+  `connection: Unrecognized key: "sftp_relay"` and the newer-version sentence
+  below, before any connection opened.
+- `alcove invite`, offline from the same file, read the connection block alone,
+  whose parse drops the key without a report. It exited 0 and printed an
+  invitation naming the server and no SFTP relay, so a partner using the web
+  app reaches the server only through a relay of their own.
+
+This build defines `sftp_relay` for an sftp connection only. Stated on a
+filedrop connection, it is dropped without a report by `alcove invite` and
+refused by `alcove exchange` with the newer-version sentence below, although
+no newer Alcove made the file.
+
 An unknown-key refusal worded by the schema ("Unrecognized key") ends with a
 fixed sentence: if the spelling is intended, the file was made by a newer
 version of Alcove, so use that version or a newer one
