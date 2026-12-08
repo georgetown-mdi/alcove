@@ -236,7 +236,7 @@ export interface RecordDownloads {
    * linkage terms, which `alcove verify-receipt` reads from beside the record
    * to check its agreed-terms hash (docs/spec/EXCHANGE_RECORD.md, Agreed-terms
    * file). Named with the record's stem and a `.terms.json` suffix. Absent on a
-   * console run's record, whose file stays in the run's folder. */
+   * console run's record whose run's folder holds no such file. */
   terms?: { url: string; fileName: string };
 }
 

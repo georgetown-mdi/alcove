@@ -1,0 +1,101 @@
+import { canonicalString } from "../utils/canonical.js";
+import { termsResolvingPayloadReceive } from "../config/recurringTerms.js";
+import { partnerTermsForVerification } from "./signedReceiptVerification.js";
+
+import type { AgreedTerms } from "./agreedTerms.js";
+import type { DualSignedRecord } from "./signedReceipt.js";
+import type { LinkageTerms } from "../config/linkageTermsSchema.js";
+
+// Which document supplies each half of the agreed terms a verification checks
+// the record's hash with, and whether the agreed-terms file beside the record
+// states the same half. Both receipt verifiers resolve their terms here, so one
+// set of inputs gets one answer. Order and rationale:
+// docs/spec/EXCHANGE_RECORD.md ("Agreed-terms file").
+
+/**
+ * A half of the agreed terms that the agreed-terms file states differently
+ * from the source the verification took it from: a document the verifier
+ * named, or, for the partner's half, the copy a signed receipt holds.
+ */
+export type AgreedTermsFileDifference =
+  | { half: "localTerms"; source: "named" }
+  | { half: "partnerTerms"; source: "named" | "receipt" };
+
+/** Every document a verification can take the agreed terms from. */
+export interface VerificationTermsSources {
+  /** This party's terms, from a document the verifier named. */
+  namedLocalTerms?: LinkageTerms;
+  /** The partner's terms, from a document the verifier named. */
+  namedPartnerTerms?: LinkageTerms;
+  /** A signed receipt, whose unsigned envelope may hold the partner's terms. */
+  receipt?: DualSignedRecord;
+  /** The agreed-terms file beside the exchange record. */
+  agreedTermsFile?: AgreedTerms;
+}
+
+/** The two halves a verification checks the agreed-terms hash with, and the
+ * halves the agreed-terms file states differently. */
+export interface VerificationTerms {
+  localTerms?: LinkageTerms;
+  partnerTerms?: LinkageTerms;
+  agreedTermsFileDifferences: AgreedTermsFileDifference[];
+}
+
+// Two copies of one half are the same terms when the agreed-terms hash cannot
+// tell them apart: each with an unset payload.receive resolved against the
+// same other half, so a configuration whose receive a recurring first run
+// filled in still matches the copy as sent. A copy outside the canonical
+// encoding domain cannot be shown equal, so it differs.
+function sameHalf(
+  a: LinkageTerms,
+  b: LinkageTerms,
+  otherHalf: LinkageTerms | undefined,
+): boolean {
+  try {
+    const encode = (terms: LinkageTerms): string =>
+      canonicalString(
+        otherHalf === undefined
+          ? terms
+          : termsResolvingPayloadReceive(terms, otherHalf),
+      );
+    return encode(a) === encode(b);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The agreed terms a verification checks the record's hash with. Each half
+ * comes from the first source that supplies it: a document the verifier
+ * named, then, for the partner's half, the copy the signed receipt holds,
+ * then the agreed-terms file. Where the file holds a half another source
+ * supplied, it is compared with that half, and a difference is reported.
+ */
+export function verificationTerms(
+  sources: VerificationTermsSources,
+): VerificationTerms {
+  const file = sources.agreedTermsFile;
+  const localTerms = sources.namedLocalTerms ?? file?.localTerms;
+  const partnerBeforeFile = partnerTermsForVerification(
+    sources.namedPartnerTerms,
+    sources.receipt,
+  );
+  const partnerTerms = partnerBeforeFile ?? file?.partnerTerms;
+  const agreedTermsFileDifferences: AgreedTermsFileDifference[] = [];
+  if (file !== undefined) {
+    if (
+      sources.namedLocalTerms !== undefined &&
+      !sameHalf(file.localTerms, sources.namedLocalTerms, partnerTerms)
+    )
+      agreedTermsFileDifferences.push({ half: "localTerms", source: "named" });
+    if (
+      partnerBeforeFile !== undefined &&
+      !sameHalf(file.partnerTerms, partnerBeforeFile, localTerms)
+    )
+      agreedTermsFileDifferences.push({
+        half: "partnerTerms",
+        source: sources.namedPartnerTerms !== undefined ? "named" : "receipt",
+      });
+  }
+  return { localTerms, partnerTerms, agreedTermsFileDifferences };
+}

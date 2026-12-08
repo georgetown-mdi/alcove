@@ -13,6 +13,7 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   EXCHANGE_RECORD_VERSION,
   generateSigningIdentity,
+  MAX_AGREED_TERMS_FILE_BYTES,
   signingKeyHandleFromIdentity,
   serializeAgreedTerms,
   serializeDualSignedRecord,
@@ -59,7 +60,6 @@ import {
   readVerifiableArtifact,
   readVerificationKeysFile,
   PARTNER_SEND_SET_UNKNOWN_WARNING,
-  MAX_AGREED_TERMS_FILE_BYTES,
   RESULT_FROM_ANOTHER_RUN_HEADLINE,
   SEND_SET_UNKNOWN_WARNING,
 } from "../../../src/commands/verifyReceipt";
@@ -1640,6 +1640,16 @@ describe("handler", () => {
       expect(named.stdout).toContain(
         "agreed-terms hash: re-derives and matches",
       );
+      const termsPath = recordPath.replace(/\.json$/, ".terms.json");
+      expect(named.stdout).toContain(
+        `agreed-terms file ${termsPath}: its copy of your terms DOES NOT ` +
+          "MATCH the terms in --config-file",
+      );
+      expect(named.stdout).toContain(
+        `agreed-terms file ${termsPath}: its copy of the partner's terms ` +
+          "DOES NOT MATCH the terms in --partner-terms",
+      );
+      expect(named.exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
 
       const partnerOnly = await runVerify({
         record: recordPath,
@@ -1776,18 +1786,45 @@ describe("handler", () => {
       expect(stdout).not.toContain("is not from this exchange record's run");
     });
 
-    test("a signed receipt's carried partner terms come before the file's", async () => {
+    test("a signed receipt's carried partner terms come before the file's, which must match them", async () => {
       const { recordPath, signedPath } = await exchangeArtifacts();
       writeAgreedTerms(recordPath, {
         partnerTerms: { ...baseInputs.partnerTerms, identity: "Party C" },
       });
-      const { stdout, exits } = await runVerify({
+      const { stdout, exits, exitCode } = await runVerify({
         record: recordPath,
         "signed-record": signedPath,
       });
       expect(exits).toEqual([]);
       expect(stdout).toContain("agreed-terms hash: re-derives and matches");
       expect(stdout).not.toContain("agreed-terms hash: DOES NOT MATCH");
+      expect(stdout).toContain(
+        `agreed-terms file ${recordPath.replace(/\.json$/, ".terms.json")}: ` +
+          "its copy of the partner's terms DOES NOT MATCH the copy in the " +
+          "signed receipt",
+      );
+      expect(stdout).not.toContain("its copy of your terms");
+      expect(stdout).toMatch(/^VERIFICATION FAILED/);
+      // The command found the file itself, so the headline names it apart
+      // from the files the operator supplied.
+      expect(stdout).toContain(
+        "or the agreed-terms file beside it, or an input, result, or terms " +
+          "file you supplied, is not from this exchange",
+      );
+      expect(exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
+    });
+
+    test("a file matching the signed receipt adds no line and fails nothing", async () => {
+      const { recordPath, signedPath } = await exchangeArtifacts();
+      writeAgreedTerms(recordPath);
+      const { stdout, exits } = await runVerify({
+        record: recordPath,
+        "signed-record": signedPath,
+      });
+      expect(exits).toEqual([]);
+      expect(stdout).toContain("agreed-terms hash: re-derives and matches");
+      expect(stdout).not.toContain("its copy of");
+      expect(stdout).not.toContain("VERIFICATION FAILED");
     });
 
     test("a record with none names the files that complete the check", async () => {

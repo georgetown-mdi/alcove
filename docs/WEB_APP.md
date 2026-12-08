@@ -90,10 +90,10 @@ When the exchange finishes, the screen shows **Exchange complete** and the numbe
 - **Download result** - `results.csv`, the matched records the terms let you receive. Its columns are described in [Output](spec/PROTOCOL.md#output). If the terms give you no result, there is nothing to download, and the screen says so.
 - **Download record (safe to share)** - `alcove-record-<date>.json`, the exchange record.
 - **Download verification keys (keep private)** - `alcove-record-<date>.keys.json`, the keys that go with the record.
-- **Download agreed terms (holds your partner's linkage terms)** - `alcove-record-<date>.terms.json`, both parties' linkage terms. Saved beside the record, it lets the command line's `alcove verify-receipt` check the record's agreed-terms hash.
+- **Download agreed terms (holds your partner's linkage terms)** - `alcove-record-<date>.terms.json`, both parties' linkage terms. It lets the Verify page check the record's agreed-terms hash, and so does the command line's `alcove verify-receipt` when it is saved beside the record.
 - **Download signed receipt (holds your partner's linkage terms)** - `alcove-receipt-<date>.json`, offered when the exchange signed a receipt, with **Your fingerprint** and **Your partner's fingerprint** listed under it. The file is specified in [EXCHANGE_RECORD.md](spec/EXCHANGE_RECORD.md#signed-receipt).
 
-Under the downloads, a note says to check the record with the keys on the Verify page. Its **Verify page** link opens the Verify page in a new tab, leaving this page and its downloads in place.
+Under the downloads, a note says to check the record with the keys and the agreed terms on the Verify page. Its **Verify page** link opens the Verify page in a new tab, leaving this page and its downloads in place.
 
 **Download what you need before you leave the page.** The results are kept only in this page. Closing the tab, or choosing **Set up another exchange**, discards them. Until you have downloaded each file, the page asks first and names the files you have not downloaded.
 
@@ -110,7 +110,8 @@ Keep the record, the keys, your input, and your result together, for as long as 
 The Verify page, at [https://psi.data-bridge.org/verify](https://psi.data-bridge.org/verify) and titled **Verify an exchange record**, checks a record in your browser without uploading anything. The completion screen links to it under the record downloads.
 
 1. Choose the record and its verification keys, and choose **Verify**. This checks the files' structure.
-2. To check the record against the data, also supply your input CSV and your result CSV under **Re-supply your files to open the commitments**, and choose **Verify with these files**.
+2. To check the record's agreed-terms hash, also choose the agreed terms (`alcove-record-<date>.terms.json`) under **Agreed terms**, or paste both parties' linkage terms. Where you also paste a party's terms, or a signed receipt holds your partner's, the page compares the agreed terms' copy with them, and a copy that differs fails verification. The command line reads the agreed terms only beside a record; this page also compares them with a signed receipt you load without a record, and a difference then fails the receipt's verification.
+3. To check the record against the data, also supply your input CSV and your result CSV under **Re-supply your files to open the commitments**, and choose **Verify with these files**.
 
 The page reports **Verified**, **Incomplete** (some checks could not run, for example without your files), or **Verification failed**. A failure means the record was changed or one of the files is not from this exchange; the page cannot tell which, so check that you chose the right files first. The section on a signed receipt checks the receipt of an exchange that signed one, against your partner's fingerprint and your own exported certificate; without the certificate, the page reports the receipt **Incomplete**.
 

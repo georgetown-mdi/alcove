@@ -12,9 +12,9 @@ import { Dropzone } from "@mantine/dropzone";
 import { alertRoleFor } from "@theme";
 
 import {
+  MAX_AGREED_TERMS_FILE_BYTES,
   deriveOurIdColumn,
   getLogger,
-  partnerTermsForVerification,
   reconstructCommittedData,
   reproductionMismatchCauses,
   resultCsvDelimiter,
@@ -41,13 +41,14 @@ import { useRequestGeneration } from "@utils/requestGeneration";
 import styles from "@styles/app.module.css";
 
 import {
+  pageVerificationTerms,
+  parseAgreedTermsDocument,
   parseCertificateDocument,
   parseKeysDocument,
   parseRecordDocument,
   parseSignedRecordDocument,
   pinnedFingerprintProblem,
   signedVerdictViewModel,
-  statedTermsForVerification,
   unreadableFileMessage,
   verdictViewModel,
   verifySignedRecord,
@@ -55,6 +56,7 @@ import {
 import { WorkShell } from "./WorkShell";
 
 import type {
+  AgreedTerms,
   Displayable,
   DualSignedRecord,
   ExchangeRecord,
@@ -104,10 +106,18 @@ const DROPZONE_KINDS = {
   json: {
     accept: ["application/json", "text/json"],
     maxSize: MAX_JSON_FILE_BYTES,
+    noun: "json",
+  },
+  // The bound `alcove verify-receipt` reads the same file under.
+  terms: {
+    accept: ["application/json", "text/json"],
+    maxSize: MAX_AGREED_TERMS_FILE_BYTES,
+    noun: "json",
   },
   csv: {
     accept: ["text/plain", "text/csv", "application/vnd.ms-excel"],
     maxSize: MAX_CSV_FILE_BYTES,
+    noun: "csv",
   },
 } as const;
 
@@ -130,6 +140,12 @@ interface ParsedRecordState {
 interface ParsedKeysState {
   file: ChosenFile;
   keys?: VerificationKeys;
+  alert?: string;
+}
+
+interface ParsedAgreedTermsState {
+  file: ChosenFile;
+  agreedTerms?: AgreedTerms;
   alert?: string;
 }
 
@@ -210,13 +226,11 @@ function FileDropzone({
   chosenName: string | undefined;
   onFile: (file: File) => void;
 }) {
-  const { accept, maxSize } = DROPZONE_KINDS[kind];
+  const { accept, maxSize, noun } = DROPZONE_KINDS[kind];
   const maxMb = maxSize / 1024 ** 2;
   const [rejectionMessage, setRejectionMessage] = useState<string>();
   function handleReject(rejections: Array<FileRejection>) {
-    setRejectionMessage(
-      fileRejectionMessage(rejections, { maxMb, noun: kind, log }),
-    );
+    setRejectionMessage(fileRejectionMessage(rejections, { maxMb, noun, log }));
   }
   return (
     <div>
@@ -360,6 +374,7 @@ function TermsInput({
 export function VerifyReceiptScreen() {
   const [record, setRecord] = useState<ParsedRecordState>();
   const [keys, setKeys] = useState<ParsedKeysState>();
+  const [agreedTerms, setAgreedTerms] = useState<ParsedAgreedTermsState>();
 
   // Re-supply (optional): the retained input and result files, and both parties'
   // linkage terms.
@@ -398,6 +413,7 @@ export function VerifyReceiptScreen() {
     [
       record,
       keys,
+      agreedTerms,
       inputCsv,
       resultCsv,
       localTerms,
@@ -422,6 +438,7 @@ export function VerifyReceiptScreen() {
   // another wins whichever read settles first.
   const recordReads = useRequestGeneration();
   const keysReads = useRequestGeneration();
+  const agreedTermsReads = useRequestGeneration();
   const signedRecordReads = useRequestGeneration();
   const certificateReads = useRequestGeneration();
 
@@ -451,8 +468,9 @@ export function VerifyReceiptScreen() {
   }
 
   // A newly loaded record or keys file starts a possibly different exchange, so
-  // every input belonging to the previous one is cleared: the re-supplied files
-  // and pasted terms (which open that record's commitments), and the
+  // every input belonging to the previous one is cleared: the re-supplied files,
+  // the agreed-terms file and pasted terms (which open that record's
+  // commitments and re-derive its hash), and the
   // signed receipt -- its verification consults values that repeat across
   // every run of the same partnership and are reported rather than compared,
   // so a stale receipt would otherwise be consumed beside the wrong record
@@ -462,6 +480,8 @@ export function VerifyReceiptScreen() {
   // anchor.
   function clearExchangeScopedInputs() {
     signedRecordReads.invalidate();
+    agreedTermsReads.invalidate();
+    setAgreedTerms(undefined);
     setInputCsv(undefined);
     setResultCsv(undefined);
     setLocalTerms(undefined);
@@ -492,6 +512,18 @@ export function VerifyReceiptScreen() {
     const chosen = { name: file.name };
     if (parsed.kind === "ok") setKeys({ file: chosen, keys: parsed.keys });
     else setKeys({ file: chosen, alert: parsed.message });
+    invalidateVerdicts();
+  }
+
+  async function onAgreedTermsFile(file: File) {
+    const read = agreedTermsReads.next();
+    invalidateVerdicts();
+    const parsed = await readAndParse(file, parseAgreedTermsDocument);
+    if (!agreedTermsReads.isCurrent(read)) return;
+    const chosen = { name: file.name };
+    if (parsed.kind === "ok")
+      setAgreedTerms({ file: chosen, agreedTerms: parsed.agreedTerms });
+    else setAgreedTerms({ file: chosen, alert: parsed.message });
     invalidateVerdicts();
   }
 
@@ -571,27 +603,25 @@ export function VerifyReceiptScreen() {
         inputCsv === undefined
           ? undefined
           : await loadCSVFileOffMainThread(inputCsv, inputReadBy);
-      const stated = statedTermsForVerification(
-        localTerms,
-        partnerTerms,
-        inputParse === undefined
-          ? undefined
-          : {
-              columns: inputParse.meta.fields ?? [],
-              sanitizedColumnPositions:
-                inputParse.meta.sanitizedColumnPositions,
-            },
-      );
-      const localTermsForRun = stated.localTerms;
-      // The signed receipt holds the partner's terms, so a run with one
-      // loaded checks the agreed-terms hash without them being pasted; what is
-      // pasted wins over that copy.
-      const partnerTermsForRun = partnerTermsForVerification(
-        stated.partnerTerms,
-        signedRecord?.record,
-      );
+      const { terms, notes } = pageVerificationTerms({
+        local: localTerms,
+        partner: partnerTerms,
+        ...(inputParse !== undefined
+          ? {
+              inputHeader: {
+                columns: inputParse.meta.fields ?? [],
+                sanitizedColumnPositions:
+                  inputParse.meta.sanitizedColumnPositions,
+              },
+            }
+          : {}),
+        receipt: signedRecord?.record,
+        agreedTermsFile: agreedTerms?.agreedTerms,
+      });
+      const localTermsForRun = terms.localTerms;
+      const partnerTermsForRun = terms.partnerTerms;
       let recordReport: RecordVerificationReport | undefined;
-      let recordWarnings: Array<Displayable> = stated.notes;
+      let recordWarnings: Array<Displayable> = notes;
       if (parsedRecord !== undefined && keys?.keys !== undefined) {
         let data: Awaited<ReturnType<typeof reconstructCommittedData>>["data"] =
           {};
@@ -615,8 +645,7 @@ export function VerifyReceiptScreen() {
         }
         recordReport = await verifyExchangeRecord(parsedRecord, keys.keys, {
           data,
-          localTerms: localTermsForRun,
-          partnerTerms: partnerTermsForRun,
+          ...terms,
         });
         // A reproduction limitation is named only once the verdict shows it
         // could be the cause, so it joins the notes after the report, not
@@ -640,10 +669,16 @@ export function VerifyReceiptScreen() {
             partnerTerms: partnerTermsForRun,
           },
         );
-        signedView = signedVerdictViewModel(report, {
-          localTerms: localTermsForRun !== undefined,
-          partnerTerms: partnerTermsForRun !== undefined,
-        });
+        // With no record verdict to name them, an agreed-terms file's
+        // differences fail this verdict instead.
+        signedView = signedVerdictViewModel(
+          report,
+          {
+            localTerms: localTermsForRun !== undefined,
+            partnerTerms: partnerTermsForRun !== undefined,
+          },
+          recordReport === undefined ? terms.agreedTermsFileDifferences : [],
+        );
       }
       // An input changed while this run was reading files and computing, so its
       // result describes inputs the page no longer holds: the edit already
@@ -723,6 +758,20 @@ export function VerifyReceiptScreen() {
             message={keys.alert}
           />
         )}
+
+        <FileDropzone
+          kind="terms"
+          label="Agreed terms"
+          hint="Optional. Both parties' linkage terms: alcove-record-<time>.terms.json"
+          chosenName={agreedTerms?.file.name}
+          onFile={(file) => void onAgreedTermsFile(file)}
+        />
+        {agreedTerms?.alert !== undefined && (
+          <ParseAlert
+            title="These agreed terms could not be used"
+            message={agreedTerms.alert}
+          />
+        )}
       </Stack>
 
       <div className={styles.workFoot}>
@@ -775,6 +824,9 @@ export function VerifyReceiptScreen() {
                   <VerdictCheckRow row={verdict.resultSize} />
                 )}
                 <VerdictCheckRow row={verdict.termsHash} />
+                {verdict.agreedTermsFile.map((row) => (
+                  <VerdictCheckRow key={row.explanation} row={row} />
+                ))}
               </Stack>
               {verdict.warnings.length > 0 && (
                 <Stack gap={4} mt="sm">
@@ -810,6 +862,9 @@ export function VerifyReceiptScreen() {
                   <SignedPartySection key={party.label} party={party} />
                 ))}
                 <VerdictCheckRow row={signedVerdict.termsHash} />
+                {signedVerdict.agreedTermsFile.map((row) => (
+                  <VerdictCheckRow key={row.explanation} row={row} />
+                ))}
                 <VerdictCheckRow row={signedVerdict.runBinding} />
               </Stack>
               {signedVerdict.guidance.length > 0 && (

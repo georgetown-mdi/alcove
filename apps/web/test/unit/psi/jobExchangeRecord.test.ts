@@ -38,12 +38,41 @@ describe("jobRecordDownloads", () => {
   test("names both files on the record's own stamped convention", () => {
     // The same stamp the in-browser path puts on its blobs, so one exchange's
     // artifacts file together whichever seat produced them.
-    expect(jobRecordDownloads("job-1", CREATED_AT)).toEqual({
+    expect(jobRecordDownloads("job-1", CREATED_AT, false)).toEqual({
       recordUrl: "/api/jobs/job-1/record",
       recordFileName: `alcove-record-${RECORD_STAMP}.json`,
       keysUrl: "/api/jobs/job-1/keys",
       keysFileName: `alcove-record-${RECORD_STAMP}.keys.json`,
     });
+  });
+
+  test("offers the agreed-terms file beside them where the console holds it", () => {
+    expect(jobRecordDownloads("job-1", CREATED_AT, true).terms).toEqual({
+      url: "/api/jobs/job-1/terms",
+      fileName: `alcove-record-${RECORD_STAMP}.terms.json`,
+    });
+  });
+});
+
+describe("the agreed-terms file in a settled run's offer", () => {
+  test("is offered only on a literal true", async () => {
+    const body = {
+      status: "succeeded",
+      recordAvailable: true,
+      recordCreatedAt: CREATED_AT,
+      recordOutcome: "completed",
+      recordCertificateMismatchObserved: false,
+    };
+    const offered = await offerFor({ ...body, recordTermsAvailable: true });
+    expect(offered.kind === "available" && offered.downloads.terms?.url).toBe(
+      "/api/jobs/job-1/terms",
+    );
+    for (const value of [false, "yes", undefined]) {
+      const withheld = await offerFor({ ...body, recordTermsAvailable: value });
+      expect(withheld.kind === "available" && withheld.downloads.terms).toBe(
+        undefined,
+      );
+    }
   });
 });
 
@@ -64,7 +93,7 @@ describe("fetchJobExchangeRecordOffer", () => {
       kind: "available",
       outcome: "receipt-swap-terminated",
       recordCertificateMismatchObserved: false,
-      downloads: jobRecordDownloads("job-1", CREATED_AT),
+      downloads: jobRecordDownloads("job-1", CREATED_AT, false),
     });
   });
 

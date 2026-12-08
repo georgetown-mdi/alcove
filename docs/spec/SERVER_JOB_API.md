@@ -76,6 +76,7 @@ The loopback Host-allowlist closes DNS rebinding, a standard technique the Origi
 | `GET` | `/api/jobs/:jobId/folder` | `200` `{ "live", "results", "record", "sharedSecret", "receipt", "log", "input" }` | Which of a run's files its workdir holds, for the active exchange and for a workdir a restart left behind under a valid id (see [The `GET /api/jobs/:jobId/folder` response](#the-get-apijobsjobidfolder-response)). `404` when no such workdir exists. |
 | `GET` | `/api/jobs/:jobId/record` | `200` `application/json` | The self-attested exchange record, once the run has settled and the pair is on disk -- a run that disclosed and then terminated included (see [The `GET /api/jobs/:jobId/record` and `/api/jobs/:jobId/keys` responses](#the-get-apijobsjobidrecord-and-apijobsjobidkeys-responses)). `404` otherwise. |
 | `GET` | `/api/jobs/:jobId/keys` | `200` `application/json` | The private verification keys paired with the record, under that same gate. `404` otherwise. |
+| `GET` | `/api/jobs/:jobId/terms` | `200` `application/json` | The [agreed-terms file](EXCHANGE_RECORD.md#agreed-terms-file) the run wrote beside the record, under that same gate and only once it is on disk (see [The `GET /api/jobs/:jobId/terms` response](#the-get-apijobsjobidterms-response)). `404` otherwise. |
 | `GET` | `/api/jobs/:jobId/receipt` | `200` `application/json` | The signed receipt a `certificate`-mode run wrote, at any point in the run's life (see [The `GET /api/jobs/:jobId/receipt` response](#the-get-apijobsjobidreceipt-response)). `404` for a run that signed nothing, or before the file exists. |
 | `GET` | `/api/jobs/:jobId/log` | `200` `text/plain` | The diagnostic log a `diagnosticRun` intent captured, at any point in the run's life (see [The `GET /api/jobs/:jobId/log` response](#the-get-apijobsjobidlog-response)). `404` for a run that captured none, or before the CLI opened the file. |
 | `GET` | `/api/jobs/:jobId/handoff` | `200` hand-off JSON | The recurring-run hand-off: the portable, secret-free template plus its metadata (see [The recurring-run hand-off](#the-recurring-run-hand-off)). `404` on malformed, unknown, or already-deleted id. |
@@ -122,6 +123,7 @@ The job id is a server-generated v4 UUID; the client never supplies it. Every id
   "recordCreatedAt": "<iso-8601>",  // present only when recordAvailable is true
   "recordOutcome": "completed" | "receipt-swap-terminated",  // same
   "recordCertificateMismatchObserved": <bool>,  // same
+  "recordTermsAvailable": <bool>,  // same
   "recordUnavailableReason": "not-settled" | "no-record" | "undescribable-record",  // present only when recordAvailable is false
   "logRequested": <bool>,
   "logAvailable": <bool>,
@@ -155,6 +157,8 @@ A client's classification still guards only the body it receives, not what is on
 
 What a client may read from the field's absence on a body asserting `recordAvailable: true` is one thing: a console that predates the field, on the reading `recordUnavailableReason` takes above. It is not a record stating no mismatch, and that is why the marker is written on every available record rather than only where it is `true` -- a present-only-when-true field would leave a client unable to tell a record that observed no mismatch from a console that does not report one. In both cases the client has nothing to say about the partner's certificate, and in neither may it state a check that passed off a field that said nothing.
 
+`recordTermsAvailable` states whether the [agreed-terms file](EXCHANGE_RECORD.md#agreed-terms-file) the run wrote beside the record is on disk, present exactly when `recordAvailable` is true as the three above are. It is the `/terms` route's own gate, so a client that offers that download whenever the field is `true` never links a `404`. The CLI's write of the file is non-fatal, so an available record can stand without it, and the record pair is offered either way. A client reads the field's absence, or `false`, as no file to offer.
+
 Because the CLI's record write is non-fatal (a disk failure after a successful exchange is warned, not thrown), a job can be `resultAvailable: true` with `recordAvailable: false`.
 
 `logRequested` is true exactly when this job's intent asked for a diagnostic run, and `logAvailable` is true exactly when it did and the log file is on disk. Both are read off the log path the server set at job creation from that intent, never from anything the reading request holds. Neither is gated on status: the run a diagnostic log exists for is the one that misbehaved, so a still-running or failed job reports the log as soon as the CLI has opened it. A run that did not ask for one has no log path at all, so no file planted at that name in its workdir can make `logAvailable` true.
@@ -184,6 +188,10 @@ Both are served under the status route's own `recordAvailable` rule above -- the
 The bodies are this run's record and keys files inside its workdir, located by the run's stamp, never a client-named path. Headers: `Content-Type: application/json; charset=utf-8`, a fixed `Content-Disposition: attachment; filename="alcove-record.json"` / `"alcove-record.keys.json"` (a server-side fallback; the browser's save name is set by its download control and includes the record's timestamp), and `X-Content-Type-Options: nosniff`, plus the `no-store` discipline. The verification keys are private material -- a salt plus the record's commitment can open a committed value -- so `/keys` is gated and `no-store` identically to `/record` and `/result`; see [EXCHANGE_RECORD.md](EXCHANGE_RECORD.md).
 
 What the keys are usable for is the client's to state, not this route's to withhold. A terminated run wrote no result file and all three of the record's commitments re-supply from one, so nothing can be opened against that run's keys; the file is still the operator's own material, written beside the record it pairs with, so it is served and `recordOutcome` is what lets the surface say so.
+
+### The `GET /api/jobs/:jobId/terms` response
+
+Served under the record pair's gate above and only once the run's agreed-terms file (`alcove-record-<time>.terms.json`, under the run's stamp, in the record's own directory) is on disk, which is what the status body's `recordTermsAvailable` states; `404` otherwise. The body is that file, never a client-named path. Headers: `Content-Type: application/json; charset=utf-8`, a fixed `Content-Disposition: attachment; filename="alcove-record.terms.json"` (the same server-side fallback the record pair's is), and `X-Content-Type-Options: nosniff`, plus the `no-store` discipline: the file holds the partner's linkage terms in full ([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#privacy-properties)).
 
 ### The `GET /api/jobs/:jobId/receipt` response
 

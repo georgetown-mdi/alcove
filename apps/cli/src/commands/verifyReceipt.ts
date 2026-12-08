@@ -12,11 +12,11 @@ import {
   FINGERPRINT_REGEX,
   InternalConsistencyError,
   loadCSVFile,
+  MAX_AGREED_TERMS_FILE_BYTES,
   parseAgreedTerms,
   parseDualSignedRecord,
   parseExchangeRecord,
   parseVerificationKeys,
-  partnerTermsForVerification,
   reconstructCommittedData,
   recordAlterationIsTheOnlyExplanation,
   recordedVersionReadable,
@@ -35,11 +35,13 @@ import {
   termsAsTheRunStatedThem,
   toRetainedResult,
   UsageError,
+  verificationTerms,
   verifyDualSignedRecord,
   verifyExchangeRecord,
 } from "@alcove/core";
 import type {
   AgreedTerms,
+  AgreedTermsFileDifference,
   AnchoredCertificateStatus,
   AssertedIdentityStatus,
   CertificateBindingStatus,
@@ -161,16 +163,16 @@ export function builder(cmd: Argv): Argv {
       type: "string",
       describe:
         "this party's exchange config, for its signing settings and its " +
-        "linkage terms, which take the place of the copy in the record's " +
-        "agreed-terms file. Not auto-loaded.",
+        "linkage terms, used for the agreed-terms hash and compared with the " +
+        "copy in the record's agreed-terms file. Not auto-loaded.",
     })
     .option("partner-terms", {
       type: "string",
       describe:
         "the partner's linkage terms (config or exported terms), for the " +
-        "agreed-terms hash check; the record's agreed-terms file " +
-        "(<record>.terms.json) and a signed receipt hold them, and this " +
-        "stands in for a record with neither",
+        "agreed-terms hash check, compared with the copy in the record's " +
+        "agreed-terms file (<record>.terms.json); a signed receipt holds " +
+        "them too, and this stands in for a record with neither",
     });
   return addLoggingOptions(beforeLogging);
 }
@@ -392,6 +394,9 @@ export interface SuppliedVerificationInputs {
   /** Whether the partner's terms were in hand: carried by the signed
    * receipt, or supplied on `--partner-terms`. */
   partnerTerms: boolean;
+  /** The path of the agreed-terms file beside the record, which this command
+   * found itself rather than the operator naming it. */
+  agreedTermsFile?: string;
   /** Whether this section includes the note explaining a config that defines no
    * `linkage_terms`. A run reporting both artifacts prints it once, under the
    * first agreed-terms line it explains. Defaults to including it. */
@@ -478,6 +483,29 @@ function verdictExitCode(
   }
 }
 
+/** The line naming a half the agreed-terms file beside the record states
+ * differently from the source the terms hash was checked with. */
+function agreedTermsFileLine(
+  difference: AgreedTermsFileDifference,
+  agreedTermsFile: string | undefined,
+): string {
+  const file =
+    agreedTermsFile === undefined
+      ? "agreed-terms file"
+      : `agreed-terms file ${redactAndRenderOperatorSuppliedText(
+          operatorSuppliedText(agreedTermsFile),
+        )}`;
+  const whose =
+    difference.half === "localTerms" ? "your terms" : "the partner's terms";
+  const source =
+    difference.source === "receipt"
+      ? "the copy in the signed receipt"
+      : difference.half === "localTerms"
+        ? "the terms in --config-file"
+        : "the terms in --partner-terms";
+  return `  ${file}: its copy of ${whose} DOES NOT MATCH ${source}`;
+}
+
 /** The headline of a failure that re-supplied files from another run of the
  * exchange explain ({@link resuppliedFilesAreFromAnotherRun}). */
 export const RESULT_FROM_ANOTHER_RUN_HEADLINE =
@@ -510,10 +538,15 @@ export function formatVerificationReport(
             "so the record was altered. The files you supplied check out."
         : !signatureFailed && resuppliedFilesAreFromAnotherRun(report)
           ? RESULT_FROM_ANOTHER_RUN_HEADLINE
-          : "VERIFICATION FAILED: a check below did not match. Either the " +
-            "exchange record was altered, or an input, result, or terms file " +
-            "you supplied is not from this exchange; this check cannot tell " +
-            "which.",
+          : report.agreedTermsFileDifferences !== undefined
+            ? "VERIFICATION FAILED: a check below did not match. Either the " +
+              "exchange record was altered, or the agreed-terms file beside " +
+              "it, or an input, result, or terms file you supplied, is not " +
+              "from this exchange; this check cannot tell which."
+            : "VERIFICATION FAILED: a check below did not match. Either the " +
+              "exchange record was altered, or an input, result, or terms " +
+              "file you supplied is not from this exchange; this check " +
+              "cannot tell which.",
     );
   else if (report.outcome === "incomplete")
     lines.push(
@@ -539,6 +572,8 @@ export function formatVerificationReport(
   // line reads "not checked", and the two are unreadable apart.
   const configNote = configTermsNote(supplied);
   if (configNote !== undefined) lines.push(configNote);
+  for (const difference of report.agreedTermsFileDifferences ?? [])
+    lines.push(agreedTermsFileLine(difference, supplied.agreedTermsFile));
   // Each note crossed the display boundary where it was composed, escaping the
   // one column name it draws from the supplied files and leaving its own
   // sentence whole; re-sanitizing here would cut the sentence at the per-value
@@ -925,14 +960,6 @@ function partnerTermsFrom(
 }
 
 /**
- * The largest agreed-terms file read, in bytes: far above two parties' terms
- * at every schema bound a real exchange reaches, and far below a size whose
- * read costs the run memory or time.
- * @internal exported for testing
- */
-export const MAX_AGREED_TERMS_FILE_BYTES = 1024 * 1024;
-
-/**
  * The agreed-terms file the exchange wrote beside the record, read when
  * present. The operator did not name it on this command line, so an absent
  * file is no source at all, and an unreadable or invalid one is reported and
@@ -1285,17 +1312,14 @@ export async function handler(argv: Arguments): Promise<void> {
               undefined,
               csvDelimiter,
             );
-      // The exchange record's own run wrote both parties' terms beside it. Each
-      // half is taken from the first source that supplies it: the flag naming
-      // it, then (for the partner's half) the signed receipt's carried copy,
-      // then this file.
+      // The exchange record's own run wrote both parties' terms beside it.
       const agreedTerms =
         artifact.kind === "record"
           ? agreedTermsBesideRecord(recordPath, log)
           : undefined;
-      const localTerms =
+      const namedLocalTerms =
         localSource === undefined
-          ? agreedTerms?.localTerms
+          ? undefined
           : localTermsAsTheRunStatedThem(localSource, inputParse?.meta, log);
       const suppliedPartnerTerms = partnerTermsFrom(partnerTermsFile, log);
       const signedRecord =
@@ -1304,12 +1328,13 @@ export async function handler(argv: Arguments): Promise<void> {
           : signedRecordArg !== undefined
             ? readSignedRecordFile(signedRecordArg)
             : undefined;
-      // The signed receipt holds the partner's terms, so a run naming one
-      // checks the agreed-terms hash with no second file; a file the operator
-      // named wins over that copy.
-      const partnerTerms =
-        partnerTermsForVerification(suppliedPartnerTerms, signedRecord) ??
-        agreedTerms?.partnerTerms;
+      const terms = verificationTerms({
+        namedLocalTerms,
+        namedPartnerTerms: suppliedPartnerTerms,
+        receipt: signedRecord,
+        agreedTermsFile: agreedTerms,
+      });
+      const { localTerms, partnerTerms } = terms;
 
       if (signedRecord === undefined && partnerFingerprintArgs.length > 0)
         throw new UsageError(
@@ -1328,6 +1353,9 @@ export async function handler(argv: Arguments): Promise<void> {
         configFile,
         localTerms: localTerms !== undefined,
         partnerTerms: partnerTerms !== undefined,
+        ...(artifact.kind === "record"
+          ? { agreedTermsFile: agreedTermsPathFor(recordPath) }
+          : {}),
       };
       const lines: string[] = [];
       let exitCode = 0;
@@ -1366,8 +1394,7 @@ export async function handler(argv: Arguments): Promise<void> {
 
         const report = await verifyExchangeRecord(record, keys, {
           data,
-          localTerms,
-          partnerTerms,
+          ...terms,
         });
         // A reproduction limitation is named only once the verdict shows it could
         // be the cause, so it joins the notes after the report, not before it.

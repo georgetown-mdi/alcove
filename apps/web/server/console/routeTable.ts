@@ -25,6 +25,7 @@ import { route as SftpProbeRoute } from "./routes/sftp/probe";
 import { route as SftpRoute } from "./routes/sftp/index";
 import { route as SigningFingerprintRoute } from "./routes/signing/fingerprint";
 import { route as SlotRoute } from "./routes/slot";
+import { route as TermsRoute } from "./routes/$jobId/terms";
 import { route as VerifyRoute } from "./routes/verify";
 import { route as WebrtcRoute } from "./routes/webrtc";
 
@@ -65,6 +66,7 @@ export const jobRoutes: ReadonlyArray<JobRouteDefinition> = [
   ReceiptRoute,
   RecordRoute,
   ResultRoute,
+  TermsRoute,
 ];
 
 type PathSegment =

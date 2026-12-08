@@ -13,6 +13,13 @@ import type { LinkageTerms } from "../config/linkageTermsSchema.js";
 export const AGREED_TERMS_VERSION = "alcove-agreed-terms-file/v1";
 
 /**
+ * The largest agreed-terms file a verifier reads, in bytes: far above two
+ * parties' terms at every schema bound a real exchange reaches, and far below
+ * a size whose read costs memory or time.
+ */
+export const MAX_AGREED_TERMS_FILE_BYTES = 1024 * 1024;
+
+/**
  * The two linkage-terms documents an exchange record's `termsHash` is
  * computed over, exactly as the run passed them to `computeTermsHash`.
  * Unsigned and self-attested like the record: a verifier re-hashes them and

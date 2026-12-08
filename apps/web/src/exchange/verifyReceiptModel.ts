@@ -1,4 +1,5 @@
 import {
+  AGREED_TERMS_VERSION,
   EXCHANGE_KEYS_MIGRATIONS,
   EXCHANGE_KEYS_VERSION,
   EXCHANGE_RECORD_MIGRATIONS,
@@ -13,6 +14,7 @@ import {
   anchorsPhrase,
   computeCertificateFingerprint,
   decideSignedReceiptVerdict,
+  parseAgreedTerms,
   parseCertificate,
   parseDualSignedRecord,
   parseExchangeRecord,
@@ -25,10 +27,13 @@ import {
   sanitizeForDisplay,
   signedRecordExpectations,
   termsAsTheRunStatedThem,
+  verificationTerms,
   verifyDualSignedRecord,
 } from "@alcove/core";
 
 import type {
+  AgreedTerms,
+  AgreedTermsFileDifference,
   AnchoredCertificateStatus,
   AssertedIdentityStatus,
   CertificateBindingStatus,
@@ -55,6 +60,7 @@ import type {
   TermsHashStatus,
   UnanchoredCertificateClause,
   VerificationKeys,
+  VerificationTerms,
 } from "@alcove/core";
 
 /**
@@ -117,6 +123,13 @@ type SignedRecordParseResult =
   | { kind: "malformed"; message: string }
   | { kind: "unrecognized-version"; message: string };
 
+/** A parsed agreed-terms file: both parties' linkage terms as the run that
+ * wrote the record stated them. */
+type AgreedTermsParseResult =
+  | { kind: "ok"; agreedTerms: AgreedTerms }
+  | { kind: "malformed"; message: string }
+  | { kind: "unrecognized-version"; message: string };
+
 /**
  * A parsed exported certificate, with the fingerprint recomputed from it -- the
  * anchor for the slot holding the verifier's own certificate. `signing-identity`
@@ -137,6 +150,12 @@ const RECORD_LABEL = "the record file";
 const KEYS_LABEL = "the verification-keys file";
 const SIGNED_RECORD_LABEL = "the signed receipt file";
 const CERTIFICATE_LABEL = "the certificate file";
+const AGREED_TERMS_LABEL = "the agreed-terms file";
+
+const MALFORMED_AGREED_TERMS_MESSAGE =
+  "This is not a valid agreed-terms file. Check that you loaded the " +
+  "alcove-record-<time>.terms.json file (both parties' linkage terms), not " +
+  "the record or another document.";
 
 const MALFORMED_RECORD_MESSAGE =
   "This is not a valid exchange record. Check that you loaded the " +
@@ -189,6 +208,7 @@ const RECOGNIZED_VERSIONS = {
     version: SIGNED_RECEIPT_VERSION,
   },
   certificate: { what: "certificate", version: SIGNING_CERTIFICATE_VERSION },
+  "agreed-terms": { what: "agreed-terms", version: AGREED_TERMS_VERSION },
 } as const;
 
 function unrecognizedVersionMessage(
@@ -258,6 +278,30 @@ export function parseKeysDocument(text: string): KeysParseResult {
     if (error instanceof FormatMigrationError)
       return { kind: "malformed", message: sanitizeErrorForDisplay(error) };
     return { kind: "malformed", message: MALFORMED_KEYS_MESSAGE };
+  }
+}
+
+/** Parse the agreed-terms file written beside the record, with the same phased
+ * outcomes as {@link parseRecordDocument}. */
+export function parseAgreedTermsDocument(text: string): AgreedTermsParseResult {
+  let raw: unknown;
+  try {
+    raw = parseSensitiveJson(text, AGREED_TERMS_LABEL);
+  } catch (error) {
+    return {
+      kind: "malformed",
+      message: `${MALFORMED_AGREED_TERMS_MESSAGE} ${sanitizeErrorForDisplay(error)}`,
+    };
+  }
+  if (!recordedVersionMatches(raw, AGREED_TERMS_VERSION))
+    return {
+      kind: "unrecognized-version",
+      message: unrecognizedVersionMessage("agreed-terms"),
+    };
+  try {
+    return { kind: "ok", agreedTerms: parseAgreedTerms(raw) };
+  } catch {
+    return { kind: "malformed", message: MALFORMED_AGREED_TERMS_MESSAGE };
   }
 }
 
@@ -388,6 +432,9 @@ export interface VerdictViewModel {
    * gap to show the reader). */
   resultSize?: VerdictRow;
   termsHash: VerdictRow;
+  /** One row per half the loaded agreed-terms file states differently from
+   * the source the hash was checked with; empty when there is none. */
+  agreedTermsFile: Array<VerdictRow>;
   /** Reconstruction caveats, each composed at the display boundary where it
    * was written. */
   warnings: Array<Displayable>;
@@ -530,12 +577,41 @@ const TERMS_ROWS: Record<
 // stripped that copy is told it is not there rather than pointed back at the
 // file they already supplied.
 const TERMS_NOT_CHECKED =
-  "Supply both parties' linkage terms to check the agreed-terms hash. Paste " +
-  "yours; your partner's are the copy a loaded signed receipt holds, or a " +
-  "document you paste in its place.";
+  "Load the agreed-terms file saved beside the record, or supply both " +
+  "parties' linkage terms to check the agreed-terms hash. Paste yours; your " +
+  "partner's are the copy a loaded signed receipt holds, or a document you " +
+  "paste in its place.";
+
+/** What a row says about a half the agreed-terms file states differently. */
+function agreedTermsFileExplanation(
+  difference: AgreedTermsFileDifference,
+): string {
+  const whose =
+    difference.half === "localTerms" ? "your terms" : "your partner's terms";
+  const source =
+    difference.source === "receipt"
+      ? "the copy in the signed receipt"
+      : "the terms you pasted";
+  return `Its copy of ${whose} differs from ${source}.`;
+}
+
+/** One failed row per half the agreed-terms file states differently, the
+ * same in the record verdict and the signed verdict. */
+function agreedTermsFileRows(
+  differences: ReadonlyArray<AgreedTermsFileDifference>,
+): Array<VerdictRow> {
+  return differences.map((difference) => ({
+    label: "The agreed-terms file",
+    status: "Does not match",
+    tone: "failed",
+    explanation: agreedTermsFileExplanation(difference),
+  }));
+}
+
 const TERMS_NOT_CHECKED_RECEIPT_WITHOUT_TERMS =
   "The signed receipt you loaded holds no copy of your partner's linkage " +
-  "terms. Paste both parties' terms to check the agreed-terms hash.";
+  "terms. Load the agreed-terms file saved beside the record, or paste both " +
+  "parties' terms to check the agreed-terms hash.";
 
 // The readable name of each commitment, in the record's committed order. Fixed
 // strings owned by this page, never a value from a supplied file.
@@ -632,6 +708,9 @@ export function verdictViewModel(
       tone: termsRow.tone,
       explanation: termsExplanation,
     },
+    agreedTermsFile: agreedTermsFileRows(
+      report.agreedTermsFileDifferences ?? [],
+    ),
     warnings: [...warnings],
     signatureNote: signedRecordVerified
       ? SIGNATURE_NOTE_WITH_SIGNED_RECORD
@@ -719,6 +798,10 @@ export interface SignedVerdictViewModel {
   headline: VerdictHeadline;
   parties: Array<SignedPartyViewModel>;
   termsHash: VerdictRow;
+  /** One row per half the loaded agreed-terms file states differently from
+   * the source the hash was checked with, as the record verdict shows them;
+   * empty when there is none. */
+  agreedTermsFile: Array<VerdictRow>;
   /** Whether this receipt is the run whose exchange record was loaded beside it. */
   runBinding: VerdictRow;
   /** What to do about a slot nothing outside the record anchors, and what an
@@ -758,6 +841,14 @@ const SIGNED_FAILED_HEADLINE: VerdictHeadline = {
     "A check below did not match. Either the signed receipt was altered, or " +
     "it is not from the exchange or the partner you are checking it against. " +
     "This check cannot tell which.",
+};
+
+const SIGNED_AGREED_TERMS_FILE_FAILED_HEADLINE: VerdictHeadline = {
+  ...SIGNED_FAILED_HEADLINE,
+  detail:
+    "A check below did not match. Either the signed receipt was altered, or " +
+    "it or the agreed-terms file you loaded is not from the exchange or the " +
+    "partner you are checking it against. This check cannot tell which.",
 };
 
 const CERTIFICATE_BINDING_COPY: Record<CertificateBindingStatus, RowCopy> = {
@@ -827,7 +918,7 @@ const SIGNED_TERMS_COPY: Record<TermsHashStatus, RowCopy> = {
  * Which of the two terms documents a verification run held. The partner's half
  * counts as held when the loaded receipt's unsigned envelope supplied it, since
  * that is the document the hash was re-derived from (core's
- * `partnerTermsForVerification`).
+ * `verificationTerms`).
  */
 export interface SignedVerdictTermsSupplied {
   /** Whether this party's own linkage terms were pasted. */
@@ -1080,6 +1171,10 @@ function guidanceLine(guidance: SignedReceiptVerdictGuidance): string {
  * `termsSupplied` states which of the two terms documents the run held, so a
  * not-checked agreed-terms hash names the one it is short of rather than both.
  * The default stands for a run that held neither.
+ *
+ * `agreedTermsFileDifferences` are the halves a loaded agreed-terms file states
+ * differently from the terms the hash was checked with; any one fails the
+ * verdict, as it fails the record verdict.
  */
 export function signedVerdictViewModel(
   report: DualSignedRecordVerificationReport,
@@ -1087,6 +1182,7 @@ export function signedVerdictViewModel(
     localTerms: false,
     partnerTerms: false,
   },
+  agreedTermsFileDifferences: ReadonlyArray<AgreedTermsFileDifference> = [],
 ): SignedVerdictViewModel {
   const verdict = decideSignedReceiptVerdict(report);
   const termsRow = verdictRow(
@@ -1095,7 +1191,10 @@ export function signedVerdictViewModel(
     SIGNED_TERMS_COPY,
   );
   return {
-    headline: signedHeadline(verdict.headline),
+    headline:
+      agreedTermsFileDifferences.length > 0
+        ? SIGNED_AGREED_TERMS_FILE_FAILED_HEADLINE
+        : signedHeadline(verdict.headline),
     parties: verdict.parties.map(signedPartyViewModel),
     termsHash:
       verdict.termsHash.status === "not-checked"
@@ -1104,6 +1203,7 @@ export function signedVerdictViewModel(
             explanation: signedTermsNotCheckedExplanation(termsSupplied),
           }
         : termsRow,
+    agreedTermsFile: agreedTermsFileRows(agreedTermsFileDifferences),
     runBinding: runBindingRow(verdict.runBinding),
     guidance: verdict.guidance.map(guidanceLine),
     // Never recomputed: deriving the binder needs the exchange session key.
@@ -1186,5 +1286,38 @@ export function statedTermsForVerification(
       ? { partnerTerms: partnerStated.terms }
       : {}),
     notes,
+  };
+}
+
+/**
+ * The agreed terms one verification on this page checks the hash with: the
+ * pasted terms as their runs stated them, then the signed receipt's copy of
+ * the partner's, then the loaded agreed-terms file, resolved by core's
+ * `verificationTerms` exactly as `alcove verify-receipt` resolves its own
+ * sources, with the file compared against each half another source supplied.
+ */
+export function pageVerificationTerms(sources: {
+  local?: PastedTerms;
+  partner?: PastedTerms;
+  inputHeader?: {
+    columns: Array<string>;
+    sanitizedColumnPositions: ReadonlyArray<number>;
+  };
+  receipt?: DualSignedRecord;
+  agreedTermsFile?: AgreedTerms;
+}): { terms: VerificationTerms; notes: Array<Displayable> } {
+  const stated = statedTermsForVerification(
+    sources.local,
+    sources.partner,
+    sources.inputHeader,
+  );
+  return {
+    terms: verificationTerms({
+      namedLocalTerms: stated.localTerms,
+      namedPartnerTerms: stated.partnerTerms,
+      receipt: sources.receipt,
+      agreedTermsFile: sources.agreedTermsFile,
+    }),
+    notes: stated.notes,
   };
 }

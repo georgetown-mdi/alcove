@@ -66,6 +66,9 @@
 //                     directory, the real CLI's default. The keys path
 //                     is the record path with .json replaced by .keys.json,
 //                     matching the CLI's keysPathFor.
+//   STUB_TERMS_JSON   With STUB_RECORD_JSON, the agreed-terms file is written
+//                     beside the record with this content, as
+//                     alcove-record-<time>.terms.json.
 //   STUB_RECEIPT_JSON When set, the receipt is written with this content as
 //                     alcove-receipt-<time>.json in the working directory,
 //                     where the real CLI writes it.
@@ -524,6 +527,11 @@ function runExchangeStub() {
       : recordPath + ".keys.json";
     fs.writeFileSync(recordPath, process.env.STUB_RECORD_JSON);
     fs.writeFileSync(keysPath, JSON.stringify({ salts: {} }));
+    if (process.env.STUB_TERMS_JSON !== undefined)
+      fs.writeFileSync(
+        recordPath.slice(0, -".json".length) + ".terms.json",
+        process.env.STUB_TERMS_JSON,
+      );
   }
 
   if (process.env.STUB_RECEIPT_JSON !== undefined)
