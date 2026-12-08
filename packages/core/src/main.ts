@@ -591,7 +591,10 @@ export {
   safeParseLinkageTerms,
   safeParseLinkageTermsTheReaderWrote,
 } from "./config/linkageTermsSchema";
-export { payloadReceiveFilledNotice } from "./config/recurringTerms";
+export {
+  payloadReceiveFilledNotice,
+  payloadReceiveFillsOnFirstRun,
+} from "./config/recurringTerms";
 export {
   AT_LEAST_TWO_CHARACTERS_LABEL,
   MAX_DISPLAYED_PARAMS,

@@ -1,13 +1,20 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import type { Payload, RelayLocator, SigningConfig } from "@alcove/core";
+import type {
+  ConnectionConfig,
+  LinkageTerms,
+  Payload,
+  RelayLocator,
+  SigningConfig,
+} from "@alcove/core";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   OperatorConfigError,
   operatorSuppliedText,
   partnerPinIsPresent,
+  payloadReceiveFillsOnFirstRun,
   redactAndRenderOperatorSuppliedText,
   removeUnsetPayloadReceiveNote,
   snakeizeKey,
@@ -15,8 +22,8 @@ import {
   UsageError,
 } from "@alcove/core";
 
-import { isMap, isScalar } from "yaml";
-import type { Document } from "yaml";
+import { isAlias, isCollection, isMap, isNode, isScalar, visit } from "yaml";
+import type { Document, Node } from "yaml";
 
 import { writeFileOwnerOnly } from "../fileUtils";
 import { editSensitiveYamlDocument } from "../sensitiveFile";
@@ -112,20 +119,46 @@ function failureText(err: unknown): string {
  * nothing is written, for a caller that checks or conditions the write
  * itself and then writes the returned text through {@link writeFileOwnerOnly}.
  *
- * Throws if the file cannot be read ({@link ConfigReadError}) or parsed: every
- * caller edits a file it has just loaded, and a silent failure would leave the
- * operator believing the change was recorded.
+ * `writes` names every key path `edit` may set or remove. Ahead of `edit`, each
+ * has its spelling normalized ({@link normalizeKeyPathSpelling}) and is
+ * refused where it meets a YAML anchor, alias, or merge key
+ * ({@link anchorLineAlong}): `setIn` changes an anchored node in place, so
+ * every alias of it elsewhere in the file would change with it, and replacing
+ * a value that defines an anchor an alias outside it uses leaves that alias
+ * with nothing to name. The refusal names the line and ends with
+ * `anchorRefusal`, the consequence and the remedy,
+ * {@link WRITER_ANCHOR_REFUSAL} unless given. A path in `writes` is checked
+ * before any read of the document decides whether it is written, so a value
+ * read to decide is read resolved ({@link requireScalarAt}). An edit that
+ * leaves a path out of `writes` checks it with {@link refuseAnchoredWrite}
+ * once its own read has decided a write happens.
+ *
+ * Throws if the file cannot be read ({@link ConfigReadError}) or parsed, or a
+ * write is refused: every caller edits a file it has just loaded, and a silent
+ * failure would leave the operator believing the change was recorded.
  */
 export function editConfigInPlace(
   configPath: string,
   edit: (doc: Document, source: string) => void,
-  options: { write?: boolean } = {},
+  options: {
+    writes: readonly ConfigWrite[];
+    write?: boolean;
+    anchorRefusal?: string;
+  },
 ): string {
   const source = readConfigText(configPath);
   const serialized = editSensitiveYamlDocument(
     source,
     configFileLabel(configPath),
     (doc) => {
+      for (const write of options.writes)
+        refuseAnchoredWrite(
+          configPath,
+          doc,
+          source,
+          write,
+          options.anchorRefusal,
+        );
       edit(doc, source);
     },
   );
@@ -134,13 +167,190 @@ export function editConfigInPlace(
 }
 
 /**
- * Refuse the edit unless the scalar at `keyPath` is `expected`, with
+ * A key path an in-place edit writes, as the file spells it in snake_case, or
+ * that path with the name a refusal gives it, which is otherwise the dotted
+ * path.
+ */
+export type ConfigWrite =
+  readonly string[] | { keyPath: readonly string[]; label: string };
+
+/** The next step a refused write outside `alcove config set` states. */
+const ANCHOR_REMEDY =
+  "Remove the anchor, alias, or merge key on that line so each value is " +
+  "written out in full, then run the command again.";
+
+/** What a refused write by a command other than `alcove config set` states. */
+const WRITER_ANCHOR_REFUSAL = `alcove does not change it. ${ANCHOR_REMEDY}`;
+
+/**
+ * Normalize the spelling of `write`'s key path in `doc`, then refuse it where
+ * the path meets a YAML anchor, alias, or merge key, naming the line and
+ * ending with `refusal`.
+ *
+ * @throws {UsageError} for a refused write.
+ */
+export function refuseAnchoredWrite(
+  configPath: string,
+  doc: Document,
+  source: string,
+  write: ConfigWrite,
+  refusal: string = WRITER_ANCHOR_REFUSAL,
+): void {
+  const { keyPath, label } =
+    "keyPath" in write ? write : { keyPath: write, label: write.join(".") };
+  normalizeKeyPathSpelling(configPath, doc, keyPath);
+  const line = anchorLineAlong(doc, source, keyPath);
+  if (line !== undefined)
+    throw configFileRefusal(
+      configPath,
+      `uses a YAML anchor, alias, or merge key for ${label} at line ${line}, ` +
+        `so ${refusal}`,
+    );
+}
+
+/**
+ * The 1-based line in `source` of the first YAML anchor or alias on
+ * `keyPath`, or `undefined` where there is none: on the document, on each
+ * mapping the path passes through, on the key, or on its value; an alias used
+ * as a key in a mapping on the path; or a merge key (`<<`) there, which the
+ * loader honors in a `%YAML 1.1` document. A line is the key's own where the
+ * node has one, so an anchored block names the line holding `key: &name`.
+ * Past those, the line of an anchor defined inside the value that an alias
+ * outside the value uses, since a write replacing or removing the value
+ * would leave that alias naming nothing.
+ */
+function anchorLineAlong(
+  doc: Document,
+  source: string,
+  keyPath: readonly string[],
+): number | undefined {
+  const lineAt = (offset: number): number =>
+    source.slice(0, offset).split("\n").length;
+  const startOf = (node: unknown, fallback: number): number =>
+    (isNode(node) ? node.range?.[0] : undefined) ?? fallback;
+  // A node's range starts at its content, after its `&name`.
+  const anchorStart = (node: Node & { anchor: string }): number =>
+    Math.max(0, source.lastIndexOf(`&${node.anchor}`, startOf(node, 0)));
+  let node: unknown = doc.contents;
+  let offset =
+    isNode(node) && node.anchor !== undefined
+      ? anchorStart(node as Node & { anchor: string })
+      : startOf(node, 0);
+  for (const segment of keyPath) {
+    if (isAliasOrAnchored(node)) return lineAt(offset);
+    if (!isMap(node)) return undefined;
+    const marked = node.items.find(
+      (pair) => isAlias(pair.key) || isMergeKey(pair.key),
+    );
+    if (marked !== undefined) return lineAt(startOf(marked.key, offset));
+    const pair = node.items.find(
+      (item) => isScalar(item.key) && item.key.value === segment,
+    );
+    if (pair === undefined) return undefined;
+    offset = startOf(pair.key, startOf(pair.value, offset));
+    if (isAliasOrAnchored(pair.key)) return lineAt(offset);
+    node = pair.value;
+  }
+  if (isAliasOrAnchored(node)) return lineAt(offset);
+  if (!isCollection(node)) return undefined;
+  const defined = new Set<Node>();
+  visit(node, (_key, inner) => {
+    if (isNode(inner) && inner.anchor !== undefined) defined.add(inner);
+  });
+  if (defined.size === 0) return undefined;
+  const value = node;
+  let used: (Node & { anchor: string }) | undefined;
+  visit(doc, (_key, outer) => {
+    if (outer === value) return visit.SKIP;
+    if (!isAlias(outer)) return undefined;
+    const target = outer.resolve(doc);
+    if (target === undefined || !defined.has(target)) return undefined;
+    used = target as Node & { anchor: string };
+    return visit.BREAK;
+  });
+  return used === undefined ? undefined : lineAt(anchorStart(used));
+}
+
+function isAliasOrAnchored(node: unknown): boolean {
+  return isAlias(node) || (isNode(node) && node.anchor !== undefined);
+}
+
+function isMergeKey(key: unknown): boolean {
+  return (
+    isScalar(key) &&
+    typeof key.value === "symbol" &&
+    key.value.description === "<<"
+  );
+}
+
+/**
+ * Refuse a run, before it opens a connection or creates a server, whose
+ * configuration file at `configPath` puts a YAML anchor, alias, or merge key
+ * on a key path the run may write once it has made contact
+ * ({@link exchangeRunConfigWrites}) or created the server: the check
+ * {@link editConfigInPlace} makes at that write, made where stopping costs
+ * the partner nothing. Nothing is written. `stoppedBefore` names the
+ * step the refusal comes ahead of, `connecting` unless given.
+ *
+ * @throws {UsageError} naming the first such path and its line.
+ */
+export function assertRunConfigWritesUnanchored(
+  configPath: string,
+  writes: readonly ConfigWrite[],
+  stoppedBefore = "connecting",
+): void {
+  if (writes.length === 0) return;
+  editConfigInPlace(configPath, () => undefined, {
+    writes,
+    write: false,
+    anchorRefusal: `this run, which may write it, stopped before ${stoppedBefore}. ${ANCHOR_REMEDY}`,
+  });
+}
+
+/**
+ * The key paths of the configuration file a run writes once it has made
+ * contact, from what the run loaded: a first-use SFTP host-key pin, a
+ * certificate pin adopted at first authenticated contact, a receive list
+ * filled from the partner's terms where the terms fill one
+ * ({@link payloadReceiveFillsOnFirstRun}, whatever the partner sends), and an
+ * acceptance's `expected_partner_deduplicate` record. A partner's changed
+ * terms taken on at a terminal are left out: they are checked when the change
+ * arrives, inside the terms exchange and before any linkage key or data
+ * moves, while checking here would stop every run the partner changes nothing
+ * in.
+ */
+export function exchangeRunConfigWrites(run: {
+  connection: ConnectionConfig;
+  signing?: SigningConfig | undefined;
+  linkageTerms: LinkageTerms | undefined;
+  acceptanceRecordWritten: boolean;
+}): string[][] {
+  const writes: string[][] = [];
+  if (
+    run.connection.channel === "sftp" &&
+    run.connection.server.hostKeyFingerprint === undefined
+  )
+    writes.push(["connection", "server", "host_key_fingerprint"]);
+  if (
+    run.signing?.mode === "certificate" &&
+    !partnerPinIsPresent(run.signing.partnerFingerprint)
+  )
+    writes.push(["signing", "partner_fingerprint"]);
+  if (
+    run.linkageTerms !== undefined &&
+    payloadReceiveFillsOnFirstRun(run.linkageTerms)
+  )
+    writes.push(["linkage_terms", "payload", "receive"]);
+  if (run.acceptanceRecordWritten)
+    writes.push(["expected_partner_deduplicate"]);
+  return writes;
+}
+
+/**
+ * Refuse the edit unless the value at `keyPath`, read as the loaded
+ * configuration reads it ({@link resolvedValueAt}), is `expected`, with
  * `refusal` given what was found there: the value in quotes, or "absent or
  * non-scalar".
- *
- * `getIn` does not resolve aliases, so an alias-spelled value is treated as a
- * non-string node and refused even when it would resolve to `expected` -- the
- * safe direction, and not a form a hand-authored config uses.
  */
 export function requireScalarAt(
   configPath: string,
@@ -149,11 +359,44 @@ export function requireScalarAt(
   expected: string,
   refusal: (found: string) => string,
 ): void {
-  const value = doc.getIn(keyPath);
+  const value = resolvedValueAt(doc, keyPath);
   if (value === expected) return;
   const found =
     typeof value === "string" ? `"${value}"` : "absent or non-scalar";
   throw configFileRefusal(configPath, refusal(found));
+}
+
+/**
+ * The value at `keyPath` in `doc` as the loaded configuration sees it: an
+ * alias followed and a merge key applied, as `YAML.parse` resolves them, and
+ * each key matched by its snake_case spelling. For a value an edit only reads
+ * to decide whether to write, where `getIn` would stop at an alias. Undefined
+ * where the path is absent. A document that does not resolve, such as one
+ * holding an alias with no anchor, is read as written, and its serialization
+ * refuses it.
+ */
+export function resolvedValueAt(
+  doc: Document,
+  keyPath: readonly string[],
+): unknown {
+  let value: unknown;
+  try {
+    value = doc.toJS();
+  } catch {
+    return doc.getIn(keyPath);
+  }
+  for (const segment of keyPath) {
+    if (typeof value !== "object" || value === null || Array.isArray(value))
+      return undefined;
+    const record = value as Record<string, unknown>;
+    const keys = Object.keys(record);
+    const key = keys.includes(segment)
+      ? segment
+      : keys.find((candidate) => snakeizeKey(candidate) === segment);
+    if (key === undefined) return undefined;
+    value = record[key];
+  }
+  return value;
 }
 
 /**
@@ -221,40 +464,40 @@ export function persistHostKeyFingerprint(
   configPath: string,
   fingerprint: string,
 ): void {
-  editConfigInPlace(configPath, (doc) => {
-    normalizeKeyPathSpelling(configPath, doc, ["connection", "channel"]);
-    normalizeKeyPathSpelling(configPath, doc, [
-      "connection",
-      "server",
-      "host_key_fingerprint",
-    ]);
-    // Read off the parsed document, not a schema-loaded spec.
-    requireScalarAt(
-      configPath,
-      doc,
-      ["connection", "channel"],
-      "sftp",
-      (found) =>
-        `has a non-sftp connection.channel (${found}); a host-key ` +
-        "fingerprint is an sftp-only pin and must not be written to a " +
-        "non-sftp config.",
-    );
-    // setIn creates the connection/server path nodes if absent; for an
-    // sftp config loaded by the exchange command they already exist. A
-    // `connection`/`server` that is a scalar or sequence, not a mapping,
-    // makes setIn throw a YAML error, reported here as a UsageError rather
-    // than an opaque library stack trace.
-    try {
-      doc.setIn(["connection", "server", "host_key_fingerprint"], fingerprint);
-    } catch (err) {
-      throw configFileRefusal(
+  const field = ["connection", "server", "host_key_fingerprint"];
+  editConfigInPlace(
+    configPath,
+    (doc) => {
+      normalizeKeyPathSpelling(configPath, doc, ["connection", "channel"]);
+      // Read off the parsed document, not a schema-loaded spec.
+      requireScalarAt(
         configPath,
-        "could not be updated to persist the host-key fingerprint " +
-          `(${err instanceof Error ? err.message : String(err)}); ` +
-          "connection.server must be a mapping.",
+        doc,
+        ["connection", "channel"],
+        "sftp",
+        (found) =>
+          `has a non-sftp connection.channel (${found}); a host-key ` +
+          "fingerprint is an sftp-only pin and must not be written to a " +
+          "non-sftp config.",
       );
-    }
-  });
+      // setIn creates the connection/server path nodes if absent; for an
+      // sftp config loaded by the exchange command they already exist. A
+      // `connection`/`server` that is a scalar or sequence, not a mapping,
+      // makes setIn throw a YAML error, reported here as a UsageError rather
+      // than an opaque library stack trace.
+      try {
+        doc.setIn(field, fingerprint);
+      } catch (err) {
+        throw configFileRefusal(
+          configPath,
+          "could not be updated to persist the host-key fingerprint " +
+            `(${err instanceof Error ? err.message : String(err)}); ` +
+            "connection.server must be a mapping.",
+        );
+      }
+    },
+    { writes: [field] },
+  );
 }
 
 /**
@@ -341,8 +584,10 @@ export function persistPartnerFingerprint(
   fingerprint: string,
 ): void {
   try {
-    editConfigInPlace(configPath, (doc) =>
-      recordPartnerFingerprint(configPath, doc, fingerprint),
+    editConfigInPlace(
+      configPath,
+      (doc) => recordPartnerFingerprint(configPath, doc, fingerprint),
+      { writes: [["signing", "partner_fingerprint"]] },
     );
   } catch (err) {
     // A UsageError (OperatorConfigError included) is already an operator-facing
@@ -373,7 +618,6 @@ function recordPartnerFingerprint(
   fingerprint: string,
 ): void {
   normalizeKeyPathSpelling(configPath, doc, ["signing", "mode"]);
-  normalizeKeyPathSpelling(configPath, doc, ["signing", "partner_fingerprint"]);
   // Read off the parsed document, not a schema-loaded spec.
   requireScalarAt(
     configPath,
@@ -427,28 +671,28 @@ export function persistFilledPayloadReceive(
   configPath: string,
   columns: readonly string[],
 ): void {
+  const field = ["linkage_terms", "payload", "receive"];
   try {
-    editConfigInPlace(configPath, (doc) => {
-      normalizeKeyPathSpelling(configPath, doc, [
-        "linkage_terms",
-        "payload",
-        "receive",
-      ]);
-      if (!isMap(doc.get("linkage_terms", true)))
-        throw configFileRefusal(configPath, "holds no linkage_terms mapping.");
-      const existing = doc.getIn(["linkage_terms", "payload", "receive"]);
-      if (existing !== undefined && existing !== null)
-        throw configFileRefusal(
-          configPath,
-          "already states linkage_terms.payload.receive; it was left " +
-            "unchanged.",
-        );
-      doc.setIn(
-        ["linkage_terms", "payload", "receive"],
-        doc.createNode(columns.map((name) => ({ name }))),
-      );
-      removeUnsetPayloadReceiveNote(doc);
-    });
+    editConfigInPlace(
+      configPath,
+      (doc) => {
+        if (!isMap(doc.get("linkage_terms", true)))
+          throw configFileRefusal(
+            configPath,
+            "holds no linkage_terms mapping.",
+          );
+        const existing = doc.getIn(field);
+        if (existing !== undefined && existing !== null)
+          throw configFileRefusal(
+            configPath,
+            "already states linkage_terms.payload.receive; it was left " +
+              "unchanged.",
+          );
+        doc.setIn(field, doc.createNode(columns.map((name) => ({ name }))));
+        removeUnsetPayloadReceiveNote(doc);
+      },
+      { writes: [field] },
+    );
   } catch (err) {
     const message = messageWithOperatorText`the payload columns your partner declares it sends could not be recorded as linkage_terms.payload.receive in ${operatorSuppliedText(
       configPath,
@@ -473,19 +717,19 @@ export function persistStatedPayloadSend(
   configPath: string,
   send: NonNullable<Payload["send"]>,
 ): void {
-  editConfigInPlace(configPath, (doc) => {
-    normalizeKeyPathSpelling(configPath, doc, [
-      "linkage_terms",
-      "payload",
-      "send",
-    ]);
-    if (!isMap(doc.get("linkage_terms", true)))
-      throw configFileRefusal(configPath, "holds no linkage_terms mapping.");
-    doc.setIn(
-      ["linkage_terms", "payload", "send"],
-      doc.createNode(send.map((column) => snakeizeKeys(column))),
-    );
-  });
+  const field = ["linkage_terms", "payload", "send"];
+  editConfigInPlace(
+    configPath,
+    (doc) => {
+      if (!isMap(doc.get("linkage_terms", true)))
+        throw configFileRefusal(configPath, "holds no linkage_terms mapping.");
+      doc.setIn(
+        field,
+        doc.createNode(send.map((column) => snakeizeKeys(column))),
+      );
+    },
+    { writes: [field] },
+  );
 }
 
 /**
@@ -529,9 +773,9 @@ export function persistExpectedPartnerDeduplicate(
   configPath: string,
   declared: boolean,
 ): void {
-  editConfigInPlace(configPath, (doc) => {
-    normalizeKeyPathSpelling(configPath, doc, ["expected_partner_deduplicate"]);
-    doc.setIn(["expected_partner_deduplicate"], declared);
+  const field = ["expected_partner_deduplicate"];
+  editConfigInPlace(configPath, (doc) => doc.setIn(field, declared), {
+    writes: [field],
   });
 }
 
@@ -540,6 +784,12 @@ export function persistExpectedPartnerDeduplicate(
  * `connection.invitation_relay`.
  */
 export type InvitationRelayRefresh = "set" | "removed" | "absent" | "notWebrtc";
+
+/** The key path {@link persistInvitationRelay} writes. */
+const INVITATION_RELAY_WRITE: readonly string[] = [
+  "connection",
+  "invitation_relay",
+];
 
 /**
  * Write, overwrite, or remove `connection.invitation_relay` in an existing
@@ -550,8 +800,12 @@ export type InvitationRelayRefresh = "set" | "removed" | "absent" | "notWebrtc";
  * not stay in force after the operator was shown this invitation's.
  *
  * `relay === undefined` removes the field. A connection block whose channel
- * is not webrtc holds no relay and is left as it is. Edited through
- * {@link editConfigInPlace}, and written only when the field changed.
+ * is not webrtc holds no relay and is left as it is, whatever anchors the file
+ * uses, and so is one with no relay in the file when `relay` is undefined,
+ * since nothing is written. Where a write happens, on a webrtc channel read
+ * resolved, a YAML anchor, alias, or merge key on the field's path is refused
+ * ({@link refuseAnchoredWrite}). Edited through {@link editConfigInPlace}, and
+ * written only when the field changed.
  */
 export function persistInvitationRelay(
   configPath: string,
@@ -560,13 +814,17 @@ export function persistInvitationRelay(
   // Widened by the assertion: the edit callback assigns it, which control-flow
   // narrowing does not follow.
   let outcome = "notWebrtc" as InvitationRelayRefresh;
+  const field = INVITATION_RELAY_WRITE;
   const serialized = editConfigInPlace(
     configPath,
-    (doc) => {
+    (doc, source) => {
       normalizeKeyPathSpelling(configPath, doc, ["connection", "channel"]);
-      if (doc.getIn(["connection", "channel"]) !== "webrtc") return;
-      const field = ["connection", "invitation_relay"];
-      normalizeKeyPathSpelling(configPath, doc, field);
+      if (resolvedValueAt(doc, ["connection", "channel"]) !== "webrtc") return;
+      if (relay === undefined && resolvedValueAt(doc, field) === undefined) {
+        outcome = "absent";
+        return;
+      }
+      refuseAnchoredWrite(configPath, doc, source, field);
       if (relay === undefined) {
         outcome = doc.hasIn(field) ? "removed" : "absent";
         doc.deleteIn(field);
@@ -590,9 +848,35 @@ export function persistInvitationRelay(
         }),
       );
     },
-    { write: false },
+    { writes: [], write: false },
   );
   if (outcome === "set" || outcome === "removed")
     writeFileOwnerOnly(configPath, serialized);
   return outcome;
+}
+
+/**
+ * The key paths {@link persistInvitationRelay} will write in the file at
+ * `configPath` for `relay`: the relay's where the connection's channel, read
+ * resolved, is webrtc and either `relay` is defined or the file holds a relay
+ * to remove, and none otherwise, for an acceptance that checks every write it
+ * makes before the first.
+ */
+export function invitationRelayWrites(
+  configPath: string,
+  relay: RelayLocator | undefined,
+): string[][] {
+  let writesRelay = false as boolean;
+  editConfigInPlace(
+    configPath,
+    (doc) => {
+      normalizeKeyPathSpelling(configPath, doc, ["connection", "channel"]);
+      writesRelay =
+        resolvedValueAt(doc, ["connection", "channel"]) === "webrtc" &&
+        (relay !== undefined ||
+          resolvedValueAt(doc, INVITATION_RELAY_WRITE) !== undefined);
+    },
+    { writes: [], write: false },
+  );
+  return writesRelay ? [[...INVITATION_RELAY_WRITE]] : [];
 }

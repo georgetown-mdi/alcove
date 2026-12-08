@@ -40,7 +40,10 @@ export type {
 } from "./config/reconcileDiffs";
 export {
   assertPartnerFingerprintRecordable,
+  assertRunConfigWritesUnanchored,
   errnoClause,
+  exchangeRunConfigWrites,
+  invitationRelayWrites,
   persistExpectedPartnerDeduplicate,
   persistFilledPayloadReceive,
   persistHostKeyFingerprint,
@@ -74,6 +77,7 @@ export {
   loadConfigSigning,
   loadConfigWebRTCConnection,
   persistProvisionedServerAddress,
+  PROVISIONED_SERVER_ADDRESS_WRITES,
   readConfigDocument,
   readConfigLinkageSource,
 } from "./config/loaders";

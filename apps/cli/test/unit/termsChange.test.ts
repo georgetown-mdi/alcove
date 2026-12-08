@@ -418,6 +418,65 @@ describe("a partner that changes its deduplicate", () => {
       });
 });
 
+describe("a configuration whose linkage_terms another key aliases", () => {
+  // The terms change is written inside the terms exchange, so a write the
+  // anchor refuses stops the run before any linkage key or data moves.
+  function anchorTerms(): string {
+    const text = fs
+      .readFileSync(setup.config, "utf8")
+      .replace(/^linkage_terms:$/m, "linkage_terms: &t")
+      .concat("about:\n  copy: *t\n");
+    expect(text).toContain("linkage_terms: &t\n");
+    fs.writeFileSync(setup.config, text);
+    return text;
+  }
+
+  const onlyTermsFrames = (sent: unknown[]) =>
+    sent.every(
+      (m) =>
+        typeof m === "object" &&
+        m !== null &&
+        ("linkageTerms" in m || "decision" in m),
+    );
+
+  test("refuses a changed term the operator would accept, before any payload frame", async () => {
+    promptConfirmMock.mockResolvedValue(true);
+    const text = anchorTerms();
+    const { bOutcome, bSent } = await exchangeWithPartner(
+      setup.partnerTerms,
+      true,
+    );
+    expect(bOutcome.status).toBe("rejected");
+    const error = (bOutcome as PromiseRejectedResult).reason as Error;
+    expect(exitCodeForError(error)).toBe(64);
+    expect(error.message).toContain(
+      "uses a YAML anchor, alias, or merge key for linkage_terms at line " +
+        `${text.split("\n").indexOf("linkage_terms: &t") + 1}, so alcove ` +
+        "does not change it.",
+    );
+    expect(promptConfirmMock).not.toHaveBeenCalled();
+    expect(onlyTermsFrames(bSent)).toBe(true);
+    expect(fs.readFileSync(setup.config, "utf8")).toBe(text);
+  });
+
+  test("runs where the partner changes nothing", async () => {
+    setup.partnerMetadata = setup.partnerMetadata.map((column) =>
+      column.name === "county"
+        ? { ...column, isPayload: false, role: "ignored" as const }
+        : column,
+    );
+    const text = anchorTerms();
+    const { bOutcome, bSent } = await exchangeWithPartner(
+      { ...setup.partnerTerms, payload: { send: [{ name: "notes" }] } },
+      true,
+    );
+    expect(bOutcome.status).toBe("fulfilled");
+    expect(promptConfirmMock).not.toHaveBeenCalled();
+    expect(onlyTermsFrames(bSent)).toBe(false);
+    expect(fs.readFileSync(setup.config, "utf8")).toBe(text);
+  });
+});
+
 describe("the event stream's error event", () => {
   test("states the change a refused run wrote as a proposal", async () => {
     const { error } = await settle(changeFor(setup.partnerTerms), false);

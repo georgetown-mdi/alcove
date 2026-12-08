@@ -3,11 +3,7 @@ import type { SigningConfig } from "@alcove/core";
 import { isMap } from "yaml";
 
 import { writeFileOwnerOnly } from "../fileUtils";
-import {
-  configFileRefusal,
-  editConfigInPlace,
-  normalizeKeyPathSpelling,
-} from "./persist";
+import { configFileRefusal, editConfigInPlace } from "./persist";
 
 /**
  * What {@link persistAcceptedPartnerFingerprint} did to a configuration's
@@ -82,7 +78,6 @@ export function persistAcceptedPartnerFingerprint(
   const serialized = editConfigInPlace(
     configPath,
     (doc) => {
-      normalizeKeyPathSpelling(configPath, doc, field);
       const signing: unknown = doc.get("signing");
       if (signing === undefined || signing === null) {
         outcome = "set";
@@ -107,7 +102,7 @@ export function persistAcceptedPartnerFingerprint(
         existing === undefined || existing === null ? "set" : "replaced";
       doc.setIn(field, inviterSigningFingerprint);
     },
-    { write: false },
+    { writes: [field], write: false },
   );
   if (outcome !== "unchanged") writeFileOwnerOnly(configPath, serialized);
   return outcome;

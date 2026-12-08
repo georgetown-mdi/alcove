@@ -52,6 +52,7 @@ import type {
 } from "@alcove/core";
 
 import {
+  assertRunConfigWritesUnanchored,
   configPlaceholderFields,
   csvDelimiterForRun,
   loadConfigCompleteFileSyncConnection,
@@ -61,6 +62,7 @@ import {
   loadConfigWebRTCConnection,
   persistProvisionedServerAddress,
   persistStatedPayloadSend,
+  PROVISIONED_SERVER_ADDRESS_WRITES,
   replacedPayloadSendWarning,
 } from "../config";
 import type {
@@ -71,7 +73,10 @@ import type {
 import { expandTilde } from "../fileUtils";
 import { resolveIdentity, resolveInvitationIdentity } from "../partyIdentity";
 import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity";
-import { createProvisionedServer } from "../serverProvision";
+import {
+  createModeProvisionOf,
+  createProvisionedServer,
+} from "../serverProvision";
 import { readConnectionCredentials } from "../util/atSignRefs";
 import type { ResolvedConnectionCredentials } from "../util/atSignRefs";
 import { DURATION_VALUE_HELP } from "../util/duration";
@@ -1378,6 +1383,22 @@ async function validateInviteFromConfig(
   const configConnection =
     loadConfigWebRTCConnection(options.configFile) ??
     loadConfigProvisionedSFTPConnection(options.configFile);
+  // The kept configuration takes the stated send list and the created
+  // server's address once the server exists; a path of them the file reaches
+  // through a YAML anchor is refused here, before anything is created.
+  const statesPayloadSend =
+    mintTerms !== configTerms && mintTerms.payload?.send !== undefined;
+  assertRunConfigWritesUnanchored(
+    options.configFile,
+    [
+      ...(statesPayloadSend ? [["linkage_terms", "payload", "send"]] : []),
+      ...(configConnection !== undefined &&
+      createModeProvisionOf(configConnection) !== undefined
+        ? PROVISIONED_SERVER_ADDRESS_WRITES
+        : []),
+    ],
+    "creating a server or an invitation",
+  );
   // After every local refusal above and before the mint below, so a failed
   // call leaves no token printed and no key file written.
   const provisionedAddress =
@@ -1466,7 +1487,7 @@ async function validateInviteFromConfig(
     mode: "offlineFromConfig",
     configPath: options.configFile,
     linkageTerms: mintTerms,
-    ...(mintTerms !== configTerms && mintTerms.payload?.send !== undefined
+    ...(statesPayloadSend && mintTerms.payload?.send !== undefined
       ? {
           statedPayloadSend: mintTerms.payload.send,
           payloadSendReplaced: configTerms.payload?.send !== undefined,

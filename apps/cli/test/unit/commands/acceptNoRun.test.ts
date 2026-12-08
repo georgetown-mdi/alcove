@@ -1015,6 +1015,172 @@ describe("handler: an acceptance that stops", () => {
     expect(surface).not.toContain("requests columns from you that");
   });
 
+  const WEBRTC_CONNECTION =
+    "connection:\n  channel: webrtc\n  server:\n    host: peers.example.org\n" +
+    "    port: 9000\n    secure: false\n  role: inviter\n";
+  const WEBRTC_CONNECTION_WITH_RELAY =
+    WEBRTC_CONNECTION +
+    "  invitation_relay:\n    turn:\n      - turns:old.example.org:443\n";
+  const INVITER_PIN = "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg";
+
+  /** `text` with its `connection` block moved under `about` and aliased from `connection`. */
+  function aliasedConnection(text: string): string {
+    const block = /^connection:\n((?: .*\n)+)/m.exec(text)?.[1];
+    if (block === undefined) throw new Error("no connection block");
+    const saved = block.replace(/^(?=.)/gm, "  ");
+    return text.replace(
+      /^connection:\n(?: .*\n)+/m,
+      () => `about:\n  saved: &c\n${saved}connection: *c\n`,
+    );
+  }
+
+  /**
+   * An offline acceptance consenting to an invitation, keeping a
+   * configuration `rewrite` makes from the one an sftp acceptance writes.
+   */
+  async function keepOffline(
+    rewrite: (text: string) => string,
+    inviterSigningFingerprint?: string,
+  ): Promise<{
+    options: CommonBootstrapOptions;
+    before: string;
+    exit: string;
+    stderr: string;
+  }> {
+    const input = writeInput();
+    const options = await keptConfiguration(true, input);
+    const before = rewrite(fs.readFileSync(options.configFile, "utf8"));
+    fs.writeFileSync(options.configFile, before);
+    const encoded = await encodeInvitation({
+      ...requestingToken([REQUESTED], undefined),
+      ...(inviterSigningFingerprint !== undefined
+        ? { inviterSigningFingerprint }
+        : {}),
+    });
+    const exit = captureProcessExit();
+    const stdio = captureStdio();
+    let code = "";
+    try {
+      await acceptHandler(
+        handlerArgv([encoded, input], {
+          "consent-to-terms": true,
+          "config-file": options.configFile,
+          "key-file": options.keyFile,
+        }),
+      );
+    } catch (err) {
+      code = err instanceof Error ? err.message : String(err);
+    } finally {
+      stdio.restore();
+      exit.mockRestore();
+    }
+    return { options, before, exit: code, stderr: stdio.stderrWrites.join("") };
+  }
+
+  test("an offline acceptance keeping a webrtc configuration with its connection block aliased and holding no relay writes the record", async () => {
+    const { options, exit, stderr } = await keepOffline((text) =>
+      aliasedConnection(
+        text.replace(/^connection:\n(?: .*\n)+/m, WEBRTC_CONNECTION),
+      ),
+    );
+    expect(exit).toBe("");
+    expect(stderr).not.toContain("YAML anchor");
+    const written = fs.readFileSync(options.configFile, "utf8");
+    expect(written).toContain("connection: *c\n");
+    expect(written).not.toContain("invitation_relay");
+    expect(YAML.parse(written)).toMatchObject({
+      expected_partner_deduplicate: expect.any(Boolean),
+    });
+  });
+
+  test("an offline acceptance keeping a webrtc configuration with its connection block aliased and holding a relay refuses before writing anything", async () => {
+    const { options, before, exit, stderr } = await keepOffline((text) =>
+      aliasedConnection(
+        text.replace(/^connection:\n(?: .*\n)+/m, WEBRTC_CONNECTION_WITH_RELAY),
+      ),
+    );
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain(
+      "uses a YAML anchor, alias, or merge key for connection.invitation_relay at line ",
+    );
+    expect(stderr).toContain(
+      "stopped before writing the configuration or the key file.",
+    );
+    expect(fs.readFileSync(options.configFile, "utf8")).toBe(before);
+    expect(fs.existsSync(options.keyFile)).toBe(false);
+  });
+
+  test("an offline acceptance keeping an sftp configuration with its connection block aliased writes the record and the pin", async () => {
+    const { options, exit, stderr } = await keepOffline(
+      aliasedConnection,
+      INVITER_PIN,
+    );
+    expect(exit).toBe("");
+    expect(stderr).not.toContain("YAML anchor");
+    const written = fs.readFileSync(options.configFile, "utf8");
+    expect(written).toContain("connection: *c\n");
+    expect(written).toContain("about:\n  saved: &c\n    channel: sftp\n");
+    expect(YAML.parse(written)).toMatchObject({
+      expected_partner_deduplicate: expect.any(Boolean),
+      signing: { mode: "none", partner_fingerprint: INVITER_PIN },
+    });
+    expect(fs.existsSync(options.keyFile)).toBe(true);
+  });
+
+  test("an offline acceptance keeping a configuration with an anchor on the signing path refuses before writing anything", async () => {
+    const { options, before, exit, stderr } = await keepOffline(
+      (text) => `${text}signing: &s\n  mode: none\nabout:\n  copy: *s\n`,
+      INVITER_PIN,
+    );
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain(
+      "uses a YAML anchor, alias, or merge key for signing.partner_fingerprint at line ",
+    );
+    expect(stderr).toContain(
+      "stopped before writing the configuration or the key file.",
+    );
+    expect(fs.readFileSync(options.configFile, "utf8")).toBe(before);
+    expect(fs.existsSync(options.keyFile)).toBe(false);
+  });
+
+  test("an online acceptance keeping a configuration with an anchor on the signing path refuses before any connection, writing nothing", async () => {
+    const input = writeInput();
+    const options = await keptConfiguration(true, input);
+    const before = `${fs.readFileSync(options.configFile, "utf8")}signing: &s\n  mode: none\nabout:\n  copy: *s\n`;
+    fs.writeFileSync(options.configFile, before);
+    const encoded = await encodeInvitation({
+      ...requestingToken([REQUESTED], undefined),
+      inviterSigningFingerprint: INVITER_PIN,
+    });
+    const exit = captureProcessExit();
+    const stdio = captureStdio();
+    let code = "";
+    try {
+      await acceptHandler(
+        handlerArgv(["sftp://host/drop", encoded, input], {
+          "consent-to-terms": true,
+          "config-file": options.configFile,
+          "key-file": options.keyFile,
+        }),
+      );
+    } catch (err) {
+      code = err instanceof Error ? err.message : String(err);
+    } finally {
+      stdio.restore();
+      exit.mockRestore();
+    }
+    expect(code).toBe("exit:64");
+    expect(stdio.stderrWrites.join("")).toContain(
+      "uses a YAML anchor, alias, or merge key for signing.partner_fingerprint at line ",
+    );
+    expect(stdio.stderrWrites.join("")).toContain(
+      "this run, which may write it, stopped before connecting.",
+    );
+    expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+    expect(fs.readFileSync(options.configFile, "utf8")).toBe(before);
+    expect(fs.existsSync(options.keyFile)).toBe(false);
+  });
+
   test("a kept configuration that sends every requested column runs", async () => {
     runOnlineBootstrapMock.mockResolvedValue({
       outcome: "completed",

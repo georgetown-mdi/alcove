@@ -103,8 +103,9 @@ function termsUpdateDocument(
   return editConfigInPlace(
     configPath,
     (doc) => {
-      for (const record of ["linkage_terms", "expected_partner_deduplicate"])
-        normalizeKeyPathSpelling(configPath, doc, [record]);
+      normalizeKeyPathSpelling(configPath, doc, [
+        "expected_partner_deduplicate",
+      ]);
       doc.setIn(
         ["linkage_terms"],
         doc.createNode(snakeizeKeys(write.linkageTerms)),
@@ -115,7 +116,13 @@ function termsUpdateDocument(
           write.expectedPartnerDeduplicate,
         );
     },
-    { write: false },
+    {
+      writes:
+        write.expectedPartnerDeduplicate === "unchanged"
+          ? [["linkage_terms"]]
+          : [["linkage_terms"], ["expected_partner_deduplicate"]],
+      write: false,
+    },
   );
 }
 

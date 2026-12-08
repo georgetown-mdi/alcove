@@ -719,6 +719,55 @@ describe("a YAML anchor or alias on the edited key's path", () => {
     );
   });
 
+  test("--retain-files writes nothing where the options it needs are set, one through an alias", async () => {
+    const text = FILEDROP.replace(
+      "  path: /mnt/share/drop\n",
+      "  path: /mnt/share/drop\n  options:\n" +
+        "    timestamp_in_filename: &on true\n    lockless_rendezvous: *on\n",
+    );
+    seed(text);
+    expect((await runSet(["--retain-files"])).exit).toBe("");
+    const written = fs.readFileSync(configFile, "utf8");
+    expect(written).toContain("    timestamp_in_filename: &on true\n");
+    expect(written).toContain("    lockless_rendezvous: *on\n");
+    expect(loadedOptions()).toMatchObject({
+      retainFiles: true,
+      locklessRendezvous: true,
+      timestampInFilename: true,
+    });
+  });
+
+  test("--retain-files writes an option it needs that is absent, renaming a camelCase spelling of the other", async () => {
+    seed(
+      FILEDROP.replace(
+        "  path: /mnt/share/drop\n",
+        "  path: /mnt/share/drop\n  options:\n    timestampInFilename: true\n",
+      ),
+    );
+    expect((await runSet(["--retain-files"])).exit).toBe("");
+    const written = fs.readFileSync(configFile, "utf8");
+    expect(written).toContain("    timestamp_in_filename: true\n");
+    expect(written).not.toContain("timestampInFilename");
+    expect(loadedOptions()).toMatchObject({
+      retainFiles: true,
+      locklessRendezvous: true,
+      timestampInFilename: true,
+    });
+  });
+
+  test("--retain-files is refused where an option it needs is absent from an anchored block", async () => {
+    const text = FILEDROP.replace(
+      "  path: /mnt/share/drop\n",
+      "  path: /mnt/share/drop\n  options: &m { timestamp_in_filename: true }\n",
+    ).concat("about:\n  copy: *m\n");
+    seed(text);
+    await expectRefused(
+      ["--retain-files"],
+      "--retain-files",
+      lineOf(text, "&m"),
+    );
+  });
+
   test("an anchored block on the path is refused", async () => {
     const text = FILEDROP.replace(
       "  path: /mnt/share/drop\n",

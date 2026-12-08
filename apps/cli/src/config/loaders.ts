@@ -32,7 +32,6 @@ import {
   configFileRefusal,
   editConfigInPlace,
   errnoClause,
-  normalizeKeyPathSpelling,
 } from "./persist";
 
 // --- Config reader -----------------------------------------------------------
@@ -618,31 +617,41 @@ export function persistProvisionedServerAddress(
   configPath: string,
   address: ProvisionedServerAddress,
 ): void {
-  editConfigInPlace(configPath, (doc) => {
-    const fields: Array<[string, string | number]> = [["host", address.host]];
-    if (address.port !== undefined) fields.push(["port", address.port]);
-    if (address.path !== undefined) fields.push(["path", address.path]);
-    if (address.hostKeyFingerprint !== undefined)
-      fields.push(["host_key_fingerprint", address.hostKeyFingerprint]);
-    for (const [field, value] of fields) {
-      normalizeKeyPathSpelling(configPath, doc, [
-        "connection",
-        "server",
-        field,
-      ]);
-      try {
-        doc.setIn(["connection", "server", field], value);
-      } catch (err) {
-        throw configFileRefusal(
-          configPath,
-          "could not be updated with the created server's address " +
-            `(${err instanceof Error ? err.message : String(err)}); ` +
-            "connection.server must be a mapping.",
-        );
+  const fields: Array<[string, string | number]> = [["host", address.host]];
+  if (address.port !== undefined) fields.push(["port", address.port]);
+  if (address.path !== undefined) fields.push(["path", address.path]);
+  if (address.hostKeyFingerprint !== undefined)
+    fields.push(["host_key_fingerprint", address.hostKeyFingerprint]);
+  editConfigInPlace(
+    configPath,
+    (doc) => {
+      for (const [field, value] of fields) {
+        try {
+          doc.setIn(["connection", "server", field], value);
+        } catch (err) {
+          throw configFileRefusal(
+            configPath,
+            "could not be updated with the created server's address " +
+              `(${err instanceof Error ? err.message : String(err)}); ` +
+              "connection.server must be a mapping.",
+          );
+        }
       }
-    }
-  });
+    },
+    { writes: fields.map(([field]) => ["connection", "server", field]) },
+  );
 }
+
+/**
+ * Every key path {@link persistProvisionedServerAddress} may write, for a
+ * check made before the endpoint answers which of them it states.
+ */
+export const PROVISIONED_SERVER_ADDRESS_WRITES: readonly string[][] = [
+  "host",
+  "port",
+  "path",
+  "host_key_fingerprint",
+].map((field) => ["connection", "server", field]);
 
 /**
  * The linkage-terms source for `invite`'s config-as-source path: the config

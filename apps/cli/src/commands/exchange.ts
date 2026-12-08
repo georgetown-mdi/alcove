@@ -21,7 +21,9 @@ import {
   assertNoConfigPlaceholder,
   assertPartnerFingerprintRecordable,
   assertRetainSweepGuard,
+  assertRunConfigWritesUnanchored,
   csvDelimiterForRun,
+  exchangeRunConfigWrites,
   persistFilledPayloadReceive,
 } from "../config";
 import { loadConfig } from "../config/exchangeConfig";
@@ -754,6 +756,18 @@ export async function handler(argv: Arguments): Promise<void> {
       assertPartnerFingerprintRecordable(
         exchangeDataSpec.signing,
         options.configFile,
+      );
+      // And a value this run may write into the configuration once it has
+      // made contact, where the file reaches it through a YAML anchor, alias,
+      // or merge key that the write would refuse.
+      assertRunConfigWritesUnanchored(
+        options.configFile,
+        exchangeRunConfigWrites({
+          connection,
+          signing: exchangeDataSpec.signing,
+          linkageTerms: exchangeDataSpec.linkageTerms,
+          acceptanceRecordWritten: false,
+        }),
       );
       // The configuration's include_matching_key was graded at its parse, so
       // only a flag that turns the column on is graded here.
