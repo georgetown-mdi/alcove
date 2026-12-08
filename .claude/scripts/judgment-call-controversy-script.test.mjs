@@ -56,6 +56,7 @@ const call = (id, decided = `decided ${id}`) => ({
 });
 const found = (calls, extra = {}) => ({
   calls,
+  unlisted: [],
   excludedAsRuled: [],
   skippedPrs: [],
   ...extra,
@@ -71,7 +72,8 @@ const verdict = (id, value) => ({
 // A stub agent: gatherers answer from `gather`, keyed by session letter; each
 // lens answers from `judge`, keyed by "<letter>:<lens>", with a map of call id
 // to verdict. A key set to null stands for an agent whose structured-output
-// retries ran out.
+// retries ran out. A session of more than 30 calls is judged in batches,
+// labelled "<letter>.<n>".
 function stub({ gather = {}, judge = {} }) {
   const spawned = [];
   const respond = (prompt, options) => {
@@ -396,6 +398,7 @@ describe.each(SHAPES)("scoring ($shape args)", ({ deliver }) => {
       standing: [],
       excludedAsRuled: [],
       skippedPrs: [],
+      unlisted: [],
     });
     expect(result.sessions[1].presented.map((row) => row.id)).toEqual(["B1"]);
     expect(result.problems).toEqual([
@@ -445,6 +448,173 @@ describe.each(SHAPES)("scoring ($shape args)", ({ deliver }) => {
     expect(result.closingList.standing.map((row) => row.id)).toEqual(["CL1"]);
     expect(result.problems).toEqual([
       "The closing list: the trust lens returned no verdict for CL2, so those lines are presented.",
+    ]);
+  });
+
+  it("asks the gatherer to list every call and to report any it did not list", async () => {
+    const { spawned, respond } = stub({});
+    await run(args, respond);
+    const gatherer = spawned.find(
+      ({ options }) => options.label === "gather:A",
+    );
+    expect(gatherer.prompt).not.toContain("no more than 30");
+    expect(gatherer.prompt).toContain("unlisted");
+    expect(gatherer.options.schema.required.slice(0, 2)).toEqual([
+      "calls",
+      "unlisted",
+    ]);
+    expect(JSON.stringify(gatherer.options.schema)).not.toContain("maxLength");
+  });
+
+  describe("a session with more than 30 calls", () => {
+    const ids = (from, to) =>
+      Array.from({ length: to - from + 1 }, (_, i) => `A${from + i}`);
+    const verdicts = (list, value = "uncontroversial") =>
+      Object.fromEntries(list.map((id) => [id, value]));
+    const one = { since: SINCE, sessions: [SESSION_ONE], closingList: [] };
+
+    it("judges every call, in batches of at most 30, each by both lenses", async () => {
+      const all = ids(1, 65);
+      const { spawned, respond } = stub({
+        gather: { A: found(all.map((id) => call(id))) },
+        judge: {
+          ...judged("A.1", verdicts(ids(1, 30))),
+          ...judged("A.2", verdicts(ids(31, 60), "worth-a-look")),
+          ...judged("A.3", verdicts(ids(61, 65))),
+        },
+      });
+      const result = await run(one, respond);
+      const lensCalls = spawned.filter(({ options }) =>
+        options.label.startsWith("judge:"),
+      );
+      expect(lensCalls.map(({ options }) => options.label).sort()).toEqual(
+        ["A.1", "A.2", "A.3"]
+          .flatMap((key) => [`judge:${key}:product`, `judge:${key}:trust`])
+          .sort(),
+      );
+      for (const { prompt, options } of lensCalls) {
+        const batch = Number(options.label.split(":")[1].split(".")[1]);
+        expect(prompt, options.label).toContain(`batch ${batch} of 3`);
+        expect(options.model).toBe("opus");
+        expect(options.effort).toBe("high");
+        const asked = all.filter((id) => prompt.includes(`"id": "${id}"`));
+        expect(asked.length, options.label).toBe(batch === 3 ? 5 : 30);
+      }
+      const [session] = result.sessions;
+      expect(session.presented.map((row) => row.id)).toEqual(ids(31, 60));
+      expect(session.standing.map((row) => row.id)).toEqual([
+        ...ids(1, 30),
+        ...ids(61, 65),
+      ]);
+      expect(result.counts.judged).toBe(65);
+      expect(result.problems).toEqual([]);
+    });
+
+    it("keeps a single label for a session of 30 calls or fewer", async () => {
+      const { spawned, respond } = stub({
+        gather: { A: found(ids(1, 30).map((id) => call(id))) },
+        judge: judged("A", verdicts(ids(1, 30))),
+      });
+      await run(one, respond);
+      expect(
+        spawned
+          .filter(({ options }) => options.label.startsWith("judge:"))
+          .map(({ options }) => options.label)
+          .sort(),
+      ).toEqual(["judge:A:product", "judge:A:trust"]);
+    });
+
+    it("presents the lines of a batch a lens was lost on, and judges the other batch normally", async () => {
+      const { respond } = stub({
+        gather: { A: found(ids(1, 35).map((id) => call(id))) },
+        judge: {
+          "A.1:product": null,
+          "A.1:trust": verdicts(ids(1, 30)),
+          ...judged("A.2", verdicts(ids(31, 35))),
+        },
+      });
+      const result = await run(one, respond);
+      const [session] = result.sessions;
+      expect(session.presented.map((row) => row.id)).toEqual(ids(1, 30));
+      expect(session.standing.map((row) => row.id)).toEqual(ids(31, 35));
+      expect(result.problems).toEqual([
+        expect.stringMatching(
+          /^Session "relay session", batch 1 of 2: the product lens returned no structured result, so every line is presented/,
+        ),
+      ]);
+    });
+  });
+
+  it("reports calls the gatherer found but did not list, and judges the ones it listed", async () => {
+    const { respond } = stub({
+      gather: {
+        A: found([call("A1")], {
+          unlisted: [
+            {
+              count: 4,
+              description: "relay defaults in scratch/relay/STATE.md",
+            },
+            { count: 2, description: "the key rotation PRs" },
+          ],
+        }),
+      },
+      judge: judged("A", { A1: "uncontroversial" }),
+    });
+    const result = await run(
+      { since: SINCE, sessions: [SESSION_ONE], closingList: [] },
+      respond,
+    );
+    expect(result.sessions[0].standing.map((row) => row.id)).toEqual(["A1"]);
+    expect(result.sessions[0].unlisted).toEqual([
+      { count: 4, description: "relay defaults in scratch/relay/STATE.md" },
+      { count: 2, description: "the key rotation PRs" },
+    ]);
+    expect(result.problems).toEqual([
+      'Session "relay session": the gatherer found 6 calls it did not list; they were not judged and are listed in this session\'s unlisted.',
+    ]);
+  });
+
+  it("keeps each session's unlisted calls on that session only", async () => {
+    const { respond } = stub({
+      gather: {
+        A: found([call("A1")], {
+          unlisted: [{ count: 3, description: "the relay defaults" }],
+        }),
+        B: found([call("B1")]),
+      },
+      judge: {
+        ...judged("A", { A1: "uncontroversial" }),
+        ...judged("B", { B1: "uncontroversial" }),
+        ...judged("CL", { CL1: "uncontroversial", CL2: "uncontroversial" }),
+      },
+    });
+    const result = await run(args, respond);
+    expect(result.sessions[0].unlisted).toEqual([
+      { count: 3, description: "the relay defaults" },
+    ]);
+    expect(result.sessions[1].unlisted).toEqual([]);
+  });
+
+  it("reports an unlisted call even when the gatherer listed none", async () => {
+    const { spawned, respond } = stub({
+      gather: {
+        A: found([], {
+          unlisted: [{ count: 1, description: "the retain rule" }],
+        }),
+      },
+    });
+    const result = await run(
+      { since: SINCE, sessions: [SESSION_ONE], closingList: [] },
+      respond,
+    );
+    expect(
+      spawned.filter(({ options }) => options.label.startsWith("judge:")),
+    ).toEqual([]);
+    expect(result.sessions[0].unlisted).toEqual([
+      { count: 1, description: "the retain rule" },
+    ]);
+    expect(result.problems).toEqual([
+      expect.stringContaining("found 1 call it did not list"),
     ]);
   });
 

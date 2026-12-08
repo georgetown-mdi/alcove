@@ -72,6 +72,26 @@ const CALLS_SCHEMA = {
         ],
       },
     },
+    unlisted: {
+      type: "array",
+      description:
+        "Judgment calls you found but did not list in calls, for any reason such as output length; one entry per group, with how many and a one-line description. Empty array when you listed every call you found.",
+      items: {
+        type: "object",
+        properties: {
+          count: {
+            type: "integer",
+            description: "How many calls this entry stands for.",
+          },
+          description: {
+            type: "string",
+            description:
+              "One line: what the unlisted calls are and where they are stated.",
+          },
+        },
+        required: ["count", "description"],
+      },
+    },
     excludedAsRuled: {
       type: "array",
       description:
@@ -85,7 +105,7 @@ const CALLS_SCHEMA = {
       items: { type: "string" },
     },
   },
-  required: ["calls", "excludedAsRuled", "skippedPrs"],
+  required: ["calls", "unlisted", "excludedAsRuled", "skippedPrs"],
 };
 
 const VERDICTS_SCHEMA = {
@@ -134,6 +154,10 @@ const LENSES = [
     text: "security, privacy and correctness: what is disclosed and to whom, whether copy or docs state a guarantee the code does not keep, partner-delivered input (where a hard refusal is right), cross-party agreement, compatibility with deployed builds, and consistency with standing rulings and the spec.",
   },
 ];
+
+// The most calls one lens call judges: 30 is the largest batch the record
+// shows both lenses judging to completion.
+const BATCH_SIZE = 30;
 
 const SCORE = { uncontroversial: 0, "worth-a-look": 1, controversial: 2 };
 
@@ -280,7 +304,7 @@ Sources, read all of them:
 ${session.prs.length ? `- Each PR body and title: \`gh pr view <N> --json title,body\`. Look for sections and phrases like "session calls", "judgment calls", "departures", "chose", "picked", "instead of", "not built", "deferred", "stated limit", "left out".\n` : ""}${session.sources.length ? `- These files, which record the session's work (host-local ones sit under scratch/): ${session.sources.join(", ")}. Search them for the PR numbers and for "SESSION CALLS", "judgment", "DEPARTURES", "settled", "decided", "implementer proposes", "session decision", "Session proposal".\n` : ""}${session.notes ? `${session.notes}\n` : ""}
 Skip PRs that are test-only de-flakes, dependency bumps, agent tooling, or board/epic bookkeeping; list them under skippedPrs.
 
-Be specific and faithful to the source; one call per choice; no more than 30 calls (if more, keep the ones with the largest user effect and say in the last call's source how many you left out). Ids: "${session.key}1", "${session.key}2", and so on.
+Be specific and faithful to the source; one call per choice; list every call you find, with no limit on how many. If you find a call and do not list it for any reason, such as the length of your output, report it under unlisted with a count and a one-line description. Ids: "${session.key}1", "${session.key}2", and so on.
 
 ${requiredKeysClause(CALLS_SCHEMA)}`;
 
@@ -374,6 +398,17 @@ function score(calls, judged, batch) {
   };
 }
 
+const splitBatches = (calls) => {
+  const batches = [];
+  for (let i = 0; i < calls.length; i += BATCH_SIZE) {
+    batches.push(calls.slice(i, i + BATCH_SIZE));
+  }
+  return batches;
+};
+
+const batchNote = (index, total) =>
+  total > 1 ? `, batch ${index + 1} of ${total}` : "";
+
 const gathered = sessions.length
   ? await pipeline(
       sessions,
@@ -385,14 +420,27 @@ const gathered = sessions.length
           model: "sonnet",
           effort: "medium",
         }),
-      async (found, session) => ({
-        key: session.key,
-        found,
-        judged:
-          found && found.calls.length > 0
-            ? await judge(found.calls, `session "${session.name}"`, session.key)
-            : [],
-      }),
+      async (found, session) => {
+        const batches = found ? splitBatches(found.calls) : [];
+        return {
+          key: session.key,
+          found,
+          batches: await parallel(
+            batches.map((calls, i) => async () => {
+              const note = batchNote(i, batches.length);
+              return {
+                calls,
+                note,
+                judged: await judge(
+                  calls,
+                  `session "${session.name}"${note}`,
+                  `${session.key}${batches.length > 1 ? `.${i + 1}` : ""}`,
+                ),
+              };
+            }),
+          ),
+        };
+      },
     )
   : [];
 
@@ -411,14 +459,32 @@ const sessionResults = sessions.map((session) => {
       standing: [],
       excludedAsRuled: [],
       skippedPrs: [],
+      unlisted: [],
     };
   }
+  const unlisted = Array.isArray(found.unlisted) ? found.unlisted : [];
+  if (unlisted.length > 0) {
+    const count = unlisted.reduce(
+      (sum, entry) => sum + (Number.isInteger(entry?.count) ? entry.count : 0),
+      0,
+    );
+    problems.push(
+      `${batch}: the gatherer found ${count > 0 ? count : "some"} ${count === 1 ? "call" : "calls"} it did not list; they were not judged and are listed in this session's unlisted.`,
+    );
+  }
+  const scored = result.batches.map((entry) =>
+    score(entry.calls, entry.judged, `${batch}${entry.note}`),
+  );
   return {
     name: session.name,
     key: session.key,
-    ...score(found.calls, result.judged, batch),
+    presented: scored
+      .flatMap((entry) => entry.presented)
+      .sort((a, b) => b.score - a.score),
+    standing: scored.flatMap((entry) => entry.standing),
     excludedAsRuled: found.excludedAsRuled || [],
     skippedPrs: found.skippedPrs || [],
+    unlisted,
   };
 });
 

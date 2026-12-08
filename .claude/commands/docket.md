@@ -54,13 +54,17 @@ Run only when the owner invokes this command; never start the docket unasked.
    (`git rev-parse --show-toplevel` gives the root) and `args` set to
    `{"since": "<when the last docket ran>", "sessions": [{"name": "<session>", "prs": [<its PRs since then>], "sources": [<the files recording its calls>], "notes": "<optional>"}], "closingList": [<the lines>]}`,
    one `sessions` entry for each session that worked since the last docket.
-   It gathers every judgment call since then and has two independent lenses
-   judge each one and each closing-list line. For each session and for the
+   It gathers every judgment call since then, with no limit on how many, and
+   has two independent lenses judge each one and each closing-list line; a
+   session's calls go to the lenses in batches of at most 30. For each session and for the
    closing list it returns `presented`, the lines either lens flags, ranked by
    score with each lens's verdict and reason, and `standing`, the lines both
    lenses scored uncontroversial; `problems` names any line a lens left
-   unscored, which is presented; a problem saying a session's gatherer returned
-   nothing means none of that session's calls were judged or shown, so re-run
+   unscored, which is presented. Each session's `unlisted` holds the calls
+   its gatherer found but did not list, as `{count, description}` entries:
+   read that field, not the problem text, and present each entry as an
+   unjudged item of its session, since no lens saw it; a problem saying a session's
+   gatherer returned nothing means none of that session's calls were judged or shown, so re-run
    that session or read its sources by hand before the docket goes on. A
    standing line is not presented: record it as standing, the same way as a
    ruling. Record the result's `excludedAsRuled` and `skippedPrs` lines, which
