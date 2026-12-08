@@ -11,6 +11,8 @@
 - - -> The CLI's `alcove verify-receipt` reads the file beside an exchange record it verifies, never for a signed receipt verified alone, and a difference fails the record's verdict.
 - - -> The web application's Verify page takes the file as one of its own, so it also reads it with a signed receipt alone: beside a record and its keys, a difference fails the record's verdict; with a signed receipt and no record and keys, it fails the receipt's verdict.
 - - -> Both resolve the halves by the rules above.
+- - -> **A refused drop.**
+- - -> A file the Verify page refuses as it is dropped, for its size or type, leaves the file loaded before it in use, still named on the page.
 - - -> **Where the file comes from.**
 - A run in the browser offers the same file, serialized the same way, as a download under the name above, so a holder who saves it beside the record gets the same check. -> A run in the browser offers the same file, serialized the same way, as a download under the name above, and the console offers the one its CLI run wrote beside the record.
 - - -> `GET` | `/api/jobs/:jobId/terms` | `200` `application/json` | The [agreed-terms file](EXCHANGE_RECORD.md#agreed-terms-file) the run wrote beside the record, under that same gate and only once it is on disk (see [The `GET /api/jobs/:jobId/terms` response](#the-get-apijobsjobidterms-response)). `404` otherwise.

@@ -768,6 +768,17 @@ describe("record and keys routes serve the exchange-record pair after success", 
       expect(await download.text()).toBe(TERMS_JSON);
     });
 
+    test("a directory at the terms file's path is not stated available", async () => {
+      const id = await createSucceededJob({
+        STUB_OUTPUT_FILE: "id\n1\n",
+        STUB_RECORD_JSON: recordJson(CREATED_AT),
+      });
+      fs.mkdirSync(path.join(process.env.JOB_DATA_ROOT!, id, RUN_NAMES.terms));
+      const { download, recordTermsAvailable } = await termsOf(id);
+      expect(recordTermsAvailable).toBe(false);
+      expect(download.status).toBe(404);
+    });
+
     test("a record whose terms file was not written is offered without one", async () => {
       const id = await createSucceededJob({
         STUB_OUTPUT_FILE: "id\n1\n",

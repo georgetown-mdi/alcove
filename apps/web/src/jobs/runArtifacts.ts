@@ -72,7 +72,10 @@ export function servableAgreedTermsPath(view: {
 }): string | null {
   if (!view.recordAvailable || view.recordPath === null) return null;
   const termsPath = agreedTermsPathBesideRecord(view.recordPath);
-  return termsPath !== null && jobFileExists(termsPath) ? termsPath : null;
+  if (termsPath === null || !jobFileExists(termsPath)) return null;
+  return fs.statSync(termsPath, { throwIfNoEntry: false })?.isFile() === true
+    ? termsPath
+    : null;
 }
 
 /**
