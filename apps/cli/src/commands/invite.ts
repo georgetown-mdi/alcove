@@ -1426,7 +1426,7 @@ async function validateInviteFromConfig(
         "connection.sftp_relay in " +
         `${redactAndRenderOperatorSuppliedText(
           operatorSuppliedText(options.configFile),
-        )}, which is unchanged.`,
+        )}; this invite does not change that setting.`,
     );
   warnFolderNamesIgnored(params.folderNames ?? {}, connectionEndpoint, log);
   if (connectionEndpoint?.channel === "filedrop")

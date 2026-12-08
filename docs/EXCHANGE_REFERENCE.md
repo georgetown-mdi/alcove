@@ -790,7 +790,7 @@ An invite that stops after the call may leave a server the endpoint created and 
 The `wss://` address of the [SFTP relay](COMMUNICATION.md#websocket-to-tcp-proxy) in front of `connection.server`, for a partner who accepts in the web app: a browser cannot open a connection to an SFTP server itself, so it reaches the server through that relay.
 
 - **Form.** The rule [`--sftp-relay`](CLI.md#offline-invitation) applies: a `wss://` url naming a host, an optional port, and a path, in canonical form, with no user name, query, fragment, or port 0. Any other is a usage error (exit 64) naming `sftp_relay` ([INVITATION_TOKEN.md](spec/INVITATION_TOKEN.md#the-sftp-relay-url)).
-- **In an invitation.** `alcove invite` names it in the invitation it makes from this configuration; `--sftp-relay` replaces it for that invitation and leaves the file unchanged. An online invite over an `sftp://` or `ssh://` URL writes its `--sftp-relay` here in the configuration it saves.
+- **In an invitation.** `alcove invite` names it in the invitation it makes from this configuration; `--sftp-relay` replaces it for that invitation and does not change it in the file. An online invite over an `sftp://` or `ssh://` URL writes its `--sftp-relay` here in the configuration it saves.
 - **In a run.** A command-line run connects to the server over SSH and does not read it.
 
 ```yaml

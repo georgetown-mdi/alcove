@@ -253,7 +253,7 @@ describe("connection.sftp_relay", () => {
     expect(endpoint).toMatchObject({ channel: "sftp", relayUrl: RELAY });
     expect(informed).toContainEqual(
       expect.stringMatching(
-        /^the invitation names the SFTP relay --sftp-relay gives, in place of connection\.sftp_relay in .*, which is unchanged\.$/,
+        /^the invitation names the SFTP relay --sftp-relay gives, in place of connection\.sftp_relay in .*; this invite does not change that setting\.$/,
       ),
     );
     expect(fs.readFileSync(configPath, "utf8")).toBe(before);
