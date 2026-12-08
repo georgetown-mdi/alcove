@@ -145,10 +145,40 @@ export function optionalIdentity(
  * the refusals' example, each matched whole and case-sensitively.
  */
 function refuseTemplateText(chosen: string): string {
-  if (unnamedPartyIdentity(chosen) === "placeholder")
+  const template = templateText(chosen);
+  if (template === "placeholder")
     throw new UsageError(IDENTITY_STILL_PLACEHOLDER);
-  if (chosen === IDENTITY_EXAMPLE) throw new UsageError(IDENTITY_STILL_EXAMPLE);
+  if (template === "example") throw new UsageError(IDENTITY_STILL_EXAMPLE);
   return chosen;
+}
+
+function templateText(chosen: string): "placeholder" | "example" | undefined {
+  if (unnamedPartyIdentity(chosen) === "placeholder") return "placeholder";
+  return chosen === IDENTITY_EXAMPLE ? "example" : undefined;
+}
+
+/**
+ * Whether a supplied `--identity` value names no one: blank, the init
+ * placeholder or the refusals' example, as {@link resolveIdentity} reads it.
+ */
+export function isUnnamedSuppliedIdentity(
+  identity: string | undefined,
+): boolean {
+  const chosen = normalizeSuppliedIdentity(identity);
+  return chosen.length === 0 || templateText(chosen) !== undefined;
+}
+
+/**
+ * The sentence a refusal over a supplied `--identity` leads with when that
+ * value is the init placeholder or the refusals' example; empty otherwise.
+ */
+export function suppliedTemplateLead(identity: string | undefined): string {
+  const template = templateText(normalizeSuppliedIdentity(identity));
+  if (template === "placeholder")
+    return `The --identity given, "${PLACEHOLDER_IDENTITY}", is the placeholder alcove init writes, not a name. `;
+  if (template === "example")
+    return `The --identity given, "${IDENTITY_EXAMPLE}", is the example, not a name. `;
+  return "";
 }
 
 /** The line shown above either identity question. */

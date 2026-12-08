@@ -1,0 +1,1 @@
+- Limit: the CLI refuses the `alcove init` placeholder and its own refusals' example, `YOUR NAME, YOUR ORGANIZATION`, as an `--identity` value or an answer to `alcove accept`'s question, and an `alcove accept` with no terminal and no `--consent-to-terms` refuses for the missing consent first and reports such a value only on the next run. -> -

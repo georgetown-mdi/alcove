@@ -59,8 +59,10 @@ import {
   askIdentityAtPrompt,
   IDENTITY_FLAG_HELP,
   identityFromFlagOrPrompt,
+  isUnnamedSuppliedIdentity,
   resolveIdentity,
   resolveKeptConfigurationIdentity,
+  suppliedTemplateLead,
 } from "../partyIdentity";
 import { decodeAndValidateInvitation } from "../invitationDecode";
 import {
@@ -1495,10 +1497,13 @@ export async function handler(argv: Arguments): Promise<void> {
         // A configuration already at the path names this party, so only an
         // acceptance writing a new one lacks a name without --identity.
         const unnamed =
-          (options.identity ?? "").trim() === "" &&
+          isUnnamedSuppliedIdentity(options.identity) &&
           detectFileConflicts([options.configFile]).length === 0;
         throw new UsageError(
-          unnamed ? ACCEPT_NEEDS_TERMINAL_OR_BOTH_FLAGS : ACCEPT_NEEDS_TERMINAL,
+          unnamed
+            ? suppliedTemplateLead(options.identity) +
+                ACCEPT_NEEDS_TERMINAL_OR_BOTH_FLAGS
+            : ACCEPT_NEEDS_TERMINAL,
         );
       }
       const csvDelimiter = csvDelimiterFlag(argv);
