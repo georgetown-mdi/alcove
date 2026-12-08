@@ -62,6 +62,7 @@ import {
   isUnnamedSuppliedIdentity,
   resolveIdentity,
   resolveKeptConfigurationIdentity,
+  suppliedTemplateLead,
 } from "../partyIdentity";
 import { decodeAndValidateInvitation } from "../invitationDecode";
 import {
@@ -1499,7 +1500,10 @@ export async function handler(argv: Arguments): Promise<void> {
           isUnnamedSuppliedIdentity(options.identity) &&
           detectFileConflicts([options.configFile]).length === 0;
         throw new UsageError(
-          unnamed ? ACCEPT_NEEDS_TERMINAL_OR_BOTH_FLAGS : ACCEPT_NEEDS_TERMINAL,
+          unnamed
+            ? suppliedTemplateLead(options.identity) +
+                ACCEPT_NEEDS_TERMINAL_OR_BOTH_FLAGS
+            : ACCEPT_NEEDS_TERMINAL,
         );
       }
       const csvDelimiter = csvDelimiterFlag(argv);

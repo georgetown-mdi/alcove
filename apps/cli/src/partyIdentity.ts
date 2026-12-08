@@ -168,6 +168,19 @@ export function isUnnamedSuppliedIdentity(
   return chosen.length === 0 || templateText(chosen) !== undefined;
 }
 
+/**
+ * The sentence a refusal over a supplied `--identity` leads with when that
+ * value is the init placeholder or the refusals' example; empty otherwise.
+ */
+export function suppliedTemplateLead(identity: string | undefined): string {
+  const template = templateText(normalizeSuppliedIdentity(identity));
+  if (template === "placeholder")
+    return `The --identity given, "${PLACEHOLDER_IDENTITY}", is the placeholder alcove init writes, not a name. `;
+  if (template === "example")
+    return `The --identity given, "${IDENTITY_EXAMPLE}", is the example, not a name. `;
+  return "";
+}
+
 /** The line shown above either identity question. */
 export const IDENTITY_PROMPT_PREAMBLE =
   "Your partner sees this name in each exchange's log and record.";

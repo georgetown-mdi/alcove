@@ -3614,6 +3614,7 @@ describe("handler: '--consent-to-terms' gates the confirmation prompt", () => {
     // Either flag alone leads straight to the other's refusal, so a reader
     // without a terminal learns both from the first run.
     const stderr = await unattendedUnnamedRefusal();
+    expect(stderr).not.toContain("The --identity given");
     expect(stderr).toContain(ACCEPT_NEEDS_TERMINAL_OR_BOTH_FLAGS);
     expect(ACCEPT_NEEDS_TERMINAL_OR_BOTH_FLAGS).toContain("--consent-to-terms");
     expect(ACCEPT_NEEDS_TERMINAL_OR_BOTH_FLAGS).toContain(
@@ -3632,6 +3633,7 @@ describe("handler: '--consent-to-terms' gates the confirmation prompt", () => {
     "handler: with no terminal, no consent and %s as the name, the first refusal names both flags",
     async (_label, identity) => {
       const stderr = await unattendedUnnamedRefusal(undefined, identity);
+      expect(stderr).toContain(`The --identity given, "${identity.trim()}"`);
       expect(stderr).toContain(ACCEPT_NEEDS_TERMINAL_OR_BOTH_FLAGS);
     },
   );
