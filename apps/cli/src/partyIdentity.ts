@@ -145,10 +145,27 @@ export function optionalIdentity(
  * the refusals' example, each matched whole and case-sensitively.
  */
 function refuseTemplateText(chosen: string): string {
-  if (unnamedPartyIdentity(chosen) === "placeholder")
+  const template = templateText(chosen);
+  if (template === "placeholder")
     throw new UsageError(IDENTITY_STILL_PLACEHOLDER);
-  if (chosen === IDENTITY_EXAMPLE) throw new UsageError(IDENTITY_STILL_EXAMPLE);
+  if (template === "example") throw new UsageError(IDENTITY_STILL_EXAMPLE);
   return chosen;
+}
+
+function templateText(chosen: string): "placeholder" | "example" | undefined {
+  if (unnamedPartyIdentity(chosen) === "placeholder") return "placeholder";
+  return chosen === IDENTITY_EXAMPLE ? "example" : undefined;
+}
+
+/**
+ * Whether a supplied `--identity` value names no one: blank, the init
+ * placeholder or the refusals' example, as {@link resolveIdentity} reads it.
+ */
+export function isUnnamedSuppliedIdentity(
+  identity: string | undefined,
+): boolean {
+  const chosen = normalizeSuppliedIdentity(identity);
+  return chosen.length === 0 || templateText(chosen) !== undefined;
 }
 
 /** The line shown above either identity question. */

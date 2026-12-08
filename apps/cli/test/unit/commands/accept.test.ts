@@ -3567,10 +3567,12 @@ describe("handler: '--consent-to-terms' gates the confirmation prompt", () => {
     }
   });
 
-  /** The stderr of a no-terminal, no-consent acceptance with no --identity,
-   * over a configuration path that holds `existingConfig` where given. */
+  /** The stderr of a no-terminal, no-consent acceptance with no --identity
+   * unless `identity` is given, over a configuration path that holds
+   * `existingConfig` where given. */
   async function unattendedUnnamedRefusal(
     existingConfig?: string,
+    identity?: string,
   ): Promise<string> {
     const { dir, input, configFile, keyFile } = offlineAcceptFixture();
     if (existingConfig !== undefined)
@@ -3587,6 +3589,7 @@ describe("handler: '--consent-to-terms' gates the confirmation prompt", () => {
             _: [],
             $0: "alcove",
             args: [encoded, input],
+            ...(identity === undefined ? {} : { identity }),
             "config-file": configFile,
             "key-file": keyFile,
             "log-level": "info",
@@ -3616,6 +3619,27 @@ describe("handler: '--consent-to-terms' gates the confirmation prompt", () => {
     expect(ACCEPT_NEEDS_TERMINAL_OR_BOTH_FLAGS).toContain(
       `--identity "${IDENTITY_EXAMPLE}"`,
     );
+  });
+
+  test.each([
+    ["the init placeholder", PLACEHOLDER_IDENTITY],
+    [
+      "the placeholder with surrounding whitespace",
+      `  ${PLACEHOLDER_IDENTITY} `,
+    ],
+    ["the refusals' example", IDENTITY_EXAMPLE],
+  ])(
+    "handler: with no terminal, no consent and %s as the name, the first refusal names both flags",
+    async (_label, identity) => {
+      const stderr = await unattendedUnnamedRefusal(undefined, identity);
+      expect(stderr).toContain(ACCEPT_NEEDS_TERMINAL_OR_BOTH_FLAGS);
+    },
+  );
+
+  test("handler: with no terminal, no consent and a real name, the refusal names only consent", async () => {
+    const stderr = await unattendedUnnamedRefusal(undefined, "Agency B");
+    expect(stderr).toContain(ACCEPT_NEEDS_TERMINAL);
+    expect(stderr).not.toContain(ACCEPT_NEEDS_TERMINAL_OR_BOTH_FLAGS);
   });
 
   test("handler: with no terminal and no name over a kept configuration, the refusal names only consent", async () => {
