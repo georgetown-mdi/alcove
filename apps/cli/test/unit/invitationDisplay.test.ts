@@ -2637,3 +2637,44 @@ describe("displayInvitation: linkage-key detail, heading order, and the repeated
     },
   );
 });
+
+describe("displayInvitation: the pin an acceptance replaces", () => {
+  const pinned = "A".repeat(43);
+  const invitation = "B".repeat(43);
+
+  function renderReplacement(replacement: {
+    pinned: string;
+    invitation: string;
+  }): string[] {
+    const lines: string[] = [];
+    displayInvitation({
+      token: sampleToken(FUTURE()),
+      ownOutboundSend: undefined,
+      emit: (line) => {
+        lines.push(line);
+      },
+      promptFollows: true,
+      pinReplacement: replacement,
+    });
+    return lines;
+  }
+
+  test("a fingerprint carrying a control sequence is printed escaped", () => {
+    const hostile = `${"B".repeat(10)}${ESC}[31m\nforged line`;
+    const lines = renderReplacement({ pinned, invitation: hostile });
+    const shown = lines.filter((line) =>
+      line.startsWith("  in this invitation: "),
+    );
+    expect(shown).toEqual([
+      `  in this invitation: ${sanitizeForDisplay(hostile)}`,
+    ]);
+    expect(shown[0]).not.toContain(ESC);
+    expect(lines.filter((line) => !PRINTABLE_ASCII.test(line))).toEqual([]);
+  });
+
+  test("two ordinary fingerprints are printed as they are", () => {
+    const lines = renderReplacement({ pinned, invitation });
+    expect(lines).toContain(`  on file:            ${pinned}`);
+    expect(lines).toContain(`  in this invitation: ${invitation}`);
+  });
+});

@@ -6228,6 +6228,170 @@ describe("handler: an invitation stating the inviter's signing fingerprint pins 
   );
 });
 
+// --- the confirmation names a pin it replaces -------------------------------------
+
+describe("handler: the confirmation names the pin an acceptance replaces", () => {
+  stdinIsTerminalForEachTest();
+
+  const INVITER_FINGERPRINT = "abcdefghijklmnopqrstuvwxyz0123456789-_ABCDE";
+  const EARLIER_FINGERPRINT = "A".repeat(43);
+  const REPLACEMENT_LINES = [
+    "Accepting replaces the signing fingerprint your configuration pins for " +
+      "your partner:",
+    `  on file:            ${EARLIER_FINGERPRINT}`,
+    `  in this invitation: ${INVITER_FINGERPRINT}`,
+    "  Decline if you did not expect your partner's signing identity to change.",
+  ];
+  const ONLINE_URL = platformFileUrl("/mnt/share").href;
+
+  function tokenStating(fingerprint?: string): InvitationToken {
+    return {
+      ...sampleToken(FUTURE()),
+      ...(fingerprint !== undefined
+        ? { inviterSigningFingerprint: fingerprint }
+        : {}),
+    };
+  }
+
+  function keepConfig(
+    configFile: string,
+    mode: "offline" | "online",
+    partnerFingerprint: string | undefined,
+  ): void {
+    saveConfig(configFile, {
+      connection:
+        mode === "online"
+          ? { channel: "filedrop", path: platformAbsolutePath("/mnt/share") }
+          : { channel: "filedrop", path: "/mnt/share" },
+      linkageTerms: sampleTerms("Acceptor Org"),
+      ...(partnerFingerprint !== undefined
+        ? { signing: { mode: "none" as const, partnerFingerprint } }
+        : {}),
+    });
+  }
+
+  /**
+   * Accept over a kept configuration at a terminal, answering the question
+   * `answer`, and return the lines on the terminal when it was asked.
+   */
+  async function linesAtPrompt(params: {
+    mode: "offline" | "online";
+    pinned: string | undefined;
+    stated: string | undefined;
+    answer?: boolean;
+  }): Promise<{ atPrompt: Array<string>; configText: string }> {
+    const fixture = offlineAcceptFixture();
+    vi.mocked(runOnlineBootstrap).mockResolvedValue({
+      outcome: "completed",
+      configWriteError: undefined,
+    });
+    try {
+      keepConfig(fixture.configFile, params.mode, params.pinned);
+      let atPrompt: Array<string> | undefined;
+      await runOfflineAcceptCapturingStdio({
+        encoded: await encodeInvitation(tokenStating(params.stated)),
+        fixture,
+        ...(params.mode === "online" ? { url: ONLINE_URL } : {}),
+        onPrompt: (stderrWrites) => {
+          atPrompt = stderrLines([...stderrWrites]);
+          return params.answer ?? false;
+        },
+      });
+      expect(atPrompt).toBeDefined();
+      return {
+        atPrompt: atPrompt ?? [],
+        configText: fs.readFileSync(fixture.configFile, "utf8"),
+      };
+    } finally {
+      vi.mocked(runOnlineBootstrap).mockReset();
+      fs.rmSync(fixture.dir, { recursive: true, force: true });
+    }
+  }
+
+  test.each(["offline", "online"] as const)(
+    "handler: %s, both fingerprints are the last lines before the question when they differ",
+    async (mode) => {
+      const { atPrompt } = await linesAtPrompt({
+        mode,
+        pinned: EARLIER_FINGERPRINT,
+        stated: INVITER_FINGERPRINT,
+      });
+      expect(atPrompt.slice(-REPLACEMENT_LINES.length)).toEqual(
+        REPLACEMENT_LINES,
+      );
+    },
+  );
+
+  test.each([
+    ["offline", "no pin on file", undefined, INVITER_FINGERPRINT],
+    [
+      "offline",
+      "the same pin on file",
+      INVITER_FINGERPRINT,
+      INVITER_FINGERPRINT,
+    ],
+    ["offline", "an invitation stating none", EARLIER_FINGERPRINT, undefined],
+    ["online", "no pin on file", undefined, INVITER_FINGERPRINT],
+    [
+      "online",
+      "the same pin on file",
+      INVITER_FINGERPRINT,
+      INVITER_FINGERPRINT,
+    ],
+    ["online", "an invitation stating none", EARLIER_FINGERPRINT, undefined],
+  ] as const)(
+    "handler: %s, %s, the confirmation names no replacement",
+    async (mode, _case, pinned, stated) => {
+      const { atPrompt } = await linesAtPrompt({ mode, pinned, stated });
+      expect(atPrompt.join("\n")).not.toContain("replaces the signing");
+      expect(atPrompt.join("\n")).not.toContain("in this invitation:");
+    },
+  );
+
+  test("handler: declining the replacement leaves the pin on file", async () => {
+    const { configText } = await linesAtPrompt({
+      mode: "offline",
+      pinned: EARLIER_FINGERPRINT,
+      stated: INVITER_FINGERPRINT,
+      answer: false,
+    });
+    expect(parseExchangeSpec(YAML.parse(configText)).signing).toEqual({
+      mode: "none",
+      partnerFingerprint: EARLIER_FINGERPRINT,
+    });
+  });
+
+  test("handler: under --consent-to-terms the replacement is logged with the terms, and the acceptance goes on", async () => {
+    const fixture = offlineAcceptFixture();
+    try {
+      keepConfig(fixture.configFile, "offline", EARLIER_FINGERPRINT);
+      const { stderrWrites } = await runOfflineAcceptCapturingStdio({
+        encoded: await encodeInvitation(tokenStating(INVITER_FINGERPRINT)),
+        fixture,
+        flags: { "consent-to-terms": true },
+      });
+      const lines = stderrLines(stderrWrites);
+      const heading = lines.indexOf(
+        "This acceptance replaces the signing fingerprint your configuration " +
+          "pins for your partner:",
+      );
+      expect(heading).toBeGreaterThanOrEqual(0);
+      expect(lines.slice(heading + 1, heading + 3)).toEqual(
+        REPLACEMENT_LINES.slice(1, 3),
+      );
+      expect(lines).not.toContain(REPLACEMENT_LINES[3]);
+      expect(promptConfirmMock).not.toHaveBeenCalled();
+      expect(
+        parseExchangeSpec(
+          YAML.parse(fs.readFileSync(fixture.configFile, "utf8")),
+        ).signing?.partnerFingerprint,
+      ).toBe(INVITER_FINGERPRINT);
+    } finally {
+      fs.rmSync(fixture.dir, { recursive: true, force: true });
+    }
+  });
+});
+
 // --- the acceptance's terms-side commitment reaches the config ------------------
 
 describe("the acceptance's terms-side commitment reaches the config", () => {

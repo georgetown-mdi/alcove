@@ -191,6 +191,7 @@ The acceptance pins it as the partner's fingerprint, so the accepting party's si
 A configuration with no `signing` block, another mode, no `identity_file`, or no file yet at the path `identity_file` names mints a token without it (the last with a notice that the file was not found), as do the invitations that write a new configuration (an online `alcove invite`, and one whose terms are inferred from the input) and the web application's.
 
 `alcove accept` writes the value as `signing.partner_fingerprint`, replacing a pin the configuration already holds; a configuration with no `signing` block takes `mode: none` beside it, so the pin is in place when the operator turns signing on.
+Where the configuration already pins a different fingerprint, the acceptance names both, the one on file and the token's, as the last lines before its confirmation question; under `--consent-to-terms` it logs them with the terms.
 A token without the member leaves a pin on file unchanged.
 The web application decodes and admits a token holding the member, and does not read it: its signed exchanges pin at first contact.
 
@@ -198,7 +199,7 @@ The web application decodes and admits a token holding the member, and does not 
 - The fingerprint is as trustworthy as the channel that carried the token: nothing in the token is authenticated ([Accepting](#accepting)), and whoever can rewrite the token in transit can also replace `sharedSecret`.
 - An inviter that replaces its signing identity after the invitation is accepted is refused by the acceptor's next signed exchange; the remedy is a new invitation, whose acceptance replaces the pin, or the new fingerprint written into `signing.partner_fingerprint` by hand.
 
-**Held by**: `packages/core/test/config/invitation.test.ts` ("a token naming the inviter fingerprint round-trips at version 3", "a build reading up to version 2 refuses a token naming the inviter fingerprint, as made by a newer Alcove", "a token declaring version %s beside the inviter fingerprint is refused naming the field"); `apps/cli/test/unit/commands/inviteSigningFingerprint.test.ts`; `apps/cli/test/unit/commands/accept.test.ts` ("handler: an invitation stating the inviter's signing fingerprint pins it"); `apps/cli/test/integration/backendAgnostic/invitationSigningPin.test.ts`; `apps/web/test/unit/psi/acceptInvitation.test.ts` ("admits an invitation stating the inviter's signing fingerprint on either build").
+**Held by**: `packages/core/test/config/invitation.test.ts` ("a token naming the inviter fingerprint round-trips at version 3", "a build reading up to version 2 refuses a token naming the inviter fingerprint, as made by a newer Alcove", "a token declaring version %s beside the inviter fingerprint is refused naming the field"); `apps/cli/test/unit/commands/inviteSigningFingerprint.test.ts`; `apps/cli/test/unit/commands/accept.test.ts` ("handler: an invitation stating the inviter's signing fingerprint pins it", "handler: the confirmation names the pin an acceptance replaces"); `apps/cli/test/integration/backendAgnostic/invitationSigningPin.test.ts`; `apps/web/test/unit/psi/acceptInvitation.test.ts` ("admits an invitation stating the inviter's signing fingerprint on either build").
 
 ### Cross-field rules
 

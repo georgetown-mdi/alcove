@@ -52,9 +52,13 @@ export {
 export type { InvitationRelayRefresh } from "./config/persist";
 export {
   acceptedSigningBlock,
+  partnerPinReplacement,
   persistAcceptedPartnerFingerprint,
 } from "./config/acceptedPin";
-export type { AcceptedPinRefresh } from "./config/acceptedPin";
+export type {
+  AcceptedPinRefresh,
+  PartnerPinReplacement,
+} from "./config/acceptedPin";
 export {
   persistTermsUpdate,
   termsUpdateInvalidTerm,
