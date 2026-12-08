@@ -569,6 +569,43 @@ The hook applies the same rule when the title is written.
 - No variable, command substitution or backslash escape is expanded:
   such a title is measured as the literal text written, and a title escaped word by word rather than quoted measures as its first word.
 
+## Premature ready guard
+
+[`.claude/hooks/block-premature-pr-ready.mjs`](../../.claude/hooks/block-premature-pr-ready.mjs)
+
+### Why it exists
+
+Marking a draft ready rested on the session remembering four conditions ([`.claude/orchestration/ruleset.md`](../../.claude/orchestration/ruleset.md), Review flow),
+and two pull requests went ready with one unmet: one before CI cleared on its head, one with a CHANGELOG line lacking its resolution clause, which the PR Checklist run that `ready_for_review` triggers then failed.
+The hook tests the four conditions when `gh pr ready` is issued, so readiness no longer depends on what the session remembers.
+
+### How it reads the pull request
+
+One `gh pr view --json` call reads the body, title, head, commits, comments and status check rollup, so all four conditions judge one snapshot.
+Measured on 2026-12-08 against open pull requests here, that call took 0.7 to 1.6 s and the whole hook about 1 to 1.4 s; the two local scripts add about 0.3 s each.
+The checklist script reads the REST pull-request shape, so the hook writes the four fields `prFromJson` reads into a `PR_JSON` file, and sets `GITHUB_ACTIONS` so the title rule runs as it does on the runner.
+The rollup lists every run of a check on the head, one per event or rerun: a live pull request listed its PR Checklist three times, two skipped as a draft and one passed.
+So each check is judged by its latest run, keyed by workflow and name, and a failure a rerun passed does not refuse.
+
+### Why it fails closed
+
+The neighbouring guards refuse when a question they need answered goes unanswered:
+the clean-tree review gate when it cannot list worktrees, the protected-push guard when a bare push has no resolvable upstream, the worktree deletion guard when a repository probe does not answer.
+This hook does the same once it has found a `gh pr ready`: a `gh` that fails, prints no usable JSON, or runs past 20 s refuses with `gh`'s own first line of error, as does a check script that cannot run.
+Refusing costs nothing a pass would have bought, since `gh pr ready` needs the same network to succeed.
+Measured with the network refused, `gh` failed in about 30 ms, and the hook refused in about 60 ms.
+An unexpected error before a `gh pr ready` is found fails open, as every Bash hook here does, so a bug cannot wedge unrelated commands.
+
+### Stated limits
+
+- Whether the review rounds are done is not checked: the ledger records the rounds run, not the rounds the review tier requires.
+  A branch with no rounds ledger under the primary checkout passes the ledger condition, since the docs-only review tier runs no round and a pull request prepared on another machine has its ledger there.
+- A check that registers only after the pull request is ready, such as the PR Checklist run on `ready_for_review`, is outside the hook; `watch-prs.mjs` reports it red.
+- A rollup with no check registered refuses, since right after a push it is empty until CI starts.
+- The squash comment is recognized by shape alone: a comment whose whole body is one backtick-fenced block with a non-blank line inside. Whether the block is a correct squash message stays the formatter's and the session's.
+- A pull request that is not a draft passes unchecked, since `gh pr ready` leaves it as it is.
+- The command line is read with the limits the shared helpers state in `lib/shell.mjs`; a `gh pr ready` after a `;` inside quoted text is read as a real one and gated.
+
 ## Orchestration ruleset read gate
 
 [`.claude/hooks/require-orchestration-ruleset-read.mjs`](../../.claude/hooks/require-orchestration-ruleset-read.mjs)

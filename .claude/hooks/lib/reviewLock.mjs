@@ -6,7 +6,8 @@
 // record-review-round-lock.mjs (PostToolUse) writes the lock once the harness
 // has run the call. review-round's Step 3 deletes it when the round is booked.
 // The lock lives under the primary checkout's `scratch/review-rounds/`, keyed by
-// the transform review-round's Step 1 uses to name the round's artifacts.
+// the transform review-round's Step 1 uses to name the round's artifacts, and
+// block-premature-pr-ready.mjs finds a branch's rounds ledger by the same key.
 
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -18,6 +19,7 @@ export const ROUND_LOCK_TTL_MS = 90 * 60 * 1000;
 
 const ROUNDS_DIR = join("scratch", "review-rounds");
 const LOCK_SUFFIX = ".lock";
+const LEDGER_SUFFIX = ".jsonl";
 const REVIEW_ROUND_MARKER = "review-round";
 
 /**
@@ -61,6 +63,11 @@ function refKey(ref) {
 /** The lock file for a round against `ref`, under the primary checkout. */
 export function lockPath(mainRoot, ref) {
   return join(mainRoot, ROUNDS_DIR, `${refKey(ref)}${LOCK_SUFFIX}`);
+}
+
+/** The rounds ledger for `ref`, under the primary checkout. */
+export function ledgerPath(mainRoot, ref) {
+  return join(mainRoot, ROUNDS_DIR, `${refKey(ref)}${LEDGER_SUFFIX}`);
 }
 
 /**

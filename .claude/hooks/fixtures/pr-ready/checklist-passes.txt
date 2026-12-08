@@ -1,0 +1,26 @@
+## Summary
+
+When a console acceptance fails after `alcove accept` and the console cannot remove the files it wrote, the alert now names those files first, then the failure's own cause and next step, such as a coordination server or SFTP connection changed meanwhile. Until now it named only the files, so the operator retried into the same cause. The alert for a refused `alcove accept` keeps the CLI's reason and its two buttons, without the two "If the reason is..." sentences.
+
+
+## Changes
+
+- `apps/web/server/console/routes/index.ts`: the `500` `{ filesLeft }` answer also carries the `reason` token the failure answers where no file is left, when it answers one, and nothing else of the failure.
+- `apps/web/src/jobContract/consoleInvitation.ts`, `apps/web/src/psi/jobClient/consoleInvitationClient.ts`, `serverJobExchangeDriver.ts`: the client reads that token, keeping only a token the browser knows (`isJobCreateRefusalReason`).
+- `apps/web/src/console/consoleInvitationModel.ts`, `apps/web/src/exchange/useAcceptorExchange.ts`, `useInviterExchange.ts`: a files-left failure with a known token shows that refusal's own alert (title, next step, buttons), with "The console could not remove X from your working folder. Remove it first." before its message; the refused-accept alert drops the two "If the reason is..." sentences.
+- `docs/spec/SERVER_JOB_API.md` (the create's `500` body; Accept invocation, with a limits sentence: the refused-accept alert adds no next step to the CLI's message), `docs/CONSOLE.md` (the accept alerts), with `docs/spec/wording-changes/console-accept-reason.txt`.
+
+## Test plan
+
+Ran: typecheck, lint, format; the apps/web unit suite; `consoleAcceptor.test.ts` (browser); `npm run check:all`.
+New tests cover: the route's `500` body with the token beside the files left; the files-left alert naming the files, then the cause and its next step; an unknown token with a control character dropped; the refused-accept alert without the two sentences, its CLI reason with a control character escaped.
+
+## Background
+
+The item's first criterion describes a refused `alcove accept` whose cleanup leaves files. That case already answered the CLI's reason with the files left. The cause that was lost is the other one: a failure after `alcove accept` succeeded, which answered `{ filesLeft }` alone. The option the owner chose on 2026-12-03 describes that case: the failure's body carries its reason, and the alert names the cause and its own next step after the files to remove. This PR fixes that case. Reading the criterion this way is the implementing session's choice, agent-written. The reason shown there is a fixed token the console chose, not CLI text.
+
+## Checklist
+
+- [x] Docs: enumerated `docs/` and `docs/spec/` and updated affected pages or added new ones at the appropriate level of detail for the document tier (`/docs` high level + design; `/docs/spec` low level + details) -- updated docs/CONSOLE.md and docs/spec/SERVER_JOB_API.md, with the wording-change list
+- [x] `CHANGELOG.md` `[Unreleased]` updated -- n/a: an error-handling refinement to the console's accept alerts, a class the changelog skips pre-release
+- [x] Security review of b9ab5d74f -- lens round 1 at 03dce65c5, its fix b9ab5d74f not re-reviewed (spec wording, a JSDoc line, a limits sentence); no role round, since the diff adds no adversary-reachable path (the new `500` field is a token the console chooses, and the browser keeps only tokens it knows; the CLI's reason keeps its display escaping, pinned by tests)
