@@ -15,7 +15,7 @@ import { indexInSorted, sortedDistinctInt32 } from "./int32Groups";
  *
  * Either way the list is row-major: one record's candidates are contiguous
  * and records ascend, which is what makes ascending position order ascending
- * own-row order (docs/spec/PROTOCOL.md, The round's candidate list is
+ * own-row order (docs/spec/FAN_OUT_CASCADE.md, The round's candidate list is
  * row-major).
  */
 export interface RoundCandidates {
@@ -52,7 +52,7 @@ export function positionRowRange(
  * entails: run lengths (one positive whole number per record owning at least
  * one matched position, in ascending own-row order) where that side does not
  * deduplicate, and an owner list per matched position where it does
- * (docs/spec/PROTOCOL.md, The per-round grouping the two frames hold).
+ * (docs/spec/FAN_OUT_CASCADE.md, The per-round grouping the two frames hold).
  *
  * The wire states the form (`receiveRoundGrouping`, roundTableParts.ts);
  * which form a party is required to have sent follows the resolved
@@ -91,7 +91,7 @@ export interface RoundOwnership {
    * round names a record by where the reading party holds no exact partition
    * of the naming party's positions into records -- a deduplicating party
    * that omitted its grouping -- and it coincides with the whole set where
-   * no candidate set widened the round (docs/spec/PROTOCOL.md, The final
+   * no candidate set widened the round (docs/spec/FAN_OUT_CASCADE.md, The final
    * mapped-element entry names the positions its record's pairs rest on).
    */
   readonly canonicalPosition: Int32Array;
@@ -105,7 +105,7 @@ export interface RoundOwnership {
  * The transpose of {@link RoundOwnership}, which reads position to owner. A
  * mapped-element entry names the positions an accepted partner record owns,
  * so the pass that derives one reads the partition this way round
- * (docs/spec/PROTOCOL.md, The final mapped-element entry names the positions
+ * (docs/spec/FAN_OUT_CASCADE.md, The final mapped-element entry names the positions
  * its record's pairs rest on).
  */
 export interface OrdinalPositions {
@@ -146,7 +146,7 @@ export interface RoundGroupingBounds {
    * may own: `w[j]`, the width the agreed terms declare for the key, times
    * 20, the factor that party's own standardization may declare. The factor
    * is admitted unconditionally, the cascade holding no quotient to recover
-   * it with as single-pass does (docs/spec/PROTOCOL.md, The checks stay
+   * it with as single-pass does (docs/spec/FAN_OUT_CASCADE.md, The checks stay
    * local).
    */
   readonly maxPositionsPerRecord: number;
@@ -420,7 +420,7 @@ function readOwnerLists(
  * holds, and read it into the partition the sweep runs over.
  *
  * Every failure is a classified `protocol` error raised at the round rather
- * than after the last one (docs/spec/PROTOCOL.md, The checks stay local).
+ * than after the last one (docs/spec/FAN_OUT_CASCADE.md, The checks stay local).
  * No check here takes its ceiling from the frame under check: the
  * matched-position count is the index list the round's own checks already
  * bounded, the per-record ceiling is derived from the agreed terms, and the
@@ -454,7 +454,7 @@ export function readPartnerRoundGrouping(
  * only one its record owns -- the case a party no producer widened is always
  * in, whatever the resolved cardinality -- so such a round puts on both frames
  * what the single-valued cascade puts there, entry for entry once each frame's
- * own order is canonicalized (docs/spec/PROTOCOL.md, An absent grouping is all
+ * own order is canonicalized (docs/spec/FAN_OUT_CASCADE.md, An absent grouping is all
  * ones).
  *
  * @param ownerLists - Whether this party's own side of the resolved
@@ -520,7 +520,7 @@ export function describeLocalRoundGrouping(
  * matched positions -- the widening a candidate set produces, and the whole of
  * what makes a grouping worth stating: where no record does, every matched
  * position is the only one its record owns and the default reading is the
- * partition (docs/spec/PROTOCOL.md, An absent grouping is all ones).
+ * partition (docs/spec/FAN_OUT_CASCADE.md, An absent grouping is all ones).
  *
  * @internal
  */

@@ -75,7 +75,7 @@ Within a one-to-one round a value is held by one record a side, so this is a tot
 and it depends on neither the role nor either party's row order.
 - Disclosure: none beyond today, as far as this examination reads.
   Each resolver orders by its own plaintext of a matched value, which equals the partner's:
-  the single-pass receiver holds its own matched values, and each cascade party holds its own matched positions ([The per-round grouping the two frames hold](../spec/PROTOCOL.md#the-per-round-grouping-the-two-frames-hold)).
+  the single-pass receiver holds its own matched values, and each cascade party holds its own matched positions ([The per-round grouping the two frames hold](../spec/FAN_OUT_CASCADE.md#the-per-round-grouping-the-two-frames-hold)).
   Nothing about the order is sent.
 - Traffic: none; no frame or field changes.
 - Other cost: the table is no longer reproducible from the frames alone, a property the spec states today,

@@ -174,7 +174,7 @@ export function assertDeduplicateImplemented(terms: LinkageTerms): void {
 /**
  * Which linkage strategies resolve a per-(record, key) candidate set (a
  * fan-out or a fuzzy expansion). The entry also gates the cascade's
- * grouping frames (docs/spec/PROTOCOL.md#per-round-candidacy-under-cascade).
+ * grouping frames (docs/spec/FAN_OUT_CASCADE.md#per-round-candidacy-under-cascade).
  * A total table, typed `boolean`, so a new strategy refuses a candidate set
  * until its resolution is written
  * (docs/spec/FAN_OUT_MATCHING.md#the-combinations-that-stay-unsupported).

@@ -966,7 +966,7 @@ test("an untouched exchange is unaffected by the checks", async () => {
 // partner's own word, bounded but not verifiable, so every bound below is a
 // quantity the checking party already holds -- the frame's own already-checked
 // index list, the width the agreed terms declare, and the record count the
-// partner declared on the terms exchange (docs/spec/PROTOCOL.md, The checks
+// partner declared on the terms exchange (docs/spec/FAN_OUT_CASCADE.md, The checks
 // stay local).
 
 type Cells = Array<Array<string | Set<string> | undefined>>;
@@ -1268,7 +1268,7 @@ test("the round refuses a grouping giving one record more positions than the key
 // --- The mapped-element pass's widened entry ----------------------------------
 // A round's entries must be exactly the ones its accepted pairs state, entry
 // for entry in the order sent, and each entry's positions distinct and
-// ascending (docs/spec/PROTOCOL.md, The reading pass's preconditions, at the
+// ascending (docs/spec/FAN_OUT_CASCADE.md, The reading pass's preconditions, at the
 // widened entry). Row 0 of each party matches both "A" and "B", so its entry
 // names two positions and the deviations below reach shapes a single position
 // could not.

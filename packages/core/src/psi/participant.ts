@@ -86,7 +86,7 @@ const ORIGINAL_INDEX_LIST_GROUPING = "round original-index list grouping";
  * drives across the round's two position-naming frames: it asks this party
  * for its own grouping once the round's matched positions are known, and
  * hands the partner's over to be checked before the round returns
- * (docs/spec/PROTOCOL.md, The per-round grouping the two frames hold).
+ * (docs/spec/FAN_OUT_CASCADE.md, The per-round grouping the two frames hold).
  */
 export interface RoundGroupingExchange {
   /**

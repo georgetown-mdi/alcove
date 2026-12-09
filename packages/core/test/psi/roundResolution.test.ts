@@ -18,7 +18,7 @@ import { mulberry32 } from "../utils/mulberry32";
 // ranks. Everything above it -- the cascade's two groupings, single-pass's
 // index tables -- reduces to this, which is why writing it once is what makes
 // the two strategies' tables identical by construction
-// (docs/spec/PROTOCOL.md, One sweep, called by both strategies).
+// (docs/spec/FAN_OUT_CASCADE.md, One sweep, called by both strategies).
 
 const ONE_TO_ONE = { senderAcceptsOnce: true, receiverAcceptsOnce: true };
 

@@ -51,7 +51,7 @@ export interface ResolvedRound {
  * frames hold -- where single-pass has one resolver. Writing the sweep once
  * and calling it from both is what makes the strategies' identical table a
  * property of the structure rather than of the tests
- * (docs/spec/PROTOCOL.md, One sweep, called by both strategies).
+ * (docs/spec/FAN_OUT_CASCADE.md, One sweep, called by both strategies).
  *
  * A **rank** is a record's place, from zero, among the records its own party
  * stands in the round with, taken in ascending own-row order. Sweeping in
