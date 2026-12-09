@@ -180,6 +180,7 @@ import {
   opensInPlace,
   runWithheldReason,
   runsOpenedConfiguration,
+  savesFirstContactFingerprint,
   unconvertedSigningWithheldReason,
 } from "@console/mountedConfiguration";
 import {
@@ -2471,6 +2472,9 @@ export function InviterScreen() {
                 receipts={receipts}
                 inPlaceSigningIdentity={inPlaceSigningIdentity}
                 partnerFingerprint={openedPartnerFingerprint(
+                  mountedConfiguration,
+                )}
+                savesFirstContact={savesFirstContactFingerprint(
                   mountedConfiguration,
                 )}
                 onReceipts={(draft) =>

@@ -23,6 +23,7 @@ import {
   RECEIPTS_DEFAULT,
   partnerFingerprintStatement,
   receiptsIntentFields,
+  receiptsSummary,
 } from "@psi/receiptsModel";
 
 import {
@@ -33,6 +34,7 @@ import {
   mountedConfigurationOfferable,
   openedPartnerFingerprint,
   runWithheldReason,
+  savesFirstContactFingerprint,
 } from "@console/mountedConfiguration";
 import {
   INITIAL_CSV_DELIMITER_CHOICE,
@@ -411,6 +413,16 @@ function partnerLine(state: InviterScreenState): string | undefined {
   return partnerFingerprintStatement(
     state.receipts,
     openedPartnerFingerprint(state.mountedConfiguration),
+    savesFirstContactFingerprint(state.mountedConfiguration),
+  );
+}
+
+/** The card's closed summary for this screen state, derived the same way. */
+function closedSummary(state: InviterScreenState): string {
+  return receiptsSummary(
+    state.receipts,
+    openedPartnerFingerprint(state.mountedConfiguration),
+    savesFirstContactFingerprint(state.mountedConfiguration),
   );
 }
 
@@ -421,6 +433,29 @@ describe("the receipts card's partner line follows the opened configuration", ()
   const NONE_YET =
     "None yet. The first exchange accepts the signing certificate your " +
     "partner presents and shows you its fingerprint.";
+  const NOT_SAVED =
+    "None. This exchange accepts the signing certificate your partner " +
+    "presents and shows you its fingerprint, but does not save it; to " +
+    "require it next time, add it to alcove.yaml as " +
+    "signing.partner_fingerprint.";
+  const NOT_SAVED_SUMMARY =
+    "Signed receipt, retention note, partner fingerprint not saved";
+  const SAVED_SUMMARY =
+    "Signed receipt, retention note, partner fingerprint set at first exchange";
+  const noPin = (
+    channel: "sftp" | "filedrop" | "webrtc",
+  ): DisclosedExchangeDocument =>
+    channel === "sftp"
+      ? { ...sftpDocument(), signing: { mode: "certificate" } }
+      : {
+          channel,
+          ...(channel === "webrtc"
+            ? { signalingServer: "wss://signal.example.org/api/" }
+            : {}),
+          linkageTerms: getDefaultLinkageTerms("County Health"),
+          retentionDisposition: "Filed with the 2026 cohort.",
+          signing: { mode: "certificate" },
+        };
   const opened = loadedInto(INVITER_SCREEN_INITIAL, sftpDocument());
 
   test("a run of the opened file states the file's fingerprint", () => {
@@ -428,13 +463,29 @@ describe("the receipts card's partner line follows the opened configuration", ()
   });
 
   test("a new invitation from its settings states none", () => {
-    expect(
-      partnerLine(
-        inviterScreenReducer(opened, {
-          type: "mounted-configuration-new-invitation",
-        }),
-      ),
-    ).toBe(NONE_YET);
+    const invitation = inviterScreenReducer(opened, {
+      type: "mounted-configuration-new-invitation",
+    });
+    expect(partnerLine(invitation)).toBe(NONE_YET);
+    expect(closedSummary(invitation)).toBe(SAVED_SUMMARY);
+  });
+
+  test("a run of an opened sftp file holding none says it is not saved", () => {
+    const file = loadedInto(INVITER_SCREEN_INITIAL, noPin("sftp"));
+    expect(partnerLine(file)).toBe(NOT_SAVED);
+    expect(closedSummary(file)).toBe(NOT_SAVED_SUMMARY);
+  });
+
+  test("a run of an opened shared-folder file holding none says it is not saved", () => {
+    const file = loadedInto(INVITER_SCREEN_INITIAL, noPin("filedrop"));
+    expect(partnerLine(file)).toBe(NOT_SAVED);
+    expect(closedSummary(file)).toBe(NOT_SAVED_SUMMARY);
+  });
+
+  test("a run of an opened webrtc file holding none says the first exchange sets it", () => {
+    const file = loadedInto(INVITER_SCREEN_INITIAL, noPin("webrtc"));
+    expect(partnerLine(file)).toBe(NONE_YET);
+    expect(closedSummary(file)).toBe(SAVED_SUMMARY);
   });
 
   test("closing the file states none once signing is chosen again", () => {
@@ -467,7 +518,7 @@ describe("the receipts card's partner line follows the opened configuration", ()
       partnerLine(
         loadedInto(opened, { ...fileB, signing: { mode: "certificate" } }),
       ),
-    ).toBe(NONE_YET);
+    ).toBe(NOT_SAVED);
   });
 
   test("a fingerprint the file keeps while signing is off is not shown", () => {

@@ -169,6 +169,7 @@ export function ReviewCreateSection({
   receipts,
   inPlaceSigningIdentity,
   partnerFingerprint,
+  savesFirstContact,
   onReceipts,
   browserSigning,
   browserSigningFixed = false,
@@ -270,6 +271,9 @@ export function ReviewCreateSection({
   /** The partner fingerprint the run holds from the opened configuration,
    * which the receipts card shows. */
   partnerFingerprint?: ReceiptsPartnerFingerprint;
+  /** Whether the run saves a fingerprint it accepts at first contact, which
+   * the receipts card states. */
+  savesFirstContact?: boolean;
   onReceipts: (draft: ReceiptsDraft) => void;
   /** Whether a browser run signs a receipt, and with which identity: the
    * hosted build's signed-receipt card, on the browser transport. */
@@ -813,6 +817,7 @@ export function ReviewCreateSection({
             maxAgeOffered={connectionSettingsEditable}
             inPlaceSigningIdentity={inPlaceSigningIdentity}
             partnerFingerprint={partnerFingerprint}
+            savesFirstContact={savesFirstContact}
             onChange={onReceipts}
           />
         </>

@@ -277,13 +277,23 @@ function draftMaxAgeDays(draft: ReceiptsDraft): number | undefined {
  * fingerprint and where it comes from, or the first-contact state plainly
  * where it holds none. Shown under certificate mode only, where a partner
  * fingerprint decides anything. The value is escaped for display like every
- * value the card shows from a file or an invitation.
+ * value the card shows from a file or an invitation. Where the run does not
+ * save a fingerprint it accepts at first contact (`savesFirstContact` false),
+ * a first contact says so and names how to keep it.
  */
 export function partnerFingerprintStatement(
   draft: ReceiptsDraft,
   partner: ReceiptsPartnerFingerprint | undefined,
+  savesFirstContact = true,
 ): string | undefined {
   if (draft.mode !== "certificate") return undefined;
+  if (partner === undefined && !savesFirstContact)
+    return (
+      "None. This exchange accepts the signing certificate your partner " +
+      "presents and shows you its fingerprint, but does not save it; to " +
+      "require it next time, add it to alcove.yaml as " +
+      "signing.partner_fingerprint."
+    );
   if (partner === undefined)
     return (
       "None yet. The first exchange accepts the signing certificate your " +
@@ -984,6 +994,7 @@ export function receiptsAdvisories(
 export function receiptsSummary(
   draft: ReceiptsDraft,
   partner: ReceiptsPartnerFingerprint | undefined,
+  savesFirstContact = true,
 ): string {
   const fields = receiptsIntentFields(draft);
   const days = fields.tokenMaxAgeDays;
@@ -991,7 +1002,12 @@ export function receiptsSummary(
     days === undefined
       ? ""
       : `; shared secret expires after ${dayCount(days)} of inactivity`;
-  return `${receiptsRecordSummary(fields, partner !== undefined)}${maxAge}`;
+  const record = receiptsRecordSummary(
+    fields,
+    partner !== undefined,
+    savesFirstContact,
+  );
+  return `${record}${maxAge}`;
 }
 
 /** A day count as the card's sentences state it. */
@@ -1003,13 +1019,14 @@ function dayCount(days: number): string {
 function receiptsRecordSummary(
   fields: ReceiptsIntentFields,
   partnerKnown: boolean,
+  savesFirstContact: boolean,
 ): string {
   const signed = fields.signing !== undefined;
   const noted = fields.retentionDisposition !== undefined;
+  const unsaved = ", partner fingerprint not saved";
+  const saved = ", partner fingerprint set at first exchange";
   const firstContact =
-    signed && !partnerKnown
-      ? ", partner fingerprint set at first exchange"
-      : "";
+    signed && !partnerKnown ? (savesFirstContact ? saved : unsaved) : "";
   if (signed && noted) return `Signed receipt, retention note${firstContact}`;
   if (signed) return `Signed receipt${firstContact}`;
   if (noted) return "Retention note";

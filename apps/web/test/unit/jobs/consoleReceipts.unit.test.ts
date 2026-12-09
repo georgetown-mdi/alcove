@@ -1184,6 +1184,40 @@ describe("the receipts card's model", () => {
     ).toBeUndefined();
   });
 
+  test("a run that does not save a first-contact fingerprint says so, on the card and closed", () => {
+    // A run of an opened sftp or shared-folder alcove.yaml, which the console
+    // composes into the run's own folder. An acceptance, an invitation created
+    // in the console and an opened webrtc file keep the default: saved.
+    const signed = draft({
+      mode: "certificate",
+      ownFingerprint: OWN_FINGERPRINT,
+    });
+    expect(partnerFingerprintStatement(signed, undefined, false)).toBe(
+      "None. This exchange accepts the signing certificate your partner " +
+        "presents and shows you its fingerprint, but does not save it; to " +
+        "require it next time, add it to alcove.yaml as " +
+        "signing.partner_fingerprint.",
+    );
+    expect(receiptsSummary(signed, undefined, false)).toBe(
+      "Signed receipt, partner fingerprint not saved",
+    );
+    expect(partnerFingerprintStatement(signed, undefined, true)).toBe(
+      partnerFingerprintStatement(signed, undefined),
+    );
+    expect(receiptsSummary(signed, undefined, true)).toBe(
+      "Signed receipt, partner fingerprint set at first exchange",
+    );
+    expect(partnerFingerprintStatement(signed, FROM_CONFIGURATION, false)).toBe(
+      partnerFingerprintStatement(signed, FROM_CONFIGURATION),
+    );
+    expect(receiptsSummary(signed, FROM_CONFIGURATION, false)).toBe(
+      "Signed receipt",
+    );
+    expect(
+      partnerFingerprintStatement(draft({ mode: "none" }), undefined, false),
+    ).toBeUndefined();
+  });
+
   test("an accepted invitation's fingerprint is the one the card states, and one stating none leaves none", () => {
     expect(invitationPartnerFingerprint(PARTNER_FINGERPRINT)).toEqual(
       FROM_INVITATION,

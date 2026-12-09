@@ -376,6 +376,20 @@ export function openedPartnerFingerprint(
   return { fingerprint: state.partnerFingerprint, source: "configuration" };
 }
 
+/** Whether a run of this exchange saves a partner fingerprint it accepts at
+ * first contact in the working folder's `alcove.yaml`. It does not for a run of
+ * an opened sftp or filedrop file, which the console composes into the run's
+ * own folder; every other run is of the working folder's own file. */
+export function savesFirstContactFingerprint(
+  state: MountedConfigurationState,
+): boolean {
+  return !(
+    runsOpenedConfiguration(state) &&
+    state.status === "opened" &&
+    state.channel !== "webrtc"
+  );
+}
+
 /** The review step's start action for a run of the opened configuration. */
 export const START_OPENED_EXCHANGE_LABEL = "Start the exchange";
 
