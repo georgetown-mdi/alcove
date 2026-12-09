@@ -251,3 +251,86 @@ test("an empty relay list opens no relay socket", async () => {
   await exchangeOverWrap(secret, inviter, acceptor);
   expect(sockets.dialed).toBe(0);
 }, 120_000);
+
+const FINGERPRINT_LINE = /^(a=fingerprint:\S+ )([0-9A-F:]+)$/im;
+
+/** `sdp` with the first hex digit of its `a=fingerprint` value changed. */
+function withAlteredFingerprint(sdp: string): string {
+  return sdp.replace(
+    FINGERPRINT_LINE,
+    (_line, prefix: string, value: string) =>
+      `${prefix}${value.startsWith("0") ? "1" : "0"}${value.slice(1)}`,
+  );
+}
+
+/** How long the inviter's start is held back, so the acceptor's failure comes first. */
+const INVITER_START_DELAY_MS = 3_000;
+
+test("an exchange whose offer's fingerprint is changed completes over the relay without waiting out the rendezvous budget", async () => {
+  const lines = captureLines();
+  const secret = await enrolledSecret();
+  const rendezvousTimeoutMs = 20_000;
+  // The acceptor offers and the inviter is handed the offer with its
+  // fingerprint changed: the inviter's peer connection reaches `failed`, the
+  // acceptor's stays `connected` and only its data channel closes unopened.
+  const open = async (role: RendezvousRole) =>
+    openWebRtcWithRelayFallback(
+      {
+        ...partyOptions(secret, role),
+        rendezvousTimeoutMs,
+        channelOpenTimeoutMs: 15_000,
+        peerConnectionFactory: (configuration) => {
+          const peer = new RTCPeerConnection(configuration);
+          if (role === "inviter") {
+            const setRemoteDescription = peer.setRemoteDescription.bind(peer);
+            vi.spyOn(peer, "setRemoteDescription").mockImplementation(
+              (description) =>
+                setRemoteDescription(
+                  description.type === "offer" && description.sdp !== undefined
+                    ? {
+                        ...description,
+                        sdp: withAlteredFingerprint(description.sdp),
+                      }
+                    : description,
+                ),
+            );
+          }
+          return peer;
+        },
+      },
+      await webSocketRelayDialsFor({ websocketRelay: relay.url }, secret, role),
+      role === "inviter"
+        ? {
+            socketFactory: (url) => {
+              const socket = new WebSocket(url);
+              const send = socket.send.bind(socket);
+              socket.send = (data) => {
+                if (typeof data === "string" && data.includes('"start"'))
+                  setTimeout(() => {
+                    try {
+                      send(data);
+                    } catch {
+                      // The socket closed before the held start was sent.
+                    }
+                  }, INVITER_START_DELAY_MS);
+                else send(data);
+              };
+              return socket;
+            },
+          }
+        : {},
+    );
+  const startedAt = Date.now();
+  const [inviter, acceptor] = await Promise.all([
+    open("inviter"),
+    open("acceptor"),
+  ]);
+  openConnections.push(inviter, acceptor);
+  expect(Date.now() - startedAt).toBeLessThan(rendezvousTimeoutMs / 2);
+  await exchangeOverWrap(secret, inviter, acceptor);
+  expect(
+    lines.filter((line) =>
+      line.startsWith("the exchange runs over the WebSocket relay at"),
+    ),
+  ).toHaveLength(2);
+}, 90_000);

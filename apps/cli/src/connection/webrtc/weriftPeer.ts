@@ -51,6 +51,7 @@ import type {
   WebRTCConnectionConfig,
 } from "@alcove/core";
 import type {
+  DtlsVersion,
   RTCDataChannel,
   RTCIceCandidate,
   RTCIceServer,
@@ -293,12 +294,13 @@ export interface WebRtcPeerSession {
    */
   outboundTransmitted: () => boolean;
   /**
-   * Install the handler called when the peer connection leaves the connected
-   * state. The only signal a party gets that its partner has gone without
-   * saying so: a partner that crashes or drops off the network sends nothing,
-   * so the data channel's own `close` never comes and a consumer waiting on
-   * the channel alone would wait out its inactivity budget instead. werift's
-   * consent-freshness check reaches this in about thirty seconds.
+   * Install the handler called when the peer connection fails or closes, a
+   * transient `disconnected` not counted. The only signal a party gets that
+   * its partner has gone without saying so: a partner that crashes or drops
+   * off the network sends nothing, so the data channel's own `close` never
+   * comes and a consumer waiting on the channel alone would wait out its
+   * inactivity budget instead. werift's consent-freshness check reaches
+   * `failed` in about thirty seconds.
    */
   onDisconnected: (handler: () => void) => void;
   /** Tear down the channel, the peer connection and the broker socket. Idempotent. */
@@ -482,7 +484,8 @@ export interface WebRtcPeerOptions {
  * A failure of the path to the partner that a fallback starts on:
  * - `channel-not-opened`: the channel-open budget expired, whether or not
  *   another attempt follows;
- * - `connection-failed`: the peer connection reported `failed`;
+ * - `connection-failed`: the peer connection reported `failed`, or its data
+ *   channel closed before it opened;
  * - `signaling-unreachable`: a registration with the coordination server
  *   failed with no refusal from it, or its socket dropped and so failed the
  *   wait. A certificate that did not verify is not one.
@@ -876,6 +879,25 @@ export interface WeriftPeerConfiguration {
    * resolves even under the relay policy.
    */
   iceUseDefaultStunServer?: false;
+  /** See {@link incomingCheckVerification}. */
+  sped: true;
+  /** See {@link incomingCheckVerification}. */
+  dtls: { protocolVersions: ReadonlyArray<DtlsVersion> };
+}
+
+/**
+ * The options every peer connection the CLI builds is given so that its ICE
+ * agent drops an incoming Binding request with no valid MESSAGE-INTEGRITY:
+ * werift checks it only with `sped` on, which requires DTLS 1.3 among the
+ * offered versions. DTLS 1.2 is offered beside it, since a peer on werift's
+ * default options, a CLI on werift 0.28.0 among them, offers 1.2 alone
+ * (docs/spec/WEBRTC_STACK.md).
+ */
+export function incomingCheckVerification(): Pick<
+  WeriftPeerConfiguration,
+  "sped" | "dtls"
+> {
+  return { sped: true, dtls: { protocolVersions: ["1.2", "1.3"] } };
 }
 
 /**
@@ -886,8 +908,8 @@ export interface WeriftPeerConfiguration {
  * `iceServers` and an absent one both mean "use the built-in default", so
  * omitting it keeps the two from looking different when they are not. Both arms
  * are driven in webrtcIceConfiguration.test.ts -- an empty list and no list each
- * yield `{}` with the warning, and a non-empty list is passed on, which is
- * what makes it, and not the default, the list actually used. What werift falls
+ * yield no `iceServers` with the warning, and a non-empty list is passed on,
+ * which is what makes it, and not the default, the list actually used. What werift falls
  * back to when it is given neither is measured by the integration suite.
  *
  * A non-empty list is cut to its first STUN url and its first TURN url
@@ -904,7 +926,12 @@ export function buildPeerConfiguration(
     relaysLeftOut.length > 0 && !(iceServers ?? []).some(listsTurnUrl);
   if (relaysEmptied) warn(relaysLeftOutWarning(relaysLeftOut, noServers));
   else if (noServers) warn(NO_ICE_SERVERS_WARNING);
-  return noServers ? {} : { iceServers: firstStunAndTurnUrl(iceServers) };
+  return noServers
+    ? incomingCheckVerification()
+    : {
+        iceServers: firstStunAndTurnUrl(iceServers),
+        ...incomingCheckVerification(),
+      };
 }
 
 /**
@@ -960,6 +987,19 @@ async function defaultPeerConnection(
   return new werift.RTCPeerConnection(configuration);
 }
 
+/**
+ * Whether a peer connection whose channel has opened is still up. werift
+ * reports a partner silent for a few seconds as `disconnected` and returns to
+ * `connected` when it answers again; only `failed`, about thirty seconds into
+ * the silence, or `closed` ends the connection (docs/spec/WEBRTC_STACK.md).
+ */
+function peerConnectionUp(peer: RTCPeerConnection): boolean {
+  return (
+    peer.connectionState === "connected" ||
+    peer.connectionState === "disconnected"
+  );
+}
+
 async function closePeer(peer: RTCPeerConnection): Promise<void> {
   try {
     await peer.close();
@@ -982,8 +1022,8 @@ export interface RelayCandidateAnswer {
 
 /**
  * Ask one TURN server for a relay address the way a run's ICE gathering does:
- * a peer connection listing `server` alone, werift's built-in STUN server
- * left out, gathering relay candidates only
+ * a peer connection with a run's options listing `server` alone, werift's
+ * built-in STUN server left out, gathering relay candidates only
  * so that a host candidate cannot be read as an answer, for a local offer. Resolves whether a relay candidate is among
  * this side's once gathering completes or `signal` aborts, with the error
  * codes of the peer connection's `icecandidateerror` events until then, and
@@ -1005,6 +1045,7 @@ export async function gatherRelayCandidate(
     iceServers: [server],
     iceTransportPolicy: "relay",
     iceUseDefaultStunServer: false,
+    ...incomingCheckVerification(),
   });
   peer.onicecandidateerror = ({ errorCode }) => {
     if (Number.isSafeInteger(errorCode) && !errorCodes.includes(errorCode))
@@ -1469,17 +1510,17 @@ async function openRendezvous(
       await logSelectedCandidatePair(peer, signal);
       // Take the state hook back off the negotiation, whose interest in it
       // ended when the channel opened.
-      // Any departure from `connected` is the partner lost: docs/spec/WEBRTC_TRANSPORT.md#the-clean-close.
+      // Leaving `connected` and `disconnected` is the partner lost: docs/spec/WEBRTC_TRANSPORT.md#the-clean-close.
       let onLost: (() => void) | undefined;
       peer.onconnectionstatechange = () => {
         log.debug("the peer connection is now", peer.connectionState);
-        if (peer.connectionState === "connected") return;
+        if (peerConnectionUp(peer)) return;
         onLost?.();
       };
       return {
         session: {
           channel,
-          isConnected: () => peer.connectionState === "connected",
+          isConnected: () => peerConnectionUp(peer),
           outboundAcknowledged: () => sctpOutboundAcknowledged(peer),
           outboundTransmitted: () => sctpOutboundTransmitted(peer),
           onDisconnected: (handler) => {
@@ -2293,6 +2334,7 @@ class Negotiation {
     channel.onopen = settleOpen;
     channel.onclose = () => {
       this.stopChannelOpenDeadline();
+      this.pathFailed("connection-failed");
       this.fail(
         new ConnectionError(
           "the data channel closed before it opened",

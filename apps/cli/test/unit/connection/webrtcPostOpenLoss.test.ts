@@ -2,14 +2,17 @@ import { afterEach, expect, test } from "vitest";
 
 import { RTCPeerConnection } from "werift";
 
+import { buildPeerConfiguration } from "../../../src/connection/webrtc/weriftPeer";
+
 import type { RTCDataChannel } from "werift";
 
-// The session treats any departure from `connected` after the channel opens as
-// the partner lost (weriftPeer.ts, the post-open state hook). That holds only
-// if werift has no post-open state it recovers from: driven here over a real
-// loopback pair, a partner that goes silent past werift's consent window takes
-// this side to `failed`, never through `disconnected`, and its packets flowing
-// again do not bring the connection back.
+// After the channel opens, the session counts the partner lost when the peer
+// connection reaches `failed` or `closed`, and not on `disconnected`
+// (weriftPeer.ts, the post-open state hook). Driven here over a real loopback
+// pair built with the CLI's options: a partner silent for a few seconds takes
+// this side to `disconnected`, which its packets flowing again undo; one
+// silent past werift's consent window takes it on to `failed`, which they do
+// not.
 
 /**
  * An unreachable STUN entry: nothing listens on this loopback port, so werift
@@ -32,8 +35,8 @@ async function openLoopbackPair(): Promise<{
   remote: RTCPeerConnection;
   channel: RTCDataChannel;
 }> {
-  const local = new RTCPeerConnection({ iceServers: HOST_ONLY_ICE });
-  const remote = new RTCPeerConnection({ iceServers: HOST_ONLY_ICE });
+  const local = new RTCPeerConnection(buildPeerConfiguration(HOST_ONLY_ICE));
+  const remote = new RTCPeerConnection(buildPeerConfiguration(HOST_ONLY_ICE));
   peers.push(local, remote);
   local.onicecandidate = ({ candidate }) => {
     if (candidate) void remote.addIceCandidate(candidate);
@@ -86,36 +89,75 @@ function silence(peer: RTCPeerConnection): () => void {
   };
 }
 
+/**
+ * Record `peer`'s connection states from this call on, with a wait for the
+ * first one equal to `state` that fails after `timeoutMs`.
+ */
+function watchStates(peer: RTCPeerConnection): {
+  states: Array<string>;
+  reached: (state: string, timeoutMs: number) => Promise<void>;
+} {
+  const states: Array<string> = [];
+  const waiters: Array<() => void> = [];
+  peer.onconnectionstatechange = () => {
+    states.push(peer.connectionState);
+    for (const wake of waiters.splice(0)) wake();
+  };
+  const reached = async (state: string, timeoutMs: number): Promise<void> => {
+    const deadline = Date.now() + timeoutMs;
+    while (!states.includes(state)) {
+      if (Date.now() >= deadline)
+        throw new Error(`no ${state} within ${timeoutMs} ms: ${states}`);
+      await new Promise<void>((resolve) => {
+        waiters.push(resolve);
+        setTimeout(resolve, 250);
+      });
+    }
+  };
+  return { states, reached };
+}
+
+test(
+  "a partner silent for a few seconds takes the connection to disconnected, which its answering again undoes",
+  async () => {
+    const { local, remote } = await openLoopbackPair();
+    expect(local.connectionState).toBe("connected");
+    const watched = watchStates(local);
+
+    const restore = silence(remote);
+    await watched.reached("disconnected", CONSENT_WINDOW_MS - 10_000);
+    restore();
+    await watched.reached("connected", 10_000);
+    expect(watched.states).toEqual(["disconnected", "connected"]);
+  },
+  CONSENT_WINDOW_MS + 15_000,
+);
+
 test(
   "a partner silent past the consent window fails the connection, which does not recover",
   async () => {
     const { local, remote } = await openLoopbackPair();
     expect(local.connectionState).toBe("connected");
-    const states: Array<string> = [];
-    const left = new Promise<void>((resolve) => {
-      local.onconnectionstatechange = () => {
-        states.push(local.connectionState);
-        if (local.connectionState !== "connected") resolve();
-      };
-    });
+    const watched = watchStates(local);
+    const states = watched.states;
 
     const restore = silence(remote);
     const silencedAt = Date.now();
-    await left;
+    await watched.reached("failed", CONSENT_WINDOW_MS + 10_000);
     // The window runs from the last answered check, up to one check interval
     // (at most 6 s) before the silence began, so the failure lands well past
     // any single unanswered check.
     expect(Date.now() - silencedAt).toBeGreaterThanOrEqual(
       CONSENT_WINDOW_MS - 10_000,
     );
-    expect(states).toEqual(["failed"]);
+    expect(states).toEqual(["disconnected", "failed"]);
 
     // More than one consent-check interval (werift: about 5 s) with the
     // partner answering again.
     restore();
     await new Promise((resolve) => setTimeout(resolve, 7_000));
     expect(local.connectionState).toBe("failed");
-    expect(states).toEqual(["failed"]);
+    expect(states).toEqual(["disconnected", "failed"]);
   },
   CONSENT_WINDOW_MS + 45_000,
 );

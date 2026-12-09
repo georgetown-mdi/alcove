@@ -426,7 +426,7 @@ relays a run lists, and the exchange id it proves to each under:
 dials no relay socket and opens WebRTC alone.
 
 - **Parked as the rendezvous starts.** The run dials every relay it lists, in parallel, as its first registration starts, and holds its start on each.
-- **What sends the start.** This side sends its start on the first of these: the channel-open budget expiring on any attempt, the last or not; the peer connection reporting `failed`; a registration with the coordination server failing with no refusal from it, or the registered socket dropping once the partner has sent its description; and the partner's start arriving on any relay. A certificate that did not verify on this host is not one of them, and fails the run as above whatever the relays are doing. Any other failure of the wait before one of these fails the run and closes every relay socket.
+- **What sends the start.** This side sends its start on the first of these: the channel-open budget expiring on any attempt, the last or not; the peer connection reporting `failed`, or its data channel closing before it opens; a registration with the coordination server failing with no refusal from it, or the registered socket dropping once the partner has sent its description; and the partner's start arriving on any relay. A certificate that did not verify on this host is not one of them, and fails the run as above whatever the relays are doing. Any other failure of the wait before one of these fails the run and closes every relay socket.
 - **Where the start goes.** The inviter sends its start on one paired relay: the first the partner's start arrived on, else the first paired in the run's list order, else the first to pair. If that relay fails, it sends its start on the next by the same rule. If that relay's pairing ends while the partner's start waits on another relay, it closes that relay, as the relay client closes an unused socket, and sends its start on the one holding the partner's start. While no other relay holds the partner's start, its start stays on the relay whose pairing ended, which may pair again. The acceptor sends its start on every relay that is paired or pairs later, and keeps the one the inviter's start arrives on. Only one relay at a time holds the inviter's start, so both parties end on one relay.
 - **WebRTC after the start.** Sending the start does not stop the WebRTC wait: its attempts go on until the partner's start arrives, which abandons it at once. A WebRTC wait that fails once this side has sent its start leaves the exchange to the relays.
 - **The first path to open.** A data channel that opens first closes every relay socket, with 1000 where this side's start was not sent on it and with 4000 where it was, as the relay client closes an unused socket. A relay that opens first, both starts having crossed it, closes every other relay socket and abandons WebRTC, and a data channel that opens after that is closed unused.
@@ -577,7 +577,7 @@ release and the re-check on a werift bump are in
 [WEBRTC_STACK.md](WEBRTC_STACK.md#upgrading-the-cli-webrtc-peer-werift).
 
 A send waiting on the window ends when the data channel leaves `open`, when the
-peer connection leaves `connected`, or when the connection closes, and the send
+peer connection fails or closes (a `disconnected` it recovers from does not end the wait), or when the connection closes, and the send
 then fails with a transport error; nothing more of its frame is handed over.
 Otherwise a send whose frame has not all been handed over fails once the
 parked-receive budget below has elapsed from the send's start (1 h, or
@@ -874,12 +874,14 @@ out ICE. Waiting for the channel's close to complete is the confirmation that
 everything ahead of it arrived. The wait is bounded, and it ends early when the
 peer connection is already no longer up -- which covers a partner detected as
 gone before the close began. It is not the usual reading of a partner that
-vanishes: werift leaves the `connected` state about thirty seconds after a peer
-disappears, so a partner lost during the teardown itself costs the whole
-ceiling. werift's only post-open departure from `connected` is `failed`, which
-the partner's packets arriving again do not undo, so the CLI treats any
-departure as the partner lost; `apps/cli/test/unit/connection/webrtcPostOpenLoss.test.ts`
-drives that on a loopback pair.
+vanishes: werift takes the connection to `failed` about thirty seconds after a
+peer disappears, so a partner lost during the teardown itself costs the whole
+ceiling. On the way werift reports `disconnected`, which the partner's packets
+arriving again undo; they do not undo `failed`. So the CLI treats `failed` and
+`closed` as the partner lost and `disconnected` as still up;
+`apps/cli/test/unit/connection/webrtcPostOpenLoss.test.ts` drives the states on
+a loopback pair, and `apps/cli/test/integration/webrtc/pathSilence.test.ts` an
+exchange that continues across `disconnected`.
 
 The condition in step 1 is the SCTP association's send and unacknowledged queues
 both being empty. It is not the channel's `bufferedAmount`: that
@@ -1249,8 +1251,8 @@ What ends the wait on a partner that has gone is whichever comes first:
     receive with `peer connection closed`. A partner that crashes or loses its
     network is reported by PeerJS closing the connection when ICE fails; how
     long Chromium takes to report it mid-exchange is not measured.
-  - On the CLI any departure from `connected` fails the connection, about 30 s
-    after a partner disappears (measured,
+  - On the CLI the peer connection reaching `failed` or `closed` fails the
+    connection, about 30 s after a partner disappears (measured,
     [WEBRTC_STACK.md](WEBRTC_STACK.md#the-behavioural-assumptions)).
   - Through the WebSocket relay, a partner whose socket ends closes this side
     with 4000 at once, and a lost socket is dropped 90 to 120 s after its last
