@@ -619,3 +619,36 @@ describe("rendered app-token surface contrast (WCAG 2.1 AA)", () => {
     });
   }
 });
+
+describe("link hover feedback", () => {
+  // A link is underlined at rest, so app.module.css changes its color under the
+  // pointer rather than leaving the cue to the engine (WebKit adds none).
+  const LINK_COLOR = {
+    light: { rest: STATUS_TEXT.light.info, hover: "rgb(26, 28, 26)" },
+    dark: { rest: STATUS_TEXT.dark.info, hover: "rgb(232, 234, 228)" },
+  } as const;
+  for (const scheme of ["light", "dark"] as const) {
+    test(`a link inside .page changes color under the pointer (${scheme})`, async () => {
+      app.render(
+        createElement(
+          "div",
+          { className: appStyles.page, "data-testid": "page" },
+          createElement("a", { href: "#" }, "verify page"),
+        ),
+        { forceColorScheme: scheme },
+      );
+      const link = await waitForEl("a");
+      await userEvent.unhover(link);
+      await expect.poll(() => link.matches(":hover")).toBe(false);
+      expect(getComputedStyle(link).color).toBe(LINK_COLOR[scheme].rest);
+      await userEvent.hover(link);
+      await expect.poll(() => link.matches(":hover")).toBe(true);
+      const hovered = getComputedStyle(link).color;
+      expect(hovered).toBe(LINK_COLOR[scheme].hover);
+      const surface = getComputedStyle(
+        await waitForEl('[data-testid="page"]'),
+      ).backgroundColor;
+      expect(contrast(hovered, surface)).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+});
