@@ -29,8 +29,11 @@ import {
   readManagedCommandLineKeyFile,
   readManagedCommandLinePair,
 } from "@psi/managed/managedCommandLineImport";
+import {
+  buildManagedExchangeRecord,
+  composeManagedExchangeFile,
+} from "@psi/managed/managedExchangeRecord";
 import { ManagedImportBackupNotConfigurationError } from "@psi/managed/managedExchangeImport";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
 
 // Sorting a control's chosen files into one file or a configuration with its key
 // file, by name alone, and what the pair import says when it refuses or lands.
@@ -177,6 +180,37 @@ describe("what the pair import says", () => {
         "expected_partner_deduplicate, metadata.",
     );
     expect(notice.consequences[0]).not.toContain("program");
+  });
+
+  test("a landed pair whose file states signing off with a partner pin names no setting", () => {
+    const signing = {
+      mode: "none",
+      partnerFingerprint: `${"P".repeat(42)}A`,
+    };
+
+    expect(pairImportedNotice(importedPair({ signing }))).toEqual(
+      PAIR_IMPORTED_NOTICE,
+    );
+  });
+
+  test("a configuration-only record whose file states signing off with a partner pin names it", () => {
+    const record = buildManagedExchangeRecord({
+      label: "",
+      exchangeFile: {
+        ...composeManagedExchangeFile({
+          connection: webrtcLocator,
+          linkageTerms: getDefaultLinkageTerms("County Health Dept"),
+        }),
+        connection: connectionFromLocator(webrtcLocator),
+        signing: { mode: "none", partnerFingerprint: `${"P".repeat(42)}A` },
+      },
+      side: "acceptor",
+    });
+
+    expect(pairImportedNotice(record).consequences).toEqual([
+      "This configuration states a setting this app keeps unchanged but " +
+        "does not show or edit: signing.",
+    ]);
   });
 
   test("a landed pair whose file states none of them adds no line", () => {

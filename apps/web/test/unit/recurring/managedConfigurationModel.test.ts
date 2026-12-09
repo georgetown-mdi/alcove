@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   assembleExchangeSpec,
   connectionFromLocator,
+  generateSharedSecret,
   getDefaultLinkageTerms,
 } from "@alcove/core";
 
@@ -53,6 +54,22 @@ function configuration(
       ...document,
     },
     ...(channel === "webrtc" ? { side: "acceptor" as const } : {}),
+  });
+}
+
+/** A record this app runs: the webrtc configuration with its shared secret. */
+function runnable(document: Partial<ExchangeSpec> = {}): ManagedExchangeRecord {
+  return buildManagedExchangeRecord({
+    label: "",
+    exchangeFile: {
+      ...assembleExchangeSpec({
+        connection: connectionFromLocator(locators.webrtc),
+        linkageTerms,
+      }),
+      ...document,
+    },
+    side: "acceptor",
+    sharedSecret: generateSharedSecret(),
   });
 }
 
@@ -176,15 +193,23 @@ describe("a signing block whose mode is none", () => {
     );
   });
 
-  test("is left out of the held settings in the form the receipt setting writes with signing off, pin or not", () => {
-    for (const off of [
-      signing,
-      { ...signing, partnerFingerprint: `${"P".repeat(42)}A` },
-    ]) {
-      const record = configuration("webrtc", { signing: off });
+  const withPin = { ...signing, partnerFingerprint: `${"P".repeat(42)}A` };
+
+  test("is left out of the held settings of a record this app runs, pin or not", () => {
+    for (const off of [signing, withPin]) {
+      const record = runnable({ signing: off });
 
       expect(heldSettings(record)).toEqual([]);
       expect(heldSettingsNotice(record)).toBeUndefined();
+    }
+  });
+
+  test("is named among the held settings of a configuration-only record, pin or not", () => {
+    for (const off of [signing, withPin]) {
+      const record = configuration("webrtc", { signing: off });
+
+      expect(heldSettings(record)).toEqual(["signing"]);
+      expect(heldSettingsNotice(record)).toContain("signing");
     }
   });
 

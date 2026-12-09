@@ -4442,6 +4442,22 @@ describe("an exchange that signs its receipts", () => {
     ).toThrow(/never replaces/);
   });
 
+  test("the receipt setting turned off and on with a different identity keeps the original pin", () => {
+    const off = applyManagedExchangeLocalEdits(
+      buildManagedExchangeRecord(signingFields()),
+      { signingIdentity: null },
+    );
+    const other = `${"O".repeat(42)}A`;
+
+    const on = applyManagedExchangeLocalEdits(off, { signingIdentity: other });
+
+    expect(on.signingIdentity).toEqual({ kind: "browser", fingerprint: other });
+    expect(on.exchangeFile.signing).toEqual({
+      mode: "certificate",
+      partnerFingerprint: PARTNER_FINGERPRINT,
+    });
+  });
+
   test("a re-invite while signing is off drops the kept pin, so signing turned on again adopts at first contact", () => {
     const off = runnableManagedExchangeOrRefuse(
       applyManagedExchangeLocalEdits(

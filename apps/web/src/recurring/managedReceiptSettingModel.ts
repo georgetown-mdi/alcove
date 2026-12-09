@@ -70,7 +70,7 @@ export function receiptSettingPartnerNote(
         ? "Your partner has to sign receipts for this exchange too: each run " +
             "stops if they do not. Runs check your partner's certificate " +
             "against the one recorded earlier and refuse any other. If your " +
-            "partner has changed browsers or keys since, " +
+            "partner has changed browsers or signing identity since, " +
             (side === "inviter"
               ? "re-invite them."
               : "ask them to re-invite you.")

@@ -194,9 +194,10 @@ which this app meets by signing nothing, so it takes no part in the narrowing:
 a pair stating it imports runnable, the record holds it beside a secret, and
 both exports -- the command-line configuration and the backup artifact --
 write it back unchanged. It is held as any other setting without an editor.
-The page's list of those settings names it only where it states more than
-its mode and a partner pin, the form the receipt setting writes with signing
-off.
+The page's list of those settings names it on a configuration-only record,
+and on a record this app runs only where it states more than its mode and a
+partner pin, the form signing off leaves, with the pin or without it after a
+re-invite.
 
 **Nor is a `certificate` block beside a browser identity.** A record naming
 one in `signingIdentity` signs its receipts with it, so it holds the block
