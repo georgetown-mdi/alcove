@@ -10,3 +10,7 @@
 - - -> An `inputFile` is passed as its absolute path in the work-input directory, and the CLI reads it there; nothing is copied into the data root.
 - Each path is the resolved file relative to the data root's realpath, prefixed `./`, so a name starting with `-` stays a path and the CLI's report names the file as it sits in the working folder, not by its container path. -> Each path is the resolved file relative to the data root's realpath, prefixed `./`, so a name starting with `-` stays a path and the CLI's report names such a file as it sits in the working folder, not by its container path.
 - - -> The CLI's report or message can therefore name that file by its container path, which the page shows.
+- - -> **Links in the work-input directory are followed.**
+- - -> The work-input listing, and the `inputFile` it admits, follow a symbolic link to its target, as the exchange intent's `inputFile` does: a link to a file outside the work-input directory, to a credential the configuration does not reference, or to `.alcove.key` is listed and passed to the child as its input.
+- - -> Only a link whose target is a credential or signing-identity file the configuration references is left out.
+- - -> The work-input directory is the operator's own mount, and the child only reads the file to check the record against it.

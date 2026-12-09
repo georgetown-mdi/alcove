@@ -9,7 +9,11 @@ import { JobManager } from "@jobs/jobManager";
 
 import { route as VerifyRoute } from "../../../server/console/routes/verify";
 
-import { STUB_CLI_PATH, trackScratchDirs } from "../../utils/jobFixtures";
+import {
+  STUB_CLI_PATH,
+  TEST_HOST_KEY_FINGERPRINT,
+  trackScratchDirs,
+} from "../../utils/jobFixtures";
 
 // POST /api/jobs/verify runs `alcove verify-receipt` over files the operator
 // picked in the working folder: it answers the CLI's verdict and report, or
@@ -47,6 +51,19 @@ function seedManager(
   root: string;
   argvFile: string;
 } {
+  const { root, argvFile } = seedManagerWithManager(childEnv, jobInputDir);
+  return { root, argvFile };
+}
+
+/** As {@link seedManager}, also returning the seeded manager. */
+function seedManagerWithManager(
+  childEnv: Record<string, string> = {},
+  jobInputDir?: string,
+): {
+  root: string;
+  argvFile: string;
+  manager: JobManager;
+} {
   const root = scratchDir("routes-verify");
   fs.mkdirSync(path.join(root, RUN_FOLDER));
   fs.writeFileSync(path.join(root, RUN_FOLDER, "alcove-record-1.json"), "{}");
@@ -54,14 +71,15 @@ function seedManager(
   fs.writeFileSync(path.join(root, RUN_FOLDER, "alcove-results-1.csv"), "");
   const argvFile = path.join(scratchDir("routes-verify-argv"), "argv.json");
   vi.stubEnv("JOB_DATA_ROOT", root);
+  const manager = new JobManager({
+    dataRoot: root,
+    binaryPath: STUB_CLI_PATH,
+    childEnv: { STUB_VERIFY_RECORD_FILE: argvFile, ...childEnv },
+    jobInputDir: jobInputDir ?? root,
+  });
   (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
-    new JobManager({
-      dataRoot: root,
-      binaryPath: STUB_CLI_PATH,
-      childEnv: { STUB_VERIFY_RECORD_FILE: argvFile, ...childEnv },
-      jobInputDir: jobInputDir ?? root,
-    });
-  return { root, argvFile };
+    manager;
+  return { root, argvFile, manager };
 }
 
 /** A separate input folder holding `clients.csv`, and a file the console
@@ -349,6 +367,56 @@ describe("POST /api/jobs/verify", () => {
   ])("refuses %s as a bad request", async (_, body) => {
     const { argvFile } = seedManager({}, seedInputFolder());
     expect((await postVerify(body)).status).toBe(400);
+    expect(fs.existsSync(argvFile)).toBe(false);
+  });
+
+  test.each([
+    ["an absolute path", "/etc/passwd"],
+    ["a name with a separator", "a/b"],
+    ["the console's own key file", ".alcove.key"],
+  ])("refuses %s as the input name as a bad request", async (_, name) => {
+    const { argvFile } = seedManager({}, seedInputFolder());
+    const response = await postVerify({
+      files: {
+        record: RECORD,
+        result: [RUN_FOLDER, "alcove-results-1.csv"],
+      },
+      inputFile: { name },
+    });
+    expect(response.status).toBe(400);
+    expect(await response.text()).toBe("");
+    expect(fs.existsSync(argvFile)).toBe(false);
+  });
+
+  test.each([
+    ["a credential file the configuration references", false],
+    ["a link to a credential file the configuration references", true],
+  ])("refuses %s as the input, and runs nothing", async (_, viaLink) => {
+    const inputDir = seedInputFolder();
+    const { argvFile, manager } = seedManagerWithManager({}, inputDir);
+    const credential = path.join(inputDir, "sftp-password");
+    fs.writeFileSync(credential, "s3cret\n");
+    manager.authorSftpServer({
+      host: "authored.partner.example",
+      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+      credential: { kind: "ref", ref: `@${credential}`, credType: "password" },
+    });
+    if (viaLink) {
+      fs.symlinkSync(credential, path.join(inputDir, "link-to-password"));
+    }
+
+    const response = await postVerify({
+      files: {
+        record: RECORD,
+        result: [RUN_FOLDER, "alcove-results-1.csv"],
+      },
+      inputFile: { name: viaLink ? "link-to-password" : "sftp-password" },
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      reason: "file-not-in-folder",
+      field: "input",
+    });
     expect(fs.existsSync(argvFile)).toBe(false);
   });
 
