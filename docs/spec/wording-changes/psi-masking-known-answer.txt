@@ -1,0 +1,17 @@
+# State the PSI masking map as the engine source defines it.
+- - -> The masking map
+- - -> The vendored engine is built from fork commit [`78cf781`](https://github.com/georgetown-mdi/OpenMinedPSI/tree/78cf78142a09dbc99ec9ba5b9c67adf48181cf25), whose `MODULE.bazel` pins Private Join and Compute as the [`s0l0ist/private-join-and-compute`](https://github.com/s0l0ist/private-join-and-compute/tree/e81563e0e3caa0f6178e8668be8a4434d2cef352) fork at commit `e81563e`.
+- - -> Both roles create their cipher as that library's `ECCommutativeCipher` over `NID_X9_62_prime256v1` (P-256) with `HashType::SHA256` ([`psi_client.cpp`](https://github.com/georgetown-mdi/OpenMinedPSI/blob/78cf78142a09dbc99ec9ba5b9c67adf48181cf25/private_set_intersection/cpp/psi_client.cpp#L58-L92), [`psi_server.cpp`](https://github.com/georgetown-mdi/OpenMinedPSI/blob/78cf78142a09dbc99ec9ba5b9c67adf48181cf25/private_set_intersection/cpp/psi_server.cpp#L58-L89)).
+- - -> That hash type selects a try-and-increment map, not the RFC 9380 hash to the curve, which the library offers as `HashType::SSWU_RO` and the engine does not use.
+- - -> An element is masked as follows, where p is the P-256 field prime and n the group order:
+- - -> The element's bytes m are the UTF-8 encoding of the input string, in both the WebAssembly and the N-API bindings.
+- - -> x = (SHA-256(0x01 || m) || SHA-256(0x02 || m)) mod p, the 64-byte concatenation read as one big-endian integer.
+- - -> The single bytes 0x01 and 0x02 are the block counters of the library's random oracle, which draws 256 bits more than the bit length of p ([`Context::RandomOracle`](https://github.com/s0l0ist/private-join-and-compute/blob/e81563e0e3caa0f6178e8668be8a4434d2cef352/private_join_and_compute/crypto/context.cc#L95-L126)).
+- - -> If x^3 - 3x + b, the right-hand side of the P-256 curve equation, is a square mod p, the hashed point is (x, y) with y the even one of its two square roots.
+- - -> Otherwise m becomes x as big-endian bytes with no leading zero bytes, and step 2 repeats ([`ECGroup::GetPointByHashingToCurveSha256` and `GetPointByHashingToCurveInternal`](https://github.com/s0l0ist/private-join-and-compute/blob/e81563e0e3caa0f6178e8668be8a4434d2cef352/private_join_and_compute/crypto/ec_group.cc#L148-L172)).
+- - -> The hashed point is multiplied by the party's scalar k, and the product is written as a 33-byte SEC 1 compressed point: 0x02 for an even y or 0x03 for an odd one, then x as 32 big-endian bytes ([`ECCommutativeCipher::Encrypt`](https://github.com/s0l0ist/private-join-and-compute/blob/e81563e0e3caa0f6178e8668be8a4434d2cef352/private_join_and_compute/crypto/ec_commutative_cipher.cc#L110-L126)).
+- - -> This is the 33-byte element `PSI_ELEMENT_BYTES` names.
+- - -> Re-masking a partner's element decodes the compressed point and multiplies it by k, so masking under k_a and then k_b gives the masking under k_a * k_b mod n.
+- - -> The engine reads a key as an unsigned big-endian integer of any length and refuses one outside [1, n) (`ECCommutativeCipher::CreateFromKey`, `ECGroup::CheckPrivateKey`).
+- - -> It writes a key back as big-endian bytes with no leading zero bytes, so an exported key can be shorter than 32 bytes.
+- - -> `packages/core/test/psi/psiMaskingKnownAnswer.test.ts` recomputes this map and the multiplication with Node's `crypto` and checks the engine's masked and re-masked elements against them on both backends.
