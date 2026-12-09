@@ -610,8 +610,8 @@ a file. The code is `apps/web/src/psi/managed/managedSftpClientKey.ts`.
   with the private key not extractable. It refuses an exchange whose connection
   is not `sftp`. A saved exchange gets its key when it is saved; an imported
   or restored one gets it the first time its sign-in key panel opens or it
-  runs. `ensureManagedSftpClientKey` generates that one for a record that runs
-  over SFTP and holds none, adding it in a transaction over the record and key
+  runs. `readOrMakeManagedSftpClientKey` generates that one for a record that
+  runs over SFTP and holds none, adding it in a transaction over the record and key
   stores only while the record still runs over SFTP and holds no key, so two
   callers racing store one key.
 - **Storage.** The two `CryptoKey` objects are kept in the `sftpClientKeys`
@@ -621,9 +621,10 @@ a file. The code is `apps/web/src/psi/managed/managedSftpClientKey.ts`.
   flag. The key is not part of the record and never enters the export artifact
   or the command-line export. Every import of an SFTP exchange -- a backup
   restore, a pair import, a replace of a stored copy, or the completion of a
-  configuration-only record -- writes the record alone, so the imported
-  exchange signs in with a fresh key made on first use, whose line the
-  server's administrator adds; the command-line export names the command line's own
+  configuration-only record -- writes the record alone, so an imported
+  exchange holding no key signs in with a fresh key made on first use, whose
+  line the server's administrator adds, while a replace that keeps the record
+  running over SFTP keeps its key and the line already added; the command-line export names the command line's own
   credential, or a placeholder the command line refuses until one is written
   there ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
 - **The public key.** It is given as one OpenSSH `authorized_keys` line,
@@ -657,7 +658,8 @@ a file. The code is `apps/web/src/psi/managed/managedSftpClientKey.ts`.
   `createManagedExchange`, and shows the `authorized_keys` line it returns.
   The exchange's page shows the line (`ManagedSftpSignInKey`,
   `apps/web/src/recurring/ManagedSftpSignInKey.tsx`), through
-  `ensureManagedSftpClientKey`, as does each run's sign-in, so an imported or
+  `ensureManagedSftpClientKey`, which wraps `readOrMakeManagedSftpClientKey`,
+  the call each run's sign-in makes, so an imported or
   restored record gains its key before its first run
   ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
   An exchange created from an `alcove.yaml` imported alone holds no secret and

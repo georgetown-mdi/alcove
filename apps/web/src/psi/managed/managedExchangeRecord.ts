@@ -2527,8 +2527,8 @@ function ownRelayAfterPairImport(
  *   urls the pair names beside `stored`'s STUN and WebSocket relay urls, or
  *   `stored`'s where the pair names none ({@link ownRelayAfterPairImport}).
  * - Across a channel change: a pair on another channel than `stored`'s keeps
- *   none of `stored`'s own relays or use of this site's relay server, which
- *   the record holds on webrtc only. Every other field the record holds on
+ *   none of `stored`'s own relays, use of this site's relay server, or
+ *   default relay refusal, which belong to webrtc only. Every other field the record holds on
  *   one channel only (`relayRegistrar`, `sftpRelayUrl`) comes from the
  *   import alone.
  * - The standing condition: `stored`'s where one stands, so the replace clears
@@ -2571,7 +2571,9 @@ export function applyManagedExchangeImportReplace(
     standingCondition:
       raisedStandingCondition(stored) ?? imported.standingCondition,
     heldAppUpdate: stored.heldAppUpdate,
-    defaultRelayRefusal: stored.defaultRelayRefusal,
+    defaultRelayRefusal: sameChannel
+      ? stored.defaultRelayRefusal
+      : NO_DEFAULT_RELAY_REFUSAL,
     signingIdentity: imported.signingIdentity,
     ...(stored.workingDirectoryHandle !== undefined
       ? { workingDirectoryHandle: stored.workingDirectoryHandle }

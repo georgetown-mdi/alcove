@@ -4380,6 +4380,30 @@ describe("the exchange's own relays and default relay switch", () => {
       expect(replaced.ownRelay).toEqual(pairTurn);
       expect(replaced).not.toHaveProperty("defaultRelayOn");
     });
+
+    test("a channel change resets the stored default relay refusal, and a same-channel replace keeps it", () => {
+      const defaultRelayRefusal = {
+        kind: "refused" as const,
+        at: "2026-07-01T09:00:00.000Z",
+        cause: "relay-full" as const,
+      };
+      const stored = { ...runnableRecord(), defaultRelayRefusal };
+
+      const changed = applyManagedExchangeImportReplace(
+        stored,
+        sftpPair(),
+        "command-line",
+      );
+      expect(parseManagedExchangeRecord(changed)).toEqual(changed);
+      expect(changed.defaultRelayRefusal).toEqual(NO_DEFAULT_RELAY_REFUSAL);
+
+      const kept = applyManagedExchangeImportReplace(
+        stored,
+        runnableRecord(),
+        "command-line",
+      );
+      expect(kept.defaultRelayRefusal).toEqual(defaultRelayRefusal);
+    });
   });
 });
 
