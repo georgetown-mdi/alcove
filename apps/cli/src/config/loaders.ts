@@ -562,7 +562,10 @@ export function loadConfigCompleteFileSyncConnection(
     (block) =>
       (block["channel"] === "sftp" || block["channel"] === "filedrop") &&
       (isComplete(block) || statesSftpRelayOnFiledrop(block)),
-    (block, issue) => isComplete(block) || issue.path[0] === "sftpRelay",
+    (block, issue) =>
+      isComplete(block) ||
+      issue.path.length === 0 ||
+      issue.path[0] === "sftpRelay",
   );
   return connection?.channel === "sftp" || connection?.channel === "filedrop"
     ? connection

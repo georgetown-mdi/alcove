@@ -300,6 +300,49 @@ describe("connection.sftp_relay on a filedrop connection", () => {
       }
     },
   );
+
+  test("alcove invite refuses both spellings in an incomplete block, naming the collision", async () => {
+    const dir = scratch();
+    const configPath = path.join(dir, "alcove.yaml");
+    fs.writeFileSync(
+      configPath,
+      YAML.stringify({
+        connection: {
+          channel: "filedrop",
+          path: "REPLACE_WITH_DROP_FOLDER",
+          sftp_relay: RELAY,
+          sftpRelay: RELAY,
+        },
+        linkage_terms: getDefaultLinkageTerms(
+          "Agency A",
+          inferMetadata(["first_name", "last_name", "dob", "ssn"], []),
+        ),
+      }),
+    );
+    const printed = vi.spyOn(console, "log").mockImplementation(() => {});
+    const exit = captureProcessExit();
+    const stdio = captureStdio();
+    try {
+      await expect(
+        inviteHandler({
+          _: [],
+          $0: "alcove",
+          args: [],
+          "config-file": configPath,
+          "key-file": path.join(dir, ".alcove.key"),
+          "log-level": "error",
+          record: false,
+        } as unknown as Arguments),
+      ).rejects.toThrow("exit:64");
+      const output = [...stdio.stderrWrites, ...stdio.stdoutWrites].join("");
+      expect(output).toContain("read as one setting");
+      expect(output).not.toContain("REPLACE_WITH_");
+    } finally {
+      stdio.restore();
+      printed.mockRestore();
+      exit.mockRestore();
+    }
+  });
 });
 
 describe("connection.sftp_relay", () => {
