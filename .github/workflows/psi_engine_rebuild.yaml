@@ -3,10 +3,11 @@ name: PSI Engine Rebuild
 # Rebuilds the vendored PSI engine from the fork's source and compares the
 # result with the tarball in lib/, file by file by sha256. The fork commit is
 # the `source_digest` of lib/<tarball>.provenance.json, the commit the
-# tarball's attestation names. Each build job runs the command the fork's
-# `Native prebuilds` workflow (.github/workflows/native-prebuilds.yml at that
-# commit) runs for the same output, on the same runner image, Node major and
-# setup-bazel pin, with Bazel's caches off:
+# tarball's attestation names. Each build job runs a copy of the build recipe
+# of the fork's `Native prebuilds` workflow (.github/workflows/native-prebuilds.yml
+# as of that commit): its runner image, Node major, Bazel flags, zig matrix and
+# build invocations, with Bazel's caches off. No check keeps the copy equal to
+# the fork's workflow:
 #
 #   wasm    build-bundle.sh then pack-native-package.sh with no prebuilds, the
 #           fork's `build-bundle` job and the `package` job's pack. Compares
@@ -78,6 +79,45 @@ jobs:
           if ! jq -e --arg artifact "$tarball" --arg fork "$FORK" \
             '.artifact == $artifact and .producer_repository == $fork' "$marker" > /dev/null; then
             echo "::error::$marker does not name $tarball as an artifact of $FORK"
+            exit 1
+          fi
+          bad=0
+          while IFS=$'\t' read -r type name; do
+            case "$type" in
+              d) continue ;;
+              -) ;;
+              *)
+                echo "::error::$tarball: entry $name is neither a regular file nor a directory"
+                bad=1
+                continue
+                ;;
+            esac
+            case "$name" in
+              package/prebuilds/*)
+                # The four Linux paths equal the native job's matrix
+                # (target, libc); the other three are not rebuilt.
+                case "$name" in
+                  package/prebuilds/linux-x64/node.napi.glibc.node | \
+                    package/prebuilds/linux-x64/node.napi.musl.node | \
+                    package/prebuilds/linux-arm64/node.napi.glibc.node | \
+                    package/prebuilds/linux-arm64/node.napi.musl.node | \
+                    package/prebuilds/darwin-arm64/node.napi.node | \
+                    package/prebuilds/darwin-x64/node.napi.node | \
+                    package/prebuilds/win32-x64/node.napi.node) ;;
+                  *)
+                    echo "::error::$tarball: $name is neither rebuilt nor named as not rebuilt"
+                    bad=1
+                    ;;
+                esac
+                ;;
+              package/*) ;;
+              *)
+                echo "::error::$tarball: $name lies outside package/, where no job compares it"
+                bad=1
+                ;;
+            esac
+          done < <(paste -d'\t' <(tar -tzvf "lib/$tarball" | cut -c1) <(tar -tzf "lib/$tarball"))
+          if [ "$bad" -ne 0 ]; then
             exit 1
           fi
           commit=$(jq -r .source_digest "$marker")
