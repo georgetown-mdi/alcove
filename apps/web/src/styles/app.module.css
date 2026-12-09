@@ -82,15 +82,17 @@
 /* Links are underlined at rest, so without these rules nothing changes under
    the pointer but the engine's own cue: Chrome's link-address preview, which
    Safari hides by default and an installed app does not show. */
-.page a:not(:global(.mantine-Button-root)):hover,
-.backlink:hover,
-.linkLike:hover,
-.demoClear:hover {
-  color: var(--app-ink);
-}
+@media (hover: hover) {
+  .page a:not(:global(.mantine-Button-root)):hover,
+  .backlink:hover,
+  .linkLike:hover,
+  .demoClear:hover {
+    color: var(--app-ink);
+  }
 
-.stepLink:hover {
-  color: var(--app-accent);
+  .stepLink:hover {
+    color: var(--app-accent);
+  }
 }
 
 .visuallyHidden {
