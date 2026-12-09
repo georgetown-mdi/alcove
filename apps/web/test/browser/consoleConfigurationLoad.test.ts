@@ -178,9 +178,10 @@ const termsUpdateAnswer: { body?: unknown } = {};
  * it where `gate` is set. */
 const applyTermsRoute: {
   answers: Array<unknown>;
+  requests: number;
   gate?: Promise<void>;
   release?: () => void;
-} = { answers: [] };
+} = { answers: [], requests: 0 };
 
 /** Hold the next apply's answer; the returned function releases it and waits
  * for the page to have taken it in. */
@@ -233,12 +234,15 @@ function stubConfigRoute(
     rendezvous?: unknown;
     /** The body `GET /api/jobs/config` answers once a save was written. */
     afterSave?: unknown;
+    /** The body `GET /api/jobs/config` answers once an apply was applied. */
+    afterApply?: unknown;
     secretsEntries?: Array<{ name: string; kind: "dir" | "file" }>;
   } = {},
 ): void {
   const realFetch = window.fetch.bind(window);
   let signalingServerSet = false;
   let saved = false;
+  let applied = false;
   vi.stubGlobal(
     "fetch",
     (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -277,15 +281,20 @@ function stubConfigRoute(
           ),
         );
       if (url === "/api/jobs/config/apply-terms" && init?.method === "POST") {
+        applyTermsRoute.requests += 1;
         const applyAnswer = applyTermsRoute.answers.shift() ?? {
           status: "applied",
         };
-        return (applyTermsRoute.gate ?? Promise.resolve()).then(() =>
-          json(applyAnswer),
-        );
+        return (applyTermsRoute.gate ?? Promise.resolve()).then(() => {
+          if ((applyAnswer as { status?: string }).status === "applied")
+            applied = true;
+          return json(applyAnswer);
+        });
       }
       if (url === "/api/jobs/config") {
         configReads.push(url);
+        if (applied && mount.afterApply !== undefined)
+          return json(mount.afterApply);
         return saved && mount.afterSave !== undefined
           ? json(mount.afterSave)
           : json(answer.body, answer.status);
@@ -365,6 +374,7 @@ afterEach(() => {
   termsUpdateHold.release = undefined;
   termsUpdateAnswer.body = undefined;
   applyTermsRoute.answers.splice(0);
+  applyTermsRoute.requests = 0;
   applyTermsRoute.gate = undefined;
   applyTermsRoute.release = undefined;
   mintHarness.mints = 0;
@@ -1222,7 +1232,10 @@ describe("an opened configuration's own signing paths on the review step", () =>
 // them here is warned of before the run; the run makes no invitation, so the
 // review step offers no duration for one.
 describe("the review step of an opened configuration's run", () => {
-  async function goToReview(stated: object = {}): Promise<void> {
+  async function goToReview(
+    stated: object = {},
+    afterApply?: unknown,
+  ): Promise<void> {
     stubConfigRoute(
       {
         status: 200,
@@ -1240,6 +1253,7 @@ describe("the review step of an opened configuration's run", () => {
           port: 22,
           path: "/exchange",
         },
+        ...(afterApply !== undefined ? { afterApply } : {}),
       },
     );
     app.render(createElement(InviterScreen));
@@ -1504,20 +1518,92 @@ describe("the review step of an opened configuration's run", () => {
     expect(app.container.textContent).not.toContain(TERMS_APPLY_APPLIED_TEXT);
   });
 
-  test("an apply answered after the configuration was closed and opened again shows nothing and opens nothing", async () => {
-    await goToReview();
+  /** The terms the file states once an apply changed it: one key only. */
+  function appliedTerms(): object {
+    const terms = getDefaultLinkageTerms("County Health");
+    return {
+      ...CONFIG_DOCUMENT,
+      metadata: STATED_COLUMNS,
+      linkageTerms: { ...terms, linkageKeys: terms.linkageKeys.slice(0, 1) },
+    };
+  }
+
+  /** From the review step with an apply of `update` held, make a terms update
+   * the file has changed under and open the configuration again from it. */
+  async function applyHeldThenReopen(
+    update: string,
+  ): Promise<() => Promise<void>> {
     const release = holdApplyTerms();
-    await applyPasted("PASTED-UPDATE");
-    await closeFromReview();
-    await openConfiguration();
+    await applyPasted(update);
+    termsUpdateAnswer.body = { status: "configuration-changed" };
+    await page.getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL }).click();
+    const reads = configReads.length;
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expect.poll(() => configReads.length).toBe(reads + 1);
+    return release;
+  }
+
+  test("an apply that applied after the configuration was opened again reads the file again and says so", async () => {
+    await goToReview({}, openedBody(appliedTerms()));
+    await expect
+      .element(page.getByText("3 keys, tried in order"))
+      .toBeInTheDocument();
+    const release = await applyHeldThenReopen("PASTED-UPDATE");
     const reads = configReads.length;
     await release();
-    expect(configReads.length).toBe(reads);
-    await returnToReview();
+    await expect.poll(() => configReads.length).toBe(reads + 1);
     await expect
-      .element(page.getByRole("button", { name: APPLY_TERMS_LABEL }))
-      .not.toHaveAttribute("data-loading");
-    expect(app.container.textContent).not.toContain(TERMS_APPLY_APPLIED_TEXT);
+      .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
+      .toHaveValue("");
+    await expect
+      .element(page.getByText("0 keys", { exact: true }))
+      .toBeInTheDocument();
+  });
+
+  test("an apply still running keeps Apply loading after the configuration was opened again, and starts no second apply", async () => {
+    await goToReview();
+    const release = await applyHeldThenReopen("PASTED-UPDATE");
+    const apply = page.getByRole("button", { name: APPLY_TERMS_LABEL });
+    await expect.element(apply).toHaveAttribute("data-loading");
+    await apply.click({ force: true });
+    await release();
+    expect(applyTermsRoute.requests).toBe(1);
+    await expect.element(apply).not.toHaveAttribute("data-loading");
+  });
+
+  test("a refused answer arriving after the configuration was opened again shows nothing and keeps the pasted text", async () => {
+    await goToReview();
+    applyTermsRoute.answers.push({
+      status: "refused",
+      cliMessage: "the update was refused by its MAC check",
+    });
+    const release = await applyHeldThenReopen("PASTED-UPDATE");
+    await release();
+    expect(app.container.textContent).not.toContain("refused by its MAC check");
+    await expect
+      .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
+      .toHaveValue("PASTED-UPDATE");
+  });
+
+  test("text pasted after the configuration was opened again stays when the earlier apply applied", async () => {
+    await goToReview();
+    const release = await applyHeldThenReopen("PASTED-UPDATE");
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "NEWER-UPDATE",
+    );
+    await release();
+    await expect
+      .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
+      .toHaveValue("NEWER-UPDATE");
   });
 
   test("Matching keys offers Use the built-in rules over the configuration's keys, before and after an edit, in no note", async () => {

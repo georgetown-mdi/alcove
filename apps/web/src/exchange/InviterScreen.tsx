@@ -856,27 +856,46 @@ export function InviterScreen() {
     setTermsUpdate({ status: "done", outcome });
   }
   // A pasted terms update applied to the opened configuration, with the
-  // configuration generation it belongs to. An answer arriving under a later
-  // generation is dropped. An applied one opens the file again, so the steps
-  // hold the terms it now states, and its outcome belongs to that open.
+  // configuration generation its outcome belongs to. Whether an apply is in
+  // flight does not follow the generation: it holds from the start until the
+  // answer arrives, across reopens and closes, so no second apply starts. An
+  // answer arriving under a later generation is dropped, except an applied
+  // one while a configuration is open: the file changed, so it is read again
+  // and the outcome belongs to that read.
   const [termsApply, setTermsApply] = useState<{
     state: ConsoleTermsApplyState;
     generation: number;
   }>({ state: CONSOLE_TERMS_APPLY_IDLE, generation: 0 });
-  const termsApplyShown =
-    termsApply.generation === shownConfigurationGeneration
+  const [termsApplying, setTermsApplying] = useState(false);
+  const termsApplyInFlight = useRef(false);
+  const mountedConfigurationStatus = useRef(mountedConfiguration.status);
+  useEffect(() => {
+    mountedConfigurationStatus.current = mountedConfiguration.status;
+  }, [mountedConfiguration.status]);
+  const termsApplyShown: ConsoleTermsApplyState = termsApplying
+    ? { status: "applying" }
+    : termsApply.generation === shownConfigurationGeneration
       ? termsApply.state
       : CONSOLE_TERMS_APPLY_IDLE;
   async function applyTermsUpdate(update: string): Promise<void> {
+    if (termsApplyInFlight.current) return;
+    termsApplyInFlight.current = true;
+    setTermsApplying(true);
     const generation = configurationGeneration.current;
-    setTermsApply({ state: { status: "applying" }, generation });
     const outcome = await applyConsoleTermsUpdate(update);
-    if (generation !== configurationGeneration.current) return;
+    termsApplyInFlight.current = false;
+    setTermsApplying(false);
+    const onTime = generation === configurationGeneration.current;
     if (outcome.kind !== "applied") {
-      setTermsApply({ state: { status: "done", outcome }, generation });
+      if (onTime)
+        setTermsApply({ state: { status: "done", outcome }, generation });
       return;
     }
-    setPastedTermsUpdate("");
+    setPastedTermsUpdate((held) => (held === update ? "" : held));
+    const configurationOpen =
+      mountedConfigurationStatus.current === "opened" ||
+      mountedConfigurationStatus.current === "reading";
+    if (!onTime && !configurationOpen) return;
     setTermsApply({
       state: { status: "done", outcome },
       generation: nextConfigurationGeneration(),
