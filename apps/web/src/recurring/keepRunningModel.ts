@@ -35,8 +35,27 @@ export const INSTALL_OFFER_COPY: Record<InstallOffer, string> = {
   button:
     "Install Alcove as an app on this computer. The installed app runs this exchange at each window while it is open.",
   instructions:
-    "To install Alcove, open your browser's menu and choose to install it; scheduled runs need a desktop browser such as Chrome or Edge.",
+    "To install Alcove, click the install icon at the end of the address bar in Chrome or Edge, or in Edge's menu choose More tools > Apps > Install Alcove. In Safari on a Mac, choose File > Add to Dock. Scheduled runs need a desktop browser such as Chrome or Edge.",
 };
+
+/**
+ * The sentence under an install offer that sends the operator to the browser's
+ * own command, or that follows an install from this page: the app Safari adds
+ * keeps its own storage, so it starts without this exchange. `undefined` where
+ * this page is the installed app or shows the install button. An exchange run
+ * over SFTP has no backup to move into it (`backupAvailable` false).
+ */
+export function separateStorageNote(
+  offer: InstallOffer,
+  options: { backupAvailable: boolean },
+): string | undefined {
+  if (offer !== "instructions" && offer !== "installedFromThisPage") {
+    return undefined;
+  }
+  return options.backupAvailable
+    ? "An app added from Safari starts without the exchanges saved in Safari: download this exchange's backup here, then choose Import a file on Recurring exchanges in the app."
+    : "An app added from Safari starts without the exchanges saved in Safari, and an exchange run over SFTP has no backup to move into it, so run this one from Safari.";
+}
 
 /** One line of the keep-running checklist. `done` is present only for an item
  * this page can see; the others are the operator's to keep. */

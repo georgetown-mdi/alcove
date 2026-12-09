@@ -6,6 +6,7 @@ import {
   readinessLines,
   readinessReady,
   readinessTitle,
+  separateStorageNote,
 } from "@recurring/keepRunningModel";
 
 import type { ReadinessReport } from "@recurring/keepRunningModel";
@@ -40,6 +41,27 @@ describe("installOffer", () => {
     expect(installOffer({ ...base, promptAvailable: false })).toBe(
       "instructions",
     );
+  });
+});
+
+describe("separateStorageNote", () => {
+  test("follows the browser's own install route and an install from this page", () => {
+    for (const offer of ["instructions", "installedFromThisPage"] as const) {
+      expect(separateStorageNote(offer, { backupAvailable: true })).toContain(
+        "Import a file",
+      );
+      expect(separateStorageNote(offer, { backupAvailable: false })).toContain(
+        "run this one from Safari",
+      );
+    }
+  });
+
+  test("is absent in the installed app and beside the install button", () => {
+    for (const offer of ["installedRuntime", "button"] as const) {
+      expect(
+        separateStorageNote(offer, { backupAvailable: true }),
+      ).toBeUndefined();
+    }
   });
 });
 
