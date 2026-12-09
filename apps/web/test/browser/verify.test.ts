@@ -901,6 +901,45 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .not.toBeInTheDocument();
   });
 
+  test("the one-CSV notice is announced once, by one always-mounted polite region", async () => {
+    const { record, keys } = await buildFixture();
+    await mountVerifyScreen();
+    const sentence =
+      "Supply both the input and the result to open the commitments, or neither.";
+    const announcement = page.getByTestId("one-csv-announcement");
+    const withRole = (): Array<Element> =>
+      [...document.querySelectorAll('[role="status"], [aria-live]')].filter(
+        (el) => el.textContent.includes(sentence),
+      );
+
+    await expect.element(announcement).toBeInTheDocument();
+    await expect.element(announcement).toHaveAttribute("role", "status");
+    await expect.element(announcement).toHaveAttribute("aria-live", "polite");
+    await expect.element(announcement).toBeEmptyDOMElement();
+
+    await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
+    await uploadAt(
+      1,
+      jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
+    );
+    await userEvent.click(
+      page.getByRole("button", {
+        name: "Re-supply your files to open the commitments",
+      }),
+    );
+    await uploadAt(3, csvFile("input.csv", INPUT_CSV));
+
+    await expect.element(announcement).toHaveTextContent(sentence);
+    // Both visible notices show the sentence; only the one region announces it.
+    expect(
+      document.querySelectorAll("[data-testid='one-csv-announcement']"),
+    ).toHaveLength(1);
+    expect(withRole()).toHaveLength(1);
+
+    await uploadAt(4, csvFile("result.csv", RESULT_CSV));
+    await expect.element(announcement).toBeEmptyDOMElement();
+  });
+
   test("loading different partner terms after a verdict clears the stale verdict", async () => {
     const { record, keys } = await buildFixture();
     await mountVerifyScreen();

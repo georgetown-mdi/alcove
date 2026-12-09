@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 
-import { Alert, Button, Stack, Text, TextInput } from "@mantine/core";
+import {
+  Alert,
+  Button,
+  Stack,
+  Text,
+  TextInput,
+  VisuallyHidden,
+} from "@mantine/core";
 import {
   IconAlertCircle,
   IconCircleCheck,
@@ -36,6 +43,7 @@ import { DisclosureSection } from "@components/DisclosureSection";
 import { importLinkageTermsDocument } from "@psi/linkageTermsIO";
 import { loadCSVFileOffMainThread } from "@psi/workers/csvParseController";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
+import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 import { useRequestGeneration } from "@utils/requestGeneration";
 
 import styles from "@styles/app.module.css";
@@ -167,13 +175,17 @@ interface ParsedCertificateState {
   alert?: string;
 }
 
+const ONE_CSV_NOTICE =
+  "Supply both the input and the result to open the commitments, or neither.";
+
 /** Shown at both call sites the one-CSV state reaches: the re-supply section
  * that owns the two inputs, and the work foot, where it says why a run that
- * would otherwise skip the reconstruction in silence is held back instead. */
+ * would otherwise skip the reconstruction in silence is held back instead. The
+ * screen's one polite region announces it once. */
 function OneCsvNotice() {
   return (
-    <Text role="status" c="dimmed" size="sm">
-      Supply both the input and the result to open the commitments, or neither.
+    <Text c="dimmed" size="sm">
+      {ONE_CSV_NOTICE}
     </Text>
   );
 }
@@ -717,12 +729,23 @@ export function VerifyReceiptScreen() {
   // re-supplied CSVs, so a half-supplied pair blocks a run exactly when that leg
   // is the one that would run. A signed-record-only run never reads them.
   const oneCsvStarvesRun = recordReady && oneCsvSupplied;
+  const oneCsvAnnouncement = useDeferredAnnouncement(
+    oneCsvSupplied ? ONE_CSV_NOTICE : "",
+  );
 
   return (
     <WorkShell>
       <h1 tabIndex={-1} ref={headingRef}>
         Verify an exchange record
       </h1>
+      <VisuallyHidden
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="one-csv-announcement"
+      >
+        {oneCsvAnnouncement}
+      </VisuallyHidden>
       <p className={`${styles.small} ${styles.sub}`}>
         Check that an exchange record you kept agrees with the exchange it
         describes: it matches the input and result files you kept, the number of
