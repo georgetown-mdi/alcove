@@ -46,12 +46,7 @@ describe("installOffer", () => {
 
 describe("separateStorageNote", () => {
   test("follows the browser's own install route", () => {
-    expect(
-      separateStorageNote("instructions", { backupAvailable: true }),
-    ).toContain("Import a file");
-    expect(
-      separateStorageNote("instructions", { backupAvailable: false }),
-    ).toContain("not in an app added with Add to Dock");
+    expect(separateStorageNote("instructions")).toContain("Import a file");
   });
 
   test("is absent in the installed app, beside the install button, and after an install from this page", () => {
@@ -60,9 +55,7 @@ describe("separateStorageNote", () => {
       "button",
       "installedFromThisPage",
     ] as const) {
-      expect(
-        separateStorageNote(offer, { backupAvailable: true }),
-      ).toBeUndefined();
+      expect(separateStorageNote(offer)).toBeUndefined();
     }
   });
 });
