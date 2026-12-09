@@ -79,6 +79,20 @@
   color: var(--app-accent);
 }
 
+/* Links are underlined at rest, so without these rules nothing changes under
+   the pointer but the engine's own cue: Chrome's link-address preview, which
+   Safari hides by default and an installed app does not show. */
+.page a:not(:global(.mantine-Button-root)):hover,
+.backlink:hover,
+.linkLike:hover,
+.demoClear:hover {
+  color: var(--app-ink);
+}
+
+.stepLink:hover {
+  color: var(--app-accent);
+}
+
 .visuallyHidden {
   position: absolute;
   width: 1px;
@@ -542,6 +556,14 @@
 
 .callout p {
   margin: 3px 0;
+}
+
+/* A callout's paragraphs wrap to its border, not to the .page p measure: a
+   68ch cap inside a wider box ends a sentence short of the edge beside list
+   items that run to it, at a break that moves with each engine's glyph
+   widths. */
+.page .callout p {
+  max-width: none;
 }
 
 .calloutLead {
