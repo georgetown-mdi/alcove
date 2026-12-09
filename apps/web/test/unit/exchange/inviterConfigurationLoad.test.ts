@@ -434,10 +434,10 @@ describe("the receipts card's partner line follows the opened configuration", ()
     "None yet. The first exchange accepts the signing certificate your " +
     "partner presents and shows you its fingerprint.";
   const NOT_SAVED =
-    "None. This exchange accepts the signing certificate your partner " +
-    "presents and shows you its fingerprint, but does not save it; to " +
-    "require it next time, add it to alcove.yaml as " +
-    "signing.partner_fingerprint.";
+    "None. This exchange accepts any signing certificate from your " +
+    "partner and shows you its fingerprint. It does not save the " +
+    "fingerprint. To accept only that certificate next time, add the " +
+    "fingerprint to alcove.yaml as signing.partner_fingerprint.";
   const NOT_SAVED_SUMMARY =
     "Signed receipt, retention note, partner fingerprint not saved";
   const SAVED_SUMMARY =

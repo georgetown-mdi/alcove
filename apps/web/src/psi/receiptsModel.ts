@@ -289,10 +289,10 @@ export function partnerFingerprintStatement(
   if (draft.mode !== "certificate") return undefined;
   if (partner === undefined && !savesFirstContact)
     return (
-      "None. This exchange accepts the signing certificate your partner " +
-      "presents and shows you its fingerprint, but does not save it; to " +
-      "require it next time, add it to alcove.yaml as " +
-      "signing.partner_fingerprint."
+      "None. This exchange accepts any signing certificate from your " +
+      "partner and shows you its fingerprint. It does not save the " +
+      "fingerprint. To accept only that certificate next time, add the " +
+      "fingerprint to alcove.yaml as signing.partner_fingerprint."
     );
   if (partner === undefined)
     return (
