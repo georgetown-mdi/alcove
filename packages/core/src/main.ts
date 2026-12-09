@@ -581,6 +581,7 @@ export {
   LinkageStrategySchema,
   LinkageTermsSchema,
   MAX_NAME_LENGTH,
+  MAX_PAYLOAD_ENTRIES,
   MAX_TEXT_LENGTH,
   MAX_TRANSFORM_PATTERN_LENGTH,
   NAME_SHAPE_PATTERN,

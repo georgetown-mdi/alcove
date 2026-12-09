@@ -2,6 +2,7 @@ import { cliMessageSentence } from "./consoleInvitationModel";
 
 import type {
   TermsApplyOutcome,
+  TermsPreviewOutcome,
   TermsUpdateOutcome,
 } from "@psi/jobClient/termsUpdateClient";
 import type { MountedConfigurationState } from "./mountedConfiguration";
@@ -105,8 +106,8 @@ export const CONSOLE_TERMS_APPLY_IDLE: ConsoleTermsApplyState = {
 
 /** What the review step says beside the paste field. */
 export const TERMS_APPLY_OFFER_TEXT =
-  "If your partner sent you a terms update, paste it here and apply it to " +
-  "alcove.yaml before you start.";
+  "If your partner sent you a terms update, paste it here to see what it " +
+  "changes in alcove.yaml, then apply it before you start.";
 
 /** The label of the paste field. */
 export const TERMS_APPLY_INPUT_LABEL = "Terms update from your partner";
@@ -143,6 +144,95 @@ export function termsApplyStatusLine(outcome: TermsApplyOutcome): string {
       ].join(" ");
     default:
       return TERMS_APPLY_NOT_APPLIED_TEXT[outcome.kind];
+  }
+}
+
+/**
+ * The preview of a pasted update the page holds: what the console answered
+ * for `pasted` against the configuration open in `generation`.
+ */
+export interface HeldTermsPreview {
+  pasted: string;
+  generation: number;
+  outcome: TermsPreviewOutcome;
+}
+
+/**
+ * The preview shown beside `pasted` with the configuration of `generation`
+ * open: `held`'s outcome where it is for that text and that configuration,
+ * `checking` where the text is not empty and no such answer has arrived, and
+ * `empty` for an empty field. Any other pair shows no preview, so editing the
+ * text, closing the configuration, or opening it again drops the list.
+ */
+export type ShownTermsPreview =
+  | { status: "empty" }
+  | { status: "checking" }
+  | { status: "done"; outcome: TermsPreviewOutcome };
+
+/** The preview shown for `pasted` and `generation` ({@link ShownTermsPreview}). */
+export function shownTermsPreview(
+  held: HeldTermsPreview | undefined,
+  pasted: string,
+  generation: number,
+): ShownTermsPreview {
+  if (pasted.trim() === "") return { status: "empty" };
+  return held !== undefined &&
+    held.pasted === pasted &&
+    held.generation === generation
+    ? { status: "done", outcome: held.outcome }
+    : { status: "checking" };
+}
+
+/** How long the review step waits after the pasted text last changed before
+ * it asks what the text would change, so typing asks once. */
+export const TERMS_PREVIEW_DELAY_MS = 250;
+
+/** Whether Apply is offered: the preview shown lists the update's changes. */
+export function termsApplyOffered(preview: ShownTermsPreview): boolean {
+  return preview.status === "done" && preview.outcome.kind === "preview";
+}
+
+/** What the review step says over the list of an update's changes. */
+export const TERMS_PREVIEW_LEAD =
+  "Applying this update makes these changes to alcove.yaml:";
+
+/** What the review step says while it asks what an update changes. */
+export const TERMS_PREVIEW_CHECKING_TEXT =
+  "Checking what this update changes in alcove.yaml.";
+
+/** The label of the action that asks again what an update changes. */
+export const TERMS_PREVIEW_RETRY_LABEL = "Check the update again";
+
+const TERMS_PREVIEW_REFUSED_LEAD =
+  "The command line refused the terms update, so it cannot be applied.";
+
+/** What the review step says when no list of changes came back, by why. */
+export const TERMS_PREVIEW_NOT_LISTED_TEXT = {
+  "configuration-changed":
+    "alcove.yaml changed after you opened it. Open it again to see what the " +
+    "update changes.",
+  "exchange-running":
+    "An exchange is using this folder's files. Check the update again after " +
+    "it ends.",
+  busy: "The console is changing alcove.yaml. Check the update again in a moment.",
+  error: "The console could not check the terms update. Check it again.",
+} as const;
+
+/** The line a preview that listed no changes shows, the CLI's own message
+ * escaped here; undefined for a listed preview. */
+export function termsPreviewStatusLine(
+  outcome: TermsPreviewOutcome,
+): string | undefined {
+  switch (outcome.kind) {
+    case "preview":
+      return undefined;
+    case "refused":
+      return [
+        TERMS_PREVIEW_REFUSED_LEAD,
+        cliMessageSentence(outcome.cliMessage),
+      ].join(" ");
+    default:
+      return TERMS_PREVIEW_NOT_LISTED_TEXT[outcome.kind];
   }
 }
 

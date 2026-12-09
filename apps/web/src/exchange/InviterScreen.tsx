@@ -211,12 +211,16 @@ import { MountedConfigurationCard } from "@console/MountedConfigurationCard";
 import {
   CONSOLE_TERMS_APPLY_IDLE,
   CONSOLE_TERMS_UPDATE_IDLE,
+  TERMS_PREVIEW_DELAY_MS,
+  shownTermsPreview,
+  termsApplyOffered,
   termsUpdateFileTermsNote,
   termsUpdateOffered,
 } from "@console/termsUpdateModel";
 import {
   applyConsoleTermsUpdate,
   makeConsoleTermsUpdate,
+  previewConsoleTermsUpdate,
 } from "@psi/jobClient/termsUpdateClient";
 import { TermsUpdateApply } from "@console/TermsUpdateApply";
 import { TermsUpdateOffer } from "@console/TermsUpdateOffer";
@@ -330,6 +334,7 @@ import type { Transport } from "@psi/transportChooser";
 import type {
   ConsoleTermsApplyState,
   ConsoleTermsUpdateState,
+  HeldTermsPreview,
 } from "@console/termsUpdateModel";
 import type {
   ManageOfferChoices,
@@ -877,8 +882,53 @@ export function InviterScreen() {
     : termsApply.generation === shownConfigurationGeneration
       ? termsApply.state
       : CONSOLE_TERMS_APPLY_IDLE;
+  // What the pasted text would change in the opened configuration, held with
+  // the text and the configuration generation it was asked for. The list and
+  // Apply are shown only for the current pair ({@link shownTermsPreview}); a
+  // change to either asks again, and the request for the earlier pair is
+  // abandoned, which stops its child. No preview is asked for while an apply
+  // runs, since the apply holds the files the preview reads.
+  const [termsPreview, setTermsPreview] = useState<
+    HeldTermsPreview | undefined
+  >(undefined);
+  const [termsPreviewAsked, setTermsPreviewAsked] = useState(0);
+  const configurationOpened = mountedConfiguration.status === "opened";
+  useEffect(() => {
+    if (
+      !configurationOpened ||
+      termsApplying ||
+      pastedTermsUpdate.trim() === ""
+    )
+      return;
+    const pasted = pastedTermsUpdate;
+    const generation = shownConfigurationGeneration;
+    const request = new AbortController();
+    const delay = setTimeout(() => {
+      void previewConsoleTermsUpdate(pasted, request.signal).then((outcome) => {
+        if (!request.signal.aborted)
+          setTermsPreview({ pasted, generation, outcome });
+      });
+    }, TERMS_PREVIEW_DELAY_MS);
+    return () => {
+      clearTimeout(delay);
+      request.abort();
+    };
+  }, [
+    configurationOpened,
+    termsApplying,
+    pastedTermsUpdate,
+    shownConfigurationGeneration,
+    termsPreviewAsked,
+  ]);
+  const termsPreviewShown = shownTermsPreview(
+    termsPreview,
+    pastedTermsUpdate,
+    shownConfigurationGeneration,
+  );
   async function applyTermsUpdate(update: string): Promise<void> {
     if (termsApplyInFlight.current) return;
+    if (update !== pastedTermsUpdate || !termsApplyOffered(termsPreviewShown))
+      return;
     termsApplyInFlight.current = true;
     setTermsApplying(true);
     const generation = configurationGeneration.current;
@@ -2511,10 +2561,15 @@ export function InviterScreen() {
                           />
                           <TermsUpdateApply
                             state={termsApplyShown}
+                            preview={termsPreviewShown}
                             pasted={pastedTermsUpdate}
                             onPastedChange={setPastedTermsUpdate}
                             onApply={(update) => void applyTermsUpdate(update)}
                             onReopen={() => void openMountedConfiguration()}
+                            onPreviewAgain={() => {
+                              setTermsPreview(undefined);
+                              setTermsPreviewAsked((asked) => asked + 1);
+                            }}
                           />
                         </>
                       ),

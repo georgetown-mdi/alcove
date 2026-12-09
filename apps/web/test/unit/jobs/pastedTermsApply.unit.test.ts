@@ -4,7 +4,13 @@ import path from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { stringify as stringifyYaml } from "yaml";
 
-import { snakeizeKeys } from "@alcove/core";
+import {
+  DEFAULT_MAX_DISPLAY_LENGTH,
+  MAX_PAYLOAD_ENTRIES,
+  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+  sanitizeForDisplay,
+  snakeizeKeys,
+} from "@alcove/core";
 import { waitFor } from "@alcove/testkit/waitFor";
 
 import {
@@ -13,8 +19,15 @@ import {
   TermsApplyBusyError,
 } from "@jobs/jobManager";
 import {
+  MAX_TERMS_PREVIEW_RESPONSE_BYTES,
+  MAX_TERMS_PREVIEW_STDOUT_LENGTH,
+} from "@jobContract/termsUpdate";
+import {
   pastedTermsApplyArgv,
+  pastedTermsPreviewArgv,
   runPastedTermsApply,
+  runPastedTermsPreview,
+  termsPreviewOfStdout,
 } from "@jobs/pastedTermsApply";
 
 import {
@@ -151,6 +164,310 @@ describe("the pasted terms apply child", () => {
     const updateFile = updateFileOf(readRecord(record));
     expect(path.dirname(path.dirname(updateFile))).toBe(tempRoot);
     expect(fs.readdirSync(tempRoot)).toEqual([]);
+  });
+});
+
+/** A change list as `alcove apply --dry-run` prints it. */
+function dryRunLine(fields: object): string {
+  return `${JSON.stringify({ version: 1, ...fields })}\n`;
+}
+
+/** The longest escaped value the sanitizer makes under `maxLength`, every
+ * character of it one JSON escapes to two. */
+function longestEscaped(maxLength: number): string {
+  return sanitizeForDisplay("\\".repeat(maxLength), { maxLength });
+}
+
+describe("the pasted terms preview child", () => {
+  test("its argv is apply's template with --dry-run in place of the consent", () => {
+    expect(
+      pastedTermsPreviewArgv({
+        binaryPath: "/app/cli.js",
+        configPath: "/data/alcove.yaml",
+        keyPath: "/data/.alcove.key",
+        updatePath: "/tmp/alcove-apply-x/update",
+      }),
+    ).toEqual([
+      "/app/cli.js",
+      "apply",
+      "--log-level=warn",
+      "--dry-run",
+      "--config-file=/data/alcove.yaml",
+      "--key-file=/data/.alcove.key",
+      "@/tmp/alcove-apply-x/update",
+    ]);
+  });
+
+  test("reads one line of the version it takes, rebuilt from its known fields", () => {
+    expect(
+      termsPreviewOfStdout(
+        dryRunLine({
+          received: { added: ["county"], removed: [] },
+          otherTerms: ["linkage keys do not match"],
+          stated: ["columns you send: change", "  before:", "    notes"],
+          extra: "dropped",
+        }),
+      ),
+    ).toEqual({
+      delta: {
+        received: { added: ["county"], removed: [] },
+        sent: undefined,
+        partnerDeduplicate: undefined,
+        otherTerms: ["linkage keys do not match"],
+      },
+      stated: ["columns you send: change", "  before:", "    notes"],
+    });
+  });
+
+  test.each([
+    ["no line", ""],
+    ["two lines", `${dryRunLine({ otherTerms: [], stated: [] })}{}\n`],
+    ["another version", `{"version":2,"otherTerms":[],"stated":[]}\n`],
+    ["not JSON", "linkage terms: no change\n"],
+    [
+      "a control character",
+      dryRunLine({ otherTerms: [], stated: ["a\u001bb"] }),
+    ],
+    [
+      "a character past ASCII",
+      dryRunLine({ otherTerms: [], stated: ["café"] }),
+    ],
+    [
+      "a name past its escaped cap",
+      dryRunLine({
+        received: {
+          added: ["x".repeat(DEFAULT_MAX_DISPLAY_LENGTH + 64)],
+          removed: [],
+        },
+        otherTerms: [],
+        stated: [],
+      }),
+    ],
+    [
+      "a direction of the wrong shape",
+      dryRunLine({ sent: { added: ["x"] }, otherTerms: [], stated: [] }),
+    ],
+    [
+      "a deduplicate of the wrong shape",
+      dryRunLine({
+        partnerDeduplicate: { expected: "true", presented: false },
+        otherTerms: [],
+        stated: [],
+      }),
+    ],
+    ["no stated lines", dryRunLine({ otherTerms: [] })],
+  ])("reads no preview from %s", (_name, stdout) => {
+    expect(termsPreviewOfStdout(stdout)).toBeUndefined();
+  });
+
+  test("the stdout cap holds the longest change list the schema admits, so no list is cut", () => {
+    // Each direction shows the configuration's list and the update's, each at
+    // most MAX_PAYLOAD_ENTRIES names; every name, line and diagnostic is at its
+    // escaped maximum, all backslashes, which JSON doubles.
+    const name = longestEscaped(DEFAULT_MAX_DISPLAY_LENGTH);
+    const nameLine = `    ${name}`;
+    const fixedLine = `${"\\".repeat(256)}${name}`;
+    const difference = longestEscaped(WARNING_MESSAGE_MAX_DISPLAY_LENGTH);
+    const line = dryRunLine({
+      received: { added: [], removed: [] },
+      sent: { added: [], removed: [] },
+      partnerDeduplicate: { expected: false, presented: true },
+      otherTerms: Array.from({ length: 64 }, () => difference),
+      stated: [
+        ...Array.from({ length: 16 }, () => fixedLine),
+        ...Array.from({ length: 4 * MAX_PAYLOAD_ENTRIES }, () => nameLine),
+      ],
+    });
+    expect(line.length).toBeLessThanOrEqual(MAX_TERMS_PREVIEW_STDOUT_LENGTH);
+    expect(termsPreviewOfStdout(line)).toBeDefined();
+    expect(MAX_TERMS_PREVIEW_RESPONSE_BYTES).toBeGreaterThan(
+      MAX_TERMS_PREVIEW_STDOUT_LENGTH,
+    );
+  });
+
+  test("hands the update over as a file and removes it, printing what it read", async () => {
+    const tempRoot = scratchDir("temp-root");
+    const record = path.join(scratchDir("record"), "apply.json");
+    const configPath = path.join(scratchDir("data"), "alcove.yaml");
+    const result = await runPastedTermsPreview({
+      binaryPath: STUB_CLI_PATH,
+      configPath,
+      keyPath: "/data/.alcove.key",
+      update: PASTED,
+      cwd: scratchDir("cwd"),
+      tempRoot,
+      childEnv: { STUB_APPLY_RECORD_FILE: record },
+    });
+    expect(result).toEqual({
+      kind: "preview",
+      preview: {
+        delta: {
+          received: undefined,
+          sent: undefined,
+          partnerDeduplicate: undefined,
+          otherTerms: [],
+        },
+        stated: ["linkage terms: no change"],
+      },
+    });
+    const recorded = readRecord(record);
+    expect(recorded.update).toBe(PASTED);
+    for (const token of recorded.argv)
+      for (const part of PASTED.trim().split(/\s+/))
+        expect(token).not.toContain(part);
+    expect(fs.readdirSync(tempRoot)).toEqual([]);
+    expect(fs.existsSync(configPath)).toBe(false);
+  });
+
+  test.each([
+    [
+      "prints a line past its cap",
+      "x".repeat(MAX_TERMS_PREVIEW_STDOUT_LENGTH + 1),
+    ],
+    ["prints no change list", "\n"],
+  ])("fails where the child %s", async (_name, stdout) => {
+    const result = await runPastedTermsPreview({
+      binaryPath: STUB_CLI_PATH,
+      configPath: "/data/alcove.yaml",
+      keyPath: "/data/.alcove.key",
+      update: PASTED,
+      cwd: scratchDir("cwd"),
+      childEnv: { STUB_APPLY_DRY_RUN_STDOUT: stdout },
+    });
+    expect(result).toEqual({ kind: "failed" });
+  });
+});
+
+describe("previewing a pasted terms update against the opened configuration", () => {
+  test("runs alcove apply --dry-run on the pasted text against the working folder's files, writing nothing", async () => {
+    const root = mountedRoot();
+    const before = {
+      config: fs.readFileSync(path.join(root, "alcove.yaml")),
+      key: fs.readFileSync(path.join(root, ".alcove.key")),
+    };
+    const record = path.join(scratchDir("record"), "apply.json");
+    const manager = managerFor(root, { STUB_APPLY_RECORD_FILE: record });
+    manager.openMountedConfiguration();
+    const result = await manager.previewPastedTermsUpdate(PASTED);
+    expect(result.kind).toBe("preview");
+    const previewed = readRecord(record);
+    expect(previewed.update).toBe(PASTED);
+    expect(previewed.argv.slice(0, -1)).toEqual([
+      "apply",
+      "--log-level=warn",
+      "--dry-run",
+      `--config-file=${path.join(root, "alcove.yaml")}`,
+      `--key-file=${path.join(root, ".alcove.key")}`,
+    ]);
+    expect(fs.existsSync(path.dirname(updateFileOf(previewed)))).toBe(false);
+    expect(fs.readFileSync(path.join(root, "alcove.yaml"))).toEqual(
+      before.config,
+    );
+    expect(fs.readFileSync(path.join(root, ".alcove.key"))).toEqual(before.key);
+  });
+
+  test("a refusal answers the command's reason", async () => {
+    const root = mountedRoot();
+    const manager = managerFor(root, {
+      STUB_APPLY_EXIT_CODE: "64",
+      STUB_APPLY_STDERR: MAC_REFUSAL,
+    });
+    manager.openMountedConfiguration();
+    const result = await manager.previewPastedTermsUpdate(PASTED);
+    expect(result.kind).toBe("refused");
+    expect(
+      result.kind === "refused" ? String(result.stderrTail) : "",
+    ).toContain("refused by the MAC check");
+  });
+
+  test("is refused while an apply holds the working folder's files, running nothing", async () => {
+    const root = mountedRoot();
+    const record = path.join(scratchDir("record"), "apply.json");
+    const manager = managerFor(root, {
+      STUB_APPLY_DELAY_MS: "300",
+      STUB_APPLY_RECORD_FILE: record,
+    });
+    manager.openMountedConfiguration();
+    const applying = manager.applyPastedTermsUpdate(PASTED);
+    await waitFor(() => fs.existsSync(record), {
+      timeoutMs: 5000,
+      message: "the apply child did not start",
+    });
+    fs.rmSync(record);
+    expect(await manager.previewPastedTermsUpdate(PASTED)).toEqual({
+      kind: "busy",
+    });
+    expect((await applying).kind).toBe("applied");
+    expect(fs.existsSync(record)).toBe(false);
+  });
+
+  test("is refused while a terms update is being made", async () => {
+    const root = mountedRoot();
+    const manager = managerFor(root, {
+      STUB_UPDATE_DELAY_MS: "300",
+      STUB_UPDATE_STDOUT: "eyJraW5kIjoidGVybXMtdXBkYXRlIn0.bWFjLXRhZw\n",
+    });
+    manager.openMountedConfiguration();
+    const making = manager.makeTermsUpdate();
+    expect(await manager.previewPastedTermsUpdate(PASTED)).toEqual({
+      kind: "busy",
+    });
+    expect((await making).kind).toBe("made");
+  });
+
+  test("takes no claim on the files: an apply runs while a preview does", async () => {
+    const root = mountedRoot();
+    const manager = managerFor(root, { STUB_APPLY_DELAY_MS: "300" });
+    manager.openMountedConfiguration();
+    const previewing = manager.previewPastedTermsUpdate(PASTED);
+    const applying = manager.applyPastedTermsUpdate(PASTED);
+    expect((await applying).kind).toBe("applied");
+    expect((await previewing).kind).toBe("configuration-changed");
+  });
+
+  test("runs nothing while a run is in progress, or where the file changed since it was opened", async () => {
+    const root = mountedRoot();
+    const record = path.join(scratchDir("record"), "apply.json");
+    const manager = managerFor(root, {
+      STUB_APPLY_RECORD_FILE: record,
+      STUB_DELAY_MS: "5000",
+    });
+    expect(await manager.previewPastedTermsUpdate(PASTED)).toEqual({
+      kind: "configuration-changed",
+    });
+    manager.openMountedConfiguration();
+    fs.appendFileSync(path.join(root, "alcove.yaml"), "# edited by hand\n");
+    expect(await manager.previewPastedTermsUpdate(PASTED)).toEqual({
+      kind: "configuration-changed",
+    });
+    manager.openMountedConfiguration();
+    await manager.createJob(openedIntent());
+    expect(await manager.previewPastedTermsUpdate(PASTED)).toEqual({
+      kind: "exchange-running",
+    });
+    expect(fs.existsSync(record)).toBe(false);
+  });
+
+  test("an aborted request stops its child", async () => {
+    const root = mountedRoot();
+    const manager = managerFor(root, { STUB_APPLY_DELAY_MS: "5000" });
+    manager.openMountedConfiguration();
+    const request = new AbortController();
+    const previewing = manager.previewPastedTermsUpdate(PASTED, request.signal);
+    request.abort();
+    const started = Date.now();
+    expect((await previewing).kind).toBe("failed");
+    expect(Date.now() - started).toBeLessThan(4000);
+  });
+
+  test("is refused once the console is shutting down", async () => {
+    const root = mountedRoot();
+    const manager = managerFor(root);
+    manager.openMountedConfiguration();
+    void manager.shutdown();
+    await expect(
+      manager.previewPastedTermsUpdate(PASTED),
+    ).rejects.toBeInstanceOf(ConsoleShuttingDownError);
   });
 });
 

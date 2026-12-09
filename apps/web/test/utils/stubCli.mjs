@@ -65,6 +65,9 @@
 //   STUB_APPLY_CONTENT  When set, a consented `apply` that exits 0 replaces
 //                     the file --config-file names with this content, in place
 //                     of appending its line.
+//   STUB_APPLY_DRY_RUN_STDOUT  What an `apply --dry-run` that exits 0 prints
+//                     on stdout, in place of a change list stating no change;
+//                     it writes nothing.
 //   STUB_APPLY_DELAY_MS  Milliseconds the `apply` subcommand waits before
 //                     exiting, in place of STUB_DELAY_MS, which the exchange
 //                     run sharing its environment also reads. The branch honors
@@ -552,6 +555,15 @@ function runApplyStub() {
       !fs.existsSync(updateArgument.slice(1))
     ) {
       exitAfterDelay(64, "STUB_APPLY_DELAY_MS");
+      return;
+    }
+    if (process.argv.includes("--dry-run")) {
+      writeStdio(
+        process.stdout,
+        process.env.STUB_APPLY_DRY_RUN_STDOUT ??
+          `${JSON.stringify({ version: 1, otherTerms: [], stated: ["linkage terms: no change"] })}\n`,
+      );
+      exitAfterDelay(0, "STUB_APPLY_DELAY_MS");
       return;
     }
     const configFile = flagValue(process.argv, "--config-file");

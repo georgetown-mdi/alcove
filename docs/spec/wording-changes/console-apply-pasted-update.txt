@@ -17,7 +17,6 @@
 - - -> A watchdog kill answers `{ "status": "timeout" }`, and a child that could not run or was stopped `{ "status": "error" }`.
 - - -> **Consent.**
 - - -> Choosing Apply is the operator's consent, which `--consent-to-terms` records.
-- - -> The console does not show the update's terms before it runs; the review step shows the terms the file holds once it is opened again, before any run.
 - - -> The review step offers it where it offers [a terms update](#making-a-terms-update).
 - - -> So does the apply of a pasted terms update ([Pasted terms update invocation](#pasted-terms-update-invocation)), whose exit code alone the console acts on.
 - - -> **The files.**
@@ -32,3 +31,31 @@
 - - -> The `warn` log level keeps it to the command's warnings and its refusal.
 - - -> The CLI writes `alcove.yaml` through its own terms-update write and changes neither the key file nor the connection block ([CLI.md](../CLI.md#applying-an-update)).
 - - -> The console writes nothing there.
+- - -> `POST` | `/api/jobs/config/preview-terms` | `200` `{ "status" }` | List what a terms update the operator pasted would change in the opened configuration by running `alcove apply --dry-run` on it against the working folder's `alcove.yaml` and `.alcove.key`, writing nothing (see [Previewing a pasted terms update](#previewing-a-pasted-terms-update)). Body `{ "update" }`. `400` (empty body) for any other body, `413` (empty body) above its cap, `409` (empty body) while another request holds the working folder's files, `409` `{ "reason": "exchange-running" }` while a run is starting or its child has not exited, `503` (empty body) once the server has begun shutting down.
+- - -> **Only over the file as the console last knew it.**
+- - -> **What it answers.**
+- - -> **The invocation** is in [SERVER_JOB_SUBPROCESS.md](SERVER_JOB_SUBPROCESS.md#terms-update-invocation).
+- - -> `503` (empty body) once the server has begun shutting down.
+- - -> **What crosses.**
+- - -> The browser offers Apply only once [the preview](#previewing-a-pasted-terms-update) of the same text, against the configuration open in the page, has listed the changes, so the operator consents to a list shown; the review step then shows the terms the file holds once it is opened again, before any run.
+- - -> Previewing a pasted terms update
+- - -> `POST /api/jobs/config/preview-terms` lists what a pasted terms update would change in the opened configuration by running [`alcove apply --dry-run`](../CLI.md#checking-an-update-without-applying-it) on it against the working folder's `alcove.yaml` and `.alcove.key`.
+- - -> The CLI reads and checks the update as [the apply](#applying-a-pasted-terms-update) would, and prints the changes instead of writing them; the console neither reads nor checks the text, and writes nothing to the working folder.
+- - -> **The body** is the apply's: `{ "update" }` under `MAX_TERMS_APPLY_BODY_BYTES`, any other body a `400`, and nothing runs for either.
+- - -> Nothing runs, and the answer is `200 { "status": "configuration-changed" }`, unless `alcove.yaml` holds the bytes the latest open read or the latest save wrote.
+- - -> The same answer replaces the list where the file changed, or was opened again, while the child ran, so a list never describes a file other than the one open.
+- - -> **Never beside a write.**
+- - -> It is answered `409` (empty body) while another request holds the working folder's files, and `409 { "reason": "exchange-running" }` while a run is starting or its child has not exited.
+- - -> It holds nothing itself: it writes nothing, so a save, an apply or an update may start while a preview runs, and the check after the child decides whether its list still stands.
+- - -> Previews do not exclude one another; the browser stops the one it no longer shows, and a request whose connection closes stops its child.
+- - -> `200 { "status": "preview", "changes" }` once the command exits 0 having printed one change list: `changes` holds the command's `received`, `sent`, `partnerDeduplicate`, `otherTerms` and `stated`, as [CLI.md](../CLI.md#checking-an-update-without-applying-it) states them.
+- - -> A non-zero exit answers `200 { "status": "refused", "cliMessage" }` as the apply does, and the browser shows it in place of a list.
+- - -> A watchdog kill answers `{ "status": "timeout" }`, and a child that could not run, was stopped, or printed anything but one change list `{ "status": "error" }`.
+- - -> The list is shown to the operator and acted on only as the condition for offering Apply.
+- - -> The server accepts it only where every string in it is printable ASCII within the CLI's display bounds, as the command escapes it, and the browser checks it again on its bounded read, under `MAX_TERMS_PREVIEW_RESPONSE_BYTES`, and shows it as text.
+- - -> **Where it runs.**
+- - -> The browser asks for it once the pasted text has stood unchanged for a moment, and again for each edit; it drops a list once the text, or the configuration open in the page, differs from what it was asked for.
+- - -> **The preview.**
+- - -> `POST /api/jobs/config/preview-terms` ([Previewing a pasted terms update](SERVER_JOB_API.md#previewing-a-pasted-terms-update)) runs the same template with `--dry-run` in place of `--consent-to-terms`, through the same update file, cwd, watchdog and stderr tail; it writes nothing.
+- - -> Its stdout must hold exactly one line, the command's version 1 change list, and is capped at `MAX_TERMS_PREVIEW_STDOUT_LENGTH`, derived from the CLI's bounds rather than the body's: the list names the opened configuration's columns as well as the update's, so it is sized to `MAX_PAYLOAD_ENTRIES` names in each of the four column lists, every stated line and other difference at its display cap, each at the JSON escaping's worst case, plus 1 KiB.
+- - -> A longer, empty, or malformed output is `error`, never a partial list.

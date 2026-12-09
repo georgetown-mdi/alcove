@@ -38,6 +38,7 @@ import {
   TERMS_APPLY_APPLIED_TEXT,
   TERMS_APPLY_INPUT_LABEL,
   TERMS_APPLY_NOT_APPLIED_TEXT,
+  TERMS_PREVIEW_CHECKING_TEXT,
 } from "@console/termsUpdateModel";
 import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
@@ -195,6 +196,36 @@ function holdApplyTerms(): () => Promise<void> {
   };
 }
 
+/** The line the stubbed preview of `text` lists, naming the text so a test
+ * can tell which paste a shown list is for. */
+function previewLineFor(text: string): string {
+  return `linkage terms: no change (${text.trim()})`;
+}
+
+/** What `POST /api/jobs/config/preview-terms` answers: the answer a test set
+ * for the pasted text, else a list naming it; each request is held on the
+ * `gate` set when it arrived. `texts` is each text asked for, in order. */
+const previewTermsRoute: {
+  answers: Map<string, unknown>;
+  texts: Array<string>;
+  gate?: Promise<void>;
+} = { answers: new Map(), texts: [] };
+
+/** Hold the previews asked for from now until another hold; the returned
+ * function releases them and waits for the page to have taken them in. */
+function holdPreviewTerms(): () => Promise<void> {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  previewTermsRoute.gate = gate;
+  return async () => {
+    if (previewTermsRoute.gate === gate) previewTermsRoute.gate = undefined;
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  };
+}
+
 /** Each body a `PUT /api/jobs/config` sent, in order. */
 const savedBodies: Array<unknown> = [];
 
@@ -280,6 +311,17 @@ function stubConfigRoute(
             termsUpdateAnswer.body ?? { status: "made", update: TERMS_UPDATE },
           ),
         );
+      if (url === "/api/jobs/config/preview-terms" && init?.method === "POST") {
+        const { update } = JSON.parse(String(init.body)) as { update: string };
+        previewTermsRoute.texts.push(update);
+        const previewAnswer = previewTermsRoute.answers.get(update) ?? {
+          status: "preview",
+          changes: { otherTerms: [], stated: [previewLineFor(update)] },
+        };
+        return (previewTermsRoute.gate ?? Promise.resolve()).then(() =>
+          json(previewAnswer),
+        );
+      }
       if (url === "/api/jobs/config/apply-terms" && init?.method === "POST") {
         applyTermsRoute.requests += 1;
         const applyAnswer = applyTermsRoute.answers.shift() ?? {
@@ -377,6 +419,9 @@ afterEach(() => {
   applyTermsRoute.requests = 0;
   applyTermsRoute.gate = undefined;
   applyTermsRoute.release = undefined;
+  previewTermsRoute.answers.clear();
+  previewTermsRoute.texts.splice(0);
+  previewTermsRoute.gate = undefined;
   mintHarness.mints = 0;
 });
 
@@ -1411,11 +1456,174 @@ describe("the review step of an opened configuration's run", () => {
     ).toBeNull();
   });
 
-  /** Paste `update` into the review step's field and apply it. */
+  /** Paste `update` into the review step's field, wait for its list of
+   * changes, and apply it. */
   async function applyPasted(update: string): Promise<void> {
     await userEvent.fill(page.getByLabelText(TERMS_APPLY_INPUT_LABEL), update);
+    await expect
+      .element(page.getByText(previewLineFor(update)))
+      .toBeInTheDocument();
     await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
   }
+
+  const applyButton = () =>
+    page.getByRole("button", { name: APPLY_TERMS_LABEL });
+
+  test("Apply is withheld until the list for the pasted text arrives, then shown with it", async () => {
+    await goToReview();
+    await expect.element(applyButton()).toBeDisabled();
+    const release = holdPreviewTerms();
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    await expect
+      .element(page.getByText(TERMS_PREVIEW_CHECKING_TEXT))
+      .toBeInTheDocument();
+    await expect.poll(() => previewTermsRoute.texts).toEqual(["PASTED-UPDATE"]);
+    await expect.element(applyButton()).toBeDisabled();
+    await release();
+    await expect
+      .element(page.getByText(previewLineFor("PASTED-UPDATE")))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeEnabled();
+    expect(applyTermsRoute.requests).toBe(0);
+  });
+
+  test("editing the pasted text drops its list and withholds Apply until the new text's list arrives", async () => {
+    await goToReview();
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    await expect.element(applyButton()).toBeEnabled();
+    const release = holdPreviewTerms();
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "NEWER-UPDATE",
+    );
+    expect(app.container.textContent).not.toContain(
+      previewLineFor("PASTED-UPDATE"),
+    );
+    await expect.element(applyButton()).toBeDisabled();
+    await release();
+    await expect
+      .element(page.getByText(previewLineFor("NEWER-UPDATE")))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeEnabled();
+  });
+
+  test("a refused preview shows the CLI's reason and no Apply", async () => {
+    await goToReview();
+    previewTermsRoute.answers.set("PASTED-UPDATE", {
+      status: "refused",
+      cliMessage: "the update was refused by its MAC check",
+    });
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    await expect
+      .element(page.getByText(/refused by its MAC check/))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeDisabled();
+  });
+
+  test("partner text with markup or escaped control characters is shown as text", async () => {
+    await goToReview();
+    previewTermsRoute.answers.set("PASTED-UPDATE", {
+      status: "preview",
+      changes: {
+        received: { added: ["<img src=x onerror=alert(1)>"], removed: [] },
+        otherTerms: [],
+        stated: [
+          "columns you send: change",
+          "  before:",
+          "    <b>\\x1b[31m</b>",
+        ],
+      },
+    });
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    await expect
+      .element(page.getByText("<img src=x onerror=alert(1)>"))
+      .toBeInTheDocument();
+    expect(app.container.textContent).toContain("<b>\\x1b[31m</b>");
+    expect(app.container.querySelector("img")).toBeNull();
+    expect(app.container.querySelector("pre b")).toBeNull();
+    await expect.element(applyButton()).toBeEnabled();
+  });
+
+  test("closing and opening the configuration again drops the list until the reopened file's list arrives", async () => {
+    await goToReview();
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    await expect.element(applyButton()).toBeEnabled();
+    await closeFromReview();
+    await openConfiguration();
+    const release = holdPreviewTerms();
+    await returnToReview();
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    expect(app.container.textContent).not.toContain(
+      previewLineFor("PASTED-UPDATE"),
+    );
+    await expect.element(applyButton()).toBeDisabled();
+    await release();
+    await expect.element(applyButton()).toBeEnabled();
+  });
+
+  test("a reopen while a preview is in flight shows nothing until the reopened file's own answer", async () => {
+    await goToReview();
+    const releaseFirst = holdPreviewTerms();
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    await expect.poll(() => previewTermsRoute.texts).toHaveLength(1);
+    termsUpdateAnswer.body = { status: "configuration-changed" };
+    await page.getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL }).click();
+    const releaseSecond = holdPreviewTerms();
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expect.poll(() => previewTermsRoute.texts).toHaveLength(2);
+    await releaseFirst();
+    expect(app.container.textContent).not.toContain(
+      previewLineFor("PASTED-UPDATE"),
+    );
+    await expect.element(applyButton()).toBeDisabled();
+    await releaseSecond();
+    await expect
+      .element(page.getByText(previewLineFor("PASTED-UPDATE")))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeEnabled();
+  });
+
+  test("a reopen while an apply is in flight drops the list and asks for none until the apply ends", async () => {
+    await goToReview();
+    applyTermsRoute.answers.push({
+      status: "refused",
+      cliMessage: "the update was refused by its MAC check",
+    });
+    const release = await applyHeldThenReopen("PASTED-UPDATE");
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(app.container.textContent).not.toContain(
+      previewLineFor("PASTED-UPDATE"),
+    );
+    expect(previewTermsRoute.texts).toEqual(["PASTED-UPDATE"]);
+    await release();
+    await expect.poll(() => previewTermsRoute.texts).toHaveLength(2);
+    await expect
+      .element(page.getByText(previewLineFor("PASTED-UPDATE")))
+      .toBeInTheDocument();
+  });
 
   /** From the review step, close the configuration on the file step. */
   async function closeFromReview(): Promise<void> {

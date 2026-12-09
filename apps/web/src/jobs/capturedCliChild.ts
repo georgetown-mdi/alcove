@@ -11,7 +11,7 @@ import type { PartnerOriginText } from "@alcove/core";
  * The one spawn boundary the console's short-lived CLI drivers cross: the
  * host-key probe ({@link ./sftpProbe}), the signing-identity fingerprint
  * ({@link ./signingIdentity}), the terms-proposal apply
- * ({@link ./termsProposal}), the pasted terms apply
+ * ({@link ./termsProposal}), the pasted terms apply and its preview
  * ({@link ./pastedTermsApply}), the relay check ({@link ./relayCheck}), the
  * invitation mint ({@link ./inviteChild}), the acceptance
  * ({@link ./acceptChild}), the settings save ({@link ./settingsChild}), the

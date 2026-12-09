@@ -27,11 +27,14 @@ import { stringify as stringifyYaml } from "yaml";
 import { JobManager, TERMS_PROPOSAL_REFUSAL } from "@jobs/jobManager";
 import { RECEIPTS_DEFAULT, receiptsIntentFields } from "@psi/receiptsModel";
 import {
+  applyConsoleTermsUpdate,
+  previewConsoleTermsUpdate,
+} from "@psi/jobClient/termsUpdateClient";
+import {
   parseRunArtifactName,
   runArtifactNames,
 } from "@jobContract/runArtifactNames";
 import { TERMS_PROPOSAL_FILE_NAME } from "@jobContract/intentSchemas";
-import { applyConsoleTermsUpdate } from "@psi/jobClient/termsUpdateClient";
 import { applyJobTermsProposal } from "@psi/jobClient/termsProposalClient";
 import { authoringStateFromDocument } from "@console/loadedConfig";
 import { connectionTuningOptions } from "@console/connectionTuningModel";
@@ -40,6 +43,7 @@ import { relayedTermsChangeOf } from "@psi/jobClient/serverJobExchangeDriver";
 
 import { route as ApplyPastedTermsRoute } from "../../server/console/routes/config/apply-terms";
 import { route as ApplyTermsRoute } from "../../server/console/routes/$jobId/apply-terms";
+import { route as PreviewPastedTermsRoute } from "../../server/console/routes/config/preview-terms";
 
 import { awaitJobSucceeded } from "../utils/jobFixtures";
 
@@ -740,6 +744,39 @@ async function applyPastedThroughConsoleRoute(
   });
 }
 
+/**
+ * The review step's preview of a pasted update: its own client,
+ * `POST /api/jobs/config/preview-terms`, answered by the route's handler
+ * over the console's job manager.
+ */
+async function previewPastedThroughConsoleRoute(
+  manager: JobManager,
+  pasted: string,
+) {
+  vi.stubEnv("VITE_DEPLOYMENT_PROFILE", "console");
+  vi.stubEnv("JOB_DATA_ROOT", workspace.mount);
+  (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
+    manager;
+  const handlers = PreviewPastedTermsRoute.handlers as Record<
+    string,
+    (context: {
+      request: Request;
+      params: Record<string, string>;
+    }) => Promise<Response>
+  >;
+  return previewConsoleTermsUpdate(pasted, undefined, async (input, init) => {
+    const url = new URL(String(input), "http://localhost");
+    if (url.pathname !== "/api/jobs/config/preview-terms")
+      throw new Error(`no route for ${url.pathname}`);
+    const headers = new Headers(init?.headers);
+    headers.set("host", "localhost");
+    return handlers[init?.method ?? "GET"]({
+      request: new Request(url, { ...init, headers }),
+      params: {},
+    });
+  });
+}
+
 /** The update `alcove update` printed, from its interleaved output. */
 function termsUpdateFrom(run: CliRun): string {
   const candidates = run.output
@@ -788,6 +825,15 @@ describe("a terms update the partner sends by hand, pasted into the console", ()
 
     // Pasted from an email: wrapped, indented and ending in line breaks.
     const wrapped = update.match(/.{1,76}/g)?.join("\n  ") ?? update;
+    const previewed = await previewPastedThroughConsoleRoute(
+      manager,
+      `\n  ${wrapped}\n\n`,
+    );
+    expect(previewed.kind).toBe("preview");
+    expect(
+      previewed.kind === "preview" ? previewed.preview.delta.received : null,
+    ).toEqual({ added: ["county"], removed: [] });
+    expect(readFileSync(workspace.mountedConfig, "utf8")).toBe(beforeApply);
     expect(
       await applyPastedThroughConsoleRoute(manager, `\n  ${wrapped}\n\n`),
     ).toEqual({ kind: "applied" });

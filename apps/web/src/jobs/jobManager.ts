@@ -84,11 +84,11 @@ import {
   composeWebrtcConfigDocument,
 } from "./intentConfig";
 import { latestRunStampIn, runArtifactPaths } from "./runArtifacts";
+import { runPastedTermsApply, runPastedTermsPreview } from "./pastedTermsApply";
 import { readJobFolderContents } from "./jobFolder";
 import { resolveAuthoredSignalingServer } from "./signalingServer";
 import { runAcceptChild } from "./acceptChild";
 import { runInviteChild } from "./inviteChild";
-import { runPastedTermsApply } from "./pastedTermsApply";
 import { runTermsUpdateChild } from "./termsUpdateChild";
 
 import {
@@ -176,7 +176,10 @@ import type {
   JobWebrtcExchangeIntent,
 } from "@jobContract/intentSchemas";
 
-import type { PastedTermsApplyChildResult } from "./pastedTermsApply";
+import type {
+  PastedTermsApplyChildResult,
+  PastedTermsPreviewChildResult,
+} from "./pastedTermsApply";
 import type { TermsProposalApplyResult } from "./termsProposal";
 import type { TermsUpdateChildResult } from "./termsUpdateChild";
 
@@ -415,6 +418,16 @@ export type TermsUpdateMakeResult =
  */
 export type PastedTermsApplyResult =
   | PastedTermsApplyChildResult
+  | { kind: "busy" | "exchange-running" | "configuration-changed" };
+
+/**
+ * How previewing a pasted terms update against the opened configuration
+ * ended ({@link JobManager.previewPastedTermsUpdate}): the child's own
+ * result, or why nothing ran or its answer no longer holds, as for
+ * {@link PastedTermsApplyResult}.
+ */
+export type PastedTermsPreviewResult =
+  | PastedTermsPreviewChildResult
   | { kind: "busy" | "exchange-running" | "configuration-changed" };
 
 /** The message reaching the operator when a save finds an exchange in the
@@ -3297,6 +3310,60 @@ export class JobManager {
       if (result.kind === "applied") this.reopenWhereWritten(opened.source);
       return result;
     });
+  }
+
+  /**
+   * What a terms update the operator pasted would change in the opened
+   * configuration, from `alcove apply --dry-run` on the working folder's
+   * `alcove.yaml` and `.alcove.key` ({@link runPastedTermsPreview}), which
+   * checks it as {@link applyPastedTermsUpdate}'s child does and writes
+   * nothing. It takes no claim on those files, so previews run beside each
+   * other, but it is refused under the conditions that apply is, a write to
+   * the files included, and a file changed while it ran makes its answer
+   * `configuration-changed`. Aborting `requestSignal` stops the child as a
+   * shutdown does.
+   *
+   * @throws {ConsoleShuttingDownError} after {@link shutdown}.
+   */
+  async previewPastedTermsUpdate(
+    update: string,
+    requestSignal?: AbortSignal,
+  ): Promise<PastedTermsPreviewResult> {
+    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    if (this.workingFolderFilesHolder() !== undefined) return { kind: "busy" };
+    if (this.exchangeRunning()) return { kind: "exchange-running" };
+    const opened = this.openedConfiguration;
+    if (
+      opened === undefined ||
+      !mountedConfigurationUnchanged(this.dataRoot, opened.source)
+    )
+      return { kind: "configuration-changed" };
+    const configPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.config);
+    const keyPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.key);
+    if (configPath === null || keyPath === null) return { kind: "failed" };
+    const result = await this.runStoppableChild((shutdownStop) =>
+      runPastedTermsPreview({
+        binaryPath: this.binaryPath,
+        configPath,
+        keyPath,
+        update,
+        cwd: this.dataRoot,
+        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
+        stop:
+          requestSignal === undefined
+            ? shutdownStop
+            : {
+                signal: AbortSignal.any([shutdownStop.signal, requestSignal]),
+                sigkillGraceMs: shutdownStop.sigkillGraceMs,
+              },
+      }),
+    );
+    if (
+      this.openedConfiguration !== opened ||
+      !mountedConfigurationUnchanged(this.dataRoot, opened.source)
+    )
+      return { kind: "configuration-changed" };
+    return result;
   }
 
   /** Whether a run is starting, or the slot's run has a child that has not

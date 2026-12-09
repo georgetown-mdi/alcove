@@ -3,18 +3,24 @@ import { describe, expect, test } from "vitest";
 import {
   TERMS_APPLY_APPLIED_TEXT,
   TERMS_APPLY_NOT_APPLIED_TEXT,
+  TERMS_PREVIEW_NOT_LISTED_TEXT,
   TERMS_UPDATE_FILE_TERMS_NOTE,
   TERMS_UPDATE_NOT_MADE_TEXT,
+  shownTermsPreview,
+  termsApplyOffered,
   termsApplyStatusLine,
+  termsPreviewStatusLine,
   termsUpdateFileTermsNote,
   termsUpdateOffered,
   termsUpdateStatusLine,
   termsUpdateWarningNotice,
 } from "@console/termsUpdateModel";
+
 import {
   runWithheldReason,
   withNewInvitation,
 } from "@console/mountedConfiguration";
+import type { HeldTermsPreview } from "@console/termsUpdateModel";
 
 import type { MountedConfigurationState } from "@console/mountedConfiguration";
 
@@ -208,5 +214,81 @@ describe("what applying a pasted update says", () => {
     expect(TERMS_APPLY_NOT_APPLIED_TEXT["exchange-running"]).toMatch(
       /after it ends/,
     );
+  });
+});
+
+describe("the preview a pasted update shows", () => {
+  const LISTED: HeldTermsPreview = {
+    pasted: "PASTED",
+    generation: 2,
+    outcome: {
+      kind: "preview",
+      preview: {
+        delta: {
+          received: undefined,
+          sent: undefined,
+          partnerDeduplicate: undefined,
+          otherTerms: [],
+        },
+        stated: ["linkage terms: no change"],
+      },
+    },
+  };
+
+  test("is the answer for the pasted text and the open configuration, and offers Apply", () => {
+    const shown = shownTermsPreview(LISTED, "PASTED", 2);
+    expect(shown).toEqual({ status: "done", outcome: LISTED.outcome });
+    expect(termsApplyOffered(shown)).toBe(true);
+  });
+
+  test.each([
+    ["the text was edited", "PASTED-EDITED", 2],
+    ["the configuration was closed or opened again", "PASTED", 3],
+  ])(
+    "drops the list and withholds Apply once %s",
+    (_name, text, generation) => {
+      const shown = shownTermsPreview(LISTED, text, generation);
+      expect(shown).toEqual({ status: "checking" });
+      expect(termsApplyOffered(shown)).toBe(false);
+    },
+  );
+
+  test("shows nothing and withholds Apply for an empty field", () => {
+    const shown = shownTermsPreview(LISTED, "  \n", 2);
+    expect(shown).toEqual({ status: "empty" });
+    expect(termsApplyOffered(shown)).toBe(false);
+  });
+
+  test("a refused preview shows the CLI's reason, escaped, and withholds Apply", () => {
+    const shown = shownTermsPreview(
+      {
+        ...LISTED,
+        outcome: {
+          kind: "refused",
+          cliMessage: "refused by the MAC check\u0007",
+        },
+      },
+      "PASTED",
+      2,
+    );
+    expect(termsApplyOffered(shown)).toBe(false);
+    expect(
+      shown.status === "done" ? termsPreviewStatusLine(shown.outcome) : "",
+    ).toBe(
+      "The command line refused the terms update, so it cannot be applied. " +
+        "Refused by the MAC check\\x07.",
+    );
+  });
+
+  test("each preview that listed nothing says why", () => {
+    for (const kind of [
+      "configuration-changed",
+      "exchange-running",
+      "busy",
+      "error",
+    ] as const)
+      expect(termsPreviewStatusLine({ kind })).toBe(
+        TERMS_PREVIEW_NOT_LISTED_TEXT[kind],
+      );
   });
 });
