@@ -118,6 +118,7 @@ import { ManagedConnectionSettings } from "./ManagedConnectionSettings";
 import { ManagedReceiptSetting } from "./ManagedReceiptSetting";
 import { ManagedRelayRegistration } from "./ManagedRelayRegistration";
 import { ManagedTermsUpdate } from "./ManagedTermsUpdate";
+import { showsReceiptSetting } from "./managedReceiptSettingModel";
 import { useInputFileModifiedAt } from "./useInputFileModifiedAt";
 import { useLocalFieldsDraft } from "./useLocalFieldsDraft";
 
@@ -303,11 +304,9 @@ export function ManagedExchangeDetail({
         record.exchangeFile.connection.channel === "webrtc" && (
           <ManagedConnectionSettings record={record} onSave={saveLocalFields} />
         )}
-      {runnableManagedExchange(record) &&
-        !isConsoleBuild() &&
-        record.exchangeFile.connection.channel === "webrtc" && (
-          <ManagedReceiptSetting record={record} onSave={saveLocalFields} />
-        )}
+      {showsReceiptSetting(record) && (
+        <ManagedReceiptSetting record={record} onSave={saveLocalFields} />
+      )}
       {runnableManagedExchange(record) && relayRegistrationShown && (
         <ManagedRelayRegistration
           record={record}

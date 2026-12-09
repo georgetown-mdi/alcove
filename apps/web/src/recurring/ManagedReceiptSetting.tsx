@@ -111,6 +111,7 @@ export function ManagedReceiptSetting({
   const partnerNote = receiptSettingPartnerNote(
     change,
     record.side ?? "inviter",
+    record.exchangeFile.signing?.partnerFingerprint !== undefined,
   );
   return (
     <div className={styles.callout}>

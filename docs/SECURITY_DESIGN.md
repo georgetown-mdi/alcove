@@ -1,7 +1,7 @@
 ---
 title: "Alcove Security Design"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-07"
+last_reviewed: "2026-12-09"
 ---
 
 # Alcove security
@@ -490,7 +490,7 @@ Pinning the partner's fingerprint before the first run -- the partner sends the 
 
 An invitation minted by `alcove invite` from a configuration that signs with a named identity states the inviter's fingerprint, and `alcove accept` writes it into the acceptor's `signing.partner_fingerprint` ([INVITATION_TOKEN.md](spec/INVITATION_TOKEN.md#the-inviters-signing-fingerprint)). That pin has the same anchor as first contact, the channel the invitation travelled, but it is fixed at acceptance: an inviter identity replaced before the acceptor's first signed run is refused there rather than adopted. Accepting a new invitation replaces the pin.
 
-The hosted web application has no pin setting. An invitation it mints for an exchange that signs, a saved exchange's re-invite included, states the fingerprint of the identity the exchange signs with, and an acceptance that signs holds the partner to the fingerprint its invitation states, on the same anchor as the pin `alcove accept` writes. A signing exchange with no stated fingerprint -- an inviter's, or an acceptance of an invitation stating none -- adopts the partner's certificate at first contact. The completion screen lists both fingerprints. An exchange saved to run again keeps the pin it adopted, and every later run, a scheduled one included, refuses a partner certificate that differs from it. A re-invite drops the pin, and so does turning signing off on the exchange's page. The first signed run on the new invitation, or after signing is turned back on, adopts the certificate the partner presents then.
+The hosted web application has no pin setting. An invitation it mints for an exchange that signs, a saved exchange's re-invite included, states the fingerprint of the identity the exchange signs with, and an acceptance that signs holds the partner to the fingerprint its invitation states, on the same anchor as the pin `alcove accept` writes. A signing exchange with no stated fingerprint -- an inviter's, or an acceptance of an invitation stating none -- adopts the partner's certificate at first contact. The completion screen lists both fingerprints. An exchange saved to run again keeps the pin it adopted, and every later run, a scheduled one included, refuses a partner certificate that differs from it. Turning signing off on the exchange's page keeps the pin, so a run after signing is turned back on refuses a partner certificate that differs from it. A re-invite drops the pin, and the first signed run on the new invitation adopts the certificate the partner presents then.
 
 The certificate is a small canonical-JSON document signed over its RFC 8785 bytes, not X.509, and no certificate authority is used. An authority-backed mode (an agency using its own CA) is not built; the certificate's `version` format discriminant and `algorithm` field leave room for it.
 

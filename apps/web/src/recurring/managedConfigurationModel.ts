@@ -31,11 +31,14 @@ import {
   fileReferenceFields,
 } from "@psi/managed/managedCommandLineDocument";
 
+import { showsReceiptSetting } from "./managedReceiptSettingModel";
+
 import type {
   DocumentPartThisAppDoesNotRun,
   ManagedElsewhereChannel,
   ManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
+import type { ExchangeSpec } from "@alcove/core";
 
 /** How the operator is told which channel a configuration runs over: the plain
  * name, then the `channel` value as the file spells it. */
@@ -186,24 +189,41 @@ export function sidelessRowLabel(
     : ELSEWHERE_CHANNEL_ROW_LABELS[elsewhereChannel];
 }
 
+/** Whether `signing` is a mode-`none` block stating nothing beyond a partner
+ * pin: the form signing off leaves on a saved exchange, with the pin kept for
+ * signing turned back on, or without it after a re-invite dropped the pin. */
+function signingOffKeepingPin(signing: ExchangeSpec["signing"]): boolean {
+  return (
+    signing?.mode === "none" &&
+    Object.keys(signing).every(
+      (field) => field === "mode" || field === "partnerFingerprint",
+    )
+  );
+}
+
 /**
  * The settings a stored document states that the configuration view neither
  * shows nor edits, named in snake_case and sorted: every top-level setting but
- * the connection, the linkage terms, the three the settings editor edits, and
- * the parts the lead names as ones this app cannot run, then the connection's
+ * the connection, the linkage terms, the three the settings editor edits, the
+ * parts the lead names as ones this app cannot run, and, where the receipt
+ * setting is shown ({@link showsReceiptSetting}), a `signing` block in the
+ * form signing off leaves (that setting shows it), then the connection's
  * `options` block and every connection setting beyond the channel's locator,
  * none of which the connection rows show. Each is written back to the
  * configuration the surface exports exactly as it was read.
  */
 export function heldSettings(record: ManagedExchangeRecord): Array<string> {
   const { exchangeFile } = record;
-  const namedByLead: ReadonlySet<string> = new Set(
-    documentPartsThisAppDoesNotRun(exchangeFile),
-  );
+  const notHeld: ReadonlySet<string> = new Set([
+    ...SHOWN_DOCUMENT_FIELDS,
+    ...documentPartsThisAppDoesNotRun(exchangeFile),
+    ...(showsReceiptSetting(record) &&
+    signingOffKeepingPin(exchangeFile.signing)
+      ? ["signing"]
+      : []),
+  ]);
   const topLevel = Object.keys(exchangeFile)
-    .filter(
-      (field) => !SHOWN_DOCUMENT_FIELDS.has(field) && !namedByLead.has(field),
-    )
+    .filter((field) => !notHeld.has(field))
     .map((field) => snakeizeKey(field));
   const connectionOptions =
     "options" in exchangeFile.connection &&

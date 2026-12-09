@@ -1,8 +1,9 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import {
   assembleExchangeSpec,
   connectionFromLocator,
+  generateSharedSecret,
   getDefaultLinkageTerms,
 } from "@alcove/core";
 
@@ -16,6 +17,7 @@ import {
   sftpCredentialNote,
 } from "@recurring/managedConfigurationModel";
 import { buildManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
+import { showsReceiptSetting } from "@recurring/managedReceiptSettingModel";
 
 import type {
   ExchangeLocator,
@@ -23,6 +25,15 @@ import type {
   SFTPConnectionConfig,
 } from "@alcove/core";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
+
+const consoleBuild = vi.hoisted(() => ({ value: false }));
+
+vi.mock("@utils/clientConfig", async (importOriginal) =>
+  (await import("../../utils/clientConfigMock")).clientConfigMock(
+    importOriginal,
+    { isConsoleBuild: () => consoleBuild.value },
+  ),
+);
 
 // What a configuration-only exchange's surface tells the operator, derived from
 // the stored record alone: why this browser does not run it, naming the channel
@@ -53,6 +64,39 @@ function configuration(
       ...document,
     },
     ...(channel === "webrtc" ? { side: "acceptor" as const } : {}),
+  });
+}
+
+/** A record this app runs: the webrtc configuration with its shared secret. */
+function runnable(document: Partial<ExchangeSpec> = {}): ManagedExchangeRecord {
+  return buildManagedExchangeRecord({
+    label: "",
+    exchangeFile: {
+      ...assembleExchangeSpec({
+        connection: connectionFromLocator(locators.webrtc),
+        linkageTerms,
+      }),
+      ...document,
+    },
+    side: "acceptor",
+    sharedSecret: generateSharedSecret(),
+  });
+}
+
+/** A record this app runs over SFTP: the secret beside a side and the relay. */
+function runnableSftp(document: Partial<ExchangeSpec> = {}) {
+  return buildManagedExchangeRecord({
+    label: "",
+    exchangeFile: {
+      ...assembleExchangeSpec({
+        connection: connectionFromLocator(locators.sftp),
+        linkageTerms,
+      }),
+      ...document,
+    },
+    side: "acceptor",
+    sharedSecret: generateSharedSecret(),
+    sftpRelayUrl: "wss://relay.example.org/sftp-relay",
   });
 }
 
@@ -164,17 +208,71 @@ describe("a signing block this app cannot run", () => {
 describe("a signing block whose mode is none", () => {
   const signing = { mode: "none" } as const;
 
-  test("is no reason the run is withheld, and is held like any other setting", () => {
+  test("is no reason the run is withheld", () => {
     const sftp = configuration("sftp", { signing });
 
     expect(configurationOnlyStatus(sftp)).toBe(
       "Configuration only - this app cannot run it, run it with Alcove",
     );
     expect(configurationOnlyLead(sftp)).not.toContain("states signing");
-    expect(heldSettings(sftp)).toContain("signing");
     expect(configurationOnlyStatus(configuration("webrtc", { signing }))).toBe(
       "Configuration only - edit it here, run it with Alcove",
     );
+  });
+
+  const withPin = { ...signing, partnerFingerprint: `${"P".repeat(42)}A` };
+
+  test("is left out of the held settings where the receipt setting shows it, pin or not", () => {
+    for (const off of [signing, withPin]) {
+      const record = runnable({ signing: off });
+
+      expect(showsReceiptSetting(record)).toBe(true);
+      expect(heldSettings(record)).toEqual([]);
+      expect(heldSettingsNotice(record)).toBeUndefined();
+    }
+  });
+
+  test("is named among the held settings of a record this app runs over SFTP, pin or not", () => {
+    for (const off of [signing, withPin]) {
+      const record = runnableSftp({ signing: off });
+
+      expect(showsReceiptSetting(record)).toBe(false);
+      expect(heldSettings(record)).toEqual(["signing"]);
+      expect(heldSettingsNotice(record)).toContain("signing");
+    }
+  });
+
+  test("is named among the held settings of a record this app runs on the console build", () => {
+    consoleBuild.value = true;
+    try {
+      for (const off of [signing, withPin]) {
+        const record = runnable({ signing: off });
+
+        expect(showsReceiptSetting(record)).toBe(false);
+        expect(heldSettings(record)).toEqual(["signing"]);
+        expect(heldSettingsNotice(record)).toContain("signing");
+      }
+    } finally {
+      consoleBuild.value = false;
+    }
+  });
+
+  test("is named among the held settings of a configuration-only record, pin or not", () => {
+    for (const off of [signing, withPin]) {
+      const record = configuration("webrtc", { signing: off });
+
+      expect(heldSettings(record)).toEqual(["signing"]);
+      expect(heldSettingsNotice(record)).toContain("signing");
+    }
+  });
+
+  test("is named among the held settings where it states more than the partner pin", () => {
+    const record = configuration("sftp", {
+      signing: { ...signing, identityFile: "~/alcove/identity.json" },
+    });
+
+    expect(heldSettings(record)).toEqual(["signing"]);
+    expect(heldSettingsNotice(record)).not.toContain("identity.json");
   });
 });
 
