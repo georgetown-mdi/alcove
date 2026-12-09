@@ -14,18 +14,25 @@ The tarball contains native `.node` addons that are loaded into the process with
 full privilege and run the PSI crypto, so its chain of custody is the point of
 this document, not a formality.
 
-## The two controls
+## The three controls
 
 | Control | What it proves | What it needs |
 | --- | --- | --- |
 | `lib/<tarball>.sha256` | The bytes in the tree are the bytes the commit intended: no truncated checkout, corrupt download, or half-finished re-vendor | `sha256sum` alone -- no network, no token |
 | `lib/<tarball>.provenance.json` plus `gh attestation verify` | The bytes came out of a named workflow run in the fork, at a named commit | Network, a GitHub token, and `gh` |
+| `.github/workflows/psi_engine_rebuild.yaml` | The fork's source at that commit, built by the toolchain the fork pins there, gives the same bytes for every file outside `prebuilds/` and the four Linux addons | A pull request changing the tarball, and about 8 minutes of CI |
 
 The sidecar cannot do the provenance job: it is committed alongside the bytes it
 describes, so whoever writes one writes the other. The attestation lives in the
 fork's attestation store, outside any Alcove commit, which is why it closes the
 hop the sidecar cannot. Field-by-field format, the exact verifier invocation,
 and what arms it: [THIRD_PARTY_CODE.md](spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon).
+
+The attestation says which run built the bytes, not that the source it names
+builds them; the rebuild checks that for the files it compares. It does not
+rebuild the macOS and Windows addons, which rest on the attestation alone. What
+it compares and what a match establishes:
+[THIRD_PARTY_CODE.md](spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon).
 
 ## Arming state
 
@@ -180,7 +187,8 @@ run's commit. Then, from a branch in this repository:
 7. **Open the pull request** stating the fork run URL, the fork commit, the new
    digest, and the arming state. A rebuild that touches the native crypto is
    crypto-code review scope
-   ([CONTRIBUTING.md](../CONTRIBUTING.md#dependency-policy)).
+   ([CONTRIBUTING.md](../CONTRIBUTING.md#dependency-policy)). The pull request
+   changes the tarball, so `psi_engine_rebuild.yaml` runs on it.
 
 ## What the reviewer does
 
@@ -225,7 +233,14 @@ procedure. Against the branch:
    meant to be built from. This is the step that connects an attested build to
    code someone read; the attestation itself claims only that the run happened.
 
-6. **Read an arming change as a change.** A diff that flips
+6. **Read the rebuild.** The `PSI Engine Rebuild` run on the pull request must
+   be green, each job's summary listing every file it compared with both
+   digests. It is not a required check, so a red, cancelled or missing run is a
+   finding the reviewer raises, not a merge block. A green run shows that the
+   source at `source_digest` builds the compared files; the macOS and Windows
+   addons rest on step 3 alone, and step 5 is still read by a person.
+
+7. **Read an arming change as a change.** A diff that flips
    `attestation_expected` from `true` to `false` removes the provenance control
    for that artifact, and needs the same explanation as removing any other
    security check.
