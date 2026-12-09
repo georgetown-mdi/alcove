@@ -164,17 +164,37 @@ describe("a signing block this app cannot run", () => {
 describe("a signing block whose mode is none", () => {
   const signing = { mode: "none" } as const;
 
-  test("is no reason the run is withheld, and is held like any other setting", () => {
+  test("is no reason the run is withheld", () => {
     const sftp = configuration("sftp", { signing });
 
     expect(configurationOnlyStatus(sftp)).toBe(
       "Configuration only - this app cannot run it, run it with Alcove",
     );
     expect(configurationOnlyLead(sftp)).not.toContain("states signing");
-    expect(heldSettings(sftp)).toContain("signing");
     expect(configurationOnlyStatus(configuration("webrtc", { signing }))).toBe(
       "Configuration only - edit it here, run it with Alcove",
     );
+  });
+
+  test("is left out of the held settings in the form the receipt setting writes with signing off, pin or not", () => {
+    for (const off of [
+      signing,
+      { ...signing, partnerFingerprint: `${"P".repeat(42)}A` },
+    ]) {
+      const record = configuration("webrtc", { signing: off });
+
+      expect(heldSettings(record)).toEqual([]);
+      expect(heldSettingsNotice(record)).toBeUndefined();
+    }
+  });
+
+  test("is named among the held settings where it states more than the partner pin", () => {
+    const record = configuration("sftp", {
+      signing: { ...signing, identityFile: "~/alcove/identity.json" },
+    });
+
+    expect(heldSettings(record)).toEqual(["signing"]);
+    expect(heldSettingsNotice(record)).not.toContain("identity.json");
   });
 });
 

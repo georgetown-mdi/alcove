@@ -209,7 +209,7 @@ describe("a saved exchange's receipt setting", () => {
       .toBeEnabled();
   });
 
-  test("turns signing off, and says the partner's runs stop until they do the same", async () => {
+  test("turns signing off keeping the partner pin, and turned on again says runs check the certificate recorded earlier", async () => {
     const { identity, file } = await createSigningIdentity(PARTY);
     file.discard();
     const { saved, current } = renderSaving(record(identity.fingerprint));
@@ -230,8 +230,8 @@ describe("a saved exchange's receipt setting", () => {
       .element(
         page.getByText(
           "Each run stops until your partner turns off receipts for this " +
-            "exchange too. This also forgets the certificate your partner " +
-            "signs with.",
+            "exchange too.",
+          { exact: true },
         ),
       )
       .toBeInTheDocument();
@@ -240,8 +240,36 @@ describe("a saved exchange's receipt setting", () => {
     await vi.waitFor(() => {
       expect(saved).toEqual([{ signingIdentity: null }]);
     });
-    expect(current().exchangeFile.signing).toBeUndefined();
+    expect(current().exchangeFile.signing).toEqual({
+      mode: "none",
+      partnerFingerprint: PARTNER_PIN,
+    });
     expect(current().signingIdentity).toEqual({ kind: "none" });
+
+    await userEvent.click(signCheckbox());
+    await userEvent.selectOptions(
+      page.getByRole("combobox", { name: "Sign as" }),
+      identity.fingerprint,
+    );
+    await expect
+      .element(
+        page.getByText(
+          "Your partner has to sign receipts for this exchange too: each run " +
+            "stops if they do not. Runs check your partner's certificate " +
+            "against the one recorded earlier and refuse any other. If your " +
+            "partner has changed browsers or keys since, re-invite them.",
+        ),
+      )
+      .toBeInTheDocument();
+    await userEvent.click(saveButton());
+
+    await vi.waitFor(() => {
+      expect(saved).toHaveLength(2);
+    });
+    expect(current().exchangeFile.signing).toEqual({
+      mode: "certificate",
+      partnerFingerprint: PARTNER_PIN,
+    });
   });
 
   test("refuses an identity for another name with the screen's sentence, and saves nothing", async () => {

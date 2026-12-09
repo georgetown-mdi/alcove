@@ -5,6 +5,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   ConnectionError,
   InternalConsistencyError,
+  PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
+  ReceiptVerificationError,
   RoundSetLimitError,
   assertFirstRoundWithinSetMaximum,
   deriveRelayKey,
@@ -41,6 +43,11 @@ import {
   PartnerNoShowError,
   waitForIncomingConnection,
 } from "../../../src/psi/transport/waitForConnection.js";
+import {
+  applyManagedExchangeLocalEdits,
+  buildManagedExchangeRecord,
+  composeManagedExchangeFile,
+} from "../../../src/psi/managed/managedExchangeRecord.js";
 import {
   assertManagedRendezvousPossible,
   beginManagedRendezvous,
@@ -2772,6 +2779,63 @@ describe("a run of an exchange that signs its receipts", () => {
       undefined,
       receipt,
     );
+  });
+
+  test("signing turned off and on again checks the partner against the kept pin, refusing a different certificate", async () => {
+    const saved = buildManagedExchangeRecord({
+      label: "",
+      exchangeFile: composeManagedExchangeFile({
+        connection: { channel: "webrtc", host: "signaling.example.org" },
+        linkageTerms: getDefaultLinkageTerms("County"),
+        signing: { mode: "certificate", partnerFingerprint: PARTNER },
+      }),
+      side: "acceptor",
+      sharedSecret: generateSharedSecret(),
+      signingIdentity: { kind: "browser", fingerprint: OWN },
+    });
+    const off = applyManagedExchangeLocalEdits(saved, {
+      signingIdentity: null,
+    });
+    const on = applyManagedExchangeLocalEdits(off, { signingIdentity: OWN });
+    mockedGetSigningIdentity.mockResolvedValueOnce({
+      fingerprint: OWN,
+      name: "County",
+      handle: SIGNER,
+    });
+    const { mc } = makeParkedCloseMc();
+    mockedOpen.mockResolvedValue(mc);
+    acquireResources();
+    const presented = `${"Q".repeat(42)}A`;
+    // Core's terms-exchange outcome for the pin it is handed: a certificate
+    // other than the pin is refused, and only an unpinned run adopts.
+    mockedRunExchange.mockImplementationOnce(
+      async (_mc, _role, _p, options) => {
+        if (options.partnerFingerprint !== undefined)
+          throw new ReceiptVerificationError(
+            PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
+          );
+        await options.onPartnerCertificatePinned?.(presented);
+        return minimalExchangeResult({
+          partnerTerms: getDefaultLinkageTerms(
+            "Managed re-run partner fixture",
+          ),
+        });
+      },
+    );
+
+    const run = runDriver(new AbortController().signal, undefined, {
+      ...RECORD,
+      exchangeFile: on.exchangeFile,
+      signingIdentity: on.signingIdentity,
+    });
+
+    await expect(run).rejects.toThrow(
+      PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
+    );
+    const options = runOptions();
+    expect(options.signer).toBe(SIGNER);
+    expect(options.partnerFingerprint).toBe(PARTNER);
+    expect(mockedPersistPin).not.toHaveBeenCalled();
   });
 
   test("an exchange that signs nothing reads no identity and passes no signer", async () => {

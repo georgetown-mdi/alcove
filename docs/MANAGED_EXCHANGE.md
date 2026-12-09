@@ -94,10 +94,14 @@ included. The console does not show it.
   name needs a new identity.
 - **Turning it on.** Your partner has to sign receipts for this exchange too,
   or each run stops. The first signed run takes the certificate your partner
-  presents and checks every later run against it.
+  presents and checks every later run against it. Where the exchange already
+  holds your partner's fingerprint, from before signing was turned off, runs
+  check against that one instead, and a partner who has changed browsers or
+  keys since needs a re-invite.
 - **Turning it off.** Each run stops until your partner turns off receipts for
-  this exchange too. The exchange also forgets the fingerprint it held for
-  your partner.
+  this exchange too. The exchange keeps the fingerprint it holds for your
+  partner, so turning signing back on checks the same certificate. A
+  re-invite replaces it.
 - **Choosing another identity.** Your partner's runs check the identity this
   exchange signed with before, and refuse another. After saving, re-invite
   your partner, or ask them to re-invite you, so their runs take the new one.

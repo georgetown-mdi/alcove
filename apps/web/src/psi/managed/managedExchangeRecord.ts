@@ -3206,26 +3206,29 @@ export interface ManagedExchangeLocalEdits {
 
 /**
  * The record fields a receipt-setting edit sets: the browser identity and a
- * `certificate` signing block keeping the partner pin a certificate block
- * already holds, or, for `null`, no identity and no signing block.
+ * `certificate` signing block, or, for `null`, no identity and a `none` block.
+ * Either keeps the partner pin the signing block holds in any mode, so turning
+ * signing off and on again checks the partner against it; a `none` block with
+ * no pin to keep is left out. A re-invite removes the pin
+ * ({@link signingWithoutPartnerPin}); this edit never does.
  */
 function signingWithIdentity(
   exchangeFile: ExchangeSpec,
   fingerprint: string | null,
 ): Pick<ManagedExchangeRecord, "exchangeFile" | "signingIdentity"> {
   const { signing, ...rest } = exchangeFile;
+  const pin = signing?.partnerFingerprint;
+  const kept = pin !== undefined ? { partnerFingerprint: pin } : {};
   if (fingerprint === null)
-    return { exchangeFile: rest, signingIdentity: NO_SIGNING_IDENTITY };
-  const pin =
-    signing?.mode === "certificate" ? signing.partnerFingerprint : undefined;
+    return {
+      exchangeFile:
+        pin === undefined
+          ? rest
+          : { ...rest, signing: { mode: "none", ...kept } },
+      signingIdentity: NO_SIGNING_IDENTITY,
+    };
   return {
-    exchangeFile: {
-      ...rest,
-      signing: {
-        mode: "certificate",
-        ...(pin !== undefined ? { partnerFingerprint: pin } : {}),
-      },
-    },
+    exchangeFile: { ...rest, signing: { mode: "certificate", ...kept } },
     signingIdentity: { kind: "browser", fingerprint },
   };
 }

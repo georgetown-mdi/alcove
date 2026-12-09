@@ -4390,7 +4390,7 @@ describe("an exchange that signs its receipts", () => {
     });
   });
 
-  test("the receipt setting turned off drops the identity and the signing block, pin and all", () => {
+  test("the receipt setting turned off drops the identity and keeps the partner pin in a none block", () => {
     const record = buildManagedExchangeRecord(signingFields());
 
     const off = applyManagedExchangeLocalEdits(record, {
@@ -4398,9 +4398,73 @@ describe("an exchange that signs its receipts", () => {
     });
 
     expect(off.signingIdentity).toEqual(NO_SIGNING_IDENTITY);
-    expect(off.exchangeFile.signing).toBeUndefined();
+    expect(off.exchangeFile.signing).toEqual({
+      mode: "none",
+      partnerFingerprint: PARTNER_FINGERPRINT,
+    });
     expect(managedSigningFingerprint(off)).toBeUndefined();
     expect(runnableManagedExchange(off)).toBe(true);
+  });
+
+  test("the receipt setting turned off with no partner pin leaves no signing block", () => {
+    const record = buildManagedExchangeRecord(signingFields(null));
+
+    const off = applyManagedExchangeLocalEdits(record, {
+      signingIdentity: null,
+    });
+
+    expect(off.exchangeFile.signing).toBeUndefined();
+    expect(off.signingIdentity).toEqual(NO_SIGNING_IDENTITY);
+  });
+
+  test("the receipt setting turned off and on again restores the partner pin, which a run never replaces", () => {
+    const off = applyManagedExchangeLocalEdits(
+      buildManagedExchangeRecord(signingFields()),
+      { signingIdentity: null },
+    );
+
+    const on = runnableManagedExchangeOrRefuse(
+      applyManagedExchangeLocalEdits(off, {
+        signingIdentity: SIGNING_FINGERPRINT,
+      }),
+    );
+
+    expect(on.exchangeFile.signing).toEqual({
+      mode: "certificate",
+      partnerFingerprint: PARTNER_FINGERPRINT,
+    });
+    expect(on.signingIdentity).toEqual({
+      kind: "browser",
+      fingerprint: SIGNING_FINGERPRINT,
+    });
+    expect(() =>
+      applyManagedExchangePartnerSigningPin(on, `${"Q".repeat(42)}A`),
+    ).toThrow(/never replaces/);
+  });
+
+  test("a re-invite while signing is off drops the kept pin, so signing turned on again adopts at first contact", () => {
+    const off = runnableManagedExchangeOrRefuse(
+      applyManagedExchangeLocalEdits(
+        buildManagedExchangeRecord(signingFields()),
+        { signingIdentity: null },
+      ),
+    );
+
+    const reinvited = applyManagedExchangeReinviteRotation(
+      off,
+      {
+        sharedSecret: generateSharedSecret(),
+        expires: null,
+        signalingServer: { host: "signaling.example.org" },
+      },
+      TEST_RETIRED,
+    );
+    expect(reinvited.exchangeFile.signing).toEqual({ mode: "none" });
+
+    const on = applyManagedExchangeLocalEdits(reinvited, {
+      signingIdentity: SIGNING_FINGERPRINT,
+    });
+    expect(on.exchangeFile.signing).toEqual({ mode: "certificate" });
   });
 
   test("the receipt setting turned on signs with an unpinned certificate block, which the first contact pins", () => {

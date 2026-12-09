@@ -54,25 +54,33 @@ export function receiptSettingEdit(
 
 /** What the page says about the partner's runs after a change, or `undefined`
  * where it changes nothing on their side worth saying. `side` is this party's:
- * only the inviter can re-invite. */
+ * only the inviter can re-invite. `partnerPinned` is whether the exchange
+ * holds the partner's certificate fingerprint, which turning signing off
+ * keeps. */
 export function receiptSettingPartnerNote(
   change: ReceiptSettingChange,
   side: "inviter" | "acceptor",
+  partnerPinned: boolean,
 ): string | undefined {
   switch (change) {
     case "none":
       return undefined;
     case "turn-on":
-      return (
-        "Your partner has to sign receipts for this exchange too: each run " +
-        "stops if they do not. The first run accepts the certificate your " +
-        "partner signs with, and later runs refuse any other."
-      );
+      return partnerPinned
+        ? "Your partner has to sign receipts for this exchange too: each run " +
+            "stops if they do not. Runs check your partner's certificate " +
+            "against the one recorded earlier and refuse any other. If your " +
+            "partner has changed browsers or keys since, " +
+            (side === "inviter"
+              ? "re-invite them."
+              : "ask them to re-invite you.")
+        : "Your partner has to sign receipts for this exchange too: each run " +
+            "stops if they do not. The first run accepts the certificate " +
+            "your partner signs with, and later runs refuse any other.";
     case "turn-off":
       return (
         "Each run stops until your partner turns off receipts for this " +
-        "exchange too. This also forgets the certificate your partner " +
-        "signs with."
+        "exchange too."
       );
     case "switch":
       return (
