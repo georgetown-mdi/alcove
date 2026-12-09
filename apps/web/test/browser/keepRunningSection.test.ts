@@ -237,12 +237,8 @@ describe("the install offer", () => {
       .element(page.getByText("Alcove is installed.", { exact: false }))
       .toBeInTheDocument();
     await expect
-      .element(
-        page.getByText("download this exchange's backup here", {
-          exact: false,
-        }),
-      )
-      .toBeInTheDocument();
+      .element(page.getByText("Import a file", { exact: false }))
+      .not.toBeInTheDocument();
   });
 });
 

@@ -40,21 +40,20 @@ export const INSTALL_OFFER_COPY: Record<InstallOffer, string> = {
 
 /**
  * The sentence under an install offer that sends the operator to the browser's
- * own command, or that follows an install from this page: the app Safari adds
- * keeps its own storage, so it starts without this exchange. `undefined` where
- * this page is the installed app or shows the install button. An exchange run
+ * own command: the app Safari adds keeps its own storage, so it starts without
+ * this exchange. `undefined` wherever the offer is not the instructions: in the
+ * installed app, beside the install button, and after an install from this page
+ * (a Chromium install, which shares the browser profile's storage). An exchange run
  * over SFTP has no backup to move into it (`backupAvailable` false).
  */
 export function separateStorageNote(
   offer: InstallOffer,
   options: { backupAvailable: boolean },
 ): string | undefined {
-  if (offer !== "instructions" && offer !== "installedFromThisPage") {
-    return undefined;
-  }
+  if (offer !== "instructions") return undefined;
   return options.backupAvailable
-    ? "An app added from Safari starts without the exchanges saved in Safari: download this exchange's backup here, then choose Import a file on Recurring exchanges in the app."
-    : "An app added from Safari starts without the exchanges saved in Safari, and an exchange run over SFTP has no backup to move into it, so run this one from Safari.";
+    ? "An app added from Safari starts without the exchanges saved in Safari: choose Download a backup on this page, then choose Import a file on Recurring exchanges in the app."
+    : "An app added from Safari starts without the exchanges saved in Safari, and an exchange run over SFTP has no backup to move into it, so in Safari run this one in the browser, not in an app added with Add to Dock.";
 }
 
 /** One line of the keep-running checklist. `done` is present only for an item

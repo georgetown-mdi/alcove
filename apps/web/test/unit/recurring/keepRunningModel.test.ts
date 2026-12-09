@@ -45,19 +45,21 @@ describe("installOffer", () => {
 });
 
 describe("separateStorageNote", () => {
-  test("follows the browser's own install route and an install from this page", () => {
-    for (const offer of ["instructions", "installedFromThisPage"] as const) {
-      expect(separateStorageNote(offer, { backupAvailable: true })).toContain(
-        "Import a file",
-      );
-      expect(separateStorageNote(offer, { backupAvailable: false })).toContain(
-        "run this one from Safari",
-      );
-    }
+  test("follows the browser's own install route", () => {
+    expect(
+      separateStorageNote("instructions", { backupAvailable: true }),
+    ).toContain("Import a file");
+    expect(
+      separateStorageNote("instructions", { backupAvailable: false }),
+    ).toContain("not in an app added with Add to Dock");
   });
 
-  test("is absent in the installed app and beside the install button", () => {
-    for (const offer of ["installedRuntime", "button"] as const) {
+  test("is absent in the installed app, beside the install button, and after an install from this page", () => {
+    for (const offer of [
+      "installedRuntime",
+      "button",
+      "installedFromThisPage",
+    ] as const) {
       expect(
         separateStorageNote(offer, { backupAvailable: true }),
       ).toBeUndefined();
