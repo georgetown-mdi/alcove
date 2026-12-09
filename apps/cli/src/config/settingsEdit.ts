@@ -70,7 +70,8 @@ const TERMS_BLOCK_SPEC_KEYS = {
 /** A terms block `--terms-file` writes. */
 export type TermsBlockName = keyof typeof TERMS_BLOCK_SPEC_KEYS;
 
-const TERMS_BLOCK_NAMES = Object.keys(
+/** Every block `--terms-file` writes. */
+export const TERMS_BLOCK_NAMES = Object.keys(
   TERMS_BLOCK_SPEC_KEYS,
 ) as ReadonlyArray<TermsBlockName>;
 
@@ -249,7 +250,10 @@ export function persistOwnSettings(
           if (!doc.has(name)) continue;
           doc.delete(name);
         } else {
-          doc.set(name, doc.createNode(value));
+          doc.set(
+            name,
+            doc.createNode(value, { aliasDuplicateObjects: false }),
+          );
         }
         blockChanges.push({ name, removed: value === null });
       }

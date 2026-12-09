@@ -1554,6 +1554,10 @@ export const SIGNING_IDENTITY_FILE_NAME = ".alcove-signing-identity.json";
  * job's `alcove.yaml` (`termsProposalPath` in `apps/cli/src/termsChange.ts`). */
 export const TERMS_PROPOSAL_FILE_NAME = "alcove.proposed-terms";
 
+/** The copy of `alcove.yaml` that earlier console builds left beside it. It
+ * can hold inline credentials, so it is never listed as an input. */
+export const PREVIOUS_CONFIGURATION_FILE_NAME = "alcove.yaml.previous";
+
 /** The `reason` of a save refused because the mounted `alcove.yaml` is not
  * the file the console opened or last saved (`PUT` or `POST
  * /api/jobs/config`). */

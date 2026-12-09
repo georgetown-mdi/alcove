@@ -206,6 +206,7 @@ describe("GET /api/jobs/mounts/folder/entries", () => {
     const dataRoot = enable();
     fs.writeFileSync(path.join(dataRoot, ".alcove.key"), "secret");
     fs.writeFileSync(path.join(dataRoot, "alcove.yaml"), "x");
+    fs.writeFileSync(path.join(dataRoot, "alcove.yaml.previous"), "x");
     fs.writeFileSync(path.join(dataRoot, "alcove-certificate.json"), "x");
     fs.writeFileSync(
       path.join(dataRoot, ".alcove-signing-identity.json"),

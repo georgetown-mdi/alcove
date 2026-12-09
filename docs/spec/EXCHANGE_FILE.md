@@ -140,7 +140,10 @@ that promises, and what it does not, is bounded:
   it does not change keeps its bytes and comments. The console's save of an
   opened configuration runs that command, on any channel, so it keeps them
   too. A terms block `--terms-file` replaces is written whole, and is left
-  as the file states it where it loads to the same block. A comment on the line of a
+  as the file states it where it loads to the same block. The terms file is
+  read with the configuration's parse rules, which accept anchors, aliases,
+  and custom tags and refuse duplicate keys, and a block written from it has
+  its values expanded, with no anchor or alias. A comment on the line of a
   single value the edit changes is kept. What such an edit loses -- a comment
   on the line of a list or mapping it replaces, a flow collection rewritten
   whole, an escaped value in a rewritten flow mapping spelled another way --

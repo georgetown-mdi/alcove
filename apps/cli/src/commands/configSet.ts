@@ -17,6 +17,7 @@ import {
   changesPartnerTerms,
   persistOwnSettings,
   readTermsFile,
+  TERMS_BLOCK_NAMES,
   type SettingChange,
   type SettingEdit,
   type SettingValue,
@@ -286,6 +287,12 @@ const REFUSED_FLAGS: Readonly<Record<string, RefusalCategory>> = {
   "outbound-path": "path",
 };
 
+/** The block of the terms each flag in {@link REFUSED_FLAGS} refused as terms sets. */
+const TERMS_FLAG_BLOCKS: Readonly<Record<string, string>> = {
+  identity: "linkage_terms",
+  "linkage-strategy": "linkage_terms",
+};
+
 const CREDENTIAL_KEYS = new Set([
   "password",
   "private_key",
@@ -331,6 +338,17 @@ function keyCategory(keyPath: readonly string[]): RefusalCategory {
   return FOLDER_PATH_KEYS.has(joined) ? "path" : "other";
 }
 
+/** The block of the terms `name`, a key or a `--` flag, belongs to. */
+function termsBlockOf(name: string): string {
+  if (name.startsWith("--")) {
+    const flag = name.slice(2);
+    return Object.hasOwn(TERMS_FLAG_BLOCKS, flag)
+      ? TERMS_FLAG_BLOCKS[flag]
+      : flag;
+  }
+  return keyPathOf(name)[0];
+}
+
 /** The refusal of `name`, a key or a flag, by its category. */
 function refusalFor(category: RefusalCategory, name: string): UsageError {
   switch (category) {
@@ -345,17 +363,19 @@ function refusalFor(category: RefusalCategory, name: string): UsageError {
         `${name} is not set in alcove.yaml: the shared secret and its ` +
           "expiry are kept in the key file, and Alcove rotates them.",
       );
-    case "terms":
+    case "terms": {
+      const block = termsBlockOf(name);
       return new UsageError(
         `${name} is part of the terms you agree with your partner, which ` +
-          (name.startsWith("expected_partner_deduplicate")
-            ? `${CONFIG_SET_INVOCATION} does not change. Change the terms ` +
-              "in alcove.yaml"
-            : `${CONFIG_SET_INVOCATION} changes only as a whole block. ` +
-              "Change the terms in alcove.yaml, or give the block with " +
-              "--terms-file") +
+          ((TERMS_BLOCK_NAMES as ReadonlyArray<string>).includes(block)
+            ? `${CONFIG_SET_INVOCATION} changes only as a whole block. ` +
+              `Change the terms in alcove.yaml, or give the ${block} block ` +
+              "with --terms-file"
+            : `${CONFIG_SET_INVOCATION} does not change. Change the terms ` +
+              "in alcove.yaml") +
           `, then run alcove update: ${TERMS_CHANGE_DOC_URL}`,
       );
+    }
     case "path":
       return new UsageError(
         `${name} names a path, which ${CONFIG_SET_INVOCATION} does not ` +

@@ -598,7 +598,7 @@ alcove config set --polling-frequency 30s
 - **`--retain-files`** also writes `lockless_rendezvous: true` and `timestamp_in_filename: true` where neither the file nor the command states them, as the flag does for one run.
 - **`--identity-file`** is written only where the configuration names no signing identity file. A file it already names is neither replaced nor removed; to use another, edit `signing.identity_file` yourself.
 - **The channel.** `--polling-frequency`, the file handling flags, and `connection.options.unexpected_files` apply only to `sftp` and `filedrop`, and `--connection-per-poll` only to `sftp`. On another channel they are refused, naming the file's channel.
-- **`--terms-file FILE`** replaces whole terms blocks. `FILE` is YAML (JSON is YAML too) holding any of `linkage_terms`, `metadata`, and `standardization`, spelled as in `alcove.yaml`. Each block it states replaces the configuration's block where the two differ once loaded, and `null` removes the block; a block that is the same keeps the file's own text and comments. Any other top-level key is refused by name, as is a file that is not a mapping or states no block. It can be given with setting flags, and one write makes them all. Where the terms you agree with your partner or the columns you disclose changed, the command says on stderr to run `alcove update` and send your partner what it prints ([Changing the terms](#changing-the-terms-of-an-established-partnership)).
+- **`--terms-file FILE`** replaces whole terms blocks. `FILE` is YAML (JSON is YAML too) holding any of `linkage_terms`, `metadata`, and `standardization`, spelled as in `alcove.yaml`. Each block it states replaces the configuration's block where the two differ once loaded, and `null` removes the block; a block that is the same keeps the file's own text and comments. `FILE` is read with the same parse rules as `alcove.yaml`, and a block written from it has its values expanded, with no anchor or alias. Any other top-level key is refused by name, as is a file that is not a mapping or states no block. It can be given with setting flags, and one write makes them all. Where the terms you agree with your partner or the columns you disclose changed, the command says on stderr to run `alcove update` and send your partner what it prints ([Changing the terms](#changing-the-terms-of-an-established-partnership)).
 
 ### What it refuses
 
@@ -614,8 +614,9 @@ Each of these is refused by name (exit 64), and nothing is written. Change it in
 
 - The command reads no key file and resolves no `@path` reference, so it runs where the credentials are not present.
 - It refuses a file that does not load as `alcove exchange` loads it, and loads the edited file again before writing it. One that would not load, such as `--retain-files` beside `lockless_rendezvous: false`, is refused naming the setting, and the file is left unchanged.
-- It edits the file in place as the other commands do ([Configuration](#configuration)): every line it does not change keeps its bytes and comments. The written file is owner-only.
-- Where the file already states every value given, nothing is written.
+- It edits the file in place as the other commands do ([Configuration](#configuration)): every line it does not change keeps its bytes and comments. A file it changes is written owner-only.
+- Where the file already states every value given, nothing is written and the file keeps its permissions.
+- Where `alcove.yaml` is a link, the command replaces the link with a regular owner-only file and leaves the file the link named unchanged.
 - It lists each setting it changed on stderr, or in the `--log-file`, with the value before and after, and each terms block as `replaced` or `removed`. Nothing goes to stdout.
 
 ## Changing the terms of an established partnership

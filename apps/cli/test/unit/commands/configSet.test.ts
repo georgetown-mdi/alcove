@@ -369,6 +369,26 @@ describe("each refused category is refused by name, with nothing written", () =>
       "--identity is part of the terms",
     ],
     [
+      "the identity flag names its block",
+      ["--identity", "Agency A"],
+      "or give the linkage_terms block with --terms-file",
+    ],
+    [
+      "a linkage term names its block",
+      ["linkage_terms.deduplicate=true"],
+      "or give the linkage_terms block with --terms-file",
+    ],
+    [
+      "the metadata names its block",
+      ["--unset", "metadata"],
+      "or give the metadata block with --terms-file",
+    ],
+    [
+      "the expected partner deduplicate setting",
+      ["expected_partner_deduplicate=true"],
+      "expected_partner_deduplicate is part of the terms you agree with your partner, which alcove config set does not change",
+    ],
+    [
       "a folder path",
       ["connection.path=/mnt/other"],
       "connection.path names a path",
@@ -978,6 +998,27 @@ describe("--terms-file", () => {
     ]);
     expect(exit).toBe("exit:64");
     expect(fs.readFileSync(configFile, "utf8")).toBe(WEBRTC);
+  });
+
+  test("a terms file sharing a node through an anchor writes the values, with no anchor or alias", async () => {
+    seed(FILEDROP);
+    const { exit } = await runSet([
+      "--terms-file",
+      termsFile(
+        LINKAGE_TERMS.replace(
+          "  linkage_keys:\n    - name: SSN\n      elements:\n        - field: ssn\n",
+          "  linkage_keys:\n" +
+            "    - name: SSN\n      elements: &ssn_elements\n        - field: ssn\n" +
+            "    - name: SSN again\n      elements: *ssn_elements\n",
+        ),
+      ),
+    ]);
+    expect(exit).toBe("");
+    const written = fs.readFileSync(configFile, "utf8");
+    expect(written).not.toMatch(/[&*]/);
+    expect(
+      loaded().linkageTerms?.linkageKeys.map((key) => key.elements),
+    ).toEqual([[{ field: "ssn" }], [{ field: "ssn" }]]);
   });
 
   test("refuses a block defined with a YAML anchor", async () => {
