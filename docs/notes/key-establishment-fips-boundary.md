@@ -458,19 +458,17 @@ the other's key, and a linkage key built from too little PII is open to brute
 force
 ([SECURITY_DESIGN.md](../SECURITY_DESIGN.md#private-set-intersection)).
 
-**What stays unestablished.** The spec does not state the cipher's algebra: it
-does not say that an element is the hashed value's curve point multiplied by
-the party's scalar. The algorithm inventory in
-[COMPLIANCE.md](../COMPLIANCE.md#cryptographic-algorithm-inventory) describes
-that construction, and its note 1 states that the hash to the curve is read
-from the engine's C++ source, not measured on the shipped binary: a reading
-of source, not a statement of the spec. So the spec does not establish that
-solving the discrete log on P-256 recovers a party's scalar from the elements
-a transcript contains. If it
-does, removing the scalars leaves the hashed values, which a dictionary search
-over candidate identifiers matches: the brute force a weak linkage key is
-already open to, extended to every linkage key. That chain is a stated limit,
-not a finding.
+**What the spec establishes.** The spec states the cipher's algebra
+([The masking map](../spec/PROTOCOL.md#the-masking-map)): an element is the
+hashed value's curve point, found by try-and-increment over SHA-256 on P-256,
+multiplied by the party's scalar, and a known answer computed with Node's
+`crypto` measures the shipped engine against that map on both backends
+([COMPLIANCE.md](../COMPLIANCE.md#cryptographic-algorithm-inventory), note 1).
+So solving the discrete log on P-256 recovers a party's scalar from the
+elements a transcript contains, and removing the scalars leaves the hashed
+values, which a dictionary search over candidate identifiers matches: the
+brute force a weak linkage key is already open to, extended to every linkage
+key. That chain is a stated limit, not a finding.
 
 **Per exchange type**, what a recorder who can solve the discrete log reaches:
 

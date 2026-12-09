@@ -216,7 +216,7 @@ How to read the columns:
 
 Notes:
 
-1. The P-256 group and the scalars from BoringSSL's generator are stated in [PROTOCOL.md](spec/PROTOCOL.md#psi-base-function). The hash to the curve is Private Join and Compute's `ECCommutativeCipher` over `prime256v1` with `HashType::SHA256`: SHA-256 hashes the value into an x-coordinate, a rejected x is hashed again until it lies on the curve, and the point takes the even y. The library offers the RFC 9380 map as a separate hash type, which the engine does not use. The map is read from the C++ source at the commits the vendored engine is built from and stated in [The masking map](spec/PROTOCOL.md#the-masking-map). The vendored package ships compiled code only, so the shipped binary is measured against that map by the known answer in the pinning-check column.
+1. The P-256 group and the scalars from BoringSSL's generator are stated in [PROTOCOL.md](spec/PROTOCOL.md#psi-base-function). The hash to the curve is read from the C++ source at the commits the vendored engine is built from and stated in [The masking map](spec/PROTOCOL.md#the-masking-map). The vendored package ships compiled code only, so the shipped binary is measured against that map by the known answer in the pinning-check column.
 2. Each row was checked against the code at these paths:
    - PSI group: `packages/core/src/psi/psiEngine.ts` and `psiBackend.ts`.
    - Key agreement and the Noise chaining KDF: `packages/core/src/kex.ts`.

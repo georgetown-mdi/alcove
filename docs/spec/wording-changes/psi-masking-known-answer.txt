@@ -13,5 +13,5 @@
 - - -> This is the 33-byte element `PSI_ELEMENT_BYTES` names.
 - - -> Re-masking a partner's element decodes the compressed point and multiplies it by k, so masking under k_a and then k_b gives the masking under k_a * k_b mod n.
 - - -> The engine reads a key as an unsigned big-endian integer of any length and refuses one outside [1, n) (`ECCommutativeCipher::CreateFromKey`, `ECGroup::CheckPrivateKey`).
-- - -> It writes a key back as big-endian bytes with no leading zero bytes, so an exported key can be shorter than 32 bytes.
+- - -> It writes a key back as 32 big-endian bytes, padded on the left with zero bytes.
 - - -> `packages/core/test/psi/psiMaskingKnownAnswer.test.ts` recomputes this map and the multiplication with Node's `crypto` and checks the engine's masked and re-masked elements against them on both backends.
