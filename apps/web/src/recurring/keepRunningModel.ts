@@ -43,17 +43,11 @@ export const INSTALL_OFFER_COPY: Record<InstallOffer, string> = {
  * own command: the app Safari adds keeps its own storage, so it starts without
  * this exchange. `undefined` wherever the offer is not the instructions: in the
  * installed app, beside the install button, and after an install from this page
- * (a Chromium install, which shares the browser profile's storage). An exchange run
- * over SFTP has no backup to move into it (`backupAvailable` false).
+ * (a Chromium install, which shares the browser profile's storage).
  */
-export function separateStorageNote(
-  offer: InstallOffer,
-  options: { backupAvailable: boolean },
-): string | undefined {
+export function separateStorageNote(offer: InstallOffer): string | undefined {
   if (offer !== "instructions") return undefined;
-  return options.backupAvailable
-    ? "An app added from Safari starts without the exchanges saved in Safari: choose Download a backup on this page, then choose Import a file on Recurring exchanges in the app."
-    : "An app added from Safari starts without the exchanges saved in Safari, and an exchange run over SFTP has no backup to move into it, so in Safari run this one in the browser, not in an app added with Add to Dock.";
+  return "An app added from Safari starts without the exchanges saved in Safari: choose Download a backup on this page, then choose Import a file on Recurring exchanges in the app.";
 }
 
 /** One line of the keep-running checklist. `done` is present only for an item

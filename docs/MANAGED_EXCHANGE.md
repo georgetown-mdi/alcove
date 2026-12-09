@@ -243,9 +243,10 @@ A scheduled exchange's page has a **Keep it running** section:
     Edge, also the menu > **More tools** > **Apps** > **Install Alcove**.
   - **Safari on a Mac**: **File** > **Add to Dock**. The app it adds keeps its
     own storage, so it starts without the exchanges saved in Safari: download
-    the exchange's backup in Safari and import it in the app. An exchange run
-    over SFTP has no backup, so it cannot be moved into that app. The section
-    says so beside its install sentence.
+    the exchange's backup in Safari and import it in the app (an SFTP exchange
+    signs in there with a new key, as [An exchange run over
+    SFTP](#an-exchange-run-over-sftp) says). The section says so beside its
+    install sentence.
 - **The checklist** of what a run with nobody present needs: the installed app
   with this exchange in it, start at sign-in or the app opened before each
   window, the computer awake and online during the window, the same browser

@@ -12,7 +12,6 @@ import {
   workingDirectoryGrantSupported,
 } from "@psi/managed/managedWorkingDirectory";
 import { isInstalledRuntime as installedRuntime } from "@utils/installedRuntime";
-import { managedBackupApplies } from "@psi/managed/managedBackupState";
 
 import { alertRoleFor } from "@theme";
 import styles from "@styles/app.module.css";
@@ -62,9 +61,7 @@ export function KeepRunningSection({
     installedFromThisPage: install.installedFromThisPage,
     promptAvailable: install.available,
   });
-  const storageNote = separateStorageNote(offer, {
-    backupAvailable: managedBackupApplies(record),
-  });
+  const storageNote = separateStorageNote(offer);
   const checklist = keepRunningChecklist({
     installedRuntime: installed,
     folderGrantSupported: workingDirectoryGrantSupported(),
