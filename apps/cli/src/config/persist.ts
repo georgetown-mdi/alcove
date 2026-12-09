@@ -705,10 +705,20 @@ export function persistFilledPayloadReceive(
 }
 
 /**
+ * What `alcove update` states when {@link persistStatedPayloadSend} refuses
+ * its write for a YAML anchor, alias, or merge key: the write is part of
+ * making the update.
+ */
+export const TERMS_UPDATE_PAYLOAD_SEND_ANCHOR_REFUSAL =
+  "the terms update, which writes the columns your metadata discloses " +
+  `there, was not made. ${ANCHOR_REMEDY}`;
+
+/**
  * Write `linkage_terms.payload.send` into an existing `alcove.yaml`: the
  * columns an invitation or terms update minted from the configuration states
  * this party sends, from its `metadata`, where the terms left the list unset
- * or named other columns, through {@link editConfigInPlace}.
+ * or named other columns, through {@link editConfigInPlace}. A write refused
+ * for a YAML anchor, alias, or merge key ends with `anchorRefusal`.
  *
  * @throws when the file cannot be read, parsed, or written, or holds no
  *   `linkage_terms` mapping.
@@ -716,6 +726,7 @@ export function persistFilledPayloadReceive(
 export function persistStatedPayloadSend(
   configPath: string,
   send: NonNullable<Payload["send"]>,
+  anchorRefusal?: string,
 ): void {
   const field = ["linkage_terms", "payload", "send"];
   editConfigInPlace(
@@ -728,7 +739,7 @@ export function persistStatedPayloadSend(
         doc.createNode(send.map((column) => snakeizeKeys(column))),
       );
     },
-    { writes: [field] },
+    { writes: [field], ...(anchorRefusal !== undefined && { anchorRefusal }) },
   );
 }
 
