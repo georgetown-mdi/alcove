@@ -470,14 +470,60 @@ describe("a webrtc configuration naming a WebSocket relay", () => {
 });
 
 describe("the signing block a hand-back writes", () => {
-  test("turning signing off writes no block", () => {
+  test("turning signing off keeps the identity and the partner pin beside mode none", () => {
     const dir = mountHolding(webrtcDocument());
     const opened = readBack(dir);
     handBackMountedConfiguration(dir, {
       ...unchangedHandBack(opened),
       signing: { mode: "none" },
     });
+    expect(readBack(dir).signing).toEqual({
+      mode: "none",
+      identityFile: "/home/county/.alcove/identity.json",
+      partnerFingerprint: PARTNER_FINGERPRINT,
+    });
+  });
+
+  test("switching to session-derived keeps the identity and the partner pin", () => {
+    const dir = mountHolding(webrtcDocument());
+    const opened = readBack(dir);
+    handBackMountedConfiguration(dir, {
+      ...unchangedHandBack(opened),
+      signing: { mode: "session-derived" },
+    });
+    expect(readBack(dir).signing).toEqual({
+      mode: "session-derived",
+      identityFile: "/home/county/.alcove/identity.json",
+      partnerFingerprint: PARTNER_FINGERPRINT,
+    });
+  });
+
+  test("turning signing off on a file with no signing block writes none", () => {
+    const dir = mountHolding(webrtcDocument({ signing: undefined }));
+    const opened = readBack(dir);
+    handBackMountedConfiguration(dir, {
+      ...unchangedHandBack(opened),
+      signing: { mode: "none" },
+    });
     expect(readBack(dir).signing).toBeUndefined();
+    expect(parseYaml(mountedText(dir))).not.toHaveProperty("signing");
+  });
+
+  test("turning signing off and on again holds the original pin and identity", () => {
+    const dir = mountHolding(webrtcDocument());
+    handBackMountedConfiguration(dir, {
+      ...unchangedHandBack(readBack(dir)),
+      signing: { mode: "none" },
+    });
+    handBackMountedConfiguration(dir, {
+      ...unchangedHandBack(readBack(dir)),
+      signing: { mode: "certificate" },
+    });
+    expect(readBack(dir).signing).toEqual({
+      mode: "certificate",
+      identityFile: "/home/county/.alcove/identity.json",
+      partnerFingerprint: PARTNER_FINGERPRINT,
+    });
   });
 
   test("turning it on names the console's identity where a file stating a relay names none", () => {

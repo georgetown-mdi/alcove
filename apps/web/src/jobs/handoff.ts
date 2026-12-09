@@ -596,8 +596,12 @@ export function handBackConfigDocument(
  * the operator's own, and where the file names none, or only the placeholder,
  * names `inPlaceIdentityFile` for a file the console runs here and the
  * placeholder identity for one completed elsewhere, and keeps the file's
- * partner pin, since no browser request states one; `none` writes no block,
- * the CLI's "sign nothing".
+ * partner pin, since no browser request states one. Any other choice over a
+ * file with a `signing` block changes only `mode` and keeps the block's other
+ * fields (the pin, the identity path), the block `alcove config set
+ * signing.mode` leaves, so signing turned off and on again keeps the pin.
+ * `none` over a file with no `signing` block writes none, the CLI's "sign
+ * nothing".
  */
 function handBackSigning(
   choice: JobHandBackSigning,
@@ -620,6 +624,7 @@ function handBackSigning(
         : {}),
     };
   if (mounted !== undefined && mounted.mode === choice.mode) return mounted;
+  if (mounted !== undefined) return { ...mounted, mode: choice.mode };
   return choice.mode === "none" ? undefined : { mode: choice.mode };
 }
 
