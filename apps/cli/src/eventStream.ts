@@ -21,6 +21,7 @@ import type {
   HandshakeSecretKind,
   PayloadColumnsChange,
   ResolvedMatching,
+  TermsDelta,
 } from "@alcove/core";
 
 import {
@@ -36,6 +37,7 @@ import {
 import type {
   ErrorEvent,
   ErrorEventColumnsChange,
+  ErrorEventTermsChange,
   ErrorPhase,
   ExchangeErrorCategory,
   MetricsEvent,
@@ -381,7 +383,24 @@ function causeFieldOf(error: unknown): Pick<ErrorEvent, "cause"> {
 function termsChangeFieldOf(error: unknown): Pick<ErrorEvent, "termsChange"> {
   const notTaken = termsChangeNotTakenOf(error);
   if (notTaken === undefined) return {};
-  const { delta } = notTaken;
+  return {
+    termsChange: {
+      proposalWritten: notTaken.proposalWritten,
+      ...termsDeltaStreamFields(notTaken.delta),
+    },
+  };
+}
+
+/**
+ * `delta` as the {@link ErrorEvent.termsChange} field states it, apart from
+ * `proposalWritten`: copied field by field, every partner-chosen string
+ * escaped as stderr's display of the same change escapes it
+ * (`displayTermsChange`). `alcove apply --dry-run` prints its change list in
+ * the same shape.
+ */
+export function termsDeltaStreamFields(
+  delta: TermsDelta,
+): Omit<ErrorEventTermsChange, "proposalWritten"> {
   const columns = (
     change: PayloadColumnsChange | undefined,
   ): ErrorEventColumnsChange | undefined =>
@@ -396,24 +415,21 @@ function termsChangeFieldOf(error: unknown): Pick<ErrorEvent, "termsChange"> {
   const received = columns(delta.received);
   const sent = columns(delta.sent);
   return {
-    termsChange: {
-      proposalWritten: notTaken.proposalWritten,
-      ...(received !== undefined ? { received } : {}),
-      ...(sent !== undefined ? { sent } : {}),
-      ...(delta.partnerDeduplicate !== undefined
-        ? {
-            partnerDeduplicate: {
-              expected: delta.partnerDeduplicate.expected,
-              presented: delta.partnerDeduplicate.presented,
-            },
-          }
-        : {}),
-      otherTerms: delta.otherTerms.map((difference) =>
-        redactAndSanitizeForDisplay(difference, {
-          maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-        }),
-      ),
-    },
+    ...(received !== undefined ? { received } : {}),
+    ...(sent !== undefined ? { sent } : {}),
+    ...(delta.partnerDeduplicate !== undefined
+      ? {
+          partnerDeduplicate: {
+            expected: delta.partnerDeduplicate.expected,
+            presented: delta.partnerDeduplicate.presented,
+          },
+        }
+      : {}),
+    otherTerms: delta.otherTerms.map((difference) =>
+      redactAndSanitizeForDisplay(difference, {
+        maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+      }),
+    ),
   };
 }
 

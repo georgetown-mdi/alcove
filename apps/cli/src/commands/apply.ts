@@ -3,6 +3,8 @@ import path from "node:path";
 
 import type { Argv, Arguments } from "yargs";
 
+import type { ErrorEventTermsChange } from "@alcove/cli-contract";
+
 import {
   assertTermsRunnable,
   changedPartnerBoundTerms,
@@ -34,6 +36,7 @@ import {
   type AcceptedInvitationTerms,
 } from "../acceptedTermsRecords";
 import { DEFAULT_CONFIG_PATH, persistTermsUpdate } from "../config";
+import { termsDeltaStreamFields } from "../eventStream";
 import { expandTilde } from "../fileUtils";
 import {
   consentSurfaceSink,
@@ -59,6 +62,7 @@ import {
 import { resolveAtSignRefs } from "../util/atSignRefs";
 import { runOrExit } from "../util/exit";
 import { assertNoUnknownOptions, singleValue } from "../util/flags";
+import { asciiSafeJsonText } from "../util/jsonLine";
 import {
   declarePositionals,
   positionalsBeforeDoubleDash,
@@ -81,6 +85,13 @@ const APPLY_CONSENT_REMEDY =
 const APPLY_NEEDS_TERMINAL =
   "apply asks you to confirm the update's terms, and standard input is not " +
   `a terminal to ask at, so nothing was changed. ${APPLY_CONSENT_REMEDY}`;
+
+const DRY_RUN_WITH_CONSENT =
+  "--dry-run shows what the update would change and applies nothing, so " +
+  "there is nothing to consent to. Run it without --consent-to-terms.";
+
+/** The `version` of the object `--dry-run` prints. */
+const DRY_RUN_OUTPUT_VERSION = 1;
 
 export function builder(cmd: Argv): Argv {
   return addLoggingOptions(
@@ -105,7 +116,9 @@ export function builder(cmd: Argv): Argv {
           "this party's configuration. The update is checked against the\n" +
           "shared secret in the key file, its terms are shown, and nothing is\n" +
           "written unless you confirm or pass --consent-to-terms. The key file\n" +
-          "and the connection block are not changed.",
+          "and the connection block are not changed. With --dry-run, it\n" +
+          "prints what the update would change as one JSON line and writes\n" +
+          "nothing.",
       )
       .option("config-file", {
         type: "string",
@@ -126,6 +139,14 @@ export function builder(cmd: Argv): Argv {
           "confirmation, so apply can run unattended or in a script. The " +
           "update's checks against the key file still run; review its terms " +
           "before using this.",
+      })
+      .option("dry-run", {
+        type: "boolean",
+        default: false,
+        describe:
+          "check the update as apply does, then print what it would change " +
+          "in the configuration as one JSON line on stdout and exit, " +
+          "writing nothing and asking nothing. Not with --consent-to-terms.",
       }),
   );
 }
@@ -215,17 +236,18 @@ function refusalOf(
   }
 }
 
-/** A column list as the change summary shows it, one escaped name a line. */
+/** A column list as the change summary states it, one escaped name a line,
+ * relative to the summary's own indent. */
 function columnLines(
   label: string,
   columns: ReadonlyArray<string> | undefined,
   notStated: string,
 ): string[] {
-  if (columns === undefined) return [`    ${label}: not stated - ${notStated}`];
-  if (columns.length === 0) return [`    ${label}: (none)`];
+  if (columns === undefined) return [`  ${label}: not stated - ${notStated}`];
+  if (columns.length === 0) return [`  ${label}: (none)`];
   return [
-    `    ${label}:`,
-    ...columns.map((column) => `      ${redactAndSanitizeForDisplay(column)}`),
+    `  ${label}:`,
+    ...columns.map((column) => `    ${redactAndSanitizeForDisplay(column)}`),
   ];
 }
 
@@ -330,20 +352,21 @@ const columnNames = (
 ): string[] | undefined => columns?.map(({ name }) => name);
 
 /**
- * State what the update changes in the configuration, ahead of the terms it
- * adopts, in the sections every front end shows a terms change in. A change
- * the comparison does not show -- the columns this party sends where the
- * partner states none it receives, the columns it receives where the
- * configuration lists none -- is stated on its own lines, and any other
- * changed term the comparison does not show by name. A received-column list
- * the update leaves unstated is shown as before and after lines, not as
- * columns removed, since the next exchange then takes whatever is sent.
+ * What the update changes in the configuration: `delta`, in the sections
+ * every front end shows a terms change in, and `stated`, the lines after
+ * them, one indent level in. A change the comparison does not show -- the
+ * columns this party sends where the partner states none it receives, the
+ * columns it receives where the configuration lists none -- is stated on its
+ * own lines, and any other changed term the comparison does not show by
+ * name. A received-column list the update leaves unstated is stated as
+ * before and after lines, not as columns removed, since the next exchange
+ * then takes whatever is sent. Every partner-chosen name in `stated` is
+ * escaped; `delta` is raw.
  */
-function displayChanges(
-  emit: ConsentSurfaceSink,
-  configPath: string,
-  changes: UpdateChanges,
-): void {
+function changeList(changes: UpdateChanges): {
+  delta: TermsDelta;
+  stated: string[];
+} {
   const {
     before,
     after,
@@ -374,6 +397,42 @@ function displayChanges(
       !comparedTerms.has(field) && !(field === "payload" && payloadShown),
   );
 
+  const stated: string[] = [];
+  if (termsDeltaIsEmpty(delta) && !showSend && unnamed.length === 0)
+    stated.push("linkage terms: no change");
+  if (unnamed.length > 0)
+    stated.push(
+      `other terms that change: ${unnamed.map(snakeCase).join(", ")}`,
+    );
+  if (firstPartnerDeduplicate !== undefined)
+    stated.push(
+      `your partner's deduplicate: recorded as ${String(firstPartnerDeduplicate)}`,
+    );
+  if (showSend)
+    stated.push(
+      "columns you send: change",
+      ...columnLines("before", sendBefore, SEND_NOT_STATED),
+      ...columnLines("after", sendAfter, SEND_NOT_STATED),
+    );
+  if (showReceive)
+    stated.push(
+      "columns you will receive: change",
+      ...columnLines("before", receiveBefore, RECEIVE_NOT_STATED),
+      ...columnLines("after", receiveAfter, RECEIVE_NOT_STATED),
+    );
+  return { delta, stated };
+}
+
+/**
+ * State what the update changes in the configuration ({@link changeList}),
+ * ahead of the terms it adopts.
+ */
+function displayChanges(
+  emit: ConsentSurfaceSink,
+  configPath: string,
+  changes: UpdateChanges,
+): void {
+  const { delta, stated } = changeList(changes);
   displayTermsDelta(
     emit,
     `Changes this update makes to ${redactAndRenderOperatorSuppliedText(
@@ -381,28 +440,26 @@ function displayChanges(
     )}:`,
     delta,
   );
-  if (termsDeltaIsEmpty(delta) && !showSend && unnamed.length === 0)
-    emit("  linkage terms: no change");
-  if (unnamed.length > 0)
-    emit(`  other terms that change: ${unnamed.map(snakeCase).join(", ")}`);
-  if (firstPartnerDeduplicate !== undefined)
-    emit(
-      `  your partner's deduplicate: recorded as ${String(firstPartnerDeduplicate)}`,
-    );
-  if (showSend) {
-    emit("  columns you send: change");
-    for (const line of columnLines("before", sendBefore, SEND_NOT_STATED))
-      emit(line);
-    for (const line of columnLines("after", sendAfter, SEND_NOT_STATED))
-      emit(line);
-  }
-  if (showReceive) {
-    emit("  columns you will receive: change");
-    for (const line of columnLines("before", receiveBefore, RECEIVE_NOT_STATED))
-      emit(line);
-    for (const line of columnLines("after", receiveAfter, RECEIVE_NOT_STATED))
-      emit(line);
-  }
+  for (const line of stated) emit(`  ${line}`);
+}
+
+/**
+ * The line `--dry-run` prints on stdout: one JSON object whose `version` is
+ * {@link DRY_RUN_OUTPUT_VERSION}, holding the change list
+ * {@link displayChanges} shows, `delta`'s fields as the event stream states a
+ * terms change (`termsDeltaStreamFields`) and `stated` as its lines.
+ */
+function dryRunLine(changes: UpdateChanges): string {
+  const { delta, stated } = changeList(changes);
+  const fields: Omit<ErrorEventTermsChange, "proposalWritten"> & {
+    version: number;
+    stated: string[];
+  } = {
+    version: DRY_RUN_OUTPUT_VERSION,
+    ...termsDeltaStreamFields(delta),
+    stated,
+  };
+  return asciiSafeJsonText(JSON.stringify(fields));
 }
 
 export async function handler(argv: Arguments): Promise<void> {
@@ -428,6 +485,8 @@ export async function handler(argv: Arguments): Promise<void> {
       const configPath = configFileFlag(argv);
       const keyPath = keyFileFlag(argv);
       const consentToTerms = argv["consent-to-terms"] === true;
+      const dryRun = argv["dry-run"] === true;
+      if (dryRun && consentToTerms) throw new UsageError(DRY_RUN_WITH_CONSENT);
 
       const existing = readPartnershipConfig(configPath);
       const identity = resolveTermsUpdateIdentity(
@@ -470,6 +529,10 @@ export async function handler(argv: Arguments): Promise<void> {
       const write = termsUpdateWrite(accepted);
 
       const changes = updateChanges(existing, update, accepted);
+      if (dryRun) {
+        process.stdout.write(`${dryRunLine(changes)}\n`);
+        return;
+      }
       if (changes.none) {
         persistTermsUpdate(configPath, write);
         log.info(
