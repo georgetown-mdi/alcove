@@ -3149,11 +3149,16 @@ const startOpenRegistrar = (host, bounds = {}, env = {}, preamble = "") =>
   );
 
 // Prints the ids the registrar's in-memory record of which address enrolled
-// each row holds, on stdout, after each change to it.
+// each row holds, on stdout, after each change to it, and after a read that
+// drops the lapsed rows.
 const REPORT_ROW_CLIENTS = `import json
 class ReportingRowClients(registrar.TokenlessRowClients):
     def report(self):
         print("row clients: " + json.dumps(sorted(self.rows)), flush=True)
+    def held_by(self, *args):
+        held = super().held_by(*args)
+        self.report()
+        return held
     def add(self, *args):
         super().add(*args)
         self.report()
@@ -3169,6 +3174,12 @@ const lastRowClients = (log) => {
   const reports = [...log.stdout.matchAll(/^row clients: (.*)$/gm)];
   return reports.length === 0 ? undefined : JSON.parse(reports.at(-1)[1]);
 };
+
+// Each state the record reported, in order.
+const rowClientsReports = (log) =>
+  [...log.stdout.matchAll(/^row clients: (.*)$/gm)].map(([, ids]) =>
+    JSON.parse(ids),
+  );
 
 const enrollWithoutToken = (port, exchangeId, key, maxAgeDays = "null") =>
   call(port, "POST", `/exchanges/${exchangeId}`, {
@@ -3991,6 +4002,49 @@ print(json.dumps({
         "exchange-3",
         "exchange-4",
       ]);
+    });
+
+    it("keeps a lapsed row's held address until the next enrollment without a token, which drops it", async () => {
+      const host = fixtureHost();
+      const { frontPort, log } = await startOpenRegistrar(
+        host,
+        { TOKENLESS_LIFETIME_SECONDS: 2 },
+        {},
+        REPORT_ROW_CLIENTS,
+      );
+      const from = (address, id, key) =>
+        callThroughFront(
+          frontPort,
+          proxyHeaderFor(address),
+          "POST",
+          `/exchanges/${id}`,
+          keyBody(key),
+        );
+      const first = await from("203.0.113.7", "exchange-1", KEY_A);
+      expect(first.status, first.text).toBe(200);
+      await vi.waitFor(() =>
+        expect(lastRowClients(log)).toEqual(["exchange-1"]),
+      );
+      await new Promise((resolveWait) =>
+        setTimeout(
+          resolveWait,
+          Math.max(
+            0,
+            Date.parse(JSON.parse(first.text).lapsesAt) - Date.now(),
+          ) + 1100,
+        ),
+      );
+      expect(lastRowClients(log)).toEqual(["exchange-1"]);
+      const reportsBefore = rowClientsReports(log).length;
+
+      const second = await from("203.0.113.8", "exchange-2", KEY_B);
+      expect(second.status, second.text).toBe(200);
+      await vi.waitFor(() =>
+        expect(rowClientsReports(log).slice(reportsBefore)).toEqual([
+          [],
+          ["exchange-2"],
+        ]),
+      );
     });
 
     it("counts an IPv6 address under its /48 for the cap on rows", async () => {
