@@ -238,7 +238,9 @@ describe("this browser's own refusal of the partner's certificate", () => {
       "<SigningIdentities onChanged={refresh} />",
     );
     const receipts = source("../../../src/console/ReceiptsCard.tsx");
-    expect(receipts).toContain(`label="Your partner's fingerprint"`);
+    // The pin is shown and never entered: no screen holds a field for it.
+    expect(receipts).not.toContain(`label="Your partner's fingerprint"`);
+    expect(receipts).not.toContain("TextInput");
     expect(receipts).toContain('label="What this exchange produces"');
     expect(receipts).toContain(
       'label: "No receipt - the ordinary unsigned record only"',

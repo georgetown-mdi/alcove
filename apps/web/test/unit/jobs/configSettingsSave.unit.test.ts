@@ -132,7 +132,6 @@ describe("the alcove config set argv", () => {
           retentionDisposition: "--filed under case 12",
           tokenMaxAgeDays: 30,
           signingMode: "certificate",
-          partnerFingerprint: "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg",
         },
       }),
     ).toEqual([
@@ -160,7 +159,6 @@ describe("the alcove config set argv", () => {
       "retention_disposition=--filed under case 12",
       "authentication.token_max_age_days=30",
       "signing.mode=certificate",
-      "--partner-fingerprint=iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg",
     ]);
   });
 

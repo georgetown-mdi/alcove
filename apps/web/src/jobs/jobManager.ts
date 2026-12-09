@@ -31,6 +31,7 @@ import {
   JOB_FILE_NAMES,
   isAcceptanceIntent,
   isJobChannel,
+  withOpenedPartnerPin,
 } from "@jobContract/intentSchemas";
 import {
   runArtifactNames,
@@ -1403,8 +1404,10 @@ export class JobManager {
       }
       const created = await createWorkdir(this.dataRoot, id);
       workdir = created.workdir;
+      // The browser sends no partner pin, so a run composed from the opened
+      // file holds the pin that file states.
       const started = await this.startJobInWorkdir(
-        intent,
+        withOpenedPartnerPin(intent, opened?.document?.signing),
         id,
         created.workdir,
         serverEntry,

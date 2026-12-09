@@ -294,7 +294,6 @@ describe("the authoring state a loaded document seeds", () => {
     expect(state.ownColumns).toBe(OWN_COLUMNS_DEFAULT);
     expect(state.receipts).toEqual({
       mode: RECEIPTS_DEFAULT.mode,
-      partnerFingerprint: RECEIPTS_DEFAULT.partnerFingerprint,
       retentionDisposition: RECEIPTS_DEFAULT.retentionDisposition,
       maxAgeEnabled: RECEIPTS_DEFAULT.maxAgeEnabled,
       maxAgeDays: RECEIPTS_DEFAULT.maxAgeDays,
@@ -302,7 +301,7 @@ describe("the authoring state a loaded document seeds", () => {
     expect(state.records).toEqual({});
   });
 
-  test("the receipts card opens on the mode the file states", () => {
+  test("the receipts card opens on the mode the file states, with its pin shown as the file's", () => {
     const state = authoringStateFromDocument(
       disclosed({
         signing: { mode: "certificate", partnerFingerprint: "x".repeat(43) },
@@ -311,7 +310,7 @@ describe("the authoring state a loaded document seeds", () => {
     );
     expect(state.receipts).toEqual({
       mode: "certificate",
-      partnerFingerprint: "x".repeat(43),
+      partnerPin: { fingerprint: "x".repeat(43), source: "configuration" },
       retentionDisposition: "Filed with the 2026 intake.",
       maxAgeEnabled: false,
       maxAgeDays: RECEIPTS_DEFAULT.maxAgeDays,

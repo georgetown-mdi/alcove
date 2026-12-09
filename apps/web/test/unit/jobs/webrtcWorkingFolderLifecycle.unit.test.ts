@@ -21,6 +21,7 @@ import {
 import {
   JOB_FILE_NAMES,
   SIGNING_IDENTITY_FILE_NAME,
+  jobCreateIntentSchema,
 } from "@jobContract/intentSchemas";
 import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@jobContract/handoffBindPaths";
 import { WorkingFolderFilesRefusedError } from "@jobs/workingFolderExchangeFiles";
@@ -706,13 +707,22 @@ describe("alcove accept", () => {
       });
     });
 
-    test("a fingerprint the operator entered replaces it", async () => {
+    test("no partner pin on the intent replaces it, and the create schema refuses one", async () => {
       const entered = "O".repeat(42) + "A";
+      expect(
+        jobCreateIntentSchema.safeParse(
+          validWebrtcAcceptanceIntent({
+            signing: { mode: "certificate", partnerFingerprint: entered },
+          }),
+        ).success,
+      ).toBe(false);
       const { signing } = await acceptedSigning({
         mode: "certificate",
         partnerFingerprint: entered,
       });
-      expect(signing).toMatchObject({ partner_fingerprint: entered });
+      expect(signing).toMatchObject({
+        partner_fingerprint: INVITER_FINGERPRINT,
+      });
     });
   });
 
@@ -1188,10 +1198,7 @@ describe("a run of the webrtc configuration the operator opened", () => {
     expect(
       manager.handBackOpenedConfiguration({
         linkageTerms: getDefaultLinkageTerms("County Health"),
-        signing: {
-          mode: "certificate",
-          partnerFingerprint: ADOPTED_FINGERPRINT,
-        },
+        signing: { mode: "certificate" },
       }),
     ).toEqual({ written: false });
     expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(pinned);

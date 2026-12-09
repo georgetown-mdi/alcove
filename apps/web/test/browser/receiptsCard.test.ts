@@ -200,11 +200,13 @@ const SINGLE_MOUNT_RENDEZVOUS: JobRendezvousConfig = {
 function ReceiptsHarness({
   identity,
   inPlaceSigningIdentity,
+  initialDraft = RECEIPTS_DEFAULT,
 }: {
   identity: string;
   inPlaceSigningIdentity?: InPlaceSigningIdentityShown;
+  initialDraft?: ReceiptsDraft;
 }): ReactElement {
-  const [draft, setDraft] = useState<ReceiptsDraft>(RECEIPTS_DEFAULT);
+  const [draft, setDraft] = useState<ReceiptsDraft>(initialDraft);
   return createElement(ReceiptsCard, {
     draft,
     identity,
@@ -261,9 +263,14 @@ async function pickIdentityLocation(name: string): Promise<void> {
 async function renderCard(
   identity: string = IDENTITY,
   inPlaceSigningIdentity?: InPlaceSigningIdentityShown,
+  initialDraft?: ReceiptsDraft,
 ): Promise<void> {
   app.render(
-    createElement(ReceiptsHarness, { identity, inPlaceSigningIdentity }),
+    createElement(ReceiptsHarness, {
+      identity,
+      inPlaceSigningIdentity,
+      ...(initialDraft !== undefined ? { initialDraft } : {}),
+    }),
   );
   // The card starts collapsed on both screens, so the test opens it the way an
   // operator does.
@@ -653,6 +660,55 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
     expect(document.getElementById(describedBy ?? "")?.textContent).toBe(
       IDENTITY_LABEL_REQUIRED_REASON,
     );
+  });
+});
+
+describe("ReceiptsCard: the partner pin", () => {
+  /** The fingerprint an accepted invitation states for the inviter. */
+  const INVITER_FINGERPRINT = "I".repeat(42) + "A";
+
+  test("states the invitation's pin, with no field to enter one", async () => {
+    stubSigningApi();
+    await renderCard(IDENTITY, undefined, {
+      ...RECEIPTS_DEFAULT,
+      mode: "certificate",
+      partnerPin: { fingerprint: INVITER_FINGERPRINT, source: "invitation" },
+    });
+
+    await expect
+      .element(
+        page.getByText(`Pinned from the invitation: ${INVITER_FINGERPRINT}.`, {
+          exact: false,
+        }),
+      )
+      .toBeInTheDocument();
+    expect(app.container.textContent).not.toContain(
+      "No partner fingerprint pinned yet",
+    );
+    expect(app.container.textContent).not.toContain(
+      "no partner fingerprint pinned",
+    );
+    expect(
+      page.getByRole("textbox", { name: /partner's fingerprint/i }).query(),
+    ).toBeNull();
+    expect(
+      app.container.querySelector("input[placeholder='43 characters']"),
+    ).toBeNull();
+  });
+
+  test("states the first-contact pin where nothing is pinned", async () => {
+    stubSigningApi();
+    await renderCard();
+    await chooseCertificateMode();
+
+    await expect
+      .element(
+        page.getByText("No partner fingerprint pinned yet.", { exact: false }),
+      )
+      .toBeInTheDocument();
+    expect(
+      page.getByRole("textbox", { name: /partner's fingerprint/i }).query(),
+    ).toBeNull();
   });
 });
 

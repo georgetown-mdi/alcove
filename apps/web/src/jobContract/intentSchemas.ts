@@ -10,7 +10,6 @@ import { z } from "zod";
 
 import {
   AllowedRelaySchema,
-  FINGERPRINT_REGEX,
   IGNORE_FILES_OLDER_THAN_INFINITE,
   LinkageTermsSchema,
   MAX_ENCODED_INVITATION_LENGTH,
@@ -366,30 +365,28 @@ export const jobSigningIdentityLocationSchema: z.ZodType<JobSigningIdentityLocat
   });
 
 /**
- * The receipt-signing choice: the mode, plus a partner fingerprint pin and an
- * identity location, both admitted only under `certificate`. An absent pin is
- * a first authenticated contact. `identity_file` is not representable; the
- * server supplies it ({@link composedSigning}). Contract:
- * docs/spec/SERVER_JOB_API.md, "The exchange intent".
+ * The receipt-signing choice: the mode, plus an identity location admitted
+ * only under `certificate`. No partner pin is representable in a request; a
+ * pin comes from the file the run is composed from (`partnerFingerprint`).
+ * `identity_file` is not representable either; the server supplies it
+ * ({@link composedSigning}). Contract: docs/spec/SERVER_JOB_API.md, "The
+ * exchange intent".
  */
 export interface JobSigningChoice {
   mode: JobSigningMode;
+  /**
+   * Set by the server, never read from a request (the schema refuses the
+   * key): the `signing.partner_fingerprint` of the opened configuration a run
+   * is composed from ({@link withOpenedPartnerPin}). Absent is a first
+   * authenticated contact.
+   */
   partnerFingerprint?: string;
   identityLocation?: JobSigningIdentityLocation;
 }
 
-const partnerFingerprintSchema = z
-  .string()
-  .regex(
-    FINGERPRINT_REGEX,
-    "partnerFingerprint must be an unpadded base64url SHA-256 digest (43 " +
-      "characters), as 'alcove fingerprint' prints it",
-  );
-
 const jobSigningChoiceSchema: z.ZodType<JobSigningChoice> = z
   .object({
     mode: z.enum(["none", "certificate"]),
-    partnerFingerprint: partnerFingerprintSchema.optional(),
     identityLocation: jobSigningIdentityLocationSchema.optional(),
   })
   .strict()
@@ -402,18 +399,32 @@ const jobSigningChoiceSchema: z.ZodType<JobSigningChoice> = z
         "identityLocation is only admissible with signing mode 'certificate'",
       path: ["identityLocation"],
     },
-  )
-  // No certificate is verified under `none`, so a pin is refused.
-  .refine(
-    (signing) =>
-      signing.mode === "certificate" ||
-      signing.partnerFingerprint === undefined,
-    {
-      message:
-        "partnerFingerprint is only admissible with signing mode 'certificate'",
-      path: ["partnerFingerprint"],
-    },
   );
+
+/**
+ * The intent with the partner pin the opened configuration it runs states,
+ * for a signed run composed from that file: the browser sends no pin, so the
+ * file's own is the one the run holds. Any other intent is returned as is.
+ */
+export function withOpenedPartnerPin<TIntent extends JobCreateIntent>(
+  intent: TIntent,
+  openedSigning: SigningConfig | undefined,
+): TIntent {
+  if (
+    intent.mode === "zeroSetup" ||
+    intent.mountedConfigurationOpened !== true ||
+    intent.signing?.mode !== "certificate" ||
+    openedSigning?.partnerFingerprint === undefined
+  )
+    return intent;
+  return {
+    ...intent,
+    signing: {
+      ...intent.signing,
+      partnerFingerprint: openedSigning.partnerFingerprint,
+    },
+  };
+}
 
 /**
  * The `signing` block a validated intent composes: only `certificate` composes
@@ -1399,12 +1410,12 @@ export const jobCreateIntentSchema: z.ZodType<JobCreateIntent> = z
   );
 
 /** The signing choice a hand-back states: any mode the file may hold
- * (`session-derived` included), and under `certificate` the pin and the
- * console's identity location. A file naming an identity path keeps it; the
- * location is the one a file run in place that names none is given. */
+ * (`session-derived` included), and under `certificate` the console's identity
+ * location. A file naming an identity path keeps it; the location is the one a
+ * file run in place that names none is given. No partner pin is representable:
+ * the file keeps its own. */
 export interface JobHandBackSigning {
   mode: SigningConfig["mode"];
-  partnerFingerprint?: string;
   identityLocation?: JobSigningIdentityLocation;
 }
 
@@ -1428,19 +1439,8 @@ export interface JobConfigurationHandBack {
 const jobHandBackSigningSchema: z.ZodType<JobHandBackSigning> = z
   .strictObject({
     mode: z.enum(["none", "session-derived", "certificate"]),
-    partnerFingerprint: partnerFingerprintSchema.optional(),
     identityLocation: jobSigningIdentityLocationSchema.optional(),
   })
-  .refine(
-    (signing) =>
-      signing.mode === "certificate" ||
-      signing.partnerFingerprint === undefined,
-    {
-      message:
-        "partnerFingerprint is only admissible with signing mode 'certificate'",
-      path: ["partnerFingerprint"],
-    },
-  )
   .refine(
     (signing) =>
       signing.mode === "certificate" || signing.identityLocation === undefined,
@@ -1473,9 +1473,9 @@ export const jobConfigurationHandBackSchema: z.ZodType<JobConfigurationHandBack>
  * /api/jobs/config`). A field is present only where the steps changed it
  * since the open or the last save: a value writes it, `null` removes it so its
  * default applies, and an absent field is left as the file states it. No field
- * names a credential, the shared secret, the terms, a path, or a next-run-only
- * option. Contract: docs/spec/SERVER_JOB_API.md, "Saving settings to an
- * opened configuration".
+ * names a credential, the shared secret, the terms, a path, the partner pin,
+ * or a next-run-only option. Contract: docs/spec/SERVER_JOB_API.md, "Saving
+ * settings to an opened configuration".
  */
 export interface JobConfigurationSettings {
   pollIntervalMs?: number | null;
@@ -1498,7 +1498,6 @@ export interface JobConfigurationSettings {
   retentionDisposition?: string | null;
   tokenMaxAgeDays?: number | null;
   signingMode?: SigningConfig["mode"] | null;
-  partnerFingerprint?: string | null;
 }
 
 /** Zod schema for {@link JobConfigurationSettings}: strict, each value bounded
@@ -1536,7 +1535,6 @@ export const jobConfigurationSettingsSchema: z.ZodType<JobConfigurationSettings>
       .enum(["none", "session-derived", "certificate"])
       .optional()
       .nullable(),
-    partnerFingerprint: partnerFingerprintSchema.optional().nullable(),
   });
 
 /** The signing identity file's name in the mounted data root. The leading dot

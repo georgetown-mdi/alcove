@@ -1,5 +1,4 @@
 import {
-  FINGERPRINT_REGEX,
   MAX_TEXT_LENGTH,
   MAX_TOKEN_MAX_AGE_DAYS,
   reasonTermsCannotStateIdentity,
@@ -88,8 +87,12 @@ export interface ReceiptsDraft {
    * name there, which is nothing to compare rather than agreement.
    */
   boundIdentity?: string;
-  /** The partner's fingerprint as raw field text; blank means no pin. */
-  partnerFingerprint: string;
+  /**
+   * The partner's fingerprint already pinned for this exchange, and where it
+   * comes from. Not an input: the console writes no partner pin from the
+   * browser, so this is only shown ({@link partnerPinStatement}).
+   */
+  partnerPin?: ReceiptsPartnerPin;
   /** The retention/disposition note as raw field text; blank means no note. */
   retentionDisposition: string;
   /** Whether the operator set a maximum age for the shared secret. */
@@ -109,13 +112,22 @@ export interface ReceiptsDraft {
 }
 
 /**
+ * A partner pin already in place: the inviter's fingerprint an accepted
+ * invitation states, which `alcove accept` pins, or the
+ * `signing.partner_fingerprint` an opened `alcove.yaml` states.
+ */
+export interface ReceiptsPartnerPin {
+  fingerprint: string;
+  source: "invitation" | "configuration";
+}
+
+/**
  * The card's starting state: no receipt signed, no retention note, no maximum
  * age -- the behaviour an exchange has without the card. An untouched draft
  * composes the same config as an exchange that never used it.
  */
 export const RECEIPTS_DEFAULT: ReceiptsDraft = {
   mode: "none",
-  partnerFingerprint: "",
   retentionDisposition: "",
   maxAgeEnabled: false,
   maxAgeDays: OPT_IN_TOKEN_MAX_AGE_DAYS,
@@ -151,7 +163,35 @@ export function receiptsWithField<TField extends keyof ReceiptsDraft>(
     boundIdentity: _droppedName,
     ...rest
   } = changed;
-  return { ...rest, partnerFingerprint: "" };
+  return rest;
+}
+
+/** The draft stating no partner pin, for a file or invitation that states
+ * none. */
+export function receiptsWithoutPartnerPin(draft: ReceiptsDraft): ReceiptsDraft {
+  const { partnerPin: _dropped, ...rest } = draft;
+  return rest;
+}
+
+/**
+ * The draft stating the pin an accepted invitation puts in place: the
+ * inviter's fingerprint where the invitation states one, which `alcove accept`
+ * pins, and no pin where it states none.
+ */
+export function receiptsWithInvitationPin(
+  draft: ReceiptsDraft,
+  inviterSigningFingerprint: string | undefined,
+): ReceiptsDraft {
+  const rest = receiptsWithoutPartnerPin(draft);
+  return inviterSigningFingerprint === undefined
+    ? rest
+    : {
+        ...rest,
+        partnerPin: {
+          fingerprint: inviterSigningFingerprint,
+          source: "invitation",
+        },
+      };
 }
 
 /**
@@ -217,23 +257,23 @@ export interface ReceiptsIntentFields {
  * block the CLI already treats as "sign nothing", and `session-derived`
  * never reaches here -- {@link receiptsProblems} blocks the run on it first.
  *
- * The partner pin and the retention note are trimmed and dropped when blank,
- * so a field the operator left alone contributes no key. The maximum age is
- * emitted only while it is on and valid; an invalid one is a problem that
- * blocks the run ({@link receiptsProblems}), never a run with no bound.
+ * No partner pin is emitted: one already in place stays where it is
+ * ({@link ReceiptsDraft.partnerPin}). The retention note is trimmed and
+ * dropped when blank, so a field the operator left alone contributes no key.
+ * The maximum age is emitted only while it is on and valid; an invalid one is
+ * a problem that blocks the run ({@link receiptsProblems}), never a run with
+ * no bound.
  */
 export function receiptsIntentFields(
   draft: ReceiptsDraft,
 ): ReceiptsIntentFields {
   const note = draft.retentionDisposition.trim();
-  const pin = draft.partnerFingerprint.trim();
   const maxAgeDays = draftMaxAgeDays(draft);
   return {
     ...(draft.mode === "certificate"
       ? {
           signing: {
             mode: "certificate" as const,
-            ...(pin !== "" ? { partnerFingerprint: pin } : {}),
             ...(draft.identityLocation !== undefined
               ? { identityLocation: draft.identityLocation }
               : {}),
@@ -254,28 +294,27 @@ function draftMaxAgeDays(draft: ReceiptsDraft): number | undefined {
     : undefined;
 }
 
-/** The problem a partner fingerprint that is not a canonical digest reports. */
-export const PARTNER_FINGERPRINT_PROBLEM =
-  "Your partner's fingerprint must be the whole 43-character value they " +
-  "send you.";
-
 /**
- * What the card states about the pin this exchange holds: the fingerprint
- * itself where the operator entered one, and the first-contact state plainly
- * where they did not. Shown under certificate mode only, where a pin decides
- * anything.
- *
- * The value is echoed through the display escape like every other operator-
- * authored value the card shows; a value that is not a canonical digest is
- * reported by {@link PARTNER_FINGERPRINT_PROBLEM} beside this line.
+ * What the card states about the partner pin this exchange holds: the
+ * fingerprint and where it was pinned, or the first-contact state plainly
+ * where nothing is pinned. Shown under certificate mode only, where a pin
+ * decides anything. The value is escaped for display like every value the card
+ * shows from a file or an invitation.
  */
 export function partnerPinStatement(draft: ReceiptsDraft): string | undefined {
   if (draft.mode !== "certificate") return undefined;
-  const pin = draft.partnerFingerprint.trim();
-  return pin === ""
-    ? "No partner fingerprint pinned yet. The first exchange pins the " +
-        "certificate your partner presents."
-    : `Pinned for your partner: ${sanitizeForDisplay(pin)}`;
+  const pin = draft.partnerPin;
+  if (pin === undefined)
+    return (
+      "No partner fingerprint pinned yet. The first exchange pins the " +
+      "certificate your partner presents."
+    );
+  const where =
+    pin.source === "invitation" ? "from the invitation" : "in alcove.yaml";
+  return (
+    `Pinned ${where}: ${sanitizeForDisplay(pin.fingerprint)}. The exchange ` +
+    "refuses any other signing certificate from your partner."
+  );
 }
 
 /**
@@ -608,13 +647,6 @@ export function receiptsProblems(
     problems.push(IDENTITY_MISSING_PROBLEM);
   if (draft.mode === "certificate" && identity.trim() === "")
     problems.push(UNNAMED_PARTY_PROBLEM);
-  const pin = draft.partnerFingerprint.trim();
-  if (
-    draft.mode === "certificate" &&
-    pin !== "" &&
-    !FINGERPRINT_REGEX.test(pin)
-  )
-    problems.push(PARTNER_FINGERPRINT_PROBLEM);
   const note = draft.retentionDisposition.trim();
   if (note.length > MAX_TEXT_LENGTH) problems.push(RETENTION_NOTE_PROBLEM);
   if (NOTE_CONTROL_CHAR_PATTERN.test(note))
@@ -974,7 +1006,7 @@ export function receiptsSummary(draft: ReceiptsDraft): string {
     days === undefined
       ? ""
       : `; shared secret expires after ${dayCount(days)} of inactivity`;
-  return `${receiptsRecordSummary(fields)}${maxAge}`;
+  return `${receiptsRecordSummary(fields, draft.partnerPin !== undefined)}${maxAge}`;
 }
 
 /** A day count as the card's sentences state it. */
@@ -983,13 +1015,13 @@ function dayCount(days: number): string {
 }
 
 /** The part of {@link receiptsSummary} about the receipt and the note. */
-function receiptsRecordSummary(fields: ReceiptsIntentFields): string {
+function receiptsRecordSummary(
+  fields: ReceiptsIntentFields,
+  pinned: boolean,
+): string {
   const signed = fields.signing !== undefined;
   const noted = fields.retentionDisposition !== undefined;
-  const unpinned =
-    signed && fields.signing?.partnerFingerprint === undefined
-      ? ", no partner fingerprint pinned"
-      : "";
+  const unpinned = signed && !pinned ? ", no partner fingerprint pinned" : "";
   if (signed && noted) return `Signed receipt, retention note${unpinned}`;
   if (signed) return `Signed receipt${unpinned}`;
   if (noted) return "Retention note";

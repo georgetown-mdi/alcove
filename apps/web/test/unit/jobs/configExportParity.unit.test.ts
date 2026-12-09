@@ -28,9 +28,12 @@ import {
   exchangeFilesOptions,
   exchangeFilesProblems,
 } from "@console/exchangeFilesModel";
+import {
+  jobCreateIntentSchema,
+  withOpenedPartnerPin,
+} from "@jobContract/intentSchemas";
 import { authoringStateFromDocument } from "@console/loadedConfig";
 import { composeConfigDocument } from "@jobs/intentConfig";
-import { jobCreateIntentSchema } from "@jobContract/intentSchemas";
 
 import {
   TEST_HOST_KEY_FINGERPRINT,
@@ -82,10 +85,6 @@ const MOUNTED_SIGNING = {
   partnerFingerprint: PARTNER_FINGERPRINT,
   identityFile: "/home/operator/.alcove/identity.json",
 };
-
-/** A distinct partner fingerprint, standing in for the console run's own
- * signing values where a test asserts they override the mounted document's. */
-const CONSOLE_PARTNER_FINGERPRINT = "D".repeat(42) + "A";
 
 describe("the settings a loaded configuration keeps in the export", () => {
   /** A mounted document stating a setting the console composes no key for, and
@@ -290,14 +289,10 @@ describe("the settings a loaded configuration keeps in the export", () => {
   test("a signed run over an unconverted file with no signing block names the placeholder identity", () => {
     const document = mountedDocument({ tokenMaxAgeDays: 30 });
     const exported = exportOver(document, {
-      signing: {
-        mode: "certificate",
-        partnerFingerprint: CONSOLE_PARTNER_FINGERPRINT,
-      },
+      signing: { mode: "certificate" },
     });
     expect(exportedValue(exported, "signing")).toEqual({
       mode: "certificate",
-      partner_fingerprint: CONSOLE_PARTNER_FINGERPRINT,
       identity_file: HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
     });
   });
@@ -347,23 +342,24 @@ describe("the settings a loaded configuration keeps in the export", () => {
     expect(exported).not.toContain("signing:");
   });
 
-  test("the console's partner pin overrides the mounted one once converted", () => {
+  test("a converted export keeps the partner pin the opened file states", () => {
+    // The browser states no pin, so the run the server composes takes the
+    // opened file's own.
     const document = mountedDocument(
       { tokenMaxAgeDays: 30 },
       { signing: MOUNTED_SIGNING },
     );
-    const exported = exportOver(
-      document,
-      {
-        signing: {
-          mode: "certificate",
-          partnerFingerprint: CONSOLE_PARTNER_FINGERPRINT,
-        },
-      },
-      true,
+    const { signing } = withOpenedPartnerPin(
+      validIntent({
+        linkageTerms: validLinkageTerms(),
+        mountedConfigurationOpened: true,
+        signing: { mode: "certificate" },
+      }),
+      document.signing,
     );
+    const exported = exportOver(document, { signing }, true);
     expect(exportedValue(exported, "signing.partner_fingerprint")).toBe(
-      CONSOLE_PARTNER_FINGERPRINT,
+      PARTNER_FINGERPRINT,
     );
   });
 
@@ -505,10 +501,7 @@ describe("the settings a loaded configuration keeps in the export", () => {
       metadata: [...edits.metadata],
       ...authoringStateFromDocument(disclosedDocument(document)).records,
       options,
-      signing: {
-        mode: "certificate",
-        partnerFingerprint: CONSOLE_PARTNER_FINGERPRINT,
-      },
+      signing: { mode: "certificate" },
       tokenMaxAgeDays: 90,
     });
 
@@ -519,10 +512,7 @@ describe("the settings a loaded configuration keeps in the export", () => {
       ...document,
       ...edits,
       connection: { ...document.connection, options },
-      signing: {
-        ...MOUNTED_SIGNING,
-        partnerFingerprint: CONSOLE_PARTNER_FINGERPRINT,
-      },
+      signing: MOUNTED_SIGNING,
       authentication: { tokenMaxAgeDays: 90 },
     });
   });

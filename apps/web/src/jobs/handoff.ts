@@ -346,16 +346,11 @@ function withPathsAsRead(
   mountedDocument: ExchangeSpec,
   intent: JobExchangeIntent,
 ): ExchangeSpec {
-  const { signing: composedSigning, ...rest } = composed;
+  const { signing: _composedSigning, ...rest } = composed;
   const signing =
     intent.signing?.mode === "certificate"
       ? handBackSigning(
-          {
-            mode: "certificate",
-            ...(composedSigning?.partnerFingerprint !== undefined
-              ? { partnerFingerprint: composedSigning.partnerFingerprint }
-              : {}),
-          },
+          { mode: "certificate" },
           mountedDocument.signing,
           undefined,
         )
@@ -600,7 +595,8 @@ export function handBackConfigDocument(
  * its block unchanged; `certificate` keeps the file's identity path, which is
  * the operator's own, and where the file names none, or only the placeholder,
  * names `inPlaceIdentityFile` for a file the console runs here and the
- * placeholder identity for one completed elsewhere; `none` writes no block,
+ * placeholder identity for one completed elsewhere, and keeps the file's
+ * partner pin, since no browser request states one; `none` writes no block,
  * the CLI's "sign nothing".
  */
 function handBackSigning(
@@ -619,8 +615,8 @@ function handBackSigning(
         mountedIdentityFile ??
         inPlaceIdentityFile ??
         HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
-      ...(choice.partnerFingerprint !== undefined
-        ? { partnerFingerprint: choice.partnerFingerprint }
+      ...(mounted?.partnerFingerprint !== undefined
+        ? { partnerFingerprint: mounted.partnerFingerprint }
         : {}),
     };
   if (mounted !== undefined && mounted.mode === choice.mode) return mounted;

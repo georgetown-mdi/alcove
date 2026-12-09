@@ -69,10 +69,13 @@ import type {
   DisclosedFileSyncOptions,
   DisclosedSftpServer,
 } from "@jobContract/disclosedConfiguration";
+import type {
+  ReceiptsPartnerPin,
+  ReceiptsSigningMode,
+} from "@psi/receiptsModel";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
-import type { ReceiptsSigningMode } from "@psi/receiptsModel";
 
 import type {
   ConnectionTuningDraft,
@@ -93,7 +96,9 @@ import type { SftpConnectionFormValues } from "./sftpConnectionForm";
  */
 interface LoadedReceiptsChoices {
   mode: ReceiptsSigningMode;
-  partnerFingerprint: string;
+  /** The `signing.partner_fingerprint` the file states, shown and never
+   * written back from the browser. */
+  partnerPin?: ReceiptsPartnerPin;
   retentionDisposition: string;
   /** Whether the file states `authentication.token_max_age_days`. */
   maxAgeEnabled: boolean;
@@ -261,7 +266,14 @@ export function authoringStateFromDocument(
     matchingKey: document.includeMatchingKey === true,
     receipts: {
       mode: document.signing?.mode ?? "none",
-      partnerFingerprint: document.signing?.partnerFingerprint ?? "",
+      ...(document.signing?.partnerFingerprint !== undefined
+        ? {
+            partnerPin: {
+              fingerprint: document.signing.partnerFingerprint,
+              source: "configuration" as const,
+            },
+          }
+        : {}),
       retentionDisposition: document.retentionDisposition ?? "",
       maxAgeEnabled: document.tokenMaxAgeDays !== undefined,
       maxAgeDays: document.tokenMaxAgeDays ?? OPT_IN_TOKEN_MAX_AGE_DAYS,

@@ -95,7 +95,7 @@ function withSettings(
   for (const [name, value] of Object.entries(settings)) {
     const target = (OPTION_NAMES as ReadonlyArray<string>).includes(name)
       ? options
-      : name === "signingMode" || name === "partnerFingerprint"
+      : name === "signingMode"
         ? signing
         : next;
     const key = name === "signingMode" ? "mode" : name;
@@ -215,34 +215,44 @@ describe("a saved setting opens as the operator left it", () => {
     expect(reopened.connectionTuning.ignoreFilesOlderThanInfinite).toBe(true);
   });
 
-  test("the receipts, the retention note and the token age limit", () => {
+  test("the receipts, the retention note and the token age limit, keeping the file's pin", () => {
     const { sent, reopened } = saveThenOpen(
-      filedropDocument({ retentionDisposition: "kept a year" }),
+      filedropDocument({
+        retentionDisposition: "kept a year",
+        signing: { mode: "none", partnerFingerprint: PIN },
+      }),
       (drafts) => ({
         ...drafts,
         receipts: {
           ...drafts.receipts,
           mode: "certificate",
-          partnerFingerprint: PIN,
           retentionDisposition: "  ",
           maxAgeEnabled: true,
           maxAgeDays: 30,
         },
       }),
     );
+    // No partner pin is sent: the file keeps the one it states.
     expect(sent).toEqual({
       signingMode: "certificate",
-      partnerFingerprint: PIN,
       retentionDisposition: null,
       tokenMaxAgeDays: 30,
     });
     expect(reopened.receipts).toEqual({
       mode: "certificate",
-      partnerFingerprint: PIN,
+      partnerPin: { fingerprint: PIN, source: "configuration" },
       retentionDisposition: "",
       maxAgeEnabled: true,
       maxAgeDays: 30,
     });
+  });
+
+  test("the settings schema refuses a partner pin, set or removed", () => {
+    for (const partnerFingerprint of [PIN, null])
+      expect(
+        jobConfigurationSettingsSchema.safeParse({ partnerFingerprint })
+          .success,
+      ).toBe(false);
   });
 
   test("the delimiter and the result columns", () => {
@@ -409,10 +419,6 @@ describe("a save waits for a field the steps report as a problem", () => {
           peerTimeout: { magnitude: "soon", unit: "s" as const },
         },
       },
-    ],
-    [
-      "a partner fingerprint of the wrong form",
-      { receipts: { ...drafts.receipts, partnerFingerprint: "not-a-pin" } },
     ],
     [
       "a retention note with a control character",

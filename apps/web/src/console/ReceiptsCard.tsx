@@ -10,7 +10,6 @@ import {
   NumberInput,
   Stack,
   Text,
-  TextInput,
   Textarea,
 } from "@mantine/core";
 import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
@@ -339,7 +338,7 @@ export function ReceiptsCard({
 
         <NativeSelect
           label="What this exchange produces"
-          description="A signed receipt needs a one-time setup on both sides: each party creates a signing identity and pins the other's fingerprint."
+          description="A signed receipt needs a one-time setup on both sides: each party creates a signing identity. Your partner's fingerprint is pinned from the invitation, or at the first exchange."
           value={draft.mode}
           data={MODE_CHOICES.map((choice) => ({
             value: choice.value,
@@ -475,22 +474,16 @@ export function ReceiptsCard({
               )}
             </Stack>
 
-            <Stack gap={4}>
-              <TextInput
-                label="Your partner's fingerprint"
-                description="Paste the 43-character value your partner sends you. Their certificate is trusted only if it matches."
-                placeholder="43 characters"
-                value={draft.partnerFingerprint}
-                onChange={(event) =>
-                  set("partnerFingerprint", event.currentTarget.value)
-                }
-              />
-              {pinStatement !== undefined && (
-                <Text size="sm" c="dimmed">
+            {pinStatement !== undefined && (
+              <Stack gap={4}>
+                <Text size="sm" fw={600}>
+                  Your partner&apos;s fingerprint
+                </Text>
+                <Text size="sm" c="dimmed" className={styles.wrapLongText}>
                   {pinStatement}
                 </Text>
-              )}
-            </Stack>
+              </Stack>
+            )}
 
             <Alert
               color="secondary"

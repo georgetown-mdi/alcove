@@ -1,4 +1,4 @@
-import { FINGERPRINT_REGEX, MAX_TEXT_LENGTH } from "@alcove/core";
+import { MAX_TEXT_LENGTH } from "@alcove/core";
 
 import { NOTE_CONTROL_CHAR_PATTERN } from "@jobContract/intentSchemas";
 import { matchingKeyField } from "@psi/matchingKeyModel";
@@ -53,18 +53,14 @@ export interface OwnSettingsDrafts {
   includeMatchingKey: boolean | undefined;
   receipts: Pick<
     ReceiptsDraft,
-    | "mode"
-    | "partnerFingerprint"
-    | "retentionDisposition"
-    | "maxAgeEnabled"
-    | "maxAgeDays"
+    "mode" | "retentionDisposition" | "maxAgeEnabled" | "maxAgeDays"
   >;
 }
 
 /**
  * The own settings the drafts state, composed by the same functions a run's
- * intent is, so a draft the open filled in states what the file does. The
- * partner pin is read whatever the mode, so turning signing off keeps it.
+ * intent is, so a draft the open filled in states what the file does. No
+ * partner pin is among them: the save leaves the file's pin as it is.
  */
 export function ownSettings(drafts: OwnSettingsDrafts): OwnSettings {
   const options =
@@ -76,7 +72,6 @@ export function ownSettings(drafts: OwnSettingsDrafts): OwnSettings {
         : FILEDROP_CONNECTION_TUNING,
     ) ?? {};
   const { receipts } = drafts;
-  const pin = receipts.partnerFingerprint.trim();
   const note = receipts.retentionDisposition.trim();
   return {
     pollIntervalMs: options.pollIntervalMs,
@@ -101,7 +96,6 @@ export function ownSettings(drafts: OwnSettingsDrafts): OwnSettings {
         ? receipts.maxAgeDays
         : undefined,
     signingMode: receipts.mode,
-    partnerFingerprint: pin === "" ? undefined : pin,
   };
 }
 
@@ -137,7 +131,6 @@ export function openedOwnSettings(
  */
 export function ownSettingsHeld(drafts: OwnSettingsDrafts): boolean {
   const { receipts } = drafts;
-  const pin = receipts.partnerFingerprint.trim();
   const note = receipts.retentionDisposition.trim();
   return (
     connectionTuningProblems(
@@ -148,7 +141,6 @@ export function ownSettingsHeld(drafts: OwnSettingsDrafts): boolean {
     ).length > 0 ||
     exchangeFilesProblems(drafts.exchangeFiles, CONFIG_EXCHANGE_FILES).length >
       0 ||
-    (pin !== "" && !FINGERPRINT_REGEX.test(pin)) ||
     note.length > MAX_TEXT_LENGTH ||
     NOTE_CONTROL_CHAR_PATTERN.test(note) ||
     (receipts.maxAgeEnabled &&
@@ -236,7 +228,7 @@ export function ownSettingsAfterSave(
  * invitation minted from these steps would put in a run's configuration, read
  * off the same draft -- the reviewed terms, the column metadata, the cleaning
  * reconciled to those terms, the own-column and matched-key choices narrowed
- * to them, the delimiter, and the receipt card's mode, pin, identity location,
+ * to them, the delimiter, and the receipt card's mode, identity location,
  * and retention note.
  *
  * The receipt mode is sent as the card holds it, `session-derived` included,
@@ -257,7 +249,6 @@ export function configurationHandBack({
 }): JobConfigurationHandBack {
   const { metadata, standardization, includeOwnColumns, includeMatchingKey } =
     editor.draft;
-  const pin = receipts.partnerFingerprint.trim();
   const note = receipts.retentionDisposition.trim();
   return {
     linkageTerms: terms,
@@ -268,9 +259,6 @@ export function configurationHandBack({
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
     signing: {
       mode: receipts.mode,
-      ...(receipts.mode === "certificate" && pin !== ""
-        ? { partnerFingerprint: pin }
-        : {}),
       ...(receipts.mode === "certificate" &&
       receipts.identityLocation !== undefined
         ? { identityLocation: receipts.identityLocation }

@@ -808,7 +808,6 @@ describe("the create gate and the two sentences that state it", () => {
   const DIVERGENCE_STATEMENT = signingIdentityDivergence(
     {
       mode: "certificate",
-      partnerFingerprint: "",
       retentionDisposition: "",
       maxAgeEnabled: false,
       maxAgeDays: 90,

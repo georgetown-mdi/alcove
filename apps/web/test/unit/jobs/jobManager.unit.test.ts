@@ -3046,6 +3046,39 @@ describe("the key file beside the opened configuration", () => {
     expect(manager.getJobHandoff(id)?.keyFileBesideConfiguration).toBe(true);
   });
 
+  test("a signed run of an opened configuration holds the partner pin that file states", async () => {
+    // The browser sends no partner pin, so the file's own is the one the run
+    // composed into its folder checks the partner against.
+    const root = tempDataRoot("opened-pin");
+    roots.push(root);
+    fs.mkdirSync(root, { recursive: true });
+    fs.writeFileSync(
+      path.join(root, "alcove.yaml"),
+      stringifyYaml(
+        snakeizeKeys({
+          connection: { channel: "filedrop", path: "/srv/exchange" },
+          linkageTerms: validLinkageTerms(),
+          signing: { mode: "none", partnerFingerprint: PARTNER_FINGERPRINT },
+        }),
+      ),
+    );
+    fs.writeFileSync(
+      path.join(root, ".alcove.key"),
+      JSON.stringify({ sharedSecret: MOUNTED_SHARED_SECRET }),
+      { mode: 0o600 },
+    );
+    const { manager, spawned } = capturingManager(root);
+    manager.openMountedConfiguration();
+    const id = await manager.createJob({
+      ...openedIntent(),
+      signing: { mode: "certificate" },
+    });
+    expect(spawned).toHaveLength(1);
+    const composed = fs.readFileSync(spawned[0].configPath, "utf8");
+    expect(composed).toContain(`partner_fingerprint: ${PARTNER_FINGERPRINT}`);
+    expect(manager.getJob(id)?.partnerFingerprintPinnedAtCreation).toBe(true);
+  });
+
   // The run composes the intent's channel into its own folder and runs it
   // under the key file of the exchange the opened file set up over its own
   // channel, so a run over another channel would wait for a partner who is

@@ -215,19 +215,24 @@ describe("the notice states the pin without naming a file", () => {
     // A partner may be a web party, whose fingerprint no command prints.
     expect(notice).not.toMatch(/alcove fingerprint/);
     // An adopted pin is not written back into the configuration in the mounted
-    // folder, so it is lost unless the operator enters it -- unlike a
-    // command-line run, which records it in the file it was passed.
-    expect(notice).toMatch(/before the next exchange/);
-    expect(notice).toMatch(/not saved to the configuration/);
+    // folder, so the next run pins at first contact again unless the operator
+    // adds it to that file by hand: no screen holds a field for it.
+    expect(notice).toBe(
+      "This exchange had no partner fingerprint on file, so it pinned the " +
+        `signing certificate your partner presented. Your partner's ` +
+        `fingerprint is ${ADOPTED_FINGERPRINT}. This run's pin is not saved ` +
+        "to alcove.yaml in your working folder, so the next exchange pins " +
+        "the certificate your partner presents then. To check your partner " +
+        "against this one instead, add it to that file as " +
+        "signing.partner_fingerprint.",
+    );
+    expect(notice).not.toContain("Your partner's fingerprint'");
   });
 
-  test("a value it could not read back leaves the pin stated and the value out", () => {
+  test("a value it could not read back leaves the pin stated and asks no one for it", () => {
     const notice = partnerCertificatePinnedNotice(undefined);
     expect(notice).toMatch(/pinned the signing certificate/);
-    expect(notice).toContain(
-      "The console could not show the fingerprint it pinned, so ask your " +
-        "partner for their fingerprint. Enter it",
-    );
+    expect(notice).not.toMatch(/ask your partner|enter it|add it/i);
     expect(notice).not.toMatch(/compare/i);
   });
 
@@ -279,7 +284,8 @@ describe("the relayed notice states no container path", () => {
     expect(notice.source).toBe("partnerCertificatePinned");
     expect(notice.message).toContain(ADOPTED_FINGERPRINT);
     expect(notice.message).not.toContain(dataRoot);
-    expect(notice.message).not.toContain(JOB_FILE_NAMES.config);
+    // The working folder's file is named by its name alone, never a path.
+    expect(notice.message).not.toContain(`/${JOB_FILE_NAMES.config}`);
     expect(notice.message).toBe(
       partnerCertificatePinnedNotice(ADOPTED_FINGERPRINT),
     );
@@ -447,11 +453,18 @@ describe("the relayed first-contact failure states no container path", () => {
     expect(PARTNER_PIN_UNRECORDABLE_FAILURE).not.toContain(
       "signing.partner_fingerprint",
     );
+    // No screen holds a field for a partner pin, so the copy asks no one for
+    // a fingerprint; a new invitation stating one is the acceptor's other way.
+    expect(PARTNER_PIN_UNRECORDABLE_FAILURE).not.toMatch(
+      /ask your partner for their fingerprint|Your partner's fingerprint/i,
+    );
     expect(PARTNER_PIN_UNRECORDABLE_FAILURE).toMatch(
-      /Ask your partner for their fingerprint, enter it in 'Your partner's fingerprint'/,
+      /Check that your working folder is writable, then run the exchange again/,
+    );
+    expect(PARTNER_PIN_UNRECORDABLE_FAILURE).toMatch(
+      /a new one from your partner also works/,
     );
     expect(PARTNER_PIN_UNRECORDABLE_FAILURE).not.toMatch(/alcove fingerprint/);
-    expect(PARTNER_PIN_UNRECORDABLE_FAILURE).toMatch(/run the exchange again/);
     // The run stopped at or before the terms exchange, so no row of the
     // operator's file moved (packages/core/src/exchange/signingChecks.ts, the
     // terms-time pin resolution).

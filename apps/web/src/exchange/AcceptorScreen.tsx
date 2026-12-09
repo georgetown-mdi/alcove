@@ -80,6 +80,7 @@ import {
 import {
   receiptsIntentFields,
   receiptsProblems,
+  receiptsWithInvitationPin,
   signingIdentityDivergence,
 } from "@psi/receiptsModel";
 import {
@@ -2065,7 +2066,10 @@ function AcceptorInvitationScreen({
                       }
                     />
                     <ReceiptsCard
-                      draft={receipts}
+                      draft={receiptsWithInvitationPin(
+                        receipts,
+                        token?.inviterSigningFingerprint,
+                      )}
                       identity={committedName}
                       rendezvous={rendezvous}
                       onChange={(draft) =>

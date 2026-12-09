@@ -262,11 +262,10 @@ export function acceptanceConfigurationEdits(
     [["include_matching_key"], intent.includeMatchingKey],
     [["retention_disposition"], intent.retentionDisposition],
     [["authentication", "token_max_age_days"], intent.tokenMaxAgeDays],
-    // One key each, so the pin `alcove accept` wrote from the invitation is
-    // kept unless the operator entered one of their own.
+    // One key each, and no partner pin, so the pin `alcove accept` wrote from
+    // the invitation is kept.
     [["signing", "mode"], signing?.mode],
     [["signing", "identity_file"], signing?.identityFile],
-    [["signing", "partner_fingerprint"], signing?.partnerFingerprint],
     ...acceptedConnectionChoices(intent, connection),
     ...Object.entries(
       snakeizeKeys(options ?? {}) as Record<string, unknown>,

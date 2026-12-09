@@ -141,9 +141,6 @@ const MAXIMAL_STANDARDIZATION: Standardization = [
   { output: "ssn", input: "ssn", steps: [{ function: "trim" }] },
 ];
 
-/** A partner fingerprint in core's canonical unpadded base64url shape. */
-const PARTNER_FINGERPRINT = "c".repeat(42) + "A";
-
 /** A schema-valid shared secret whose base64 run is distinct from the all-`A`
  * host-key fingerprint, so an absent-from-the-template assertion is neither
  * satisfied nor defeated by the pin sitting beside it. */
@@ -167,7 +164,7 @@ function maximalExchangeIntent(): JobSftpExchangeIntent {
     eventStream: true,
     diagnosticRun: true,
     sweepExchangeFiles: true,
-    signing: { mode: "certificate", partnerFingerprint: PARTNER_FINGERPRINT },
+    signing: { mode: "certificate" },
     retentionDisposition: "Filed with the 2026 intake, kept seven years.",
     includeOwnColumns: "all",
     includeMatchingKey: true,
@@ -517,7 +514,7 @@ describe("the composed config stays one format with one validator", () => {
     expect(spec.expectedPartnerDeduplicate).toBe(false);
     expect(spec.retentionDisposition).toBe(intent.retentionDisposition);
     expect(spec.signing?.mode).toBe("certificate");
-    expect(spec.signing?.partnerFingerprint).toBe(PARTNER_FINGERPRINT);
+    expect(spec.signing?.partnerFingerprint).toBeUndefined();
     expect(spec.connection.options).toMatchObject({
       retainFiles: true,
       locklessRendezvous: true,

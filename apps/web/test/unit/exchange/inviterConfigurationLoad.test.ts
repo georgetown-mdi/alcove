@@ -364,7 +364,7 @@ describe("every step the document covers is filled in", () => {
     expect(state.receipts).toEqual({
       ...RECEIPTS_DEFAULT,
       mode: "certificate",
-      partnerFingerprint: PARTNER_FINGERPRINT,
+      partnerPin: { fingerprint: PARTNER_FINGERPRINT, source: "configuration" },
       retentionDisposition: "Filed with the 2026 cohort, kept seven years.",
     });
   });
@@ -397,6 +397,18 @@ describe("every step the document covers is filled in", () => {
       carriedThrough: ["added_setting"],
       warnings: ["connection.server.private_key"],
     });
+  });
+
+  test("the file's pin leaves the card with the file, and a file stating none shows none", () => {
+    expect(state.receipts.partnerPin).toBeDefined();
+    expect(
+      inviterScreenReducer(state, { type: "loaded-configuration-discarded" })
+        .receipts,
+    ).not.toHaveProperty("partnerPin");
+    const { signing: _signing, ...unpinned } = sftpDocument();
+    expect(loadedInto(state, unpinned).receipts).not.toHaveProperty(
+      "partnerPin",
+    );
   });
 });
 
@@ -947,7 +959,6 @@ describe("a run started from a loaded configuration composes what a hand-authore
       draft: {
         ...RECEIPTS_DEFAULT,
         mode: "certificate",
-        partnerFingerprint: PARTNER_FINGERPRINT,
         retentionDisposition: "Filed with the 2026 cohort, kept seven years.",
       },
     });
