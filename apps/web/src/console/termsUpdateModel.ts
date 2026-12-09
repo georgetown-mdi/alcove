@@ -1,7 +1,10 @@
 import { cliMessageSentence } from "./consoleInvitationModel";
 
+import type {
+  TermsApplyOutcome,
+  TermsUpdateOutcome,
+} from "@psi/jobClient/termsUpdateClient";
 import type { MountedConfigurationState } from "./mountedConfiguration";
-import type { TermsUpdateOutcome } from "@psi/jobClient/termsUpdateClient";
 
 /** Where making a terms update from the opened configuration stands. */
 export type ConsoleTermsUpdateState =
@@ -87,6 +90,61 @@ export function termsUpdateWarningNotice(
   return outcome.kind === "made" && outcome.cliWarning !== undefined
     ? `${TERMS_UPDATE_WARNED_LEAD} ${cliMessageSentence(outcome.cliWarning)}`
     : undefined;
+}
+
+/** Where applying a terms update the operator pasted stands. */
+export type ConsoleTermsApplyState =
+  | { status: "idle" }
+  | { status: "applying" }
+  | { status: "done"; outcome: TermsApplyOutcome };
+
+/** The state before any update is applied. */
+export const CONSOLE_TERMS_APPLY_IDLE: ConsoleTermsApplyState = {
+  status: "idle",
+};
+
+/** What the review step says beside the paste field. */
+export const TERMS_APPLY_OFFER_TEXT =
+  "If your partner sent you a terms update, paste it here and apply it to " +
+  "alcove.yaml before you start.";
+
+/** The label of the paste field. */
+export const TERMS_APPLY_INPUT_LABEL = "Terms update from your partner";
+
+/** What the review step says once the update was applied and the file
+ * opened again. */
+export const TERMS_APPLY_APPLIED_TEXT =
+  "Your partner's terms were written to alcove.yaml and opened here. Review " +
+  "them before you start the exchange.";
+
+const TERMS_APPLY_REFUSED_LEAD =
+  "The command line did not apply the terms update, and alcove.yaml was not " +
+  "changed.";
+
+/** What the review step says when nothing was applied, by why. */
+export const TERMS_APPLY_NOT_APPLIED_TEXT = {
+  "configuration-changed":
+    "alcove.yaml changed after you opened it, so the update was not " +
+    "applied. Open it again, then apply the update.",
+  "exchange-running":
+    "An exchange is using this folder's files. Apply the update after it ends.",
+  busy: TERMS_UPDATE_NOT_MADE_TEXT.busy,
+  error: "The terms update could not be applied. Try again.",
+} as const;
+
+/** The line a finished apply shows, the CLI's own message escaped here. */
+export function termsApplyStatusLine(outcome: TermsApplyOutcome): string {
+  switch (outcome.kind) {
+    case "applied":
+      return TERMS_APPLY_APPLIED_TEXT;
+    case "refused":
+      return [
+        TERMS_APPLY_REFUSED_LEAD,
+        cliMessageSentence(outcome.cliMessage),
+      ].join(" ");
+    default:
+      return TERMS_APPLY_NOT_APPLIED_TEXT[outcome.kind];
+  }
 }
 
 /** The line a finished request shows, the CLI's own message escaped here;

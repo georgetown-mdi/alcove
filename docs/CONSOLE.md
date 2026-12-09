@@ -191,8 +191,11 @@ The console runs `alcove` with no terminal, so a run whose partner changed its t
   - Apply is refused, and nothing is written, when `alcove.yaml` changed after you opened it (for `webrtc`, after the run started), or when the run used terms you changed on these pages, or when your partner's proposed terms changed after the run stopped. Apply from the command line, or start over.
   - **Start over** leaves `alcove.yaml` as it was; the next run stops the same way until your partner returns to the agreed terms.
 - **For any other run** there is no file to apply the change to: agree on the terms with your partner and start over.
+- **A terms update your partner sent you** (made with `alcove update`, or on their exchange's page in the web app) is applied on the review step of the configuration you opened, where **Make a terms update** is offered. Paste it as you received it, whitespace and line breaks included, and choose **Apply to alcove.yaml**. The console runs `alcove apply --consent-to-terms` on it against the `alcove.yaml` and `.alcove.key` in your folder, so choosing Apply is your consent. Once it applies, the console opens the configuration again: review the new terms on the steps, then start the exchange.
+  - A refused update changes nothing, and the review step shows the command line's reason, such as an update altered in transit or made for another partnership.
+  - Apply is refused while an exchange is running: apply once it ends. It is also refused when `alcove.yaml` changed after you opened it: open it again, then apply.
 
-The endpoint contract is in [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md#applying-a-partners-terms-change).
+The endpoint contracts are in [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md#applying-a-partners-terms-change) and [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#applying-a-pasted-terms-update).
 
 ## Quick exchange: no invitation
 

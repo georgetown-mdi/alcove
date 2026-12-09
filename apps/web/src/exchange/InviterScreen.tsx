@@ -209,12 +209,17 @@ import {
 import { MountedConfigurationCard } from "@console/MountedConfigurationCard";
 
 import {
+  CONSOLE_TERMS_APPLY_IDLE,
   CONSOLE_TERMS_UPDATE_IDLE,
   termsUpdateFileTermsNote,
   termsUpdateOffered,
 } from "@console/termsUpdateModel";
+import {
+  applyConsoleTermsUpdate,
+  makeConsoleTermsUpdate,
+} from "@psi/jobClient/termsUpdateClient";
+import { TermsUpdateApply } from "@console/TermsUpdateApply";
 import { TermsUpdateOffer } from "@console/TermsUpdateOffer";
-import { makeConsoleTermsUpdate } from "@psi/jobClient/termsUpdateClient";
 
 import {
   INVITER_SCREEN_INITIAL,
@@ -323,13 +328,16 @@ import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 import type { Transport } from "@psi/transportChooser";
 
 import type {
+  ConsoleTermsApplyState,
+  ConsoleTermsUpdateState,
+} from "@console/termsUpdateModel";
+import type {
   ManageOfferChoices,
   ManagedDepositInputs,
 } from "./manageOfferModel";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { ColumnSamples } from "@psi/columnSamples";
 import type { ConfigurationSaveState } from "@console/mountedConfiguration";
-import type { ConsoleTermsUpdateState } from "@console/termsUpdateModel";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { InviterSpineStep } from "./inviterScreenModel";
 import type { PendingInvitation } from "./pendingInvitation";
@@ -824,6 +832,25 @@ export function InviterScreen() {
     const outcome = await makeConsoleTermsUpdate();
     if (generation !== termsUpdateGeneration.current) return;
     setTermsUpdate({ status: "done", outcome });
+  }
+  // A pasted terms update applied to the opened configuration. An applied
+  // one opens the file again, so the steps hold the terms it now states; the
+  // outcome stays shown through that open and clears once the file closes.
+  const [termsApply, setTermsApply] = useState<ConsoleTermsApplyState>(
+    CONSOLE_TERMS_APPLY_IDLE,
+  );
+  useEffect(() => {
+    if (
+      mountedConfiguration.status !== "opened" &&
+      mountedConfiguration.status !== "reading"
+    )
+      setTermsApply(CONSOLE_TERMS_APPLY_IDLE);
+  }, [mountedConfiguration.status]);
+  async function applyTermsUpdate(update: string): Promise<void> {
+    setTermsApply({ status: "applying" });
+    const outcome = await applyConsoleTermsUpdate(update);
+    setTermsApply({ status: "done", outcome });
+    if (outcome.kind === "applied") await openMountedConfiguration();
   }
   // An opened sftp or filedrop configuration runs from a copy in the job's
   // folder, so its own Save writes the steps' own settings into the file;
@@ -2423,14 +2450,21 @@ export function InviterScreen() {
                 })
                   ? {
                       termsUpdateOffer: (
-                        <TermsUpdateOffer
-                          state={termsUpdate}
-                          fileTermsNote={termsUpdateFileTermsNote(
-                            mountedConfiguration,
-                          )}
-                          onMake={() => void makeTermsUpdate()}
-                          onReopen={() => void openMountedConfiguration()}
-                        />
+                        <>
+                          <TermsUpdateOffer
+                            state={termsUpdate}
+                            fileTermsNote={termsUpdateFileTermsNote(
+                              mountedConfiguration,
+                            )}
+                            onMake={() => void makeTermsUpdate()}
+                            onReopen={() => void openMountedConfiguration()}
+                          />
+                          <TermsUpdateApply
+                            state={termsApply}
+                            onApply={(update) => void applyTermsUpdate(update)}
+                            onReopen={() => void openMountedConfiguration()}
+                          />
+                        </>
                       ),
                     }
                   : {})}

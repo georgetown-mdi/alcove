@@ -1,5 +1,6 @@
 import { route as ApplyTermsRoute } from "./routes/$jobId/apply-terms";
 import { route as CancelRoute } from "./routes/$jobId/cancel";
+import { route as ConfigApplyTermsRoute } from "./routes/config/apply-terms";
 import { route as ConfigRoute } from "./routes/config";
 import { route as CoverageRoute } from "./routes/inputs/coverage";
 import { route as EventsRoute } from "./routes/$jobId/events";
@@ -41,6 +42,7 @@ export const jobRoutes: ReadonlyArray<JobRouteDefinition> = [
   JobsRoute,
   ConfigRoute,
   TermsUpdateRoute,
+  ConfigApplyTermsRoute,
   RendezvousRoute,
   ImageRoute,
   SlotRoute,

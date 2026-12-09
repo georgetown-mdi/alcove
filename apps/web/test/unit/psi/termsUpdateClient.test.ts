@@ -2,7 +2,10 @@ import { describe, expect, test } from "vitest";
 
 import { MAX_ENCODED_TERMS_UPDATE_LENGTH } from "@alcove/core";
 
-import { makeConsoleTermsUpdate } from "@psi/jobClient/termsUpdateClient";
+import {
+  applyConsoleTermsUpdate,
+  makeConsoleTermsUpdate,
+} from "@psi/jobClient/termsUpdateClient";
 
 // The console's terms-update answer is re-validated on the way in, and
 // anything malformed is the client's `error`, never a throw or an update the
@@ -101,5 +104,59 @@ describe("makeConsoleTermsUpdate", () => {
     ["an unknown status", answering({ status: "applied" }), { kind: "error" }],
   ])("%s", async (_name, fetchImpl, outcome) => {
     expect(await makeConsoleTermsUpdate(fetchImpl)).toEqual(outcome);
+  });
+});
+
+describe("applyConsoleTermsUpdate", () => {
+  test("posts the pasted text as it was pasted", async () => {
+    const pasted = `\n  ${UPDATE}\r\n\n`;
+    let seen: { url: string; init: RequestInit | undefined } | undefined;
+    await applyConsoleTermsUpdate(pasted, (input, init) => {
+      seen = { url: String(input), init };
+      return Promise.resolve(new Response(null, { status: 409 }));
+    });
+    expect(seen?.url).toBe("/api/jobs/config/apply-terms");
+    expect(seen?.init?.method).toBe("POST");
+    expect(JSON.parse(String(seen?.init?.body))).toEqual({ update: pasted });
+  });
+
+  test.each<[string, typeof fetch, unknown]>([
+    [
+      "an applied update",
+      answering({ status: "applied" }),
+      { kind: "applied" },
+    ],
+    [
+      "a refusal with the CLI's message",
+      answering({ status: "refused", cliMessage: "alcove apply: MAC check" }),
+      { kind: "refused", cliMessage: "alcove apply: MAC check" },
+    ],
+    [
+      "a refusal with none",
+      answering({ status: "refused", cliMessage: null }),
+      { kind: "refused", cliMessage: null },
+    ],
+    [
+      "a refusal whose message is not text",
+      answering({ status: "refused", cliMessage: 7 }),
+      { kind: "error" },
+    ],
+    [
+      "a changed file",
+      answering({ status: "configuration-changed" }),
+      { kind: "configuration-changed" },
+    ],
+    [
+      "a running exchange",
+      answering({ reason: "exchange-running" }, 409),
+      { kind: "exchange-running" },
+    ],
+    ["another request", answering(undefined, 409), { kind: "busy" }],
+    ["a timeout", answering({ status: "timeout" }), { kind: "error" }],
+    ["a malformed body", answering(undefined, 400), { kind: "error" }],
+    ["no answer", failing, { kind: "error" }],
+    ["an unknown status", answering({ status: "made" }), { kind: "error" }],
+  ])("%s", async (_name, fetchImpl, outcome) => {
+    expect(await applyConsoleTermsUpdate(UPDATE, fetchImpl)).toEqual(outcome);
   });
 });

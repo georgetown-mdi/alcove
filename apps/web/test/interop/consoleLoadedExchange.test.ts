@@ -31,12 +31,14 @@ import {
   runArtifactNames,
 } from "@jobContract/runArtifactNames";
 import { TERMS_PROPOSAL_FILE_NAME } from "@jobContract/intentSchemas";
+import { applyConsoleTermsUpdate } from "@psi/jobClient/termsUpdateClient";
 import { applyJobTermsProposal } from "@psi/jobClient/termsProposalClient";
 import { authoringStateFromDocument } from "@console/loadedConfig";
 import { connectionTuningOptions } from "@console/connectionTuningModel";
 import { openMountedConfiguration } from "@jobs/configLoad";
 import { relayedTermsChangeOf } from "@psi/jobClient/serverJobExchangeDriver";
 
+import { route as ApplyPastedTermsRoute } from "../../server/console/routes/config/apply-terms";
 import { route as ApplyTermsRoute } from "../../server/console/routes/$jobId/apply-terms";
 
 import { awaitJobSucceeded } from "../utils/jobFixtures";
@@ -702,5 +704,104 @@ describe("a partner's terms change, met by a console run of the opened configura
     expect(refusedApply.exitCode).toBe(64);
     expect(refusedApply.output).toContain("--consent-to-terms");
     expect(readFileSync(workspace.mountedConfig, "utf8")).toBe(beforeApply);
+  });
+});
+
+/**
+ * The review step's Apply for a pasted update: its own client,
+ * `POST /api/jobs/config/apply-terms`, answered by the route's handler over
+ * the console's job manager.
+ */
+async function applyPastedThroughConsoleRoute(
+  manager: JobManager,
+  pasted: string,
+) {
+  vi.stubEnv("VITE_DEPLOYMENT_PROFILE", "console");
+  vi.stubEnv("JOB_DATA_ROOT", workspace.mount);
+  (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
+    manager;
+  const handlers = ApplyPastedTermsRoute.handlers as Record<
+    string,
+    (context: {
+      request: Request;
+      params: Record<string, string>;
+    }) => Promise<Response>
+  >;
+  return applyConsoleTermsUpdate(pasted, async (input, init) => {
+    const url = new URL(String(input), "http://localhost");
+    if (url.pathname !== "/api/jobs/config/apply-terms")
+      throw new Error(`no route for ${url.pathname}`);
+    const headers = new Headers(init?.headers);
+    headers.set("host", "localhost");
+    return handlers[init?.method ?? "GET"]({
+      request: new Request(url, { ...init, headers }),
+      params: {},
+    });
+  });
+}
+
+/** The update `alcove update` printed, from its interleaved output. */
+function termsUpdateFrom(run: CliRun): string {
+  const candidates = run.output
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => /^[A-Za-z0-9_-]{200,}\.[A-Za-z0-9_-]+$/.test(line));
+  if (candidates.length !== 1)
+    throw new Error(`expected one terms update in\n${run.output}`);
+  return candidates[0];
+}
+
+describe("a terms update the partner sends by hand, pasted into the console", () => {
+  test("a run the change stops leaves it applicable, Apply takes it into alcove.yaml, and the next run links on it", async () => {
+    await establishPartnership();
+    const manager = consoleManager();
+    const agreed = await runAgainstPartner(manager, intentFromOpen(manager));
+    expectRunSucceeded(agreed.record);
+    expectCliSucceeded(agreed.partner, "exchange");
+    expect(await manager.deleteJob(agreed.record.id)).toBe(true);
+
+    partnerStartsSendingCounty();
+    const made = await startCli({
+      args: ["update"],
+      cwd: workspace.partnerDir,
+      timeoutMs: CLI_DEADLINE_MS,
+    });
+    expectCliSucceeded(made, "update");
+    const update = termsUpdateFrom(made);
+
+    // The update reaches the console only after a run the change stopped:
+    // that run replaced no secret, so the update still applies.
+    const stopped = await runAgainstPartner(manager, intentFromOpen(manager));
+    expectTermsChangeRefusal(stopped.record);
+    expect(stopped.partner.exitCode).toBe(76);
+    expect(await manager.deleteJob(stopped.record.id)).toBe(true);
+    manager.openMountedConfiguration();
+
+    const beforeApply = readFileSync(workspace.mountedConfig, "utf8");
+    const altered = `${update.slice(0, 40)}${update[40] === "A" ? "B" : "A"}${update.slice(41)}`;
+    const refused = await applyPastedThroughConsoleRoute(manager, altered);
+    expect(refused.kind).toBe("refused");
+    expect(refused.kind === "refused" ? refused.cliMessage : "").toContain(
+      "MAC check",
+    );
+    expect(readFileSync(workspace.mountedConfig, "utf8")).toBe(beforeApply);
+
+    // Pasted from an email: wrapped, indented and ending in line breaks.
+    const wrapped = update.match(/.{1,76}/g)?.join("\n  ") ?? update;
+    expect(
+      await applyPastedThroughConsoleRoute(manager, `\n  ${wrapped}\n\n`),
+    ).toEqual({ kind: "applied" });
+    const applied = mountedDocumentOf(workspace.mount);
+    expect(applied.linkageTerms.payload?.receive).toEqual([{ name: "county" }]);
+
+    const rerun = await runAgainstPartner(manager, intentFromOpen(manager));
+    expectRunSucceeded(rerun.record);
+    expectCliSucceeded(rerun.partner, "exchange");
+    const rows = resultRows(manager.getJobView(rerun.record.id)!.outputPath!);
+    expect(rows.map((row) => [row.your_row, row.partner_row])).toEqual(
+      CONSOLE_PAIRS.map(([own, partner]) => [String(own), String(partner)]),
+    );
+    for (const row of rows)
+      expect(row.county).toBe(COUNTY_BY_CONSOLE_ROW[row.your_row]);
   });
 });

@@ -56,6 +56,15 @@
 //                     read from stdin is written to this path.
 //   STUB_APPLY_EXIT_CODE  When set, the `apply` subcommand exits with this code
 //                     and writes nothing.
+//   STUB_APPLY_RECORD_FILE  When set, the `apply` subcommand writes to this
+//                     path, as JSON, its argv after the subcommand, its cwd,
+//                     and the text of the file its `@path` update names (null
+//                     where none can be read).
+//   STUB_APPLY_STDERR  Text the `apply` subcommand writes to stderr before it
+//                     exits.
+//   STUB_APPLY_CONTENT  When set, a consented `apply` that exits 0 replaces
+//                     the file --config-file names with this content, in place
+//                     of appending its line.
 //   STUB_APPLY_DELAY_MS  Milliseconds the `apply` subcommand waits before
 //                     exiting, in place of STUB_DELAY_MS, which the exchange
 //                     run sharing its environment also reads. The branch honors
@@ -509,6 +518,28 @@ function runApplyStub() {
     const answer = Buffer.concat(chunks).toString("utf8");
     if (process.env.STUB_APPLY_STDIN_FILE !== undefined)
       fs.writeFileSync(process.env.STUB_APPLY_STDIN_FILE, answer);
+    const updateArgument = process.argv.find((token) => token.startsWith("@"));
+    if (process.env.STUB_APPLY_RECORD_FILE !== undefined) {
+      let update = null;
+      try {
+        update =
+          updateArgument === undefined
+            ? null
+            : fs.readFileSync(updateArgument.slice(1), "utf8");
+      } catch {
+        update = null;
+      }
+      fs.writeFileSync(
+        process.env.STUB_APPLY_RECORD_FILE,
+        JSON.stringify({
+          argv: process.argv.slice(2),
+          cwd: process.cwd(),
+          update,
+        }),
+      );
+    }
+    if (process.env.STUB_APPLY_STDERR !== undefined)
+      writeStdio(process.stderr, process.env.STUB_APPLY_STDERR);
     if (process.env.STUB_APPLY_EXIT_CODE !== undefined) {
       exitAfterDelay(
         Number.parseInt(process.env.STUB_APPLY_EXIT_CODE, 10),
@@ -516,14 +547,22 @@ function runApplyStub() {
       );
       return;
     }
-    const update = process.argv.find((token) => token.startsWith("@"));
-    if (update === undefined || !fs.existsSync(update.slice(1))) {
+    if (
+      updateArgument === undefined ||
+      !fs.existsSync(updateArgument.slice(1))
+    ) {
       exitAfterDelay(64, "STUB_APPLY_DELAY_MS");
       return;
     }
     const configFile = flagValue(process.argv, "--config-file");
-    if (process.argv.includes("--consent-to-terms") && configFile !== undefined)
-      fs.appendFileSync(configFile, "# applied by the stub\n");
+    if (
+      process.argv.includes("--consent-to-terms") &&
+      configFile !== undefined
+    ) {
+      if (process.env.STUB_APPLY_CONTENT !== undefined)
+        fs.writeFileSync(configFile, process.env.STUB_APPLY_CONTENT);
+      else fs.appendFileSync(configFile, "# applied by the stub\n");
+    }
     exitAfterDelay(0, "STUB_APPLY_DELAY_MS");
   });
 }

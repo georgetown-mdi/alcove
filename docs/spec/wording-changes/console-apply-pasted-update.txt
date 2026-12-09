@@ -1,0 +1,34 @@
+- - -> `POST` | `/api/jobs/config/apply-terms` | `200` `{ "status" }` | Apply a terms update the operator pasted to the opened configuration by running `alcove apply` on it against the working folder's `alcove.yaml` and `.alcove.key` (see [Applying a pasted terms update](#applying-a-pasted-terms-update)). Body `{ "update" }`. `400` (empty body) for any other body, `413` (empty body) above its cap, `409` (empty body) while another request holds the working folder's files, `409` `{ "reason": "exchange-running" }` while a run is starting or its child has not exited, `503` (empty body) once the server has begun shutting down.
+- - -> **The argv is a fixed template.**
+- - -> **What it answers.**
+- - -> **The invocation** is in [SERVER_JOB_SUBPROCESS.md](SERVER_JOB_SUBPROCESS.md#terms-update-invocation).
+- - -> `503` (empty body) once the server has begun shutting down.
+- - -> **Where it is offered.**
+- - -> Applying a pasted terms update
+- - -> `POST /api/jobs/config/apply-terms` applies a terms update the partner sent, pasted by the operator, to the opened configuration by running [`alcove apply`](../CLI.md#applying-an-update) on it against the working folder's `alcove.yaml` and `.alcove.key`.
+- - -> The CLI reads, checks and applies the update, so the file changes as it would on the command line; the console neither reads nor checks the text, and writes nothing to the working folder.
+- - -> **The body** is `{ "update" }`, the text as pasted, surrounding whitespace and line breaks included, which the CLI strips.
+- - -> Any other body is a `400` and nothing runs.
+- - -> It is read under `MAX_TERMS_APPLY_BODY_BYTES`, sized to the longest text the CLI reads as an update: whitespace stripping over twice `MAX_ENCODED_TERMS_UPDATE_LENGTH`, at six JSON bytes a code unit, plus 1 KiB.
+- - -> **Only over the file as the console last knew it,** and **one request on the working folder's files at a time,** as for [a terms update](#making-a-terms-update): `configuration-changed` unless `alcove.yaml` holds the bytes the latest open read or the latest save wrote, `409` (empty body) while another request holds the files, and `409 { "reason": "exchange-running" }` while a run is starting or its child has not exited.
+- - -> It holds the files as [the apply of a run's proposal](SERVER_JOB_SUBPROCESS.md#applying-a-partners-terms-change) does, and one excludes the other.
+- - -> `200 { "status": "applied" }` once the command exits 0, having written the file; the console then opens the file again, as after a made update, and the browser opens it again too, so the steps and the next run take on the terms it states.
+- - -> A non-zero exit answers `200 { "status": "refused", "cliMessage" }`, the command's stderr tail as [the invite child](SERVER_JOB_SUBPROCESS.md#shared-spawn-discipline) forwards it, or `null`, and the browser shows it.
+- - -> A watchdog kill answers `{ "status": "timeout" }`, and a child that could not run or was stopped `{ "status": "error" }`.
+- - -> **Consent.**
+- - -> Choosing Apply is the operator's consent, which `--consent-to-terms` records.
+- - -> The console does not show the update's terms before it runs; the review step shows the terms the file holds once it is opened again, before any run.
+- - -> The review step offers it where it offers [a terms update](#making-a-terms-update).
+- - -> So does the apply of a pasted terms update ([Pasted terms update invocation](#pasted-terms-update-invocation)), whose exit code alone the console acts on.
+- - -> **The files.**
+- - -> Pasted terms update invocation
+- - -> `POST /api/jobs/config/apply-terms` ([Applying a pasted terms update](SERVER_JOB_API.md#applying-a-pasted-terms-update)) runs `<node> <binaryPath> apply --log-level=warn --consent-to-terms --config-file=<dataRoot>/alcove.yaml --key-file=<dataRoot>/.alcove.key @<updatePath>`, spawned through the captured-child boundary with `cwd` the data root, no shell, stdin ignored, and a 15 s watchdog escalating to `SIGKILL` 5 s later.
+- - -> Every element is a server constant or a server-chosen path.
+- - -> The pasted text reaches the CLI only as the content of `updatePath`, never as an argument, so no text the partner wrote can be taken as a flag or as an `@path` of its own.
+- - -> **The update file.**
+- - -> `updatePath` is a file the server writes the request's `update` into, exclusively and owner-only, in a new directory under the system temporary directory, as for [the accept child's invitation](#accept-invocation): never the data root, the input folder or a shared folder.
+- - -> The directory is removed when the child exits, whether it applied the update, refused it, or was stopped, and a failure to write it runs nothing.
+- - -> **Stderr** keeps a rolling tail of up to 8192 UTF-16 code units, forwarded on a non-zero exit as for [the invite child](#invite-invocation), on the grounds in [Shared spawn discipline](#shared-spawn-discipline): the console acts on the exit code alone.
+- - -> The `warn` log level keeps it to the command's warnings and its refusal.
+- - -> The CLI writes `alcove.yaml` through its own terms-update write and changes neither the key file nor the connection block ([CLI.md](../CLI.md#applying-an-update)).
+- - -> The console writes nothing there.

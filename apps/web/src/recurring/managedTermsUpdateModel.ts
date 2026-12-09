@@ -57,8 +57,8 @@ export const SEND_TERMS_UPDATE_TEXT =
   "apply.";
 
 export const TERMS_UPDATE_COPY_HINT =
-  "Send all of it to your partner, unchanged. If a run happens before they " +
-  "apply it, make a new one.";
+  "Send all of it to your partner, unchanged. If a run between you goes " +
+  "ahead before they apply it, make a new one.";
 
 export const TERMS_UPDATE_NOT_MADE_TEXT =
   "The terms update could not be made. Reload the page and try again.";

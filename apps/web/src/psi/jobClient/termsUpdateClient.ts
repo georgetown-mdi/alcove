@@ -10,6 +10,8 @@ import {
   readJsonOrNull,
 } from "./jobApiBody";
 
+import type { JobTermsApplyRequest } from "@jobContract/termsUpdate";
+
 /**
  * How asking the console to make a terms update from the opened
  * configuration ended (`POST /api/jobs/config/terms-update`,
@@ -68,6 +70,65 @@ export async function makeConsoleTermsUpdate(
       ? { kind: "made", update, cliWarning }
       : { kind: "error" };
   }
+  if (
+    body.status === "refused" &&
+    (typeof body.cliMessage === "string" || body.cliMessage === null)
+  )
+    return { kind: "refused", cliMessage: body.cliMessage };
+  if (body.status === "configuration-changed")
+    return { kind: "configuration-changed" };
+  return { kind: "error" };
+}
+
+/**
+ * How asking the console to apply a pasted terms update to the opened
+ * configuration ended (`POST /api/jobs/config/apply-terms`,
+ * docs/spec/SERVER_JOB_API.md, Applying a pasted terms update):
+ * - `applied`: `alcove apply` wrote the partner's terms to `alcove.yaml`.
+ * - `refused`: it refused and changed nothing; `cliMessage` is its message,
+ *   raw as for {@link TermsUpdateOutcome}, or null.
+ * - `configuration-changed`, `exchange-running`, `busy`, `error`: as for
+ *   {@link TermsUpdateOutcome}.
+ */
+export type TermsApplyOutcome =
+  | { kind: "applied" }
+  | { kind: "refused"; cliMessage: string | null }
+  | {
+      kind: "configuration-changed" | "exchange-running" | "busy" | "error";
+    };
+
+/** Ask the console to run `alcove apply` on `update`, the text the operator
+ * pasted, against the working folder's files. */
+export async function applyConsoleTermsUpdate(
+  update: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<TermsApplyOutcome> {
+  let response: Response;
+  try {
+    response = await fetchImpl("/api/jobs/config/apply-terms", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ update } satisfies JobTermsApplyRequest),
+    });
+  } catch {
+    return { kind: "error" };
+  }
+  if (response.status === 409) {
+    const busy = await readJsonOrNull(response, MAX_JOB_STATUS_RESPONSE_BYTES);
+    return {
+      kind:
+        isRecord(busy) && busy.reason === TERMS_UPDATE_EXCHANGE_RUNNING_REASON
+          ? "exchange-running"
+          : "busy",
+    };
+  }
+  if (!response.ok) return { kind: "error" };
+  const body = await readJsonOrNull(
+    response,
+    MAX_INVITATION_MINT_RESPONSE_BYTES,
+  );
+  if (!isRecord(body)) return { kind: "error" };
+  if (body.status === "applied") return { kind: "applied" };
   if (
     body.status === "refused" &&
     (typeof body.cliMessage === "string" || body.cliMessage === null)

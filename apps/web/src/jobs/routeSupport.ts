@@ -1,4 +1,5 @@
 import {
+  MAX_ENCODED_TERMS_UPDATE_LENGTH,
   getLogger,
   readBoundedJsonBody,
   redactAndSanitizeForDisplay,
@@ -307,6 +308,15 @@ export const MAX_CONFIG_HAND_BACK_BODY_BYTES = 32 * 1024 ** 2;
  * settings, the retention note the longest. An arbitrary working value.
  */
 export const MAX_CONFIG_SETTINGS_BODY_BYTES = 64 * 1024;
+
+/**
+ * The byte cap on a `POST /api/jobs/config/apply-terms` body: the pasted
+ * text, as long as any paste `alcove apply` reads. The CLI strips the
+ * whitespace of up to twice an update's encoded length, and JSON writes a
+ * UTF-16 code unit in at most six bytes; 1 KiB is for the object around it.
+ */
+export const MAX_TERMS_APPLY_BODY_BYTES =
+  6 * (2 * MAX_ENCODED_TERMS_UPDATE_LENGTH) + 1024;
 
 /**
  * The outcome of reading a job request body under a byte cap:

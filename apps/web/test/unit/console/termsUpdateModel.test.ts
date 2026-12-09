@@ -1,8 +1,11 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  TERMS_APPLY_APPLIED_TEXT,
+  TERMS_APPLY_NOT_APPLIED_TEXT,
   TERMS_UPDATE_FILE_TERMS_NOTE,
   TERMS_UPDATE_NOT_MADE_TEXT,
+  termsApplyStatusLine,
   termsUpdateFileTermsNote,
   termsUpdateOffered,
   termsUpdateStatusLine,
@@ -164,6 +167,48 @@ describe("what each answer says", () => {
       );
     expect(TERMS_UPDATE_NOT_MADE_TEXT["configuration-changed"]).toMatch(
       /Open it again/,
+    );
+  });
+});
+
+describe("what applying a pasted update says", () => {
+  test("an applied update says the terms were written and to review them", () => {
+    expect(termsApplyStatusLine({ kind: "applied" })).toBe(
+      TERMS_APPLY_APPLIED_TEXT,
+    );
+  });
+
+  test("a refusal shows the CLI's own reason, escaped, after the console's words", () => {
+    expect(
+      termsApplyStatusLine({
+        kind: "refused",
+        cliMessage:
+          "the terms update was refused by the MAC check. Ask your " +
+          "partner to send it again.\u0007",
+      }),
+    ).toBe(
+      "The command line did not apply the terms update, and alcove.yaml " +
+        "was not changed. The terms update was refused by the MAC check. " +
+        "Ask your partner to send it again.\\x07.",
+    );
+    expect(termsApplyStatusLine({ kind: "refused", cliMessage: null })).toBe(
+      "The command line did not apply the terms update, and alcove.yaml " +
+        "was not changed. It gave no reason.",
+    );
+  });
+
+  test("each request that ran nothing says why", () => {
+    for (const kind of [
+      "configuration-changed",
+      "exchange-running",
+      "busy",
+      "error",
+    ] as const)
+      expect(termsApplyStatusLine({ kind })).toBe(
+        TERMS_APPLY_NOT_APPLIED_TEXT[kind],
+      );
+    expect(TERMS_APPLY_NOT_APPLIED_TEXT["exchange-running"]).toMatch(
+      /after it ends/,
     );
   });
 });

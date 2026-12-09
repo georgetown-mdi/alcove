@@ -88,6 +88,7 @@ import { readJobFolderContents } from "./jobFolder";
 import { resolveAuthoredSignalingServer } from "./signalingServer";
 import { runAcceptChild } from "./acceptChild";
 import { runInviteChild } from "./inviteChild";
+import { runPastedTermsApply } from "./pastedTermsApply";
 import { runTermsUpdateChild } from "./termsUpdateChild";
 
 import {
@@ -175,6 +176,7 @@ import type {
   JobWebrtcExchangeIntent,
 } from "@jobContract/intentSchemas";
 
+import type { PastedTermsApplyChildResult } from "./pastedTermsApply";
 import type { TermsProposalApplyResult } from "./termsProposal";
 import type { TermsUpdateChildResult } from "./termsUpdateChild";
 
@@ -404,6 +406,15 @@ export class TermsUpdateBusyError extends Error {
  */
 export type TermsUpdateMakeResult =
   | TermsUpdateChildResult
+  | { kind: "busy" | "exchange-running" | "configuration-changed" };
+
+/**
+ * How applying a pasted terms update to the opened configuration ended
+ * ({@link JobManager.applyPastedTermsUpdate}): the child's own result, or
+ * why nothing ran, as for {@link TermsUpdateMakeResult}.
+ */
+export type PastedTermsApplyResult =
+  | PastedTermsApplyChildResult
   | { kind: "busy" | "exchange-running" | "configuration-changed" };
 
 /** The message reaching the operator when a save finds an exchange in the
@@ -3222,12 +3233,7 @@ export class JobManager {
   async makeTermsUpdate(): Promise<TermsUpdateMakeResult> {
     if (this.shuttingDown) throw new ConsoleShuttingDownError();
     if (this.workingFolderFilesHolder() !== undefined) return { kind: "busy" };
-    const running = this.activeSlotRecord();
-    if (
-      this.slot?.phase === "starting" ||
-      (running !== null && running.terminal === null)
-    )
-      return { kind: "exchange-running" };
+    if (this.exchangeRunning()) return { kind: "exchange-running" };
     const opened = this.openedConfiguration;
     if (
       opened === undefined ||
@@ -3246,18 +3252,76 @@ export class JobManager {
         ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
         stop,
       });
-      if (
-        result.kind === "made" &&
-        !mountedConfigurationUnchanged(this.dataRoot, opened.source)
-      ) {
-        try {
-          this.openMountedConfiguration();
-        } catch (error) {
-          if (!(error instanceof ConfigurationLoadRefusedError)) throw error;
-        }
-      }
+      if (result.kind === "made") this.reopenWhereWritten(opened.source);
       return result;
     });
+  }
+
+  /**
+   * Apply a terms update the operator pasted to the opened configuration by
+   * running `alcove apply` on the working folder's `alcove.yaml` and
+   * `.alcove.key` ({@link runPastedTermsApply}), which reads, checks and
+   * applies it; the console passes the text on unread. It runs as the run's
+   * proposal apply does, under the same claim on those files
+   * ({@link applyTermsProposal}), and nothing runs under the conditions
+   * {@link makeTermsUpdate} refuses. An applied update is opened again from
+   * the written file, as a made update is.
+   *
+   * @throws {ConsoleShuttingDownError} after {@link shutdown}.
+   */
+  async applyPastedTermsUpdate(
+    update: string,
+  ): Promise<PastedTermsApplyResult> {
+    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    if (this.workingFolderFilesHolder() !== undefined) return { kind: "busy" };
+    if (this.exchangeRunning()) return { kind: "exchange-running" };
+    const opened = this.openedConfiguration;
+    if (
+      opened === undefined ||
+      !mountedConfigurationUnchanged(this.dataRoot, opened.source)
+    )
+      return { kind: "configuration-changed" };
+    const configPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.config);
+    const keyPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.key);
+    if (configPath === null || keyPath === null) return { kind: "failed" };
+    return this.runSingleFlight("termsApply", async (stop) => {
+      const result = await runPastedTermsApply({
+        binaryPath: this.binaryPath,
+        configPath,
+        keyPath,
+        update,
+        cwd: this.dataRoot,
+        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
+        stop,
+      });
+      if (result.kind === "applied") this.reopenWhereWritten(opened.source);
+      return result;
+    });
+  }
+
+  /** Whether a run is starting, or the slot's run has a child that has not
+   * exited: either may rotate the secret in the working folder's key file. */
+  private exchangeRunning(): boolean {
+    const running = this.activeSlotRecord();
+    return (
+      this.slot?.phase === "starting" ||
+      (running !== null && running.terminal === null)
+    );
+  }
+
+  /**
+   * Open the configuration again where a child wrote it since `openedSource`
+   * was read, so a later save, apply or run is not refused as changed. An
+   * open that refuses the written file leaves nothing opened, and the next of
+   * those asks for the file to be opened again.
+   */
+  private reopenWhereWritten(openedSource: string): void {
+    if (mountedConfigurationUnchanged(this.dataRoot, openedSource)) return;
+    try {
+      this.openMountedConfiguration();
+    } catch (error) {
+      if (!(error instanceof ConfigurationLoadRefusedError)) throw error;
+    }
   }
 
   /**
