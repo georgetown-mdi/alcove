@@ -63,6 +63,7 @@ import {
   runnableManagedExchange,
   runnableManagedExchangeOrRefuse,
   safeParseManagedExchangeRecord,
+  sftpDocumentNamesCredential,
   standingCompromiseResponse,
   standingConditionFrom,
   storedRecordAheadOfThisBuild,
@@ -445,10 +446,10 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     expect(storedRecordAheadOfThisBuild({ ...record, label: 7 })).toBe(false);
   });
 
-  test("writes and accepts the v8 schemaVersion", () => {
+  test("writes and accepts the v7 schemaVersion", () => {
     const record = buildManagedExchangeRecord(newExchange());
-    expect(MANAGED_EXCHANGE_SCHEMA_VERSION).toBe("alcove-managed-exchange/v8");
-    expect(record.schemaVersion).toBe("alcove-managed-exchange/v8");
+    expect(MANAGED_EXCHANGE_SCHEMA_VERSION).toBe("alcove-managed-exchange/v7");
+    expect(record.schemaVersion).toBe("alcove-managed-exchange/v7");
     expect(record.signingIdentity).toEqual(NO_SIGNING_IDENTITY);
     expect(safeParseManagedExchangeRecord(record).success).toBe(true);
   });
@@ -470,14 +471,43 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     expect(stored).toEqual(kept);
   });
 
-  test("reads a v7 record as the same record, leaving the stored value as it was", () => {
-    const record = buildManagedExchangeRecord(newExchange({ schedule }));
-    const stored = {
-      ...record,
-      schemaVersion: "alcove-managed-exchange/v7",
-    };
+  /** A v7 record that runs over SFTP here, as a save from a run stores it. */
+  function storedSftpRecord() {
+    return buildManagedExchangeRecord({
+      label: "Riverbend over SFTP",
+      exchangeFile: composeManagedExchangeFile({
+        connection: {
+          channel: "sftp",
+          server: {
+            host: "sftp.example.org",
+            path: "/exchange",
+            username: "riverbend",
+            hostKeyFingerprint: `SHA256:${"k".repeat(43)}`,
+          },
+        },
+        linkageTerms,
+      }),
+      side: "acceptor",
+      sharedSecret: generateSharedSecret(),
+      sftpRelayUrl: "wss://relay.example.org/sftp",
+    });
+  }
+
+  test("reads a stored v7 record with the SFTP fields as the same record, leaving the stored value as it was", () => {
+    const record = storedSftpRecord();
+    const stored = structuredClone(record);
+
+    expect(record.schemaVersion).toBe("alcove-managed-exchange/v7");
+    expect(parseManagedExchangeRecord(stored)).toEqual(record);
+    expect(stored).toEqual(record);
+  });
+
+  test("reads a record a staging build stored under v8 as the same v7 record, leaving the stored value as it was", () => {
+    const record = storedSftpRecord();
+    const stored = { ...record, schemaVersion: "alcove-managed-exchange/v8" };
     const kept = structuredClone(stored);
 
+    expect(safeParseManagedExchangeRecord(stored).success).toBe(true);
     expect(parseManagedExchangeRecord(stored)).toEqual(record);
     expect(stored).toEqual(kept);
   });
@@ -3672,20 +3702,46 @@ describe("an sftp exchange saved with the relay its run used", () => {
 
   test.each([
     ["password", { password: "hunter2" }],
-    ["privateKey", { privateKey: "@key" }],
+    ["privateKey", { privateKey: "-----BEGIN OPENSSH PRIVATE KEY-----" }],
     [
-      "privateKey and passphrase",
+      "privateKey passphrase",
       { privateKey: "@key", privateKeyPassphrase: "phrase" },
     ],
-  ])("refuses a document stating a %s", (_name, credential) => {
-    const exchangeFile = assembleExchangeSpec({
+  ])("refuses a document stating a literal %s", (_name, credential) => {
+    const credentialFile = assembleExchangeSpec({
       connection: { channel: "sftp", server: { ...server, ...credential } },
       linkageTerms,
     });
 
     expect(() =>
-      buildManagedExchangeRecord(sftpRunFields({ exchangeFile })),
+      buildManagedExchangeRecord(
+        sftpRunFields({ exchangeFile: credentialFile }),
+      ),
     ).toThrow();
+  });
+
+  test("keeps a command-line credential named by @ reference, and runs over its own relay", () => {
+    const credential = {
+      privateKey: "@~/.ssh/id_alcove",
+      privateKeyPassphrase: "@~/.ssh/id_alcove.pass",
+    };
+    const credentialFile = assembleExchangeSpec({
+      connection: { channel: "sftp", server: { ...server, ...credential } },
+      linkageTerms,
+    });
+
+    const record = buildManagedExchangeRecord(
+      sftpRunFields({ exchangeFile: credentialFile }),
+    );
+
+    expect(record.exchangeFile).toEqual(credentialFile);
+    expect(managedSftpRunTarget(record)?.relayUrl).toBe(relayUrl);
+    expect(sftpDocumentNamesCredential(record.exchangeFile)).toBe(true);
+    expect(
+      sftpDocumentNamesCredential(
+        buildManagedExchangeRecord(sftpRunFields()).exchangeFile,
+      ),
+    ).toBe(false);
   });
 
   test("holds the relay only beside a secret, and a side beside the relay", () => {
@@ -4269,6 +4325,85 @@ describe("the exchange's own relays and default relay switch", () => {
         "command-line",
       ).ownRelay,
     ).toEqual(pairTurn);
+  });
+
+  describe("across a channel change", () => {
+    const sftpRelayUrl = "wss://relay.example.org/sftp";
+    function sftpPair(): RunnableManagedExchangeRecord {
+      return runnableRecord({
+        exchangeFile: composeManagedExchangeFile({
+          connection: {
+            channel: "sftp",
+            server: {
+              host: "sftp.example.org",
+              path: "/exchange",
+              username: "riverbend",
+            },
+          },
+          linkageTerms,
+        }),
+        sftpRelayUrl,
+      });
+    }
+
+    test("an sftp pair over a stored webrtc copy keeps none of its relays, and parses", () => {
+      const stored = runnableRecord({
+        ownRelay: OWN_RELAY,
+        defaultRelayOn: true,
+      });
+
+      const replaced = applyManagedExchangeImportReplace(
+        stored,
+        sftpPair(),
+        "command-line",
+      );
+
+      expect(parseManagedExchangeRecord(replaced)).toEqual(replaced);
+      expect(replaced).not.toHaveProperty("ownRelay");
+      expect(replaced).not.toHaveProperty("defaultRelayOn");
+      expect(replaced.sftpRelayUrl).toBe(sftpRelayUrl);
+      expect(replaced.id).toBe(stored.id);
+    });
+
+    test("a webrtc pair over a stored sftp copy keeps no SFTP relay, and parses", () => {
+      const stored = sftpPair();
+      const pairTurn = { turn: ["turns:pair.example.org:443"], stun: [] };
+
+      const replaced = applyManagedExchangeImportReplace(
+        stored,
+        runnableRecord({ ownRelay: pairTurn }),
+        "command-line",
+      );
+
+      expect(parseManagedExchangeRecord(replaced)).toEqual(replaced);
+      expect(replaced).not.toHaveProperty("sftpRelayUrl");
+      expect(replaced.ownRelay).toEqual(pairTurn);
+      expect(replaced).not.toHaveProperty("defaultRelayOn");
+    });
+
+    test("a channel change resets the stored default relay refusal, and a same-channel replace keeps it", () => {
+      const defaultRelayRefusal = {
+        kind: "refused" as const,
+        at: "2026-07-01T09:00:00.000Z",
+        cause: "relay-full" as const,
+      };
+      const stored = { ...runnableRecord(), defaultRelayRefusal };
+
+      const changed = applyManagedExchangeImportReplace(
+        stored,
+        sftpPair(),
+        "command-line",
+      );
+      expect(parseManagedExchangeRecord(changed)).toEqual(changed);
+      expect(changed.defaultRelayRefusal).toEqual(NO_DEFAULT_RELAY_REFUSAL);
+
+      const kept = applyManagedExchangeImportReplace(
+        stored,
+        runnableRecord(),
+        "command-line",
+      );
+      expect(kept.defaultRelayRefusal).toEqual(defaultRelayRefusal);
+    });
   });
 });
 

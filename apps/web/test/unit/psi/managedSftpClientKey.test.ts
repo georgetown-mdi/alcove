@@ -4,6 +4,7 @@ import {
   UsageError,
   assembleExchangeSpec,
   connectionFromLocator,
+  generateSharedSecret,
   getDefaultLinkageTerms,
 } from "@alcove/core";
 
@@ -12,17 +13,37 @@ import {
   MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME,
   MANAGED_EXCHANGE_STORE_NAME,
   clearManagedExchanges,
+  createManagedExchange,
   deleteManagedExchange,
   getManagedExchange,
   listManagedExchanges,
 } from "@psi/managed/managedExchangeStore";
 import {
+  MANAGED_SFTP_KEYLESS_REFUSALS,
+  openManagedSftpRunConnection,
+} from "@psi/managed/managedSftpRun";
+import {
+  buildManagedExchangeRecord,
+  composeManagedExchangeFile,
+  runnableManagedExchangeOrRefuse,
+} from "@psi/managed/managedExchangeRecord";
+import {
   createManagedSftpExchange,
   getManagedSftpClientKey,
   managedSftpAuthorizedKeysLine,
   managedSftpClientKeyComment,
+  readOrMakeManagedSftpClientKey,
 } from "@psi/managed/managedSftpClientKey";
+import {
+  encodeManagedExchangeArtifact,
+  serializeManagedExchangeArtifact,
+} from "@psi/managed/managedExchangeArtifact";
+import {
+  importManagedCommandLinePair,
+  importManagedExchangeFile,
+} from "@psi/managed/managedExchangeImport";
 import { JsonWebKeyFormatter } from "@microsoft/dev-tunnels-ssh/algorithms/web/jsonWebKeyFormatter";
+import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 
 import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
 
@@ -298,6 +319,190 @@ describe("no path yields the private key", () => {
     await expect(getManagedSftpClientKey(record.id)).rejects.toThrow(
       /not a key pair/,
     );
+  });
+});
+
+/** The fields of an exchange that runs over SFTP from this browser. */
+function runnableSftpExchange(): NewManagedExchange {
+  return {
+    label: "",
+    exchangeFile: composeManagedExchangeFile({
+      connection: {
+        channel: "sftp",
+        server: {
+          host: "sftp.example.org",
+          path: "/exchange",
+          username: "riverbend",
+        },
+      },
+      linkageTerms: getDefaultLinkageTerms("County Health Dept"),
+    }),
+    side: "acceptor",
+    sharedSecret: generateSharedSecret(),
+    sftpRelayUrl: "wss://relay.example.org/sftp",
+  };
+}
+
+/** The stored record `id`, as the store holds it. */
+function storedRecord(id: string): Record<string, unknown> {
+  return fake.stored(
+    MANAGED_EXCHANGE_DB_NAME,
+    MANAGED_EXCHANGE_STORE_NAME,
+    id,
+  ) as Record<string, unknown>;
+}
+
+describe("an imported or restored SFTP exchange", () => {
+  test("a restore from a backup stores the record and no key", async () => {
+    const { record } = await createManagedSftpExchange(runnableSftpExchange());
+    const backup = serializeManagedExchangeArtifact(
+      encodeManagedExchangeArtifact(runnableManagedExchangeOrRefuse(record)),
+    );
+    await deleteManagedExchange(record.id);
+
+    const { record: restored } = await importManagedExchangeFile(backup);
+
+    expect(restored.sftpRelayUrl).toBe("wss://relay.example.org/sftp");
+    expect(storedKey(restored.id)).toBeUndefined();
+  });
+
+  test("a command-line pair import stores the record and no key", async () => {
+    const exported = composeManagedCronExport(
+      runnableManagedExchangeOrRefuse(
+        buildManagedExchangeRecord({
+          ...runnableSftpExchange(),
+          exchangeFile: assembleExchangeSpec({
+            connection: {
+              channel: "sftp",
+              server: {
+                host: "sftp.example.org",
+                path: "/exchange",
+                username: "riverbend",
+                privateKey: "@~/.ssh/id_alcove",
+              },
+            },
+            linkageTerms: getDefaultLinkageTerms("County Health Dept"),
+          }),
+        }),
+      ),
+    );
+
+    const { record } = await importManagedCommandLinePair(
+      exported.config.text,
+      exported.key.text,
+      undefined,
+      { sftp: { relayUrl: "wss://relay.example.org/sftp", side: "inviter" } },
+    );
+
+    expect(record.sftpRelayUrl).toBe("wss://relay.example.org/sftp");
+    expect(storedKey(record.id)).toBeUndefined();
+  });
+
+  test("gets its key when its sign-in key line is first read, and the same key after", async () => {
+    const record = await createManagedExchange(runnableSftpExchange());
+    expect(storedKey(record.id)).toBeUndefined();
+
+    const line = await managedSftpAuthorizedKeysLine(record.id);
+
+    expect(line).toMatch(/^ecdsa-sha2-nistp256 /);
+    const stored = storedKey(record.id);
+    expect(stored).toBeDefined();
+    const again = await readOrMakeManagedSftpClientKey(record.id);
+    expect(again.kind).toBe("held");
+    expect(storedKey(record.id)).toBe(stored);
+    expect(await managedSftpAuthorizedKeysLine(record.id)).toBe(line);
+  });
+});
+
+describe("a run whose stored record takes no key", () => {
+  async function refusal(
+    record: Parameters<typeof openManagedSftpRunConnection>[0],
+  ): Promise<unknown> {
+    return openManagedSftpRunConnection(record, {
+      signal: new AbortController().signal,
+    }).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+  }
+
+  test("is refused, naming that it is no longer saved, where no record is stored", async () => {
+    const record = runnableManagedExchangeOrRefuse(
+      buildManagedExchangeRecord(runnableSftpExchange()),
+    );
+
+    expect(await readOrMakeManagedSftpClientKey(record.id)).toEqual({
+      kind: "not-stored",
+    });
+    const error = await refusal(record);
+    expect(error).toBeInstanceOf(UsageError);
+    expect((error as Error).message).toBe(
+      "This exchange is no longer saved in this browser, so it did not run. " +
+        "Import its backup file to save it here again.",
+    );
+    expect(storedKey(record.id)).toBeUndefined();
+  });
+
+  test("is refused, naming the newer version, where a later build wrote the record", async () => {
+    const record = runnableManagedExchangeOrRefuse(
+      await createManagedExchange(runnableSftpExchange()),
+    );
+    storedRecord(record.id).schemaVersion = "alcove-managed-exchange/v9";
+
+    expect(await readOrMakeManagedSftpClientKey(record.id)).toEqual({
+      kind: "later-version",
+    });
+    expect(((await refusal(record)) as Error).message).toBe(
+      "This exchange was saved by a newer version of this app, so this page " +
+        "cannot run it. Reload this page to run it.",
+    );
+    expect(storedKey(record.id)).toBeUndefined();
+  });
+
+  test("is refused, naming the unreadable record and the remove, where the record does not parse", async () => {
+    const record = runnableManagedExchangeOrRefuse(
+      await createManagedExchange(runnableSftpExchange()),
+    );
+    storedRecord(record.id).label = 7;
+
+    expect(await readOrMakeManagedSftpClientKey(record.id)).toEqual({
+      kind: "unreadable",
+    });
+    expect(((await refusal(record)) as Error).message).toBe(
+      "This exchange's saved record cannot be read, so it did not run. " +
+        "Remove it from the list of saved exchanges, then import its backup " +
+        "file.",
+    );
+    expect(storedKey(record.id)).toBeUndefined();
+  });
+
+  test("is refused, naming the change, where the stored record no longer runs over SFTP here", async () => {
+    const stored = await createManagedExchange(sftpExchange());
+    const record = {
+      ...runnableManagedExchangeOrRefuse(
+        buildManagedExchangeRecord(runnableSftpExchange()),
+      ),
+      id: stored.id,
+    };
+
+    expect(await readOrMakeManagedSftpClientKey(record.id)).toEqual({
+      kind: "not-sftp",
+    });
+    expect(((await refusal(record)) as Error).message).toBe(
+      "This exchange's saved settings changed after the run started, and it " +
+        "no longer runs over SFTP in this browser. Reload this page and run " +
+        "it again.",
+    );
+    expect(storedKey(record.id)).toBeUndefined();
+  });
+
+  test("states a message for each reason", () => {
+    expect(Object.keys(MANAGED_SFTP_KEYLESS_REFUSALS).sort()).toEqual([
+      "later-version",
+      "not-sftp",
+      "not-stored",
+      "unreadable",
+    ]);
   });
 });
 

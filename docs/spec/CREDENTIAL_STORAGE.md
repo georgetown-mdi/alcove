@@ -608,16 +608,25 @@ a file. The code is `apps/web/src/psi/managed/managedSftpClientKey.ts`.
 - **Generation.** `createManagedSftpExchange` generates one ECDSA P-256 key
   pair (`ecdsa-sha2-nistp256`) for each exchange it saves, through WebCrypto,
   with the private key not extractable. It refuses an exchange whose connection
-  is not `sftp`.
+  is not `sftp`. A saved exchange gets its key when it is saved; an imported
+  or restored one gets it the first time its sign-in key panel opens or it
+  runs. `readOrMakeManagedSftpClientKey` generates that one for a record that
+  runs over SFTP and holds none, adding it in a transaction over the record and key
+  stores only while the record still runs over SFTP and holds no key, so two
+  callers racing store one key.
 - **Storage.** The two `CryptoKey` objects are kept in the `sftpClientKeys`
   object store of the managed-exchange IndexedDB database, under the exchange
   record's `id`, and written in the same transaction as the record. IndexedDB
   stores a `CryptoKey` by structured clone, which keeps its non-extractable
-  flag. The key is not part of the record and never enters the export artifact.
-  The backup export and the command-line export refuse a record that runs over
-  SFTP, and no backup or pair import replaces one, since neither file could
-  carry the key; an exchange created from an imported configuration has no
-  key.
+  flag. The key is not part of the record and never enters the export artifact
+  or the command-line export. Every import of an SFTP exchange -- a backup
+  restore, a pair import, a replace of a stored copy, or the completion of a
+  configuration-only record -- writes the record alone, so an imported
+  exchange holding no key signs in with a fresh key made on first use, whose
+  line the server's administrator adds, while a replace that keeps the record
+  running over SFTP keeps its key and the line already added; the command-line export names the command line's own
+  credential, or a placeholder the command line refuses until one is written
+  there ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
 - **The public key.** It is given as one OpenSSH `authorized_keys` line,
   `ecdsa-sha2-nistp256 <base64 public-key blob> alcove-exchange-<id>`, for the
   server's administrator to add to the exchange's account. The comment names
@@ -629,7 +638,11 @@ a file. The code is `apps/web/src/psi/managed/managedSftpClientKey.ts`.
   returns only public parameters. A stored pair whose private key is
   extractable is refused rather than used.
 - **Removal.** `deleteManagedExchange` deletes the key in the same transaction
-  as the record, and `clearManagedExchanges` clears every key.
+  as the record, and `clearManagedExchanges` clears every key. An import
+  that replaces a stored record that ran over SFTP here with one that does not
+  (a pair on WebRTC over a stored SFTP copy) deletes the key in the replace's
+  transaction, since nothing would read it; a replace that keeps the record
+  running over SFTP keeps the key.
 - **What it exposes.** Script running in the application's origin, or anyone
   who opens the browser profile in the browser, can sign with the key, and so
   authenticate as the exchange's SFTP account for as long as the server lists
@@ -643,21 +656,24 @@ a file. The code is `apps/web/src/psi/managed/managedSftpClientKey.ts`.
   completed SFTP run through `depositManagedExchange`, which calls
   `createManagedSftpExchange` where a WebRTC exchange's save calls
   `createManagedExchange`, and shows the `authorized_keys` line it returns.
-  The exchange's page shows the line again (`ManagedSftpSignInKey`,
-  `apps/web/src/recurring/ManagedSftpSignInKey.tsx`), and each run signs in
-  with the key ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
-- **A stated limit: no call gives a key to an exchange saved without one.**
-  An exchange created from an imported configuration holds no secret and
-  runs nowhere here, so none is made for it. A record that runs over SFTP
-  whose key this browser does not hold is refused before its run connects,
-  and its page says to remove it and save a fresh one-off exchange.
+  The exchange's page shows the line (`ManagedSftpSignInKey`,
+  `apps/web/src/recurring/ManagedSftpSignInKey.tsx`), through
+  `ensureManagedSftpClientKey`, which wraps `readOrMakeManagedSftpClientKey`,
+  the call each run's sign-in makes, so an imported or
+  restored record gains its key before its first run
+  ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
+  An exchange created from an `alcove.yaml` imported alone holds no secret and
+  runs nowhere here, so none is made for it.
 
 **Held by**: `apps/web/test/unit/psi/managedSftpClientKey.test.ts` (generation
-on save, the key read back after the store module is loaded again, deletion,
-the `authorized_keys` line imported as a P-256 key, and every export path
-refused); `apps/web/test/browser/managedSftpClientKey.test.ts` (the same in
-Chromium's IndexedDB, and the saved line accepted by OpenSSH's sshd with the key
-read back from the store).
+on save, none stored by a restore or a pair import, one made when the line is
+first read, the key read back after the store module is loaded again,
+deletion, the `authorized_keys` line imported as a P-256 key, and no path
+yielding the private key); `apps/web/test/browser/managedSftpClientKey.test.ts`
+(the same in Chromium's IndexedDB, a key made for a record saved without one
+when its line is read or a run starts, a backup restored with no key and given
+a fresh one, and the saved line accepted by OpenSSH's sshd with the key read
+back from the store).
 
 ## Browser signing identities
 

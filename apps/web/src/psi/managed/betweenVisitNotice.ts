@@ -23,11 +23,8 @@ import { PARTNER_STOPPED_AT_MATCHING_REMEDY } from "@alcove/core";
 
 import { dateTimeLabel } from "../formatting";
 
-import {
-  deriveManagedBackupState,
-  managedBackupApplies,
-} from "./managedBackupState";
 import { partnerStorageReach, readManagedFailure } from "./managedFailureTiers";
+import { deriveManagedBackupState } from "./managedBackupState";
 
 import {
   COMPROMISE_ACKNOWLEDGE_LABEL,
@@ -223,10 +220,7 @@ export function betweenVisitNotice(
   const name = exchangeName(record.label);
   switch (disposition) {
     case "succeeded": {
-      if (
-        !managedBackupApplies(record) ||
-        deriveManagedBackupState(local?.backup).kind === "backed-up"
-      )
+      if (deriveManagedBackupState(local?.backup).kind === "backed-up")
         return undefined;
       return {
         kind: "backup",

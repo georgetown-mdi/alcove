@@ -18,8 +18,11 @@
  *   export time only: the stored document holds none (the spec's "Role: a
  *   local `side` field, not the document"), while the CLI derives its
  *   rendezvous peer id from `role` (`apps/cli/src/run/prepare.ts`). The sftp and
- *   filedrop connections have no `role`, and their records no `side`. Nothing
- *   here writes back.
+ *   filedrop connections have no `role`. Nothing here writes back.
+ * - It INJECTS an SFTP record's relay as `connection.sftp_relay`, and, where
+ *   the record signs in with this browser's key alone, a
+ *   `connection.server.private_key` placeholder the command line refuses
+ *   until the operator names their own key file.
  * - It INCLUDES the max-age policy in the document as
  *   `authentication.token_max_age_days`: the CLI stamps a rotated token's
  *   `expires` only from that config key. The EXPORTED document may hold an
@@ -102,6 +105,7 @@ import type {
   ConnectionConfig,
   ExchangeSpec,
   RelayRegistrar,
+  SFTPConnectionConfig,
   WebRTCConnectionConfig,
 } from "@alcove/core";
 import type {
@@ -268,6 +272,36 @@ function relayRegistrationConnectionFields(
   };
 }
 
+/** The value the export writes as `connection.server.private_key` for an
+ * SFTP exchange that signs in with this browser's key alone. `alcove
+ * exchange` refuses a `REPLACE_WITH_` value, naming the field, before it
+ * connects, until the operator writes an `@path` to their own key there. */
+export const SFTP_PRIVATE_KEY_PLACEHOLDER = "REPLACE_WITH_SSH_PRIVATE_KEY";
+
+/**
+ * An sftp connection as the export writes it: the record's SFTP relay, where
+ * it runs over SFTP here, as `sftp_relay`, and a credential the command line
+ * can sign in with. A connection imported from the command line keeps its
+ * `@path` references; one saved from a run here, which signs in with a key
+ * that cannot leave this browser, names {@link SFTP_PRIVATE_KEY_PLACEHOLDER}.
+ */
+function exportedSftpConnection(
+  connection: SFTPConnectionConfig,
+  sftpRelayUrl: string | undefined,
+): SFTPConnectionConfig {
+  if (sftpRelayUrl === undefined) return connection;
+  const { server } = connection;
+  const statesCredential =
+    server.password !== undefined || server.privateKey !== undefined;
+  return {
+    ...connection,
+    sftpRelay: sftpRelayUrl,
+    server: statesCredential
+      ? server
+      : { ...server, privateKey: SFTP_PRIVATE_KEY_PLACEHOLDER },
+  };
+}
+
 /**
  * The connection the export writes: the stored one, its `invitationRelay` and
  * `allowedRelays` whole, with a webrtc `role` set from the record's `side`
@@ -281,6 +315,8 @@ function exportedConnection(
   connection: ConnectionConfig,
   record: ManagedExchangeRecord,
 ): ConnectionConfig {
+  if (connection.channel === "sftp")
+    return exportedSftpConnection(connection, record.sftpRelayUrl);
   if (connection.channel !== "webrtc") return connection;
   if (record.side === undefined)
     throw new Error(
@@ -501,18 +537,9 @@ export function composeManagedCronExportConfig(
   };
 }
 
-/** Why an exchange that runs over SFTP from this browser has no command-line
- * export: the browser does not let the key it signs in with be exported. */
-export const SFTP_EXPORT_REFUSAL =
-  "This exchange runs over SFTP and signs in to the server with a key this " +
-  "browser does not let you export, so the command line could not sign in. " +
-  "To run it from the command line, set up the exchange there with a " +
-  "sign-in of its own.";
-
 /**
  * Compose a managed record into the CLI's two files and the command that runs
- * them: the configuration half above, plus the key file. An exchange that runs
- * over SFTP from this browser is refused ({@link SFTP_EXPORT_REFUSAL}). The record is read,
+ * them: the configuration half above, plus the key file. The record is read,
  * never written, and no marker or download is involved. The record type is
  * the runnable one, so the key half cannot be asked of a record that holds no
  * secret.
@@ -527,7 +554,6 @@ export const SFTP_EXPORT_REFUSAL =
 export function composeManagedCronExport(
   record: RunnableManagedExchangeRecord,
 ): ManagedCronExport {
-  if (record.sftpRelayUrl !== undefined) throw new Error(SFTP_EXPORT_REFUSAL);
   assertNoReinviteRegistrationPending(record);
   const commandLine = composeManagedCronExportConfig(record);
   const keyFields = keyFileFieldsFromRecord(record);

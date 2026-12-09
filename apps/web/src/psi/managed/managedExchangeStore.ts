@@ -48,6 +48,7 @@ import {
   applyManagedExchangeWorkingDirectory,
   buildManagedExchangeRecord,
   diagnoseManagedExchangeRecord,
+  managedSftpRunTarget,
   parseManagedExchangeRecord,
   partitionReadableManagedExchanges,
   runnableManagedExchangeOrRefuse,
@@ -1845,7 +1846,10 @@ export type ManagedReplaceOutcome =
  * of `at`, and from a backup the backup marker too, since the file just
  * imported is a backup of the secret it installs. A pending terms proposal is
  * kept; every other marker is dropped with the replaced secret, and an entry
- * this build cannot parse is dropped whole.
+ * this build cannot parse is dropped whole. Where the stored record ran over
+ * SFTP here and the imported one does not, the exchange's client key is
+ * deleted in the same transaction; a replace that keeps it running over SFTP
+ * keeps the key.
  *
  * The step takes the record's run+rotate lock ({@link ./managedExchangeLock.ts})
  * with `ifAvailable` before its transaction opens, as the re-invite does, so a
@@ -1890,33 +1894,48 @@ async function replaceStoredCopy(
   source: ManagedImportSource,
 ): Promise<ManagedReplaceOutcome> {
   const runnable = runnableManagedExchangeOrRefuse(imported);
-  return withRecordAndSibling<ManagedReplaceOutcome>(
-    id,
-    (raw, sibling, local, records) => {
-      const changed = { kind: "changed" } as const;
-      if (raw === undefined) return changed;
-      const stored = parseManagedExchangeRecord(raw);
-      if (!sameAgreedTermsAndSide(stored, runnable)) return changed;
-      if (stored.sharedSecret !== expectedSharedSecret) return changed;
-      const replaced = applyManagedExchangeImportReplace(
-        stored,
-        runnable,
-        source,
-      );
-      const termsProposal = parsedSiblingEntry(
-        sibling,
-        stored.id,
-      )?.termsProposal;
-      records.put(replaced);
-      local.put(
-        storableManagedLocalState({
-          ...(termsProposal !== undefined ? { termsProposal } : {}),
-          ...(source === "backup" ? { backup: { backedUpAt: at } } : {}),
-          imported: { importedAt: at },
-        }),
-        id,
-      );
-      return { kind: "replaced", record: replaced };
+  return runTransaction(
+    [
+      MANAGED_EXCHANGE_STORE_NAME,
+      MANAGED_EXCHANGE_LOCAL_STORE_NAME,
+      MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME,
+    ],
+    "readwrite",
+    ({ store, readEach }) => {
+      const records = store(MANAGED_EXCHANGE_STORE_NAME);
+      const local = store(MANAGED_EXCHANGE_LOCAL_STORE_NAME);
+      let outcome: ManagedReplaceOutcome = { kind: "changed" };
+      readEach([records.get(id), local.get(id)], ([raw, sibling]) => {
+        if (raw === undefined) return;
+        const stored = parseManagedExchangeRecord(raw);
+        if (!sameAgreedTermsAndSide(stored, runnable)) return;
+        if (stored.sharedSecret !== expectedSharedSecret) return;
+        const replaced = applyManagedExchangeImportReplace(
+          stored,
+          runnable,
+          source,
+        );
+        const termsProposal = parsedSiblingEntry(
+          sibling,
+          stored.id,
+        )?.termsProposal;
+        records.put(replaced);
+        local.put(
+          storableManagedLocalState({
+            ...(termsProposal !== undefined ? { termsProposal } : {}),
+            ...(source === "backup" ? { backup: { backedUpAt: at } } : {}),
+            imported: { importedAt: at },
+          }),
+          id,
+        );
+        if (
+          managedSftpRunTarget(stored) !== undefined &&
+          managedSftpRunTarget(replaced) === undefined
+        )
+          store(MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME).delete(id);
+        outcome = { kind: "replaced", record: replaced };
+      });
+      return () => outcome;
     },
   );
 }

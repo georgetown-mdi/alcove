@@ -114,15 +114,23 @@ included. The console does not show it.
 ### An exchange run over SFTP
 
 An exchange you ran over SFTP in this browser, as inviter or acceptor, can be
-saved as recurring once it completes. Its later runs, scheduled ones included,
-connect to the same SFTP server through the SFTP relay the completed run used,
-and sign in with a key this browser makes at the save, not your password,
-which is not saved.
+saved as recurring once it completes. An `alcove.yaml` on SFTP imported with
+its `.alcove.key`, and a backup of an SFTP exchange, become one too (see
+[Bringing a command-line configuration
+back](#bringing-a-command-line-configuration-back)). Its runs, scheduled ones
+included, connect to the SFTP server through the exchange's SFTP relay: the
+one the completed run used, or the one you gave at the import. They sign in
+with a key this browser makes for the exchange, not your password, which is
+not saved.
 
-- **The sign-in key.** The browser does not let the key be exported. Once
-  saved, the screen shows it as one `authorized_keys` line, and the exchange's
-  page shows it again under **SFTP sign-in key**. Send the line to the server's
-  administrator to add to the account; until then, runs cannot sign in.
+- **The sign-in key.** The browser does not let the key be exported, so an
+  exchange imported from a file or a backup gets a new one. Once saved, the
+  screen shows it as one `authorized_keys` line, and the exchange's page shows
+  it under **SFTP sign-in key**. Send the line to the server's administrator
+  to add to the account; until then, runs cannot sign in. An imported
+  `alcove.yaml` that names its own credential keeps it for the command line,
+  and the page says to add the line beside it, so the account signs in from
+  either.
 - **The server's key.** The exchange keeps the server key the completed run
   checked, and every run checks the server against it. If it holds none, a run
   you start on the exchange's page asks you to check the key, as the exchange
@@ -136,20 +144,17 @@ current limit, and its page says what to do instead:
 
 - **No re-invite.** To recover, run a one-off exchange over SFTP with your
   partner, save it as recurring, and remove this one.
-- **No export to the command line.** The command line cannot sign in with a
-  key that stays in this browser: set the exchange up there with a sign-in of
-  its own.
-- **No backup.** No backup file can restore the exchange, so none is offered
-  or written, and it cannot be moved to another device. If this browser's data
-  is cleared, run a one-off exchange over SFTP with your partner and save it
-  again.
 - **No Connection settings, Allowed relays, or Signed receipt setting on its
   page.** Its runs use the SFTP relay they were saved with, and sign a receipt
-  as the run it was saved from did.
+  as the exchange was saved or imported to.
 
-A command-line SFTP configuration imported with its key file does not run
-here (see [Bringing a command-line configuration
-back](#bringing-a-command-line-configuration-back)).
+Its backup and its export to the command line carry the SFTP relay; the
+export writes it as `connection.sftp_relay`, which Alcove keeps and does not
+dial. The command line cannot sign in with the key this browser keeps, so an
+exchange saved from a run here exports with `private_key:
+REPLACE_WITH_SSH_PRIVATE_KEY`, which Alcove refuses until you write `@` and
+the path of a key file the account accepts there. An imported `alcove.yaml`
+exports with the credential it named.
 
 ## How a scheduled run happens
 
@@ -1004,11 +1009,11 @@ copy that falls behind can no longer connect to your partner. The pair import:
   `alcove.yaml` names the registrar (see [When your relay runs a
   registrar](#when-your-relay-runs-a-registrar)). An `alcove.yaml` naming a
   registrar imports only with its key file.
-- **Takes only an exchange this browser runs.** An sftp or filedrop
-  configuration is refused with its key file; import the `alcove.yaml` on its
-  own to edit it here. This browser runs an SFTP exchange only when it was
-  saved from a run here ([An exchange run over
-  SFTP](#an-exchange-run-over-sftp)). A `signing` block with `mode: none` asks for no
+- **Takes only an exchange this browser runs.** A filedrop configuration is
+  refused with its key file, and so is an sftp one using separate inbound and
+  outbound directories, `retain_files` or `lockless_rendezvous`, or a server
+  that is not a plain address; import the `alcove.yaml` on its own to edit it
+  here. A `signing` block with `mode: none` asks for no
   receipt, so it runs here and is kept as written. One with
   `mode: session-derived` is refused, since Alcove does not sign that kind of
   receipt: set the mode to `certificate` or `none`, then import both files
@@ -1025,6 +1030,13 @@ copy that falls behind can no longer connect to your partner. The pair import:
   partner's certificate against the configuration's `partner_fingerprint`.
   The import names the party and the fingerprint of the identity it signs
   with.
+- **Asks for the SFTP relay and your side of an sftp configuration**, the
+  inviter's file and the acceptor's alike. The relay is filled in from the
+  file's `connection.sftp_relay`, or else from this browser's SFTP relay
+  setting, and the import does not finish without one. The exchange then
+  runs here as [An exchange run over SFTP](#an-exchange-run-over-sftp)
+  states, signing in with a key of its own; a credential the file names is
+  kept for the command line.
 - **Refuses a second copy.** An exchange is recognized by its shared secret: if
   this browser already holds the key file's secret, nothing is imported and the
   refusal names the exchange.
@@ -1040,8 +1052,8 @@ you export one.
 
 A configuration imported alone **does not run in this browser**: its row in the
 list says so, and its page says why. A webrtc configuration has no
-secret here; this browser runs no filedrop exchange, and no sftp one but
-one saved from a run here; a webrtc
+secret here, and an sftp one neither a secret nor an SFTP relay; this
+browser runs no filedrop exchange; a webrtc
 configuration's `signing` block in `certificate` mode runs here only with the
 identity chosen when its key file is imported with it; and Alcove signs no
 `session-derived` receipt.

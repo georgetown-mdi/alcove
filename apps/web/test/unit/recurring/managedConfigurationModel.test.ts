@@ -101,25 +101,73 @@ function runnableSftp(document: Partial<ExchangeSpec> = {}) {
 }
 
 describe("why nothing here runs the exchange", () => {
+  test("a filedrop configuration names its channel and the app's limit", () => {
+    const record = configuration("filedrop");
+
+    expect(configurationOnlyLead(record)).toBe(
+      "This configuration uses a shared folder (channel: filedrop), which " +
+        "this app cannot run. Edit its settings here and run the downloaded " +
+        "alcove.yaml with Alcove on the command line.",
+    );
+    expect(configurationOnlyStatus(record)).toBe(
+      "Configuration only - this app cannot run it, run it with Alcove",
+    );
+  });
+
+  test("an sftp configuration the pair import accepts names the key file as the way to run it here", () => {
+    const record = configuration("sftp");
+
+    expect(configurationOnlyLead(record)).toBe(
+      "This configuration uses SFTP (channel: sftp) and was imported " +
+        "without its .alcove.key, so it does not run in this browser. To " +
+        "run it here, import the alcove.yaml together with its .alcove.key. " +
+        "To run it on the command line, edit its settings here and run the " +
+        "downloaded alcove.yaml with Alcove.",
+    );
+    expect(configurationOnlyStatus(record)).toBe(
+      "Configuration only - import it with its .alcove.key to run it here",
+    );
+  });
+
   test.each([
     [
-      "sftp",
-      "SFTP (channel: sftp)",
-      "runs only for an exchange saved from a run in this browser",
+      "separate inbound and outbound directories",
+      { path: undefined, inboundPath: "/in", outboundPath: "/out" },
+      {
+        options: {
+          retainFiles: true,
+          locklessRendezvous: true,
+          timestampInFilename: true,
+        },
+      },
+      "uses separate inbound and outbound SFTP directories",
     ],
     [
-      "filedrop",
-      "a shared folder (channel: filedrop)",
-      "which this app cannot run",
+      "a server that is not a plain address",
+      { host: "sftp://sftp.example.org" },
+      {},
+      "names an SFTP server that is not a plain address",
+    ],
+    [
+      "exchange files kept on the server",
+      {},
+      { options: { locklessRendezvous: true } },
+      "keeps the exchange files on the SFTP server (retain_files or " +
+        "lockless_rendezvous)",
     ],
   ] as const)(
-    "a %s configuration names its channel and the app's limit",
-    (channel, named, limit) => {
-      const lead = configurationOnlyLead(configuration(channel));
+    "an sftp configuration with %s, which the pair import refuses, offers no run here",
+    (_name, server, connection, reason) => {
+      const record = sftpConfiguration(server, connection);
 
-      expect(lead).toContain(named);
-      expect(lead).toContain(limit);
-      expect(lead).toContain("with Alcove on the command line");
+      expect(configurationOnlyLead(record)).toBe(
+        "This configuration uses SFTP (channel: sftp), and this app cannot " +
+          `run it because it ${reason}. Edit its settings here and run the ` +
+          "downloaded alcove.yaml with Alcove on the command line.",
+      );
+      expect(configurationOnlyStatus(record)).toBe(
+        "Configuration only - this app cannot run it, run it with Alcove",
+      );
     },
   );
 
@@ -161,19 +209,27 @@ describe("a signing block this app cannot run", () => {
     expect(lead).not.toContain(".alcove.key");
   });
 
-  test.each(["sftp", "filedrop"] as const)(
-    "on %s, the lead names the channel and the block, and offers no import with the key file",
-    (channel) => {
-      const lead = configurationOnlyLead(configuration(channel, { signing }));
+  test("on filedrop, the lead names the channel and the block, and offers no import with the key file", () => {
+    const lead = configurationOnlyLead(configuration("filedrop", { signing }));
 
-      expect(lead).toContain("(channel: ");
-      expect(lead).toContain(
-        "states signing, which this app cannot run: this app does not sign " +
-          "receipts for an exchange it does not run.",
-      );
-      expect(lead).not.toContain(".alcove.key");
-    },
-  );
+    expect(lead).toContain("(channel: filedrop)");
+    expect(lead).toContain(
+      "states signing, which this app cannot run: this app does not sign " +
+        "receipts for an exchange it does not run.",
+    );
+    expect(lead).not.toContain(".alcove.key");
+  });
+
+  test("on sftp, the lead names the channel and the block, and offers the import with the key file", () => {
+    const lead = configurationOnlyLead(configuration("sftp", { signing }));
+
+    expect(lead).toContain("(channel: sftp)");
+    expect(lead).toContain(
+      "states signing, which this app cannot run: this app signs receipts " +
+        "only for an exchange whose alcove.yaml is imported together with " +
+        "its .alcove.key",
+    );
+  });
 
   test("the list row withholds the run for the same reason", () => {
     expect(configurationOnlyStatus(configuration("webrtc", { signing }))).toBe(
@@ -182,23 +238,34 @@ describe("a signing block this app cannot run", () => {
     );
   });
 
-  test.each([
-    [
-      "sftp",
-      "Configuration only - this app cannot run its sftp channel or its signing settings, run it with Alcove",
-    ],
-    [
-      "filedrop",
+  test("on sftp, the list row names the block alone where the pair import accepts the connection", () => {
+    expect(configurationOnlyStatus(configuration("sftp", { signing }))).toBe(
+      "Configuration only - this app cannot run its signing settings, run " +
+        "it with Alcove",
+    );
+  });
+
+  test("on sftp the pair import refuses, the lead and the list row name the connection beside the block", () => {
+    const base = sftpConfiguration({ host: "sftp://sftp.example.org" });
+    const record = { ...base, exchangeFile: { ...base.exchangeFile, signing } };
+
+    expect(configurationOnlyStatus(record)).toBe(
+      "Configuration only - this app cannot run its sftp connection or its " +
+        "signing settings, run it with Alcove",
+    );
+    expect(configurationOnlyLead(record)).toContain(
+      "states signing, which this app cannot run: this app does not sign " +
+        "receipts for an exchange it does not run.",
+    );
+  });
+
+  test("on filedrop, the list row names the block beside the channel", () => {
+    expect(
+      configurationOnlyStatus(configuration("filedrop", { signing })),
+    ).toBe(
       "Configuration only - this app cannot run its filedrop channel or its signing settings, run it with Alcove",
-    ],
-  ] as const)(
-    "on %s, the list row names the block beside the channel",
-    (channel, status) => {
-      expect(configurationOnlyStatus(configuration(channel, { signing }))).toBe(
-        status,
-      );
-    },
-  );
+    );
+  });
 
   test("is named by the lead rather than among the held settings", () => {
     expect(heldSettings(configuration("webrtc", { signing }))).toEqual([]);
@@ -212,7 +279,7 @@ describe("a signing block whose mode is none", () => {
     const sftp = configuration("sftp", { signing });
 
     expect(configurationOnlyStatus(sftp)).toBe(
-      "Configuration only - this app cannot run it, run it with Alcove",
+      "Configuration only - import it with its .alcove.key to run it here",
     );
     expect(configurationOnlyLead(sftp)).not.toContain("states signing");
     expect(configurationOnlyStatus(configuration("webrtc", { signing }))).toBe(

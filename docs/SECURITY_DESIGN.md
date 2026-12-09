@@ -403,14 +403,14 @@ An operator who does not want linkage results at rest in a browser has two optio
 
 ### The SFTP client key at rest
 
-A recurring SFTP exchange saved in the browser has its own key pair, which the browser uses to log in to the SFTP server. The browser generates it when the exchange is saved, keeps it with the exchange, and deletes it when the exchange is removed. The server's administrator adds its public key to the exchange's SFTP account.
+A recurring SFTP exchange saved in the browser has its own key pair, which the browser uses to log in to the SFTP server. The browser generates it when the exchange is saved, or for an imported or restored exchange the first time it is needed, keeps it with the exchange, and deletes it when the exchange is removed. The server's administrator adds its public key to the exchange's SFTP account.
 
 - **What someone with the browser profile can do.** Script running in the app's origin, or anyone who opens the browser profile in the browser, can use the key to log in as the exchange's SFTP account, from that profile, for as long as the server accepts the key.
 - **What the browser does not let them do.** The private key is created so that the browser never hands it out: no page or script can export or copy it.
 - **What reading the disk gives.** Someone who reads the profile's files directly, from a disk image, a profile backup, or a second account with access, can recover the private key and use it from another machine. Chromium stores the key's bytes unencrypted in its browser storage files.
-- **What bounds it.** Removing the exchange removes the key from the browser. Removing the key from the server's account refuses any later login with it, from a copy too; that is the remedy for a suspected exposure.
-- **Where it is made.** Either exchange page's save of a completed SFTP run makes it. The one-off run itself signs in with a password typed for that run, which the saved exchange does not keep; its later runs sign in with the key alone.
-- **A stated limit: it ties the exchange to this browser profile.** No backup or command-line export carries the exchange, since neither could sign in, so a cleared profile is recovered by a fresh one-off exchange saved again ([MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
+- **What bounds it.** Removing the exchange removes the key from the browser. So does an import that replaces the exchange with one that no longer runs over SFTP here. Removing the key from the server's account refuses any later login with it, from a copy too; that is the remedy for a suspected exposure.
+- **Where it is made.** Either exchange page's save of a completed SFTP run makes it. The one-off run itself signs in with a password typed for that run, which the saved exchange does not keep; its later runs sign in with the key alone. An exchange imported from a backup, a pair of command-line files, or a configuration given its relay has no key until its sign-in key panel first opens or it first runs, either makes one, and the panel shows its line.
+- **A stated limit: it ties the exchange to this browser profile.** A backup and a command-line export carry an SFTP exchange but never its key, whose private half cannot leave the browser. An imported or restored exchange gets a new key, whose public line the server's administrator must add before it can sign in. A cleared profile is recovered by importing the backup and then giving the administrator the new line ([MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
 
 How the key is generated and stored: [CREDENTIAL_STORAGE.md](spec/CREDENTIAL_STORAGE.md#browser-sftp-client-key).
 

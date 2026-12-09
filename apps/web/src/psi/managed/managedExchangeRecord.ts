@@ -81,37 +81,39 @@ import type { DisclosureChoice } from "../metadataEditing";
 import type { ZodType } from "zod";
 
 /**
- * The `schemaVersion` literal this build writes for the v8 record. A reader
+ * The `schemaVersion` literal this build writes for the v7 record. A reader
  * migrates an earlier version {@link MANAGED_EXCHANGE_MIGRATIONS} leads from
  * and refuses any other value. The literal moves for a member a build not
  * knowing it would read past and lose state by, such as the
- * {@link ManagedStandingResponse}, the {@link ManagedSigningIdentity}, and
- * the {@link ManagedExchangeRecord.sftpRelayUrl}: such a build refuses the
- * record whole rather than running it without what the member holds. A later
- * shape change is a new literal under a new version, never an existing
- * version holding speculative fields. v5 and v6 are skipped, since staging
- * builds wrote both before the record was folded back to v4.
+ * {@link ManagedStandingResponse} and the {@link ManagedSigningIdentity}: such
+ * a build refuses the record whole rather than running it without what the
+ * member holds. A version no release has shipped takes a later member without
+ * a new literal, as v7 takes {@link ManagedExchangeRecord.sftpRelayUrl}. A
+ * later shape change is a new literal under a new version, never an existing
+ * version holding speculative fields. v5, v6, and v8 are skipped, since
+ * staging builds wrote them before the record was folded back.
  * `heldAppUpdate` and `defaultRelayRefusal` are the two exceptions: each holds
  * only what the exchange's page states about the last scheduled window, so a
  * build that drops them loses nothing a run reads
  * (docs/spec/MANAGED_EXCHANGE_RECORD.md, Versioning).
  */
-export const MANAGED_EXCHANGE_SCHEMA_VERSION = "alcove-managed-exchange/v8";
+export const MANAGED_EXCHANGE_SCHEMA_VERSION = "alcove-managed-exchange/v7";
 
 /** The v4 literal, the earliest a step leads from. */
 const MANAGED_EXCHANGE_V4 = "alcove-managed-exchange/v4";
 
-/** The v7 literal, whose records hold no SFTP run. */
-const MANAGED_EXCHANGE_V7 = "alcove-managed-exchange/v7";
+/** The v8 literal staging builds wrote for the v7 shape before it was folded
+ * into v7. */
+const MANAGED_EXCHANGE_STAGING_V8 = "alcove-managed-exchange/v8";
 
 /**
  * The managed record's migrations, run in memory at every read of the store.
  * A migrated record is written at the current version by the next store
  * write that changes it, never by a read. A v4 record signs nothing, so its
- * step adds the none form of `signingIdentity`; a v7 record runs no SFTP
- * exchange, so its step changes the version alone. The literals before v4,
- * and the v5 and v6 a staging build wrote, are development ones no step
- * leads from.
+ * step adds the none form of `signingIdentity`. A record a staging build
+ * stored as v8 has the v7 shape, so its step changes the version alone. The
+ * literals before v4, and the v5 and v6 a staging build wrote, are
+ * development ones no step leads from.
  */
 export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
   Object.freeze({
@@ -121,14 +123,14 @@ export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
     steps: Object.freeze([
       Object.freeze({
         from: MANAGED_EXCHANGE_V4,
-        to: MANAGED_EXCHANGE_V7,
+        to: MANAGED_EXCHANGE_SCHEMA_VERSION,
         migrate: (document: Record<string, unknown>) => ({
           ...document,
           signingIdentity: { ...NO_SIGNING_IDENTITY },
         }),
       }),
       Object.freeze({
-        from: MANAGED_EXCHANGE_V7,
+        from: MANAGED_EXCHANGE_STAGING_V8,
         to: MANAGED_EXCHANGE_SCHEMA_VERSION,
         migrate: (document: Record<string, unknown>) => ({ ...document }),
       }),
@@ -151,7 +153,8 @@ export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
  * it cannot name, so it would import a condition stripped of the operator's
  * answer and offer a fresh invitation over it. The whole file is refused on
  * the literal instead. It moves to v4 for the local block's signing identity,
- * which a restore needs to name a lost identity before the run.
+ * which a restore needs to name a lost identity before the run; v4, which no
+ * release has shipped, also takes the local block's SFTP relay.
  */
 export const MANAGED_EXCHANGE_ARTIFACT_VERSION =
   "alcove-managed-exchange-backup/v4";
@@ -176,8 +179,7 @@ export type ManagedExchangeSide = "inviter" | "acceptor";
 const MANAGED_RUN_CHANNEL = "webrtc";
 
 /** The other channel a record runs over here: SFTP through the record's own
- * relay, held only by a record saved from a completed browser run
- * ({@link ManagedExchangeRecord.sftpRelayUrl}). */
+ * relay ({@link ManagedExchangeRecord.sftpRelayUrl}). */
 const MANAGED_SFTP_CHANNEL = "sftp";
 
 /** A channel a stored document can name whose command-line configuration this
@@ -193,8 +195,8 @@ export type ManagedElsewhereChannel = Exclude<
  * one place "does an imported configuration run here" is read off a
  * document's channel: every surface that withholds a configuration's run or
  * its key file for the channel's sake, and names the channel in saying so,
- * derives it from here. An SFTP exchange saved here from a completed run
- * holds a secret and runs ({@link managedSftpRunTarget}); its channel is not
+ * derives it from here. An SFTP exchange that holds a secret and a relay
+ * runs ({@link managedSftpRunTarget}); its channel is not
  * read through this.
  */
 export function channelThisAppDoesNotRun(
@@ -204,8 +206,9 @@ export function channelThisAppDoesNotRun(
   return channel === MANAGED_RUN_CHANNEL ? undefined : channel;
 }
 
-/** What an SFTP record's run connects with: its connection, which states no
- * credential, and the relay it reaches the server through. */
+/** What an SFTP record's run connects with: its connection, whose credential
+ * reference, if any, is the command line's and is not read here, and the
+ * relay it reaches the server through. */
 export interface ManagedSftpRunTarget {
   connection: SFTPConnectionConfig;
   relayUrl: string;
@@ -223,6 +226,19 @@ export function managedSftpRunTarget(
   const { connection } = record.exchangeFile;
   if (connection.channel !== MANAGED_SFTP_CHANNEL) return undefined;
   return { connection, relayUrl: record.sftpRelayUrl };
+}
+
+/** Whether `exchangeFile` runs over SFTP and names a credential, a reference
+ * the command line reads and this browser does not. */
+export function sftpDocumentNamesCredential(
+  exchangeFile: ExchangeSpec,
+): boolean {
+  const { connection } = exchangeFile;
+  return (
+    connection.channel === MANAGED_SFTP_CHANNEL &&
+    (connection.server.password !== undefined ||
+      connection.server.privateKey !== undefined)
+  );
 }
 
 /**
@@ -639,7 +655,7 @@ export const NO_DEFAULT_RELAY_REFUSAL: ManagedDefaultRelayRefusalNone = {
  * docs/spec/MANAGED_EXCHANGE_RECORD.md for the field-by-field shape.
  */
 export interface ManagedExchangeRecord {
-  /** The v8 literal; a reader migrates an earlier version or refuses it (see
+  /** The v7 literal; a reader migrates an earlier version or refuses it (see
    * {@link MANAGED_EXCHANGE_SCHEMA_VERSION}). */
   schemaVersion: typeof MANAGED_EXCHANGE_SCHEMA_VERSION;
   /** Locally-generated identifier for this managed exchange, distinct from any
@@ -1067,14 +1083,18 @@ const SFTP_CREDENTIAL_FIELDS = [
   "privateKeyPassphrase",
 ] as const satisfies ReadonlyArray<keyof SFTPConnectionConfig["server"]>;
 
-/** Whether an sftp document states no credential in any form. */
-function sftpDocumentStatesNoCredential(exchangeFile: ExchangeSpec): boolean {
+/** Whether an sftp document states no credential but as an `@path` reference,
+ * a file on the command line's machine that a run here never reads. */
+function sftpDocumentStatesNoLiteralCredential(
+  exchangeFile: ExchangeSpec,
+): boolean {
   const { connection } = exchangeFile;
   return (
     connection.channel === MANAGED_SFTP_CHANNEL &&
-    SFTP_CREDENTIAL_FIELDS.every(
-      (field) => connection.server[field] === undefined,
-    )
+    SFTP_CREDENTIAL_FIELDS.every((field) => {
+      const value = connection.server[field];
+      return value === undefined || value.startsWith("@");
+    })
   );
 }
 
@@ -1104,8 +1124,9 @@ function sftpDocumentStatesNoCredential(exchangeFile: ExchangeSpec): boolean {
  * ({@link documentPartsThisAppDoesNotRun}), so a record on filedrop or
  * stating such a part is a configuration only, and the narrowing that
  * withholds its run is the same one. `sftpRelayUrl` is held exactly beside a
- * secret on sftp, and such a record states no credential, since its runs sign
- * in with this browser's key, and none of the webrtc relay fields. `side` is
+ * secret on sftp, and such a record states a credential only as an `@path`,
+ * which its runs do not read, since they sign in with this browser's key,
+ * and none of the webrtc relay fields. `side` is
  * held exactly when the connection is webrtc or the record runs over sftp.
  *
  * The last binds a browser signing identity to a `certificate` signing block,
@@ -1207,13 +1228,13 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
   .refine(
     (record) =>
       record.sftpRelayUrl === undefined ||
-      (sftpDocumentStatesNoCredential(record.exchangeFile) &&
+      (sftpDocumentStatesNoLiteralCredential(record.exchangeFile) &&
         record.ownRelay === undefined &&
         record.defaultRelayOn === undefined &&
         record.relayRegistrar === undefined),
     {
       message:
-        "a record that runs over sftp states no credential, own relay, " +
+        "a record that runs over sftp states no literal credential, own relay, " +
         "default relay, or relay registrar",
     },
   )
@@ -1261,7 +1282,7 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
  *
  * @param migrations the record's migrations; this build's by default.
  * @throws {FormatMigrationError} if a migration fails, naming its cause.
- * @throws {ZodError} if the value is not a valid v8 record.
+ * @throws {ZodError} if the value is not a valid v7 record.
  */
 export function parseManagedExchangeRecord(
   raw: unknown,
@@ -1345,7 +1366,7 @@ export function runnableManagedExchangeOrRefuse(
 }
 
 /**
- * A per-entry read of the stored list: the entries that parsed as v8 records, and
+ * A per-entry read of the stored list: the entries that parsed as v7 records, and
  * the stored keys of the entries that did not. The unreadable half is the STORED
  * KEY rather than the entry's own `id`, which a failed parse leaves untrusted --
  * the same reason the diagnostic read's unreadable marker holds the key (see
@@ -1425,7 +1446,7 @@ export interface ManagedExchangeDiagnosticEssentials {
  * {@link parseManagedExchangeRecord} throws here exactly as it would on the
  * strict read; the caller catches that to mark the entry unreadable.
  *
- * @throws {ZodError} if the value is not a valid v8 record.
+ * @throws {ZodError} if the value is not a valid v7 record.
  */
 export function diagnoseManagedExchangeRecord(
   raw: unknown,
@@ -1606,7 +1627,7 @@ export interface NewManagedExchange {
 
 /**
  * Build a complete {@link ManagedExchangeRecord} from the caller's fields: assign
- * a fresh `id` and the v8 `schemaVersion`, then validate the whole record through
+ * a fresh `id` and the v7 `schemaVersion`, then validate the whole record through
  * the schema so the label cap, the credential-free document, and the secret
  * format are enforced at write. The optional local fields are attached only when
  * present, so an absent policy is an omitted key rather than an explicit
@@ -2436,8 +2457,8 @@ export function applyManagedExchangeRotationInFlightCleared(
  * Complete a configuration-only record with a record read from a command-line
  * `alcove.yaml` and its `.alcove.key`, producing a validated new record: the
  * document, `side`, max-age policy, key pair, signing identity, relay
- * registrar, own relays, pending registration, and rotation history come from
- * the pair, an absent policy clearing the stored one.
+ * registrar, own relays, pending registration, rotation history, and SFTP
+ * relay come from the pair, an absent policy clearing the stored one.
  * The `id`, label, and standing condition stay as stored. A
  * configuration-only record holds no schedule, run bookkeeping, rotation
  * marker, registrar, or folder grant, so the result holds only what the pair
@@ -2470,6 +2491,8 @@ export function applyManagedExchangeCommandLinePair(
   if (imported.rotationHistory !== undefined)
     next.rotationHistory = imported.rotationHistory;
   if (imported.ownRelay !== undefined) next.ownRelay = imported.ownRelay;
+  if (imported.sftpRelayUrl !== undefined)
+    next.sftpRelayUrl = imported.sftpRelayUrl;
   return runnableManagedExchangeOrRefuse(parseManagedExchangeRecord(next));
 }
 
@@ -2492,9 +2515,9 @@ function ownRelayAfterPairImport(
  * (docs/spec/MANAGED_EXCHANGE_RECORD.md, "Replacing a saved copy"):
  *
  * - From the import: the document, `side`, secret, `expires`, max-age policy,
- *   relay registration, rotation history, and signing identity, each absent
- *   where the import states none, and from a backup also its schedule, its
- *   own relays, and its use of this site's relay server.
+ *   relay registration, rotation history, signing identity, and SFTP relay,
+ *   each absent where the import states none, and from a backup also its
+ *   schedule, its own relays, and its use of this site's relay server.
  * - From `stored`: the `id`, label, working-folder grant, held app update,
  *   and default relay refusal, and from a pair
  *   import also the schedule and the use of this site's relay server, which a
@@ -2503,6 +2526,11 @@ function ownRelayAfterPairImport(
  *   copies' entries, newest first. A pair import's own relays are the TURN
  *   urls the pair names beside `stored`'s STUN and WebSocket relay urls, or
  *   `stored`'s where the pair names none ({@link ownRelayAfterPairImport}).
+ * - Across a channel change: a pair on another channel than `stored`'s keeps
+ *   none of `stored`'s own relays, use of this site's relay server, or
+ *   default relay refusal, which belong to webrtc only. Every other field the record holds on
+ *   one channel only (`relayRegistrar`, `sftpRelayUrl`) comes from the
+ *   import alone.
  * - The standing condition: `stored`'s where one stands, so the replace clears
  *   none, else the import's.
  *
@@ -2517,12 +2545,20 @@ export function applyManagedExchangeImportReplace(
   source: ManagedImportSource,
 ): RunnableManagedExchangeRecord {
   const schedule = source === "backup" ? imported.schedule : stored.schedule;
+  const sameChannel =
+    stored.exchangeFile.connection.channel ===
+    imported.exchangeFile.connection.channel;
   const ownRelay =
     source === "backup"
       ? imported.ownRelay
-      : ownRelayAfterPairImport(stored.ownRelay, imported.ownRelay);
+      : ownRelayAfterPairImport(
+          sameChannel ? stored.ownRelay : undefined,
+          imported.ownRelay,
+        );
   const defaultRelayOn =
-    source === "backup" ? imported.defaultRelayOn : stored.defaultRelayOn;
+    source === "backup" || !sameChannel
+      ? imported.defaultRelayOn
+      : stored.defaultRelayOn;
   const lastRun = newerLastRun(stored.lastRun, imported.lastRun);
   const recentRuns = mergedRecentRuns(stored, imported);
   const next: ManagedExchangeRecord = {
@@ -2535,7 +2571,9 @@ export function applyManagedExchangeImportReplace(
     standingCondition:
       raisedStandingCondition(stored) ?? imported.standingCondition,
     heldAppUpdate: stored.heldAppUpdate,
-    defaultRelayRefusal: stored.defaultRelayRefusal,
+    defaultRelayRefusal: sameChannel
+      ? stored.defaultRelayRefusal
+      : NO_DEFAULT_RELAY_REFUSAL,
     signingIdentity: imported.signingIdentity,
     ...(stored.workingDirectoryHandle !== undefined
       ? { workingDirectoryHandle: stored.workingDirectoryHandle }
@@ -2566,6 +2604,9 @@ export function applyManagedExchangeImportReplace(
       : {}),
     ...(ownRelay !== undefined ? { ownRelay } : {}),
     ...(defaultRelayOn !== undefined ? { defaultRelayOn } : {}),
+    ...(imported.sftpRelayUrl !== undefined
+      ? { sftpRelayUrl: imported.sftpRelayUrl }
+      : {}),
   };
   return runnableManagedExchangeOrRefuse(parseManagedExchangeRecord(next));
 }

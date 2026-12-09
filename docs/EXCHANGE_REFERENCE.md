@@ -790,9 +790,10 @@ An invite that stops after the call may leave a server the endpoint created and 
 The `wss://` address of the [SFTP relay](COMMUNICATION.md#websocket-to-tcp-proxy) in front of `connection.server`, for a partner who accepts in the web app: a browser cannot open a connection to an SFTP server itself, so it reaches the server through that relay.
 
 - **Form.** The rule [`--sftp-relay`](CLI.md#offline-invitation) applies: a `wss://` url naming a host, an optional port, and a path, in canonical form, with no user name, query, fragment, or port 0. Any other is a usage error (exit 64) naming `sftp_relay` ([INVITATION_TOKEN.md](spec/INVITATION_TOKEN.md#the-sftp-relay-url)).
-- **In an invitation.** `alcove invite` names it in the invitation it makes from this configuration; `--sftp-relay` replaces it for that invitation and does not change it in the file. An online invite over an `sftp://` or `ssh://` URL writes its `--sftp-relay` here in the configuration it saves.
+- **In an invitation.** `alcove invite` names it in the invitation it makes from this configuration; `--sftp-relay` replaces it for that invitation and does not change it in the file. An online invite over an `sftp://` or `ssh://` URL writes its `--sftp-relay` here in the configuration it saves. `alcove accept` writes the relay an SFTP invitation names here in the configuration it writes: offline, and online where your URL names the invitation's server and port. It does not write one into a configuration it keeps.
 - **In a run.** A command-line run connects to the server over SSH and does not read it.
 - **On another channel.** A `filedrop` or `webrtc` connection that holds it is refused (exit 64), by `alcove invite` and `alcove exchange` alike.
+- **In the web app.** Importing this file with its `.alcove.key` asks for the SFTP relay the browser runs the exchange through, filled in from this value, and the web app's export to the command line writes the relay back here ([MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md#an-exchange-run-over-sftp)).
 
 ```yaml
 connection:
@@ -1874,29 +1875,29 @@ The cells:
 | `linkage_terms.payload.send` (`description`) | carried | carried with a notice | carried with a notice |
 | `linkage_terms.payload.receive` | authored (recorded on accept, on save, or on the first run) | carried with a notice (left out once you choose not to receive the results) | carried with a notice |
 | **[Connection](#connection)** | | | |
-| `connection.channel` | authored | authored (`sftp`, `filedrop`); `webrtc` runs the file in place | carried (`webrtc`); `sftp` and `filedrop` open but are refused at run |
+| `connection.channel` | authored | authored (`sftp`, `filedrop`); `webrtc` runs the file in place | carried (`webrtc`, and `sftp` imported with its key file); `filedrop`, and `sftp` imported alone, open but are refused at run |
 | `connection.path` (filedrop) | authored | carried with a notice (the run uses the mounted folder; converting replaces it) | not applicable |
 | `connection.inbound_path`, `connection.outbound_path` (filedrop) | authored | carried with a notice (the run uses the mounted folders; converting replaces them) | not applicable |
-| `connection.server.host` (sftp) | authored | authored | not applicable |
-| `connection.server.port` (sftp) | authored | authored | not applicable |
-| `connection.server.path` (sftp) | authored | authored | not applicable |
-| `connection.server.inbound_path` (sftp) | authored | authored | not applicable |
-| `connection.server.outbound_path` (sftp) | authored | authored | not applicable |
-| `connection.server.username` (sftp) | authored | authored | not applicable |
-| `connection.server.password` | authored | authored (entered again; a warning names it; the recurring-run hand-off states a file reference as read until you convert the configuration) | not applicable |
-| `connection.server.private_key` | authored | authored (entered again; a warning names it; the recurring-run hand-off states a file reference as read until you convert the configuration) | not applicable |
-| `connection.server.private_key_passphrase` | authored | authored (entered again; a warning names it; the recurring-run hand-off states a file reference as read until you convert the configuration) | not applicable |
-| `connection.server.keyboard_interactive` | authored | authored | not applicable |
-| `connection.server.host_key_fingerprint` | authored | authored (a rotation list is entered separated by commas; a quick exchange takes one value) | not applicable |
+| `connection.server.host` (sftp) | authored | authored | carried |
+| `connection.server.port` (sftp) | authored | authored | carried |
+| `connection.server.path` (sftp) | authored | authored | carried |
+| `connection.server.inbound_path` (sftp) | authored | authored | carried (refused with the key file) |
+| `connection.server.outbound_path` (sftp) | authored | authored | carried (refused with the key file) |
+| `connection.server.username` (sftp) | authored | authored | carried |
+| `connection.server.password` | authored | authored (entered again; a warning names it; the recurring-run hand-off states a file reference as read until you convert the configuration) | carried (as an `@path` only; runs here sign in with a key of the browser's own) |
+| `connection.server.private_key` | authored | authored (entered again; a warning names it; the recurring-run hand-off states a file reference as read until you convert the configuration) | carried (as an `@path` only; runs here sign in with a key of the browser's own) |
+| `connection.server.private_key_passphrase` | authored | authored (entered again; a warning names it; the recurring-run hand-off states a file reference as read until you convert the configuration) | carried (as an `@path` only; runs here sign in with a key of the browser's own) |
+| `connection.server.keyboard_interactive` | authored | authored | carried |
+| `connection.server.host_key_fingerprint` | authored | authored (a rotation list is entered separated by commas; a quick exchange takes one value) | carried |
 | `connection.server.certificate` | refused | refused | refused |
 | `connection.server.known_hosts` | refused | refused | refused |
-| `connection.server.provision` (sftp) | carried | refused | not applicable |
+| `connection.server.provision` (sftp) | carried | refused | carried |
 | `connection.server.provision` (webrtc) | carried | carried (refused while the server has no `host` yet) | refused |
 | `connection.server.host`, `port`, `path` (webrtc) | authored | carried (shown on the review step) | carried |
 | `connection.server.secure` (webrtc) | authored | carried (shown on the review step as the address's scheme) | refused |
 | `connection.server.key` (webrtc) | carried | carried | refused |
 | `connection.server.username` (webrtc) | not applicable | not applicable | refused |
-| `connection.sftp_relay` (sftp) | authored (an online `alcove invite --sftp-relay` saves it) | refused | refused |
+| `connection.sftp_relay` (sftp) | authored (an online `alcove invite --sftp-relay` saves it, and `alcove accept` saves an SFTP invitation's) | refused | authored (an import with the key file asks for the relay, filled in from this value) |
 | `connection.role` | authored | carried | carried |
 | `connection.stun` | carried | carried | refused |
 | `connection.turn` | carried | carried (its urls shown on the review step) | refused, except beside `connection.relay_registrar` (see that row and [MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#what-the-exports-write)) |

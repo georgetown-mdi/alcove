@@ -25,6 +25,7 @@ import {
 
 import {
   MAX_KEY_FILE_IMPORT_BYTES,
+  ManagedImportSftpRelayNeededError,
   ManagedImportSigningIdentityNeededError,
 } from "@psi/managed/managedCommandLineImport";
 import { heldSigningIdentityFingerprints } from "@psi/signingIdentityStore";
@@ -79,6 +80,7 @@ import {
   pairImportedNotice,
 } from "./managedImportFiles";
 import { BetweenVisitNotifications } from "./BetweenVisitNotifications";
+import { ImportSftpRelayQuestion } from "./ImportSftpRelayQuestion";
 import { ImportSigningIdentityQuestion } from "./ImportSigningIdentityQuestion";
 import { loadSavedExchanges } from "./savedExchangesLoad";
 import { managedImportGrantNotice } from "./managedImportGrantNotice";
@@ -92,6 +94,7 @@ import type { ManagedBackupImportOptions } from "@psi/managed/managedExchangeSto
 import type { ManagedFolderBackupLocation } from "@psi/managed/managedBackupState";
 import type { ManagedImportGrantNotice } from "./managedImportGrantNotice";
 import type { ManagedPairImportAnswers } from "@psi/managed/managedExchangeImport";
+import type { ManagedPairSftpAnswer } from "@psi/managed/managedCommandLineImport";
 import type { RecoveryRow } from "./savedExchangesRecovery";
 import type { SavedExchangeRow } from "./savedExchangesModel";
 import type { SavedExchangesLoad } from "./savedExchangesLoad";
@@ -837,6 +840,7 @@ function ImportExchangeFile() {
     answerLiveCopy,
     answerStoredCopy,
     answerSigningIdentity,
+    answerSftpRelay,
     dismiss,
   } = useImportFile();
 
@@ -850,6 +854,13 @@ function ImportExchangeFile() {
           partyName={outcome.partyName}
           identityFile={outcome.identityFile}
           onChoose={answerSigningIdentity}
+          onCancel={dismiss}
+        />
+      )}
+      {outcome.kind === "sftp-relay" && (
+        <ImportSftpRelayQuestion
+          configurationRelay={outcome.configurationRelay}
+          onAnswer={answerSftpRelay}
           onCancel={dismiss}
         />
       )}
@@ -890,13 +901,13 @@ type ImportOutcome =
     }
   /** The stored exchanges a pair may belong to, and the two files to take
    * into one of them, or install beside them all, on the operator's word,
-   * with the signing identity already chosen for them. */
+   * with the answers already given for them. */
   | {
       kind: "stored-copy";
       copies: ReadonlyArray<ManagedStoredCopy>;
       configurationFile: File;
       keyFile: File;
-      signingIdentity: string | undefined;
+      answers: ManagedPairImportAnswers;
     }
   /** A pair that signs with a certificate, held until the operator chooses
    * the browser identity that signs it. */
@@ -906,6 +917,15 @@ type ImportOutcome =
       identityFile: string | undefined;
       configurationFile: File;
       keyFile: File;
+    }
+  /** A pair that runs over SFTP, held until the operator gives the relay and
+   * side it runs with here, with the signing identity already chosen. */
+  | {
+      kind: "sftp-relay";
+      configurationRelay: string | undefined;
+      configurationFile: File;
+      keyFile: File;
+      signingIdentity: string | undefined;
     };
 
 const NO_IMPORT_OUTCOME: ImportOutcome = { kind: "none" };
@@ -926,8 +946,9 @@ function fileRefusal(reason: string): ImportOutcome {
  * exchange is held the same way until the operator takes it into one, adds it
  * beside them all, or dismisses it. A pair that signs with a certificate is
  * held until the operator chooses the identity that signs it
- * ({@link ImportSigningIdentityQuestion}), and that choice goes with any later
- * answer. One file goes through
+ * ({@link ImportSigningIdentityQuestion}), and one that runs over SFTP until
+ * the operator gives its relay and side ({@link ImportSftpRelayQuestion});
+ * each answer goes with any later one. One file goes through
  * {@link importManagedExchangeFile}; a configuration with its key file through
  * {@link importManagedCommandLinePair}. A file over its cap -- the import cap
  * for the one file or the configuration, the key file's own for the key -- is
@@ -941,6 +962,7 @@ function useImportFile(): {
   answerLiveCopy: (answer: ManagedBackupImportOptions) => void;
   answerStoredCopy: (answer: ManagedPairImportOptions) => void;
   answerSigningIdentity: (fingerprint: string) => void;
+  answerSftpRelay: (answer: ManagedPairSftpAnswer) => void;
   dismiss: () => void;
 } {
   const navigate = useNavigate();
@@ -949,7 +971,8 @@ function useImportFile(): {
   useAppShellUpdateHold(
     outcome.kind === "live-copy" ||
       outcome.kind === "stored-copy" ||
-      outcome.kind === "signing-identity",
+      outcome.kind === "signing-identity" ||
+      outcome.kind === "sftp-relay",
     "file",
   );
   // The state renders the withheld control; the ref refuses a pick that lands
@@ -1036,6 +1059,20 @@ function useImportFile(): {
             copies: error.copies,
             configurationFile: primaryFile,
             keyFile,
+            answers: {
+              signingIdentity: pairAnswer.signingIdentity,
+              sftp: pairAnswer.sftp,
+            },
+          });
+        else if (
+          error instanceof ManagedImportSftpRelayNeededError &&
+          keyFile !== undefined
+        )
+          setOutcome({
+            kind: "sftp-relay",
+            configurationRelay: error.configurationRelay,
+            configurationFile: primaryFile,
+            keyFile,
             signingIdentity: pairAnswer.signingIdentity,
           });
         else if (
@@ -1070,7 +1107,18 @@ function useImportFile(): {
       outcome.configurationFile,
       outcome.keyFile,
       {},
-      { ...answer, signingIdentity: outcome.signingIdentity },
+      { ...answer, ...outcome.answers },
+    );
+  }
+
+  function answerSftpRelay(sftp: ManagedPairSftpAnswer) {
+    if (outcome.kind !== "sftp-relay" || inFlight.current) return;
+    setOutcome(NO_IMPORT_OUTCOME);
+    runImport(
+      outcome.configurationFile,
+      outcome.keyFile,
+      {},
+      { signingIdentity: outcome.signingIdentity, sftp },
     );
   }
 
@@ -1092,6 +1140,7 @@ function useImportFile(): {
     answerLiveCopy,
     answerStoredCopy,
     answerSigningIdentity,
+    answerSftpRelay,
     dismiss: () => setOutcome(NO_IMPORT_OUTCOME),
   };
 }

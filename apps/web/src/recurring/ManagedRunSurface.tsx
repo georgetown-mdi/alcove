@@ -11,13 +11,13 @@ import { useOnlineStatus } from "@components/useOnlineStatus";
 import {
   managedSftpRunTarget,
   matchingKeyTurnedOffByWrite,
+  sftpDocumentNamesCredential,
 } from "@psi/managed/managedExchangeRecord";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 
 import {
   automaticBackupOnMarker,
   deriveManagedBackupState,
-  managedBackupApplies,
 } from "@psi/managed/managedBackupState";
 
 import { OFFLINE_EXCHANGE_REASON } from "@psi/offlineExchangeGate";
@@ -36,14 +36,11 @@ import { AppPage } from "@components/AppPage";
 import styles from "@styles/app.module.css";
 
 import {
-  RUN_IN_FLIGHT_EXPORT_NOTE,
-  SFTP_NO_BACKUP_NOTE,
-} from "./managedCronExportModel";
-import {
   RUN_OUTCOME_UNSAVED_NOTE,
   managedRunRetryable,
 } from "./managedRunLaunchModel";
 import { TermsChangeQuestion, TermsProposalPanel } from "./ManagedTermsChange";
+import { RUN_IN_FLIGHT_EXPORT_NOTE } from "./managedCronExportModel";
 
 import {
   BackupPanel,
@@ -480,25 +477,21 @@ export function ManagedRunSurface({ id }: { id: string }) {
             {running && matching !== undefined && (
               <p className={styles.sub}>{describeResolvedMatching(matching)}</p>
             )}
-            {managedBackupApplies(load.record) ? (
-              <BackupPanel
-                marker={load.backupMarker}
-                busy={exportBusy}
-                failed={exportFailed}
-                runInFlight={runInFlight}
-                scheduleOn={load.record.schedule !== undefined}
-                onBackUp={backUp}
-              />
-            ) : (
-              <div className={styles.callout}>
-                <p className={styles.calloutLead}>
-                  No backup for this exchange
-                </p>
-                <p className={styles.small}>{SFTP_NO_BACKUP_NOTE}</p>
-              </div>
-            )}
+            <BackupPanel
+              marker={load.backupMarker}
+              busy={exportBusy}
+              failed={exportFailed}
+              runInFlight={runInFlight}
+              scheduleOn={load.record.schedule !== undefined}
+              onBackUp={backUp}
+            />
             {managedSftpRunTarget(load.record) !== undefined && (
-              <ManagedSftpSignInKey id={load.record.id} />
+              <ManagedSftpSignInKey
+                id={load.record.id}
+                commandLineCredential={sftpDocumentNamesCredential(
+                  load.record.exchangeFile,
+                )}
+              />
             )}
             <ManagedCronExportPanel
               record={load.record}

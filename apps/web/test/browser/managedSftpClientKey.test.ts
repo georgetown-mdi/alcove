@@ -18,9 +18,12 @@ import {
   MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME,
   MANAGED_EXCHANGE_STORE_NAME,
   clearManagedExchanges,
+  createManagedExchange,
   deleteManagedExchange,
   getManagedExchange,
+  listManagedExchanges,
   openManagedExchangeDatabase,
+  replaceManagedExchangeFromImport,
 } from "@psi/managed/managedExchangeStore";
 import {
   buildManagedExchangeRecord,
@@ -29,10 +32,16 @@ import {
 } from "@psi/managed/managedExchangeRecord";
 import {
   createManagedSftpExchange,
+  ensureManagedSftpClientKey,
   getManagedSftpClientKey,
   managedSftpAuthorizedKeysLine,
 } from "@psi/managed/managedSftpClientKey";
+import {
+  encodeManagedExchangeArtifact,
+  serializeManagedExchangeArtifact,
+} from "@psi/managed/managedExchangeArtifact";
 import { connectBrowserSsh } from "@psi/transport/browserSsh/browserSshClient";
+import { importManagedExchangeFile } from "@psi/managed/managedExchangeImport";
 import { openManagedSftpRunConnection } from "@psi/managed/managedSftpRun";
 
 import type {
@@ -72,6 +81,32 @@ function sftpExchange(): NewManagedExchange {
       }),
       linkageTerms: getDefaultLinkageTerms("County Health Dept"),
     }),
+  };
+}
+
+/** A saved exchange that runs over SFTP through `relayUrl`, its server named
+ * by `target` where given. */
+function runnableSftpExchange(
+  relayUrl: string,
+  target?: SshTarget,
+): NewManagedExchange {
+  return {
+    label: "",
+    exchangeFile: composeManagedExchangeFile({
+      connection: {
+        channel: "sftp",
+        server: {
+          host: target?.serverHost ?? "sftp.example.org",
+          ...(target !== undefined && { port: target.serverPort }),
+          path: target?.remoteRoot ?? "/exchange",
+          username: target?.username ?? "riverbend",
+        },
+      },
+      linkageTerms: getDefaultLinkageTerms("County Health Dept"),
+    }),
+    side: "acceptor",
+    sharedSecret: generateSharedSecret(),
+    sftpRelayUrl: relayUrl,
   };
 }
 
@@ -179,6 +214,116 @@ describe("the key in IndexedDB", () => {
   });
 });
 
+describe("an SFTP exchange saved without a key", () => {
+  test("gains one before its first run, and its page shows the same line after", async () => {
+    const record = await createManagedExchange(
+      runnableSftpExchange("wss://relay.example.org/sftp"),
+    );
+    expect(await getManagedSftpClientKey(record.id)).toBeUndefined();
+
+    const line = await managedSftpAuthorizedKeysLine(record.id);
+
+    expect(line).toMatch(/^ecdsa-sha2-nistp256 /);
+    const stored = (await rawStoredKey(record.id)) as CryptoKeyPair;
+    expect(stored.privateKey.extractable).toBe(false);
+    expect(await ensureManagedSftpClientKey(record.id)).toBeDefined();
+    expect(await rawStoredKey(record.id)).toEqual(stored);
+    expect(await managedSftpAuthorizedKeysLine(record.id)).toBe(line);
+  });
+
+  test("gains none where it does not run over SFTP here or is no longer saved", async () => {
+    const configurationOnly = await createManagedExchange(sftpExchange());
+
+    expect(
+      await managedSftpAuthorizedKeysLine(configurationOnly.id),
+    ).toBeUndefined();
+    expect(await rawStoredKey(configurationOnly.id)).toBeUndefined();
+    expect(await ensureManagedSftpClientKey("not-saved")).toBeUndefined();
+    expect(await rawStoredKey("not-saved")).toBeUndefined();
+  });
+});
+
+describe("a backup of an SFTP exchange", () => {
+  test("restores its relay, and the restored exchange signs in with a fresh key", async () => {
+    const { record, authorizedKeysLine } = await createManagedSftpExchange(
+      runnableSftpExchange("wss://relay.example.org/sftp"),
+    );
+    const backup = serializeManagedExchangeArtifact(
+      encodeManagedExchangeArtifact(runnableManagedExchangeOrRefuse(record)),
+    );
+    await deleteManagedExchange(record.id);
+
+    const { record: restored } = await importManagedExchangeFile(backup);
+
+    expect(restored.sftpRelayUrl).toBe("wss://relay.example.org/sftp");
+    expect(restored.exchangeFile.connection).toEqual(
+      record.exchangeFile.connection,
+    );
+    expect(await listManagedExchanges()).toHaveLength(1);
+    expect(await rawStoredKey(restored.id)).toBeUndefined();
+    const line = await managedSftpAuthorizedKeysLine(restored.id);
+    expect(line).toMatch(/^ecdsa-sha2-nistp256 /);
+    expect(line).not.toBe(authorizedKeysLine);
+  });
+});
+
+describe("a replace of a stored SFTP exchange", () => {
+  const RELAY = "wss://relay.example.org/sftp";
+
+  test("by a pair on WebRTC removes the key, which no record would read", async () => {
+    const { record } = await createManagedSftpExchange(
+      runnableSftpExchange(RELAY),
+    );
+    expect(await rawStoredKey(record.id)).toBeDefined();
+    const webrtcPair = runnableManagedExchangeOrRefuse(
+      buildManagedExchangeRecord({
+        label: "",
+        exchangeFile: composeManagedExchangeFile({
+          connection: { channel: "webrtc", host: "signaling.example.org" },
+          linkageTerms: getDefaultLinkageTerms("County Health Dept"),
+        }),
+        side: "acceptor",
+        sharedSecret: generateSharedSecret(),
+      }),
+    );
+
+    const outcome = await replaceManagedExchangeFromImport(
+      record.id,
+      record.sharedSecret,
+      new Date().toISOString(),
+      webrtcPair,
+      "command-line",
+    );
+
+    expect(outcome.kind).toBe("replaced");
+    expect(await rawStoredKey(record.id)).toBeUndefined();
+    expect(await managedSftpAuthorizedKeysLine(record.id)).toBeUndefined();
+  });
+
+  test("by an SFTP import keeps the same key", async () => {
+    const { record } = await createManagedSftpExchange(
+      runnableSftpExchange(RELAY),
+    );
+    const before = await rawStoredKey(record.id);
+    expect(before).toBeDefined();
+    const sftpPair = runnableManagedExchangeOrRefuse({
+      ...record,
+      sharedSecret: generateSharedSecret(),
+    });
+
+    const outcome = await replaceManagedExchangeFromImport(
+      record.id,
+      record.sharedSecret,
+      new Date().toISOString(),
+      sftpPair,
+      "command-line",
+    );
+
+    expect(outcome.kind).toBe("replaced");
+    expect(await rawStoredKey(record.id)).toEqual(before);
+  });
+});
+
 sshTest(
   "OpenSSH accepts the saved line and the key read back from the store authenticates",
   async () => {
@@ -201,32 +346,6 @@ sshTest(
 );
 
 describe("the run connection of a saved SFTP exchange", () => {
-  /** A saved exchange that runs over SFTP through `relayUrl`, its server
-   * named by `target` where given. */
-  function runnableSftpExchange(
-    relayUrl: string,
-    target?: SshTarget,
-  ): NewManagedExchange {
-    return {
-      label: "",
-      exchangeFile: composeManagedExchangeFile({
-        connection: {
-          channel: "sftp",
-          server: {
-            host: target?.serverHost ?? "sftp.example.org",
-            ...(target !== undefined && { port: target.serverPort }),
-            path: target?.remoteRoot ?? "/exchange",
-            username: target?.username ?? "riverbend",
-          },
-        },
-        linkageTerms: getDefaultLinkageTerms("County Health Dept"),
-      }),
-      side: "acceptor",
-      sharedSecret: generateSharedSecret(),
-      sftpRelayUrl: relayUrl,
-    };
-  }
-
   test("a scheduled run with no pinned server key is refused before it dials", async () => {
     const { record } = await createManagedSftpExchange(
       runnableSftpExchange("wss://relay.invalid/sftp"),
@@ -238,6 +357,27 @@ describe("the run connection of a saved SFTP exchange", () => {
       }),
     ).rejects.toThrow(/not pinned/);
     expect(await getManagedExchange(record.id)).toEqual(record);
+  });
+
+  test("a run of an exchange stored without a key makes and stores one first, and a later run keeps it", async () => {
+    const record = runnableManagedExchangeOrRefuse(
+      await createManagedExchange(
+        runnableSftpExchange("wss://relay.invalid/sftp"),
+      ),
+    );
+    expect(await rawStoredKey(record.id)).toBeUndefined();
+    const run = () =>
+      openManagedSftpRunConnection(record, {
+        signal: new AbortController().signal,
+      });
+
+    await expect(run()).rejects.toThrow(/not pinned/);
+    const stored = (await rawStoredKey(record.id)) as CryptoKeyPair;
+    expect(stored.privateKey).toBeInstanceOf(CryptoKey);
+    expect(stored.privateKey.extractable).toBe(false);
+    const line = await managedSftpAuthorizedKeysLine(record.id);
+    await expect(run()).rejects.toThrow(/not pinned/);
+    expect(await managedSftpAuthorizedKeysLine(record.id)).toBe(line);
   });
 
   sshTest(

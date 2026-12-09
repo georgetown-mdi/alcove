@@ -664,7 +664,6 @@ export async function backUpUnattendedRun(
       );
       break;
     case "no-folder":
-    case "not-applicable":
       break;
     case "ungranted":
       log.warn(notBackedUp(`folder permission is ${backup.state}`));

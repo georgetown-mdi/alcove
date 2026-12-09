@@ -347,6 +347,8 @@ alcove accept [--identity IDENTITY] INVITATION [INPUT_FILE] [OUTPUT_FOLDER]
 
 An argument past the last positional is a usage error (exit 64) on this form and the [online](#online-acceptance) one. The two read the third position differently -- `OUTPUT_FOLDER` here, `INPUT_FILE` there -- so an extra argument is reported with the form's usage.
 
+**An SFTP invitation's relay.** Where an invitation names the SFTP relay a browser reaches its server through ([`--sftp-relay`](#offline-invitation)), the configuration an acceptance writes keeps it as [`sftp_relay`](EXCHANGE_REFERENCE.md#connectionsftp_relay), so the web app fills it in when you import the two files there. The [online](#online-acceptance) form keeps it only where your URL names the invitation's server and port, since the relay reaches that server alone. A kept configuration is not changed, and the command line does not dial the relay.
+
 ### When an acceptance runs the exchange
 
 The rule is the same on every channel and on both forms: an acceptance runs the exchange when it has everything a run needs, which is an `INPUT_FILE` and a connection. The connection is the WebRTC coordination server the invitation names on this form, or your own URL on the [online](#online-acceptance) form. Otherwise it writes the configuration and key file and stops. The first three points apply on every channel:

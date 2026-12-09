@@ -36,6 +36,7 @@ import {
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
 import {
+  MANAGED_EXCHANGE_MIGRATIONS,
   MANAGED_EXCHANGE_SCHEMA_VERSION,
   composeManagedExchangeFile,
   runnableManagedExchangeOrRefuse,
@@ -566,12 +567,27 @@ describe("a backup file tagged with a development artifact version", () => {
   });
 });
 
+/** The record literal one ordinal past every version its real table reads: a
+ * literal a step leads from can sit above the current one. */
+function recordVersionPastEveryRead(): string {
+  const ordinal = (version: string) => Number(/\/v(\d+)$/u.exec(version)?.[1]);
+  const read = [
+    MANAGED_EXCHANGE_MIGRATIONS.current,
+    ...MANAGED_EXCHANGE_MIGRATIONS.steps.map(({ from }) => from),
+  ];
+  return nextVersionOf(
+    read.reduce((highest, version) =>
+      ordinal(version) > ordinal(highest) ? version : highest,
+    ),
+  );
+}
+
 describe("a value a newer version stored", () => {
   test("a managed record is listed as a newer version's, with no remove, the stored value unchanged", async () => {
     const created = await createManagedExchange(newExchange());
     const later = {
       ...created,
-      schemaVersion: nextVersionOf(MANAGED_EXCHANGE_SCHEMA_VERSION),
+      schemaVersion: recordVersionPastEveryRead(),
     };
     await putRawStored(MANAGED_EXCHANGE_STORE_NAME, later);
 

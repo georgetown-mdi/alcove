@@ -1691,17 +1691,20 @@ describe("the WebRTC peer-addressing role", () => {
 });
 
 describe("an sftp invitation naming its SFTP relay", () => {
-  test("validateAccept: offline accepts it and seeds a connection that names no relay", async () => {
+  const RELAY_ENDPOINT: ConnectionEndpoint = {
+    channel: "sftp",
+    host: "sftp.example.org",
+    port: 2222,
+    path: "/exchange",
+    relayUrl: "wss://sftp.example.org/sftp",
+  };
+
+  test("validateAccept: offline seeds a connection that names the relay as sftp_relay", async () => {
     const input = writeInputCSV(["first_name", "last_name", "dob", "ssn"]);
-    const endpoint: ConnectionEndpoint = {
-      channel: "sftp",
-      host: "sftp.example.org",
-      port: 2222,
-      path: "/exchange",
-      relayUrl: "wss://sftp.example.org/sftp",
-    };
     try {
-      const encoded = await encodeInvitation(sampleToken(FUTURE(), endpoint));
+      const encoded = await encodeInvitation(
+        sampleToken(FUTURE(), RELAY_ENDPOINT),
+      );
       const ready = await validateAccept({
         resolved: { mode: "offline", invitation: encoded, input },
         options: testOptions(),
@@ -1717,10 +1720,82 @@ describe("an sftp invitation naming its SFTP relay", () => {
           path: "/exchange",
           username: expect.any(String),
         },
+        sftpRelay: "wss://sftp.example.org/sftp",
       });
-      expect(JSON.stringify(ready.connection)).not.toContain("wss:");
     } finally {
       fs.rmSync(input, { force: true });
+    }
+  });
+
+  test.each([
+    ["the invitation's server", "sftp://sftp.example.org:2222/exchange", true],
+    ["another server", "sftp://other.example.org:2222/exchange", false],
+    ["another port", "sftp://sftp.example.org/exchange", false],
+  ])(
+    "validateAccept: online with a URL naming %s keeps the relay only for the server it reaches",
+    async (_name, url, keeps) => {
+      const dir = fs.mkdtempSync(path.join(tmpdir(), "alcove-accept-relay-"));
+      const input = writeInputCSV(["first_name", "last_name", "dob", "ssn"]);
+      try {
+        const encoded = await encodeInvitation(
+          sampleToken(FUTURE(), RELAY_ENDPOINT),
+        );
+        const ready = await validateAccept({
+          resolved: {
+            mode: "online",
+            url: new URL(url),
+            invitation: encoded,
+            input,
+          },
+          options: testOptions({
+            configFile: path.join(dir, "alcove.yaml"),
+            keyFile: path.join(dir, ".alcove.key"),
+            serverUsername: "alice",
+          }),
+          log: silentLog,
+        });
+        expect(ready.mode).toBe("online");
+        if (ready.connection.channel !== "sftp")
+          throw new Error("expected sftp");
+        expect(ready.connection.sftpRelay).toBe(
+          keeps ? "wss://sftp.example.org/sftp" : undefined,
+        );
+      } finally {
+        fs.rmSync(input, { force: true });
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  test("handler: the configuration an acceptance writes names the relay as sftp_relay, and loads", async () => {
+    const { dir, input, configFile, keyFile } = offlineAcceptFixture();
+    const exit = captureProcessExit();
+    try {
+      const encoded = await encodeInvitation(
+        sampleToken(FUTURE(), RELAY_ENDPOINT),
+      );
+      await acceptHandler({
+        _: [],
+        $0: "alcove",
+        identity: "Agency B",
+        args: [encoded, input],
+        "consent-to-terms": true,
+        "config-file": configFile,
+        "key-file": keyFile,
+        "log-level": "silent",
+        record: false,
+      } as unknown as Arguments);
+      expect(exit).not.toHaveBeenCalled();
+      const written = YAML.parse(fs.readFileSync(configFile, "utf8")) as {
+        connection: Record<string, unknown>;
+      };
+      expect(written.connection.sftp_relay).toBe("wss://sftp.example.org/sftp");
+      expect(parseExchangeSpec(written).connection).toMatchObject({
+        sftpRelay: "wss://sftp.example.org/sftp",
+      });
+    } finally {
+      exit.mockRestore();
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 });
