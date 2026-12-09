@@ -38,7 +38,7 @@ One client address holds at most 32 connections at once on each path to it, a wo
 | `render-config.sh` | Prints the template with the name from `broker.env` substituted; refuses a value that is not a DNS name |
 | `Dockerfile` | The front's nginx image, registry-qualified and pinned by digest: the one place it is named. Nothing builds it; `install.sh` reads its `FROM` line, refuses a reference without a digest, and writes the reference to `/etc/alcove-broker/front-image.env` for the front's unit, restarting the front when it changes |
 | `alcove-broker-tls.service` | The front: the pinned image under `docker run`, host network, read-only root, every capability dropped but CHOWN, SETUID and SETGID, which nginx needs to give its worker the temp directories and start it, the rendered configuration and `/etc/alcove-broker/tls` mounted read-only, logging to the journal |
-| `renew.sh` | ACME DNS-01 issue and renewal through lego, installed as `/etc/alcove-broker/renew.sh`; then restarts each running unit whose inputs are newer than its start, whether or not the renewal succeeded, except under `install.sh`, which does that itself after its writes |
+| `renew.sh` | ACME issue and renewal through lego, by TLS-ALPN-01 or DNS-01, installed as `/etc/alcove-broker/renew.sh`; then restarts each running unit whose inputs are newer than its start, whether or not the renewal succeeded, except under `install.sh`, which does that itself after its writes |
 | `unit-state.sh` | Sourced by both scripts and installed beside `renew.sh`: decides from systemd's state and file times which running units to restart |
 | `alcove-broker-cert.service`, `.timer` | Runs `renew.sh` daily at 08:15 UTC plus up to 5 minutes, after the relay's own renewal, under the relay host's maintenance lock ([`../relay/README.md`, The daily schedule](../relay/README.md#the-daily-schedule)) |
 | `install.sh` | Creates the broker's system user if it is missing, installs all of the above and converges on a re-run, then checks `/api/health` through the front |
@@ -121,7 +121,7 @@ It refuses to run when only one of the user and the group exists.
 The account needs no files of its own: the broker reads the root-owned tree under `/opt/alcove-broker` and Node under `/usr/local/lib/nodejs`, both readable by all, and nothing under `/etc/alcove-broker`.
 
 The name's DNS record points at the host and is DNS-only, and the host's firewall admits TCP 443 for the relay's front, and TCP 8443 while any client still names that port; both are the operator's, outside this directory.
-The ACME contact and the DNS provider credential come from the relay's `/etc/alcove-relay/acme.env` by default ([`../relay/certs/env.example`](../relay/certs/env.example)); `ALCOVE_BROKER_ACME_ENV` in `broker.env` names another file.
+The ACME contact and challenge, and for DNS-01 the provider credential, come from the relay's `/etc/alcove-relay/acme.env` by default ([`../relay/certs/env.example`](../relay/certs/env.example)); `ALCOVE_BROKER_ACME_ENV` in `broker.env` names another file.
 
 ## Logging
 
@@ -182,10 +182,13 @@ Each costs availability only: it leaves a unit on older inputs, or stopped, unti
 
 ## Certificates
 
-Let's Encrypt over DNS-01 through lego v5, as for the relay ([`../relay/README.md`, Certificates](../relay/README.md#certificates)).
+Let's Encrypt through lego v5, by the challenge `ALCOVE_RELAY_ACME_CHALLENGE` names in the relay's `acme.env`, as for the relay ([`../relay/README.md`, Certificates](../relay/README.md#certificates)).
 `lego run --renew-days 30` issues the first certificate and after that renews only inside its window, so the daily timer is a no-op on most days and the front keeps running.
-The provider credential is exported only to lego's subshell.
-Where the name delegates its `_acme-challenge` to a challenge-only zone: [Delegated renewal](../relay/README.md#certificates).
+
+- **TLS-ALPN-01.** lego listens on `127.0.0.1:444`, where the relay's 443 front passes the authority's validation of the broker's name, so it needs that front running and no DNS credential.
+  A host without the relay's front renews by DNS-01.
+- **DNS-01**, where the challenge is unset or `dns-01`. The provider credential is exported only to lego's subshell.
+  Where the name delegates its `_acme-challenge` to a challenge-only zone: [Delegated renewal](../relay/README.md#certificates).
 
 Two overrides exist for a run by hand: `ALCOVE_BROKER_RENEW_DAYS` widens the window (365 forces a renewal) and `ALCOVE_BROKER_LEGO_EXTRA` appends lego flags (`--no-random-sleep`).
 Each forced renewal counts against Let's Encrypt's limit of five duplicate certificates a week.
@@ -247,4 +250,4 @@ Each is ignored by this directory's `.gitignore`, and every script refuses to ru
 | `/etc/alcove-broker/nginx.conf` | The rendered front configuration |
 | `/etc/alcove-broker/acme/` | lego's account and certificates, mode 700 |
 | `/etc/alcove-broker/tls/` | The certificate and key the front reads; the key is mode 600 |
-| `/etc/alcove-relay/acme.env` | The ACME contact, provider and provider credential, shared with the relay |
+| `/etc/alcove-relay/acme.env` | The ACME contact and challenge, and under DNS-01 the provider and its credential, shared with the relay |

@@ -27,6 +27,11 @@ const TEMPLATE = join(BROKER, "nginx.conf.tmpl");
 const TMPFILES_SOURCE = resolve(here, "..", "infra/tmpfiles.d");
 const BASH = existsSync("/bin/bash") ? "/bin/bash" : "bash";
 
+// The loopback port the relay's 443 front passes a TLS-ALPN-01 validation to.
+const RELAY_ACME_TLS_PORT = /^ACME_TLS_PORT=(\d+)$/m.exec(
+  readFileSync(resolve(here, "..", "infra/relay/render-front.sh"), "utf8"),
+)[1];
+
 // With the error log at crit, these are what tell one broker failure from
 // another, so the access log must write each of them.
 const UPSTREAM_LOG_VARIABLES = [
@@ -382,10 +387,11 @@ esac
 exit 0
 `;
 
-// lego: fails while FAIL_LEGO exists, and waits up to 10 s while HOLD_LEGO
-// exists.
+// lego: records the token it sees and its arguments, fails while FAIL_LEGO
+// exists, and waits up to 10 s while HOLD_LEGO exists.
 const LEGO_STUB = String.raw`
 printf 'lego token=%s\n' "$(printenv CLOUDFLARE_DNS_API_TOKEN || echo unset)" >> "$ENVLOG"
+printf 'lego args=%s\n' "$*" >> "$ENVLOG"
 printf 'lego\n' >> "$CALLS"
 n=0
 while [ -f "$HOLD_LEGO" ] && [ "$n" -lt 500 ]; do n=$((n + 1)); sleep 0.02; done
@@ -445,7 +451,7 @@ printf '%s:x:992:\n' "$user" >> "$GROUP"
  * for systemctl, lego, docker, curl, id, getent and useradd on PATH, and the
  * broker workspace install.sh checks for.
  */
-const brokerHost = ({ client = "lego" } = {}) => {
+const brokerHost = ({ client = "lego", challenge } = {}) => {
   const root = fixtureDir("broker-host-");
   const source = join(root, "broker");
   cpSync(BROKER, source, { recursive: true });
@@ -548,6 +554,9 @@ const brokerHost = ({ client = "lego" } = {}) => {
     [
       "ALCOVE_RELAY_ACME_EMAIL=ops@example.org",
       `ALCOVE_RELAY_ACME_CLIENT=${client}`,
+      ...(challenge === undefined
+        ? []
+        : [`ALCOVE_RELAY_ACME_CHALLENGE=${challenge}`]),
       "ALCOVE_RELAY_DNS_PROVIDER=cloudflare",
       "CLOUDFLARE_DNS_API_TOKEN=fixture-token",
       "",
@@ -818,6 +827,39 @@ describeOnScriptHost("renew.sh", { timeout: SCRIPT_TIMEOUT }, () => {
     const result = host.runRenew();
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain("drives lego only");
+    expect(result.calls).not.toContain("lego");
+  });
+
+  const legoArgs = (result) =>
+    result.env
+      .filter((line) => line.startsWith("lego args="))
+      .map((line) => line.slice("lego args=".length));
+
+  it("renews by TLS-ALPN-01 on the listener the relay's front passes validations to, exporting no credential", () => {
+    const result = brokerHost({ challenge: "tls-alpn-01" }).runRenew();
+    expect(result.status, result.stderr).toBe(0);
+    const [args] = legoArgs(result);
+    expect(args).toContain(
+      `--tls --tls.address 127.0.0.1:${RELAY_ACME_TLS_PORT} --domains ${NAME} `,
+    );
+    expect(args).not.toContain("--dns");
+    expect(result.env).toContain("lego token=unset");
+  });
+
+  it("renews by DNS-01 through the provider where the challenge is dns-01 or unset", () => {
+    for (const challenge of ["dns-01", undefined]) {
+      const result = brokerHost({ challenge }).runRenew();
+      expect(result.status, result.stderr).toBe(0);
+      const [args] = legoArgs(result);
+      expect(args).toContain(`--dns cloudflare --domains ${NAME} `);
+      expect(args).not.toContain("--tls");
+    }
+  });
+
+  it("refuses a challenge other than tls-alpn-01 or dns-01 before running lego", () => {
+    const result = brokerHost({ challenge: "http-01" }).runRenew();
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("ALCOVE_RELAY_ACME_CHALLENGE is 'http-01'");
     expect(result.calls).not.toContain("lego");
   });
 });

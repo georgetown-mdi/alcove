@@ -92,8 +92,8 @@ resource "cloudflare_dns_record" "dmarc" {
   ttl     = 1
 }
 
-# The relay host renews its certificates by DNS-01 with a token that can edit
-# only the challenge zone, so each name it renews delegates its challenge there
+# For a relay host that renews by DNS-01 with a token that can edit only the
+# challenge zone, each name it renews delegates its challenge there
 # (infra/relay/README.md, Certificates, Delegated renewal).
 resource "cloudflare_dns_record" "acme_challenge" {
   for_each = var.acme_challenge_domain == "" ? toset([]) : var.dns_only_names

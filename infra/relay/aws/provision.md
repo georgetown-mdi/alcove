@@ -33,19 +33,20 @@ exchanges, and a partner has no channel to be handed a new address out of band.
 The address is what makes the name stable; the demo box, which is stopped and
 started, is the opposite trade and takes a short-TTL record instead.
 
-**A DNS A record**, created before the first install: the ACME DNS-01 challenge
-proves control of the zone, and the certificate is issued for this name. One
-name serves as the TURN realm, the certificate subject, and the host in the
-`turns:` URL a partner is given. Each name [the 443 front](../README.md#the-443-front)
-routes -- the registrar's, the broker's -- gets an A record for the same
-address.
+**A DNS A record**, created before the first install, with no proxy in front:
+the ACME TLS-ALPN-01 challenge is answered on 443 at the name's address, and
+the certificate is issued for this name. One name serves as the TURN realm,
+the certificate subject, and the host in the `turns:` URL a partner is given.
+Each name [the 443 front](../README.md#the-443-front) routes -- the
+registrar's, the broker's -- gets an A record for the same address. The host
+holds no DNS credential ([Certificates](../README.md#certificates)).
 
-**An `_acme-challenge` CNAME for each of those names**, into a challenge-only
-zone on a domain registered for nothing else, so the host's DNS token can edit
-that zone alone and no record that serves a name ([Certificates,
-Delegated renewal](../README.md#certificates)). Register the domain and add
-its zone before creating the CNAMEs, which otherwise point at a name anyone can
-register. The project's are declared in
+**Under DNS-01 only, an `_acme-challenge` CNAME for each of those names**,
+into a challenge-only zone on a domain registered for nothing else, so the
+host's DNS token can edit that zone alone and no record that serves a name
+([Certificates, Delegated renewal](../README.md#certificates)). Register the
+domain and add its zone before creating the CNAMEs, which otherwise point at
+a name anyone can register. The project's are declared in
 [`infra/hosted`](../../hosted/README.md#delegated-acme-challenges). Without
 them, the token needs the zone that holds the names.
 
@@ -55,19 +56,20 @@ Inbound, in the instance's security group:
 
 | Port | Protocol | Source | Why |
 | --- | --- | --- | --- |
-| 443 | TCP | 0.0.0.0/0, ::/0 | [The 443 front](../README.md#the-443-front): TURNS, and, where the host runs a registrar, the registrar, and each other service it routes by name. The whole client-facing surface, and the one port a restrictive network leaves open |
+| 443 | TCP | 0.0.0.0/0, ::/0 | [The 443 front](../README.md#the-443-front): TURNS, and, where the host runs a registrar, the registrar, and each other service it routes by name, and the certificate authority's TLS-ALPN-01 validations. The whole client-facing surface, and the one port a restrictive network leaves open |
 | 49152-49200 | UDP | 0.0.0.0/0, ::/0 | The relay range. A peer's traffic leaves here whatever transport the client arrived on |
 | 22 | TCP | the owner's address only | Administration. Not open to the internet |
 | `ALCOVE_RELAY_REGISTRAR_PORT` | TCP | the operator's addresses | The registrar's own port, 8443 where unset, only for an exchange still configured with it ([README.md, The registrar](../README.md#the-registrar)); one configured with the registrar's name reaches it on 443. Each machine that uses this port needs it open outbound on its own network as well |
 
 Outbound: unrestricted, or at minimum UDP to the relay range and TCP/443 to the
-ACME authority and the DNS provider's API.
+ACME authority, and under DNS-01 the DNS provider's API.
 
 No other port is opened, 3478 among them. coturn listens on `127.0.0.1` only
 (`listening-ip` in `turnserver.conf.tmpl`), on the plain TURN over TCP port
 the front passes TURN to (5350), and the front's own servers behind 443 (5347,
-5348) bind `127.0.0.1` too, so none is in the group, and none would be
-reachable from outside if one were added.
+5348) and the ACME client's TLS-ALPN-01 listener (444) bind `127.0.0.1` too,
+so none is in the group, and none would be reachable from outside if one were
+added.
 
 ## The instance role
 
@@ -154,15 +156,13 @@ git clone --depth 1 --branch "$ALCOVE_RELAY_SRC_REF" \
 install -d -m 700 /etc/alcove-relay
 install -m 600 /opt/alcove-src/infra/relay/relay.env.example /etc/alcove-relay/relay.env
 sed -i 's/^ALCOVE_RELAY_REALM=.*/ALCOVE_RELAY_REALM=relay.example.org/' /etc/alcove-relay/relay.env
-# The DNS provider credential, from wherever this account keeps secrets. It is
-# not in the repository and not in user-data, which is readable from the
-# instance metadata service by anything running on the box.
+# The ACME contact and challenge. TLS-ALPN-01 needs no credential, so nothing
+# here is secret; a DNS-01 credential would not belong in user-data, which is
+# readable from the instance metadata service by anything running on the box.
 install -m 600 /dev/stdin /etc/alcove-relay/acme.env <<'ACME'
 ALCOVE_RELAY_ACME_EMAIL=relay-admin@example.org
 ALCOVE_RELAY_ACME_CLIENT=lego
-ALCOVE_RELAY_DNS_PROVIDER=cloudflare
-ALCOVE_RELAY_ACME_CHALLENGE_DOMAIN=challenge.example.net
-CLOUDFLARE_DNS_API_TOKEN=REPLACE_WITH_YOUR_DNS_TOKEN
+ALCOVE_RELAY_ACME_CHALLENGE=tls-alpn-01
 ACME
 /opt/alcove-src/infra/relay/install.sh
 ```

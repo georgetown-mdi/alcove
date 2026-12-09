@@ -1,21 +1,21 @@
 #!/bin/bash
-# Obtain or renew the relay's certificate by ACME DNS-01, then run the deploy
-# hook. Idempotent: an ACME client that finds a certificate with life left in it
-# does nothing, and the hook then re-owns what is already there and leaves the
-# relay running.
+# Obtain or renew the relay's certificate by ACME TLS-ALPN-01 or DNS-01, as
+# ALCOVE_RELAY_ACME_CHALLENGE in acme.env names, then run the deploy hook.
+# Idempotent: an ACME client that finds a certificate with life left in it does
+# nothing, and the hook then re-owns what is already there and leaves the relay
+# running.
 #
-# DNS-01 rather than HTTP-01 because the relay listens on 443 and terminates TLS
-# for TURNS there. An HTTP-01 challenge would need a second service on 80 on the
-# same name, which is a listener that exists only to answer a challenge.
-#
-# Provider-pluggable: the client and the DNS provider are two variables, and the
-# provider's own credential comes from env beside this file. env.example carries
-# the Cloudflare shape; another provider is that provider's variables in the same
-# file and its name in ALCOVE_RELAY_DNS_PROVIDER.
+# TLS-ALPN-01 needs no credential on the host: the 443 front passes the
+# authority's validation to lego's listener on loopback (front.conf.tmpl), so
+# it is lego only. DNS-01 takes the client and the DNS provider as two
+# variables and the provider's credential from acme.env; it is the default
+# where ALCOVE_RELAY_ACME_CHALLENGE is unset, so an acme.env written before the
+# variable existed renews as it did. Neither is HTTP-01, which would need a
+# listener on 80 that exists only to answer the challenge.
 #
 # A real Let's Encrypt certificate has been issued through this script, by
 # DNS-01 through Cloudflare, on the 2026-09-03/04 live run (infra/relay/README.md,
-# Design records and tests).
+# Design records and tests). TLS-ALPN-01 has not yet issued one on the host.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -30,7 +30,7 @@ log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 [ -f "$ENV_FILE" ] || die "no $ENV_FILE; this host has not been installed as a relay"
 # shellcheck disable=SC1090
 . "$ENV_FILE"
-[ -f "$ACME_ENV" ] || die "no $ACME_ENV; copy certs/env.example there, chmod 600, and fill in the provider credential"
+[ -f "$ACME_ENV" ] || die "no $ACME_ENV; copy certs/env.example there, chmod 600, and fill it in"
 # Plain (non-exporting) source for this script's own reads below (EMAIL,
 # PROVIDER, CLIENT): a `set +a` after an export-all source does not un-export
 # variables already exported, so the DNS provider credential would otherwise
@@ -48,6 +48,20 @@ EMAIL="${ALCOVE_RELAY_ACME_EMAIL:-}"
 [ -n "$EMAIL" ] || die "ALCOVE_RELAY_ACME_EMAIL is unset in $ACME_ENV; the authority requires a contact"
 PROVIDER="${ALCOVE_RELAY_DNS_PROVIDER:-cloudflare}"
 CLIENT="${ALCOVE_RELAY_ACME_CLIENT:-lego}"
+CHALLENGE="${ALCOVE_RELAY_ACME_CHALLENGE:-dns-01}"
+# The listener the front passes a validation to (render-front.sh,
+# ACME_TLS_PORT). install.sh's first issuance, before the front runs, names
+# :443 instead.
+TLS_ADDRESS="${ALCOVE_RELAY_ACME_TLS_ADDRESS:-127.0.0.1:444}"
+case "$CHALLENGE" in
+  tls-alpn-01)
+    [ "$CLIENT" = lego ] \
+      || die "ALCOVE_RELAY_ACME_CHALLENGE is tls-alpn-01 in $ACME_ENV, which this script drives through lego only; set ALCOVE_RELAY_ACME_CLIENT=lego, or ALCOVE_RELAY_ACME_CHALLENGE=dns-01"
+    VIA="by TLS-ALPN-01 on $TLS_ADDRESS"
+    ;;
+  dns-01) VIA="by DNS-01 through $PROVIDER" ;;
+  *) die "ALCOVE_RELAY_ACME_CHALLENGE is '$CHALLENGE' in $ACME_ENV; set it to tls-alpn-01 or dns-01" ;;
+esac
 # Per-client behavior: README.md, Certificates, Delegated renewal.
 CHALLENGE_DOMAIN="${ALCOVE_RELAY_ACME_CHALLENGE_DOMAIN:-}"
 
@@ -89,21 +103,27 @@ case "$CLIENT" in
     # lego v5.4.1: the v4 top-level flags moved under `run`, and the v4
     # `renew` command is gone.
     if [ -f "$ACME_HOME/certificates/$REALM.crt" ]; then
-      log "renewing the certificate for $NAMES through $PROVIDER (renew-days $RENEW_DAYS; no-op outside the window)"
+      log "renewing the certificate for $NAMES $VIA (renew-days $RENEW_DAYS; no-op outside the window)"
     else
-      log "issuing a first certificate for $NAMES through $PROVIDER"
+      log "issuing a first certificate for $NAMES $VIA"
     fi
-    # The provider credential must reach lego's process environment: a plain
-    # `.` sets shell variables the client never sees, so export-all around a
-    # second sourcing -- scoped to this subshell, which is the client
-    # invocation and nothing else, so the export does not outlive it.
-    # Measured 2026-09-03 (lego saw no token without it).
+    if [ "$CHALLENGE" = tls-alpn-01 ]; then
+      LEGO_SOLVER=(--tls --tls.address "$TLS_ADDRESS")
+    else
+      LEGO_SOLVER=(--dns "$PROVIDER")
+    fi
+    # For DNS-01 the provider credential must reach lego's process
+    # environment: a plain `.` sets shell variables the client never sees, so
+    # export-all around a second sourcing, scoped to this subshell, the client
+    # invocation alone. Measured 2026-09-03 (lego saw no token without it).
     (
-      set -a
-      # shellcheck disable=SC1090
-      . "$ACME_ENV"
-      set +a
-      lego run --accept-tos --email "$EMAIL" --dns "$PROVIDER" "${LEGO_DOMAINS[@]}" \
+      if [ "$CHALLENGE" = dns-01 ]; then
+        set -a
+        # shellcheck disable=SC1090
+        . "$ACME_ENV"
+        set +a
+      fi
+      lego run --accept-tos --email "$EMAIL" "${LEGO_SOLVER[@]}" "${LEGO_DOMAINS[@]}" \
         --path "$ACME_HOME" --renew-days "$RENEW_DAYS"
     )
     SRC_CRT="$ACME_HOME/certificates/$REALM.crt"

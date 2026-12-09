@@ -85,13 +85,27 @@ const mapEntries = (rendered, variable) => {
 const hopEntries = (rendered) => mapEntries(rendered, "$alcove_hop");
 const routeEntries = (rendered) => mapEntries(rendered, "$alcove_route");
 
+/** The entries of the map setting `variable` from the offered ALPN protocols. */
+const alpnEntries = (rendered, variable) => {
+  const start = rendered.indexOf(
+    `map $ssl_preread_alpn_protocols ${variable} {`,
+  );
+  expect(start, variable).toBeGreaterThanOrEqual(0);
+  const map = rendered.slice(start, rendered.indexOf("}", start));
+  return settings(map)
+    .slice(1)
+    .map((line) => line.replace(/;$/, "").split(/\s+/));
+};
+
 // render-front.sh's ports: the front's TURN server, its route hop, its
-// WebSocket relay server, and coturn's tcp-proxy-port.
+// WebSocket relay server, coturn's tcp-proxy-port, and the ACME client's
+// TLS-ALPN-01 listener.
 const portOf = (name) =>
   new RegExp(`^${name}=(\\d+)$`, "m").exec(read("render-front.sh"))[1];
 const TURN = `127.0.0.1:${portOf("TURN_PORT")}`;
 const HOP = `127.0.0.1:${portOf("HOP_PORT")}`;
 const WEBSOCKET_TLS = `127.0.0.1:${portOf("WEBSOCKET_TLS_PORT")}`;
+const ACME_TLS = `127.0.0.1:${portOf("ACME_TLS_PORT")}`;
 
 // The front's bound on the WebSocket relay sockets of one client address,
 // keyed on the address set_real_ip_from takes from the PROXY header.
@@ -424,6 +438,12 @@ describe("render-front.sh", () => {
       "ALCOVE_RELAY_FRONT_ROUTES routes signal.example.org to port 5347, which the front's TURN server also uses",
     ],
     [
+      "a listed route and the ACME client's TLS-ALPN-01 listener",
+      ['ALCOVE_RELAY_FRONT_ROUTES="signal.example.org=444"'],
+      {},
+      "ALCOVE_RELAY_FRONT_ROUTES routes signal.example.org to port 444, which the ACME client's TLS-ALPN-01 listener also uses",
+    ],
+    [
       "the registrar's front port and coturn's port",
       [
         "ALCOVE_RELAY_REGISTRAR_NAME=registrar.example.org",
@@ -677,9 +697,53 @@ describe("front.conf.tmpl", () => {
   it("sends the PROXY header from 443, and the route hop drops it", () => {
     const [first, , hop] = serverBlocks();
     expect(first).toContain("proxy_protocol on;");
-    expect(first).toContain("proxy_pass $alcove_hop;");
-    expect(hop).toContain("proxy_pass $alcove_route;");
+    expect(first).toContain("proxy_pass $alcove_acme_or_hop;");
+    expect(hop).toContain("proxy_pass $alcove_acme_or_route;");
     expect(hop.some((line) => line.startsWith("proxy_protocol "))).toBe(false);
+  });
+
+  // The ACME client's listener reads no PROXY header, so a validation from
+  // 443 goes through the route hop, which drops it.
+  it("sends a TLS-ALPN-01 validation through the route hop to the ACME client's listener, and every other connection by name", () => {
+    const rendered = render([
+      "ALCOVE_RELAY_REGISTRAR_NAME=registrar.example.org",
+      "ALCOVE_RELAY_REGISTRAR_PORT=8444",
+      'ALCOVE_RELAY_FRONT_ROUTES="signal.example.org=8443"',
+    ]);
+    expect(rendered.status, rendered.stderr).toBe(0);
+    expect(alpnEntries(rendered.stdout, "$alcove_acme_or_hop")).toEqual([
+      ["acme-tls/1", HOP],
+      ["default", "$alcove_hop"],
+    ]);
+    expect(alpnEntries(rendered.stdout, "$alcove_acme_or_route")).toEqual([
+      ["acme-tls/1", ACME_TLS],
+      ["default", "$alcove_route"],
+    ]);
+    expect(hopEntries(rendered.stdout)).toEqual([
+      ["default", TURN],
+      ["registrar.example.org", "127.0.0.1:8445"],
+      ["signal.example.org", HOP],
+    ]);
+  });
+
+  // Whatever binds the listener's port can answer a validation for every
+  // name, so the port is one only root or CAP_NET_BIND_SERVICE can bind.
+  it("sends a TLS-ALPN-01 validation to a privileged port, the one both renewals listen on", () => {
+    const rendered = render([]);
+    expect(rendered.status, rendered.stderr).toBe(0);
+    const listener = alpnEntries(rendered.stdout, "$alcove_acme_or_route").find(
+      ([alpn]) => alpn === "acme-tls/1",
+    )?.[1];
+    expect(listener).toBe(ACME_TLS);
+    expect(Number(listener.split(":")[1])).toBeLessThan(1024);
+    const relay = /ALCOVE_RELAY_ACME_TLS_ADDRESS:-([^}]+)\}/.exec(
+      read("certs/renew.sh"),
+    );
+    const broker = /--tls --tls\.address (\S+)\)/.exec(
+      readFileSync(resolve(RELAY, "../broker/renew.sh"), "utf8"),
+    );
+    expect(relay?.[1]).toBe(ACME_TLS);
+    expect(broker?.[1]).toBe(ACME_TLS);
   });
 
   it("terminates TURN's TLS under the relay's certificate, TLS 1.2 and 1.3 only", () => {

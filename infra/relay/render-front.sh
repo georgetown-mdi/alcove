@@ -9,9 +9,10 @@
 # front's WebSocket relay server, which terminates its TLS and passes it to the
 # relay's port (ALCOVE_RELAY_WEBSOCKET_PORT), and each name=port pair in
 # ALCOVE_RELAY_FRONT_ROUTES to its port, through the front's route hop. Every
-# other connection goes to the front's TURN server and on to coturn. A route
-# never names another host, so the front reaches nothing but this host's own
-# loopback services.
+# other connection goes to the front's TURN server and on to coturn, except a
+# TLS-ALPN-01 validation, which the template itself sends to the ACME client.
+# A route never names another host, so the front reaches nothing but this
+# host's own loopback services.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -40,17 +41,20 @@ REGISTRAR_ROUTES=()
 WEBSOCKET_ROUTES=()
 SEEN=" $REALM "
 # Each loopback port a route, the registrar, the WebSocket relay, the front's
-# own servers or coturn takes, and what takes it: two services cannot both
-# listen on one. The first two are the ports front.conf.tmpl's TURN server and
-# route hop listen on, the third coturn's tcp-proxy-port in
-# turnserver.conf.tmpl. The front's WebSocket relay server listens on the
-# fourth only where the host names the relay.
+# own servers, coturn or the ACME client takes, and what takes it: two
+# services cannot both listen on one. The first two are the ports
+# front.conf.tmpl's TURN server and route hop listen on, the third coturn's
+# tcp-proxy-port in turnserver.conf.tmpl, the fourth the ACME client's
+# TLS-ALPN-01 listener's in certs/renew.sh and infra/broker/renew.sh. The
+# front's WebSocket relay server listens on the fifth only where the host
+# names the relay.
 TURN_PORT=5347
 HOP_PORT=5348
 COTURN_PORT=5350
+ACME_TLS_PORT=444
 WEBSOCKET_TLS_PORT=5351
-PORT_NUMBERS=("$TURN_PORT" "$HOP_PORT" "$COTURN_PORT")
-PORT_OWNERS=("the front's TURN server" "the front's route hop" "coturn")
+PORT_NUMBERS=("$TURN_PORT" "$HOP_PORT" "$COTURN_PORT" "$ACME_TLS_PORT")
+PORT_OWNERS=("the front's TURN server" "the front's route hop" "coturn" "the ACME client's TLS-ALPN-01 listener")
 WEBSOCKET_NAME="${ALCOVE_RELAY_WEBSOCKET_NAME:-}"
 WEBSOCKET_NAME="${WEBSOCKET_NAME%.}"
 WEBSOCKET_NAME="$(lowercase "$WEBSOCKET_NAME")"
