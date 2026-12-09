@@ -68,6 +68,7 @@ CLAUDE_JSON="$CONFIG_DIR/.claude.json" WORKSPACE="/workspace" node -e '
     }
   }
   if (!state.hasCompletedOnboarding) state.hasCompletedOnboarding = true;
+  if (!state.hasSeenAutoDefaultNudge) state.hasSeenAutoDefaultNudge = true;
   state.projects = state.projects || {};
   const ws = (state.projects[process.env.WORKSPACE] =
     state.projects[process.env.WORKSPACE] || {});
