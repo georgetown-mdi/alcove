@@ -165,7 +165,8 @@ If you already run this exchange with `alcove` on the command line, choose **Ope
   - It relays through its `connection.turn` entries and then `connection.invitation_relay`, each where `connection.allowed_relays` keeps it. The review step shows these but does not edit them. A file naming a registrar adds the step of running `alcove enroll-relay` before the first run ([Registering the relay key at your relay](CLI.md#registering-the-relay-key-at-your-relay)); url-only `turn` entries with no registrar mean the relay's owner registers the key.
   - **Start the exchange** is not offered for a file with no usable `.alcove.key`, or for one naming a signing identity other than the receipts card's. **Create an invitation from these settings** is not offered either, since it would write a new `alcove.yaml`.
   - The save is refused, and nothing runs, when `alcove.yaml` changed since you opened or last saved it, or the console restarted; **Open alcove.yaml again** reloads it. The run does not start if the file is gone, unreadable, or now names another channel.
-  - With nothing changed, starting writes nothing and your file keeps its comments and layout. A save that changes the file rewrites it the way `alcove` does, without your comments, key order, or quoting ([EXCHANGE_FILE.md](spec/EXCHANGE_FILE.md#writing-a-configuration-back)), first copying it to `alcove.yaml.previous` unless the console wrote that copy itself. Both files keep the original's permissions but are owned by the console's account. Its `connection` is written back exactly, credentials included; the browser is shown only the coordination server and relay urls. Starting a signed run for a file naming no identity writes the console's container path, which a run outside the container must change.
+  - The save runs [`alcove config set`](CLI.md#changing-your-own-settings) on the file, as on the command line: your terms, column roles, and cleaning steps go to it as a terms file (`--terms-file`), and each of your own settings you changed as its flag. The command changes only what differs, keeps your comments and the rest of the file, `connection` included, and leaves a file it changes readable only by its owner, while a save that changes nothing leaves the file as it was; no copy of the old file is kept. The browser is shown only the coordination server and relay urls. A save never writes your partner's pin.
+  - Turning the signed receipt off writes `signing.mode: none` and keeps the rest of the signing block. Starting a signed run for a file naming no identity writes the console's container path, which a run outside the container must change. A file naming the hand-off's placeholder identity is refused in the command's words: edit `signing.identity_file` in the file.
 - **Close it to author from scratch.** **Close this configuration** drops everything it filled in. The field delimiter of a chosen file stays.
 - **An exchange whose invitation is created, or whose run has started, takes no configuration.**
 
@@ -178,7 +179,7 @@ Edit the terms, or the `metadata` that decides which columns you disclose, in `a
 - `alcove update` writes the columns you disclose into `linkage_terms.payload.send` where your file leaves it unset. Where it names other columns, the command replaces them with the columns you disclose, and the console shows the command's warning beside the update. Either way the console then opens the file again, and the steps keep their terms.
 - A refusal is shown in the command's own words, with the file unchanged. Fix what it names, open `alcove.yaml` again, and make the update again.
 - No update is made while an exchange or a terms apply is running, while the console is saving to `alcove.yaml` or creating an invitation, or when `alcove.yaml` changed since you opened it or the console restarted; **Open alcove.yaml again** reloads it.
-- The offer is withdrawn while the terms on the steps differ from your file's: the update states your file's terms, not the steps'.
+- The offer is withdrawn while the terms on the steps differ from your file's: the update states your file's terms, not the steps'. Where your input file could not supply all of your file's terms, the review step says beside the action that the update uses the terms in `alcove.yaml`.
 
 The update holds your terms and the names of the columns you disclose, and no secret, credential, or connection detail. The endpoint contract is in [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#making-a-terms-update).
 
@@ -456,11 +457,11 @@ The endpoint contract, request schema, and gate and startup rules are in [SERVER
 
 ## What the console does without the CLI
 
-The console runs `alcove` to create an invitation, accept one, run an exchange, verify a record, save your own settings into an opened SFTP or shared-folder `alcove.yaml`, and make a terms update from an opened one. These steps are its own, each for the reason given:
+The console runs `alcove` to create an invitation, accept one, run an exchange, verify a record, save your changes into an opened `alcove.yaml`, and make a terms update from an opened one. These steps are its own, each for the reason given:
 
 - **Writing `alcove.yaml` from your settings.** On the command line you write this file by hand, or `alcove init` writes it. The console writes it from the steps, and `alcove invite` reads it ([Creating an invitation](#creating-an-invitation)).
 - **Writing the run's copy of an opened SFTP or shared-folder configuration.** The run uses the shared folder and signing identity mounted on this console ([Opening a configuration from your folder](#opening-a-configuration-from-your-folder)).
-- **Saving your changes back into an opened `webrtc` `alcove.yaml`**, and the Allowed relays a retry sets. On the command line, [`alcove config set`](CLI.md#changing-your-own-settings) changes your own settings in place, and you edit the rest of the file by hand.
+- **The Allowed relays a retry sets in the `alcove.yaml` an acceptance wrote.** On the command line you edit `connection.allowed_relays` in the file.
 - **Reading an opened configuration to fill in the steps.** No `alcove` command prints a configuration's settings.
 - **Finding a web app's coordination server from its address** (`/alcove.json`). `alcove invite` does this only when it contacts the server, and the console runs it offline, so the address is read before `alcove.yaml` is written.
 - **The accept link.** Offline, `alcove invite` prints the invitation alone; the console puts the web app's address in front of it.

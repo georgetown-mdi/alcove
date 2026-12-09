@@ -1,10 +1,7 @@
 import { sanitizeForDisplay } from "@alcove/core";
 
-import {
-  PREVIOUS_CONFIGURATION_FILE_NAME,
-  runsInPlace,
-} from "@jobContract/intentSchemas";
-import { MAKE_TERMS_UPDATE_LABEL } from "@exchange/termsUpdateLabels";
+import { CHANGE_TERMS_IN_FILE } from "@psi/termsUpdateLabels";
+import { runsInPlace } from "@jobContract/intentSchemas";
 
 import {
   HELD_TERMS_SETTINGS,
@@ -163,12 +160,10 @@ export const OPENED_EXCHANGE_CONTINUES =
  * which runs the file itself. */
 export const OPENED_EXCHANGE_RUNS_IN_PLACE =
   "Starting the exchange first saves any change on these steps to " +
-  "alcove.yaml in your working folder. A save copies the file it replaces " +
-  `to ${PREVIOUS_CONFIGURATION_FILE_NAME}, unless the console wrote that ` +
-  "file itself, so the copy keeps your own last version. The run then uses " +
-  "alcove.yaml and the .alcove.key beside it, as alcove exchange does in " +
-  "that folder. No new invitation is made: your partner runs their side as " +
-  "they usually do.";
+  "alcove.yaml in your working folder, with alcove config set, which keeps " +
+  "the file's comments. The run then uses alcove.yaml and the .alcove.key " +
+  "beside it, as alcove exchange does in that folder. No new invitation is " +
+  "made: your partner runs their side as they usually do.";
 
 /** What the review step says under the coordination server and relay of an
  * opened configuration it runs in place. */
@@ -447,12 +442,6 @@ export function runWithheldReason(
 /** The title of the warning an edit of an opened configuration's terms draws
  * ({@link editedTermsWarning}). */
 export const EDITED_TERMS_TITLE = "Your partner holds the terms you opened";
-
-/** How the edited-terms warning ({@link editedTermsWarning}) says to change
- * the terms with the partner: in the file, then the review step's action. */
-const CHANGE_TERMS_IN_FILE =
-  "edit alcove.yaml, open it again, and choose " +
-  `${MAKE_TERMS_UPDATE_LABEL}.`;
 
 /** The edited-terms warning ({@link editedTermsWarning}). */
 export interface EditedTermsWarning {
@@ -785,10 +774,7 @@ export type ConfigurationSaveState =
 /** What the review step says once the settings are written to the folder. */
 export const CONFIGURATION_SAVED =
   "Saved your changes to alcove.yaml in your working folder, with its " +
-  "connection as your file stated it. The last version of the file the " +
-  "console did not write itself is kept beside it as " +
-  `${PREVIOUS_CONFIGURATION_FILE_NAME}. Run it with Alcove on the command ` +
-  "line.";
+  "connection as your file stated it. Run it with Alcove on the command line.";
 
 /** What the review step says when the file already held the settings, so the
  * save wrote nothing. */
@@ -897,9 +883,11 @@ export function configurationSavedLine(
   savesOwnSettings: boolean,
 ): string {
   if (!savesOwnSettings)
-    return save.unchanged === true
-      ? CONFIGURATION_ALREADY_SAVED
-      : CONFIGURATION_SAVED;
+    return save.reopenRefusal !== undefined
+      ? `${SETTINGS_SAVED_REOPEN_REFUSED} ${sanitizeForDisplay(save.reopenRefusal)}`
+      : save.unchanged === true
+        ? CONFIGURATION_ALREADY_SAVED
+        : CONFIGURATION_SAVED;
   const lines = [
     save.reopenRefusal !== undefined
       ? `${SETTINGS_SAVED_REOPEN_REFUSED} ${sanitizeForDisplay(save.reopenRefusal)}`

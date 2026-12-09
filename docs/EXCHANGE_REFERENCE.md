@@ -1841,7 +1841,7 @@ What each application does with each setting when it opens a configuration. On t
 
 The columns:
 
-- **Command line** -- whether an `alcove` command, flag, or prompt sets the value. Anything the command line does not set, you set by editing `alcove.yaml`.
+- **Command line** -- whether an `alcove` command, flag, or prompt sets the value. Anything the command line does not set, you set by editing `alcove.yaml`. `alcove config set --terms-file` also replaces a whole `linkage_terms`, `metadata`, or `standardization` block from a file you write ([Changing your own settings](CLI.md#changing-your-own-settings)); the cells below do not count that as setting a single value. The console saves an opened `webrtc` configuration's terms that way.
 - **Console** -- what opening an `alcove.yaml` from the working folder does with the value, and whether a console control changes it afterwards.
 - **Web application** -- what importing an `alcove.yaml` as a stored exchange does with the value, and whether that exchange's settings change it afterwards.
 

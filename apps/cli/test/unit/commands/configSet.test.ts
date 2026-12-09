@@ -269,6 +269,22 @@ describe("each setting round-trips through the loader alcove exchange uses", () 
     expect(spec.authentication.tokenMaxAgeDays).toBe(90);
   });
 
+  test("signing.mode turned off and on again keeps the identity and the partner pin", async () => {
+    seed(
+      `${WEBRTC}signing:\n  mode: certificate\n` +
+        "  identity_file: /run/signing/identity.json\n" +
+        `  partner_fingerprint: ${PARTNER_FINGERPRINT}\n`,
+    );
+    const held = {
+      identityFile: "/run/signing/identity.json",
+      partnerFingerprint: PARTNER_FINGERPRINT,
+    };
+    expect((await runSet(["signing.mode=none"])).exit).toBe("");
+    expect(loaded().signing).toEqual({ mode: "none", ...held });
+    expect((await runSet(["signing.mode=certificate"])).exit).toBe("");
+    expect(loaded().signing).toEqual({ mode: "certificate", ...held });
+  });
+
   test("--no-include-matching-key writes false", async () => {
     seed(`${FILEDROP}include_matching_key: true\n`);
     expect((await runSet(["--no-include-matching-key"])).exit).toBe("");
@@ -351,6 +367,26 @@ describe("each refused category is refused by name, with nothing written", () =>
       "the identity flag",
       ["--identity", "Agency A"],
       "--identity is part of the terms",
+    ],
+    [
+      "the identity flag names its block",
+      ["--identity", "Agency A"],
+      "or give the linkage_terms block with --terms-file",
+    ],
+    [
+      "a linkage term names its block",
+      ["linkage_terms.deduplicate=true"],
+      "or give the linkage_terms block with --terms-file",
+    ],
+    [
+      "the metadata names its block",
+      ["--unset", "metadata"],
+      "or give the metadata block with --terms-file",
+    ],
+    [
+      "the expected partner deduplicate setting",
+      ["expected_partner_deduplicate=true"],
+      "expected_partner_deduplicate is part of the terms you agree with your partner, which alcove config set does not change",
     ],
     [
       "a folder path",
@@ -833,6 +869,175 @@ describe("a YAML anchor or alias on the edited key's path", () => {
     expect(loaded().linkageTerms?.identity).toBe("Test Party");
     const written = fs.readFileSync(configFile, "utf8");
     for (const line of anchors) expect(written).toContain(line);
+  });
+});
+
+describe("--terms-file", () => {
+  const METADATA = `metadata:
+  # the column each party matches on
+  - name: ssn
+    type: ssn
+    role: linkage
+    is_payload: false
+`;
+
+  function termsFile(text: string): string {
+    const file = path.join(dir, "terms.yaml");
+    fs.writeFileSync(file, text);
+    return file;
+  }
+
+  test("a block stating what the file states is left with its comments, and nothing is written", async () => {
+    const text = `${FILEDROP.replace(
+      "  deduplicate: false\n",
+      "  deduplicate: false # agreed in March\n",
+    )}${METADATA}`;
+    seed(text);
+    const { exit, stderr } = await runSet([
+      "--terms-file",
+      termsFile(`${LINKAGE_TERMS}${METADATA}`),
+    ]);
+    expect(exit).toBe("");
+    expect(stderr).toContain("nothing was written");
+    expect(fs.readFileSync(configFile, "utf8")).toBe(text);
+  });
+
+  test("an unchanged block keeps its comments while a changed one beside it is replaced", async () => {
+    seed(`${FILEDROP}${METADATA}`);
+    const { exit, stderr } = await runSet([
+      "--terms-file",
+      termsFile(
+        `${LINKAGE_TERMS.replace("deduplicate: false", "deduplicate: true")}${METADATA}`,
+      ),
+    ]);
+    expect(exit).toBe("");
+    expect(stderr).toContain("linkage_terms: replaced");
+    expect(stderr).not.toContain("metadata: replaced");
+    expect(stderr).toContain("Run alcove update");
+    const written = fs.readFileSync(configFile, "utf8");
+    expect(written).toContain("# Agency A's exchange with Agency B\n");
+    expect(written).toContain("# the column each party matches on\n");
+    expect(loaded().linkageTerms?.deduplicate).toBe(true);
+  });
+
+  test("a changed block is written with settings given beside it, in one write", async () => {
+    seed(FILEDROP);
+    const { exit } = await runSet([
+      "--peer-timeout",
+      "5m",
+      "--terms-file",
+      termsFile(METADATA),
+    ]);
+    expect(exit).toBe("");
+    expect(loaded().metadata?.map((column) => column.name)).toEqual(["ssn"]);
+    expect(loadedOptions().peerTimeoutMs).toBe(300_000);
+  });
+
+  test("null removes a block, and a change the partner does not see states no next step", async () => {
+    seed(`${FILEDROP}${METADATA}`);
+    const { exit, stderr } = await runSet([
+      "--terms-file",
+      termsFile("metadata: null\n"),
+    ]);
+    expect(exit).toBe("");
+    expect(stderr).toContain("metadata: removed");
+    expect(stderr).not.toContain("alcove update");
+    expect(fs.readFileSync(configFile, "utf8")).not.toContain("metadata");
+  });
+
+  test.each<[string, string, string]>([
+    [
+      "another top-level key",
+      "connection:\n  channel: webrtc\n",
+      "states connection, which --terms-file does not write",
+    ],
+    [
+      "a block's other spelling",
+      "linkageTerms: {}\n",
+      "states linkageTerms, which --terms-file does not write",
+    ],
+    ["a list", "- linkage_terms\n", "is not a mapping"],
+    ["an empty mapping", "{}\n", "states no block"],
+    [
+      "an alias to its own enclosing block",
+      "linkage_terms: &terms\n  deduplicate: true\n  self: *terms\n",
+      "has an alias to a value that contains it",
+    ],
+  ])("refuses %s by name, writing nothing", async (_name, text, says) => {
+    seed(FILEDROP);
+    const { exit, stderr } = await runSet(["--terms-file", termsFile(text)]);
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain(says);
+    expect(fs.readFileSync(configFile, "utf8")).toBe(FILEDROP);
+  });
+
+  test("refuses a file it cannot read, naming the errno", async () => {
+    seed(FILEDROP);
+    const { exit, stderr } = await runSet([
+      "--terms-file",
+      path.join(dir, "missing.yaml"),
+    ]);
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain("could not be read (ENOENT)");
+    expect(fs.readFileSync(configFile, "utf8")).toBe(FILEDROP);
+  });
+
+  test("writes nothing where the file with the block would not load", async () => {
+    seed(FILEDROP);
+    const { exit, stderr } = await runSet([
+      "--terms-file",
+      termsFile(LINKAGE_TERMS.replace("algorithm: psi", "algorithm: md5")),
+    ]);
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain("would not load");
+    expect(fs.readFileSync(configFile, "utf8")).toBe(FILEDROP);
+  });
+
+  test("writes neither the block nor a setting where the setting is refused", async () => {
+    seed(WEBRTC);
+    const { exit } = await runSet([
+      "--polling-frequency",
+      "5s",
+      "--terms-file",
+      termsFile(METADATA),
+    ]);
+    expect(exit).toBe("exit:64");
+    expect(fs.readFileSync(configFile, "utf8")).toBe(WEBRTC);
+  });
+
+  test("a terms file sharing a node through an anchor writes the values, with no anchor or alias", async () => {
+    seed(FILEDROP);
+    const { exit } = await runSet([
+      "--terms-file",
+      termsFile(
+        LINKAGE_TERMS.replace(
+          "  linkage_keys:\n    - name: SSN\n      elements:\n        - field: ssn\n",
+          "  linkage_keys:\n" +
+            "    - name: SSN\n      elements: &ssn_elements\n        - field: ssn\n" +
+            "    - name: SSN again\n      elements: *ssn_elements\n",
+        ),
+      ),
+    ]);
+    expect(exit).toBe("");
+    const written = fs.readFileSync(configFile, "utf8");
+    expect(written).not.toMatch(/[&*]/);
+    expect(
+      loaded().linkageTerms?.linkageKeys.map((key) => key.elements),
+    ).toEqual([[{ field: "ssn" }], [{ field: "ssn" }]]);
+  });
+
+  test("refuses a block defined with a YAML anchor", async () => {
+    const text = FILEDROP.replace("linkage_terms:", "linkage_terms: &terms");
+    seed(text);
+    const { exit, stderr } = await runSet([
+      "--terms-file",
+      termsFile(
+        LINKAGE_TERMS.replace("deduplicate: false", "deduplicate: true"),
+      ),
+    ]);
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain("uses a YAML anchor, alias, or merge key");
+    expect(fs.readFileSync(configFile, "utf8")).toBe(text);
   });
 });
 

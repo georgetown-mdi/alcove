@@ -4,7 +4,7 @@ import { IconAlertTriangle } from "@tabler/icons-react";
 import {
   MAKE_TERMS_UPDATE_LABEL,
   TERMS_UPDATE_COPY_LABEL,
-} from "@exchange/termsUpdateLabels";
+} from "@psi/termsUpdateLabels";
 import { CopyRow } from "@exchange/RunSurface";
 import styles from "@styles/app.module.css";
 
@@ -25,10 +25,14 @@ import type { ConsoleTermsUpdateState } from "./termsUpdateModel";
  */
 export function TermsUpdateOffer({
   state,
+  fileTermsNote,
   onMake,
   onReopen,
 }: {
   state: ConsoleTermsUpdateState;
+  /** Said beside the action where the steps may not hold the file's terms
+   * (`termsUpdateFileTermsNote`). */
+  fileTermsNote?: string | undefined;
   onMake: () => void;
   /** Open the configuration again, offered where the file changed since it
    * was opened. */
@@ -43,6 +47,9 @@ export function TermsUpdateOffer({
     <>
       <div className={styles.workFoot}>
         <p className={styles.small}>{TERMS_UPDATE_OFFER_TEXT}</p>
+        {fileTermsNote !== undefined && (
+          <p className={styles.small}>{fileTermsNote}</p>
+        )}
         <Button
           variant="default"
           loading={state.status === "making"}

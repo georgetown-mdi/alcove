@@ -39,7 +39,7 @@ import {
   TERMS_UPDATE_NOT_APPLIED_TEXT,
 } from "@recurring/managedTermsUpdateModel";
 import { ACCEPT_TERMS_CHANGE_LABEL } from "@recurring/managedTermsChangeModel";
-import { MAKE_TERMS_UPDATE_LABEL } from "@exchange/termsUpdateLabels";
+import { MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
 
 import {
   CLI_TERMS_UPDATE,

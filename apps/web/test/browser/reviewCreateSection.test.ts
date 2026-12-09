@@ -24,7 +24,7 @@ import {
 } from "@console/mountedConfiguration";
 import { CONNECTION_TUNING_DEFAULT } from "@console/connectionTuningModel";
 import { EXCHANGE_FILES_DEFAULT } from "@console/exchangeFilesModel";
-import { MAKE_TERMS_UPDATE_LABEL } from "@exchange/termsUpdateLabels";
+import { MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
 import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
 import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
 import { ReviewCreateSection } from "@exchange/ReviewCreateSection";

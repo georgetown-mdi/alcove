@@ -24,7 +24,7 @@ import {
   uniqueAbsoluteBindPaths,
 } from "@jobContract/handoffBindPaths";
 
-import { isAcceptanceIntent, isJobChannel } from "@jobContract/intentSchemas";
+import { isAcceptanceIntent } from "@jobContract/intentSchemas";
 
 import {
   COMPOSED_BLOCKS,
@@ -41,10 +41,8 @@ import {
 import type { ExchangeSpec, SigningConfig } from "@alcove/core";
 import type {
   JobAcceptanceIntent,
-  JobConfigurationHandBack,
   JobCreateIntent,
   JobExchangeIntent,
-  JobHandBackSigning,
   JobWebrtcExchangeIntent,
   JobZeroSetupIntent,
 } from "@jobContract/intentSchemas";
@@ -349,11 +347,7 @@ function withPathsAsRead(
   const { signing: _composedSigning, ...rest } = composed;
   const signing =
     intent.signing?.mode === "certificate"
-      ? handBackSigning(
-          { mode: "certificate" },
-          mountedDocument.signing,
-          undefined,
-        )
+      ? handBackSigning(mountedDocument.signing)
       : mountedDocument.signing;
   const read = mountedDocument.connection;
   const connection =
@@ -535,97 +529,24 @@ function heldTopLevelKeys(
 }
 
 /**
- * The configuration handed back into the mount for a document on a channel the
- * console does not conduct: the settings the authoring steps edit, from
- * `handBack`, written over the document the operator opened, through the same
- * merge and writer as a run's template ({@link handoffConfigDocument}).
- *
- * Everything else comes from `mountedDocument` on the server: its `connection`
- * whole and unchanged, credentials included, since the file stays on this
- * machine and no browser reads it; the enforcement records no step edits; and
- * every top-level key outside {@link COMPOSED_BLOCKS}. Handed back the values it
- * opened with, a document is written as `serializeExchangeDocument` writes it.
- * `inPlaceIdentityFile` is the console's identity path, given for a document
- * the console runs in place ({@link handBackSigning}).
- *
- * @throws {ZodError} if the merged document fails exchange-file validation.
- */
-export function handBackConfigDocument(
-  handBack: JobConfigurationHandBack,
-  mountedDocument: ExchangeSpec,
-  inPlaceIdentityFile?: string,
-): string {
-  if (isJobChannel(mountedDocument.connection.channel))
-    throw new Error(
-      "a hand-back reached compose for a channel the console runs as a job",
-    );
-  const { expectedPartnerDeduplicate } = mountedDocument;
-  const {
-    metadata,
-    standardization,
-    includeOwnColumns,
-    includeMatchingKey,
-    csvDelimiter,
-    retentionDisposition,
-  } = handBack;
-  const signing = handBackSigning(
-    handBack.signing,
-    mountedDocument.signing,
-    inPlaceIdentityFile,
-  );
-  const composed: ExchangeSpec = {
-    connection: mountedDocument.connection,
-    linkageTerms: handBack.linkageTerms,
-    ...(metadata !== undefined ? { metadata } : {}),
-    ...(standardization !== undefined ? { standardization } : {}),
-    ...(expectedPartnerDeduplicate !== undefined
-      ? { expectedPartnerDeduplicate }
-      : {}),
-    ...(signing !== undefined ? { signing } : {}),
-    ...(retentionDisposition !== undefined ? { retentionDisposition } : {}),
-    ...(includeOwnColumns !== undefined ? { includeOwnColumns } : {}),
-    ...(includeMatchingKey !== undefined ? { includeMatchingKey } : {}),
-    ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
-  };
-  return handoffConfigDocument(composed, mountedDocument);
-}
-
-/**
- * The `signing` block a hand-back writes. A mode the file already states keeps
- * its block unchanged; `certificate` keeps the file's identity path, which is
+ * The `signing` block a signed run's hand-off writes over an unconverted
+ * opened document: `certificate`, keeping the file's identity path, which is
  * the operator's own, and where the file names none, or only the placeholder,
- * names `inPlaceIdentityFile` for a file the console runs here and the
- * placeholder identity for one completed elsewhere, and keeps the file's
- * partner pin, since no browser request states one. Any other choice over a
- * file with a `signing` block changes only `mode` and keeps the block's other
- * fields (the pin, the identity path), the block `alcove config set
- * signing.mode` leaves, so signing turned off and on again keeps the pin.
- * `none` over a file with no `signing` block writes none, the CLI's "sign
- * nothing".
+ * naming the placeholder identity, and keeping the file's partner pin, since
+ * no browser request states one.
  */
-function handBackSigning(
-  choice: JobHandBackSigning,
-  mounted: SigningConfig | undefined,
-  inPlaceIdentityFile: string | undefined,
-): SigningConfig | undefined {
+function handBackSigning(mounted: SigningConfig | undefined): SigningConfig {
   const mountedIdentityFile =
     mounted?.identityFile === HANDOFF_SIGNING_IDENTITY_PLACEHOLDER
       ? undefined
       : mounted?.identityFile;
-  if (choice.mode === "certificate")
-    return {
-      mode: "certificate",
-      identityFile:
-        mountedIdentityFile ??
-        inPlaceIdentityFile ??
-        HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
-      ...(mounted?.partnerFingerprint !== undefined
-        ? { partnerFingerprint: mounted.partnerFingerprint }
-        : {}),
-    };
-  if (mounted !== undefined && mounted.mode === choice.mode) return mounted;
-  if (mounted !== undefined) return { ...mounted, mode: choice.mode };
-  return choice.mode === "none" ? undefined : { mode: choice.mode };
+  return {
+    mode: "certificate",
+    identityFile: mountedIdentityFile ?? HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
+    ...(mounted?.partnerFingerprint !== undefined
+      ? { partnerFingerprint: mounted.partnerFingerprint }
+      : {}),
+  };
 }
 
 /**

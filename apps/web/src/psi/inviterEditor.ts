@@ -39,6 +39,7 @@ import {
   setColumnType,
   withIdentifiersNotSent,
 } from "./metadataEditing";
+import { changeTermsInFile } from "./termsUpdateLabels";
 import { transformationWithCleaningSettings } from "./standardizationAuthoring";
 
 import { LIFETIME_CHOICES } from "./formatting";
@@ -371,13 +372,14 @@ export const KEY_NAME_SHORTHAND_INFO = {
 
 /** What Matching keys tells the reader of a key marked less certain to do to
  * leave it out: turn off the checkbox on its row, or, for keys an opened
- * configuration states, change them with the partner through alcove update
- * and alcove apply. */
+ * configuration states, change them with the partner through a terms update
+ * made on the console's review step. */
 export const MATCHING_KEYS_LESS_CERTAIN_REMEDY = {
   checkbox: "To leave one out, turn off its checkbox.",
   openedConfiguration:
-    "To leave them out, delete them from linkage_keys in alcove.yaml, run " +
-    "alcove update, and have your partner run alcove apply on what it prints.",
+    "To leave them out, " +
+    changeTermsInFile("delete them from linkage_keys in alcove.yaml") +
+    " Then send the update to your partner.",
 } as const;
 
 /** Whether the listed keys are the built-in ones a precision floor selected,

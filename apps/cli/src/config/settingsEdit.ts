@@ -1,11 +1,23 @@
+import fs from "node:fs";
+import { isDeepStrictEqual } from "node:util";
+
 import type { ExchangeSpec } from "@alcove/core";
-import { parseExchangeSpec } from "@alcove/core";
+import {
+  disclosedColumnNames,
+  keepOperatorSuppliedText,
+  messageWithOperatorText,
+  operatorSuppliedText,
+  parseExchangeSpec,
+  snakeizeKey,
+  UsageError,
+} from "@alcove/core";
 
 import { isMap } from "yaml";
 import type { Document } from "yaml";
 
 import { writeFileOwnerOnly } from "../fileUtils";
 import { parseSensitiveYaml } from "../sensitiveFile";
+import type { SensitiveFileLabel } from "../sensitiveFile";
 
 import { describeConfigSchemaError, readConfigDocument } from "./loaders";
 import {
@@ -47,6 +59,148 @@ export interface SettingChange {
   after: SettingValue | undefined;
 }
 
+/** The terms blocks `--terms-file` writes, as `alcove.yaml` spells them, and
+ * the key each loads as. */
+const TERMS_BLOCK_SPEC_KEYS = {
+  linkage_terms: "linkageTerms",
+  metadata: "metadata",
+  standardization: "standardization",
+} as const satisfies Record<string, keyof ExchangeSpec>;
+
+/** A terms block `--terms-file` writes. */
+export type TermsBlockName = keyof typeof TERMS_BLOCK_SPEC_KEYS;
+
+/** Every block `--terms-file` writes. */
+export const TERMS_BLOCK_NAMES = Object.keys(
+  TERMS_BLOCK_SPEC_KEYS,
+) as ReadonlyArray<TermsBlockName>;
+
+/**
+ * The blocks a terms file states, each as read: a value replaces the file's
+ * block, and `null` removes it.
+ */
+export type TermsBlocks = Partial<Record<TermsBlockName, unknown>>;
+
+/** A block {@link persistOwnSettings} replaced or removed. */
+export interface TermsBlockChange {
+  name: TermsBlockName;
+  removed: boolean;
+}
+
+function termsFileLabel(termsPath: string): SensitiveFileLabel {
+  return messageWithOperatorText`terms file ${operatorSuppliedText(termsPath)}`;
+}
+
+function termsFileRefusal(termsPath: string, rest: string): UsageError {
+  const message = messageWithOperatorText`terms file ${operatorSuppliedText(termsPath)} ${rest}`;
+  return keepOperatorSuppliedText(new UsageError(message.text), message);
+}
+
+/**
+ * Read the terms file at `termsPath` through the sensitive-parse chokepoint:
+ * a mapping holding any of `linkage_terms`, `metadata`, and
+ * `standardization`, spelled as `alcove.yaml` spells them.
+ *
+ * @throws {UsageError} for a file that cannot be read or parsed, one that is
+ *   not such a mapping, or one stating another key, which is named.
+ */
+export function readTermsFile(termsPath: string): TermsBlocks {
+  let text: string;
+  try {
+    text = fs.readFileSync(termsPath, "utf8");
+  } catch (err: unknown) {
+    const code = (err as NodeJS.ErrnoException).code;
+    throw termsFileRefusal(
+      termsPath,
+      `could not be read${code === undefined ? "" : ` (${code})`}.`,
+    );
+  }
+  const parsed = parseSensitiveYaml(text, termsFileLabel(termsPath));
+  const takes = "it takes linkage_terms, metadata, and standardization.";
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))
+    throw termsFileRefusal(termsPath, `is not a mapping: ${takes}`);
+  const keys = Object.keys(parsed);
+  const other = keys.find(
+    (key) => !(TERMS_BLOCK_NAMES as ReadonlyArray<string>).includes(key),
+  );
+  if (other !== undefined)
+    throw termsFileRefusal(
+      termsPath,
+      `states ${other}, which --terms-file does not write: ${takes}`,
+    );
+  if (keys.length === 0)
+    throw termsFileRefusal(termsPath, `states no block: ${takes}`);
+  if (holdsItself(parsed))
+    throw termsFileRefusal(
+      termsPath,
+      "has an alias to a value that contains it, which --terms-file does not write.",
+    );
+  return parsed as TermsBlocks;
+}
+
+/** Whether `value` reaches itself through an alias to an enclosing node. */
+function holdsItself(
+  value: unknown,
+  enclosing: ReadonlySet<object> = new Set(),
+): boolean {
+  if (value === null || typeof value !== "object") return false;
+  if (enclosing.has(value)) return true;
+  const inside = new Set(enclosing).add(value);
+  return Object.values(value).some((child) => holdsItself(child, inside));
+}
+
+/**
+ * The blocks of `blocks` that differ from what `loaded` holds once loaded as
+ * `alcove exchange` loads them, so a block stating what the file already
+ * does is left with its own lines and comments. Where the file with every
+ * block written would not load, each block counts as changed and the load
+ * after the edit refuses the write.
+ */
+function changedTermsBlocks(
+  raw: unknown,
+  loaded: ExchangeSpec,
+  blocks: TermsBlocks,
+): ReadonlyArray<TermsBlockName> {
+  const given = TERMS_BLOCK_NAMES.filter((name) => Object.hasOwn(blocks, name));
+  const merged: Record<string, unknown> = { ...(raw as object) };
+  for (const name of given) {
+    for (const key of Object.keys(merged))
+      if (snakeizeKey(key) === name) delete merged[key];
+    if (blocks[name] !== null) merged[name] = blocks[name];
+  }
+  let candidate: ExchangeSpec;
+  try {
+    candidate = parseExchangeSpec(merged);
+  } catch {
+    return given;
+  }
+  return given.filter(
+    (name) =>
+      !isDeepStrictEqual(
+        candidate[TERMS_BLOCK_SPEC_KEYS[name]],
+        loaded[TERMS_BLOCK_SPEC_KEYS[name]],
+      ),
+  );
+}
+
+/**
+ * Whether `after` changes what this party agrees with its partner against
+ * `before`: the linkage terms, or the columns its metadata discloses. Either
+ * reaches the partner only through a terms update.
+ */
+export function changesPartnerTerms(
+  before: ExchangeSpec,
+  after: ExchangeSpec,
+): boolean {
+  return (
+    !isDeepStrictEqual(before.linkageTerms, after.linkageTerms) ||
+    !isDeepStrictEqual(
+      disclosedColumnNames(before.metadata ?? []),
+      disclosedColumnNames(after.metadata ?? []),
+    )
+  );
+}
+
 const RETAIN_FILES = ["connection", "options", "retain_files"];
 const RETAIN_MODE_IMPLIED = [
   ["connection", "options", "lockless_rendezvous"],
@@ -67,8 +221,10 @@ const RETAIN_MODE_IMPLIED = [
  * needs where neither the file nor the edits state them. An edit whose key
  * path meets a YAML anchor, alias, or merge key is refused
  * ({@link refuseAnchoredWrite}): `setIn` changes an anchored scalar in place,
- * so every alias of it would follow. Nothing is written where nothing changed;
- * otherwise the write is {@link writeFileOwnerOnly}'s.
+ * so every alias of it would follow. Each of `blocks` replaces the file's
+ * block whole, or removes it where `null`, only where the two differ once
+ * loaded ({@link changedTermsBlocks}). Nothing is written where nothing
+ * changed; otherwise the write is {@link writeFileOwnerOnly}'s.
  *
  * @throws {UsageError} for a file that cannot be read or does not load, a
  *   refused edit, or an edited document that would not load.
@@ -76,18 +232,47 @@ const RETAIN_MODE_IMPLIED = [
 export function persistOwnSettings(
   configPath: string,
   editsFor: (loaded: ExchangeSpec) => readonly SettingEdit[],
-): { changes: SettingChange[]; spec: ExchangeSpec } {
+  blocks: TermsBlocks = {},
+): {
+  changes: SettingChange[];
+  blockChanges: TermsBlockChange[];
+  before: ExchangeSpec;
+  spec: ExchangeSpec;
+} {
+  const raw = readConfigDocument(configPath, { whenMissing: "refuse" });
   const loaded = loadOrRefuse(
     configPath,
-    readConfigDocument(configPath, { whenMissing: "refuse" }),
+    raw,
     "does not load",
     "Fix it in the file, then run the command again.",
   );
   const edits = editsFor(loaded);
+  const changedBlocks = changedTermsBlocks(raw, loaded, blocks);
   const changes: SettingChange[] = [];
+  const blockChanges: TermsBlockChange[] = [];
   const serialized = editConfigInPlace(
     configPath,
     (doc, source) => {
+      for (const name of changedBlocks) {
+        const value = blocks[name];
+        refuseAnchoredWrite(
+          configPath,
+          doc,
+          source,
+          [name],
+          SETTING_ANCHOR_REFUSAL,
+        );
+        if (value === null) {
+          if (!doc.has(name)) continue;
+          doc.delete(name);
+        } else {
+          doc.set(
+            name,
+            doc.createNode(value, { aliasDuplicateObjects: false }),
+          );
+        }
+        blockChanges.push({ name, removed: value === null });
+      }
       for (const edit of edits) {
         const change = applyEdit(configPath, doc, source, edit);
         if (change !== undefined) changes.push(change);
@@ -111,7 +296,8 @@ export function persistOwnSettings(
     // Each edit is checked where applyEdit makes it, in the order given.
     { writes: [], write: false },
   );
-  if (changes.length === 0) return { changes, spec: loaded };
+  if (changes.length === 0 && blockChanges.length === 0)
+    return { changes, blockChanges, before: loaded, spec: loaded };
   const spec = loadOrRefuse(
     configPath,
     parseSensitiveYaml(serialized, configFileLabel(configPath)),
@@ -119,7 +305,7 @@ export function persistOwnSettings(
     "",
   );
   writeFileOwnerOnly(configPath, serialized);
-  return { changes, spec };
+  return { changes, blockChanges, before: loaded, spec };
 }
 
 function loadOrRefuse(

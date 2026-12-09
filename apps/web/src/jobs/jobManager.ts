@@ -13,6 +13,7 @@ import {
   errorWithPartnerCauseLinks,
   getLogger,
   isBareFolderName,
+  normalizeCsvDelimiter,
   parseExchangeSpec,
   parseSensitiveYaml,
   sanitizeErrorForDisplay,
@@ -112,16 +113,9 @@ import {
 } from "./jobRendezvous";
 
 import {
-  CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
-  CONFIGURATION_INVITATION_MINT_MESSAGE,
-  CONFIGURATION_IN_USE_MESSAGE,
-  CONFIGURATION_TERMS_APPLY_MESSAGE,
-  CONFIGURATION_TERMS_UPDATE_MESSAGE,
-  ConfigurationHandBackRefusedError,
-  handBackMountedConfiguration,
-} from "./configHandBack";
-import {
   ConfigurationLoadRefusedError,
+  inPlaceSigningIdentityFile,
+  mountedConfigurationDocument,
   mountedConfigurationUnchanged,
   mountedInPlaceConfiguration,
   openMountedConfiguration,
@@ -189,7 +183,11 @@ import type {
   ExchangeFileDigests,
   ExchangeFilePaths,
 } from "./workingFolderExchangeFiles";
-import type { ExchangeRecordOutcome, PartnerOriginText } from "@alcove/core";
+import type {
+  ExchangeRecordOutcome,
+  ExchangeSpec,
+  PartnerOriginText,
+} from "@alcove/core";
 import type {
   JobSftpServerEntry,
   SftpConnectionProjection,
@@ -206,6 +204,7 @@ import type { RelayCheckOffer, RelayCheckResult } from "./relayCheck";
 import type { AcceptChildResult } from "./acceptChild";
 import type { AuthoredSignalingServer } from "./signalingServer";
 import type { CapturedChildStop } from "./capturedCliChild";
+import type { ConfigSetTerms } from "./settingsChild";
 import type { CredentialFileField } from "@jobContract/connectionPathFields";
 import type { JobFolderView } from "@jobContract/jobFolderContents";
 import type { JobHandoff } from "@jobContract/jobHandoff";
@@ -357,11 +356,10 @@ export class InvitationRefusedError extends Error {
 const INVITATION_REFUSED_MESSAGE = "alcove invite created no invitation";
 
 /**
- * Thrown by {@link JobManager.createJob}, {@link JobManager.mintInvitation}
- * and {@link JobManager.handBackOpenedConfiguration} while a settings save
- * runs: the run would compose from the configuration the save is changing, a
- * mint would replace the file, and a hand-back would write it. The routes map
- * it to a 409.
+ * Thrown by {@link JobManager.createJob} and {@link JobManager.mintInvitation}
+ * while a save of the opened configuration runs: the run would compose from
+ * the configuration the save is changing, and a mint would replace the file.
+ * The routes map it to a 409.
  */
 export class ConfigurationSaveBusyError extends Error {
   constructor() {
@@ -408,11 +406,41 @@ export type TermsUpdateMakeResult =
   | TermsUpdateChildResult
   | { kind: "busy" | "exchange-running" | "configuration-changed" };
 
-/** The message reaching the operator when a settings save finds an exchange
- * in the console's slot. */
+/** The message reaching the operator when a save finds an exchange in the
+ * console's slot. */
 export const EXCHANGE_RUNNING_SAVE_MESSAGE =
   "An exchange is running, so your changes were not saved to alcove.yaml. " +
   "Save again once it ends.";
+
+/** The message reaching the operator when the file changed since it was
+ * opened or last saved here, as a run that records a partner's fingerprint
+ * changes it, or the console restarted since: the steps may no longer hold
+ * what the file does. */
+export const CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE =
+  "The alcove.yaml in your working folder changed since you opened it, or " +
+  "the console restarted, so your changes were not saved. Open alcove.yaml " +
+  "again: that replaces the settings on these steps with what the file " +
+  "holds.";
+
+/** The message reaching the operator when a partner's terms change is being
+ * applied to the file. */
+export const CONFIGURATION_TERMS_APPLY_MESSAGE =
+  "A partner's terms change is being applied to the alcove.yaml in your " +
+  "working folder, so your changes were not saved. When it finishes, open " +
+  "alcove.yaml again and redo your changes.";
+
+/** The message reaching the operator when an invitation is being created in
+ * the working folder, which replaces the file. */
+export const CONFIGURATION_INVITATION_MINT_MESSAGE =
+  "An invitation is being created in your working folder, so your changes " +
+  "were not saved. When it finishes, open alcove.yaml again and redo your " +
+  "changes.";
+
+/** The message reaching the operator when a terms update is being made from
+ * the working folder's file, which may write it. */
+export const CONFIGURATION_TERMS_UPDATE_MESSAGE =
+  "A terms update is being made from alcove.yaml, so your changes were not " +
+  "saved. Save again once it finishes.";
 
 /** The message reaching the operator when a settings save is sent for an
  * opened configuration on another channel than sftp or filedrop. */
@@ -420,6 +448,56 @@ export const SETTINGS_SAVE_CHANNEL_MESSAGE =
   "The alcove.yaml in your working folder does not exchange over SFTP or a " +
   "shared folder, so these settings were not saved to it. Open alcove.yaml " +
   "again, then save.";
+
+/** The message reaching the operator when a hand-back is sent for an opened
+ * configuration on a channel the console runs as a job. */
+export const HAND_BACK_CHANNEL_MESSAGE =
+  "The alcove.yaml in your working folder does not exchange over WebRTC, so " +
+  "your changes were not saved to it. Open alcove.yaml again, then save.";
+
+/** What one save of the opened configuration runs `alcove config set` with,
+ * or why it refuses the opened document. */
+type OpenedConfigurationSave =
+  | {
+      kind: "run";
+      settings: JobConfigurationSettings;
+      terms?: ConfigSetTerms;
+      identityFile?: string;
+    }
+  | { kind: "refused"; message: string };
+
+/**
+ * The own settings a hand-back states otherwise than `document`, the opened
+ * webrtc configuration, as a settings save sends them: a value to write, or
+ * `null` to remove the file's. A setting the hand-back leaves out is the
+ * file's default; `signing.mode` none leaves a file with no signing block
+ * without one, and writes `mode: none` into a block it states, keeping its
+ * identity file and partner pin.
+ */
+export function handBackSettings(
+  handBack: JobConfigurationHandBack,
+  document: ExchangeSpec,
+): JobConfigurationSettings {
+  const settings: JobConfigurationSettings = {};
+  const csvDelimiter =
+    handBack.csvDelimiter === undefined
+      ? undefined
+      : normalizeCsvDelimiter(handBack.csvDelimiter);
+  if (csvDelimiter !== document.csvDelimiter)
+    settings.csvDelimiter = handBack.csvDelimiter ?? null;
+  if (
+    (handBack.includeMatchingKey === true) !==
+    (document.includeMatchingKey === true)
+  )
+    settings.includeMatchingKey = handBack.includeMatchingKey === true || null;
+  if (handBack.includeOwnColumns !== document.includeOwnColumns)
+    settings.includeOwnColumns = handBack.includeOwnColumns ?? null;
+  if (handBack.retentionDisposition !== document.retentionDisposition)
+    settings.retentionDisposition = handBack.retentionDisposition ?? null;
+  if (handBack.signing.mode !== (document.signing?.mode ?? "none"))
+    settings.signingMode = handBack.signing.mode;
+  return settings;
+}
 
 /**
  * How a settings save of the opened configuration ended
@@ -1165,12 +1243,6 @@ export class JobManager {
    * only, so a restart forgets it.
    */
   private openedConfiguration: OpenedMountedConfiguration | undefined;
-  /**
-   * The text the console's own last save wrote into the mounted `alcove.yaml`
-   * ({@link handBackOpenedConfiguration}), held in memory only. A save over a
-   * file holding exactly that keeps the earlier `alcove.yaml.previous`.
-   */
-  private consoleWrittenConfiguration: string | undefined;
   /**
    * The shutdown in progress for each record whose child {@link shutdown}
    * signalled: the promise every shutdown call returns, settled from
@@ -2990,81 +3062,47 @@ export class JobManager {
   }
 
   /**
-   * Write the operator's edits into the opened configuration's file
-   * ({@link handBackMountedConfiguration}), only while that file holds the
-   * bytes this console opened or last wrote, so a save never replaces what a
-   * run or another editor wrote since, such as a partner's recorded
-   * fingerprint; and never while a run, a terms apply
-   * ({@link applyTermsProposal}), a settings save
-   * ({@link saveOpenedConfigurationSettings}), an invitation mint, or a terms
-   * update ({@link makeTermsUpdate}) is using the file. Returns whether the
-   * file was written: a hand-back of the configuration the file already
-   * states writes nothing. A signed save of a file run in place that
-   * names no identity file writes the path `signing.identityLocation`
-   * resolves to.
+   * Write the steps' edits into an opened webrtc configuration's file by
+   * running `alcove config set` on it, as
+   * {@link saveOpenedConfigurationSettings} does for sftp and filedrop, with
+   * its refusals: the terms, metadata, and cleaning through `--terms-file`, and
+   * each own setting the hand-back states otherwise than the file
+   * ({@link handBackSettings}). A signed save of a file that names no
+   * identity file, or the hand-off's placeholder, also writes the path
+   * `signing.identityLocation` resolves to, which the command refuses over
+   * the placeholder. The partner's pin is never written.
    *
-   * @throws {ConfigurationHandBackRefusedError} when the file changed since,
-   *   or a run, a terms apply, a mint or a terms update is using it, or the
-   *   write is refused.
-   * @throws {ConfigurationSaveBusyError} while a settings save runs.
-   * @throws {ConfigurationLoadRefusedError} when the mount no longer holds a
-   *   configuration this hand-back applies to.
+   * @throws {ConsoleShuttingDownError} after {@link shutdown}.
    * @throws {SigningIdentityLocationError} when that location does not resolve
    *   in the secrets mount.
    */
-  handBackOpenedConfiguration(handBack: JobConfigurationHandBack): {
-    written: boolean;
-  } {
-    const running = this.activeSlotRecord();
-    if (
-      (this.slot?.phase === "starting" && this.slot.runsInWorkingFolder) ||
-      (running !== null &&
-        running.runsInWorkingFolder &&
-        running.terminal === null)
-    )
-      throw new ConfigurationHandBackRefusedError(CONFIGURATION_IN_USE_MESSAGE);
-    switch (this.workingFolderFilesHolder()) {
-      case "termsApply":
-        throw new ConfigurationHandBackRefusedError(
-          CONFIGURATION_TERMS_APPLY_MESSAGE,
-        );
-      case "configSave":
-        throw new ConfigurationSaveBusyError();
-      case "invite":
-        throw new ConfigurationHandBackRefusedError(
-          CONFIGURATION_INVITATION_MINT_MESSAGE,
-        );
-      case "termsUpdate":
-        throw new ConfigurationHandBackRefusedError(
-          CONFIGURATION_TERMS_UPDATE_MESSAGE,
-        );
-      case undefined:
-        break;
-    }
-    const opened = this.openedConfiguration;
-    if (
-      opened === undefined ||
-      !mountedConfigurationUnchanged(this.dataRoot, opened.source)
-    )
-      throw new ConfigurationHandBackRefusedError(
-        CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
-        CONFIGURATION_CHANGED_SAVE_REFUSAL,
-      );
-    const written = handBackMountedConfiguration(
-      this.dataRoot,
-      handBack,
-      this.consoleWrittenConfiguration,
-      () =>
-        resolveSigningIdentityPath({
-          dataRoot: this.dataRoot,
-          secretsDir: this.jobSecretsDir,
-          location: handBack.signing.identityLocation,
-        }),
-    );
-    if (written === undefined) return { written: false };
-    this.openedConfiguration = { ...opened, source: written };
-    this.consoleWrittenConfiguration = written;
-    return { written: true };
+  async handBackOpenedConfiguration(
+    handBack: JobConfigurationHandBack,
+  ): Promise<ConfigurationSettingsSaveResult> {
+    return this.saveOpenedConfiguration((document) => {
+      if (isJobChannel(document.connection.channel))
+        return { kind: "refused", message: HAND_BACK_CHANNEL_MESSAGE };
+      const { linkageTerms, metadata, standardization } = handBack;
+      return {
+        kind: "run",
+        settings: handBackSettings(handBack, document),
+        terms: {
+          linkageTerms,
+          ...(metadata !== undefined ? { metadata } : {}),
+          ...(standardization !== undefined ? { standardization } : {}),
+        },
+        ...(handBack.signing.mode === "certificate" &&
+        inPlaceSigningIdentityFile(document) === undefined
+          ? {
+              identityFile: resolveSigningIdentityPath({
+                dataRoot: this.dataRoot,
+                secretsDir: this.jobSecretsDir,
+                location: handBack.signing.identityLocation,
+              }),
+            }
+          : {}),
+      };
+    });
   }
 
   /**
@@ -3073,16 +3111,30 @@ export class JobManager {
    * ({@link runConfigSetChild}), one save at a time. Refused, with nothing
    * run, while an exchange occupies the slot or a terms apply, a mint or a
    * terms update runs, where the file is not the bytes this console opened
-   * or last saved, and
-   * where it is not an sftp or filedrop configuration. After a write, the configuration
-   * is opened again from the new bytes, so a later run composes from what the
-   * file now states; an open that refuses them still answers `saved`, with
-   * the refusal.
+   * or last saved, and where it is not an sftp or filedrop configuration.
+   * After a write, the configuration is opened again from the new bytes, so a
+   * later run composes from what the file now states; an open that refuses
+   * them still answers `saved`, with the refusal.
    *
    * @throws {ConsoleShuttingDownError} after {@link shutdown}.
    */
   async saveOpenedConfigurationSettings(
     settings: JobConfigurationSettings,
+  ): Promise<ConfigurationSettingsSaveResult> {
+    return this.saveOpenedConfiguration((document) =>
+      isJobChannel(document.connection.channel)
+        ? { kind: "run", settings }
+        : { kind: "refused", message: SETTINGS_SAVE_CHANNEL_MESSAGE },
+    );
+  }
+
+  /**
+   * One save of the opened configuration through `alcove config set`, with
+   * what `compose` asks of the opened document, once nothing else holds the
+   * file and the file is still the bytes this console opened or last saved.
+   */
+  private async saveOpenedConfiguration(
+    compose: (document: ExchangeSpec) => OpenedConfigurationSave,
   ): Promise<ConfigurationSettingsSaveResult> {
     if (this.shuttingDown) throw new ConsoleShuttingDownError();
     const holder = this.workingFolderFilesHolder();
@@ -3114,19 +3166,24 @@ export class JobManager {
         message: CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
         reason: CONFIGURATION_CHANGED_SAVE_REFUSAL,
       };
+    const save = compose(
+      opened.document ?? mountedConfigurationDocument(opened.source),
+    );
+    if (save.kind === "refused") return save;
+    const { kind: _run, ...request } = save;
     if (
-      opened.document === undefined ||
-      !isJobChannel(opened.document.connection.channel)
+      request.terms === undefined &&
+      request.identityFile === undefined &&
+      !changesAnySetting(request.settings)
     )
-      return { kind: "refused", message: SETTINGS_SAVE_CHANNEL_MESSAGE };
-    if (!changesAnySetting(settings)) return { kind: "unchanged" };
+      return { kind: "unchanged" };
     const configPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.config);
     if (configPath === null) return { kind: "failed" };
     return this.runSingleFlight("configSave", async (stop) => {
       const result = await runConfigSetChild({
         binaryPath: this.binaryPath,
         configPath,
-        settings,
+        ...request,
         cwd: this.dataRoot,
         ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
         stop,

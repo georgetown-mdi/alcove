@@ -36,7 +36,7 @@ import {
 } from "@console/mountedConfiguration";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
 import { InviterScreen } from "@exchange/InviterScreen";
-import { MAKE_TERMS_UPDATE_LABEL } from "@exchange/termsUpdateLabels";
+import { MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
 import { isolatedColumnName } from "@components/ColumnName";
 
 import { disclosureToggle, openDisclosure } from "./collapsePanels";

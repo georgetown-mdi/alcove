@@ -7,7 +7,7 @@ import { isDisclosedToPartner, termsDeltaSections } from "@alcove/core";
 import {
   MAKE_TERMS_UPDATE_LABEL,
   TERMS_UPDATE_COPY_LABEL,
-} from "@exchange/termsUpdateLabels";
+} from "@psi/termsUpdateLabels";
 import {
   ManagedTermsUpdateRefusedError,
   applyManagedTermsUpdate,

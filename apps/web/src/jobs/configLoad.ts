@@ -25,8 +25,8 @@
  *   write back unchanged ({@link assertHeldSettingsSurvive}).
  *
  * A webrtc configuration is not composed into a job folder: the browser edits
- * its settings, the edits are saved back into the file
- * ({@link ./configHandBack}), and a run here runs that file in place. Its
+ * its settings, `alcove config set` writes the edits into the file
+ * ({@link ./settingsChild}), and a run here runs that file in place. Its
  * `connection` is not measured, since no run here composes or replaces it,
  * and only its coordination server's address, the TURN urls its run
  * relays through ({@link relayTurnUrls}) and its allowed relays are
@@ -45,11 +45,8 @@
  * the document it opened, the last refusal above holding the list to those.
  */
 
-import { isDeepStrictEqual } from "node:util";
-
 import {
   SensitiveYamlParseError,
-  atLowestExchangeFileVersion,
   describeYamlSyntaxPosition,
   getDefaultLinkageTerms,
   parseExchangeSpec,
@@ -368,8 +365,8 @@ const COMPOSED_FIELD_PATHS: ReadonlySet<string> = new Set([
 /**
  * The block a run composes from its own control but a hand-back into a
  * configuration on a channel the console does not conduct has no control for:
- * that hand-back keeps it as the file states it ({@link ./handoff},
- * `handBackConfigDocument`). It is therefore left out of
+ * that save leaves it as the file states it (`handBackSettings` in
+ * {@link ./jobManager}). It is therefore left out of
  * {@link COMPOSED_BLOCKS}, and a run's hand-off drops it from its merge base
  * instead (`runHandoffMergeBase` in {@link ./handoff}), so the run's
  * composition decides it there, absent included.
@@ -873,30 +870,6 @@ export function disclosedDocument(
  */
 export function mountedConfigurationDocument(source: string): ExchangeSpec {
   return openedConfiguration(source);
-}
-
-/**
- * Whether `text` states the same configuration as `document`, both read by the
- * same parse and compared as Alcove writes them, so a file leaving out the
- * format version is the same as one stating the version its fields need: the
- * comparison a save makes so that writing settings the file already states
- * leaves the file's own bytes alone.
- */
-export function statesSameConfiguration(
-  text: string,
-  document: ExchangeSpec,
-): boolean {
-  let parsed: ExchangeSpec;
-  try {
-    parsed = parsedDocument(parsedYaml(text));
-  } catch (error) {
-    if (error instanceof ConfigurationLoadRefusedError) return false;
-    throw error;
-  }
-  return isDeepStrictEqual(
-    atLowestExchangeFileVersion(parsed),
-    atLowestExchangeFileVersion(document),
-  );
 }
 
 /** The document {@link mountedConfigurationDocument} reads. */

@@ -14,7 +14,10 @@ import type { ConnectionConfig, FileSyncOptions } from "@alcove/core";
 import { DEFAULT_CONFIG_PATH } from "../config";
 import { configFileRefusal } from "../config/persist";
 import {
+  changesPartnerTerms,
   persistOwnSettings,
+  readTermsFile,
+  TERMS_BLOCK_NAMES,
   type SettingChange,
   type SettingEdit,
   type SettingValue,
@@ -284,6 +287,12 @@ const REFUSED_FLAGS: Readonly<Record<string, RefusalCategory>> = {
   "outbound-path": "path",
 };
 
+/** The block of the terms each flag in {@link REFUSED_FLAGS} refused as terms sets. */
+const TERMS_FLAG_BLOCKS: Readonly<Record<string, string>> = {
+  identity: "linkage_terms",
+  "linkage-strategy": "linkage_terms",
+};
+
 const CREDENTIAL_KEYS = new Set([
   "password",
   "private_key",
@@ -329,6 +338,17 @@ function keyCategory(keyPath: readonly string[]): RefusalCategory {
   return FOLDER_PATH_KEYS.has(joined) ? "path" : "other";
 }
 
+/** The block of the terms `name`, a key or a `--` flag, belongs to. */
+function termsBlockOf(name: string): string {
+  if (name.startsWith("--")) {
+    const flag = name.slice(2);
+    return Object.hasOwn(TERMS_FLAG_BLOCKS, flag)
+      ? TERMS_FLAG_BLOCKS[flag]
+      : flag;
+  }
+  return keyPathOf(name)[0];
+}
+
 /** The refusal of `name`, a key or a flag, by its category. */
 function refusalFor(category: RefusalCategory, name: string): UsageError {
   switch (category) {
@@ -343,12 +363,19 @@ function refusalFor(category: RefusalCategory, name: string): UsageError {
         `${name} is not set in alcove.yaml: the shared secret and its ` +
           "expiry are kept in the key file, and Alcove rotates them.",
       );
-    case "terms":
+    case "terms": {
+      const block = termsBlockOf(name);
       return new UsageError(
         `${name} is part of the terms you agree with your partner, which ` +
-          `${CONFIG_SET_INVOCATION} does not change. Change the terms in ` +
-          `alcove.yaml, then run alcove update: ${TERMS_CHANGE_DOC_URL}`,
+          ((TERMS_BLOCK_NAMES as ReadonlyArray<string>).includes(block)
+            ? `${CONFIG_SET_INVOCATION} changes only as a whole block. ` +
+              `Change the terms in alcove.yaml, or give the ${block} block ` +
+              "with --terms-file"
+            : `${CONFIG_SET_INVOCATION} does not change. Change the terms ` +
+              "in alcove.yaml") +
+          `, then run alcove update: ${TERMS_CHANGE_DOC_URL}`,
       );
+    }
     case "path":
       return new UsageError(
         `${name} names a path, which ${CONFIG_SET_INVOCATION} does not ` +
@@ -430,7 +457,10 @@ interface SettingRequest {
  * that needs no file: a refused flag or key, a key given in place of its
  * flag, a setting given twice, and no setting at all.
  */
-function requestedSettings(argv: Arguments): SettingRequest[] {
+function requestedSettings(
+  argv: Arguments,
+  { termsGiven }: { termsGiven: boolean },
+): SettingRequest[] {
   for (const [flag, category] of Object.entries(REFUSED_FLAGS))
     if (argv[flag] !== undefined) throw refusalFor(category, `--${flag}`);
   const requests: SettingRequest[] = [];
@@ -450,11 +480,11 @@ function requestedSettings(argv: Arguments): SettingRequest[] {
       );
     seen.add(setting.name);
   }
-  if (requests.length === 0)
+  if (requests.length === 0 && !termsGiven)
     throw new UsageError(
       `${CONFIG_SET_INVOCATION} was given no setting to change. Give a ` +
         "setting flag, such as --polling-frequency 5s, a KEY=VALUE for a " +
-        "setting with no flag, or --unset NAME.",
+        "setting with no flag, --unset NAME, or --terms-file FILE.",
     );
   return requests;
 }
@@ -503,12 +533,13 @@ export function builder(cmd: Argv): Argv {
     addConnectionTuningOptions(
       declarePositionals(cmd, {
         command: "config set",
-        usage: "[SETTING FLAGS] [KEY=VALUE ...] [--unset NAME ...]",
+        usage:
+          "[SETTING FLAGS] [KEY=VALUE ...] [--unset NAME ...] [--terms-file FILE]",
         optional: ["settings"],
       })
         .usage(
           "Usage: $0 config set [SETTING FLAGS] [KEY=VALUE ...] " +
-            "[--unset NAME ...] [options]\n\n" +
+            "[--unset NAME ...] [--terms-file FILE] [options]\n\n" +
             "Change this party's own settings in alcove.yaml, keeping every\n" +
             "line it does not change, comments included. A setting flag takes\n" +
             "the value 'alcove exchange' takes for one run and writes it for\n" +
@@ -516,8 +547,9 @@ export function builder(cmd: Argv): Argv {
             "--unset NAME removes a setting so its default applies; NAME is\n" +
             "the flag without its dashes, or the KEY. --identity-file is\n" +
             "written only where the file names no signing identity file.\n" +
-            "Credentials, the shared secret, the linkage terms, and folder\n" +
-            "paths are not changed here: edit them in alcove.yaml.",
+            "--terms-file replaces whole terms blocks. Credentials, the\n" +
+            "shared secret, single terms settings, and folder paths are not\n" +
+            "changed here: edit them in alcove.yaml.",
         )
         .epilog(`See ${OWN_SETTINGS_DOC_URL}`)
         .positional("settings", {
@@ -534,6 +566,13 @@ export function builder(cmd: Argv): Argv {
           describe:
             "remove a setting so its default applies: the flag without its " +
             "dashes, or the KEY; repeat it for each setting",
+        })
+        .option("terms-file", {
+          type: "string",
+          describe:
+            "a YAML file holding any of linkage_terms, metadata, and " +
+            "standardization, as alcove.yaml spells them: each replaces the " +
+            "configuration's block where the two differ, and null removes it",
         }),
     ),
   );
@@ -573,24 +612,32 @@ export async function handler(argv: Arguments): Promise<void> {
       });
       closeLogging = close;
       const configPath = configFileFlag(argv);
-      const requests = requestedSettings(argv);
-      const { changes, spec } = persistOwnSettings(configPath, (loaded) =>
-        requests.map(({ setting, value }): SettingEdit => {
-          refuseOffChannel(configPath, setting, loaded.connection.channel);
-          return {
-            keyPath: setting.keyPath,
-            label: settingLabel(setting),
-            value,
-            ...(setting.keepStatedValue !== undefined && {
-              keepStatedValue: setting.keepStatedValue,
-            }),
-          };
-        }),
+      const termsPath = singleValue(argv, "terms-file") as string | undefined;
+      const requests = requestedSettings(argv, {
+        termsGiven: termsPath !== undefined,
+      });
+      const blocks =
+        termsPath === undefined ? undefined : readTermsFile(termsPath);
+      const { changes, blockChanges, before, spec } = persistOwnSettings(
+        configPath,
+        (loaded) =>
+          requests.map(({ setting, value }): SettingEdit => {
+            refuseOffChannel(configPath, setting, loaded.connection.channel);
+            return {
+              keyPath: setting.keyPath,
+              label: settingLabel(setting),
+              value,
+              ...(setting.keepStatedValue !== undefined && {
+                keepStatedValue: setting.keepStatedValue,
+              }),
+            };
+          }),
+        blocks,
       );
       const shownConfig = redactAndRenderOperatorSuppliedText(
         operatorSuppliedText(configPath),
       );
-      if (changes.length === 0) {
+      if (changes.length === 0 && blockChanges.length === 0) {
         log.info(
           `config file ${shownConfig} already states these settings; ` +
             "nothing was written.",
@@ -600,9 +647,19 @@ export async function handler(argv: Arguments): Promise<void> {
       log.info(
         [
           `Changed config file ${shownConfig}:`,
+          ...blockChanges.map(
+            ({ name, removed }) =>
+              `  ${name}: ${removed ? "removed" : "replaced"}`,
+          ),
           ...changes.map(changeLine),
         ].join("\n"),
       );
+      if (changesPartnerTerms(before, spec))
+        log.info(
+          "The terms you agree with your partner changed. Run alcove update " +
+            "and send your partner what it prints, so their next exchange " +
+            `takes these terms: ${TERMS_CHANGE_DOC_URL}`,
+        );
       const requested = (name: string): boolean =>
         requests.some(({ setting }) => setting.name === name);
       const channel = spec.connection.channel;

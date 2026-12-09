@@ -30,6 +30,10 @@ import {
   mintedInvitation,
 } from "@psi/invitation";
 import {
+  cliMessageSentence,
+  consoleInvitationMintAlert,
+} from "@console/consoleInvitationModel";
+import {
   emptyColumnPositions,
   overlongColumnsAlert,
   overlongCoverageColumns,
@@ -39,7 +43,6 @@ import {
   unnameableColumnsAlert,
 } from "@psi/columnNames";
 import { columnSamplesFromRows } from "@psi/columnSamples";
-import { consoleInvitationMintAlert } from "@console/consoleInvitationModel";
 import { deleteSftpConnection } from "@psi/jobClient/sftpAuthoringClient";
 import { depositManagedExchange } from "@psi/managed/managedSftpClientKey";
 import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
@@ -161,6 +164,7 @@ import {
 import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
 
 import {
+  CONFIGURATION_SAVE_BUSY,
   CONFIGURATION_SAVE_UNAVAILABLE,
   OPENED_SIGNALING_SERVER_UNREADABLE,
   REOPEN_CONFIGURATION_LABEL,
@@ -206,6 +210,7 @@ import { MountedConfigurationCard } from "@console/MountedConfigurationCard";
 
 import {
   CONSOLE_TERMS_UPDATE_IDLE,
+  termsUpdateFileTermsNote,
   termsUpdateOffered,
 } from "@console/termsUpdateModel";
 import { TermsUpdateOffer } from "@console/TermsUpdateOffer";
@@ -1718,8 +1723,13 @@ export function InviterScreen() {
             title: "Your changes were not saved to alcove.yaml",
             message:
               saved.kind === "refused"
-                ? sanitizeForDisplay(saved.error)
-                : CONFIGURATION_SAVE_UNAVAILABLE,
+                ? sanitizeForDisplay(saved.error) +
+                  (saved.cliMessage !== undefined
+                    ? ` ${cliMessageSentence(saved.cliMessage)}`
+                    : "")
+                : saved.kind === "busy"
+                  ? CONFIGURATION_SAVE_BUSY
+                  : CONFIGURATION_SAVE_UNAVAILABLE,
             ...(saved.kind === "refused" && saved.changedSinceOpened === true
               ? { reopensConfiguration: true as const }
               : {}),
@@ -2415,6 +2425,9 @@ export function InviterScreen() {
                       termsUpdateOffer: (
                         <TermsUpdateOffer
                           state={termsUpdate}
+                          fileTermsNote={termsUpdateFileTermsNote(
+                            mountedConfiguration,
+                          )}
                           onMake={() => void makeTermsUpdate()}
                           onReopen={() => void openMountedConfiguration()}
                         />
