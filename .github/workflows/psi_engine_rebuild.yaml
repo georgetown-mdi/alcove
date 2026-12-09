@@ -68,6 +68,7 @@ jobs:
         env:
           FORK: georgetown-mdi/OpenMinedPSI
         run: |
+          set -euo pipefail
           set -- lib/openmined-psi.js-*.tgz
           if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
             echo "::error::expected exactly one vendored tarball in lib/"
@@ -75,6 +76,57 @@ jobs:
           fi
           tarball=${1#lib/}
           sha256sum -c "lib/$tarball.sha256"
+          # GNU tar extracts a link entry as a file and npm's extractor skips
+          # it, so the type comes from the listing, not the extracted tree.
+          if ! tar -tzvf "lib/$tarball" | awk '!/^[-d]/' > "$RUNNER_TEMP/special.txt"; then
+            echo "::error::$tarball: tar could not list it"
+            exit 1
+          fi
+          if [ -s "$RUNNER_TEMP/special.txt" ]; then
+            while IFS= read -r line; do
+              echo "::error::$tarball: entry is neither a regular file nor a directory: $line"
+            done < "$RUNNER_TEMP/special.txt"
+            exit 1
+          fi
+          # The four Linux prebuilds are the native job's matrix (target,
+          # libc); the other three are not rebuilt.
+          expected=(
+            package/prebuilds/darwin-arm64/node.napi.node
+            package/prebuilds/darwin-x64/node.napi.node
+            package/prebuilds/linux-arm64/node.napi.glibc.node
+            package/prebuilds/linux-arm64/node.napi.musl.node
+            package/prebuilds/linux-x64/node.napi.glibc.node
+            package/prebuilds/linux-x64/node.napi.musl.node
+            package/prebuilds/win32-x64/node.napi.node
+          )
+          vendored="$RUNNER_TEMP/vendored"
+          checks="$RUNNER_TEMP/tree-checks"
+          mkdir "$vendored" "$checks"
+          if ! tar -xzf "lib/$tarball" -C "$vendored"; then
+            echo "::error::$tarball: tar could not extract it"
+            exit 1
+          fi
+          (
+            cd "$vendored"
+            find . -mindepth 1 ! -type f ! -type d | sed 's|^\./||' > "$checks/special.txt"
+            find . -mindepth 1 -maxdepth 1 ! \( -name package -type d \) | sed 's|^\./||' > "$checks/outside.txt"
+            find . -path './package/prebuilds/*' -type f | sed 's|^\./||' | LC_ALL=C sort > "$checks/prebuilds.txt"
+            printf '%s\n' "${expected[@]}" | LC_ALL=C sort > "$checks/expected.txt"
+            LC_ALL=C comm -13 "$checks/expected.txt" "$checks/prebuilds.txt" > "$checks/unexpected.txt"
+            LC_ALL=C comm -23 "$checks/expected.txt" "$checks/prebuilds.txt" > "$checks/absent.txt"
+            bad=0
+            report() {
+              while IFS= read -r path; do
+                echo "::error::$tarball: $path $2"
+                bad=1
+              done < "$checks/$1.txt"
+            }
+            report special "is neither a regular file nor a directory"
+            report outside "lies outside package/, where no job compares it"
+            report unexpected "is neither rebuilt nor named as not rebuilt"
+            report absent "is absent"
+            exit "$bad"
+          )
           marker="lib/$tarball.provenance.json"
           if ! jq -e --arg artifact "$tarball" --arg fork "$FORK" \
             '.artifact == $artifact and .producer_repository == $fork' "$marker" > /dev/null; then
@@ -112,45 +164,13 @@ jobs:
           sparse-checkout: lib
       - name: Check the tarball against its sidecar
         run: sha256sum -c "lib/$TARBALL.sha256"
-      - name: Extract the vendored tarball and check its tree
+      - name: Extract the vendored tarball
         run: |
-          # The four Linux prebuilds are the native job's matrix (target,
-          # libc); the other three are not rebuilt.
-          expected=(
-            package/prebuilds/darwin-arm64/node.napi.node
-            package/prebuilds/darwin-x64/node.napi.node
-            package/prebuilds/linux-arm64/node.napi.glibc.node
-            package/prebuilds/linux-arm64/node.napi.musl.node
-            package/prebuilds/linux-x64/node.napi.glibc.node
-            package/prebuilds/linux-x64/node.napi.musl.node
-            package/prebuilds/win32-x64/node.napi.node
-          )
-          vendored="$RUNNER_TEMP/vendored"
-          checks="$RUNNER_TEMP/tree-checks"
-          mkdir "$vendored" "$checks"
-          if ! tar -xzf "lib/$TARBALL" -C "$vendored"; then
+          mkdir "$RUNNER_TEMP/vendored"
+          if ! tar -xzf "lib/$TARBALL" -C "$RUNNER_TEMP/vendored"; then
             echo "::error::$TARBALL: tar could not extract it"
             exit 1
           fi
-          cd "$vendored"
-          find . -mindepth 1 ! -type f ! -type d | sed 's|^\./||' > "$checks/special.txt"
-          find . -mindepth 1 -maxdepth 1 ! \( -name package -type d \) | sed 's|^\./||' > "$checks/outside.txt"
-          find . -path './package/prebuilds/*' -type f | sed 's|^\./||' | LC_ALL=C sort > "$checks/prebuilds.txt"
-          printf '%s\n' "${expected[@]}" | LC_ALL=C sort > "$checks/expected.txt"
-          LC_ALL=C comm -13 "$checks/expected.txt" "$checks/prebuilds.txt" > "$checks/unexpected.txt"
-          LC_ALL=C comm -23 "$checks/expected.txt" "$checks/prebuilds.txt" > "$checks/absent.txt"
-          bad=0
-          report() {
-            while IFS= read -r path; do
-              echo "::error::$TARBALL: $path $2"
-              bad=1
-            done < "$checks/$1.txt"
-          }
-          report special "is neither a regular file nor a directory"
-          report outside "lies outside package/, where no job compares it"
-          report unexpected "is neither rebuilt nor named as not rebuilt"
-          report absent "is absent"
-          exit "$bad"
       - name: Fetch the fork at the vendored commit
         run: |
           git init -q "$FORK_DIR"
@@ -263,45 +283,13 @@ jobs:
           sparse-checkout: lib
       - name: Check the tarball against its sidecar
         run: sha256sum -c "lib/$TARBALL.sha256"
-      - name: Extract the vendored tarball and check its tree
+      - name: Extract the vendored tarball
         run: |
-          # The four Linux prebuilds are the native job's matrix (target,
-          # libc); the other three are not rebuilt.
-          expected=(
-            package/prebuilds/darwin-arm64/node.napi.node
-            package/prebuilds/darwin-x64/node.napi.node
-            package/prebuilds/linux-arm64/node.napi.glibc.node
-            package/prebuilds/linux-arm64/node.napi.musl.node
-            package/prebuilds/linux-x64/node.napi.glibc.node
-            package/prebuilds/linux-x64/node.napi.musl.node
-            package/prebuilds/win32-x64/node.napi.node
-          )
-          vendored="$RUNNER_TEMP/vendored"
-          checks="$RUNNER_TEMP/tree-checks"
-          mkdir "$vendored" "$checks"
-          if ! tar -xzf "lib/$TARBALL" -C "$vendored"; then
+          mkdir "$RUNNER_TEMP/vendored"
+          if ! tar -xzf "lib/$TARBALL" -C "$RUNNER_TEMP/vendored"; then
             echo "::error::$TARBALL: tar could not extract it"
             exit 1
           fi
-          cd "$vendored"
-          find . -mindepth 1 ! -type f ! -type d | sed 's|^\./||' > "$checks/special.txt"
-          find . -mindepth 1 -maxdepth 1 ! \( -name package -type d \) | sed 's|^\./||' > "$checks/outside.txt"
-          find . -path './package/prebuilds/*' -type f | sed 's|^\./||' | LC_ALL=C sort > "$checks/prebuilds.txt"
-          printf '%s\n' "${expected[@]}" | LC_ALL=C sort > "$checks/expected.txt"
-          LC_ALL=C comm -13 "$checks/expected.txt" "$checks/prebuilds.txt" > "$checks/unexpected.txt"
-          LC_ALL=C comm -23 "$checks/expected.txt" "$checks/prebuilds.txt" > "$checks/absent.txt"
-          bad=0
-          report() {
-            while IFS= read -r path; do
-              echo "::error::$TARBALL: $path $2"
-              bad=1
-            done < "$checks/$1.txt"
-          }
-          report special "is neither a regular file nor a directory"
-          report outside "lies outside package/, where no job compares it"
-          report unexpected "is neither rebuilt nor named as not rebuilt"
-          report absent "is absent"
-          exit "$bad"
       - name: Fetch the fork at the vendored commit
         run: |
           git init -q "$FORK_DIR"
