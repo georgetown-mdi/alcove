@@ -34,6 +34,12 @@ import {
   REOPEN_CONFIGURATION_LABEL,
   START_OPENED_EXCHANGE_LABEL,
 } from "@console/mountedConfiguration";
+import {
+  TERMS_APPLY_APPLIED_TEXT,
+  TERMS_APPLY_INPUT_LABEL,
+  TERMS_APPLY_NOT_APPLIED_TEXT,
+} from "@console/termsUpdateModel";
+import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
@@ -163,6 +169,31 @@ function holdTermsUpdate(): () => Promise<void> {
   };
 }
 
+/** The body `POST /api/jobs/config/terms-update` answers, a made update
+ * unless a test sets another. */
+const termsUpdateAnswer: { body?: unknown } = {};
+
+/** What `POST /api/jobs/config/apply-terms` answers, each request taking the
+ * next of `answers` (applied once they run out), held until a test releases
+ * it where `gate` is set. */
+const applyTermsRoute: {
+  answers: Array<unknown>;
+  gate?: Promise<void>;
+  release?: () => void;
+} = { answers: [] };
+
+/** Hold the next apply's answer; the returned function releases it and waits
+ * for the page to have taken it in. */
+function holdApplyTerms(): () => Promise<void> {
+  applyTermsRoute.gate = new Promise<void>((resolve) => {
+    applyTermsRoute.release = resolve;
+  });
+  return async () => {
+    applyTermsRoute.release?.();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  };
+}
+
 /** Each body a `PUT /api/jobs/config` sent, in order. */
 const savedBodies: Array<unknown> = [];
 
@@ -241,8 +272,18 @@ function stubConfigRoute(
       }
       if (url === "/api/jobs/config/terms-update" && init?.method === "POST")
         return (termsUpdateHold.gate ?? Promise.resolve()).then(() =>
-          json({ status: "made", update: TERMS_UPDATE }),
+          json(
+            termsUpdateAnswer.body ?? { status: "made", update: TERMS_UPDATE },
+          ),
         );
+      if (url === "/api/jobs/config/apply-terms" && init?.method === "POST") {
+        const applyAnswer = applyTermsRoute.answers.shift() ?? {
+          status: "applied",
+        };
+        return (applyTermsRoute.gate ?? Promise.resolve()).then(() =>
+          json(applyAnswer),
+        );
+      }
       if (url === "/api/jobs/config") {
         configReads.push(url);
         return saved && mount.afterSave !== undefined
@@ -322,6 +363,10 @@ afterEach(() => {
   configReads.splice(0);
   termsUpdateHold.gate = undefined;
   termsUpdateHold.release = undefined;
+  termsUpdateAnswer.body = undefined;
+  applyTermsRoute.answers.splice(0);
+  applyTermsRoute.gate = undefined;
+  applyTermsRoute.release = undefined;
   mintHarness.mints = 0;
 });
 
@@ -1350,6 +1395,129 @@ describe("the review step of an opened configuration's run", () => {
     expect(
       page.getByRole("button", { name: "Show full update" }).query(),
     ).toBeNull();
+  });
+
+  /** Paste `update` into the review step's field and apply it. */
+  async function applyPasted(update: string): Promise<void> {
+    await userEvent.fill(page.getByLabelText(TERMS_APPLY_INPUT_LABEL), update);
+    await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
+  }
+
+  /** From the review step, close the configuration on the file step. */
+  async function closeFromReview(): Promise<void> {
+    window.history.back();
+    window.history.back();
+    await page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }).click();
+  }
+
+  /** From the file step with the configuration open, back to review. */
+  async function returnToReview(): Promise<void> {
+    await commitFile();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await expect
+      .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
+      .toBeInTheDocument();
+  }
+
+  test("a pasted update the file changed under stays in the field once it is opened again, and the message goes", async () => {
+    await goToReview();
+    applyTermsRoute.answers.push({ status: "configuration-changed" });
+    await applyPasted("PASTED-UPDATE");
+    await expect
+      .element(
+        page.getByText(TERMS_APPLY_NOT_APPLIED_TEXT["configuration-changed"]),
+      )
+      .toBeInTheDocument();
+    const reads = configReads.length;
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expect.poll(() => configReads.length).toBe(reads + 1);
+    await expect
+      .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
+      .toHaveValue("PASTED-UPDATE");
+    expect(app.container.textContent).not.toContain(
+      TERMS_APPLY_NOT_APPLIED_TEXT["configuration-changed"],
+    );
+    expect(
+      page.getByRole("button", { name: REOPEN_CONFIGURATION_LABEL }).query(),
+    ).toBeNull();
+  });
+
+  test("a refused update's message goes once the configuration is opened again, and the pasted text stays", async () => {
+    await goToReview();
+    applyTermsRoute.answers.push({
+      status: "refused",
+      cliMessage: "the update was refused by its MAC check",
+    });
+    await applyPasted("PASTED-UPDATE");
+    await expect
+      .element(page.getByText(/refused by its MAC check/))
+      .toBeInTheDocument();
+    termsUpdateAnswer.body = { status: "configuration-changed" };
+    await page.getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL }).click();
+    const reads = configReads.length;
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expect.poll(() => configReads.length).toBe(reads + 1);
+    await expect
+      .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
+      .toHaveValue("PASTED-UPDATE");
+    expect(app.container.textContent).not.toContain("refused by its MAC check");
+  });
+
+  test("an applied update empties the field and says so once the file is opened again", async () => {
+    await goToReview();
+    const reads = configReads.length;
+    await applyPasted("PASTED-UPDATE");
+    await expect.poll(() => configReads.length).toBe(reads + 1);
+    await expect
+      .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
+      .toHaveValue("");
+  });
+
+  test("an apply answered after the configuration was closed shows nothing and opens nothing", async () => {
+    await goToReview();
+    const release = holdApplyTerms();
+    await applyPasted("PASTED-UPDATE");
+    await closeFromReview();
+    const reads = configReads.length;
+    await release();
+    expect(configReads.length).toBe(reads);
+    await expect
+      .element(page.getByRole("button", { name: OPEN_CONFIGURATION_LABEL }))
+      .toBeInTheDocument();
+    await openConfiguration();
+    await returnToReview();
+    await expect
+      .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
+      .toHaveValue("");
+    expect(app.container.textContent).not.toContain(TERMS_APPLY_APPLIED_TEXT);
+  });
+
+  test("an apply answered after the configuration was closed and opened again shows nothing and opens nothing", async () => {
+    await goToReview();
+    const release = holdApplyTerms();
+    await applyPasted("PASTED-UPDATE");
+    await closeFromReview();
+    await openConfiguration();
+    const reads = configReads.length;
+    await release();
+    expect(configReads.length).toBe(reads);
+    await returnToReview();
+    await expect
+      .element(page.getByRole("button", { name: APPLY_TERMS_LABEL }))
+      .not.toHaveAttribute("data-loading");
+    expect(app.container.textContent).not.toContain(TERMS_APPLY_APPLIED_TEXT);
   });
 
   test("Matching keys offers Use the built-in rules over the configuration's keys, before and after an edit, in no note", async () => {

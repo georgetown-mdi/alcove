@@ -607,11 +607,31 @@ export function InviterScreen() {
     };
   }, []);
 
+  // Each open and each close of the mounted configuration starts a generation.
+  // What an action on the opened configuration reached is shown only under the
+  // generation it started in; the ref is the one an answer arriving later
+  // compares against.
+  const configurationGeneration = useRef(0);
+  const [shownConfigurationGeneration, setShownConfigurationGeneration] =
+    useState(0);
+  function nextConfigurationGeneration(): number {
+    configurationGeneration.current += 1;
+    setShownConfigurationGeneration(configurationGeneration.current);
+    return configurationGeneration.current;
+  }
+  // A terms update the operator pasted, held here rather than in its field so
+  // that opening the configuration again keeps it.
+  const [pastedTermsUpdate, setPastedTermsUpdate] = useState("");
+
   // Open the configuration the operator mounted. The read answers here and the
   // reducer decides what it may change, the delimiter included: an invitation
   // minted while this fetch is in flight leaves every field the document states
   // where the sealed terms had it.
   async function openMountedConfiguration(): Promise<void> {
+    nextConfigurationGeneration();
+    await readMountedConfiguration();
+  }
+  async function readMountedConfiguration(): Promise<void> {
     dispatch({ type: "mounted-configuration-reading" });
     dispatch({
       type: "mounted-configuration-read",
@@ -667,8 +687,10 @@ export function InviterScreen() {
 
   // Close the open configuration: it stops being an input here, so the draft
   // falls back to what the file's own headers infer and the reducer drops
-  // everything else the load filled.
+  // everything else the load filled, a pasted terms update included.
   function closeMountedConfiguration() {
+    nextConfigurationGeneration();
+    setPastedTermsUpdate("");
     dispatch({
       type: "loaded-configuration-discarded",
       ...(acquired !== undefined
@@ -833,24 +855,33 @@ export function InviterScreen() {
     if (generation !== termsUpdateGeneration.current) return;
     setTermsUpdate({ status: "done", outcome });
   }
-  // A pasted terms update applied to the opened configuration. An applied
-  // one opens the file again, so the steps hold the terms it now states; the
-  // outcome stays shown through that open and clears once the file closes.
-  const [termsApply, setTermsApply] = useState<ConsoleTermsApplyState>(
-    CONSOLE_TERMS_APPLY_IDLE,
-  );
-  useEffect(() => {
-    if (
-      mountedConfiguration.status !== "opened" &&
-      mountedConfiguration.status !== "reading"
-    )
-      setTermsApply(CONSOLE_TERMS_APPLY_IDLE);
-  }, [mountedConfiguration.status]);
+  // A pasted terms update applied to the opened configuration, with the
+  // configuration generation it belongs to. An answer arriving under a later
+  // generation is dropped. An applied one opens the file again, so the steps
+  // hold the terms it now states, and its outcome belongs to that open.
+  const [termsApply, setTermsApply] = useState<{
+    state: ConsoleTermsApplyState;
+    generation: number;
+  }>({ state: CONSOLE_TERMS_APPLY_IDLE, generation: 0 });
+  const termsApplyShown =
+    termsApply.generation === shownConfigurationGeneration
+      ? termsApply.state
+      : CONSOLE_TERMS_APPLY_IDLE;
   async function applyTermsUpdate(update: string): Promise<void> {
-    setTermsApply({ status: "applying" });
+    const generation = configurationGeneration.current;
+    setTermsApply({ state: { status: "applying" }, generation });
     const outcome = await applyConsoleTermsUpdate(update);
-    setTermsApply({ status: "done", outcome });
-    if (outcome.kind === "applied") await openMountedConfiguration();
+    if (generation !== configurationGeneration.current) return;
+    if (outcome.kind !== "applied") {
+      setTermsApply({ state: { status: "done", outcome }, generation });
+      return;
+    }
+    setPastedTermsUpdate("");
+    setTermsApply({
+      state: { status: "done", outcome },
+      generation: nextConfigurationGeneration(),
+    });
+    await readMountedConfiguration();
   }
   // An opened sftp or filedrop configuration runs from a copy in the job's
   // folder, so its own Save writes the steps' own settings into the file;
@@ -2460,7 +2491,9 @@ export function InviterScreen() {
                             onReopen={() => void openMountedConfiguration()}
                           />
                           <TermsUpdateApply
-                            state={termsApply}
+                            state={termsApplyShown}
+                            pasted={pastedTermsUpdate}
+                            onPastedChange={setPastedTermsUpdate}
                             onApply={(update) => void applyTermsUpdate(update)}
                             onReopen={() => void openMountedConfiguration()}
                           />

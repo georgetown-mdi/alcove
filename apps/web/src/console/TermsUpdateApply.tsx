@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 import { Button, Textarea } from "@mantine/core";
 
 import styles from "@styles/app.module.css";
@@ -21,16 +19,20 @@ import type { ConsoleTermsApplyState } from "./termsUpdateModel";
  */
 export function TermsUpdateApply({
   state,
+  pasted,
+  onPastedChange,
   onApply,
   onReopen,
 }: {
   state: ConsoleTermsApplyState;
+  /** The field's text, held by the caller so a reopen keeps it. */
+  pasted: string;
+  onPastedChange: (pasted: string) => void;
   onApply: (update: string) => void;
   /** Open the configuration again, offered where the file changed since it
    * was opened. */
   onReopen: () => void;
 }) {
-  const [pasted, setPasted] = useState("");
   const outcome = state.status === "done" ? state.outcome : undefined;
   const statusLine =
     outcome === undefined ? undefined : termsApplyStatusLine(outcome);
@@ -43,7 +45,7 @@ export function TermsUpdateApply({
         minRows={2}
         maxRows={6}
         value={pasted}
-        onChange={(event) => setPasted(event.currentTarget.value)}
+        onChange={(event) => onPastedChange(event.currentTarget.value)}
       />
       <Button
         variant="default"
@@ -57,7 +59,7 @@ export function TermsUpdateApply({
         role="status"
         className={
           outcome?.kind === "applied"
-            ? styles.statusLine
+            ? `${styles.statusLine} ${styles.statusLineOk}`
             : `${styles.statusLine} ${styles.statusLineDanger}`
         }
       >

@@ -118,8 +118,7 @@ export const TERMS_APPLY_APPLIED_TEXT =
   "them before you start the exchange.";
 
 const TERMS_APPLY_REFUSED_LEAD =
-  "The command line did not apply the terms update, and alcove.yaml was not " +
-  "changed.";
+  "The command line did not apply the terms update.";
 
 /** What the review step says when nothing was applied, by why. */
 export const TERMS_APPLY_NOT_APPLIED_TEXT = {

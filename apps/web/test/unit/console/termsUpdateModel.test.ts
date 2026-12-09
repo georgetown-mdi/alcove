@@ -187,13 +187,11 @@ describe("what applying a pasted update says", () => {
           "partner to send it again.\u0007",
       }),
     ).toBe(
-      "The command line did not apply the terms update, and alcove.yaml " +
-        "was not changed. The terms update was refused by the MAC check. " +
-        "Ask your partner to send it again.\\x07.",
+      "The command line did not apply the terms update. The terms update " +
+        "was refused by the MAC check. Ask your partner to send it again.\\x07.",
     );
     expect(termsApplyStatusLine({ kind: "refused", cliMessage: null })).toBe(
-      "The command line did not apply the terms update, and alcove.yaml " +
-        "was not changed. It gave no reason.",
+      "The command line did not apply the terms update. It gave no reason.",
     );
   });
 
