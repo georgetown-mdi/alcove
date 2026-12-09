@@ -145,8 +145,9 @@ describe("remote action pins and their Dependabot updates", () => {
         .filter(({ text }) => /^(- )?uses: (?!\.\/|docker:\/\/)/.test(text)),
     );
     expect(lines.length).toBeGreaterThan(0);
+    // The tag as its action names it: bazel-contrib/setup-bazel's have no v.
     const unpinned = lines.filter(
-      ({ text }) => !/@[0-9a-f]{40} # v\d+\.\d+\.\d+$/.test(text),
+      ({ text }) => !/@[0-9a-f]{40} # v?\d+\.\d+\.\d+$/.test(text),
     );
     expect(unpinned).toEqual([]);
   });

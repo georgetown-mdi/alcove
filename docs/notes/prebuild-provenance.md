@@ -125,9 +125,13 @@ sidecar, which is what they had.
 ## What is not settled
 
 An attestation binds bytes to a workflow run; it does not establish that the run
-built reviewed source. Tying `source_digest` to reviewable fork source stays a
-step the reviewer performs, not one the tool performs -- the one part of this
-chain no tool closes.
+built reviewed source. Part of that is checked by rebuilding:
+`psi_engine_rebuild.yaml` rebuilds `source_digest` and compares every file
+outside `prebuilds/` and the four Linux addons byte for byte, while the macOS
+and Windows addons rest on the attestation alone
+([THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon)).
+That `source_digest` is reviewable fork source stays a step the reviewer
+performs, not one a tool performs -- the one part of this chain no tool closes.
 
 The rest is settled and recorded rather than assumed. The positive path runs:
 the fork attests and the armed check verifies a real attestation, so the
