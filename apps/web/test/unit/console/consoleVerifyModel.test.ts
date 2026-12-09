@@ -4,6 +4,7 @@ import {
   CONFIGURED_CSV_DELIMITER_OPTION,
   INITIAL_VERIFY_DELIMITER_CHOICE,
   VERIFY_SLOT_ORDER,
+  consoleVerifyRequest,
   consoleVerifyView,
   verifyCsvDelimiter,
   verifySlotLabel,
@@ -85,6 +86,16 @@ describe("consoleVerifyView", () => {
     );
   });
 
+  test("names the input folder for an input chosen there", () => {
+    const outcome = { status: "file-not-in-folder", field: "input" } as const;
+    expect(consoleVerifyView(outcome, true).message).toBe(
+      'The file chosen for "Your input CSV" is not in your input folder. Choose it again, then verify again.',
+    );
+    expect(consoleVerifyView(outcome).message).toContain(
+      "is not in your working folder.",
+    );
+  });
+
   test("says the working folder could not be read, naming no file", () => {
     expect(consoleVerifyView({ status: "folder-unreadable" })).toEqual({
       color: "error",
@@ -147,5 +158,45 @@ describe("the verify page's file slots", () => {
     expect(verifySlotLabel("identityFile")).toBe(
       "Your signing identity (--identity-file)",
     );
+  });
+});
+
+describe("consoleVerifyRequest", () => {
+  const record = ["run", "alcove-record-1.json"];
+  const result = ["run", "alcove-results-1.csv"];
+
+  test("sends an input-folder input by name, with the delimiter", () => {
+    expect(
+      consoleVerifyRequest({
+        files: { record, result },
+        inputFolderFile: "clients.csv",
+        fingerprint: " fp ",
+        delimiter: { ok: true, delimiter: ";" },
+      }),
+    ).toEqual({
+      files: { record, result },
+      inputFile: { name: "clients.csv" },
+      partnerFingerprints: ["fp"],
+      csvDelimiter: ";",
+    });
+  });
+
+  test("sends a working-folder input by path, and no delimiter without an input", () => {
+    expect(
+      consoleVerifyRequest({
+        files: { record, input: ["clients.csv"], result },
+        inputFolderFile: undefined,
+        fingerprint: "",
+        delimiter: { ok: true, delimiter: undefined },
+      }),
+    ).toEqual({ files: { record, input: ["clients.csv"], result } });
+    expect(
+      consoleVerifyRequest({
+        files: { record },
+        inputFolderFile: undefined,
+        fingerprint: "",
+        delimiter: { ok: true, delimiter: ";" },
+      }),
+    ).toEqual({ files: { record } });
   });
 });

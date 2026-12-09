@@ -55,6 +55,20 @@ describe("fetchJobInputs", () => {
     expect(result).toEqual({ kind: "listing", listing: LISTING });
   });
 
+  test("keeps whether the input folder is separate, and refuses a non-boolean", async () => {
+    const separate = { ...LISTING, separateFromWorkingFolder: true };
+    expect(
+      await fetchJobInputs(() => Promise.resolve(jsonResponse(separate))),
+    ).toEqual({ kind: "listing", listing: separate });
+    expect(
+      await fetchJobInputs(() =>
+        Promise.resolve(
+          jsonResponse({ ...LISTING, separateFromWorkingFolder: "yes" }),
+        ),
+      ),
+    ).toEqual({ kind: "error" });
+  });
+
   test("maps a 404 to the API-disabled state (JOB_DATA_ROOT unset)", async () => {
     // The gate 404s when the API is off; the picker renders only on a console
     // build, so a 404 here is by design, not a transient fault.

@@ -88,7 +88,11 @@ import { runAcceptChild } from "./acceptChild";
 import { runInviteChild } from "./inviteChild";
 import { runTermsUpdateChild } from "./termsUpdateChild";
 
-import { JobInputNotFoundError, jobInputFilePath } from "./workInputs";
+import {
+  JobInputNotFoundError,
+  jobInputFilePath,
+  listedJobInputFilePath,
+} from "./workInputs";
 import {
   createWorkdir,
   generateJobId,
@@ -2202,6 +2206,22 @@ export class JobManager {
     return jobInputFilePath(this.jobInputDir, inputFile.name);
   }
 
+  /** The path of the input folder's file `name` when the input listing
+   * offers it ({@link listedJobInputFilePath}), else undefined. */
+  private resolveListedInputPath(name: string): string | undefined {
+    if (this.jobInputDir === undefined) return undefined;
+    try {
+      return listedJobInputFilePath(
+        this.jobInputDir,
+        name,
+        this.referencedCredentialPaths(),
+      );
+    } catch (error) {
+      if (error instanceof JobInputNotFoundError) return undefined;
+      throw error;
+    }
+  }
+
   /**
    * Validate and hold an in-app authored SFTP connection in console
    * memory until it is cleared, replaced, an SFTP invitation is opened, or the
@@ -2503,10 +2523,12 @@ export class JobManager {
 
   /**
    * Run `alcove verify-receipt` over the files `request` names in the working
-   * folder ({@link runVerifyChild}). `file-not-in-folder`, with the field
-   * holding it, when a path names no regular file there, and
-   * `folder-unreadable` when the working folder does not resolve; no child
-   * runs for either. `busy` while another verify child
+   * folder, and its `inputFile` in the input folder ({@link runVerifyChild}).
+   * `file-not-in-folder`, with the field holding it, when a path names no
+   * regular file there or the input listing does not offer the `inputFile`
+   * ({@link listedJobInputFilePath}), and `folder-unreadable` when the
+   * working folder does not resolve; no child runs for either. `busy` while
+   * another verify child
    * runs ({@link runSingleFlight}). It reads only, so it runs beside an
    * exchange. Aborting `requestSignal` stops the child as a shutdown does,
    * so a closed tab releases the claim.
@@ -2525,6 +2547,12 @@ export class JobManager {
     const resolved = resolveVerifyFiles(this.dataRoot, request.files);
     if (resolved.kind !== "resolved") return resolved;
     const { files } = resolved;
+    if (request.inputFile !== undefined) {
+      const inputPath = this.resolveListedInputPath(request.inputFile.name);
+      if (inputPath === undefined)
+        return { kind: "file-not-in-folder", field: "input" };
+      files.input = inputPath;
+    }
     return this.runSingleFlight("verifyReceipt", (shutdownStop) => {
       const stop =
         requestSignal === undefined

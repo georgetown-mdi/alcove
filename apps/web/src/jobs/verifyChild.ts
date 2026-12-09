@@ -1,7 +1,8 @@
 /**
  * The `alcove verify-receipt` child behind the console's verify page: the
  * CLI checks an exchange record or signed receipt over files in the working
- * folder, as an operator runs it there by hand. Contract:
+ * folder, and an input in the input folder, as an operator runs it there by
+ * hand. Contract:
  * docs/spec/SERVER_JOB_API.md, "Verifying an exchange record".
  */
 
@@ -63,7 +64,8 @@ export type VerifyChildResult =
   | { kind: "failed" };
 
 /** The files one verify child reads, each a `./`-prefixed path relative to
- * the working folder, and the request's other values. */
+ * the working folder, or for an input in the input folder its absolute path,
+ * and the request's other values. */
 export interface VerifyChildArgs {
   binaryPath: string;
   files: Partial<Record<VerifyFileField, string>> & { record: string };

@@ -40,7 +40,10 @@ afterEach(async () => {
 
 /** Seed the global manager over a working folder holding a run's record,
  * and return the folder and the file the stub records its argv in. */
-function seedManager(childEnv: Record<string, string> = {}): {
+function seedManager(
+  childEnv: Record<string, string> = {},
+  jobInputDir?: string,
+): {
   root: string;
   argvFile: string;
 } {
@@ -56,8 +59,26 @@ function seedManager(childEnv: Record<string, string> = {}): {
       dataRoot: root,
       binaryPath: STUB_CLI_PATH,
       childEnv: { STUB_VERIFY_RECORD_FILE: argvFile, ...childEnv },
+      jobInputDir: jobInputDir ?? root,
     });
   return { root, argvFile };
+}
+
+/** A separate input folder holding `clients.csv`, and a file the console
+ * writes, which the input listing leaves out. */
+function seedInputFolder(): string {
+  const inputDir = scratchDir("routes-verify-input");
+  fs.writeFileSync(path.join(inputDir, "clients.csv"), "id\n1\n");
+  fs.writeFileSync(path.join(inputDir, "alcove.yaml"), "");
+  fs.mkdirSync(path.join(inputDir, "nested"));
+  return inputDir;
+}
+
+/** The argv the stub child recorded. */
+function recordedArgv(argvFile: string): Array<string> {
+  return (
+    JSON.parse(fs.readFileSync(argvFile, "utf8")) as { argv: Array<string> }
+  ).argv;
 }
 
 async function postVerify(
@@ -255,6 +276,80 @@ describe("POST /api/jobs/verify", () => {
     expect(secondPid).not.toBe(firstPid);
     second.abort();
     expect((await secondResponse).status).toBe(200);
+  });
+
+  test("reads an input from a separate input folder in place", async () => {
+    const inputDir = seedInputFolder();
+    const { root, argvFile } = seedManager({}, inputDir);
+    const workingFolderBefore = fs.readdirSync(root).sort();
+
+    const response = await postVerify({
+      files: { record: RECORD, result: [RUN_FOLDER, "alcove-results-1.csv"] },
+      inputFile: { name: "clients.csv" },
+      csvDelimiter: ";",
+    });
+
+    expect(response.status).toBe(200);
+    expect(recordedArgv(argvFile)).toEqual([
+      "verify-receipt",
+      "--log-level=warn",
+      "--csv-delimiter=;",
+      `./${RUN_FOLDER}/alcove-record-1.json`,
+      path.join(inputDir, "clients.csv"),
+      `./${RUN_FOLDER}/alcove-results-1.csv`,
+    ]);
+    expect(fs.readdirSync(root).sort()).toEqual(workingFolderBefore);
+  });
+
+  test.each([
+    ["a name absent from the input folder", "absent.csv"],
+    ["a file the input listing leaves out", "alcove.yaml"],
+    ["a folder", "nested"],
+    ["a working-folder file", "alcove-record-1.json"],
+  ])("refuses %s as the input, and runs nothing", async (_, name) => {
+    const { argvFile } = seedManager({}, seedInputFolder());
+    const response = await postVerify({
+      files: {
+        record: RECORD,
+        result: [RUN_FOLDER, "alcove-results-1.csv"],
+      },
+      inputFile: { name },
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      reason: "file-not-in-folder",
+      field: "input",
+    });
+    expect(fs.existsSync(argvFile)).toBe(false);
+  });
+
+  test.each([
+    [
+      "an input-folder name that is a path",
+      {
+        files: { record: RECORD, result: [RUN_FOLDER, "alcove-results-1.csv"] },
+        inputFile: { name: "../clients.csv" },
+      },
+    ],
+    [
+      "an input from both folders",
+      {
+        files: {
+          record: RECORD,
+          input: ["clients.csv"],
+          result: [RUN_FOLDER, "alcove-results-1.csv"],
+        },
+        inputFile: { name: "clients.csv" },
+      },
+    ],
+    [
+      "an input-folder input without its result",
+      { files: { record: RECORD }, inputFile: { name: "clients.csv" } },
+    ],
+  ])("refuses %s as a bad request", async (_, body) => {
+    const { argvFile } = seedManager({}, seedInputFolder());
+    expect((await postVerify(body)).status).toBe(400);
+    expect(fs.existsSync(argvFile)).toBe(false);
   });
 
   test("refuses a third fingerprint", async () => {

@@ -21,10 +21,12 @@ const VERIFY_CAUSE_HEAD = "alcove verify-receipt";
 
 /**
  * `POST /api/jobs/verify` -- run `alcove verify-receipt` over files in the
- * working folder and answer its verdict and report, or the CLI's message
- * when it gave none (docs/spec/SERVER_JOB_API.md, Verifying an exchange
- * record). `400` `{ "reason": "file-not-in-folder", "field" }` for a path
- * naming no regular file inside the working folder; `200`
+ * working folder, and an input in the input folder, and answer its verdict
+ * and report, or the CLI's message when it gave none
+ * (docs/spec/SERVER_JOB_API.md, Verifying an exchange record). `400`
+ * `{ "reason": "file-not-in-folder", "field" }` for a path naming no regular
+ * file inside the working folder, or an input the input listing does not
+ * offer; `200`
  * `{ "status": "folder-unreadable" }` when the working folder does not
  * resolve; `409` (empty body) while another
  * check runs; `503` once the console is shutting down. A client disconnect

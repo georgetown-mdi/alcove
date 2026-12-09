@@ -184,7 +184,20 @@ function jobInputListingOf(body: unknown): JobInputListing | null {
       return null;
     parsed.push({ name, sizeBytes, modifiedAt });
   }
-  return { configured, readable: readable ?? true, files: parsed };
+  const { separateFromWorkingFolder } = body;
+  if (
+    separateFromWorkingFolder !== undefined &&
+    typeof separateFromWorkingFolder !== "boolean"
+  )
+    return null;
+  return {
+    configured,
+    readable: readable ?? true,
+    files: parsed,
+    ...(separateFromWorkingFolder !== undefined
+      ? { separateFromWorkingFolder }
+      : {}),
+  };
 }
 
 /** Validate a profile response body, returning null when any required field is

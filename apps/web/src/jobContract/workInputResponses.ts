@@ -30,6 +30,10 @@ export interface JobInputListing {
    * absolute path are NOT held -- only this boolean. */
   readable: boolean;
   files: Array<JobInputFileEntry>;
+  /** True when `JOB_INPUT_DIR` names a folder other than the working folder,
+   * so the verify page offers these files beside the working folder's. Absent
+   * is false. */
+  separateFromWorkingFolder?: boolean;
 }
 
 /** One column's preview samples on the wire: the column name paired with its first

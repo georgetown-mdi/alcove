@@ -196,6 +196,40 @@ export function listJobInputs(
 }
 
 /**
+ * Resolve `name` to the file the CLI reads in place, only when the input
+ * listing offers it ({@link listJobInputs}, under the same `credentialPaths`)
+ * and it passes the input step's path check ({@link jobInputFilePath}).
+ * Otherwise a {@link JobInputNotFoundError}.
+ */
+export function listedJobInputFilePath(
+  resolvedDir: string,
+  name: string,
+  credentialPaths: ReadonlySet<string>,
+): string {
+  const { files } = listJobInputs(resolvedDir, credentialPaths);
+  if (!files.some((file) => file.name === name))
+    throw new JobInputNotFoundError();
+  return jobInputFilePath(resolvedDir, name);
+}
+
+/**
+ * Whether the input folder is a folder other than the working folder
+ * `dataRoot`, compared by realpath where both resolve. False when either is
+ * undefined, and when `JOB_INPUT_DIR` is unset, since the input folder then
+ * falls back to the working folder.
+ */
+export function isSeparateInputDir(
+  resolvedDir: string | undefined,
+  dataRoot: string | undefined,
+): boolean {
+  if (resolvedDir === undefined || dataRoot === undefined) return false;
+  const inputDir =
+    realpathOrUndefined(resolvedDir) ?? path.resolve(resolvedDir);
+  const workingFolder = realpathOrUndefined(dataRoot) ?? path.resolve(dataRoot);
+  return inputDir !== workingFolder;
+}
+
+/**
  * Profile a mounted input in ONE streaming pass that retains no rows: columns from
  * the header, `rowCount` by counting, `columnSamples` as the first
  * {@link PREVIEW_SAMPLE_SIZE} non-empty values per column in row order (the
