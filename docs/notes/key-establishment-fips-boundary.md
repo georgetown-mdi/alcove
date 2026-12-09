@@ -653,16 +653,13 @@ trigger:
   next check starts there.
 
 When a trigger fires, that runtime is measured again with the calls above,
-driven with ML-KEM-1024 and ML-DSA-87. Until 2026-12-09, Chromium was
-measured only at ML-KEM-768 and ML-DSA-65, and Node at ML-KEM-1024 and
-ML-DSA-87 only under certificate 5586's provider on linux/arm64. On
-2026-12-09 an agent-run pass measured both at ML-KEM-1024 and ML-DSA-87:
-Node v26.14.0 with its default provider and Chromium 159.0.8154.6 pass
-both ([the pass](#the-2026-12-09-pass-at-ml-kem-1024-and-ml-dsa-87)). Neither
+driven with ML-KEM-1024 and ML-DSA-87. On 2026-12-09 Node and
+Chromium were measured that way and pass
+([the pass](#the-2026-12-09-pass-at-ml-kem-1024-and-ml-dsa-87)). Neither
 runtime offers a single-call hybrid for ML-KEM-1024 with P-256: Node refuses
 `MLKEM1024-P256`, and Chromium refuses both NIST-curve hybrids. The ruled
-pairing is therefore built from separate ECDH and ML-KEM calls on every
-runtime. Firefox and Safari were not measured in that pass, so the triggers
+pairing would therefore be built, on those two runtimes, from separate ECDH
+and ML-KEM calls. Firefox and Safari were not measured in that pass, so the triggers
 above are unchanged. The hybrid key exchange and dual signing are
 reconsidered once every runtime passes.
 
