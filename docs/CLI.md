@@ -636,7 +636,7 @@ Before the update is printed, the command:
 
 - runs the checks an [offline invitation](#offline-invitation) made from the same configuration runs, so it refuses terms your own next exchange would refuse
 - makes `linkage_terms.payload.send` name the columns your `metadata` discloses, as an offline invitation does, so the update states the columns you send:
-  - where your configuration leaves `payload.send` unset, it is written, and stderr says so on the last line, after the one naming what was not changed
+  - where your configuration leaves `payload.send` unset, it is written, and stderr says so
   - where `payload.send` names other columns, it is replaced, and a warning on stderr says so; to send other columns, change `is_payload` or `role` in your `metadata` and run `alcove update` again
   - where it already names those columns, the file is not changed
 

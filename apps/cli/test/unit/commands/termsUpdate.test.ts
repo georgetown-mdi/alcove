@@ -174,8 +174,7 @@ const REPLACED_SEND_CLAUSE = "named other columns than its metadata sends";
 function unsetSendWrittenLine(configPath: string): string {
   return (
     `linkage_terms.payload.send in ${configPath} was not set, so it was ` +
-    "written with the columns your metadata discloses, the ones this update " +
-    "states."
+    "written with the columns your metadata discloses."
   );
 }
 

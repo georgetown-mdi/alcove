@@ -82,14 +82,14 @@ export async function handler(argv: Arguments): Promise<void> {
       // sending it.
       let wroteUnsetPayloadSend = false;
       if (statedTerms !== terms && statedTerms.payload?.send !== undefined) {
-        if (terms.payload?.send !== undefined)
-          log.warn(replacedPayloadSendWarning(configPath, "terms update"));
-        else wroteUnsetPayloadSend = true;
         persistStatedPayloadSend(
           configPath,
           statedTerms.payload.send,
           TERMS_UPDATE_PAYLOAD_SEND_ANCHOR_REFUSAL,
         );
+        if (terms.payload?.send !== undefined)
+          log.warn(replacedPayloadSendWarning(configPath, "terms update"));
+        else wroteUnsetPayloadSend = true;
       }
 
       const shownConfig = redactAndRenderOperatorSuppliedText(
@@ -111,8 +111,7 @@ export async function handler(argv: Arguments): Promise<void> {
       if (wroteUnsetPayloadSend)
         log.info(
           `linkage_terms.payload.send in ${shownConfig} was not set, so it was ` +
-            "written with the columns your metadata discloses, the ones this " +
-            "update states.",
+            "written with the columns your metadata discloses.",
         );
     });
   } finally {
