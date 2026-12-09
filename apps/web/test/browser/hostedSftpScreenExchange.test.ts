@@ -29,12 +29,17 @@ import { BROWSER_CSV } from "../liveWebrtc/browserPeer";
 import { createAppMount } from "./renderApp";
 
 import type * as ManagedExchangeStore from "@psi/managed/managedExchangeStore";
+import type * as SftpRunConnection from "@psi/transport/sftpRunConnection";
+import type { CliSftpPartyRerunOptions } from "../devServer/sftpCliParty";
 import type { HandshakeRole } from "@alcove/core";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 declare module "vitest/internal/browser" {
   interface BrowserCommands {
-    rerunCliSftpParty: (id: number) => Promise<void>;
+    rerunCliSftpParty: (
+      id: number,
+      options?: CliSftpPartyRerunOptions,
+    ) => Promise<void>;
     waitForSharedDirectoryHello: (targetId: number) => Promise<string>;
   }
 }
@@ -66,13 +71,36 @@ vi.mock("@psi/managed/managedExchangeStore", async (importOriginal) => {
     persistManagedExchangeRotation: async (
       ...args: Parameters<typeof actual.persistManagedExchangeRotation>
     ) => {
-      await actual.persistManagedExchangeRotation(...args);
-      if (cutAfterStore.controller === undefined) return;
-      cutAfterStore.stored += 1;
-      cutAfterStore.controller.abort(
-        new Error("the run was cut after it stored the next secret"),
-      );
+      const stored = await actual.persistManagedExchangeRotation(...args);
+      if (cutAfterStore.controller !== undefined) {
+        cutAfterStore.stored += 1;
+        cutAfterStore.controller.abort(
+          new Error("the run was cut after it stored the next secret"),
+        );
+      }
+      return stored;
     },
+  };
+});
+
+// The browser party polls as fast as the CLI party does
+// (test/devServer/sftpCliParty.ts): at the core default interval each exchange
+// takes about two minutes. The saved connection stays the one the run signed
+// in over, which the override does not reach.
+vi.mock("@psi/transport/sftpRunConnection", async (importOriginal) => {
+  const actual = await importOriginal<typeof SftpRunConnection>();
+  return {
+    ...actual,
+    openSftpRunConnection: (
+      options: Parameters<typeof actual.openSftpRunConnection>[0],
+    ) =>
+      actual.openSftpRunConnection({
+        ...options,
+        connection: {
+          ...options.connection,
+          options: { ...options.connection.options, pollIntervalMs: 200 },
+        },
+      }),
   };
 });
 
@@ -83,10 +111,14 @@ const passwordTest = test.skipIf(
   !(await commands.sshPasswordTargetAvailable()),
 );
 
-/** A whole exchange over polled files, a cold WASM load on each side, and a
- * Node process start for the CLI party. The screen's run polls at the core
- * default interval, so the exchange alone takes about two minutes here. */
-const EXCHANGE_TEST_TIMEOUT_MS = 300_000;
+/** A whole exchange over files both parties poll every 200 ms, a cold WASM
+ * load on each side, and a Node process start for the CLI party: well under
+ * a minute here. */
+const EXCHANGE_TEST_TIMEOUT_MS = 120_000;
+
+/** The cut run's CLI fails once the cut browser party goes silent; this bounds
+ * that wait, far past a step of the warm page at the fast poll interval. */
+const CUT_RUN_INACTIVITY_TIMEOUT_SECONDS = 30;
 
 const TEST_PASSWORD = "example-test-password";
 
@@ -185,17 +217,20 @@ async function cutAfterStoringIn(
   const controller = new AbortController();
   cutAfterStore.controller = controller;
   cutAfterStore.stored = 0;
+  const cutRun = {
+    inactivityTimeoutSeconds: CUT_RUN_INACTIVITY_TIMEOUT_SECONDS,
+  };
   try {
     let run: Promise<unknown>;
     if (role === "initiator") {
-      await commands.rerunCliSftpParty(cliId);
+      await commands.rerunCliSftpParty(cliId, cutRun);
       await commands.waitForSharedDirectoryHello(targetId);
       run = runSaved(id, controller.signal);
     } else {
       run = runSaved(id, controller.signal);
       run.catch(() => undefined);
       await commands.waitForSharedDirectoryHello(targetId);
-      await commands.rerunCliSftpParty(cliId);
+      await commands.rerunCliSftpParty(cliId, cutRun);
     }
     await expect(run).rejects.toThrow();
   } finally {

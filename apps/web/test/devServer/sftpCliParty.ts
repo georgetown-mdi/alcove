@@ -48,6 +48,13 @@ export interface CliSftpPartyStart {
   acceptedConnection?: string;
 }
 
+/** What one rerun of the CLI party changes from its configuration. */
+export interface CliSftpPartyRerunOptions {
+  /** This run's `--inactivity-timeout`, for a run whose partner is cut and
+   * which would otherwise wait out the configured limit before failing. */
+  inactivityTimeoutSeconds?: number;
+}
+
 /** How the CLI party's exchange ended. */
 export interface CliSftpPartyOutcome {
   exitCode: number | null;
@@ -60,9 +67,8 @@ export interface CliSftpPartyOutcome {
 }
 
 /** A hard deadline on each `alcove` invocation, past the peer budget below
- * and past a whole exchange with a browser party polling at the core default
- * interval, as a hosted screen's run does. */
-const CLI_DEADLINE_MS = 270_000;
+ * and past a whole exchange with a browser party polling as fast as this one. */
+const CLI_DEADLINE_MS = 180_000;
 
 /** The CLI party's wait for the browser party, and for each of its messages. */
 const PEER_TIMEOUT_MS = 120_000;
@@ -113,10 +119,13 @@ function connectionBlockIn(configPath: string): string {
   return lines.slice(start, end).join("\n");
 }
 
-function spawnExchange(work: string): RunningParty {
+function spawnExchange(
+  work: string,
+  extraArgs: Array<string> = [],
+): RunningParty {
   const child = spawn(
     process.execPath,
-    [cliEntry, "exchange", "input.csv", "results", "--no-record"],
+    [cliEntry, "exchange", "input.csv", "results", "--no-record", ...extraArgs],
     { cwd: work, stdio: ["ignore", "pipe", "pipe"] },
   );
   const stopTracked = trackChild(child);
@@ -266,12 +275,23 @@ export async function cliSftpPartyOutcome(
  * directory, under the key file that run rotated: the next run of a recurring
  * exchange, which `cliSftpPartyOutcome` then reports.
  */
-export async function rerunCliSftpParty(id: number): Promise<void> {
+export async function rerunCliSftpParty(
+  id: number,
+  options: CliSftpPartyRerunOptions = {},
+): Promise<void> {
   const party = running(id);
   await party.ended;
   // The outcome reads the one result file a run writes.
   rmSync(path.join(party.work, "results"), { recursive: true, force: true });
-  parties.set(id, spawnExchange(party.work));
+  parties.set(
+    id,
+    spawnExchange(
+      party.work,
+      options.inactivityTimeoutSeconds === undefined
+        ? []
+        : [`--inactivity-timeout=${options.inactivityTimeoutSeconds}s`],
+    ),
+  );
 }
 
 /** Kill the CLI party if it is still running and remove its directory. */

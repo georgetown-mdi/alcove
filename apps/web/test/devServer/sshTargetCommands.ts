@@ -23,6 +23,7 @@ import { relayTlsCert } from "./relayTls.ts";
 import type {
   CliSftpPartyOutcome,
   CliSftpPartyRequest,
+  CliSftpPartyRerunOptions,
   CliSftpPartyStart,
 } from "./sftpCliParty.ts";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
@@ -210,8 +211,11 @@ export const sshTargetCommands = {
     _context: unknown,
     id: number,
   ): Promise<CliSftpPartyOutcome> => cliSftpPartyOutcome(id),
-  rerunCliSftpParty: (_context: unknown, id: number): Promise<void> =>
-    rerunCliSftpParty(id),
+  rerunCliSftpParty: (
+    _context: unknown,
+    id: number,
+    options?: CliSftpPartyRerunOptions,
+  ): Promise<void> => rerunCliSftpParty(id, options),
   stopCliSftpParty: (_context: unknown, id: number): Promise<void> =>
     stopCliSftpParty(id),
 };
