@@ -24,6 +24,7 @@ export {
   PeerAbortError,
   RoundCapacityError,
   RoundSetLimitError,
+  ShardStalledError,
   TransportOperationStalledError,
   TransportWriteIndeterminateError,
   UsageError,
