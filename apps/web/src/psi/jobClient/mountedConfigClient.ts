@@ -240,9 +240,9 @@ const UNNAMED_HAND_BACK_REFUSAL =
 
 /**
  * Hand the settings the authoring steps edit back into the configuration the
- * operator opened (`PUT /api/jobs/config`): a webrtc configuration. The
- * console keeps the file's connection itself, so nothing of it is sent or read
- * back.
+ * operator opened (`PUT /api/jobs/config`): a webrtc configuration, which the
+ * console writes by running `alcove config set` on the file. The file's
+ * connection is kept as it is, so nothing of it is sent or read back.
  */
 export async function saveOpenedConfiguration(
   handBack: JobConfigurationHandBack,

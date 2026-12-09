@@ -581,7 +581,7 @@ A pre-existing key file is refused as in [Existing files](#existing-files), befo
 ## Changing your own settings
 
 ```sh
-alcove config set [--config-file FILE] [SETTING FLAGS] [KEY=VALUE ...] [--unset NAME ...]
+alcove config set [--config-file FILE] [SETTING FLAGS] [KEY=VALUE ...] [--unset NAME ...] [--terms-file FILE]
 ```
 
 `alcove config set` changes this party's own settings in an existing `alcove.yaml`, in place. A setting flag on `alcove exchange` applies to one run; the same flag here writes the value for every run after. For example, to check the shared folder every 30 seconds:
@@ -598,6 +598,7 @@ alcove config set --polling-frequency 30s
 - **`--retain-files`** also writes `lockless_rendezvous: true` and `timestamp_in_filename: true` where neither the file nor the command states them, as the flag does for one run.
 - **`--identity-file`** is written only where the configuration names no signing identity file. A file it already names is neither replaced nor removed; to use another, edit `signing.identity_file` yourself.
 - **The channel.** `--polling-frequency`, the file handling flags, and `connection.options.unexpected_files` apply only to `sftp` and `filedrop`, and `--connection-per-poll` only to `sftp`. On another channel they are refused, naming the file's channel.
+- **`--terms-file FILE`** replaces whole terms blocks. `FILE` is YAML (JSON is YAML too) holding any of `linkage_terms`, `metadata`, and `standardization`, spelled as in `alcove.yaml`. Each block it states replaces the configuration's block where the two differ once loaded, and `null` removes the block; a block that is the same keeps the file's own text and comments. Any other top-level key is refused by name, as is a file that is not a mapping or states no block. It can be given with setting flags, and one write makes them all. Where the terms you agree with your partner or the columns you disclose changed, the command says on stderr to run `alcove update` and send your partner what it prints ([Changing the terms](#changing-the-terms-of-an-established-partnership)).
 
 ### What it refuses
 
@@ -605,7 +606,7 @@ Each of these is refused by name (exit 64), and nothing is written. Change it in
 
 - **Credentials**: the server password, private key and passphrase, the `server.provision` credentials, a TURN credential or API token, and the `--server-password` family of flags. Put the credential in a file and name it as an `@path` reference.
 - **The shared secret** and its expiry. They are kept in the key file, and Alcove rotates them.
-- **The terms**: `linkage_terms`, `metadata`, `standardization`, `expected_partner_deduplicate`, and `--identity`. Change them in `alcove.yaml`, then run `alcove update` ([Changing the terms](#changing-the-terms-of-an-established-partnership)).
+- **The terms** as single settings: a key under `linkage_terms`, `metadata`, or `standardization`, `expected_partner_deduplicate`, and `--identity`. Change them in `alcove.yaml`, or give a whole block with `--terms-file`, then run `alcove update` ([Changing the terms](#changing-the-terms-of-an-established-partnership)).
 - **Paths**: `connection.path`, the server's `path`, the inbound and outbound pairs, and `--outbound-path`.
 - **Anything else**: the connection's address, channel and role, the relays, and a misspelled key.
 
@@ -615,7 +616,7 @@ Each of these is refused by name (exit 64), and nothing is written. Change it in
 - It refuses a file that does not load as `alcove exchange` loads it, and loads the edited file again before writing it. One that would not load, such as `--retain-files` beside `lockless_rendezvous: false`, is refused naming the setting, and the file is left unchanged.
 - It edits the file in place as the other commands do ([Configuration](#configuration)): every line it does not change keeps its bytes and comments. The written file is owner-only.
 - Where the file already states every value given, nothing is written.
-- It lists each setting it changed on stderr, or in the `--log-file`, with the value before and after. Nothing goes to stdout.
+- It lists each setting it changed on stderr, or in the `--log-file`, with the value before and after, and each terms block as `replaced` or `removed`. Nothing goes to stdout.
 
 ## Changing the terms of an established partnership
 

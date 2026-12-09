@@ -8,6 +8,7 @@ import { MAX_ENCODED_TERMS_UPDATE_LENGTH, snakeizeKeys } from "@alcove/core";
 import { waitFor } from "@alcove/testkit/waitFor";
 
 import {
+  CONFIGURATION_TERMS_UPDATE_MESSAGE,
   ConsoleShuttingDownError,
   JobManager,
   TermsUpdateBusyError,
@@ -17,7 +18,6 @@ import {
   termsUpdateArgv,
   termsUpdateOf,
 } from "@jobs/termsUpdateChild";
-import { CONFIGURATION_TERMS_UPDATE_MESSAGE } from "@jobs/configHandBack";
 
 import {
   STUB_CLI_PATH,
@@ -329,12 +329,12 @@ describe("a terms update holds the working folder's files", () => {
     expect(
       await manager.saveOpenedConfigurationSettings({ pollIntervalMs: 100 }),
     ).toEqual({ kind: "refused", message: CONFIGURATION_TERMS_UPDATE_MESSAGE });
-    expect(() =>
-      manager.handBackOpenedConfiguration({
+    expect(
+      await manager.handBackOpenedConfiguration({
         linkageTerms: validLinkageTerms(),
         signing: { mode: "certificate" },
       }),
-    ).toThrow(CONFIGURATION_TERMS_UPDATE_MESSAGE);
+    ).toEqual({ kind: "refused", message: CONFIGURATION_TERMS_UPDATE_MESSAGE });
     await expect(manager.createJob(openedIntent())).rejects.toBeInstanceOf(
       TermsUpdateBusyError,
     );

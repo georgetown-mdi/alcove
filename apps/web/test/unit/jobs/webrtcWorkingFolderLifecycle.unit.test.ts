@@ -8,16 +8,16 @@ import { getDefaultLinkageTerms, snakeizeKeys } from "@alcove/core";
 
 import {
   AcceptanceRefusedError,
+  CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
+  CONFIGURATION_TERMS_APPLY_MESSAGE,
+  EXCHANGE_RUNNING_SAVE_MESSAGE,
+  HAND_BACK_CHANNEL_MESSAGE,
   JobManager,
   MountedSigningIdentityMismatchError,
   OpenedConfigurationNotRunnableError,
   SignalingServerChangedError,
   SignalingServerUnavailableError,
 } from "@jobs/jobManager";
-import {
-  CONFIGURATION_TERMS_APPLY_MESSAGE,
-  ConfigurationHandBackRefusedError,
-} from "@jobs/configHandBack";
 import {
   JOB_FILE_NAMES,
   SIGNING_IDENTITY_FILE_NAME,
@@ -130,6 +130,25 @@ const BOTH_FILES = [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key].sort();
 function argvFlag(argvFile: string, flag: string): string {
   const argv = JSON.parse(fs.readFileSync(argvFile, "utf8")) as Array<string>;
   return argv[argv.indexOf(flag) + 1];
+}
+
+/** Where the stub records an `alcove config set` run. */
+function configSetRecordFile(): string {
+  return path.join(scratchDir("config-set"), "record.json");
+}
+
+/** What the stub recorded of an `alcove config set` run: its argv after the
+ * binary, and the `--terms-file` it was given, with that file's mode. */
+function configSetRecord(file: string): {
+  argv: Array<string>;
+  terms?: string;
+  termsMode?: number;
+} {
+  return JSON.parse(fs.readFileSync(file, "utf8")) as {
+    argv: Array<string>;
+    terms?: string;
+    termsMode?: number;
+  };
 }
 
 async function refusalOf(
@@ -950,54 +969,85 @@ describe("a run of the webrtc configuration the operator opened", () => {
       signing: { mode: "certificate" as const },
     };
 
-    function identityFileIn(dataRoot: string): unknown {
-      const document = parseYaml(
-        fs.readFileSync(configPathIn(dataRoot), "utf8"),
-      ) as { signing?: { identity_file?: unknown } };
-      return document.signing?.identity_file;
-    }
-
-    test.each([
-      ["names no signing block", {}],
-      ["names no identity file", { signing: { mode: "none" } }],
-      [
-        "names the hand-off's placeholder",
+    test("a signed start over a file naming the hand-off's placeholder gives the console's identity, and answers the command's refusal", async () => {
+      const dataRoot = scratchDir("webrtc-folder");
+      const record = configSetRecordFile();
+      const { manager } = await opened(
+        {
+          STUB_CONFIG_SET_RECORD_FILE: record,
+          STUB_CONFIG_SET_EXIT_CODE: "64",
+          STUB_CONFIG_SET_STDERR:
+            "alcove: alcove.yaml already names a signing identity file\n",
+        },
+        {},
         {
           signing: {
             mode: "certificate",
             identity_file: HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
           },
         },
-      ],
+        dataRoot,
+      );
+      const before = fs.readFileSync(configPathIn(dataRoot), "utf8");
+      const saved = await manager.handBackOpenedConfiguration(signedSave);
+      expect(saved.kind).toBe("cli-refused");
+      expect(configSetRecord(record).argv).toContain(
+        `--identity-file=${signingIdentityPath(dataRoot)}`,
+      );
+      expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(before);
+    });
+
+    test.each([
+      ["names no signing block", {}],
+      ["names no identity file", { signing: { mode: "none" } }],
     ])(
-      "a signed start over a file that %s writes the console's identity, and runs",
+      "a signed start over a file that %s gives alcove config set the console's identity, and runs what it wrote",
       async (_label, settings) => {
-        const { manager, dataRoot } = await opened(
+        const dataRoot = scratchDir("webrtc-folder");
+        const record = configSetRecordFile();
+        const { manager } = await opened(
           {
+            STUB_CONFIG_SET_RECORD_FILE: record,
+            STUB_CONFIG_SET_CONTENT: operatorConfiguration(
+              {},
+              signedBy(signingIdentityPath(dataRoot)),
+            ),
             STUB_FD3_EVENTS: JSON.stringify([DROPPED]),
             STUB_EXIT_CODE: "69",
           },
           {},
           settings,
+          dataRoot,
         );
-        expect(manager.handBackOpenedConfiguration(signedSave)).toEqual({
-          written: true,
+        expect(await manager.handBackOpenedConfiguration(signedSave)).toEqual({
+          kind: "saved",
         });
-        expect(identityFileIn(dataRoot)).toBe(signingIdentityPath(dataRoot));
+        expect(configSetRecord(record).argv).toContain(
+          `--identity-file=${signingIdentityPath(dataRoot)}`,
+        );
         const id = await manager.createJob(signedRun);
         await exited(manager, id);
       },
     );
 
-    test("a signed start writes the secrets-mount identity the card holds", async () => {
+    test("a signed start gives alcove config set the secrets-mount identity the card holds", async () => {
       const dataRoot = scratchDir("webrtc-folder");
       const secretsDir = scratchDir("webrtc-secrets");
       fs.writeFileSync(path.join(secretsDir, "identity.json"), "{}\n");
+      const identityPath = fs.realpathSync(
+        path.join(secretsDir, "identity.json"),
+      );
+      const record = configSetRecordFile();
       const manager = new JobManager({
         dataRoot,
         jobSecretsDir: secretsDir,
         binaryPath: STUB_CLI_PATH,
         childEnv: {
+          STUB_CONFIG_SET_RECORD_FILE: record,
+          STUB_CONFIG_SET_CONTENT: operatorConfiguration(
+            {},
+            signedBy(identityPath),
+          ),
           STUB_FD3_EVENTS: JSON.stringify([DROPPED]),
           STUB_EXIT_CODE: "69",
         },
@@ -1010,12 +1060,14 @@ describe("a run of the webrtc configuration the operator opened", () => {
         mount: "secrets" as const,
         subPath: ["identity.json"],
       };
-      manager.handBackOpenedConfiguration({
-        ...signedSave,
-        signing: { mode: "certificate", identityLocation },
-      });
-      expect(identityFileIn(dataRoot)).toBe(
-        fs.realpathSync(path.join(secretsDir, "identity.json")),
+      expect(
+        await manager.handBackOpenedConfiguration({
+          ...signedSave,
+          signing: { mode: "certificate", identityLocation },
+        }),
+      ).toEqual({ kind: "saved" });
+      expect(configSetRecord(record).argv).toContain(
+        `--identity-file=${identityPath}`,
       );
       const id = await manager.createJob({
         ...signedRun,
@@ -1024,14 +1076,19 @@ describe("a run of the webrtc configuration the operator opened", () => {
       await exited(manager, id);
     });
 
-    test("a signed start keeps the identity file a file names", async () => {
-      const { manager, dataRoot } = await opened(
-        {},
+    test("a signed start over a file naming an identity file gives no identity", async () => {
+      const record = configSetRecordFile();
+      const { manager } = await opened(
+        { STUB_CONFIG_SET_RECORD_FILE: record },
         {},
         { csv_delimiter: ";", ...signedBy("/home/operator/identity.json") },
       );
-      manager.handBackOpenedConfiguration(signedSave);
-      expect(identityFileIn(dataRoot)).toBe("/home/operator/identity.json");
+      await manager.handBackOpenedConfiguration(signedSave);
+      expect(
+        configSetRecord(record).argv.some((token) =>
+          token.startsWith("--identity-file"),
+        ),
+      ).toBe(false);
     });
 
     test("is refused over a file signing with another identity, whatever the intent's signing says", async () => {
@@ -1115,26 +1172,14 @@ describe("a run of the webrtc configuration the operator opened", () => {
       csvDelimiter: ";",
       signing: { mode: "none" as const },
     };
-    let refusal: unknown;
-    try {
-      manager.handBackOpenedConfiguration(save);
-    } catch (error) {
-      refusal = error;
-    }
-    expect(refusal).toBeInstanceOf(ConfigurationHandBackRefusedError);
-    expect((refusal as ConfigurationHandBackRefusedError).message).toBe(
-      CONFIGURATION_TERMS_APPLY_MESSAGE,
-    );
-    expect((refusal as ConfigurationHandBackRefusedError).reason).toBe(
-      undefined,
-    );
+    expect(await manager.handBackOpenedConfiguration(save)).toEqual({
+      kind: "refused",
+      message: CONFIGURATION_TERMS_APPLY_MESSAGE,
+    });
     expect(await applying).toEqual({ kind: "applied" });
     const applied = fs.readFileSync(configPathIn(dataRoot), "utf8");
     expect(applied).toContain("# applied by the stub");
     expect(applied).not.toContain("csv_delimiter");
-    expect(fs.existsSync(path.join(dataRoot, "alcove.yaml.previous"))).toBe(
-      false,
-    );
   });
 
   test("a save is refused while the run uses the file, and after it recorded a pin there", async () => {
@@ -1148,37 +1193,29 @@ describe("a run of the webrtc configuration the operator opened", () => {
       signing: { mode: "certificate" as const },
     };
     const id = await manager.createJob(openedRun);
-    expect(() => manager.handBackOpenedConfiguration(handBack)).toThrow(
-      ConfigurationHandBackRefusedError,
-    );
-    expect(() => manager.handBackOpenedConfiguration(handBack)).toThrow(
-      /An exchange is running/,
-    );
+    expect(await manager.handBackOpenedConfiguration(handBack)).toEqual({
+      kind: "refused",
+      message: EXCHANGE_RUNNING_SAVE_MESSAGE,
+    });
     await exited(manager, id);
     const pinned = fs.readFileSync(configPathIn(dataRoot), "utf8");
     expect(pinned).toContain(ADOPTED_FINGERPRINT);
-    let refusal: unknown;
-    try {
-      manager.handBackOpenedConfiguration(handBack);
-    } catch (error) {
-      refusal = error;
-    }
-    expect(refusal).toBeInstanceOf(ConfigurationHandBackRefusedError);
-    expect((refusal as ConfigurationHandBackRefusedError).message).toMatch(
-      /changed since you opened it/,
-    );
-    expect((refusal as ConfigurationHandBackRefusedError).reason).toBe(
-      "configuration-changed",
-    );
+    expect(await manager.handBackOpenedConfiguration(handBack)).toEqual({
+      kind: "refused",
+      message: CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
+      reason: "configuration-changed",
+    });
     expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(pinned);
   });
 
-  test("opened again after a run recorded a pin, the next start saves nothing and runs", async () => {
+  test("opened again after a run recorded a pin, the next start leaves the pin and runs", async () => {
     const folder = scratchDir("webrtc-folder");
+    const record = configSetRecordFile();
     const { manager, dataRoot } = await opened(
       {
         STUB_PARTNER_PIN: ADOPTED_FINGERPRINT,
         STUB_FD3_EVENTS: JSON.stringify([HANDSHAKE, RESULT]),
+        STUB_CONFIG_SET_RECORD_FILE: record,
       },
       {},
       {
@@ -1195,53 +1232,86 @@ describe("a run of the webrtc configuration the operator opened", () => {
     const pinned = fs.readFileSync(configPathIn(dataRoot), "utf8");
     manager.openMountedConfiguration();
     expect(
-      manager.handBackOpenedConfiguration({
+      await manager.handBackOpenedConfiguration({
         linkageTerms: getDefaultLinkageTerms("County Health"),
         signing: { mode: "certificate" },
       }),
-    ).toEqual({ written: false });
+    ).toEqual({ kind: "unchanged" });
+    const { argv } = configSetRecord(record);
+    expect(argv.some((token) => token.includes("fingerprint"))).toBe(false);
     expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(pinned);
     const second = await manager.createJob(openedRun);
     await exited(manager, second);
   });
 
-  test("a start that changes nothing leaves the operator's file and makes no copy", async () => {
+  test("a start that changes nothing leaves the operator's file and writes nothing beside it", async () => {
     const { manager, dataRoot } = await opened({});
     const before = fs.readFileSync(configPathIn(dataRoot), "utf8");
+    const names = fs.readdirSync(dataRoot).sort();
     expect(
-      manager.handBackOpenedConfiguration({
+      await manager.handBackOpenedConfiguration({
         linkageTerms: getDefaultLinkageTerms("County Health"),
         signing: { mode: "none" },
       }),
-    ).toEqual({ written: false });
+    ).toEqual({ kind: "unchanged" });
     expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(before);
-    expect(fs.existsSync(path.join(dataRoot, "alcove.yaml.previous"))).toBe(
-      false,
-    );
+    expect(fs.readdirSync(dataRoot).sort()).toEqual(names);
   });
 
-  test("the copy keeps the operator's own file across the console's later saves", async () => {
-    const { manager, dataRoot } = await opened({});
-    const original = fs.readFileSync(configPathIn(dataRoot), "utf8");
-    const previous = (): string =>
-      fs.readFileSync(path.join(dataRoot, "alcove.yaml.previous"), "utf8");
-    for (const csvDelimiter of [";", "|"])
-      expect(
-        manager.handBackOpenedConfiguration({
-          linkageTerms: getDefaultLinkageTerms("County Health"),
-          csvDelimiter,
-          signing: { mode: "none" },
-        }),
-      ).toEqual({ written: true });
-    expect(previous()).toBe(original);
-    fs.appendFileSync(configPathIn(dataRoot), "# edited by hand\n");
-    const edited = fs.readFileSync(configPathIn(dataRoot), "utf8");
-    manager.openMountedConfiguration();
-    manager.handBackOpenedConfiguration({
-      linkageTerms: getDefaultLinkageTerms("County Health"),
-      csvDelimiter: "\t",
+  test("a save gives alcove config set the steps' terms in an owner-only file, removed once it exits, and the settings that changed", async () => {
+    const record = configSetRecordFile();
+    const { manager, dataRoot } = await opened({
+      STUB_CONFIG_SET_RECORD_FILE: record,
+    });
+    const linkageTerms = {
+      ...getDefaultLinkageTerms("County Health"),
+      identity: "County Health West",
+    };
+    await manager.handBackOpenedConfiguration({
+      linkageTerms,
+      csvDelimiter: ";",
       signing: { mode: "none" },
     });
-    expect(previous()).toBe(edited);
+    const { argv, terms, termsMode } = configSetRecord(record);
+    const termsToken = argv.at(-1)!;
+    expect(argv).toEqual([
+      "config",
+      "set",
+      `--config-file=${configPathIn(dataRoot)}`,
+      "--csv-delimiter=;",
+      termsToken,
+    ]);
+    expect(termsToken.startsWith("--terms-file=")).toBe(true);
+    const termsPath = termsToken.slice("--terms-file=".length);
+    expect(path.dirname(path.dirname(termsPath))).not.toBe(dataRoot);
+    expect(fs.existsSync(path.dirname(termsPath))).toBe(false);
+    expect(termsMode).toBe(0o600);
+    expect(JSON.parse(terms!)).toEqual({
+      linkage_terms: snakeizeKeys(linkageTerms),
+      metadata: null,
+      standardization: null,
+    });
+  });
+
+  test("a save over a filedrop configuration is refused, running nothing", async () => {
+    const record = configSetRecordFile();
+    const { manager, dataRoot } = await managerFor({
+      STUB_CONFIG_SET_RECORD_FILE: record,
+    });
+    fs.writeFileSync(
+      configPathIn(dataRoot),
+      stringifyYaml({
+        connection: { channel: "filedrop", path: "/srv/exchange" },
+        linkage_terms: snakeizeKeys(getDefaultLinkageTerms("County Health")),
+      }),
+    );
+    manager.openMountedConfiguration();
+    expect(
+      await manager.handBackOpenedConfiguration({
+        linkageTerms: getDefaultLinkageTerms("County Health"),
+        signing: { mode: "none" },
+      }),
+    ).toEqual({ kind: "refused", message: HAND_BACK_CHANNEL_MESSAGE });
+    expect(fs.existsSync(record)).toBe(false);
   });
 });

@@ -1419,20 +1419,20 @@ export const jobCreateIntentSchema: z.ZodType<JobCreateIntent> = z
   );
 
 /** The signing choice a hand-back states: any mode the file may hold
- * (`session-derived` included), and under `certificate` the console's identity
- * location. A file naming an identity path keeps it; the location is the one a
- * file run in place that names none is given. No partner pin is representable:
- * the file keeps its own. */
+ * (`session-derived` included), and under `certificate` the console's
+ * identity location. A file naming an identity path keeps it; the location is
+ * the one written into a file that names none. No partner pin is
+ * representable: the file keeps its own. */
 export interface JobHandBackSigning {
   mode: SigningConfig["mode"];
   identityLocation?: JobSigningIdentityLocation;
 }
 
 /**
- * The settings the console's steps edit, handed back into an opened
- * configuration on a channel the console does not conduct (`PUT
- * /api/jobs/config`). Every other setting comes from the mounted file.
- * Contract: docs/spec/SERVER_JOB_API.md, "Saving an opened configuration back".
+ * The settings the console's steps edit, written into an opened webrtc
+ * configuration by `alcove config set` (`PUT /api/jobs/config`). Every other
+ * setting comes from the mounted file. Contract: docs/spec/SERVER_JOB_API.md,
+ * "Saving an opened configuration back".
  */
 export interface JobConfigurationHandBack {
   linkageTerms: LinkageTerms;
@@ -1554,13 +1554,9 @@ export const SIGNING_IDENTITY_FILE_NAME = ".alcove-signing-identity.json";
  * job's `alcove.yaml` (`termsProposalPath` in `apps/cli/src/termsChange.ts`). */
 export const TERMS_PROPOSAL_FILE_NAME = "alcove.proposed-terms";
 
-/** The copy of the mounted `alcove.yaml` as it was before the last save of an
- * opened configuration (`PUT /api/jobs/config`) that replaced a file the
- * console had not written itself. */
-export const PREVIOUS_CONFIGURATION_FILE_NAME = "alcove.yaml.previous";
-
 /** The `reason` of a save refused because the mounted `alcove.yaml` is not
- * the file the console opened or last saved (`PUT /api/jobs/config`). */
+ * the file the console opened or last saved (`PUT` or `POST
+ * /api/jobs/config`). */
 export const CONFIGURATION_CHANGED_SAVE_REFUSAL = "configuration-changed";
 
 /**

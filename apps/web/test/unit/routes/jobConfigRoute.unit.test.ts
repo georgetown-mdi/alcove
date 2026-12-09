@@ -10,7 +10,7 @@ import {
   snakeizeKeys,
 } from "@alcove/core";
 
-import { ConfigurationSaveBusyError, JobManager } from "@jobs/jobManager";
+import { JobManager } from "@jobs/jobManager";
 
 import { route as ConfigRoute } from "../../../server/console/routes/config";
 
@@ -248,7 +248,7 @@ describe("the webrtc connection's credentials never reach the browser", () => {
     }
   });
 
-  test("the hand-back answers none of them and writes every one back", async () => {
+  test("the hand-back answers none of them", async () => {
     for (const document of webrtcDocuments()) {
       forgetManager();
       const dataRoot = enable();
@@ -261,16 +261,8 @@ describe("the webrtc connection's credentials never reach the browser", () => {
       });
       expect(response.status).toBe(200);
       const text = await response.text();
-      expect(JSON.parse(text)).toEqual({ written: true });
+      expect(JSON.parse(text)).toEqual({ written: true, unchanged: true });
       expectNoWebrtcCredential(text);
-      const written = fs.readFileSync(
-        path.join(dataRoot, "alcove.yaml"),
-        "utf8",
-      );
-      expect(written).toContain("County Health West");
-      for (const credential of Object.values(WEBRTC_CREDENTIALS))
-        if (JSON.stringify(document).includes(credential))
-          expect(written).toContain(credential);
     }
   });
 });
@@ -286,15 +278,54 @@ describe("PUT /api/jobs/config", () => {
     expect((await handBack(settings)).status).toBe(404);
   });
 
-  test("is 409 while a settings save runs", async () => {
+  test("is 409 while a save runs", async () => {
     enable();
     vi.spyOn(
       JobManager.prototype,
       "handBackOpenedConfiguration",
-    ).mockImplementation(() => {
-      throw new ConfigurationSaveBusyError();
-    });
+    ).mockResolvedValue({ kind: "busy" });
     expect((await handBack(settings)).status).toBe(409);
+  });
+
+  test("a refusal by alcove config set leads with the console's line and adds the CLI's own", async () => {
+    enable();
+    vi.spyOn(
+      JobManager.prototype,
+      "handBackOpenedConfiguration",
+    ).mockResolvedValue({
+      kind: "cli-refused",
+      stderrTail: partnerOriginText(
+        "signing.identity_file is already set in alcove.yaml",
+      ),
+    });
+    const response = await handBack(settings);
+    expect(response.status).toBe(400);
+    const body = (await response.json()) as {
+      error: string;
+      cliMessage: string;
+    };
+    expect(body.error).toBe(
+      "alcove config set did not save your changes to alcove.yaml.",
+    );
+    expect(body.cliMessage).toContain("identity_file");
+  });
+
+  test("an identity location naming nothing in the secrets mount is a 400", async () => {
+    const dataRoot = enable();
+    vi.stubEnv("JOB_SECRETS_DIR", scratchDir("secrets"));
+    writeConfiguration(dataRoot, webrtcDocuments()[0]);
+    await load();
+    const response = await handBack({
+      ...settings,
+      signing: {
+        mode: "certificate",
+        identityLocation: { mount: "secrets", subPath: ["absent.json"] },
+      },
+    });
+    expect(response.status).toBe(400);
+    expect(((await response.json()) as { error: string }).error).toContain(
+      "could not find the signing identity file",
+    );
   });
 
   test("admits no connection from the browser", async () => {
@@ -316,7 +347,7 @@ describe("PUT /api/jobs/config", () => {
     const response = await handBack(settings);
     expect(response.status).toBe(400);
     expect(((await response.json()) as { error: string }).error).toContain(
-      "runs over sftp",
+      "does not exchange over WebRTC",
     );
   });
 
@@ -350,28 +381,21 @@ describe("PUT /api/jobs/config", () => {
     expect((await handBack(settings)).status).toBe(400);
   });
 
-  test("admits a second save over the file the first one wrote", async () => {
-    const dataRoot = enable();
-    writeConfiguration(dataRoot, webrtcDocuments()[0]);
-    await load();
-    expect((await handBack(settings)).status).toBe(200);
-    const second = await handBack({ ...settings, csvDelimiter: ";" });
-    expect(second.status).toBe(200);
-    expect(
-      fs.readFileSync(path.join(dataRoot, "alcove.yaml"), "utf8"),
-    ).toContain("csv_delimiter: ;");
-  });
-
-  test("answers unchanged, writing nothing, for settings the file already states", async () => {
-    const dataRoot = enable();
-    writeConfiguration(dataRoot, webrtcDocuments()[0]);
-    await load();
-    expect(await (await handBack(settings)).json()).toEqual({ written: true });
-    const saved = fs.readFileSync(path.join(dataRoot, "alcove.yaml"));
-    const again = await handBack(settings);
-    expect(again.status).toBe(200);
-    expect(await again.json()).toEqual({ written: true, unchanged: true });
-    expect(fs.readFileSync(path.join(dataRoot, "alcove.yaml"))).toEqual(saved);
+  test("a written file the console could not open again answers written, with the refusal", async () => {
+    enable();
+    vi.spyOn(
+      JobManager.prototype,
+      "handBackOpenedConfiguration",
+    ).mockResolvedValue({
+      kind: "saved",
+      reopenRefusal: "Check the file, then open it again.",
+    });
+    const response = await handBack(settings);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      written: true,
+      reopenRefusal: "Check the file, then open it again.",
+    });
   });
 });
 

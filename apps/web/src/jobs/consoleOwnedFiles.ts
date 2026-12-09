@@ -10,7 +10,6 @@ import {
 } from "@jobContract/connectionPathFields";
 import {
   JOB_FILE_NAMES,
-  PREVIOUS_CONFIGURATION_FILE_NAME,
   SIGNING_IDENTITY_FILE_NAME,
 } from "@jobContract/intentSchemas";
 import { SIGNING_CERTIFICATE_FILE_NAME } from "./signingIdentity";
@@ -24,16 +23,13 @@ import type { CredentialFileField } from "@jobContract/connectionPathFields";
  * an input, each with how a refusal names it to the operator. */
 const CONSOLE_WRITTEN_FILES: Readonly<Record<string, string>> = {
   [JOB_FILE_NAMES.config]: "the exchange configuration, alcove.yaml",
-  [PREVIOUS_CONFIGURATION_FILE_NAME]:
-    "the saved copy of the exchange configuration",
   [SIGNING_CERTIFICATE_FILE_NAME]: "your signing certificate",
   [SIGNING_IDENTITY_FILE_NAME]:
     "your signing identity, which holds the private key that signs your receipts",
 };
 
 /** The names the console writes into the working folder itself: the
- * configuration, the copy kept by saving it back, and the signing identity and
- * its exported certificate. */
+ * configuration, and the signing identity and its exported certificate. */
 export const CONSOLE_WRITTEN_NAMES: ReadonlySet<string> = new Set(
   Object.keys(CONSOLE_WRITTEN_FILES),
 );

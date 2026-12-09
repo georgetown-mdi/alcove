@@ -11,8 +11,6 @@ import {
   CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
   CONFIGURATION_INVITATION_MINT_MESSAGE,
   CONFIGURATION_TERMS_APPLY_MESSAGE,
-} from "@jobs/configHandBack";
-import {
   ConfigurationSaveBusyError,
   EXCHANGE_RUNNING_SAVE_MESSAGE,
   JobManager,
@@ -347,12 +345,12 @@ describe("saving an opened configuration's settings", () => {
     await expect(manager.createJob(openedIntent())).rejects.toBeInstanceOf(
       ConfigurationSaveBusyError,
     );
-    expect(() =>
-      manager.handBackOpenedConfiguration({
+    expect(
+      await manager.handBackOpenedConfiguration({
         linkageTerms: validLinkageTerms(),
         signing: { mode: "certificate" },
       }),
-    ).toThrow(ConfigurationSaveBusyError);
+    ).toEqual({ kind: "busy" });
     expect(await first).toEqual({ kind: "unchanged" });
   });
 
@@ -461,12 +459,15 @@ describe("one request at a time holds the working folder's files", () => {
       kind: "refused",
       message: CONFIGURATION_INVITATION_MINT_MESSAGE,
     });
-    expect(() =>
-      manager.handBackOpenedConfiguration({
+    expect(
+      await manager.handBackOpenedConfiguration({
         linkageTerms: validLinkageTerms(),
         signing: { mode: "certificate" },
       }),
-    ).toThrow(CONFIGURATION_INVITATION_MINT_MESSAGE);
+    ).toEqual({
+      kind: "refused",
+      message: CONFIGURATION_INVITATION_MINT_MESSAGE,
+    });
     const minted = await minting;
     expect(minted.token).not.toBe("");
     expect(fs.existsSync(record)).toBe(false);

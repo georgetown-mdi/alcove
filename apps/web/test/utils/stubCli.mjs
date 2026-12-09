@@ -439,13 +439,24 @@ function runAcceptStub() {
 // own variable, since one child environment serves the exchange a test stages
 // alongside it.
 // The `config set` subcommand the console's settings save spawns: record its
-// argv and cwd, replace the configuration with STUB_CONFIG_SET_CONTENT on a
+// argv and cwd, and the --terms-file content and mode where given, replace the
+// configuration with STUB_CONFIG_SET_CONTENT on a
 // 0 exit, write STUB_CONFIG_SET_STDERR, then exit.
 function runConfigSetStub() {
+  const termsFile = flagValue(process.argv, "--terms-file");
   if (process.env.STUB_CONFIG_SET_RECORD_FILE !== undefined)
     fs.writeFileSync(
       process.env.STUB_CONFIG_SET_RECORD_FILE,
-      JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd() }),
+      JSON.stringify({
+        argv: process.argv.slice(2),
+        cwd: process.cwd(),
+        ...(termsFile !== undefined
+          ? {
+              terms: fs.readFileSync(termsFile, "utf8"),
+              termsMode: fs.statSync(termsFile).mode & 0o777,
+            }
+          : {}),
+      }),
     );
   const exitCode = Number.parseInt(
     process.env.STUB_CONFIG_SET_EXIT_CODE ?? "0",

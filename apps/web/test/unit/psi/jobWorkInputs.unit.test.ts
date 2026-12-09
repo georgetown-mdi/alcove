@@ -150,7 +150,6 @@ describe("listJobInputs", () => {
     writeFixture(dir, "people.csv");
     for (const name of [
       "alcove.yaml",
-      "alcove.yaml.previous",
       "alcove-certificate.json",
       "0b6c8f4e-5a1d-4c3e-9f2a-1d2e3f4a5b6c-hello-48.json",
       "partner-1-512.json",

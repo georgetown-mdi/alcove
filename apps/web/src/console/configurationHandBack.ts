@@ -228,12 +228,12 @@ export function ownSettingsAfterSave(
  * invitation minted from these steps would put in a run's configuration, read
  * off the same draft -- the reviewed terms, the column metadata, the cleaning
  * reconciled to those terms, the own-column and matched-key choices narrowed
- * to them, the delimiter, and the receipt card's mode, identity location,
- * and retention note.
+ * to them, the delimiter, and the receipt card's mode, identity location, and
+ * retention note.
  *
  * The receipt mode is sent as the card holds it, `session-derived` included,
- * so a file stating a mode the card offers disabled keeps its block. Pure, so
- * the mapping is tested without the screen.
+ * so a file stating a mode the card offers disabled keeps it. Pure, so the
+ * mapping is tested without the screen.
  */
 export function configurationHandBack({
   editor,

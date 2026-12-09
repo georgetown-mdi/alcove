@@ -1,8 +1,4 @@
-import {
-  ConfigurationSaveBusyError,
-  ConsoleShuttingDownError,
-  refusalCliMessage,
-} from "@jobs/jobManager";
+import { ConsoleShuttingDownError, refusalCliMessage } from "@jobs/jobManager";
 import {
   MAX_CONFIG_HAND_BACK_BODY_BYTES,
   MAX_CONFIG_SETTINGS_BODY_BYTES,
@@ -14,12 +10,13 @@ import {
   jobConfigurationSettingsSchema,
 } from "@jobContract/intentSchemas";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
-import { ConfigurationHandBackRefusedError } from "@jobs/configHandBack";
 import { ConfigurationLoadRefusedError } from "@jobs/configLoad";
 import { SigningIdentityLocationError } from "@jobs/signingIdentity";
 import { formatFirstIssue } from "@jobs/schemaIssueMessage";
 
 import { defineJobRoute } from "../jobRoute";
+
+import type { ConfigurationSettingsSaveResult } from "@jobs/jobManager";
 
 /** The save's refusal where the identity location the receipts card holds
  * names no path in the secrets mount, so there is no identity path to write. */
@@ -68,27 +65,21 @@ const CONFIG_SET_FAILED_MESSAGE =
  * job id: ids are validated as canonical v4 UUIDs before any use, which `config`
  * is not.
  *
- * `PUT /api/jobs/config` hands the operator's edits back into that file, for a
- * webrtc configuration: the body is a {@link jobConfigurationHandBackSchema}
- * hand-back, the file's `connection` and every setting no step edits are kept
- * from the file itself, and the answer is `{ written: true }`, with
- * `unchanged: true` where the file already stated those settings and was left
- * as it is -- nothing of the document crosses back. A hand-back the file or
- * the settings refuse is a `400 { error }`, as is one whose identity location
- * names nothing in the secrets mount, and one over a file that a run
- * is using, or that changed since it was opened or last saved here, which
- * adds `reason: "configuration-changed"`. A hand-back while a settings save
- * runs is a `409`.
- *
- * `POST /api/jobs/config` writes the own-side settings the steps changed into
- * an opened sftp or filedrop configuration by running `alcove config set` on
- * it: the body is a {@link jobConfigurationSettingsSchema} body and the answer
- * is the PUT's `{ written: true }`, with `unchanged: true` where nothing was
- * changed, and `reopenRefusal` where the file was written but the console
- * could not open it again. A save already running is a `409`. A refusal
- * before the command runs, a configuration on another channel included, is a
- * `400 { error, reason? }` as the PUT's; one by the command adds
- * `cliMessage`, its labelled stderr tail, or null where it wrote none.
+ * `PUT /api/jobs/config` writes the operator's edits into an opened webrtc
+ * configuration by running `alcove config set` on it: the body is a
+ * {@link jobConfigurationHandBackSchema} hand-back, the file's `connection`
+ * and every setting no step edits are kept from the file itself. `POST
+ * /api/jobs/config` does the same for the own-side settings the steps changed
+ * on an opened sftp or filedrop configuration, with a
+ * {@link jobConfigurationSettingsSchema} body. Both answer `{ written: true }`,
+ * with `unchanged: true` where nothing was changed, and `reopenRefusal` where
+ * the file was written but the console could not open it again -- nothing of
+ * the document crosses back. A save already running is a `409`. A refusal
+ * before the command runs is a `400 { error, reason? }`, with `reason:
+ * "configuration-changed"` over a file that changed since it was opened or
+ * last saved here; a PUT whose identity location names nothing in the
+ * secrets mount is one too. A refusal by the command adds `cliMessage`, its
+ * labelled stderr tail, or null where it wrote none.
  */
 export const route = defineJobRoute({
   path: "/api/jobs/config",
@@ -121,32 +112,18 @@ export const route = defineJobRoute({
           { error: formatFirstIssue(parsed.error.issues) },
           400,
         );
-      let written: boolean;
+      let result: ConfigurationSettingsSaveResult;
       try {
-        ({ written } = gate.manager.handBackOpenedConfiguration(parsed.data));
+        result = await gate.manager.handBackOpenedConfiguration(parsed.data);
       } catch (error) {
-        if (error instanceof ConfigurationSaveBusyError)
-          return jobEmptyResponse(409);
-        if (error instanceof ConfigurationHandBackRefusedError)
-          return jobJsonResponse(
-            {
-              error: error.message,
-              ...(error.reason !== undefined ? { reason: error.reason } : {}),
-            },
-            400,
-          );
-        if (error instanceof ConfigurationLoadRefusedError)
-          return jobJsonResponse({ error: error.message }, 400);
         if (error instanceof SigningIdentityLocationError)
           return jobJsonResponse(
             { error: SIGNING_IDENTITY_LOCATION_UNRESOLVED_MESSAGE },
             400,
           );
-        throw error;
+        return saveErrorResponse(error);
       }
-      return jobJsonResponse(
-        written ? { written: true } : { written: true, unchanged: true },
-      );
+      return saveResponse(result);
     },
     POST: async ({ request }) => {
       const gate = gateJobRoute(request);
@@ -165,53 +142,61 @@ export const route = defineJobRoute({
           { error: formatFirstIssue(parsed.error.issues) },
           400,
         );
-      let result: Awaited<
-        ReturnType<typeof gate.manager.saveOpenedConfigurationSettings>
-      >;
+      let result: ConfigurationSettingsSaveResult;
       try {
         result = await gate.manager.saveOpenedConfigurationSettings(
           parsed.data,
         );
       } catch (error) {
-        if (error instanceof ConsoleShuttingDownError)
-          return jobEmptyResponse(503);
-        if (error instanceof ConfigurationLoadRefusedError)
-          return jobJsonResponse({ error: error.message }, 400);
-        throw error;
+        return saveErrorResponse(error);
       }
-      switch (result.kind) {
-        case "saved":
-          return jobJsonResponse(
-            result.reopenRefusal !== undefined
-              ? { written: true, reopenRefusal: result.reopenRefusal }
-              : { written: true },
-          );
-        case "unchanged":
-          return jobJsonResponse({ written: true, unchanged: true });
-        case "busy":
-          return jobEmptyResponse(409);
-        case "refused":
-          return jobJsonResponse(
-            {
-              error: result.message,
-              ...(result.reason !== undefined ? { reason: result.reason } : {}),
-            },
-            400,
-          );
-        case "cli-refused":
-          return jobJsonResponse(
-            {
-              error: CONFIG_SET_REFUSED_MESSAGE,
-              cliMessage: refusalCliMessage(
-                CONFIG_SET_CAUSE_HEAD,
-                result.stderrTail,
-              ),
-            },
-            400,
-          );
-        case "failed":
-          return jobJsonResponse({ error: CONFIG_SET_FAILED_MESSAGE }, 400);
-      }
+      return saveResponse(result);
     },
   },
 });
+
+/** The answer to a save the manager threw on, or the error rethrown. */
+function saveErrorResponse(error: unknown): Response {
+  if (error instanceof ConsoleShuttingDownError) return jobEmptyResponse(503);
+  if (error instanceof ConfigurationLoadRefusedError)
+    return jobJsonResponse({ error: error.message }, 400);
+  throw error;
+}
+
+/** The answer to a save of the opened configuration, as both methods give
+ * it. */
+function saveResponse(result: ConfigurationSettingsSaveResult): Response {
+  switch (result.kind) {
+    case "saved":
+      return jobJsonResponse(
+        result.reopenRefusal !== undefined
+          ? { written: true, reopenRefusal: result.reopenRefusal }
+          : { written: true },
+      );
+    case "unchanged":
+      return jobJsonResponse({ written: true, unchanged: true });
+    case "busy":
+      return jobEmptyResponse(409);
+    case "refused":
+      return jobJsonResponse(
+        {
+          error: result.message,
+          ...(result.reason !== undefined ? { reason: result.reason } : {}),
+        },
+        400,
+      );
+    case "cli-refused":
+      return jobJsonResponse(
+        {
+          error: CONFIG_SET_REFUSED_MESSAGE,
+          cliMessage: refusalCliMessage(
+            CONFIG_SET_CAUSE_HEAD,
+            result.stderrTail,
+          ),
+        },
+        400,
+      );
+    case "failed":
+      return jobJsonResponse({ error: CONFIG_SET_FAILED_MESSAGE }, 400);
+  }
+}

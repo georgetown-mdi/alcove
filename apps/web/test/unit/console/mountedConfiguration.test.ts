@@ -51,9 +51,7 @@ import {
   withTermsNotApplied,
   withUnavailableTransport,
 } from "@console/mountedConfiguration";
-import { MAKE_TERMS_UPDATE_LABEL } from "@exchange/termsUpdateLabels";
-
-import { PREVIOUS_CONFIGURATION_FILE_NAME } from "@jobContract/intentSchemas";
+import { MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
 
 import type {
   DisclosedExchangeDocument,
@@ -493,9 +491,21 @@ describe("a webrtc configuration stating a relay", () => {
     expect(configurationSavedLine(saved, true)).not.toContain("did not save");
   });
 
-  test("the saved message names the copy of the file kept beside it", () => {
-    expect(CONFIGURATION_SAVED).toContain(PREVIOUS_CONFIGURATION_FILE_NAME);
-    expect(CONFIGURATION_SAVED).toContain("the console did not write itself");
+  test("a webrtc save written but not opened again is saved, with the refusal's own reason", () => {
+    const reason = "The alcove.yaml in your working folder is not readable.";
+    const saved = configurationSaveState(
+      { kind: "written", reopenRefusal: reason },
+      HAND_BACK,
+    );
+    if (saved.status !== "saved") throw new Error("the save is not saved");
+    expect(configurationSavedLine(saved, false)).toBe(
+      `${SETTINGS_SAVED_REOPEN_REFUSED} ${reason}`,
+    );
+  });
+
+  test("the saved message names no copy of the file", () => {
+    expect(CONFIGURATION_SAVED).not.toContain(".previous");
+    expect(CONFIGURATION_SAVED).toContain("Run it with Alcove");
     expect(CONFIGURATION_ALREADY_SAVED).toContain("nothing was written");
   });
 
@@ -854,12 +864,9 @@ describe("a webrtc configuration stating no relay settings", () => {
   });
 
   test("the review step says the run saves any change first, then runs it", () => {
-    expect(OPENED_EXCHANGE_RUNS_IN_PLACE).toContain(
-      PREVIOUS_CONFIGURATION_FILE_NAME,
-    );
     expect(OPENED_EXCHANGE_RUNS_IN_PLACE).toMatch(/saves any change/);
     expect(OPENED_EXCHANGE_RUNS_IN_PLACE).toMatch(
-      /unless the console wrote that file itself/,
+      /with alcove config set, which keeps the file's comments/,
     );
     expect(OPENED_EXCHANGE_RUNS_IN_PLACE).toMatch(/as alcove exchange does/);
     expect(OPENED_SIGNALING_SERVER_NOTE).toMatch(/^From your alcove\.yaml/);

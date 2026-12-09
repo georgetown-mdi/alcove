@@ -8,6 +8,7 @@
 
 import crypto from "node:crypto";
 import fs from "node:fs";
+import path from "node:path";
 
 import { z } from "zod";
 
@@ -29,7 +30,6 @@ import { JOB_FILE_MODE, jobPathPresent, resolveWorkdirFile } from "./workdir";
 import { MAX_CONFIGURATION_FILE_BYTES } from "./configLoad";
 import { MAX_MOUNTED_KEY_FILE_BYTES } from "./mountedKeyFile";
 import { readBoundedMountedBytes } from "./boundedMountedFile";
-import { writeReplacing } from "./configHandBack";
 
 import type { CredentialFileField } from "@jobContract/connectionPathFields";
 import type { WorkingFolderExchangeFileName } from "@jobContract/consoleInvitation";
@@ -442,7 +442,8 @@ export function editedWorkingFolderConfiguration(
     config.toString("utf8"),
     CONFIGURATION_LABEL,
     (doc) => {
-      for (const { path, value } of edits) doc.setIn([...path], value);
+      for (const { path: keyPath, value } of edits)
+        doc.setIn([...keyPath], value);
     },
   );
 }
@@ -511,4 +512,34 @@ export function setWorkingFolderAllowedRelays(
     throw new WorkingFolderFilesRefusedError("unwritable");
   }
   return digestOf(edited);
+}
+
+/**
+ * Write `content` to a new file beside `destination`, flush it, and rename it
+ * over `destination`, so an interrupted write leaves what was there as it was.
+ */
+function writeReplacing(
+  destination: string,
+  content: string | Buffer,
+  mode: number,
+): void {
+  const temporary = path.join(
+    path.dirname(destination),
+    `.${path.basename(destination)}.${crypto.randomUUID()}.tmp`,
+  );
+  let renamed = false;
+  try {
+    const fd = fs.openSync(temporary, "wx", mode);
+    try {
+      fs.writeFileSync(fd, content);
+      fs.fchmodSync(fd, mode);
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.renameSync(temporary, destination);
+    renamed = true;
+  } finally {
+    if (!renamed) fs.rmSync(temporary, { force: true });
+  }
 }

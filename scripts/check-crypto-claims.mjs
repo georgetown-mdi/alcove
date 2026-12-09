@@ -112,11 +112,6 @@ export const NODE_CRYPTO_USES = [
     reason: "a unique name for a write probe file",
   },
   {
-    file: "apps/web/src/jobs/configHandBack.ts",
-    members: ["randomUUID"],
-    reason: "a unique temporary file name",
-  },
-  {
     file: "apps/web/src/jobs/relayCheck.ts",
     members: ["createHash"],
     reason: "a digest naming the configuration a relay check ran against",
@@ -138,9 +133,9 @@ export const NODE_CRYPTO_USES = [
   },
   {
     file: "apps/web/src/jobs/workingFolderExchangeFiles.ts",
-    members: ["createHash"],
+    members: ["createHash", "randomUUID"],
     reason:
-      "digests naming an invitation and a file's contents in the console's local state",
+      "digests naming an invitation and a file's contents in the console's local state, and a unique temporary file name",
   },
   {
     file: "support/fips-probe/engagement.mjs",

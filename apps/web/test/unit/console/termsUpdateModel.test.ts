@@ -1,7 +1,9 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  TERMS_UPDATE_FILE_TERMS_NOTE,
   TERMS_UPDATE_NOT_MADE_TEXT,
+  termsUpdateFileTermsNote,
   termsUpdateOffered,
   termsUpdateStatusLine,
   termsUpdateWarningNotice,
@@ -83,6 +85,22 @@ describe("the offer", () => {
     expect(savedBack.length).toBeGreaterThan(0);
     for (const state of savedBack)
       expect(termsUpdateOffered(state, { termsEdited: false })).toBe(false);
+  });
+});
+
+describe("the line on whose terms the update states", () => {
+  test("is shown where the open could not place all of the file's terms", () => {
+    expect(
+      termsUpdateFileTermsNote({ ...OPENED, notApplied: ["linkage_keys"] }),
+    ).toBe(TERMS_UPDATE_FILE_TERMS_NOTE);
+    expect(TERMS_UPDATE_FILE_TERMS_NOTE).toBe(
+      "The update uses the terms in alcove.yaml, not those on these steps.",
+    );
+  });
+
+  test("is not shown where the open placed them all", () => {
+    expect(termsUpdateFileTermsNote(OPENED)).toBeUndefined();
+    expect(termsUpdateFileTermsNote({ status: "absent" })).toBeUndefined();
   });
 });
 
