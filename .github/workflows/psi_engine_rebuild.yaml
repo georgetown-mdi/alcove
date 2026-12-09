@@ -1,0 +1,280 @@
+name: PSI Engine Rebuild
+
+# Rebuilds the vendored PSI engine from the fork's source and compares the
+# result with the tarball in lib/, file by file by sha256. The fork commit is
+# the `source_digest` of lib/<tarball>.provenance.json, the commit the
+# tarball's attestation names. Each build job runs the command the fork's
+# `Native prebuilds` workflow (.github/workflows/native-prebuilds.yml at that
+# commit) runs for the same output, on the same runner image, Node major and
+# setup-bazel pin, with Bazel's caches off:
+#
+#   wasm    build-bundle.sh then pack-native-package.sh with no prebuilds, the
+#           fork's `build-bundle` job and the `package` job's pack. Compares
+#           every file of the tarball outside prebuilds/: the three WASM
+#           bundles, the native loader, their source maps, the type
+#           declarations and the package metadata.
+#   native  the Linux legs of the fork's `build-addon` job (zig cc, one per
+#           arch and libc). Compares the built psi_native.node with
+#           prebuilds/<target>/node.napi.<libc>.node.
+#
+# Not compared: the darwin and win32 prebuilds, the tar entries' metadata, and
+# the tarball's own digest, which covers those prebuilds. A match prints both
+# digests; a mismatch prints both as an error, fails the job, and uploads the
+# rebuilt files for a diff.
+#
+# The fork is fetched by git rather than actions/checkout: on a pull request
+# no checkout step names a ref (scripts/check-checkout-ref-override.mjs), and
+# this tree is not the pull request's. It is placed at the path the fork's own
+# runner builds in, so an absolute path the build records is the fork run's.
+# Dependabot moves the setup-bazel pin here apart from the fork's.
+
+on:
+  pull_request:
+    branches: [main, staging]
+    paths:
+      # The tarball, its sidecar, and the marker that records its commit.
+      - "lib/openmined-psi.js-*"
+      - .github/workflows/psi_engine_rebuild.yaml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  locate:
+    name: Read the vendored tarball and its fork commit
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      tarball: ${{ steps.read.outputs.tarball }}
+      commit: ${{ steps.read.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: lib
+      - name: Read the tarball, its sidecar and its marker
+        id: read
+        env:
+          FORK: georgetown-mdi/OpenMinedPSI
+        run: |
+          set -- lib/openmined-psi.js-*.tgz
+          if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+            echo "::error::expected exactly one vendored tarball in lib/"
+            exit 1
+          fi
+          tarball=${1#lib/}
+          sha256sum -c "lib/$tarball.sha256"
+          marker="lib/$tarball.provenance.json"
+          if ! jq -e --arg artifact "$tarball" --arg fork "$FORK" \
+            '.artifact == $artifact and .producer_repository == $fork' "$marker" > /dev/null; then
+            echo "::error::$marker does not name $tarball as an artifact of $FORK"
+            exit 1
+          fi
+          commit=$(jq -r .source_digest "$marker")
+          if ! [[ $commit =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::the source_digest of $marker is not a 40-hex commit"
+            exit 1
+          fi
+          {
+            echo "tarball=$tarball"
+            echo "commit=$commit"
+          } >> "$GITHUB_OUTPUT"
+          echo "Rebuilding $tarball from $FORK at $commit." >> "$GITHUB_STEP_SUMMARY"
+
+  wasm:
+    name: Rebuild the WASM engine and the bundle
+    needs: locate
+    # The fork's build-bundle job runs on ubuntu-24.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      TARBALL: ${{ needs.locate.outputs.tarball }}
+      COMMIT: ${{ needs.locate.outputs.commit }}
+      FORK: georgetown-mdi/OpenMinedPSI
+      FORK_DIR: /home/runner/work/OpenMinedPSI/OpenMinedPSI
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: lib
+      - name: Check the tarball against its sidecar
+        run: sha256sum -c "lib/$TARBALL.sha256"
+      - name: Fetch the fork at the vendored commit
+        run: |
+          git init -q "$FORK_DIR"
+          git -C "$FORK_DIR" fetch -q --depth 1 "https://github.com/$FORK.git" "$COMMIT"
+          git -C "$FORK_DIR" checkout -q --detach FETCH_HEAD
+          fetched=$(git -C "$FORK_DIR" rev-parse HEAD)
+          if [ "$fetched" != "$COMMIT" ]; then
+            echo "::error::fetched $fetched, not the vendored commit $COMMIT"
+            exit 1
+          fi
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          # The major the fork's workflow names.
+          node-version: "22"
+      - uses: bazel-contrib/setup-bazel@c5acdfb288317d0b5c0bbd7a396a3dc868bb0f86 # 0.19.0
+        with:
+          bazelisk-cache: false
+          repository-cache: false
+          disk-cache: false
+      - name: Install the fork's JS toolchain
+        working-directory: ${{ env.FORK_DIR }}
+        run: npm ci --ignore-scripts
+      - name: Build the WASM engine and the bundle, and pack it
+        working-directory: ${{ env.FORK_DIR }}
+        run: |
+          bash private_set_intersection/javascript/scripts/build-bundle.sh
+          bash private_set_intersection/javascript/scripts/pack-native-package.sh
+      - name: Compare the rebuilt files with the vendored tarball's
+        run: |
+          set -- "$FORK_DIR"/private_set_intersection/javascript/dist/openmined-psi.js-*.tgz
+          if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+            echo "::error::expected exactly one rebuilt tarball, found $#"
+            exit 1
+          fi
+          vendored="$RUNNER_TEMP/vendored"
+          rebuilt="$RUNNER_TEMP/rebuilt"
+          mkdir -p "$vendored" "$rebuilt"
+          tar -xzf "lib/$TARBALL" -C "$vendored"
+          tar -xzf "$1" -C "$rebuilt"
+          list_files() { (cd "$1/package" && find . -type f ! -path './prebuilds/*' | sed 's|^\./||' | LC_ALL=C sort); }
+          list_files "$vendored" > "$RUNNER_TEMP/vendored.txt"
+          list_files "$rebuilt" > "$RUNNER_TEMP/rebuilt.txt"
+          failed=0
+          {
+            echo "| File | Vendored sha256 | Rebuilt sha256 | |"
+            echo "| --- | --- | --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          while IFS= read -r path; do
+            want=$(sha256sum < "$vendored/package/$path" | cut -d' ' -f1)
+            if [ ! -f "$rebuilt/package/$path" ]; then
+              echo "::error::package/$path: vendored $want, not produced by the rebuild"
+              echo "| package/$path | $want | absent | differs |" >> "$GITHUB_STEP_SUMMARY"
+              failed=1
+              continue
+            fi
+            got=$(sha256sum < "$rebuilt/package/$path" | cut -d' ' -f1)
+            if [ "$want" = "$got" ]; then
+              echo "match    package/$path vendored $want rebuilt $got"
+              echo "| package/$path | $want | $got | match |" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error::package/$path: vendored $want, rebuilt $got"
+              echo "| package/$path | $want | $got | differs |" >> "$GITHUB_STEP_SUMMARY"
+              failed=1
+            fi
+          done < "$RUNNER_TEMP/vendored.txt"
+          while IFS= read -r path; do
+            got=$(sha256sum < "$rebuilt/package/$path" | cut -d' ' -f1)
+            echo "::error::package/$path: rebuilt $got, absent from the vendored tarball"
+            echo "| package/$path | absent | $got | differs |" >> "$GITHUB_STEP_SUMMARY"
+            failed=1
+          done < <(LC_ALL=C comm -13 "$RUNNER_TEMP/vendored.txt" "$RUNNER_TEMP/rebuilt.txt")
+          exit "$failed"
+      - name: Upload the rebuilt files
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rebuilt-wasm-bundle
+          path: ${{ runner.temp }}/rebuilt/package
+          if-no-files-found: ignore
+          retention-days: 7
+
+  native:
+    name: Rebuild the native addon (${{ matrix.target }} ${{ matrix.libc }})
+    needs: locate
+    # The fork cross-compiles every Linux leg on ubuntu-24.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # The fork's build-addon Linux legs; zig is the hermetic_cc_toolchain target.
+        include:
+          - { target: linux-x64, libc: glibc, zig: linux_amd64_gnu.2.28 }
+          - { target: linux-x64, libc: musl, zig: linux_amd64_musl }
+          - { target: linux-arm64, libc: glibc, zig: linux_arm64_gnu.2.28 }
+          - { target: linux-arm64, libc: musl, zig: linux_arm64_musl }
+    env:
+      TARBALL: ${{ needs.locate.outputs.tarball }}
+      COMMIT: ${{ needs.locate.outputs.commit }}
+      FORK: georgetown-mdi/OpenMinedPSI
+      FORK_DIR: /home/runner/work/OpenMinedPSI/OpenMinedPSI
+      TARGET: ${{ matrix.target }}
+      LIBC: ${{ matrix.libc }}
+      ZIG: ${{ matrix.zig }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: lib
+      - name: Check the tarball against its sidecar
+        run: sha256sum -c "lib/$TARBALL.sha256"
+      - name: Fetch the fork at the vendored commit
+        run: |
+          git init -q "$FORK_DIR"
+          git -C "$FORK_DIR" fetch -q --depth 1 "https://github.com/$FORK.git" "$COMMIT"
+          git -C "$FORK_DIR" checkout -q --detach FETCH_HEAD
+          fetched=$(git -C "$FORK_DIR" rev-parse HEAD)
+          if [ "$fetched" != "$COMMIT" ]; then
+            echo "::error::fetched $fetched, not the vendored commit $COMMIT"
+            exit 1
+          fi
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - uses: bazel-contrib/setup-bazel@c5acdfb288317d0b5c0bbd7a396a3dc868bb0f86 # 0.19.0
+        with:
+          bazelisk-cache: false
+          repository-cache: false
+          disk-cache: false
+      - name: Build the addon
+        working-directory: ${{ env.FORK_DIR }}
+        run: |
+          bazel build -c opt --strip=always --config=napi --force_pic \
+            "--platforms=@zig_sdk//libc_aware/platform:$ZIG" \
+            "--extra_toolchains=@zig_sdk//libc_aware/toolchain:$ZIG" \
+            //private_set_intersection/napi:addon
+      - name: Compare the rebuilt addon with the vendored prebuild
+        run: |
+          path="package/prebuilds/$TARGET/node.napi.$LIBC.node"
+          vendored="$RUNNER_TEMP/vendored"
+          mkdir -p "$vendored" "$RUNNER_TEMP/rebuilt"
+          tar -xzf "lib/$TARBALL" -C "$vendored" "$path"
+          cp "$FORK_DIR/bazel-bin/private_set_intersection/napi/psi_native.node" "$RUNNER_TEMP/rebuilt/node.napi.$LIBC.node"
+          want=$(sha256sum < "$vendored/$path" | cut -d' ' -f1)
+          got=$(sha256sum < "$RUNNER_TEMP/rebuilt/node.napi.$LIBC.node" | cut -d' ' -f1)
+          {
+            echo "| File | Vendored sha256 | Rebuilt sha256 | |"
+            echo "| --- | --- | --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$want" = "$got" ]; then
+            echo "match    $path vendored $want rebuilt $got"
+            echo "| $path | $want | $got | match |" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error::$path: vendored $want, rebuilt $got"
+            echo "| $path | $want | $got | differs |" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - name: Upload the rebuilt addon
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rebuilt-addon-${{ matrix.target }}-${{ matrix.libc }}
+          path: ${{ runner.temp }}/rebuilt
+          if-no-files-found: ignore
+          retention-days: 7
