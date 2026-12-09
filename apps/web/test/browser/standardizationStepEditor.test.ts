@@ -763,7 +763,7 @@ describe("preview outcomes reach assistive tech by text/label, not color alone",
       }),
     );
     await expect
-      .element(page.getByRole("img", { name: /Constraint warning/i }))
+      .element(page.getByRole("img", { name: /Constraint note/i }))
       .toBeInTheDocument();
   });
 

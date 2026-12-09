@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 
 import {
-  Alert,
   Button,
   Group,
   NativeSelect,
@@ -10,13 +9,9 @@ import {
   Text,
   VisuallyHidden,
 } from "@mantine/core";
-import { IconAlertTriangle } from "@tabler/icons-react";
 import { sanitizeForDisplay } from "@alcove/core";
 
-import {
-  buildAdvancedTerms,
-  inertCoalesceNotice,
-} from "@psi/authoring/advancedInvite";
+import { buildAdvancedTerms } from "@psi/authoring/advancedInvite";
 
 import { isConsoleBuild } from "@utils/clientConfig";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
@@ -344,15 +339,11 @@ export function ReviewCreateSection({
 }) {
   const consoleBuild = isConsoleBuild();
   const online = useOnlineStatus();
-  // Derived from the draft here rather than passed in: a notice is a function
-  // of the terms this step is restating.
+  // Derived from the draft here rather than passed in: the signing name is a
+  // function of the terms this step is restating.
   const currentTerms = useMemo(
     () => buildAdvancedTerms(editor.draft),
     [editor.draft],
-  );
-  const inertCoalesce = useMemo(
-    () => inertCoalesceNotice(editor.draft, currentTerms),
-    [editor.draft, currentTerms],
   );
   // The name this party signs under, read off the built terms rather than the
   // typed draft: the terms state a normalized form of what was typed, and that
@@ -822,22 +813,6 @@ export function ReviewCreateSection({
         Check every term before you create the invitation. After you create it,
         you cannot change its terms.
       </p>
-      {/* The one fact the restatement below cannot show: a declared default the
-        run will not substitute is a term that is treated as widening the match and
-        does nothing. Stated where the terms are sealed, since the step editor's
-        own advisory sits inside a card an operator need never reopen. It holds
-        nothing shut -- such terms are valid and run. */}
-      {inertCoalesce !== undefined && (
-        <Alert
-          role="note"
-          color="warn"
-          icon={<IconAlertTriangle aria-hidden />}
-          title="A default value will not be substituted"
-          mt="md"
-        >
-          {inertCoalesce}
-        </Alert>
-      )}
       <div className={styles.tableScroll}>
         <table className={`${styles.dataTable} ${styles.answers}`}>
           <caption className={styles.visuallyHidden}>

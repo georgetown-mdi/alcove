@@ -68,6 +68,7 @@ import type {
   InvitationConditionLine,
   InvitationKeySummary,
   LinkageTerms,
+  OneFieldKeyMark,
 } from "@alcove/core";
 
 function yesNo(value: boolean): string {
@@ -79,6 +80,15 @@ function yesNo(value: boolean): string {
 export const LESS_CERTAIN_TERMS_LINE =
   "Some of the matching keys are marked less certain. Open Matching " +
   "strategies to see which.";
+
+/** The mark under each one-field key in the opened key list. The consequence is
+ * stated once, by core's `ONE_FIELD_KEY_COPY.termsLine` outside the list, so
+ * each key states only the fact. Its own strings: `keyLine` also serves the key
+ * editors and the CLI, which show it alone. */
+export const ONE_FIELD_KEY_MARK = {
+  uses: "Uses one field.",
+  mayUse: "May use one field.",
+} as const satisfies Record<OneFieldKeyMark, string>;
 
 /** The count phrase every payload-column notice states its magnitude with ("1 data
  * column", "3 data columns"). Shared so the outbound-send, egress-request, and
@@ -378,8 +388,8 @@ function MatchKeyDisclosure({
         subline
       )}
       {summary.oneField !== undefined && (
-        <Text id={oneFieldId} size="xs" c="warn">
-          {ONE_FIELD_KEY_COPY.keyLine[summary.oneField]}
+        <Text id={oneFieldId} size="xs" c="dimmed">
+          {ONE_FIELD_KEY_MARK[summary.oneField]}
         </Text>
       )}
       {/* What a match through this key discloses, so it stays visible with the

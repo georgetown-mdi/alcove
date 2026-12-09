@@ -177,10 +177,13 @@ export function DirectConfirmSection({
 
   // What the parse removed from this file's header, stated on the screen the
   // operator confirms the run from: the names below are the stripped ones, and
-  // this spine has no earlier surface that outlives the file step.
+  // this spine has no earlier surface that outlives the file step. Its terms
+  // come from the header alone, so no declared name is left to mention.
   const sanitizedNotice =
     profile.sanitizedColumnPositions.length > 0
-      ? sanitizedColumnsAlert(profile.sanitizedColumnPositions)
+      ? sanitizedColumnsAlert(profile.sanitizedColumnPositions, {
+          declaredNames: false,
+        })
       : undefined;
 
   // Client-side guard mirroring the intent schema's identity contract, validated
@@ -302,8 +305,9 @@ export function DirectConfirmSection({
 
       {sanitizedNotice !== undefined && (
         <Alert
-          color="warn"
-          icon={<IconAlertCircle aria-hidden />}
+          role="note"
+          color="info"
+          icon={<IconInfoCircle aria-hidden />}
           title={sanitizedNotice.title}
         >
           {sanitizedNotice.message}

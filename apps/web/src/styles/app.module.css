@@ -277,7 +277,7 @@
 }
 
 .valAttention {
-  color: var(--app-warn);
+  color: var(--app-accent);
   font-weight: 600;
 }
 

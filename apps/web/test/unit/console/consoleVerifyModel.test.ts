@@ -93,6 +93,14 @@ describe("consoleVerifyView", () => {
     });
   });
 
+  test("shows another running check as information", () => {
+    expect(consoleVerifyView({ status: "busy" })).toEqual({
+      color: "info",
+      title: "Another check is running",
+      message: "Wait for it to finish, then verify again.",
+    });
+  });
+
   test.each(["busy", "failed", "error"] as const)(
     "names what to do after %s",
     (status) => {

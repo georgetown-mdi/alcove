@@ -34,7 +34,6 @@ import {
   isFanOutFunction,
   isMaxPeoplePerValueValid,
   isStepValid,
-  pipelineHasInertCoalesce,
   refusedCleaningFanOut,
 } from "../standardizationAuthoring";
 import { SEMANTIC_TYPE_LABELS } from "../metadataEditing";
@@ -70,12 +69,11 @@ import type {
 } from "./advancedInviteTypes";
 
 /**
- * The Generate gate, the import-refusal messages, and the notices that refuse
- * nothing. {@link validateAdvancedInvite} runs a draft's built terms through the
+ * The Generate gate and the import-refusal messages.
+ * {@link validateAdvancedInvite} runs a draft's built terms through the
  * core schema and adds only the gates the schema does not express.
  * {@link importedConstraintDivergenceMessage} refuses an import holding a
- * constraint the editor cannot represent. {@link inertCoalesceNotice} states
- * a consequence rather than block it.
+ * constraint the editor cannot represent.
  * No React, no I/O.
  */
 
@@ -1014,94 +1012,3 @@ export function importedConstraintDivergenceMessage(
 /** The label of the Matching keys action that replaces keys written in Expert
  * authoring or loaded from a document with the built-in rules. */
 export const USE_BUILT_IN_RULES_LABEL = "Use the built-in rules";
-
-/**
- * The fields whose declared cleaning or linkage-key transform includes a
- * `coalesce` that substitutes nothing where it sits, named by their safe
- * semantic-type label and de-duplicated in first-seen order.
- *
- * Both surfaces a coalesce can reach are read: the per-party cleaning the
- * operator authors here, and a linkage-key element transform, authored in the
- * key editor or held by an imported document.
- *
- * Labels, never names: an imported document's field names are
- * partner-influenceable, the same reason {@link UNSUPPLYABLE_KEY_MESSAGE} names
- * no field. A transformation or element whose field the built terms do not
- * declare contributes nothing: it is not part of the exchange, so its steps
- * cannot cost a match.
- */
-function inertCoalesceFieldLabels(
-  draft: AdvancedInviteDraft,
-  terms: Pick<LinkageTerms, "linkageFields" | "linkageKeys">,
-): Array<string> {
-  const labels = new Set<string>();
-  const labelByDeclaredName = new Map(
-    terms.linkageFields.map((field) => [
-      field.name,
-      Object.hasOwn(SEMANTIC_TYPE_LABELS, field.type)
-        ? SEMANTIC_TYPE_LABELS[field.type]
-        : undefined,
-    ]),
-  );
-  for (const transformation of draft.standardization) {
-    const label = labelByDeclaredName.get(transformation.output);
-    if (
-      label !== undefined &&
-      pipelineHasInertCoalesce(transformation.steps ?? [])
-    )
-      labels.add(label);
-  }
-  for (const key of terms.linkageKeys)
-    for (const element of key.elements) {
-      const label = labelByDeclaredName.get(element.field);
-      if (
-        label !== undefined &&
-        pipelineHasInertCoalesce(element.transform ?? [])
-      )
-        labels.add(label);
-    }
-  return [...labels];
-}
-
-/**
- * The notice for a declared default value the run will not substitute, or
- * `undefined` when every declared one substitutes where it sits.
- *
- * The failure it names is silent under-matching: the author declares a default
- * expecting blank-ish records to participate, but at runtime the step is a
- * pass-through, so those records quietly do not match. The verdict is core's own
- * position-aware, name-only one (`pipelineHasInertCoalesce`, over
- * `coalesceSubstitutesConstant`): a preceding step is counted by its function
- * NAME, not its params, so a params-degenerate shape (a `null_if` with no
- * exclusion list) counts as emptying and leaves its coalesce unadvised even
- * though the run never substitutes. Adding an emptying-capable rule ahead of the
- * step, moving the step after one, or declaring a text default clears it.
- *
- * Speaks for several fields at once, so it names BOTH conditions rather than
- * whichever one a given step fails -- one sentence then covers every shape. The
- * step editor, which has a row to attach advice to, names the failing one
- * instead (`INERT_COALESCE_ADVICE`).
- *
- * Blocks nothing: a terms document holding this shape is valid, mints, and
- * runs, with the step as a pass-through. Not one of
- * {@link validateAdvancedInvite}'s errors, whose every member holds the Generate
- * gate shut.
- */
-export function inertCoalesceNotice(
-  draft: AdvancedInviteDraft,
-  builtTerms?: Pick<LinkageTerms, "linkageFields" | "linkageKeys">,
-): string | undefined {
-  const labels = inertCoalesceFieldLabels(
-    draft,
-    builtTerms ?? buildAdvancedTerms(draft),
-  );
-  if (labels.length === 0) return undefined;
-  return (
-    `A default value declared for ${labels.join(", ")} is never substituted ` +
-    "where it sits: a value is replaced only where an earlier rule in the same " +
-    "pipeline left it empty, and only by a text default. A record with no value " +
-    "for the column never reaches those steps at all. Records pass through them " +
-    "unchanged, so they add no matches. Move each step after a rule that can " +
-    "drop a value, give it a text default, or remove it."
-  );
-}

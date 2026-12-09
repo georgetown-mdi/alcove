@@ -422,28 +422,11 @@ export function inertCoalesceCause(
  */
 export const INERT_COALESCE_ADVICE: Record<InertCoalesceCause, string> = {
   "no-emptying-rule":
-    "This default is never substituted here: no step before it can leave a " +
-    "value empty, and a record with no value for the column never reaches " +
-    "these steps at all. Move this step after a rule that can drop a value, " +
-    "or add one before it.",
+    "This default is never used: no step before it can leave a value empty. " +
+    "Move it after a step that can, or remove it.",
   "no-text-default":
     "This step substitutes nothing until it declares a text default value.",
 };
-
-/**
- * Whether a pipeline declares a `coalesce` that substitutes nothing where it
- * sits -- {@link inertCoalesceCause} over each step against the steps ahead of
- * it. The per-field question behind the authoring notice; the step editor asks
- * for the cause instead, since it has a row to attach the advice to.
- */
-export function pipelineHasInertCoalesce(
-  steps: ReadonlyArray<TransformStep>,
-): boolean {
-  return steps.some(
-    (step, index) =>
-      inertCoalesceCause(step, steps.slice(0, index)) !== undefined,
-  );
-}
 
 // --- Typed param fields ------------------------------------------------------
 

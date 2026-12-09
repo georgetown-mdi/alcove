@@ -360,11 +360,8 @@ export function AcceptorColumnsStep({
               icon={<IconAlertTriangle aria-hidden />}
               title={verdict.title}
             >
-              Some linkage keys cannot be satisfied by your columns, and an
-              exchange runs the keys both parties agreed on - so it will refuse
-              to run on these terms with this file. Map more columns below to
-              cover the missing keys, or agree on terms with your partner over
-              the keys both files can supply.
+              This exchange will not run until your columns cover every agreed
+              key. Map more columns below, or agree new terms with your partner.
               {verdict.delimiterRemedy !== "" && ` ${verdict.delimiterRemedy}`}
             </Alert>
           ) : (
@@ -582,8 +579,8 @@ export function AcceptorColumnsStep({
         {sanitizedNotice !== undefined && (
           <Alert
             role="note"
-            color="warn"
-            icon={<IconAlertCircle aria-hidden />}
+            color="info"
+            icon={<IconInfoCircle aria-hidden />}
             title={sanitizedNotice.title}
           >
             {sanitizedNotice.message}

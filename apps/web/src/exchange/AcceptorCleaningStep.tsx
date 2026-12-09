@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 
 import { Alert, VisuallyHidden } from "@mantine/core";
-import { IconAlertCircle, IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertCircle } from "@tabler/icons-react";
 
 import { isSilentEmpty } from "@psi/workers/nonEmptyAggregate";
 
@@ -31,8 +31,8 @@ import type { OverlongColumnName } from "@psi/columnNames";
  * coverage over its OWN standardization. It follows the inviter's
  * {@link CleaningTab}, but the acceptor edits only its own cleaning -- the keys and
  * fields came from the invitation and are not editable here, so there is no
- * add/remove-field control. The dead-key advisory (a self-defeating adopted rule)
- * appears here, amber not red, routing the fix to the partner.
+ * add/remove-field control. A dead key (a self-defeating adopted rule) is stated
+ * on the columns step, not here.
  *
  * Presentational over the shared column-step state the host owns; the full-CSV
  * coverage (`rates`) and the per-column preview samples are computed by the host
@@ -49,7 +49,6 @@ export function AcceptorCleaningStep({
   ratesPending,
   coverageUnavailable,
   coverageRefusedColumns,
-  deadKeyCount,
   cleaningResetKey,
   coveragePendingLabel,
   withholdFanOut,
@@ -80,8 +79,6 @@ export function AcceptorCleaningStep({
    * derive it would state that silently. Empty on the hosted build, whose sweep
    * runs in the browser under no such bound. */
   coverageRefusedColumns: ReadonlyArray<OverlongColumnName>;
-  /** The count of self-defeating adopted keys, for the dead-key advisory. */
-  deadKeyCount: number;
   /** A signature of each field's input binding, so a remap or reset auto-recovers
    * the cleaning error boundary. */
   cleaningResetKey: string;
@@ -127,28 +124,6 @@ export function AcceptorCleaningStep({
         on your device and changes only your own match rate; it is never sent to
         your partner.
       </p>
-
-      {/* A dead key the acceptor cannot fix: a cleaning rule in the adopted terms
-          drops every record. Amber not red -- the exchange proceeds on live keys, and
-          the fix is the partner's. A count only, never the partner-controlled key
-          names. Static, so not a live region. */}
-      {deadKeyCount > 0 && (
-        <Alert
-          role="note"
-          color="warn"
-          icon={<IconAlertTriangle aria-hidden />}
-          title={
-            deadKeyCount === 1
-              ? "A linkage key's rule drops every record"
-              : `${deadKeyCount} linkage keys have a rule that drops every record`
-          }
-          mb="md"
-        >
-          {deadKeyCount === 1 ? "A key" : "Some keys"} produced no usable rows
-          from your file after cleaning. The key came with the invitation, so
-          you cannot edit it here - ask your partner for a corrected invitation.
-        </Alert>
-      )}
 
       {coverageUnavailable && (
         <Alert

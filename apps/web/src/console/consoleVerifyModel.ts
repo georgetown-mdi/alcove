@@ -151,7 +151,7 @@ export function consoleVerifyView(
       };
     case "busy":
       return {
-        color: "warn",
+        color: "info",
         title: "Another check is running",
         message: "Wait for it to finish, then verify again.",
       };

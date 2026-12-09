@@ -96,10 +96,10 @@ interface InviterCleaningAttention {
   /** Whether the Cleaning tab needs attention (any failing field present). */
   needsAttention: boolean;
   /** The number of fields whose pipeline produces no value in any row, for the
-   * amber "N field(s) failing" value. */
+   * "N field(s) failing" value. */
   failingFieldCount: number;
   /** The Customize-menu fact string: undefined (em-dash) when no attention is
-   * needed, else the amber value -- the failing-field count, or the
+   * needed, else the value -- the failing-field count, or the
    * coverage-unavailable state (both matching the acceptor's). */
   railValue: string | undefined;
 }
@@ -165,8 +165,8 @@ function rulesSelectedFact(editor: InviterEditor): string {
  * The Customize group's quiet facts, read live from the draft: cleaning
  * pipeline count, authored key count, and the agreement reference. Undefined
  * facts render as the em-dash "nothing yet" mark. When cleaning coverage is
- * failing ({@link inviterCleaningAttention}), the Cleaning fact turns amber
- * and names the failing-field count instead, matching the acceptor.
+ * failing ({@link inviterCleaningAttention}), the Cleaning fact is coloured as
+ * information and names the failing-field count instead, matching the acceptor.
  */
 export function inviterRailFacts(
   editor: InviterEditor | undefined,

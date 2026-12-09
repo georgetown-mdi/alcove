@@ -112,16 +112,27 @@ export function unnameableColumnsAlert(
  * the linkage terms or a `metadata` block declare is not read from the header at
  * all; refusing it is the schema's, not this read's, so the copy states that
  * refusal, and names a standardization `input` or `output` as the one declared
- * name it does not reach. It names no remedy: this notice serves
+ * name it does not reach. A seat whose terms are inferred from the header alone,
+ * the quick exchange's confirm step, passes `declaredNames: false` to leave that
+ * sentence out. It names no remedy: this notice serves
  * every intake seat, including the acceptor seats whose terms are the partner's
  * invitation and the direct-exchange seats with no terms to edit, so no one edit
  * is the operator's to make.
  */
-export function sanitizedColumnsAlert(positions: ReadonlyArray<number>): {
+export function sanitizedColumnsAlert(
+  positions: ReadonlyArray<number>,
+  { declaredNames = true }: { declaredNames?: boolean } = {},
+): {
   title: string;
   message: string;
 } {
   const plural = positions.length > 1;
+  const declaredNamesSentence = declaredNames
+    ? `This read does not change a ` +
+      `name the linkage terms or a metadata block declare: one that holds ` +
+      `these characters is refused when the document is read, and a ` +
+      `standardization input or output name is not held to that rule. `
+    : "";
   return {
     title: plural
       ? "Invisible control characters removed from column names"
@@ -135,10 +146,8 @@ export function sanitizedColumnsAlert(positions: ReadonlyArray<number>): {
       `this read takes from the header: the name${plural ? "s" : ""} matched ` +
       `on, the name${plural ? "s" : ""} shown on this screen, and the ` +
       `name${plural ? "s" : ""} sent to your partner where the exchange takes ` +
-      `${plural ? "them" : "it"} from the header. This read does not change a ` +
-      `name the linkage terms or a metadata block declare: one that holds ` +
-      `these characters is refused when the document is read, and a ` +
-      `standardization input or output name is not held to that rule. ` +
+      `${plural ? "them" : "it"} from the header. ` +
+      declaredNamesSentence +
       `Where that left two columns with the same name, the later one was ` +
       `numbered to keep the two apart. Check that ` +
       `${plural ? "those columns" : "the column"} still ` +

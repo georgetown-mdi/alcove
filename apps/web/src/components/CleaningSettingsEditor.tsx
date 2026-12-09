@@ -142,12 +142,12 @@ export function CleaningSettingsEditor({
         />
         <div aria-live="polite">
           {[...valueNotices, ...lastNameNotices].map(({ key, notice }) => (
-            <Text key={key} size="xs" c="warn">
+            <Text key={key} size="xs" c="dimmed">
               {notice}
             </Text>
           ))}
           {halfFilledNotice !== undefined && (
-            <Text size="xs" c="warn">
+            <Text size="xs" c="dimmed">
               {halfFilledNotice}
             </Text>
           )}

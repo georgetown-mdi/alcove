@@ -118,7 +118,6 @@ describe("the Cleaning surfaces' coverage-unavailable banner", () => {
         ratesPending: false,
         coverageUnavailable: true,
         coverageRefusedColumns: [],
-        deadKeyCount: 0,
         cleaningResetKey: "",
         withholdFanOut: false,
         onFieldSteps: () => undefined,

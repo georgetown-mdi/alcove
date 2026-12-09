@@ -38,7 +38,6 @@ import {
   lastNameRuleEntryNotice,
   lastNameRuleLastNameNotice,
   nullIfLastNameFromLists,
-  pipelineHasInertCoalesce,
   stepLabel,
   transformationWithCleaningSettings,
   validateParamValue,
@@ -49,6 +48,7 @@ import type {
   LinkageField,
   LinkageTerms,
   Standardization,
+  TransformStep,
 } from "@alcove/core";
 
 import type { FieldStepOverride } from "../../../src/psi/standardizationAuthoring.js";
@@ -545,6 +545,13 @@ describe("isStepValid (the launch gate's basis)", () => {
 
 describe("a coalesce that substitutes nothing where it sits", () => {
   const withDefault = { function: "coalesce", params: { default: "Z" } };
+  // What the step editor shows across a pipeline: advice on any row whose
+  // coalesce substitutes nothing against the steps ahead of it.
+  const pipelineHasInertCoalesce = (steps: ReadonlyArray<TransformStep>) =>
+    steps.some(
+      (step, index) =>
+        inertCoalesceCause(step, steps.slice(0, index)) !== undefined,
+    );
 
   test("a coalesce in first position substitutes nothing", () => {
     // A pipeline starts from a non-null string, so a coalesce reached with a
@@ -621,8 +628,9 @@ describe("a coalesce that substitutes nothing where it sits", () => {
   });
 
   test("each cause has advice naming the remedy that reaches it", () => {
-    expect(INERT_COALESCE_ADVICE["no-emptying-rule"]).toContain(
-      "Move this step",
+    expect(INERT_COALESCE_ADVICE["no-emptying-rule"]).toBe(
+      "This default is never used: no step before it can leave a value empty. " +
+        "Move it after a step that can, or remove it.",
     );
     expect(INERT_COALESCE_ADVICE["no-text-default"]).toContain("text default");
   });
