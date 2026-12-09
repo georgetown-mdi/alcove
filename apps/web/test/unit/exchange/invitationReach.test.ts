@@ -44,7 +44,7 @@ describe("invitationReach", () => {
   });
 
   test.each([
-    "https://psi.data-bridge.org/accept#t",
+    "https://psi.alcoveproject.org/accept#t",
     "https://app.example.org:8443/accept#t",
     "http://172.32.0.1/accept#t",
     "http://8.8.8.8/accept#t",

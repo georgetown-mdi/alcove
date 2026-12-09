@@ -21,7 +21,7 @@ import {
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 const REPOSITORY_URL = "https://github.com/georgetown-mdi/alcove";
-const WEB_APP_URL = "https://psi.data-bridge.org/";
+const WEB_APP_URL = "https://psi.alcoveproject.org/";
 
 // The repository-root directories the site publishes: the documentation and
 // the project pages.

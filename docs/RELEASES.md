@@ -383,7 +383,7 @@ Step 8 leaves a draft release for tag `vX.Y.Z` with the stamped launchers. Open 
 
 ### 11. Publish the project site
 
-A push to `main` does not update the project site at `data-bridge.org`. Its production deployment changes only when someone runs the "Publish site" workflow, [`site_publish.yaml`](../.github/workflows/site_publish.yaml), so the release's documentation goes live only after this step. Each publish moves the `site-published` tag to the commit it deployed.
+A push to `main` does not update the project site at `alcoveproject.org`. Its production deployment changes only when someone runs the "Publish site" workflow, [`site_publish.yaml`](../.github/workflows/site_publish.yaml), so the release's documentation goes live only after this step. Each publish moves the `site-published` tag to the commit it deployed.
 
 1. Review what changed since the last publish, with the staging preview of the site open beside it ([infra/hosted/README.md](../infra/hosted/README.md#the-project-site)):
 
@@ -545,8 +545,8 @@ Its attestation's subject is `ghcr.io/georgetown-mdi/alcove-sftp-relay`. Whether
 
 Each release attaches a manifest of the hosted web application it deploys, `alcove-hosted-web-X.Y.Z.manifest.json`. It is a JSON file that names the release version and the commit built. For each site the release builds it lists every file with its size and SHA-256:
 
-- `site` is the hosted application, `psi.data-bridge.org`.
-- `demo` is the [demo site](DEPLOYMENT.md#the-demo-site), `demo.data-bridge.org`.
+- `site` is the hosted application, `psi.alcoveproject.org`.
+- `demo` is the [demo site](DEPLOYMENT.md#the-demo-site), `demo.alcoveproject.org`.
 
 The release signs the manifest with Cosign under the same identity as the images and attests its build provenance. `scripts/hosted-site-manifest.mjs` writes it, and the same script compares it.
 
@@ -570,10 +570,10 @@ Both `--certificate-` arguments are required, for the reasons given under [Conta
 
 ```sh
 git checkout vX.Y.Z
-node scripts/hosted-site-manifest.mjs check-served alcove-hosted-web-X.Y.Z.manifest.json site=https://psi.data-bridge.org/
+node scripts/hosted-site-manifest.mjs check-served alcove-hosted-web-X.Y.Z.manifest.json site=https://psi.alcoveproject.org/
 ```
 
-It fetches every file the manifest lists from the site and reports each one whose bytes differ or that could not be fetched. It exits 0 only when every file matched. `demo=https://demo.data-bridge.org/` checks the demo site. The `_headers` file is skipped, because Pages reads it as configuration and does not serve it; its rules show up as the response headers instead.
+It fetches every file the manifest lists from the site and reports each one whose bytes differ or that could not be fetched. It exits 0 only when every file matched. `demo=https://demo.alcoveproject.org/` checks the demo site. The `_headers` file is skipped, because Pages reads it as configuration and does not serve it; its rules show up as the response headers instead.
 
 To check a single file a browser received, save it from the browser's developer tools (Network panel). Run `sha256sum` on it and compare the result with the manifest entry for its path.
 
@@ -613,7 +613,7 @@ Then compare the served site as above, from a checkout of that commit rather tha
 
 ```sh
 git checkout "${commit}"
-node scripts/hosted-site-manifest.mjs check-served "alcove-hosted-web-${commit}.manifest.json" site=https://psi.data-bridge.org/
+node scripts/hosted-site-manifest.mjs check-served "alcove-hosted-web-${commit}.manifest.json" site=https://psi.alcoveproject.org/
 ```
 
 The signature and the attestation show that `pages_deploy.yaml` built these files from that commit on `main`. What else the comparison does and does not show is as for a release, above.

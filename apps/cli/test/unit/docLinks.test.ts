@@ -27,12 +27,12 @@ describe("the CLI's documentation links are full URLs", () => {
   test.each([
     [
       OUT_OF_SYNC_TOKENS_DOC_URL,
-      "https://data-bridge.org/docs/CLI#out-of-sync-tokens",
+      "https://alcoveproject.org/docs/CLI#out-of-sync-tokens",
       "Out-of-sync tokens",
     ],
     [
       SHARED_FOLDER_CHECK_DOC_URL,
-      "https://data-bridge.org/docs/CLI#checking-a-network-shared-folder",
+      "https://alcoveproject.org/docs/CLI#checking-a-network-shared-folder",
       "Checking a network shared folder",
     ],
     [
@@ -47,7 +47,7 @@ describe("the CLI's documentation links are full URLs", () => {
     ],
     [
       RELAY_CHECK_DOC_URL,
-      "https://data-bridge.org/docs/CLI#checking-the-relay-of-a-webrtc-exchange",
+      "https://alcoveproject.org/docs/CLI#checking-the-relay-of-a-webrtc-exchange",
       "Checking the relay of a WebRTC exchange",
     ],
   ])("%s names a section docs/CLI.md has", (url, expected, heading) => {

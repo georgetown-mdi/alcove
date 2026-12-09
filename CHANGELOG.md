@@ -17,6 +17,10 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - `alcove config set` changes a party's own settings in an existing configuration in place, keeping the rest of the file and its comments; credentials, the shared secret, the terms, and folder paths stay hand edits. See `docs/CLI.md`.
 - An invitation `alcove invite` makes from a configuration that signs states the inviter's signing fingerprint, and `alcove accept` pins it, so the acceptor's signed exchanges refuse any other signing identity from the inviter from the first run on. Such an invitation is version 3, which 0.9.0-beta.1 refuses. See `docs/CLI.md` and `docs/spec/INVITATION_TOKEN.md`.
 
+### Changed
+
+- BREAKING: the hosted web app is at `https://psi.alcoveproject.org`, the demo site at `demo.alcoveproject.org`, and the guides and documentation at `alcoveproject.org`; each `data-bridge.org` name redirects to its counterpart. `alcove invite https://psi.data-bridge.org` stops, since the CLI does not follow the redirect: give it the new address. A browser keeps the web app's saved exchanges, signing identities, and installed app per address, so what was saved at the earlier address stays with it and, since it redirects, cannot be reached; a recurring exchange comes across only as a backup taken there before the redirect. See `docs/WEB_APP.md`.
+
 ## [0.9.0-beta.1] - 2026-11-11
 
 ### Added

@@ -117,7 +117,7 @@ Without them, the console uses your working folder as the shared folder, and who
 
 == WebRTC
 
-Nothing. The console needs to reach the coordination server, such as the Alcove web app's at `https://psi.data-bridge.org`.
+Nothing. The console needs to reach the coordination server, such as the Alcove web app's at `https://psi.alcoveproject.org`.
 
 :::
 

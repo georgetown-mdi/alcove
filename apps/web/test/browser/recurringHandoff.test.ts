@@ -193,7 +193,7 @@ describe("RecurringHandoff panel", () => {
       .element(page.getByRole("link", { name: "recurring exchange reference" }))
       .toHaveAttribute(
         "href",
-        "https://data-bridge.org/docs/CLI#recurring-exchange",
+        "https://alcoveproject.org/docs/CLI#recurring-exchange",
       );
   });
 

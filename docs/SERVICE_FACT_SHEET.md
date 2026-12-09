@@ -5,7 +5,7 @@ title: "Service Fact Sheet"
 # Service fact sheet
 
 This page is for an agency's counsel.
-It lists the services the project runs for its hosted web application (`psi.data-bridge.org`, `staging.data-bridge.org` and `demo.data-bridge.org`) and states, for each, what it receives, what it stores, how long it keeps it, where it runs, and who operates it.
+It lists the services the project runs for its hosted web application (`psi.alcoveproject.org`, `staging.alcoveproject.org` and `demo.alcoveproject.org`) and states, for each, what it receives, what it stores, how long it keeps it, where it runs, and who operates it.
 It states facts only and makes no determination under any law or regulation.
 Each fact links the section that states it in full, and the check that keeps it true where one exists.
 
@@ -26,6 +26,5 @@ The host's port 443 front, which routes connections to the coordination server, 
 Besides Cloudflare, two other third parties are involved: AWS, which hosts the project's host and can observe its network metadata, and Google, whose STUN server learns each browser's IP address where neither the exchange's Connection settings nor the invitation names a STUN server, with one exception stated in [PRIVACY.md](../PRIVACY.md#hosted-web-application).
 A repository check guards these statements against new hosts in the shipped source, within stated limits ([PRIVACY.md, The project's role](../PRIVACY.md#the-projects-role)).
 
-Once its zone is configured in the project's Cloudflare account, a second domain, `alcoveproject.org`, serves the same sites: `psi.alcoveproject.org`, `staging.alcoveproject.org`, `demo.alcoveproject.org` and the project site at its apex each serve the same deployment as their `data-bridge.org` counterpart, and `www` answers only with a redirect to the apex ([PRIVACY.md](../PRIVACY.md#hosted-web-application)).
-Until then, no name in it answers, and until its registration moves to the project's Cloudflare account, its zone is held in another Cloudflare account.
+The `data-bridge.org` names of these sites, and of the project site at `alcoveproject.org`, serve no page: each answers with a permanent redirect to its `alcoveproject.org` counterpart ([PRIVACY.md](../PRIVACY.md#hosted-web-application)).
 Whether the `alcoveproject.org` zone has a Logpush job or Cloudflare Web Analytics in the project's account, and which certificate authority issued the certificate each of its names serves, has not yet been checked.

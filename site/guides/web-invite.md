@@ -8,7 +8,7 @@ next: "[Run it on a schedule](./web-schedule.md)"
 
 # Invite with the web app
 
-Create an invitation at [psi.data-bridge.org](https://psi.data-bridge.org/), send it to your partner, and run the exchange with both of your pages open.
+Create an invitation at [psi.alcoveproject.org](https://psi.alcoveproject.org/), send it to your partner, and run the exchange with both of your pages open.
 
 ## Practice with sample data
 
@@ -127,7 +127,7 @@ Screen: Your invitation is ready
 
 Choose **Copy** beside **A message to send**. The message holds the link, when it expires, and a note that your page must stay open.
 The link is several thousand characters long, so send it as text over your trusted channel, such as secure email. It holds a one-time secret: anyone who has it can take your partner's place.
-Send your partner the guide for their side too: `https://data-bridge.org/web-accept` ([Accept with the web app](./web-accept.md)).
+Send your partner the guide for their side too: `https://alcoveproject.org/web-accept` ([Accept with the web app](./web-accept.md)).
 
 If your partner reports a term that differs from what you agreed, choose **Replace this invitation**. The link you sent stops working, and **Review & create** opens with your choices kept. Change the term, create the new invitation, and send it.
 
