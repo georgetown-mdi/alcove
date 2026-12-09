@@ -637,7 +637,11 @@ a file. The code is `apps/web/src/psi/managed/managedSftpClientKey.ts`.
   returns only public parameters. A stored pair whose private key is
   extractable is refused rather than used.
 - **Removal.** `deleteManagedExchange` deletes the key in the same transaction
-  as the record, and `clearManagedExchanges` clears every key.
+  as the record, and `clearManagedExchanges` clears every key. An import
+  that replaces a stored record that ran over SFTP here with one that does not
+  (a pair on WebRTC over a stored SFTP copy) deletes the key in the replace's
+  transaction, since nothing would read it; a replace that keeps the record
+  running over SFTP keeps the key.
 - **What it exposes.** Script running in the application's origin, or anyone
   who opens the browser profile in the browser, can sign with the key, and so
   authenticate as the exchange's SFTP account for as long as the server lists

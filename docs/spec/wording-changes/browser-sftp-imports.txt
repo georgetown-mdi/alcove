@@ -55,3 +55,4 @@
 - - -> The command-line export writes the record's relay as `connection.sftp_relay`, which the command line reads and does not dial, and the document's credential reference as stored.
 - - -> The next version to take a literal of its own skips v8 as it skips v5 and v6.
 - - -> v4, which no release has shipped (the release before it shipped v3), also takes `sftpRelayUrl` without a tag of its own, so a build that does not know it refuses the file on the strict `local` schema; the artifact holds no client key, and a restore makes a new one.
+- - -> An import that replaces a stored record that ran over SFTP here with one that does not (a pair on WebRTC over a stored SFTP copy) deletes the key in the replace's transaction, since nothing would read it; a replace that keeps the record running over SFTP keeps the key.

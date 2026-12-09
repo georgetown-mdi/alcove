@@ -4,7 +4,10 @@
  * saved; an imported or restored one gets it the first time its sign-in key
  * panel opens or it runs, since a file cannot hold the key. It is kept
  * beside the record in {@link MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME} under the
- * record's `id`, and removed with it by `deleteManagedExchange`. The private
+ * record's `id`, and removed with it by `deleteManagedExchange`, and by an
+ * import that replaces the record with one that no longer runs over SFTP here
+ * (`replaceManagedExchangeFromImport`), in the replace's transaction; a replace
+ * that keeps the record running over SFTP keeps the key. The private
  * key is generated not extractable, and IndexedDB keeps a `CryptoKey` by
  * structured clone with that flag, so it can sign from this browser profile
  * and cannot be read out of it. Spec: docs/spec/CREDENTIAL_STORAGE.md, Browser

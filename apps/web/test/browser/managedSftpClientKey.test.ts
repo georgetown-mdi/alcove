@@ -23,6 +23,7 @@ import {
   getManagedExchange,
   listManagedExchanges,
   openManagedExchangeDatabase,
+  replaceManagedExchangeFromImport,
 } from "@psi/managed/managedExchangeStore";
 import {
   buildManagedExchangeRecord,
@@ -263,6 +264,63 @@ describe("a backup of an SFTP exchange", () => {
     const line = await managedSftpAuthorizedKeysLine(restored.id);
     expect(line).toMatch(/^ecdsa-sha2-nistp256 /);
     expect(line).not.toBe(authorizedKeysLine);
+  });
+});
+
+describe("a replace of a stored SFTP exchange", () => {
+  const RELAY = "wss://relay.example.org/sftp";
+
+  test("by a pair on WebRTC removes the key, which no record would read", async () => {
+    const { record } = await createManagedSftpExchange(
+      runnableSftpExchange(RELAY),
+    );
+    expect(await rawStoredKey(record.id)).toBeDefined();
+    const webrtcPair = runnableManagedExchangeOrRefuse(
+      buildManagedExchangeRecord({
+        label: "",
+        exchangeFile: composeManagedExchangeFile({
+          connection: { channel: "webrtc", host: "signaling.example.org" },
+          linkageTerms: getDefaultLinkageTerms("County Health Dept"),
+        }),
+        side: "acceptor",
+        sharedSecret: generateSharedSecret(),
+      }),
+    );
+
+    const outcome = await replaceManagedExchangeFromImport(
+      record.id,
+      record.sharedSecret,
+      new Date().toISOString(),
+      webrtcPair,
+      "command-line",
+    );
+
+    expect(outcome.kind).toBe("replaced");
+    expect(await rawStoredKey(record.id)).toBeUndefined();
+    expect(await managedSftpAuthorizedKeysLine(record.id)).toBeUndefined();
+  });
+
+  test("by an SFTP import keeps the same key", async () => {
+    const { record } = await createManagedSftpExchange(
+      runnableSftpExchange(RELAY),
+    );
+    const before = await rawStoredKey(record.id);
+    expect(before).toBeDefined();
+    const sftpPair = runnableManagedExchangeOrRefuse({
+      ...record,
+      sharedSecret: generateSharedSecret(),
+    });
+
+    const outcome = await replaceManagedExchangeFromImport(
+      record.id,
+      record.sharedSecret,
+      new Date().toISOString(),
+      sftpPair,
+      "command-line",
+    );
+
+    expect(outcome.kind).toBe("replaced");
+    expect(await rawStoredKey(record.id)).toEqual(before);
   });
 });
 
