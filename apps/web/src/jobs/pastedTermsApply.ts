@@ -14,6 +14,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { APPLY_DRY_RUN_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { parseBoundedJson } from "@alcove/core";
 
 import {
@@ -39,10 +40,6 @@ const PASTED_APPLY_STDERR_TAIL_CAP = 8192;
 /** The name of the file the pasted update is written to, in a directory of
  * its own. */
 const PASTED_UPDATE_FILE_NAME = "update";
-
-/** The `version` of the line `alcove apply --dry-run` prints that this
- * reader takes. */
-const DRY_RUN_OUTPUT_VERSION = 1;
 
 /**
  * How the child ended: `applied` when it exited 0, having written the
@@ -149,7 +146,7 @@ export function termsPreviewOfStdout(
   if (
     typeof parsed !== "object" ||
     parsed === null ||
-    (parsed as Record<string, unknown>).version !== DRY_RUN_OUTPUT_VERSION
+    (parsed as Record<string, unknown>).version !== APPLY_DRY_RUN_OUTPUT_VERSION
   )
     return undefined;
   return termsUpdatePreviewOf(parsed);

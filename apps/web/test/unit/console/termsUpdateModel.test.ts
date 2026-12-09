@@ -275,7 +275,8 @@ describe("the preview a pasted update shows", () => {
     expect(
       shown.status === "done" ? termsPreviewStatusLine(shown.outcome) : "",
     ).toBe(
-      "The command line refused the terms update, so it cannot be applied. " +
+      "The command line refused the terms update, so it cannot be applied " +
+        "until you fix what it names and check again. " +
         "Refused by the MAC check\\x07.",
     );
   });

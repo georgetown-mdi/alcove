@@ -679,9 +679,7 @@ It prints one JSON line on stdout, for example:
 {"version":1,"received":{"added":["county"],"removed":[]},"otherTerms":[],"stated":["your partner's deduplicate: recorded as false"]}
 ```
 
-- `received`, `sent`, `partnerDeduplicate`, and `otherTerms` are the change step 1 lists, in the shape the event stream states a partner terms change ([CLI_EVENTS.md](spec/CLI_EVENTS.md#a-partner-terms-change-the-run-did-not-take-on)), without `proposalWritten`. A part that does not change is left out; `otherTerms` is always there.
-- `stated` holds the lines step 1 shows after those parts, in order, each indented as shown under the first.
-- Every string is printable ASCII, a column name escaped as the terminal shows it.
+It holds the change step 1 lists, a part that does not change left out, and the lines step 1 shows after those parts. Every string is printable ASCII, a column name escaped as the terminal shows it. The line's fields and its version: [CLI_EVENTS.md](spec/CLI_EVENTS.md#the-apply-dry-run-line).
 
 Confirming rewrites the configuration in one write. `linkage_terms` becomes the update's terms under your own identity, with the output direction mirrored as an acceptance mirrors it. Your own `deduplicate` is kept, the columns you receive become the ones the update says your partner sends, and `expected_partner_deduplicate` takes the `deduplicate` the update states for your partner. The connection block and every other key keep their values and order, unchanged lines are kept as [Configuration](#configuration) describes, and the key file is not touched. Your next `alcove exchange` runs on the new terms.
 

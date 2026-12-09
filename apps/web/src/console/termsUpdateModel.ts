@@ -204,7 +204,8 @@ export const TERMS_PREVIEW_CHECKING_TEXT =
 export const TERMS_PREVIEW_RETRY_LABEL = "Check the update again";
 
 const TERMS_PREVIEW_REFUSED_LEAD =
-  "The command line refused the terms update, so it cannot be applied.";
+  "The command line refused the terms update, so it cannot be applied " +
+  "until you fix what it names and check again.";
 
 /** What the review step says when no list of changes came back, by why. */
 export const TERMS_PREVIEW_NOT_LISTED_TEXT = {

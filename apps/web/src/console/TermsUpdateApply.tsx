@@ -97,7 +97,6 @@ export function TermsUpdateApply({
       )}
       {previewOutcome !== undefined &&
         previewOutcome.kind !== "preview" &&
-        previewOutcome.kind !== "refused" &&
         previewOutcome.kind !== "configuration-changed" && (
           <Button variant="default" onClick={onPreviewAgain}>
             {TERMS_PREVIEW_RETRY_LABEL}

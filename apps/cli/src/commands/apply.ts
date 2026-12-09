@@ -3,7 +3,8 @@ import path from "node:path";
 
 import type { Argv, Arguments } from "yargs";
 
-import type { ErrorEventTermsChange } from "@alcove/cli-contract";
+import { APPLY_DRY_RUN_OUTPUT_VERSION } from "@alcove/cli-contract";
+import type { ApplyDryRunOutput } from "@alcove/cli-contract";
 
 import {
   assertTermsRunnable,
@@ -89,9 +90,6 @@ const APPLY_NEEDS_TERMINAL =
 const DRY_RUN_WITH_CONSENT =
   "--dry-run shows what the update would change and applies nothing, so " +
   "there is nothing to consent to. Run it without --consent-to-terms.";
-
-/** The `version` of the object `--dry-run` prints. */
-const DRY_RUN_OUTPUT_VERSION = 1;
 
 export function builder(cmd: Argv): Argv {
   return addLoggingOptions(
@@ -444,18 +442,15 @@ function displayChanges(
 }
 
 /**
- * The line `--dry-run` prints on stdout: one JSON object whose `version` is
- * {@link DRY_RUN_OUTPUT_VERSION}, holding the change list
- * {@link displayChanges} shows, `delta`'s fields as the event stream states a
- * terms change (`termsDeltaStreamFields`) and `stated` as its lines.
+ * The line `--dry-run` prints on stdout: one {@link ApplyDryRunOutput}
+ * holding the change list {@link displayChanges} shows, `delta`'s fields as
+ * the event stream states a terms change (`termsDeltaStreamFields`) and
+ * `stated` as its lines.
  */
 function dryRunLine(changes: UpdateChanges): string {
   const { delta, stated } = changeList(changes);
-  const fields: Omit<ErrorEventTermsChange, "proposalWritten"> & {
-    version: number;
-    stated: string[];
-  } = {
-    version: DRY_RUN_OUTPUT_VERSION,
+  const fields: ApplyDryRunOutput = {
+    version: APPLY_DRY_RUN_OUTPUT_VERSION,
     ...termsDeltaStreamFields(delta),
     stated,
   };

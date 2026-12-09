@@ -39,6 +39,7 @@ import {
   TERMS_APPLY_INPUT_LABEL,
   TERMS_APPLY_NOT_APPLIED_TEXT,
   TERMS_PREVIEW_CHECKING_TEXT,
+  TERMS_PREVIEW_RETRY_LABEL,
 } from "@console/termsUpdateModel";
 import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
@@ -1527,6 +1528,31 @@ describe("the review step of an opened configuration's run", () => {
       .element(page.getByText(/refused by its MAC check/))
       .toBeInTheDocument();
     await expect.element(applyButton()).toBeDisabled();
+  });
+
+  test("a refused preview offers to check again, which runs the preview again", async () => {
+    await goToReview();
+    previewTermsRoute.answers.set("PASTED-UPDATE", {
+      status: "refused",
+      cliMessage: "the shared secret in the key file has expired",
+    });
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    await expect
+      .element(page.getByText(/shared secret in the key file has expired/))
+      .toBeInTheDocument();
+    expect(previewTermsRoute.texts).toEqual(["PASTED-UPDATE"]);
+    previewTermsRoute.answers.delete("PASTED-UPDATE");
+    await page.getByRole("button", { name: TERMS_PREVIEW_RETRY_LABEL }).click();
+    await expect
+      .poll(() => previewTermsRoute.texts)
+      .toEqual(["PASTED-UPDATE", "PASTED-UPDATE"]);
+    await expect
+      .element(page.getByText(previewLineFor("PASTED-UPDATE")))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeEnabled();
   });
 
   test("partner text with markup or escaped control characters is shown as text", async () => {

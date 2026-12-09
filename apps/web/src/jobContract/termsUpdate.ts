@@ -13,6 +13,7 @@ import {
 } from "@alcove/core";
 
 import type { PayloadColumnsChange, TermsDelta } from "@alcove/core";
+import type { ApplyDryRunOutput } from "@alcove/cli-contract";
 
 /** An encoded terms update: unpadded base64url body and MAC, joined by a dot. */
 const ENCODED_TERMS_UPDATE_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
@@ -262,14 +263,8 @@ export type JobTermsPreviewResponse =
   | { status: "configuration-changed" | "timeout" | "error" };
 
 /** The `changes` of a `preview` answer: the fields `alcove apply --dry-run`
- * prints, an absent part left out. */
-export interface JobTermsPreviewChanges {
-  received?: PayloadColumnsChange;
-  sent?: PayloadColumnsChange;
-  partnerDeduplicate?: NonNullable<TermsDelta["partnerDeduplicate"]>;
-  otherTerms: Array<string>;
-  stated: Array<string>;
-}
+ * prints but its `version`, an absent part left out. */
+export type JobTermsPreviewChanges = Omit<ApplyDryRunOutput, "version">;
 
 /** `preview` as the `changes` of a {@link JobTermsPreviewResponse}. */
 export function termsPreviewChanges(
