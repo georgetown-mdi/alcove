@@ -7,9 +7,12 @@ import type {
   CsvDelimiterChoice,
   CsvDelimiterResolution,
 } from "@components/csvDelimiterChoice";
+import type {
+  JobVerifyRequest,
+  VerifyFileField,
+} from "@jobContract/verifyReceipt";
 import type { ConsoleVerifyOutcome } from "@psi/jobClient/verifyReceiptClient";
 import type { StatusColour } from "@theme";
-import type { VerifyFileField } from "@jobContract/verifyReceipt";
 
 const VERIFY_SLOT_TEXT: Readonly<
   Record<VerifyFileField, { name: string; hint: string }>
@@ -114,12 +117,48 @@ const VERDICT_VIEWS = {
   incomplete: { color: "warn", title: "Some checks could not run" },
 } as const;
 
+/** What the page holds for one check: the working-folder files by path, the
+ * input-folder file by name when the input was chosen there, the typed
+ * fingerprint, and the delimiter choice resolved. */
+export interface ConsoleVerifySelection {
+  files: Partial<Record<VerifyFileField, Array<string>>> & {
+    record: Array<string>;
+  };
+  inputFolderFile: string | undefined;
+  fingerprint: string;
+  delimiter: ReturnType<typeof verifyCsvDelimiter>;
+}
+
+/** The request body for `selection`: an input-folder file is sent as
+ * `inputFile` by name, never as a path, and the delimiter only with an input. */
+export function consoleVerifyRequest(
+  selection: ConsoleVerifySelection,
+): JobVerifyRequest {
+  const { files, inputFolderFile, delimiter } = selection;
+  const fingerprint = selection.fingerprint.trim();
+  const inputChosen =
+    files.input !== undefined || inputFolderFile !== undefined;
+  return {
+    files,
+    ...(inputFolderFile !== undefined
+      ? { inputFile: { name: inputFolderFile } }
+      : {}),
+    ...(fingerprint !== "" ? { partnerFingerprints: [fingerprint] } : {}),
+    ...(inputChosen && delimiter.ok && delimiter.delimiter !== undefined
+      ? { csvDelimiter: delimiter.delimiter }
+      : {}),
+  };
+}
+
 /**
  * The view of `outcome`. The report is shown as the CLI printed it, escaped
  * there; the CLI's stderr message is escaped here, its one sink.
+ * `inputFromInputFolder` says the input was chosen from the input folder, so
+ * a missing input names that folder.
  */
 export function consoleVerifyView(
   outcome: ConsoleVerifyOutcome,
+  inputFromInputFolder = false,
 ): ConsoleVerifyView {
   switch (outcome.status) {
     case "verdict":
@@ -137,12 +176,17 @@ export function consoleVerifyView(
         title: "alcove verify-receipt refused these inputs",
         message: `alcove verify-receipt gave no verdict. ${cliMessageSentence(outcome.cliMessage)} Check the files you chose, then verify again.`,
       };
-    case "file-not-in-folder":
+    case "file-not-in-folder": {
+      const folder =
+        outcome.field === "input" && inputFromInputFolder
+          ? "input folder"
+          : "working folder";
       return {
         color: "error",
         title: "A file is no longer in your folder",
-        message: `The file chosen for "${VERIFY_SLOT_TEXT[outcome.field].name}" is not in your working folder. Choose it again, then verify again.`,
+        message: `The file chosen for "${VERIFY_SLOT_TEXT[outcome.field].name}" is not in your ${folder}. Choose it again, then verify again.`,
       };
+    }
     case "folder-unreadable":
       return {
         color: "error",

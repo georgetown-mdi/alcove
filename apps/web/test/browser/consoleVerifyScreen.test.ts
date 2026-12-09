@@ -44,10 +44,12 @@ const VERIFIED_ANSWER = {
   },
 };
 
-/** The job API at the global fetch boundary: the working-folder listing, and
- * `answer` to each verify request once the test releases it. */
+/** The job API at the global fetch boundary: the working-folder listing, the
+ * input listing when `inputs` is given (else a 404), and `answer` to each
+ * verify request once the test releases it. */
 function stubJobApi(
   answer: { status: number; body: unknown } = VERIFIED_ANSWER,
+  inputs?: unknown,
 ): {
   verifyBodies: Array<unknown>;
   verifySignals: Array<AbortSignal | undefined>;
@@ -79,6 +81,8 @@ function stubJobApi(
             entries: FOLDER_ENTRIES,
           }),
         );
+      if (url === "/api/jobs/inputs" && inputs !== undefined)
+        return Promise.resolve(jsonResponse(inputs));
       if (url === "/api/jobs/verify") {
         verifyBodies.push(
           JSON.parse(typeof init?.body === "string" ? init.body : "null"),
@@ -306,5 +310,90 @@ describe("the console verify page's announcements and focus", () => {
         ),
       )
       .toBeInTheDocument();
+  });
+});
+
+describe("the console verify page's input folder", () => {
+  const inputListing = {
+    configured: true,
+    readable: true,
+    files: [
+      { name: "cohort.csv", sizeBytes: 64, modifiedAt: 1_700_000_000_000 },
+    ],
+    separateFromWorkingFolder: true,
+  };
+  const inputFolderButton = () =>
+    page.getByRole("button", {
+      name: "Choose from your input folder: Your input CSV",
+      exact: true,
+    });
+
+  test("offers the input folder's files, and sends the one chosen by name", async () => {
+    const { verifyBodies, release } = stubJobApi(VERIFIED_ANSWER, inputListing);
+    release();
+    app.render(createElement(ConsoleVerifyScreen));
+
+    await pick(RECORD_SLOT, "alcove-record-1.json");
+    await inputFolderButton().click();
+    await page.getByRole("button", { name: "Use cohort.csv" }).click();
+    await expect
+      .element(page.getByText("cohort.csv (input folder)", { exact: true }))
+      .toBeInTheDocument();
+    await page
+      .getByRole("button", {
+        name: "Choose: Your result CSV",
+        exact: true,
+      })
+      .click();
+    await page
+      .getByRole("button", { name: "Use alcove-results-1.csv" })
+      .click();
+    await verifyButton().click();
+
+    await expect
+      .element(page.getByText("VERIFIED: every check passed.", { exact: true }))
+      .toBeInTheDocument();
+    expect(verifyBodies).toEqual([
+      {
+        files: {
+          record: ["alcove-record-1.json"],
+          result: ["alcove-results-1.csv"],
+        },
+        inputFile: { name: "cohort.csv" },
+      },
+    ]);
+  });
+
+  test("keeps offering the input folder while a listing refresh is pending and after one fails", async () => {
+    stubJobApi(VERIFIED_ANSWER, inputListing);
+    const answered = window.fetch.bind(window);
+    let failRefresh = (): void => {};
+    const refreshFails = new Promise<void>((resolve) => {
+      failRefresh = resolve;
+    });
+    let inputsRequests = 0;
+    vi.stubGlobal(
+      "fetch",
+      (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
+        String(input) === "/api/jobs/inputs" && ++inputsRequests > 1
+          ? refreshFails.then(() => new Response(null, { status: 500 }))
+          : answered(input, init),
+    );
+    app.render(createElement(ConsoleVerifyScreen));
+
+    await expect.element(inputFolderButton()).toBeInTheDocument();
+    await inputFolderButton().click();
+    await expect
+      .element(page.getByText("Loading your input folder...", { exact: true }))
+      .toBeInTheDocument();
+    await expect.element(inputFolderButton()).toBeInTheDocument();
+
+    failRefresh();
+    await expect
+      .element(
+        page.getByText("Could not read your input folder", { exact: true }),
+      )
+      .toBeInTheDocument();
+    await expect.element(inputFolderButton()).toBeInTheDocument();
   });
 });

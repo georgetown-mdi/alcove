@@ -1,8 +1,14 @@
-import { listJobInputs, useJobInputDir } from "@jobs/workInputs";
+import {
+  isSeparateInputDir,
+  listJobInputs,
+  useJobInputDir,
+} from "@jobs/workInputs";
+import { jobJsonResponse, readJobApiConfig } from "@jobs/gate";
 import { gateJobRoute } from "@jobs/routeSupport";
-import { jobJsonResponse } from "@jobs/gate";
 
 import { defineJobRoute } from "../../jobRoute";
+
+import type { JobInputListing } from "@jobContract/workInputResponses";
 
 /**
  * `GET /api/jobs/inputs` -- list the operator-mounted input CSVs the console reads
@@ -19,6 +25,8 @@ import { defineJobRoute } from "../../jobRoute";
  * The listing leaves out the files in the folder that are not inputs: the
  * configuration and the other files the console or an exchange writes, and the
  * credential files the authored connection or opened configuration reference.
+ * `separateFromWorkingFolder` says whether the folder is other than the
+ * working folder ({@link isSeparateInputDir}), never which path it is.
  */
 export const route = defineJobRoute({
   path: "/api/jobs/inputs",
@@ -26,12 +34,14 @@ export const route = defineJobRoute({
     GET: ({ request }) => {
       const gate = gateJobRoute(request);
       if (gate.kind === "response") return gate.response;
-      return jobJsonResponse(
-        listJobInputs(
-          useJobInputDir(),
-          gate.manager.referencedCredentialPaths(),
+      const inputDir = useJobInputDir();
+      return jobJsonResponse({
+        ...listJobInputs(inputDir, gate.manager.referencedCredentialPaths()),
+        separateFromWorkingFolder: isSeparateInputDir(
+          inputDir,
+          readJobApiConfig().dataRoot,
         ),
-      );
+      } satisfies JobInputListing);
     },
   },
 });

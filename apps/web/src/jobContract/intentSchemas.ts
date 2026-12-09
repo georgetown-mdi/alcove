@@ -870,8 +870,9 @@ const boundedStandardizationSchema = StandardizationSchema.refine(
     { message: "a standardization output or input exceeds the length cap" },
   );
 
-// The job manager refuses a name that resolves to no regular file at create time.
-const jobInputFileReferenceSchema: z.ZodType<JobInputFileReference> = z
+/** A {@link JobInputFileReference}. The job manager refuses a name that
+ * resolves to no regular file at create time. */
+export const jobInputFileReferenceSchema: z.ZodType<JobInputFileReference> = z
   .object({
     name: z.string().refine(isAdmissibleInputName, {
       message: "inputFile.name must be a single admissible path segment",

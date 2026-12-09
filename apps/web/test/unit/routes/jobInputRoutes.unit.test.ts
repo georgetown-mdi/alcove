@@ -181,6 +181,7 @@ describe("GET /api/jobs/inputs", () => {
       configured: true,
       readable: false,
       files: [],
+      separateFromWorkingFolder: true,
     });
   });
 
@@ -195,6 +196,25 @@ describe("GET /api/jobs/inputs", () => {
     };
     expect(body.configured).toBe(true);
     expect(body.files.map((file) => file.name)).toEqual(["input.csv"]);
+  });
+
+  test("says whether the input folder is other than the working folder", async () => {
+    const separatedOf = async (): Promise<unknown> =>
+      ((await (await listing()).json()) as Record<string, unknown>)
+        .separateFromWorkingFolder;
+
+    const dataRoot = enable();
+    expect(await separatedOf()).toBe(false);
+
+    (globalThis as { jobInputDirConfig?: unknown }).jobInputDirConfig =
+      undefined;
+    vi.stubEnv("JOB_INPUT_DIR", dataRoot);
+    expect(await separatedOf()).toBe(false);
+
+    (globalThis as { jobInputDirConfig?: unknown }).jobInputDirConfig =
+      undefined;
+    vi.stubEnv("JOB_INPUT_DIR", inputDirWithFixture().dir);
+    expect(await separatedOf()).toBe(true);
   });
 });
 

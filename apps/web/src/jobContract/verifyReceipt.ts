@@ -8,7 +8,12 @@ import { z } from "zod";
 
 import { MAX_FOLDER_NAME_LENGTH, maxCodeUnits } from "@alcove/core";
 
-import { jobCsvDelimiterSchema } from "./intentSchemas";
+import {
+  jobCsvDelimiterSchema,
+  jobInputFileReferenceSchema,
+} from "./intentSchemas";
+
+import type { JobInputFileReference } from "./intentSchemas";
 
 /** The files `alcove verify-receipt` reads, each named by a path in the
  * working folder. */
@@ -45,11 +50,14 @@ export const VERIFY_FILE_FLAGS: Readonly<Record<VerifyFlagFileField, string>> =
   };
 
 /** A verify request: each file as its path segments under the working
- * folder, the partner's pinned fingerprints, and the CSV delimiter. */
+ * folder, or the input as a file the input folder's listing offers, the
+ * partner's pinned fingerprints, and the CSV delimiter. */
 export interface JobVerifyRequest {
   files: Partial<Record<VerifyFileField, Array<string>>> & {
     record: Array<string>;
   };
+  /** The input as a file in the input folder, in place of `files.input`. */
+  inputFile?: JobInputFileReference;
   partnerFingerprints?: Array<string>;
   csvDelimiter?: string;
 }
@@ -66,8 +74,8 @@ const verifyPathSchema = z
   .min(1)
   .max(MAX_VERIFY_PATH_SEGMENTS);
 
-/** The strict request body. The input and the result are named together or
- * not at all, as the CLI requires. */
+/** The strict request body. The input, from either folder, and the result
+ * are named together or not at all, as the CLI requires. */
 export const jobVerifyRequestSchema: z.ZodType<JobVerifyRequest> = z
   .strictObject({
     files: z.strictObject({
@@ -80,6 +88,7 @@ export const jobVerifyRequestSchema: z.ZodType<JobVerifyRequest> = z
       partnerTerms: verifyPathSchema.optional(),
       identityFile: verifyPathSchema.optional(),
     }),
+    inputFile: jobInputFileReferenceSchema.optional(),
     partnerFingerprints: z
       .array(z.string().check(maxCodeUnits(MAX_VERIFY_FINGERPRINT_LENGTH)))
       .max(2)
@@ -88,9 +97,14 @@ export const jobVerifyRequestSchema: z.ZodType<JobVerifyRequest> = z
   })
   .refine(
     (request) =>
-      (request.files.input === undefined) ===
+      request.files.input === undefined || request.inputFile === undefined,
+    { message: "files.input and inputFile are alternatives" },
+  )
+  .refine(
+    (request) =>
+      (request.files.input === undefined && request.inputFile === undefined) ===
       (request.files.result === undefined),
-    { message: "files.input and files.result go together" },
+    { message: "the input and files.result go together" },
   );
 
 /** How the CLI graded the artifact, from its exit code. */
@@ -115,11 +129,11 @@ export type JobVerifyResponse =
   | { status: "failed" | "folder-unreadable" };
 
 /** The `400` reason for a path that names no regular file in the working
- * folder. */
+ * folder, or an `inputFile` the input folder's listing does not offer. */
 export const VERIFY_FILE_NOT_IN_FOLDER_REASON = "file-not-in-folder";
 
-/** The `400` body for a path that names no regular file in the working
- * folder: the request field holding it, never the path it resolved to. */
+/** The `400` body for a file not in its folder: the request field holding
+ * it, `input` for an `inputFile`, never the path it resolved to. */
 export interface VerifyFileNotInFolderBody {
   reason: typeof VERIFY_FILE_NOT_IN_FOLDER_REASON;
   field: VerifyFileField;
