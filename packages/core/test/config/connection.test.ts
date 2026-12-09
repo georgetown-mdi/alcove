@@ -1323,6 +1323,37 @@ test("several unknown keys are named together", () => {
   ).toBe(true);
 });
 
+test.each(["sftp_relay", "sftpRelay"])(
+  "%s on a webrtc connection is refused as an sftp-only setting, not a misspelling",
+  (key) => {
+    const result = safeParseConnectionConfig({
+      ...webrtcBase,
+      [key]: "wss://sftp-relay.example.org/sftp",
+    });
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.error.issues.map((i) => i.message)).toEqual([
+      `${key} applies to an sftp connection only; remove it`,
+    ]);
+  },
+);
+
+test("sftp_relay among several unknown keys is named apart from the misspelled ones", () => {
+  const result = safeParseConnectionConfig({
+    ...webrtcBase,
+    sftp_relay: "wss://sftp-relay.example.org/sftp",
+    allowed_relay: ["relay.example.org"],
+    stunn: ["stun:stun.example.org:3478"],
+  });
+  expect(result.success).toBe(false);
+  if (result.success) return;
+  expect(result.error.issues.map((i) => i.message)).toEqual([
+    "sftp_relay applies to an sftp connection only; remove it; " +
+      "a webrtc connection has no keys allowed_relay, stunn; " +
+      "correct the spelling or remove them",
+  ]);
+});
+
 test("a known key keeps parsing where an unknown one is refused", () => {
   const result = safeParseConnectionConfig({
     ...webrtcBase,

@@ -546,26 +546,40 @@ export type FileSyncConnectionAwaitingAddress = Extract<
  * unread and still mints. No `@path` reference is resolved.
  *
  * A complete block that fails the schema is a {@link UsageError}, so a split
- * pair without retain mode is refused before an invitation names it.
+ * pair without retain mode is refused before an invitation names it. A
+ * filedrop block stating `sftp_relay` is refused whether or not it is
+ * complete, listing only that setting when it is not.
  */
 export function loadConfigCompleteFileSyncConnection(
   configPath: string,
   isComplete: (block: Record<string, unknown>) => boolean,
 ): FileSyncConnectionAwaitingAddress | undefined {
+  const statesSftpRelayOnFiledrop = (block: Record<string, unknown>) =>
+    block["channel"] === "filedrop" &&
+    (block["sftp_relay"] !== undefined || block["sftpRelay"] !== undefined);
   const connection = loadConfigConnectionBlock(
     configPath,
     (block) =>
       (block["channel"] === "sftp" || block["channel"] === "filedrop") &&
-      isComplete(block),
+      (isComplete(block) || statesSftpRelayOnFiledrop(block)),
+    (block, issue) => isComplete(block) || issue.path[0] === "sftpRelay",
   );
   return connection?.channel === "sftp" || connection?.channel === "filedrop"
     ? connection
     : undefined;
 }
 
+/**
+ * `reported` narrows the issues a refusal lists, so a block read only to
+ * refuse one setting does not report the placeholders it still holds.
+ */
 function loadConfigConnectionBlock(
   configPath: string,
   wanted: (block: Record<string, unknown>) => boolean,
+  reported: (
+    block: Record<string, unknown>,
+    issue: { path: ReadonlyArray<PropertyKey> },
+  ) => boolean = () => true,
 ): ConnectionConfigAwaitingAddress | undefined {
   const raw = readConfigDocument(configPath, { whenMissing: "refuse" });
   if (raw === null || typeof raw !== "object" || Array.isArray(raw))
@@ -580,10 +594,12 @@ function loadConfigConnectionBlock(
       configPath,
       `has an invalid ${String(block["channel"])} connection block: ` +
         describeSchemaIssues(
-          result.error.issues.map((issue) => ({
-            ...issue,
-            path: ["connection", ...issue.path],
-          })),
+          result.error.issues
+            .filter((issue) => reported(block, issue))
+            .map((issue) => ({
+              ...issue,
+              path: ["connection", ...issue.path],
+            })),
           "camelized",
         ),
     );

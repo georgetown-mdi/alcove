@@ -232,50 +232,74 @@ async function inviteFromConfig(dir: string, sftpRelay?: string) {
 }
 
 describe("connection.sftp_relay on a filedrop connection", () => {
-  test("alcove invite refuses it with exit 64, naming it once", async () => {
-    const dir = scratch();
-    const configPath = path.join(dir, "alcove.yaml");
-    fs.writeFileSync(
-      configPath,
-      YAML.stringify({
-        connection: {
-          channel: "filedrop",
-          path: "/mnt/share/drop",
-          sftp_relay: RELAY,
-        },
-        linkage_terms: getDefaultLinkageTerms(
-          "Agency A",
-          inferMetadata(["first_name", "last_name", "dob", "ssn"], []),
-        ),
-      }),
-    );
-    const printed = vi.spyOn(console, "log").mockImplementation(() => {});
-    const exit = captureProcessExit();
-    const stdio = captureStdio();
-    try {
-      await expect(
-        inviteHandler({
-          _: [],
-          $0: "alcove",
-          args: [],
-          "config-file": configPath,
-          "key-file": path.join(dir, ".alcove.key"),
-          "log-level": "error",
-          record: false,
-        } as unknown as Arguments),
-      ).rejects.toThrow("exit:64");
-      expect(printed).not.toHaveBeenCalled();
-      const output = [...stdio.stderrWrites, ...stdio.stdoutWrites].join("");
-      expect(output).toContain(
-        "has an invalid filedrop connection block: connection: sftp_relay " +
-          "applies to an sftp connection only; remove it",
+  test.each([
+    [
+      "a complete block",
+      { path: "/mnt/share/drop" },
+      "has an invalid filedrop connection block: connection: sftp_relay " +
+        "applies to an sftp connection only; remove it",
+    ],
+    [
+      "a block with a placeholder in an endpoint field",
+      { path: "REPLACE_WITH_DROP_FOLDER" },
+      "has an invalid filedrop connection block: connection: sftp_relay " +
+        "applies to an sftp connection only; remove it",
+    ],
+    [
+      "a block with a placeholder in another field",
+      {
+        path: "/mnt/share/drop",
+        options: { unexpected_files: "REPLACE_WITH_UNEXPECTED_FILES" },
+      },
+      "has an invalid filedrop connection block: connection: sftp_relay " +
+        "applies to an sftp connection only; remove it",
+    ],
+  ])(
+    "alcove invite refuses it in %s with exit 64, naming it once",
+    async (_label, fields, message) => {
+      const dir = scratch();
+      const configPath = path.join(dir, "alcove.yaml");
+      fs.writeFileSync(
+        configPath,
+        YAML.stringify({
+          connection: {
+            channel: "filedrop",
+            ...fields,
+            sftp_relay: RELAY,
+          },
+          linkage_terms: getDefaultLinkageTerms(
+            "Agency A",
+            inferMetadata(["first_name", "last_name", "dob", "ssn"], []),
+          ),
+        }),
       );
-    } finally {
-      stdio.restore();
-      printed.mockRestore();
-      exit.mockRestore();
-    }
-  });
+      const printed = vi.spyOn(console, "log").mockImplementation(() => {});
+      const exit = captureProcessExit();
+      const stdio = captureStdio();
+      try {
+        await expect(
+          inviteHandler({
+            _: [],
+            $0: "alcove",
+            args: [],
+            "config-file": configPath,
+            "key-file": path.join(dir, ".alcove.key"),
+            "log-level": "error",
+            record: false,
+          } as unknown as Arguments),
+        ).rejects.toThrow("exit:64");
+        expect(printed).not.toHaveBeenCalled();
+        const output = [...stdio.stderrWrites, ...stdio.stdoutWrites].join("");
+        expect(output).toContain(message);
+        expect(output).not.toContain("REPLACE_WITH_");
+        expect(output).not.toContain("must be an absolute path");
+      } finally {
+        stdio.restore();
+        printed.mockRestore();
+        exit.mockRestore();
+      }
+    },
+  );
 });
 
 describe("connection.sftp_relay", () => {

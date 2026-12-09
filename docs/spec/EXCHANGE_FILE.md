@@ -368,9 +368,11 @@ the KEY at the end of the path is given as the document itself spells it, rather
 than the camelCase of the parsed shape. The key a refusal names is the key the
 document holds, so one written in camelCase or
 outside either convention is named its own spelling: a reader that converted the
-parsed name back to snake_case would name a line the file does not hold. A name
-is all that is named -- a setting's VALUE can be a credential and stays out of
-both.
+parsed name back to snake_case would name a line the file does not hold. When
+the reason itself opens with the key, the refusal names the block path and
+leaves the key to the reason (`connection: path must be an absolute path`), so a
+key is named once. A name is all that is named -- a setting's VALUE can be a
+credential and stays out of both.
 
 ## Payload-disclosure consent
 

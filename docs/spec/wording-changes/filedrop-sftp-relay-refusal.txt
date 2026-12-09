@@ -1,3 +1,5 @@
 # The limits sentence on a filedrop connection's sftp_relay, dropped: both commands refuse the key.
 - This build defines `sftp_relay` for an sftp connection only. -> -
 - Stated on a filedrop connection, it is dropped without a report by `alcove invite` and refused by `alcove exchange` with the newer-version sentence below, although no newer Alcove made the file. -> -
+# A sentence added to How a setting is named: a reason opening with the key leaves the key out of the path.
+- - -> When the reason itself opens with the key, the refusal names the block path and leaves the key to the reason (`connection: path must be an absolute path`), so a key is named once.

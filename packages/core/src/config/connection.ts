@@ -1951,10 +1951,28 @@ export const UNALLOCATED_SERVER_HOST_MESSAGE =
  * the spelling an operator can search their own file for.
  */
 function unknownWebRtcKeysMessage(keys: ReadonlyArray<string>): string {
-  const named = keys.join(", ");
-  return keys.length === 1
-    ? `a webrtc connection has no key ${named}; correct the spelling or remove it`
-    : `a webrtc connection has no keys ${named}; correct the spelling or remove them`;
+  const sftpRelayKeys = keys.filter(isSftpRelayKey);
+  const misspelledKeys = keys.filter((key) => !isSftpRelayKey(key));
+  const named = misspelledKeys.join(", ");
+  const parts = [
+    ...sftpRelayKeys.map((key) => sftpRelayOnSftpOnlyMessage(key)),
+    ...(misspelledKeys.length === 0
+      ? []
+      : [
+          misspelledKeys.length === 1
+            ? `a webrtc connection has no key ${named}; correct the spelling or remove it`
+            : `a webrtc connection has no keys ${named}; correct the spelling or remove them`,
+        ]),
+  ];
+  return parts.join("; ");
+}
+
+function isSftpRelayKey(key: string): boolean {
+  return key === "sftp_relay" || key === "sftpRelay";
+}
+
+function sftpRelayOnSftpOnlyMessage(key: string): string {
+  return `${key} applies to an sftp connection only; remove it`;
 }
 
 /**
@@ -2012,9 +2030,7 @@ const filedropPathSchema = z
 const FileDropConnectionConfigSchema = z.object({
   channel: z.literal("filedrop"),
   sftpRelay: z
-    .never({
-      error: () => "sftp_relay applies to an sftp connection only; remove it",
-    })
+    .never({ error: () => sftpRelayOnSftpOnlyMessage("sftp_relay") })
     .optional(),
   path: filedropPathSchema.optional(),
   inboundPath: filedropPathSchema.optional(),
