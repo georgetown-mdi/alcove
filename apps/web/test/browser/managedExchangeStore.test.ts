@@ -1189,25 +1189,28 @@ describe("deposit persists a managed record of the party's side", () => {
 describe("reader rejects unknown on a store read", () => {
   test("a future schemaVersion in the store rejects rather than loading", async () => {
     const created = await createRunnableExchange(newExchange());
-    await rawPut({ ...created, schemaVersion: "alcove-managed-exchange/v9" });
+    await rawPut({ ...created, schemaVersion: "alcove-managed-exchange/v10" });
     await expect(getManagedExchange(created.id)).rejects.toThrow();
     await expect(listManagedExchanges()).rejects.toThrow();
   });
 
-  test("a record an earlier build stored as v7 reads as this version, and the next write stores this version", async () => {
-    const created = await createRunnableExchange(newExchange());
-    await rawPut({ ...created, schemaVersion: "alcove-managed-exchange/v7" });
+  test.each(["alcove-managed-exchange/v7", "alcove-managed-exchange/v8"])(
+    "a record an earlier build stored as %s reads as this version, and the next write stores this version",
+    async (schemaVersion) => {
+      const created = await createRunnableExchange(newExchange());
+      await rawPut({ ...created, schemaVersion });
 
-    expect(await getManagedExchange(created.id)).toEqual(created);
-    await recordManagedExchangeLastRun(
-      created.id,
-      { at: "2026-07-14T12:00:00.000Z", outcome: "succeeded" },
-      Date.parse("2026-07-14T12:00:00.000Z"),
-    );
-    expect(await rawGet(created.id)).toMatchObject({
-      schemaVersion: MANAGED_EXCHANGE_SCHEMA_VERSION,
-    });
-  });
+      expect(await getManagedExchange(created.id)).toEqual(created);
+      await recordManagedExchangeLastRun(
+        created.id,
+        { at: "2026-07-14T12:00:00.000Z", outcome: "succeeded" },
+        Date.parse("2026-07-14T12:00:00.000Z"),
+      );
+      expect(await rawGet(created.id)).toMatchObject({
+        schemaVersion: MANAGED_EXCHANGE_SCHEMA_VERSION,
+      });
+    },
+  );
 });
 
 describe("the unattended read is per entry", () => {
