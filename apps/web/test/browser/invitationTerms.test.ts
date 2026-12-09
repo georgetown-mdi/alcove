@@ -34,6 +34,7 @@ import {
 import {
   InvitationTerms,
   LESS_CERTAIN_TERMS_LINE,
+  ONE_FIELD_KEY_MARK,
 } from "@components/InvitationTerms";
 import { DIRECT_LESS_CERTAIN_REMEDY } from "@exchange/directExchangeModel";
 import { lessCertainInfoLabel } from "@components/LessCertainInfo";
@@ -756,7 +757,7 @@ describe("InvitationTerms: a key on one field", () => {
     await expect.element(toggle("SSN alone")).toBeInTheDocument();
     const lineIn = (name: string) =>
       Array.from(keyRow(name).querySelectorAll("p")).some(
-        (el) => el.textContent === ONE_FIELD_KEY_COPY.keyLine.uses,
+        (el) => el.textContent === ONE_FIELD_KEY_MARK.uses,
       );
     expect(lineIn("SSN alone")).toBe(true);
     // A lone date of birth is both less certain and on one field.
@@ -770,13 +771,11 @@ describe("InvitationTerms: a key on one field", () => {
     await userEvent.click(toggle("Matching strategies"));
     await expect
       .element(toggle("SSN alone"))
-      .toHaveAccessibleDescription(
-        `Matches on SSN ${ONE_FIELD_KEY_COPY.keyLine.uses}`,
-      );
+      .toHaveAccessibleDescription(`Matches on SSN ${ONE_FIELD_KEY_MARK.uses}`);
     await expect
       .element(toggle("DOB alone"))
       .toHaveAccessibleDescription(
-        `Matches on date of birth (less certain) ${ONE_FIELD_KEY_COPY.keyLine.uses}`,
+        `Matches on date of birth (less certain) ${ONE_FIELD_KEY_MARK.uses}`,
       );
     await expect
       .element(toggle("SSN + FN1"))
@@ -789,7 +788,7 @@ describe("InvitationTerms: a key on one field", () => {
     await expect.element(toggle("SSN + FN1")).toBeInTheDocument();
     for (const line of [
       ...Object.values(ONE_FIELD_KEY_COPY.termsLine),
-      ...Object.values(ONE_FIELD_KEY_COPY.keyLine),
+      ...Object.values(ONE_FIELD_KEY_MARK),
     ])
       expect(app.container.textContent).not.toContain(line);
   });
@@ -826,12 +825,10 @@ describe("InvitationTerms: a key on one field", () => {
       Array.from(keyRow(name).querySelectorAll("p"))
         .map((el) => el.textContent)
         .filter((text) =>
-          Object.values(ONE_FIELD_KEY_COPY.keyLine).some(
-            (line) => line === text,
-          ),
+          Object.values(ONE_FIELD_KEY_MARK).some((line) => line === text),
         );
-    expect(linesIn("two dates")).toEqual([ONE_FIELD_KEY_COPY.keyLine.mayUse]);
-    expect(linesIn("SSN alone")).toEqual([ONE_FIELD_KEY_COPY.keyLine.uses]);
+    expect(linesIn("two dates")).toEqual([ONE_FIELD_KEY_MARK.mayUse]);
+    expect(linesIn("SSN alone")).toEqual([ONE_FIELD_KEY_MARK.uses]);
   });
 });
 

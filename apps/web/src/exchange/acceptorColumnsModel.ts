@@ -843,11 +843,10 @@ export function acceptorHasIdentifierConflict(metadata: Metadata): boolean {
 /**
  * The Cleaning tab's Customize-menu attention state. The tab keeps its em-dash
  * placeholder until there is a REASON to review cleaning -- a silent-empty field (a transform
- * that drops every row), a dead key (a self-defeating adopted rule), or an
- * invalid/mid-edit step -- then it shows an amber attention value naming the failing
- * field count. The attention value itself decides nothing: what closes the launch is
- * the standardization gate a mid-edit step trips, and the linkage verdict a dead key
- * fails.
+ * that drops every row) or an invalid/mid-edit step -- then it shows an
+ * attention value naming the failing field count. The attention value itself
+ * decides nothing: what closes the launch is the standardization gate a mid-edit
+ * step trips.
  *
  * `rates` is the host's full-CSV coverage (null before the first sweep settles); a
  * pending sweep contributes no silent-empty count -- attention is computed only
@@ -856,31 +855,27 @@ export function acceptorHasIdentifierConflict(metadata: Metadata): boolean {
 interface AcceptorCleaningAttention {
   /** Whether the tab needs attention (any failing reason present). */
   needsAttention: boolean;
-  /** The number of fields failing (silent-empty or invalid), for the amber value.
-   * Zero when only a dead key drives attention (dead keys are counted separately and
-   * are the partner's to fix). */
+  /** The number of fields failing (silent-empty or invalid). */
   failingFieldCount: number;
   /** The Customize-menu fact string: undefined (em-dash) when no attention is
-   * needed, else the amber value naming the reason -- the failing-field count, the
-   * dead-key count, or the coverage-unavailable state. */
+   * needed, else the value naming the reason -- the failing-field count or the
+   * coverage-unavailable state. */
   railValue: string | undefined;
 }
 
 /**
  * Derive the Cleaning tab's attention state from the effective standardization, the
- * full-CSV coverage, the dead-key count, and whether the coverage sweep failed for
+ * full-CSV coverage, and whether the coverage sweep failed for
  * good. A field is "failing" when its transform drops every row ({@link isSilentEmpty})
  * or an authored step is invalid; the count de-duplicates by field name. A dead key
- * alone still raises attention (there is a reason to open the tab -- the dead-key
- * advisory renders there) but contributes no failing-FIELD count, since the acceptor
- * cannot fix it. A `coverageUnavailable` sweep (a deterministic coverage failure)
- * raises attention as the lowest-priority reason -- with no field or key count -- so
+ * raises none: the columns step states it, and the acceptor cannot fix it on
+ * this tab. A `coverageUnavailable` sweep (a deterministic coverage failure)
+ * raises attention as the lowest-priority reason -- with no field count -- so
  * the rail flags that the check could not run rather than staying silent.
  */
 export function acceptorCleaningAttention(
   standardization: Standardization,
   rates: ReadonlyMap<string, FieldValueCoverage> | null,
-  deadKeyCount: number,
   coverageUnavailable: boolean,
 ): AcceptorCleaningAttention {
   const failing = new Set<string>();
@@ -893,15 +888,12 @@ export function acceptorCleaningAttention(
     if (silentEmpty || invalid) failing.add(transformation.output);
   }
   const failingFieldCount = failing.size;
-  const needsAttention =
-    failingFieldCount > 0 || deadKeyCount > 0 || coverageUnavailable;
+  const needsAttention = failingFieldCount > 0 || coverageUnavailable;
   const railValue = !needsAttention
     ? undefined
     : failingFieldCount > 0
       ? `${failingFieldCount} field${failingFieldCount === 1 ? "" : "s"} failing`
-      : deadKeyCount > 0
-        ? `${deadKeyCount} key${deadKeyCount === 1 ? "" : "s"} to review`
-        : "Coverage unavailable";
+      : "Coverage unavailable";
   return { needsAttention, failingFieldCount, railValue };
 }
 

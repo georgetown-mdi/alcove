@@ -2082,7 +2082,6 @@ describe("acceptor cleaning attention", () => {
     const attention = acceptorCleaningAttention(
       satisfiable.editorState.standardization,
       new Map(),
-      0,
       false,
     );
     expect(attention.needsAttention).toBe(false);
@@ -2104,7 +2103,6 @@ describe("acceptor cleaning attention", () => {
     const attention = acceptorCleaningAttention(
       satisfiable.editorState.standardization,
       rates,
-      0,
       false,
     );
     expect(attention.needsAttention).toBe(true);
@@ -2112,38 +2110,15 @@ describe("acceptor cleaning attention", () => {
     expect(attention.railValue).toBe("1 field failing");
   });
 
-  test("a dead key alone raises attention without a failing-field count", () => {
-    const attention = acceptorCleaningAttention(
-      satisfiable.editorState.standardization,
-      new Map(),
-      1,
-      false,
-    );
-    expect(attention.needsAttention).toBe(true);
-    expect(attention.failingFieldCount).toBe(0);
-    expect(attention.railValue).toBe("1 key to review");
-  });
-
   test("an unavailable coverage sweep raises attention with a distinct rail value", () => {
     const attention = acceptorCleaningAttention(
       satisfiable.editorState.standardization,
       null,
-      0,
       true,
     );
     expect(attention.needsAttention).toBe(true);
     expect(attention.failingFieldCount).toBe(0);
     expect(attention.railValue).toBe("Coverage unavailable");
-  });
-
-  test("a dead key outranks an unavailable sweep in the rail value", () => {
-    const attention = acceptorCleaningAttention(
-      satisfiable.editorState.standardization,
-      null,
-      1,
-      true,
-    );
-    expect(attention.railValue).toBe("1 key to review");
   });
 });
 

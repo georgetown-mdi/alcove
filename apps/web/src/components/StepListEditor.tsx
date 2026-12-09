@@ -20,6 +20,7 @@ import {
   IconAlertTriangle,
   IconArrowDown,
   IconArrowUp,
+  IconInfoCircle,
   IconPlus,
   IconTrash,
 } from "@tabler/icons-react";
@@ -297,10 +298,10 @@ function StepRow({
           {inertCoalesce !== undefined && (
             <Alert
               role="note"
-              color="warn"
+              color="info"
               variant="light"
               p="xs"
-              icon={<IconAlertTriangle size={16} aria-hidden />}
+              icon={<IconInfoCircle size={16} aria-hidden />}
               data-testid="inert-coalesce-advice"
             >
               <Text size="xs">{INERT_COALESCE_ADVICE[inertCoalesce]}</Text>

@@ -9,7 +9,12 @@ import {
   Textarea,
   VisuallyHidden,
 } from "@mantine/core";
-import { IconAlertCircle, IconDownload, IconUpload } from "@tabler/icons-react";
+import {
+  IconAlertCircle,
+  IconDownload,
+  IconInfoCircle,
+  IconUpload,
+} from "@tabler/icons-react";
 
 import { sanitizeForDisplay } from "@alcove/core";
 
@@ -219,8 +224,8 @@ export function TermsImportExport({
         // announces the same text.
         <Alert
           role="note"
-          color="warn"
-          icon={<IconAlertCircle aria-hidden />}
+          color="info"
+          icon={<IconInfoCircle aria-hidden />}
           title="Some cleaning steps were not loaded"
         >
           {importConfirmation(imported)}

@@ -807,7 +807,7 @@ export interface SignedVerdictViewModel {
   /** What to do about a slot nothing outside the record anchors, and what an
    * anchoring value that reached neither certificate means. Empty when neither
    * applies. */
-  guidance: Array<string>;
+  guidance: Array<SignedGuidanceLine>;
   /** The standing note that the run identifier is reported, not
    * recomputed. */
   binderNote: string;
@@ -1123,41 +1123,62 @@ function runBindingRow(runBinding: SignedReceiptVerdictRunBinding): VerdictRow {
   return { ...row, explanation: `${row.explanation} ${PAIR_BY_STAMP}` };
 }
 
+/** One line of the signed verdict's guidance. `unmatched` marks a finding
+ * that the receipt is not tied to a party the operator named, which the page
+ * shows as a warning; the other lines say how to anchor a certificate and repeat
+ * the incomplete headline, so they are information. */
+export interface SignedGuidanceLine {
+  sentence: string;
+  unmatched: boolean;
+}
+
 // What to do about a certificate nothing outside the receipt vouches for, and what
 // a supplied anchor that reached neither certificate means, in this page's
 // vocabulary. Which of them a run has earned, and in what order, is the verdict's
 // decision.
-function guidanceLine(guidance: SignedReceiptVerdictGuidance): string {
+function guidanceLine(
+  guidance: SignedReceiptVerdictGuidance,
+): SignedGuidanceLine {
   switch (guidance.kind) {
     case "pinned-fingerprint-unmatched":
-      return (
-        "The fingerprint you pinned matches neither certificate in this " +
-        "signed receipt, so it is not a receipt from the party you pinned."
-      );
+      return {
+        sentence:
+          "The fingerprint you pinned matches neither certificate in this " +
+          "signed receipt, so it is not a receipt from the party you pinned.",
+        unmatched: true,
+      };
     case "named-local-identity-unmatched":
-      return (
-        "The certificate you supplied as your own matches neither certificate " +
-        "in this signed receipt, so it is not a receipt you signed."
-      );
+      return {
+        sentence:
+          "The certificate you supplied as your own matches neither certificate " +
+          "in this signed receipt, so it is not a receipt you signed.",
+        unmatched: true,
+      };
     case "resolved-local-identity-unmatched":
-      return (
-        "The certificate taken as your own matches neither certificate in " +
-        "this signed receipt, so it anchors neither. " +
-        `${OWN_IDENTITY_UNMATCHED_SENTENCE}.`
-      );
+      return {
+        sentence:
+          "The certificate taken as your own matches neither certificate in " +
+          "this signed receipt, so it anchors neither. " +
+          `${OWN_IDENTITY_UNMATCHED_SENTENCE}.`,
+        unmatched: true,
+      };
     case "no-certificate-anchored":
-      return (
-        "Nothing you supplied confirms whose certificates these are. Enter " +
-        "your partner's pinned fingerprint, and load your own exported " +
-        "certificate if one of these is yours."
-      );
+      return {
+        sentence:
+          "Nothing you supplied confirms whose certificates these are. Enter " +
+          "your partner's pinned fingerprint, and load your own exported " +
+          "certificate if one of these is yours.",
+        unmatched: false,
+      };
     case "certificate-unanchored":
-      return (
-        `To confirm who holds the ${guidance.role}'s certificate, enter that ` +
-        "party's pinned fingerprint, or load your own exported certificate if " +
-        "that certificate is yours. Until then the verdict stays short of " +
-        "verified."
-      );
+      return {
+        sentence:
+          `To confirm who holds the ${guidance.role}'s certificate, enter that ` +
+          "party's pinned fingerprint, or load your own exported certificate if " +
+          "that certificate is yours. Until then the verdict stays short of " +
+          "verified.",
+        unmatched: false,
+      };
   }
 }
 

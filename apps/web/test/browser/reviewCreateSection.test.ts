@@ -39,8 +39,6 @@ import type { ConnectionSettingsText } from "@recurring/managedConnectionSetting
 import type { EditedTermsWarning } from "@console/mountedConfiguration";
 import type { ReactNode } from "react";
 
-const INERT_COALESCE_NOTICE_NAME = "A default value will not be substituted";
-
 const csv: AcquiredCsv = {
   fileName: "clients.csv",
   sizeBytes: 1024,
@@ -119,8 +117,7 @@ function importedFromDocument(): InviterEditor {
 
 /** An editor whose first field's cleaning declares a coalesce with nothing ahead
  * of it in the pipeline that can empty the value, so the run substitutes it
- * nowhere it sits -- the same construction the unit suite drives
- * `inertCoalesceNotice` with. */
+ * nowhere it sits. */
 function withFirstPositionCoalesce(): InviterEditor {
   const editor = editorFromCsv("Dana Okafor", csv);
   const declared: AdvancedInviteDraft = {
@@ -192,18 +189,18 @@ describe("ReviewCreateSection: the rules the keys were selected with", () => {
   });
 });
 
-describe("ReviewCreateSection: the inert-coalesce notice", () => {
-  test("restates it where the terms are sealed, blocking nothing", async () => {
+describe("ReviewCreateSection: an unused default value", () => {
+  test("is not restated here, and blocks nothing", async () => {
+    // The step editor advises on the step where the default is set; terms
+    // with this shape are valid and run, so the create action stays available.
     render(withFirstPositionCoalesce());
 
     await expect
       .element(page.getByRole("heading", { name: "Review & create" }))
       .toBeInTheDocument();
-    await expect
-      .element(page.getByRole("note", { name: INERT_COALESCE_NOTICE_NAME }))
-      .toMatchTextContent("is never substituted where it sits");
-    // Advisory, not a refusal: terms with this shape are valid and run, so
-    // the create action stays available.
+    expect(document.body.textContent).not.toContain(
+      "A default value will not be substituted",
+    );
     await expect
       .element(page.getByRole("button", { name: "Create the invitation" }))
       .toBeEnabled();

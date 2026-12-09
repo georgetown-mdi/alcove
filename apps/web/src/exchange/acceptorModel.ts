@@ -134,10 +134,10 @@ export const ACCEPTOR_CLEANING_OPTIONAL = "Optional";
 
 /** The Customize group's single fact: a Cleaning tab that reads
  * {@link ACCEPTOR_CLEANING_OPTIONAL} until the columns step raises a reason to
- * review cleaning (silent-empty fields, dead keys, invalid steps), then an
- * amber attention value naming the count. Renders like the inviter's quiet
- * facts. `attention` is the derived fact string; its presence colors the row
- * amber. */
+ * review cleaning (silent-empty fields, invalid steps, or coverage that could not
+ * be checked), then an attention value naming it. Renders like the inviter's
+ * quiet facts. `attention` is the derived fact string; its presence colors the
+ * row as information. */
 export function acceptorRailFacts(attention?: string): Array<RailFact> {
   return [
     {

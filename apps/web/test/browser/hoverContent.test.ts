@@ -89,7 +89,7 @@ test("the cleaning preview's badges open their detail from the keyboard", async 
 
   await tabTo(
     (focused) =>
-      focused.getAttribute("aria-label")?.startsWith("Constraint warning") ===
+      focused.getAttribute("aria-label")?.startsWith("Constraint note") ===
       true,
   );
   await expect.element(page.getByRole("tooltip")).toBeVisible();

@@ -1,0 +1,5 @@
+# A dead key is stated on the columns step only, not on the Cleaning tab.
+- Two whole-file checks catch failures the sample cannot show: -> A whole-file check catches a failure the sample cannot show: a per-field coverage alarm when a transform leaves the field with no value for any row, a failure that otherwise looks like a genuine non-match.
+- a per-field coverage alarm when a transform leaves the field with no value for any row, a failure that otherwise looks like a genuine non-match. -> -
+- The alarm informs and does not block; -> The alarm informs and does not block.
+- a terms-derived advisory when a linkage key's own cleaning can never produce a value (for example a `parse_date` whose input format omits a component). -> A linkage key whose own cleaning can never produce a value (for example a `parse_date` whose input format omits a component) is stated once, on this step beside the column verdict, not on the Cleaning tab.

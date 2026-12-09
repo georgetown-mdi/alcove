@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { Alert, Button, PasswordInput } from "@mantine/core";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
 
 import { describeResolvedMatching } from "@alcove/core";
 
@@ -573,10 +573,11 @@ export function InviterExchangeSection({
 }
 
 /**
- * The warning a share screen shows when its invitation link was created on an
+ * What a share screen shows when its invitation link was created on an
  * address a partner elsewhere cannot open. A partner accepting from the command
  * line reads the code, which names no address of this page, so only the link
- * is limited for them.
+ * is limited for them, and the notice is information; a browser partner cannot
+ * accept at all, so theirs stays a warning.
  */
 function LimitedReachAlert({
   link,
@@ -589,23 +590,29 @@ function LimitedReachAlert({
   if (reach === "anywhere") return null;
   const where =
     reach === "thisComputer" ? "this computer" : "your local network";
+  if (partnerAcceptsByCli)
+    return (
+      <Alert
+        color="info"
+        icon={<IconInfoCircle aria-hidden />}
+        title="Send your partner the invitation as text"
+        role="status"
+        mb="md"
+      >
+        {`The link opens only on ${where}.`}
+      </Alert>
+    );
   return (
     <Alert
       color="warn"
       icon={<IconAlertTriangle aria-hidden />}
-      title={
-        partnerAcceptsByCli
-          ? `The link only works on ${where}`
-          : `This invitation only works on ${where}`
-      }
+      title={`This invitation only works on ${where}`}
       role="status"
       mb="md"
     >
-      {partnerAcceptsByCli
-        ? "Send your partner the invitation as text instead of the link."
-        : reach === "thisComputer"
-          ? "This page runs on your own computer, so a partner on another computer cannot accept. To exchange with them, create the invitation on an Alcove site both of you can reach."
-          : "This page runs on an address only your network reaches, so a partner outside it cannot accept. To exchange with them, create the invitation on an Alcove site both of you can reach."}
+      {reach === "thisComputer"
+        ? "This page runs on your own computer, so a partner on another computer cannot accept. To exchange with them, create the invitation on an Alcove site both of you can reach."
+        : "This page runs on an address only your network reaches, so a partner outside it cannot accept. To exchange with them, create the invitation on an Alcove site both of you can reach."}
     </Alert>
   );
 }

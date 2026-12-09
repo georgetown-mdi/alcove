@@ -1,11 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 
-import { Alert, Button, Stack, Text, TextInput } from "@mantine/core";
+import {
+  Alert,
+  Button,
+  Stack,
+  Text,
+  TextInput,
+  VisuallyHidden,
+} from "@mantine/core";
 import {
   IconAlertCircle,
-  IconAlertTriangle,
   IconCircleCheck,
   IconFileText,
+  IconInfoCircle,
 } from "@tabler/icons-react";
 import { Dropzone } from "@mantine/dropzone";
 
@@ -36,6 +43,7 @@ import { DisclosureSection } from "@components/DisclosureSection";
 import { importLinkageTermsDocument } from "@psi/linkageTermsIO";
 import { loadCSVFileOffMainThread } from "@psi/workers/csvParseController";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
+import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 import { useRequestGeneration } from "@utils/requestGeneration";
 
 import styles from "@styles/app.module.css";
@@ -167,27 +175,33 @@ interface ParsedCertificateState {
   alert?: string;
 }
 
+const ONE_CSV_NOTICE =
+  "Supply both the input and the result to open the commitments, or neither.";
+
 /** Shown at both call sites the one-CSV state reaches: the re-supply section
  * that owns the two inputs, and the work foot, where it says why a run that
- * would otherwise skip the reconstruction in silence is held back instead. */
-function OneCsvWarning() {
+ * would otherwise skip the reconstruction in silence is held back instead. The
+ * screen's one polite region announces it once. */
+function OneCsvNotice() {
   return (
-    <Text role="alert" c="warn" size="sm">
-      Supply both the input and the result to open the commitments, or neither.
+    <Text c="dimmed" size="sm">
+      {ONE_CSV_NOTICE}
     </Text>
   );
 }
 
+// An incomplete verdict is information: it checks a record, runs nothing, and
+// its copy says it is not a failure.
 const TONE_COLOR: Record<VerdictTone, StatusColour> = {
   verified: "success",
   failed: "error",
-  incomplete: "warn",
+  incomplete: "info",
 };
 
 function toneIcon(tone: VerdictTone): ReactNode {
   if (tone === "verified") return <IconCircleCheck aria-hidden />;
   if (tone === "failed") return <IconAlertCircle aria-hidden />;
-  return <IconAlertTriangle aria-hidden />;
+  return <IconInfoCircle aria-hidden />;
 }
 
 /** Reads a chosen file and parses its text, or returns the message the page
@@ -715,12 +729,23 @@ export function VerifyReceiptScreen() {
   // re-supplied CSVs, so a half-supplied pair blocks a run exactly when that leg
   // is the one that would run. A signed-record-only run never reads them.
   const oneCsvStarvesRun = recordReady && oneCsvSupplied;
+  const oneCsvAnnouncement = useDeferredAnnouncement(
+    oneCsvSupplied ? ONE_CSV_NOTICE : "",
+  );
 
   return (
     <WorkShell>
       <h1 tabIndex={-1} ref={headingRef}>
         Verify an exchange record
       </h1>
+      <VisuallyHidden
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="one-csv-announcement"
+      >
+        {oneCsvAnnouncement}
+      </VisuallyHidden>
       <p className={`${styles.small} ${styles.sub}`}>
         Check that an exchange record you kept agrees with the exchange it
         describes: it matches the input and result files you kept, the number of
@@ -788,7 +813,7 @@ export function VerifyReceiptScreen() {
               ? "Ready to verify the signed receipt."
               : "Load the exchange record and its keys, or a signed receipt, to verify."}
         </p>
-        {oneCsvStarvesRun && <OneCsvWarning />}
+        {oneCsvStarvesRun && <OneCsvNotice />}
       </div>
 
       {/* The verdict and any verify-time fault share one stable focus target. */}
@@ -870,8 +895,12 @@ export function VerifyReceiptScreen() {
               {signedVerdict.guidance.length > 0 && (
                 <Stack gap={4} mt="sm">
                   {signedVerdict.guidance.map((line) => (
-                    <Text key={line} size="xs" c="warn">
-                      {line}
+                    <Text
+                      key={line.sentence}
+                      size="xs"
+                      c={line.unmatched ? "warn" : "dimmed"}
+                    >
+                      {line.sentence}
                     </Text>
                   ))}
                 </Stack>
@@ -921,7 +950,7 @@ export function VerifyReceiptScreen() {
                 setDelimiterChoice(choice);
               }}
             />
-            {oneCsvSupplied && <OneCsvWarning />}
+            {oneCsvSupplied && <OneCsvNotice />}
             {/* Keyed by the exchange: a new record or keys file remounts these,
                 dropping the pasted text with the terms parsed from it. */}
             <TermsInput

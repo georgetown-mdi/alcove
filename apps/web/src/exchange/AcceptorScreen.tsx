@@ -15,8 +15,8 @@ import {
   Text,
   TextInput,
 } from "@mantine/core";
+import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
 import { Dropzone } from "@mantine/dropzone";
-import { IconAlertCircle } from "@tabler/icons-react";
 
 import { alertRoleFor } from "@theme";
 
@@ -1175,7 +1175,6 @@ function AcceptorInvitationScreen({
       ? acceptorCleaningAttention(
           editorState.standardization,
           rates,
-          verdict.deadKeyCount,
           ratesUnavailable,
         )
       : undefined;
@@ -1960,9 +1959,9 @@ function AcceptorInvitationScreen({
             {sanitizedNotice !== undefined && (
               <Alert
                 role="note"
-                color="warn"
+                color="info"
                 title={sanitizedNotice.title}
-                icon={<IconAlertCircle aria-hidden />}
+                icon={<IconInfoCircle aria-hidden />}
                 mt="md"
               >
                 {sanitizedNotice.message}
@@ -2133,7 +2132,6 @@ function AcceptorInvitationScreen({
               ratesPending={ratesPending}
               coverageUnavailable={ratesUnavailable}
               coverageRefusedColumns={coverageRefusedColumns}
-              deadKeyCount={verdict.deadKeyCount}
               cleaningResetKey={cleaningResetKey}
               withholdFanOut={cleaningFanOutRefusedUnder(linkageTerms)}
               {...(consoleSource !== undefined

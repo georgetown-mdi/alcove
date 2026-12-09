@@ -367,7 +367,7 @@ export function KeysTab({
                   checkbox()
                 )}
                 {oneField !== undefined && (
-                  <Text id={oneFieldId} size="xs" c="warn">
+                  <Text id={oneFieldId} size="xs" c="dimmed">
                     {ONE_FIELD_KEY_COPY.keyLine[oneField]}
                   </Text>
                 )}
@@ -462,14 +462,7 @@ export function KeysTab({
         />
       </Radio.Group>
       {runsSinglePassLink(editor.draft) && (
-        <Alert
-          color="warn"
-          title={SINGLE_PASS_DISCLOSURE_TITLE}
-          // Pinned so the consent-critical warning is announced on selection
-          // even if Mantine's default role changes.
-          role="alert"
-          mt="sm"
-        >
+        <Alert color="info" title={SINGLE_PASS_DISCLOSURE_TITLE} mt="sm">
           {SINGLE_PASS_TERMS_STATEMENT}
         </Alert>
       )}

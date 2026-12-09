@@ -83,10 +83,10 @@ function CleanedValue({
         >
           <Badge
             variant="light"
-            color="warn"
+            color="info"
             role="img"
             tabIndex={0}
-            aria-label={`Constraint warning: ${violation.detail}`}
+            aria-label={`Constraint note: ${violation.detail}`}
           >
             {violation.label}
           </Badge>

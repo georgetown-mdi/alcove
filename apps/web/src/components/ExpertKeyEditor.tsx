@@ -411,7 +411,7 @@ export function ExpertKeyEditor({
                 {/* Under the header rather than in its no-wrap group, and
                     outside the collapsed body, so it shows on a collapsed key. */}
                 {keyOneField !== undefined && (
-                  <Text id={keyOneFieldId} size="xs" c="warn">
+                  <Text id={keyOneFieldId} size="xs" c="dimmed">
                     {ONE_FIELD_KEY_COPY.keyLine[keyOneField]}
                   </Text>
                 )}

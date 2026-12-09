@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 
 import { Alert, Anchor, Button, Text, TextInput } from "@mantine/core";
+import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
 import { Dropzone } from "@mantine/dropzone";
-import { IconAlertCircle } from "@tabler/icons-react";
 import { getLogger } from "@alcove/core";
 
 import {
@@ -257,9 +257,9 @@ export function YourFileSection({
       )}
       {notice !== undefined && (
         <Alert
-          color="warn"
+          color="info"
           title={notice.title}
-          icon={<IconAlertCircle />}
+          icon={<IconInfoCircle aria-hidden />}
           mt="md"
         >
           <span style={{ whiteSpace: "pre-line" }}>{notice.message}</span>

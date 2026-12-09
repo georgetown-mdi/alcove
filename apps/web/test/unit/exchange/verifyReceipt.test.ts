@@ -1078,10 +1078,14 @@ describe("verifySignedRecord: one certificate anchored", () => {
     expect(responder.rows[0].status).toBe("Matches the fingerprint you pinned");
 
     expect(view.guidance).toHaveLength(1);
-    expect(view.guidance[0]).toContain(
+    expect(view.guidance[0]?.sentence).toContain(
       "To confirm who holds the initiator's certificate",
     );
-    expect(view.guidance[0]).toContain("the verdict stays short of verified");
+    expect(view.guidance[0]?.sentence).toContain(
+      "the verdict stays short of verified",
+    );
+    // It repeats the incomplete headline, so it shows as information.
+    expect(view.guidance[0]?.unmatched).toBe(false);
   });
 });
 
@@ -1114,10 +1118,14 @@ describe("verifySignedRecord: neither certificate anchored", () => {
       expect(party.rows[1].tone).toBe("verified");
       expect(party.rows[2].tone).toBe("verified");
     }
-    expect(view.guidance).toHaveLength(1);
-    expect(view.guidance[0]).toContain(
-      "Nothing you supplied confirms whose certificates these are.",
-    );
+    expect(view.guidance).toEqual([
+      {
+        sentence: expect.stringContaining(
+          "Nothing you supplied confirms whose certificates these are.",
+        ) as string,
+        unmatched: false,
+      },
+    ]);
   });
 });
 
@@ -1140,10 +1148,13 @@ describe("verifySignedRecord: an anchoring value matching neither certificate", 
 
     const view = signedVerdictViewModel(report);
     expect(view.headline.title).toBe("Signed receipt verification failed");
-    expect(view.guidance[0]).toBe(
-      "The fingerprint you pinned matches neither certificate in this " +
+    // A finding that the receipt is not tied to the pinned party, so a warning.
+    expect(view.guidance[0]).toEqual({
+      sentence:
+        "The fingerprint you pinned matches neither certificate in this " +
         "signed receipt, so it is not a receipt from the party you pinned.",
-    );
+      unmatched: true,
+    });
   });
 
   test("a rotated own certificate fails without recasting the correctly anchored partner slot", async () => {
@@ -1172,8 +1183,12 @@ describe("verifySignedRecord: an anchoring value matching neither certificate", 
       "Matches the fingerprint you pinned",
     );
     expect(view.guidance).toEqual([
-      "The certificate you supplied as your own matches neither " +
-        "certificate in this signed receipt, so it is not a receipt you signed.",
+      {
+        sentence:
+          "The certificate you supplied as your own matches neither " +
+          "certificate in this signed receipt, so it is not a receipt you signed.",
+        unmatched: true,
+      },
     ]);
   });
 

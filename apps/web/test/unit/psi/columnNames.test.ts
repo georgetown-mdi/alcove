@@ -159,6 +159,17 @@ describe("sanitizedColumnsAlert", () => {
     expect(alert.message).not.toContain("terms for this exchange");
   });
 
+  test("leaves out the declared-name sentence where no terms declare a name", () => {
+    // The quick exchange infers its terms from the header, so it has no
+    // declared name for the sentence to be about.
+    const alert = sanitizedColumnsAlert([1], { declaredNames: false });
+    expect(alert.message).not.toContain("metadata block");
+    expect(alert.message).toContain(
+      "where the exchange takes it from the header. Where that left two columns",
+    );
+    expect(alert.message).toContain("edit the header row");
+  });
+
   test("names the class rather than what the file held", () => {
     // The positions are the only thing the notice reports about the file. A
     // header that lost a tab and no text-direction character produces this same

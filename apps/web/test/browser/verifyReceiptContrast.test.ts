@@ -149,9 +149,10 @@ async function uploadTo(label: string, chosen: File): Promise<void> {
 /** Every element with a text node of its own matching `text`, each measured
  * against its floor. A text node matches when it contains `text`, or with
  * `exact` when it equals `text` once trimmed. */
-function measuredText(text: string, { exact = false } = {}) {
+function measuredText(text: string, { exact = false, visible = false } = {}) {
   const shown = [...app.container.querySelectorAll<HTMLElement>("*")].filter(
     (el) =>
+      !(visible && el.closest('[role="status"]')) &&
       [...el.childNodes].some(
         (node) =>
           node.nodeType === Node.TEXT_NODE &&
@@ -241,7 +242,9 @@ describe(
 
         expectSweepClean();
         // Shown in the re-supply section and again beside the disabled Verify.
-        const warnings = measuredText(ONE_CSV_WARNING);
+        // The screen's hidden polite region repeats the sentence for assistive
+        // technology and is not measured.
+        const warnings = measuredText(ONE_CSV_WARNING, { visible: true });
         expect(warnings).toHaveLength(2);
         for (const warning of warnings)
           expect(warning?.ratio).toBeGreaterThanOrEqual(4.5);
