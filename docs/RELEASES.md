@@ -46,7 +46,7 @@ Alcove has one product version, held in `apps/cli/package.json`, the canonical r
 
 Compatibility between the CLI and its core dependency is recorded by the lockfile and embedded in the Docker image; no separate compatibility matrix is maintained.
 
-The canonical release version is `0.9.0-beta.1`, the first prerelease of `0.9.0`; no release has been published yet. The release checks read a prerelease of `0.9.0` as `0.9.0`, so this prerelease resets the six record-format literals to their `v1` forms ([Reset the exchange-record format at 0.9.0](#reset-the-exchange-record-format-at-090)), and from it a record-format change bumps its version and adds a migration step. The wire format stays at its pre-release footing until the `1.0.0` release rather than ending it at publication, as specified in `docs/spec/FAN_OUT_MATCHING.md` (Wire-format deltas). The release checks below enforce both.
+The canonical release version is `0.9.0-beta.1`, the first prerelease of `0.9.0` and the only release published so far. The release checks read a prerelease of `0.9.0` as `0.9.0`, so this prerelease resets the six record-format literals to their `v1` forms ([Reset the exchange-record format at 0.9.0](#reset-the-exchange-record-format-at-090)), and from it a record-format change bumps its version and adds a migration step. The wire format stays at its pre-release footing until the `1.0.0` release rather than ending it at publication, as specified in `docs/spec/FAN_OUT_MATCHING.md` (Wire-format deltas). The release checks below enforce both.
 
 ## Release Artifacts
 
