@@ -22,6 +22,7 @@ import {
   relayRegistrarUnreachableRemedy,
   setOverLimitRemedy,
   singlePassOverLimitRemedy,
+  UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   IGNORE_FILES_OLDER_THAN_KEY,
   type FailureCause,
   type FailureCauseKind,
@@ -169,6 +170,7 @@ export const CLI_FAILURE_REMEDIES: {
   // The receive-deadline failure the timeout wraps names the inactivity limit
   // to raise, which the transport supplies.
   "key-exchange-timed-out": undefined,
+  "unread-messages-over-limit": () => UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
 };
 
 /**

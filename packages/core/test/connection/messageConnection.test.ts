@@ -17,6 +17,7 @@ import {
   MAX_FRAME_SIZE_BYTES,
   MAX_PSI_DECODE_ELEMENTS,
 } from "../../src/connection/frameSize";
+import { failureCauseOf } from "../../src/failureCause";
 import { matchedListPartByteBound } from "../../src/psi/matchedListParts";
 import {
   psiSetByteBound,
@@ -108,7 +109,7 @@ test("buffered messages drain before a clean close rejects receive", async () =>
   await expect(b.receive()).rejects.toBeInstanceOf(ConnectionError);
 });
 
-test("exceeding capacity fails the connection as a protocol violation", async () => {
+test("exceeding capacity fails the connection with the unread-messages cause at the count bound", async () => {
   const [a, b] = createMessagePipe({ capacity: 2 });
   await a.send("1");
   await a.send("2");
@@ -116,15 +117,24 @@ test("exceeding capacity fails the connection as a protocol violation", async ()
   await Promise.resolve();
   // The frames buffered before the overflow drain first (the abnormal-tail
   // rule: receive() returns an already-arrived frame ahead of a terminal
-  // error); the protocol violation then raises once they are drained.
+  // error); the overflow then raises once they are drained.
   expect(await b.receive()).toBe("1");
   expect(await b.receive()).toBe("2");
-  await expectRejectionKind(b.receive(), "protocol");
+  const refusal = await expectRejectionKind(b.receive(), "transport");
+  expect(failureCauseOf(refusal)).toEqual({
+    kind: "unread-messages-over-limit",
+    limit: "messages",
+    limitMessages: 2,
+  });
+  expect(refusal.message).toBe(
+    "Messages from your partner arrived faster than this computer read " +
+      "them, and the unread messages went over the limit of 2 messages.",
+  );
 });
 
 // --- the byte bound on the inbound queue -------------------------------------
 
-test("frames under the count bound but over the byte bound fail the connection as a protocol violation", async () => {
+test("frames under the count bound but over the byte bound fail the connection with the unread-messages cause", async () => {
   const [a, b] = createMessagePipe({ byteCapacity: 10 });
   await a.send(new Uint8Array(4));
   await a.send(new Uint8Array(4));
@@ -132,10 +142,15 @@ test("frames under the count bound but over the byte bound fail the connection a
   await Promise.resolve();
   expect(await b.receive()).toHaveLength(4);
   expect(await b.receive()).toHaveLength(4);
-  const refusal = b.receive();
-  await expectRejectionKind(refusal, "protocol");
-  await expect(refusal).rejects.toThrow(
-    "inbound buffer overflow: over the 10-byte bound on unconsumed messages",
+  const refusal = await expectRejectionKind(b.receive(), "transport");
+  expect(failureCauseOf(refusal)).toEqual({
+    kind: "unread-messages-over-limit",
+    limit: "bytes",
+    limitBytes: 10,
+  });
+  expect(refusal.message).toBe(
+    "Messages from your partner arrived faster than this computer read " +
+      "them, and the unread messages went over the limit of 10 bytes.",
   );
 });
 
@@ -158,7 +173,7 @@ test("a frame over the byte bound is queued when it arrives at an empty queue", 
   controls.deliver(new Uint8Array(100), 100);
   controls.deliver(new Uint8Array(1), 1); // behind a queued frame: refused
   expect(await conn.receive()).toHaveLength(100);
-  await expectRejectionKind(conn.receive(), "protocol");
+  await expectRejectionKind(conn.receive(), "transport");
 });
 
 test("a frame handed to a parked receive is not counted against the byte bound", async () => {
@@ -189,7 +204,7 @@ test("a held byte bound admits frames up to it, never lowers the bound, and clea
   controls.deliver(new Uint8Array(6), 6);
   controls.deliver(new Uint8Array(6), 6); // 12 bytes queued, over the built 10
   expect(await conn.receive()).toHaveLength(6);
-  await expectRejectionKind(conn.receive(), "protocol");
+  await expectRejectionKind(conn.receive(), "transport");
 });
 
 test("clearing a held byte bound under frames the built bound would not have admitted fails the connection and drops them", async () => {
@@ -204,10 +219,8 @@ test("clearing a held byte bound under frames the built bound would not have adm
     refusal = error;
   }
   expect(refusal).toBeInstanceOf(ConnectionError);
-  expect((refusal as ConnectionError).kind).toBe("protocol");
-  expect(String(refusal)).toContain(
-    "inbound buffer overflow: over the 10-byte bound",
-  );
+  expect((refusal as ConnectionError).kind).toBe("transport");
+  expect(String(refusal)).toContain("went over the limit of 10 bytes");
   await expect(conn.receive()).rejects.toBe(refusal);
 });
 
@@ -225,9 +238,7 @@ test("clearing a held byte bound on a connection that overflowed it raises that 
     refusal = error;
   }
   expect(refusal).toBeInstanceOf(ConnectionError);
-  expect(String(refusal)).toContain(
-    "inbound buffer overflow: over the 20-byte bound",
-  );
+  expect(String(refusal)).toContain("went over the limit of 20 bytes");
   await expect(conn.terminated()).resolves.toBe(refusal);
   await expect(conn.receive()).rejects.toBe(refusal);
 });
@@ -301,7 +312,7 @@ test("a structured message is charged the length it was received at, as a binary
   controls.deliver({ data: new Uint8Array(0) }, 3); // 11 bytes queued
   expect(await conn.receive()).toEqual({ type: "hello" });
   expect(await conn.receive()).toBe("text");
-  await expectRejectionKind(conn.receive(), "protocol");
+  await expectRejectionKind(conn.receive(), "transport");
 });
 
 test("a message delivered without its received length fails the connection", async () => {
@@ -328,7 +339,7 @@ test("the default byte bound holds the count-only crossing at the per-frame boun
   controls.deliver({ late: true }, 1);
   for (let frame = 0; frame < crossing; frame++)
     expect(await conn.receive()).toHaveProperty("part");
-  await expectRejectionKind(conn.receive(), "protocol");
+  await expectRejectionKind(conn.receive(), "transport");
 });
 
 // The parts a PSI set of `elements` takes on an encrypted WebRTC connection at
@@ -836,14 +847,15 @@ test("data consumer (deliver): inbound overflow latches without throwing into em
 
   // The frames buffered before the overflow ("1"/"2") drain first under the
   // abnormal-tail rule: receive() returns each already-arrived frame before the
-  // latched protocol error raises.
+  // latched overflow raises.
   expect(await connB.receive()).toBe("1");
   expect(await connB.receive()).toBe("2");
 
   // Once the buffer is drained, the absorbed overflow raises as a sticky
-  // terminal protocol error -- confirming the consumer latched rather than
-  // threw, and that the latch is sticky across further calls.
-  const err = await expectRejectionKind(connB.receive(), "protocol");
+  // terminal error -- confirming the consumer latched rather than threw, and
+  // that the latch is sticky across further calls.
+  const err = await expectRejectionKind(connB.receive(), "transport");
+  expect(failureCauseOf(err)?.kind).toBe("unread-messages-over-limit");
   await expect(connB.receive()).rejects.toBe(err);
 });
 

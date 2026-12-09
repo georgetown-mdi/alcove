@@ -1,6 +1,11 @@
 import { describe, expect, test } from "vitest";
 
-import { RoundSetLimitError, statesItsOwnNextStep } from "../src/errors";
+import {
+  ConnectionError,
+  RoundSetLimitError,
+  statesItsOwnNextStep,
+} from "../src/errors";
+import { classifyFailure } from "../src/failureClass";
 import {
   CLEAN_DIRECTORY_RESTART_REMEDY,
   FAILURE_CAUSE_KINDS,
@@ -17,6 +22,8 @@ import {
   setOverLimitError,
   setOverLimitRemedy,
   singlePassOverLimitRemedy,
+  UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
+  unreadMessagesOverLimitError,
   type FailureCause,
   type FailureCauseKind,
   type FailureCauseOfKind,
@@ -249,6 +256,14 @@ const SAMPLES: {
   ],
   "shared-name-at-entry": [{ kind: "shared-name-at-entry" }],
   "key-exchange-timed-out": [{ kind: "key-exchange-timed-out" }],
+  "unread-messages-over-limit": [
+    {
+      kind: "unread-messages-over-limit",
+      limit: "bytes",
+      limitBytes: 1_879_048_192,
+    },
+    { kind: "unread-messages-over-limit", limit: "messages", limitMessages: 1 },
+  ],
 };
 
 const allSamples: FailureCause[] = Object.values(SAMPLES).flat();
@@ -371,6 +386,32 @@ describe("the failure-cause catalog", () => {
     );
     expect(failureCauseSentence(SAMPLES["key-exchange-timed-out"][0])).toBe(
       "Your partner did not answer in time during the key exchange.",
+    );
+    const [unreadBytes, unreadMessage] = SAMPLES["unread-messages-over-limit"];
+    expect(failureCauseSentence(unreadBytes)).toBe(
+      "Messages from your partner arrived faster than this computer read them, and the unread messages went over the limit of 1,879,048,192 bytes.",
+    );
+    expect(failureCauseSentence(unreadMessage)).toBe(
+      "Messages from your partner arrived faster than this computer read them, and the unread messages went over the limit of 1 message.",
+    );
+  });
+
+  test("unread messages over a bound are a transport failure, which a retry can get past, stating the sentence", () => {
+    const error = unreadMessagesOverLimitError({
+      limit: "messages",
+      limitMessages: 1_024,
+    });
+    expect(error).toBeInstanceOf(ConnectionError);
+    expect(error.kind).toBe("transport");
+    expect(classifyFailure(error)).toBe("unavailable");
+    expect(failureCauseOf(error)).toEqual({
+      kind: "unread-messages-over-limit",
+      limit: "messages",
+      limitMessages: 1_024,
+    });
+    expect(error.message).toBe(failureCauseSentence(failureCauseOf(error)!));
+    expect(UNREAD_MESSAGES_OVER_LIMIT_REMEDY).toBe(
+      "Run the exchange again when this computer is less busy, or on a faster computer.",
     );
   });
 
@@ -989,6 +1030,22 @@ describe("failureCauseFromUntrusted", () => {
     [
       "a negative spent sequence number",
       { kind: "message-write-unconfirmed", failure: "sequence-spent", seq: -1 },
+    ],
+    [
+      "an unread-message bound off the list",
+      { kind: "unread-messages-over-limit", limit: "frames", limitBytes: 1 },
+    ],
+    [
+      "an unread-byte bound with the other bound's fact",
+      { kind: "unread-messages-over-limit", limit: "bytes", limitMessages: 1 },
+    ],
+    [
+      "a fractional unread-message bound",
+      {
+        kind: "unread-messages-over-limit",
+        limit: "messages",
+        limitMessages: 1.5,
+      },
     ],
     ["an array", ["partner-never-arrived"]],
     ["a string", "partner-never-arrived"],

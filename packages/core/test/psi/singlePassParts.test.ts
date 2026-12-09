@@ -17,6 +17,7 @@ import {
   singlePassRequestByteCap,
 } from "../../src/psi/singlePassSizing";
 import { ConnectionError, PartnerProtocolRefusalError } from "../../src/errors";
+import { failureCauseOf } from "../../src/failureCause";
 import {
   decodeSinglePassReply,
   decodeSinglePassReplyTail,
@@ -466,9 +467,11 @@ test("a partner sending past the raised queue bound is still refused", async () 
   });
   expect(raised).toBeGreaterThan(LOWERED_QUEUE_BYTES);
   expect(error).toBeInstanceOf(ConnectionError);
-  expect(String(error)).toContain(
-    `inbound buffer overflow: over the ${raised}-byte bound`,
-  );
+  expect(failureCauseOf(error)).toEqual({
+    kind: "unread-messages-over-limit",
+    limit: "bytes",
+    limitBytes: raised,
+  });
 });
 
 test("a partner sending past the raised queue bound behind a reply under its cap is refused with that overflow at the restore", async () => {
@@ -503,9 +506,11 @@ test("a partner sending past the raised queue bound behind a reply under its cap
   // refuses it.
   expect(leftQueued).toBeGreaterThan(LOWERED_QUEUE_BYTES);
   expect(error).toBeInstanceOf(ConnectionError);
-  expect(String(error)).toContain(
-    `inbound buffer overflow: over the ${raised}-byte bound`,
-  );
+  expect(failureCauseOf(error)).toEqual({
+    kind: "unread-messages-over-limit",
+    limit: "bytes",
+    limitBytes: raised,
+  });
 });
 
 test("the receiver raises its queue bound only after the request's last part is sent", async () => {
@@ -638,10 +643,12 @@ test("a partner keeping frames queued past the built bound through the reply is 
 
   expect(mostQueuedAtRestore).toBeGreaterThan(LOWERED_QUEUE_BYTES);
   expect(error).toBeInstanceOf(ConnectionError);
-  expect((error as ConnectionError).kind).toBe("protocol");
-  expect(String(error)).toContain(
-    `inbound buffer overflow: over the ${LOWERED_QUEUE_BYTES}-byte bound`,
-  );
+  expect((error as ConnectionError).kind).toBe("transport");
+  expect(failureCauseOf(error)).toEqual({
+    kind: "unread-messages-over-limit",
+    limit: "bytes",
+    limitBytes: LOWERED_QUEUE_BYTES,
+  });
 });
 
 // One first-name row per name, prepared as `identity` for a single-pass run.

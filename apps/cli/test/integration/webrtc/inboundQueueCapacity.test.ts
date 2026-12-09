@@ -1,6 +1,7 @@
 import PSI from "@openmined/psi.js";
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 
+import { failureCauseOf } from "@alcove/core";
 import {
   MAX_PSI_SET_WEBRTC_FRAMES,
   countOnlyRunAheadBytes,
@@ -103,5 +104,7 @@ test("the same crossing overflows a queue one frame smaller", async () => {
 
   expect(outcome.inviter.status).toBe("rejected");
   if (outcome.inviter.status === "rejected")
-    expect(String(outcome.inviter.reason)).toMatch(/inbound buffer overflow/);
+    expect(failureCauseOf(outcome.inviter.reason)?.kind).toBe(
+      "unread-messages-over-limit",
+    );
 }, 180_000);

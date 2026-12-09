@@ -205,6 +205,18 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
       : { kind: "message-write-unconfirmed", failure: cause.failure },
   "shared-name-at-entry": () => ({ kind: "shared-name-at-entry" }),
   "key-exchange-timed-out": () => ({ kind: "key-exchange-timed-out" }),
+  "unread-messages-over-limit": (cause) =>
+    cause.limit === "bytes"
+      ? {
+          kind: "unread-messages-over-limit",
+          limit: cause.limit,
+          limitBytes: toStreamCount(cause.limitBytes),
+        }
+      : {
+          kind: "unread-messages-over-limit",
+          limit: cause.limit,
+          limitMessages: toStreamCount(cause.limitMessages),
+        },
 };
 
 /** Every cause kind the stream states: the keys of {@link FAILURE_CAUSE_STREAM_FIELDS}. */

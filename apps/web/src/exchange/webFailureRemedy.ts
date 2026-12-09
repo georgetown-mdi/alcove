@@ -8,6 +8,7 @@ import {
   MATCHES_OVER_LIMIT_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
+  UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseOf,
   relayRegistrarUnreachableRemedy,
   sanitizeErrorForDisplay,
@@ -27,6 +28,11 @@ import type {
   FailureCauseKind,
   FailureCauseOfKind,
 } from "@alcove/core";
+
+/** The title over a run whose partner's messages arrived faster than this
+ * computer read them; shared by the one-shot exchange and the console. */
+export const UNREAD_MESSAGES_OVER_LIMIT_TITLE =
+  "This computer could not keep up with your partner";
 
 const NEW_INVITATION_STEP =
   "Ask your partner for a new invitation, or start over and create one for " +
@@ -67,6 +73,7 @@ const WEB_FAILURE_REMEDIES: {
   "shared-name-at-entry": undefined,
   // A handshake timeout is stated by this app's connection copy.
   "key-exchange-timed-out": undefined,
+  "unread-messages-over-limit": () => UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
 };
 
 /** The web app's remedy for `cause`, else `undefined`. */

@@ -10,11 +10,14 @@ import {
   MATCHES_OVER_LIMIT_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
+  UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseSentence,
   relayRegistrarUnreachableRemedy,
   setOverLimitRemedy,
   singlePassOverLimitRemedy,
 } from "@alcove/core";
+
+import { UNREAD_MESSAGES_OVER_LIMIT_TITLE } from "@exchange/webFailureRemedy";
 
 import {
   PARTNER_STOPPED_RESPONDING_TITLE,
@@ -251,6 +254,10 @@ const CONSOLE_FAILURE_REMEDIES: {
   // The swept case is consoleSweptHandshakeTimeout's; any other run takes the
   // generic failure copy with the CLI's report.
   "key-exchange-timed-out": undefined,
+  "unread-messages-over-limit": () => ({
+    title: UNREAD_MESSAGES_OVER_LIMIT_TITLE,
+    remedy: UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
+  }),
 };
 
 /**

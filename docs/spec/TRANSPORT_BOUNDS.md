@@ -352,7 +352,7 @@ Its other half is the reassembler that applies the bounds, which differs by tran
 The web transport decodes through PeerJS's own reassembly, so its half wraps PeerJS's internals and lives with that transport, in `apps/web/src/psi/transport/boundedReassembly.ts`.
 The CLI transport owns its reassembler outright, and that reassembler is in `@alcove/core` too: `BoundedInboundFrames` (`packages/core/src/connection/webrtcInboundBounds.ts`), which takes no limit from its caller and decodes through core's PeerJS framing (`packages/core/src/connection/peerjsWire.ts`).
 The werift socket that feeds it datagrams stays with the CLI transport (`apps/cli/src/connection/webrtc/`).
-The control bounds the receive path on several axes, each a fixed constant (not a configurable option, since a configurable bound risks being raised to reintroduce the denial of service) and each fail-closed with a terminal `protocol` `ConnectionError` -- the same class as core's inbound-buffer overflow, since every bound sits far above any legitimate frame so an over-bound frame is never benign.
+The control bounds the receive path on several axes, each a fixed constant (not a configurable option, since a configurable bound risks being raised to reintroduce the denial of service) and each fail-closed with a terminal `protocol` `ConnectionError`, since every bound sits far above any legitimate frame so an over-bound frame is never benign.
 Each refusal names the rule that fired -- the nesting-depth cap, the per-string cap, the byte-backed-elements check, the cumulative element rule, or the map-key rule -- so the failure an operator (or a support thread) reads identifies the control that refused the frame.
 The wording of those five rules is rendered once in `@alcove/core` (`describeFrameStructureRefusal`), so both transport halves word each of them identically, and is composed from that rule's own fixed limit: no length, count, depth, or byte the peer chose reaches an operator through it.
 (The wire-byte and chunk-count caps below compose their own predicates at each transport, from the same fixed limits.)
@@ -545,7 +545,7 @@ The other runs the set maximum bounds are shorter: a single PSI set is three fra
 Through the PSI phase the partner sends a still-working frame at least every 30 s ([WEBRTC_TRANSPORT.md, The wait through a partner's PSI step](WEBRTC_TRANSPORT.md#the-wait-through-a-partners-psi-step)), and a party running its own operation does not receive them.
 At each interval of its own the party reads and drops the frames at the head of the queue whose received length is one of a still-working frame's four lengths ([PROTOCOL.md, The still-working frame](PROTOCOL.md#the-still-working-frame)), and stops at the first frame of another length; a frame of one of those lengths that is not a still-working frame is held and read next, in order.
 Still-working frames queued behind a data frame are not drained: they wait until the consumer reads that frame.
-No bound is added or raised for them: each is charged against the count bound, 1024 messages, and the byte bound above like any frame, and a frame past either fails the connection with the inbound-buffer-overflow `protocol` error.
+No bound is added or raised for them: each is charged against the count bound, 1024 messages, and the byte bound above like any frame, and a frame past either fails the connection with the unread-messages failure below.
 
 **The single-pass reply in parts.**
 Single-pass message 2 in parts is its setup, response and tail sent back to back, with no receive between ([PROTOCOL.md, Single-pass messages in parts](PROTOCOL.md#single-pass-messages-in-parts)).
@@ -556,7 +556,7 @@ The frames are `floor((cap - 8) / part) + 3`, where `part` is the set bytes one 
 The bound is never lowered below the default.
 It passes the default only when the reply's sets fill four parts or more, and there it is under twice the reply cap, which the terms-exchange memory check weighs at three times the cap while the reply is read ([Memory a message in parts takes](#memory-a-message-in-parts-takes)).
 The check weighs reading the reply and matching it as alternatives, taking the larger, so what stays queued while the receiver matches is held to the bound the queue was built with.
-At the restore, frames already queued that the restored bound would not have admitted fail the connection with the same `protocol` refusal a frame past the bound gets, and are dropped, so the run ends on the receiver with no result.
+At the restore, frames already queued that the restored bound would not have admitted fail the connection with the same failure a frame past the bound gets, and are dropped, so the run ends on the receiver with no result.
 Frames queued within the restored bound stay queued through the match, including frames the raised bound alone admitted, and are read at the next receive, where a frame that is not the message the receiver expects next is refused.
 On a connection that failed from the inbound overflow, such as one a frame past the raised bound failed while the reply was still queued, the restore drops the queued frames and raises that overflow; on one that failed otherwise, the frames within the restored bound stay queued, and a receive reads them before the failure is raised; when the queued frames exceed the restored bound, all of them are dropped and the restore raises the connection's own failure.
 A run does not read them: the receiver's PSI step stops when its connection ends, so a frame kept this way, a partner's abort included, is not read, and the run reports the connection's failure, a stated limit of the restore.
@@ -569,9 +569,13 @@ It also runs a conforming exchange in parts on a queue at the count-only bound t
 Two streams no agreed term bounds are read as they arrive.
 The joiner reads the starter's mapped-element list before it resolves the last round, since the starter sends the list once it has resolved the round itself.
 The responder's payload receive is registered in the same synchronous turn as its preparation, so no payload frame waits in the queue behind that preparation.
-Their parts stay in the queue only while the consumer takes each one more slowly than the channel delivers the next, and a stream that reaches the bound that way is refused as any other run is.
+Their parts stay in the queue only while the consumer takes each one more slowly than the channel delivers the next, and a stream that reaches the bound that way fails as any other run does.
 A frame that arrives at an empty queue, or that a waiting receive takes, is admitted whatever its size, so the queue refuses no frame the per-frame bound admits.
-A frame that would take the queue past either bound fails the connection as a terminal `protocol` `ConnectionError`, the same refusal at both bounds; the frames queued before it are still received first.
+A frame that would take the queue past either bound fails the connection as a terminal `transport` `ConnectionError` holding the `unread-messages-over-limit` cause, which states the bound passed ([CLI_EVENTS.md](CLI_EVENTS.md#the-failure-cause)), the same failure at both bounds; the frames queued before it are still received first.
+Neither bound tells a reader that fell behind a partner following the protocol from a partner sending out of turn.
+A stream above reaches the byte bound while its consumer is slower than the channel, and still-working frames, one every 30 s, queued behind a data frame the consumer has not read reach the count bound after about eight and a half hours.
+So the failure is no refusal: the command-line application exits 69, and each application offers to run the exchange again.
+In a browser, a failure of either bound during the key exchange is reported as a trust failure, as a `protocol` failure from the unauthenticated partner is (`apps/web/src/psi/authenticateExchange.ts`).
 The default bound holds on every `QueuedMessageConnection` the command-line application opens, the WebSocket relay path included, and on file-sync, whose read-ahead keeps the queue to `MAX_FRAME_SIZE_BYTES`, under it; `messageConnection.test.ts` holds the two in that order.
 The browser's data channel and WebSocket relay path take the browser bound.
 `messageConnection.test.ts` also pins the bound with a small injected limit: frames under the count bound whose bytes pass it are refused, frames within both are received, a frame over it arriving at an empty queue is received, and a message delivered without its length fails the connection.
