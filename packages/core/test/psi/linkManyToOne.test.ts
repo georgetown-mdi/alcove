@@ -1194,7 +1194,7 @@ test("rows of a group the resolver dropped stay eligible for a later key", async
 // A party omits its grouping for a round in which each of its matched positions
 // is the only one its record owns, which every deduplicating round of
 // single-valued keys is, so such a round puts on both frames what the
-// single-valued cascade puts there (docs/spec/PROTOCOL.md, An absent grouping
+// single-valued cascade puts there (docs/spec/FAN_OUT_CASCADE.md, An absent grouping
 // is all ones). The cases below pin that, and pin the local checks a grouping
 // arriving on either frame is held to.
 

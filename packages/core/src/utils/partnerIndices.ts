@@ -309,7 +309,7 @@ export function assertPartnerIndices(
  * A rank stands for whichever of the two the round's frames left this party
  * holding: one of the partner's records where its grouping named the owners of
  * each matched position, and the whole group behind one matched position where
- * that grouping was absent (docs/spec/PROTOCOL.md, An absent grouping is all
+ * that grouping was absent (docs/spec/FAN_OUT_CASCADE.md, An absent grouping is all
  * ones). Either way it is a set of the partner's records this party's own
  * resolution accepted with one of its own, which is what the check reads.
  *

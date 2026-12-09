@@ -72,7 +72,7 @@ function expectAgreement(run: CascadeRun): void {
 // The whole sweep rests on one property of the round's construction: one
 // record's candidates are contiguous and records ascend, so ascending position
 // order is ascending own-row order and a run's rank is its record's rank
-// (docs/spec/PROTOCOL.md, The round's candidate list is row-major).
+// (docs/spec/FAN_OUT_CASCADE.md, The round's candidate list is row-major).
 
 test("a record's candidates are contiguous and records ascend", () => {
   const [values, rows] = removeDuplicatesAndUndefineds([
@@ -253,7 +253,7 @@ test("the discarded record is in no mapped-element list and no later round", asy
 });
 
 // --- the normative double-match case ------------------------------------------
-// docs/spec/PROTOCOL.md, The normative double-match case. S0 = {ab, cd},
+// docs/spec/FAN_OUT_CASCADE.md, The normative double-match case. S0 = {ab, cd},
 // S1 = {ef}; R0 = {ab}, R1 = {cd, ef}. Every value occurs once within its own
 // party's round, so none is dropped for ambiguity, and the candidate pairs are
 // (S0, R0), (S0, R1), (S1, R1).
@@ -382,7 +382,7 @@ test("a deduplicating party no producer widened still omits its grouping", async
 // A cascade round states, per accepted record, the SET of the partner's
 // positions that record's accepted pairs rest on, so an accepted pair set no
 // single canonical position could name is reported rather than refused
-// (docs/spec/PROTOCOL.md, The final mapped-element entry names the positions
+// (docs/spec/FAN_OUT_CASCADE.md, The final mapped-element entry names the positions
 // its record's pairs rest on). Each shape below reaches one of those forms, and
 // each is asserted to resolve on BOTH parties, to the same pairs, in both role
 // assignments.

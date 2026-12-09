@@ -95,21 +95,21 @@ sections below settle, and what the realization implements.
 
 ## Where the design landed
 
-PROTOCOL.md holds that per-round design, for a candidate set from any
-producer.
-[Per-round candidacy under cascade](../spec/PROTOCOL.md#per-round-candidacy-under-cascade)
-opens it, and the four subsections after it fix the frame extension and its
+[FAN_OUT_CASCADE.md](../spec/FAN_OUT_CASCADE.md) holds that per-round design,
+for a candidate set from any producer.
+[Per-round candidacy under cascade](../spec/FAN_OUT_CASCADE.md#per-round-candidacy-under-cascade)
+opens it, and the three sections after it fix the frame extension and its
 checks
-([The per-round grouping the two frames hold](../spec/PROTOCOL.md#the-per-round-grouping-the-two-frames-hold)),
-[the normative double-match case](../spec/PROTOCOL.md#the-normative-double-match-case),
-[what the cascade realization owes](../spec/PROTOCOL.md#what-the-cascade-realization-owes),
+([The per-round grouping the two frames hold](../spec/FAN_OUT_CASCADE.md#the-per-round-grouping-the-two-frames-hold)),
+[the normative double-match case](../spec/FAN_OUT_CASCADE.md#the-normative-double-match-case),
 and
-[the combinations that stay unsupported](../spec/FAN_OUT_MATCHING.md#the-combinations-that-stay-unsupported).
-The disclosure the grouping pays is a row of
-[The disclosure delta fan-out pays](../spec/FAN_OUT_MATCHING.md#the-disclosure-delta-fan-out-pays)
-and its version consequence a paragraph of
-[Wire-format deltas](../spec/FAN_OUT_MATCHING.md#wire-format-deltas-existing-frames-only-and-no-version-bump),
-both sections above it. One reason stated above is
+[what the cascade realization owes](../spec/FAN_OUT_CASCADE.md#what-the-cascade-realization-owes).
+[The combinations that stay unsupported](../spec/FAN_OUT_MATCHING.md#the-combinations-that-stay-unsupported)
+are in FAN_OUT_MATCHING.md, as are the disclosure the grouping pays, a row of
+[The disclosure delta fan-out pays](../spec/FAN_OUT_MATCHING.md#the-disclosure-delta-fan-out-pays),
+and its version consequence, a paragraph of
+[Wire-format deltas](../spec/FAN_OUT_MATCHING.md#wire-format-deltas-existing-frames-only-and-no-version-bump).
+One reason stated above is
 corrected there: round `j + 1`'s candidate sets do not diverge, each party
 computing its own removals from its own round output and its own incidence,
 and what a party cannot compute alone is the round's accepted pair set. The
@@ -131,9 +131,9 @@ ground that both parties commit over the association table, so a table that
 depends on which strategy produced it invites a divergence claim between
 partners.
 
-[PROTOCOL.md](../spec/PROTOCOL.md#the-per-round-grouping-the-two-frames-hold)
+[FAN_OUT_CASCADE.md](../spec/FAN_OUT_CASCADE.md#the-per-round-grouping-the-two-frames-hold)
 holds the extended entry and the preconditions the pass reads it under, and
-[the normative double-match case](../spec/PROTOCOL.md#the-normative-double-match-case)
+[the normative double-match case](../spec/FAN_OUT_CASCADE.md#the-normative-double-match-case)
 holds a worked case of each shape; this note does not restate them. The finding above is
 unaffected: what cannot ride the final exchange is still the grouping, and
 what the final pass states is the resolution the per-round grouping already

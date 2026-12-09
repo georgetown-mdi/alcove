@@ -23,7 +23,7 @@ import { runCascade, runSinglePass, tablesOf } from "../utils/support";
 // clusters its readers derive as well.
 const clustersOf = (table: AssociationTable) => entityClusters(table);
 
-// The differential conformance vectors docs/spec/PROTOCOL.md requires as a
+// The differential conformance vectors docs/spec/FAN_OUT_CASCADE.md requires as a
 // MUST (What the cascade realization owes): fixed inputs run through BOTH
 // strategies, the two association tables asserted equal. The cascade reaches
 // the table by each party resolving its own round from the two groupings the
@@ -201,7 +201,7 @@ test("many-to-one, the one side keeps its own within-round uniqueness rule", asy
 });
 
 // The two shapes the widened mapped-element entry exists for, which the spec
-// makes normative in both role assignments (docs/spec/PROTOCOL.md, Two cases a
+// makes normative in both role assignments (docs/spec/FAN_OUT_CASCADE.md, Two cases a
 // deduplicating cardinality adds). Each names positions no single canonical one
 // could stand in for, so each is where the entry's set form is what keeps the
 // two strategies equal.

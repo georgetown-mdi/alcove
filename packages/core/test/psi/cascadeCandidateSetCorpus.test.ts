@@ -29,7 +29,7 @@ import { makeParticipant, runCascade, settleWithin } from "../utils/support";
 import { mulberry32 } from "../utils/mulberry32";
 
 // The conformance corpus over ragged and fanned-out inputs together that
-// docs/spec/PROTOCOL.md requires (What the cascade realization owes), asserting
+// docs/spec/FAN_OUT_CASCADE.md requires (What the cascade realization owes), asserting
 // for every fixture the one verdict the specification admits: both parties
 // resolving, each party's table equal to the one single-pass computes on the
 // same inputs. No shape the sweep resolves is refused, so a refusal anywhere in
@@ -93,7 +93,7 @@ const FIXTURES_WHERE_GREEDY_FALLS_SHORT: ReadonlyArray<Fixture> = [
 
 // `many-to-many` is left out: it takes obligations of its own rather than this
 // corpus's, the round-diagonal closure check over the table each strategy
-// resolves and differential vectors of its own (docs/spec/PROTOCOL.md, What the
+// resolves and differential vectors of its own (docs/spec/FAN_OUT_CASCADE.md, What the
 // cascade realization owes), which strategyDifferentialVectors.test.ts drives.
 const CARDINALITIES: ReadonlyArray<LinkageCardinality> = [
   "one-to-one",

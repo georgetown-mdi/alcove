@@ -139,7 +139,7 @@ interface IndexIterationPair {
 // The first mapped-element pass's entry: the round a record was accepted in,
 // and the positions of the partner's candidate set that record's accepted
 // pairs rest on. A bare number is the one-position case, which is what a round
-// no candidate set widened states (docs/spec/PROTOCOL.md, The final
+// no candidate set widened states (docs/spec/FAN_OUT_CASCADE.md, The final
 // mapped-element entry names the positions its record's pairs rest on).
 interface MappedElementEntry {
   theirIndex: number | Array<number>;
@@ -209,7 +209,7 @@ export { candidatePositionCount };
 // realization produced them. A round's set takes its rows in ascending order,
 // which is what makes the candidate lists below ROW-MAJOR: one record's
 // candidates are contiguous and records ascend, so ascending position order is
-// ascending own-row order (docs/spec/PROTOCOL.md, The round's candidate list is
+// ascending own-row order (docs/spec/FAN_OUT_CASCADE.md, The round's candidate list is
 // row-major). `undefined` means the row has no value for this key -- "" is a
 // real value and is kept (docs/spec/PROTOCOL.md, Key input data).
 function forEachCandidateOfRow(
@@ -699,7 +699,7 @@ export interface SessionBounds {
 // agreed terms declare for the key, times the factor a party's own
 // standardization may declare. That factor is admitted unconditionally, the
 // cascade holding no quotient to recover it with as single-pass does from its
-// reply's row count (docs/spec/PROTOCOL.md, The checks stay local).
+// reply's row count (docs/spec/FAN_OUT_CASCADE.md, The checks stay local).
 function keyWidthBound(bounds: SessionBounds, key: number): number {
   const width = bounds.keyWidths[key];
   if (!Number.isInteger(width) || width < 1)
@@ -742,7 +742,7 @@ function roundAcceptance(
 // The positions of the OTHER party's candidate set that each of this side's
 // accepted records' pairs rest on: for one accepted record, every position a
 // partner record accepted with it owns that this record itself matched, in
-// ascending position order (docs/spec/PROTOCOL.md, The final mapped-element
+// ascending position order (docs/spec/FAN_OUT_CASCADE.md, The final mapped-element
 // entry names the positions its record's pairs rest on). Both parties derive
 // the mirror image of this from the round's two groupings, so a naming party
 // and the party reading its entries compute the same sets.
@@ -807,7 +807,7 @@ interface ExpectedRoundEntries {
 // The positions one entry of a partner's mapped-element list names, checked
 // against this party's own round before any of them indexes anything: whole
 // numbers inside that round's candidate set, distinct and ascending
-// (docs/spec/PROTOCOL.md, The reading pass's preconditions, at the widened
+// (docs/spec/FAN_OUT_CASCADE.md, The reading pass's preconditions, at the widened
 // entry).
 function entryPositions(
   participantId: string,
@@ -869,7 +869,7 @@ function* candidatesOfRows(
 // One round's two groupings: this party's own, built from the candidate list
 // it holds and put on the frame it sends, and the partner's, checked as it
 // arrives and read into the partition the sweep runs over
-// (docs/spec/PROTOCOL.md, The per-round grouping the two frames hold). Where
+// (docs/spec/FAN_OUT_CASCADE.md, The per-round grouping the two frames hold). Where
 // the strategy allowlist admits no candidate set neither frame holds one, and
 // the round drives both sides from its own output instead: the partner's is
 // then the one-owner-per-position partition an absent grouping states.
@@ -921,7 +921,7 @@ class RoundGrouping implements RoundGroupingExchange {
   // matched positions into records. It does unless the partner deduplicates
   // and omitted its grouping, where the absent field states one owner per
   // position and a position in fact stands for a group of the partner's rows
-  // (docs/spec/PROTOCOL.md, An absent grouping is all ones).
+  // (docs/spec/FAN_OUT_CASCADE.md, An absent grouping is all ones).
   partnerPartitionIsExact(): boolean {
     return (
       !this.sides.partnerKeepsDuplicates || this.partnerField !== undefined
@@ -977,7 +977,7 @@ class RoundGrouping implements RoundGroupingExchange {
  *   records yielding each record's value for that key, or `undefined` if it
  *   has none. A record yielding a candidate SET is resolved by the round's
  *   grouping where the strategy allowlist admits one and refused where it
- *   does not (docs/spec/PROTOCOL.md, Per-round candidacy under cascade).
+ *   does not (docs/spec/FAN_OUT_CASCADE.md, Per-round candidacy under cascade).
  * @param bounds - The authenticated session state the round's checks read;
  *   see {@link SessionBounds}.
  * @param verbosity - Log verbosity level (default 0).
@@ -1060,13 +1060,13 @@ export async function linkViaPSI(
   // The partner record each of this party's accepted records was accepted
   // against, as its rank within the round -- the lowest where several were.
   // It is the group the returned mapped-element list is held injective modulo
-  // (docs/spec/PROTOCOL.md, The reading pass's preconditions, at the widened
+  // (docs/spec/FAN_OUT_CASCADE.md, The reading pass's preconditions, at the widened
   // entry).
   let acceptedPartnerRank = new Int32Array(0);
   // Every partner record each of this party's accepted records was accepted
   // with, as their ranks within the round. Where a candidate set widened a
   // both-sided round that is a SET rather than the one rank above, and it is
-  // the set the returned list's runs are held to (docs/spec/PROTOCOL.md, What
+  // the set the returned list's runs are held to (docs/spec/FAN_OUT_CASCADE.md, What
   // the cascade realization owes). Sparse: only a matched record has an entry.
   const acceptedPartnerRanks: Array<Array<number>> = [];
   // Each round's blocks, held only where the cardinality forms them.
@@ -1173,7 +1173,7 @@ export async function linkViaPSI(
       // With the grouping off the wire each party derives the partition an
       // absent grouping states -- one owner per matched position -- from its
       // own round output, which is what the round holds where no candidate
-      // set widened it (docs/spec/PROTOCOL.md, An absent grouping is all
+      // set widened it (docs/spec/FAN_OUT_CASCADE.md, An absent grouping is all
       // ones).
       round.describe(myIndices);
       round.accept(undefined, theirIndices);
@@ -1347,7 +1347,7 @@ export async function linkViaPSI(
       );
       // The partner states a round's entries in its own ascending row order,
       // which is ascending rank order, so the reading party takes the `i`-th
-      // entry for the `i`-th of these (docs/spec/PROTOCOL.md, An entry is
+      // entry for the `i`-th of these (docs/spec/FAN_OUT_CASCADE.md, An entry is
       // attributed by its place in the round).
       const ranks = new Int32Builder();
       for (let rank = 0; rank < partnerRecords; ++rank)
