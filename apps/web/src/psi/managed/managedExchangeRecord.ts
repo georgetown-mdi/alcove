@@ -89,8 +89,8 @@ import type { ZodType } from "zod";
  * a build refuses the record whole rather than running it without what the
  * member holds. It also moves for a change a served build would refuse, so
  * that build reports a record saved by a newer version rather than an
- * unreadable one: v9 admits an `@path` credential in an SFTP record, which
- * the served v7 and v8 readers refuse. A later shape change is a new literal
+ * unreadable one: v9 admits an `@path` credential in an SFTP record that runs
+ * here, which the served v8 reader refuses. A later shape change is a new literal
  * under a new version, never an existing version holding speculative fields.
  * v5 and v6 are skipped, since staging builds wrote them before the record was
  * folded back.
@@ -162,8 +162,9 @@ export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
  * it cannot name, so it would import a condition stripped of the operator's
  * answer and offer a fresh invitation over it. The whole file is refused on
  * the literal instead. It moves to v4 for the local block's signing identity,
- * which a restore needs to name a lost identity before the run; v4, which no
- * release has shipped, also takes the local block's SFTP relay.
+ * which a restore needs to name a lost identity before the run. v4 also takes
+ * the local block's SFTP relay without moving: a served v4 page refuses a file
+ * holding it with the same newer-version refusal it gives a later literal.
  */
 export const MANAGED_EXCHANGE_ARTIFACT_VERSION =
   "alcove-managed-exchange-backup/v4";

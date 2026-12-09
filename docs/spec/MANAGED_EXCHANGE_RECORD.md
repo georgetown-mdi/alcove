@@ -673,10 +673,11 @@ invalidate it:
   every record at either is a v9 record, so the other two steps, from v7 and
   from v8, move the version alone: such a record reads as the same v9 record,
   and is written at v9 by the next store write that changes it. v9 takes a
-  literal of its own because it admits what a v7 or v8 reader refuses or
+  literal of its own because it admits what a served reader refuses or
   drops: an SFTP record that runs here naming its credentials by `@`
-  reference, and the `sftpRelay` of a configuration-only SFTP record's
-  connection. Such a reader names a v9 record as a newer version's rather
+  reference, which a v8 reader refuses, and the `sftpRelay` of a
+  configuration-only SFTP record's connection, which a v7 or v8 reader
+  refuses or drops. Such a reader names a v9 record as a newer version's rather
   than an unreadable one. Every literal before v4 is a development one with
   no step. Staging builds wrote `alcove-managed-exchange/v5` and
   `alcove-managed-exchange/v6` before the record was folded back to v4, and
@@ -1578,11 +1579,12 @@ identity itself never travels, so a restore names it, and a browser that does
 not hold it says so at the run, before connecting. The fingerprint moved the
 `artifactVersion` literal to `alcove-managed-exchange-backup/v4`, so a build
 that does not know it refuses the file whole on the tag rather than
-installing an exchange that signs with no identity named. v4, which no
-release has shipped (the release before it shipped v3), also takes
-`sftpRelayUrl` without a tag of its own, so a build that does not know it
-refuses the file on the strict `local` schema; the artifact holds no client
-key, and a restore makes a new one. The [standing
+installing an exchange that signs with no identity named. v4 also takes
+`sftpRelayUrl` without a tag of its own. A build that does not know it
+refuses the file on the strict `local` schema with the same newer-version
+refusal it gives a later tag, so a tag of its own would not change what that
+build shows. The artifact holds no client key, and a restore makes a new one.
+The [standing
 condition](#the-standing-condition) travels, the operator's `response` to it
 included, because an export that dropped either would be a fourth way to clear
 one, and only the operator's acknowledgement, a re-invite, and a delete may. The
