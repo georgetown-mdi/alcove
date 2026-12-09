@@ -25,12 +25,13 @@ import { snakeizeKey } from "@alcove/core";
 import {
   channelThisAppDoesNotRun,
   documentPartsThisAppDoesNotRun,
-  runnableManagedExchange,
 } from "@psi/managed/managedExchangeRecord";
 import {
   connectionSettingsBeyondLocator,
   fileReferenceFields,
 } from "@psi/managed/managedCommandLineDocument";
+
+import { showsReceiptSetting } from "./managedReceiptSettingModel";
 
 import type {
   DocumentPartThisAppDoesNotRun,
@@ -204,19 +205,19 @@ function signingOffKeepingPin(signing: ExchangeSpec["signing"]): boolean {
  * The settings a stored document states that the configuration view neither
  * shows nor edits, named in snake_case and sorted: every top-level setting but
  * the connection, the linkage terms, the three the settings editor edits, the
- * parts the lead names as ones this app cannot run, and, on a record this app
- * runs, a `signing` block in the form signing off leaves (the receipt setting
- * shows it), then the connection's `options` block and every connection
- * setting beyond the channel's locator, none of which the connection rows
- * show. Each is written back to the configuration the surface exports exactly
- * as it was read.
+ * parts the lead names as ones this app cannot run, and, where the receipt
+ * setting is shown ({@link showsReceiptSetting}), a `signing` block in the
+ * form signing off leaves (that setting shows it), then the connection's
+ * `options` block and every connection setting beyond the channel's locator,
+ * none of which the connection rows show. Each is written back to the
+ * configuration the surface exports exactly as it was read.
  */
 export function heldSettings(record: ManagedExchangeRecord): Array<string> {
   const { exchangeFile } = record;
   const notHeld: ReadonlySet<string> = new Set([
     ...SHOWN_DOCUMENT_FIELDS,
     ...documentPartsThisAppDoesNotRun(exchangeFile),
-    ...(runnableManagedExchange(record) &&
+    ...(showsReceiptSetting(record) &&
     signingOffKeepingPin(exchangeFile.signing)
       ? ["signing"]
       : []),

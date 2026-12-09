@@ -101,8 +101,8 @@ included. The console does not show it.
 - **Turning it off.** Each run stops until your partner turns off receipts for
   this exchange too. The exchange keeps the fingerprint it holds for your
   partner, so turning signing back on checks the same certificate. A
-  re-invite drops it, and accepting a new invitation replaces it with the
-  fingerprint that invitation states.
+  re-invite drops it, and accepting an invitation that states the inviter's
+  fingerprint pins that fingerprint.
 - **Choosing another identity.** Your partner's runs check the identity this
   exchange signed with before, and refuse another. After saving, re-invite
   your partner, or ask them to re-invite you, so their runs take the new one.
