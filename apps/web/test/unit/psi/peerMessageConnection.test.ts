@@ -193,10 +193,11 @@ describe("openPeerMessageConnection", () => {
       await mc.receive();
       const refusal = await mc.receive().catch((e: unknown) => e);
       expect(refusal).toBeInstanceOf(ConnectionError);
-      expect((refusal as ConnectionError).kind).toBe("protocol");
-      expect((refusal as ConnectionError).message).toContain(
-        "over the 1000-byte bound on unconsumed messages",
-      );
+      expect(failureCauseOf(refusal)).toEqual({
+        kind: "unread-messages-over-limit",
+        limit: "bytes",
+        limitBytes: 1_000,
+      });
     },
   );
 
@@ -219,10 +220,11 @@ describe("openPeerMessageConnection", () => {
       await mc.receive();
       const refusal = await mc.receive().catch((e: unknown) => e);
       expect(refusal).toBeInstanceOf(ConnectionError);
-      expect((refusal as ConnectionError).kind).toBe("protocol");
-      expect((refusal as ConnectionError).message).toContain(
-        `over the ${2 * frameBytes - 1}-byte bound on unconsumed messages`,
-      );
+      expect(failureCauseOf(refusal)).toEqual({
+        kind: "unread-messages-over-limit",
+        limit: "bytes",
+        limitBytes: 2 * frameBytes - 1,
+      });
     },
   );
 
@@ -238,7 +240,11 @@ describe("openPeerMessageConnection", () => {
     for (let frame = 0; frame < frames; frame++)
       expect(await mc.receive()).toEqual({ frame });
     const refusal = await mc.receive().catch((e: unknown) => e);
-    expect((refusal as ConnectionError).kind).toBe("protocol");
+    expect(failureCauseOf(refusal)).toEqual({
+      kind: "unread-messages-over-limit",
+      limit: "bytes",
+      limitBytes: BROWSER_QUEUE_BYTE_CAPACITY,
+    });
   });
 
   test("fails a frame that reaches the queue without the length it arrived at", async () => {

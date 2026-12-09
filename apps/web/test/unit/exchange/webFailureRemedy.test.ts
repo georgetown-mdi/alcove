@@ -1,12 +1,15 @@
 import { expect, test } from "vitest";
 
 import {
+  ConnectionError,
   MATCHES_OVER_LIMIT_REMEDY,
+  UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseSentence,
   markFailureCause,
   sanitizeErrorForDisplay,
   setOverLimitError,
 } from "@alcove/core";
+import { createMessagePipe } from "@alcove/core/testing";
 
 import {
   webFailureMessage,
@@ -92,3 +95,38 @@ test("a partner that never arrived on the SFTP inviter's run is stated as a no-s
   expect(failure.retry).toBe("offered");
   expect(failure.message).not.toContain(TEMPORARY_CONNECTION_PROBLEM);
 });
+
+// The overflow the browser's own inbound queue raises, bare and behind the
+// transport wrap the message bridge adds.
+async function unreadMessagesOverflows(): Promise<Array<Error>> {
+  const [sender, receiver] = createMessagePipe({ byteCapacity: 10 });
+  for (let frame = 0; frame < 3; frame++) await sender.send(new Uint8Array(4));
+  await receiver.receive();
+  await receiver.receive();
+  const bare = (await receiver.receive().catch((e: unknown) => e)) as Error;
+  return [
+    bare,
+    new ConnectionError("receive failed", "transport", { cause: bare }),
+  ];
+}
+
+test.each(["inviter", "acceptor"] as const)(
+  "messages past the inbound queue's bound on the %s seat state core's sentence and remedy, and offer a retry",
+  async (seat) => {
+    for (const error of await unreadMessagesOverflows()) {
+      const failure = failureFor("exchange", error, {
+        seat,
+        channel: "webrtc",
+      });
+      expect(failure.title).toBe(
+        "This computer could not keep up with your partner",
+      );
+      expect(failure.message).toBe(
+        "Messages from your partner arrived faster than this computer read " +
+          "them, and the unread messages went over the limit of 10 bytes. " +
+          UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
+      );
+      expect(failure.retry).toBe("offered");
+    }
+  },
+);

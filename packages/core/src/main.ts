@@ -55,6 +55,7 @@ export {
   setOverLimitError,
   setOverLimitRemedy,
   singlePassOverLimitRemedy,
+  UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
 } from "./failureCause";
 export type {
   FailureCause,
@@ -71,6 +72,7 @@ export type {
   SetOverLimitStage,
   SharedSecretUnusableFailure,
   SinglePassOverLimitFailure,
+  UnreadMessagesOverLimitFailure,
 } from "./failureCause";
 export {
   classifyFailure,

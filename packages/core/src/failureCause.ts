@@ -228,6 +228,14 @@ export type MessageWriteUnconfirmedFailure =
   | { readonly failure: "sequence-spent"; readonly seq: number };
 
 /**
+ * The bound on the messages received and not yet read that an
+ * unread-messages-over-limit cause went over: their bytes, or their count.
+ */
+export type UnreadMessagesOverLimitFailure =
+  | { readonly limit: "bytes"; readonly limitBytes: number }
+  | { readonly limit: "messages"; readonly limitMessages: number };
+
+/**
  * A failure whose cause the catalog names. Members hold facts only: a channel,
  * a path, an errno code, a duration. A path is composed into the sentence raw
  * and escaped where the message is shown, like every other error fragment.
@@ -317,7 +325,14 @@ export type FailureCause =
        * key-exchange handshake receive.
        */
       readonly kind: "key-exchange-timed-out";
-    };
+    }
+  | ({
+      /**
+       * Messages from the partner arrived faster than this party read them,
+       * and the unread ones went over a bound on the inbound queue.
+       */
+      readonly kind: "unread-messages-over-limit";
+    } & UnreadMessagesOverLimitFailure);
 
 /** The discriminant of {@link FailureCause}. */
 export type FailureCauseKind = FailureCause["kind"];
@@ -347,6 +362,7 @@ export const FAILURE_CAUSE_KINDS = [
   "message-write-unconfirmed",
   "shared-name-at-entry",
   "key-exchange-timed-out",
+  "unread-messages-over-limit",
 ] as const satisfies ReadonlyArray<FailureCauseKind>;
 
 const FAILURE_CAUSE = annotationKey<FailureCause>("failure cause");
@@ -609,6 +625,15 @@ const FROM_UNTRUSTED: {
   },
   "shared-name-at-entry": () => ({ kind: "shared-name-at-entry" }),
   "key-exchange-timed-out": () => ({ kind: "key-exchange-timed-out" }),
+  "unread-messages-over-limit": ({ limit, limitBytes, limitMessages }) => {
+    if (limit === "bytes")
+      return isWholeNumber(limitBytes)
+        ? { kind: "unread-messages-over-limit", limit, limitBytes }
+        : undefined;
+    return limit === "messages" && isWholeNumber(limitMessages)
+      ? { kind: "unread-messages-over-limit", limit, limitMessages }
+      : undefined;
+  },
 };
 
 /**
@@ -757,6 +782,11 @@ function setOverLimitSentence(
 const counted = (count: number, noun: string, nouns = `${noun}s`): string =>
   `${formatCount(count)} ${count === 1 ? noun : nouns}`;
 
+const unreadLimit = (failure: UnreadMessagesOverLimitFailure): string =>
+  failure.limit === "bytes"
+    ? counted(failure.limitBytes, "byte")
+    : counted(failure.limitMessages, "message");
+
 const declaredSize = (who: string, party: SinglePassPartySize): string =>
   `${who} declared ${counted(party.effectiveKeyCount, "effective linkage key")} ` +
   `across ${counted(party.recordCount, "record")}, which is ` +
@@ -876,6 +906,9 @@ const SENTENCES: {
     "this run takes it for its own leftover.",
   "key-exchange-timed-out": () =>
     "Your partner did not answer in time during the key exchange.",
+  "unread-messages-over-limit": (cause) =>
+    "Messages from your partner arrived faster than this computer read them, " +
+    `and the unread messages went over the limit of ${unreadLimit(cause)}.`,
 };
 
 /**
@@ -911,6 +944,52 @@ export function partnerStoppedRespondingError(
   return markFailureCause(
     new ConnectionError(failureCauseSentence(cause), "transport"),
     cause,
+  );
+}
+
+/**
+ * The remedy for messages that arrived faster than this party read them: no
+ * setting changes the bound, so every app states it alike.
+ */
+export const UNREAD_MESSAGES_OVER_LIMIT_REMEDY =
+  "Run the exchange again when this computer is less busy, or on a faster " +
+  "computer.";
+
+/**
+ * The `transport` failure the inbound queue raises when a message would take
+ * the messages it holds unread past a bound, tagged with the
+ * `unread-messages-over-limit` cause. A retry can succeed, so it is not
+ * classed as a refusal.
+ */
+export function unreadMessagesOverLimitError(
+  failure: UnreadMessagesOverLimitFailure,
+): ConnectionError {
+  const cause: FailureCause = {
+    kind: "unread-messages-over-limit",
+    ...failure,
+  };
+  return markFailureCause(
+    new ConnectionError(failureCauseSentence(cause), "transport"),
+    cause,
+  );
+}
+
+/**
+ * The `protocol` failure the key exchange reports in place of `error` when
+ * `error` holds the `unread-messages-over-limit` cause, else `undefined`. No
+ * partner following the handshake sends enough to reach the inbound queue's
+ * bound, so there it is the partner's refusal; the cause is dropped, so no
+ * app offers the retry its remedy states.
+ */
+export function keyExchangeUnreadMessagesRefusal(
+  error: unknown,
+): ConnectionError | undefined {
+  const cause = failureCauseOf(error);
+  if (cause?.kind !== "unread-messages-over-limit") return undefined;
+  return new ConnectionError(
+    "Your partner sent messages out of turn during the key exchange, and " +
+      `the unread messages went over the limit of ${unreadLimit(cause)}.`,
+    "protocol",
   );
 }
 

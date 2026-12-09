@@ -2,7 +2,10 @@ import type { Connection } from "../types";
 import { ConnectionError, asConnectionError } from "../errors";
 import { MAX_WEBRTC_FRAME_BYTES } from "./binaryPackBounds";
 import { binaryByteLength } from "./binaryValue";
-import { partnerStoppedRespondingError } from "../failureCause";
+import {
+  partnerStoppedRespondingError,
+  unreadMessagesOverLimitError,
+} from "../failureCause";
 import { MAX_TIMER_MS } from "../utils/promise";
 
 /**
@@ -340,10 +343,10 @@ interface SendGuard {
   reject: (error: ConnectionError) => void;
 }
 
-// Generous upper bound on unconsumed inbound messages. A strictly lockstep
-// protocol never holds more than one, so tripping this means the peer is
-// sending out of turn; it exists only to bound memory against a misbehaving
-// peer, not as a tuning setting.
+// Generous upper bound on unconsumed inbound messages, to bound memory, not a
+// tuning setting. A partner's still-working frames, one per 30 s, queue behind
+// a data frame this side has not read, so a reader that falls hours behind a
+// partner following the protocol meets it as well as a partner flooding it.
 const DEFAULT_CAPACITY = 1024;
 
 /**
@@ -402,11 +405,10 @@ export const BROWSER_QUEUE_BYTE_CAPACITY = countOnlyRunAheadBytes(
 );
 
 function inboundByteBoundOverflow(byteCapacity: number): ConnectionError {
-  return new ConnectionError(
-    `inbound buffer overflow: over the ${byteCapacity}-byte bound ` +
-      "on unconsumed messages; messages arrived faster than this side read them",
-    "protocol",
-  );
+  return unreadMessagesOverLimitError({
+    limit: "bytes",
+    limitBytes: byteCapacity,
+  });
 }
 
 // What an in-memory pipe charges a message, which this process sent itself:
@@ -767,11 +769,10 @@ export class QueuedMessageConnection
     }
     if (this.queue.length >= this.capacity) {
       this.fail(
-        new ConnectionError(
-          `inbound buffer overflow: at capacity (${this.capacity} unconsumed ` +
-            "messages); the peer is sending out of turn",
-          "protocol",
-        ),
+        unreadMessagesOverLimitError({
+          limit: "messages",
+          limitMessages: this.capacity,
+        }),
       );
       return;
     }

@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   KEX_HANDSHAKE_TIMEOUT_MESSAGE,
   PeerAbortError,
+  UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   errorWithPartnerCauseLinks,
   failureCauseFromUntrusted,
   failureCauseSentence,
@@ -163,6 +164,18 @@ const SAMPLES: {
   ],
   "shared-name-at-entry": [{ kind: "shared-name-at-entry" }],
   "key-exchange-timed-out": [{ kind: "key-exchange-timed-out" }],
+  "unread-messages-over-limit": [
+    {
+      kind: "unread-messages-over-limit",
+      limit: "bytes",
+      limitBytes: 1_879_048_192,
+    },
+    {
+      kind: "unread-messages-over-limit",
+      limit: "messages",
+      limitMessages: 1_024,
+    },
+  ],
 };
 
 // The kinds the console states in copy outside its remedy map.
@@ -503,6 +516,31 @@ describe("a console run that failed on a catalog cause", () => {
       ).toBe(true);
     },
   );
+
+  test("messages past the inbound queue's bound state the CLI's sentence and step, with the retry", () => {
+    const cause = SAMPLES["unread-messages-over-limit"][0];
+    const sentence =
+      "Messages from your partner arrived faster than this computer read " +
+      "them, and the unread messages went over the limit of 1,879,048,192 " +
+      "bytes.";
+    const failure = failureFor(
+      "exchange",
+      relayedFromCli({
+        report: sentence,
+        nextStep: UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
+        cause,
+        exitCode: 69,
+      }),
+      { channel: "webrtc" },
+    );
+    expect(failure).toMatchObject({
+      category: "exchange",
+      title: "This computer could not keep up with your partner",
+      message: `${sentence} ${UNREAD_MESSAGES_OVER_LIMIT_REMEDY}`,
+      retry: "offered",
+    });
+    expect(failure.settingsCannotResolve).toBeUndefined();
+  });
 
   test("a partner that never arrived names the console's wait control, not the flag", () => {
     const failure = failureFor(

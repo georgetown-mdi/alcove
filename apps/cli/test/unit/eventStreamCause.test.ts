@@ -324,6 +324,16 @@ test("every emitted cause passes the allowlist a consumer checks it against", ()
     { kind: "message-write-unconfirmed", failure: "sequence-spent", seq: 4 },
     { kind: "shared-name-at-entry" },
     { kind: "key-exchange-timed-out" },
+    {
+      kind: "unread-messages-over-limit",
+      limit: "bytes",
+      limitBytes: 1_879_048_192,
+    },
+    {
+      kind: "unread-messages-over-limit",
+      limit: "messages",
+      limitMessages: 1_024,
+    },
   ];
   expect(new Set(emitted.map((cause) => cause.kind))).toEqual(
     new Set(FAILURE_CAUSE_KINDS),

@@ -288,6 +288,19 @@ describe("authenticateExchange", () => {
     ).rejects.toMatchObject({ name: "ConnectionError", kind: "security" });
   });
 
+  test("messages past the inbound queue's bound during the handshake are re-tagged as a security trust failure", async () => {
+    const [flooder, receiver] = createMessagePipe({ capacity: 1 });
+    await flooder.send("one");
+    await flooder.send("two");
+    await receiver.receive();
+    const overflow: unknown = await receiver.receive().catch((e: unknown) => e);
+    expect(overflow).toMatchObject({ kind: "transport" });
+
+    await expect(
+      authenticateExchange(rejectingReceiveMc(overflow), "initiator", SECRET_A),
+    ).rejects.toMatchObject({ name: "ConnectionError", kind: "security" });
+  });
+
   test("a partner sharing no protocol version is passed through as the version refusal, not re-tagged as security", async () => {
     const [connInitiator, connResponder] = createMessagePipe();
     const partner = runKex(

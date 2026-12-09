@@ -313,6 +313,59 @@ test("authenticateConnection propagates a failed key exchange as a security-kind
   }
 });
 
+test.each<{
+  path: string;
+  limit: string;
+  conn: () => Promise<MessageConnection>;
+}>([
+  {
+    path: "the send",
+    limit: "1 message",
+    conn: async () => {
+      const [conn, partner] = createMessagePipe({ capacity: 1 });
+      await partner.send("one");
+      await partner.send("two");
+      return conn;
+    },
+  },
+  {
+    path: "a receive",
+    limit: "10 bytes",
+    conn: async () => {
+      const [flooded, partner] = createMessagePipe({ byteCapacity: 10 });
+      for (let frame = 0; frame < 3; frame++)
+        await partner.send(new Uint8Array(4));
+      await flooded.receive();
+      await flooded.receive();
+      const overflow = await flooded.receive().catch((e: unknown) => e);
+      return {
+        send: () => Promise.resolve(),
+        receive: () => Promise.reject(overflow as Error),
+        close: () => Promise.resolve(),
+      };
+    },
+  },
+])(
+  "unread messages over the inbound queue's bound at $path of the key exchange are the partner's protocol refusal, with no cause",
+  async ({ conn, limit }) => {
+    const err: unknown = await authenticateConnection(
+      await conn(),
+      { sharedSecret: SHARED_SECRET },
+      "initiator",
+      true,
+      { history: [] },
+    ).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConnectionError);
+    expect((err as ConnectionError).kind).toBe("protocol");
+    expect((err as ConnectionError).message).toBe(
+      "Your partner sent messages out of turn during the key exchange, and " +
+        `the unread messages went over the limit of ${limit}.`,
+    );
+    expect(failureCauseOf(err)).toBeUndefined();
+    expect((err as Error).cause).toBeUndefined();
+  },
+);
+
 test("authenticateConnection refuses a malformed secret before touching the connection", async () => {
   const [conn, peer] = createMessagePipe();
   let peerReceived = false;

@@ -12,8 +12,10 @@ import {
   PSI_SET_TOO_LARGE_ABORT_REASON,
   PeerAbortError,
   RoundCapacityError,
+  UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   assertFirstRoundWithinSetMaximum,
   failureCauseOf,
+  failureCauseSentence,
   getLogger,
   handshakeRoleForRendezvousRole,
   isPartnerProtocolRefusal,
@@ -102,7 +104,6 @@ import { openOneShotPeerConnection } from "@psi/exchangeLifecycle";
 import { openRunConnectionWithRelayFallback } from "@psi/transport/relayFallback";
 import { ownRelayRead } from "@psi/transport/ownRelaySetting";
 import { quickExchangeSftpRefusalCopy } from "@console/quickExchangeSftpRefusal";
-import { webFailureMessage } from "@exchange/webFailureRemedy";
 
 import {
   CoordinationServerUnreachableError,
@@ -113,6 +114,10 @@ import {
   PartnerNoShowError,
   waitForIncomingConnection,
 } from "@psi/transport/waitForConnection";
+import {
+  UNREAD_MESSAGES_OVER_LIMIT_TITLE,
+  webFailureMessage,
+} from "@exchange/webFailureRemedy";
 import { relayPlanForRun, runRelayHosts } from "@psi/transport/runRelayPlan";
 
 import { isConsoleBuild } from "@utils/clientConfig";
@@ -1259,6 +1264,19 @@ function failureContentFor(
   const stoppedResponding = partnerStoppedRespondingCopy(error);
   if (stoppedResponding !== undefined)
     return { category, ...stoppedResponding };
+  // The partner's messages arrived faster than this browser read them: core's
+  // sentence and remedy in place of the connection copy below, with the retry,
+  // which can succeed. Read off the cause, which a transport wrap keeps.
+  const unreadOverLimit = failureCauseOf(error);
+  if (
+    !(error instanceof RelayedTerminalError) &&
+    unreadOverLimit?.kind === "unread-messages-over-limit"
+  )
+    return {
+      category,
+      title: UNREAD_MESSAGES_OVER_LIMIT_TITLE,
+      message: `${failureCauseSentence(unreadOverLimit)} ${UNREAD_MESSAGES_OVER_LIMIT_REMEDY}`,
+    };
   // A PSI worker of a split operation reported no progress: a fault on this
   // device, which the connection copy below would misname.
   const stalled = shardStalledCopy(error);

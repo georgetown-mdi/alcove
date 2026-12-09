@@ -71,4 +71,9 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
   },
   "shared-name-at-entry": { kind: "shared-name-at-entry" },
   "key-exchange-timed-out": { kind: "key-exchange-timed-out" },
+  "unread-messages-over-limit": {
+    kind: "unread-messages-over-limit",
+    limit: "bytes",
+    limitBytes: 1_879_048_192,
+  },
 };

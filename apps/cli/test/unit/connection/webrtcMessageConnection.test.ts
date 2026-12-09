@@ -5,6 +5,7 @@ import {
   ConnectionError,
   PEERJS_CHUNK_MTU,
   PeerJsFrameEncoder,
+  failureCauseOf,
   generateSharedSecret,
   packCloseSentinel,
   sanitizeErrorForDisplay,
@@ -541,10 +542,11 @@ test.each([
       () => undefined,
       (err: unknown) => err as ConnectionError,
     );
-    expect(refusal?.kind).toBe("protocol");
-    expect(refusal?.message).toContain(
-      `over the ${2 * frameBytes}-byte bound on unconsumed messages`,
-    );
+    expect(failureCauseOf(refusal)).toEqual({
+      kind: "unread-messages-over-limit",
+      limit: "bytes",
+      limitBytes: 2 * frameBytes,
+    });
   },
 );
 
@@ -570,10 +572,11 @@ test.each([
       () => undefined,
       (err: unknown) => err as ConnectionError,
     );
-    expect(refusal?.kind).toBe("protocol");
-    expect(refusal?.message).toContain(
-      `over the ${2 * frameBytes - 1}-byte bound on unconsumed messages`,
-    );
+    expect(failureCauseOf(refusal)).toEqual({
+      kind: "unread-messages-over-limit",
+      limit: "bytes",
+      limitBytes: 2 * frameBytes - 1,
+    });
   },
 );
 

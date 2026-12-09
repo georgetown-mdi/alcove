@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import {
+  authenticateConnection,
   failureCauseSentence,
   markFailureCause,
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
@@ -10,7 +11,13 @@ import {
   type FailureCauseKind,
   type FailureCauseOfKind,
 } from "@alcove/core";
+import {
+  PARTNER_REFUSED_EXIT_CODE,
+  UNAVAILABLE_EXIT_CODE,
+} from "@alcove/cli-contract";
+import { createMessagePipe } from "@alcove/core/testing";
 
+import { buildErrorEvent } from "../../src/eventStream";
 import {
   CLI_FAILURE_REMEDIES,
   configAppearedLateStepShown,
@@ -22,7 +29,12 @@ import {
   remedyForCause,
   type ArrivalWait,
 } from "../../src/failureRemedy";
-import { renderFailureForOperator } from "../../src/util/exit";
+import {
+  exitCodeForError,
+  nextStepBeneathFailure,
+  PARTNER_REFUSED_NEXT_STEP,
+  renderFailureForOperator,
+} from "../../src/util/exit";
 
 // Keyed on every kind, so a cause core adds fails to compile here until it has
 // samples, as CLI_FAILURE_REMEDIES fails until it has a remedy.
@@ -138,6 +150,18 @@ const SAMPLES: {
   ],
   "shared-name-at-entry": [{ kind: "shared-name-at-entry" }],
   "key-exchange-timed-out": [{ kind: "key-exchange-timed-out" }],
+  "unread-messages-over-limit": [
+    {
+      kind: "unread-messages-over-limit",
+      limit: "bytes",
+      limitBytes: 1_879_048_192,
+    },
+    {
+      kind: "unread-messages-over-limit",
+      limit: "messages",
+      limitMessages: 1_024,
+    },
+  ],
 };
 
 // The kinds whose cause chain already ends in its step.
@@ -187,6 +211,73 @@ test("a key-exchange timeout states its report alone, with no remedy or next ste
     "key exchange handshake timed out\n" +
       "caused by: no message arrived within 30000 ms",
   );
+});
+
+test("messages past the inbound queue's bound state core's sentence and the less-busy step, and exit 69 rather than as a partner refusal", async () => {
+  const [sender, receiver] = createMessagePipe({ byteCapacity: 10 });
+  for (let frame = 0; frame < 3; frame++) await sender.send(new Uint8Array(4));
+  await receiver.receive();
+  await receiver.receive();
+  const overflow: unknown = await receiver.receive().catch((e: unknown) => e);
+  const expected =
+    "Messages from your partner arrived faster than this computer read " +
+    "them, and the unread messages went over the limit of 10 bytes.\n" +
+    "Run the exchange again when this computer is less busy, or on a faster " +
+    "computer.";
+  expect(renderFailureForOperator(overflow)).toBe(expected);
+  expect(exitCodeForError(overflow)).toBe(UNAVAILABLE_EXIT_CODE);
+  const event = buildErrorEvent(overflow, "run");
+  expect(event).toMatchObject({
+    category: "exchange",
+    message: expected,
+    nextStep:
+      "Run the exchange again when this computer is less busy, or on a " +
+      "faster computer.",
+    recoveryHint: true,
+    exitCode: UNAVAILABLE_EXIT_CODE,
+    cause: {
+      kind: "unread-messages-over-limit",
+      limit: "bytes",
+      limitBytes: 10,
+    },
+  });
+});
+
+test("messages past the inbound queue's bound during the key exchange exit 76 with the partner-refusal step, and after it exit 69", async () => {
+  const secret = { sharedSecret: "A".repeat(43) };
+  const [flooded, flooder] = createMessagePipe({ capacity: 1 });
+  await flooder.send("one");
+  await flooder.send("two");
+  const during: unknown = await authenticateConnection(
+    flooded,
+    secret,
+    "initiator",
+    true,
+    { history: [] },
+  ).catch((e: unknown) => e);
+  expect(exitCodeForError(during)).toBe(PARTNER_REFUSED_EXIT_CODE);
+  expect(nextStepBeneathFailure(during)).toBe(PARTNER_REFUSED_NEXT_STEP);
+  expect(buildErrorEvent(during, "run")).toMatchObject({
+    category: "exchange",
+    nextStep: PARTNER_REFUSED_NEXT_STEP,
+    exitCode: PARTNER_REFUSED_EXIT_CODE,
+  });
+  expect(buildErrorEvent(during, "run")).not.toHaveProperty("cause");
+
+  const [initiator, responder] = createMessagePipe({ capacity: 1 });
+  await Promise.all([
+    authenticateConnection(initiator, secret, "initiator", true, {
+      history: [],
+    }),
+    authenticateConnection(responder, secret, "responder", true, {
+      history: [],
+    }),
+  ]);
+  await responder.send("one");
+  await responder.send("two");
+  await initiator.receive();
+  const after: unknown = await initiator.receive().catch((e: unknown) => e);
+  expect(exitCodeForError(after)).toBe(UNAVAILABLE_EXIT_CODE);
 });
 
 function rendered(cause: FailureCause, arrivalWait?: ArrivalWait): string {
