@@ -1059,8 +1059,9 @@ probe of that service fails on the name. Each forced renewal counts against Let'
 Encrypt's limit of five duplicate certificates a week.
 
 **Moving a DNS-01 host to TLS-ALPN-01.** No TLS-ALPN-01 issuance has run on
-the host yet, so it is not yet shown that lego v5 takes `--tls` and
-`--tls.port` under `run`. Install a commit whose front passes the validation (the
+the host yet, so it is not yet shown that a validation passes through the
+front; lego v5.4.1 takes `--tls` and `--tls.address` under `run`. Install a
+commit whose front passes the validation (the
 `$alcove_acme_or_hop` map in `/etc/alcove-relay/front.conf`), then prove
 every name the host renews with a forced issuance against Let's Encrypt's
 staging directory, as root, under the maintenance lock so neither timer
@@ -1070,7 +1071,7 @@ certificates:
 
 ```sh
 flock /run/alcove-maintenance/lock \
-  lego run --accept-tos --email <contact> --tls --tls.port 127.0.0.1:444 \
+  lego run --accept-tos --email <contact> --tls --tls.address 127.0.0.1:444 \
     --server https://acme-staging-v02.api.letsencrypt.org/directory \
     --path /root/acme-staging-proof --domains <realm> --domains <registrar name> \
     --domains <WebSocket relay name> --domains <broker name>

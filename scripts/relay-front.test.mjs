@@ -739,7 +739,7 @@ describe("front.conf.tmpl", () => {
     const relay = /ALCOVE_RELAY_ACME_TLS_ADDRESS:-([^}]+)\}/.exec(
       read("certs/renew.sh"),
     );
-    const broker = /--tls --tls\.port (\S+)\)/.exec(
+    const broker = /--tls --tls\.address (\S+)\)/.exec(
       readFileSync(resolve(RELAY, "../broker/renew.sh"), "utf8"),
     );
     expect(relay?.[1]).toBe(ACME_TLS);

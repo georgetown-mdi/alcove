@@ -205,7 +205,7 @@ describe("the relay certificate renewal by TLS-ALPN-01", () => {
   it("has lego listen where the front passes validations, for every name, with no credential in its environment", () => {
     const host = fixtureHost({ client: "lego", challenge: "tls-alpn-01" });
     const args = host.run();
-    expect(namesAfter(args, "--tls.port")).toEqual([
+    expect(namesAfter(args, "--tls.address")).toEqual([
       `127.0.0.1:${ACME_TLS_PORT}`,
     ]);
     expect(args).toContain("--tls");
@@ -222,7 +222,7 @@ describe("the relay certificate renewal by TLS-ALPN-01", () => {
     const args = fixtureHost({ client: "lego", challenge: "tls-alpn-01" }).run({
       ALCOVE_RELAY_ACME_TLS_ADDRESS: ":443",
     });
-    expect(namesAfter(args, "--tls.port")).toEqual([":443"]);
+    expect(namesAfter(args, "--tls.address")).toEqual([":443"]);
   });
 
   it("renews by DNS-01 with the credential exported where the challenge is dns-01 or unset", () => {

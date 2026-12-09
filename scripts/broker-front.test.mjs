@@ -840,7 +840,7 @@ describeOnScriptHost("renew.sh", { timeout: SCRIPT_TIMEOUT }, () => {
     expect(result.status, result.stderr).toBe(0);
     const [args] = legoArgs(result);
     expect(args).toContain(
-      `--tls --tls.port 127.0.0.1:${RELAY_ACME_TLS_PORT} --domains ${NAME} `,
+      `--tls --tls.address 127.0.0.1:${RELAY_ACME_TLS_PORT} --domains ${NAME} `,
     );
     expect(args).not.toContain("--dns");
     expect(result.env).toContain("lego token=unset");

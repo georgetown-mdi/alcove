@@ -108,7 +108,7 @@ case "$CLIENT" in
       log "issuing a first certificate for $NAMES $VIA"
     fi
     if [ "$CHALLENGE" = tls-alpn-01 ]; then
-      LEGO_SOLVER=(--tls --tls.port "$TLS_ADDRESS")
+      LEGO_SOLVER=(--tls --tls.address "$TLS_ADDRESS")
     else
       LEGO_SOLVER=(--dns "$PROVIDER")
     fi

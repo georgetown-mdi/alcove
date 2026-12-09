@@ -71,7 +71,7 @@ renew_certificate() {
   # passes it to this address (infra/relay/render-front.sh, ACME_TLS_PORT).
   case "$challenge" in
     tls-alpn-01)
-      solver=(--tls --tls.port 127.0.0.1:444)
+      solver=(--tls --tls.address 127.0.0.1:444)
       via="by TLS-ALPN-01"
       ;;
     dns-01)
