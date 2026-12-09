@@ -76,6 +76,22 @@ describe("connection.sftp_relay", () => {
     expect(parsed.success).toBe(false);
   });
 
+  test("is refused on a filedrop connection, as an sftp-only setting", () => {
+    const parsed = safeParseConnectionConfig({
+      channel: "filedrop",
+      path: "/mnt/share/drop",
+      sftp_relay: RELAY,
+    });
+    expect(parsed.success).toBe(false);
+    if (parsed.success) return;
+    expect(parsed.error.issues).toEqual([
+      expect.objectContaining({
+        path: ["sftpRelay"],
+        message: "sftp_relay applies to an sftp connection only; remove it",
+      }),
+    ]);
+  });
+
   test("an exchange file holding it loads, and writes it back", () => {
     const parsed = safeParseExchangeSpec({
       connection: sftpConnection(RELAY),

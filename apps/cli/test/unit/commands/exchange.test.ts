@@ -429,6 +429,61 @@ test("loadConfig refuses a placeholder in any connection field, naming it", () =
   );
 });
 
+test("loadConfig refuses sftp_relay on a filedrop connection, naming it once", () => {
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      ...minimalFiledropConfig,
+      connection: {
+        ...minimalFiledropConfig.connection,
+        sftp_relay: "wss://sftp-relay.example.org/sftp",
+      },
+    }),
+  );
+  saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+  expect(() => loadConfig(baseOptions())).toThrow(UsageError);
+  expect(() => loadConfig(baseOptions())).toThrow(
+    "is not a valid exchange spec: connection: sftp_relay applies to an " +
+      "sftp connection only; remove it",
+  );
+});
+
+test("loadConfig refuses sftp_relay on a webrtc connection as an sftp-only setting", () => {
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      connection: {
+        channel: "webrtc",
+        role: "acceptor",
+        server: { host: "peers.example.org" },
+        sftp_relay: "wss://sftp-relay.example.org/sftp",
+      },
+      linkage_terms: minimalLinkageTerms,
+    }),
+  );
+  saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+  expect(() => loadConfig(baseOptions())).toThrow(UsageError);
+  expect(() => loadConfig(baseOptions())).toThrow(
+    "is not a valid exchange spec: connection: sftp_relay applies to an " +
+      "sftp connection only; remove it",
+  );
+  expect(() => loadConfig(baseOptions())).not.toThrow(/correct the spelling/);
+});
+
+test("loadConfig names a refused connection field once", () => {
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      ...minimalFiledropConfig,
+      connection: { channel: "filedrop", path: "relative/drop" },
+    }),
+  );
+  saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+  expect(() => loadConfig(baseOptions())).toThrow(
+    "is not a valid exchange spec: connection: path must be an absolute path",
+  );
+});
+
 test.each([
   "outbound_payload_consent",
   "disclosed_payload_columns",

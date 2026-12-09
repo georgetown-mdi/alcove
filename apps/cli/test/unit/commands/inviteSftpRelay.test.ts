@@ -231,6 +231,120 @@ async function inviteFromConfig(dir: string, sftpRelay?: string) {
   };
 }
 
+describe("connection.sftp_relay on a filedrop connection", () => {
+  test.each([
+    [
+      "a complete block",
+      { path: "/mnt/share/drop" },
+      "has an invalid filedrop connection block: connection: sftp_relay " +
+        "applies to an sftp connection only; remove it",
+    ],
+    [
+      "a block with a placeholder in an endpoint field",
+      { path: "REPLACE_WITH_DROP_FOLDER" },
+      "has an invalid filedrop connection block: connection: sftp_relay " +
+        "applies to an sftp connection only; remove it",
+    ],
+    [
+      "a block with a placeholder in another field",
+      {
+        path: "/mnt/share/drop",
+        options: { unexpected_files: "REPLACE_WITH_UNEXPECTED_FILES" },
+      },
+      "has an invalid filedrop connection block: connection: sftp_relay " +
+        "applies to an sftp connection only; remove it",
+    ],
+  ])(
+    "alcove invite refuses it in %s with exit 64, naming it once",
+    async (_label, fields, message) => {
+      const dir = scratch();
+      const configPath = path.join(dir, "alcove.yaml");
+      fs.writeFileSync(
+        configPath,
+        YAML.stringify({
+          connection: {
+            channel: "filedrop",
+            ...fields,
+            sftp_relay: RELAY,
+          },
+          linkage_terms: getDefaultLinkageTerms(
+            "Agency A",
+            inferMetadata(["first_name", "last_name", "dob", "ssn"], []),
+          ),
+        }),
+      );
+      const printed = vi.spyOn(console, "log").mockImplementation(() => {});
+      const exit = captureProcessExit();
+      const stdio = captureStdio();
+      try {
+        await expect(
+          inviteHandler({
+            _: [],
+            $0: "alcove",
+            args: [],
+            "config-file": configPath,
+            "key-file": path.join(dir, ".alcove.key"),
+            "log-level": "error",
+            record: false,
+          } as unknown as Arguments),
+        ).rejects.toThrow("exit:64");
+        expect(printed).not.toHaveBeenCalled();
+        const output = [...stdio.stderrWrites, ...stdio.stdoutWrites].join("");
+        expect(output).toContain(message);
+        expect(output).not.toContain("REPLACE_WITH_");
+        expect(output).not.toContain("must be an absolute path");
+      } finally {
+        stdio.restore();
+        printed.mockRestore();
+        exit.mockRestore();
+      }
+    },
+  );
+
+  test("alcove invite refuses both spellings in an incomplete block, naming the collision", async () => {
+    const dir = scratch();
+    const configPath = path.join(dir, "alcove.yaml");
+    fs.writeFileSync(
+      configPath,
+      YAML.stringify({
+        connection: {
+          channel: "filedrop",
+          path: "REPLACE_WITH_DROP_FOLDER",
+          sftp_relay: RELAY,
+          sftpRelay: RELAY,
+        },
+        linkage_terms: getDefaultLinkageTerms(
+          "Agency A",
+          inferMetadata(["first_name", "last_name", "dob", "ssn"], []),
+        ),
+      }),
+    );
+    const printed = vi.spyOn(console, "log").mockImplementation(() => {});
+    const exit = captureProcessExit();
+    const stdio = captureStdio();
+    try {
+      await expect(
+        inviteHandler({
+          _: [],
+          $0: "alcove",
+          args: [],
+          "config-file": configPath,
+          "key-file": path.join(dir, ".alcove.key"),
+          "log-level": "error",
+          record: false,
+        } as unknown as Arguments),
+      ).rejects.toThrow("exit:64");
+      const output = [...stdio.stderrWrites, ...stdio.stdoutWrites].join("");
+      expect(output).toContain("read as one setting");
+      expect(output).not.toContain("REPLACE_WITH_");
+    } finally {
+      stdio.restore();
+      printed.mockRestore();
+      exit.mockRestore();
+    }
+  });
+});
+
 describe("connection.sftp_relay", () => {
   test("an offline invite from the configuration names it when no flag is given", async () => {
     const dir = scratch();
@@ -308,7 +422,7 @@ describe("connection.sftp_relay", () => {
       const rule = flagMessage.replace(/^--sftp-relay /, "").replace(/\.$/, "");
       await expect(inviteFromConfig(dir)).rejects.toThrow(UsageError);
       await expect(inviteFromConfig(dir)).rejects.toThrow(
-        `connection.sftp_relay: sftp_relay ${rule}`,
+        `connection: sftp_relay ${rule}`,
       );
     },
   );

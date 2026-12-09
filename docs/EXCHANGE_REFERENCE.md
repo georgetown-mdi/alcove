@@ -792,6 +792,7 @@ The `wss://` address of the [SFTP relay](COMMUNICATION.md#websocket-to-tcp-proxy
 - **Form.** The rule [`--sftp-relay`](CLI.md#offline-invitation) applies: a `wss://` url naming a host, an optional port, and a path, in canonical form, with no user name, query, fragment, or port 0. Any other is a usage error (exit 64) naming `sftp_relay` ([INVITATION_TOKEN.md](spec/INVITATION_TOKEN.md#the-sftp-relay-url)).
 - **In an invitation.** `alcove invite` names it in the invitation it makes from this configuration; `--sftp-relay` replaces it for that invitation and does not change it in the file. An online invite over an `sftp://` or `ssh://` URL writes its `--sftp-relay` here in the configuration it saves.
 - **In a run.** A command-line run connects to the server over SSH and does not read it.
+- **On another channel.** A `filedrop` or `webrtc` connection that holds it is refused (exit 64), by `alcove invite` and `alcove exchange` alike.
 
 ```yaml
 connection:

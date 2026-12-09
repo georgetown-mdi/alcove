@@ -286,11 +286,6 @@ run on a file whose sftp connection holds it:
   invitation naming the server and no SFTP relay, so a partner using the web
   app reaches the server only through a relay of their own.
 
-This build defines `sftp_relay` for an sftp connection only. Stated on a
-filedrop connection, it is dropped without a report by `alcove invite` and
-refused by `alcove exchange` with the newer-version sentence below, although
-no newer Alcove made the file.
-
 An unknown-key refusal worded by the schema ("Unrecognized key") ends with a
 fixed sentence: if the spelling is intended, the file was made by a newer
 version of Alcove, so use that version or a newer one
@@ -373,9 +368,12 @@ the KEY at the end of the path is given as the document itself spells it, rather
 than the camelCase of the parsed shape. The key a refusal names is the key the
 document holds, so one written in camelCase or
 outside either convention is named its own spelling: a reader that converted the
-parsed name back to snake_case would name a line the file does not hold. A name
-is all that is named -- a setting's VALUE can be a credential and stays out of
-both.
+parsed name back to snake_case would name a line the file does not hold. When
+the reason itself opens with the key, the refusal names the block path and
+leaves the key to the reason (`connection: path must be an absolute path`), so a
+key is named once. A name is all that is named -- a setting's VALUE can be a
+credential and stays out of both. Limits: a filedrop connection block that
+writes the key as `sftpRelay` is refused naming `sftp_relay`.
 
 ## Payload-disclosure consent
 
