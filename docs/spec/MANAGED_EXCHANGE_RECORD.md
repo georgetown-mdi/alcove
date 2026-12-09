@@ -684,19 +684,25 @@ invalidate it:
   no step leads from either: a record at one is refused as a failed
   migration, not named as a newer version's.
 
-**The version rule.** `0.9.0-beta.1`, the first release, shipped
-`alcove-managed-exchange/v4`. From that release on:
+**The version rule.** `0.9.0-beta.1`, the first published release, shipped
+`alcove-managed-exchange/v4`. Production deploys from each push to `main`
+([infra/hosted/README.md](../../infra/hosted/README.md#deploying-to-cloudflare-pages)),
+so a version reaches users without a tagged release, and the rule follows the
+versions production has served. From that release on:
 
-- **A change an older page would refuse moves the version.** Any change to the
-  record that a page of an earlier release would refuse, a new value in a field
-  the record already holds included, moves `schemaVersion` past every version a
-  release has shipped, with a step that moves the version alone. The older page
+- **A change a served page would refuse moves the version.** Any change to the
+  record that a page production has served would refuse, a new value in a field
+  the record already holds included, moves `schemaVersion` past every version
+  production has served. A migration step leads from each served version, one
+  that changes only the version where the change adds no member. The older page
   then names the record as a newer version's, as Later above states: it states
   the reload and offers no remove.
-- **A version no release has shipped absorbs later changes.** It takes them
-  without a literal of its own. v7 is that version, so it takes
-  `sftpRelayUrl`, the records that run over SFTP, and the
-  `"partner-refused-certificate"` failure kind.
+- **A version production has not served absorbs later changes.** A version
+  only staging or a development build wrote takes them without a literal of
+  its own.
+
+Production served v4 from that release and then v7 and v8, and staging moved
+to v9, as The table above states.
 
 The persisted document inside the record states its own format version and is
 read under the exchange file's policy (see
@@ -940,7 +946,7 @@ A partner whose linkage terms changed since the last run is met at the terms exc
 
 **Clearing.** A successful run removes any kept proposal, best-effort: terms agreed on with the partner leave nothing a proposal could still take on, and one left behind is one the operator can still decline. So does an attended run that accepted the change.
 
-Neither write changes the secret, the connection block, or the schedule, and neither moves the record's `schemaVersion`: the proposal is a sibling rather than a record member, and the `"terms-change"` kind is in `alcove-managed-exchange/v4`, the version `0.9.0-beta.1` shipped. A failure kind added after that release moves the version under the [version rule](#versioning-a-stored-record-is-migrated-on-read).
+Neither write changes the secret, the connection block, or the schedule, and neither moves the record's `schemaVersion`: the proposal is a sibling rather than a record member, and the `"terms-change"` kind is in `alcove-managed-exchange/v4`, the version `0.9.0-beta.1` shipped. A failure kind added later falls under the [version rule](#versioning-a-stored-record-is-migrated-on-read).
 
 #### A terms update
 
