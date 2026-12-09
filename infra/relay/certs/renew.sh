@@ -52,7 +52,7 @@ CHALLENGE="${ALCOVE_RELAY_ACME_CHALLENGE:-dns-01}"
 # The listener the front passes a validation to (render-front.sh,
 # ACME_TLS_PORT). install.sh's first issuance, before the front runs, names
 # :443 instead.
-TLS_ADDRESS="${ALCOVE_RELAY_ACME_TLS_ADDRESS:-127.0.0.1:5352}"
+TLS_ADDRESS="${ALCOVE_RELAY_ACME_TLS_ADDRESS:-127.0.0.1:444}"
 case "$CHALLENGE" in
   tls-alpn-01)
     [ "$CLIENT" = lego ] \

@@ -439,9 +439,9 @@ describe("render-front.sh", () => {
     ],
     [
       "a listed route and the ACME client's TLS-ALPN-01 listener",
-      ['ALCOVE_RELAY_FRONT_ROUTES="signal.example.org=5352"'],
+      ['ALCOVE_RELAY_FRONT_ROUTES="signal.example.org=444"'],
       {},
-      "ALCOVE_RELAY_FRONT_ROUTES routes signal.example.org to port 5352, which the ACME client's TLS-ALPN-01 listener also uses",
+      "ALCOVE_RELAY_FRONT_ROUTES routes signal.example.org to port 444, which the ACME client's TLS-ALPN-01 listener also uses",
     ],
     [
       "the registrar's front port and coturn's port",
@@ -726,7 +726,16 @@ describe("front.conf.tmpl", () => {
     ]);
   });
 
-  it("names the ACME client's listener as both renewals do", () => {
+  // Whatever binds the listener's port can answer a validation for every
+  // name, so the port is one only root or CAP_NET_BIND_SERVICE can bind.
+  it("sends a TLS-ALPN-01 validation to a privileged port, the one both renewals listen on", () => {
+    const rendered = render([]);
+    expect(rendered.status, rendered.stderr).toBe(0);
+    const listener = alpnEntries(rendered.stdout, "$alcove_acme_or_route").find(
+      ([alpn]) => alpn === "acme-tls/1",
+    )?.[1];
+    expect(listener).toBe(ACME_TLS);
+    expect(Number(listener.split(":")[1])).toBeLessThan(1024);
     const relay = /ALCOVE_RELAY_ACME_TLS_ADDRESS:-([^}]+)\}/.exec(
       read("certs/renew.sh"),
     );

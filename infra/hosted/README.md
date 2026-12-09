@@ -33,7 +33,15 @@ Nothing this root reads or writes as a secret is in the repository:
 
   Creating a record needed DNS Edit, and creating a Pages project and adding its domain needed Cloudflare Pages Edit, both measured on the first site apply (2026-10-12); changing a zone setting needs Zone Settings Edit. A token's policy shows only in the Cloudflare dashboard: a read through the token succeeds whatever Edit it lacks, and an apply missing one fails with `403` partway, after creating what it could (2026-10-22). Without Zone Settings Read, the zone-setting imports fail with `403`. The permission list `GET /zones` returns is the account member's, not the token's, so it does not show what the token holds.
 
-Neither token above goes to the relay host, which holds no Cloudflare credential: it renews its certificates, the broker's included, by ACME TLS-ALPN-01, which its 443 front passes to the ACME client, so the renewal writes no DNS record ([infra/relay/README.md](../relay/README.md#certificates)). Its names (`dns_only_names`, whose address records this root does not declare) must stay unproxied, since the authority validates each on 443 at the name's address.
+Neither token above goes to the relay host. A host that renews by ACME TLS-ALPN-01, which its 443 front passes to the ACME client, holds no Cloudflare credential and writes no DNS record; a host that still renews by DNS-01, the default until its `acme.env` sets `ALCOVE_RELAY_ACME_CHALLENGE=tls-alpn-01`, holds this token ([infra/relay/README.md](../relay/README.md#certificates)):
+
+- **Provider:** Cloudflare, an account-owned API token, so it outlives any one member's access.
+- **Permissions:** Zone -> DNS -> Edit and Zone -> Zone -> Read, on the challenge-only zone alone ([Delegated ACME challenges](#delegated-acme-challenges)). It can change no record that serves a name.
+- **IP filter:** the relay host's address only.
+- **Expiry:** none, since the renewal runs unattended; the IP filter and the zone scope bound what a leaked copy can do.
+- **Storage:** `CLOUDFLARE_DNS_API_TOKEN` in the host's `/etc/alcove-relay/acme.env`, mode 600, written over SSM and in no file in the repository or the instance's user-data.
+
+Under TLS-ALPN-01 its names (`dns_only_names`, whose address records this root does not declare) must stay unproxied, since the authority validates each on 443 at the name's address.
 
 `.gitignore` in this directory keeps `.terraform/`, state, plan files, tfvars and `backend.hcl` out of a commit. Commit `.terraform.lock.hcl`, which `tofu init` writes: it pins the provider builds a later run installs.
 

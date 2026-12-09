@@ -185,7 +185,7 @@ Each costs availability only: it leaves a unit on older inputs, or stopped, unti
 Let's Encrypt through lego v5, by the challenge `ALCOVE_RELAY_ACME_CHALLENGE` names in the relay's `acme.env`, as for the relay ([`../relay/README.md`, Certificates](../relay/README.md#certificates)).
 `lego run --renew-days 30` issues the first certificate and after that renews only inside its window, so the daily timer is a no-op on most days and the front keeps running.
 
-- **TLS-ALPN-01.** lego listens on `127.0.0.1:5352`, where the relay's 443 front passes the authority's validation of the broker's name, so it needs that front running and no DNS credential.
+- **TLS-ALPN-01.** lego listens on `127.0.0.1:444`, where the relay's 443 front passes the authority's validation of the broker's name, so it needs that front running and no DNS credential.
   A host without the relay's front renews by DNS-01.
 - **DNS-01**, where the challenge is unset or `dns-01`. The provider credential is exported only to lego's subshell.
   Where the name delegates its `_acme-challenge` to a challenge-only zone: [Delegated renewal](../relay/README.md#certificates).

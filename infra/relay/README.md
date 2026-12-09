@@ -597,7 +597,7 @@ TCP to coturn on loopback, which opens no TLS listener and holds no key.
   One rule comes before the server name: a connection offering ALPN
   `acme-tls/1` alone, the offer RFC 8737 has the authority make for a
   TLS-ALPN-01 validation, goes through the route hop to the ACME client's
-  listener on `127.0.0.1:5352`, whatever name it asks for
+  listener on `127.0.0.1:444`, whatever name it asks for
   ([Certificates](#certificates)). Nothing listens there between renewals,
   so the front closes such a connection then.
 
@@ -642,7 +642,7 @@ TCP to coturn on loopback, which opens no TLS listener and holds no key.
 
   The ports 5347, 5348 and 5351 are fixed in `front.conf.tmpl` and
   `render-front.sh` (`TURN_PORT`, `HOP_PORT`, `WEBSOCKET_TLS_PORT`), 5350 in
-  `turnserver.conf.tmpl` and `render-front.sh` (`COTURN_PORT`), and 5352 in
+  `turnserver.conf.tmpl` and `render-front.sh` (`COTURN_PORT`), and 444 in
   `front.conf.tmpl`, `render-front.sh` (`ACME_TLS_PORT`), `certs/renew.sh` and
   `infra/broker/renew.sh`; `scripts/relay-front.test.mjs` holds them equal.
 - **TLS for TURN.** The TURN server serves `/etc/alcove-relay/certs`, the
@@ -1020,9 +1020,13 @@ challenge:
 - **`tls-alpn-01`**, which `certs/env.example` sets. The authority opens a
   TLS connection to each name on 443 offering ALPN `acme-tls/1`, and
   [the 443 front](#the-443-front) passes it to lego's listener on
-  `127.0.0.1:5352`, which listens only for the length of the run. The host
+  `127.0.0.1:444`, which listens only for the length of the run. The host
   holds no DNS credential, so whoever takes it over cannot repoint a name in
-  the zone. Each name must resolve to this host with no proxy in front,
+  the zone. Who can answer a validation for the host's names is whatever
+  holds 443 (the front) or port 444, which is below 1024: root, and each
+  service granted `CAP_NET_BIND_SERVICE`, the front (`alcove-relay-front`)
+  and coturn (`alcove-relay`). This takes the place of the trust DNS-01
+  puts in its credential's root-only file. Each name must resolve to this host with no proxy in front,
   since the authority validates at the name's address. lego only: `renew.sh`
   refuses it with acme.sh.
 - **`dns-01`**, the default where the variable is unset, so an `acme.env`
@@ -1039,7 +1043,7 @@ is to answer the challenge.
   later run goes through the front.
 - **The broker's name.** [`infra/broker`](../broker/README.md)'s `renew.sh`
   reads the same `acme.env` and under `tls-alpn-01` has lego listen on the
-  same `127.0.0.1:5352`, so the front passes its validation the same way.
+  same `127.0.0.1:444`, so the front passes its validation the same way.
   The two timers' runs take [the maintenance lock](#the-daily-schedule), so
   they never hold the port at once. A run by hand outside the lock while
   the other renews fails to listen; run it under the lock.
@@ -1066,7 +1070,7 @@ certificates:
 
 ```sh
 flock /run/alcove-maintenance/lock \
-  lego run --accept-tos --email <contact> --tls --tls.port 127.0.0.1:5352 \
+  lego run --accept-tos --email <contact> --tls --tls.port 127.0.0.1:444 \
     --server https://acme-staging-v02.api.letsencrypt.org/directory \
     --path /root/acme-staging-proof --domains <realm> --domains <registrar name> \
     --domains <WebSocket relay name> --domains <broker name>
@@ -1075,7 +1079,11 @@ rm -r /root/acme-staging-proof
 
 Once it passes, set `ALCOVE_RELAY_ACME_CHALLENGE=tls-alpn-01` in
 `acme.env`, delete its provider, challenge domain and credential lines, and
-then revoke the DNS token at the provider. Until then the host renews by
+then revoke the DNS token at the provider. Then clear `acme_challenge_domain`
+in [`infra/hosted`](../hosted/README.md#delegated-acme-challenges) and apply,
+which removes the `_acme-challenge` CNAMEs; only after that let the challenge
+domain's registration lapse, since while the CNAMEs stand whoever registers it
+can pass DNS-01 for every delegated name. Until then the host renews by
 DNS-01 as before.
 
 **DNS-01.** The provider is a variable, and the credential lives in

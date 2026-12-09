@@ -67,7 +67,7 @@ ACME authority, and under DNS-01 the DNS provider's API.
 No other port is opened, 3478 among them. coturn listens on `127.0.0.1` only
 (`listening-ip` in `turnserver.conf.tmpl`), on the plain TURN over TCP port
 the front passes TURN to (5350), and the front's own servers behind 443 (5347,
-5348) and the ACME client's TLS-ALPN-01 listener (5352) bind `127.0.0.1` too,
+5348) and the ACME client's TLS-ALPN-01 listener (444) bind `127.0.0.1` too,
 so none is in the group, and none would be reachable from outside if one were
 added.
 
