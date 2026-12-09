@@ -25,7 +25,7 @@ import type { CredentialFileField } from "@jobContract/connectionPathFields";
 const CONSOLE_WRITTEN_FILES: Readonly<Record<string, string>> = {
   [JOB_FILE_NAMES.config]: "the exchange configuration, alcove.yaml",
   [PREVIOUS_CONFIGURATION_FILE_NAME]:
-    "the saved copy of the exchange configuration that an earlier console build wrote",
+    "alcove.yaml.previous, a copy of the exchange configuration an earlier version of the console kept",
   [SIGNING_CERTIFICATE_FILE_NAME]: "your signing certificate",
   [SIGNING_IDENTITY_FILE_NAME]:
     "your signing identity, which holds the private key that signs your receipts",

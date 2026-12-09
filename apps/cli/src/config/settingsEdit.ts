@@ -130,7 +130,23 @@ export function readTermsFile(termsPath: string): TermsBlocks {
     );
   if (keys.length === 0)
     throw termsFileRefusal(termsPath, `states no block: ${takes}`);
+  if (holdsItself(parsed))
+    throw termsFileRefusal(
+      termsPath,
+      "has an alias to a value that contains it, which --terms-file does not write.",
+    );
   return parsed as TermsBlocks;
+}
+
+/** Whether `value` reaches itself through an alias to an enclosing node. */
+function holdsItself(
+  value: unknown,
+  enclosing: ReadonlySet<object> = new Set(),
+): boolean {
+  if (value === null || typeof value !== "object") return false;
+  if (enclosing.has(value)) return true;
+  const inside = new Set(enclosing).add(value);
+  return Object.values(value).some((child) => holdsItself(child, inside));
 }
 
 /**

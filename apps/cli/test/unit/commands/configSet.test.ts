@@ -958,6 +958,11 @@ describe("--terms-file", () => {
     ],
     ["a list", "- linkage_terms\n", "is not a mapping"],
     ["an empty mapping", "{}\n", "states no block"],
+    [
+      "an alias to its own enclosing block",
+      "linkage_terms: &terms\n  deduplicate: true\n  self: *terms\n",
+      "has an alias to a value that contains it",
+    ],
   ])("refuses %s by name, writing nothing", async (_name, text, says) => {
     seed(FILEDROP);
     const { exit, stderr } = await runSet(["--terms-file", termsFile(text)]);

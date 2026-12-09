@@ -347,9 +347,7 @@ function withPathsAsRead(
   const { signing: _composedSigning, ...rest } = composed;
   const signing =
     intent.signing?.mode === "certificate"
-      ? handBackSigning(
-          mountedDocument.signing,
-        )
+      ? handBackSigning(mountedDocument.signing)
       : mountedDocument.signing;
   const read = mountedDocument.connection;
   const connection =
