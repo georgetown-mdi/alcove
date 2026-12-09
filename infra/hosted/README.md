@@ -33,13 +33,7 @@ Nothing this root reads or writes as a secret is in the repository:
 
   Creating a record needed DNS Edit, and creating a Pages project and adding its domain needed Cloudflare Pages Edit, both measured on the first site apply (2026-10-12); changing a zone setting needs Zone Settings Edit. A token's policy shows only in the Cloudflare dashboard: a read through the token succeeds whatever Edit it lacks, and an apply missing one fails with `403` partway, after creating what it could (2026-10-22). Without Zone Settings Read, the zone-setting imports fail with `403`. The permission list `GET /zones` returns is the account member's, not the token's, so it does not show what the token holds.
 
-The relay host's certificate renewal token is not one of this root's, and neither token above goes to that host:
-
-- **Provider:** Cloudflare, an account-owned API token, so it outlives any one member's access.
-- **Permissions:** Zone -> DNS -> Edit and Zone -> Zone -> Read, on the challenge-only zone alone ([Delegated ACME challenges](#delegated-acme-challenges)). It can change no record that serves a name.
-- **IP filter:** the relay host's address only.
-- **Expiry:** none, since the renewal runs unattended; the IP filter and the zone scope bound what a leaked copy can do.
-- **Storage:** `CLOUDFLARE_DNS_API_TOKEN` in the host's `/etc/alcove-relay/acme.env`, mode 600, written over SSM and in no file in the repository or the instance's user-data ([infra/relay/README.md](../relay/README.md#certificates)).
+Neither token above goes to the relay host, which holds no Cloudflare credential: it renews its certificates, the broker's included, by ACME TLS-ALPN-01, which its 443 front passes to the ACME client, so the renewal writes no DNS record ([infra/relay/README.md](../relay/README.md#certificates)). Its names (`dns_only_names`, whose address records this root does not declare) must stay unproxied, since the authority validates each on 443 at the name's address.
 
 `.gitignore` in this directory keeps `.terraform/`, state, plan files, tfvars and `backend.hcl` out of a commit. Commit `.terraform.lock.hcl`, which `tofu init` writes: it pins the provider builds a later run installs.
 
@@ -116,15 +110,15 @@ The CAA records at the apex name every certificate authority allowed to issue fo
 
 - **Cloudflare's edge certificate** for the zone, which covers the apex and `*.<zone>`, `www` among them.
 - **The Pages custom-domain certificates** for the apex, the two public names and the demo site's name.
-- **The relay host's Let's Encrypt certificate**, renewed by DNS-01 ([infra/relay/README.md](../relay/README.md#certificates)), and the broker's, renewed the same way ([infra/broker/README.md](../broker/README.md)).
+- **The relay host's Let's Encrypt certificate**, renewed by TLS-ALPN-01 ([infra/relay/README.md](../relay/README.md#certificates)), and the broker's, renewed the same way ([infra/broker/README.md](../broker/README.md)). The CAA records name no `validationmethods`, so they admit that challenge.
 
-A CAA set that leaves out an authority in use does nothing until that certificate's next renewal, which then fails, and nothing reports the failure until the certificate expires. Before changing `caa_issuers` in `zone.tf`, read the issuer of the certificate each name serves (`openssl s_client -connect <name>:443 -servername <name>`), and after the change, run an issuance for the relay's names against Let's Encrypt's staging directory, so a refused DNS-01 path shows before the next real renewal.
+A CAA set that leaves out an authority in use does nothing until that certificate's next renewal, which then fails, and nothing reports the failure until the certificate expires. Before changing `caa_issuers` in `zone.tf`, read the issuer of the certificate each name serves (`openssl s_client -connect <name>:443 -servername <name>`), and after the change, run an issuance for the relay's names against Let's Encrypt's staging directory, so a refused issuance shows before the next real renewal.
 
 Observed on 2026-10-26: once the zone held a CAA record, the apex also answered CAA lines Cloudflare adds itself -- `issue` for `comodoca.com`, `digicert.com` and `ssl.com`, and `issuewild` lines for those and the two declared authorities -- and the declared `pki.goog` was answered as `pki.goog; cansignhttpexchanges=yes`. A plan after the apply showed no change, so the provider does not read these as drift.
 
 ## Delegated ACME challenges
 
-The relay host renews its Let's Encrypt certificates by DNS-01, and a token that can write the challenge in this zone could also repoint every name in it, the public names included: Cloudflare scopes a DNS grant to a zone, not a record. So each DNS-only name delegates its challenge to a zone on a second domain, registered for this alone, whose token the relay host holds ([infra/relay/README.md](../relay/README.md#certificates)):
+These records serve a relay host that renews by DNS-01 rather than TLS-ALPN-01 ([State and credentials](#state-and-credentials)). A token that can write the challenge in this zone could also repoint every name in it, the public names included: Cloudflare scopes a DNS grant to a zone, not a record. So each DNS-only name delegates its challenge to a zone on a second domain, registered for this alone, whose token the relay host holds ([infra/relay/README.md](../relay/README.md#certificates)):
 
 - **The records:** `_acme-challenge.<name>` is a `CNAME` to `_acme-challenge.<acme_challenge_domain>` for every name in `dns_only_names`, each a name on a certificate the relay host renews: the TURN relay's, the registrar's, the WebSocket relay's and the broker's. With `acme_challenge_domain` empty, the default, the root declares none of them.
 - **Register the domain and add its zone before setting `acme_challenge_domain`.** A record pointing at a domain nobody has registered lets whoever registers it obtain a certificate for every delegated name. Keep its registration renewing for the same reason.

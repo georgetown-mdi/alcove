@@ -54,7 +54,7 @@ NAME="${ALCOVE_BROKER_NAME:-}"
 # Renders before anything is written, so a bad name stops the run here.
 RENDERED="$(ALCOVE_BROKER_ENV_FILE="$ENV_FILE" "$HERE/render-config.sh")"
 ACME_ENV="${ALCOVE_BROKER_ACME_ENV:-/etc/alcove-relay/acme.env}"
-[ -f "$ACME_ENV" ] || die "no $ACME_ENV, which has the ACME contact and the DNS provider credential; see broker.env.example"
+[ -f "$ACME_ENV" ] || die "no $ACME_ENV, which has the ACME contact and challenge; see broker.env.example"
 
 [ -x "$ROOT/usr/local/bin/npm" ] || die "alcove-broker.service runs /usr/local/bin/npm, which this host does not have; see README.md, Install"
 [ -x "$SRC/node_modules/.bin/tsx" ] || die "no broker workspace install at $SRC; see README.md, Install"

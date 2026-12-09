@@ -1,5 +1,6 @@
 #!/bin/bash
-# Renew the broker's certificate by ACME DNS-01 (README.md, Certificates), then
+# Renew the broker's certificate by ACME TLS-ALPN-01 or DNS-01, as the relay's
+# acme.env names (README.md, Certificates), then
 # restart each running unit whose inputs are newer than its start
 # (unit-state.sh), whether or not the renewal succeeded; a failed renewal still
 # exits non-zero after that. --no-restart, which install.sh passes, renews only.
@@ -59,24 +60,41 @@ renew_certificate() {
   # shellcheck disable=SC1090
   . "$acme_env"
   local email="${ALCOVE_RELAY_ACME_EMAIL:-}" provider="${ALCOVE_RELAY_DNS_PROVIDER:-cloudflare}"
+  local challenge="${ALCOVE_RELAY_ACME_CHALLENGE:-dns-01}" via
+  local -a solver
   [ -n "$email" ] || die "ALCOVE_RELAY_ACME_EMAIL is unset in $acme_env"
   case "${ALCOVE_RELAY_ACME_CLIENT:-lego}" in
     lego) ;;
     *) die "ALCOVE_RELAY_ACME_CLIENT is '$ALCOVE_RELAY_ACME_CLIENT' in $acme_env; this script drives lego only" ;;
+  esac
+  # A TLS-ALPN-01 validation reaches lego through the relay's 443 front, which
+  # passes it to this address (infra/relay/render-front.sh, ACME_TLS_PORT).
+  case "$challenge" in
+    tls-alpn-01)
+      solver=(--tls --tls.port 127.0.0.1:5352)
+      via="by TLS-ALPN-01"
+      ;;
+    dns-01)
+      solver=(--dns "$provider")
+      via="by DNS-01 through $provider"
+      ;;
+    *) die "ALCOVE_RELAY_ACME_CHALLENGE is '$challenge' in $acme_env; set it to tls-alpn-01 or dns-01" ;;
   esac
   command -v lego >/dev/null 2>&1 || die "lego is not installed; see Certificates in infra/relay/README.md"
 
   install -d -m 700 "$ACME_HOME"
   install -d -m 755 "$TLS"
 
-  log "renewing the certificate for $name through $provider (no-op outside the window, renew-days $DAYS)"
+  log "renewing the certificate for $name $via (no-op outside the window, renew-days $DAYS)"
   (
-    set -a
-    # shellcheck disable=SC1090
-    . "$acme_env"
-    set +a
+    if [ "$challenge" = dns-01 ]; then
+      set -a
+      # shellcheck disable=SC1090
+      . "$acme_env"
+      set +a
+    fi
     # shellcheck disable=SC2086
-    lego run --accept-tos --email "$email" --dns "$provider" --domains "$name" \
+    lego run --accept-tos --email "$email" "${solver[@]}" --domains "$name" \
       --path "$ACME_HOME" --renew-days "$DAYS" ${ALCOVE_BROKER_LEGO_EXTRA:-}
   ) || die "lego did not renew the certificate for $name; its output is above"
   local crt="$ACME_HOME/certificates/$name.crt" key="$ACME_HOME/certificates/$name.key"

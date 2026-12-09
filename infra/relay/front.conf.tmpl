@@ -23,6 +23,11 @@
 # goes to the front's WebSocket relay server on 127.0.0.1:5351, which
 # terminates its TLS under the relay's certificate and passes the upgrade to
 # the relay on loopback, at most 8 at once from one client address.
+#
+# A connection offering ALPN acme-tls/1 alone, whatever name it asks for, is
+# an ACME server's TLS-ALPN-01 validation (RFC 8737, 3): it goes through the
+# route hop to the ACME client's listener on 127.0.0.1:5352, which listens
+# only while a renewal waits on its challenge.
 # scripts/relay-front.test.mjs holds the two files to the same port, and holds
 # this file to writing no access log.
 worker_processes 1;
@@ -43,12 +48,22 @@ stream {
     __WEBSOCKET_ROUTE__
     __ROUTE_HOPS__
   }
-  # Only the names listed here reach the route hop from 443. A connection to
-  # it naming another comes from this host, and the TURN server refuses it for
-  # want of the header the hop has dropped.
+  # Only the names listed here, and TLS-ALPN-01 validations, reach the route
+  # hop from 443. A connection to it naming another comes from this host, and
+  # the TURN server refuses it for want of the header the hop has dropped.
   map $ssl_preread_server_name $alcove_route {
     default 127.0.0.1:5347;
     __ROUTES__
+  }
+  # The ACME client's listener reads no PROXY header, so a validation goes
+  # through the route hop, which drops it, and on to the listener from there.
+  map $ssl_preread_alpn_protocols $alcove_acme_or_hop {
+    acme-tls/1 127.0.0.1:5348;
+    default $alcove_hop;
+  }
+  map $ssl_preread_alpn_protocols $alcove_acme_or_route {
+    acme-tls/1 127.0.0.1:5352;
+    default $alcove_route;
   }
   server {
     listen 443;
@@ -59,7 +74,7 @@ stream {
     # refreshes is not cut by the front between refreshes.
     proxy_timeout 900s;
     proxy_protocol on;
-    proxy_pass $alcove_hop;
+    proxy_pass $alcove_acme_or_hop;
   }
   server {
     listen 127.0.0.1:5347 ssl proxy_protocol;
@@ -93,7 +108,7 @@ stream {
     preread_timeout 10s;
     proxy_connect_timeout 5s;
     proxy_timeout 900s;
-    proxy_pass $alcove_route;
+    proxy_pass $alcove_acme_or_route;
   }
   # __WEBSOCKET_SERVER_BEGIN__
   # The WebSocket relay's server, written only where the host names the

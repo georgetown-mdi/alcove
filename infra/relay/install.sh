@@ -75,10 +75,10 @@ record_env_value() {
 log "installing the relay for realm $ALCOVE_RELAY_REALM"
 
 # Checked here rather than at the certificate step, which is past the package
-# install and the image build: a missing provider credential is the one failure
+# install and the image build: a missing ACME settings file is the one failure
 # this script can see coming.
 if [ ! -s "$ETC/certs/fullchain.pem" ] && [ ! -f "${ALCOVE_RELAY_ACME_ENV:-$ETC/acme.env}" ]; then
-  die "no certificate and no ${ALCOVE_RELAY_ACME_ENV:-$ETC/acme.env}. Copy certs/env.example there at mode 600 and fill in the DNS provider credential"
+  die "no certificate and no ${ALCOVE_RELAY_ACME_ENV:-$ETC/acme.env}. Copy certs/env.example there at mode 600 and fill it in"
 fi
 "$HERE/render-front.sh" > /dev/null \
   || die "the front's routes in $ENV_FILE are refused (above); nothing was installed or restarted"
@@ -347,8 +347,12 @@ install -m 755 "$HERE/certs/renew.sh" "$HERE/certs/deploy-hook.sh" "$LIBEXEC/cer
 
 # --- the certificate --------------------------------------------------------
 if [ ! -s "$ETC/certs/fullchain.pem" ] || [ ! -s "$ETC/certs/privkey.pem" ]; then
-  log "no certificate yet; obtaining one by DNS-01"
-  "$LIBEXEC/certs/renew.sh" || die "certificate issuance failed; see Certificates in infra/relay/README.md"
+  # The front, which passes a TLS-ALPN-01 validation on, starts only once a
+  # certificate exists, so a first issuance by TLS-ALPN-01 has lego hold 443
+  # itself. A DNS-01 issuance ignores the address.
+  log "no certificate yet; obtaining one"
+  ALCOVE_RELAY_ACME_TLS_ADDRESS=:443 "$LIBEXEC/certs/renew.sh" \
+    || die "certificate issuance failed; see Certificates in infra/relay/README.md"
 else
   # A re-run with a certificate already here skips renew.sh, and the deploy hook
   # with it, so the ownership the hook gives is converged here: root, which the

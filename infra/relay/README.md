@@ -201,7 +201,7 @@ other repository-level coupling is the docker Dependabot entry for
    [the 443 front](#the-443-front) routes. Every script refuses to run without
    it; nothing defaults to a hostname.
 3. Put `/etc/alcove-relay/acme.env` from [`certs/env.example`](certs/env.example)
-   at mode 600, with the DNS provider's credential ([Certificates](#certificates)).
+   at mode 600, with the ACME contact and challenge ([Certificates](#certificates)).
 4. Run `install.sh` as root. It adds [`/swapfile`](#os-updates) where it is not
    set up, installs a container runtime, builds the image,
    creates the data directory for the secrets table, obtains a certificate,
@@ -258,7 +258,7 @@ when its operator runs `install.sh` from that commit's checkout.
 | `verify.sh` | Drives a real TURNS handshake, a TLS 1.0 and a TLS 1.1 handshake on 443 that the front must refuse, a Binding through the front that coturn must answer with the client's own address rather than a loopback one, a real allocation, a probe that an allocation toward an internal address is refused, and the secrets table: two keys registered for the run both allocate, an unregistered key and a credential keyed with a key's decoded bytes are refused, and a revoked key's new allocation is refused. Each name in `ALCOVE_RELAY_FRONT_ROUTES` must answer on 443 with a certificate that verifies for it. Where the host holds a registrar token it also asks the registrar, at its own name on 443 where it has one: a registration with the token reaches the mapping and the table, calls with no token or a wrong one are then answered 401 and change nothing, and a revocation with the token removes the key from both; with no token it says it skipped the registrar. Where `relay.env` names the WebSocket relay it runs `websocket-pair.py` through the front at that name: two sockets pair under a key registered for the run, and one message and the close cross; it then runs `websocket-address-limit.py` through the front from the address it connects from and from `127.0.0.1`. With no name it says it skipped the WebSocket relay. Its exchanges are under the ids `alcove-verify-a`, `-b`, `-registrar`, and `-websocket`, a prefix every other caller is refused. On exit it revokes them, each in one transaction, and warns naming the exchange id, never the key, for any it could not revoke. Passes only on an observed refusal: a question that could not be asked reports UNCLEAR and fails. Connects to the realm's name by default; `ALCOVE_RELAY_VERIFY_CONNECT` overrides the TCP connect target while the realm still names the SNI and TURN realm -- `install.sh` sets it to the instance's private address for the end-of-install run, because EC2 does not hairpin an instance's traffic back to its own Elastic IP, while the daily timer stays on the public name so it fails if that path breaks. `ALCOVE_RELAY_VERIFY_WAIT` sets how many seconds it retries a TLS handshake for the realm through the 443 front, and then a Binding through it to coturn, waiting for a just-(re)started front and coturn behind it to come up; 30 by default |
 | `mint-credential.sh` | One time-limited credential under the static secret, on a host that holds one: `<expiry>:<name>` as the username, the base64 HMAC-SHA1 of it as the password |
 | `relay.env.example` | The host's one configuration file, copied to `/etc/alcove-relay/relay.env` |
-| `certs/` | ACME DNS-01 renewal: the timer and its unit, the client-neutral `renew.sh`, the deploy hook, and the provider credential's example |
+| `certs/` | ACME renewal by TLS-ALPN-01 or DNS-01: the timer and its unit, `renew.sh`, the deploy hook, and the example of `acme.env` |
 | `aws/` | The AWS-specific half: instance provisioning, the IMDSv2 external-address helper, the registrar's counts publisher, and the demo box's stop/start scripts |
 | `aws/publish-metrics.sh`, `aws/alcove-relay-metrics.service`, `.timer` | Publishes the registrar's and the WebSocket relay's counts to CloudWatch every 5 minutes outside the host's busy hours, where `relay.env` names a region. See [Monitoring](#monitoring) |
 
@@ -594,6 +594,13 @@ TCP to coturn on loopback, which opens no TLS listener and holds no key.
   | a name in `ALCOVE_RELAY_FRONT_ROUTES` (`name=port` pairs) | that port on `127.0.0.1`, through the route hop |
   | the realm, any other name, no name, or bytes that are not TLS | the front's TURN server on `127.0.0.1:5347`, then coturn's proxy port, `127.0.0.1:5350` |
 
+  One rule comes before the server name: a connection offering ALPN
+  `acme-tls/1` alone, the offer RFC 8737 has the authority make for a
+  TLS-ALPN-01 validation, goes through the route hop to the ACME client's
+  listener on `127.0.0.1:5352`, whatever name it asks for
+  ([Certificates](#certificates)). Nothing listens there between renewals,
+  so the front closes such a connection then.
+
   TURN takes every connection no route claims, so a TURN client reaches
   coturn whatever name it sends, or none; one that sends bytes that are not
   TLS fails the TURN server's handshake. A route names a port on `127.0.0.1`
@@ -601,8 +608,8 @@ TCP to coturn on loopback, which opens no TLS listener and holds no key.
   nginx's map matches them, and refuses a route for the realm, a name two
   routes claim, a name that is not a lowercase DNS name, a name nginx's map
   reads as a keyword (`default`, `include`, `hostnames`, `volatile`), port
-  443, and a port another route, the registrar, the front's own servers or
-  coturn already uses; `install.sh`
+  443, and a port another route, the registrar, the front's own servers,
+  coturn or the ACME client's listener already uses; `install.sh`
   runs it before it installs or restarts anything. `install.sh` then builds
   the front's image and checks the rendered configuration with `nginx -t`
   before it installs the scripts under `/opt` or renders coturn's
@@ -625,8 +632,8 @@ TCP to coturn on loopback, which opens no TLS listener and holds no key.
     naming that address. coturn reads it on its `tcp-proxy-port`, which
     refuses a connection that opens without one;
   - the route hop, on `127.0.0.1:5348`, reads and drops the header and
-    passes the connection, TLS unopened, to the routed service, which never
-    sees it;
+    passes the connection, TLS unopened, to the routed service or the ACME
+    client's listener, neither of which sees it;
   - where `relay.env` names the WebSocket relay, the WebSocket relay
     server, on `127.0.0.1:5351`, reads the header, terminates the TLS at
     the TURN server's settings, and passes the connection to the relay with
@@ -634,9 +641,10 @@ TCP to coturn on loopback, which opens no TLS listener and holds no key.
     `render-front.sh` leaves it out of a host that names no relay.
 
   The ports 5347, 5348 and 5351 are fixed in `front.conf.tmpl` and
-  `render-front.sh` (`TURN_PORT`, `HOP_PORT`, `WEBSOCKET_TLS_PORT`), and 5350 in
-  `turnserver.conf.tmpl` and `render-front.sh` (`COTURN_PORT`);
-  `scripts/relay-front.test.mjs` holds them equal.
+  `render-front.sh` (`TURN_PORT`, `HOP_PORT`, `WEBSOCKET_TLS_PORT`), 5350 in
+  `turnserver.conf.tmpl` and `render-front.sh` (`COTURN_PORT`), and 5352 in
+  `front.conf.tmpl`, `render-front.sh` (`ACME_TLS_PORT`), `certs/renew.sh` and
+  `infra/broker/renew.sh`; `scripts/relay-front.test.mjs` holds them equal.
 - **TLS for TURN.** The TURN server serves `/etc/alcove-relay/certs`, the
   certificate the deploy hook writes ([Certificates](#certificates)),
   mounted read-only into the front's container. It takes TLS 1.2 and 1.3,
@@ -1004,11 +1012,37 @@ has the same shape:
 
 ## Certificates
 
-Let's Encrypt over DNS-01, on a systemd timer, driven through `lego` (default,
-v5 or later -- `renew.sh` drives the v5 `run` flag shape, which a v4 binary
-rejects) or `acme.sh`. DNS-01 rather than HTTP-01 because the relay already
-terminates TLS on 443 for TURNS -- an HTTP-01 challenge would need a second
-service on 80 whose only job is to answer it.
+Let's Encrypt, on a systemd timer, driven through `lego` (default, v5 or
+later -- `renew.sh` drives the v5 `run` flag shape, which a v4 binary
+rejects) or `acme.sh`. `ALCOVE_RELAY_ACME_CHALLENGE` in `acme.env` names the
+challenge:
+
+- **`tls-alpn-01`**, which `certs/env.example` sets. The authority opens a
+  TLS connection to each name on 443 offering ALPN `acme-tls/1`, and
+  [the 443 front](#the-443-front) passes it to lego's listener on
+  `127.0.0.1:5352`, which listens only for the length of the run. The host
+  holds no DNS credential, so whoever takes it over cannot repoint a name in
+  the zone. Each name must resolve to this host with no proxy in front,
+  since the authority validates at the name's address. lego only: `renew.sh`
+  refuses it with acme.sh.
+- **`dns-01`**, the default where the variable is unset, so an `acme.env`
+  written before it existed renews as it did. The client writes a TXT record
+  through the DNS provider, with the credential `acme.env` holds (**DNS-01**,
+  below).
+
+Neither is HTTP-01, which would need a second service on 80 whose only job
+is to answer the challenge.
+
+- **A first install.** The front starts only once a certificate exists, so
+  `install.sh`'s first issuance has lego listen on 443 itself
+  (`ALCOVE_RELAY_ACME_TLS_ADDRESS=:443`, which `renew.sh` reads). Every
+  later run goes through the front.
+- **The broker's name.** [`infra/broker`](../broker/README.md)'s `renew.sh`
+  reads the same `acme.env` and under `tls-alpn-01` has lego listen on the
+  same `127.0.0.1:5352`, so the front passes its validation the same way.
+  The two timers' runs take [the maintenance lock](#the-daily-schedule), so
+  they never hold the port at once. A run by hand outside the lock while
+  the other renews fails to listen; run it under the lock.
 
 The certificate names the realm, and `ALCOVE_RELAY_REGISTRAR_NAME` and
 `ALCOVE_RELAY_WEBSOCKET_NAME` beside it where each is set, since the
@@ -1020,10 +1054,34 @@ lego's window to 365 days or passes acme.sh `--force`. Until then `verify.sh`'s
 probe of that service fails on the name. Each forced renewal counts against Let's
 Encrypt's limit of five duplicate certificates a week.
 
-The provider is a variable, and the credential lives in `/etc/alcove-relay/acme.env`
-at mode 600. `certs/env.example` has the Cloudflare shape; another provider is
-that provider's variables in the same file. The Cloudflare token's scope is in
-[`infra/hosted`](../hosted/README.md#state-and-credentials).
+**Moving a DNS-01 host to TLS-ALPN-01.** No TLS-ALPN-01 issuance has run on
+the host yet, so it is not yet shown that lego v5 takes `--tls` and
+`--tls.port` under `run`. Install a commit whose front passes the validation (the
+`$alcove_acme_or_hop` map in `/etc/alcove-relay/front.conf`), then prove
+every name the host renews with a forced issuance against Let's Encrypt's
+staging directory, as root, under the maintenance lock so neither timer
+holds the listener. Its account key and certificate stay in a scratch
+directory, removed afterwards, so none of it touches the host's
+certificates:
+
+```sh
+flock /run/alcove-maintenance/lock \
+  lego run --accept-tos --email <contact> --tls --tls.port 127.0.0.1:5352 \
+    --server https://acme-staging-v02.api.letsencrypt.org/directory \
+    --path /root/acme-staging-proof --domains <realm> --domains <registrar name> \
+    --domains <WebSocket relay name> --domains <broker name>
+rm -r /root/acme-staging-proof
+```
+
+Once it passes, set `ALCOVE_RELAY_ACME_CHALLENGE=tls-alpn-01` in
+`acme.env`, delete its provider, challenge domain and credential lines, and
+then revoke the DNS token at the provider. Until then the host renews by
+DNS-01 as before.
+
+**DNS-01.** The provider is a variable, and the credential lives in
+`/etc/alcove-relay/acme.env` at mode 600. `certs/env.example` has the
+Cloudflare shape, commented out; another provider is that provider's
+variables in the same file.
 
 **Delegated renewal.** A token that can edit the zone holding the relay's names
 can also repoint every other name in that zone, and Cloudflare scopes a DNS
@@ -1425,7 +1483,8 @@ provider, or on-prem changes four things and nothing else:
   `<public>/<private>` on one line. `aws/external-ip.sh` reads IMDSv2; another
   cloud is a sibling of that file, and a host with a static pair is two lines of
   `printf`.
-- **The DNS-01 provider.** Two variables in `acme.env`.
+- **The DNS-01 provider**, where a host renews by DNS-01. Two variables in
+  `acme.env`.
 - **OS updates.** [The update unit](#os-updates) is
   installed only on Amazon Linux 2023; elsewhere the distribution's own
   automatic updates take its place.
@@ -1455,7 +1514,7 @@ given.
 | `/var/lib/alcove-relay/turndb` | The secrets table and the exchange mapping beside it, owned by the container's uid, in a mode-700 directory of that account's |
 | `/etc/alcove-relay/certs/` | The certificate and private key the ACME hook deploys. The key is mode 600 and owned by root |
 | `/etc/alcove-relay/relay.env` | The realm, the port range, the quotas, and the external-address helper. Copy [`relay.env.example`](relay.env.example) |
-| `/etc/alcove-relay/acme.env` | The ACME contact, client, provider, challenge domain, and the provider's credential ([Certificates](#certificates)). Copy [`certs/env.example`](certs/env.example) |
+| `/etc/alcove-relay/acme.env` | The ACME contact, client and challenge, and under DNS-01 the provider, challenge domain, and the provider's credential ([Certificates](#certificates)). Copy [`certs/env.example`](certs/env.example) |
 | `aws/env` | The demo box's instance id, region, profile, and optional zone credential. Copy [`aws/env.example`](aws/env.example) |
 
 Not to be confused with [`hosted/`](../hosted/README.md), the OpenTofu root
