@@ -53,6 +53,10 @@ export function ConsoleVerifyScreen() {
   const [inputListing, setInputListing] = useState<JobInputsResult | "loading">(
     "loading",
   );
+  // Whether a separate input folder is mounted, as the last listing that
+  // answered said, so a refresh in flight or one that fails keeps the choice
+  // and its picker on screen.
+  const [separateInputFolder, setSeparateInputFolder] = useState(false);
   const [fingerprint, setFingerprint] = useState("");
   const [delimiterChoice, setDelimiterChoice] = useState(
     INITIAL_VERIFY_DELIMITER_CHOICE,
@@ -83,7 +87,10 @@ export function ConsoleVerifyScreen() {
     const id = ++listingId.current;
     setInputListing("loading");
     const result = await fetchJobInputs();
-    if (id === listingId.current) setInputListing(result);
+    if (id !== listingId.current) return;
+    setInputListing(result);
+    if (result.kind === "listing")
+      setSeparateInputFolder(result.listing.separateFromWorkingFolder === true);
   }, []);
   useEffect(() => {
     void loadInputListing();
@@ -91,11 +98,6 @@ export function ConsoleVerifyScreen() {
       listingId.current++;
     };
   }, [loadInputListing]);
-  const separateInputFolder =
-    inputListing !== "loading" &&
-    inputListing.kind === "listing" &&
-    inputListing.listing.separateFromWorkingFolder === true;
-
   function setFile(field: VerifyFileField, subPath: Array<string> | undefined) {
     setFiles((held) => {
       const { [field]: _dropped, ...rest } = held;

@@ -8,3 +8,5 @@
 - - -> An `inputFile` is resolved after `files`, by the checks the input step applies: the [work-input listing](#endpoints) must offer its `name`, under the same exclusions, and the name must resolve to a regular file in the work-input directory as the exchange intent's `inputFile` does.
 - - -> One that fails either is `400` `{ "reason": "file-not-in-folder", "field": "input" }`, and no child runs.
 - - -> An `inputFile` is passed as its absolute path in the work-input directory, and the CLI reads it there; nothing is copied into the data root.
+- Each path is the resolved file relative to the data root's realpath, prefixed `./`, so a name starting with `-` stays a path and the CLI's report names the file as it sits in the working folder, not by its container path. -> Each path is the resolved file relative to the data root's realpath, prefixed `./`, so a name starting with `-` stays a path and the CLI's report names such a file as it sits in the working folder, not by its container path.
+- - -> The CLI's report or message can therefore name that file by its container path, which the page shows.

@@ -120,8 +120,9 @@ export function resolveVerifyFiles(
 /**
  * The child's argv: a fixed template. Each client-derived value is a single
  * `--flag=value` token, a fingerprint starting with "-" included, or a
- * `./`-prefixed positional; the log level keeps stderr to warnings and the
- * refusal.
+ * positional: `./`-prefixed for a working-folder file, and the absolute path
+ * for an input chosen from the input folder; the log level keeps stderr to
+ * warnings and the refusal.
  *
  * @internal exported for testing
  */

@@ -363,4 +363,37 @@ describe("the console verify page's input folder", () => {
       },
     ]);
   });
+
+  test("keeps offering the input folder while a listing refresh is pending and after one fails", async () => {
+    stubJobApi(VERIFIED_ANSWER, inputListing);
+    const answered = window.fetch.bind(window);
+    let failRefresh = (): void => {};
+    const refreshFails = new Promise<void>((resolve) => {
+      failRefresh = resolve;
+    });
+    let inputsRequests = 0;
+    vi.stubGlobal(
+      "fetch",
+      (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
+        String(input) === "/api/jobs/inputs" && ++inputsRequests > 1
+          ? refreshFails.then(() => new Response(null, { status: 500 }))
+          : answered(input, init),
+    );
+    app.render(createElement(ConsoleVerifyScreen));
+
+    await expect.element(inputFolderButton()).toBeInTheDocument();
+    await inputFolderButton().click();
+    await expect
+      .element(page.getByText("Loading your input folder...", { exact: true }))
+      .toBeInTheDocument();
+    await expect.element(inputFolderButton()).toBeInTheDocument();
+
+    failRefresh();
+    await expect
+      .element(
+        page.getByText("Could not read your input folder", { exact: true }),
+      )
+      .toBeInTheDocument();
+    await expect.element(inputFolderButton()).toBeInTheDocument();
+  });
 });
