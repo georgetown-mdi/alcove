@@ -51,6 +51,7 @@ export {
   persistPartnerFingerprint,
   persistStatedPayloadSend,
   replacedPayloadSendWarning,
+  TERMS_UPDATE_PAYLOAD_SEND_ANCHOR_REFUSAL,
 } from "./config/persist";
 export type { InvitationRelayRefresh } from "./config/persist";
 export {

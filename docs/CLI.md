@@ -635,9 +635,14 @@ Once a partnership is set up with `alcove invite` and `alcove accept`, either pa
 Before the update is printed, the command:
 
 - runs the checks an [offline invitation](#offline-invitation) made from the same configuration runs, so it refuses terms your own next exchange would refuse
-- writes the columns your `metadata` discloses into `linkage_terms.payload.send` where your configuration leaves it unset, as an offline invitation does, so the update states the columns you send
+- makes `linkage_terms.payload.send` name the columns your `metadata` discloses, as an offline invitation does, so the update states the columns you send:
+  - where your configuration leaves `payload.send` unset, it is written, and stderr says so on the last line, after the one naming what was not changed
+  - where `payload.send` names other columns, it is replaced, and a warning on stderr says so; to send other columns, change `is_payload` or `role` in your `metadata` and run `alcove update` again
+  - where it already names those columns, the file is not changed
 
-It refuses (exit 64) when there is no configuration or key file at the paths, when the configuration has no `linkage_terms.identity`, or when the shared secret in the key file has expired. An expired secret cannot authenticate an update; re-establish the partnership as in [Out-of-sync tokens](#out-of-sync-tokens) instead.
+In each case stdout holds only the update.
+
+It refuses (exit 64) when there is no configuration or key file at the paths, when the configuration has no `linkage_terms.identity`, or when the shared secret in the key file has expired. An expired secret cannot authenticate an update; re-establish the partnership as in [Out-of-sync tokens](#out-of-sync-tokens) instead. Because making the update writes `linkage_terms.payload.send` where it is unset or names other columns, the command also refuses, naming the line, where that write meets a YAML anchor, alias, or merge key ([Configuration](#configuration)), and prints nothing.
 
 Until your partner applies the update, an exchange between you meets the difference as a [change to your terms](#when-your-partners-terms-change): your partner's run asks at a terminal and refuses unattended.
 

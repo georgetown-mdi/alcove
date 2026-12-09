@@ -12,6 +12,7 @@ import {
   DEFAULT_CONFIG_PATH,
   persistStatedPayloadSend,
   replacedPayloadSendWarning,
+  TERMS_UPDATE_PAYLOAD_SEND_ANCHOR_REFUSAL,
 } from "../config";
 import {
   addLoggingOptions,
@@ -79,12 +80,21 @@ export async function handler(argv: Arguments): Promise<void> {
 
       // Before the update is printed, so a failed write never follows
       // sending it.
+      let wroteUnsetPayloadSend = false;
       if (statedTerms !== terms && statedTerms.payload?.send !== undefined) {
         if (terms.payload?.send !== undefined)
           log.warn(replacedPayloadSendWarning(configPath, "terms update"));
-        persistStatedPayloadSend(configPath, statedTerms.payload.send);
+        else wroteUnsetPayloadSend = true;
+        persistStatedPayloadSend(
+          configPath,
+          statedTerms.payload.send,
+          TERMS_UPDATE_PAYLOAD_SEND_ANCHOR_REFUSAL,
+        );
       }
 
+      const shownConfig = redactAndRenderOperatorSuppliedText(
+        operatorSuppliedText(configPath),
+      );
       log.info(
         "Send this terms update to your partner. It holds your linkage " +
           "terms and the names of the columns you disclose, and no secret:",
@@ -96,10 +106,14 @@ export async function handler(argv: Arguments): Promise<void> {
           "an exchange between you shows them where your terms and theirs " +
           "differ and asks them to accept the change, or refuses it where no " +
           "one is at a terminal to answer. " +
-          `The key file and the connection block in ${redactAndRenderOperatorSuppliedText(
-            operatorSuppliedText(configPath),
-          )} were not changed.`,
+          `The key file and the connection block in ${shownConfig} were not changed.`,
       );
+      if (wroteUnsetPayloadSend)
+        log.info(
+          `linkage_terms.payload.send in ${shownConfig} was not set, so it was ` +
+            "written with the columns your metadata discloses, the ones this " +
+            "update states.",
+        );
     });
   } finally {
     closeLogging?.();

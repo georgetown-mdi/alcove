@@ -134,10 +134,11 @@ function argv(
   } as unknown as Arguments;
 }
 
-/** Run `alcove update` for Agency A, returning the printed update and what
- *  the run wrote to stderr. */
+/** Run `alcove update` for Agency A, returning the printed update, each line
+ *  it printed, and what the run wrote to stderr. */
 async function runUpdateWithStderr(): Promise<{
   printed: string;
+  printedLines: string[];
   stderr: string;
 }> {
   const printedLines: string[] = [];
@@ -155,7 +156,8 @@ async function runUpdateWithStderr(): Promise<{
   }
   const printed = printedLines.join("\n").trim();
   expect(printed).not.toBe("");
-  return { printed, stderr: stdio.stderrWrites.join("") };
+  expect(stdio.stdoutWrites).toEqual([]);
+  return { printed, printedLines, stderr: stdio.stderrWrites.join("") };
 }
 
 /** Run `alcove update` for Agency A, returning the printed update. */
@@ -166,6 +168,28 @@ async function runUpdate(): Promise<string> {
 /** The distinctive clause of the warning `alcove update` logs when it
  *  replaces a present payload.send. */
 const REPLACED_SEND_CLAUSE = "named other columns than its metadata sends";
+
+/** The line `alcove update` logs when it writes a payload.send the
+ *  configuration left unset. */
+function unsetSendWrittenLine(configPath: string): string {
+  return (
+    `linkage_terms.payload.send in ${configPath} was not set, so it was ` +
+    "written with the columns your metadata discloses, the ones this update " +
+    "states."
+  );
+}
+
+/** Agency A's configuration with `payload.send` naming `send`, and its
+ *  metadata disclosing `notes`. */
+function stateAgencyASend(...send: string[]): void {
+  saveConfig(partnership.a.config, {
+    ...readSpec(partnership.a.config),
+    linkageTerms: {
+      ...partnership.aTerms,
+      payload: { send: send.map((name) => ({ name })) },
+    },
+  });
+}
 
 /** Run `alcove apply` for Agency B; returns stderr and the exit code. */
 /** The JSON body of an encoded terms update. */
@@ -284,25 +308,77 @@ describe("alcove update", () => {
     expect(raw).toContain("# operator-authored note");
     // Filling an unset payload.send replaces nothing the operator wrote.
     expect(stderr).not.toContain(REPLACED_SEND_CLAUSE);
+    expect(
+      stderr.split(unsetSendWrittenLine(partnership.a.config)),
+    ).toHaveLength(2);
     expect(readSpec(partnership.a.config).linkageTerms).toEqual(
       update.linkageTerms,
     );
   });
 
   test("leaves a configuration already stating the send set byte-identical", async () => {
-    saveConfig(partnership.a.config, {
-      ...readSpec(partnership.a.config),
-      linkageTerms: {
-        ...partnership.aTerms,
-        payload: { send: [{ name: "notes" }] },
-      },
-    });
+    stateAgencyASend("notes");
     const before = fs.readFileSync(partnership.a.config, "utf8");
-    const printed = await runUpdate();
+    const { printed, stderr } = await runUpdateWithStderr();
 
     const update = await decodeTermsUpdate(printed, partnership.secret);
     expect(update.linkageTerms.payload?.send).toEqual([{ name: "notes" }]);
     expect(fs.readFileSync(partnership.a.config, "utf8")).toBe(before);
+    expect(stderr).not.toContain("payload.send");
+  });
+
+  test.each([
+    ["leaves payload.send unset", () => undefined],
+    [
+      "states payload.send naming other columns",
+      () => stateAgencyASend("county"),
+    ],
+    [
+      "states the payload.send its metadata sends",
+      () => stateAgencyASend("notes"),
+    ],
+  ])(
+    "prints the update alone on stdout where the configuration %s",
+    async (_label, arrange) => {
+      arrange();
+      const spec = readSpec(partnership.a.config);
+      const expected = await encodeTermsUpdate(
+        termsUpdateFor(spec.linkageTerms, spec.metadata),
+        partnership.secret,
+      );
+      const { printedLines } = await runUpdateWithStderr();
+
+      expect(printedLines).toEqual([expected]);
+    },
+  );
+
+  test("an anchored payload.send is refused, saying the update writes it, and nothing is printed", async () => {
+    const anchored = fs
+      .readFileSync(partnership.a.config, "utf8")
+      .replace(/^linkage_terms:/m, "linkage_terms: &terms");
+    fs.writeFileSync(partnership.a.config, anchored);
+    const exitSpy = captureProcessExit();
+    const printed: unknown[] = [];
+    const logSpy = vi
+      .spyOn(console, "log")
+      .mockImplementation((...args: unknown[]) => {
+        printed.push(...args);
+      });
+    const stdio = captureStdio();
+    try {
+      await expect(
+        updateHandler(argv("update", partnership.a)),
+      ).rejects.toThrow("exit:64");
+    } finally {
+      stdio.restore();
+      exitSpy.mockRestore();
+      logSpy.mockRestore();
+    }
+    expect(printed).toEqual([]);
+    expect(stdio.stderrWrites.join("").replace(/\s+/g, " ")).toMatch(
+      /uses a YAML anchor, alias, or merge key for linkage_terms\.payload\.send at line \d+, so the terms update, which writes the columns your metadata discloses there, was not made\. Remove the anchor, alias, or merge key on that line/,
+    );
+    expect(fs.readFileSync(partnership.a.config, "utf8")).toBe(anchored);
   });
 
   test("states no send set and leaves the configuration unchanged without a metadata block", async () => {
@@ -341,6 +417,7 @@ describe("alcove update", () => {
     expect(stderr).toContain("change is_payload or role");
     expect(stderr).toContain("generate the terms update again");
     expect(stderr.split(REPLACED_SEND_CLAUSE)).toHaveLength(2);
+    expect(stderr).not.toContain(unsetSendWrittenLine(partnership.a.config));
   });
 
   test("refuses without a key file, printing nothing", async () => {
