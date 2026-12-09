@@ -118,7 +118,7 @@ The CAA records at the apex name every certificate authority allowed to issue fo
 
 - **Cloudflare's edge certificate** for the zone, which covers the apex and `*.<zone>`, `www` among them.
 - **The Pages custom-domain certificates** for the apex, the two public names and the demo site's name.
-- **The relay host's Let's Encrypt certificate**, renewed by TLS-ALPN-01 ([infra/relay/README.md](../relay/README.md#certificates)), and the broker's, renewed the same way ([infra/broker/README.md](../broker/README.md)). The CAA records name no `validationmethods`, so they admit that challenge.
+- **The relay host's Let's Encrypt certificate**, renewed by DNS-01, or by TLS-ALPN-01 once the host's `acme.env` sets `ALCOVE_RELAY_ACME_CHALLENGE=tls-alpn-01` ([infra/relay/README.md](../relay/README.md#certificates)), and the broker's, renewed the same way ([infra/broker/README.md](../broker/README.md)). The CAA records name no `validationmethods`, so they admit either challenge.
 
 A CAA set that leaves out an authority in use does nothing until that certificate's next renewal, which then fails, and nothing reports the failure until the certificate expires. Before changing `caa_issuers` in `zone.tf`, read the issuer of the certificate each name serves (`openssl s_client -connect <name>:443 -servername <name>`), and after the change, run an issuance for the relay's names against Let's Encrypt's staging directory, so a refused issuance shows before the next real renewal.
 
