@@ -420,7 +420,7 @@ describe("a record an earlier version stored", () => {
 describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
   test("rejects an unrecognized schemaVersion rather than migrating", () => {
     const record = buildManagedExchangeRecord(newExchange());
-    const future = { ...record, schemaVersion: "alcove-managed-exchange/v9" };
+    const future = { ...record, schemaVersion: "alcove-managed-exchange/v10" };
     const result = safeParseManagedExchangeRecord(future);
     expect(result.success).toBe(false);
     expect(() => parseManagedExchangeRecord(future)).toThrow();
@@ -431,7 +431,7 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     expect(
       storedRecordAheadOfThisBuild({
         ...record,
-        schemaVersion: "alcove-managed-exchange/v9",
+        schemaVersion: "alcove-managed-exchange/v10",
       }),
     ).toBe(true);
     for (const schemaVersion of [
@@ -446,10 +446,10 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     expect(storedRecordAheadOfThisBuild({ ...record, label: 7 })).toBe(false);
   });
 
-  test("writes and accepts the v7 schemaVersion", () => {
+  test("writes and accepts the v9 schemaVersion", () => {
     const record = buildManagedExchangeRecord(newExchange());
-    expect(MANAGED_EXCHANGE_SCHEMA_VERSION).toBe("alcove-managed-exchange/v7");
-    expect(record.schemaVersion).toBe("alcove-managed-exchange/v7");
+    expect(MANAGED_EXCHANGE_SCHEMA_VERSION).toBe("alcove-managed-exchange/v9");
+    expect(record.schemaVersion).toBe("alcove-managed-exchange/v9");
     expect(record.signingIdentity).toEqual(NO_SIGNING_IDENTITY);
     expect(safeParseManagedExchangeRecord(record).success).toBe(true);
   });
@@ -471,18 +471,39 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     expect(stored).toEqual(kept);
   });
 
-  /** A v7 record that runs over SFTP here, as a save from a run stores it. */
+  const sftpServer = {
+    host: "sftp.example.org",
+    path: "/exchange",
+    username: "riverbend",
+    hostKeyFingerprint: `SHA256:${"k".repeat(43)}`,
+  };
+
+  /** A record that runs over SFTP here, as a save from a run stores it. */
   function storedSftpRecord() {
     return buildManagedExchangeRecord({
       label: "Riverbend over SFTP",
       exchangeFile: composeManagedExchangeFile({
+        connection: { channel: "sftp", server: sftpServer },
+        linkageTerms,
+      }),
+      side: "acceptor",
+      sharedSecret: generateSharedSecret(),
+      sftpRelayUrl: "wss://relay.example.org/sftp",
+    });
+  }
+
+  /** A runnable SFTP record naming its credentials by `@` reference, as a
+   * command-line import stores it. */
+  function storedSftpRecordWithCredentialReference() {
+    return buildManagedExchangeRecord({
+      label: "Riverbend from the command line",
+      exchangeFile: assembleExchangeSpec({
         connection: {
           channel: "sftp",
           server: {
-            host: "sftp.example.org",
-            path: "/exchange",
-            username: "riverbend",
-            hostKeyFingerprint: `SHA256:${"k".repeat(43)}`,
+            ...sftpServer,
+            privateKey: "@~/.ssh/id_alcove",
+            privateKeyPassphrase: "@~/.ssh/id_alcove.pass",
           },
         },
         linkageTerms,
@@ -493,23 +514,58 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     });
   }
 
-  test("reads a stored v7 record with the SFTP fields as the same record, leaving the stored value as it was", () => {
-    const record = storedSftpRecord();
-    const stored = structuredClone(record);
+  /** A configuration-only SFTP record whose connection names its relay. */
+  function storedSftpConfigurationWithRelay() {
+    return buildManagedExchangeRecord({
+      label: "Riverbend configuration",
+      exchangeFile: assembleExchangeSpec({
+        connection: {
+          channel: "sftp",
+          server: sftpServer,
+          sftpRelay: "wss://relay.example.org/sftp",
+        },
+        linkageTerms,
+      }),
+    });
+  }
 
-    expect(record.schemaVersion).toBe("alcove-managed-exchange/v7");
-    expect(parseManagedExchangeRecord(stored)).toEqual(record);
-    expect(stored).toEqual(record);
-  });
+  test.each(["alcove-managed-exchange/v7", "alcove-managed-exchange/v8"])(
+    "reads a %s record as the same v9 record with every field kept, leaving the stored value as it was",
+    (schemaVersion) => {
+      for (const record of [
+        buildManagedExchangeRecord(newExchange({ schedule })),
+        storedSftpRecord(),
+        storedSftpRecordWithCredentialReference(),
+        storedSftpConfigurationWithRelay(),
+      ]) {
+        const stored = { ...record, schemaVersion };
+        const kept = structuredClone(stored);
 
-  test("reads a record a staging build stored under v8 as the same v7 record, leaving the stored value as it was", () => {
-    const record = storedSftpRecord();
-    const stored = { ...record, schemaVersion: "alcove-managed-exchange/v8" };
-    const kept = structuredClone(stored);
+        expect(storedRecordAheadOfThisBuild(stored)).toBe(false);
+        expect(parseManagedExchangeRecord(stored)).toEqual(record);
+        expect(stored).toEqual(kept);
+      }
+    },
+  );
 
-    expect(safeParseManagedExchangeRecord(stored).success).toBe(true);
-    expect(parseManagedExchangeRecord(stored)).toEqual(record);
-    expect(stored).toEqual(kept);
+  test("keeps the @ reference credentials and the connection's relay through the v7 step", () => {
+    const withReference = parseManagedExchangeRecord({
+      ...storedSftpRecordWithCredentialReference(),
+      schemaVersion: "alcove-managed-exchange/v7",
+    });
+    const configuration = parseManagedExchangeRecord({
+      ...storedSftpConfigurationWithRelay(),
+      schemaVersion: "alcove-managed-exchange/v7",
+    });
+
+    expect(withReference.schemaVersion).toBe("alcove-managed-exchange/v9");
+    expect(sftpDocumentNamesCredential(withReference.exchangeFile)).toBe(true);
+    expect(withReference.exchangeFile.connection).toMatchObject({
+      server: { privateKey: "@~/.ssh/id_alcove" },
+    });
+    expect(configuration.exchangeFile.connection).toMatchObject({
+      sftpRelay: "wss://relay.example.org/sftp",
+    });
   });
 
   test.each(["alcove-managed-exchange/v5", "alcove-managed-exchange/v6"])(
@@ -2484,7 +2540,7 @@ describe("diagnoseManagedExchangeRecord", () => {
     expect(() =>
       diagnoseManagedExchangeRecord({
         ...record,
-        schemaVersion: "alcove-managed-exchange/v9",
+        schemaVersion: "alcove-managed-exchange/v10",
       }),
     ).toThrow();
   });
@@ -2542,7 +2598,7 @@ describe("partitionReadableManagedExchanges", () => {
     const good = buildManagedExchangeRecord(newExchange({ label: "Good" }));
     const read = partitionReadableManagedExchanges(
       ["future", good.id],
-      [{ ...good, schemaVersion: "alcove-managed-exchange/v9" }, good],
+      [{ ...good, schemaVersion: "alcove-managed-exchange/v10" }, good],
     );
 
     expect(read.records.map((record) => record.id)).toEqual([good.id]);

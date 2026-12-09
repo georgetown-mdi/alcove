@@ -105,7 +105,7 @@ are the standing definition of the managed exchange.
 
 | Field | Type | Notes |
 | ----- | ---- | ----- |
-| `schemaVersion` | string literal | The literal this build writes, `alcove-managed-exchange/v7`. A reader migrates an earlier version a step leads from (`MANAGED_EXCHANGE_MIGRATIONS`) and refuses any other value ([Versioning](#versioning-a-stored-record-is-migrated-on-read)). One step leads from `alcove-managed-exchange/v4`, whose records sign nothing, and one from `alcove-managed-exchange/v8`, which staging builds wrote for the v7 shape; no step leads from the earlier development literals, `alcove-managed-exchange/v1` (whose records hold no `standingCondition`) and `alcove-managed-exchange/v2` (whose condition holds no operator response), or from `alcove-managed-exchange/v5` and `alcove-managed-exchange/v6`, which staging builds wrote. |
+| `schemaVersion` | string literal | The literal this build writes, `alcove-managed-exchange/v9`. A reader migrates an earlier version a step leads from (`MANAGED_EXCHANGE_MIGRATIONS`) and refuses any other value ([Versioning](#versioning-a-stored-record-is-migrated-on-read)). One step leads from `alcove-managed-exchange/v4`, whose records sign nothing, and one each from `alcove-managed-exchange/v7` and `alcove-managed-exchange/v8`, which production builds wrote; no step leads from the earlier development literals, `alcove-managed-exchange/v1` (whose records hold no `standingCondition`) and `alcove-managed-exchange/v2` (whose condition holds no operator response), or from `alcove-managed-exchange/v5` and `alcove-managed-exchange/v6`, which staging builds wrote. |
 | `id` | string (UUID) | A locally-generated identifier for this managed exchange, distinct from any rendezvous id. Used only to name the record in local UI; never sent on the wire. |
 | `label` | string, at most 120 UTF-16 code units (enforced at write; a character outside the Basic Multilingual Plane counts as two) | An operator-supplied display name for the partnership. Local only; never sent -- but disclosed to any reader of the store (see [Metadata at rest](../SECURITY_DESIGN.md#metadata-at-rest-presence-and-shape)). The length cap is enforced; what the label discloses is not checked and cannot be. The label field states where the label appears, in results and backup file names and in notifications, and the operator applies their own rules to what they write there: **operator cooperation**, exactly as export-source invalidation is. The field's only structural protections are the cap and its never-sent locality. |
 | `exchangeFile` | object | This party's exchange-file document, verbatim: the validated `ExchangeSpec` shape both applications share (see [EXCHANGE_FILE.md](EXCHANGE_FILE.md), "The artifact is the CLI config schema") -- the linkage terms both parties validated (column **shape** and disclosed payload column **names**, never a row value), metadata, standardization, the acceptor's `expectedPartnerDeduplicate` -- the cardinality side the accepted invitation declared for the partner, which a re-run holds the partner to (see [EXCHANGE_FILE.md](EXCHANGE_FILE.md#terms-binding-consent), "Terms-binding consent") -- this party's own `includeOwnColumns` output-composition choice, a closed two-value enum naming no column, this party's own `includeMatchingKey` choice, a boolean, this party's own `csvDelimiter` -- the field-delimiter choice its input file is read under and its result file written with, naming no column and holding no row value: one character, or the reserved word `detect` where the operator chose to have the delimiter taken from the file itself, a value distinct from the field being absent; an absent field is read and written with a comma, so every record stored without one keeps reading and no migration pass rewrites it -- and the connection block. A record stored before that rule holds no delimiter: it was read by detection and now reads as a comma, with no `schemaVersion` change, so a recurring exchange whose input is not comma-separated fails closed at its next window, with the single-column delimiter remedy stated at launch. It has **no `authentication` block** (the secret lives in `sharedSecret` below) and is composed exactly as the mint layer composes a downloadable file: assembled from a credential-free locator input, validated through the shared schema, with the **parse result** (never the raw input) persisted. The document's operator-authored free-text fields persist verbatim with it: each metadata column's optional `description` (no schema length bound), each standardization step's `params` (an open parameter map -- an authored cleaning step can embed a literal value, a pattern or a replacement string), and `retentionDisposition` (bounded at 1024 characters, the config schema's text bound), plus the terms' own 1024-bounded payload `description` and legal-agreement `purpose` strings. The retention note field states where the note is saved: with the exchange records, backup files, and configurations. The record stores the document as minted, or as the operator last edited its local settings, so what these fields disclose is the same **operator cooperation** the `label` row describes, and no additional bound or strip pass runs at persist time: the document is kept verbatim, and a document the mint layer accepts must remain saveable as managed (see [Metadata at rest](../SECURITY_DESIGN.md#metadata-at-rest-presence-and-shape)). The document's connection is fixed for the partnership but for its `allowedRelays` and the `server` an inviter's re-invite replaces ([Role: a local `side` field](#role-a-local-side-field-not-the-document)), and a re-invite otherwise re-issues the document verbatim with a fresh secret, but for a `signing` block's `partnerFingerprint`, which it drops, so the first run on the new invitation adopts the certificate the partner presents then. Its terms change only as a partner's terms change is taken on ([A refused terms change](#a-refused-terms-change)) or through [a terms update](#a-terms-update); exchanging with a different partner is a new exchange. Its five per-party settings -- `includeOwnColumns`, `includeMatchingKey`, `csvDelimiter`, `retentionDisposition`, and a webrtc connection's `allowedRelays` -- are local fields the operator edits in place (see [Local settings of the document](#local-settings-of-the-document)). |
@@ -666,20 +666,23 @@ invalidate it:
   read-failed surface names the record as a newer version's and states the
   reload, and offers no remove for it. It also states the case where a reload
   shows the same record: the record opens once the newer version is back.
-- **The table.** It has two steps. One, from `alcove-managed-exchange/v4` to
-  `alcove-managed-exchange/v7`, adds `signingIdentity` in its none form,
-  since a v4 record signs nothing. v7 is the version no release has shipped
-  (the release before it shipped v4), so it takes `sftpRelayUrl` and the
-  records that run over SFTP without a literal of its own. Staging builds
-  wrote that shape as `alcove-managed-exchange/v8` before it was folded into
-  v7, so the other step, from v8 to v7, moves the version alone: a record a
-  staging build stored as v8 reads as the same v7 record, and is written at
-  v7 by the next store write that changes it. Every literal before v4 is a
-  development one with no step. Staging builds wrote
-  `alcove-managed-exchange/v5` and `alcove-managed-exchange/v6` before the
-  record was folded back to v4, and no step leads from either: a record at
-  one is refused as a failed migration, not named as a newer version's. The
-  next version to take a literal of its own skips v8 as it skips v5 and v6.
+- **The table.** It has three steps, each to `alcove-managed-exchange/v9`.
+  One, from `alcove-managed-exchange/v4`, adds `signingIdentity` in its none
+  form, since a v4 record signs nothing. Production builds wrote
+  `alcove-managed-exchange/v7` and then `alcove-managed-exchange/v8`, and
+  every record at either is a v9 record, so the other two steps, from v7 and
+  from v8, move the version alone: such a record reads as the same v9 record,
+  and is written at v9 by the next store write that changes it. v9 takes a
+  literal of its own because it admits what a served reader refuses or
+  drops: an SFTP record that runs here naming its credentials by `@`
+  reference, which a v8 reader refuses, and the `sftpRelay` of a
+  configuration-only SFTP record's connection, which a v7 or v8 reader
+  refuses or drops. Such a reader names a v9 record as a newer version's rather
+  than an unreadable one. Every literal before v4 is a development one with
+  no step. Staging builds wrote `alcove-managed-exchange/v5` and
+  `alcove-managed-exchange/v6` before the record was folded back to v4, and
+  no step leads from either: a record at one is refused as a failed
+  migration, not named as a newer version's.
 
 The persisted document inside the record states its own format version and is
 read under the exchange file's policy (see
@@ -1576,11 +1579,12 @@ identity itself never travels, so a restore names it, and a browser that does
 not hold it says so at the run, before connecting. The fingerprint moved the
 `artifactVersion` literal to `alcove-managed-exchange-backup/v4`, so a build
 that does not know it refuses the file whole on the tag rather than
-installing an exchange that signs with no identity named. v4, which no
-release has shipped (the release before it shipped v3), also takes
-`sftpRelayUrl` without a tag of its own, so a build that does not know it
-refuses the file on the strict `local` schema; the artifact holds no client
-key, and a restore makes a new one. The [standing
+installing an exchange that signs with no identity named. v4 also takes
+`sftpRelayUrl` without a tag of its own. A build that does not know it
+refuses the file on the strict `local` schema with the same newer-version
+refusal it gives a later tag, so a tag of its own would not change what that
+build shows. The artifact holds no client key, and a restore makes a new one.
+The [standing
 condition](#the-standing-condition) travels, the operator's `response` to it
 included, because an export that dropped either would be a fourth way to clear
 one, and only the operator's acknowledgement, a re-invite, and a delete may. The

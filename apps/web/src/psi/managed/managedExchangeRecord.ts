@@ -81,39 +81,43 @@ import type { DisclosureChoice } from "../metadataEditing";
 import type { ZodType } from "zod";
 
 /**
- * The `schemaVersion` literal this build writes for the v7 record. A reader
+ * The `schemaVersion` literal this build writes for the v9 record. A reader
  * migrates an earlier version {@link MANAGED_EXCHANGE_MIGRATIONS} leads from
  * and refuses any other value. The literal moves for a member a build not
  * knowing it would read past and lose state by, such as the
  * {@link ManagedStandingResponse} and the {@link ManagedSigningIdentity}: such
  * a build refuses the record whole rather than running it without what the
- * member holds. A version no release has shipped takes a later member without
- * a new literal, as v7 takes {@link ManagedExchangeRecord.sftpRelayUrl}. A
- * later shape change is a new literal under a new version, never an existing
- * version holding speculative fields. v5, v6, and v8 are skipped, since
- * staging builds wrote them before the record was folded back.
+ * member holds. It also moves for a change a served build would refuse, so
+ * that build reports a record saved by a newer version rather than an
+ * unreadable one: v9 admits an `@path` credential in an SFTP record that runs
+ * here, which the served v8 reader refuses. A later shape change is a new literal
+ * under a new version, never an existing version holding speculative fields.
+ * v5 and v6 are skipped, since staging builds wrote them before the record was
+ * folded back.
  * `heldAppUpdate` and `defaultRelayRefusal` are the two exceptions: each holds
  * only what the exchange's page states about the last scheduled window, so a
  * build that drops them loses nothing a run reads
  * (docs/spec/MANAGED_EXCHANGE_RECORD.md, Versioning).
  */
-export const MANAGED_EXCHANGE_SCHEMA_VERSION = "alcove-managed-exchange/v7";
+export const MANAGED_EXCHANGE_SCHEMA_VERSION = "alcove-managed-exchange/v9";
 
 /** The v4 literal, the earliest a step leads from. */
 const MANAGED_EXCHANGE_V4 = "alcove-managed-exchange/v4";
 
-/** The v8 literal staging builds wrote for the v7 shape before it was folded
- * into v7. */
-const MANAGED_EXCHANGE_STAGING_V8 = "alcove-managed-exchange/v8";
+/** The v7 literal, which production builds wrote. */
+const MANAGED_EXCHANGE_V7 = "alcove-managed-exchange/v7";
+
+/** The v8 literal, which production builds wrote. */
+const MANAGED_EXCHANGE_V8 = "alcove-managed-exchange/v8";
 
 /**
  * The managed record's migrations, run in memory at every read of the store.
  * A migrated record is written at the current version by the next store
  * write that changes it, never by a read. A v4 record signs nothing, so its
- * step adds the none form of `signingIdentity`. A record a staging build
- * stored as v8 has the v7 shape, so its step changes the version alone. The
- * literals before v4, and the v5 and v6 a staging build wrote, are
- * development ones no step leads from.
+ * step adds the none form of `signingIdentity`. Every v7 and v8 record is a
+ * v9 one, so their steps change the version alone. The literals before v4,
+ * and the v5 and v6 a staging build wrote, are development ones no step
+ * leads from.
  */
 export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
   Object.freeze({
@@ -130,7 +134,12 @@ export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
         }),
       }),
       Object.freeze({
-        from: MANAGED_EXCHANGE_STAGING_V8,
+        from: MANAGED_EXCHANGE_V7,
+        to: MANAGED_EXCHANGE_SCHEMA_VERSION,
+        migrate: (document: Record<string, unknown>) => ({ ...document }),
+      }),
+      Object.freeze({
+        from: MANAGED_EXCHANGE_V8,
         to: MANAGED_EXCHANGE_SCHEMA_VERSION,
         migrate: (document: Record<string, unknown>) => ({ ...document }),
       }),
@@ -153,8 +162,9 @@ export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
  * it cannot name, so it would import a condition stripped of the operator's
  * answer and offer a fresh invitation over it. The whole file is refused on
  * the literal instead. It moves to v4 for the local block's signing identity,
- * which a restore needs to name a lost identity before the run; v4, which no
- * release has shipped, also takes the local block's SFTP relay.
+ * which a restore needs to name a lost identity before the run. v4 also takes
+ * the local block's SFTP relay without moving: a served v4 page refuses a file
+ * holding it with the same newer-version refusal it gives a later literal.
  */
 export const MANAGED_EXCHANGE_ARTIFACT_VERSION =
   "alcove-managed-exchange-backup/v4";
@@ -655,7 +665,7 @@ export const NO_DEFAULT_RELAY_REFUSAL: ManagedDefaultRelayRefusalNone = {
  * docs/spec/MANAGED_EXCHANGE_RECORD.md for the field-by-field shape.
  */
 export interface ManagedExchangeRecord {
-  /** The v7 literal; a reader migrates an earlier version or refuses it (see
+  /** The v9 literal; a reader migrates an earlier version or refuses it (see
    * {@link MANAGED_EXCHANGE_SCHEMA_VERSION}). */
   schemaVersion: typeof MANAGED_EXCHANGE_SCHEMA_VERSION;
   /** Locally-generated identifier for this managed exchange, distinct from any
@@ -1282,7 +1292,7 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
  *
  * @param migrations the record's migrations; this build's by default.
  * @throws {FormatMigrationError} if a migration fails, naming its cause.
- * @throws {ZodError} if the value is not a valid v7 record.
+ * @throws {ZodError} if the value is not a valid v9 record.
  */
 export function parseManagedExchangeRecord(
   raw: unknown,
@@ -1366,7 +1376,7 @@ export function runnableManagedExchangeOrRefuse(
 }
 
 /**
- * A per-entry read of the stored list: the entries that parsed as v7 records, and
+ * A per-entry read of the stored list: the entries that parsed as v9 records, and
  * the stored keys of the entries that did not. The unreadable half is the STORED
  * KEY rather than the entry's own `id`, which a failed parse leaves untrusted --
  * the same reason the diagnostic read's unreadable marker holds the key (see
@@ -1446,7 +1456,7 @@ export interface ManagedExchangeDiagnosticEssentials {
  * {@link parseManagedExchangeRecord} throws here exactly as it would on the
  * strict read; the caller catches that to mark the entry unreadable.
  *
- * @throws {ZodError} if the value is not a valid v7 record.
+ * @throws {ZodError} if the value is not a valid v9 record.
  */
 export function diagnoseManagedExchangeRecord(
   raw: unknown,
@@ -1627,7 +1637,7 @@ export interface NewManagedExchange {
 
 /**
  * Build a complete {@link ManagedExchangeRecord} from the caller's fields: assign
- * a fresh `id` and the v7 `schemaVersion`, then validate the whole record through
+ * a fresh `id` and the v9 `schemaVersion`, then validate the whole record through
  * the schema so the label cap, the credential-free document, and the secret
  * format are enforced at write. The optional local fields are attached only when
  * present, so an absent policy is an omitted key rather than an explicit
