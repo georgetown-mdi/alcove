@@ -215,24 +215,28 @@ describe("the notice states the pin without naming a file", () => {
     // A partner may be a web party, whose fingerprint no command prints.
     expect(notice).not.toMatch(/alcove fingerprint/);
     // An adopted pin is not written back into the configuration in the mounted
-    // folder, so the next run pins at first contact again unless the operator
-    // adds it to that file by hand: no screen holds a field for it.
+    // folder, so the next run accepts any certificate again unless the
+    // operator adds it to that file by hand: no screen holds a field for it.
     expect(notice).toBe(
       "This exchange had no partner fingerprint on file, so it pinned the " +
-        `signing certificate your partner presented. Your partner's ` +
-        `fingerprint is ${ADOPTED_FINGERPRINT}. This run's pin is not saved ` +
-        "to alcove.yaml in your working folder, so the next exchange pins " +
-        "the certificate your partner presents then. To check your partner " +
-        "against this one instead, add it to that file as " +
-        "signing.partner_fingerprint.",
+        `signing certificate your partner presented: ${ADOPTED_FINGERPRINT}. ` +
+        "That fingerprint is not saved to your alcove.yaml, so the next " +
+        "exchange will again accept whatever certificate your partner " +
+        "presents. To make it accept only this one, add it to alcove.yaml " +
+        "as signing.partner_fingerprint.",
     );
-    expect(notice).not.toContain("Your partner's fingerprint'");
   });
 
-  test("a value it could not read back leaves the pin stated and asks no one for it", () => {
+  test("a value it could not read back asks the partner for it, and compares nothing", () => {
     const notice = partnerCertificatePinnedNotice(undefined);
-    expect(notice).toMatch(/pinned the signing certificate/);
-    expect(notice).not.toMatch(/ask your partner|enter it|add it/i);
+    expect(notice).toBe(
+      "This exchange had no partner fingerprint on file, so it pinned the " +
+        "signing certificate your partner presented. Its fingerprint is not " +
+        "saved to your alcove.yaml, so the next exchange will again accept " +
+        "whatever certificate your partner presents. To make it accept only " +
+        "theirs, ask your partner for their fingerprint and add it to " +
+        "alcove.yaml as signing.partner_fingerprint.",
+    );
     expect(notice).not.toMatch(/compare/i);
   });
 

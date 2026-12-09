@@ -1922,7 +1922,7 @@ The cells:
 | **[Signing](#signing)** | | | |
 | `signing.mode` | authored (`alcove config set`) | authored | carried with a notice (a mode of `none` asks for no receipt and runs; `certificate` runs once imported with its key file and the identity you choose for it; `session-derived` is refused with the key file and does not run) |
 | `signing.identity_file` | authored (`alcove config set`, only where the file names none) | carried with a notice (a signed run waits for converting, which replaces it with a location you pick in the console) | carried (the browser opens no file it names; imported with its key file, you load the identity yourself or choose one already in the browser; the export names the file this browser offered where the configuration named none) |
-| `signing.partner_fingerprint` | authored (pinned on first contact) | authored (recorded on accept, or pinned on the first contact of a WebRTC exchange; shown on the receipts card, with no control) | carried (the fingerprint a run checks the partner against, once imported with its key file), and authored where none is set (pinned on first contact) |
+| `signing.partner_fingerprint` | authored (pinned on first contact) | authored (recorded on accept, or pinned on first contact by any run but one of an opened SFTP or shared-folder file; shown on the receipts card, with no control) | carried (the fingerprint a run checks the partner against, once imported with its key file), and authored where none is set (pinned on first contact) |
 | **Other top-level settings** | | | |
 | `retention_disposition` | authored (`alcove config set`) | authored | authored |
 | `include_own_columns` | authored (`alcove config set`) | authored | authored |

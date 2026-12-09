@@ -25,13 +25,16 @@ import {
 import { ReceiptsCard } from "@console/ReceiptsCard";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { disclosureToggle, openDisclosure } from "./collapsePanels";
 import { expectWorkingFolderCommandPerShell } from "./workingFolderCommandBlocks";
-import { openDisclosure } from "./collapsePanels";
 
+import type {
+  ReceiptsDraft,
+  ReceiptsPartnerFingerprint,
+} from "@psi/receiptsModel";
 import type { InPlaceSigningIdentityShown } from "@console/mountedConfiguration";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 import type { ReactElement } from "react";
-import type { ReceiptsDraft } from "@psi/receiptsModel";
 
 // The console's receipts card against a stubbed signing endpoint. What
 // `receiptsModel` decides is pinned by the unit suite; what this one covers is the
@@ -201,10 +204,12 @@ function ReceiptsHarness({
   identity,
   inPlaceSigningIdentity,
   initialDraft = RECEIPTS_DEFAULT,
+  partnerFingerprint,
 }: {
   identity: string;
   inPlaceSigningIdentity?: InPlaceSigningIdentityShown;
   initialDraft?: ReceiptsDraft;
+  partnerFingerprint?: ReceiptsPartnerFingerprint;
 }): ReactElement {
   const [draft, setDraft] = useState<ReceiptsDraft>(initialDraft);
   return createElement(ReceiptsCard, {
@@ -212,6 +217,7 @@ function ReceiptsHarness({
     identity,
     rendezvous: SINGLE_MOUNT_RENDEZVOUS,
     inPlaceSigningIdentity,
+    ...(partnerFingerprint !== undefined ? { partnerFingerprint } : {}),
     onChange: (next: ReceiptsDraft) => {
       latestDraft = next;
       setDraft(next);
@@ -264,12 +270,14 @@ async function renderCard(
   identity: string = IDENTITY,
   inPlaceSigningIdentity?: InPlaceSigningIdentityShown,
   initialDraft?: ReceiptsDraft,
+  partnerFingerprint?: ReceiptsPartnerFingerprint,
 ): Promise<void> {
   app.render(
     createElement(ReceiptsHarness, {
       identity,
       inPlaceSigningIdentity,
       ...(initialDraft !== undefined ? { initialDraft } : {}),
+      ...(partnerFingerprint !== undefined ? { partnerFingerprint } : {}),
     }),
   );
   // The card starts collapsed on both screens, so the test opens it the way an
@@ -663,31 +671,54 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
   });
 });
 
-describe("ReceiptsCard: the partner pin", () => {
-  /** The fingerprint an accepted invitation states for the inviter. */
-  const INVITER_FINGERPRINT = "I".repeat(42) + "A";
+describe("ReceiptsCard: your partner's fingerprint", () => {
+  const PARTNER_FINGERPRINT = "I".repeat(42) + "A";
+  const ACCEPTS_ONLY =
+    "The exchange accepts only this signing certificate from your partner.";
 
-  test("states the invitation's pin, with no field to enter one", async () => {
+  /** Close the card and wait for its closed summary to read `summary`. */
+  async function closedSummary(summary: string): Promise<void> {
+    await userEvent.click(disclosureToggle(RECEIPTS_CARD));
+    await expect
+      .element(page.getByText(summary, { exact: true }))
+      .toBeInTheDocument();
+  }
+
+  test("an opened alcove.yaml stating one shows it and where it comes from", async () => {
     stubSigningApi();
-    await renderCard(IDENTITY, undefined, {
-      ...RECEIPTS_DEFAULT,
-      mode: "certificate",
-      partnerPin: { fingerprint: INVITER_FINGERPRINT, source: "invitation" },
-    });
+    await renderCard(
+      IDENTITY,
+      undefined,
+      { ...RECEIPTS_DEFAULT, mode: "certificate" },
+      { fingerprint: PARTNER_FINGERPRINT, source: "configuration" },
+    );
 
     await expect
       .element(
-        page.getByText(`Pinned from the invitation: ${INVITER_FINGERPRINT}.`, {
-          exact: false,
-        }),
+        page.getByText(
+          `From alcove.yaml (signing.partner_fingerprint): ${PARTNER_FINGERPRINT}. ${ACCEPTS_ONLY}`,
+        ),
       )
       .toBeInTheDocument();
-    expect(app.container.textContent).not.toContain(
-      "No partner fingerprint pinned yet",
+    await closedSummary("Signed receipt");
+  });
+
+  test("an accepted invitation stating one shows it, with no field to enter one", async () => {
+    stubSigningApi();
+    await renderCard(
+      IDENTITY,
+      undefined,
+      { ...RECEIPTS_DEFAULT, mode: "certificate" },
+      { fingerprint: PARTNER_FINGERPRINT, source: "invitation" },
     );
-    expect(app.container.textContent).not.toContain(
-      "no partner fingerprint pinned",
-    );
+
+    await expect
+      .element(
+        page.getByText(
+          `From the invitation: ${PARTNER_FINGERPRINT}. ${ACCEPTS_ONLY}`,
+        ),
+      )
+      .toBeInTheDocument();
     expect(
       page.getByRole("textbox", { name: /partner's fingerprint/i }).query(),
     ).toBeNull();
@@ -696,19 +727,40 @@ describe("ReceiptsCard: the partner pin", () => {
     ).toBeNull();
   });
 
-  test("states the first-contact pin where nothing is pinned", async () => {
+  test("with none, says the first exchange accepts the certificate presented", async () => {
     stubSigningApi();
     await renderCard();
     await chooseCertificateMode();
 
     await expect
       .element(
-        page.getByText("No partner fingerprint pinned yet.", { exact: false }),
+        page.getByText(
+          "None yet. The first exchange accepts the signing certificate " +
+            "your partner presents and shows you its fingerprint.",
+        ),
       )
       .toBeInTheDocument();
-    expect(
-      page.getByRole("textbox", { name: /partner's fingerprint/i }).query(),
-    ).toBeNull();
+    await closedSummary(
+      "Signed receipt, partner fingerprint set at first exchange",
+    );
+  });
+
+  test("with signing off, shows no partner line, even for a fingerprint the file keeps", async () => {
+    stubSigningApi();
+    await renderCard(IDENTITY, undefined, RECEIPTS_DEFAULT, {
+      fingerprint: PARTNER_FINGERPRINT,
+      source: "configuration",
+    });
+
+    await expect
+      .element(modeSelect())
+      .toHaveAccessibleDescription(
+        "A signed receipt needs a one-time setup on both sides: each party " +
+          "creates a signing identity.",
+      );
+    expect(app.container.textContent).not.toContain(PARTNER_FINGERPRINT);
+    expect(app.container.textContent).not.toContain("None yet.");
+    await closedSummary("Unsigned record only");
   });
 });
 

@@ -58,7 +58,7 @@ export function recordedPartnerFingerprint(
  * `alcove.yaml` in the working folder (`savedToWorkingFolder`), the pin is
  * saved there and the next exchange from that folder checks it. Otherwise the
  * run was of an opened configuration, composed into the run's own folder, and
- * the notice says the next run pins at first contact again unless the
+ * the notice says the next run accepts any certificate again unless the
  * operator adds the value to that file by hand, the one place the pin is set.
  *
  * Names no path: the configuration the value went into is inside the
@@ -68,23 +68,29 @@ export function partnerCertificatePinnedNotice(
   fingerprint: string | undefined,
   savedToWorkingFolder = false,
 ): string {
-  const value =
-    fingerprint !== undefined
-      ? `Your partner's fingerprint is ${fingerprint}. `
-      : "";
-  return (
+  const adopted =
     "This exchange had no partner fingerprint on file, so it pinned the " +
-    `signing certificate your partner presented. ${value}` +
-    (savedToWorkingFolder
-      ? "The pin is saved to alcove.yaml in your working folder, so the next " +
-        "exchange from that folder checks your partner against it."
-      : "This run's pin is not saved to alcove.yaml in your working folder, " +
-        "so the next exchange pins the certificate your partner presents " +
-        "then." +
-        (fingerprint !== undefined
-          ? " To check your partner against this one instead, add it to " +
-            "that file as signing.partner_fingerprint."
-          : ""))
+    "signing certificate your partner presented";
+  if (savedToWorkingFolder)
+    return (
+      `${adopted}. ` +
+      (fingerprint !== undefined
+        ? `Your partner's fingerprint is ${fingerprint}. `
+        : "") +
+      "The pin is saved to alcove.yaml in your working folder, so the next " +
+      "exchange from that folder checks your partner against it."
+    );
+  return (
+    (fingerprint !== undefined
+      ? `${adopted}: ${fingerprint}. That fingerprint`
+      : `${adopted}. Its fingerprint`) +
+    " is not saved to your alcove.yaml, so the next exchange will again " +
+    "accept whatever certificate your partner presents. " +
+    (fingerprint !== undefined
+      ? "To make it accept only this one, add it to alcove.yaml as " +
+        "signing.partner_fingerprint."
+      : "To make it accept only theirs, ask your partner for their " +
+        "fingerprint and add it to alcove.yaml as signing.partner_fingerprint.")
   );
 }
 

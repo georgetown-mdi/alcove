@@ -87,12 +87,6 @@ export interface ReceiptsDraft {
    * name there, which is nothing to compare rather than agreement.
    */
   boundIdentity?: string;
-  /**
-   * The partner's fingerprint already pinned for this exchange, and where it
-   * comes from. Not an input: the console writes no partner pin from the
-   * browser, so this is only shown ({@link partnerPinStatement}).
-   */
-  partnerPin?: ReceiptsPartnerPin;
   /** The retention/disposition note as raw field text; blank means no note. */
   retentionDisposition: string;
   /** Whether the operator set a maximum age for the shared secret. */
@@ -112,13 +106,25 @@ export interface ReceiptsDraft {
 }
 
 /**
- * A partner pin already in place: the inviter's fingerprint an accepted
- * invitation states, which `alcove accept` pins, or the
- * `signing.partner_fingerprint` an opened `alcove.yaml` states.
+ * The partner fingerprint a run already holds, and where it comes from: the
+ * inviter's fingerprint an accepted invitation states, which `alcove accept`
+ * writes, or the `signing.partner_fingerprint` of the opened `alcove.yaml`
+ * the run is composed from. Derived where the card renders, from that source,
+ * never kept in the draft.
  */
-export interface ReceiptsPartnerPin {
+export interface ReceiptsPartnerFingerprint {
   fingerprint: string;
   source: "invitation" | "configuration";
+}
+
+/** The partner fingerprint accepting an invitation puts in place: the
+ * inviter's, where the invitation states one. */
+export function invitationPartnerFingerprint(
+  inviterSigningFingerprint: string | undefined,
+): ReceiptsPartnerFingerprint | undefined {
+  return inviterSigningFingerprint === undefined
+    ? undefined
+    : { fingerprint: inviterSigningFingerprint, source: "invitation" };
 }
 
 /**
@@ -164,34 +170,6 @@ export function receiptsWithField<TField extends keyof ReceiptsDraft>(
     ...rest
   } = changed;
   return rest;
-}
-
-/** The draft stating no partner pin, for a file or invitation that states
- * none. */
-export function receiptsWithoutPartnerPin(draft: ReceiptsDraft): ReceiptsDraft {
-  const { partnerPin: _dropped, ...rest } = draft;
-  return rest;
-}
-
-/**
- * The draft stating the pin an accepted invitation puts in place: the
- * inviter's fingerprint where the invitation states one, which `alcove accept`
- * pins, and no pin where it states none.
- */
-export function receiptsWithInvitationPin(
-  draft: ReceiptsDraft,
-  inviterSigningFingerprint: string | undefined,
-): ReceiptsDraft {
-  const rest = receiptsWithoutPartnerPin(draft);
-  return inviterSigningFingerprint === undefined
-    ? rest
-    : {
-        ...rest,
-        partnerPin: {
-          fingerprint: inviterSigningFingerprint,
-          source: "invitation",
-        },
-      };
 }
 
 /**
@@ -257,8 +235,8 @@ export interface ReceiptsIntentFields {
  * block the CLI already treats as "sign nothing", and `session-derived`
  * never reaches here -- {@link receiptsProblems} blocks the run on it first.
  *
- * No partner pin is emitted: one already in place stays where it is
- * ({@link ReceiptsDraft.partnerPin}). The retention note is trimmed and
+ * No partner fingerprint is emitted: one already in place stays where it is
+ * ({@link ReceiptsPartnerFingerprint}). The retention note is trimmed and
  * dropped when blank, so a field the operator left alone contributes no key.
  * The maximum age is emitted only while it is on and valid; an invalid one is
  * a problem that blocks the run ({@link receiptsProblems}), never a run with
@@ -295,25 +273,29 @@ function draftMaxAgeDays(draft: ReceiptsDraft): number | undefined {
 }
 
 /**
- * What the card states about the partner pin this exchange holds: the
- * fingerprint and where it was pinned, or the first-contact state plainly
- * where nothing is pinned. Shown under certificate mode only, where a pin
- * decides anything. The value is escaped for display like every value the card
- * shows from a file or an invitation.
+ * What the card states about the partner fingerprint this run holds: the
+ * fingerprint and where it comes from, or the first-contact state plainly
+ * where it holds none. Shown under certificate mode only, where a partner
+ * fingerprint decides anything. The value is escaped for display like every
+ * value the card shows from a file or an invitation.
  */
-export function partnerPinStatement(draft: ReceiptsDraft): string | undefined {
+export function partnerFingerprintStatement(
+  draft: ReceiptsDraft,
+  partner: ReceiptsPartnerFingerprint | undefined,
+): string | undefined {
   if (draft.mode !== "certificate") return undefined;
-  const pin = draft.partnerPin;
-  if (pin === undefined)
+  if (partner === undefined)
     return (
-      "No partner fingerprint pinned yet. The first exchange pins the " +
-      "certificate your partner presents."
+      "None yet. The first exchange accepts the signing certificate your " +
+      "partner presents and shows you its fingerprint."
     );
   const where =
-    pin.source === "invitation" ? "from the invitation" : "in alcove.yaml";
+    partner.source === "invitation"
+      ? "From the invitation"
+      : "From alcove.yaml (signing.partner_fingerprint)";
   return (
-    `Pinned ${where}: ${sanitizeForDisplay(pin.fingerprint)}. The exchange ` +
-    "refuses any other signing certificate from your partner."
+    `${where}: ${sanitizeForDisplay(partner.fingerprint)}. The exchange ` +
+    "accepts only this signing certificate from your partner."
   );
 }
 
@@ -806,8 +788,8 @@ export function identityRegenerationNotice(
   return {
     message:
       "Your signing identity is long-lived: the same key signs every " +
-      "exchange with every partner, which is what lets a fingerprint stay " +
-      "pinned. Replacing it is a command-line action, with the command below " +
+      "exchange with every partner. Replacing it is a command-line action, " +
+      "with the command below " +
       "for your system and NAME your name" +
       (picked ? " and FILE the file you picked" : "") +
       ", because the new key has a new fingerprint, and every partner who " +
@@ -844,8 +826,8 @@ export const RECEIPT_LOCATION_NOTICE =
 export const CERTIFICATE_EXPORT_NOTICE =
   "The export is the public certificate only - never your private key - and " +
   "it lands in your working folder, there even when your signing identity " +
-  "is kept elsewhere. Your partner needs only the fingerprint " +
-  "to pin you; the certificate file is for an auditor who wants to check a " +
+  "is kept elsewhere. Your partner needs only your fingerprint; the " +
+  "certificate file is for an auditor who wants to check a " +
   "receipt without either party's help.";
 
 /** The retention note field's label, on every surface that authors it. */
@@ -995,18 +977,21 @@ export function receiptsAdvisories(
  * model rather than the card because which fields count is the emission
  * rule ({@link receiptsIntentFields}), not a presentation choice.
  *
- * A signed run with nothing pinned states that here as well as inside the
- * card, since the only other statement of it ({@link partnerPinStatement}) is
- * behind the disclosure.
+ * A signed run holding no partner fingerprint states that here as well as
+ * inside the card, since the only other statement of it
+ * ({@link partnerFingerprintStatement}) is behind the disclosure.
  */
-export function receiptsSummary(draft: ReceiptsDraft): string {
+export function receiptsSummary(
+  draft: ReceiptsDraft,
+  partner: ReceiptsPartnerFingerprint | undefined,
+): string {
   const fields = receiptsIntentFields(draft);
   const days = fields.tokenMaxAgeDays;
   const maxAge =
     days === undefined
       ? ""
       : `; shared secret expires after ${dayCount(days)} of inactivity`;
-  return `${receiptsRecordSummary(fields, draft.partnerPin !== undefined)}${maxAge}`;
+  return `${receiptsRecordSummary(fields, partner !== undefined)}${maxAge}`;
 }
 
 /** A day count as the card's sentences state it. */
@@ -1017,13 +1002,16 @@ function dayCount(days: number): string {
 /** The part of {@link receiptsSummary} about the receipt and the note. */
 function receiptsRecordSummary(
   fields: ReceiptsIntentFields,
-  pinned: boolean,
+  partnerKnown: boolean,
 ): string {
   const signed = fields.signing !== undefined;
   const noted = fields.retentionDisposition !== undefined;
-  const unpinned = signed && !pinned ? ", no partner fingerprint pinned" : "";
-  if (signed && noted) return `Signed receipt, retention note${unpinned}`;
-  if (signed) return `Signed receipt${unpinned}`;
+  const firstContact =
+    signed && !partnerKnown
+      ? ", partner fingerprint set at first exchange"
+      : "";
+  if (signed && noted) return `Signed receipt, retention note${firstContact}`;
+  if (signed) return `Signed receipt${firstContact}`;
   if (noted) return "Retention note";
   return "Unsigned record only";
 }

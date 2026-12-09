@@ -1127,12 +1127,7 @@ describe("a download whose file is removed after the route's existence check is 
         STUB_OUTPUT_FILE: "id\n1\n",
         STUB_RECORD_JSON: recordJson("2026-07-08T14:32:00.000Z"),
       },
-      validIntent({
-        signing: {
-          mode: "certificate",
-          partnerFingerprint: `${"C".repeat(42)}A`,
-        },
-      }),
+      validIntent({ signing: { mode: "certificate" } }),
     );
     const view = (
       globalThis as { jobManagerInstance?: JobManagerType }

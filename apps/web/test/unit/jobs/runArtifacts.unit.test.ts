@@ -35,8 +35,6 @@ import type { JobCreateIntent } from "@jobContract/intentSchemas";
 // `signing.receipt_output` are passed, and every run artifact is found by the
 // run's stamp rather than by a fixed name.
 
-const PARTNER_FINGERPRINT = "C".repeat(42) + "A";
-
 const EARLIER_STAMP = "2026-07-08T09-00-00-000Z";
 const LATER_STAMP = "2026-07-08T20-15-30-500Z";
 
@@ -143,12 +141,7 @@ describe("run artifact names", () => {
 describe("the console runs the CLI on the output-folder form", () => {
   test("an exchange run passes the job folder as OUTPUT, no --record-file, and no receipt_output", async () => {
     const { workdir, argv } = await runJob(
-      validIntent({
-        signing: {
-          mode: "certificate",
-          partnerFingerprint: PARTNER_FINGERPRINT,
-        },
-      }),
+      validIntent({ signing: { mode: "certificate" } }),
       { STUB_FD3_EVENTS: JSON.stringify([RESULT_EVENT]) },
     );
     expect(argv[0]).toBe("exchange");
@@ -172,12 +165,7 @@ describe("the console runs the CLI on the output-folder form", () => {
 
   test("the run's result, record, keys and receipt are found under the stamp the CLI wrote", async () => {
     const { manager, id, workdir } = await runJob(
-      validIntent({
-        signing: {
-          mode: "certificate",
-          partnerFingerprint: PARTNER_FINGERPRINT,
-        },
-      }),
+      validIntent({ signing: { mode: "certificate" } }),
       {
         STUB_FD3_EVENTS: JSON.stringify([RESULT_EVENT]),
         STUB_OUTPUT_FILE: "id\n1\n",

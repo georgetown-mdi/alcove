@@ -2436,14 +2436,7 @@ describe("a filedrop run that would publish the signing identity", () => {
     const root = scratchDir("signing-first-run");
     const manager = makeSigningManager({ dataRoot: root });
     await expect(
-      manager.createJob(
-        validIntent({
-          signing: {
-            mode: "certificate",
-            partnerFingerprint: PARTNER_FINGERPRINT,
-          },
-        }),
-      ),
+      manager.createJob(validIntent({ signing: { mode: "certificate" } })),
     ).resolves.toBeTypeOf("string");
   });
 

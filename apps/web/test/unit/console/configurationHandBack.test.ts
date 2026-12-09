@@ -117,10 +117,6 @@ describe("the hand-back the review step sends", () => {
   test("states the receipt card's mode, a disabled one included, and its note, and no partner pin", () => {
     const editor = editorFromCsv("County Health", acquired());
     const terms = reviewed(editor);
-    const partnerPin = {
-      fingerprint: "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCA",
-      source: "configuration" as const,
-    };
     const signed = configurationHandBack({
       editor,
       terms,
@@ -128,7 +124,6 @@ describe("the hand-back the review step sends", () => {
       receipts: {
         ...RECEIPTS_DEFAULT,
         mode: "certificate",
-        partnerPin,
         retentionDisposition: " Filed. ",
       },
     });
@@ -140,7 +135,7 @@ describe("the hand-back the review step sends", () => {
         editor,
         terms,
         csvDelimiter: undefined,
-        receipts: { ...RECEIPTS_DEFAULT, mode: "session-derived", partnerPin },
+        receipts: { ...RECEIPTS_DEFAULT, mode: "session-derived" },
       }).signing,
     ).toEqual({ mode: "session-derived" });
   });

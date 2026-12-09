@@ -365,24 +365,32 @@ export const jobSigningIdentityLocationSchema: z.ZodType<JobSigningIdentityLocat
   });
 
 /**
- * The receipt-signing choice: the mode, plus an identity location admitted
- * only under `certificate`. No partner pin is representable in a request; a
- * pin comes from the file the run is composed from (`partnerFingerprint`).
- * `identity_file` is not representable either; the server supplies it
- * ({@link composedSigning}). Contract: docs/spec/SERVER_JOB_API.md, "The
- * exchange intent".
+ * The receipt-signing choice a request states: the mode, plus an identity
+ * location admitted only under `certificate`. No partner fingerprint is
+ * representable here; the server adds the one the opened configuration
+ * states ({@link ComposedJobSigningChoice}). `identity_file` is not
+ * representable either; the server supplies it ({@link composedSigning}).
+ * Contract: docs/spec/SERVER_JOB_API.md, "The exchange intent".
  */
 export interface JobSigningChoice {
   mode: JobSigningMode;
-  /**
-   * Set by the server, never read from a request (the schema refuses the
-   * key): the `signing.partner_fingerprint` of the opened configuration a run
-   * is composed from ({@link withOpenedPartnerPin}). Absent is a first
-   * authenticated contact.
-   */
-  partnerFingerprint?: string;
   identityLocation?: JobSigningIdentityLocation;
 }
+
+/**
+ * The signing choice a run is composed from: the request's, plus the
+ * `signing.partner_fingerprint` of the opened configuration the run is of
+ * ({@link withOpenedPartnerPin}). Absent is a first authenticated contact.
+ */
+export interface ComposedJobSigningChoice extends JobSigningChoice {
+  partnerFingerprint?: string;
+}
+
+/** An intent as the server composes its run, with the signing choice
+ * {@link withOpenedPartnerPin} completes. */
+export type ComposedJobIntent<
+  TIntent extends JobCreateIntent = JobCreateIntent,
+> = TIntent & { signing?: ComposedJobSigningChoice };
 
 const jobSigningChoiceSchema: z.ZodType<JobSigningChoice> = z
   .object({
@@ -409,7 +417,7 @@ const jobSigningChoiceSchema: z.ZodType<JobSigningChoice> = z
 export function withOpenedPartnerPin<TIntent extends JobCreateIntent>(
   intent: TIntent,
   openedSigning: SigningConfig | undefined,
-): TIntent {
+): ComposedJobIntent<TIntent> {
   if (
     intent.mode === "zeroSetup" ||
     intent.mountedConfigurationOpened !== true ||
@@ -435,7 +443,7 @@ export function withOpenedPartnerPin<TIntent extends JobCreateIntent>(
  * docs/spec/SERVER_JOB_API.md, "Composed CLI configuration".
  */
 export function composedSigning(
-  intent: JobExchangeIntent,
+  intent: ComposedJobIntent<JobExchangeIntent>,
   identityFile: string | undefined,
 ): SigningConfig | undefined {
   if (intent.signing?.mode !== "certificate") return undefined;

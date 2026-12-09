@@ -32,7 +32,7 @@ import {
   fingerprintRequestProblem,
   identityRegenerationNotice,
   maxAgeCadenceNote,
-  partnerPinStatement,
+  partnerFingerprintStatement,
   receiptsAdvisories,
   receiptsProblems,
   receiptsSummary,
@@ -49,7 +49,11 @@ import { IN_PLACE_IDENTITY_WRITTEN_NOTICE } from "./mountedConfiguration";
 import { SigningIdentityLocationField } from "./SigningIdentityLocationField";
 import { WorkingFolderCommandLines } from "./WorkingFolderCommandLines";
 
-import type { ReceiptsDraft, ReceiptsSigningMode } from "@psi/receiptsModel";
+import type {
+  ReceiptsDraft,
+  ReceiptsPartnerFingerprint,
+  ReceiptsSigningMode,
+} from "@psi/receiptsModel";
 import type { WorkingFolderCommandLines as CommandLines } from "@psi/dockerRunCommand";
 import type { InPlaceSigningIdentityShown } from "./mountedConfiguration";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
@@ -203,6 +207,7 @@ export function ReceiptsCard({
   rendezvous,
   maxAgeOffered = true,
   inPlaceSigningIdentity,
+  partnerFingerprint,
   onChange,
 }: {
   draft: ReceiptsDraft;
@@ -228,6 +233,10 @@ export function ReceiptsCard({
    * names none that the run writes the one in use, and shows the file's own
    * path in its place where it names another. */
   inPlaceSigningIdentity?: InPlaceSigningIdentityShown;
+  /** The partner fingerprint this run already holds, derived by the caller
+   * from its source: the accepted invitation, or the opened configuration
+   * while the run is of that file. Absent is a first contact. */
+  partnerFingerprint?: ReceiptsPartnerFingerprint;
   onChange: (draft: ReceiptsDraft) => void;
 }) {
   const requestProblemId = useId();
@@ -270,7 +279,10 @@ export function ReceiptsCard({
   );
   const notices = advisories.filter((advisory) => advisory.severity === "info");
   const requestProblem = fingerprintRequestProblem(identity);
-  const pinStatement = partnerPinStatement(draft);
+  const partnerStatement = partnerFingerprintStatement(
+    draft,
+    partnerFingerprint,
+  );
   const cadenceNote = maxAgeCadenceNote(draft);
   const divergent = signingIdentityDivergence(draft, identity) !== undefined;
   const regenerationNotice = identityRegenerationNotice(
@@ -322,7 +334,7 @@ export function ReceiptsCard({
   return (
     <DisclosureSection
       label="Receipts and record keeping"
-      summary={receiptsSummary(draft)}
+      summary={receiptsSummary(draft, partnerFingerprint)}
       open={open}
       onToggle={setOpen}
       headingOrder={2}
@@ -338,7 +350,7 @@ export function ReceiptsCard({
 
         <NativeSelect
           label="What this exchange produces"
-          description="A signed receipt needs a one-time setup on both sides: each party creates a signing identity. Your partner's fingerprint is pinned from the invitation, or at the first exchange."
+          description="A signed receipt needs a one-time setup on both sides: each party creates a signing identity."
           value={draft.mode}
           data={MODE_CHOICES.map((choice) => ({
             value: choice.value,
@@ -474,13 +486,13 @@ export function ReceiptsCard({
               )}
             </Stack>
 
-            {pinStatement !== undefined && (
+            {partnerStatement !== undefined && (
               <Stack gap={4}>
                 <Text size="sm" fw={600}>
                   Your partner&apos;s fingerprint
                 </Text>
                 <Text size="sm" c="dimmed" className={styles.wrapLongText}>
-                  {pinStatement}
+                  {partnerStatement}
                 </Text>
               </Stack>
             )}

@@ -89,7 +89,7 @@ const CONSOLE_REFUSAL_COPY: Record<
     `To run it unsigned instead, ${consoleStartOverStep(seat, RUN_UNSIGNED)}.`,
   unverified: (seat) =>
     "Your partner's signing certificate does not verify under its own key, so " +
-    "nothing was pinned, and the exchange stopped and sent none of your data. " +
+    "the exchange stopped and sent none of your data. " +
     "Their signing identity is damaged. Ask your partner to make a new one, " +
     `then ${consoleNewInvitationStep(seat)}.`,
   unauthorizedIdentity: (seat) =>

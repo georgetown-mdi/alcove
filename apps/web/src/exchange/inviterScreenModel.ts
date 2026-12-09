@@ -6,14 +6,11 @@ import {
 } from "@psi/inviterEditor";
 
 import {
-  RECEIPTS_DEFAULT,
-  receiptsWithoutPartnerPin,
-} from "@psi/receiptsModel";
-import {
   RUN_DIAGNOSTICS_DEFAULT,
   runDiagnosticsAfterRetarget,
 } from "@psi/runDiagnosticsModel";
 import { BROWSER_SIGNING_OFF } from "@psi/browserSigning";
+import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
 
 import {
   MOUNTED_CONFIGURATION_UNREAD,
@@ -908,11 +905,8 @@ function applyAction(
         connectionTuning: loaded.connectionTuning,
         exchangeFiles: loaded.exchangeFiles,
         receipts: {
-          ...receiptsWithoutPartnerPin(state.receipts),
+          ...state.receipts,
           mode: loaded.receipts.mode,
-          ...(loaded.receipts.partnerPin !== undefined
-            ? { partnerPin: loaded.receipts.partnerPin }
-            : {}),
           retentionDisposition: loaded.receipts.retentionDisposition,
           maxAgeEnabled: loaded.receipts.maxAgeEnabled,
           maxAgeDays: loaded.receipts.maxAgeDays,
@@ -1002,7 +996,7 @@ function applyAction(
         connectionTuning: CONNECTION_TUNING_DEFAULT,
         exchangeFiles: EXCHANGE_FILES_DEFAULT,
         receipts: {
-          ...receiptsWithoutPartnerPin(state.receipts),
+          ...state.receipts,
           mode: RECEIPTS_DEFAULT.mode,
           retentionDisposition: RECEIPTS_DEFAULT.retentionDisposition,
           maxAgeEnabled: RECEIPTS_DEFAULT.maxAgeEnabled,

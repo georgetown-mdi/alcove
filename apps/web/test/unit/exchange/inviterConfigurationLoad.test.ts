@@ -19,7 +19,11 @@ import {
   SFTP_CONNECTION_TUNING,
   withConnectionTuning,
 } from "@console/connectionTuningModel";
-import { RECEIPTS_DEFAULT, receiptsIntentFields } from "@psi/receiptsModel";
+import {
+  RECEIPTS_DEFAULT,
+  partnerFingerprintStatement,
+  receiptsIntentFields,
+} from "@psi/receiptsModel";
 
 import {
   CONFIGURATION_LOAD_SEALED,
@@ -27,6 +31,7 @@ import {
   editedTermsWarning,
   mountedConfigurationNotices,
   mountedConfigurationOfferable,
+  openedPartnerFingerprint,
   runWithheldReason,
 } from "@console/mountedConfiguration";
 import {
@@ -360,11 +365,10 @@ describe("every step the document covers is filled in", () => {
     });
   });
 
-  test("receipts read the signing mode, the pin, and the retention note", () => {
+  test("receipts read the signing mode and the retention note", () => {
     expect(state.receipts).toEqual({
       ...RECEIPTS_DEFAULT,
       mode: "certificate",
-      partnerPin: { fingerprint: PARTNER_FINGERPRINT, source: "configuration" },
       retentionDisposition: "Filed with the 2026 cohort, kept seven years.",
     });
   });
@@ -396,19 +400,90 @@ describe("every step the document covers is filled in", () => {
       channel: "sftp",
       carriedThrough: ["added_setting"],
       warnings: ["connection.server.private_key"],
+      partnerFingerprint: PARTNER_FINGERPRINT,
     });
   });
+});
 
-  test("the file's pin leaves the card with the file, and a file stating none shows none", () => {
-    expect(state.receipts.partnerPin).toBeDefined();
+/** The partner line the receipts card renders for this screen state, derived
+ * as `InviterScreen` derives it. */
+function partnerLine(state: InviterScreenState): string | undefined {
+  return partnerFingerprintStatement(
+    state.receipts,
+    openedPartnerFingerprint(state.mountedConfiguration),
+  );
+}
+
+describe("the receipts card's partner line follows the opened configuration", () => {
+  const FROM_FILE =
+    `From alcove.yaml (signing.partner_fingerprint): ${PARTNER_FINGERPRINT}. ` +
+    "The exchange accepts only this signing certificate from your partner.";
+  const NONE_YET =
+    "None yet. The first exchange accepts the signing certificate your " +
+    "partner presents and shows you its fingerprint.";
+  const opened = loadedInto(INVITER_SCREEN_INITIAL, sftpDocument());
+
+  test("a run of the opened file states the file's fingerprint", () => {
+    expect(partnerLine(opened)).toBe(FROM_FILE);
+  });
+
+  test("a new invitation from its settings states none", () => {
     expect(
-      inviterScreenReducer(state, { type: "loaded-configuration-discarded" })
-        .receipts,
-    ).not.toHaveProperty("partnerPin");
-    const { signing: _signing, ...unpinned } = sftpDocument();
-    expect(loadedInto(state, unpinned).receipts).not.toHaveProperty(
-      "partnerPin",
-    );
+      partnerLine(
+        inviterScreenReducer(opened, {
+          type: "mounted-configuration-new-invitation",
+        }),
+      ),
+    ).toBe(NONE_YET);
+  });
+
+  test("closing the file states none once signing is chosen again", () => {
+    const closed = inviterScreenReducer(opened, {
+      type: "loaded-configuration-discarded",
+    });
+    expect(partnerLine(closed)).toBeUndefined();
+    expect(
+      partnerLine(
+        inviterScreenReducer(closed, {
+          type: "receipts-chosen",
+          draft: { ...closed.receipts, mode: "certificate" },
+        }),
+      ),
+    ).toBe(NONE_YET);
+  });
+
+  test("opening another file states that file's fingerprint, or none", () => {
+    const other = "D".repeat(42) + "A";
+    const fileB = sftpDocument();
+    expect(
+      partnerLine(
+        loadedInto(opened, {
+          ...fileB,
+          signing: { mode: "certificate", partnerFingerprint: other },
+        }),
+      ),
+    ).toBe(FROM_FILE.replace(PARTNER_FINGERPRINT, other));
+    expect(
+      partnerLine(
+        loadedInto(opened, { ...fileB, signing: { mode: "certificate" } }),
+      ),
+    ).toBe(NONE_YET);
+  });
+
+  test("a fingerprint the file keeps while signing is off is not shown", () => {
+    const unsigned = loadedInto(INVITER_SCREEN_INITIAL, {
+      ...sftpDocument(),
+      signing: { mode: "none", partnerFingerprint: PARTNER_FINGERPRINT },
+    });
+    expect(partnerLine(unsigned)).toBeUndefined();
+    expect(
+      partnerLine(
+        inviterScreenReducer(unsigned, {
+          type: "receipts-chosen",
+          draft: { ...unsigned.receipts, mode: "certificate" },
+        }),
+      ),
+    ).toBe(FROM_FILE);
   });
 });
 

@@ -173,6 +173,7 @@ import {
   inPlaceSigningIdentityWithheldReason,
   openedAllowedRelays,
   openedChannel,
+  openedPartnerFingerprint,
   openedRelayTurnUrls,
   openedSignalingServer,
   openedWebrtcEndpoint,
@@ -2469,6 +2470,9 @@ export function InviterScreen() {
                 }
                 receipts={receipts}
                 inPlaceSigningIdentity={inPlaceSigningIdentity}
+                partnerFingerprint={openedPartnerFingerprint(
+                  mountedConfiguration,
+                )}
                 onReceipts={(draft) =>
                   dispatch({ type: "receipts-chosen", draft })
                 }

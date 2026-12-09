@@ -43,6 +43,7 @@ import {
   validWebrtcIntent,
 } from "../../utils/jobFixtures";
 
+import type { ComposedJobSigningChoice } from "@jobContract/intentSchemas";
 import type { JobRecord } from "@jobs/jobManager";
 
 // A console WebRTC acceptance runs `alcove accept`, which writes its
@@ -708,18 +709,16 @@ describe("alcove accept", () => {
     });
 
     test("no partner pin on the intent replaces it, and the create schema refuses one", async () => {
-      const entered = "O".repeat(42) + "A";
+      const entered: ComposedJobSigningChoice = {
+        mode: "certificate",
+        partnerFingerprint: "O".repeat(42) + "A",
+      };
       expect(
         jobCreateIntentSchema.safeParse(
-          validWebrtcAcceptanceIntent({
-            signing: { mode: "certificate", partnerFingerprint: entered },
-          }),
+          validWebrtcAcceptanceIntent({ signing: entered }),
         ).success,
       ).toBe(false);
-      const { signing } = await acceptedSigning({
-        mode: "certificate",
-        partnerFingerprint: entered,
-      });
+      const { signing } = await acceptedSigning(entered);
       expect(signing).toMatchObject({
         partner_fingerprint: INVITER_FINGERPRINT,
       });

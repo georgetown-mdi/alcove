@@ -124,8 +124,9 @@ function saveThenOpen(
     { termsAsOpened: true },
   );
   expect(jobConfigurationSettingsSchema.safeParse(sent).success).toBe(true);
-  const reopened = authoringStateFromDocument(withSettings(document, sent));
-  return { sent, edited, reopened };
+  const saved = withSettings(document, sent);
+  const reopened = authoringStateFromDocument(saved);
+  return { sent, edited, reopened, saved };
 }
 
 describe("a saved setting opens as the operator left it", () => {
@@ -216,7 +217,7 @@ describe("a saved setting opens as the operator left it", () => {
   });
 
   test("the receipts, the retention note and the token age limit, keeping the file's pin", () => {
-    const { sent, reopened } = saveThenOpen(
+    const { sent, reopened, saved } = saveThenOpen(
       filedropDocument({
         retentionDisposition: "kept a year",
         signing: { mode: "none", partnerFingerprint: PIN },
@@ -238,9 +239,9 @@ describe("a saved setting opens as the operator left it", () => {
       retentionDisposition: null,
       tokenMaxAgeDays: 30,
     });
+    expect(saved.signing?.partnerFingerprint).toBe(PIN);
     expect(reopened.receipts).toEqual({
       mode: "certificate",
-      partnerPin: { fingerprint: PIN, source: "configuration" },
       retentionDisposition: "",
       maxAgeEnabled: true,
       maxAgeDays: 30,

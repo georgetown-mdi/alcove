@@ -43,8 +43,11 @@ import {
   validSftpIntent,
 } from "../../utils/jobFixtures";
 
+import type {
+  ComposedJobSigningChoice,
+  JobFiledropExchangeIntent,
+} from "@jobContract/intentSchemas";
 import type { ExchangeSpec } from "@alcove/core";
-import type { JobFiledropExchangeIntent } from "@jobContract/intentSchemas";
 import type { JobHandoff } from "@jobContract/jobHandoff";
 import type { JobSftpServerEntry } from "@jobContract/sftpConnection";
 
@@ -315,16 +318,11 @@ describe("the settings a loaded configuration keeps in the export", () => {
       { tokenMaxAgeDays: 30 },
       { signing: MOUNTED_SIGNING },
     );
-    const exported = exportOver(
-      document,
-      {
-        signing: {
-          mode: "certificate",
-          partnerFingerprint: PARTNER_FINGERPRINT,
-        },
-      },
-      true,
-    );
+    const pinned: ComposedJobSigningChoice = {
+      mode: "certificate",
+      partnerFingerprint: PARTNER_FINGERPRINT,
+    };
+    const exported = exportOver(document, { signing: pinned }, true);
     expect(exportedValue(exported, "signing.identity_file")).toBe(
       HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
     );

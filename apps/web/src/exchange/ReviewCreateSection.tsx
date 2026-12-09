@@ -104,11 +104,14 @@ import type {
   EditedTermsWarning,
   InPlaceSigningIdentityShown,
 } from "@console/mountedConfiguration";
+import type {
+  ReceiptsDraft,
+  ReceiptsPartnerFingerprint,
+} from "@psi/receiptsModel";
 import type { ConnectionTuningDraft } from "@console/connectionTuningModel";
 import type { ExchangeFilesDraft } from "@console/exchangeFilesModel";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 import type { OpenedChannel } from "@jobContract/disclosedConfiguration";
-import type { ReceiptsDraft } from "@psi/receiptsModel";
 import type { RunDiagnosticsDraft } from "@psi/runDiagnosticsModel";
 import type { SftpConnectionFormValues } from "@console/sftpConnectionForm";
 import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
@@ -165,6 +168,7 @@ export function ReviewCreateSection({
   onRunDiagnostics,
   receipts,
   inPlaceSigningIdentity,
+  partnerFingerprint,
   onReceipts,
   browserSigning,
   browserSigningFixed = false,
@@ -263,6 +267,9 @@ export function ReviewCreateSection({
   /** The identity a signed run of an opened configuration in place signs
    * with, which the receipts card shows. */
   inPlaceSigningIdentity?: InPlaceSigningIdentityShown;
+  /** The partner fingerprint the run holds from the opened configuration,
+   * which the receipts card shows. */
+  partnerFingerprint?: ReceiptsPartnerFingerprint;
   onReceipts: (draft: ReceiptsDraft) => void;
   /** Whether a browser run signs a receipt, and with which identity: the
    * hosted build's signed-receipt card, on the browser transport. */
@@ -805,6 +812,7 @@ export function ReviewCreateSection({
             rendezvous={rendezvous}
             maxAgeOffered={connectionSettingsEditable}
             inPlaceSigningIdentity={inPlaceSigningIdentity}
+            partnerFingerprint={partnerFingerprint}
             onChange={onReceipts}
           />
         </>

@@ -165,6 +165,7 @@ import type {
   JobTerminalState,
 } from "./cliDriver";
 import type {
+  ComposedJobIntent,
   JobAcceptanceIntent,
   JobConfigurationHandBack,
   JobConfigurationSettings,
@@ -1404,8 +1405,6 @@ export class JobManager {
       }
       const created = await createWorkdir(this.dataRoot, id);
       workdir = created.workdir;
-      // The browser sends no partner pin, so a run composed from the opened
-      // file holds the pin that file states.
       const started = await this.startJobInWorkdir(
         withOpenedPartnerPin(intent, opened?.document?.signing),
         id,
@@ -2621,7 +2620,7 @@ export class JobManager {
   }
 
   private async startJobInWorkdir(
-    intent: JobCreateIntent,
+    intent: ComposedJobIntent,
     id: string,
     workdir: string,
     serverEntry: JobSftpServerEntry | undefined,

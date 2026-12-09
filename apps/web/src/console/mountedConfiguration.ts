@@ -20,7 +20,11 @@ import type {
   InPlaceSigningIdentity,
   OpenedChannel,
 } from "@jobContract/disclosedConfiguration";
-import type { ReceiptsDraft, ReceiptsSigningMode } from "@psi/receiptsModel";
+import type {
+  ReceiptsDraft,
+  ReceiptsPartnerFingerprint,
+  ReceiptsSigningMode,
+} from "@psi/receiptsModel";
 import type { JobChannel } from "@jobContract/intentSchemas";
 import type { LoadedAuthoringState } from "./loadedConfig";
 import type { WebRTCEndpoint } from "@alcove/core";
@@ -88,7 +92,8 @@ export type MountedConfigurationState =
    * `keyFileFault` is why the `.alcove.key` beside the file would refuse its
    * run ({@link keyFileNotice}), and `newInvitation` the operator's choice to
    * create a new invitation from the file's settings instead
-   * ({@link withNewInvitation}). */
+   * ({@link withNewInvitation}). `partnerFingerprint` is the file's
+   * `signing.partner_fingerprint` ({@link openedPartnerFingerprint}). */
   | {
       status: "opened";
       channel: OpenedChannel;
@@ -109,6 +114,7 @@ export type MountedConfigurationState =
       transportUnavailable?: UnofferedChannel;
       notApplied?: Array<string>;
       notCovered?: Array<string>;
+      partnerFingerprint?: string;
     }
   /** The console refused the file, in the words the read answered with. */
   | { status: "refused"; error: string };
@@ -352,6 +358,22 @@ export function runsOpenedConfiguration(
   state: MountedConfigurationState,
 ): boolean {
   return state.status === "opened" && state.newInvitation !== true;
+}
+
+/** The partner fingerprint a run of this exchange holds from the opened
+ * configuration: the file's `signing.partner_fingerprint`, only while the run
+ * is of that file. A new invitation from its settings holds none until the
+ * partner's first exchange. */
+export function openedPartnerFingerprint(
+  state: MountedConfigurationState,
+): ReceiptsPartnerFingerprint | undefined {
+  if (
+    !runsOpenedConfiguration(state) ||
+    state.status !== "opened" ||
+    state.partnerFingerprint === undefined
+  )
+    return undefined;
+  return { fingerprint: state.partnerFingerprint, source: "configuration" };
 }
 
 /** The review step's start action for a run of the opened configuration. */
@@ -1173,6 +1195,9 @@ export function mountedConfigurationRead(answer: MountedConfigurationAnswer): {
             : {}),
           ...(inPlace && answer.inPlaceSigningIdentity !== undefined
             ? { inPlaceSigningIdentity: answer.inPlaceSigningIdentity }
+            : {}),
+          ...(answer.document.signing?.partnerFingerprint !== undefined
+            ? { partnerFingerprint: answer.document.signing.partnerFingerprint }
             : {}),
         },
         loaded,
