@@ -367,7 +367,7 @@ A directory holding a **retain-mode transcript** refuses the sweep. The console 
   - Changing the location clears the fingerprint shown.
 - **Your fingerprint** runs `alcove fingerprint`, which creates the identity the first time and shows the same value after.
 - **Your partner's fingerprint** is shown, not entered: it comes from the invitation you accept, the `alcove.yaml` you open, or your partner's first exchange.
-  - The card and the closed section state which of these the fingerprint came from, or that there is none yet; for a run of an SFTP or shared-folder `alcove.yaml` you opened, they say the fingerprint the run accepts is not saved.
+  - The card and the closed section state where the fingerprint came from (the invitation you accepted or the `alcove.yaml` you opened), or that there is none yet; for a run of an SFTP or shared-folder `alcove.yaml` you opened, they say the fingerprint the run accepts is not saved.
   - Accepting an invitation that states your partner's fingerprint pins it in `alcove.yaml`, and a save of your settings keeps it.
   - With nothing pinned, the run pins the certificate your partner presents and reports its fingerprint.
   - A pin adopted at first contact is saved to `alcove.yaml` in your working folder by a WebRTC exchange, an acceptance, and a run of an invitation created here. A run of an SFTP or shared-folder `alcove.yaml` you opened does not write it back, so the next exchange again accepts whatever certificate your partner presents; to keep it, add it to that `alcove.yaml` as `signing.partner_fingerprint`.
