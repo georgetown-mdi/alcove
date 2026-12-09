@@ -118,7 +118,7 @@ describe("the install offer", () => {
     );
     expect(installButton().query()).toBeNull();
     await expect
-      .element(page.getByText("open your browser's menu", { exact: false }))
+      .element(page.getByText("File > Add to Dock", { exact: false }))
       .toBeInTheDocument();
 
     const prompt = vi.fn(() => Promise.resolve());
@@ -160,7 +160,7 @@ describe("the install offer", () => {
       }),
     );
     await expect
-      .element(page.getByText("open your browser's menu", { exact: false }))
+      .element(page.getByText("File > Add to Dock", { exact: false }))
       .toBeInTheDocument();
     expect(installButton().query()).toBeNull();
     expect(prompt).not.toHaveBeenCalled();
@@ -175,7 +175,7 @@ describe("the install offer", () => {
       }),
     );
     await expect
-      .element(page.getByText("open your browser's menu", { exact: false }))
+      .element(page.getByText("File > Add to Dock", { exact: false }))
       .toBeInTheDocument();
     window.dispatchEvent(
       Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
@@ -188,7 +188,7 @@ describe("the install offer", () => {
     );
     await installButton().click();
     await expect
-      .element(page.getByText("open your browser's menu", { exact: false }))
+      .element(page.getByText("File > Add to Dock", { exact: false }))
       .toBeInTheDocument();
     expect(installButton().query()).toBeNull();
   });
@@ -236,6 +236,9 @@ describe("the install offer", () => {
     await expect
       .element(page.getByText("Alcove is installed.", { exact: false }))
       .toBeInTheDocument();
+    await expect
+      .element(page.getByText("Import a file", { exact: false }))
+      .not.toBeInTheDocument();
   });
 });
 

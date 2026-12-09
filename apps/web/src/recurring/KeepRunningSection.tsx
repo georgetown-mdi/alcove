@@ -12,6 +12,7 @@ import {
   workingDirectoryGrantSupported,
 } from "@psi/managed/managedWorkingDirectory";
 import { isInstalledRuntime as installedRuntime } from "@utils/installedRuntime";
+import { managedBackupApplies } from "@psi/managed/managedBackupState";
 
 import { alertRoleFor } from "@theme";
 import styles from "@styles/app.module.css";
@@ -24,6 +25,7 @@ import {
   readinessLines,
   readinessReady,
   readinessTitle,
+  separateStorageNote,
 } from "./keepRunningModel";
 import { browserReadinessCheck, runReadinessCheck } from "./readinessCheck";
 
@@ -60,6 +62,9 @@ export function KeepRunningSection({
     installedFromThisPage: install.installedFromThisPage,
     promptAvailable: install.available,
   });
+  const storageNote = separateStorageNote(offer, {
+    backupAvailable: managedBackupApplies(record),
+  });
   const checklist = keepRunningChecklist({
     installedRuntime: installed,
     folderGrantSupported: workingDirectoryGrantSupported(),
@@ -93,6 +98,9 @@ export function KeepRunningSection({
     <div className={styles.callout}>
       <h2 className={styles.eyebrow}>Keep it running</h2>
       <p className={styles.small}>{INSTALL_OFFER_COPY[offer]}</p>
+      {storageNote !== undefined && (
+        <p className={`${styles.small} ${styles.sub}`}>{storageNote}</p>
+      )}
       {offer === "button" && (
         <Button variant="default" onClick={() => void promptInstall()}>
           Install Alcove

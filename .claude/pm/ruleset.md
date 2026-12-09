@@ -620,8 +620,6 @@ Ratified by the owner:
   that only saves a file excepted), and a new deployment reaches an open tab as
   an update the operator can decline and apply later, from any tab, with no
   control left inert.
-  Open: installing from a real browser was not checked; the rest is met with
-  every item Done.
 - **Release 1.0** (boards 9 and 10) -- Done is: a 1.0.0 release is published
   whose images and hosted bundle are signed and attested, and every wire and
   stored format it ships is negotiated or read by version.

@@ -207,8 +207,15 @@ of its own. An unattended run needs the installed app for three things:
 ### Enabling launch at sign-in
 
 Chromium-based desktop browsers have a per-app "start at sign-in" setting for an
-installed app, offered from the installed app's own menu; it is the browser's
-setting, not the application's, so Alcove cannot turn it on and does not ask to.
+installed app, reached from the installed app's own menu a few levels in; it is
+the browser's setting, not the application's, so Alcove cannot turn it on and
+does not ask to.
+
+- **Chrome**: the app's menu > **App info** > **Settings**, which opens
+  Chrome's settings page for the app, then **Start app when you sign in**.
+- **Edge**: the app's menu > **App settings**, then **Auto-start on device
+  login**. Edge also offers it in the notice it shows just after installing.
+
 A browser that does not offer it cannot be made to: there, you open the app
 before each window or start each run yourself (see [How a scheduled run
 happens](#how-a-scheduled-run-happens)).
@@ -220,11 +227,20 @@ A scheduled exchange's page has a **Keep it running** section:
 - **Install.** Where the browser has offered to install the app, the section
   shows an **Install Alcove** button that opens the browser's own install
   prompt. Only Chromium-based browsers make that offer to a page; elsewhere the
-  section says to install from the browser's menu. On every other page the
+  section names each browser's own install command. On every other page the
   browser's own install offer (on a phone, a banner) shows as the browser
   decides. The button appears only when the offer arrives while the scheduled
   exchange's page is open; otherwise, or if the browser refuses the prompt,
-  the section points at the browser's menu.
+  the section names the browser's command instead. Edge may show no button at
+  all, even after a reload, while its address bar shows an install icon.
+- **Each browser's install command**, where no button shows:
+  - **Chrome and Edge**: the install icon at the end of the address bar. In
+    Edge, also the menu > **More tools** > **Apps** > **Install Alcove**.
+  - **Safari on a Mac**: **File** > **Add to Dock**. The app it adds keeps its
+    own storage, so it starts without the exchanges saved in Safari: download
+    the exchange's backup in Safari and import it in the app. An exchange run
+    over SFTP has no backup, so it cannot be moved into that app. The section
+    says so beside its install sentence.
 - **The checklist** of what a run with nobody present needs: the installed app
   with this exchange in it, start at sign-in or the app opened before each
   window, the computer awake and online during the window, the same browser

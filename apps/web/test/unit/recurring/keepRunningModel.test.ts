@@ -6,6 +6,7 @@ import {
   readinessLines,
   readinessReady,
   readinessTitle,
+  separateStorageNote,
 } from "@recurring/keepRunningModel";
 
 import type { ReadinessReport } from "@recurring/keepRunningModel";
@@ -40,6 +41,29 @@ describe("installOffer", () => {
     expect(installOffer({ ...base, promptAvailable: false })).toBe(
       "instructions",
     );
+  });
+});
+
+describe("separateStorageNote", () => {
+  test("follows the browser's own install route", () => {
+    expect(
+      separateStorageNote("instructions", { backupAvailable: true }),
+    ).toContain("Import a file");
+    expect(
+      separateStorageNote("instructions", { backupAvailable: false }),
+    ).toContain("not in an app added with Add to Dock");
+  });
+
+  test("is absent in the installed app, beside the install button, and after an install from this page", () => {
+    for (const offer of [
+      "installedRuntime",
+      "button",
+      "installedFromThisPage",
+    ] as const) {
+      expect(
+        separateStorageNote(offer, { backupAvailable: true }),
+      ).toBeUndefined();
+    }
   });
 });
 
