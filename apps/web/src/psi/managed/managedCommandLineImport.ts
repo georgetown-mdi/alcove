@@ -61,12 +61,11 @@
  * document may hold only what the app itself composes, and the connection what
  * a configuration on its channel holds ({@link ./managedCommandLineDocument.ts}):
  * a credential-free locator on webrtc, with its allowed relays, and on
- * filedrop, which keeps a TURN
- * credential from being stored here, and the
- * whole connection on sftp, whose record runs nowhere here. An sftp credential
- * is held as an `@path` reference and refused as a literal value. A shared
- * secret in the file is refused on the same terms: a secret comes in only from
- * the key file, which the configuration's schema parse never sees.
+ * filedrop, which keeps a TURN credential from being stored here, and the
+ * whole connection on sftp, of which a run here reads only the server. An sftp
+ * credential is held as an `@path` reference and refused as a literal value. A
+ * shared secret in the file is refused on the same terms: a secret comes in
+ * only from the key file, which the configuration's schema parse never sees.
  */
 
 import { ZodError } from "zod";
@@ -74,6 +73,7 @@ import { ZodError } from "zod";
 import {
   KeyFileSchema,
   ROTATION_HISTORY_MAX_ENTRIES,
+  isBareSftpHost,
   keyFileRefusedAsNewer,
   keyFileUnreadFieldNames,
   parseExchangeSpec,
@@ -113,6 +113,7 @@ import type {
   ExchangeSpec,
   KeyFile,
   RelayRegistrar,
+  SFTPConnectionConfig,
   TurnEntry,
 } from "@alcove/core";
 import type {
@@ -857,6 +858,89 @@ function newerKeyFileRefusal(
   );
 }
 
+/** What an SFTP pair runs with here that its files do not decide: the SFTP
+ * relay this browser reaches the server through, and this party's side. */
+export interface ManagedPairSftpAnswer {
+  relayUrl: string;
+  side: ManagedExchangeSide;
+}
+
+/**
+ * Raised where a command-line pair runs over SFTP and the import was given no
+ * {@link ManagedPairSftpAnswer}: the operator states the relay, which the
+ * page offers pre-filled, and the side, and the import runs again with them.
+ * Raised after both files are read, and nothing is written.
+ */
+export class ManagedImportSftpRelayNeededError extends Error {
+  /** The configuration's `connection.sftp_relay`, or `undefined` where it
+   * names none. */
+  readonly configurationRelay: string | undefined;
+
+  constructor(configurationRelay: string | undefined) {
+    super("this configuration runs over SFTP and needs an SFTP relay");
+    this.name = "ManagedImportSftpRelayNeededError";
+    this.configurationRelay = configurationRelay;
+  }
+}
+
+/** The end of each refusal of an SFTP pair this browser does not run. */
+const SFTP_PAIR_RUN_ELSEWHERE =
+  "which this browser does not run, so its key file cannot be used here. " +
+  "Import the alcove.yaml on its own to edit its settings here, and run the " +
+  "exchange with Alcove.";
+
+/**
+ * Refuse an SFTP pair this browser cannot run: it runs one shared directory
+ * on a server named by a plain address, with no retained exchange files, as
+ * it does for an SFTP invitation it accepts.
+ *
+ * @throws {ManagedConfigurationRefusedError}
+ */
+function refusePairSftpNotRun(connection: SFTPConnectionConfig): void {
+  const { server, options } = connection;
+  if (server.inboundPath !== undefined || server.outboundPath !== undefined)
+    throw new ManagedConfigurationRefusedError(
+      "This configuration uses separate inbound and outbound SFTP " +
+        `directories, ${SFTP_PAIR_RUN_ELSEWHERE}`,
+    );
+  if (!isBareSftpHost(server.host))
+    throw new ManagedConfigurationRefusedError(
+      "This configuration names an SFTP server that is not a plain address, " +
+        SFTP_PAIR_RUN_ELSEWHERE,
+    );
+  if (options?.retainFiles === true || options?.locklessRendezvous === true)
+    throw new ManagedConfigurationRefusedError(
+      "This configuration keeps the exchange files on the SFTP server " +
+        `(retain_files or lockless_rendezvous), ${SFTP_PAIR_RUN_ELSEWHERE}`,
+    );
+}
+
+/**
+ * The record fields an SFTP pair runs with here: `answer`'s relay and side,
+ * and the document without its `connection.sftp_relay`, which the record's
+ * `sftpRelayUrl` replaces and the export writes back. None on another
+ * channel.
+ *
+ * @throws {ManagedImportSftpRelayNeededError} on sftp with no `answer`.
+ * @throws {ManagedConfigurationRefusedError} if the document without the
+ *   relay line is not a valid exchange file.
+ */
+function pairSftpFields(
+  exchangeFile: ExchangeSpec,
+  answer: ManagedPairSftpAnswer | undefined,
+): Partial<NewManagedExchange> {
+  const { connection } = exchangeFile;
+  if (connection.channel !== "sftp") return {};
+  if (answer === undefined)
+    throw new ManagedImportSftpRelayNeededError(connection.sftpRelay);
+  const { sftpRelay: _sftpRelay, ...held } = connection;
+  return {
+    exchangeFile: importedDocument({ ...exchangeFile, connection: held }),
+    side: answer.side,
+    sftpRelayUrl: answer.relayUrl,
+  };
+}
+
 /**
  * Read a command-line `alcove.yaml` and the `.alcove.key` beside it as a
  * RUNNABLE managed exchange record: the configuration read exactly as
@@ -907,25 +991,21 @@ export interface ManagedCommandLinePairRead {
 }
 
 /** {@link readManagedCommandLinePair}, also returning the key-file fields it
- * did not read, so the import can name them. Throws what that function
- * throws. */
+ * did not read, so the import can name them. An SFTP pair this browser can
+ * run ({@link refusePairSftpNotRun}) runs with `sftp`'s relay and side
+ * ({@link pairSftpFields}). Throws what that function throws, and
+ * {@link ManagedImportSftpRelayNeededError} on sftp with no `sftp`. */
 export function readManagedCommandLinePairImport(
   configurationSource: string,
   keySource: string,
   signer?: ManagedPairSigner,
+  sftp?: ManagedPairSftpAnswer,
 ): ManagedCommandLinePairRead {
   const { fields } = commandLineExchange(configurationSource);
   const channel = channelThisAppDoesNotRun(fields.exchangeFile);
-  if (channel === "sftp")
-    throw new ManagedConfigurationRefusedError(
-      "This configuration runs over SFTP. This app runs an SFTP exchange " +
-        "only when it was saved from a run in this browser, so its key file " +
-        "cannot be used here. Import the alcove.yaml on its own to edit its " +
-        "settings here and run the exchange with Alcove on the command " +
-        "line, or run a one-off SFTP exchange with your partner here and " +
-        "save it.",
-    );
-  if (channel !== undefined)
+  if (fields.exchangeFile.connection.channel === "sftp")
+    refusePairSftpNotRun(fields.exchangeFile.connection);
+  else if (channel !== undefined)
     throw new ManagedConfigurationRefusedError(
       `This configuration runs over ${channel}, and this app runs webrtc ` +
         "exchanges only, so its key file cannot be used here. Import the " +
@@ -951,6 +1031,7 @@ export function readManagedCommandLinePairImport(
   const record = runnableManagedExchangeOrRefuse(
     buildManagedExchangeRecord({
       ...fields,
+      ...pairSftpFields(fields.exchangeFile, sftp),
       signingIdentity,
       sharedSecret: key.sharedSecret,
       ...(key.expires !== undefined ? { expires: key.expires } : {}),

@@ -608,16 +608,21 @@ a file. The code is `apps/web/src/psi/managed/managedSftpClientKey.ts`.
 - **Generation.** `createManagedSftpExchange` generates one ECDSA P-256 key
   pair (`ecdsa-sha2-nistp256`) for each exchange it saves, through WebCrypto,
   with the private key not extractable. It refuses an exchange whose connection
-  is not `sftp`.
+  is not `sftp`. `ensureManagedSftpClientKey` generates one for a record that
+  runs over SFTP and holds none -- one an earlier build installed -- adding it
+  in a transaction over the record and key stores only while the record still
+  runs over SFTP and holds no key, so two callers racing store one key.
 - **Storage.** The two `CryptoKey` objects are kept in the `sftpClientKeys`
   object store of the managed-exchange IndexedDB database, under the exchange
   record's `id`, and written in the same transaction as the record. IndexedDB
   stores a `CryptoKey` by structured clone, which keeps its non-extractable
-  flag. The key is not part of the record and never enters the export artifact.
-  The backup export and the command-line export refuse a record that runs over
-  SFTP, and no backup or pair import replaces one, since neither file could
-  carry the key; an exchange created from an imported configuration has no
-  key.
+  flag. The key is not part of the record and never enters the export artifact
+  or the command-line export. A backup restore and a pair import of an SFTP
+  exchange install the record through `createManagedSftpExchange`, so the
+  installed exchange signs in with a fresh key, whose line the server's
+  administrator adds; the command-line export names the command line's own
+  credential, or a placeholder the command line refuses until one is written
+  there ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
 - **The public key.** It is given as one OpenSSH `authorized_keys` line,
   `ecdsa-sha2-nistp256 <base64 public-key blob> alcove-exchange-<id>`, for the
   server's administrator to add to the exchange's account. The comment names
@@ -643,21 +648,22 @@ a file. The code is `apps/web/src/psi/managed/managedSftpClientKey.ts`.
   completed SFTP run through `depositManagedExchange`, which calls
   `createManagedSftpExchange` where a WebRTC exchange's save calls
   `createManagedExchange`, and shows the `authorized_keys` line it returns.
-  The exchange's page shows the line again (`ManagedSftpSignInKey`,
-  `apps/web/src/recurring/ManagedSftpSignInKey.tsx`), and each run signs in
-  with the key ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
-- **A stated limit: no call gives a key to an exchange saved without one.**
-  An exchange created from an imported configuration holds no secret and
-  runs nowhere here, so none is made for it. A record that runs over SFTP
-  whose key this browser does not hold is refused before its run connects,
-  and its page says to remove it and save a fresh one-off exchange.
+  The backup and pair imports install through it too. The exchange's page
+  shows the line (`ManagedSftpSignInKey`,
+  `apps/web/src/recurring/ManagedSftpSignInKey.tsx`), through
+  `ensureManagedSftpClientKey`, as does each run's sign-in, so a record saved
+  without a key gains one before its first run
+  ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
+  An exchange created from an `alcove.yaml` imported alone holds no secret and
+  runs nowhere here, so none is made for it.
 
 **Held by**: `apps/web/test/unit/psi/managedSftpClientKey.test.ts` (generation
 on save, the key read back after the store module is loaded again, deletion,
-the `authorized_keys` line imported as a P-256 key, and every export path
-refused); `apps/web/test/browser/managedSftpClientKey.test.ts` (the same in
-Chromium's IndexedDB, and the saved line accepted by OpenSSH's sshd with the key
-read back from the store).
+the `authorized_keys` line imported as a P-256 key, and no path yielding the
+private key); `apps/web/test/browser/managedSftpClientKey.test.ts` (the same in
+Chromium's IndexedDB, a key made for a record saved without one, a backup
+restored with a fresh key, and the saved line accepted by OpenSSH's sshd with
+the key read back from the store).
 
 ## Browser signing identities
 

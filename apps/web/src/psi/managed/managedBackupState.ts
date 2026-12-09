@@ -12,8 +12,6 @@
  * does not exempt the ITP cap.
  */
 
-import type { ManagedExchangeRecord } from "./managedExchangeRecord";
-
 /** The local backup marker for a record: when a backup was last taken. */
 export interface ManagedBackupMarker {
   /** ISO 8601 UTC instant a backup was last taken for this record. */
@@ -52,17 +50,6 @@ export function automaticBackupOnMarker(
 type ManagedBackupState =
   | { kind: "backed-up"; backedUpAt: string; savedAs?: ManagedBackupLocation }
   | { kind: "backup-needed" };
-
-/**
- * Whether a backup file can restore `record`: not for one that runs over SFTP
- * from this browser, whose client key cannot leave it, so no backup is made,
- * asked for, or offered for it.
- */
-export function managedBackupApplies(
-  record: Pick<ManagedExchangeRecord, "sftpRelayUrl">,
-): boolean {
-  return record.sftpRelayUrl === undefined;
-}
 
 /** Derive the backup state for a record from its local backup marker. */
 export function deriveManagedBackupState(

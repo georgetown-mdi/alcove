@@ -173,6 +173,8 @@ export interface SeededConnection {
  *
  * The endpoint's `path` is written verbatim for the user to review (for
  * `filedrop`, possibly a folder name the acceptor replaces with their own path).
+ * An sftp endpoint's `relayUrl` is written as `sftp_relay`, which the CLI does
+ * not dial and a browser importing the file pre-fills.
  *
  * Split-directory endpoints (sftp/filedrop holding an inbound/outbound pair) are
  * mirror-swapped here -- the inviter's outbound becomes this acceptor's inbound
@@ -204,6 +206,8 @@ export function connectionFromEndpoint(
 
   switch (endpoint.channel) {
     case "sftp": {
+      const sftpRelay =
+        endpoint.relayUrl !== undefined ? { sftpRelay: endpoint.relayUrl } : {};
       if (endpointRequiresRetainedFiles(endpoint)) {
         // Split-directory endpoint: mirror-swap the inviter's pair (inviter's
         // outbound -> this acceptor's inbound, inviter's inbound -> outbound).
@@ -219,6 +223,7 @@ export function connectionFromEndpoint(
             username: PLACEHOLDER_SSH_USERNAME,
           },
           options: SPLIT_SEED_OPTIONS,
+          ...sftpRelay,
         };
         return { connection, seeded: true };
       }
@@ -232,6 +237,7 @@ export function connectionFromEndpoint(
           // must supply (a password or private key is added via @path).
           username: PLACEHOLDER_SSH_USERNAME,
         },
+        ...sftpRelay,
       };
       return { connection, seeded: true };
     }
@@ -462,6 +468,33 @@ export function applyEndpointSplitDirectories(
     );
 
   return { connection: result, endpointDirectories: directories };
+}
+
+/** The SFTP port a connection naming none uses. */
+const DEFAULT_SFTP_PORT = 22;
+
+/**
+ * `connection` with the invitation endpoint's SFTP relay as `sftp_relay`,
+ * where both are sftp and name the same server: the relay reaches only the
+ * server the inviter named, so a URL naming another server keeps none. The
+ * CLI does not dial it; a browser importing the kept file pre-fills it.
+ *
+ * @internal exported for testing
+ */
+export function withEndpointSftpRelay<T extends ConnectionConfig>(
+  connection: T,
+  endpoint: ConnectionEndpoint | undefined,
+): T {
+  if (
+    connection.channel !== "sftp" ||
+    endpoint?.channel !== "sftp" ||
+    endpoint.relayUrl === undefined ||
+    connection.server.host !== endpoint.host ||
+    (connection.server.port ?? DEFAULT_SFTP_PORT) !==
+      (endpoint.port ?? DEFAULT_SFTP_PORT)
+  )
+    return connection;
+  return { ...connection, sftpRelay: endpoint.relayUrl };
 }
 
 /**

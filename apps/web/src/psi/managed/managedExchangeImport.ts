@@ -81,6 +81,7 @@ import {
   markManagedExchangeImported,
   markManagedExchangeKeyImported,
 } from "./managedLocalState";
+import { createManagedSftpExchange } from "./managedSftpClientKey";
 import { orderManagedStoredCopies } from "./managedCopyOrder";
 import { raisedStandingCondition } from "./managedExchangeRecord";
 
@@ -102,8 +103,11 @@ import type {
 } from "./managedPairRecognition";
 import type { ManagedPlatformGrant } from "./managedExchangeArtifact";
 
+import type {
+  ManagedPairSftpAnswer,
+  ManagedPairSigner,
+} from "./managedCommandLineImport";
 import type { BrowserSigningIdentity } from "../signingIdentityStore";
-import type { ManagedPairSigner } from "./managedCommandLineImport";
 
 /**
  * Raised when an import is refused because a record this browser holds already
@@ -281,7 +285,22 @@ export function managedInstallFields(
       : {}),
     ...(record.ownRelay !== undefined ? { ownRelay: record.ownRelay } : {}),
     ...(record.defaultRelayOn === true ? { defaultRelayOn: true } : {}),
+    ...(record.sftpRelayUrl !== undefined
+      ? { sftpRelayUrl: record.sftpRelayUrl }
+      : {}),
   };
+}
+
+/** Install `record` as a new managed exchange, one that runs over SFTP with a
+ * client key of its own generated in the same write, since a file cannot
+ * hold the key ({@link createManagedSftpExchange}). */
+async function installImported(
+  record: ManagedExchangeRecord,
+): Promise<ManagedExchangeRecord> {
+  const fields = managedInstallFields(record);
+  return fields.sftpRelayUrl === undefined
+    ? createManagedExchange(fields)
+    : (await createManagedSftpExchange(fields)).record;
 }
 
 /** The default boundaries: reconcile and install through the store, mark through
@@ -289,8 +308,7 @@ export function managedInstallFields(
 const defaultDeps: ManagedImportDeps = {
   reconcile: reconcileManagedBackupImport,
   replace: replaceManagedExchangeFromImport,
-  install: async (record) =>
-    createManagedExchange(managedInstallFields(record)),
+  install: installImported,
   markImported: markManagedExchangeImported,
   now: () => new Date(),
   orderCopies: orderManagedStoredCopies,
@@ -566,6 +584,9 @@ export interface ManagedPairImportAnswers extends ManagedPairImportOptions {
   /** The certificate fingerprint of the browser signing identity the
    * operator chose for a configuration that signs with a certificate. */
   signingIdentity?: string;
+  /** The SFTP relay and side the operator gave for a configuration that runs
+   * over SFTP. */
+  sftp?: ManagedPairSftpAnswer;
 }
 
 /** The refusal of a chosen identity this browser cannot sign with. */
@@ -630,6 +651,8 @@ async function chosenSigner(
  * @throws {ManagedKeyFileRefusedError} if the key file is refused.
  * @throws {ManagedImportSigningIdentityNeededError} if the configuration signs
  *   with a certificate and no identity was chosen.
+ * @throws {ManagedImportSftpRelayNeededError} if the configuration runs over
+ *   SFTP and `options.sftp` gives no relay and side.
  * @throws {ManagedPairSigningRefusedError} if the chosen identity signs as
  *   another party or cannot be read.
  * @throws {ManagedImportAlreadyHeldError} if a stored record holds the key
@@ -656,7 +679,12 @@ export async function importManagedCommandLinePair(
           deps.readSigningIdentity ?? getSigningIdentity,
         );
   const { record: imported, unreadKeyFileFields } =
-    readManagedCommandLinePairImport(configurationSource, keySource, signer);
+    readManagedCommandLinePairImport(
+      configurationSource,
+      keySource,
+      signer,
+      options.sftp,
+    );
   const landed = (record: ManagedExchangeRecord): ManagedImportResult => ({
     record,
     missingGrants: [],

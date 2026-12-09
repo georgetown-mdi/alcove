@@ -135,6 +135,7 @@ import {
   looksLikeUrl,
   prepareForOnlineExchange,
   runOnlineBootstrap,
+  withEndpointSftpRelay,
   type EndpointDirectories,
   type EndpointSplitMerge,
   type ResolvedDataSpec,
@@ -592,10 +593,17 @@ async function onlineAcceptConnection(params: {
     url,
     connectionOverridesFrom(options),
   );
-  const seeded =
+  const split =
     options.outboundPath === undefined
       ? applyEndpointSplitDirectories(urlConnection, token.connectionEndpoint)
       : { connection: urlConnection };
+  const seeded: EndpointSplitMerge = {
+    ...split,
+    connection: withEndpointSftpRelay(
+      split.connection,
+      token.connectionEndpoint,
+    ),
+  };
   const { connection, endpointDirectories } = seeded;
   if (connection.channel !== "filedrop" || endpointDirectories === undefined)
     return seeded;

@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
+  assembleExchangeSpec,
   computeCertificateFingerprint,
   generateSharedSecret,
   generateSigningIdentity,
@@ -54,10 +55,18 @@ import {
   KEY_FILE_ALONE_REASON,
   PAIR_IMPORTED_NOTICE,
 } from "@recurring/managedImportFiles";
+import {
+  SFTP_RELAY_IMPORT_TITLE,
+  SFTP_SIDE_MISSING,
+} from "@recurring/ImportSftpRelayQuestion";
 import { Lobby } from "@exchange/Lobby";
+import { SFTP_RELAY_BLANK_SAVE } from "@exchange/SftpRelaySetting";
+import { SIDE_LABELS } from "@recurring/managedDetailModel";
 import { SIGNING_IDENTITY_IMPORT_TITLE } from "@recurring/ImportSigningIdentityQuestion";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
+import { getManagedSftpClientKey } from "@psi/managed/managedSftpClientKey";
 import styles from "@styles/app.module.css";
+import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
 import { createAppMount } from "./renderApp";
 
@@ -1482,5 +1491,146 @@ describe("saved list route: a pair that signs asks for its signing identity", ()
       kind: "browser",
       fingerprint: identity.fingerprint,
     });
+  });
+});
+
+describe("saved list route: a pair over SFTP asks for its relay and side", () => {
+  const FILE_RELAY = "wss://relay.example.org/sftp";
+  const SETTING_RELAY = "wss://own-relay.example.org/sftp";
+
+  afterEach(() => {
+    writeSftpRelaySetting(undefined);
+  });
+
+  /** The two files a command-line party holds for an SFTP exchange whose
+   * credential is a file on its own machine, the configuration naming
+   * {@link FILE_RELAY} as its `sftp_relay` where `withRelay`. */
+  function sftpPair(withRelay: boolean): {
+    configuration: string;
+    key: string;
+  } {
+    const record = runnableManagedExchangeOrRefuse(
+      buildManagedExchangeRecord(
+        newExchange({
+          label: "Exported",
+          side: "acceptor",
+          exchangeFile: assembleExchangeSpec({
+            connection: {
+              channel: "sftp",
+              server: {
+                host: "sftp.example.org",
+                path: "/exchange",
+                username: "riverbend",
+                privateKey: "@~/.ssh/id_alcove",
+              },
+            },
+            linkageTerms,
+          }),
+          sftpRelayUrl: FILE_RELAY,
+        }),
+      ),
+    );
+    const exported = composeManagedCronExport(record);
+    const configuration = exported.config.text;
+    expect(configuration).toContain(`sftp_relay: ${FILE_RELAY}`);
+    return {
+      configuration: withRelay
+        ? configuration
+        : configuration.replace(/^ *sftp_relay: .*\n/m, ""),
+      key: exported.key.text,
+    };
+  }
+
+  async function choosePair(configuration: string, key: string) {
+    await expect
+      .element(page.getByRole("button", { name: "Import a file" }))
+      .toBeInTheDocument();
+    await userEvent.upload(
+      page.elementLocator(
+        document.querySelector('input[type="file"][multiple]') as HTMLElement,
+      ),
+      [
+        new File([configuration], "alcove.yaml"),
+        new File([key], ".alcove.key"),
+      ],
+    );
+    await expect
+      .element(page.getByText(SFTP_RELAY_IMPORT_TITLE))
+      .toBeInTheDocument();
+  }
+
+  const relayField = () => page.getByLabelText("SFTP relay url");
+
+  test("pre-fills the file's relay, and the answer lands the pair over it as the side chosen", async () => {
+    writeSftpRelaySetting(SETTING_RELAY);
+    const { configuration, key } = sftpPair(true);
+    app.render(createElement(SavedExchanges));
+    await choosePair(configuration, key);
+    expect(await listManagedExchanges()).toHaveLength(0);
+
+    await expect.element(relayField()).toHaveValue(FILE_RELAY);
+    await userEvent.click(page.getByLabelText(SIDE_LABELS.inviter));
+    await userEvent.click(
+      page.getByRole("button", { name: "Import the exchange" }),
+    );
+
+    await expect
+      .element(page.getByText(PAIR_IMPORTED_NOTICE.title))
+      .toBeInTheDocument();
+    const [stored] = await listManagedExchanges();
+    expect(stored.sftpRelayUrl).toBe(FILE_RELAY);
+    expect(stored.side).toBe("inviter");
+    expect(stored.exchangeFile.connection).toMatchObject({
+      channel: "sftp",
+      server: { privateKey: "@~/.ssh/id_alcove" },
+    });
+    expect(await getManagedSftpClientKey(stored.id)).toBeDefined();
+  });
+
+  test("pre-fills this browser's relay setting where the file names none", async () => {
+    writeSftpRelaySetting(SETTING_RELAY);
+    const { configuration, key } = sftpPair(false);
+    app.render(createElement(SavedExchanges));
+    await choosePair(configuration, key);
+
+    await expect.element(relayField()).toHaveValue(SETTING_RELAY);
+    await userEvent.click(page.getByLabelText(SIDE_LABELS.acceptor));
+    await userEvent.click(
+      page.getByRole("button", { name: "Import the exchange" }),
+    );
+
+    await expect
+      .element(page.getByText(PAIR_IMPORTED_NOTICE.title))
+      .toBeInTheDocument();
+    const [stored] = await listManagedExchanges();
+    expect(stored.sftpRelayUrl).toBe(SETTING_RELAY);
+    expect(stored.side).toBe("acceptor");
+  });
+
+  test("with neither, does not finish without a relay and a side", async () => {
+    const { configuration, key } = sftpPair(false);
+    app.render(createElement(SavedExchanges));
+    await choosePair(configuration, key);
+
+    await expect.element(relayField()).toHaveValue("");
+    await userEvent.click(
+      page.getByRole("button", { name: "Import the exchange" }),
+    );
+
+    await expect
+      .element(page.getByText(SFTP_RELAY_BLANK_SAVE))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText(SFTP_SIDE_MISSING, { exact: true }))
+      .toBeInTheDocument();
+    await userEvent.fill(relayField(), "ws://relay.example.org/sftp");
+    await userEvent.click(page.getByLabelText(SIDE_LABELS.inviter));
+    await userEvent.click(
+      page.getByRole("button", { name: "Import the exchange" }),
+    );
+    await expect
+      .element(page.getByText(/must start with wss:\/\//))
+      .toBeInTheDocument();
+    expect(await listManagedExchanges()).toHaveLength(0);
   });
 });

@@ -1,6 +1,7 @@
 /**
  * The client key an SFTP exchange saved in this browser authenticates to its
- * server with: an ECDSA P-256 pair generated when the exchange is saved, kept
+ * server with: an ECDSA P-256 pair generated when the exchange is saved, or
+ * before the first run of one imported from a file, which cannot hold it, kept
  * beside the record in {@link MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME} under the
  * record's `id`, and removed with it by `deleteManagedExchange`. The private
  * key is generated not extractable, and IndexedDB keeps a `CryptoKey` by
@@ -23,7 +24,11 @@ import {
   requestPersistentStorage,
   runTransaction,
 } from "./managedExchangeStore";
-import { buildManagedExchangeRecord } from "./managedExchangeRecord";
+import {
+  buildManagedExchangeRecord,
+  managedSftpRunTarget,
+  safeParseManagedExchangeRecord,
+} from "./managedExchangeRecord";
 
 import type {
   ManagedExchangeRecord,
@@ -147,15 +152,60 @@ export async function getManagedSftpClientKey(
 }
 
 /**
+ * The client key of the exchange `id`, generated and stored first where the
+ * exchange runs over SFTP here and this browser holds none for it: one
+ * restored from a backup file or imported from the command line. The key is
+ * added in a transaction that reads the record and the key store first, so a
+ * key is stored only beside a record that runs over SFTP, and never in place
+ * of one already stored. `undefined` where no such record is stored.
+ *
+ * @throws {Error} as {@link getManagedSftpClientKey} does.
+ */
+export async function ensureManagedSftpClientKey(
+  id: string,
+): Promise<NonExtractableEcdsaP256KeyPair | undefined> {
+  const held = await getManagedSftpClientKey(id);
+  if (held !== undefined) return held;
+  const pair = await generateNonExtractableEcdsaP256CryptoKeyPair();
+  await runTransaction(
+    [MANAGED_EXCHANGE_STORE_NAME, MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME],
+    "readwrite",
+    ({ store, readEach }) => {
+      const keys = store(MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME);
+      readEach(
+        [store(MANAGED_EXCHANGE_STORE_NAME).get(id), keys.get(id)] as const,
+        ([record, key]) => {
+          if (key !== undefined) return;
+          const parsed = safeParseManagedExchangeRecord(record);
+          if (
+            !parsed.success ||
+            managedSftpRunTarget(parsed.data) === undefined
+          )
+            return;
+          keys.add(
+            { privateKey: pair.privateKey, publicKey: pair.publicKey },
+            id,
+          );
+        },
+      );
+      return () => undefined;
+    },
+  );
+  return await getManagedSftpClientKey(id);
+}
+
+/**
  * The `authorized_keys` line of the exchange `id`'s client key --
  * `ecdsa-sha2-nistp256`, the base64 public-key blob, and
- * {@link managedSftpClientKeyComment} -- or `undefined` where none is stored.
+ * {@link managedSftpClientKeyComment} -- generating the key first where
+ * {@link ensureManagedSftpClientKey} does, or `undefined` where the exchange
+ * does not run over SFTP here.
  *
  * @throws {Error} as {@link getManagedSftpClientKey} does.
  */
 export async function managedSftpAuthorizedKeysLine(
   id: string,
 ): Promise<string | undefined> {
-  const key = await getManagedSftpClientKey(id);
+  const key = await ensureManagedSftpClientKey(id);
   return await key?.authorizedKeysLine(managedSftpClientKeyComment(id));
 }

@@ -81,7 +81,8 @@ const UNRUNNABLE_PART_REASONS: Record<
   signing: (record) => {
     if (record.exchangeFile.signing?.mode === "session-derived")
       return "Alcove does not sign session-derived receipts";
-    if (channelThisAppDoesNotRun(record.exchangeFile) !== undefined)
+    const channel = channelThisAppDoesNotRun(record.exchangeFile);
+    if (channel !== undefined && channel !== "sftp")
       return "this app does not sign receipts for an exchange it does not run";
     return (
       "this app signs receipts only for an exchange whose alcove.yaml is " +
@@ -152,8 +153,8 @@ export function configurationOnlyLead(record: ManagedExchangeRecord): string {
   const channelLead =
     `This configuration uses ${ELSEWHERE_CHANNEL_NAMES[channel]}, which this ` +
     (channel === "sftp"
-      ? "app runs only for an exchange saved from a run in this browser, " +
-        "not for an imported configuration. "
+      ? "app runs only once the alcove.yaml is imported together with its " +
+        ".alcove.key, or for an exchange saved from a run in this browser. "
       : "app cannot run. ") +
     "Edit its settings here and run the downloaded alcove.yaml with Alcove " +
     "on the command line.";

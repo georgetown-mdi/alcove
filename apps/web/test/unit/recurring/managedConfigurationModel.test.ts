@@ -105,7 +105,7 @@ describe("why nothing here runs the exchange", () => {
     [
       "sftp",
       "SFTP (channel: sftp)",
-      "runs only for an exchange saved from a run in this browser",
+      "runs only once the alcove.yaml is imported together with its .alcove.key",
     ],
     [
       "filedrop",
@@ -161,19 +161,27 @@ describe("a signing block this app cannot run", () => {
     expect(lead).not.toContain(".alcove.key");
   });
 
-  test.each(["sftp", "filedrop"] as const)(
-    "on %s, the lead names the channel and the block, and offers no import with the key file",
-    (channel) => {
-      const lead = configurationOnlyLead(configuration(channel, { signing }));
+  test("on filedrop, the lead names the channel and the block, and offers no import with the key file", () => {
+    const lead = configurationOnlyLead(configuration("filedrop", { signing }));
 
-      expect(lead).toContain("(channel: ");
-      expect(lead).toContain(
-        "states signing, which this app cannot run: this app does not sign " +
-          "receipts for an exchange it does not run.",
-      );
-      expect(lead).not.toContain(".alcove.key");
-    },
-  );
+    expect(lead).toContain("(channel: filedrop)");
+    expect(lead).toContain(
+      "states signing, which this app cannot run: this app does not sign " +
+        "receipts for an exchange it does not run.",
+    );
+    expect(lead).not.toContain(".alcove.key");
+  });
+
+  test("on sftp, the lead names the channel and the block, and offers the import with the key file", () => {
+    const lead = configurationOnlyLead(configuration("sftp", { signing }));
+
+    expect(lead).toContain("(channel: sftp)");
+    expect(lead).toContain(
+      "states signing, which this app cannot run: this app signs receipts " +
+        "only for an exchange whose alcove.yaml is imported together with " +
+        "its .alcove.key",
+    );
+  });
 
   test("the list row withholds the run for the same reason", () => {
     expect(configurationOnlyStatus(configuration("webrtc", { signing }))).toBe(

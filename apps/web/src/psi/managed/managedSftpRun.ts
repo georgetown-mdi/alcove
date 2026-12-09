@@ -12,7 +12,7 @@ import { UsageError } from "@alcove/core";
 
 import { establishBrowserHostKeyTrust } from "../transport/browserSsh/browserHostKeyTrust";
 
-import { getManagedSftpClientKey } from "./managedSftpClientKey";
+import { ensureManagedSftpClientKey } from "./managedSftpClientKey";
 import { managedSftpRunTarget } from "./managedExchangeRecord";
 import { persistManagedExchangeHostKeyPin } from "./managedExchangeStore";
 
@@ -38,10 +38,12 @@ export interface ManagedSftpRunOptions {
  * key against the record's pin (or, attended and with no pin, against the key
  * the person at the page trusts, which is stored with the record before the
  * sign-in), sign in with the record's client key through its relay, and meet
- * the partner in the shared directory. The SSH client loads here.
+ * the partner in the shared directory. The SSH client loads here. A record
+ * saved without a client key gets one first
+ * ({@link ensureManagedSftpClientKey}).
  *
- * @throws {UsageError} where the record holds no SFTP run or this browser
- *   holds no client key for it, and what `establishBrowserHostKeyTrust` and
+ * @throws {UsageError} where the record holds no SFTP run or is no longer
+ *   stored, and what `establishBrowserHostKeyTrust` and
  *   `openSftpRunConnection` throw.
  */
 export async function openManagedSftpRunConnection(
@@ -51,13 +53,9 @@ export async function openManagedSftpRunConnection(
   const target = managedSftpRunTarget(record);
   if (target === undefined)
     throw new UsageError("this exchange does not run over SFTP here");
-  const key = await getManagedSftpClientKey(record.id);
+  const key = await ensureManagedSftpClientKey(record.id);
   if (key === undefined)
-    throw new UsageError(
-      "This browser holds no SFTP sign-in key for this exchange, so it " +
-        "cannot sign in to the server. Remove the exchange, then run a " +
-        "one-off exchange with your partner and save it again.",
-    );
+    throw new UsageError("this exchange is no longer saved in this browser");
   const { openSftpRunConnection, browserSftpHostKeyProbe } =
     await import("../transport/sftpRunConnection");
   const endpoint = { relayUrl: target.relayUrl, key };

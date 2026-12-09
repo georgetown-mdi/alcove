@@ -8,15 +8,19 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import { ManagedSftpSignInKey } from "@recurring/ManagedSftpSignInKey";
+import {
+  COMMAND_LINE_CREDENTIAL_NOTE,
+  ManagedSftpSignInKey,
+} from "@recurring/ManagedSftpSignInKey";
 import { managedSftpAuthorizedKeysLine } from "@psi/managed/managedSftpClientKey";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 /**
  * The sign-in key panel on an SFTP exchange's page, for each answer the key
- * store gives: a held key, no key, and a read that failed, which must not send
- * the operator to remove an exchange whose key may still be held.
+ * store gives: a held key, no SFTP exchange, and a read that failed, which
+ * must not send the operator to remove an exchange whose key may still be
+ * held.
  */
 
 vi.mock("@psi/managed/managedSftpClientKey", () => ({
@@ -47,21 +51,33 @@ describe("the SFTP sign-in key panel", () => {
     await expect.element(page.getByText(LINE)).toBeInTheDocument();
     expect(mockedAuthorizedKeysLine).toHaveBeenCalledWith("exchange-1");
     expect(page.getByText(READ_FAILED).query()).toBeNull();
+    expect(page.getByText(COMMAND_LINE_CREDENTIAL_NOTE).query()).toBeNull();
   });
 
-  test("a record with no key says so and how to save one again", async () => {
+  test("beside a command-line credential, says the line is added beside it", async () => {
+    mockedAuthorizedKeysLine.mockResolvedValueOnce(LINE);
+
+    app.render(
+      createElement(ManagedSftpSignInKey, {
+        id: "exchange-1",
+        commandLineCredential: true,
+      }),
+    );
+
+    await expect.element(page.getByText(LINE)).toBeInTheDocument();
+    await expect
+      .element(page.getByText(COMMAND_LINE_CREDENTIAL_NOTE))
+      .toBeInTheDocument();
+  });
+
+  test("an exchange that does not run over SFTP here shows no panel", async () => {
     mockedAuthorizedKeysLine.mockResolvedValueOnce(undefined);
 
     app.render(createElement(ManagedSftpSignInKey, { id: "exchange-1" }));
 
-    await expect
-      .element(
-        page.getByText("This browser holds no sign-in key", { exact: false }),
-      )
-      .toBeInTheDocument();
-    expect(
-      page.getByText(REMOVE_ADVICE, { exact: false }).query(),
-    ).not.toBeNull();
+    await flushPendingUpdates();
+    expect(mockedAuthorizedKeysLine).toHaveBeenCalledWith("exchange-1");
+    expect(page.getByText("SFTP sign-in key").query()).toBeNull();
     expect(page.getByText(READ_FAILED).query()).toBeNull();
   });
 

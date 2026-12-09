@@ -20,10 +20,10 @@
  * - `local` holds the record fields the two CLI artifacts do not (`label`,
  *   `side`, `schedule`, `lastRun`, `standingCondition`, `tokenMaxAgeDays`, the
  *   relay registrar and the reason a pending registration has, the own
- *   relays and the use of this site's relay server, the fingerprint of the
- *   browser identity the exchange signs with, and a marker saying the source
- *   held a working folder), cleanly separable and ignorable by the CLI
- *   toolchain.
+ *   relays and the use of this site's relay server, the SFTP relay, the
+ *   fingerprint of the browser identity the exchange signs with, and a marker
+ *   saying the source held a working folder), cleanly separable and
+ *   ignorable by the CLI toolchain.
  *
  * `recentRuns` is left out: it is the list of earlier outcomes this device's
  * page shows, and an imported record starts it again from the `lastRun` the
@@ -49,7 +49,6 @@
 import {
   FINGERPRINT_REGEX,
   RelayRegistrarSchema,
-  UsageError,
   keyFileFieldNameForDisplay,
   migrateOnRead,
   newerFormatMemberMessage,
@@ -74,7 +73,6 @@ import {
   standingConditionSchema,
   tokenMaxAgeDaysSchema,
 } from "./managedExchangeRecord";
-import { managedBackupApplies } from "./managedBackupState";
 import { refuseDocumentNotHeld } from "./managedCommandLineImport";
 
 import type {
@@ -132,6 +130,9 @@ interface ManagedExchangeArtifactLocal {
   ownRelay?: OwnRelay;
   /** Present where the source record used this site's relay server. */
   defaultRelayOn?: true;
+  /** The SFTP relay the source record's runs dial, where it runs over SFTP;
+   * held to the record's own rule when the record is rebuilt. */
+  sftpRelayUrl?: string;
   /** The certificate fingerprint of the browser identity the source record
    * signs with, where it signs. The identity itself never travels: a restore
    * names it, so a browser not holding it says so before any run. */
@@ -205,19 +206,13 @@ export function keyFileFieldsFromRecord(
  * from this artifact re-grants the folder -- and leaves behind a marker in
  * `local` recording that the source held it, so an import can name the grant to
  * take again. The record's `id` is not included either, since an import
- * mints a fresh local record rather than copying this one.
- *
- * @throws {UsageError} where `record` runs over SFTP from this browser, which
- *   no backup restores ({@link managedBackupApplies}).
+ * mints a fresh local record rather than copying this one, nor is an SFTP
+ * exchange's client key, which cannot leave this browser: a restore makes a
+ * new one.
  */
 export function encodeManagedExchangeArtifact(
   record: RunnableManagedExchangeRecord,
 ): ManagedExchangeArtifact {
-  if (!managedBackupApplies(record))
-    throw new UsageError(
-      "This exchange runs over SFTP and signs in with a key this browser " +
-        "does not let you export, so no backup file can restore it.",
-    );
   const standing = raisedStandingCondition(record);
   return {
     artifactVersion: MANAGED_EXCHANGE_ARTIFACT_VERSION,
@@ -243,6 +238,9 @@ export function encodeManagedExchangeArtifact(
         : {}),
       ...(record.ownRelay !== undefined ? { ownRelay: record.ownRelay } : {}),
       ...(record.defaultRelayOn === true ? { defaultRelayOn: true } : {}),
+      ...(record.sftpRelayUrl !== undefined
+        ? { sftpRelayUrl: record.sftpRelayUrl }
+        : {}),
       ...(record.signingIdentity.kind === "browser"
         ? { signingIdentity: record.signingIdentity.fingerprint }
         : {}),
@@ -284,6 +282,7 @@ const artifactLocalSchema: ZodType<ManagedExchangeArtifactLocal> = z
     relayRegistrationPendingReason: z.literal("reinvite").optional(),
     ownRelay: OwnRelaySchema.optional(),
     defaultRelayOn: z.literal(true).optional(),
+    sftpRelayUrl: z.string().optional(),
     signingIdentity: z.string().regex(FINGERPRINT_REGEX).optional(),
     heldInputFile: z.boolean().optional(),
     heldOutputFolder: z.boolean().optional(),
@@ -455,6 +454,9 @@ export function reconstructRecordFromArtifact(
       ? { ownRelay: artifact.local.ownRelay }
       : {}),
     ...(artifact.local.defaultRelayOn === true ? { defaultRelayOn: true } : {}),
+    ...(artifact.local.sftpRelayUrl !== undefined
+      ? { sftpRelayUrl: artifact.local.sftpRelayUrl }
+      : {}),
     ...(artifact.local.signingIdentity !== undefined
       ? {
           signingIdentity: {

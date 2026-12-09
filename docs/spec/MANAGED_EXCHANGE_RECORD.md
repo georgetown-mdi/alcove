@@ -105,12 +105,12 @@ are the standing definition of the managed exchange.
 
 | Field | Type | Notes |
 | ----- | ---- | ----- |
-| `schemaVersion` | string literal | The literal this build writes, `alcove-managed-exchange/v8`. A reader migrates an earlier version a step leads from (`MANAGED_EXCHANGE_MIGRATIONS`) and refuses any other value ([Versioning](#versioning-a-stored-record-is-migrated-on-read)). One step leads from `alcove-managed-exchange/v4`, whose records sign nothing, and one from `alcove-managed-exchange/v7`, whose records run no SFTP exchange; no step leads from the earlier development literals, `alcove-managed-exchange/v1` (whose records hold no `standingCondition`) and `alcove-managed-exchange/v2` (whose condition holds no operator response), or from `alcove-managed-exchange/v5` and `alcove-managed-exchange/v6`, which staging builds wrote. |
+| `schemaVersion` | string literal | The literal this build writes, `alcove-managed-exchange/v7`. A reader migrates an earlier version a step leads from (`MANAGED_EXCHANGE_MIGRATIONS`) and refuses any other value ([Versioning](#versioning-a-stored-record-is-migrated-on-read)). One step leads from `alcove-managed-exchange/v4`, whose records sign nothing, and one from `alcove-managed-exchange/v8`, which staging builds wrote for the v7 shape; no step leads from the earlier development literals, `alcove-managed-exchange/v1` (whose records hold no `standingCondition`) and `alcove-managed-exchange/v2` (whose condition holds no operator response), or from `alcove-managed-exchange/v5` and `alcove-managed-exchange/v6`, which staging builds wrote. |
 | `id` | string (UUID) | A locally-generated identifier for this managed exchange, distinct from any rendezvous id. Used only to name the record in local UI; never sent on the wire. |
 | `label` | string, at most 120 UTF-16 code units (enforced at write; a character outside the Basic Multilingual Plane counts as two) | An operator-supplied display name for the partnership. Local only; never sent -- but disclosed to any reader of the store (see [Metadata at rest](../SECURITY_DESIGN.md#metadata-at-rest-presence-and-shape)). The length cap is enforced; what the label discloses is not checked and cannot be. The label field states where the label appears, in results and backup file names and in notifications, and the operator applies their own rules to what they write there: **operator cooperation**, exactly as export-source invalidation is. The field's only structural protections are the cap and its never-sent locality. |
 | `exchangeFile` | object | This party's exchange-file document, verbatim: the validated `ExchangeSpec` shape both applications share (see [EXCHANGE_FILE.md](EXCHANGE_FILE.md), "The artifact is the CLI config schema") -- the linkage terms both parties validated (column **shape** and disclosed payload column **names**, never a row value), metadata, standardization, the acceptor's `expectedPartnerDeduplicate` -- the cardinality side the accepted invitation declared for the partner, which a re-run holds the partner to (see [EXCHANGE_FILE.md](EXCHANGE_FILE.md#terms-binding-consent), "Terms-binding consent") -- this party's own `includeOwnColumns` output-composition choice, a closed two-value enum naming no column, this party's own `includeMatchingKey` choice, a boolean, this party's own `csvDelimiter` -- the field-delimiter choice its input file is read under and its result file written with, naming no column and holding no row value: one character, or the reserved word `detect` where the operator chose to have the delimiter taken from the file itself, a value distinct from the field being absent; an absent field is read and written with a comma, so every record stored without one keeps reading and no migration pass rewrites it -- and the connection block. A record stored before that rule holds no delimiter: it was read by detection and now reads as a comma, with no `schemaVersion` change, so a recurring exchange whose input is not comma-separated fails closed at its next window, with the single-column delimiter remedy stated at launch. It has **no `authentication` block** (the secret lives in `sharedSecret` below) and is composed exactly as the mint layer composes a downloadable file: assembled from a credential-free locator input, validated through the shared schema, with the **parse result** (never the raw input) persisted. The document's operator-authored free-text fields persist verbatim with it: each metadata column's optional `description` (no schema length bound), each standardization step's `params` (an open parameter map -- an authored cleaning step can embed a literal value, a pattern or a replacement string), and `retentionDisposition` (bounded at 1024 characters, the config schema's text bound), plus the terms' own 1024-bounded payload `description` and legal-agreement `purpose` strings. The retention note field states where the note is saved: with the exchange records, backup files, and configurations. The record stores the document as minted, or as the operator last edited its local settings, so what these fields disclose is the same **operator cooperation** the `label` row describes, and no additional bound or strip pass runs at persist time: the document is kept verbatim, and a document the mint layer accepts must remain saveable as managed (see [Metadata at rest](../SECURITY_DESIGN.md#metadata-at-rest-presence-and-shape)). The document's connection is fixed for the partnership but for its `allowedRelays` and the `server` an inviter's re-invite replaces ([Role: a local `side` field](#role-a-local-side-field-not-the-document)), and a re-invite otherwise re-issues the document verbatim with a fresh secret, but for a `signing` block's `partnerFingerprint`, which it drops, so the first run on the new invitation adopts the certificate the partner presents then. Its terms change only as a partner's terms change is taken on ([A refused terms change](#a-refused-terms-change)) or through [a terms update](#a-terms-update); exchanging with a different partner is a new exchange. Its five per-party settings -- `includeOwnColumns`, `includeMatchingKey`, `csvDelimiter`, `retentionDisposition`, and a webrtc connection's `allowedRelays` -- are local fields the operator edits in place (see [Local settings of the document](#local-settings-of-the-document)). |
 | `side` | enum (`"inviter"` \| `"acceptor"`), or absent | This party's side of the partnership; dispatches a re-run to the matching rendezvous flow (see [Role: a local `side` field](#role-a-local-side-field-not-the-document)). Local-only by design -- not the document's `connection.role`, which no web path reads. Present exactly when the document's connection is `webrtc`, the one channel whose connection names a `role`, or the record [runs over SFTP](#a-record-that-runs-over-sftp): a [configuration-only record](#the-configuration-only-record) on `sftp` or `filedrop` holds none, and a reader refuses a record whose `side` and channel disagree. An SFTP run takes its key exchange role from the shared directory, not from this field. |
-| `sftpRelayUrl` | string or absent | The `wss:` url of the SFTP relay this exchange's runs reach the server through: the relay the run it was saved from dialed, validated as core validates an SFTP relay url (`sftpRelayUrlRefusal`) and at most `MAX_SFTP_RELAY_URL_LENGTH` code units. Present exactly beside a `sharedSecret` on an `sftp` connection, so it is what marks a record that [runs over SFTP](#a-record-that-runs-over-sftp); a reader refuses it on any other record. A change to this browser's own SFTP relay setting does not move it. Never in the export artifact or the command-line export, neither of which this app writes for such a record. |
+| `sftpRelayUrl` | string or absent | The `wss:` url of the SFTP relay this exchange's runs reach the server through: the relay the run it was saved from dialed, the relay the operator gave at a pair import, or the backup's, validated as core validates an SFTP relay url (`sftpRelayUrlRefusal`) and at most `MAX_SFTP_RELAY_URL_LENGTH` code units. Present exactly beside a `sharedSecret` on an `sftp` connection, so it is what marks a record that [runs over SFTP](#a-record-that-runs-over-sftp); a reader refuses it on any other record. A change to this browser's own SFTP relay setting does not move it. The export artifact holds it in its `local` block, and the command-line export writes it as `connection.sftp_relay`. |
 | `workingDirectoryHandle` | `FileSystemDirectoryHandle` or absent | A persisted **pointer** to the exchange's working folder, held where the File System Access API exists (Chromium), in `readwrite` mode: the one grant every run reads its input through and writes its results through, mirroring the single working directory the CLI runs in. **The app reads exactly one conventioned name from the folder and never enumerates it**: each run looks up `input.csv` (`MANAGED_INPUT_FILE_NAME`, the name the command-line export's emitted command also reads) afresh through `getFileHandle` and reads it with `getFile()` at run start; the results write looks up and creates only the results file it names, under the exchange's label and the run's own instant, and removes only an entry its own failed write created. The backup a scheduled run writes after its rotation ([below](#the-backup-and-import-markers-local-siblings-never-in-the-artifact)) looks up and creates only its own backup name, and stops without creating anything where the folder already holds an entry under it. That removal is best-effort, a stated limit rather than a guarantee: it asks again only while the platform refuses it for the write lock the aborted stream still holds, for at most `REMOVAL_LOCK_BUDGET_MS` (200 ms), and leaves the empty file standing on any other refusal or once that budget is spent. No entry is listed, no subfolder is opened, and no other file is read. `apps/web/test/unit/psi/unattendedRuntimeBoundaries.test.ts` holds this as far as its two checks reach: a recorder drives `acquireManagedInput`, `readInputFileModifiedAt`, `writeResultsToWorkingDirectory`, and `writeBackupToWorkingFolder` and fails on any folder access other than `getFileHandle`, `removeEntry`, and `name`; a source scan over `apps/web/src` fails on any `getFileHandle`, `getDirectoryHandle`, or `removeEntry` call beyond the known ones, and on any `for await` loop or `.values(`, `.keys(`, or `.entries(` call whose iterated expression names a handle, a directory, or a folder. An iteration elsewhere, reached through a name that says none of those, passes both. The pointer is a reference, never a copy: no input content or row value derived from it persists, which is where the no-second-copy invariant is enforced. It is live, not a snapshot: a `File` already obtained stops being readable once the file underneath it changes, so neither `File` objects nor file handles are kept across runs, which is what makes putting the current period's extract under that name the data-refresh workflow, by an overwrite in place, a rename over the name, or a delete and a create (see [The input file each run](../MANAGED_EXCHANGE.md#the-input-file-each-run)). A folder holding no file under that name at run start fails the read before any connection, naming the file expected and the folder looked in, recorded as a benign `"input"` failure (see `lastRun`), never routed through desync/attack framing. Successive results accumulate rather than overwrite, and a results name never equals the input's. A scheduled run and an attended run write through one writer, `writeRunResultsToWorkingFolder`, so both leave the same file under the same name; the same test file's call-site scan holds that writer to those two callers and the platform write beneath it to that writer, and holds the backup writer, `writeBackupToWorkingFolder`, to the scheduled runtime's backup step. A scheduled run whose grant is not honoured without a prompt or is revoked, and one whose write fails, parks the results instead (see [The parked results of a scheduled run](#the-parked-results-of-a-scheduled-run)); an attended run in either case reports the write that did not land beside the download it offers either way, and parks nothing. The grant is taken under an operator gesture -- where the exchange is put on a schedule, or on the run surface -- never at run time: the directory picker requires a user gesture, and at run time a scheduled run's permission is **queried and never prompted**. An attended run's input read may prompt, under the gesture that started the run, and asks in `readwrite` once so that the same answer also covers its results write, which only queries; a refused or declined request fails the read naming `readwrite`, with the permission failure copy, whose first remedy, choosing the folder again, needs no prompt. While it stands an in-origin script can read and write everything in that folder, and the folder's own name is disclosed to any reader of the store (see [Metadata at rest](../SECURITY_DESIGN.md#metadata-at-rest-presence-and-shape)). A record stored with the earlier separate `inputFileHandle` or `outputDirectoryHandle` reads without either -- the reader drops both keys alike -- so the exchange asks once for its folder and neither old pointer is followed; until a folder is granted, its unattended windows are skipped as `no-working-folder`. Absent on browsers without the API (each attended run re-selects the input file, and no run happens unattended) and never in the export artifact: it is a device- and profile-local platform object stored by structured clone, with no serialization. A record holds a handle only beside a secret, so an import holds none and the folder is granted again: a fresh record has none, and neither has the configuration-only record a pair completes in place. |
 | `sharedSecret` | string (base64url, 43 chars / 32 bytes), or absent | The **current** rotated shared secret, matching `SHARED_SECRET_REGEX` (see [EXCHANGE_FILE.md](EXCHANGE_FILE.md)) -- the `.alcove.key` analog the exchange-file document never holds. This is the one at-rest secret in the record. Rotated after every successful run and re-persisted before the run is treated as succeeded (see [Persist-before-success ordering](#persist-before-success-ordering)). A record saved from a completed one-shot exchange starts at the next secret that run's terms exchange derived, which both parties hold; the invitation's secret is never stored. Absent in a [configuration-only record](#the-configuration-only-record), which runs nowhere here; its absence is what withholds the run, and no other field records that. Present only where the document's connection is `webrtc`, or `sftp` beside `sftpRelayUrl`, and the document states no `signing` block asking for a receipt this app cannot sign -- a mode other than `none`, unless it is `certificate` beside a browser identity in `signingIdentity` -- a part this app cannot run; a reader refuses a record holding one on any other channel or beside such a block. |
 | `expires` | string (ISO 8601, UTC `Z`) or absent | The instant after which `sharedSecret` must not be used; the recovery when it lapses is re-invite. Absent means no bound is in force. The record inherits the CLI key file's **consumer** semantics for `expires` -- one field, one meaning to every consumer (see [Shared secret rotation and inactivity limit](../SECURITY_DESIGN.md#shared-secret-rotation-and-inactivity-limit), a citation about meaning, not sourcing). Three write paths stamp it. A successful run's rotation write-back stamps the max-age policy alone, `now + tokenMaxAgeDays`, and clears the bound when no policy is set. A re-invite stamps the earlier of the fresh invitation's own `expires` and that max-age stamp, so with no policy, the default, the fresh setup secret is refused past the invitation's expiry until the first successful run's write-back replaces it, as the command line's key file and the one-shot web inviter refuse it. An operator's in-place edit of `tokenMaxAgeDays` re-derives it under the never-move-later rule (see [Edit-time re-derivation of `expires`](#edit-time-re-derivation-of-expires)). |
@@ -153,12 +153,12 @@ run them on. One route writes one -- importing a command-line `alcove.yaml`
 without its `.alcove.key` (see [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md#bringing-a-command-line-configuration-back))
 -- and the exchange it describes keeps running wherever that key file is.
 
-**A record on any channel but `webrtc` is one, unless it was saved from an
-SFTP run in this browser.** This app runs an imported configuration on webrtc
-only, and the record schema refuses a `sharedSecret` on a `filedrop`
-connection, and on an `sftp` one except beside `sftpRelayUrl`, which only a
-save from a completed run writes ([A record that runs over
-SFTP](#a-record-that-runs-over-sftp)). So the narrowing that withholds a
+**A record on any channel but `webrtc` is one, unless it runs over SFTP
+here.** The record schema refuses a `sharedSecret` on a `filedrop`
+connection, and on an `sftp` one except beside `sftpRelayUrl`, which a save
+from a completed run, a pair import, and a backup restore write ([A record
+that runs over SFTP](#a-record-that-runs-over-sftp)); an `alcove.yaml`
+imported alone holds no secret on any channel. So the narrowing that withholds a
 keyless record's run withholds the run of every imported configuration on a
 channel this app does not run: the limit is met where a run would start, not
 at the import. The surfaces read the channel off the document to say which
@@ -311,14 +311,14 @@ and the rotation history, and no rotation-in-flight marker or previous secret.
   ISO 8601 date and time, or whose `rotationHistory` is not the list the key
   file schema admits. The refusal names each problem in fixed words and
   states no byte of the file: no field value, no parser message.
-- A configuration this app does not run -- on `sftp` or `filedrop` -- with its
-  key file. The record schema holds a secret only
-  where this app runs the exchange, and the operator chose the key file to run
-  it here, so the pair is refused, naming the reason and the configuration-only
-  import as the way to edit it here, rather than installed without the key. On
-  `sftp` the refusal says this app runs an SFTP exchange only when it was saved
-  from a run in this browser ([A record that runs over
-  SFTP](#a-record-that-runs-over-sftp)).
+- A configuration this app does not run with its key file: one on
+  `filedrop`, and one on `sftp` that names separate inbound and outbound
+  directories, a server that is not a plain address (`isBareSftpHost`), or
+  `retain_files` or `lockless_rendezvous`, the forms a browser does not run
+  for an SFTP invitation either. The record schema holds a secret only where
+  this app runs the exchange, and the operator chose the key file to run it
+  here, so the pair is refused, naming the reason and the configuration-only
+  import as the way to edit it here, rather than installed without the key.
 - A configuration stating a `signing` block in `session-derived` mode, which
   this app does not sign, and one in `certificate` mode whose terms name no
   party (`linkage_terms.identity`) for a certificate to name. The refusal
@@ -334,6 +334,18 @@ and the rotation history, and no rotation-in-flight marker or previous secret.
   `signingIdentity` beside the document's `signing` block, kept as written,
   whose `partner_fingerprint` is the record's pin, and the landed import names
   the party and the identity's fingerprint.
+- A configuration on `sftp` imported with no SFTP relay and side given. The
+  import stops after reading both files, and after the signing identity
+  where it asks for one, and asks for the SFTP relay this browser reaches the
+  server through and this party's side, which no field of the file states
+  (`ImportSftpRelayQuestion`, `apps/web/src/recurring/`). The relay is
+  pre-filled from the configuration's `connection.sftp_relay`, else from this
+  browser's SFTP relay setting, else left blank, and is judged by the rule
+  that setting applies (`parseSftpRelayUrl`); the import does not finish
+  without a relay and a side. The record then holds the relay as
+  `sftpRelayUrl` and the document without its `sftp_relay` line, which the
+  export writes back from the record, and [runs over
+  SFTP](#a-record-that-runs-over-sftp) with a key of its own.
 - Every configuration the configuration-only import refuses, and the app's
   backup artifact chosen as the configuration.
 - A pair whose exchange a stored record already is, where the rule below
@@ -454,10 +466,13 @@ schema admits: the locator subset (`server.host`, `server.port`,
 `outbound_path`, and `options`) and, beyond it, `server.password`,
 `server.private_key`, `server.private_key_passphrase`,
 `server.keyboard_interactive`, `server.host_key_fingerprint`,
-`server.provision`, and `provider_options`. Nothing in this app runs an
-sftp record, so each of these is held unchanged for the file Alcove runs
-(EXCHANGE_FILE.md, "What a consumer does with a setting it cannot honor"). A
-credential among them is held only as an `@path` reference, never as a value:
+`server.provision`, `provider_options`, and `sftp_relay`. Nothing in this
+app runs a configuration-only record, and a run of a record that [runs over
+SFTP](#a-record-that-runs-over-sftp) reads only the server's address,
+account, folder and pin, so each of these is held unchanged for the file
+Alcove runs (EXCHANGE_FILE.md, "What a consumer does with a setting it cannot
+honor"). A credential among them is held only as an `@path` reference, never
+as a value:
 
 - **Credential positions.** `server.password`, `server.private_key`,
   `server.private_key_passphrase`, the `bearer` and `password` of
@@ -496,42 +511,60 @@ that exception, since the artifact holds the registrar in its own block.
 #### A record that runs over SFTP
 
 A record holding `sftpRelayUrl` runs over SFTP in this browser, through that
-relay, attended or on a schedule. One route writes one: the save an exchange
-page offers once its own SFTP run has completed (`manageExchange` in
-`apps/web/src/exchange/InviterScreen.tsx` and `AcceptorScreen.tsx`), offered
-only after that run signed in. The save writes:
+relay, attended or on a schedule. Three routes write one:
 
-- **The connection the run signed in over, with no credential.**
+- **The save** an exchange page offers once its own SFTP run has completed
+  (`manageExchange` in `apps/web/src/exchange/InviterScreen.tsx` and
+  `AcceptorScreen.tsx`), offered only after that run signed in. It writes the
+  connection the run signed in over with no credential:
   `sftpConnectionWithoutCredential` keeps `server.host`, `server.port`,
   `server.path`, `server.username` and `server.host_key_fingerprint`, the pin
   the run checked the server against, and drops every other field, the
-  password and the run's `options` included. The record schema refuses a
-  record holding `sftpRelayUrl` whose document states `server.password`,
-  `server.private_key` or `server.private_key_passphrase`, or which holds
-  `ownRelay`, `defaultRelayOn` or `relayRegistrar`.
-- **The relay the run dialed**, as `sftpRelayUrl`: not this browser's SFTP
-  relay setting, which a later change does not carry into the record.
-- **This party's `side`** and the next secret the run's terms exchange
-  derived, as a webrtc save does.
-- **A sign-in key.** The save goes through `createManagedSftpExchange`
-  (`depositManagedExchange`, `apps/web/src/psi/managed/managedSftpClientKey.ts`),
-  which generates the exchange's client key in the record's transaction
-  ([CREDENTIAL_STORAGE.md](CREDENTIAL_STORAGE.md#browser-sftp-client-key)).
-  The page shows the key's `authorized_keys` line once saved, and the
-  exchange's own page shows it again, for the server's administrator to add
-  to the account; until then a run's sign-in is refused.
+  password and the run's `options` included. It writes the relay the run
+  dialed as `sftpRelayUrl`, not this browser's SFTP relay setting, which a
+  later change does not carry into the record, and this party's `side` and
+  the next secret the run's terms exchange derived, as a webrtc save does.
+- **The [pair import](#importing-the-key-file-beside-a-configuration)** of an
+  `alcove.yaml` on `sftp` with its `.alcove.key`, the inviter's file and the
+  acceptor's alike. It writes the relay and side the operator gave and the
+  document as read, without its `sftp_relay` line. A credential the file
+  names is an `@path` on the command line's machine, which this browser does
+  not read: it is kept in the document, so the command-line export writes it
+  back, and runs here sign in with this browser's own key.
+- **A backup restore**, which writes the backup's relay and side.
+
+The record schema refuses a record holding `sftpRelayUrl` whose document
+states `server.password`, `server.private_key` or
+`server.private_key_passphrase` as anything but an `@path` reference, or which
+holds `ownRelay`, `defaultRelayOn` or `relayRegistrar`.
+
+**A sign-in key.** Each run signs in with a client key of the exchange's own,
+generated in this browser and stored beside the record
+([CREDENTIAL_STORAGE.md](CREDENTIAL_STORAGE.md#browser-sftp-client-key)). The
+save and the install of a pair import or restore go through
+`createManagedSftpExchange`
+(`apps/web/src/psi/managed/managedSftpClientKey.ts`), which generates it in the
+record's transaction; a key cannot leave its browser, so a restored or
+imported record gets a fresh one. A record stored without a key -- one
+installed by an earlier build -- gets one from
+`ensureManagedSftpClientKey` when its page shows the key or a run starts,
+whichever comes first, in a transaction that adds a key only while the record
+still runs over SFTP and holds none. The save's page shows the key's
+`authorized_keys` line once saved, and the exchange's own page shows it, for
+the server's administrator to add to the account; until then a run's sign-in
+is refused. Where the document names a command-line credential, the page adds
+that the line goes beside it, so the account then signs in from either.
 
 **A run.** `openManagedSftpRunConnection`
 (`apps/web/src/psi/managed/managedSftpRun.ts`) reads the client key, decides
 the server's pin through `establishBrowserHostKeyTrust`
 ([SFTP_CONNECTION.md](SFTP_CONNECTION.md)), signs in with the key through the
-record's relay, and meets the partner in the shared directory. A record with a
-pin connects against it. With none, a run started on the exchange's page asks
-with the first-use dialog and stores the key the operator trusts with the
-record (`persistManagedExchangeHostKeyPin`) before it signs in, and a scheduled
-run is refused before it dials. A record whose key this browser does not hold
-is refused before any connection, naming the remedy: remove the exchange, run a
-one-off exchange with the partner, and save it again.
+record's relay, and meets the partner in the shared directory. The document's
+credential, where it names one, is not read. A record with a pin connects
+against it. With none, a run started on the exchange's page asks with the
+first-use dialog and stores the key the operator trusts with the record
+(`persistManagedExchangeHostKeyPin`) before it signs in, and a scheduled run is
+refused before it dials.
 
 **The key exchange role.** Over SFTP the handshake role is assigned in the
 shared directory, not read from `side`: the connection reports the role it
@@ -546,30 +579,22 @@ fails after the key exchange, other than by a cancel or the partner's own
 abort, writes the abort marker a one-off run writes to the shared directory,
 so the partner stops waiting.
 
-**What it withholds.** Each is a stated limit, and each surface that would
-offer it says what to do instead:
+**Its files.** A backup holds `sftpRelayUrl` in its `local` block and no
+client key, so a restore generates a fresh one. The command-line export writes
+the record's relay as `connection.sftp_relay`, which the command line reads and
+does not dial, and the document's credential reference as stored. A record
+whose document names no credential -- one saved from a run here -- signs in
+with a key that cannot leave this browser, so the export writes
+`connection.server.private_key: REPLACE_WITH_SSH_PRIVATE_KEY`
+(`SFTP_PRIVATE_KEY_PLACEHOLDER`, `apps/web/src/psi/managed/managedCronExport.ts`),
+which `alcove exchange` refuses before it connects, naming the field, until the
+operator writes an `@path` to a key of their own there; the command-line panel
+says so.
 
-- **No re-invite.** `canReinviteFromRecord` requires a webrtc connection, so
-  the exchange's page offers none. Its recovery copy, and the configuration
-  page, say to run a one-off exchange over SFTP with the partner, save it as a
-  recurring exchange, and remove this one.
-- **No command-line export.** `composeManagedCronExport` refuses the record
-  (`SFTP_EXPORT_REFUSAL`): the browser does not let the key it signs in with
-  be exported, so the command line could not sign in. The command-line panel
-  shows that refusal, which says to set the exchange up on the command line
-  with a sign-in of its own.
-- **No backup.** `managedBackupApplies` is false for it, so no backup file is
-  written (`encodeManagedExchangeArtifact` refuses it), no scheduled run backs
-  it up into its folder (the folder backup returns `not-applicable`), and
-  neither the list nor the between-visit notice asks for one. The exchange's
-  page shows, in place of the backup panel, that a backup could not restore
-  it and that after the browser's data is cleared the remedy is a one-off
-  exchange saved again.
-- **No pair import onto sftp.** A command-line configuration on `sftp` with
-  its key file is refused, as the [pair import](#importing-the-key-file-beside-a-configuration)
-  states: an imported configuration holds no relay a run here dials and no
-  key the server lists, so this app runs an SFTP exchange only when it was
-  saved from a run in this browser.
+**No re-invite.** A stated limit: `canReinviteFromRecord` requires a webrtc
+connection, so the exchange's page offers none. Its recovery copy, and the
+configuration page, say to run a one-off exchange over SFTP with the partner,
+save it as a recurring exchange, and remove this one.
 
 #### Role: a local `side` field, not the document
 
@@ -642,16 +667,18 @@ invalidate it:
   shows the same record: the record opens once the newer version is back.
 - **The table.** It has two steps. One, from `alcove-managed-exchange/v4` to
   `alcove-managed-exchange/v7`, adds `signingIdentity` in its none form,
-  since a v4 record signs nothing. The other, from `alcove-managed-exchange/v7`
-  to `alcove-managed-exchange/v8`, moves the version alone, since a v7 record
-  runs no SFTP exchange and so holds no `sftpRelayUrl`. The version moved for
-  that field so that a build that does not know it names such a record as a
-  newer version's, rather than refusing its secret on `sftp` as a damaged
-  record. Every literal before
-  v4 is a development one with no step. Staging builds wrote `alcove-managed-exchange/v5` and
-  `alcove-managed-exchange/v6` before the record was folded back to v4, so
-  the current shape takes v7, and no step leads from either: a record at one
-  is refused as a failed migration, not named as a newer version's.
+  since a v4 record signs nothing. v7 is the version no release has shipped
+  (the release before it shipped v4), so it takes `sftpRelayUrl` and the
+  records that run over SFTP without a literal of its own. Staging builds
+  wrote that shape as `alcove-managed-exchange/v8` before it was folded into
+  v7, so the other step, from v8 to v7, moves the version alone: a record a
+  staging build stored as v8 reads as the same v7 record, and is written at
+  v7 by the next store write that changes it. Every literal before v4 is a
+  development one with no step. Staging builds wrote
+  `alcove-managed-exchange/v5` and `alcove-managed-exchange/v6` before the
+  record was folded back to v4, and no step leads from either: a record at
+  one is refused as a failed migration, not named as a newer version's. The
+  next version to take a literal of its own skips v8 as it skips v5 and v6.
 
 The persisted document inside the record states its own format version and is
 read under the exchange file's policy (see
@@ -1541,14 +1568,18 @@ same discipline the mint layer applies to a validated spec). `key` is the
 And `local` holds the record fields the two CLI artifacts do not (`label`,
 `side`, `schedule`, `lastRun`, `standingCondition`, `tokenMaxAgeDays`,
 `relayRegistrar`, `relayRegistrationPendingReason`, `ownRelay`,
-`defaultRelayOn`, `signingIdentity`, and the two held-grant markers above; the relay fields: [What the exports
+`defaultRelayOn`, `sftpRelayUrl`, `signingIdentity`, and the two held-grant markers above; the relay fields: [What the exports
 write](#what-the-exports-write)). `signingIdentity` holds the fingerprint of
 the browser identity the exchange signs with, written only where it signs; the
 identity itself never travels, so a restore names it, and a browser that does
 not hold it says so at the run, before connecting. The fingerprint moved the
 `artifactVersion` literal to `alcove-managed-exchange-backup/v4`, so a build
 that does not know it refuses the file whole on the tag rather than
-installing an exchange that signs with no identity named. The [standing
+installing an exchange that signs with no identity named. v4, which no
+release has shipped (the release before it shipped v3), also takes
+`sftpRelayUrl` without a tag of its own, so a build that does not know it
+refuses the file on the strict `local` schema; the artifact holds no client
+key, and a restore makes a new one. The [standing
 condition](#the-standing-condition) travels, the operator's `response` to it
 included, because an export that dropped either would be a fourth way to clear
 one, and only the operator's acknowledgement, a re-invite, and a delete may. The

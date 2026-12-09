@@ -25,9 +25,14 @@ import {
 } from "@alcove/core";
 
 import {
+  SFTP_PRIVATE_KEY_PLACEHOLDER,
   composeManagedCronExport,
   composeManagedCronExportConfig,
 } from "@psi/managed/managedCronExport";
+import {
+  managedSftpRunTarget,
+  sftpDocumentNamesCredential,
+} from "@psi/managed/managedExchangeRecord";
 import { buildImageReference } from "@psi/dockerRunCommand";
 
 import { bindPathsCaveat, runLines } from "./scheduledRunCommand";
@@ -153,6 +158,26 @@ export function identityFileExportNote(
   );
 }
 
+/** What the export panel says of the SFTP sign-in an exported `alcove.yaml`
+ * holds where it is a placeholder, or undefined where the record does not run
+ * over SFTP here or its configuration names a credential of its own. */
+export function sftpPlaceholderExportNote(
+  record: ManagedExchangeRecord,
+): string | undefined {
+  if (
+    managedSftpRunTarget(record) === undefined ||
+    sftpDocumentNamesCredential(record.exchangeFile)
+  )
+    return undefined;
+  return (
+    "This exchange signs in to the SFTP server with a key that cannot leave " +
+    `this browser, so alcove.yaml holds ${SFTP_PRIVATE_KEY_PLACEHOLDER} as ` +
+    "its private_key. Before you run it, replace that with @ and the path of " +
+    "a private key file the SFTP account accepts. Alcove refuses to run it " +
+    "until then."
+  );
+}
+
 /** The command and schedule lines running a composed export, or why none is
  * shown ({@link RunLines}). */
 export type ScheduledRunLines = WithheldRunLines | ShownScheduledRunLines;
@@ -216,14 +241,6 @@ export const RUN_IN_FLIGHT_EXPORT_NOTE =
   "This exchange is running now (here, in another tab, or on its schedule). " +
   "Download again once it ends: the run replaces the shared secret a " +
   "download now holds.";
-
-/** What the backup panel says in place of the download on an exchange that
- * runs over SFTP from this browser, which no backup file restores. */
-export const SFTP_NO_BACKUP_NOTE =
-  "This exchange signs in to the SFTP server with a key this browser does " +
-  "not let you export, so a backup file could not restore it. If " +
-  "this browser's data is cleared, run a one-off exchange over SFTP with " +
-  "your partner and save it again.";
 
 /** What neither export takes with it, shown once in the backup panel beside
  * the command-line panel: the accounting of disclosures is kept in this
