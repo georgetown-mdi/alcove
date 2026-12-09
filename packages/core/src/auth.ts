@@ -15,7 +15,11 @@ import {
   InternalConsistencyError,
   markStatesItsOwnNextStep,
 } from "./errors.js";
-import { failureCauseSentence, markFailureCause } from "./failureCause.js";
+import {
+  failureCauseSentence,
+  keyExchangeUnreadMessagesRefusal,
+  markFailureCause,
+} from "./failureCause.js";
 import type { FailureCauseOfKind } from "./failureCause.js";
 
 /**
@@ -250,6 +254,9 @@ export function sharedSecretUnusableError(
  *
  * @throws {PartnerProtocolRefusalError} before the key exchange completes,
  *                 when the two hellos share no version in some layer.
+ * @throws {ConnectionError} of kind `"protocol"`
+ *                 ({@link keyExchangeUnreadMessagesRefusal}) when the
+ *                 partner's messages go over the inbound queue's bound.
  * @throws {Error} if `authentication.sharedSecret` is absent or not a
  *                 base64url-encoded 32-byte value, or if
  *                 `authentication.expires` has passed.
@@ -315,7 +322,9 @@ export async function authenticateConnection(
       history,
     },
     supported,
-  );
+  ).catch((error: unknown) => {
+    throw keyExchangeUnreadMessagesRefusal(error) ?? error;
+  });
 
   return {
     sessionKey,

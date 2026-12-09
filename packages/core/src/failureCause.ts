@@ -782,6 +782,11 @@ function setOverLimitSentence(
 const counted = (count: number, noun: string, nouns = `${noun}s`): string =>
   `${formatCount(count)} ${count === 1 ? noun : nouns}`;
 
+const unreadLimit = (failure: UnreadMessagesOverLimitFailure): string =>
+  failure.limit === "bytes"
+    ? counted(failure.limitBytes, "byte")
+    : counted(failure.limitMessages, "message");
+
 const declaredSize = (who: string, party: SinglePassPartySize): string =>
   `${who} declared ${counted(party.effectiveKeyCount, "effective linkage key")} ` +
   `across ${counted(party.recordCount, "record")}, which is ` +
@@ -903,11 +908,7 @@ const SENTENCES: {
     "Your partner did not answer in time during the key exchange.",
   "unread-messages-over-limit": (cause) =>
     "Messages from your partner arrived faster than this computer read them, " +
-    "and the unread messages went over the limit of " +
-    (cause.limit === "bytes"
-      ? counted(cause.limitBytes, "byte")
-      : counted(cause.limitMessages, "message")) +
-    ".",
+    `and the unread messages went over the limit of ${unreadLimit(cause)}.`,
 };
 
 /**
@@ -970,6 +971,25 @@ export function unreadMessagesOverLimitError(
   return markFailureCause(
     new ConnectionError(failureCauseSentence(cause), "transport"),
     cause,
+  );
+}
+
+/**
+ * The `protocol` failure the key exchange reports in place of `error` when
+ * `error` holds the `unread-messages-over-limit` cause, else `undefined`. No
+ * partner following the handshake sends enough to reach the inbound queue's
+ * bound, so there it is the partner's refusal; the cause is dropped, so no
+ * app offers the retry its remedy states.
+ */
+export function keyExchangeUnreadMessagesRefusal(
+  error: unknown,
+): ConnectionError | undefined {
+  const cause = failureCauseOf(error);
+  if (cause?.kind !== "unread-messages-over-limit") return undefined;
+  return new ConnectionError(
+    "Your partner sent messages out of turn during the key exchange, and " +
+      `the unread messages went over the limit of ${unreadLimit(cause)}.`,
+    "protocol",
   );
 }
 

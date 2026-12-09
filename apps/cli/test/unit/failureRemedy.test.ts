@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import {
+  authenticateConnection,
   failureCauseSentence,
   markFailureCause,
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
@@ -10,7 +11,10 @@ import {
   type FailureCauseKind,
   type FailureCauseOfKind,
 } from "@alcove/core";
-import { UNAVAILABLE_EXIT_CODE } from "@alcove/cli-contract";
+import {
+  PARTNER_REFUSED_EXIT_CODE,
+  UNAVAILABLE_EXIT_CODE,
+} from "@alcove/cli-contract";
 import { createMessagePipe } from "@alcove/core/testing";
 
 import { buildErrorEvent } from "../../src/eventStream";
@@ -27,6 +31,8 @@ import {
 } from "../../src/failureRemedy";
 import {
   exitCodeForError,
+  nextStepBeneathFailure,
+  PARTNER_REFUSED_NEXT_STEP,
   renderFailureForOperator,
 } from "../../src/util/exit";
 
@@ -235,6 +241,43 @@ test("messages past the inbound queue's bound state core's sentence and the less
       limitBytes: 10,
     },
   });
+});
+
+test("messages past the inbound queue's bound during the key exchange exit 76 with the partner-refusal step, and after it exit 69", async () => {
+  const secret = { sharedSecret: "A".repeat(43) };
+  const [flooded, flooder] = createMessagePipe({ capacity: 1 });
+  await flooder.send("one");
+  await flooder.send("two");
+  const during: unknown = await authenticateConnection(
+    flooded,
+    secret,
+    "initiator",
+    true,
+    { history: [] },
+  ).catch((e: unknown) => e);
+  expect(exitCodeForError(during)).toBe(PARTNER_REFUSED_EXIT_CODE);
+  expect(nextStepBeneathFailure(during)).toBe(PARTNER_REFUSED_NEXT_STEP);
+  expect(buildErrorEvent(during, "run")).toMatchObject({
+    category: "exchange",
+    nextStep: PARTNER_REFUSED_NEXT_STEP,
+    exitCode: PARTNER_REFUSED_EXIT_CODE,
+  });
+  expect(buildErrorEvent(during, "run")).not.toHaveProperty("cause");
+
+  const [initiator, responder] = createMessagePipe({ capacity: 1 });
+  await Promise.all([
+    authenticateConnection(initiator, secret, "initiator", true, {
+      history: [],
+    }),
+    authenticateConnection(responder, secret, "responder", true, {
+      history: [],
+    }),
+  ]);
+  await responder.send("one");
+  await responder.send("two");
+  await initiator.receive();
+  const after: unknown = await initiator.receive().catch((e: unknown) => e);
+  expect(exitCodeForError(after)).toBe(UNAVAILABLE_EXIT_CODE);
 });
 
 function rendered(cause: FailureCause, arrivalWait?: ArrivalWait): string {

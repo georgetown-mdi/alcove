@@ -4,7 +4,6 @@ import {
   authenticateConnection,
   causeChainSome,
   errorMessage,
-  failureCauseOf,
   isPartnerProtocolRefusal,
   markStatesItsOwnNextStep,
   statesItsOwnNextStep,
@@ -46,9 +45,8 @@ export interface AuthenticatedExchange extends AuthResult {
  * neither derives nor stores the next secret: core's terms exchange does both,
  * from the returned `nextSecretInputs`.
  *
- * A trust failure -- a wrong secret, a malformed or expired credential, a
- * `protocol` error from the peer, or the peer's messages going over the
- * inbound queue's bound -- is re-tagged as a `security`
+ * A trust failure -- a wrong secret, a malformed or expired credential, or a
+ * `protocol` error from the peer -- is re-tagged as a `security`
  * {@link ConnectionError}, so the caller shows the authentication-failure
  * alert; a {@link NON_TRUST_KINDS} failure, and the refusal when the two hellos
  * share no version, are re-thrown unchanged. A failure
@@ -99,12 +97,7 @@ export async function authenticateExchange(
   } catch (error) {
     // An unrecognized failure is treated as a trust failure: fail closed.
     // The hellos sharing no version is not one: it names the side to update.
-    // Unread messages past the inbound queue's bound are one here, though a
-    // `transport` failure: no partner following the handshake sends them.
-    if (
-      failureCauseOf(error)?.kind !== "unread-messages-over-limit" &&
-      (hasNonTrustConnectionError(error) || isPartnerProtocolRefusal(error))
-    )
+    if (hasNonTrustConnectionError(error) || isPartnerProtocolRefusal(error))
       throw error;
     const wrapped = new ConnectionError(errorMessage(error), "security", {
       cause: error,
