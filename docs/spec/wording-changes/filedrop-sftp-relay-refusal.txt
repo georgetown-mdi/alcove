@@ -1,0 +1,3 @@
+# The limits sentence on a filedrop connection's sftp_relay, dropped: both commands refuse the key.
+- This build defines `sftp_relay` for an sftp connection only. -> -
+- Stated on a filedrop connection, it is dropped without a report by `alcove invite` and refused by `alcove exchange` with the newer-version sentence below, although no newer Alcove made the file. -> -

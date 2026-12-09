@@ -286,11 +286,6 @@ run on a file whose sftp connection holds it:
   invitation naming the server and no SFTP relay, so a partner using the web
   app reaches the server only through a relay of their own.
 
-This build defines `sftp_relay` for an sftp connection only. Stated on a
-filedrop connection, it is dropped without a report by `alcove invite` and
-refused by `alcove exchange` with the newer-version sentence below, although
-no newer Alcove made the file.
-
 An unknown-key refusal worded by the schema ("Unrecognized key") ends with a
 fixed sentence: if the spelling is intended, the file was made by a newer
 version of Alcove, so use that version or a newer one

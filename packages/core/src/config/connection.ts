@@ -2011,6 +2011,11 @@ const filedropPathSchema = z
 
 const FileDropConnectionConfigSchema = z.object({
   channel: z.literal("filedrop"),
+  sftpRelay: z
+    .never({
+      error: () => "sftp_relay applies to an sftp connection only; remove it",
+    })
+    .optional(),
   path: filedropPathSchema.optional(),
   inboundPath: filedropPathSchema.optional(),
   outboundPath: filedropPathSchema.optional(),

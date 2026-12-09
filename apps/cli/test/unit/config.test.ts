@@ -5182,6 +5182,42 @@ test("an unread-key refusal names the block and the key in the file's spelling",
   expect(rendered).not.toContain("linkageKeys");
 });
 
+test.each([
+  [
+    "sftp_relay",
+    {
+      channel: "sftp",
+      sftp_relay: "ws://sftp-relay.example.org/sftp",
+      server: { host: "sftp.example.org", path: "/drop", username: "a" },
+    },
+    "connection: sftp_relay must start with wss://",
+  ],
+  [
+    "path",
+    { channel: "filedrop", path: "relative/drop" },
+    "connection: path must be an absolute path",
+  ],
+])(
+  "a refusal of connection.%s names the field once",
+  (field, connection, expected) => {
+    const doc = {
+      connection,
+      linkage_terms: snakeizeKeys(
+        cloneTerms(getDefaultLinkageTerms("Agency A")),
+      ),
+    };
+    let caught: unknown;
+    try {
+      parseExchangeSpec(doc);
+    } catch (err) {
+      caught = err;
+    }
+    const rendered = describeConfigSchemaError(caught);
+    expect(rendered).toContain(expected);
+    expect(rendered).not.toContain(`${field}: `);
+  },
+);
+
 // --- CLI-only entry-sweep flags ----------------------------------------------
 
 test("connection.options.sweep_exchange_files is not a persistable config field (CLI-only)", () => {

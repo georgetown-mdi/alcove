@@ -229,6 +229,24 @@ function schemaIssueReason(issue: SchemaIssue): string {
 }
 
 /**
+ * One issue's path and reason as a renderer puts them side by side. A reason
+ * that begins with the name of the field the path ends at (`sftp_relay must
+ * start with wss://`, at `connection.sftp_relay`) is already naming that
+ * field, so the path stops at the field's parent and the field is named once.
+ */
+function schemaIssueLocation(
+  issue: SchemaIssue,
+  keys: "camelized" | "as-written",
+): { path: Array<string>; reason: string } {
+  const path = schemaIssuePathAsWritten(issue.path ?? [], keys);
+  const reason = schemaIssueReason(issue);
+  const field = path[path.length - 1];
+  return field !== undefined && reason.startsWith(`${field} `)
+    ? { path: path.slice(0, -1), reason }
+    : { path, reason };
+}
+
+/**
  * Render a config block's schema issues as `<key path>: <reason>` clauses,
  * so the operator can locate each offending field, mirroring accept's
  * decode-error formatting.
@@ -243,9 +261,9 @@ function describeSchemaIssues(
 ): string {
   return issues
     .map((issue) => {
-      const segments = schemaIssuePathAsWritten(issue.path ?? [], keys);
-      const at = segments.length > 0 ? `${segments.join(".")}: ` : "";
-      return `${at}${schemaIssueReason(issue)}`;
+      const { path, reason } = schemaIssueLocation(issue, keys);
+      const at = path.length > 0 ? `${path.join(".")}: ` : "";
+      return `${at}${reason}`;
     })
     .join("; ");
 }
@@ -274,10 +292,9 @@ export function describeConfigSchemaError(err: unknown): string {
   if (!Array.isArray(issues) || issues.length === 0)
     return rawDecodeErrorDescription(err);
   return rawDecodeErrorDescription({
-    issues: issues.map((issue) => ({
-      path: schemaIssuePathAsWritten(issue.path ?? [], "camelized"),
-      message: schemaIssueReason(issue),
-    })),
+    issues: issues
+      .map((issue) => schemaIssueLocation(issue, "camelized"))
+      .map(({ path, reason }) => ({ path, message: reason })),
   });
 }
 
