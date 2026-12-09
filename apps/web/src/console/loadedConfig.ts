@@ -93,7 +93,6 @@ import type { SftpConnectionFormValues } from "./sftpConnectionForm";
  */
 interface LoadedReceiptsChoices {
   mode: ReceiptsSigningMode;
-  partnerFingerprint: string;
   retentionDisposition: string;
   /** Whether the file states `authentication.token_max_age_days`. */
   maxAgeEnabled: boolean;
@@ -261,7 +260,6 @@ export function authoringStateFromDocument(
     matchingKey: document.includeMatchingKey === true,
     receipts: {
       mode: document.signing?.mode ?? "none",
-      partnerFingerprint: document.signing?.partnerFingerprint ?? "",
       retentionDisposition: document.retentionDisposition ?? "",
       maxAgeEnabled: document.tokenMaxAgeDays !== undefined,
       maxAgeDays: document.tokenMaxAgeDays ?? OPT_IN_TOKEN_MAX_AGE_DAYS,

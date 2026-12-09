@@ -10,7 +10,6 @@ import {
   NumberInput,
   Stack,
   Text,
-  TextInput,
   Textarea,
 } from "@mantine/core";
 import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
@@ -33,7 +32,7 @@ import {
   fingerprintRequestProblem,
   identityRegenerationNotice,
   maxAgeCadenceNote,
-  partnerPinStatement,
+  partnerFingerprintStatement,
   receiptsAdvisories,
   receiptsProblems,
   receiptsSummary,
@@ -50,7 +49,11 @@ import { IN_PLACE_IDENTITY_WRITTEN_NOTICE } from "./mountedConfiguration";
 import { SigningIdentityLocationField } from "./SigningIdentityLocationField";
 import { WorkingFolderCommandLines } from "./WorkingFolderCommandLines";
 
-import type { ReceiptsDraft, ReceiptsSigningMode } from "@psi/receiptsModel";
+import type {
+  ReceiptsDraft,
+  ReceiptsPartnerFingerprint,
+  ReceiptsSigningMode,
+} from "@psi/receiptsModel";
 import type { WorkingFolderCommandLines as CommandLines } from "@psi/dockerRunCommand";
 import type { InPlaceSigningIdentityShown } from "./mountedConfiguration";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
@@ -204,6 +207,8 @@ export function ReceiptsCard({
   rendezvous,
   maxAgeOffered = true,
   inPlaceSigningIdentity,
+  partnerFingerprint,
+  savesFirstContact = true,
   onChange,
 }: {
   draft: ReceiptsDraft;
@@ -229,6 +234,13 @@ export function ReceiptsCard({
    * names none that the run writes the one in use, and shows the file's own
    * path in its place where it names another. */
   inPlaceSigningIdentity?: InPlaceSigningIdentityShown;
+  /** The partner fingerprint this run already holds, derived by the caller
+   * from its source: the accepted invitation, or the opened configuration
+   * while the run is of that file. Absent is a first contact. */
+  partnerFingerprint?: ReceiptsPartnerFingerprint;
+  /** Whether the run saves a fingerprint it accepts at first contact, which
+   * the card states where it holds none. */
+  savesFirstContact?: boolean;
   onChange: (draft: ReceiptsDraft) => void;
 }) {
   const requestProblemId = useId();
@@ -271,7 +283,11 @@ export function ReceiptsCard({
   );
   const notices = advisories.filter((advisory) => advisory.severity === "info");
   const requestProblem = fingerprintRequestProblem(identity);
-  const pinStatement = partnerPinStatement(draft);
+  const partnerStatement = partnerFingerprintStatement(
+    draft,
+    partnerFingerprint,
+    savesFirstContact,
+  );
   const cadenceNote = maxAgeCadenceNote(draft);
   const divergent = signingIdentityDivergence(draft, identity) !== undefined;
   const regenerationNotice = identityRegenerationNotice(
@@ -323,7 +339,7 @@ export function ReceiptsCard({
   return (
     <DisclosureSection
       label="Receipts and record keeping"
-      summary={receiptsSummary(draft)}
+      summary={receiptsSummary(draft, partnerFingerprint, savesFirstContact)}
       open={open}
       onToggle={setOpen}
       headingOrder={2}
@@ -339,7 +355,7 @@ export function ReceiptsCard({
 
         <NativeSelect
           label="What this exchange produces"
-          description="A signed receipt needs a one-time setup on both sides: each party creates a signing identity and pins the other's fingerprint."
+          description="A signed receipt needs a one-time setup on both sides: each party creates a signing identity."
           value={draft.mode}
           data={MODE_CHOICES.map((choice) => ({
             value: choice.value,
@@ -475,22 +491,16 @@ export function ReceiptsCard({
               )}
             </Stack>
 
-            <Stack gap={4}>
-              <TextInput
-                label="Your partner's fingerprint"
-                description="Paste the 43-character value your partner sends you. Their certificate is trusted only if it matches."
-                placeholder="43 characters"
-                value={draft.partnerFingerprint}
-                onChange={(event) =>
-                  set("partnerFingerprint", event.currentTarget.value)
-                }
-              />
-              {pinStatement !== undefined && (
-                <Text size="sm" c="dimmed">
-                  {pinStatement}
+            {partnerStatement !== undefined && (
+              <Stack gap={4}>
+                <Text size="sm" fw={600}>
+                  Your partner&apos;s fingerprint
                 </Text>
-              )}
-            </Stack>
+                <Text size="sm" c="dimmed" className={styles.wrapLongText}>
+                  {partnerStatement}
+                </Text>
+              </Stack>
+            )}
 
             <Alert
               color="secondary"

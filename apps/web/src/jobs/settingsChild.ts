@@ -82,7 +82,6 @@ const SETTING_SPELLINGS: {
   retentionDisposition: key("retention_disposition"),
   tokenMaxAgeDays: key("authentication.token_max_age_days"),
   signingMode: key("signing.mode"),
-  partnerFingerprint: flag("partner-fingerprint"),
 };
 
 /** The command-line tokens `settings` asks for, in the allowlist's order. */

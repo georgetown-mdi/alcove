@@ -907,7 +907,6 @@ function applyAction(
         receipts: {
           ...state.receipts,
           mode: loaded.receipts.mode,
-          partnerFingerprint: loaded.receipts.partnerFingerprint,
           retentionDisposition: loaded.receipts.retentionDisposition,
           maxAgeEnabled: loaded.receipts.maxAgeEnabled,
           maxAgeDays: loaded.receipts.maxAgeDays,
@@ -999,7 +998,6 @@ function applyAction(
         receipts: {
           ...state.receipts,
           mode: RECEIPTS_DEFAULT.mode,
-          partnerFingerprint: RECEIPTS_DEFAULT.partnerFingerprint,
           retentionDisposition: RECEIPTS_DEFAULT.retentionDisposition,
           maxAgeEnabled: RECEIPTS_DEFAULT.maxAgeEnabled,
           maxAgeDays: RECEIPTS_DEFAULT.maxAgeDays,

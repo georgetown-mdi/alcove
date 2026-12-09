@@ -83,6 +83,12 @@ import { consoleSigningIdentityLocation } from "./signingIdentity";
 import { resolveWorkdirFile } from "./workdir";
 
 import type {
+  ComposedJobSigningChoice,
+  JobExchangeIntentBase,
+  JobFiledropExchangeIntent,
+  JobSftpExchangeIntent,
+} from "@jobContract/intentSchemas";
+import type {
   DisclosedExchangeDocument,
   DisclosedFileSyncOptions,
   DisclosedSftpServer,
@@ -90,11 +96,6 @@ import type {
   OpenedChannel,
 } from "@jobContract/disclosedConfiguration";
 import type { ExchangeSpec, FileSyncOptions } from "@alcove/core";
-import type {
-  JobExchangeIntentBase,
-  JobFiledropExchangeIntent,
-  JobSftpExchangeIntent,
-} from "@jobContract/intentSchemas";
 import type { JobSftpServerEntry } from "@jobContract/sftpConnection";
 import type { MountedKeyFileFault } from "./mountedKeyFile";
 
@@ -179,7 +180,9 @@ export interface LoadedConfigurationResponse {
  * what that step holds, so a document stating either is adopted rather than
  * held. Only the composed document's KEYS are read, never these values.
  */
-function probeIntentFields(): JobExchangeIntentBase {
+function probeIntentFields(): JobExchangeIntentBase & {
+  signing: ComposedJobSigningChoice;
+} {
   return {
     linkageTerms: probeLinkageTerms(),
     sharedSecret: "",

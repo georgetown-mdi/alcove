@@ -130,12 +130,7 @@ function unchangedHandBack(document: ExchangeSpec): JobConfigurationHandBack {
     ...(document.csvDelimiter !== undefined
       ? { csvDelimiter: document.csvDelimiter }
       : {}),
-    signing: {
-      mode: document.signing?.mode ?? "none",
-      ...(document.signing?.partnerFingerprint !== undefined
-        ? { partnerFingerprint: document.signing.partnerFingerprint }
-        : {}),
-    },
+    signing: { mode: document.signing?.mode ?? "none" },
     ...(document.retentionDisposition !== undefined
       ? { retentionDisposition: document.retentionDisposition }
       : {}),
@@ -198,7 +193,8 @@ describe("a webrtc configuration handed back with edits", () => {
     expect(written.linkageTerms.identity).toBe("County Health West");
     expect(written.csvDelimiter).toBe(";");
     expect(written.retentionDisposition).toBe("Destroyed after 90 days.");
-    expect(written.signing?.partnerFingerprint).toBeUndefined();
+    // No request states a partner pin, so the file keeps its own.
+    expect(written.signing?.partnerFingerprint).toBe(PARTNER_FINGERPRINT);
   });
 
   test("drops nothing: every other key is the one the file stated", () => {
@@ -211,11 +207,9 @@ describe("a webrtc configuration handed back with edits", () => {
         linkageTerms: { identity: _identity, ...terms },
         csvDelimiter: _csvDelimiter,
         retentionDisposition: _retentionDisposition,
-        signing,
         ...rest
       } = document;
-      const { partnerFingerprint: _pin, ...heldSigning } = signing ?? {};
-      return { ...rest, linkageTerms: terms, signing: heldSigning };
+      return { ...rest, linkageTerms: terms };
     };
     // The writer states the format version the file left out.
     const stated: ExchangeSpec = { formatVersion: 1, ...opened };
@@ -367,13 +361,11 @@ describe("a webrtc configuration with every setting the hand-back edits edited",
       csvDelimiter: "\t",
       retentionDisposition: "Destroyed after 90 days.",
     };
-    const pin = "E".repeat(42) + "A";
-
     handBackMountedConfiguration(
       dir,
       jobConfigurationHandBackSchema.parse({
         ...editedFields,
-        signing: { mode: "certificate", partnerFingerprint: pin },
+        signing: { mode: "certificate" },
       }),
     );
 
@@ -381,7 +373,7 @@ describe("a webrtc configuration with every setting the hand-back edits edited",
       formatVersion: 1,
       ...opened,
       ...editedFields,
-      signing: { ...opened.signing, partnerFingerprint: pin },
+      signing: opened.signing,
     });
   });
 });
@@ -478,14 +470,60 @@ describe("a webrtc configuration naming a WebSocket relay", () => {
 });
 
 describe("the signing block a hand-back writes", () => {
-  test("turning signing off writes no block", () => {
+  test("turning signing off keeps the identity and the partner pin beside mode none", () => {
     const dir = mountHolding(webrtcDocument());
     const opened = readBack(dir);
     handBackMountedConfiguration(dir, {
       ...unchangedHandBack(opened),
       signing: { mode: "none" },
     });
+    expect(readBack(dir).signing).toEqual({
+      mode: "none",
+      identityFile: "/home/county/.alcove/identity.json",
+      partnerFingerprint: PARTNER_FINGERPRINT,
+    });
+  });
+
+  test("switching to session-derived keeps the identity and the partner pin", () => {
+    const dir = mountHolding(webrtcDocument());
+    const opened = readBack(dir);
+    handBackMountedConfiguration(dir, {
+      ...unchangedHandBack(opened),
+      signing: { mode: "session-derived" },
+    });
+    expect(readBack(dir).signing).toEqual({
+      mode: "session-derived",
+      identityFile: "/home/county/.alcove/identity.json",
+      partnerFingerprint: PARTNER_FINGERPRINT,
+    });
+  });
+
+  test("turning signing off on a file with no signing block writes none", () => {
+    const dir = mountHolding(webrtcDocument({ signing: undefined }));
+    const opened = readBack(dir);
+    handBackMountedConfiguration(dir, {
+      ...unchangedHandBack(opened),
+      signing: { mode: "none" },
+    });
     expect(readBack(dir).signing).toBeUndefined();
+    expect(parseYaml(mountedText(dir))).not.toHaveProperty("signing");
+  });
+
+  test("turning signing off and on again holds the original pin and identity", () => {
+    const dir = mountHolding(webrtcDocument());
+    handBackMountedConfiguration(dir, {
+      ...unchangedHandBack(readBack(dir)),
+      signing: { mode: "none" },
+    });
+    handBackMountedConfiguration(dir, {
+      ...unchangedHandBack(readBack(dir)),
+      signing: { mode: "certificate" },
+    });
+    expect(readBack(dir).signing).toEqual({
+      mode: "certificate",
+      identityFile: "/home/county/.alcove/identity.json",
+      partnerFingerprint: PARTNER_FINGERPRINT,
+    });
   });
 
   test("turning it on names the console's identity where a file stating a relay names none", () => {
@@ -495,11 +533,27 @@ describe("the signing block a hand-back writes", () => {
       dir,
       {
         ...unchangedHandBack(opened),
-        signing: {
-          mode: "certificate",
-          partnerFingerprint: PARTNER_FINGERPRINT,
-        },
+        signing: { mode: "certificate" },
       },
+      undefined,
+      () => "/data/.alcove-signing-identity.json",
+    );
+    expect(readBack(dir).signing).toEqual({
+      mode: "certificate",
+      identityFile: "/data/.alcove-signing-identity.json",
+    });
+  });
+
+  test("turning it on keeps the partner pin the file states, and writes none of the browser's", () => {
+    const dir = mountHolding(
+      webrtcDocument({
+        signing: { mode: "none", partner_fingerprint: PARTNER_FINGERPRINT },
+      }),
+    );
+    const opened = readBack(dir);
+    handBackMountedConfiguration(
+      dir,
+      { ...unchangedHandBack(opened), signing: { mode: "certificate" } },
       undefined,
       () => "/data/.alcove-signing-identity.json",
     );

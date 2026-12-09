@@ -56,9 +56,10 @@ export function recordedPartnerFingerprint(
  * The console's own first-contact notice. It states what was pinned and its
  * fingerprint. Where the run's configuration is the
  * `alcove.yaml` in the working folder (`savedToWorkingFolder`), the pin is
- * saved there and the next exchange from that folder checks it; otherwise it
- * asks the operator to keep the value, since the next run pins nothing unless
- * they enter it.
+ * saved there and the next exchange from that folder checks it. Otherwise the
+ * run was of an opened configuration, composed into the run's own folder, and
+ * the notice says the next run accepts any certificate again unless the
+ * operator adds the value to that file by hand, the one place the pin is set.
  *
  * Names no path: the configuration the value went into is inside the
  * console's container, and this run's own files are the operator's downloads.
@@ -67,21 +68,29 @@ export function partnerCertificatePinnedNotice(
   fingerprint: string | undefined,
   savedToWorkingFolder = false,
 ): string {
-  const value =
-    fingerprint !== undefined
-      ? `Your partner's fingerprint is ${fingerprint}. `
-      : savedToWorkingFolder
-        ? ""
-        : "The console could not show the fingerprint it pinned, so ask " +
-          "your partner for their fingerprint. ";
-  return (
+  const adopted =
     "This exchange had no partner fingerprint on file, so it pinned the " +
-    `signing certificate your partner presented. ${value}` +
-    (savedToWorkingFolder
-      ? "The pin is saved to alcove.yaml in your working folder, so the next " +
-        "exchange from that folder checks your partner against it."
-      : "Enter it under your partner's fingerprint before the next exchange: " +
-        "this run's pin is not saved to the configuration in your folder.")
+    "signing certificate your partner presented";
+  if (savedToWorkingFolder)
+    return (
+      `${adopted}. ` +
+      (fingerprint !== undefined
+        ? `Your partner's fingerprint is ${fingerprint}. `
+        : "") +
+      "The pin is saved to alcove.yaml in your working folder, so the next " +
+      "exchange from that folder checks your partner against it."
+    );
+  return (
+    (fingerprint !== undefined
+      ? `${adopted}: ${fingerprint}. That fingerprint`
+      : `${adopted}. Its fingerprint`) +
+    " is not saved to your alcove.yaml, so the next exchange will again " +
+    "accept whatever certificate your partner presents. " +
+    (fingerprint !== undefined
+      ? "To make it accept only this one, add it to alcove.yaml as " +
+        "signing.partner_fingerprint."
+      : "To make it accept only theirs, ask your partner for their " +
+        "fingerprint and add it to alcove.yaml as signing.partner_fingerprint.")
   );
 }
 
@@ -100,7 +109,7 @@ export function partnerCertificatePinnedNotice(
 export const PARTNER_PIN_UNRECORDABLE_FAILURE =
   "This exchange signs receipts and has no partner fingerprint on file, so it " +
   "has to record the certificate your partner presents - and this run could " +
-  "not record it, so it stopped and sent none of your data. Ask your partner " +
-  "for their fingerprint, enter it in 'Your partner's fingerprint', and run " +
-  "the exchange again. If the run stops here a second time, check that your " +
-  "working folder is writable.";
+  "not record it, so it stopped and sent none of your data. Check that your " +
+  "working folder is writable, then run the exchange again. If you accepted " +
+  "an invitation, a new one from your partner also works: accepting an " +
+  "invitation that states their fingerprint pins it before the run.";

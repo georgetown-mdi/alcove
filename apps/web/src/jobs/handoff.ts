@@ -346,16 +346,11 @@ function withPathsAsRead(
   mountedDocument: ExchangeSpec,
   intent: JobExchangeIntent,
 ): ExchangeSpec {
-  const { signing: composedSigning, ...rest } = composed;
+  const { signing: _composedSigning, ...rest } = composed;
   const signing =
     intent.signing?.mode === "certificate"
       ? handBackSigning(
-          {
-            mode: "certificate",
-            ...(composedSigning?.partnerFingerprint !== undefined
-              ? { partnerFingerprint: composedSigning.partnerFingerprint }
-              : {}),
-          },
+          { mode: "certificate" },
           mountedDocument.signing,
           undefined,
         )
@@ -600,8 +595,13 @@ export function handBackConfigDocument(
  * its block unchanged; `certificate` keeps the file's identity path, which is
  * the operator's own, and where the file names none, or only the placeholder,
  * names `inPlaceIdentityFile` for a file the console runs here and the
- * placeholder identity for one completed elsewhere; `none` writes no block,
- * the CLI's "sign nothing".
+ * placeholder identity for one completed elsewhere, and keeps the file's
+ * partner pin, since no browser request states one. Any other choice over a
+ * file with a `signing` block changes only `mode` and keeps the block's other
+ * fields (the pin, the identity path), the block `alcove config set
+ * signing.mode` leaves, so signing turned off and on again keeps the pin.
+ * `none` over a file with no `signing` block writes none, the CLI's "sign
+ * nothing".
  */
 function handBackSigning(
   choice: JobHandBackSigning,
@@ -619,11 +619,12 @@ function handBackSigning(
         mountedIdentityFile ??
         inPlaceIdentityFile ??
         HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
-      ...(choice.partnerFingerprint !== undefined
-        ? { partnerFingerprint: choice.partnerFingerprint }
+      ...(mounted?.partnerFingerprint !== undefined
+        ? { partnerFingerprint: mounted.partnerFingerprint }
         : {}),
     };
   if (mounted !== undefined && mounted.mode === choice.mode) return mounted;
+  if (mounted !== undefined) return { ...mounted, mode: choice.mode };
   return choice.mode === "none" ? undefined : { mode: choice.mode };
 }
 

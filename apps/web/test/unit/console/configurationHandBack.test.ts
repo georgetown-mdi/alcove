@@ -114,38 +114,51 @@ describe("the hand-back the review step sends", () => {
     ).not.toHaveProperty("includeMatchingKey");
   });
 
-  test("states the receipt card's mode, a disabled one included, with its pin and note", () => {
+  test("states the receipt card's mode, a disabled one included, and its note, and no partner pin", () => {
     const editor = editorFromCsv("County Health", acquired());
     const terms = reviewed(editor);
-    const pin = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCA";
-    expect(
-      configurationHandBack({
-        editor,
-        terms,
-        csvDelimiter: undefined,
-        receipts: {
-          ...RECEIPTS_DEFAULT,
-          mode: "certificate",
-          partnerFingerprint: ` ${pin} `,
-          retentionDisposition: " Filed. ",
-        },
-      }),
-    ).toMatchObject({
-      signing: { mode: "certificate", partnerFingerprint: pin },
-      retentionDisposition: "Filed.",
+    const signed = configurationHandBack({
+      editor,
+      terms,
+      csvDelimiter: undefined,
+      receipts: {
+        ...RECEIPTS_DEFAULT,
+        mode: "certificate",
+        retentionDisposition: " Filed. ",
+      },
     });
+    expect(signed).toMatchObject({ retentionDisposition: "Filed." });
+    expect(signed.signing).toEqual({ mode: "certificate" });
+    expect(jobConfigurationHandBackSchema.safeParse(signed).success).toBe(true);
     expect(
       configurationHandBack({
         editor,
         terms,
         csvDelimiter: undefined,
-        receipts: {
-          ...RECEIPTS_DEFAULT,
-          mode: "session-derived",
-          partnerFingerprint: pin,
-        },
+        receipts: { ...RECEIPTS_DEFAULT, mode: "session-derived" },
       }).signing,
     ).toEqual({ mode: "session-derived" });
+  });
+
+  test("the hand-back schema refuses a partner pin under any mode", () => {
+    const editor = editorFromCsv("County Health", acquired());
+    const terms = reviewed(editor);
+    const handBack = configurationHandBack({
+      editor,
+      terms,
+      csvDelimiter: undefined,
+      receipts: { ...RECEIPTS_DEFAULT, mode: "certificate" },
+    });
+    for (const mode of ["certificate", "none", "session-derived"] as const)
+      expect(
+        jobConfigurationHandBackSchema.safeParse({
+          ...handBack,
+          signing: {
+            mode,
+            partnerFingerprint: "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCA",
+          },
+        }).success,
+      ).toBe(false);
   });
 
   test("states the card's identity location for a signed save, and the schema admits it only then", () => {

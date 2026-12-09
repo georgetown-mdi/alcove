@@ -31,6 +31,7 @@ import {
   JOB_FILE_NAMES,
   isAcceptanceIntent,
   isJobChannel,
+  withOpenedPartnerPin,
 } from "@jobContract/intentSchemas";
 import {
   runArtifactNames,
@@ -168,6 +169,7 @@ import type {
   JobTerminalState,
 } from "./cliDriver";
 import type {
+  ComposedJobIntent,
   JobAcceptanceIntent,
   JobConfigurationHandBack,
   JobConfigurationSettings,
@@ -1408,7 +1410,7 @@ export class JobManager {
       const created = await createWorkdir(this.dataRoot, id);
       workdir = created.workdir;
       const started = await this.startJobInWorkdir(
-        intent,
+        withOpenedPartnerPin(intent, opened?.document?.signing),
         id,
         created.workdir,
         serverEntry,
@@ -2646,7 +2648,7 @@ export class JobManager {
   }
 
   private async startJobInWorkdir(
-    intent: JobCreateIntent,
+    intent: ComposedJobIntent,
     id: string,
     workdir: string,
     serverEntry: JobSftpServerEntry | undefined,

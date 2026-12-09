@@ -29,7 +29,6 @@ import {
   IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY,
   IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY,
   MAX_AGE_PROBLEM,
-  PARTNER_FINGERPRINT_PROBLEM,
   RECEIPTS_DEFAULT,
   RECEIPT_LOCATION_NOTICE,
   RETENTION_NOTE_CONTROL_CHAR_PROBLEM,
@@ -41,8 +40,9 @@ import {
   fingerprintRequestProblem,
   identityLocationLabel,
   identityRegenerationNotice,
+  invitationPartnerFingerprint,
   maxAgeCadenceNote,
-  partnerPinStatement,
+  partnerFingerprintStatement,
   receiptsAdvisories,
   receiptsIntentFields,
   receiptsProblems,
@@ -94,8 +94,12 @@ import {
 } from "../../utils/jobFixtures";
 
 import type { CertificateBody, LinkageTerms } from "@alcove/core";
+import type {
+  ReceiptsDraft,
+  ReceiptsPartnerFingerprint,
+} from "@psi/receiptsModel";
+import type { ComposedJobSigningChoice } from "@jobContract/intentSchemas";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
-import type { ReceiptsDraft } from "@psi/receiptsModel";
 import type { WorkingFolderCommandLines } from "@psi/dockerRunCommand";
 
 // The console's receipt-signing and retention authoring surface, end to end: what
@@ -106,6 +110,22 @@ import type { WorkingFolderCommandLines } from "@psi/dockerRunCommand";
 /** A canonical 43-character fingerprint (the final character drawn from the
  * aligned set the config schema requires). */
 const PARTNER_FINGERPRINT = "C".repeat(42) + "A";
+/** That fingerprint as an accepted invitation states it. */
+const FROM_INVITATION: ReceiptsPartnerFingerprint = {
+  fingerprint: PARTNER_FINGERPRINT,
+  source: "invitation",
+};
+/** That fingerprint as an opened alcove.yaml states it. */
+const FROM_CONFIGURATION: ReceiptsPartnerFingerprint = {
+  fingerprint: PARTNER_FINGERPRINT,
+  source: "configuration",
+};
+/** A certificate choice holding that fingerprint, as the server composes a
+ * run of an opened configuration stating it; no request can state one. */
+const PINNED_SIGNING: ComposedJobSigningChoice = {
+  mode: "certificate",
+  partnerFingerprint: PARTNER_FINGERPRINT,
+};
 /** A second canonical value, for the driver's own stdout. */
 const OWN_FINGERPRINT = "B".repeat(42) + "A";
 
@@ -238,13 +258,10 @@ const REKEY_POINTER =
   "record keeping, NAME being that name";
 
 describe("the intent boundary admits only a mode an exchange honors", () => {
-  test("certificate mode with a canonical pin parses", () => {
+  test("certificate mode with a retention note parses", () => {
     const parsed = jobExchangeIntentSchema.safeParse(
       validIntent({
-        signing: {
-          mode: "certificate",
-          partnerFingerprint: PARTNER_FINGERPRINT,
-        },
+        signing: { mode: "certificate" },
         retentionDisposition: RETENTION_NOTE,
       }),
     );
@@ -259,24 +276,17 @@ describe("the intent boundary admits only a mode an exchange honors", () => {
     expect(parsed.success).toBe(false);
   });
 
-  test("a non-canonical partner fingerprint is refused", () => {
-    for (const bad of ["", "too-short", "/etc/passwd", "D".repeat(43)]) {
-      const parsed = jobExchangeIntentSchema.safeParse(
-        validIntent({
-          signing: { mode: "certificate", partnerFingerprint: bad },
-        }),
-      );
-      expect(parsed.success).toBe(false);
-    }
-  });
-
-  test("a pin beside mode none is a contradiction, not an inert extra", () => {
-    const parsed = jobExchangeIntentSchema.safeParse(
-      validIntent({
-        signing: { mode: "none", partnerFingerprint: PARTNER_FINGERPRINT },
-      }),
-    );
-    expect(parsed.success).toBe(false);
+  test("a request stating a partner pin is refused under either mode, on both channels and the create union", () => {
+    // No console path writes a partner pin from the browser: a pin comes from
+    // the invitation or the file the run is composed from.
+    for (const mode of ["certificate", "none"] as const)
+      for (const intent of [
+        validIntent({ signing: { ...PINNED_SIGNING, mode } }),
+        validSftpIntent({ signing: { ...PINNED_SIGNING, mode } }),
+      ]) {
+        expect(jobExchangeIntentSchema.safeParse(intent).success).toBe(false);
+        expect(jobCreateIntentSchema.safeParse(intent).success).toBe(false);
+      }
   });
 
   test("an identity location beside mode none is refused, on both channels and the create union", () => {
@@ -321,15 +331,6 @@ describe("the intent boundary admits only a mode an exchange honors", () => {
         validIntent({ signing: { mode: "certificate" } }),
       ).success,
     ).toBe(true);
-    // The pin stays admissible under certificate mode alone: relaxing the
-    // requirement does not admit one beside a run that signs nothing.
-    expect(
-      jobCreateIntentSchema.safeParse(
-        validIntent({
-          signing: { mode: "none", partnerFingerprint: PARTNER_FINGERPRINT },
-        }),
-      ).success,
-    ).toBe(false);
   });
 
   test("certificate mode with an unnamed party is refused, on both channels and the create union", () => {
@@ -342,10 +343,7 @@ describe("the intent boundary admits only a mode an exchange honors", () => {
       const { identity: _named, ...rest } = validLinkageTerms();
       return rest;
     };
-    const signing = {
-      mode: "certificate" as const,
-      partnerFingerprint: PARTNER_FINGERPRINT,
-    };
+    const signing = { mode: "certificate" as const };
     for (const intent of [
       validIntent({ linkageTerms: unnamedTerms(), signing }),
       validSftpIntent({ linkageTerms: unnamedTerms(), signing }),
@@ -478,12 +476,7 @@ describe("the composed signing block, per mode", () => {
   test("certificate mode composes the mode, the server's paths, and the pin", () => {
     const composed = composedSpec(
       composeConfigDocument(
-        validIntent({
-          signing: {
-            mode: "certificate",
-            partnerFingerprint: PARTNER_FINGERPRINT,
-          },
-        }),
+        validIntent({ signing: PINNED_SIGNING }),
         "/rendezvous",
         undefined,
         SIGNING_IDENTITY_FILE,
@@ -499,12 +492,7 @@ describe("the composed signing block, per mode", () => {
   test("the sftp composer emits the identical block", () => {
     const composed = composedSpec(
       composeSftpConfigDocument(
-        validSftpIntent({
-          signing: {
-            mode: "certificate",
-            partnerFingerprint: PARTNER_FINGERPRINT,
-          },
-        }),
+        validSftpIntent({ signing: PINNED_SIGNING }),
         testSftpServerEntry(),
         SIGNING_IDENTITY_FILE,
       ),
@@ -583,7 +571,7 @@ describe("the retention note reaches the composed config verbatim", () => {
 describe("the graduation hand-off handles the identity path accurately", () => {
   const handoffYaml = (
     intent = validIntent({
-      signing: { mode: "certificate", partnerFingerprint: PARTNER_FINGERPRINT },
+      signing: PINNED_SIGNING,
       retentionDisposition: RETENTION_NOTE,
     }),
   ) => {
@@ -1026,32 +1014,35 @@ describe("the receipts card's model", () => {
     expect(receiptsIntentFields(RECEIPTS_DEFAULT)).toEqual({});
     expect(problemsFor(RECEIPTS_DEFAULT)).toEqual([]);
     expect(receiptsAdvisories(RECEIPTS_DEFAULT, SHARED_RENDEZVOUS)).toEqual([]);
-    expect(receiptsSummary(RECEIPTS_DEFAULT)).toBe("Unsigned record only");
+    expect(receiptsSummary(RECEIPTS_DEFAULT, undefined)).toBe(
+      "Unsigned record only",
+    );
   });
 
-  test("certificate mode emits the block once the identity is resolved", () => {
+  test("certificate mode emits the block once the identity is resolved, with no partner fingerprint", () => {
     const authored = draft({
       mode: "certificate",
       ownFingerprint: OWN_FINGERPRINT,
-      partnerFingerprint: ` ${PARTNER_FINGERPRINT} `,
       retentionDisposition: `  ${RETENTION_NOTE}  `,
     });
     expect(receiptsIntentFields(authored)).toEqual({
-      signing: {
-        mode: "certificate",
-        partnerFingerprint: PARTNER_FINGERPRINT,
-      },
+      signing: { mode: "certificate" },
       retentionDisposition: RETENTION_NOTE,
     });
     expect(problemsFor(authored)).toEqual([]);
-    expect(receiptsSummary(authored)).toBe("Signed receipt, retention note");
+    expect(receiptsSummary(authored, FROM_INVITATION)).toBe(
+      "Signed receipt, retention note",
+    );
+    expect(receiptsSummary(authored, undefined)).toBe(
+      "Signed receipt, retention note, partner fingerprint set at first exchange",
+    );
   });
 
   test("a maximum age that is on emits the policy and states it closed", () => {
     const bounded = draft({ maxAgeEnabled: true, maxAgeDays: 30 });
     expect(receiptsIntentFields(bounded)).toEqual({ tokenMaxAgeDays: 30 });
     expect(problemsFor(bounded)).toEqual([]);
-    expect(receiptsSummary(bounded)).toBe(
+    expect(receiptsSummary(bounded, undefined)).toBe(
       "Unsigned record only; shared secret expires after 30 days of inactivity",
     );
     expect(maxAgeCadenceNote(bounded)).toContain("within 30 days");
@@ -1084,23 +1075,22 @@ describe("the receipts card's model", () => {
     expect(receiptsIntentFields(noted)).toEqual({
       retentionDisposition: RETENTION_NOTE,
     });
-    expect(receiptsSummary(noted)).toBe("Retention note");
+    expect(receiptsSummary(noted, undefined)).toBe("Retention note");
   });
 
-  test("the closed card states a signed run with nothing pinned", () => {
+  test("the closed card states a signed run holding no partner fingerprint", () => {
     // The advisory is inside the disclosure, which an operator can create the
     // job without ever opening, so the collapsed summary states the condition
     // where they decide.
-    const unpinned = draft({
+    const signed = draft({
       mode: "certificate",
       ownFingerprint: OWN_FINGERPRINT,
     });
-    expect(receiptsSummary(unpinned)).toBe(
-      "Signed receipt, no partner fingerprint pinned",
+    expect(receiptsSummary(signed, undefined)).toBe(
+      "Signed receipt, partner fingerprint set at first exchange",
     );
-    expect(
-      receiptsSummary({ ...unpinned, partnerFingerprint: PARTNER_FINGERPRINT }),
-    ).toBe("Signed receipt");
+    expect(receiptsSummary(signed, FROM_INVITATION)).toBe("Signed receipt");
+    expect(receiptsSummary(signed, FROM_CONFIGURATION)).toBe("Signed receipt");
   });
 
   test("every problem is a refusal the run itself would make", () => {
@@ -1110,15 +1100,6 @@ describe("the receipts card's model", () => {
     expect(problemsFor(draft({ mode: "session-derived" }))).toContain(
       SESSION_DERIVED_PROBLEM,
     );
-    expect(
-      problemsFor(
-        draft({
-          mode: "certificate",
-          ownFingerprint: OWN_FINGERPRINT,
-          partnerFingerprint: "nope",
-        }),
-      ),
-    ).toContain(PARTNER_FINGERPRINT_PROBLEM);
     expect(
       problemsFor(
         draft({ retentionDisposition: "x".repeat(MAX_TEXT_LENGTH + 1) }),
@@ -1160,8 +1141,8 @@ describe("the receipts card's model", () => {
 
   test("an unpinned partner neither blocks nor warns", () => {
     // Such a run is the first authenticated contact the spawned child adopts a
-    // certificate on, and the job schema admits it. The card's pin line states
-    // it (partnerPinStatement), and a fingerprint sent out of band is no more
+    // certificate on, and the job schema admits it. The card's partner line
+    // states it (partnerFingerprintStatement), and a fingerprint sent out of band is no more
     // trustworthy than the invitation, so nothing beside it warns.
     const unpinned = draft({
       mode: "certificate",
@@ -1175,24 +1156,73 @@ describe("the receipts card's model", () => {
     ).toEqual([]);
   });
 
-  test("the card states what is pinned, and plainly when nothing is", () => {
+  test("the card states the partner fingerprint and where it comes from, and plainly when there is none", () => {
     // The one line an operator reads to learn what this exchange has on file.
-    // A draft signing nothing states none of it: no pin decides anything there.
-    const unpinned = draft({
+    // A draft signing nothing states none of it: no fingerprint decides
+    // anything there.
+    const signed = draft({
       mode: "certificate",
       ownFingerprint: OWN_FINGERPRINT,
     });
-    expect(partnerPinStatement(unpinned)).toMatch(
-      /No partner fingerprint pinned yet/,
+    expect(partnerFingerprintStatement(signed, undefined)).toBe(
+      "None yet. The first exchange accepts the signing certificate your " +
+        "partner presents and shows you its fingerprint.",
     );
-    expect(partnerPinStatement(unpinned)).toMatch(/first exchange pins/);
-    const pinned = draft({
+    expect(partnerFingerprintStatement(signed, FROM_INVITATION)).toBe(
+      `From the invitation: ${PARTNER_FINGERPRINT}. The exchange accepts ` +
+        "only this signing certificate from your partner.",
+    );
+    expect(partnerFingerprintStatement(signed, FROM_CONFIGURATION)).toBe(
+      `From alcove.yaml (signing.partner_fingerprint): ${PARTNER_FINGERPRINT}. ` +
+        "The exchange accepts only this signing certificate from your partner.",
+    );
+    expect(
+      partnerFingerprintStatement(draft({ mode: "none" }), undefined),
+    ).toBeUndefined();
+    expect(
+      partnerFingerprintStatement(draft({ mode: "none" }), FROM_INVITATION),
+    ).toBeUndefined();
+  });
+
+  test("a run that does not save a first-contact fingerprint says so, on the card and closed", () => {
+    // A run of an opened sftp or shared-folder alcove.yaml, which the console
+    // composes into the run's own folder. An acceptance, an invitation created
+    // in the console and an opened webrtc file keep the default: saved.
+    const signed = draft({
       mode: "certificate",
       ownFingerprint: OWN_FINGERPRINT,
-      partnerFingerprint: PARTNER_FINGERPRINT,
     });
-    expect(partnerPinStatement(pinned)).toContain(PARTNER_FINGERPRINT);
-    expect(partnerPinStatement(draft({ mode: "none" }))).toBeUndefined();
+    expect(partnerFingerprintStatement(signed, undefined, false)).toBe(
+      "None. This exchange accepts any signing certificate from your " +
+        "partner and shows you its fingerprint. It does not save the " +
+        "fingerprint. To accept only that certificate next time, add the " +
+        "fingerprint to alcove.yaml as signing.partner_fingerprint.",
+    );
+    expect(receiptsSummary(signed, undefined, false)).toBe(
+      "Signed receipt, partner fingerprint not saved",
+    );
+    expect(partnerFingerprintStatement(signed, undefined, true)).toBe(
+      partnerFingerprintStatement(signed, undefined),
+    );
+    expect(receiptsSummary(signed, undefined, true)).toBe(
+      "Signed receipt, partner fingerprint set at first exchange",
+    );
+    expect(partnerFingerprintStatement(signed, FROM_CONFIGURATION, false)).toBe(
+      partnerFingerprintStatement(signed, FROM_CONFIGURATION),
+    );
+    expect(receiptsSummary(signed, FROM_CONFIGURATION, false)).toBe(
+      "Signed receipt",
+    );
+    expect(
+      partnerFingerprintStatement(draft({ mode: "none" }), undefined, false),
+    ).toBeUndefined();
+  });
+
+  test("an accepted invitation's fingerprint is the one the card states, and one stating none leaves none", () => {
+    expect(invitationPartnerFingerprint(PARTNER_FINGERPRINT)).toEqual(
+      FROM_INVITATION,
+    );
+    expect(invitationPartnerFingerprint(undefined)).toBeUndefined();
   });
 
   test("an unnamed party blocks the run, as the run itself would", () => {
@@ -1206,7 +1236,6 @@ describe("the receipts card's model", () => {
     const unnamed = draft({
       mode: "certificate",
       ownFingerprint: OWN_FINGERPRINT,
-      partnerFingerprint: PARTNER_FINGERPRINT,
     });
     expect(receiptsProblems(unnamed, "")).toContain(UNNAMED_PARTY_PROBLEM);
     expect(receiptsProblems(unnamed, "   ")).toContain(UNNAMED_PARTY_PROBLEM);
@@ -1252,8 +1281,8 @@ describe("the receipts card's model", () => {
       signing: { mode: "certificate" },
       retentionDisposition: RETENTION_NOTE,
     });
-    expect(receiptsSummary(unpinned)).toBe(
-      "Signed receipt, retention note, no partner fingerprint pinned",
+    expect(receiptsSummary(unpinned, undefined)).toBe(
+      "Signed receipt, retention note, partner fingerprint set at first exchange",
     );
     expect(fingerprintRequestProblem("Agency A")).toBeUndefined();
   });
@@ -1266,7 +1295,6 @@ describe("the receipts card's model", () => {
     const pinned = draft({
       mode: "certificate",
       ownFingerprint: OWN_FINGERPRINT,
-      partnerFingerprint: PARTNER_FINGERPRINT,
     });
     expect(
       receiptsAdvisories(pinned, undefined)
@@ -1286,7 +1314,6 @@ describe("the receipts card's model", () => {
     const pinned = draft({
       mode: "certificate",
       ownFingerprint: OWN_FINGERPRINT,
-      partnerFingerprint: PARTNER_FINGERPRINT,
     });
     expect(
       receiptsAdvisories(pinned, UNCERTAIN_SHARED_RENDEZVOUS)
@@ -1299,7 +1326,6 @@ describe("the receipts card's model", () => {
     const pinned = draft({
       mode: "certificate",
       ownFingerprint: OWN_FINGERPRINT,
-      partnerFingerprint: PARTNER_FINGERPRINT,
     });
     expect(receiptsAdvisories(pinned, UNCERTAIN_SHARED_RENDEZVOUS)).toEqual([
       { message: IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY, severity: "warning" },
@@ -1317,7 +1343,6 @@ describe("the receipts card's model", () => {
     const pinned = draft({
       mode: "certificate",
       ownFingerprint: OWN_FINGERPRINT,
-      partnerFingerprint: PARTNER_FINGERPRINT,
     });
     expect(receiptsAdvisories(pinned, SEPARATE_RENDEZVOUS)).toEqual([
       { message: IDENTITY_AT_REST_NOTICE, severity: "info" },
@@ -1391,7 +1416,6 @@ describe("the receipts card's model", () => {
     const pinned = draft({
       mode: "certificate",
       ownFingerprint: OWN_FINGERPRINT,
-      partnerFingerprint: PARTNER_FINGERPRINT,
     });
     expect(receiptsAdvisories(pinned, SHARED_RENDEZVOUS)).toEqual([
       { message: IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY, severity: "warning" },
@@ -1433,7 +1457,6 @@ describe("the receipts card's model", () => {
     const pinned = draft({
       mode: "certificate",
       ownFingerprint: OWN_FINGERPRINT,
-      partnerFingerprint: PARTNER_FINGERPRINT,
     });
     for (const rendezvous of [
       undefined,
@@ -1460,16 +1483,14 @@ describe("the receipts card's model", () => {
     ).toBeUndefined();
   });
 
-  test("leaving certificate mode drops the resolved identity and the pin", () => {
+  test("leaving certificate mode drops the resolved identity", () => {
     const authored = draft({
       mode: "certificate",
       ownFingerprint: OWN_FINGERPRINT,
-      partnerFingerprint: PARTNER_FINGERPRINT,
       retentionDisposition: RETENTION_NOTE,
     });
     const cleared = receiptsWithField(authored, "mode", "none");
     expect(cleared.ownFingerprint).toBeUndefined();
-    expect(cleared.partnerFingerprint).toBe("");
     // The note is about the record, not the receipt, so it survives the switch.
     expect(cleared.retentionDisposition).toBe(RETENTION_NOTE);
   });
@@ -1486,17 +1507,15 @@ describe("the receipts card's model", () => {
         draft({
           mode: "certificate",
           ownFingerprint: OWN_FINGERPRINT,
-          partnerFingerprint: PARTNER_FINGERPRINT,
         }),
       ).signing,
-    ).toEqual({ mode: "certificate", partnerFingerprint: PARTNER_FINGERPRINT });
+    ).toEqual({ mode: "certificate" });
   });
 
   test("a picked location rides the signing block as a locator, never a path", () => {
     const located = draft({
       mode: "certificate",
       ownFingerprint: OWN_FINGERPRINT,
-      partnerFingerprint: PARTNER_FINGERPRINT,
       identityLocation: {
         mount: "secrets",
         subPath: [".ssh", "identity.json"],
@@ -1504,7 +1523,6 @@ describe("the receipts card's model", () => {
     });
     expect(receiptsIntentFields(located).signing).toEqual({
       mode: "certificate",
-      partnerFingerprint: PARTNER_FINGERPRINT,
       identityLocation: {
         mount: "secrets",
         subPath: [".ssh", "identity.json"],
@@ -1539,14 +1557,12 @@ describe("the receipts card's model", () => {
     const authored = draft({
       mode: "certificate",
       ownFingerprint: OWN_FINGERPRINT,
-      partnerFingerprint: PARTNER_FINGERPRINT,
     });
     const moved = receiptsWithField(authored, "identityLocation", {
       mount: "secrets",
       subPath: ["identity.json"],
     });
     expect(moved.ownFingerprint).toBeUndefined();
-    expect(moved.partnerFingerprint).toBe(PARTNER_FINGERPRINT);
     expect(problemsFor(moved)).toContain(IDENTITY_MISSING_PROBLEM);
     // And back to the default, which is equally a move.
     const returned = receiptsWithField(
@@ -1565,7 +1581,6 @@ describe("the receipts card's model", () => {
     const located = draft({
       mode: "certificate",
       ownFingerprint: OWN_FINGERPRINT,
-      partnerFingerprint: PARTNER_FINGERPRINT,
       identityLocation: { mount: "secrets", subPath: ["identity.json"] },
     });
     for (const rendezvous of [
@@ -1685,7 +1700,6 @@ describe("the receipts card's model", () => {
     const located = draft({
       mode: "certificate",
       ownFingerprint: OWN_FINGERPRINT,
-      partnerFingerprint: PARTNER_FINGERPRINT,
       identityLocation: { mount: "secrets", subPath: ["identity.json"] },
     });
     for (const [rendezvous, severity] of [

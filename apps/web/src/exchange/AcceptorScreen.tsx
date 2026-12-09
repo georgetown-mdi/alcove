@@ -78,6 +78,7 @@ import {
   parseExchangeAllowedRelayLines,
 } from "@psi/transport/relayRestriction";
 import {
+  invitationPartnerFingerprint,
   receiptsIntentFields,
   receiptsProblems,
   signingIdentityDivergence,
@@ -2067,6 +2068,9 @@ function AcceptorInvitationScreen({
                       draft={receipts}
                       identity={committedName}
                       rendezvous={rendezvous}
+                      partnerFingerprint={invitationPartnerFingerprint(
+                        token?.inviterSigningFingerprint,
+                      )}
                       onChange={(draft) =>
                         dispatch({ type: "receipts-chosen", draft })
                       }

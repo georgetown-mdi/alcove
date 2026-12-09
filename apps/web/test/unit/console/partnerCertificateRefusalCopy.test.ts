@@ -101,51 +101,59 @@ describe("the console's copy states the cause and a step the operator holds", ()
   });
 
   test("each copy names the control or the request that answers it", () => {
-    // The two remedies a console operator holds: a value the partner sends,
-    // and the receipts card's own controls.
+    // The two remedies a console operator holds: the receipts card's own
+    // controls, and a new invitation, which replaces the partner pin.
     const byKind = Object.fromEntries(
       REFUSALS.map(([kind, message]) => [kind, inviterCopy(message)!]),
     );
     const runUnsigned =
       "'No receipt - the ordinary unsigned record only' under 'What this " +
       "exchange produces'";
-    const enterValue =
-      "enter the new fingerprint in 'Your partner's fingerprint'";
+    const newInvitation =
+      "start over, create a new invitation, and send it to your partner";
     expect(byKind.unreadable).toContain(runUnsigned);
-    expect(byKind.unreadable).toContain(enterValue);
+    expect(byKind.unreadable).toContain(newInvitation);
     expect(byKind.absent).toContain(runUnsigned);
     expect(byKind.absent).toContain("'Sign a receipt' under 'Signed receipt'");
-    expect(byKind.unverified).toContain(enterValue);
+    expect(byKind.unverified).toContain(newInvitation);
     expect(byKind.unauthorizedIdentity).toMatch(/agree on terms under/);
-    expect(byKind.divergent).toContain(
-      "replace the value in 'Your partner's fingerprint' with the new fingerprint",
+    expect(byKind.divergent).toBe(
+      "Your partner signs with a different identity from the one pinned for " +
+        "this exchange, so the exchange stopped and sent none of your data. " +
+        "If they changed signing identity, start over, create a new " +
+        "invitation, and send it to your partner. The new invitation " +
+        "replaces the pin.",
     );
   });
 
-  test("the divergent copy names where a partner in either app finds its value", () => {
-    // The partner may sign in the web app, where no command prints it.
-    const copy = inviterCopy(PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent);
-    expect(copy).toContain(
-      "the command line prints it with 'alcove fingerprint', and the web app " +
-        "shows it under 'Signed receipt'",
-    );
-    // The invitation channel is trusted, so the copy sends the operator to no
-    // other channel to confirm the value.
-    expect(copy).not.toMatch(/channel you trust|phone call/);
-  });
-
-  test.each(["unreadable", "unverified"] as const)(
-    "the %s copy asks the partner for a new identity's fingerprint alone",
-    (kind) => {
-      // The signing identity file holds the partner's private key; the
-      // fingerprint is the only value the console takes from a partner.
-      const copy = inviterCopy(PARTNER_CERTIFICATE_REFUSAL_MESSAGES[kind]);
-      expect(copy).toContain(
-        "to make a new one and send you only its fingerprint",
-      );
-      expect(copy).not.toMatch(/alcove fingerprint/);
+  test.each(REFUSALS)(
+    "the %s copy asks no one for a fingerprint and names no field to type one in",
+    (_kind, message) => {
+      for (const seat of ["inviter", "acceptor"] as const) {
+        const copy = consolePartnerCertificateRefusal(message, seat)!;
+        expect(copy).not.toMatch(/fingerprint/i);
+        expect(copy).not.toContain("Your partner's fingerprint");
+        // The invitation channel is trusted, so the copy sends the operator
+        // to no other channel to confirm a value.
+        expect(copy).not.toMatch(/channel you trust|phone call/);
+      }
     },
   );
+
+  test("the acceptor's divergent copy asks the partner for a new invitation", () => {
+    expect(
+      consolePartnerCertificateRefusal(
+        PARTNER_CERTIFICATE_REFUSAL_MESSAGES.divergent,
+        "acceptor",
+      ),
+    ).toBe(
+      "Your partner signs with a different identity from the one pinned for " +
+        "this exchange, so the exchange stopped and sent none of your data. " +
+        "If they changed signing identity, ask your partner for a new " +
+        "invitation and choose Start over with a fresh invitation. The new " +
+        "invitation replaces the pin.",
+    );
+  });
 
   test("the unreadable copy asks for a version check before a new identity", () => {
     // Two builds that differ can each make a certificate the other cannot
@@ -160,14 +168,20 @@ describe("the console's copy states the cause and a step the operator holds", ()
 });
 
 describe("each seat's copy names that seat's way back", () => {
-  // A refusal offers no retry: the inviter starts over, and the acceptor's
-  // failure drops the invitation, so it needs a new one from its partner.
-  test.each(REFUSALS)("the %s copy", (_, message) => {
+  // A refusal offers no retry: the inviter starts over, with a new invitation
+  // where the partner's identity is what changed, and the acceptor's failure
+  // drops the invitation, so it needs a new one from its partner.
+  test.each(REFUSALS)("the %s copy", (kind, message) => {
     const inviter = consolePartnerCertificateRefusal(message, "inviter")!;
     const acceptor = consolePartnerCertificateRefusal(message, "acceptor")!;
     expect(inviter).toMatch(/start over\b/);
-    expect(inviter).toMatch(/run the exchange again\.$/);
-    expect(inviter).not.toContain("new invitation");
+    if (kind === "absent" || kind === "unauthorizedIdentity") {
+      expect(inviter).toMatch(/run the exchange again\.$/);
+      expect(inviter).not.toContain("new invitation");
+    } else
+      expect(inviter).toContain(
+        "start over, create a new invitation, and send it to your partner",
+      );
     expect(acceptor).toMatch(
       /ask your partner for a new invitation(,| and) choose Start over with a fresh invitation/,
     );

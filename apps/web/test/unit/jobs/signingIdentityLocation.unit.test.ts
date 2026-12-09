@@ -49,9 +49,6 @@ import type { JobCreateIntent } from "@jobContract/intentSchemas";
 /** The fingerprint the stub CLI prints (43 base64url characters). */
 const OWN_FINGERPRINT = "B".repeat(42) + "A";
 
-/** A canonical partner fingerprint to pin, as certificate mode requires. */
-const PARTNER_FINGERPRINT = "C".repeat(42) + "A";
-
 /** The identity file name an operator keeps in a mount of their own. */
 const PICKED_IDENTITY_NAME = "alcove-signing-identity.json";
 
@@ -155,7 +152,6 @@ function signedIntent(subPath: Array<string> | undefined): JobCreateIntent {
   return validIntent({
     signing: {
       mode: "certificate",
-      partnerFingerprint: PARTNER_FINGERPRINT,
       ...(subPath !== undefined
         ? { identityLocation: { mount: "secrets" as const, subPath } }
         : {}),
@@ -343,7 +339,6 @@ describe("the job resolves the identity through the option", () => {
     const intent = validSftpIntent({
       signing: {
         mode: "certificate",
-        partnerFingerprint: PARTNER_FINGERPRINT,
         identityLocation: { mount: "secrets", subPath: [PICKED_IDENTITY_NAME] },
       },
     });
@@ -394,7 +389,6 @@ describe("the job resolves the identity through the option", () => {
       validSftpIntent({
         signing: {
           mode: "certificate",
-          partnerFingerprint: PARTNER_FINGERPRINT,
           identityLocation: {
             mount: "secrets",
             subPath: [PICKED_IDENTITY_NAME],
@@ -835,7 +829,6 @@ describe("the boundary shows no container path", () => {
         validSftpIntent({
           signing: {
             mode: "certificate",
-            partnerFingerprint: PARTNER_FINGERPRINT,
             identityLocation: {
               mount: "secrets",
               subPath: [PICKED_IDENTITY_NAME],
@@ -903,7 +896,6 @@ describe("the intent schema bounds the location", () => {
       validSftpIntent({
         signing: {
           mode: "certificate",
-          partnerFingerprint: PARTNER_FINGERPRINT,
           identityLocation: {
             mount: "secrets",
             subPath: [PICKED_IDENTITY_NAME],

@@ -294,7 +294,6 @@ describe("the authoring state a loaded document seeds", () => {
     expect(state.ownColumns).toBe(OWN_COLUMNS_DEFAULT);
     expect(state.receipts).toEqual({
       mode: RECEIPTS_DEFAULT.mode,
-      partnerFingerprint: RECEIPTS_DEFAULT.partnerFingerprint,
       retentionDisposition: RECEIPTS_DEFAULT.retentionDisposition,
       maxAgeEnabled: RECEIPTS_DEFAULT.maxAgeEnabled,
       maxAgeDays: RECEIPTS_DEFAULT.maxAgeDays,
@@ -311,7 +310,6 @@ describe("the authoring state a loaded document seeds", () => {
     );
     expect(state.receipts).toEqual({
       mode: "certificate",
-      partnerFingerprint: "x".repeat(43),
       retentionDisposition: "Filed with the 2026 intake.",
       maxAgeEnabled: false,
       maxAgeDays: RECEIPTS_DEFAULT.maxAgeDays,

@@ -196,7 +196,7 @@ The console's invitations are minted by `alcove invite`, over a configuration na
 Where the configuration already pins a different fingerprint, the acceptance names both, the one on file and the token's, as the last lines before its confirmation question; under `--consent-to-terms` it logs them with the terms.
 A token without the member leaves a pin on file unchanged.
 A web application acceptance that signs passes the value to its run as the partner's pin, and an exchange saved from that run keeps the fingerprint the run verified; a token without the member leaves the run to pin at first contact.
-A console acceptance keeps the pin `alcove accept` wrote, unless the operator entered a partner fingerprint of their own.
+A console acceptance keeps the pin `alcove accept` wrote: the console takes no partner fingerprint from the browser.
 
 **Limits**:
 - The fingerprint is as trustworthy as the channel that carried the token: nothing in the token is authenticated ([Accepting](#accepting)), and whoever can rewrite the token in transit can also replace `sharedSecret`.
