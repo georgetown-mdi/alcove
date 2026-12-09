@@ -12,13 +12,35 @@ import { UsageError } from "@alcove/core";
 
 import { establishBrowserHostKeyTrust } from "../transport/browserSsh/browserHostKeyTrust";
 
-import { ensureManagedSftpClientKey } from "./managedSftpClientKey";
 import { managedSftpRunTarget } from "./managedExchangeRecord";
 import { persistManagedExchangeHostKeyPin } from "./managedExchangeStore";
+import { readOrMakeManagedSftpClientKey } from "./managedSftpClientKey";
 
 import type { BrowserHostKeyTrustDeps } from "../transport/browserSsh/browserHostKeyTrust";
+import type { ManagedSftpClientKeyOutcome } from "./managedSftpClientKey";
 import type { RunConnection } from "../transport/runConnection";
 import type { RunnableManagedExchangeRecord } from "./managedExchangeRecord";
+
+/** The refusal of a run whose stored record takes no client key, for each
+ * reason {@link readOrMakeManagedSftpClientKey} gives. */
+export const MANAGED_SFTP_KEYLESS_REFUSALS: Record<
+  Exclude<ManagedSftpClientKeyOutcome, { kind: "held" }>["kind"],
+  string
+> = {
+  "not-stored":
+    "This exchange is no longer saved in this browser, so it did not run. " +
+    "Import its backup file to save it here again.",
+  "later-version":
+    "This exchange was saved by a newer version of this app, so this page " +
+    "cannot run it. Reload this page to run it.",
+  unreadable:
+    "This exchange's saved record cannot be read, so it did not run. Remove " +
+    "it from the list of saved exchanges, then import its backup file.",
+  "not-sftp":
+    "This exchange's saved settings changed after the run started, and it " +
+    "no longer runs over SFTP in this browser. Reload this page and run it " +
+    "again.",
+};
 
 /** What {@link openManagedSftpRunConnection} takes beside the record. */
 export interface ManagedSftpRunOptions {
@@ -38,13 +60,13 @@ export interface ManagedSftpRunOptions {
  * key against the record's pin (or, attended and with no pin, against the key
  * the person at the page trusts, which is stored with the record before the
  * sign-in), sign in with the record's client key through its relay, and meet
- * the partner in the shared directory. The SSH client loads here. A record
- * saved without a client key gets one first
- * ({@link ensureManagedSftpClientKey}).
+ * the partner in the shared directory. The SSH client loads here. An imported
+ * or restored record gets its client key first
+ * ({@link readOrMakeManagedSftpClientKey}).
  *
- * @throws {UsageError} where the record holds no SFTP run or is no longer
- *   stored, and what `establishBrowserHostKeyTrust` and
- *   `openSftpRunConnection` throw.
+ * @throws {UsageError} where the record holds no SFTP run, or the stored
+ *   record takes no key ({@link MANAGED_SFTP_KEYLESS_REFUSALS}), and what
+ *   `establishBrowserHostKeyTrust` and `openSftpRunConnection` throw.
  */
 export async function openManagedSftpRunConnection(
   record: RunnableManagedExchangeRecord,
@@ -53,9 +75,10 @@ export async function openManagedSftpRunConnection(
   const target = managedSftpRunTarget(record);
   if (target === undefined)
     throw new UsageError("this exchange does not run over SFTP here");
-  const key = await ensureManagedSftpClientKey(record.id);
-  if (key === undefined)
-    throw new UsageError("this exchange is no longer saved in this browser");
+  const outcome = await readOrMakeManagedSftpClientKey(record.id);
+  if (outcome.kind !== "held")
+    throw new UsageError(MANAGED_SFTP_KEYLESS_REFUSALS[outcome.kind]);
+  const { key } = outcome;
   const { openSftpRunConnection, browserSftpHostKeyProbe } =
     await import("../transport/sftpRunConnection");
   const endpoint = { relayUrl: target.relayUrl, key };

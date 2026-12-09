@@ -81,7 +81,6 @@ import {
   markManagedExchangeImported,
   markManagedExchangeKeyImported,
 } from "./managedLocalState";
-import { createManagedSftpExchange } from "./managedSftpClientKey";
 import { orderManagedStoredCopies } from "./managedCopyOrder";
 import { raisedStandingCondition } from "./managedExchangeRecord";
 
@@ -291,16 +290,13 @@ export function managedInstallFields(
   };
 }
 
-/** Install `record` as a new managed exchange, one that runs over SFTP with a
- * client key of its own generated in the same write, since a file cannot
- * hold the key ({@link createManagedSftpExchange}). */
+/** Install `record` as a new managed exchange. One that runs over SFTP is
+ * stored without a client key, which it gets on first use
+ * (`ensureManagedSftpClientKey`). */
 async function installImported(
   record: ManagedExchangeRecord,
 ): Promise<ManagedExchangeRecord> {
-  const fields = managedInstallFields(record);
-  return fields.sftpRelayUrl === undefined
-    ? createManagedExchange(fields)
-    : (await createManagedSftpExchange(fields)).record;
+  return createManagedExchange(managedInstallFields(record));
 }
 
 /** The default boundaries: reconcile and install through the store, mark through

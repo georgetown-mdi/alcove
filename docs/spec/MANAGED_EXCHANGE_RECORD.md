@@ -540,16 +540,16 @@ holds `ownRelay`, `defaultRelayOn` or `relayRegistrar`.
 
 **A sign-in key.** Each run signs in with a client key of the exchange's own,
 generated in this browser and stored beside the record
-([CREDENTIAL_STORAGE.md](CREDENTIAL_STORAGE.md#browser-sftp-client-key)). The
-save and the install of a pair import or restore go through
-`createManagedSftpExchange`
-(`apps/web/src/psi/managed/managedSftpClientKey.ts`), which generates it in the
-record's transaction; a key cannot leave its browser, so a restored or
-imported record gets a fresh one. A record stored without a key -- one
-installed by an earlier build -- gets one from
-`ensureManagedSftpClientKey` when its page shows the key or a run starts,
-whichever comes first, in a transaction that adds a key only while the record
-still runs over SFTP and holds none. The save's page shows the key's
+([CREDENTIAL_STORAGE.md](CREDENTIAL_STORAGE.md#browser-sftp-client-key)). A
+saved exchange gets its key when it is saved; an imported or restored one gets
+it the first time its sign-in key panel opens or it runs. The save goes
+through `createManagedSftpExchange`
+(`apps/web/src/psi/managed/managedSftpClientKey.ts`), which generates the key
+in the record's transaction. A key cannot leave its browser, so every import
+-- a restore, a pair import, a replace, or a completion -- writes the record
+alone, and `ensureManagedSftpClientKey` generates its key at the first of
+those uses, in a transaction that adds a key only while the record still runs
+over SFTP and holds none. The save's page shows the key's
 `authorized_keys` line once saved, and the exchange's own page shows it, for
 the server's administrator to add to the account; until then a run's sign-in
 is refused. Where the document names a command-line credential, the page adds
@@ -580,7 +580,7 @@ abort, writes the abort marker a one-off run writes to the shared directory,
 so the partner stops waiting.
 
 **Its files.** A backup holds `sftpRelayUrl` in its `local` block and no
-client key, so a restore generates a fresh one. The command-line export writes
+client key, so a restored exchange gets a fresh one on first use. The command-line export writes
 the record's relay as `connection.sftp_relay`, which the command line reads and
 does not dial, and the document's credential reference as stored. A record
 whose document names no credential -- one saved from a run here -- signs in
@@ -2020,6 +2020,11 @@ The replaced record holds:
 - **Merged**: `lastRun` is the later of the two by instant, the stored one on a
   tie, and the run list holds both records' entries newest first, an entry the
   two share once, at most `MAX_RECENT_RUNS`.
+- **Across a channel change**: a pair on another channel than the stored
+  record's keeps none of the stored `ownRelay` or `defaultRelayOn`, which the
+  schema refuses beside `sftpRelayUrl`. The other fields the schema ties to
+  one channel, `relayRegistrar` and `sftpRelayUrl`, come from the import
+  alone, so the replaced record parses on either channel.
 - **The standing condition**: the stored record's where one stands, else the
   import's. A replace is none of the [three acts that clear
   it](#the-standing-condition).

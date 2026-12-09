@@ -4326,6 +4326,61 @@ describe("the exchange's own relays and default relay switch", () => {
       ).ownRelay,
     ).toEqual(pairTurn);
   });
+
+  describe("across a channel change", () => {
+    const sftpRelayUrl = "wss://relay.example.org/sftp";
+    function sftpPair(): RunnableManagedExchangeRecord {
+      return runnableRecord({
+        exchangeFile: composeManagedExchangeFile({
+          connection: {
+            channel: "sftp",
+            server: {
+              host: "sftp.example.org",
+              path: "/exchange",
+              username: "riverbend",
+            },
+          },
+          linkageTerms,
+        }),
+        sftpRelayUrl,
+      });
+    }
+
+    test("an sftp pair over a stored webrtc copy keeps none of its relays, and parses", () => {
+      const stored = runnableRecord({
+        ownRelay: OWN_RELAY,
+        defaultRelayOn: true,
+      });
+
+      const replaced = applyManagedExchangeImportReplace(
+        stored,
+        sftpPair(),
+        "command-line",
+      );
+
+      expect(parseManagedExchangeRecord(replaced)).toEqual(replaced);
+      expect(replaced).not.toHaveProperty("ownRelay");
+      expect(replaced).not.toHaveProperty("defaultRelayOn");
+      expect(replaced.sftpRelayUrl).toBe(sftpRelayUrl);
+      expect(replaced.id).toBe(stored.id);
+    });
+
+    test("a webrtc pair over a stored sftp copy keeps no SFTP relay, and parses", () => {
+      const stored = sftpPair();
+      const pairTurn = { turn: ["turns:pair.example.org:443"], stun: [] };
+
+      const replaced = applyManagedExchangeImportReplace(
+        stored,
+        runnableRecord({ ownRelay: pairTurn }),
+        "command-line",
+      );
+
+      expect(parseManagedExchangeRecord(replaced)).toEqual(replaced);
+      expect(replaced).not.toHaveProperty("sftpRelayUrl");
+      expect(replaced.ownRelay).toEqual(pairTurn);
+      expect(replaced).not.toHaveProperty("defaultRelayOn");
+    });
+  });
 });
 
 describe("an exchange that signs its receipts", () => {

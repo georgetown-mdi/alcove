@@ -2526,6 +2526,11 @@ function ownRelayAfterPairImport(
  *   copies' entries, newest first. A pair import's own relays are the TURN
  *   urls the pair names beside `stored`'s STUN and WebSocket relay urls, or
  *   `stored`'s where the pair names none ({@link ownRelayAfterPairImport}).
+ * - Across a channel change: a pair on another channel than `stored`'s keeps
+ *   none of `stored`'s own relays or use of this site's relay server, which
+ *   the record holds on webrtc only. Every other field the record holds on
+ *   one channel only (`relayRegistrar`, `sftpRelayUrl`) comes from the
+ *   import alone.
  * - The standing condition: `stored`'s where one stands, so the replace clears
  *   none, else the import's.
  *
@@ -2540,12 +2545,20 @@ export function applyManagedExchangeImportReplace(
   source: ManagedImportSource,
 ): RunnableManagedExchangeRecord {
   const schedule = source === "backup" ? imported.schedule : stored.schedule;
+  const sameChannel =
+    stored.exchangeFile.connection.channel ===
+    imported.exchangeFile.connection.channel;
   const ownRelay =
     source === "backup"
       ? imported.ownRelay
-      : ownRelayAfterPairImport(stored.ownRelay, imported.ownRelay);
+      : ownRelayAfterPairImport(
+          sameChannel ? stored.ownRelay : undefined,
+          imported.ownRelay,
+        );
   const defaultRelayOn =
-    source === "backup" ? imported.defaultRelayOn : stored.defaultRelayOn;
+    source === "backup" || !sameChannel
+      ? imported.defaultRelayOn
+      : stored.defaultRelayOn;
   const lastRun = newerLastRun(stored.lastRun, imported.lastRun);
   const recentRuns = mergedRecentRuns(stored, imported);
   const next: ManagedExchangeRecord = {

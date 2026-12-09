@@ -259,6 +259,7 @@ describe("a backup of an SFTP exchange", () => {
       record.exchangeFile.connection,
     );
     expect(await listManagedExchanges()).toHaveLength(1);
+    expect(await rawStoredKey(restored.id)).toBeUndefined();
     const line = await managedSftpAuthorizedKeysLine(restored.id);
     expect(line).toMatch(/^ecdsa-sha2-nistp256 /);
     expect(line).not.toBe(authorizedKeysLine);
@@ -298,6 +299,27 @@ describe("the run connection of a saved SFTP exchange", () => {
       }),
     ).rejects.toThrow(/not pinned/);
     expect(await getManagedExchange(record.id)).toEqual(record);
+  });
+
+  test("a run of an exchange stored without a key makes and stores one first, and a later run keeps it", async () => {
+    const record = runnableManagedExchangeOrRefuse(
+      await createManagedExchange(
+        runnableSftpExchange("wss://relay.invalid/sftp"),
+      ),
+    );
+    expect(await rawStoredKey(record.id)).toBeUndefined();
+    const run = () =>
+      openManagedSftpRunConnection(record, {
+        signal: new AbortController().signal,
+      });
+
+    await expect(run()).rejects.toThrow(/not pinned/);
+    const stored = (await rawStoredKey(record.id)) as CryptoKeyPair;
+    expect(stored.privateKey).toBeInstanceOf(CryptoKey);
+    expect(stored.privateKey.extractable).toBe(false);
+    const line = await managedSftpAuthorizedKeysLine(record.id);
+    await expect(run()).rejects.toThrow(/not pinned/);
+    expect(await managedSftpAuthorizedKeysLine(record.id)).toBe(line);
   });
 
   sshTest(

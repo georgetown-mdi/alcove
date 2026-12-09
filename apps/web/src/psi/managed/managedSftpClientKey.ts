@@ -1,7 +1,8 @@
 /**
  * The client key an SFTP exchange saved in this browser authenticates to its
- * server with: an ECDSA P-256 pair generated when the exchange is saved, or
- * before the first run of one imported from a file, which cannot hold it, kept
+ * server with: an ECDSA P-256 pair. A saved exchange gets its key when it is
+ * saved; an imported or restored one gets it the first time its sign-in key
+ * panel opens or it runs, since a file cannot hold the key. It is kept
  * beside the record in {@link MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME} under the
  * record's `id`, and removed with it by `deleteManagedExchange`. The private
  * key is generated not extractable, and IndexedDB keeps a `CryptoKey` by
@@ -28,6 +29,7 @@ import {
   buildManagedExchangeRecord,
   managedSftpRunTarget,
   safeParseManagedExchangeRecord,
+  storedRecordAheadOfThisBuild,
 } from "./managedExchangeRecord";
 
 import type {
@@ -152,46 +154,87 @@ export async function getManagedSftpClientKey(
 }
 
 /**
+ * What {@link readOrMakeManagedSftpClientKey} found: the key, or why the
+ * exchange `id` has none and gets none -- no record is stored under it, the
+ * stored one was written by a later build or does not parse, or it does not
+ * run over SFTP here.
+ */
+export type ManagedSftpClientKeyOutcome =
+  | { kind: "held"; key: NonExtractableEcdsaP256KeyPair }
+  | { kind: "not-stored" }
+  | { kind: "later-version" }
+  | { kind: "unreadable" }
+  | { kind: "not-sftp" };
+
+/** Why the stored value `raw` takes no key, or `undefined` where it is a
+ * record that runs over SFTP here. */
+function keylessReason(
+  raw: unknown,
+): Exclude<ManagedSftpClientKeyOutcome, { kind: "held" }> | undefined {
+  if (raw === undefined) return { kind: "not-stored" };
+  const parsed = safeParseManagedExchangeRecord(raw);
+  if (!parsed.success)
+    return storedRecordAheadOfThisBuild(raw)
+      ? { kind: "later-version" }
+      : { kind: "unreadable" };
+  return managedSftpRunTarget(parsed.data) === undefined
+    ? { kind: "not-sftp" }
+    : undefined;
+}
+
+/**
  * The client key of the exchange `id`, generated and stored first where the
- * exchange runs over SFTP here and this browser holds none for it: one
- * restored from a backup file or imported from the command line. The key is
+ * exchange runs over SFTP here and this browser holds none for it. A saved
+ * exchange gets its key when it is saved; an imported or restored one gets it
+ * here, the first time its sign-in key panel opens or it runs. The key is
  * added in a transaction that reads the record and the key store first, so a
  * key is stored only beside a record that runs over SFTP, and never in place
- * of one already stored. `undefined` where no such record is stored.
+ * of one already stored.
  *
  * @throws {Error} as {@link getManagedSftpClientKey} does.
  */
-export async function ensureManagedSftpClientKey(
+export async function readOrMakeManagedSftpClientKey(
   id: string,
-): Promise<NonExtractableEcdsaP256KeyPair | undefined> {
+): Promise<ManagedSftpClientKeyOutcome> {
   const held = await getManagedSftpClientKey(id);
-  if (held !== undefined) return held;
+  if (held !== undefined) return { kind: "held", key: held };
   const pair = await generateNonExtractableEcdsaP256CryptoKeyPair();
-  await runTransaction(
+  const keyless = await runTransaction(
     [MANAGED_EXCHANGE_STORE_NAME, MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME],
     "readwrite",
     ({ store, readEach }) => {
       const keys = store(MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME);
+      let reason: ReturnType<typeof keylessReason>;
       readEach(
         [store(MANAGED_EXCHANGE_STORE_NAME).get(id), keys.get(id)] as const,
         ([record, key]) => {
-          if (key !== undefined) return;
-          const parsed = safeParseManagedExchangeRecord(record);
-          if (
-            !parsed.success ||
-            managedSftpRunTarget(parsed.data) === undefined
-          )
-            return;
+          reason = keylessReason(record);
+          if (key !== undefined || reason !== undefined) return;
           keys.add(
             { privateKey: pair.privateKey, publicKey: pair.publicKey },
             id,
           );
         },
       );
-      return () => undefined;
+      return () => reason;
     },
   );
-  return await getManagedSftpClientKey(id);
+  if (keyless !== undefined) return keyless;
+  const key = await getManagedSftpClientKey(id);
+  return key === undefined ? { kind: "not-stored" } : { kind: "held", key };
+}
+
+/**
+ * {@link readOrMakeManagedSftpClientKey}'s key, or `undefined` where the
+ * exchange `id` has none and gets none.
+ *
+ * @throws {Error} as {@link getManagedSftpClientKey} does.
+ */
+export async function ensureManagedSftpClientKey(
+  id: string,
+): Promise<NonExtractableEcdsaP256KeyPair | undefined> {
+  const outcome = await readOrMakeManagedSftpClientKey(id);
+  return outcome.kind === "held" ? outcome.key : undefined;
 }
 
 /**

@@ -890,28 +890,38 @@ const SFTP_PAIR_RUN_ELSEWHERE =
   "exchange with Alcove.";
 
 /**
- * Refuse an SFTP pair this browser cannot run: it runs one shared directory
- * on a server named by a plain address, with no retained exchange files, as
- * it does for an SFTP invitation it accepts.
+ * What makes `connection` one this browser does not run, as a phrase
+ * following "This configuration", or `undefined` where it runs it: one
+ * shared directory on a server named by a plain address, with no retained
+ * exchange files, as for an SFTP invitation it accepts.
+ */
+export function sftpConnectionNotRunHere(
+  connection: SFTPConnectionConfig,
+): string | undefined {
+  const { server, options } = connection;
+  if (server.inboundPath !== undefined || server.outboundPath !== undefined)
+    return "uses separate inbound and outbound SFTP directories";
+  if (!isBareSftpHost(server.host))
+    return "names an SFTP server that is not a plain address";
+  if (options?.retainFiles === true || options?.locklessRendezvous === true)
+    return (
+      "keeps the exchange files on the SFTP server (retain_files or " +
+      "lockless_rendezvous)"
+    );
+  return undefined;
+}
+
+/**
+ * Refuse an SFTP pair this browser cannot run
+ * ({@link sftpConnectionNotRunHere}).
  *
  * @throws {ManagedConfigurationRefusedError}
  */
 function refusePairSftpNotRun(connection: SFTPConnectionConfig): void {
-  const { server, options } = connection;
-  if (server.inboundPath !== undefined || server.outboundPath !== undefined)
+  const reason = sftpConnectionNotRunHere(connection);
+  if (reason !== undefined)
     throw new ManagedConfigurationRefusedError(
-      "This configuration uses separate inbound and outbound SFTP " +
-        `directories, ${SFTP_PAIR_RUN_ELSEWHERE}`,
-    );
-  if (!isBareSftpHost(server.host))
-    throw new ManagedConfigurationRefusedError(
-      "This configuration names an SFTP server that is not a plain address, " +
-        SFTP_PAIR_RUN_ELSEWHERE,
-    );
-  if (options?.retainFiles === true || options?.locklessRendezvous === true)
-    throw new ManagedConfigurationRefusedError(
-      "This configuration keeps the exchange files on the SFTP server " +
-        `(retain_files or lockless_rendezvous), ${SFTP_PAIR_RUN_ELSEWHERE}`,
+      `This configuration ${reason}, ${SFTP_PAIR_RUN_ELSEWHERE}`,
     );
 }
 

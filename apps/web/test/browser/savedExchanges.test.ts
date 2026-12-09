@@ -59,12 +59,15 @@ import {
   SFTP_RELAY_IMPORT_TITLE,
   SFTP_SIDE_MISSING,
 } from "@recurring/ImportSftpRelayQuestion";
+import {
+  ensureManagedSftpClientKey,
+  getManagedSftpClientKey,
+} from "@psi/managed/managedSftpClientKey";
 import { Lobby } from "@exchange/Lobby";
 import { SFTP_RELAY_BLANK_SAVE } from "@exchange/SftpRelaySetting";
 import { SIDE_LABELS } from "@recurring/managedDetailModel";
 import { SIGNING_IDENTITY_IMPORT_TITLE } from "@recurring/ImportSigningIdentityQuestion";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
-import { getManagedSftpClientKey } from "@psi/managed/managedSftpClientKey";
 import styles from "@styles/app.module.css";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
@@ -1584,7 +1587,8 @@ describe("saved list route: a pair over SFTP asks for its relay and side", () =>
       channel: "sftp",
       server: { privateKey: "@~/.ssh/id_alcove" },
     });
-    expect(await getManagedSftpClientKey(stored.id)).toBeDefined();
+    expect(await getManagedSftpClientKey(stored.id)).toBeUndefined();
+    expect(await ensureManagedSftpClientKey(stored.id)).toBeDefined();
   });
 
   test("pre-fills this browser's relay setting where the file names none", async () => {

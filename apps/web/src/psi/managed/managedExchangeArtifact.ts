@@ -207,8 +207,8 @@ export function keyFileFieldsFromRecord(
  * `local` recording that the source held it, so an import can name the grant to
  * take again. The record's `id` is not included either, since an import
  * mints a fresh local record rather than copying this one, nor is an SFTP
- * exchange's client key, which cannot leave this browser: a restore makes a
- * new one.
+ * exchange's client key, which cannot leave this browser: a restored exchange
+ * gets a new one on first use.
  */
 export function encodeManagedExchangeArtifact(
   record: RunnableManagedExchangeRecord,

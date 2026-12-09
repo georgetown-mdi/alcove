@@ -7,9 +7,10 @@
  *
  * Three things are said, each only where it holds:
  *
- * - why nothing here runs it: the channel, where the document names one this
- *   app does not conduct, and each part it states that this app cannot run
- *   (a `signing` block), or else the key file that stayed on the command line;
+ * - why nothing here runs it: the connection, where the document names a
+ *   channel this app does not conduct or an SFTP connection its pair import
+ *   refuses, and each part it states that this app cannot run (a `signing`
+ *   block), or else the key file that stayed on the command line;
  * - which settings the document states that this surface keeps unchanged
  *   without showing or editing them (docs/spec/EXCHANGE_FILE.md, "What a
  *   consumer does with a setting it cannot honor");
@@ -30,6 +31,7 @@ import {
   connectionSettingsBeyondLocator,
   fileReferenceFields,
 } from "@psi/managed/managedCommandLineDocument";
+import { sftpConnectionNotRunHere } from "@psi/managed/managedCommandLineImport";
 
 import { showsReceiptSetting } from "./managedReceiptSettingModel";
 
@@ -66,14 +68,49 @@ const KEY_FILE_ELSEWHERE_LEAD =
 const KEY_FILE_ELSEWHERE_STATUS =
   "Configuration only - edit it here, run it with Alcove";
 
-/** The list row's status for a configuration on a channel this app does not
- * run. */
+/** What a configuration-only SFTP exchange this app runs once its key file is
+ * imported leads with. */
+const SFTP_KEY_FILE_ELSEWHERE_LEAD =
+  `This configuration uses ${ELSEWHERE_CHANNEL_NAMES.sftp} and was imported without ` +
+  "its .alcove.key, so it does not run in this browser. To run it here, " +
+  "import the alcove.yaml together with its .alcove.key. To run it on the " +
+  "command line, edit its settings here and run the downloaded alcove.yaml " +
+  "with Alcove.";
+
+/** The list row's status for a configuration-only SFTP exchange this app runs
+ * once its key file is imported. */
+const SFTP_KEY_FILE_ELSEWHERE_STATUS =
+  "Configuration only - import it with its .alcove.key to run it here";
+
+/** The list row's status for a configuration on a connection this app does
+ * not run. */
 const CHANNEL_ELSEWHERE_STATUS =
   "Configuration only - this app cannot run it, run it with Alcove";
 
+/** Why this app does not run a document's connection even with its key file:
+ * a channel it does not conduct, or an SFTP connection the pair import
+ * refuses, with the reason ({@link sftpConnectionNotRunHere}). */
+interface ConnectionNotRunHere {
+  channel: ManagedElsewhereChannel;
+  sftpReason?: string;
+}
+
+/** {@link ConnectionNotRunHere} for `record`, or `undefined` where the pair
+ * import accepts its connection. */
+function connectionNotRunHere(
+  record: ManagedExchangeRecord,
+): ConnectionNotRunHere | undefined {
+  const channel = channelThisAppDoesNotRun(record.exchangeFile);
+  if (channel === undefined) return undefined;
+  const { connection } = record.exchangeFile;
+  if (connection.channel !== "sftp") return { channel };
+  const sftpReason = sftpConnectionNotRunHere(connection);
+  return sftpReason === undefined ? undefined : { channel, sftpReason };
+}
+
 /** Why this app cannot run each part {@link documentPartsThisAppDoesNotRun}
  * names, as `record` states it. Importing with the key file is offered only
- * on a channel whose pair import this app accepts. */
+ * on a connection whose pair import this app accepts. */
 const UNRUNNABLE_PART_REASONS: Record<
   DocumentPartThisAppDoesNotRun,
   (record: ManagedExchangeRecord) => string
@@ -81,8 +118,7 @@ const UNRUNNABLE_PART_REASONS: Record<
   signing: (record) => {
     if (record.exchangeFile.signing?.mode === "session-derived")
       return "Alcove does not sign session-derived receipts";
-    const channel = channelThisAppDoesNotRun(record.exchangeFile);
-    if (channel !== undefined && channel !== "sftp")
+    if (connectionNotRunHere(record) !== undefined)
       return "this app does not sign receipts for an exchange it does not run";
     return (
       "this app signs receipts only for an exchange whose alcove.yaml is " +
@@ -135,49 +171,57 @@ const SHOWN_DOCUMENT_FIELDS: ReadonlySet<string> = new Set([
 
 /**
  * What a configuration-only surface leads with: why this browser does not run
- * the exchange, and where it does run. A channel this app does not conduct is
- * named first, since a key file would not change it, then each part the
- * document states that this app cannot run, with why
- * ({@link UNRUNNABLE_PART_REASONS}); on this app's own channel with no such
- * part, the reason is the key file that stayed with the command line.
+ * the exchange, and where it does run. A connection this app does not run
+ * even with the key file is named first ({@link connectionNotRunHere}), then
+ * each part the document states that this app cannot run, with why
+ * ({@link UNRUNNABLE_PART_REASONS}); with neither, the reason is the key file
+ * that stayed with the command line.
  */
 export function configurationOnlyLead(record: ManagedExchangeRecord): string {
-  const channel = channelThisAppDoesNotRun(record.exchangeFile);
+  const notRun = connectionNotRunHere(record);
   const parts = unrunnablePartsSentences(record);
-  if (channel === undefined)
-    return parts === undefined
-      ? KEY_FILE_ELSEWHERE_LEAD
-      : "This exchange was imported from a command-line configuration. " +
-          `${parts} Its other settings are editable here; run the exchange ` +
-          "with Alcove.";
+  const sftp = record.exchangeFile.connection.channel === "sftp";
+  if (notRun === undefined) {
+    if (parts === undefined)
+      return sftp ? SFTP_KEY_FILE_ELSEWHERE_LEAD : KEY_FILE_ELSEWHERE_LEAD;
+    return (
+      (sftp
+        ? `This configuration uses ${ELSEWHERE_CHANNEL_NAMES.sftp}. `
+        : "This exchange was imported from a command-line configuration. ") +
+      `${parts} Its other settings are editable here; run the exchange ` +
+      "with Alcove."
+    );
+  }
   const channelLead =
-    `This configuration uses ${ELSEWHERE_CHANNEL_NAMES[channel]}, which this ` +
-    (channel === "sftp"
-      ? "app runs only once the alcove.yaml is imported together with its " +
-        ".alcove.key, or for an exchange saved from a run in this browser. "
-      : "app cannot run. ") +
+    `This configuration uses ${ELSEWHERE_CHANNEL_NAMES[notRun.channel]}` +
+    (notRun.sftpReason === undefined
+      ? ", which this app cannot run. "
+      : `, and this app cannot run it because it ${notRun.sftpReason}. `) +
     "Edit its settings here and run the downloaded alcove.yaml with Alcove " +
     "on the command line.";
   return parts === undefined ? channelLead : `${channelLead} ${parts}`;
 }
 
 /** The list row's one-line status for a configuration-only exchange: the
- * channel where this app does not run it, with the parts it cannot run beside
- * it, then the key file that stayed on the command line. */
+ * connection where this app does not run it, with the parts it cannot run
+ * beside it, then the key file that stayed on the command line. */
 export function configurationOnlyStatus(record: ManagedExchangeRecord): string {
-  const channel = channelThisAppDoesNotRun(record.exchangeFile);
+  const notRun = connectionNotRunHere(record);
   const parts = unrunnablePartNames(record);
-  if (channel !== undefined)
+  if (notRun !== undefined)
     return parts.length === 0
       ? CHANNEL_ELSEWHERE_STATUS
-      : `Configuration only - this app cannot run its ${channel} channel or ` +
+      : `Configuration only - this app cannot run its ${notRun.channel} ` +
+          `${notRun.sftpReason === undefined ? "channel" : "connection"} or ` +
           `its ${parts.join(", ")} settings, run it with Alcove`;
   if (parts.length > 0)
     return (
       `Configuration only - this app cannot run its ${parts.join(", ")} ` +
       "settings, run it with Alcove"
     );
-  return KEY_FILE_ELSEWHERE_STATUS;
+  return record.exchangeFile.connection.channel === "sftp"
+    ? SFTP_KEY_FILE_ELSEWHERE_STATUS
+    : KEY_FILE_ELSEWHERE_STATUS;
 }
 
 /** What the list names a sideless configuration by: the channel this app does

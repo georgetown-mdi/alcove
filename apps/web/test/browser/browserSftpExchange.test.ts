@@ -397,8 +397,9 @@ describe("a browser party and the CLI complete one SFTP exchange", () => {
   );
 
   // The hosted inviter's run: a password typed at the run, and a version-2
-  // invitation naming the party's relay, which the CLI accepts and does not
-  // read. A token takes only a wss: relay url and the suites' relay serves
+  // invitation naming the party's relay, which the CLI accepts and writes to
+  // its configuration as sftp_relay without dialing it. A token takes only a
+  // wss: relay url and the suites' relay serves
   // ws:, so the token names a stand-in the browser does not dial.
   passwordTest(
     "the browser invites by password, naming its relay, and the CLI accepts",
@@ -424,7 +425,9 @@ describe("a browser party and the CLI complete one SFTP exchange", () => {
         invitation: minted.encoded,
       });
       expect(cli.acceptedConnection).toContain("channel: sftp");
-      expect(cli.acceptedConnection).not.toContain(INVITATION_RELAY_URL);
+      expect(cli.acceptedConnection).toContain(
+        `sftp_relay: ${INVITATION_RELAY_URL}`,
+      );
 
       const browser = await runBrowserParty(party, {
         sharedSecret: minted.sharedSecret,
