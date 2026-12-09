@@ -533,7 +533,7 @@ through Web Crypto in every runtime Alcove runs on, and, in the `-fips` image,
 served by the validated module.
 
 The measurement of 2026-10-28 drove ML-KEM-768 and ML-DSA-65. ML-KEM-1024 and
-ML-DSA-87 were not measured on any runtime. Each runtime was driven through the
+ML-DSA-87 were not measured on any runtime that day. Each runtime was driven through the
 same calls:
 
 - ML-KEM-768: `generateKey`, `encapsulateBits`, `decapsulateBits`, and a check
@@ -567,6 +567,54 @@ What each row rests on:
   ran on macOS with a fresh profile and default preferences.
 - **Safari 26.6.2** is not the newest Safari: Software Update offered Safari
   27.2, which was not installed and so was not measured.
+
+#### The 2026-12-09 pass at ML-KEM-1024 and ML-DSA-87
+
+The rows above stay as the record of 2026-10-28. On 2026-12-09 an agent ran
+the same call set at the planned parameter sets, in the development
+container, on Node and Chromium only:
+
+- ML-KEM-1024: `generateKey`, `encapsulateBits`, `decapsulateBits`, and a check
+  that both sides' shared secrets are equal.
+- ML-DSA-87: `generateKey`, `sign`, `verify`, and a check that `verify` rejects
+  a changed message.
+- Each hybrid name, `MLKEM1024-P256`, `MLKEM768-P256`, `MLKEM1024-P384` and
+  `MLKEM768-X25519`: one `generateKey` call.
+
+| Runtime | Version | ML-KEM-1024 | ML-DSA-87 |
+|---------|---------|-------------|-----------|
+| Node, default provider | v26.14.0 with OpenSSL 3.5.9 | Pass | Pass |
+| Chromium | 159.0.8154.6 (Playwright's headless build) | Pass | Pass |
+
+Single-call hybrid names, by `generateKey`:
+
+| Name | Node v26.14.0 | Chromium 159.0.8154.6 |
+|------|---------------|-----------------------|
+| `MLKEM1024-P256` | Refused: `NotSupportedError: Unrecognized algorithm name` | Refused: `NotSupportedError`, `Algorithm: Unrecognized name` |
+| `MLKEM768-P256` | Accepted | Refused, the same error |
+| `MLKEM1024-P384` | Accepted | Refused, the same error |
+| `MLKEM768-X25519` | Accepted | Accepted |
+
+So neither runtime offers a single-call hybrid for ML-KEM-1024 with P-256, the
+pairing in [The open decision](#the-open-decision): Node refuses
+`MLKEM1024-P256` and Chromium refuses both NIST-curve hybrids. On both, the
+ruled pairing is built from separate ECDH and ML-KEM calls. Node prints an
+experimental-feature warning for the hybrid names it accepts.
+
+What this rests on:
+
+- **Node** ran as one script through `crypto.subtle` in the container's own
+  `node`, with the default provider.
+- **Chromium** was the Playwright build the repository installs. The page was
+  served from an intercepted `https` origin, so `window.isSecureContext` was
+  true, and the calls ran in that page.
+- **No script was kept.** The probes were one-off scripts outside the
+  repository, so a later pass re-runs the call set above.
+- **Firefox and Safari** were not measured in this pass. The 2026-10-28 rows
+  for them stand.
+- **The `-fips` image** was not re-measured here. Its result at ML-KEM-1024
+  and ML-DSA-87 is the 2026-12-03 measurement under
+  [The dated wait](#the-dated-wait).
 
 ### The dated wait
 
@@ -605,13 +653,18 @@ trigger:
   next check starts there.
 
 When a trigger fires, that runtime is measured again with the calls above,
-driven with ML-KEM-1024 and ML-DSA-87. Chromium was measured only at
-ML-KEM-768 and ML-DSA-65, and Node at ML-KEM-1024 and ML-DSA-87 only under
-certificate 5586's provider on linux/arm64. So Chromium is measured at
-ML-KEM-1024 and ML-DSA-87 when the first trigger fires, and Node is measured
-there under any other provider. The hybrid key exchange and dual
-signing are reconsidered once
-every runtime passes.
+driven with ML-KEM-1024 and ML-DSA-87. Until 2026-12-09, Chromium was
+measured only at ML-KEM-768 and ML-DSA-65, and Node at ML-KEM-1024 and
+ML-DSA-87 only under certificate 5586's provider on linux/arm64. On
+2026-12-09 an agent-run pass measured both at ML-KEM-1024 and ML-DSA-87:
+Node v26.14.0 with its default provider and Chromium 159.0.8154.6 pass
+both ([the pass](#the-2026-12-09-pass-at-ml-kem-1024-and-ml-dsa-87)). Neither
+runtime offers a single-call hybrid for ML-KEM-1024 with P-256: Node refuses
+`MLKEM1024-P256`, and Chromium refuses both NIST-curve hybrids. The ruled
+pairing is therefore built from separate ECDH and ML-KEM calls on every
+runtime. Firefox and Safari were not measured in that pass, so the triggers
+above are unchanged. The hybrid key exchange and dual signing are
+reconsidered once every runtime passes.
 
 The signal to watch, as of 2026-10-29, is the
 [WebKit blog feed](https://webkit.org/feed/). Its "WebKit Features for Safari"
