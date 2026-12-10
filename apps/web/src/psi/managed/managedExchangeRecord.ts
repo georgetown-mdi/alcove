@@ -162,11 +162,8 @@ export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
  * it cannot name, so it would import a condition stripped of the operator's
  * answer and offer a fresh invitation over it. The whole file is refused on
  * the literal instead. It moves to v4 for the local block's signing identity,
- * which a restore needs to name a lost identity before the run. v4 also takes
- * the local block's SFTP relay without moving: a served v4 page refuses a file
- * holding it with the same newer-version refusal it gives a later literal.
- * It moves to v5 with v4's fields: v4 changed after it first shipped on
- * staging, so the artifact written since carries a tag of its own.
+ * which a restore needs to name a lost identity before the run. It moves to
+ * v5 for the local block's SFTP relay, which production served v4 without.
  */
 export const MANAGED_EXCHANGE_ARTIFACT_VERSION =
   "alcove-managed-exchange-backup/v5";

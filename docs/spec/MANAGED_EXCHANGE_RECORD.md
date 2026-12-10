@@ -1653,9 +1653,8 @@ either imports with the answer or is refused entire. The artifact's own
   next export writes v5. The table has two steps, each moving the tag alone:
   from `alcove-managed-exchange-backup/v3`, whose exchange signs nothing, to
   v4, and from v4 to v5. v5 holds v4's fields and is versioned again because
-  v4 changed after it first shipped on staging, so a file carrying the changed
-  fields is not mistaken for the earlier v4. Every tag before v3 is a
-  development one. A file at an earlier tag no step leads from, or whose step
+  production served v4 without the local block's SFTP relay. Every tag before
+  v3 is a development one. A file at an earlier tag no step leads from, or whose step
   fails, is refused naming the version found, the current version and the
   cause, never a value the file holds; the import surface shows the refusal in
   place of the newer-build remedies, which do not apply to an older file.
