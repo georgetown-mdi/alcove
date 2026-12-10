@@ -409,8 +409,10 @@ function neverKeyAsWritten(
  * key named as the RAW document spells it and the message reworded to match:
  * the schema works on the camelized shape, so a key it reports is the case
  * conversion's output rather than a line the operator's file holds
- * (docs/spec/EXCHANGE_FILE.md, "How a setting is named"). Every other issue is
- * returned unchanged, keys and message both.
+ * (docs/spec/EXCHANGE_FILE.md, "How a setting is named"). A refused
+ * `z.never()` key ({@link neverKeyAsWritten}) has its message reworded the same
+ * way, its path left as the schema reported it. Every other issue is returned
+ * unchanged.
  *
  * The key is looked up rather than converted back, so a document that writes it
  * in camelCase or outside either convention (`Mystery-Key`) is named the way it

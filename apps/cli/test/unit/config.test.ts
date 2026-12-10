@@ -5199,6 +5199,15 @@ test.each([
     { channel: "filedrop", path: "relative/drop" },
     "connection: path must be an absolute path",
   ],
+  [
+    "sftpRelay",
+    {
+      channel: "filedrop",
+      path: "/mnt/share/drop",
+      sftpRelay: "wss://sftp-relay.example.org/sftp",
+    },
+    "connection: sftpRelay applies to an sftp connection only; remove it",
+  ],
 ])(
   "a refusal of connection.%s names the field once",
   (field, connection, expected) => {
