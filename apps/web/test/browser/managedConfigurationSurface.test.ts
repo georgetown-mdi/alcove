@@ -29,6 +29,7 @@ import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { SavedExchanges } from "@recurring/SavedExchanges";
 import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
 
+import { alertStatus } from "./alertStatus";
 import { captureDownloads } from "./captureDownloads";
 import { createAppMount } from "./renderApp";
 
@@ -504,7 +505,7 @@ describe("the surface of a configuration on a channel this app does not run", ()
     expect(page.getByText(identityFile, { exact: false }).query()).toBe(null);
   });
 
-  test("warns about a credential named by @path, on the page and the export", async () => {
+  test("notes a credential named by @path, on the page and the export", async () => {
     const connection = connectionFromLocator({
       channel: "sftp",
       host: "sftp.example.org",
@@ -524,9 +525,10 @@ describe("the surface of a configuration on a channel this app does not run", ()
 
     app.render(createElement(ManagedRunSurface, { id: created.id }));
 
-    await expect
-      .element(page.getByText("Files Alcove reads when it runs"))
-      .toBeInTheDocument();
+    const referenceTitle = page.getByText("Files Alcove reads when it runs");
+    await expect.element(referenceTitle).toBeInTheDocument();
+    // Nothing here can act on the reference, so it is information.
+    expect(alertStatus(referenceTitle.element())).toBe("info");
     const note = page.getByText(
       "The file keeps connection.server.password as an @",
       { exact: false },

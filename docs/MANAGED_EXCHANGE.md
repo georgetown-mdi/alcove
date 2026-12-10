@@ -432,7 +432,7 @@ its disclosure, and the next visit shows the state beside the run's date.
 
 Once an exchange has run, the app projects the largest result a further run on
 the same terms could produce, the two parties' declared record counts
-multiplied, and warns in the **Run schedule** section when that is above what
+multiplied, and notes in the **Run schedule** section when that is above what
 this browser keeps and the exchange has a folder, because a run with nobody
 present lands its result in this browser only when it cannot write to that
 folder. That is the most the terms allow, not what the next run will match: a

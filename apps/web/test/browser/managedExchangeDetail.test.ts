@@ -93,6 +93,7 @@ import {
 } from "../utils/disclosureFixtures";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { alertStatus } from "./alertStatus";
 import { captureDownloads } from "./captureDownloads";
 import { expectNoAccessibilityViolations } from "./accessibilityRules";
 import { expectNoAxeViolations } from "./axeScan";
@@ -469,6 +470,7 @@ describe("managed exchange detail schedule entry", () => {
     stored?: ManagedExchangeSchedule,
     folder?: FileSystemDirectoryHandle,
     stopUsingRejects?: boolean,
+    grantRejects?: boolean,
   ): {
     saved: Array<ManagedExchangeLocalEdits>;
     granted: Array<string>;
@@ -484,7 +486,9 @@ describe("managed exchange detail schedule entry", () => {
         host: {
           grantWorkingFolder: () => {
             granted.push("chose");
-            return Promise.resolve();
+            return grantRejects === true
+              ? Promise.reject(new Error("store failed"))
+              : Promise.resolve();
           },
           stopUsingWorkingFolder: () => {
             granted.push("stopped");
@@ -575,6 +579,33 @@ describe("managed exchange detail schedule entry", () => {
       .element(page.getByText("That folder was not removed"))
       .toBeInTheDocument();
     expect(page.getByText("That folder was not set").query()).toBeNull();
+  });
+
+  test("a failed first choice of folder is a warning, since runs with nobody present cannot run", async () => {
+    renderEntry(undefined, undefined, false, true);
+    await scheduleCheckbox().click();
+    await page.getByRole("button", { name: "Choose folder" }).click();
+
+    const title = page.getByText("That folder was not set");
+    await expect.element(title).toBeInTheDocument();
+    expect(alertStatus(title.element())).toBe("warn");
+  });
+
+  test("a failed change of folder is information, since runs keep the folder they had", async () => {
+    renderEntry(
+      undefined,
+      await opfsDirectory("grant-change-failed"),
+      false,
+      true,
+    );
+    await scheduleCheckbox().click();
+    await page
+      .getByRole("button", { name: "Choose a different folder" })
+      .click();
+
+    const title = page.getByText("That folder was not set");
+    await expect.element(title).toBeInTheDocument();
+    expect(alertStatus(title.element())).toBe("info");
   });
 
   test("a granted folder stays shown with scheduling off, and can still be dropped", async () => {
@@ -3350,7 +3381,7 @@ describe("the results a scheduled run left for this visit", () => {
   /** The label the parked results file names are built from. */
   const RESULTS_LABEL = "Riverbend quarterly";
   const RESULTS_CSV = "id,county\nA-19,Riverbend\n";
-  /** The title the projected-size warning stands under in the run schedule
+  /** The title the projected-size notice stands under in the run schedule
    * section. It states a worst case, so it is not asserted as a prediction of
    * what the next run will match. */
   const SIZE_WARNING_TITLE =
@@ -3666,7 +3697,7 @@ describe("the results a scheduled run left for this visit", () => {
     };
   }
 
-  test("a projection past the bound warns once, in the run schedule section, with a folder granted", async () => {
+  test("a projection past the bound is stated once, in the run schedule section, with a folder granted", async () => {
     renderParked(projectedPastBound(), {
       folder: await opfsDirectory("size-warning-granted"),
     });
@@ -3675,6 +3706,10 @@ describe("the results a scheduled run left for this visit", () => {
       .element(page.getByText(SIZE_WARNING_TITLE))
       .toBeInTheDocument();
     expect(page.getByText(SIZE_WARNING_TITLE).elements()).toHaveLength(1);
+    // It names no action, so it is information.
+    expect(alertStatus(page.getByText(SIZE_WARNING_TITLE).element())).toBe(
+      "info",
+    );
     expect(
       page.getByText("could match up to", { exact: false }).elements(),
     ).toHaveLength(1);
@@ -3969,7 +4004,7 @@ describe("a run whose record never reached the accounting", () => {
     ).toBeNull();
   });
 
-  test("a run this browser could record nowhere names where to look", async () => {
+  test("a run this browser could record nowhere is a warning naming what to do", async () => {
     const onUnrecordedRunFlagShown = vi.fn();
 
     renderUnfiled(
@@ -3977,23 +4012,22 @@ describe("a run whose record never reached the accounting", () => {
       { unrecordedRunFlagged: true, onUnrecordedRunFlagShown },
     );
 
+    const title = page.getByText(
+      "At least one run of this exchange could not be recorded",
+    );
+    await expect.element(title).toBeInTheDocument();
+    // The disclosure goes unrecorded unless the operator records it.
+    expect(alertStatus(title.element())).toBe("warn");
     await expect
       .element(
         page.getByText(
-          "At least one run of this exchange could not be recorded",
-          {
-            exact: false,
-          },
+          "A run of this exchange disclosed your columns, and this browser " +
+            "could not store its record, so the accounting below has no " +
+            "entry for it. Record the disclosure in your own compliance " +
+            "material. If this browser is low on storage, free space so the " +
+            "next run can store its record.",
         ),
       )
-      .toBeInTheDocument();
-    // The run history may not name the run the flag stands for, so the alert
-    // names the other place it is stated rather than that one alone.
-    await expect
-      .element(page.getByText("keeps only the last 10 runs", { exact: false }))
-      .toBeInTheDocument();
-    await expect
-      .element(page.getByText("diagnostic log", { exact: false }))
       .toBeInTheDocument();
     // The alert reports that it has been shown, which is what drops the flag:
     // the fact is kept until an operator has read it.
