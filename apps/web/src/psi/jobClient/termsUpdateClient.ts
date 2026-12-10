@@ -1,8 +1,9 @@
+import { TERMS_UPDATE_FILE_NAME_PATTERN } from "@alcove/cli-contract";
+
 import {
   MAX_TERMS_PREVIEW_RESPONSE_BYTES,
   MAX_TERMS_UPDATE_TEXT_LENGTH,
   TERMS_UPDATE_EXCHANGE_RUNNING_REASON,
-  TERMS_UPDATE_FILE_NAME_PATTERN,
   isEncodedTermsUpdate,
   isTermsPreviewDigest,
   termsPreviewRequestOf,
@@ -21,7 +22,6 @@ import type {
   JobTermsPreviewRequest,
   TermsUpdateFileAnswer,
   TermsUpdateFileStatus,
-  TermsUpdateFileWriteFailure,
   TermsUpdatePreview,
   TermsUpdateSource,
 } from "@jobContract/termsUpdate";
@@ -31,7 +31,7 @@ import type {
  * configuration ended (`POST /api/jobs/config/terms-update`,
  * docs/spec/SERVER_JOB_API.md, Making a terms update):
  * - `made`: `alcove update` printed `update`; `file` is the file in the
- *   working folder the console wrote it to, or why it could not;
+ *   working folder it saved the update to, or that it saved none;
  *   `cliWarning`, where it warned, is its warning, raw as `cliMessage` is.
  * - `refused`: it refused; `cliMessage` is its message, raw apart from
  *   control characters, which the one sink showing it escapes, or null.
@@ -54,28 +54,18 @@ export type TermsUpdateOutcome =
       kind: "configuration-changed" | "exchange-running" | "busy" | "error";
     };
 
-const FILE_WRITE_FAILURES: ReadonlySet<string> =
-  new Set<TermsUpdateFileWriteFailure>([
-    "exists",
-    "not-permitted",
-    "no-space",
-    "failed",
-  ]);
-
 /** The `file` of a made update's answer, or undefined where it is not one
- * the console writes. */
+ * the command line saves. */
 function termsUpdateFileAnswerOf(
   value: unknown,
 ): TermsUpdateFileAnswer | undefined {
   if (!isRecord(value)) return undefined;
-  const { name, written, reason } = value;
-  if (typeof name !== "string" || !TERMS_UPDATE_FILE_NAME_PATTERN.test(name))
-    return undefined;
-  if (written === true) return { name, written };
-  return written === false &&
-    typeof reason === "string" &&
-    FILE_WRITE_FAILURES.has(reason)
-    ? { name, written, reason: reason as TermsUpdateFileWriteFailure }
+  const { name, written } = value;
+  if (written === false) return { written };
+  return written === true &&
+    typeof name === "string" &&
+    TERMS_UPDATE_FILE_NAME_PATTERN.test(name)
+    ? { name, written }
     : undefined;
 }
 

@@ -1,10 +1,16 @@
+import path from "node:path";
+
 import type { Argv, Arguments } from "yargs";
+
+import { TERMS_UPDATE_OUTPUT_VERSION } from "@alcove/cli-contract";
+import type { TermsUpdateOutput } from "@alcove/cli-contract";
 
 import {
   assertTermsRunnable,
   encodeTermsUpdate,
   operatorSuppliedText,
   redactAndRenderOperatorSuppliedText,
+  sanitizeErrorForDisplay,
   termsUpdateFor,
 } from "@alcove/core";
 
@@ -25,6 +31,7 @@ import { resolveTermsUpdateIdentity } from "../partyIdentity";
 import {
   readPartnershipSecret,
   readPartnershipTermsSource,
+  saveTermsUpdateFile,
 } from "../termsUpdateFiles";
 import { runOrExit } from "../util/exit";
 import { singleValue } from "../util/flags";
@@ -37,9 +44,10 @@ export function builder(cmd: Argv): Argv {
         "Usage: $0 update [options]\n\n" +
           "Make a terms update from this party's configuration: its linkage\n" +
           "terms and the columns it discloses, authenticated under the shared\n" +
-          "secret in the key file. The update is printed to stdout; your\n" +
-          "partner applies it with 'alcove apply'. The key file and the\n" +
-          "connection block are not changed.",
+          "secret in the key file. The update is printed to stdout and saved\n" +
+          "to a new file, terms-update-<time>.txt, beside the configuration;\n" +
+          "your partner applies it with 'alcove apply @<file>'. The key file\n" +
+          "and the connection block are not changed.",
       )
       .option("config-file", {
         type: "string",
@@ -48,7 +56,58 @@ export function builder(cmd: Argv): Argv {
       .option("key-file", {
         type: "string",
         describe: UNCHANGED_KEY_FILE_DESCRIPTION,
+      })
+      .option("json", {
+        type: "boolean",
+        default: false,
+        describe:
+          "print the update and the name of the file it was saved to as one " +
+          "JSON line on stdout, instead of the update alone",
       }),
+  );
+}
+
+/**
+ * Save `update` beside the configuration at `configPath` and return the
+ * file's path, or undefined, with a warning, where it could not be saved:
+ * the update is still printed, so the partner can be sent that instead.
+ */
+function saveUpdateFileOrWarn(
+  configPath: string,
+  update: string,
+  log: { warn: (message: string) => void },
+): string | undefined {
+  try {
+    return saveTermsUpdateFile(configPath, update, new Date());
+  } catch (err) {
+    log.warn(
+      `The terms update was not saved to a file: ${sanitizeErrorForDisplay(err)}. ` +
+        "Send your partner the update text instead.",
+    );
+    return undefined;
+  }
+}
+
+/** Where the update went and how the partner applies it on each of the
+ * command line, the console and the web app. */
+function partnerRouteLines(savedPath: string | undefined): string {
+  const webApp =
+    "or in the web app by pasting the update on their exchange's page. ";
+  if (savedPath === undefined)
+    return (
+      "Your partner saves the update printed on stdout to a file and " +
+      "applies it on the command line with:\n  alcove apply @<file>\n" +
+      `in the console by choosing that file or pasting the update, ${webApp}`
+    );
+  const shownFile = redactAndRenderOperatorSuppliedText(
+    operatorSuppliedText(savedPath),
+  );
+  return (
+    `The update was saved to ${shownFile}. Send that file, or the update ` +
+    "printed on stdout, unchanged. Your partner applies it on the command " +
+    `line with:\n  alcove apply @${path.basename(savedPath)}\nin the ` +
+    "console by choosing the file in the folder that holds their " +
+    `alcove.yaml, ${webApp}`
   );
 }
 
@@ -92,6 +151,10 @@ export async function handler(argv: Arguments): Promise<void> {
         else wroteUnsetPayloadSend = true;
       }
 
+      const savedPath = saveUpdateFileOrWarn(configPath, update, log);
+      const savedName =
+        savedPath === undefined ? undefined : path.basename(savedPath);
+
       const shownConfig = redactAndRenderOperatorSuppliedText(
         operatorSuppliedText(configPath),
       );
@@ -99,17 +162,23 @@ export async function handler(argv: Arguments): Promise<void> {
         "Send this terms update to your partner. It holds your linkage " +
           "terms and the names of the columns you disclose, and no secret:",
       );
-      console.log(update);
+      if (argv["json"] === true) {
+        const output: TermsUpdateOutput = {
+          version: TERMS_UPDATE_OUTPUT_VERSION,
+          update,
+          ...(savedName !== undefined ? { updateFile: savedName } : {}),
+        };
+        console.log(JSON.stringify(output));
+      } else console.log(update);
       log.info(
-        "Your partner applies it with:\n  alcove apply <UPDATE>\nwhere " +
-          "<UPDATE> is the update printed above. Until they have applied it, " +
-          "an exchange between you shows them where your terms and theirs " +
-          "differ and asks them to accept the change, or refuses it where no " +
-          "one is at a terminal to answer. " +
+        partnerRouteLines(savedPath) +
+          "Until they have applied it, an exchange between you shows them " +
+          "where your terms and theirs differ and asks them to accept the " +
+          "change, or refuses it where no one is at a terminal to answer. " +
           `The key file and the connection block in ${shownConfig} were not changed.`,
       );
       if (wroteUnsetPayloadSend)
-        log.info(
+        log.warn(
           `linkage_terms.payload.send in ${shownConfig} was not set, so it was ` +
             "written with the columns your metadata discloses.",
         );

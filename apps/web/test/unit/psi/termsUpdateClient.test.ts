@@ -54,17 +54,9 @@ describe("makeConsoleTermsUpdate", () => {
       { kind: "made", update: UPDATE, file: WRITTEN },
     ],
     [
-      "a made update not written to its file, and why",
-      answering({
-        status: "made",
-        update: UPDATE,
-        file: { ...WRITTEN, written: false, reason: "not-permitted" },
-      }),
-      {
-        kind: "made",
-        update: UPDATE,
-        file: { ...WRITTEN, written: false, reason: "not-permitted" },
-      },
+      "a made update the command saved to no file",
+      answering({ status: "made", update: UPDATE, file: { written: false } }),
+      { kind: "made", update: UPDATE, file: { written: false } },
     ],
     [
       "a made update with no file",
@@ -72,7 +64,7 @@ describe("makeConsoleTermsUpdate", () => {
       { kind: "error" },
     ],
     [
-      "a made update whose file is not one the console names",
+      "a made update whose file is not one the command line names",
       answering({
         status: "made",
         update: UPDATE,
@@ -81,11 +73,16 @@ describe("makeConsoleTermsUpdate", () => {
       { kind: "error" },
     ],
     [
-      "a made update whose file was not written for no known reason",
+      "a made update whose written file has no name",
+      answering({ status: "made", update: UPDATE, file: { written: true } }),
+      { kind: "error" },
+    ],
+    [
+      "a made update whose file is neither written nor not",
       answering({
         status: "made",
         update: UPDATE,
-        file: { ...WRITTEN, written: false, reason: "lost" },
+        file: { ...WRITTEN, written: "yes" },
       }),
       { kind: "error" },
     ],

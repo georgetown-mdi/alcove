@@ -1,9 +1,8 @@
 /**
- * The terms update files in the working folder: the one a made update is
- * written to, and the one the operator chooses for `alcove apply`, whose
- * text the console reads once, inside the folder, for the preview to check.
- * Contract: docs/spec/SERVER_JOB_API.md, "Making a terms update" and
- * "Previewing a pasted terms update".
+ * The terms update file the operator chooses in the working folder for
+ * `alcove apply`, whose text the console reads once, inside the folder, for
+ * the preview to check. Contract: docs/spec/SERVER_JOB_API.md, "Previewing a
+ * pasted terms update".
  */
 
 import fs from "node:fs";
@@ -12,56 +11,11 @@ import path from "node:path";
 import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@jobContract/termsUpdate";
 import { isAdmissibleInputName } from "@jobContract/workInputName";
 
-import { createOwnerOnly } from "./workingFolderExchangeFiles";
 import { isConsoleOwnedFolderName } from "./consoleOwnedFiles";
 import { readBoundedMountedBytes } from "./boundedMountedFile";
 import { resolveMountFile } from "./mountBrowse";
 
-import type {
-  TermsUpdateFileAnswer,
-  TermsUpdateFileStatus,
-  TermsUpdateFileWriteFailure,
-} from "@jobContract/termsUpdate";
-
-/** `at` in UTC as `YYYYMMDDTHHMMSSZ`. */
-function compactUtcTime(at: Date): string {
-  return `${at.toISOString().slice(0, 19).replace(/[-:]/g, "")}Z`;
-}
-
-/** The name a terms update made at `at` is written to. */
-export function termsUpdateFileName(at: Date): string {
-  return `terms-update-${compactUtcTime(at)}.txt`;
-}
-
-/** Why a write failed, by its error code. */
-function writeFailureOf(error: unknown): TermsUpdateFileWriteFailure {
-  const code = (error as NodeJS.ErrnoException | null)?.code;
-  if (code === "EEXIST") return "exists";
-  if (code === "EACCES" || code === "EPERM" || code === "EROFS")
-    return "not-permitted";
-  if (code === "ENOSPC" || code === "EDQUOT") return "no-space";
-  return "failed";
-}
-
-/**
- * Write `update`, and nothing else, to a new owner-only file in `dataRoot`
- * named for `at` ({@link termsUpdateFileName}). The file is created only
- * where nothing is at the name, so a second update made within the same
- * second is not written and answers `exists`.
- */
-export function writeTermsUpdateFile(
-  dataRoot: string,
-  update: string,
-  at: Date,
-): TermsUpdateFileAnswer {
-  const name = termsUpdateFileName(at);
-  try {
-    createOwnerOnly(path.join(dataRoot, name), Buffer.from(update, "utf8"));
-  } catch (error) {
-    return { name, written: false, reason: writeFailureOf(error) };
-  }
-  return { name, written: true };
-}
+import type { TermsUpdateFileStatus } from "@jobContract/termsUpdate";
 
 /** Whether `name`, a top-level entry of the working folder, is one a terms
  * update may be chosen from: no dot-prefixed name and none of the console's

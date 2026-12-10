@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { stringify as stringifyYaml } from "yaml";
 
 import { MAX_ENCODED_TERMS_UPDATE_LENGTH, snakeizeKeys } from "@alcove/core";
@@ -21,7 +21,9 @@ import {
 
 import {
   STUB_CLI_PATH,
+  STUB_TERMS_UPDATE_FILE,
   VALID_SHARED_SECRET,
+  termsUpdateJsonLine,
   trackScratchDirs,
   validIntent,
   validLinkageTerms,
@@ -39,8 +41,20 @@ afterEach(() => {
   removeScratchDirs();
 });
 
-/** What a made update looks like on stdout: one line of base64url BODY.MAC. */
+/** A made update: one line of base64url BODY.MAC. */
 const UPDATE = "eyJraW5kIjoidGVybXMtdXBkYXRlIn0.bWFjLXRhZw";
+
+/** What `alcove update --json` prints for {@link UPDATE} saved to its file. */
+const SAVED_LINE = termsUpdateJsonLine(UPDATE, STUB_TERMS_UPDATE_FILE);
+
+const SAVED_FILE = { name: STUB_TERMS_UPDATE_FILE, written: true } as const;
+
+/** What `alcove update --log-level=warn` writes on stderr where it fills an
+ * unset payload.send. */
+const FILLED_SEND_WARNING =
+  "[2026-12-10T09:05:03.250Z] [WARN] [update] linkage_terms.payload.send " +
+  "in /data/alcove.yaml was not set, so it was written with the columns " +
+  "your metadata discloses.";
 
 /** What `alcove update --log-level=warn` writes on stderr where it replaces
  * a stated payload.send, and nothing else on a 0 exit. */
@@ -83,7 +97,7 @@ function managerFor(root: string, stub: NodeJS.ProcessEnv = {}): JobManager {
     dataRoot: root,
     binaryPath: STUB_CLI_PATH,
     jobRendezvousDir: scratchDir("rvz"),
-    childEnv: { STUB_UPDATE_STDOUT: `${UPDATE}\n`, ...stub },
+    childEnv: { STUB_UPDATE_STDOUT: SAVED_LINE, ...stub },
   });
   managers.push(manager);
   return manager;
@@ -115,29 +129,50 @@ describe("the alcove update child", () => {
       "/opt/alcove/index.js",
       "update",
       "--log-level=warn",
+      "--json",
       "--config-file=/data/alcove.yaml",
       "--key-file=/data/.alcove.key",
     ]);
   });
 
-  test("takes one update, with or without its line break", () => {
-    expect(termsUpdateOf(`${UPDATE}\n`)).toBe(UPDATE);
-    expect(termsUpdateOf(UPDATE)).toBe(UPDATE);
+  test("takes one update line, with or without its line break, and the file it names or that it names none", () => {
+    expect(termsUpdateOf(SAVED_LINE)).toEqual({
+      update: UPDATE,
+      file: SAVED_FILE,
+    });
+    expect(termsUpdateOf(SAVED_LINE.slice(0, -1))).toEqual({
+      update: UPDATE,
+      file: SAVED_FILE,
+    });
+    expect(termsUpdateOf(termsUpdateJsonLine(UPDATE))).toEqual({
+      update: UPDATE,
+      file: { written: false },
+    });
   });
 
-  test("takes nothing else as an update", () => {
+  test("takes nothing else as an update line", () => {
     const longest = `${"A".repeat(MAX_ENCODED_TERMS_UPDATE_LENGTH - 2)}.B`;
-    expect(termsUpdateOf(longest)).toBe(longest);
+    expect(termsUpdateOf(termsUpdateJsonLine(longest))?.update).toBe(longest);
+    const line = (fields: Record<string, unknown>) =>
+      JSON.stringify({ version: 1, update: UPDATE, ...fields });
     for (const stdout of [
       "",
       "\n",
-      `A${longest}`,
-      "eyJraW5kIjoidCJ9.bWFj=",
-      "eyJraW5kIjoidCJ9bWFj",
-      "a.b.c",
-      `${UPDATE}\n${UPDATE}\n`,
-      `${UPDATE}\n\n`,
-      `Send this terms update: ${UPDATE}`,
+      `${UPDATE}\n`,
+      termsUpdateJsonLine(`A${longest}`),
+      termsUpdateJsonLine("eyJraW5kIjoidCJ9.bWFj="),
+      termsUpdateJsonLine("a.b.c"),
+      `${SAVED_LINE}${SAVED_LINE}`,
+      `${SAVED_LINE}\n`,
+      "[]",
+      "null",
+      line({ version: 2 }),
+      line({ update: undefined }),
+      line({ updateFile: null }),
+      line({ updateFile: "../alcove.yaml" }),
+      line({ updateFile: ".alcove.key" }),
+      line({ updateFile: "terms-update.txt" }),
+      line({ updateFile: `sub/${STUB_TERMS_UPDATE_FILE}` }),
     ])
       expect(termsUpdateOf(stdout), JSON.stringify(stdout)).toBeUndefined();
   });
@@ -152,13 +187,14 @@ describe("the alcove update child", () => {
         cwd: root,
         childEnv,
       });
-    expect(await run({ STUB_UPDATE_STDOUT: `${UPDATE}\n` })).toEqual({
+    expect(await run({ STUB_UPDATE_STDOUT: SAVED_LINE })).toEqual({
       kind: "made",
       update: UPDATE,
+      file: SAVED_FILE,
       stderrTail: null,
     });
     const warned = await run({
-      STUB_UPDATE_STDOUT: `${UPDATE}\n`,
+      STUB_UPDATE_STDOUT: SAVED_LINE,
       STUB_UPDATE_STDERR: `${REPLACED_SEND_WARNING}\n`,
     });
     expect(warned.kind === "made" ? warned.update : undefined).toBe(UPDATE);
@@ -210,7 +246,7 @@ describe("making a terms update from the opened configuration", () => {
       kind: "made",
       update: UPDATE,
       stderrTail: null,
-      file: { name: expect.stringMatching(/^terms-update-/), written: true },
+      file: SAVED_FILE,
     });
     const { argv, cwd } = JSON.parse(fs.readFileSync(record, "utf8")) as {
       argv: Array<string>;
@@ -219,18 +255,26 @@ describe("making a terms update from the opened configuration", () => {
     expect(argv).toEqual([
       "update",
       "--log-level=warn",
+      "--json",
       `--config-file=${path.join(root, "alcove.yaml")}`,
       `--key-file=${path.join(root, ".alcove.key")}`,
     ]);
     expect(fs.realpathSync(cwd)).toBe(fs.realpathSync(root));
   });
 
-  test("opens the file again where the command filled payload.send, so a later save is not refused", async () => {
+  test("opens the file again where the command filled payload.send, so a later save is not refused, and answers its warning", async () => {
     const root = mountedRoot();
     const filled = documentText(["program_code"]);
-    const manager = managerFor(root, { STUB_UPDATE_CONTENT: filled });
+    const manager = managerFor(root, {
+      STUB_UPDATE_CONTENT: filled,
+      STUB_UPDATE_STDERR: `${FILLED_SEND_WARNING}\n`,
+    });
     manager.openMountedConfiguration();
-    expect((await manager.makeTermsUpdate()).kind).toBe("made");
+    const result = await manager.makeTermsUpdate();
+    expect(result.kind).toBe("made");
+    expect(result.kind === "made" ? String(result.stderrTail) : "").toContain(
+      "was not set, so it was written with the columns",
+    );
     expect(fs.readFileSync(path.join(root, "alcove.yaml"), "utf8")).toBe(
       filled,
     );
@@ -319,94 +363,54 @@ describe("making a terms update from the opened configuration", () => {
   });
 });
 
-describe("the file a made terms update is written to", () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+describe("the file a made terms update is saved to", () => {
+  /** The terms update files in `root`. */
+  const updateFilesIn = (root: string) =>
+    fs.readdirSync(root).filter((name) => name.startsWith("terms-update"));
 
-  test("is a new file in the working folder named for the UTC second, holding the update the command printed", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-12-09T18:33:07.250Z"));
+  test("is the file the command reports, and the console writes none of its own", async () => {
     const root = mountedRoot();
     const manager = managerFor(root);
+    manager.openMountedConfiguration();
+    expect(await manager.makeTermsUpdate()).toMatchObject({
+      kind: "made",
+      update: UPDATE,
+      file: SAVED_FILE,
+    });
+    expect(updateFilesIn(root)).toEqual([]);
+  });
+
+  test("where the command saved none, the update is made and answers its warning", async () => {
+    const root = mountedRoot();
+    const manager = managerFor(root, {
+      STUB_UPDATE_STDOUT: termsUpdateJsonLine(UPDATE),
+      STUB_UPDATE_STDERR:
+        "[WARN] [update] The terms update was not saved to a file: " +
+        "refusing to overwrite /data/terms-update-20261210T090503Z.txt: it " +
+        "already exists.\n",
+    });
     manager.openMountedConfiguration();
     const result = await manager.makeTermsUpdate();
     expect(result).toMatchObject({
       kind: "made",
-      file: { name: "terms-update-20261209T183307Z.txt", written: true },
+      update: UPDATE,
+      file: { written: false },
     });
-    expect(
-      fs.readFileSync(
-        path.join(root, "terms-update-20261209T183307Z.txt"),
-        "utf8",
-      ),
-    ).toBe(UPDATE);
-    expect(
-      await manager.saveOpenedConfigurationSettings({ peerTimeoutMs: 60_000 }),
-    ).toEqual({ kind: "unchanged" });
+    expect(result.kind === "made" ? String(result.stderrTail) : "").toContain(
+      "not saved to a file",
+    );
+    expect(updateFilesIn(root)).toEqual([]);
   });
 
-  test("a second update in the same second overwrites nothing: it is made, and says why it has no file", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-12-09T18:33:07.250Z"));
-    const root = mountedRoot();
-    const manager = managerFor(root);
-    manager.openMountedConfiguration();
-    expect((await manager.makeTermsUpdate()).kind).toBe("made");
-    const second = "c2Vjb25kLXVwZGF0ZQ.bWFjLXR3bw";
-    const managerAgain = managerFor(root, {
-      STUB_UPDATE_STDOUT: `${second}\n`,
-    });
-    managerAgain.openMountedConfiguration();
-    expect(await managerAgain.makeTermsUpdate()).toEqual({
-      kind: "made",
-      update: second,
-      stderrTail: null,
-      file: {
-        name: "terms-update-20261209T183307Z.txt",
-        written: false,
-        reason: "exists",
-      },
-    });
-    expect(
-      fs.readFileSync(
-        path.join(root, "terms-update-20261209T183307Z.txt"),
-        "utf8",
-      ),
-    ).toBe(UPDATE);
-  });
-
-  test.skipIf(process.getuid?.() === 0)(
-    "a folder the console may not write leaves the update made, and says why",
-    async () => {
-      const root = mountedRoot();
-      const manager = managerFor(root);
-      manager.openMountedConfiguration();
-      fs.chmodSync(root, 0o500);
-      try {
-        const result = await manager.makeTermsUpdate();
-        expect(result).toMatchObject({
-          kind: "made",
-          update: UPDATE,
-          file: { written: false, reason: "not-permitted" },
-        });
-      } finally {
-        fs.chmodSync(root, 0o700);
-      }
-      expect(
-        fs.readdirSync(root).filter((name) => name.startsWith("terms-update")),
-      ).toEqual([]);
-    },
-  );
-
-  test("a refused update writes no file", async () => {
+  test("a refused update reports no file", async () => {
     const root = mountedRoot();
     const manager = managerFor(root, { STUB_UPDATE_EXIT_CODE: "64" });
     manager.openMountedConfiguration();
-    expect((await manager.makeTermsUpdate()).kind).toBe("refused");
-    expect(
-      fs.readdirSync(root).filter((name) => name.startsWith("terms-update")),
-    ).toEqual([]);
+    expect(await manager.makeTermsUpdate()).toEqual({
+      kind: "refused",
+      stderrTail: null,
+    });
+    expect(updateFilesIn(root)).toEqual([]);
   });
 });
 

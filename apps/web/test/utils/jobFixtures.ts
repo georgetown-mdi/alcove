@@ -9,6 +9,7 @@ import {
 } from "@alcove/core";
 import { parse as parseYaml } from "yaml";
 
+import { TERMS_UPDATE_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { waitFor } from "@alcove/testkit/waitFor";
 
 import { spawnExchangeJob, spawnZeroSetupJob } from "@jobs/cliDriver";
@@ -44,6 +45,22 @@ export const STUB_CLI_PATH = fileURLToPath(
  * (it is spawned as a process, not loaded as a module).
  */
 export const STUB_CONFIG_FILE_TOKEN = "__CONFIG_FILE__";
+
+/** The name a stubbed `alcove update` reports saving its update to. */
+export const STUB_TERMS_UPDATE_FILE = "terms-update-20261210T090503Z.txt";
+
+/** The stdout of `alcove update --json` for `update`, naming `updateFile`
+ * where given. */
+export function termsUpdateJsonLine(
+  update: string,
+  updateFile?: string,
+): string {
+  return `${JSON.stringify({
+    version: TERMS_UPDATE_OUTPUT_VERSION,
+    update,
+    ...(updateFile !== undefined ? { updateFile } : {}),
+  })}\n`;
+}
 
 /** A base64url shared secret matching the CLI key-file shape (43 chars). */
 /** A run's `createdAt` for a test that stages its artifacts, and the stamp the

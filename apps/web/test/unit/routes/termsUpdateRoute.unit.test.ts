@@ -12,8 +12,10 @@ import { route as TermsUpdateRoute } from "../../../server/console/routes/config
 
 import {
   STUB_CLI_PATH,
+  STUB_TERMS_UPDATE_FILE,
   VALID_SHARED_SECRET,
   tempDataRoot,
+  termsUpdateJsonLine,
   validLinkageTerms,
 } from "../../utils/jobFixtures";
 
@@ -26,12 +28,8 @@ type Handler = (ctx: {
 
 const UPDATE = "eyJraW5kIjoidGVybXMtdXBkYXRlIn0.bWFjLXRhZw";
 
-/** A made update's file the manager could not write. */
-const UNWRITTEN = {
-  name: "terms-update-20261209T183307Z.txt",
-  written: false,
-  reason: "no-space",
-} as const;
+/** A made update the command saved to no file. */
+const UNWRITTEN = { written: false } as const;
 
 const roots: Array<string> = [];
 
@@ -93,72 +91,64 @@ async function post(): Promise<Response> {
 }
 
 describe("POST /api/jobs/config/terms-update", () => {
-  test("answers the update alcove update printed and the file it was written to", async () => {
+  test("answers the update alcove update printed and the file it saved it to", async () => {
     seedManager({
-      STUB_UPDATE_STDOUT: `${UPDATE}\n`,
+      STUB_UPDATE_STDOUT: termsUpdateJsonLine(UPDATE, STUB_TERMS_UPDATE_FILE),
     }).openMountedConfiguration();
     const response = await post();
     expect(response.status).toBe(200);
-    const body = (await response.json()) as {
-      file: { name: string };
-    };
-    expect(body).toStrictEqual({
+    expect(await response.json()).toStrictEqual({
       status: "made",
       update: UPDATE,
-      file: {
-        name: expect.stringMatching(/^terms-update-\d{8}T\d{6}Z\.txt$/),
-        written: true,
-      },
+      file: { name: STUB_TERMS_UPDATE_FILE, written: true },
     });
-    expect(
-      fs.readFileSync(
-        path.join(process.env.JOB_DATA_ROOT as string, body.file.name),
-        "utf8",
-      ),
-    ).toBe(UPDATE);
   });
 
-  test("answers why the file was not written beside the update", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-12-09T18:33:07Z"));
-    try {
-      seedManager({
-        STUB_UPDATE_STDOUT: `${UPDATE}\n`,
-      }).openMountedConfiguration();
-      fs.mkdirSync(
-        path.join(
-          process.env.JOB_DATA_ROOT as string,
-          "terms-update-20261209T183307Z.txt",
-        ),
-      );
-      expect(await (await post()).json()).toStrictEqual({
-        status: "made",
-        update: UPDATE,
-        file: {
-          name: "terms-update-20261209T183307Z.txt",
-          written: false,
-          reason: "exists",
-        },
-      });
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  test("answers the warning alcove update wrote beside the update it printed", async () => {
+  test("answers that the command saved no file, beside its warning saying why", async () => {
     seedManager({
-      STUB_UPDATE_STDOUT: `${UPDATE}\n`,
+      STUB_UPDATE_STDOUT: termsUpdateJsonLine(UPDATE),
       STUB_UPDATE_STDERR:
-        "[WARN] [update] linkage_terms.payload.send in alcove.yaml named " +
-        "other columns than its metadata sends.\n",
+        "[WARN] [update] The terms update was not saved to a file: " +
+        "refusing to overwrite terms-update-20261210T090503Z.txt: it " +
+        "already exists.\n",
     }).openMountedConfiguration();
-    const response = await post();
-    expect(response.status).toBe(200);
-    const body = (await response.json()) as Record<string, unknown>;
-    expect(body.status).toBe("made");
-    expect(body.update).toBe(UPDATE);
-    expect(body.cliWarning).toMatch(/named other columns/);
+    const body = (await (await post()).json()) as Record<string, unknown>;
+    expect(body).toMatchObject({
+      status: "made",
+      update: UPDATE,
+      file: { written: false },
+    });
+    expect(body.cliWarning).toMatch(/not saved to a file/);
   });
+
+  test.each([
+    [
+      "replaced",
+      "linkage_terms.payload.send in alcove.yaml named other columns than " +
+        "its metadata sends.",
+      /named other columns/,
+    ],
+    [
+      "filled",
+      "linkage_terms.payload.send in alcove.yaml was not set, so it was " +
+        "written with the columns your metadata discloses.",
+      /was not set, so it was written/,
+    ],
+  ])(
+    "answers the warning alcove update wrote where it %s payload.send",
+    async (_label, warning, shown) => {
+      seedManager({
+        STUB_UPDATE_STDOUT: termsUpdateJsonLine(UPDATE, STUB_TERMS_UPDATE_FILE),
+        STUB_UPDATE_STDERR: `[WARN] [update] ${warning}\n`,
+      }).openMountedConfiguration();
+      const response = await post();
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as Record<string, unknown>;
+      expect(body.status).toBe("made");
+      expect(body.update).toBe(UPDATE);
+      expect(body.cliWarning).toMatch(shown);
+    },
+  );
 
   test("answers a refusal with the command's labelled message", async () => {
     seedManager({

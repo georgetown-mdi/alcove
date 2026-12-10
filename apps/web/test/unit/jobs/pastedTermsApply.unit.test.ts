@@ -36,6 +36,7 @@ import { MAX_TERMS_APPLY_BODY_BYTES } from "@jobs/routeSupport";
 import {
   STUB_CLI_PATH,
   VALID_SHARED_SECRET,
+  termsUpdateJsonLine,
   trackScratchDirs,
   validIntent,
   validLinkageTerms,
@@ -457,7 +458,9 @@ describe("previewing a pasted terms update against the opened configuration", ()
     const root = mountedRoot();
     const manager = managerFor(root, {
       STUB_UPDATE_DELAY_MS: "300",
-      STUB_UPDATE_STDOUT: "eyJraW5kIjoidGVybXMtdXBkYXRlIn0.bWFjLXRhZw\n",
+      STUB_UPDATE_STDOUT: termsUpdateJsonLine(
+        "eyJraW5kIjoidGVybXMtdXBkYXRlIn0.bWFjLXRhZw",
+      ),
     });
     manager.openMountedConfiguration();
     const making = manager.makeTermsUpdate();
@@ -472,7 +475,9 @@ describe("previewing a pasted terms update against the opened configuration", ()
     const manager = managerFor(root, {
       STUB_APPLY_DELAY_MS: "300",
       STUB_UPDATE_DELAY_MS: "0",
-      STUB_UPDATE_STDOUT: "eyJraW5kIjoidGVybXMtdXBkYXRlIn0.bWFjLXRhZw\n",
+      STUB_UPDATE_STDOUT: termsUpdateJsonLine(
+        "eyJraW5kIjoidGVybXMtdXBkYXRlIn0.bWFjLXRhZw",
+      ),
       STUB_UPDATE_CONTENT: documentText("2026-12-09"),
     });
     manager.openMountedConfiguration();
@@ -582,7 +587,9 @@ describe("applying a pasted terms update to the opened configuration", () => {
     const manager = managerFor(root, {
       STUB_APPLY_LOG_FILE: log,
       STUB_APPLY_DRY_RUN_STATES_CONFIG: "1",
-      STUB_UPDATE_STDOUT: "eyJraW5kIjoidGVybXMtdXBkYXRlIn0.bWFjLXRhZw\n",
+      STUB_UPDATE_STDOUT: termsUpdateJsonLine(
+        "eyJraW5kIjoidGVybXMtdXBkYXRlIn0.bWFjLXRhZw",
+      ),
       STUB_UPDATE_CONTENT: documentText("2026-12-09"),
     });
     manager.openMountedConfiguration();
@@ -764,7 +771,9 @@ describe("applying a pasted terms update to the opened configuration", () => {
     const root = mountedRoot();
     const manager = managerFor(root, {
       STUB_UPDATE_DELAY_MS: "300",
-      STUB_UPDATE_STDOUT: "eyJraW5kIjoidGVybXMtdXBkYXRlIn0.bWFjLXRhZw\n",
+      STUB_UPDATE_STDOUT: termsUpdateJsonLine(
+        "eyJraW5kIjoidGVybXMtdXBkYXRlIn0.bWFjLXRhZw",
+      ),
     });
     manager.openMountedConfiguration();
     const making = manager.makeTermsUpdate();

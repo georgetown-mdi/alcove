@@ -631,29 +631,37 @@ Each of these is refused by name (exit 64), and nothing is written. Change it in
 ## Changing the terms of an established partnership
 
 ```sh
-alcove update [--config-file FILE] [--key-file FILE]
+alcove update [--config-file FILE] [--key-file FILE] [--json]
 alcove apply [--config-file FILE] [--key-file FILE] [--consent-to-terms | --dry-run] UPDATE
 ```
 
-Once a partnership is set up with `alcove invite` and `alcove accept`, either party can change its linkage terms or the columns it discloses without re-inviting: no new shared secret, and no change to either party's connection block. One party edits its own configuration and runs `alcove update`; the other runs `alcove apply` on what it prints.
+Once a partnership is set up with `alcove invite` and `alcove accept`, either party can change its linkage terms or the columns it discloses without re-inviting: no new shared secret, and no change to either party's connection block. One party edits its own configuration and runs `alcove update`; the other runs `alcove apply` on the file it saves.
 
 ### Making an update
 
 1. **Edit your configuration.** Change `linkage_terms`, or the `metadata` that decides which of your columns are disclosed, in the `alcove.yaml` you exchange with this partner.
-2. **Run `alcove update`.** It reads that configuration and the key file beside it, and prints a terms update to stdout. The update holds your linkage terms and the names of the columns you disclose, authenticated under the shared secret in your key file. It holds no secret, no credential, and no connection details.
-3. **Send the update to your partner.** Any channel that delivers it unchanged will do: an altered update is refused when it is applied.
+2. **Run `alcove update`.** It reads that configuration and the key file beside it, prints a terms update to stdout, and saves it to a new file beside the configuration. The update holds your linkage terms and the names of the columns you disclose, authenticated under the shared secret in your key file. It holds no secret, no credential, and no connection details.
+3. **Send the file, or the update, to your partner.** Any channel that delivers it unchanged will do: an altered update is refused when it is applied. On the command line your partner runs `alcove apply @<file>`; in the console they choose the file in the folder that holds their `alcove.yaml`; in the web app they paste the update on their exchange's page.
+
+The file is named `terms-update-` and the UTC time the update was made, to the second, for example `terms-update-20261210T090503Z.txt`. It holds the update and a line break, and only its owner can read it. It is written only where nothing is at that name, so a second update made in the same second overwrites nothing: that update is still printed, and a warning on stderr says it was not saved to a file. Any other failure to write the file is warned about the same way.
 
 Before the update is printed, the command:
 
 - runs the checks an [offline invitation](#offline-invitation) made from the same configuration runs, so it refuses terms your own next exchange would refuse
 - makes `linkage_terms.payload.send` name the columns your `metadata` discloses, as an offline invitation does, so the update states the columns you send:
-  - where your configuration leaves `payload.send` unset, it is written, and stderr says so
+  - where your configuration leaves `payload.send` unset, it is written, and a warning on stderr says so
   - where `payload.send` names other columns, it is replaced, and a warning on stderr says so; to send other columns, change `is_payload` or `role` in your `metadata` and run `alcove update` again
   - where it already names those columns, the file is not changed
 
-In each case stdout holds only the update.
+In each case stdout holds only the update. With `--json`, stdout holds one JSON line instead, for a program that runs the command, such as the [console](CONSOLE.md#changing-the-terms-with-your-partner): the update and the name of the file it was saved to, for example:
 
-It refuses (exit 64) when there is no configuration or key file at the paths, when the configuration has no `linkage_terms.identity`, or when the shared secret in the key file has expired. An expired secret cannot authenticate an update; re-establish the partnership as in [Out-of-sync tokens](#out-of-sync-tokens) instead. Because making the update writes `linkage_terms.payload.send` where it is unset or names other columns, the command also refuses, naming the line, where that write meets a YAML anchor, alias, or merge key ([Configuration](#configuration)), and prints nothing.
+```json
+{"version":1,"update":"eyJ...Q.bWF...w","updateFile":"terms-update-20261210T090503Z.txt"}
+```
+
+`updateFile` is left out where the update was not saved to a file. The line's fields and its version: [CLI_EVENTS.md](spec/CLI_EVENTS.md#the-terms-update-line).
+
+It refuses (exit 64) when there is no configuration or key file at the paths, when the configuration has no `linkage_terms.identity`, or when the shared secret in the key file has expired. An expired secret cannot authenticate an update; re-establish the partnership as in [Out-of-sync tokens](#out-of-sync-tokens) instead. Because making the update writes `linkage_terms.payload.send` where it is unset or names other columns, the command also refuses, naming the line, where that write meets a YAML anchor, alias, or merge key ([Configuration](#configuration)), and neither prints nor saves an update.
 
 Until your partner applies the update, an exchange between you meets the difference as a [change to your terms](#when-your-partners-terms-change): your partner's run asks at a terminal and refuses unattended.
 
