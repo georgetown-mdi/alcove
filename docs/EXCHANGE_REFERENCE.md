@@ -21,7 +21,7 @@ An exchange specification has four top-level components:
 | `metadata` | no | Descriptions of input fields and their roles |
 | `standardization` | no | Data cleaning and standardizing transformations applied before linkage |
 
-Beside them sit the optional top-level blocks [`authentication`](#authentication), [`signing`](#signing), [`retention_disposition`](#retention_disposition), [`include_own_columns`](#include_own_columns), [`include_matching_key`](#include_matching_key), [`csv_delimiter`](#csv_delimiter), [`format_version`](#format_version) and [`about`](#about), and the terms enforcement record [`expected_partner_deduplicate`](#expected_partner_deduplicate). A key the configuration schema does not read is rejected when the configuration is read, at any level: at the top level, and inside any block, such as `linkage_terms`, a `linkage_fields` entry, `connection` and its `server` and `options`, `metadata`, `standardization`, `authentication`, and `signing`, except the keys of `connection.provider_options`. The error names the key and the block holding it, and no exchange runs until it is corrected. `alcove invite`, `alcove update`, and `alcove verify-receipt --partner-terms` read only the blocks they use, so a key outside those is refused by the file's next whole-file read (`alcove exchange`, `alcove apply`). What this means when a file written by a newer web application is loaded by an older CLI: [EXCHANGE_FILE.md](spec/EXCHANGE_FILE.md#what-an-older-cli-does-with-a-newer-file).
+Beside them sit the optional top-level blocks [`authentication`](#authentication), [`signing`](#signing), [`key_store`](#key-store), [`retention_disposition`](#retention_disposition), [`include_own_columns`](#include_own_columns), [`include_matching_key`](#include_matching_key), [`csv_delimiter`](#csv_delimiter), [`format_version`](#format_version) and [`about`](#about), and the terms enforcement record [`expected_partner_deduplicate`](#expected_partner_deduplicate). A key the configuration schema does not read is rejected when the configuration is read, at any level: at the top level, and inside any block, such as `linkage_terms`, a `linkage_fields` entry, `connection` and its `server` and `options`, `metadata`, `standardization`, `authentication`, `signing`, and `key_store`, except the keys of `connection.provider_options`. The error names the key and the block holding it, and no exchange runs until it is corrected. `alcove invite`, `alcove update`, and `alcove verify-receipt --partner-terms` read only the blocks they use, so a key outside those is refused by the file's next whole-file read (`alcove exchange`, `alcove apply`). What this means when a file written by a newer web application is loaded by an older CLI: [EXCHANGE_FILE.md](spec/EXCHANGE_FILE.md#what-an-older-cli-does-with-a-newer-file).
 
 ## File references
 
@@ -1409,6 +1409,52 @@ A receipt is accepted only if the identity the partner used in its agreed terms 
 
 ---
 
+## Key store
+
+*Type:* object  
+*Required:* no  
+*Applies to:* `alcove exchange`, on all channels
+
+Optional. Names where `alcove exchange` keeps the shared secret in place of the key file: one secret in a Vault or OpenBao KV version 2 engine. It is for a scheduled job with no writable volume, such as a Kubernetes CronJob ([Keeping the key in Vault](DEPLOYMENT.md#keeping-the-key-in-vault)). Without the block, the key file stays where the shared secret lives.
+
+The secret holds the key file's contents as its one field, `key_file`. A run reads it before it connects and writes each change back to it: the rotated secret, and the markers a key file records ([A key exchange that stopped partway](CLI.md#a-key-exchange-that-stopped-partway)). The key file at `--key-file` is neither read nor written. The block holds no credential: the run signs in with a token file its platform supplies.
+
+```yaml
+key_store:
+  backend: vault
+  address: https://vault.example.org:8200
+  path: alcove/agency-b
+  auth:
+    method: kubernetes
+    role: alcove-agency-b
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `backend` | string | yes | `vault`, for a Vault or OpenBao server |
+| `address` | string | yes | The server, as an `http` or `https` url with a host and an optional port, such as `https://vault.example.org:8200`. A path, a query, or a user name in it is refused |
+| `mount` | string | no | Where the KV version 2 engine is mounted; `secret` when absent |
+| `path` | string | yes | The secret's path under that mount, such as `alcove/agency-b`: segments of letters, digits, `_`, `.` and `-` joined by `/`, none of them `.` or `..` |
+| `auth.method` | string | yes | How the run signs in; `kubernetes` is the one method |
+| `auth.role` | string | yes | The Vault role bound to the pod's service account |
+| `auth.mount` | string | no | Where the Kubernetes auth method is mounted; `kubernetes` when absent |
+| `auth.service_account_token` | string (`@path`) | no | The service account token's file, as an [`@`-file reference](#file-references); `@/var/run/secrets/kubernetes.io/serviceaccount/token` when absent. A value not starting with `@` is refused |
+
+The sign-in methods:
+
+- **`kubernetes`**: Vault exchanges the token Kubernetes mounts into every pod for a short-lived Vault token, so no long-lived Vault credential has to be stored anywhere the job can read it.
+
+The block is validated strictly, as `authentication` and `signing` are. What a run does with it:
+
+- **A secret holding no version** (never written, or its latest version deleted) stops the run, exit 64, naming the secret. [`alcove exchange --invitation`](CLI.md#provisioning-the-key-file-from-an-invitation) writes its first version instead, and is refused while the secret holds a key, as it is over an existing key file.
+- **Every write is a check-and-set** naming the version this run last read or wrote. A secret that changed in between, because another copy of this exchange ran, refuses the write. The run reports that as a failed save of the rotated secret, exit 69, with the recovery in [Out-of-sync tokens](CLI.md#out-of-sync-tokens).
+- **A sign-in or read the server refuses** stops the run before it connects, exit 64, naming the server, the secret or the role. A server that cannot be reached exits 69.
+- **Nothing of the shared secret or of either token** reaches a log or an error message. An error message quotes Vault's own error text only where that text repeats nothing the run sent.
+
+Only `alcove exchange` reads the block. `alcove doctor relay` and `alcove enroll-relay` refuse a configuration that holds one, exit 64, and `alcove invite` and `alcove accept` write a key file whatever it says.
+
+---
+
 ## Retention and disposition
 
 Optional. A self-facing operator note for the [self-attested exchange record](spec/EXCHANGE_RECORD.md): where this party files its copy of the result and under what retention schedule it is held or disposed of. It is purely local -- written into **this** party's record only, never swapped with the partner, cross-checked, or folded into the agreed-terms hash (unlike [linkage terms](#linkage-terms)) -- so the two parties' notes are independent and need not match. Metadata only: it must contain no protected, linkage-field, or payload value.
@@ -1927,6 +1973,7 @@ The cells:
 | `signing.identity_file` | authored (`alcove config set`, only where the file names none) | carried with a notice (a signed run waits for converting, which replaces it with a location you pick in the console) | carried (the browser opens no file it names; imported with its key file, you load the identity yourself or choose one already in the browser; the export names the file this browser offered where the configuration named none) |
 | `signing.partner_fingerprint` | authored (pinned on first contact) | authored (recorded on accept, or pinned on first contact by any run but one of an opened SFTP or shared-folder file; shown on the receipts card, with no control) | carried (the fingerprint a run checks the partner against, once imported with its key file), and authored where none is set (pinned on first contact) |
 | **Other top-level settings** | | | |
+| `key_store` | carried | carried with a notice | refused |
 | `retention_disposition` | authored (`alcove config set`) | authored | authored |
 | `include_own_columns` | authored (`alcove config set`) | authored | authored |
 | `include_matching_key` | authored (`--include-matching-key` overrides it for one run) | authored | carried |

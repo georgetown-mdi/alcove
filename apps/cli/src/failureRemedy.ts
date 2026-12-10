@@ -35,6 +35,7 @@ import {
 
 import { raiseInactivityLimit } from "./connection/timeoutGuidance";
 import { OUT_OF_SYNC_TOKENS_DOC_URL } from "./docLinks";
+import type { KeyStore } from "./keyStore";
 
 /**
  * Which flag bounds this run's wait for the partner: `--accept-timeout` for an
@@ -494,6 +495,11 @@ export type KeyFileWriteFailureKind =
   | "partner-store"
   | "partner-store-no-heal";
 
+const KEY_STORE_FIX =
+  "Fix the key store's address, its sign-in, or its access policy " +
+  "(a write that another copy of this exchange changed first is " +
+  "refused: stop that copy)";
+
 const PARTNER_STORE_PREAMBLE =
   "Your partner could not save the new shared secret, so the exchange " +
   "stopped. This side had already saved it to ";
@@ -567,6 +573,22 @@ const KEY_FILE_WRITE_FAILURES: {
   },
 };
 
+// The key file's wording in KEY_FILE_WRITE_FAILURES, as a key store other
+// than the key file states it.
+const KEY_STORE_WORDS: ReadonlyArray<readonly [string, string]> = [
+  ["in the key file at ", "in "],
+  ["the key file may still", "the key store may still"],
+  ["fix the key file's location or permissions", KEY_STORE_FIX.toLowerCase()],
+  ["Fix the key file's location or permissions", KEY_STORE_FIX],
+];
+
+function inKeyStoreWords(text: string): string {
+  return KEY_STORE_WORDS.reduce(
+    (words, [file, store]) => words.replace(file, store),
+    text,
+  );
+}
+
 /**
  * The failure of the `kind` write to the key file at `keyFilePath`: what
  * happened, the path marked as operator-supplied text, the write's own
@@ -575,13 +597,21 @@ const KEY_FILE_WRITE_FAILURES: {
  */
 export function keyFileWriteFailure(
   kind: KeyFileWriteFailureKind,
-  keyFilePath: string,
+  keyFilePath: string | KeyStore,
   reason?: string,
 ): Error {
-  const { preamble, step } = KEY_FILE_WRITE_FAILURES[kind];
+  const inFile = typeof keyFilePath === "string" || keyFilePath.kind === "file";
+  const location =
+    typeof keyFilePath === "string" ? keyFilePath : keyFilePath.location;
+  const { preamble, step } = inFile
+    ? KEY_FILE_WRITE_FAILURES[kind]
+    : {
+        preamble: inKeyStoreWords(KEY_FILE_WRITE_FAILURES[kind].preamble),
+        step: inKeyStoreWords(KEY_FILE_WRITE_FAILURES[kind].step),
+      };
   const after = reason === undefined ? step : `: ${reason}${step}`;
   const message = messageWithOperatorText`${preamble}${operatorSuppliedText(
-    keyFilePath,
+    location,
   )}${after}`;
   return markStatesItsOwnNextStep(
     keepOperatorSuppliedText(new Error(message.text), message),

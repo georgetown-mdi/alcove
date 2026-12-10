@@ -11,7 +11,11 @@ import {
   redactAndRenderOperatorSuppliedText,
   UsageError,
 } from "@alcove/core";
-import type { ExchangeDataSpec, FileSyncOptions } from "@alcove/core";
+import type {
+  ExchangeDataSpec,
+  FileSyncOptions,
+  KeyStoreConfig,
+} from "@alcove/core";
 
 import { applyConnectionOverrides, assertNoConfigPlaceholder } from "../config";
 import {
@@ -20,6 +24,7 @@ import {
   rotationInFlightNotice,
   type KeyFile,
 } from "../keyFile";
+import type { KeyStore } from "../keyStore";
 import {
   connectionOverridesFrom,
   warnConnectionPerPollShortInterval,
@@ -34,6 +39,7 @@ import { resolveExchangeSpecRefs } from "../util/atSignRefs";
 
 import {
   describeConfigSchemaError,
+  loadConfigKeyStore,
   readConfigDocument,
   type ConfigDocumentFailure,
 } from "./loaders";
@@ -126,6 +132,11 @@ const MISSING_KEY_FILE_REMEDY =
   "invitation) or 'alcove accept' (accept a partner's invitation); both " +
   "write a .alcove.key.";
 
+/** What {@link loadConfig} states behind a key store holding no key. */
+const MISSING_STORED_KEY_REMEDY =
+  " holds no key. Store a key file's contents in it as its key_file field, " +
+  "or run 'alcove exchange --invitation' once to write it there.";
+
 /** What {@link loadConfig} states behind an expired secret's key-file path. */
 const EXPIRED_SECRET_REMEDY =
   " and cannot be used; no exchange was attempted. Both parties must " +
@@ -207,7 +218,10 @@ type LoadedExchangeConfig = {
 /**
  * Read and validate the configuration and key file `options` name. With
  * `invitedKeyFile`, the key decoded from `--invitation` and not yet written,
- * that key stands in for the key file and nothing is read from its path.
+ * that key stands in for the key file and nothing is read from its path. With
+ * `stored`, the key store the configuration's `key_store` block names and what
+ * the caller read from it, that store stands in for the key file; a
+ * configuration naming a `key_store` without it is refused.
  *
  * @throws {UsageError} for any failure to load them (exit 64), since nothing
  *   here touches a transport: a failure raised as some other class is wrapped
@@ -217,9 +231,10 @@ type LoadedExchangeConfig = {
 export function loadConfig(
   options: ExchangeConfigOptions,
   invitedKeyFile?: KeyFile,
+  stored?: StoredKey,
 ): LoadedExchangeConfig {
   try {
-    return readExchangeConfig(options, invitedKeyFile);
+    return readExchangeConfig(options, invitedKeyFile, stored);
   } catch (err) {
     const failureClass = classifyFailure(err);
     if (failureClass === "usage-error" || failureClass === "internal-fault")
@@ -234,9 +249,29 @@ export function loadConfig(
   }
 }
 
+/**
+ * The `key_store` block of the configuration `options` names, read ahead of
+ * {@link loadConfig} so the key can be read from it first; a file that cannot
+ * be read or parsed is refused as {@link loadConfig} refuses it.
+ */
+export function loadKeyStoreConfig(
+  options: Pick<ExchangeConfigOptions, "configFile">,
+): KeyStoreConfig | undefined {
+  return loadConfigKeyStore(options.configFile, (failure) =>
+    configReadRefusal(options.configFile, failure),
+  );
+}
+
+/** A key store other than the key file, and what was read from it. */
+export interface StoredKey {
+  store: KeyStore;
+  keyFile: KeyFile | undefined;
+}
+
 function readExchangeConfig(
   options: ExchangeConfigOptions,
   invitedKeyFile: KeyFile | undefined,
+  stored: StoredKey | undefined,
 ): LoadedExchangeConfig {
   const log = getLogger("exchange");
 
@@ -282,8 +317,15 @@ function readExchangeConfig(
   const {
     connection: baseConn,
     authentication: specAuth,
+    keyStore: keyStoreConfig,
     ...exchangeDataSpec
   } = resolvedSpec;
+  if (keyStoreConfig !== undefined && stored === undefined) {
+    const message = messageWithOperatorText`config file ${operatorSuppliedText(
+      options.configFile,
+    )} keeps the shared secret in Vault (key_store), which only 'alcove exchange' reads. Run this command with a configuration that names no key_store and the key file beside it.`;
+    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+  }
   log.info(
     "loaded exchange spec from",
     redactAndRenderOperatorSuppliedText(
@@ -401,7 +443,9 @@ function readExchangeConfig(
 
   let keyData: KeyFile | undefined;
   try {
-    keyData = invitedKeyFile ?? loadKeyFile(options.keyFile);
+    keyData =
+      invitedKeyFile ??
+      (stored === undefined ? loadKeyFile(options.keyFile) : stored.keyFile);
   } catch (err) {
     // A malformed existing key file is bad input the operator must fix or
     // re-provision (exit 64), the same classification saveKeyFile gives a
@@ -419,11 +463,17 @@ function readExchangeConfig(
   // A missing key file is a configuration problem (exit 64), consistent with
   // the missing-config case above.
   if (keyData === undefined) {
-    const message = messageWithOperatorText`key file ${operatorSuppliedText(
-      options.keyFile,
-    )}${MISSING_KEY_FILE_REMEDY}`;
+    const message =
+      stored === undefined
+        ? messageWithOperatorText`key file ${operatorSuppliedText(
+            options.keyFile,
+          )}${MISSING_KEY_FILE_REMEDY}`
+        : messageWithOperatorText`${operatorSuppliedText(
+            stored.store.location,
+          )}${MISSING_STORED_KEY_REMEDY}`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
+  const keyLocation = stored?.store.location ?? options.keyFile;
   // Hard stop on an already-expired token before any dataset prep, connection, or
   // PAKE handshake. The `expires` in the key file is authoritative regardless of
   // token_max_age_days -- it may be an invitation token's short lifetime or a
@@ -439,13 +489,16 @@ function readExchangeConfig(
     // message a definite string rather than risk rendering "undefined".
     const expiredAt = keyData.expires ?? "(unknown)";
     const message = messageWithOperatorText`the shared secret in ${operatorSuppliedText(
-      options.keyFile,
+      keyLocation,
     )} expired at ${expiredAt}${EXPIRED_SECRET_REMEDY}`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
   if (keyData.rotationInFlightSince !== undefined)
     log.warn(
-      rotationInFlightNotice(options.keyFile, keyData.rotationInFlightSince),
+      rotationInFlightNotice(
+        stored?.store ?? options.keyFile,
+        keyData.rotationInFlightSince,
+      ),
     );
   const authPersist: AuthPersist = {
     // Operator-policy fields parsed from the YAML `authentication` block (today,
@@ -456,6 +509,7 @@ function readExchangeConfig(
     sharedSecret: keyData.sharedSecret,
     expires: keyData.expires,
     keyFilePath: options.keyFile,
+    ...(stored !== undefined && { keyStore: stored.store }),
     ...(invitedKeyFile !== undefined && { keyFileWrittenThisRun: true }),
     ...(keyData.previousSharedSecret !== undefined && {
       previousSharedSecret: keyData.previousSharedSecret,

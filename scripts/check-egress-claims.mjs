@@ -119,6 +119,12 @@ export const ALLOWLIST = [
       "the invitation relay's registrar in core's @internal command-line export fixtures, exported for tests through packages/core/src/testing.ts; a reserved documentation domain, never dialed",
   },
   {
+    url: "https://vault.example.org:8200",
+    match: "exact",
+    reason:
+      "the example form inside the key_store schema's refusal of a malformed Vault address, and the init template's commented key_store example; a reserved documentation domain shown to the operator, never dialed",
+  },
+  {
     url: "https://app.example.org/",
     match: "exact",
     reason:

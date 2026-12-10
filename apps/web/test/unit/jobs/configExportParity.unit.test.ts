@@ -894,7 +894,9 @@ describe("the sftp credential paths a loaded configuration keeps in the export",
 });
 
 describe("the blocks the export holds from the mounted document are pinned", () => {
-  test("authentication and the informational about block are the only blocks held outside the composed ones", () => {
+  // key_store is held as read: its schema admits no credential value, only an
+  // @path reference to the token file the platform mounts.
+  test("authentication, the informational about block and key_store are the only blocks held outside the composed ones", () => {
     const held = Object.keys(ExchangeSpecSchema.shape)
       .map((key) => snakeizeKey(key))
       .filter((key) => !COMPOSED_BLOCKS.has(key))
@@ -906,6 +908,6 @@ describe("the blocks the export holds from the mounted document are pinned", () 
         "ExchangeSpecSchema must be either composed by this console or added " +
         "to the load's credential-name refusals (credentialFieldsNotAdopted) " +
         "before it may be held.",
-    ).toEqual(["about", "authentication"]);
+    ).toEqual(["about", "authentication", "key_store"]);
   });
 });

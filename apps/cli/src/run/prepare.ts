@@ -43,6 +43,7 @@ import {
 import type { ProviderTurnRun } from "../connection/webrtc/providerTurn";
 import { assertFirstRoundFits } from "../firstRoundFits";
 import { preflightKeyFilePath } from "../keyFilePreflight";
+import { fileKeyStore, type KeyStore } from "../keyStore";
 import type {
   AuthPersist,
   FileSyncRuntimeOptions,
@@ -282,6 +283,7 @@ export function fileSyncInactivityTimeoutMs(
 /** What {@link checkRunLocalInputs} resolves, for the transport to be built from. */
 interface RunLocalInputs {
   trimmedKeyFilePath?: string;
+  keyStore?: KeyStore;
   webRtcDial?: WebRtcDial;
   runRelayCredential?: RelayCredential;
 }
@@ -432,9 +434,16 @@ async function checkRunLocalInputs(params: {
     // presented, so a misconfiguration fails here rather than at
     // saveKeyFile post-handshake, before the partner could be left holding
     // a rotated token this side cannot persist. The trimmed path is the one
-    // saveKeyFile writes after the handshake.
-    trimmedKeyFilePath = preflightKeyFilePath(auth.keyFilePath, log);
+    // saveKeyFile writes after the handshake. A key store other than the key
+    // file was read when the configuration loaded, and no key file is written.
+    if (auth.keyStore === undefined)
+      trimmedKeyFilePath = preflightKeyFilePath(auth.keyFilePath, log);
   }
+  const keyStore =
+    auth?.keyStore ??
+    (trimmedKeyFilePath === undefined
+      ? undefined
+      : fileKeyStore(trimmedKeyFilePath));
   // The memory check reads only the record count, so it is decided before the
   // first-round count walks the input.
   if (!memoryBudgetReported)
@@ -445,7 +454,7 @@ async function checkRunLocalInputs(params: {
   await withFirstRoundCountDisplay({ verbosity, logFile, log }, (report) =>
     assertFirstRoundFits(prepared, report),
   );
-  if (connection.channel !== "webrtc") return { trimmedKeyFilePath };
+  if (connection.channel !== "webrtc") return { trimmedKeyFilePath, keyStore };
   // Resolve the rendezvous -- broker location, ICE servers, role, and the
   // secret both ids derive from -- here rather than at the dial, so a
   // misconfigured connection fails with no socket opened and no id
@@ -468,6 +477,7 @@ async function checkRunLocalInputs(params: {
   );
   return {
     trimmedKeyFilePath,
+    keyStore,
     runRelayCredential,
     webRtcDial:
       previousSharedSecret !== undefined ||
@@ -641,6 +651,8 @@ export async function preflightRun(options: {
  */
 export interface PreparedTransport {
   trimmedKeyFilePath?: string;
+  /** Where the run keeps the rotated secret; set whenever the run authenticates. */
+  keyStore?: KeyStore;
   webRtcDial?: WebRtcDial;
   client?: LocalFSClient | SSH2SFTPClientAdapter;
   fileSync?: FileSyncConnection;
@@ -786,6 +798,7 @@ export async function prepareTransport(
     emit,
   });
   build.trimmedKeyFilePath = checked.trimmedKeyFilePath;
+  build.keyStore = checked.keyStore;
   for (const warning of runFilesInSharedFolderWarnings({
     connection,
     output,

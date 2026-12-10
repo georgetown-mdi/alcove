@@ -2,6 +2,7 @@ import fs from "node:fs";
 
 import type {
   ConnectionConfigAwaitingAddress,
+  KeyStoreConfig,
   LinkageTerms,
   Metadata,
   ProvisionedServerAddress,
@@ -17,6 +18,7 @@ import {
   rawDecodeErrorDescription,
   redactAndRenderOperatorSuppliedText,
   safeParseConnectionConfigAwaitingAddress,
+  safeParseKeyStoreConfig,
   safeParseSigningConfig,
   safeParseLinkageTermsTheReaderWrote,
   safeParseMetadataTheReaderWrote,
@@ -634,6 +636,40 @@ export function loadConfigSigning(
           result.error.issues.map((issue) => ({
             ...issue,
             path: ["signing", ...issue.path],
+          })),
+          "camelized",
+        ),
+    );
+  return result.data;
+}
+
+/**
+ * The `key_store` block of the config at `configPath`, validated through its
+ * schema, or `undefined` where the config states none or no file is there. A
+ * block that fails the schema is a {@link UsageError}, as the whole-file read
+ * refuses it.
+ */
+export function loadConfigKeyStore(
+  configPath: string,
+  refusal?: (failure: ConfigDocumentFailure) => Error,
+): KeyStoreConfig | undefined {
+  const raw = readConfigDocument(configPath, {
+    whenMissing: "absent",
+    ...(refusal !== undefined && { refusal }),
+  });
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw))
+    return undefined;
+  const block = (raw as Record<string, unknown>)["key_store"];
+  if (block === undefined) return undefined;
+  const result = safeParseKeyStoreConfig(block);
+  if (!result.success)
+    throw configFileRefusal(
+      configPath,
+      "has an invalid key_store block: " +
+        describeSchemaIssues(
+          result.error.issues.map((issue) => ({
+            ...issue,
+            path: ["key_store", ...issue.path],
           })),
           "camelized",
         ),

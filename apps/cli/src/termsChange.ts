@@ -25,6 +25,7 @@ import {
   termsDeltaSections,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   markStatesItsOwnNextStep,
+  UsageError,
 } from "@alcove/core";
 import type {
   Displayable,
@@ -49,6 +50,7 @@ import {
 } from "./invitationDisplay";
 import { DEFAULT_KEY_PATH } from "./keyFile";
 import { recordTermsChangeNotTaken } from "./termsChangeNotTaken";
+import type { KeyStore } from "./keyStore";
 import { readPartnershipSecret } from "./termsUpdateFiles";
 import { promptConfirm } from "./util/prompt";
 
@@ -205,13 +207,25 @@ function notTaken<E extends Error>(
  * paths, a configuration key, and fixed text: exit 64, event category
  * `config`.
  */
+async function storedPartnershipSecret(keyStore: KeyStore): Promise<string> {
+  const stored = await keyStore.load();
+  if (stored === undefined)
+    throw new UsageError(
+      `${keyStore.location} holds no key to authenticate a terms update. ` +
+        "Store the key again, then run the exchange.",
+    );
+  return stored.sharedSecret;
+}
+
 export function termsChangeHandler(params: {
   configPath: string;
   keyPath: string;
+  /** Where the key is kept, where the configuration names a key store. */
+  keyStore?: KeyStore;
   interactive: boolean;
   log: ReturnType<typeof getLogger>;
 }): (change: TermsChange) => Promise<void> {
-  const { configPath, keyPath, interactive, log } = params;
+  const { configPath, keyPath, keyStore, interactive, log } = params;
   return async (change) => {
     const emit = consentSurfaceSink({
       log,
@@ -272,7 +286,9 @@ export function termsChangeHandler(params: {
     const proposalPath = termsProposalPath(configPath);
     const proposal = await encodeTermsUpdate(
       { linkageTerms: change.partnerTerms },
-      readPartnershipSecret(keyPath),
+      keyStore === undefined
+        ? readPartnershipSecret(keyPath)
+        : await storedPartnershipSecret(keyStore),
     );
     writeFileOwnerOnly(proposalPath, `${proposal}\n`);
     throw proposalRefusal(change, {

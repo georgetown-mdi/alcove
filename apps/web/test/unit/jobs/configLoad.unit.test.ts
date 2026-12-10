@@ -1203,6 +1203,25 @@ describe("the settings the console holds without an editor", () => {
     expect(response.carriedThrough).toEqual([]);
   });
 
+  test("a key_store block is held and named, on a composed and an in-place channel alike", () => {
+    const keyStore = {
+      backend: "vault",
+      address: "https://vault.example.org:8200",
+      path: "alcove/agency-b",
+      auth: { method: "kubernetes", role: "alcove-agency-b" },
+    };
+    expect(
+      loadDocument(savedSftpDocument({ key_store: keyStore })).carriedThrough,
+    ).toEqual(["key_store"]);
+    expect(
+      loadDocument({
+        connection: { channel: "webrtc", server: { host: "broker.example" } },
+        linkage_terms: snakeizeKeys(terms()),
+        key_store: keyStore,
+      }).carriedThrough,
+    ).toEqual(["key_store"]);
+  });
+
   test("a setting the console composes is not reported as held", () => {
     const response = loadDocument(savedSftpDocument());
     expect(response.carriedThrough).toEqual([]);

@@ -437,6 +437,20 @@ export const OPTIONAL_SECTIONS = `# --- Optional sections (uncomment and edit to
 #   # successful run); omit it and the shared secret does not expire.
 #   token_max_age_days: 365
 
+# key_store: keep the shared secret in Vault or OpenBao instead of the key
+# file, for a scheduled job with no writable volume. alcove exchange reads it
+# from the secret below and writes each rotated secret back there.
+# key_store:
+#   backend: vault
+#   address: https://vault.example.org:8200
+#   # mount: secret  # the KV version 2 engine's mount
+#   path: alcove/agency-b
+#   auth:
+#     method: kubernetes
+#     role: alcove-agency-b
+#     # mount: kubernetes  # the Kubernetes auth method's mount
+#     # service_account_token: "@/var/run/secrets/kubernetes.io/serviceaccount/token"
+
 # signing: receipt signing and partner-certificate trust. mode is none or
 # certificate (third-party verifiable); the session-derived mode is not yet
 # implemented and an exchange configured with it is refused. Under certificate

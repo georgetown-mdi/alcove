@@ -19,11 +19,8 @@ import type {
 
 import { AUTHENTICATION_FAILED_EXIT_CODE } from "@alcove/cli-contract";
 
-import {
-  clearRelayRegistrationPending,
-  loadKeyFile,
-  type KeyFile,
-} from "./keyFile";
+import type { KeyFile } from "./keyFile";
+import { fileKeyStore, type KeyStore } from "./keyStore";
 import {
   relayRegistrarLabel,
   relayRegistrarUnreachableError,
@@ -134,14 +131,17 @@ export async function registerRotatedRelayKey(
     registrar: RelayRegistrar;
     preRotationSecret: string;
     keyFilePath: string;
+    /** Where the key is kept, where it is not the key file at `keyFilePath`. */
+    keyStore?: KeyStore;
     maxAgeDays: number | null;
   },
   env: RelayRegistrationEnvironment = {},
 ): Promise<RotatedRelayKeyResult> {
   const { registrar, preRotationSecret, keyFilePath, maxAgeDays } = params;
+  const store = params.keyStore ?? fileKeyStore(keyFilePath);
   let current: KeyFile | undefined;
   try {
-    current = loadKeyFile(keyFilePath, { warnOnPermissive: false });
+    current = await store.load({ warnOnPermissive: false });
   } catch (err) {
     return {
       kind: "failed",
@@ -169,7 +169,7 @@ export async function registerRotatedRelayKey(
       error: relayRegistrationError(registrar, outcome, "rotation"),
     };
   try {
-    clearRelayRegistrationPending(keyFilePath, current.sharedSecret);
+    await store.clearRelayRegistrationPending(current.sharedSecret);
   } catch (clearError) {
     return { kind: "registered", outcome, clearError };
   }
@@ -221,6 +221,8 @@ export async function retryPendingRelayRegistration(
   params: {
     registrar: RelayRegistrar;
     keyFilePath: string;
+    /** Where the key is kept, where it is not the key file at `keyFilePath`. */
+    keyStore?: KeyStore;
     sharedSecret: string;
     previousSharedSecret?: string;
     maxAgeDays: number | null;
@@ -239,6 +241,8 @@ export async function retryPendingRelayRegistration(
   );
   if (outcome.kind !== "registered")
     throw relayRegistrationError(registrar, outcome, "pending");
-  clearRelayRegistrationPending(keyFilePath, sharedSecret);
+  await (
+    params.keyStore ?? fileKeyStore(keyFilePath)
+  ).clearRelayRegistrationPending(sharedSecret);
   return outcome;
 }

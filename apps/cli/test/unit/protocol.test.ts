@@ -490,6 +490,7 @@ import type {
 import {
   isNoHealSaveFailure,
   runProtocol,
+  type AuthPersist,
   type RunProtocolResult,
   type SigningPersist,
 } from "../../src/protocol";
@@ -530,6 +531,10 @@ import {
   runOrExit,
 } from "../../src/util/exit";
 import { loadKeyFile, saveKeyFile } from "../../src/keyFile";
+import type { KeyStore } from "../../src/keyStore";
+import { serializeKeyFile } from "@alcove/core";
+import { vaultKeyStore } from "../../src/vaultKeyStore";
+import { fakeVault, type FakeVault } from "../fakeVault";
 import {
   describeExchangeOutcome,
   zeroMatchWarning,
@@ -3883,6 +3888,136 @@ test.skipIf(process.platform === "win32")(
   },
   20_000,
 );
+
+function vaultStoreOn(server: FakeVault) {
+  return vaultKeyStore(
+    {
+      backend: "vault",
+      address: "https://vault.example.org:8200",
+      path: "alcove/agency-b",
+      auth: { method: "kubernetes", role: "alcove-agency-b" },
+    },
+    { fetch: server.fetch, readServiceAccountToken: () => "eyJfake-for-tests" },
+  );
+}
+
+async function runResponderBThenVaultInitiatorA(
+  keyFileB: string,
+  store: KeyStore,
+  sharedSecret: string,
+): Promise<[PromiseSettledResult<unknown>, PromiseSettledResult<unknown>]> {
+  const run = (auth: AuthPersist, loggerName: string) =>
+    runProtocol({
+      connection: {
+        channel: "filedrop",
+        path: dropDir,
+        options: TWO_PARTY_OPTIONS,
+      },
+      auth,
+      prepared: minimalPrepared,
+      output: undefined,
+      verbosity: -1,
+      loggerName,
+    });
+  const b = run({ sharedSecret, keyFilePath: keyFileB }, "test-b");
+  await waitForFirstPartyHello(dropDir);
+  const a = run(
+    {
+      sharedSecret,
+      keyFilePath: path.join(tmpDir, "unused.key"),
+      keyStore: store,
+    },
+    "test-a",
+  );
+  const [resultA, resultB] = await Promise.allSettled([a, b]);
+  return [resultA, resultB];
+}
+
+test("a key store other than the key file keeps the rotated secret, written with check-and-set, and the next run reads it", async () => {
+  const keyFileB = path.join(tmpDir, "b.key");
+  saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
+  const server = fakeVault();
+  server.seed(serializeKeyFile({ sharedSecret: TOKEN_A }));
+  const first = vaultStoreOn(server);
+  await first.load();
+
+  const results = await runResponderBThenVaultInitiatorA(
+    keyFileB,
+    first,
+    TOKEN_A,
+  );
+  for (const result of results) expect(result.status).toBe("fulfilled");
+
+  const rotated = loadKeyFile(keyFileB)?.sharedSecret;
+  expect(rotated).toBeDefined();
+  expect(rotated).not.toBe(TOKEN_A);
+  const next = vaultStoreOn(server);
+  const stored = await next.load();
+  expect(stored?.sharedSecret).toBe(rotated);
+  expect(fs.existsSync(path.join(tmpDir, "unused.key"))).toBe(false);
+  const writes = server.requests.filter(
+    (request) => request.method === "POST" && !request.path.includes("login"),
+  );
+  expect(writes.length).toBeGreaterThan(0);
+  for (const write of writes) expect(write.body).toHaveProperty("options.cas");
+
+  const again = await runResponderBThenVaultInitiatorA(
+    keyFileB,
+    next,
+    rotated!,
+  );
+  for (const result of again) expect(result.status).toBe("fulfilled");
+  expect((await vaultStoreOn(server).load())?.sharedSecret).toBe(
+    loadKeyFile(keyFileB)?.sharedSecret,
+  );
+}, 40_000);
+
+test("a second copy's write to the key store first: the initiator's rotated save is refused and reported as a failed save, exiting 69", async () => {
+  const keyFileB = path.join(tmpDir, "b.key");
+  saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
+  const server = fakeVault();
+  server.seed(serializeKeyFile({ sharedSecret: TOKEN_A }));
+  const store = vaultStoreOn(server);
+  await store.load();
+  const otherCopy = serializeKeyFile({
+    sharedSecret: TOKEN_A,
+    rotationInFlightSince: new Date().toISOString(),
+  });
+  server.seed(otherCopy);
+  driveTermsExchange({
+    initiator: (rotation, nextSecret) =>
+      Promise.resolve(rotation.store(nextSecret)),
+    responder: (rotation) => {
+      rotation.partnerMayHoldNextSecret?.(true);
+      rotation.partnerMayHoldNextSecret?.(false);
+      return Promise.reject(
+        new ProtocolRefusalError(
+          "Your partner stopped the exchange at the linkage terms",
+        ),
+      );
+    },
+  });
+
+  const [resultA, resultB] = await runResponderBThenVaultInitiatorA(
+    keyFileB,
+    store,
+    TOKEN_A,
+  );
+
+  expect(resultA.status).toBe("rejected");
+  expect(resultB.status).toBe("rejected");
+  const reason = (resultA as PromiseRejectedResult).reason as Error;
+  expect(reason.message).toContain(
+    "authentication succeeded, but the next shared secret could not be " +
+      `saved to ${store.location}: ${store.location} changed after this run ` +
+      "read it (version 1), so another copy of this exchange may be running " +
+      "Your partner did not save it.",
+  );
+  expect(statesItsOwnNextStep(reason)).toBe(true);
+  expect(exitCodeForError(reason)).toBe(69);
+  expect(server.stored()).toBe(otherCopy);
+  expect(loadKeyFile(keyFileB)).toEqual({ sharedSecret: TOKEN_A });
+}, 20_000);
 
 test("a failed save on the responder: the initiator, which saved first and kept the secret the run used, reports that its partner could not save the new secret, and both exit 69", async () => {
   const keyFileA = path.join(tmpDir, "a.key");

@@ -33,7 +33,21 @@ import type {
   RotationHistoryEntry,
 } from "@alcove/core";
 
+import type { KeyStore } from "./keyStore";
+
 export type { KeyFile } from "@alcove/core";
+
+/**
+ * A key store's refusal of a write: the stored contents changed after this
+ * run read them, as when another copy of the same exchange is running, or an
+ * exclusive write found contents already stored.
+ */
+export class KeyStoreWriteConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "KeyStoreWriteConflictError";
+  }
+}
 
 /**
  * Default path for the key file written by the provisioning commands (`invite`,
@@ -185,19 +199,34 @@ export function dropPreviousSecret(
   keyFilePath: string,
   sharedSecret: string,
 ): void {
-  const current = loadKeyFile(keyFilePath, { warnOnPermissive: false });
-  if (current === undefined || current.sharedSecret !== sharedSecret) return;
+  const next = withoutPreviousSecret(
+    loadKeyFile(keyFilePath, { warnOnPermissive: false }),
+    sharedSecret,
+  );
+  if (next !== undefined) saveKeyFile(keyFilePath, next);
+}
+
+/**
+ * The contents {@link dropPreviousSecret} writes over `current`, or
+ * `undefined` where it writes nothing.
+ */
+export function withoutPreviousSecret(
+  current: KeyFile | undefined,
+  sharedSecret: string,
+): KeyFile | undefined {
+  if (current === undefined || current.sharedSecret !== sharedSecret)
+    return undefined;
   if (
     current.previousSharedSecret === undefined &&
     current.previousExpires === undefined
   )
-    return;
+    return undefined;
   const {
     previousSharedSecret: _secret,
     previousExpires: _expires,
     ...confirmed
   } = current;
-  saveKeyFile(keyFilePath, confirmed);
+  return confirmed;
 }
 
 /** Result of {@link checkKeyFileExpiry}. */
@@ -290,13 +319,27 @@ export function markRotationInFlight(
   sharedSecret: string,
   now: number,
 ): void {
-  const current = loadKeyFile(keyFilePath, { warnOnPermissive: false });
-  if (current === undefined || current.sharedSecret !== sharedSecret) return;
-  if (current.rotationInFlightSince !== undefined) return;
-  saveKeyFile(keyFilePath, {
-    ...current,
-    rotationInFlightSince: new Date(now).toISOString(),
-  });
+  const next = withRotationInFlight(
+    loadKeyFile(keyFilePath, { warnOnPermissive: false }),
+    sharedSecret,
+    now,
+  );
+  if (next !== undefined) saveKeyFile(keyFilePath, next);
+}
+
+/**
+ * The contents {@link markRotationInFlight} writes over `current`, or
+ * `undefined` where it writes nothing.
+ */
+export function withRotationInFlight(
+  current: KeyFile | undefined,
+  sharedSecret: string,
+  now: number,
+): KeyFile | undefined {
+  if (current === undefined || current.sharedSecret !== sharedSecret)
+    return undefined;
+  if (current.rotationInFlightSince !== undefined) return undefined;
+  return { ...current, rotationInFlightSince: new Date(now).toISOString() };
 }
 
 /**
@@ -310,11 +353,26 @@ export function clearRotationInFlight(
   keyFilePath: string,
   sharedSecret: string,
 ): void {
-  const current = loadKeyFile(keyFilePath, { warnOnPermissive: false });
-  if (current === undefined || current.sharedSecret !== sharedSecret) return;
-  if (current.rotationInFlightSince === undefined) return;
+  const next = withoutRotationInFlight(
+    loadKeyFile(keyFilePath, { warnOnPermissive: false }),
+    sharedSecret,
+  );
+  if (next !== undefined) saveKeyFile(keyFilePath, next);
+}
+
+/**
+ * The contents {@link clearRotationInFlight} writes over `current`, or
+ * `undefined` where it writes nothing.
+ */
+export function withoutRotationInFlight(
+  current: KeyFile | undefined,
+  sharedSecret: string,
+): KeyFile | undefined {
+  if (current === undefined || current.sharedSecret !== sharedSecret)
+    return undefined;
+  if (current.rotationInFlightSince === undefined) return undefined;
   const { rotationInFlightSince: _cleared, ...unmarked } = current;
-  saveKeyFile(keyFilePath, unmarked);
+  return unmarked;
 }
 
 /**
@@ -327,11 +385,26 @@ export function clearRelayRegistrationPending(
   keyFilePath: string,
   sharedSecret: string,
 ): void {
-  const current = loadKeyFile(keyFilePath, { warnOnPermissive: false });
-  if (current === undefined || current.sharedSecret !== sharedSecret) return;
-  if (current.relayRegistrationPendingSince === undefined) return;
+  const next = withoutRelayRegistrationPending(
+    loadKeyFile(keyFilePath, { warnOnPermissive: false }),
+    sharedSecret,
+  );
+  if (next !== undefined) saveKeyFile(keyFilePath, next);
+}
+
+/**
+ * The contents {@link clearRelayRegistrationPending} writes over `current`,
+ * or `undefined` where it writes nothing.
+ */
+export function withoutRelayRegistrationPending(
+  current: KeyFile | undefined,
+  sharedSecret: string,
+): KeyFile | undefined {
+  if (current === undefined || current.sharedSecret !== sharedSecret)
+    return undefined;
+  if (current.relayRegistrationPendingSince === undefined) return undefined;
   const { relayRegistrationPendingSince: _cleared, ...confirmed } = current;
-  saveKeyFile(keyFilePath, confirmed);
+  return confirmed;
 }
 
 /**
@@ -342,15 +415,19 @@ export function clearRelayRegistrationPending(
  * failure keeps the confirm-first step (docs/CLI.md, "Out-of-sync tokens").
  */
 export function rotationInFlightNotice(
-  keyFilePath: string,
+  keyFilePath: string | KeyStore,
   since: string,
 ): string {
+  const inFile = typeof keyFilePath === "string";
+  const location = redactAndRenderOperatorSuppliedText(
+    operatorSuppliedText(inFile ? keyFilePath : keyFilePath.location),
+  );
   return (
-    `The key file at ${redactAndRenderOperatorSuppliedText(
-      operatorSuppliedText(keyFilePath),
-    )} records a key exchange that began at ${since} and did not save its ` +
+    `${inFile ? `The key file at ${location}` : `Your key store, ${location},`} ` +
+    `records a key exchange that began at ${since} and did not save its ` +
     "rotated shared secret: a run stopped or failed partway through the key " +
-    "exchange, and your partner may have saved a secret this key file does " +
+    `exchange, and your partner may have saved a secret this ` +
+    `${inFile ? "key file" : "key store"} does ` +
     "not hold. If this run fails authentication or never meets your partner, " +
     "the two of you probably hold different secrets. " +
     `${NEW_INVITATION_REMEDY} See ${OUT_OF_SYNC_TOKENS_DOC_URL} for how. ` +
@@ -366,12 +443,24 @@ export function rotationInFlightNotice(
  * {@link saveInvitedKeyFile} so both refuse with the identical message
  * regardless of which one catches the conflict.
  */
-function alreadyProvisionedError(keyFilePath: string): UsageError {
-  const message = messageWithOperatorText`--invitation cannot provision the key file at ${operatorSuppliedText(
-    keyFilePath,
-  )} ${ALREADY_PROVISIONED_REMEDY}`;
+function alreadyProvisionedError(keyFilePath: string | KeyStore): UsageError {
+  const message =
+    typeof keyFilePath === "string"
+      ? messageWithOperatorText`--invitation cannot provision the key file at ${operatorSuppliedText(
+          keyFilePath,
+        )} ${ALREADY_PROVISIONED_REMEDY}`
+      : messageWithOperatorText`--invitation cannot provision ${operatorSuppliedText(
+          keyFilePath.location,
+        )} ${ALREADY_STORED_REMEDY}`;
   return keepOperatorSuppliedText(new UsageError(message.text), message);
 }
+
+/** {@link ALREADY_PROVISIONED_REMEDY} for a key store other than the key file. */
+const ALREADY_STORED_REMEDY =
+  "because it already holds a key. After the first exchange the shared " +
+  "secret rotates, so the original invitation can no longer establish a " +
+  "valid key. To provision it again, delete the secret. " +
+  `${NEW_INVITATION_REMEDY} Or drop --invitation to run with the stored key.`;
 
 /** What {@link alreadyProvisionedError} states behind the key file's path. */
 const ALREADY_PROVISIONED_REMEDY =
@@ -395,11 +484,32 @@ const ALREADY_PROVISIONED_REMEDY =
 export async function keyFileFromInvitation(
   invitation: string,
   keyFilePath: string,
+  keyStore?: KeyStore,
 ): Promise<KeyFile> {
-  if (detectFileConflicts([keyFilePath]).length > 0)
+  if (keyStore !== undefined) {
+    if ((await keyStore.load()) !== undefined)
+      throw alreadyProvisionedError(keyStore);
+  } else if (detectFileConflicts([keyFilePath]).length > 0)
     throw alreadyProvisionedError(keyFilePath);
   const token = await decodeAndValidateInvitation(invitation);
   return { sharedSecret: token.sharedSecret, expires: token.expires };
+}
+
+/**
+ * Write the key {@link keyFileFromInvitation} decoded into `keyStore`, and
+ * refuse rather than overwrite a key it now holds.
+ */
+export async function saveInvitedKeyToStore(
+  keyStore: KeyStore,
+  keyFile: KeyFile,
+): Promise<void> {
+  try {
+    await keyStore.save(keyFile, { exclusive: true });
+  } catch (err) {
+    if (err instanceof KeyStoreWriteConflictError)
+      throw alreadyProvisionedError(keyStore);
+    throw err;
+  }
 }
 
 /**
