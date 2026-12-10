@@ -175,9 +175,11 @@ export function termsApplyUpdateOf(
 }
 
 /** The statuses a preview of a chosen file has and a paste's never does:
- * the name holds no file the console offers in the working folder, or one
- * longer than {@link MAX_TERMS_UPDATE_TEXT_LENGTH}, so nothing ran. */
-export type TermsUpdateFileStatus = "file-unavailable" | "file-too-large";
+ * the name holds no file the console offers in the working folder, one the
+ * console may not read, or one longer than
+ * {@link MAX_TERMS_UPDATE_TEXT_LENGTH}, so nothing ran. */
+export type TermsUpdateFileStatus =
+  "file-unavailable" | "file-unreadable" | "file-too-large";
 
 /**
  * The `200` answer of `POST /api/jobs/config/apply-terms`:
@@ -386,7 +388,8 @@ export function termsUpdatePreviewOf(
  *   printed them, and `update` is the text it checked, the pasted text or
  *   the chosen file's as read, which is what an apply of this list sends,
  *   with `previewDigest`. Nothing was written.
- * - `file-unavailable`, `file-too-large`: {@link TermsUpdateFileStatus}.
+ * - `file-unavailable`, `file-unreadable`, `file-too-large`:
+ *   {@link TermsUpdateFileStatus}.
  * - `refused`, `configuration-changed`, `timeout`, `error`: as for
  *   {@link JobTermsApplyResponse}.
  */

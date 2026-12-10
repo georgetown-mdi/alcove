@@ -41,6 +41,10 @@ import {
   resolveCsvDelimiter,
 } from "@components/csvDelimiterChoice";
 import {
+  configurationHandBack,
+  configurationTerms as configurationTermsOf,
+} from "@console/configurationHandBack";
+import {
   csvDelimiterFromDocument,
   editorWithLoadedTerms,
   termsEditedSinceOpened,
@@ -70,7 +74,6 @@ import {
   spineProblems,
 } from "@psi/inviterModel";
 import { EMPTY_SFTP_FORM } from "@console/sftpConnectionForm";
-import { configurationHandBack } from "@console/configurationHandBack";
 
 import {
   addKey,
@@ -84,6 +87,7 @@ import {
   INVITER_SCREEN_INITIAL,
   inviterScreenReducer,
   keysFromOpenedConfiguration,
+  openedTermsSaved,
   sectionToRestore,
 } from "@exchange/inviterScreenModel";
 
@@ -2854,6 +2858,56 @@ describe("keys from an opened configuration", () => {
     expect(reviewWarning(used)?.message).toMatch(
       /^You changed the matching terms of the configuration you opened/,
     );
+  });
+
+  test("a written save of the edited terms clears the warning and keeps them as the file's", () => {
+    const used = replaced(openedOnOtherKeys(), ({ editor, csv }) =>
+      editorWithBuiltInKeys(editor, csv),
+    );
+    const { editor } = seatedEditor(used);
+    const reviewed = reviewValidation(editor).terms;
+    if (reviewed === undefined) throw new Error("expected reviewed terms");
+    expect(termsEditedSinceOpened(used.loadedTermsBaseline, editor)).toBe(true);
+
+    const action = openedTermsSaved(
+      editor,
+      configurationTermsOf({ editor, terms: reviewed }),
+    );
+    if (action === undefined) throw new Error("expected a baseline");
+    const saved = inviterScreenReducer(used, action);
+    expect(termsEditedSinceOpened(saved.loadedTermsBaseline, editor)).toBe(
+      false,
+    );
+    expect(
+      editedTermsWarning(saved.mountedConfiguration, {
+        termsEdited: false,
+        continuesOpenedExchange: true,
+      }),
+    ).toBeUndefined();
+    expect(keysView(saved).keysFromOpenedConfiguration).toBe(true);
+    expect(saved.loadedConfiguration?.linkageTerms).toBe(reviewed);
+    expect(saved.loadedConfiguration?.transport).toBe(
+      used.loadedConfiguration?.transport,
+    );
+    expect(saved.loadedTermsFile).toBe(used.loadedTermsFile);
+  });
+
+  test("a save answered after the configuration was closed moves nothing", () => {
+    const used = replaced(openedOnOtherKeys(), ({ editor, csv }) =>
+      editorWithBuiltInKeys(editor, csv),
+    );
+    const { editor } = seatedEditor(used);
+    const reviewed = reviewValidation(editor).terms;
+    if (reviewed === undefined) throw new Error("expected reviewed terms");
+    const action = openedTermsSaved(
+      editor,
+      configurationTermsOf({ editor, terms: reviewed }),
+    );
+    if (action === undefined) throw new Error("expected a baseline");
+    const closed = inviterScreenReducer(used, {
+      type: "loaded-configuration-discarded",
+    });
+    expect(inviterScreenReducer(closed, action)).toBe(closed);
   });
 
   test("Use the built-in rules returns a loaded document to the guided list", () => {

@@ -1509,42 +1509,77 @@ export interface JobConfigurationSettings {
   signingMode?: SigningConfig["mode"] | null;
 }
 
+/**
+ * The body of a save of an opened sftp or filedrop configuration (`POST
+ * /api/jobs/config`): the own settings the steps changed
+ * ({@link JobConfigurationSettings}), and the terms blocks where the steps
+ * changed the terms, which the save writes as the webrtc hand-back does. An
+ * absent `metadata` or `standardization` beside `linkageTerms` removes the
+ * file's; neither is admissible without it. Contract:
+ * docs/spec/SERVER_JOB_API.md, "Saving settings to an opened configuration".
+ */
+export interface JobConfigurationSettingsSave extends JobConfigurationSettings {
+  linkageTerms?: LinkageTerms;
+  metadata?: Metadata;
+  standardization?: Standardization;
+}
+
+const jobConfigurationSettingsFields = {
+  pollIntervalMs: jobExchangeOptionsFields.pollIntervalMs.nullable(),
+  peerTimeoutMs: jobExchangeOptionsFields.peerTimeoutMs.nullable(),
+  inactivityTimeoutMs: jobExchangeOptionsFields.inactivityTimeoutMs.nullable(),
+  serverConnectTimeoutMs:
+    jobExchangeOptionsFields.serverConnectTimeoutMs.nullable(),
+  maxReconnectAttempts:
+    jobExchangeOptionsFields.maxReconnectAttempts.nullable(),
+  retainFiles: jobExchangeOptionsFields.retainFiles.nullable(),
+  timestampInFilename: jobExchangeOptionsFields.timestampInFilename.nullable(),
+  locklessRendezvous: jobExchangeOptionsFields.locklessRendezvous.nullable(),
+  peerId: configuredOnlyOptionsFields.peerId.nullable(),
+  unexpectedFiles: configuredOnlyOptionsFields.unexpectedFiles.nullable(),
+  writeWithoutRenaming:
+    jobExchangeOptionsFields.writeWithoutRenaming.nullable(),
+  connectionPerPoll: z.boolean().optional().nullable(),
+  ignoreFilesOlderThanMs:
+    jobExchangeOptionsFields.ignoreFilesOlderThanMs.nullable(),
+  csvDelimiter: jobExchangeIntentCommonFields.csvDelimiter.nullable(),
+  includeMatchingKey:
+    jobExchangeIntentCommonFields.includeMatchingKey.nullable(),
+  includeOwnColumns: jobExchangeIntentCommonFields.includeOwnColumns.nullable(),
+  retentionDisposition:
+    jobExchangeIntentCommonFields.retentionDisposition.nullable(),
+  tokenMaxAgeDays: jobExchangeIntentCommonFields.tokenMaxAgeDays.nullable(),
+  signingMode: z
+    .enum(["none", "session-derived", "certificate"])
+    .optional()
+    .nullable(),
+};
+
 /** Zod schema for {@link JobConfigurationSettings}: strict, each value bounded
  * as on the job intent. The CLI checks the edited file as a whole. */
 export const jobConfigurationSettingsSchema: z.ZodType<JobConfigurationSettings> =
-  z.strictObject({
-    pollIntervalMs: jobExchangeOptionsFields.pollIntervalMs.nullable(),
-    peerTimeoutMs: jobExchangeOptionsFields.peerTimeoutMs.nullable(),
-    inactivityTimeoutMs:
-      jobExchangeOptionsFields.inactivityTimeoutMs.nullable(),
-    serverConnectTimeoutMs:
-      jobExchangeOptionsFields.serverConnectTimeoutMs.nullable(),
-    maxReconnectAttempts:
-      jobExchangeOptionsFields.maxReconnectAttempts.nullable(),
-    retainFiles: jobExchangeOptionsFields.retainFiles.nullable(),
-    timestampInFilename:
-      jobExchangeOptionsFields.timestampInFilename.nullable(),
-    locklessRendezvous: jobExchangeOptionsFields.locklessRendezvous.nullable(),
-    peerId: configuredOnlyOptionsFields.peerId.nullable(),
-    unexpectedFiles: configuredOnlyOptionsFields.unexpectedFiles.nullable(),
-    writeWithoutRenaming:
-      jobExchangeOptionsFields.writeWithoutRenaming.nullable(),
-    connectionPerPoll: z.boolean().optional().nullable(),
-    ignoreFilesOlderThanMs:
-      jobExchangeOptionsFields.ignoreFilesOlderThanMs.nullable(),
-    csvDelimiter: jobExchangeIntentCommonFields.csvDelimiter.nullable(),
-    includeMatchingKey:
-      jobExchangeIntentCommonFields.includeMatchingKey.nullable(),
-    includeOwnColumns:
-      jobExchangeIntentCommonFields.includeOwnColumns.nullable(),
-    retentionDisposition:
-      jobExchangeIntentCommonFields.retentionDisposition.nullable(),
-    tokenMaxAgeDays: jobExchangeIntentCommonFields.tokenMaxAgeDays.nullable(),
-    signingMode: z
-      .enum(["none", "session-derived", "certificate"])
-      .optional()
-      .nullable(),
-  });
+  z.strictObject(jobConfigurationSettingsFields);
+
+/** Zod schema for {@link JobConfigurationSettingsSave}: the settings schema
+ * with the terms blocks, each bounded as on the job intent. */
+export const jobConfigurationSettingsSaveSchema: z.ZodType<JobConfigurationSettingsSave> =
+  z
+    .strictObject({
+      ...jobConfigurationSettingsFields,
+      linkageTerms: jobExchangeIntentCommonFields.linkageTerms.optional(),
+      metadata: jobExchangeIntentCommonFields.metadata,
+      standardization: jobExchangeIntentCommonFields.standardization,
+    })
+    .refine(
+      (save) =>
+        save.linkageTerms !== undefined ||
+        (save.metadata === undefined && save.standardization === undefined),
+      {
+        message:
+          "metadata and standardization are only admissible with linkageTerms",
+        path: ["linkageTerms"],
+      },
+    );
 
 /** The signing identity file's name in the mounted data root. The leading dot
  * keeps it out of the input picker ({@link isAdmissibleInputName}). */

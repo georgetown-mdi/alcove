@@ -207,6 +207,30 @@ describe("a terms update file the operator chose", () => {
     });
   });
 
+  test("a file the console may not read is unreadable, not unavailable", () => {
+    const root = scratchDir("terms-update-choice");
+    const file = path.join(root, "from-partner.txt");
+    fs.writeFileSync(file, UPDATE);
+    fs.chmodSync(file, 0o000);
+    let readable = true;
+    try {
+      fs.accessSync(file, fs.constants.R_OK);
+    } catch {
+      readable = false;
+    }
+    expect(resolveTermsUpdateFile(root, "from-partner.txt")).toEqual({
+      kind: "file",
+      path: path.join(fs.realpathSync(root), "from-partner.txt"),
+    });
+    expect(readTermsUpdateFile(root, "from-partner.txt")).toEqual(
+      readable ? { kind: "text", update: UPDATE } : { kind: "file-unreadable" },
+    );
+    expect(readTermsUpdateFile(root, "missing.txt")).toEqual({
+      kind: "file-unavailable",
+    });
+    fs.chmodSync(file, 0o600);
+  });
+
   test("the read bound is a paste's: a file at it is read, one byte over it is too large", () => {
     const root = scratchDir("terms-update-choice");
     fs.writeFileSync(

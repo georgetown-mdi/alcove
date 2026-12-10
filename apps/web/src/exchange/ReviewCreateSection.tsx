@@ -112,6 +112,7 @@ import type { SftpConnectionFormValues } from "@console/sftpConnectionForm";
 import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
 import type { SftpRelayRead } from "@psi/transport/sftpRelaySetting";
 import type { SignalingServerProjection } from "@jobContract/signalingServer";
+import type { TermsSaveAndMakeAction } from "@console/MountedConfigurationCard";
 
 import type { ReactNode } from "react";
 
@@ -152,6 +153,7 @@ export function ReviewCreateSection({
   runWithheld,
   continuesOpenedExchange = false,
   editedTermsWarning,
+  termsSaveAndMake,
   termsUpdateOffer,
   connectionSettingsHeld,
   rendezvous,
@@ -234,6 +236,9 @@ export function ReviewCreateSection({
   /** The offer to make a terms update from the opened configuration, shown
    * beneath that warning; absent where it is not offered. */
   termsUpdateOffer?: ReactNode;
+  /** The edited-terms warning's action that saves the steps' terms and then
+   * makes a terms update, shown where the warning offers it. */
+  termsSaveAndMake?: TermsSaveAndMakeAction;
   /** Why the file-handling and connection-tuning cards take no edits, standing
    * in for them: the opened configuration's connection block is saved as the
    * file states it (`connectionSettingsHeldNotice`). Undefined where the
@@ -938,7 +943,12 @@ export function ReviewCreateSection({
           </Button>
         </div>
       )}
-      <EditedTermsNotice warning={editedTermsWarning} />
+      <EditedTermsNotice
+        warning={editedTermsWarning}
+        {...(termsSaveAndMake !== undefined
+          ? { saveAndMake: termsSaveAndMake }
+          : {})}
+      />
       {termsUpdateOffer}
       {continuesOpenedExchange && (
         <p className={styles.small}>

@@ -299,18 +299,13 @@ export const MAX_RELAY_CHECK_BODY_BYTES = 1024;
 export const MAX_VERIFY_BODY_BYTES = 64 * 1024;
 
 /**
- * The byte cap on a `PUT /api/jobs/config` hand-back body: the linkage terms,
- * the column metadata, and the cleaning pipeline, each bounded by the schema,
- * plus a few short settings. No input file is representable, so it sits far
- * below the create cap; an oversized body is a `413` before any parse.
+ * The byte cap on a `PUT` or `POST /api/jobs/config` save body: the linkage
+ * terms, the column metadata, and the cleaning pipeline, each bounded by the
+ * schema, plus a few short settings. No input file is representable, so it
+ * sits far below the create cap; an oversized body is a `413` before any
+ * parse.
  */
 export const MAX_CONFIG_HAND_BACK_BODY_BYTES = 32 * 1024 ** 2;
-
-/**
- * The byte cap on a `POST /api/jobs/config` settings body: a score of short
- * settings, the retention note the longest. An arbitrary working value.
- */
-export const MAX_CONFIG_SETTINGS_BODY_BYTES = 64 * 1024;
 
 /**
  * The byte cap on a `POST /api/jobs/config/apply-terms` or

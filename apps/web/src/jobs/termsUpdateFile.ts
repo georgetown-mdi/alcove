@@ -102,8 +102,10 @@ export function resolveTermsUpdateFile(
  * The text of the file `name` the operator chose in `dataRoot`
  * ({@link resolveTermsUpdateFile}), read once through one descriptor under
  * {@link MAX_TERMS_UPDATE_TEXT_LENGTH} bytes, the bound a pasted update is
- * taken under: `file-too-large` past it, and `file-unavailable` where the
- * name holds no file the console offers or the read fails.
+ * taken under: `file-too-large` past it, `file-unavailable` where the name
+ * holds no file the console offers or the file is gone by the read, and
+ * `file-unreadable` where the file is there but the read fails, as it does
+ * for a file the console may not read.
  */
 export function readTermsUpdateFile(
   dataRoot: string,
@@ -117,6 +119,7 @@ export function readTermsUpdateFile(
     { followLink: false },
   );
   if (read.outcome === "over-large") return { kind: "file-too-large" };
-  if (read.outcome !== "read") return { kind: "file-unavailable" };
+  if (read.outcome === "absent") return { kind: "file-unavailable" };
+  if (read.outcome === "unreadable") return { kind: "file-unreadable" };
   return { kind: "text", update: read.bytes.toString("utf8") };
 }

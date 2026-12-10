@@ -14,7 +14,7 @@ import type {
 } from "@jobContract/disclosedConfiguration";
 import type {
   JobConfigurationHandBack,
-  JobConfigurationSettings,
+  JobConfigurationSettingsSave,
 } from "@jobContract/intentSchemas";
 
 /**
@@ -252,21 +252,22 @@ export async function saveOpenedConfiguration(
 }
 
 /**
- * Write the own-side settings the steps changed into the opened sftp or
- * filedrop configuration (`POST /api/jobs/config`), which the console does by
- * running `alcove config set` on the file.
+ * Write the own-side settings the steps changed, and the terms where they
+ * changed them, into the opened sftp or filedrop configuration (`POST
+ * /api/jobs/config`), which the console does by running `alcove config set`
+ * on the file.
  */
 export async function saveOpenedConfigurationSettings(
-  settings: JobConfigurationSettings,
+  save: JobConfigurationSettingsSave,
   fetchImpl: typeof fetch = fetch,
 ): Promise<ConfigurationHandBackAnswer> {
-  return sendConfigurationSave("POST", settings, fetchImpl);
+  return sendConfigurationSave("POST", save, fetchImpl);
 }
 
 /** One save request to `/api/jobs/config`, and its answer narrowed. */
 async function sendConfigurationSave(
   method: "PUT" | "POST",
-  sent: JobConfigurationHandBack | JobConfigurationSettings,
+  sent: JobConfigurationHandBack | JobConfigurationSettingsSave,
   fetchImpl: typeof fetch,
 ): Promise<ConfigurationHandBackAnswer> {
   try {

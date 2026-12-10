@@ -975,9 +975,9 @@ describe("KeysTab: the built-in rule choice and the less certain mark", () => {
       info.element().getAttribute("aria-controls") ?? "",
     )!;
     expect(MATCHING_KEYS_LESS_CERTAIN_REMEDY.openedConfiguration).toBe(
-      "To leave them out, delete them from linkage_keys in alcove.yaml, open " +
-        "it again, and choose Make a terms update. Then send the update to " +
-        "your partner.",
+      "To leave them out, turn off their checkboxes, and on the review step " +
+        "choose Save and make a terms update. Then send the update to your " +
+        "partner.",
     );
     await expect
       .poll(() => panel.textContent)

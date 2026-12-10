@@ -1,6 +1,6 @@
 import { sanitizeForDisplay } from "@alcove/core";
 
-import { CHANGE_TERMS_IN_FILE } from "@psi/termsUpdateLabels";
+import { SAVE_AND_MAKE_TERMS_UPDATE_STEP } from "@psi/termsUpdateLabels";
 import { runsInPlace } from "@jobContract/intentSchemas";
 
 import {
@@ -443,17 +443,21 @@ export function runWithheldReason(
  * ({@link editedTermsWarning}). */
 export const EDITED_TERMS_TITLE = "Your partner holds the terms you opened";
 
-/** The edited-terms warning ({@link editedTermsWarning}). */
+/** The edited-terms warning ({@link editedTermsWarning}): `savesAndMakesUpdate`
+ * where it offers to save the steps' terms and make a terms update from
+ * them. */
 export interface EditedTermsWarning {
   message: string;
+  savesAndMakesUpdate: boolean;
 }
 
 /**
  * What the review step says when the terms the draft builds are not the terms
  * the opened configuration built (`termsEditedSinceOpened`): the partner holds
  * the file's terms and refuses an exchange wherever the two differ, and a
- * terms update made from the edited file is how both sides change them. The
- * operator can still start the run.
+ * terms update made from the saved terms is how both sides change them. The
+ * operator can still start the run. The update is offered where the key file
+ * is usable, as the review step's own update is.
  *
  * Undefined where no edit reaches the partner that way: nothing is open, the
  * terms are unchanged, or the run makes a new invitation, which states the
@@ -467,26 +471,27 @@ export function editedTermsWarning(
   }: { termsEdited: boolean; continuesOpenedExchange: boolean },
 ): EditedTermsWarning | undefined {
   if (state.status !== "opened" || !termsEdited) return undefined;
-  const changed =
-    "You changed the matching terms of the configuration you opened, and " +
-    "your partner still holds its terms as they were. ";
   if (!continuesOpenedExchange) return undefined;
+  const savesAndMakesUpdate = state.keyFileFault === undefined;
+  const lines = [
+    "You changed the matching terms of the configuration you opened, and " +
+      "your partner still holds its terms as they were.",
+  ];
   if (state.runsInPlace === true)
-    return {
-      message:
-        changed +
-        "Starting the exchange saves these terms to alcove.yaml, and your " +
+    lines.push(
+      "Starting the exchange saves these terms to alcove.yaml, and your " +
         "partner refuses the run until they apply them. To keep the terms " +
-        "your partner holds, undo the change before you start. To change " +
-        `them, ${CHANGE_TERMS_IN_FILE}`,
-    };
-  return {
-    message:
-      changed +
+        "your partner holds, undo the change before you start.",
+    );
+  else
+    lines.push(
       "This run is refused wherever the two differ. To run the terms your " +
-      "partner holds, undo the change, or close the configuration and open " +
-      `it again. To change the terms, ${CHANGE_TERMS_IN_FILE}`,
-  };
+        "partner holds, undo the change, or close the configuration and open " +
+        "it again.",
+    );
+  if (savesAndMakesUpdate)
+    lines.push(`To change them, ${SAVE_AND_MAKE_TERMS_UPDATE_STEP}`);
+  return { message: lines.join(" "), savesAndMakesUpdate };
 }
 
 /** The label of the control that converts an opened configuration to the
@@ -749,8 +754,7 @@ export function connectionSettingsHeldNotice(
  * that was written holds the hand-back it sent, as JSON, so whether the steps
  * still hold what was saved is derived by comparison
  * ({@link configurationSaveShown}); `unchanged` where the file already held
- * those settings and was left as it is, `heldBack` where a settings save left
- * the result column choices unsent, and `reopenRefusal` where the console
+ * those settings and was left as it is, and `reopenRefusal` where the console
  * wrote the file but could not open it again. A failed save sets `reopens`
  * where opening the configuration again is the way on, and `cliMessage` where
  * `alcove config set` refused, shown after `message`. */
@@ -761,7 +765,6 @@ export type ConfigurationSaveState =
       status: "saved";
       handBack: string;
       unchanged?: true;
-      heldBack?: true;
       reopenRefusal?: string;
     }
   | {
@@ -794,14 +797,6 @@ export const SETTINGS_ALREADY_SAVED =
   "The alcove.yaml in your working folder already holds these settings, so " +
   "nothing was written.";
 
-/** What the review step adds when a settings save left the own-column and
- * matched-key choices unsent, since the terms on the steps are not the
- * file's. */
-export const SETTINGS_CHOICES_HELD_BACK =
-  "Your choices for the columns your result file adds were not saved, " +
-  "since they are written to alcove.yaml only while the terms on these " +
-  "steps are the file's.";
-
 /** What the review step says when a settings save wrote the file but the
  * console could not open it again; the refusal's own reason follows. */
 export const SETTINGS_SAVED_REOPEN_REFUSED =
@@ -832,12 +827,10 @@ export function configurationRewritten(
 }
 
 /** The save state one answer from the console leaves for `sent`, what of the
- * steps the save covered; `heldBack` where it left the result column choices
- * unsent. */
+ * steps the save covered. */
 export function configurationSaveState(
   answer: ConfigurationHandBackAnswer,
   sent: object,
-  { heldBack = false }: { heldBack?: boolean } = {},
 ): ConfigurationSaveState {
   switch (answer.kind) {
     case "written":
@@ -845,7 +838,6 @@ export function configurationSaveState(
         status: "saved",
         handBack: JSON.stringify(sent),
         ...(answer.unchanged === true ? { unchanged: true as const } : {}),
-        ...(heldBack ? { heldBack: true as const } : {}),
         ...(answer.reopenRefusal !== undefined
           ? { reopenRefusal: answer.reopenRefusal }
           : {}),
@@ -897,15 +889,11 @@ export function configurationSavedLine(
       : save.unchanged === true
         ? CONFIGURATION_ALREADY_SAVED
         : CONFIGURATION_SAVED;
-  const lines = [
-    save.reopenRefusal !== undefined
-      ? `${SETTINGS_SAVED_REOPEN_REFUSED} ${sanitizeForDisplay(save.reopenRefusal)}`
-      : save.unchanged === true
-        ? SETTINGS_ALREADY_SAVED
-        : SETTINGS_SAVED,
-  ];
-  if (save.heldBack === true) lines.push(SETTINGS_CHOICES_HELD_BACK);
-  return lines.join(" ");
+  return save.reopenRefusal !== undefined
+    ? `${SETTINGS_SAVED_REOPEN_REFUSED} ${sanitizeForDisplay(save.reopenRefusal)}`
+    : save.unchanged === true
+      ? SETTINGS_ALREADY_SAVED
+      : SETTINGS_SAVED;
 }
 
 /**

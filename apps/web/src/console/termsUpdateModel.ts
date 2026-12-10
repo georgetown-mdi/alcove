@@ -1,5 +1,12 @@
-import { cliMessageSentence } from "./consoleInvitationModel";
+import { sanitizeForDisplay } from "@alcove/core";
 
+import { cliMessageSentence } from "./consoleInvitationModel";
+import { configurationSavedLine } from "./mountedConfiguration";
+
+import type {
+  ConfigurationSaveState,
+  MountedConfigurationState,
+} from "./mountedConfiguration";
 import type {
   JobTermsApplyRequest,
   TermsUpdateFileAnswer,
@@ -10,7 +17,6 @@ import type {
   TermsPreviewOutcome,
   TermsUpdateOutcome,
 } from "@psi/jobClient/termsUpdateClient";
-import type { MountedConfigurationState } from "./mountedConfiguration";
 import type { SecretsEntriesResult } from "@psi/jobClient/sftpAuthoringClient";
 
 /** Where making a terms update from the opened configuration stands. */
@@ -23,6 +29,64 @@ export type ConsoleTermsUpdateState =
 export const CONSOLE_TERMS_UPDATE_IDLE: ConsoleTermsUpdateState = {
   status: "idle",
 };
+
+/** A save the edited-terms warning's action ran that did not lead to an
+ * update: it failed, or wrote the file and could not open it again. */
+export type TermsSaveNotSaved = Extract<
+  ConfigurationSaveState,
+  { status: "failed" | "saved" }
+>;
+
+/**
+ * Where the edited-terms warning's action, which saves the steps' terms and
+ * then makes a terms update, stands: `saving` while its save runs, and
+ * `not-saved` where the save ended without the file opened again from the
+ * saved terms, which is shown with no update made. Once the save is written,
+ * the review step's own update action takes over.
+ */
+export type TermsSaveAndMakeState =
+  | { status: "idle" }
+  | { status: "saving" }
+  | { status: "not-saved"; save: TermsSaveNotSaved };
+
+/** The state before the action is chosen. */
+export const TERMS_SAVE_AND_MAKE_IDLE: TermsSaveAndMakeState = {
+  status: "idle",
+};
+
+/** The state the action's save leaves: `undefined` where it was written and
+ * opened again, so the update is made next. */
+export function termsSaveAndMakeAfterSave(
+  save: ConfigurationSaveState,
+): TermsSaveAndMakeState | undefined {
+  if (save.status === "saved" && save.reopenRefusal === undefined)
+    return undefined;
+  if (save.status === "saved" || save.status === "failed")
+    return { status: "not-saved", save };
+  return TERMS_SAVE_AND_MAKE_IDLE;
+}
+
+/** What the warning says of a save that did not lead to an update, the
+ * console's and the command line's own reasons escaped here:
+ * `savesOwnSettings` for an sftp or filedrop configuration. */
+export function termsSaveNotSavedLine(
+  save: TermsSaveNotSaved,
+  savesOwnSettings: boolean,
+): string {
+  if (save.status === "saved")
+    return configurationSavedLine(save, savesOwnSettings);
+  return (
+    sanitizeForDisplay(save.message) +
+    (save.cliMessage !== undefined
+      ? ` ${cliMessageSentence(save.cliMessage)}`
+      : "")
+  );
+}
+
+/** Whether opening the configuration again is the way on after `save`. */
+export function termsSaveReopens(save: TermsSaveNotSaved): boolean {
+  return save.status === "saved" || save.reopens === true;
+}
 
 /** What the review step says beside the action. */
 export const TERMS_UPDATE_OFFER_TEXT =
@@ -278,8 +342,11 @@ export function sameTermsUpdateSource(
  * why. */
 const TERMS_UPDATE_FILE_NOT_READ_TEXT = {
   "file-unavailable":
-    `That file is no longer in ${TERMS_UPDATE_FOLDER_PHRASE}, or cannot be ` +
-    "read there. Refresh the list and choose it again.",
+    `That file is no longer in ${TERMS_UPDATE_FOLDER_PHRASE}. Refresh the ` +
+    "list and choose it again.",
+  "file-unreadable":
+    "The console cannot read that file. Check its permissions, or paste the " +
+    "update instead.",
   "file-too-large":
     "That file is larger than a terms update can be, so it was not read. " +
     "Choose the file your partner sent, or paste the update instead.",

@@ -189,13 +189,11 @@ import {
   unconvertedSigningWithheldReason,
 } from "@console/mountedConfiguration";
 import {
-  changedOwnSettings,
   configurationHandBack,
+  configurationTerms,
   ownSettings,
-  ownSettingsAfterSave,
-  ownSettingsChoicesHeldBack,
-  ownSettingsCovered,
   ownSettingsHeld,
+  ownSettingsSave,
 } from "@console/configurationHandBack";
 import {
   editorWithLoadedTerms,
@@ -213,9 +211,11 @@ import {
   CONSOLE_TERMS_APPLY_IDLE,
   CONSOLE_TERMS_UPDATE_IDLE,
   TERMS_PREVIEW_DELAY_MS,
+  TERMS_SAVE_AND_MAKE_IDLE,
   shownTermsPreview,
   termsApplyUpdate,
   termsPreviewSourceOf,
+  termsSaveAndMakeAfterSave,
   termsUpdateFileTermsNote,
   termsUpdateOffered,
   termsUpdateSourceShown,
@@ -234,6 +234,7 @@ import {
   inviterScreenReducer,
   isInviterSpineStep,
   keysFromOpenedConfiguration,
+  openedTermsSaved,
   sectionToRestore,
   unmatchableFileAlert,
 } from "./inviterScreenModel";
@@ -339,6 +340,7 @@ import type {
   ConsoleTermsApplyState,
   ConsoleTermsUpdateState,
   HeldTermsPreview,
+  TermsSaveAndMakeState,
 } from "@console/termsUpdateModel";
 import type {
   ManageOfferChoices,
@@ -346,6 +348,7 @@ import type {
 } from "./manageOfferModel";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { ColumnSamples } from "@psi/columnSamples";
+import type { ConfigurationHandBackAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { ConfigurationSaveState } from "@console/mountedConfiguration";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { InviterSpineStep } from "./inviterScreenModel";
@@ -717,12 +720,35 @@ export function InviterScreen() {
   // for a channel the console does not conduct: the console keeps the file's
   // connection itself, so the save sends only what the steps hold.
   async function saveConfiguration(): Promise<void> {
-    if (currentHandBack === undefined) return;
-    const sent = currentHandBack;
     setConfigurationSave({ status: "saving" });
+    setConfigurationSave((await writeHandBack()) ?? { status: "idle" });
+  }
+  async function writeHandBack(): Promise<ConfigurationSaveState | undefined> {
+    if (currentHandBack === undefined || editor === undefined) return undefined;
+    const sent = currentHandBack;
+    const savedTerms = openedTermsSaved(editor, sent);
+    const generation = configurationGeneration.current;
     const answer = await saveOpenedConfiguration(sent);
+    afterTermsSave(answer, savedTerms, generation);
+    return configurationSaveState(answer, sent);
+  }
+  // A written save that sent the terms, of a configuration still the one
+  // open when it was sent, moves the terms the steps are compared against to
+  // those it wrote, which the console opened again.
+  function afterTermsSave(
+    answer: ConfigurationHandBackAnswer,
+    savedTerms: ReturnType<typeof openedTermsSaved>,
+    generation: number,
+  ): void {
+    const onTime = generation === configurationGeneration.current;
     if (configurationRewritten(answer)) nextConfigurationGeneration();
-    setConfigurationSave(configurationSaveState(answer, sent));
+    if (
+      onTime &&
+      savedTerms !== undefined &&
+      answer.kind === "written" &&
+      answer.reopenRefusal === undefined
+    )
+      dispatch(savedTerms);
   }
 
   // Convert the open configuration to the console's own paths: the run's
@@ -908,6 +934,46 @@ export function InviterScreen() {
     if (generation !== termsUpdateGeneration.current) return;
     setTermsUpdate({ status: "done", outcome });
   }
+  // The edited-terms warning's action: save the steps, terms included, then
+  // make the update from the saved file. A save that is written and opened
+  // again moves the terms baseline, which clears the warning and shows the
+  // update action; the update is asked for once that render has reset the
+  // update's state, so its answer is kept. A save that ends otherwise shows
+  // its own state in the warning and makes no update.
+  const [termsSaveAndMake, setTermsSaveAndMake] =
+    useState<TermsSaveAndMakeState>(TERMS_SAVE_AND_MAKE_IDLE);
+  const [makeAfterSave, setMakeAfterSave] = useState(false);
+  useEffect(() => {
+    setTermsSaveAndMake(TERMS_SAVE_AND_MAKE_IDLE);
+  }, [mountedConfiguration.status, openedTermsEdited]);
+  useEffect(() => {
+    if (!makeAfterSave) return;
+    setMakeAfterSave(false);
+    if (
+      !openedTermsEdited &&
+      termsUpdateOffered(mountedConfiguration, { termsEdited: false })
+    )
+      void makeTermsUpdate();
+  }, [makeAfterSave, openedTermsEdited]);
+  async function saveAndMakeTermsUpdate(): Promise<void> {
+    setTermsSaveAndMake({ status: "saving" });
+    const saved =
+      ownSettingsDrafts !== undefined
+        ? await writeOwnSettings()
+        : await writeHandBack();
+    if (saved === undefined) {
+      setTermsSaveAndMake(TERMS_SAVE_AND_MAKE_IDLE);
+      return;
+    }
+    const notMade = termsSaveAndMakeAfterSave(saved);
+    if (notMade !== undefined) {
+      setTermsSaveAndMake(notMade);
+      return;
+    }
+    setConfigurationSave(saved);
+    setTermsSaveAndMake(TERMS_SAVE_AND_MAKE_IDLE);
+    setMakeAfterSave(true);
+  }
   // A pasted or chosen terms update applied to the opened configuration, with
   // the configuration generation its outcome belongs to. Whether an apply is
   // in flight does not follow the generation: it holds from the start until
@@ -1025,16 +1091,12 @@ export function InviterScreen() {
     await readMountedConfiguration();
   }
   // An opened sftp or filedrop configuration runs from a copy in the job's
-  // folder, so its own Save writes the steps' own settings into the file;
-  // starting a run does not. The two choices narrowed to the terms are sent
-  // only while the terms are still the file's, since this save writes none.
+  // folder, so its own Save writes the steps' own settings into the file, and
+  // their terms where they changed them; starting a run does not. A save
+  // waits for terms the review step can build, which the two choices
+  // narrowed to the terms are read against.
   const settingsTerms =
     editor === undefined ? undefined : reviewValidation(editor).terms;
-  const settingsTermsAsOpened =
-    settingsTerms !== undefined &&
-    loadedTermsBaseline !== undefined &&
-    loadedTermsFile === acquired &&
-    !openedTermsEdited;
   const ownSettingsDrafts =
     openedOwnSettings !== undefined &&
     editor !== undefined &&
@@ -1063,34 +1125,38 @@ export function InviterScreen() {
     ownSettingsDrafts === undefined
       ? undefined
       : ownSettings(ownSettingsDrafts);
+  const ownSettingsSaveHeld =
+    ownSettingsDrafts !== undefined &&
+    (ownSettingsHeld(ownSettingsDrafts) || settingsTerms === undefined);
 
   async function saveOwnSettings(): Promise<void> {
-    if (openedOwnSettings === undefined || currentOwnSettings === undefined)
-      return;
-    const sent = currentOwnSettings;
-    const termsAsOpened = settingsTermsAsOpened;
-    const heldBack = ownSettingsChoicesHeldBack(openedOwnSettings, sent, {
-      termsAsOpened,
-    });
     setConfigurationSave({ status: "saving" });
+    setConfigurationSave((await writeOwnSettings()) ?? { status: "idle" });
+  }
+  async function writeOwnSettings(): Promise<
+    ConfigurationSaveState | undefined
+  > {
+    if (
+      openedOwnSettings === undefined ||
+      currentOwnSettings === undefined ||
+      editor === undefined ||
+      settingsTerms === undefined
+    )
+      return undefined;
+    const sent = currentOwnSettings;
+    const terms = openedTermsEdited
+      ? configurationTerms({ editor, terms: settingsTerms })
+      : undefined;
+    const savedTerms =
+      terms === undefined ? undefined : openedTermsSaved(editor, terms);
+    const generation = configurationGeneration.current;
     const answer = await saveOpenedConfigurationSettings(
-      changedOwnSettings(openedOwnSettings, sent, { termsAsOpened }),
+      ownSettingsSave(openedOwnSettings, sent, terms),
     );
-    if (configurationRewritten(answer)) nextConfigurationGeneration();
     if (answer.kind === "written")
-      dispatch({
-        type: "opened-settings-saved",
-        settings: ownSettingsAfterSave(openedOwnSettings, sent, {
-          termsAsOpened,
-        }),
-      });
-    setConfigurationSave(
-      configurationSaveState(
-        answer,
-        ownSettingsCovered(sent, { termsAsOpened }),
-        { heldBack },
-      ),
-    );
+      dispatch({ type: "opened-settings-saved", settings: sent });
+    afterTermsSave(answer, savedTerms, generation);
+    return configurationSaveState(answer, sent);
   }
   const openedConfigurationKeysShown = keysFromOpenedConfiguration(screenState);
   // A signed console run of an opened configuration naming signing paths of
@@ -2655,13 +2721,22 @@ export function InviterScreen() {
                 connectionSettingsHeld={connectionSettingsHeldNotice(
                   mountedConfiguration,
                 )}
+                termsSaveAndMake={{
+                  state: termsSaveAndMake,
+                  disabled:
+                    openProblems.length > 0 ||
+                    configurationSave.status === "saving" ||
+                    termsUpdate.status === "making" ||
+                    (ownSettingsDrafts !== undefined
+                      ? ownSettingsSaveHeld
+                      : currentHandBack === undefined),
+                  savesOwnSettings: ownSettingsDrafts !== undefined,
+                  onSaveAndMake: () => void saveAndMakeTermsUpdate(),
+                  onReopen: () => void openMountedConfiguration(),
+                }}
                 configurationSave={configurationSaveShown(
                   configurationSave,
-                  currentOwnSettings !== undefined
-                    ? ownSettingsCovered(currentOwnSettings, {
-                        termsAsOpened: settingsTermsAsOpened,
-                      })
-                    : currentHandBack,
+                  currentOwnSettings ?? currentHandBack,
                 )}
                 {...(saveBackOffered
                   ? {
@@ -2676,7 +2751,7 @@ export function InviterScreen() {
                       onReopenConfiguration: () =>
                         void openMountedConfiguration(),
                       savesOwnSettings: true,
-                      configurationSaveHeld: ownSettingsHeld(ownSettingsDrafts),
+                      configurationSaveHeld: ownSettingsSaveHeld,
                     }
                   : {})}
                 {...(signingWithheldConversion !== undefined

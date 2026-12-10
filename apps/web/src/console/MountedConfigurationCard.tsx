@@ -7,6 +7,7 @@ import {
 
 import { sanitizeForDisplay } from "@alcove/core";
 
+import { SAVE_AND_MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 
 import styles from "@styles/app.module.css";
@@ -23,6 +24,7 @@ import {
   NO_CONFIGURATION_IN_FOLDER,
   OPEN_CONFIGURATION_INVITATION,
   OPEN_CONFIGURATION_LABEL,
+  REOPEN_CONFIGURATION_LABEL,
   conversionOffered,
   conversionStatement,
   convertedStatement,
@@ -30,12 +32,14 @@ import {
   mountedConfigurationNotices,
   mountedConfigurationOfferable,
 } from "./mountedConfiguration";
+import { termsSaveNotSavedLine, termsSaveReopens } from "./termsUpdateModel";
 
 import type {
   EditedTermsWarning,
   MountedConfigurationState,
   RunDisclosure,
 } from "./mountedConfiguration";
+import type { TermsSaveAndMakeState } from "./termsUpdateModel";
 
 /**
  * The console's offer to open the command-line configuration in its mounted
@@ -117,20 +121,43 @@ function NoticesAlert({
   );
 }
 
+/** The warning's action that saves the steps' terms and then makes a terms
+ * update ({@link EditedTermsNotice}). */
+export interface TermsSaveAndMakeAction {
+  state: TermsSaveAndMakeState;
+  /** Whether the save cannot be sent as the steps stand. */
+  disabled: boolean;
+  /** Whether the save writes an sftp or filedrop configuration's own
+   * settings, which decides how a written save is described. */
+  savesOwnSettings: boolean;
+  onSaveAndMake: () => void;
+  /** Open the configuration again, offered where the save's state names it
+   * as the way on. */
+  onReopen: () => void;
+}
+
 /**
  * The warning that the opened configuration's terms were changed here, for the
  * review step the run starts from (`editedTermsWarning`). An edit made on
  * that step itself can raise it, so the polite region announces its title when
- * it appears; the visible Alert holds the warning.
+ * it appears; the visible Alert holds the warning, and, where the warning
+ * offers it, the action that saves the terms and makes a terms update with
+ * what stopped its save.
  */
 export function EditedTermsNotice({
   warning,
+  saveAndMake,
 }: {
   warning?: EditedTermsWarning;
+  saveAndMake?: TermsSaveAndMakeAction;
 }) {
   const announcement = useDeferredAnnouncement(
     warning === undefined ? "" : EDITED_TERMS_TITLE,
   );
+  const action =
+    warning?.savesAndMakesUpdate === true ? saveAndMake : undefined;
+  const notSaved =
+    action?.state.status === "not-saved" ? action.state.save : undefined;
   return (
     <>
       <VisuallyHidden role="status" aria-live="polite" aria-atomic="true">
@@ -144,7 +171,34 @@ export function EditedTermsNotice({
           icon={<IconAlertTriangle aria-hidden />}
           title={EDITED_TERMS_TITLE}
         >
-          <Text size="sm">{warning.message}</Text>
+          <Stack gap="xs" align="flex-start">
+            <Text size="sm">{warning.message}</Text>
+            {action !== undefined && (
+              <>
+                <Button
+                  variant="default"
+                  disabled={action.disabled}
+                  loading={action.state.status === "saving"}
+                  onClick={action.onSaveAndMake}
+                >
+                  {SAVE_AND_MAKE_TERMS_UPDATE_LABEL}
+                </Button>
+                <p
+                  role="status"
+                  className={`${styles.statusLine} ${styles.statusLineDanger}`}
+                >
+                  {notSaved === undefined
+                    ? ""
+                    : termsSaveNotSavedLine(notSaved, action.savesOwnSettings)}
+                </p>
+                {notSaved !== undefined && termsSaveReopens(notSaved) && (
+                  <Button variant="default" onClick={action.onReopen}>
+                    {REOPEN_CONFIGURATION_LABEL}
+                  </Button>
+                )}
+              </>
+            )}
+          </Stack>
         </Alert>
       )}
     </>

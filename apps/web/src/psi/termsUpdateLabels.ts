@@ -5,12 +5,12 @@ export const MAKE_TERMS_UPDATE_LABEL = "Make a terms update";
 /** The label of a made terms update's copy row, wherever one is made. */
 export const TERMS_UPDATE_COPY_LABEL = "Terms update";
 
-/** How the console says to change an opened configuration's terms with the
- * partner: `edit`, the change to make in the file, then the review step's
- * action. */
-export function changeTermsInFile(edit: string): string {
-  return `${edit}, open it again, and choose ${MAKE_TERMS_UPDATE_LABEL}.`;
-}
+/** The label of the console's action that saves the terms on its steps to
+ * alcove.yaml and then makes a terms update from it. */
+export const SAVE_AND_MAKE_TERMS_UPDATE_LABEL = "Save and make a terms update";
 
-/** {@link changeTermsInFile} for any edit of the file's terms. */
-export const CHANGE_TERMS_IN_FILE = changeTermsInFile("edit alcove.yaml");
+/** How the console says to change an opened configuration's terms with the
+ * partner once the steps hold the new terms. */
+export const SAVE_AND_MAKE_TERMS_UPDATE_STEP =
+  `choose ${SAVE_AND_MAKE_TERMS_UPDATE_LABEL}, then send the update to ` +
+  "your partner.";
