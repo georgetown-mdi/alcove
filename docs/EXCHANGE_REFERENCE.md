@@ -1432,7 +1432,7 @@ key_store:
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `backend` | string | yes | `vault`, for a Vault or OpenBao server |
-| `address` | string | yes | The server, as an `http` or `https` url with a host and an optional port, such as `https://vault.example.org:8200`. A path, a query, or a user name in it is refused |
+| `address` | string | yes | The server, as an `http` or `https` url with a host and an optional port, such as `https://vault.example.org:8200`. A path, a query, or a user name in it is refused. Over `http`, the service account token, the Vault token and the shared secret cross the network unencrypted |
 | `mount` | string | no | Where the KV version 2 engine is mounted; `secret` when absent |
 | `path` | string | yes | The secret's path under that mount, such as `alcove/agency-b`: segments of letters, digits, `_`, `.` and `-` joined by `/`, none of them `.` or `..` |
 | `auth.method` | string | yes | How the run signs in; `kubernetes` is the one method |
