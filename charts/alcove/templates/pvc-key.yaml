@@ -1,0 +1,22 @@
+{{- if not .Values.keyVolume.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "alcove.keyClaim" . }}
+  labels:
+    {{- include "alcove.labels" . | nindent 4 }}
+  annotations:
+    # The key file rotates after every exchange and exists nowhere else, so
+    # `helm uninstall` leaves this claim, and a reinstall under the same
+    # release name takes it back.
+    helm.sh/resource-policy: keep
+spec:
+  accessModes:
+    {{- toYaml .Values.keyVolume.accessModes | nindent 4 }}
+  {{- with .Values.keyVolume.storageClassName }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.keyVolume.size }}
+{{- end }}

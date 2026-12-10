@@ -1,0 +1,21 @@
+{{- /* Absent while provisioning: two runs from one key file must never overlap. */}}
+{{- if not .Values.provisioning.enabled }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "alcove.fullname" . }}-exchange
+  labels:
+    {{- include "alcove.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.schedule | quote }}
+  {{- with .Values.timeZone }}
+  timeZone: {{ . | quote }}
+  {{- end }}
+  {{- if .Values.suspend }}
+  suspend: true
+  {{- end }}
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      {{- include "alcove.jobSpec" (dict "root" . "provision" false) | nindent 6 }}
+{{- end }}

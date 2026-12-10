@@ -730,10 +730,18 @@ It refuses a doc pod without the four hardened settings the doc names (`hardenin
 The image smoke runs one exchange per image with the Docker form of the same settings: the default image's authenticated exchange over a bind mount, and the variant's quick exchange.
 The key claim is bound to a `local` volume, which applies `fsGroup` where kind's default local-path storage does not, so the read-back mode is the one the doc's `fsGroupChangePolicy` leaves: with `Always` in its place the check fails on a key file at mode 660.
 
+Then, in two more namespaces under the same two identities, it installs the Helm chart in `charts/alcove` ([DEPLOYMENT.md](DEPLOYMENT.md#installing-with-helm)) in the order that section gives: installed suspended, provisioned by an upgrade, and upgraded back to the CronJob.
+It runs one exchange from the provisioning Job and two from the CronJob, the second after a `helm upgrade` that changes the schedule, and reads the key file's digest before and after that upgrade: an upgrade that replaced the rotated key file fails the check, and so does a run after it that did not rotate it.
+It then runs `helm uninstall`, checks that the key claim is the same object with the same key file, and reinstalls, checking that the release takes the claim back.
+The digests are compared in the check and never printed.
+
+`scripts/helm-chart.test.mjs` renders the chart's defaults with `helm template` and holds them to the manifests in DEPLOYMENT.md, field for field apart from labels, along with `helm lint --strict` and each value's effect.
+Without `helm` on the host its rendering legs skip and say so; `static_checks.yaml` installs the version `.github/actions/setup-helm` pins, so a change to the manifests alone is held to the chart there.
+
 The `kubernetes_example` job of `image_smoke.yaml` runs it against the default image the smoke job built.
 It is in the workflow's path filter, while `docs/DEPLOYMENT.md` is not: a change to the manifests alone runs `scripts/kubernetes-example-check.test.mjs`, which holds the batch settings the prose states, and the cluster check at the next image change or weekly run, so run it locally after editing them.
 
-A local run needs Docker, `kind`, and `kubectl`; it creates a cluster named `alcove-k8s-check` and deletes it at the end:
+A local run needs Docker, `kind`, `kubectl`, and `helm`; it creates a cluster named `alcove-k8s-check` and deletes it at the end:
 
 ```sh
 docker build -t alcove:k8s-check .
@@ -746,7 +754,8 @@ What it does not reach:
 
 - **Other storage drivers.** How a CSI driver applies `fsGroup` is its own; only the `local` volume is measured.
 - **OpenShift's SCC admission.** The second namespace sets the identity `restricted-v2` would assign; it does not run the SCC.
-- **Other channels.** Both exchanges are over a shared folder, and `alcove doctor relay` is not run.
+- **Other channels.** Every exchange is over a shared folder, and `alcove doctor relay` is not run.
+- **The chart's signing identity, existing claims, and ConfigMap.** The cluster passes leave `signing.identitySecret`, `keyVolume.existingClaim`, `dataVolume.existingClaim`, and `config.existingConfigMap` unset; `scripts/helm-chart.test.mjs` checks only what they render.
 - **`alcove doctor probe`.** It needs an SMB server, which the cluster does not run, so what `smbclient` writes under a read-only root is not measured.
 - **The admission policy.** No admission controller runs in the cluster this check drives. The policy was applied by hand in throwaway runs ([the evidence](notes/cosign-keyless-signing.md#admission)); the policy's identity is held to the published `cosign verify` pair by `scripts/kubernetes-example-check.test.mjs`.
 

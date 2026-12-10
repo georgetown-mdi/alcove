@@ -1,0 +1,17 @@
+{{- if not .Values.dataVolume.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "alcove.dataClaim" . }}
+  labels:
+    {{- include "alcove.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    {{- toYaml .Values.dataVolume.accessModes | nindent 4 }}
+  {{- with .Values.dataVolume.storageClassName }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.dataVolume.size }}
+{{- end }}

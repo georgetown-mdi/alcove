@@ -1,0 +1,9 @@
+{{- if .Values.provisioning.enabled }}
+The Job {{ include "alcove.fullname" . }}-provision writes the key file from the invitation in the Secret {{ .Values.provisioning.invitationSecret }} and conducts the first exchange. Your partner runs its side at the same time.
+
+Once the Job completes, run helm upgrade with provisioning.enabled=false to create the scheduled exchange, and delete the Secret {{ .Values.provisioning.invitationSecret }}.
+{{- else }}
+The CronJob {{ include "alcove.fullname" . }}-exchange runs an exchange on the schedule "{{ .Values.schedule }}"{{ if .Values.suspend }}, and is suspended{{ end }}.
+
+Each run needs the key file on the claim {{ include "alcove.keyClaim" . }}. If it is not there yet, provision it first: create the invitation Secret and run helm upgrade with provisioning.enabled=true.
+{{- end }}

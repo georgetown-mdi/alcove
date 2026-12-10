@@ -5,8 +5,10 @@
 // (no runAsUser) and once as a random uid with gid 0, the way OpenShift's
 // restricted-v2 SCC starts a pod. Every pod, the fixtures' included, takes the
 // doc's hardened settings (hardeningGaps) and its emptyDir scratch volumes.
-// Run by image_smoke.yaml against the image it built; a local run is
-// described in docs/TESTING.md.
+// Then the same two identities install the Helm chart in charts/alcove, run
+// three exchanges through it, and upgrade, uninstall and reinstall it around
+// the key claim (runChartPass). Run by image_smoke.yaml against the image it
+// built; a local run is described in docs/TESTING.md.
 //
 // Usage: kubernetes-example-check.mjs <image> [--cluster NAME] [--keep-cluster]
 //
@@ -36,6 +38,9 @@ const DEFAULT_CLUSTER = "alcove-k8s-check";
 const JOB_TIMEOUT_MS = 600_000;
 const IMAGE_UID = 1000;
 const KEY_STORAGE_CLASS = "alcove-check-local";
+const CHART = join(REPOSITORY_ROOT, "charts", "alcove");
+// Named so the chart's objects take the doc's names: alcove-key, alcove-data.
+const RELEASE = "alcove";
 // A header and the ten records the two test_data files share.
 const EXPECTED_RESULT_LINES = 11;
 
@@ -127,6 +132,11 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function kubectlFor(context) {
   return (args, options) =>
     run("kubectl", ["--context", context, ...args], options);
+}
+
+function helmFor(context) {
+  return (args, options) =>
+    run("helm", ["--kube-context", context, ...args], options);
 }
 
 /**
@@ -396,10 +406,7 @@ function keyVolume(node, namespace) {
   };
 }
 
-/** One pass: the doc's manifests under one pod identity, two exchanges through them. */
-async function runPass(kubectl, image, docObjects, pass) {
-  const { namespace, identity, node } = pass;
-  console.log(`=== ${namespace}: ${identity.describe} ===`);
+function restrictedNamespace(kubectl, namespace) {
   kubectl(["create", "namespace", namespace]);
   kubectl([
     "label",
@@ -408,6 +415,201 @@ async function runPass(kubectl, image, docObjects, pass) {
     "pod-security.kubernetes.io/enforce=restricted",
     "pod-security.kubernetes.io/enforce-version=latest",
   ]);
+}
+
+// Admission alone, ahead of any Job: a pod the restricted profile refuses
+// fails here with the reason, where a Job would only stall.
+function expectAdmitted(kubectl, namespace, objects) {
+  for (const object of objects) {
+    kubectl(["-n", namespace, "create", "--dry-run=server", "-f", "-"], {
+      input: JSON.stringify({
+        apiVersion: "v1",
+        kind: "Pod",
+        metadata: { name: `admission-${object.kind.toLowerCase()}` },
+        spec: podSpecOf(object),
+      }),
+    });
+  }
+}
+
+function applyList(kubectl, namespace, list) {
+  return kubectl(["-n", namespace, "apply", "-f", "-"], {
+    input: JSON.stringify({ apiVersion: "v1", kind: "List", items: list }),
+  });
+}
+
+/**
+ * The partner's files and the operator's input as cluster objects, the two
+ * claims the partner's side uses, and the Job that copies both into place: the
+ * partner's onto its own claim, the operator's input onto the data claim.
+ */
+function partnershipFixtures(image, pod, partnership) {
+  const partnerSecret = {
+    apiVersion: "v1",
+    kind: "Secret",
+    metadata: { name: "partner-files" },
+    stringData: {
+      "alcove.yaml": partnership.partnerConfig,
+      ".alcove.key": partnership.partnerKey,
+      "input.csv": partnership.partnerInput,
+    },
+  };
+  const operatorInput = {
+    apiVersion: "v1",
+    kind: "ConfigMap",
+    metadata: { name: "operator-input" },
+    data: { "input.csv": partnership.operatorInput },
+  };
+  const seed = fixtureJob("seed", image, pod, {
+    command: ["sh", "-c"],
+    args: [
+      "set -e; cp /seed/partner/alcove.yaml /seed/partner/.alcove.key /seed/partner/input.csv /partner/; " +
+        "chmod 600 /partner/alcove.yaml /partner/.alcove.key; cp /seed/operator/input.csv /data/input.csv",
+    ],
+    mounts: [
+      { name: "partner-files", mountPath: "/seed/partner", readOnly: true },
+      { name: "operator-input", mountPath: "/seed/operator", readOnly: true },
+      { name: "partner-work", mountPath: "/partner" },
+      { name: "data", mountPath: "/data" },
+    ],
+    volumes: [
+      {
+        name: "partner-files",
+        secret: { secretName: "partner-files", defaultMode: 0o440 },
+      },
+      { name: "operator-input", configMap: { name: "operator-input" } },
+      {
+        name: "partner-work",
+        persistentVolumeClaim: { claimName: "partner-work" },
+      },
+      { name: "data", persistentVolumeClaim: { claimName: "alcove-data" } },
+    ],
+  });
+  return {
+    objects: [partnerSecret, operatorInput, pvc("drop"), pvc("partner-work")],
+    seed,
+  };
+}
+
+/** The partner's side of one exchange, over the shared folder. */
+function partnerJob(name, image, pod) {
+  return fixtureJob(name, image, pod, {
+    args: ["exchange", "input.csv", "output"],
+    mounts: [
+      { name: "partner-work", mountPath: "/work" },
+      { name: "drop", mountPath: "/drop" },
+    ],
+    volumes: [
+      {
+        name: "partner-work",
+        persistentVolumeClaim: { claimName: "partner-work" },
+      },
+      { name: "drop", persistentVolumeClaim: { claimName: "drop" } },
+    ],
+  });
+}
+
+/**
+ * The key file's mode, owner and digest, each result file's line count, and
+ * what a write to the image's /work gave, read by a Job under the same pod
+ * settings. Without `withData`, only the key claim is mounted. The digest is
+ * compared and never printed.
+ */
+async function readBack(kubectl, namespace, image, pod, name, withData = true) {
+  const job = fixtureJob(name, image, pod, {
+    command: ["sh", "-c"],
+    args: [
+      'set -e; stat -c "key %a %u" /run/key/.alcove.key; ' +
+        'sha256sum /run/key/.alcove.key | sed "s/ .*//; s/^/digest /"; ' +
+        'if [ -d /data/results ]; then for f in /data/results/alcove-results-*.csv; do echo "result $(wc -l < "$f")"; done; fi; ' +
+        '{ touch /work/.root-probe 2>&1 || true; } | sed "s/^/root: /"',
+    ],
+    mounts: [
+      { name: "key", mountPath: "/run/key" },
+      ...(withData ? [{ name: "data", mountPath: "/data" }] : []),
+    ],
+    volumes: [
+      { name: "key", persistentVolumeClaim: { claimName: "alcove-key" } },
+      ...(withData
+        ? [
+            {
+              name: "data",
+              persistentVolumeClaim: { claimName: "alcove-data" },
+            },
+          ]
+        : []),
+    ],
+  });
+  applyList(kubectl, namespace, [job]);
+  const outcome = (await waitForJobs(kubectl, namespace, [name])).get(name);
+  const report = logsOf(kubectl, namespace, name).trim().split("\n");
+  if (outcome.type !== "Complete") {
+    const shown = report.filter((line) => !line.startsWith("digest "));
+    throw new Error(
+      `${namespace}/${name} failed: ${outcome.reason}\n${shown.join("\n")}`,
+    );
+  }
+  return {
+    key: report.find((line) => line.startsWith("key ")),
+    digest: report.find((line) => line.startsWith("digest ")),
+    results: report
+      .filter((line) => line.startsWith("result "))
+      .map((line) => Number(line.split(" ")[1])),
+    root: report.find((line) => line.startsWith("root: ")),
+  };
+}
+
+/**
+ * The failures in a read-back: a writable image root, a key file other than
+ * mode 600 owned by `uid`, or result files other than `count` of the expected
+ * length.
+ */
+export function readBackFailures(found, uid, count) {
+  const failures = [];
+  if (!found.root?.includes("Read-only file system")) {
+    failures.push(
+      `writing the image's /work under the pod's settings gave "${found.root ?? "no error"}", expected a read-only file system`,
+    );
+  }
+  if (found.key !== `key 600 ${uid}`) {
+    failures.push(
+      `the key file is "${found.key}", expected mode 600 owned by uid ${uid}`,
+    );
+  }
+  if (
+    found.results.length !== count ||
+    found.results.some((lines) => lines !== EXPECTED_RESULT_LINES)
+  ) {
+    failures.push(
+      `the runs wrote result files of ${found.results.join(", ") || "no"} lines, expected ${count} of ${EXPECTED_RESULT_LINES}`,
+    );
+  }
+  return failures;
+}
+
+function expectReadBack(found, uid, count) {
+  const failures = readBackFailures(found, uid, count);
+  if (failures.length > 0) throw new Error(failures.join("; "));
+}
+
+/** The doc's line the provisioning Job's log must hold once the key is saved. */
+function expectKeySaved(kubectl, namespace, jobName) {
+  if (
+    !logsOf(kubectl, namespace, jobName).includes(
+      "shared secret rotated and saved to /run/key/.alcove.key",
+    )
+  ) {
+    throw new Error(
+      `${jobName} did not report the rotated key saved to the key volume`,
+    );
+  }
+}
+
+/** One pass: the doc's manifests under one pod identity, two exchanges through them. */
+async function runPass(kubectl, image, docObjects, pass) {
+  const { namespace, identity, node } = pass;
+  console.log(`=== ${namespace}: ${identity.describe} ===`);
+  restrictedNamespace(kubectl, namespace);
 
   const scratch = mkdtempSync(join(tmpdir(), "alcove-k8s-check-"));
   try {
@@ -465,92 +667,17 @@ async function runPass(kubectl, image, docObjects, pass) {
     const docRest = objects.filter((o) => o !== docJob && o !== docCronJob);
     const docPod = podSpecOf(docCronJob);
 
-    // Admission alone, ahead of any Job: a pod the restricted profile refuses
-    // fails here with the reason, where a Job would only stall.
-    for (const object of [docJob, docCronJob]) {
-      kubectl(["-n", namespace, "create", "--dry-run=server", "-f", "-"], {
-        input: JSON.stringify({
-          apiVersion: "v1",
-          kind: "Pod",
-          metadata: { name: `admission-${object.kind.toLowerCase()}` },
-          spec: podSpecOf(object),
-        }),
-      });
-    }
+    expectAdmitted(kubectl, namespace, [docJob, docCronJob]);
     console.log(`the restricted profile admits the doc's Job and CronJob pods`);
 
-    const partnerSecret = {
-      apiVersion: "v1",
-      kind: "Secret",
-      metadata: { name: "partner-files" },
-      stringData: {
-        "alcove.yaml": partnership.partnerConfig,
-        ".alcove.key": partnership.partnerKey,
-        "input.csv": partnership.partnerInput,
-      },
-    };
-    const operatorInput = {
-      apiVersion: "v1",
-      kind: "ConfigMap",
-      metadata: { name: "operator-input" },
-      data: { "input.csv": partnership.operatorInput },
-    };
-    const seed = fixtureJob("seed", image, docPod, {
-      command: ["sh", "-c"],
-      args: [
-        "set -e; cp /seed/partner/alcove.yaml /seed/partner/.alcove.key /seed/partner/input.csv /partner/; " +
-          "chmod 600 /partner/alcove.yaml /partner/.alcove.key; cp /seed/operator/input.csv /data/input.csv",
-      ],
-      mounts: [
-        { name: "partner-files", mountPath: "/seed/partner", readOnly: true },
-        { name: "operator-input", mountPath: "/seed/operator", readOnly: true },
-        { name: "partner-work", mountPath: "/partner" },
-        { name: "data", mountPath: "/data" },
-      ],
-      volumes: [
-        {
-          name: "partner-files",
-          secret: { secretName: "partner-files", defaultMode: 0o440 },
-        },
-        { name: "operator-input", configMap: { name: "operator-input" } },
-        {
-          name: "partner-work",
-          persistentVolumeClaim: { claimName: "partner-work" },
-        },
-        { name: "data", persistentVolumeClaim: { claimName: "alcove-data" } },
-      ],
-    });
-    const partner = (name) =>
-      fixtureJob(name, image, docPod, {
-        args: ["exchange", "input.csv", "output"],
-        mounts: [
-          { name: "partner-work", mountPath: "/work" },
-          { name: "drop", mountPath: "/drop" },
-        ],
-        volumes: [
-          {
-            name: "partner-work",
-            persistentVolumeClaim: { claimName: "partner-work" },
-          },
-          { name: "drop", persistentVolumeClaim: { claimName: "drop" } },
-        ],
-      });
-    const apply = (list) =>
-      kubectl(["-n", namespace, "apply", "-f", "-"], {
-        input: JSON.stringify({ apiVersion: "v1", kind: "List", items: list }),
-      });
+    const fixtures = partnershipFixtures(image, docPod, partnership);
+    const partner = (name) => partnerJob(name, image, docPod);
+    const apply = (list) => applyList(kubectl, namespace, list);
 
     kubectl(["apply", "-f", "-"], {
       input: JSON.stringify(keyVolume(node, namespace)),
     });
-    apply([
-      ...docRest,
-      partnerSecret,
-      operatorInput,
-      pvc("drop"),
-      pvc("partner-work"),
-      seed,
-    ]);
+    apply([...docRest, ...fixtures.objects, fixtures.seed]);
     await expectJobsComplete(kubectl, namespace, ["seed"]);
 
     // The provisioning Job's first exchange, with the partner's first run.
@@ -559,15 +686,7 @@ async function runPass(kubectl, image, docObjects, pass) {
       "alcove-provision",
       "partner-1",
     ]);
-    if (
-      !logsOf(kubectl, namespace, "alcove-provision").includes(
-        "shared secret rotated and saved to /run/key/.alcove.key",
-      )
-    ) {
-      throw new Error(
-        "the provisioning Job did not report the rotated key saved to the key volume",
-      );
-    }
+    expectKeySaved(kubectl, namespace, "alcove-provision");
 
     // The doc's Retain step, as written there.
     const volume = kubectl([
@@ -655,50 +774,256 @@ async function runPass(kubectl, image, docObjects, pass) {
       "alcove-exchange-check",
       "alcove-doctor",
     ]);
-    const inspect = fixtureJob("inspect", image, docPod, {
-      command: ["sh", "-c"],
-      args: [
-        'set -e; stat -c "key %a %u" /run/key/.alcove.key; ' +
-          'for f in /data/results/alcove-results-*.csv; do echo "result $(wc -l < "$f")"; done; ' +
-          '{ touch /work/.root-probe 2>&1 || true; } | sed "s/^/root: /"',
-      ],
-      mounts: [
-        { name: "key", mountPath: "/run/key" },
-        { name: "data", mountPath: "/data" },
-      ],
-      volumes: [
-        { name: "key", persistentVolumeClaim: { claimName: "alcove-key" } },
-        { name: "data", persistentVolumeClaim: { claimName: "alcove-data" } },
-      ],
+    expectReadBack(
+      await readBack(kubectl, namespace, image, docPod, "inspect"),
+      identity.uid,
+      2,
+    );
+    console.log(
+      `${namespace}: two exchanges and doctor mount on a read-only root, key file mode 600 owned by uid ${identity.uid}, two results of ${EXPECTED_RESULT_LINES} lines`,
+    );
+  } catch (error) {
+    diagnose(kubectl, namespace);
+    throw error;
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+/**
+ * The image reference as the chart's `image` values take it. The check runs a
+ * locally loaded image named by tag, so a digest reference is refused.
+ */
+export function imageValues(image) {
+  if (image.includes("@")) {
+    throw new Error(`name the image by tag, not digest: ${image}`);
+  }
+  const colon = image.lastIndexOf(":");
+  if (colon === -1 || colon < image.lastIndexOf("/")) {
+    return { repository: image, tag: "latest" };
+  }
+  return { repository: image.slice(0, colon), tag: image.slice(colon + 1) };
+}
+
+/**
+ * The values the chart passes install with: the operator's configuration, a
+ * suspended schedule, the key claim's storage class, the pass's identity, and
+ * the shared folder.
+ */
+export function chartValues(image, operatorConfig, identity) {
+  return {
+    image: imageValues(image),
+    config: { alcoveYaml: operatorConfig },
+    suspend: true,
+    keyVolume: { storageClassName: KEY_STORAGE_CLASS },
+    podSecurityContext: identity.podSecurityContext,
+    extraVolumes: [
+      { name: "drop", persistentVolumeClaim: { claimName: "drop" } },
+    ],
+    extraVolumeMounts: [{ name: "drop", mountPath: "/drop" }],
+  };
+}
+
+/**
+ * One pass of the chart under one pod identity, in the order docs/DEPLOYMENT.md
+ * gives the operator: install, provision by upgrade, upgrade back to the
+ * schedule. Then: an upgrade after a rotation leaves the key file as it was,
+ * and `helm uninstall` leaves its claim, which a reinstall takes back.
+ */
+async function runChartPass(kubectl, helm, image, pass) {
+  const { namespace, identity, node } = pass;
+  console.log(`=== ${namespace}: the chart, ${identity.describe} ===`);
+  restrictedNamespace(kubectl, namespace);
+
+  const scratch = mkdtempSync(join(tmpdir(), "alcove-k8s-check-"));
+  try {
+    const partnership = preparePartnership(image, scratch);
+    const values = (overrides = {}) =>
+      JSON.stringify({
+        ...chartValues(image, partnership.operatorConfig, identity),
+        ...overrides,
+      });
+    const release = (verb, overrides) =>
+      helm([verb, RELEASE, CHART, "-n", namespace, "-f", "-"], {
+        input: values(overrides),
+      });
+    const rendered = (overrides) =>
+      jsonDocuments(
+        kubectl(["create", "--dry-run=client", "-o", "json", "-f", "-"], {
+          input: helm(
+            ["template", RELEASE, CHART, "-n", namespace, "-f", "-"],
+            {
+              input: values(overrides),
+            },
+          ).stdout,
+        }).stdout,
+      );
+    const chartJob = rendered({ provisioning: { enabled: true } }).find(
+      (object) => object.kind === "Job",
+    );
+    const chartCronJob = rendered().find((object) => object.kind === "CronJob");
+    for (const object of [chartJob, chartCronJob]) {
+      const gaps = hardeningGaps(podSpecOf(object));
+      if (gaps.length > 0) {
+        throw new Error(
+          `the chart's ${object.kind} lacks the hardened settings: ${gaps.join(", ")}`,
+        );
+      }
+    }
+    expectAdmitted(kubectl, namespace, [chartJob, chartCronJob]);
+    console.log(
+      `the restricted profile admits the chart's Job and CronJob pods`,
+    );
+    const chartPod = podSpecOf(chartCronJob);
+    const fixtures = partnershipFixtures(image, chartPod, partnership);
+    const partner = (name) => partnerJob(name, image, chartPod);
+    const apply = (list) => applyList(kubectl, namespace, list);
+    const scheduledRun = async (job, partnerName) => {
+      kubectl([
+        "-n",
+        namespace,
+        "create",
+        "job",
+        job,
+        "--from=cronjob/alcove-exchange",
+      ]);
+      apply([partner(partnerName)]);
+      await expectJobsComplete(kubectl, namespace, [job, partnerName]);
+    };
+    const keyClaimUid = () =>
+      kubectl([
+        "-n",
+        namespace,
+        "get",
+        "pvc",
+        "alcove-key",
+        "-o",
+        "jsonpath={.metadata.uid}",
+      ]).stdout;
+
+    kubectl(["apply", "-f", "-"], {
+      input: JSON.stringify(keyVolume(node, namespace)),
     });
-    apply([inspect]);
-    await expectJobsComplete(kubectl, namespace, ["inspect"]);
-    const report = logsOf(kubectl, namespace, "inspect").trim().split("\n");
-    const key = report.find((line) => line.startsWith("key "));
-    const results = report
-      .filter((line) => line.startsWith("result "))
-      .map((line) => Number(line.split(" ")[1]));
-    const root = report.find((line) => line.startsWith("root: "));
-    if (!root?.includes("Read-only file system")) {
+    apply(fixtures.objects);
+    release("install");
+    apply([fixtures.seed]);
+    await expectJobsComplete(kubectl, namespace, ["seed"]);
+
+    // Provisioning, by upgrade, from the invitation Secret the operator creates.
+    apply([
+      {
+        apiVersion: "v1",
+        kind: "Secret",
+        metadata: { name: "alcove-invitation" },
+        stringData: { invitation: partnership.invitation },
+      },
+    ]);
+    release("upgrade", { provisioning: { enabled: true } });
+    apply([partner("partner-1")]);
+    await expectJobsComplete(kubectl, namespace, [
+      "alcove-provision",
+      "partner-1",
+    ]);
+    expectKeySaved(kubectl, namespace, "alcove-provision");
+    release("upgrade");
+    kubectl(["-n", namespace, "delete", "secret", "alcove-invitation"]);
+
+    await scheduledRun("alcove-exchange-1", "partner-2");
+    const rotated = await readBack(
+      kubectl,
+      namespace,
+      image,
+      chartPod,
+      "read-rotated",
+    );
+    expectReadBack(rotated, identity.uid, 2);
+
+    // An upgrade after the rotation: the key file is the one the run left.
+    release("upgrade", { schedule: "15 3 * * *" });
+    const schedule = kubectl([
+      "-n",
+      namespace,
+      "get",
+      "cronjob",
+      "alcove-exchange",
+      "-o",
+      "jsonpath={.spec.schedule}",
+    ]).stdout;
+    if (schedule !== "15 3 * * *") {
+      throw new Error(`the upgrade left the schedule at "${schedule}"`);
+    }
+    const upgraded = await readBack(
+      kubectl,
+      namespace,
+      image,
+      chartPod,
+      "read-upgraded",
+    );
+    if (!rotated.digest || upgraded.digest !== rotated.digest) {
       throw new Error(
-        `writing the image's /work under the doc's settings gave "${root ?? "no error"}", expected a read-only file system`,
+        "the key file after helm upgrade is not the one the run before it rotated",
       );
     }
-    if (key !== `key 600 ${identity.uid}`) {
+    await scheduledRun("alcove-exchange-2", "partner-3");
+    const third = await readBack(
+      kubectl,
+      namespace,
+      image,
+      chartPod,
+      "read-third",
+    );
+    expectReadBack(third, identity.uid, 3);
+    if (third.digest === upgraded.digest) {
+      throw new Error("the run after the upgrade did not rotate the key file");
+    }
+    console.log(
+      `${namespace}: helm upgrade after a rotation left the key file in place, and the next run exchanged with it`,
+    );
+
+    // Uninstall: the key claim stays, with the key file the last run left.
+    const claimUid = keyClaimUid();
+    kubectl([
+      "-n",
+      namespace,
+      "delete",
+      "jobs",
+      "--all",
+      "--cascade=foreground",
+      "--wait",
+    ]);
+    helm(["uninstall", RELEASE, "-n", namespace]);
+    kubectl([
+      "-n",
+      namespace,
+      "wait",
+      "--for=delete",
+      "pvc/alcove-data",
+      "--timeout=120s",
+    ]);
+    if (keyClaimUid() !== claimUid) {
+      throw new Error("helm uninstall did not leave the key claim");
+    }
+    const kept = await readBack(
+      kubectl,
+      namespace,
+      image,
+      chartPod,
+      "read-kept",
+      false,
+    );
+    if (kept.digest !== third.digest) {
       throw new Error(
-        `the key file is "${key}", expected mode 600 owned by uid ${identity.uid}`,
+        "the key file after helm uninstall is not the one the last run left",
       );
     }
-    if (
-      results.length !== 2 ||
-      results.some((lines) => lines !== EXPECTED_RESULT_LINES)
-    ) {
+    release("install");
+    if (keyClaimUid() !== claimUid) {
       throw new Error(
-        `the two runs wrote result files of ${results.join(", ")} lines, expected two of ${EXPECTED_RESULT_LINES}`,
+        "the reinstalled release did not take back the kept key claim",
       );
     }
     console.log(
-      `${namespace}: two exchanges and doctor mount on a read-only root, key file mode 600 owned by uid ${identity.uid}, two results of ${EXPECTED_RESULT_LINES} lines`,
+      `${namespace}: helm uninstall left the key claim and its key file, and a reinstall took it back`,
     );
   } catch (error) {
     diagnose(kubectl, namespace);
@@ -732,30 +1057,38 @@ async function main(argv) {
         input: exampleManifests(readFileSync(DEPLOYMENT_DOC, "utf8")),
       }).stdout,
     );
+    const helm = helmFor(`kind-${cluster}`);
+    helm(["lint", "--strict", CHART, "--set", "config.alcoveYaml=lint"]);
     const arbitraryUid = randomInt(1_000_000_000, 2_000_000_000);
+    const identities = {
+      "image-user": {
+        describe: "the pod as written, so the image's own user",
+        podSecurityContext: {},
+        uid: IMAGE_UID,
+      },
+      "arbitrary-uid": {
+        describe: `runAsUser ${arbitraryUid}, runAsGroup 0, fsGroup ${arbitraryUid}`,
+        podSecurityContext: {
+          runAsUser: arbitraryUid,
+          runAsGroup: 0,
+          fsGroup: arbitraryUid,
+        },
+        uid: arbitraryUid,
+      },
+    };
     const passes = [
-      {
-        namespace: "alcove-image-user",
-        identity: {
-          describe: "the doc's pod as written, so the image's own user",
-          podSecurityContext: {},
-          uid: IMAGE_UID,
-        },
-      },
-      {
-        namespace: "alcove-arbitrary-uid",
-        identity: {
-          describe: `runAsUser ${arbitraryUid}, runAsGroup 0, fsGroup ${arbitraryUid}`,
-          podSecurityContext: {
-            runAsUser: arbitraryUid,
-            runAsGroup: 0,
-            fsGroup: arbitraryUid,
-          },
-          uid: arbitraryUid,
-        },
-      },
+      ...Object.entries(identities).map(([name, identity]) => ({
+        namespace: `alcove-${name}`,
+        identity,
+        runOne: (pass) => runPass(kubectl, image, docObjects, pass),
+      })),
+      ...Object.entries(identities).map(([name, identity]) => ({
+        namespace: `alcove-chart-${name}`,
+        identity,
+        runOne: (pass) => runChartPass(kubectl, helm, image, pass),
+      })),
     ];
-    for (const pass of passes) {
+    for (const { runOne, ...pass } of passes) {
       kubectl([
         "delete",
         "namespace",
@@ -769,12 +1102,9 @@ async function main(argv) {
         `alcove-key-${pass.namespace}`,
         "--ignore-not-found",
       ]);
-      await runPass(kubectl, image, docObjects, {
-        ...pass,
-        node: `${cluster}-control-plane`,
-      });
+      await runOne({ ...pass, node: `${cluster}-control-plane` });
     }
-    console.log("both passes completed");
+    console.log(`all ${passes.length} passes completed`);
     return 0;
   } finally {
     if (createdCluster && !argv.includes("--keep-cluster")) {
