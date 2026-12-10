@@ -52,9 +52,13 @@ import {
 import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
 import { InviterScreen } from "@exchange/InviterScreen";
-import { MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
 import { TERMS_UPDATE_BROWSE_PURPOSE } from "@jobContract/mountBrowsePurpose";
 import { isolatedColumnName } from "@components/ColumnName";
+
+import {
+  MAKE_TERMS_UPDATE_LABEL,
+  SAVE_AND_MAKE_TERMS_UPDATE_LABEL,
+} from "@psi/termsUpdateLabels";
 
 import { disclosureToggle, openDisclosure } from "./collapsePanels";
 import { createAppMount } from "./renderApp";
@@ -181,8 +185,22 @@ function holdTermsUpdate(): () => Promise<void> {
 }
 
 /** The body `POST /api/jobs/config/terms-update` answers, a made update
- * unless a test sets another. */
-const termsUpdateAnswer: { body?: unknown } = {};
+ * unless a test sets another, and how many updates were asked for. */
+const termsUpdateAnswer: { body?: unknown; requests: number } = {
+  requests: 0,
+};
+
+/** Holds the answer of a `PUT` or `POST` to `/api/jobs/config` until a test
+ * releases it. */
+const saveHold: { gate?: Promise<void>; release?: () => void } = {};
+
+/** Hold the next save's answer; the returned function releases it. */
+function holdSave(): () => void {
+  saveHold.gate = new Promise<void>((resolve) => {
+    saveHold.release = resolve;
+  });
+  return () => saveHold.release?.();
+}
 
 /** What `POST /api/jobs/config/apply-terms` answers, each request taking the
  * next of `answers` (applied once they run out), held until a test releases
@@ -353,11 +371,13 @@ function stubConfigRoute(
         (init?.method === "PUT" || init?.method === "POST")
       ) {
         savedBodies.push(JSON.parse(String(init.body)) as unknown);
-        if (mount.saveRefusal !== undefined)
-          return json(mount.saveRefusal, 400);
-        writes.push("save");
-        saved = true;
-        return json(mount.saveAnswer ?? { written: true });
+        return (saveHold.gate ?? Promise.resolve()).then(() => {
+          if (mount.saveRefusal !== undefined)
+            return json(mount.saveRefusal, 400);
+          writes.push("save");
+          saved = true;
+          return json(mount.saveAnswer ?? { written: true });
+        });
       }
       if (url === "/api/jobs/webrtc") {
         if (init?.method === "PUT") {
@@ -370,7 +390,8 @@ function stubConfigRoute(
           signalingServerSet ? SIGNALING_PROJECTION : { configured: false },
         );
       }
-      if (url === "/api/jobs/config/terms-update" && init?.method === "POST")
+      if (url === "/api/jobs/config/terms-update" && init?.method === "POST") {
+        termsUpdateAnswer.requests += 1;
         return (termsUpdateHold.gate ?? Promise.resolve()).then(() =>
           json(
             termsUpdateAnswer.body ?? {
@@ -383,6 +404,7 @@ function stubConfigRoute(
             },
           ),
         );
+      }
       if (url === "/api/jobs/config/preview-terms" && init?.method === "POST") {
         const given = updateGiven(init.body);
         const checked = textChecked(init.body);
@@ -517,6 +539,9 @@ afterEach(() => {
   termsUpdateHold.gate = undefined;
   termsUpdateHold.release = undefined;
   termsUpdateAnswer.body = undefined;
+  termsUpdateAnswer.requests = 0;
+  saveHold.gate = undefined;
+  saveHold.release = undefined;
   applyTermsRoute.answers.splice(0);
   applyTermsRoute.requests = 0;
   applyTermsRoute.given.splice(0);
@@ -1388,6 +1413,7 @@ describe("the review step of an opened configuration's run", () => {
     stated: object = {},
     afterApply?: unknown,
     saveAnswer?: { written: true; unchanged?: true },
+    saveRefusal?: { error: string; reason?: string },
   ): Promise<void> {
     stubConfigRoute(
       {
@@ -1408,6 +1434,7 @@ describe("the review step of an opened configuration's run", () => {
         },
         ...(afterApply !== undefined ? { afterApply } : {}),
         ...(saveAnswer !== undefined ? { saveAnswer } : {}),
+        ...(saveRefusal !== undefined ? { saveRefusal } : {}),
       },
     );
     app.render(createElement(InviterScreen));
@@ -1453,6 +1480,7 @@ describe("the review step of an opened configuration's run", () => {
     await goToReview();
     const makeTermsUpdate = page.getByRole("button", {
       name: MAKE_TERMS_UPDATE_LABEL,
+      exact: true,
     });
     await makeTermsUpdate.click();
     await page.getByRole("button", { name: "Show full update" }).click();
@@ -1514,6 +1542,7 @@ describe("the review step of an opened configuration's run", () => {
     const release = holdTermsUpdate();
     const makeTermsUpdate = page.getByRole("button", {
       name: MAKE_TERMS_UPDATE_LABEL,
+      exact: true,
     });
     await makeTermsUpdate.click();
     const direction = page.getByLabelText("Who receives the matched results");
@@ -1544,7 +1573,9 @@ describe("the review step of an opened configuration's run", () => {
   test("an update still being made when the configuration is closed and opened again is not shown", async () => {
     await goToReview();
     const release = holdTermsUpdate();
-    await page.getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL }).click();
+    await page
+      .getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL, exact: true })
+      .click();
     window.history.back();
     window.history.back();
     await page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }).click();
@@ -1558,7 +1589,12 @@ describe("the review step of an opened configuration's run", () => {
       .getByRole("button", { name: "Continue to review & create" })
       .click();
     await expect
-      .element(page.getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL }))
+      .element(
+        page.getByRole("button", {
+          name: MAKE_TERMS_UPDATE_LABEL,
+          exact: true,
+        }),
+      )
       .toBeInTheDocument();
     expect(
       page.getByRole("button", { name: "Show full update" }).query(),
@@ -1685,7 +1721,9 @@ describe("the review step of an opened configuration's run", () => {
     await expect.element(applyButton()).toBeEnabled();
     expect(previewTermsRoute.texts).toEqual(["PASTED-UPDATE"]);
     const release = holdPreviewTerms();
-    await page.getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL }).click();
+    await page
+      .getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL, exact: true })
+      .click();
     await expect
       .element(page.getByRole("button", { name: "Show full update" }))
       .toBeInTheDocument();
@@ -1768,6 +1806,101 @@ describe("the review step of an opened configuration's run", () => {
   test("a settings save that changed nothing keeps the list held for the pasted text", async () => {
     await goToReview({}, undefined, { written: true, unchanged: true });
     await expectSaveKeepsPreview(SETTINGS_ALREADY_SAVED);
+  });
+
+  /** Change who receives the matched results, a term the partner holds, and
+   * return to the review step, which warns of it. */
+  async function editTerms(): Promise<void> {
+    const direction = page.getByLabelText("Who receives the matched results");
+    await page.getByRole("button", { name: "Change results go to" }).click();
+    const opened = (direction.element() as HTMLSelectElement).value;
+    await userEvent.selectOptions(
+      direction,
+      opened === "inviter" ? "partner" : "inviter",
+    );
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await expect
+      .element(page.getByText(EDITED_TERMS_TITLE).first())
+      .toBeInTheDocument();
+  }
+
+  const saveAndMakeButton = () =>
+    page.getByRole("button", { name: SAVE_AND_MAKE_TERMS_UPDATE_LABEL });
+
+  test("a plain save over changed terms writes no terms, and the warning and its action stay", async () => {
+    await goToReview();
+    await editTerms();
+    await page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }).click();
+    await expect.poll(() => savedBodies.length).toBe(1);
+    expect(savedBodies[0]).not.toHaveProperty("linkageTerms");
+    expect(savedBodies[0]).not.toHaveProperty("metadata");
+    await expect
+      .element(page.getByText(SETTINGS_SAVED).first())
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText(EDITED_TERMS_TITLE).first())
+      .toBeInTheDocument();
+    await expect.element(saveAndMakeButton()).toBeEnabled();
+    expect(termsUpdateAnswer.requests).toBe(0);
+  });
+
+  test("save and make: a refused save makes no update and shows why in the warning", async () => {
+    await goToReview({}, undefined, undefined, {
+      error: "The console could not write alcove.yaml.",
+    });
+    await editTerms();
+    await saveAndMakeButton().click();
+    await expect
+      .element(page.getByText("The console could not write alcove.yaml."))
+      .toBeInTheDocument();
+    expect(savedBodies[0]).toHaveProperty("linkageTerms");
+    await expect
+      .element(page.getByText(EDITED_TERMS_TITLE).first())
+      .toBeInTheDocument();
+    expect(termsUpdateAnswer.requests).toBe(0);
+  });
+
+  test("save and make: a written save whose update is refused shows the refusal, with the warning gone", async () => {
+    termsUpdateAnswer.body = {
+      status: "refused",
+      cliMessage: "alcove.yaml names no signing identity.",
+    };
+    await goToReview();
+    await editTerms();
+    await saveAndMakeButton().click();
+    await expect
+      .element(page.getByText(/The command line did not make the terms update/))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText(/names no signing identity/))
+      .toBeInTheDocument();
+    expect(app.container.textContent).not.toContain(EDITED_TERMS_TITLE);
+    expect(savedBodies[0]).toHaveProperty("linkageTerms");
+    expect(termsUpdateAnswer.requests).toBe(1);
+  });
+
+  test("save and make: the footer save waits while it saves, then the update is made and shown", async () => {
+    await goToReview();
+    await editTerms();
+    const release = holdSave();
+    await saveAndMakeButton().click();
+    await expect.poll(() => savedBodies.length).toBe(1);
+    await expect
+      .element(page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }))
+      .toBeDisabled();
+    release();
+    await page.getByRole("button", { name: "Show full update" }).click();
+    await expect
+      .element(page.getByLabelText("Terms update", { exact: true }))
+      .toHaveValue(TERMS_UPDATE);
+    expect(app.container.textContent).not.toContain(EDITED_TERMS_TITLE);
+    expect(savedBodies[0]).toHaveProperty("linkageTerms");
+    expect(termsUpdateAnswer.requests).toBe(1);
+    await expect
+      .element(page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }))
+      .toBeEnabled();
   });
 
   /** A file the terms update browse lists. */
@@ -2108,7 +2241,9 @@ describe("the review step of an opened configuration's run", () => {
     );
     await expect.poll(() => previewTermsRoute.texts).toHaveLength(1);
     termsUpdateAnswer.body = { status: "configuration-changed" };
-    await page.getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL }).click();
+    await page
+      .getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL, exact: true })
+      .click();
     const releaseSecond = holdPreviewTerms();
     await page
       .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
@@ -2202,7 +2337,9 @@ describe("the review step of an opened configuration's run", () => {
       .element(page.getByText(/refused by its MAC check/))
       .toBeInTheDocument();
     termsUpdateAnswer.body = { status: "configuration-changed" };
-    await page.getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL }).click();
+    await page
+      .getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL, exact: true })
+      .click();
     const reads = configReads.length;
     await page
       .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
@@ -2264,7 +2401,9 @@ describe("the review step of an opened configuration's run", () => {
     const release = holdApplyTerms();
     await applyPasted(update);
     termsUpdateAnswer.body = { status: "configuration-changed" };
-    await page.getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL }).click();
+    await page
+      .getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL, exact: true })
+      .click();
     const reads = configReads.length;
     await page
       .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })

@@ -321,8 +321,9 @@ export function ReviewCreateSection({
   /** The save writes an sftp or filedrop configuration's own settings through
    * `alcove config set`, which its saved copy states. */
   savesOwnSettings?: boolean;
-  /** The steps hold a setting the save cannot write yet, which its card
-   * reports as a problem. */
+  /** The save cannot be sent yet: the steps hold a setting it cannot write,
+   * which its card reports as a problem, or the edited-terms warning's own
+   * save is running. */
   configurationSaveHeld?: boolean;
   /** Open the configuration again, offered beside a save refused over a file
    * that changed since it was opened. */

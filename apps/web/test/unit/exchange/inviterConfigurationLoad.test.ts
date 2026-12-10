@@ -35,6 +35,7 @@ import {
   openedPartnerFingerprint,
   runWithheldReason,
   savesFirstContactFingerprint,
+  withTermsNotApplied,
 } from "@console/mountedConfiguration";
 import {
   INITIAL_CSV_DELIMITER_CHOICE,
@@ -90,6 +91,11 @@ import {
   openedTermsSaved,
   sectionToRestore,
 } from "@exchange/inviterScreenModel";
+
+import {
+  TERMS_UPDATE_FILE_TERMS_NOTE,
+  termsUpdateFileTermsNote,
+} from "@console/termsUpdateModel";
 
 import { composeSftpConfigSpec } from "@jobs/intentConfig";
 import { intentFor } from "@psi/jobClient/serverJobExchangeDriver";
@@ -2890,6 +2896,43 @@ describe("keys from an opened configuration", () => {
       used.loadedConfiguration?.transport,
     );
     expect(saved.loadedTermsFile).toBe(used.loadedTermsFile);
+  });
+
+  test("a written save of the edited terms drops the note that the update uses the file's terms", () => {
+    const used = replaced(openedOnOtherKeys(), ({ editor, csv }) =>
+      editorWithBuiltInKeys(editor, csv),
+    );
+    const notPlaced: InviterScreenState = {
+      ...used,
+      mountedConfiguration: withTermsNotApplied(
+        used.mountedConfiguration,
+        ["linkage_terms.linkage_fields.constraints"],
+        ["metadata"],
+      ),
+    };
+    expect(termsUpdateFileTermsNote(notPlaced.mountedConfiguration)).toBe(
+      TERMS_UPDATE_FILE_TERMS_NOTE,
+    );
+    const { editor } = seatedEditor(notPlaced);
+    const reviewed = reviewValidation(editor).terms;
+    if (reviewed === undefined) throw new Error("expected reviewed terms");
+    const action = openedTermsSaved(
+      editor,
+      configurationTermsOf({ editor, terms: reviewed }),
+    );
+    if (action === undefined) throw new Error("expected a baseline");
+    const saved = inviterScreenReducer(notPlaced, action);
+    expect(
+      termsUpdateFileTermsNote(saved.mountedConfiguration),
+    ).toBeUndefined();
+    expect(saved.mountedConfiguration).toMatchObject({
+      status: "opened",
+      notCovered: ["metadata"],
+    });
+    expect(
+      saved.mountedConfiguration.status === "opened" &&
+        saved.mountedConfiguration.notApplied,
+    ).toBeUndefined();
   });
 
   test("a save answered after the configuration was closed moves nothing", () => {

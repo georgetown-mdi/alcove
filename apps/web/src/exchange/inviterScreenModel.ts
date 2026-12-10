@@ -997,6 +997,15 @@ function applyAction(
             ? { transport: loaded.transport }
             : {}),
         },
+        // The file states the steps' terms, so none of its terms is left
+        // that the steps could not place.
+        mountedConfiguration: withTermsNotApplied(
+          state.mountedConfiguration,
+          [],
+          state.mountedConfiguration.status === "opened"
+            ? (state.mountedConfiguration.notCovered ?? [])
+            : [],
+        ),
         loadedTermsBaseline: action.baseline,
         openedConfigurationKeys: action.keys,
       };
