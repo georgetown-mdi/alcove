@@ -215,7 +215,7 @@ function tierStatus(
       return `Last run stopped: your partner's run refused your linkage terms (${at}); agree on the terms through a terms update`;
     case "partner-refused-certificate":
       return signs
-        ? `Last run stopped: your partner has a different fingerprint for you (${at}); re-invite your partner, or ask them to re-invite you`
+        ? `Last run stopped: your partner has a different fingerprint for you (${at}); re-invite your partner, or ask them to re-invite you or to set your new fingerprint`
         : `Last run stopped: your partner signs receipts and this exchange does not (${at}); ask your partner to stop signing receipts for it`;
     case "refused-partner-certificate":
       return `Last run stopped: your partner's signing certificate was refused (${at}); ask your partner whether they changed how they sign`;

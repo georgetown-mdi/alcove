@@ -760,7 +760,7 @@ containers:
 
 On any platform:
 
-- **Make the host directory durable, and back it up.** Losing the file means creating a new identity with a new fingerprint, which every partner must re-pin before your receipts verify again.
+- **Make the host directory durable, and back it up.** Losing the file means creating a new identity with a new fingerprint, which every partner who pinned the old one refuses until they pin the new one, by a new invitation or by setting `signing.partner_fingerprint`.
 - **Never put it in a directory the partner writes into.** In a shared-folder exchange the shared folder is exactly that, and a signing identity there hands the partner the private key that signs for you with every partner. On the command line nothing checks this; the console checks its own mounts and refuses such a run (see [CONSOLE.md](CONSOLE.md#signing-a-receipt-and-noting-where-the-result-is-filed)).
 
 ## See also

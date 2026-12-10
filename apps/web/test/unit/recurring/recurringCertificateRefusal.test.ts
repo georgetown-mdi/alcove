@@ -98,7 +98,10 @@ const REMEDY =
 const DIVERGENT_REMEDY =
   "A new invitation replaces the fingerprint your partner holds for you: " +
   "re-invite your partner, or, if they invited you, ask them to re-invite " +
-  "you.";
+  "you. A partner who invited you from the command line instead sets " +
+  "signing.partner_fingerprint to the fingerprint of the identity this " +
+  "exchange signs with ('Copy fingerprint' under 'Signing identities' on " +
+  "the home page).";
 
 describe("a partner that stops a recurring run over this party's certificate", () => {
   test.each(["absent", "divergent"] as const)(

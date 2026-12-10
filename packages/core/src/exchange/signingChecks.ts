@@ -99,7 +99,8 @@ export function assertCertificateModePinsPartner(
       "record of that disclosure, or nothing where record writing is off. " +
       "Run this exchange over an authenticated connection, whose first run " +
       "records your partner's fingerprint, or accept an invitation that " +
-      'states it, or set signing.mode to "none" to run unsigned.',
+      "states it, or set signing.partner_fingerprint by hand, or set " +
+      'signing.mode to "none" to run unsigned.',
   );
 }
 

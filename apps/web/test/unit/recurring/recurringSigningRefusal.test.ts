@@ -193,7 +193,10 @@ describe("this browser's refusal of the partner's certificate on a recurring run
 const PINNED_OTHER_REMEDY =
   "A new invitation replaces the fingerprint your partner holds for you: " +
   "re-invite your partner, or, if they invited you, ask them to re-invite " +
-  "you.";
+  "you. A partner who invited you from the command line instead sets " +
+  "signing.partner_fingerprint to the fingerprint of the identity this " +
+  "exchange signs with ('Copy fingerprint' under 'Signing identities' on " +
+  "the home page).";
 
 describe("a partner holding another fingerprint for a signing exchange, live", () => {
   test("the alert states the re-invite that replaces the fingerprint the partner holds", () => {
@@ -251,7 +254,7 @@ describe("a partner refusing a signing exchange's certificate, read back from th
     );
     expect(failure?.message).not.toContain("does not");
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
-      /^Last run stopped: your partner has a different fingerprint for you \(.*\); re-invite your partner, or ask them to re-invite you$/,
+      /^Last run stopped: your partner has a different fingerprint for you \(.*\); re-invite your partner, or ask them to re-invite you or to set your new fingerprint$/,
     );
   });
 });

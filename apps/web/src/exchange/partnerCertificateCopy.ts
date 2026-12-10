@@ -31,6 +31,13 @@ const FRESH_INVITATION_STEP: Record<ExchangeSeat, string> = {
     "fresh invitation",
 };
 
+/** An acceptor's route where its partner invited from the command line,
+ * whose new invitation leaves its own pin in place. */
+const COMMAND_LINE_INVITER_SETS_PIN =
+  " A partner who invited you from the command line instead sets " +
+  "signing.partner_fingerprint to your fingerprint ('Copy fingerprint' " +
+  "under 'Signing identities' on the home page).";
+
 /** How a seat starts over, doing `action` on the setup screens first. */
 function startOverStep(seat: ExchangeSeat, action: string): string {
   return seat === "inviter"
@@ -79,7 +86,8 @@ export function partnerCertificateStopCopy(
         "fingerprint on file for you. If this browser holds the identity " +
         `they pinned, ${startOverStep(seat, "choose it under 'Sign as'")}. ` +
         `If it does not, ${FRESH_INVITATION_STEP[seat]}: a new invitation ` +
-        "replaces the fingerprint your partner holds for you.",
+        "replaces the fingerprint your partner holds for you." +
+        (seat === "acceptor" ? COMMAND_LINE_INVITER_SETS_PIN : ""),
     };
   return undefined;
 }

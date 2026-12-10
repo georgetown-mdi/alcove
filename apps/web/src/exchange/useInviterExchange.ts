@@ -543,7 +543,8 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
         "console's default path to the location you picked - or remove it, " +
         "if that key is not one you use, knowing that a replacement has a " +
         "new fingerprint, and every partner who pinned the old one refuses " +
-        "it until a new invitation between you replaces the pin. You can " +
+        "it until they pin the new one, by a new invitation or, on the " +
+        "command line, by setting signing.partner_fingerprint. You can " +
         "also give the " +
         "shared folder a mount of its own (JOB_RENDEZVOUS_DIR), separate " +
         "from the folder holding your key, input, and results, then run the " +

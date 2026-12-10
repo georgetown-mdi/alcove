@@ -742,7 +742,9 @@ offers a retry:
   after the terms exchange, which can be after this party's first set was
   sent. The run screen, the next visit, the list, and the notification say to
   re-invite your partner, or to ask them to re-invite you: a new invitation
-  replaces the fingerprint they hold for you.
+  replaces the fingerprint they hold for you. A partner who invited you from
+  the command line instead sets `signing.partner_fingerprint` to your
+  identity's fingerprint.
 
 #### Partner data that does not follow the protocol
 

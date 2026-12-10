@@ -355,7 +355,7 @@ describe("the run connection of a saved SFTP exchange", () => {
       openManagedSftpRunConnection(runnableManagedExchangeOrRefuse(record), {
         signal: new AbortController().signal,
       }),
-    ).rejects.toThrow(/not pinned/);
+    ).rejects.toThrow(/has no saved key for its SFTP server/);
     expect(await getManagedExchange(record.id)).toEqual(record);
   });
 
@@ -371,12 +371,12 @@ describe("the run connection of a saved SFTP exchange", () => {
         signal: new AbortController().signal,
       });
 
-    await expect(run()).rejects.toThrow(/not pinned/);
+    await expect(run()).rejects.toThrow(/has no saved key for its SFTP server/);
     const stored = (await rawStoredKey(record.id)) as CryptoKeyPair;
     expect(stored.privateKey).toBeInstanceOf(CryptoKey);
     expect(stored.privateKey.extractable).toBe(false);
     const line = await managedSftpAuthorizedKeysLine(record.id);
-    await expect(run()).rejects.toThrow(/not pinned/);
+    await expect(run()).rejects.toThrow(/has no saved key for its SFTP server/);
     expect(await managedSftpAuthorizedKeysLine(record.id)).toBe(line);
   });
 

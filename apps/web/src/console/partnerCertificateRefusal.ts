@@ -55,10 +55,11 @@ export function consoleStartOverStep(
 }
 
 /**
- * How a console seat replaces a partner pin, its own or its partner's: a new
- * invitation. The inviter's first exchange over it pins the certificate the
- * partner presents, and the acceptor's acceptance pins the fingerprint it
- * states.
+ * How a console seat gets a new invitation, which replaces the seat's own
+ * partner pin: the inviter's is composed with no pin, so its first exchange
+ * pins the certificate the partner presents, and the acceptor's acceptance
+ * pins the fingerprint it states. It replaces the partner's pin too, except a
+ * command-line inviter's, which `alcove invite` leaves in place.
  */
 export function consoleNewInvitationStep(seat: ExchangeSeat): string {
   return seat === "inviter"

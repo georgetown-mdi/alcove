@@ -384,6 +384,13 @@ const REKEY_COMMAND_POINTER =
   "with the command under 'About your signing identity' in Receipts and " +
   "record keeping, NAME being that name";
 
+/** What a new identity costs: a command-line inviter's new invitation leaves
+ * its pin in place, so its route is the hand edit. */
+const PARTNERS_REFUSE_UNTIL_REPINNED =
+  "every partner who pinned the old one refuses it until they pin the new " +
+  "one, by a new invitation or, on the command line, by setting " +
+  "signing.partner_fingerprint";
+
 /**
  * The two ways out of an ordinary divergence, in the order the CLI offers them:
  * the local edit first, because it is the cheaper of the two and a new key
@@ -395,8 +402,7 @@ const DIVERGENCE_RECONCILE_GUIDANCE =
   "Make the two match: set 'Your name or agency' for this exchange to the " +
   "name the identity is bound to, or create a new signing identity under " +
   `the name these terms state at the command line, ${REKEY_COMMAND_POINTER}. ` +
-  "That gives you a new fingerprint, and every partner who pinned the old " +
-  "one refuses it until a new invitation between you replaces the pin.";
+  `That gives you a new fingerprint, and ${PARTNERS_REFUSE_UNTIL_REPINNED}.`;
 
 /**
  * The re-key remedy, for the two divergences the 'Your name or agency' edit cannot
@@ -719,8 +725,7 @@ export const IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT =
   "and a shared-folder exchange is refused while a key sits in a " +
   "folder your partner syncs. Move that file to the location you picked, " +
   "or remove it if that key is not one you use, knowing that a " +
-  "replacement has a new fingerprint, and every partner who pinned the " +
-  "old one refuses it until a new invitation between you replaces the pin.";
+  `replacement has a new fingerprint, and ${PARTNERS_REFUSE_UNTIL_REPINNED}.`;
 
 /**
  * The whole picked-location notice: what the console does at the picked file,
@@ -802,9 +807,8 @@ export function identityRegenerationNotice(
       "with the command below " +
       "for your system and NAME your name" +
       (picked ? " and FILE the file you picked" : "") +
-      ", because the new key has a new fingerprint, and every partner who " +
-      "pinned the old one refuses it until a new invitation between you " +
-      "replaces the pin.",
+      ", because the new key has a new fingerprint, and " +
+      `${PARTNERS_REFUSE_UNTIL_REPINNED}.`,
     command: fingerprintCommand(picked, ["--force", ...NEW_IDENTITY_ARGS]),
   };
 }

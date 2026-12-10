@@ -382,7 +382,8 @@ function IdentityRow({
           <p className={`${styles.small} ${styles.sub}`}>
             If you saved its file, you can load it again. Otherwise a new
             identity has a new fingerprint, and every partner who pinned this
-            one refuses it until a new invitation between you replaces the pin.
+            one refuses it until they pin the new one, by a new invitation or,
+            on the command line, by setting signing.partner_fingerprint.
           </p>
         </AsyncConfirmButton>
       </div>

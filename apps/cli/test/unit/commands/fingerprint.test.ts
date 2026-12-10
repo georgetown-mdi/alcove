@@ -1079,7 +1079,9 @@ test("the refusal holds the whole remedy, unrendered by the display sanitizer", 
   // The static reuse line, which closes the message rather than probing for a
   // file Alcove no longer knows a location for.
   expect(stderr).toContain("already hold an identity from an earlier release");
-  expect(stderr).toContain("a new invitation replaces the pin");
+  expect(stderr).toContain(
+    "by a new invitation or by setting signing.partner_fingerprint.",
+  );
   // Nothing was truncated away, and no elision marker reached the operator.
   expect(stderr).not.toContain(DISPLAY_TRUNCATION_MARKER);
 });
@@ -1152,8 +1154,9 @@ test.each([
       "NAME' to replace it, with NAME the identity your agreed terms name " +
       "(linkage_terms.identity); give --config-file for a configuration that " +
       "holds it in place of --identity. The replacement is a new identity: a " +
-      "new key with a new fingerprint, which every partner must re-pin before " +
-      "your receipts verify again.",
+      "new key with a new fingerprint, which every partner who pinned the old " +
+      "one refuses until they pin the new one, by a new invitation or by " +
+      "setting signing.partner_fingerprint.",
   },
   {
     age: "newer",

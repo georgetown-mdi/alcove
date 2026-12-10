@@ -2588,7 +2588,8 @@ describe("a filedrop run that would publish the signing identity", () => {
     );
     expect(alert.message).toContain(
       "a replacement has a new fingerprint, and every partner who pinned the " +
-        "old one refuses it until a new invitation between you replaces the pin",
+        "old one refuses it until they pin the new one, by a new invitation " +
+        "or, on the command line, by setting signing.partner_fingerprint",
     );
   });
 

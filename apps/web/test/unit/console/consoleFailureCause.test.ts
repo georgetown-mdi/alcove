@@ -354,7 +354,9 @@ describe("a console run that failed on a catalog cause", () => {
         "signing identity is kept' when you accept it. If you do not, ask " +
         "your partner for a new invitation and choose Start over with a " +
         "fresh invitation: a new invitation replaces the fingerprint your " +
-        "partner holds for you.",
+        "partner holds for you. A partner who invited you from the command " +
+        "line instead sets signing.partner_fingerprint to the fingerprint " +
+        "under 'Your fingerprint'.",
     ],
   ] as const)(
     "a partner's refusal of this side's certificate names the %s's way back (%#)",

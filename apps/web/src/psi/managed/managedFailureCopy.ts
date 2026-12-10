@@ -287,7 +287,10 @@ export const PARTNER_PINNED_OTHER_FINGERPRINT_PROBLEM =
 export const PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY =
   "A new invitation replaces the fingerprint your partner holds for you: " +
   "re-invite your partner, or, if they invited you, ask them to re-invite " +
-  "you.";
+  "you. A partner who invited you from the command line instead sets " +
+  "signing.partner_fingerprint to the fingerprint of the identity this " +
+  "exchange signs with ('Copy fingerprint' under 'Signing identities' on " +
+  "the home page).";
 
 /** The title over a run of an exchange that signs, stopped because this
  * browser refused the certificate the partner presented. */
