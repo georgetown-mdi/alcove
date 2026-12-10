@@ -1872,14 +1872,14 @@ export function runRotationPrevious(
   };
 }
 
-/** A re-invite's rotation: the {@link ManagedExchangeRotation} fields plus the
- * coordination server the re-invite's invitation names, which replaces the
- * stored document's webrtc `server` so the inviter's later runs register
- * where the partner's accept of that invitation dials. */
+/** A re-invite's rotation: the {@link ManagedExchangeRotation} fields plus, on
+ * a webrtc exchange, the coordination server the re-invite's invitation names,
+ * which replaces the stored document's webrtc `server` so the inviter's later
+ * runs register where the partner's accept of that invitation dials. */
 export interface ManagedExchangeReinviteRotation extends ManagedExchangeRotation {
   /** The host, port and path of the coordination server the invitation
-   * names. */
-  signalingServer: Pick<WebRTCExchangeLocator, "host" | "port" | "path">;
+   * names: present on a webrtc exchange, absent on an sftp one. */
+  signalingServer?: Pick<WebRTCExchangeLocator, "host" | "port" | "path">;
 }
 
 /** Why a pending relay registration cannot be confirmed by a run
@@ -2336,16 +2336,18 @@ export function applyManagedExchangeHostKeyPin(
  * once the import marker is cleared in the same rotation, a stale `auth`
  * failure would re-derive as the attack tier. Clearing it in the same
  * field-scoped write makes the post-re-invite record treated as holding no
- * failure to tier (see {@link ./managedFailureTiers.ts}). The document's
- * webrtc `server` becomes the rotation's `signalingServer`, the coordination
- * server the re-invite named, holding only its host, port and path as a
- * fresh invitation's expanded locator does. A signing block's partner pin is
+ * failure to tier (see {@link ./managedFailureTiers.ts}). On a webrtc
+ * exchange the document's `server` becomes the rotation's `signalingServer`,
+ * the coordination server the re-invite named, holding only its host, port
+ * and path as a fresh invitation's expanded locator does; an sftp exchange's
+ * connection is kept as stored. A signing block's partner pin is
  * dropped, so the first run on the new invitation pins the certificate the
  * partner presents then, as a fresh exchange's first run does. The rest of
  * the document, the label, the schedule, and the handle remain untouched; the
  * input record is not mutated.
  *
- * @throws {Error} if the record's connection is not webrtc.
+ * @throws {Error} if the record's connection is neither webrtc nor sftp, or
+ *   the rotation names a coordination server on sftp or none on webrtc.
  * @throws {ZodError} if the rotated record is invalid (a malformed secret or
  *   server).
  */
@@ -2355,23 +2357,87 @@ export function applyManagedExchangeReinviteRotation(
   retired: RetiredSecret,
 ): RunnableManagedExchangeRecord {
   const { connection } = record.exchangeFile;
-  if (connection.channel !== "webrtc")
+  const { signalingServer } = rotation;
+  let reinvitedConnection: ConnectionConfig;
+  if (connection.channel === "webrtc" && signalingServer !== undefined)
+    reinvitedConnection = {
+      ...connection,
+      server: signalingServerLocator(signalingServer),
+    };
+  else if (connection.channel === "sftp" && signalingServer === undefined)
+    reinvitedConnection = connection;
+  else
     throw new Error(
-      "a re-invite names a coordination server, so it requires a webrtc " +
-        `exchange; stored connection channel is ${connection.channel}`,
+      "a re-invite names a coordination server on a webrtc exchange and none " +
+        `on an sftp one; stored connection channel is ${connection.channel}`,
     );
   const next: ManagedExchangeRecord = {
     ...record,
     exchangeFile: {
       ...record.exchangeFile,
-      connection: {
-        ...connection,
-        server: signalingServerLocator(rotation.signalingServer),
-      },
+      connection: reinvitedConnection,
       ...signingWithoutPartnerPin(record.exchangeFile.signing),
     },
-    sharedSecret: rotation.sharedSecret,
   };
+  return withFreshSetupSecret(next, record, rotation, retired);
+}
+
+/**
+ * Whether `record` can take a fresh invitation from its partner in place
+ * ({@link applyManagedExchangeAcceptedReinvite}): an acceptor-side record
+ * that runs over SFTP here. The inviter side re-invites instead, and an
+ * acceptor over webrtc saves the accepted invitation as a new exchange.
+ */
+export function takesPartnerReinvite(
+  record: ManagedExchangeRecord,
+): record is RunnableManagedExchangeRecord {
+  return (
+    record.side === "acceptor" &&
+    runnableManagedExchange(record) &&
+    managedSftpRunTarget(record) !== undefined
+  );
+}
+
+/**
+ * Apply the setup secret of a fresh invitation the partner sent to the
+ * acceptor-side SFTP record it was checked against
+ * (`readPartnerReinvite`, ./managedReinviteAccept.ts): the secret and its
+ * `expires` change, and every field a re-invite rotation resets is reset as
+ * {@link applyManagedExchangeReinviteRotation} resets it. The document,
+ * including its connection, host-key pin and partner signing pin, the
+ * relay, the label and the schedule are kept as stored; nothing else of the
+ * invitation reaches the record. The input record is not mutated.
+ *
+ * @throws {Error} if the record does not take a partner's re-invite
+ *   ({@link takesPartnerReinvite}).
+ * @throws {ZodError} if the result is invalid (a malformed secret).
+ */
+export function applyManagedExchangeAcceptedReinvite(
+  record: RunnableManagedExchangeRecord,
+  rotation: ManagedExchangeRotation,
+  retired: RetiredSecret,
+): RunnableManagedExchangeRecord {
+  if (!takesPartnerReinvite(record))
+    throw new Error(
+      "only an acceptor-side exchange that runs over SFTP here takes its " +
+        "partner's fresh invitation in place",
+    );
+  return withFreshSetupSecret({ ...record }, record, rotation, retired);
+}
+
+/**
+ * `next` holding `rotation`'s fresh setup secret and bound, with the fields
+ * a fresh setup secret ends reset: the retired secret's history entry is
+ * added, and the previous secret, `lastRun`, the rotation-in-flight marker
+ * and the standing condition are dropped. `record` is the record as read.
+ */
+function withFreshSetupSecret(
+  next: ManagedExchangeRecord,
+  record: RunnableManagedExchangeRecord,
+  rotation: ManagedExchangeRotation,
+  retired: RetiredSecret,
+): RunnableManagedExchangeRecord {
+  next.sharedSecret = rotation.sharedSecret;
   setOrDelete(next, "expires", rotation.expires);
   setRotationHistory(next, rotationHistoryAfterRetiring(record, retired));
   setPreviousSecret(next, undefined);

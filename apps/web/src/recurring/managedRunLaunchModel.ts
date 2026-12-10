@@ -113,6 +113,8 @@ import { dateTimeLabel } from "@psi/formatting";
 import { matchingKeyTurnedOffNotice } from "@psi/matchingKeyModel";
 import { webFailureMessage } from "@exchange/webFailureRemedy";
 
+import { PARTNER_REINVITE_TITLE } from "./partnerReinviteModel";
+
 import type {
   FailureCauseOfKind,
   MatchingKeyUnavailableReason,
@@ -1562,15 +1564,26 @@ const ACCEPTOR_REINVITE_RECOVERY: ManagedReinviteRecoveryCopy = {
   ],
 };
 
-/** The recovery of an exchange that runs over SFTP, which no re-invite
- * reaches: a fresh one-off exchange over SFTP, saved again, replaces it. */
-const SFTP_REINVITE_RECOVERY: ManagedReinviteRecoveryCopy = {
-  lead: "Run a one-off exchange with your partner and save it again.",
+/** The inviter's recovery on an exchange that runs over SFTP: as on webrtc,
+ * with the invitation naming the exchange's SFTP server and relay. */
+const SFTP_INVITER_REINVITE_RECOVERY: ManagedReinviteRecoveryCopy = {
+  lead: INVITER_REINVITE_RECOVERY.lead,
   body: [
-    "An exchange that runs over SFTP cannot be re-invited from here. " +
-      "Create or accept a fresh invitation over SFTP with your partner, run " +
-      "it, and save it as a recurring exchange. Then remove this one with " +
-      "the Remove button below: its runs fail.",
+    "This keeps your agreed terms and replaces the secret. The fresh " +
+      "invitation names this exchange's SFTP server and relay.",
+  ],
+};
+
+/** The acceptor's recovery on an exchange that runs over SFTP: this
+ * exchange's page takes the partner's fresh invitation in place, so there is
+ * no second exchange to remove. */
+const SFTP_ACCEPTOR_REINVITE_RECOVERY: ManagedReinviteRecoveryCopy = {
+  lead: ACCEPTOR_REINVITE_RECOVERY.lead,
+  body: [
+    "Ask your partner for a fresh invitation over your usual trusted " +
+      `channel, then paste it under ${PARTNER_REINVITE_TITLE} on this page. ` +
+      "This exchange keeps its terms, sign-in key, schedule, and connection, " +
+      "and takes the new secret.",
   ],
 };
 
@@ -1579,10 +1592,11 @@ const SFTP_REINVITE_RECOVERY: ManagedReinviteRecoveryCopy = {
  * through {@link canReinviteFromRecord} -- never an ambient flag, so a surface
  * holding a record cannot show the other side's recovery.
  *
- * The acceptor's copy has a cleanup step the inviter's does not need: an accept
- * deposits a NEW managed record beside the superseded one, which still offers a
- * run that fails closed as the unexplained tier (see docs/MANAGED_EXCHANGE.md,
- * "Recovery: fast re-invite").
+ * The webrtc acceptor's copy has a cleanup step the inviter's does not need: an
+ * accept deposits a NEW managed record beside the superseded one, which still
+ * offers a run that fails closed as the unexplained tier (see
+ * docs/MANAGED_EXCHANGE.md, "Recovery: fast re-invite"). An sftp acceptor's
+ * page takes the fresh invitation in place.
  *
  * With `"if-runs-keep-failing"`, the lead names the re-invite for runs that
  * keep failing, for an alert that names the next run as the step.
@@ -1591,17 +1605,15 @@ export function managedReinviteRecoveryCopy(
   record: ManagedExchangeRecord,
   when: "now" | "if-runs-keep-failing" = "now",
 ): ManagedReinviteRecoveryCopy {
-  if (record.exchangeFile.connection.channel === "sftp")
-    return when === "now"
-      ? SFTP_REINVITE_RECOVERY
-      : {
-          ...SFTP_REINVITE_RECOVERY,
-          lead:
-            "If runs keep failing, run a one-off exchange with your partner " +
-            "and save it again.",
-        };
   const inviter = canReinviteFromRecord(record);
-  const copy = inviter ? INVITER_REINVITE_RECOVERY : ACCEPTOR_REINVITE_RECOVERY;
+  const sftp = record.exchangeFile.connection.channel === "sftp";
+  const copy = inviter
+    ? sftp
+      ? SFTP_INVITER_REINVITE_RECOVERY
+      : INVITER_REINVITE_RECOVERY
+    : sftp
+      ? SFTP_ACCEPTOR_REINVITE_RECOVERY
+      : ACCEPTOR_REINVITE_RECOVERY;
   if (when === "now") return copy;
   return {
     ...copy,

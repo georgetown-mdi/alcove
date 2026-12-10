@@ -26,6 +26,7 @@ import {
   withManagedExchangeLock,
 } from "./managedExchangeLock";
 import {
+  applyManagedExchangeAcceptedReinvite,
   applyManagedExchangeCommandLinePair,
   applyManagedExchangeCompromiseResponse,
   applyManagedExchangeHostKeyPin,
@@ -86,6 +87,7 @@ import type {
   ManagedExchangeReadableRecords,
   ManagedExchangeRecord,
   ManagedExchangeReinviteRotation,
+  ManagedExchangeRotation,
   ManagedExchangeRunRotation,
   ManagedExchangeScheduleAdvance,
   ManagedImportSource,
@@ -1213,9 +1215,9 @@ export class ManagedReinviteWithheldError extends Error {
  * re-invite consumes the failure `lastRun` recorded: leaving it in place, with the
  * import marker now cleared, would re-derive a stale `auth` failure as the attack
  * tier, resurrecting a framing the operator already recovered from (see
- * {@link ./managedFailureTiers.ts}). The same write stores the coordination server
- * the re-invite named as the document's webrtc `server`, where the inviter's later
- * runs register. The record write is field-scoped through
+ * {@link ./managedFailureTiers.ts}). On a webrtc exchange the same write stores
+ * the coordination server the re-invite named as the document's `server`, where
+ * the inviter's later runs register. The record write is field-scoped through
  * {@link applyManagedExchangeReinviteRotation} (which re-validates), so it cannot
  * include a stale secret or document.
  *
@@ -1287,6 +1289,43 @@ export async function persistManagedExchangeReinvite(
     reinviteLosesRegistrarKey(replaced)
     ? registerReinvitedKey(replaced, written)
     : written;
+}
+
+/**
+ * Persist the setup secret of a fresh invitation the partner sent, taken into
+ * the acceptor-side SFTP record it was checked against, through
+ * {@link applyManagedExchangeAcceptedReinvite} in the cross-store transaction
+ * that also clears the backup and import markers, as
+ * {@link persistManagedExchangeReinvite} persists a re-invite. The same
+ * refusals hold, decided on the record read inside the transaction: a
+ * standing compromise response, and a secret other than
+ * `expectedSharedSecret`, the one the caller checked the invitation against
+ * under the record's run+rotate lock.
+ *
+ * @throws {Error} if no record with `id` exists, it holds a configuration
+ *   only, or it does not take a partner's re-invite.
+ * @throws {ManagedReinviteWithheldError} if a compromise response stands;
+ *   nothing is written.
+ * @throws {ManagedExchangeSecretChangedError} if the stored secret is not
+ *   `expectedSharedSecret`; nothing is written.
+ * @throws {ZodError} if the result is invalid; nothing is written.
+ */
+export async function persistManagedExchangeAcceptedReinvite(
+  id: string,
+  expectedSharedSecret: string,
+  rotation: ManagedExchangeRotation,
+): Promise<RunnableManagedExchangeRecord> {
+  const retired = await retiredSecret(expectedSharedSecret);
+  return modifyStoredRecord(
+    id,
+    (existing) => {
+      if (standingCompromiseResponse(existing) !== undefined)
+        throw new ManagedReinviteWithheldError(id);
+      refuseChangedSecret(existing, expectedSharedSecret);
+      return applyManagedExchangeAcceptedReinvite(existing, rotation, retired);
+    },
+    { runnable: true, rotation: true },
+  );
 }
 
 /**

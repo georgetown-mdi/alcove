@@ -167,8 +167,11 @@ not saved.
 Such an exchange does not do everything a WebRTC one does. Each of these is a
 current limit, and its page says what to do instead:
 
-- **No re-invite.** To recover, run a one-off exchange over SFTP with your
-  partner, save it as recurring, and remove this one.
+- **Only the partner who invited can re-invite, and only on the same terms.**
+  The re-invite names the exchange's SFTP server, folder, and relay, never its
+  sign-in key or the server's key. The partner's saved exchange takes the
+  fresh invitation in place ([Recovery: fast
+  re-invite](#recovery-fast-re-invite)).
 - **No Connection settings, Allowed relays, or Signed receipt setting on its
   page.** Its runs use the SFTP relay they were saved with, and sign a receipt
   as the exchange was saved or imported to.
@@ -1217,7 +1220,7 @@ running from another copy, and that a fresh invitation then leaves only one copy
 running, so a heal cannot hide a copy of the exchange used elsewhere. On an
 exchange that runs over SFTP in this browser, either side can be the one that
 kept the secret, so both sides state one note that names neither, and its step
-is a one-off exchange over SFTP saved again, as it has no re-invite. The
+is to re-invite the partner or ask them to re-invite. The
 kept secret is not in a backup or a command-line export, so a copy moved that
 way cannot heal and is recovered by a fresh invitation. A handshake that
 fails closed replaces the report as the standing condition and takes the
@@ -1385,15 +1388,29 @@ out-of-sync token ([Recurring exchange
 authentication](SECURITY_DESIGN.md#recurring-exchange-authentication)): both
 parties discard the desynced secret and set up a new one from a fresh
 invitation. The saved exchange keeps its terms, so a re-invite reuses them and
-creates only a new setup secret. Its invitation names the coordination server
-in the exchange's Connection settings, so to move an exchange to another
-server, change it there and then re-invite.
+creates only a new setup secret. Over WebRTC, its invitation names the
+coordination server in the exchange's Connection settings, so to move an
+exchange to another server, change it there and then re-invite. Over SFTP, it
+names the exchange's own SFTP server, folder, and relay.
 
 The inviter creates the invitation from its saved exchange, which replaces that
-exchange's secret and coordination server in place. The acceptor accepts the
-fresh invitation, and saving it adds a **new** recurring exchange: nothing links
-it to the old one. The acceptor then removes the superseded exchange, whose runs
-would fail closed; nothing removes it for them.
+exchange's secret, and over WebRTC its coordination server, in place.
+
+Over WebRTC, the acceptor accepts the fresh invitation, and saving it adds a
+**new** recurring exchange: nothing links it to the old one. The acceptor then
+removes the superseded exchange, whose runs would fail closed; nothing removes
+it for them.
+
+Over SFTP, the acceptor pastes the fresh invitation under **Fresh invitation
+from your partner** on the saved exchange's page. Where its terms match the
+exchange's, as a run checks them, the exchange takes only the new secret and
+its expiry. It keeps its terms, sign-in key, server key, schedule, relay, and
+connection, and the page says so where the invitation names a different
+server, folder, or relay. An invitation with different terms, a different
+signed-receipt key from the one the exchange holds for the partner, or another
+channel is a new exchange, and the page offers to accept it as one. An expired
+invitation is refused, and so is one pasted while the exchange is answering a
+possible compromise, which ends first.
 
 The inviter's fresh secret expires when the invitation does, an hour after it
 was created, until a run with the partner succeeds. Run the exchange together
@@ -1440,11 +1457,14 @@ on.
 
 A re-invite reopens **the secret, not the agreement**. The inviter's fresh
 invitation is built from the stored terms and column metadata, with a new setup
-secret, the coordination server described in [Recovery: fast
-re-invite](#recovery-fast-re-invite), and a fresh setup lifetime. The acceptor
-walks the accept flow again, re-enters its own local fields (its name, metadata,
-and standardization), and reviews the fresh invitation on its own merits:
-nothing compares it with the old one.
+secret, the connection described in [Recovery: fast
+re-invite](#recovery-fast-re-invite), and a fresh setup lifetime. Over WebRTC,
+the acceptor walks the accept flow again, re-enters its own local fields (its
+name, metadata, and standardization), and reviews the fresh invitation on its
+own merits: nothing compares it with the old one. Over SFTP, the acceptor's
+saved exchange takes the fresh invitation only where its terms match the ones
+already agreed, so nothing new is agreed; any other invitation goes through
+the accept flow as a new exchange.
 
 A later run proves only that both sides still hold the shared secret descended
 from the one exchanged at setup; it does not verify who your partner is. A

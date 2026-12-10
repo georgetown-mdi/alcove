@@ -1,0 +1,133 @@
+/**
+ * The platform wiring for taking a fresh invitation from the partner into an
+ * acceptor-side SFTP record: it decodes the pasted invitation with core's
+ * decoder, reads it against the record under the record's run+rotate lock
+ * ({@link readPartnerReinvite}), and persists the invitation's secret onto the
+ * record ({@link persistManagedExchangeAcceptedReinvite}). Split from the pure
+ * reading so the .tsx stays thin and the reading is testable in Node.
+ */
+
+import { decodeInvitation, describeDecodeError } from "@alcove/core";
+
+import { tokenFromInput } from "../invitation";
+
+import {
+  getManagedExchange,
+  persistManagedExchangeAcceptedReinvite,
+} from "./managedExchangeStore";
+import {
+  runnableManagedExchangeOrRefuse,
+  takesPartnerReinvite,
+} from "./managedExchangeRecord";
+import { readPartnerReinvite } from "./managedReinviteAccept";
+import { withManagedExchangeLock } from "./managedExchangeLock";
+
+import type {
+  ManagedExchangeRecord,
+  RunnableManagedExchangeRecord,
+} from "./managedExchangeRecord";
+import type {
+  PartnerReinviteKeptSetting,
+  PartnerReinviteNewExchangeReason,
+} from "./managedReinviteAccept";
+import type { Displayable } from "@alcove/core";
+import type { ManagedExchangeLockOptions } from "./managedExchangeLock";
+
+/** The dependencies the driver injects, defaulted to the real platform
+ * wiring but overridable in a test. */
+interface PartnerReinviteDriverDeps {
+  withLock: <T>(
+    id: string,
+    step: () => Promise<T>,
+    options: ManagedExchangeLockOptions,
+  ) => Promise<T>;
+  readRecord: (id: string) => Promise<ManagedExchangeRecord | undefined>;
+  decode: typeof decodeInvitation;
+  persist: typeof persistManagedExchangeAcceptedReinvite;
+  now: () => number;
+}
+
+const defaultDeps: PartnerReinviteDriverDeps = {
+  withLock: withManagedExchangeLock,
+  readRecord: getManagedExchange,
+  decode: decodeInvitation,
+  persist: persistManagedExchangeAcceptedReinvite,
+  now: () => Date.now(),
+};
+
+/** What taking a pasted invitation came to. `new-exchange` holds the
+ * invitation as extracted, for the accept page to open. */
+export type PartnerReinviteResult =
+  | {
+      kind: "taken";
+      record: RunnableManagedExchangeRecord;
+      tokenExpires: string | undefined;
+      keptSettings: ReadonlyArray<PartnerReinviteKeptSetting>;
+    }
+  | {
+      kind: "new-exchange";
+      reason: PartnerReinviteNewExchangeReason;
+      encoded: string;
+    }
+  | { kind: "expired" }
+  | { kind: "unreadable"; detail: Displayable };
+
+/**
+ * Take the invitation pasted as `input`, a link or a bare code, into the
+ * stored acceptor-side SFTP record `id`. The invitation is decoded before
+ * the lock is asked for; the record is read under the lock, so the reading
+ * and the write are over the secret the store holds while no run can replace
+ * it.
+ *
+ * @throws {ManagedExchangeLockUnavailableError} if a run of the record holds
+ *   the lock.
+ * @throws {Error} if the record is gone, holds a configuration only, or does
+ *   not take a partner's re-invite.
+ * @throws {ManagedReinviteWithheldError} if a compromise response stands.
+ * @throws {ManagedExchangeSecretChangedError} if the secret changed under the
+ *   write.
+ */
+export async function takePartnerReinvite(
+  id: string,
+  input: string,
+  lock: ManagedExchangeLockOptions = { ifAvailable: true },
+  deps: PartnerReinviteDriverDeps = defaultDeps,
+): Promise<PartnerReinviteResult> {
+  const encoded = tokenFromInput(input);
+  let token;
+  try {
+    token = await deps.decode(encoded);
+  } catch (error) {
+    return { kind: "unreadable", detail: describeDecodeError(error) };
+  }
+  return deps.withLock(
+    id,
+    async (): Promise<PartnerReinviteResult> => {
+      const stored = await deps.readRecord(id);
+      if (stored === undefined)
+        throw new Error(`no managed exchange with id ${id}`);
+      const record = runnableManagedExchangeOrRefuse(stored);
+      if (!takesPartnerReinvite(record))
+        throw new Error(
+          "only an acceptor-side exchange that runs over SFTP here takes its " +
+            "partner's fresh invitation in place",
+        );
+      const reading = readPartnerReinvite(record, token, deps.now());
+      if (reading.kind === "expired") return reading;
+      if (reading.kind === "new-exchange")
+        return { kind: "new-exchange", reason: reading.reason, encoded };
+      const written = await deps.persist(
+        record.id,
+        record.sharedSecret,
+        reading.rotation,
+      );
+      return {
+        kind: "taken",
+        record: written,
+        tokenExpires: reading.tokenExpires,
+        keptSettings: reading.keptSettings,
+      };
+    },
+    lock,
+  );
+}

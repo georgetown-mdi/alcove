@@ -24,10 +24,12 @@ describe("managedHealNote", () => {
     );
   });
 
-  test("over SFTP, either side's note names neither party and no re-invite", () => {
+  test("over SFTP, either side's note names neither party and a re-invite from either side", () => {
     const ahead = managedHealNote(AHEAD, true);
-    expect(ahead).toContain("run a one-off exchange over SFTP");
-    expect(ahead).not.toMatch(/re-invite|cut off before/);
+    expect(ahead).toContain(
+      "re-invite your partner, or ask them to re-invite you",
+    );
+    expect(ahead).not.toMatch(/one-off|cut off before/);
     expect(managedHealNote(BEHIND, true)).toBe(ahead);
   });
 

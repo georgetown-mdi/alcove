@@ -24,12 +24,14 @@
  * - `linkageTerms` -- the document's terms (the inviter's own perspective), so the
  *   partner adopts the same set it did originally, with `payload.send` stated from
  *   the document's metadata where it holds one.
- * - `connectionEndpoint` -- the document's stored `server` locator, which the
- *   operator edits on the exchange's page, where this party's later runs
- *   register (see docs/spec/MANAGED_EXCHANGE_RECORD.md, "Role: a local `side`
- *   field"), so both runs reach the server the partner's accept saves.
+ * - `connectionEndpoint` -- on webrtc, the document's stored `server` locator,
+ *   which the operator edits on the exchange's page, where this party's later
+ *   runs register (see docs/spec/MANAGED_EXCHANGE_RECORD.md, "Role: a local
+ *   `side` field"), so both runs reach the server the partner's accept saves.
  *   It names the exchange's own relay and the build's default relay where the
  *   exchange uses it, both passed in by the host, as a new invitation does.
+ *   On sftp, the record's SFTP server, its directory or directory pair, and
+ *   the SFTP relay its runs use, as a one-off SFTP invitation names them.
  * - `sharedSecret` -- a fresh setup secret, superseding the desynced one.
  * - `expires` -- a fresh bounded setup lifetime on the TOKEN. The RECORD's own
  *   `expires` is the earlier of that instant and the max-age stamp, so the fresh
@@ -59,21 +61,28 @@ import {
 import {
   NoSignalingAddressError,
   deepLinkFor,
+  invitationDeclaresRetainedFiles,
   webrtcEndpointWithRelay,
 } from "../invitation";
 import { invitationRelayWithDefault } from "../transport/defaultRelay";
 
 import {
   managedAllowedRelays,
+  managedSftpRunTarget,
   managedSigningFingerprint,
 } from "./managedExchangeRecord";
 import { managedSignalingEndpoint } from "./managedRendezvous";
 import { rotationWriteBack } from "./managedRunRotate";
 
-import type { InvitationToken, WebRTCEndpoint } from "@alcove/core";
+import type {
+  InvitationToken,
+  SFTPEndpoint,
+  WebRTCEndpoint,
+} from "@alcove/core";
 import type {
   ManagedExchangeRecord,
   ManagedExchangeReinviteRotation,
+  ManagedExchangeRotation,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
 import type { DefaultRelaySetting } from "@utils/clientConfig";
@@ -97,13 +106,15 @@ export interface ReinviteLocation {
  * can: it holds the linkage terms in the inviter's namespace verbatim. The acceptor's
  * stored terms are its mirrored perspective and cannot be reversed to the original
  * inviter terms, so its recovery is to accept a fresh invitation from the partner, not
- * to re-mint one. A re-invite names a coordination server, so an exchange that runs
- * over SFTP has none: its recovery is a one-off exchange saved again.
+ * to re-mint one. A webrtc record re-invites; an sftp record does where it runs here,
+ * holding the SFTP relay the invitation names.
  */
 export function canReinviteFromRecord(record: ManagedExchangeRecord): boolean {
+  if (record.side !== "inviter") return false;
+  const { channel } = record.exchangeFile.connection;
   return (
-    record.side === "inviter" &&
-    record.exchangeFile.connection.channel === "webrtc"
+    channel === "webrtc" ||
+    (channel === "sftp" && managedSftpRunTarget(record) !== undefined)
   );
 }
 
@@ -128,33 +139,59 @@ export interface ManagedReinvite {
 }
 
 /**
- * Compute the record write a re-invite persists: the fresh setup secret, the
- * record's `expires`, and `signalingEndpoint`, the server the invitation names.
- * `expires` is the earlier of `tokenExpires` and the max-age stamp a rotation
- * would write ({@link rotationWriteBack}, whose date math and guards are reused),
- * so a record with no policy takes `tokenExpires`. The first successful run's
- * rotation write-back replaces it, as for any other bound.
+ * The `expires` a fresh setup secret takes on a record: the earlier of
+ * `tokenExpires` and the max-age stamp a rotation would write
+ * ({@link rotationWriteBack}, whose date math and guards are reused), so a
+ * record with no policy takes `tokenExpires`, and with neither none is set.
+ * The first successful run's rotation write-back replaces it, as for any
+ * other bound.
  *
  * @throws {RangeError} (from {@link rotationWriteBack}) if the policy is not a
  *   positive integer or stamps an expiry outside the representable range.
+ */
+export function freshSetupSecretRotation(
+  freshSecret: string,
+  tokenExpires: string | undefined,
+  tokenMaxAgeDays: number | undefined,
+  now: number,
+): ManagedExchangeRotation {
+  const writeBack = rotationWriteBack(freshSecret, tokenMaxAgeDays, now);
+  const policyExpires = writeBack.expires;
+  return {
+    sharedSecret: writeBack.sharedSecret,
+    expires:
+      tokenExpires === undefined ||
+      (policyExpires !== null &&
+        Date.parse(policyExpires) < Date.parse(tokenExpires))
+        ? policyExpires
+        : tokenExpires,
+  };
+}
+
+/**
+ * Compute the record write a re-invite persists: the fresh setup secret, the
+ * record's `expires` ({@link freshSetupSecretRotation}), and, on webrtc,
+ * `signalingEndpoint`, the server the invitation names.
+ *
+ * @throws {RangeError} as {@link freshSetupSecretRotation} throws.
  */
 function buildReinviteRotation(
   freshSecret: string,
   tokenExpires: string,
   tokenMaxAgeDays: number | undefined,
   now: number,
-  signalingEndpoint: WebRTCEndpoint,
+  signalingEndpoint: WebRTCEndpoint | undefined,
 ): ManagedExchangeReinviteRotation {
+  const rotation = freshSetupSecretRotation(
+    freshSecret,
+    tokenExpires,
+    tokenMaxAgeDays,
+    now,
+  );
+  if (signalingEndpoint === undefined) return rotation;
   const { host, port, path } = signalingEndpoint;
-  const writeBack = rotationWriteBack(freshSecret, tokenMaxAgeDays, now);
-  const policyExpires = writeBack.expires;
   return {
-    sharedSecret: writeBack.sharedSecret,
-    expires:
-      policyExpires !== null &&
-      Date.parse(policyExpires) < Date.parse(tokenExpires)
-        ? policyExpires
-        : tokenExpires,
+    ...rotation,
     signalingServer: {
       host,
       ...(port !== undefined ? { port } : {}),
@@ -165,9 +202,10 @@ function buildReinviteRotation(
 
 /**
  * Build the fresh invitation token a re-invite mints from the stored inviter
- * document: the document's linkage terms, `signalingEndpoint`
- * ({@link reinviteSignalingEndpoint}), the fresh setup secret, the bounded
- * setup expiry, and the fingerprint of the identity the record signs with.
+ * document: the document's linkage terms, `connectionEndpoint`, the fresh
+ * setup secret, the bounded setup expiry, `inviterRetainsFiles` where the
+ * endpoint or the record's own options keep the exchange files, and the
+ * fingerprint of the identity the record signs with.
  * Where the document holds metadata, `payload.send` is stated from it, as a
  * first mint states it; without metadata the terms
  * are sent as stored. The token holds no credential -- the endpoint is
@@ -176,13 +214,17 @@ function buildReinviteRotation(
  */
 function buildReinviteToken(
   record: RunnableManagedExchangeRecord,
-  signalingEndpoint: WebRTCEndpoint,
+  connectionEndpoint: WebRTCEndpoint | SFTPEndpoint,
   freshSecret: string,
   tokenExpires: string,
-  relay: RelayUrls | undefined,
 ): InvitationToken {
-  const { linkageTerms, metadata } = record.exchangeFile;
+  const { linkageTerms, metadata, connection } = record.exchangeFile;
   const inviterSigningFingerprint = managedSigningFingerprint(record);
+  const declaresRetainedFiles = invitationDeclaresRetainedFiles({
+    connectionEndpoint,
+    retainsFiles:
+      connection.channel === "sftp" && connection.options?.retainFiles === true,
+  });
   return {
     version: "1",
     linkageTerms:
@@ -191,10 +233,42 @@ function buildReinviteToken(
         : termsStatingDeclaredPayloadSend(linkageTerms, metadata),
     sharedSecret: freshSecret,
     expires: tokenExpires,
-    connectionEndpoint: webrtcEndpointWithRelay(signalingEndpoint, relay),
+    connectionEndpoint,
+    ...(declaresRetainedFiles ? { inviterRetainsFiles: true } : {}),
     ...(inviterSigningFingerprint !== undefined
       ? { inviterSigningFingerprint }
       : {}),
+  };
+}
+
+/**
+ * The endpoint a re-invite of an sftp record names: the record's server,
+ * port, and directory or directory pair, and the SFTP relay its runs use.
+ * The credential, the host-key pin and the server options are this party's
+ * own and are not named.
+ *
+ * @throws {Error} if the record does not run over SFTP here.
+ */
+function reinviteSftpEndpoint(
+  record: RunnableManagedExchangeRecord,
+): SFTPEndpoint {
+  const target = managedSftpRunTarget(record);
+  if (target === undefined)
+    throw new Error(
+      "a re-invite of an exchange that runs over SFTP names its SFTP relay, " +
+        "and this exchange holds none",
+    );
+  const { host, port, path, inboundPath, outboundPath } =
+    target.connection.server;
+  return {
+    channel: "sftp",
+    host,
+    ...(port !== undefined ? { port } : {}),
+    ...(path !== undefined ? { path } : {}),
+    ...(inboundPath !== undefined && outboundPath !== undefined
+      ? { inboundPath, outboundPath }
+      : {}),
+    relayUrl: target.relayUrl,
   };
 }
 
@@ -258,13 +332,15 @@ interface ManagedReinviteSeams {
  * invitation names no TURN url the record's allowed relays leave out
  * (`turnUrlIsAllowed` in core), and names the record's registrar's exchange id
  * beside the exchange's own WebSocket relay url. `location` gives the deep
- * link's origin; the invitation names the record's coordination server
- * ({@link reinviteSignalingEndpoint}).
+ * link's origin; on webrtc the invitation names the record's coordination
+ * server ({@link reinviteSignalingEndpoint}), and on sftp the record's SFTP
+ * server and relay ({@link reinviteSftpEndpoint}).
  *
  * @throws {Error} if the record is not the inviter side (only the inviter re-mints; an
  *   acceptor's recovery is to accept the partner's fresh invitation), or if the setup
  *   lifetime is not a finite positive number of seconds within the one-year ceiling.
- * @throws {NoSignalingAddressError} if `location` names no coordination server.
+ * @throws {NoSignalingAddressError} on webrtc, if `location` names no
+ *   coordination server.
  * @throws {ManagedSignalingEndpointRefusedError} if the record's saved server
  *   fails the validation its runs apply.
  * @throws {RangeError} if the max-age policy stamps an expiry outside the range.
@@ -281,7 +357,10 @@ export async function composeManagedReinvite(
       "only the inviter side can re-invite from its stored document; the acceptor " +
         "accepts a fresh invitation from the partner",
     );
-  const signalingEndpoint = reinviteSignalingEndpoint(record, location);
+  const signalingEndpoint =
+    record.exchangeFile.connection.channel === "webrtc"
+      ? reinviteSignalingEndpoint(record, location)
+      : undefined;
   const lifetimeSeconds = seams.lifetimeSeconds ?? INVITATION_LIFETIME_SECONDS;
   try {
     assertInvitationLifetimeSeconds(lifetimeSeconds);
@@ -296,14 +375,18 @@ export async function composeManagedReinvite(
   const tokenExpires = invitationExpires(lifetimeSeconds, now);
   const token = buildReinviteToken(
     record,
-    signalingEndpoint,
+    signalingEndpoint === undefined
+      ? reinviteSftpEndpoint(record)
+      : webrtcEndpointWithRelay(
+          signalingEndpoint,
+          invitationRelayWithDefault(
+            withOwnWebSocketExchangeId(seams.ownRelay, record),
+            seams.defaultRelay,
+            managedAllowedRelays(record.exchangeFile),
+          ),
+        ),
     freshSecret,
     tokenExpires,
-    invitationRelayWithDefault(
-      withOwnWebSocketExchangeId(seams.ownRelay, record),
-      seams.defaultRelay,
-      managedAllowedRelays(record.exchangeFile),
-    ),
   );
   const encoded = await seams.encode(token);
   return {

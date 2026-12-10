@@ -1,0 +1,544 @@
+import { describe, expect, test, vi } from "vitest";
+
+import {
+  decodeInvitation,
+  deriveAcceptedLinkageTerms,
+  encodeInvitation,
+  generateSharedSecret,
+  getDefaultLinkageTerms,
+} from "@alcove/core";
+
+import {
+  applyManagedExchangeAcceptedReinvite,
+  applyManagedExchangeReinviteRotation,
+  composeManagedExchangeFile,
+  runnableManagedExchangeOrRefuse,
+  takesPartnerReinvite,
+} from "@psi/managed/managedExchangeRecord";
+import {
+  canReinviteFromRecord,
+  composeManagedReinvite,
+} from "@psi/managed/managedReinvite";
+import { readPartnerReinvite } from "@psi/managed/managedReinviteAccept";
+import { takePartnerReinvite } from "@psi/managed/managedReinviteAcceptDriver";
+
+import {
+  PARTNER_REINVITE_TITLE,
+  partnerReinviteNewExchangeMessage,
+  partnerReinviteTakenMessage,
+} from "../../../src/recurring/partnerReinviteModel";
+import { managedRecordFixture } from "../../utils/managedRecordFixture";
+import { managedReinviteRecoveryCopy } from "../../../src/recurring/managedRunLaunchModel";
+
+import type {
+  InvitationToken,
+  LinkageTerms,
+  SFTPConnectionConfig,
+} from "@alcove/core";
+import type {
+  ManagedExchangeRecord,
+  RunnableManagedExchangeRecord,
+} from "@psi/managed/managedExchangeRecord";
+
+vi.mock("@utils/clientConfig", async (importOriginal) =>
+  (await import("../../utils/clientConfigMock")).clientConfigMock(
+    importOriginal,
+    { isConsoleBuild: () => false },
+  ),
+);
+
+/**
+ * Re-invite on an exchange that runs over SFTP in this browser: the inviter's
+ * saved exchange mints an SFTP invitation naming its own server, folder and
+ * relay and takes the fresh secret; the acceptor's saved exchange takes a
+ * fresh invitation whose terms match its own, replacing only the secret, and
+ * sends any other invitation to the new-exchange path.
+ */
+
+const NOW = Date.now() + 60_000;
+const RETIRED = { verifier: "A".repeat(43), at: 0 };
+const INVITER_TERMS: LinkageTerms =
+  getDefaultLinkageTerms("County Health Dept");
+const RELAY = "wss://relay.example.org/sftp";
+const HOST_KEY = `SHA256:${"k".repeat(43)}`;
+const PARTNER_PIN = `${"P".repeat(42)}A`;
+const SERVER: SFTPConnectionConfig["server"] = {
+  host: "sftp.example.org",
+  port: 2222,
+  path: "/exchange",
+  username: "riverbend",
+  hostKeyFingerprint: HOST_KEY,
+};
+const SCHEDULE = {
+  anchor: "2026-01-05T14:00:00.000Z",
+  intervalDays: 7,
+  windowSeconds: 3600,
+  nextWindow: "2026-01-12T14:00:00.000Z",
+  consecutiveMisses: 0,
+};
+
+function sftpRecord(
+  side: "inviter" | "acceptor",
+  overrides: Partial<ManagedExchangeRecord> = {},
+  signing?: { mode: "certificate"; partnerFingerprint?: string },
+): RunnableManagedExchangeRecord {
+  return runnableManagedExchangeOrRefuse(
+    managedRecordFixture({
+      side,
+      exchangeFile: composeManagedExchangeFile({
+        connection: { channel: "sftp", server: SERVER },
+        linkageTerms:
+          side === "inviter"
+            ? INVITER_TERMS
+            : deriveAcceptedLinkageTerms(INVITER_TERMS, "Riverbend Clinic"),
+        ...(signing !== undefined ? { signing } : {}),
+      }),
+      sftpRelayUrl: RELAY,
+      schedule: SCHEDULE,
+      ...(signing !== undefined
+        ? {
+            signingIdentity: {
+              kind: "browser" as const,
+              fingerprint: `${"O".repeat(42)}A`,
+            },
+          }
+        : {}),
+      ...overrides,
+    }),
+  );
+}
+
+const seams = (secret: string) => ({
+  generateSecret: () => secret,
+  encode: encodeInvitation,
+  now: () => NOW,
+  ownRelay: undefined,
+  defaultRelay: undefined,
+});
+
+/** The fresh invitation the inviter's saved exchange mints, decoded. */
+async function inviterReinvite(
+  record = sftpRecord("inviter"),
+  secret = generateSharedSecret(),
+): Promise<{ token: InvitationToken; encoded: string }> {
+  const reinvite = await composeManagedReinvite(
+    record,
+    { origin: "https://app.example.org", signaling: undefined },
+    seams(secret),
+  );
+  return {
+    token: await decodeInvitation(reinvite.encoded),
+    encoded: reinvite.encoded,
+  };
+}
+
+describe("the inviter's re-invite of an exchange that runs over SFTP", () => {
+  test("is offered to the inviter side only, with copy naming the SFTP server and relay", () => {
+    expect(canReinviteFromRecord(sftpRecord("inviter"))).toBe(true);
+    expect(canReinviteFromRecord(sftpRecord("acceptor"))).toBe(false);
+    expect(managedReinviteRecoveryCopy(sftpRecord("inviter"))).toEqual({
+      lead: "Re-invite your partner.",
+      body: [expect.stringContaining("SFTP server and relay")],
+    });
+    expect(
+      managedReinviteRecoveryCopy(sftpRecord("inviter"), "if-runs-keep-failing")
+        .lead,
+    ).toBe("If runs keep failing, re-invite your partner.");
+  });
+
+  test("names the record's server, port, folder and relay, and nothing of its own side", async () => {
+    const secret = generateSharedSecret();
+    const { token } = await inviterReinvite(sftpRecord("inviter"), secret);
+
+    expect(token.connectionEndpoint).toEqual({
+      channel: "sftp",
+      host: "sftp.example.org",
+      port: 2222,
+      path: "/exchange",
+      relayUrl: RELAY,
+    });
+    expect(token.sharedSecret).toBe(secret);
+    expect(token.linkageTerms).toEqual(INVITER_TERMS);
+    expect(token.inviterRetainsFiles).toBeUndefined();
+    expect(JSON.stringify(token)).not.toContain("riverbend");
+    expect(JSON.stringify(token)).not.toContain(HOST_KEY);
+  });
+
+  test("names a directory pair the record holds", async () => {
+    const record = sftpRecord("inviter", {
+      exchangeFile: composeManagedExchangeFile({
+        connection: { channel: "sftp", server: SERVER },
+        linkageTerms: INVITER_TERMS,
+      }),
+    });
+    const { path: _path, ...withoutPath } = SERVER;
+    const paired = runnableManagedExchangeOrRefuse({
+      ...record,
+      exchangeFile: {
+        ...record.exchangeFile,
+        connection: {
+          channel: "sftp",
+          server: { ...withoutPath, inboundPath: "/in", outboundPath: "/out" },
+        },
+      },
+    });
+
+    const { token } = await inviterReinvite(paired);
+
+    expect(token.connectionEndpoint).toMatchObject({
+      inboundPath: "/in",
+      outboundPath: "/out",
+    });
+    expect(token.inviterRetainsFiles).toBe(true);
+  });
+
+  test("keeps the record's connection, schedule and relay, and takes the fresh secret", async () => {
+    const record = sftpRecord("inviter");
+    const secret = generateSharedSecret();
+    const reinvite = await composeManagedReinvite(
+      record,
+      { origin: "https://app.example.org", signaling: undefined },
+      seams(secret),
+    );
+
+    expect(reinvite.rotation.signalingServer).toBeUndefined();
+    const rotated = applyManagedExchangeReinviteRotation(
+      record,
+      reinvite.rotation,
+      RETIRED,
+    );
+    expect(rotated.sharedSecret).toBe(secret);
+    expect(rotated.expires).toBe(reinvite.tokenExpires);
+    expect(rotated.exchangeFile.connection).toEqual(
+      record.exchangeFile.connection,
+    );
+    expect(rotated.schedule).toEqual(SCHEDULE);
+    expect(rotated.sftpRelayUrl).toBe(RELAY);
+  });
+
+  test("a rotation naming a coordination server is refused on sftp, and one naming none on webrtc", () => {
+    const rotation = { sharedSecret: generateSharedSecret(), expires: null };
+    expect(() =>
+      applyManagedExchangeReinviteRotation(
+        sftpRecord("inviter"),
+        { ...rotation, signalingServer: { host: "signaling.example.org" } },
+        RETIRED,
+      ),
+    ).toThrow(/none on an sftp one/);
+    expect(() =>
+      applyManagedExchangeReinviteRotation(
+        runnableManagedExchangeOrRefuse(managedRecordFixture()),
+        rotation,
+        RETIRED,
+      ),
+    ).toThrow(/coordination server on a webrtc exchange/);
+  });
+});
+
+describe("the partner's saved exchange taking the fresh invitation", () => {
+  test("is the acceptor side's, with copy naming this page's section", () => {
+    expect(takesPartnerReinvite(sftpRecord("acceptor"))).toBe(true);
+    expect(takesPartnerReinvite(sftpRecord("inviter"))).toBe(false);
+    expect(
+      takesPartnerReinvite(
+        runnableManagedExchangeOrRefuse(
+          managedRecordFixture({ side: "acceptor" }),
+        ),
+      ),
+    ).toBe(false);
+    expect(managedReinviteRecoveryCopy(sftpRecord("acceptor"))).toEqual({
+      lead: "Ask your partner to re-invite.",
+      body: [
+        expect.stringContaining(`paste it under ${PARTNER_REINVITE_TITLE}`),
+      ],
+    });
+  });
+
+  test("terms that match take only the secret and its bound", async () => {
+    const record = sftpRecord("acceptor", {
+      lastRun: { at: "2026-07-01T09:00:00.000Z", outcome: "failed" },
+    });
+    const secret = generateSharedSecret();
+    const { token } = await inviterReinvite(sftpRecord("inviter"), secret);
+
+    const reading = readPartnerReinvite(record, token, NOW);
+    expect(reading).toMatchObject({
+      kind: "takes",
+      rotation: { sharedSecret: secret, expires: token.expires },
+      keptSettings: [],
+    });
+    if (reading.kind !== "takes") throw new Error("not taken");
+    const taken = applyManagedExchangeAcceptedReinvite(
+      record,
+      reading.rotation,
+      RETIRED,
+    );
+
+    const { sharedSecret, expires, lastRun, rotationHistory, ...rest } = taken;
+    expect(sharedSecret).toBe(secret);
+    expect(expires).toBe(token.expires);
+    expect(lastRun).toBeUndefined();
+    expect(rotationHistory).toEqual([{ verifier: RETIRED.verifier }]);
+    const {
+      sharedSecret: _s,
+      expires: _e,
+      lastRun: _l,
+      rotationHistory: _h,
+      ...before
+    } = record;
+    expect(rest).toEqual(before);
+  });
+
+  test("an invitation naming another server, port, folder and relay leaves the record's own settings unchanged", async () => {
+    const record = sftpRecord("acceptor");
+    const elsewhere = runnableManagedExchangeOrRefuse({
+      ...sftpRecord("inviter"),
+      exchangeFile: composeManagedExchangeFile({
+        connection: {
+          channel: "sftp",
+          server: {
+            host: "other.example.net",
+            port: 22,
+            path: "/elsewhere",
+            username: "someone",
+            hostKeyFingerprint: `SHA256:${"z".repeat(42)}A`,
+          },
+        },
+        linkageTerms: INVITER_TERMS,
+      }),
+      sftpRelayUrl: "wss://relay.example.net/other",
+    });
+    const { token } = await inviterReinvite(elsewhere);
+
+    const reading = readPartnerReinvite(record, token, NOW);
+    expect(reading).toMatchObject({
+      kind: "takes",
+      keptSettings: ["server", "folder", "relay"],
+    });
+    if (reading.kind !== "takes") throw new Error("not taken");
+    const taken = applyManagedExchangeAcceptedReinvite(
+      record,
+      reading.rotation,
+      RETIRED,
+    );
+    expect(taken.exchangeFile).toEqual(record.exchangeFile);
+    expect(taken.exchangeFile.connection).toEqual({
+      channel: "sftp",
+      server: SERVER,
+    });
+    expect(taken.sftpRelayUrl).toBe(RELAY);
+    expect(taken.schedule).toEqual(SCHEDULE);
+    expect(
+      partnerReinviteTakenMessage(token.expires, reading.keptSettings),
+    ).toContain(
+      "The invitation names a different SFTP server, folder, and SFTP relay; this exchange keeps its own.",
+    );
+  });
+
+  test("terms that differ go to the new-exchange path, writing nothing", async () => {
+    const record = sftpRecord("acceptor");
+    const { token } = await inviterReinvite(
+      sftpRecord("inviter", {
+        exchangeFile: composeManagedExchangeFile({
+          connection: { channel: "sftp", server: SERVER },
+          linkageTerms: { ...INVITER_TERMS, algorithm: "psi-c" },
+        }),
+      }),
+    );
+
+    expect(readPartnerReinvite(record, token, NOW)).toEqual({
+      kind: "new-exchange",
+      reason: "terms",
+    });
+    expect(partnerReinviteNewExchangeMessage("terms")).toMatch(
+      /^This invitation's terms differ from this exchange's, so it is a new exchange\./,
+    );
+  });
+
+  test("a webrtc invitation with the same terms goes to the new-exchange path", async () => {
+    const { token } = await inviterReinvite();
+    const webrtc: InvitationToken = {
+      ...token,
+      connectionEndpoint: { channel: "webrtc", host: "signaling.example.org" },
+    };
+
+    expect(readPartnerReinvite(sftpRecord("acceptor"), webrtc, NOW)).toEqual({
+      kind: "new-exchange",
+      reason: "channel",
+    });
+  });
+
+  test("a signing fingerprint other than the one the record pins goes to the new-exchange path", async () => {
+    const { token } = await inviterReinvite();
+    const signed = {
+      ...token,
+      inviterSigningFingerprint: `${"Q".repeat(42)}A`,
+    };
+
+    expect(
+      readPartnerReinvite(
+        sftpRecord(
+          "acceptor",
+          {},
+          {
+            mode: "certificate",
+            partnerFingerprint: PARTNER_PIN,
+          },
+        ),
+        signed,
+        NOW,
+      ),
+    ).toEqual({ kind: "new-exchange", reason: "signing" });
+    expect(
+      readPartnerReinvite(
+        sftpRecord(
+          "acceptor",
+          {},
+          {
+            mode: "certificate",
+            partnerFingerprint: PARTNER_PIN,
+          },
+        ),
+        { ...token, inviterSigningFingerprint: PARTNER_PIN },
+        NOW,
+      ).kind,
+    ).toBe("takes");
+  });
+
+  test("a stated fingerprint with no pin on file is taken, and pins nothing", async () => {
+    const { token } = await inviterReinvite();
+    const record = sftpRecord("acceptor", {}, { mode: "certificate" });
+    const reading = readPartnerReinvite(
+      record,
+      { ...token, inviterSigningFingerprint: PARTNER_PIN },
+      NOW,
+    );
+    if (reading.kind !== "takes") throw new Error("not taken");
+
+    const taken = applyManagedExchangeAcceptedReinvite(
+      record,
+      reading.rotation,
+      RETIRED,
+    );
+    expect(taken.exchangeFile.signing).toEqual({ mode: "certificate" });
+  });
+
+  test("an expired invitation is refused before its terms are read", async () => {
+    const { token } = await inviterReinvite();
+    expect(
+      readPartnerReinvite(
+        sftpRecord("acceptor"),
+        token,
+        Date.parse(token.expires ?? "") + 1,
+      ),
+    ).toEqual({ kind: "expired" });
+  });
+
+  test("the record's max-age policy bounds the taken secret below the invitation's expiry", async () => {
+    const { token } = await inviterReinvite();
+    const reading = readPartnerReinvite(
+      sftpRecord("acceptor", { tokenMaxAgeDays: 1 }),
+      { ...token, expires: new Date(NOW + 30 * 86_400_000).toISOString() },
+      NOW,
+    );
+    expect(reading).toMatchObject({
+      kind: "takes",
+      rotation: { expires: new Date(NOW + 86_400_000).toISOString() },
+    });
+  });
+
+  test("the write refuses an inviter-side record", () => {
+    expect(() =>
+      applyManagedExchangeAcceptedReinvite(
+        sftpRecord("inviter"),
+        { sharedSecret: generateSharedSecret(), expires: null },
+        RETIRED,
+      ),
+    ).toThrow(/only an acceptor-side exchange/);
+  });
+});
+
+describe("the driver taking a pasted invitation", () => {
+  function deps(stored: RunnableManagedExchangeRecord) {
+    return {
+      withLock: <T>(_id: string, step: () => Promise<T>) => step(),
+      readRecord: () => Promise.resolve(stored),
+      decode: decodeInvitation,
+      persist: vi.fn(() => Promise.resolve(stored)),
+      now: () => NOW,
+    };
+  }
+
+  test("decodes a pasted link, reads the record under the lock, and writes over the secret that read holds", async () => {
+    const stored = sftpRecord("acceptor");
+    const { encoded, token } = await inviterReinvite();
+    const steps: Array<string> = [];
+    const driver = deps(stored);
+
+    const result = await takePartnerReinvite(
+      stored.id,
+      `  https://app.example.org/accept#${encoded}\n`,
+      undefined,
+      {
+        ...driver,
+        withLock: async (_id, step, options) => {
+          steps.push(`lock ${JSON.stringify(options)}`);
+          const value = await step();
+          steps.push("release");
+          return value;
+        },
+      },
+    );
+
+    expect(steps).toEqual(['lock {"ifAvailable":true}', "release"]);
+    expect(driver.persist).toHaveBeenCalledWith(
+      stored.id,
+      stored.sharedSecret,
+      expect.objectContaining({ sharedSecret: token.sharedSecret }),
+    );
+    expect(result.kind).toBe("taken");
+  });
+
+  test("an invitation that is a new exchange returns it for the accept page and writes nothing", async () => {
+    const stored = sftpRecord("acceptor");
+    const { encoded } = await inviterReinvite(
+      sftpRecord("inviter", {
+        exchangeFile: composeManagedExchangeFile({
+          connection: { channel: "sftp", server: SERVER },
+          linkageTerms: { ...INVITER_TERMS, algorithm: "psi-c" },
+        }),
+      }),
+    );
+    const driver = deps(stored);
+
+    expect(
+      await takePartnerReinvite(stored.id, encoded, undefined, driver),
+    ).toEqual({ kind: "new-exchange", reason: "terms", encoded });
+    expect(driver.persist).not.toHaveBeenCalled();
+  });
+
+  test("text that is not an invitation is reported unread, before the lock", async () => {
+    const stored = sftpRecord("acceptor");
+    const driver = { ...deps(stored), withLock: vi.fn() };
+
+    const result = await takePartnerReinvite(
+      stored.id,
+      "not an invitation",
+      undefined,
+      driver,
+    );
+    expect(result.kind).toBe("unreadable");
+    expect(driver.withLock).not.toHaveBeenCalled();
+  });
+
+  test("an inviter-side record is refused, writing nothing", async () => {
+    const stored = sftpRecord("inviter");
+    const { encoded } = await inviterReinvite();
+    const driver = deps(stored);
+
+    await expect(
+      takePartnerReinvite(stored.id, encoded, undefined, driver),
+    ).rejects.toThrow(/only an acceptor-side exchange/);
+    expect(driver.persist).not.toHaveBeenCalled();
+  });
+});
