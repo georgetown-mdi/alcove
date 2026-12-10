@@ -11,9 +11,11 @@ import {
   hardeningGaps,
   imageValues,
   jsonDocuments,
+  nodeImageVersion,
   readBackFailures,
   scratchOf,
 } from "./kubernetes-example-check.mjs";
+import { workflowDocument } from "./lib/workflows.mjs";
 
 const REPOSITORY_ROOT = join(
   fileURLToPath(new URL(".", import.meta.url)),
@@ -138,6 +140,78 @@ describe("imageValues", () => {
     expect(() => imageValues(`alcove@sha256:${"0".repeat(64)}`)).toThrow(
       /by tag/,
     );
+  });
+});
+
+describe("nodeImageVersion", () => {
+  const digest = `sha256:${"a".repeat(64)}`;
+
+  it("reads the version off a tag pinned by digest", () => {
+    expect(nodeImageVersion(`kindest/node:v1.35.8@${digest}`)).toBe("1.35.8");
+  });
+
+  it("refuses a reference without a digest or a version tag", () => {
+    for (const reference of [
+      "kindest/node:v1.35.8",
+      `kindest/node@${digest}`,
+      `kindest/node:latest@${digest}`,
+      `example.org/node:v1.35.8@${digest}`,
+    ]) {
+      expect(() => nodeImageVersion(reference)).toThrow(/pinned by digest/);
+    }
+  });
+});
+
+// The job's matrix is the list of versions; the doc's table is held to it.
+describe("the Kubernetes versions CI tests", () => {
+  const { matrix } = workflowDocument(
+    REPOSITORY_ROOT,
+    ".github/workflows/image_smoke.yaml",
+  ).jobs.kubernetes_example.strategy;
+  const docLines = read("docs/DEPLOYMENT.md").split("\n");
+  const start = docLines.indexOf("#### Versions tested");
+  const end = docLines.findIndex(
+    (line, index) => index > start && /^#{2,4} /.test(line),
+  );
+  const docRows = docLines
+    .slice(start, end)
+    .filter((line) => line.startsWith("| Kubernetes |"))
+    .map((line) => line.split("|").map((cell) => cell.trim()));
+
+  it("names each version once, pinned by digest, under its own minor", () => {
+    const versions = matrix.include.map(({ kubernetes, node_image }) => {
+      const version = nodeImageVersion(node_image);
+      expect(version.split(".").slice(0, 2).join(".")).toBe(kubernetes);
+      return version;
+    });
+    expect(versions.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(versions).size).toBe(versions.length);
+  });
+
+  it("lists the same versions in docs/DEPLOYMENT.md, each with the date it was added", () => {
+    expect(start).not.toBe(-1);
+    expect(docRows.map((cells) => cells[2])).toEqual(
+      matrix.include.map(({ node_image }) => nodeImageVersion(node_image)),
+    );
+    for (const cells of docRows) {
+      expect(cells[3]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    }
+  });
+
+  it("keeps KUBECTL_VERSION within one minor of every version", () => {
+    const { env } = workflowDocument(
+      REPOSITORY_ROOT,
+      ".github/workflows/image_smoke.yaml",
+    ).jobs.kubernetes_example;
+    const kubectlMinor = Number(
+      /^v1\.(\d+)\.\d+$/.exec(env.KUBECTL_VERSION)?.[1],
+    );
+    expect(kubectlMinor).not.toBeNaN();
+    for (const { kubernetes } of matrix.include) {
+      expect(
+        Math.abs(kubectlMinor - Number(kubernetes.split(".")[1])),
+      ).toBeLessThanOrEqual(1);
+    }
   });
 });
 
