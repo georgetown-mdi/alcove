@@ -357,7 +357,7 @@ test.each([
     expect(result.authentication.sharedSecret).toBe(TOKEN_A);
     expect(
       preflightKeyFilePath(
-        result.authentication.keyFilePath,
+        result.authentication.keyStore.location,
         getLogger("test"),
       ),
     ).toBe(keyFile);
@@ -532,7 +532,7 @@ test("returns connection and injects sharedSecret from key file", () => {
   const result = loadConfig(baseOptions());
   expect(result.connection.channel).toBe("sftp");
   expect(result.authentication.sharedSecret).toBe(TOKEN_A);
-  expect(result.authentication.keyFilePath).toBe(keyFile);
+  expect(result.authentication.keyStore.location).toBe(keyFile);
 });
 
 test("injects expires from key file when present", () => {
@@ -847,7 +847,7 @@ test("filedrop config injects sharedSecret from key file", () => {
   const result = loadConfig(baseOptions());
   expect(result.connection.channel).toBe("filedrop");
   expect(result.authentication.sharedSecret).toBe(TOKEN_A);
-  expect(result.authentication.keyFilePath).toBe(keyFile);
+  expect(result.authentication.keyStore.location).toBe(keyFile);
 });
 
 // --- connection_per_poll ignored-warning -------------------------------------

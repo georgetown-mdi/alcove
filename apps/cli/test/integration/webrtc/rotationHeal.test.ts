@@ -31,6 +31,7 @@ import type { ProtocolConnectionConfig } from "../../../src/protocol";
 import type { BrokerProcess } from "../../signaling/brokerProcess";
 import type { RefusingStunServer } from "./refusingStunServer";
 import type { Metadata, PreparedExchange } from "@alcove/core";
+import { fileKeyStore } from "../../../src/keyStore";
 
 /**
  * The run after one cut between the two saves of a rotation, over WebRTC: two
@@ -130,7 +131,7 @@ async function runBoth(keyFiles: Record<Role, KeyFile>): Promise<{
       connection: connection(role),
       auth: {
         sharedSecret: keyFile.sharedSecret,
-        keyFilePath,
+        keyStore: fileKeyStore(keyFilePath),
         previousSharedSecret: keyFile.previousSharedSecret,
         rotationHistory: keyFile.rotationHistory,
       },

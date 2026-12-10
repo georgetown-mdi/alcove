@@ -95,7 +95,8 @@ import {
 } from "./invitationRelayEnrollment";
 import { describeExchangeOutcome, zeroMatchWarning } from "./exchangeOutcome";
 import { rotationWriteContents, type KeyFile } from "./keyFile";
-import type { KeyStore } from "./keyStore";
+import { keyFilePathOf, type KeyStore } from "./keyStore";
+import { keyStoreWords } from "./keyStoreWords";
 import { loadCliPsiBackend } from "./psiBackend";
 import {
   createPsiProgressDisplay,
@@ -164,12 +165,10 @@ import {
  */
 export interface AuthPersist extends Authentication {
   sharedSecret: string;
-  keyFilePath: string;
-  /** Where the rotated secret is kept, where the configuration's `key_store`
-   * names a store other than the key file at {@link keyFilePath}. */
-  keyStore?: KeyStore;
+  /** Where the run reads and writes the rotated secret. */
+  keyStore: KeyStore;
   /** Save the rotated secret with an exclusive create, refusing a key file
-   * already at {@link keyFilePath}: the online `invite` and `accept` hold no
+   * already in {@link keyStore}: the online `invite` and `accept` hold no
    * key file before the handshake, so one found there is not theirs. */
   saveKeyFileExclusively?: boolean;
   /** The caller registers the rotated secret's relay key at a relay registrar
@@ -1065,8 +1064,8 @@ async function clearRotationInFlightMarker(
       operatorSuppliedText(keyStore.location),
     );
     log.warn(
-      `${keyStore.kind === "file" ? `the key file at ${location}` : location}` +
-        " still records this key exchange as in flight, because removing " +
+      `${keyStoreWords(keyStore.kind).lead}${location} still records this ` +
+        "key exchange as in flight, because removing " +
         `that record failed: ${sanitizeErrorForDisplay(err)}`,
     );
   }
@@ -1237,11 +1236,7 @@ async function dropStoredPreviousSecret(
   try {
     await keyStore.dropPreviousSecret(storedSecret);
   } catch (err) {
-    throw keyFileWriteFailure(
-      "previous-drop",
-      keyStore,
-      err instanceof Error ? err.message : String(err),
-    );
+    throw keyFileWriteFailure("previous-drop", keyStore, err);
   }
 }
 
@@ -1325,11 +1320,9 @@ async function authenticateRun(params: {
     channel,
   } = params;
   log.info("authenticating");
-  // Discard the (possibly whitespace-padded) keyFilePath from auth; the
-  // writes below go through build.keyStore, which pre-flight built from the
-  // trimmed path without mutating the caller-supplied auth object.
+  // Discard auth's key store, whose key file path may be whitespace-padded;
+  // the writes below go through build.keyStore, the one pre-flight returned.
   const {
-    keyFilePath: _ignored,
     keyStore: _store,
     keyFileWrittenThisRun: _written,
     saveKeyFileExclusively,
@@ -1354,11 +1347,7 @@ async function authenticateRun(params: {
     if (role === "responder")
       await keyStore.markRotationInFlight(auth.sharedSecret, Date.now());
   } catch (err) {
-    throw keyFileWriteFailure(
-      "rotation-mark",
-      keyStore,
-      err instanceof Error ? err.message : String(err),
-    );
+    throw keyFileWriteFailure("rotation-mark", keyStore, err);
   }
   // Set synchronously before the await, so a signal arriving during the key
   // exchange reads this run's role in the store order.
@@ -1495,7 +1484,7 @@ async function authenticateRun(params: {
             ? "responder-store-no-heal"
             : "responder-store",
         keyStore,
-        err instanceof Error ? err.message : String(err),
+        err,
       );
       throw responderCannotHeal
         ? markNoHealSaveFailure(
@@ -2005,11 +1994,11 @@ export interface RunProtocolOptions {
  * writes results to output. Authentication is supplied on the separate
  * {@link RunProtocolOptions.auth} field, not embedded in `connection`.
  *
- * When `auth` is an {@link AuthPersist}, `keyFilePath` must be a non-empty,
- * non-whitespace string, checked before any credential is presented so a
- * whitespace-only path cannot silently create a file named " " in the
- * current directory. `sharedSecret` is validated by
- * {@link authenticateConnection} after the connection opens; `keyFilePath` is
+ * When `auth` is an {@link AuthPersist} whose key store is a key file, its
+ * path must be a non-empty, non-whitespace string, checked before any
+ * credential is presented so a whitespace-only path cannot silently create a
+ * file named " " in the current directory. `sharedSecret` is validated by
+ * {@link authenticateConnection} after the connection opens; the path is
  * checked only for non-emptiness, and an invalid path is caught with a plain
  * OS error at the key-file write step.
  *
@@ -2286,9 +2275,10 @@ export async function runProtocol(
       {
         standing: rotationStanding(run),
         onlineSetup: onlineSetup !== undefined,
+        keyStoreKind: auth?.keyStore.kind ?? "file",
         keyFileSavedConfigNotWritten: keyFileSavedConfigNotWritten(
           run,
-          build.trimmedKeyFilePath,
+          keyFilePathOf(build.keyStore),
           onlineSetup,
         ),
       },
@@ -2598,6 +2588,7 @@ export async function runProtocol(
     markArrivalWait(err, arrivalWait, {
       fromKeyFile:
         auth !== null &&
+        auth.keyStore.kind === "file" &&
         auth.saveKeyFileExclusively !== true &&
         auth.keyFileWrittenThisRun !== true,
     });
@@ -2743,13 +2734,17 @@ export async function runProtocol(
     // handler has already stated it.
     const setup = keyFileSavedConfigNotWritten(
       run,
-      build.trimmedKeyFilePath,
+      keyFilePathOf(build.keyStore),
       onlineSetup,
     );
     if (setup !== undefined) markKeyFileSavedConfigNotWritten(reported, setup);
     else if (!hintAlreadyEmitted) {
       const rotationLine = keyFileStateStep(
-        { standing, onlineSetup: onlineSetup !== undefined },
+        {
+          standing,
+          onlineSetup: onlineSetup !== undefined,
+          keyStoreKind: auth?.keyStore.kind ?? "file",
+        },
         {
           kind: "failed",
           errorStatesItsStep: retryRuledOut,

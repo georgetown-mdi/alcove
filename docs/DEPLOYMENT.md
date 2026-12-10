@@ -1005,6 +1005,8 @@ On the Vault side, with the Kubernetes auth method enabled and configured for yo
      token_policies=alcove-agency-b token_ttl=15m
    ```
 
+   A run can outlast `token_ttl`, since it waits for the partner before it writes the rotated secret. When Vault refuses the run's token because it has expired, the run signs in once more, reading the service account token file again, since the kubelet replaces that token before it expires, and repeats the request, so `token_ttl` can stay short. A request refused again after the new sign-in stops the run.
+
 3. **The first version of the secret**, written one of two ways. Run the [provisioning Job](#provisioning-the-key-file-once) with the `key_store` configuration: `alcove exchange --invitation` writes the invitation's key into the secret, which needs `create`, and refuses a secret that already holds one. Or move a key file you already have into it, then delete the file and stop running the exchange from where it was ([The key file on the scheduling machine](CLI.md#the-key-file-on-the-scheduling-machine)):
 
    ```sh

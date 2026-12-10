@@ -1447,8 +1447,8 @@ The sign-in methods:
 The block is validated strictly, as `authentication` and `signing` are. What a run does with it:
 
 - **A secret holding no version** (never written, or its latest version deleted) stops the run, exit 64, naming the secret. [`alcove exchange --invitation`](CLI.md#provisioning-the-key-file-from-an-invitation) writes its first version instead, and is refused while the secret holds a key, as it is over an existing key file.
-- **Every write is a check-and-set** naming the version this run last read or wrote. A secret that changed in between, because another copy of this exchange ran, refuses the write. The run reports that as a failed save of the rotated secret, exit 69, with the recovery in [Out-of-sync tokens](CLI.md#out-of-sync-tokens).
-- **A sign-in or read the server refuses** stops the run before it connects, exit 64, naming the server, the secret or the role. A server that cannot be reached exits 69.
+- **Every write is a check-and-set** naming the version the run read before it connected, or the one its own last write made. A secret that changed in between, because another copy of this exchange ran, refuses the write, and so does a secret that no longer holds the run's shared secret. The run reports that as a failed save of the rotated secret, exit 69, with the recovery in [Out-of-sync tokens](CLI.md#out-of-sync-tokens).
+- **A sign-in or read the server refuses** stops the run before it connects, exit 64, naming the server, the secret or the role. A server that cannot be reached exits 69. A Vault token that expires during the run is replaced: the run signs in again and repeats the refused request once.
 - **Nothing of the shared secret or of either token** reaches a log or an error message. An error message quotes Vault's own error text only where that text repeats nothing the run sent.
 
 Only `alcove exchange` reads the block. `alcove doctor relay` and `alcove enroll-relay` refuse a configuration that holds one, exit 64, and `alcove invite` and `alcove accept` write a key file whatever it says.

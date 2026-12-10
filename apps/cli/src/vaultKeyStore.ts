@@ -15,7 +15,7 @@ import {
 } from "@alcove/core";
 
 import {
-  KeyStoreWriteConflictError,
+  alreadyProvisionedError,
   withoutPreviousSecret,
   withoutRelayRegistrationPending,
   withoutRotationInFlight,
@@ -23,6 +23,12 @@ import {
   type KeyFile,
 } from "./keyFile";
 import type { KeyStore } from "./keyStore";
+import {
+  KeyStoreWriteConflictError,
+  markKeyStoreFailure,
+  vaultStep,
+  type KeyStoreFailureCause,
+} from "./keyStoreWords";
 import { parseSensitiveJson } from "./sensitiveFile";
 import { resolveAtSignRef } from "./util/atSignRefs";
 
@@ -44,6 +50,11 @@ export const VAULT_KEY_FILE_FIELD = "key_file";
 // OpenBao 2.7.3).
 const CAS_MISMATCH_TEXT = "check-and-set parameter did not match";
 
+// OpenBao 2.7.3 answers a read or write made with an expired or revoked
+// token HTTP 403, as it answers one its policy denies, so a 403 on a token
+// signed in earlier is retried once on a new sign-in.
+const TOKEN_REFUSED_STATUS = 403;
+
 /** What a {@link vaultKeyStore} reaches the network and the token file with. */
 export interface VaultKeyStoreDependencies {
   fetch?: typeof fetch;
@@ -51,6 +62,9 @@ export interface VaultKeyStoreDependencies {
 }
 
 type VaultAnswer = { status: number; body: unknown };
+
+/** What one read of the secret found, and the version it found it at. */
+type SecretRead = { keyFile: KeyFile | undefined; version: number };
 
 /**
  * The system error code under a failed fetch, such as
@@ -81,12 +95,28 @@ function field(value: unknown, ...path: string[]): unknown {
   return node;
 }
 
+/** A failure of `cause`: what `happened`, then the step for that cause. */
+function vaultFailure<E extends Error>(
+  make: new (message: string) => E,
+  cause: KeyStoreFailureCause,
+  happened: string,
+): E {
+  return markKeyStoreFailure(
+    new make(`${happened}. ${vaultStep(cause)}.`),
+    cause,
+    happened,
+  );
+}
+
 /**
  * The key file's contents kept in one secret of a Vault or OpenBao KV version
  * 2 engine, as `config` names it, signed in to with the pod's Kubernetes
- * service account token. Each write is a check-and-set against the version
- * this store last read or wrote, so a write after another copy of the
- * exchange wrote the secret is refused with {@link KeyStoreWriteConflictError}.
+ * service account token, and signed in to again when Vault refuses a token
+ * that has expired. Each write is a check-and-set against the version
+ * {@link KeyStore.open} found or this store's last write made, so a write
+ * after another copy of the exchange wrote the secret is refused with
+ * {@link KeyStoreWriteConflictError}, as is an edit of a secret other than
+ * the run's.
  *
  * No message it raises repeats the service account token, the Vault token, or
  * any part of the stored key.
@@ -105,21 +135,20 @@ export function vaultKeyStore(
   // Values a request sent that no message may repeat.
   const sent: string[] = [];
   let clientToken: string | undefined;
-  // The version this store last read or wrote, and whether that read found no
-  // key: a deleted secret keeps its version, and a write must name it.
+  // The version the run's opening read found or its last write made, and
+  // whether that read found no key: a deleted secret keeps its version, and a
+  // write must name it. Any other read leaves both alone, so a write after
+  // another copy's write is refused.
   let version: number | undefined;
   let foundNone = false;
+  let opened: { keyFile: KeyFile | undefined } | undefined;
 
   function reasonOf(answer: VaultAnswer): string {
-    const text = errorsOf(answer.body)
-      .join("; ")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, MAX_VAULT_REASON_LENGTH);
+    const text = errorsOf(answer.body).join("; ").replace(/\s+/g, " ").trim();
     const repeatsSent = sent.some((value) => text.includes(value));
     return text === "" || repeatsSent
       ? `Vault answered HTTP ${answer.status}`
-      : `Vault answered HTTP ${answer.status}: ${text}`;
+      : `Vault answered HTTP ${answer.status}: ${text.slice(0, MAX_VAULT_REASON_LENGTH)}`;
   }
 
   async function request(
@@ -145,7 +174,11 @@ export function vaultKeyStore(
         : err instanceof Error
           ? `${err.message}${causeCode(err)}`
           : String(err);
-      throw new Error(`could not reach Vault at ${base}: ${why}`);
+      throw vaultFailure(
+        Error,
+        "unreachable",
+        `could not reach Vault at ${base}: ${why}`,
+      );
     }
     const read = await readBoundedJsonBody(response, MAX_VAULT_ANSWER_BYTES, {
       signal,
@@ -156,6 +189,8 @@ export function vaultKeyStore(
     };
   }
 
+  // Reads the service account token file on every sign-in: the kubelet
+  // replaces the token before it expires.
   async function signIn(): Promise<string> {
     if (clientToken !== undefined) return clientToken;
     const reference =
@@ -169,31 +204,42 @@ export function vaultKeyStore(
     });
     const token = field(answer.body, "auth", "client_token");
     if (answer.status !== 200 || typeof token !== "string" || token === "")
-      throw new UsageError(
+      throw vaultFailure(
+        UsageError,
+        "sign-in",
         `Vault at ${base} refused the sign-in for role ${config.auth.role} ` +
-          `at auth/${authMount} (${reasonOf(answer)}). Check that the role ` +
-          "is bound to this pod's service account.",
+          `at auth/${authMount} (${reasonOf(answer)})`,
       );
     sent.push(token);
     clientToken = token;
     return token;
   }
 
-  async function load(): Promise<KeyFile | undefined> {
-    const answer = await request(secretUrl, {
-      method: "GET",
-      token: await signIn(),
-    });
+  async function signedRequest(init: {
+    method: "GET" | "POST";
+    body?: unknown;
+  }): Promise<VaultAnswer> {
+    const signedInEarlier = clientToken !== undefined;
+    const answer = await request(secretUrl, { ...init, token: await signIn() });
+    if (answer.status !== TOKEN_REFUSED_STATUS || !signedInEarlier)
+      return answer;
+    clientToken = undefined;
+    return request(secretUrl, { ...init, token: await signIn() });
+  }
+
+  async function read(): Promise<SecretRead> {
+    const answer = await signedRequest({ method: "GET" });
     const storedVersion = field(answer.body, "data", "metadata", "version");
-    if (answer.status === 404) {
-      version = typeof storedVersion === "number" ? storedVersion : 0;
-      foundNone = true;
-      return undefined;
-    }
+    if (answer.status === 404)
+      return {
+        keyFile: undefined,
+        version: typeof storedVersion === "number" ? storedVersion : 0,
+      };
     if (answer.status !== 200)
-      throw new UsageError(
-        `could not read ${location} (${reasonOf(answer)}). Check the ` +
-          "address, mount and path, and that the policy grants read on it.",
+      throw vaultFailure(
+        UsageError,
+        answer.status === 403 ? "policy" : "other",
+        `could not read ${location} (${reasonOf(answer)})`,
       );
     const document = field(answer.body, "data", "data", VAULT_KEY_FILE_FIELD);
     if (typeof document !== "string" || typeof storedVersion !== "number")
@@ -203,19 +249,16 @@ export function vaultKeyStore(
       );
     const raw = parseSensitiveJson(
       document,
-      messageWithOperatorText`key file stored in ${operatorSuppliedText(location)}`,
+      messageWithOperatorText`key stored in ${operatorSuppliedText(location)}`,
     );
     const parsed = KeyFileSchema.safeParse(raw);
     // Zod's issue text names the field and its rule, never the value.
     if (!parsed.success)
       throw new UsageError(
-        `the key file stored in ${location} is malformed: ` +
+        `the key stored in ${location} is malformed: ` +
           parsed.error.issues.map((issue) => issue.message).join("; "),
       );
-    const keyFile = parsed.data;
-    version = storedVersion;
-    foundNone = false;
-    return keyFile;
+    return { keyFile: parsed.data, version: storedVersion };
   }
 
   async function save(
@@ -223,9 +266,7 @@ export function vaultKeyStore(
     options: { exclusive?: boolean } = {},
   ): Promise<void> {
     if (!SHARED_SECRET_REGEX.test(data.sharedSecret))
-      throw new UsageError(
-        "saveKeyFile: " + KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE,
-      );
+      throw new UsageError(KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE);
     const exclusiveVersion = foundNone ? version : 0;
     const cas = options.exclusive === true ? exclusiveVersion : version;
     if (cas === undefined)
@@ -236,9 +277,8 @@ export function vaultKeyStore(
     sent.push(document, data.sharedSecret);
     if (data.previousSharedSecret !== undefined)
       sent.push(data.previousSharedSecret);
-    const answer = await request(secretUrl, {
+    const answer = await signedRequest({
       method: "POST",
-      token: await signIn(),
       body: { options: { cas }, data: { [VAULT_KEY_FILE_FIELD]: document } },
     });
     const written = field(answer.body, "data", "version");
@@ -248,36 +288,83 @@ export function vaultKeyStore(
       return;
     }
     if (errorsOf(answer.body).some((text) => text.includes(CAS_MISMATCH_TEXT)))
-      throw new KeyStoreWriteConflictError(
-        options.exclusive === true
-          ? `${location} already holds a key`
-          : `${location} changed after this run read it (version ${cas}), ` +
+      throw options.exclusive === true
+        ? new KeyStoreWriteConflictError(`${location} already holds a key`)
+        : vaultFailure(
+            KeyStoreWriteConflictError,
+            "conflict",
+            `${location} changed after this run read it (version ${cas}), ` +
               "so another copy of this exchange may be running",
-      );
-    throw new Error(`could not write ${location} (${reasonOf(answer)})`);
+          );
+    throw vaultFailure(
+      Error,
+      answer.status === 403 ? "policy" : "other",
+      `could not write ${location} (${reasonOf(answer)})`,
+    );
   }
 
+  // An edit writes over the secret the run holds and nothing else.
   async function update(
-    edit: (current: KeyFile | undefined) => KeyFile | undefined,
+    sharedSecret: string,
+    edit: (current: KeyFile) => KeyFile | undefined,
   ): Promise<void> {
-    const next = edit(await load());
+    const { keyFile } = await read();
+    if (keyFile?.sharedSecret !== sharedSecret)
+      throw vaultFailure(
+        KeyStoreWriteConflictError,
+        "conflict",
+        `${location} no longer holds the shared secret this run read, so ` +
+          "another copy of this exchange may be running",
+      );
+    const next = edit(keyFile);
     if (next !== undefined) await save(next);
   }
 
-  return {
+  const store: KeyStore = {
     kind: "vault",
     location,
-    load: () => load(),
+    open: async () => {
+      const found = await read();
+      version = found.version;
+      foundNone = found.keyFile === undefined;
+      opened = { keyFile: found.keyFile };
+    },
+    startingContents: () => {
+      if (opened === undefined)
+        throw new InternalConsistencyError(
+          "vaultKeyStore: the starting contents were read before open",
+        );
+      return opened.keyFile;
+    },
+    load: async () => (await read()).keyFile,
+    holdsKey: async () => (await read()).keyFile !== undefined,
     save,
+    saveInvited: async (data) => {
+      try {
+        await save(data, { exclusive: true });
+      } catch (err) {
+        if (err instanceof KeyStoreWriteConflictError)
+          throw alreadyProvisionedError(store);
+        throw err;
+      }
+    },
+    preflight: () => store,
     markRotationInFlight: (sharedSecret, now) =>
-      update((current) => withRotationInFlight(current, sharedSecret, now)),
+      update(sharedSecret, (current) =>
+        withRotationInFlight(current, sharedSecret, now),
+      ),
     clearRotationInFlight: (sharedSecret) =>
-      update((current) => withoutRotationInFlight(current, sharedSecret)),
+      update(sharedSecret, (current) =>
+        withoutRotationInFlight(current, sharedSecret),
+      ),
     dropPreviousSecret: (sharedSecret) =>
-      update((current) => withoutPreviousSecret(current, sharedSecret)),
+      update(sharedSecret, (current) =>
+        withoutPreviousSecret(current, sharedSecret),
+      ),
     clearRelayRegistrationPending: (sharedSecret) =>
-      update((current) =>
+      update(sharedSecret, (current) =>
         withoutRelayRegistrationPending(current, sharedSecret),
       ),
   };
+  return store;
 }

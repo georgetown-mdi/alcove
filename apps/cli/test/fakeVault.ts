@@ -3,7 +3,8 @@
 // copy what a real OpenBao 2.7.3 dev server returned for the same requests: a
 // missing secret is a 404, a deleted one a 404 stating its latest version, and
 // a check-and-set naming a version other than the current one is a 400 with
-// the engine's own error text.
+// the engine's own error text, and a request made with an expired, revoked or
+// unknown token is a 403 "permission denied", as is one the policy denies.
 
 /** One request the fake server answered. */
 export interface FakeVaultRequest {
@@ -25,6 +26,8 @@ export interface FakeVault {
   deleteCurrent(): void;
   /** Answer the next requests with these instead of the server's own. */
   failNext(...answers: Array<{ status: number; body: unknown }>): void;
+  /** Expire every token issued so far; the next sign-in issues a new one. */
+  expireTokens(): void;
 }
 
 const json = (status: number, body: unknown): Response =>
@@ -44,6 +47,8 @@ export function fakeVault(
   const secretPath = options.secretPath ?? "/v1/secret/data/alcove/agency-b";
   const role = options.role ?? "alcove-agency-b";
   const clientToken = options.clientToken ?? "fake-vault-client-token";
+  const validTokens = new Set([clientToken]);
+  let signIns = 0;
   const versions: Array<string | undefined> = [];
   const requests: FakeVaultRequest[] = [];
   const injected: Array<{ status: number; body: unknown }> = [];
@@ -68,9 +73,12 @@ export function fakeVault(
     if (url.pathname === "/v1/auth/kubernetes/login") {
       if (body?.role !== role || typeof body?.jwt !== "string")
         return json(400, { errors: [`invalid role name "${body?.role}"`] });
-      return json(200, { auth: { client_token: clientToken } });
+      signIns += 1;
+      const issued = signIns === 1 ? clientToken : `${clientToken}-${signIns}`;
+      validTokens.add(issued);
+      return json(200, { auth: { client_token: issued } });
     }
-    if (headers["X-Vault-Token"] !== clientToken)
+    if (!validTokens.has(headers["X-Vault-Token"] ?? ""))
       return json(403, { errors: ["permission denied"] });
     if (url.pathname !== secretPath)
       return json(403, {
@@ -109,5 +117,6 @@ export function fakeVault(
       versions[versions.length - 1] = undefined;
     },
     failNext: (...answers) => void injected.push(...answers),
+    expireTokens: () => validTokens.clear(),
   };
 }

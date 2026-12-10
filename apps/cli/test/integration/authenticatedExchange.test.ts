@@ -23,6 +23,7 @@ import {
   sftpServer,
 } from "../sftpServer/testContext";
 import { preparedFor } from "../support";
+import { fileKeyStore } from "../../src/keyStore";
 
 // Net-new coverage: the full authenticated CLI path -- X25519 handshake +
 // per-direction AEAD -- driven end to end over both real transports, via
@@ -132,7 +133,7 @@ async function runAuthenticatedPair(
   await Promise.all([
     runProtocol({
       connection: makeConfig(),
-      auth: { sharedSecret: secret, keyFilePath: keyR },
+      auth: { sharedSecret: secret, keyStore: fileKeyStore(keyR) },
       prepared: preparedFor("Receiver", RECEIVER_ROWS),
       output: outR,
       verbosity: -1,
@@ -140,7 +141,7 @@ async function runAuthenticatedPair(
     }),
     runProtocol({
       connection: makeConfig(),
-      auth: { sharedSecret: secret, keyFilePath: keyS },
+      auth: { sharedSecret: secret, keyStore: fileKeyStore(keyS) },
       prepared: preparedFor("Sender", SENDER_ROWS),
       output: outS,
       verbosity: -1,

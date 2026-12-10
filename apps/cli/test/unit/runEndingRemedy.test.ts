@@ -27,6 +27,7 @@ import {
   type RunEnding,
   type SignedRunFacts,
 } from "../../src/failureRemedy";
+import { fileKeyStore } from "../../src/keyStore";
 import { renderFailureForOperator } from "../../src/util/exit";
 
 const causeError = (cause: FailureCause): Error =>
@@ -65,7 +66,8 @@ const step = (
   standing: RotationStanding,
   ending: RunEnding,
   onlineSetup = false,
-): string | undefined => keyFileStateStep({ standing, onlineSetup }, ending);
+): string | undefined =>
+  keyFileStateStep({ standing, onlineSetup, keyStoreKind: "file" }, ending);
 
 describe("the key-file state step", () => {
   test("an interrupt states the failure site's wording for each standing", () => {
@@ -144,6 +146,7 @@ describe("the key-file state step", () => {
         {
           standing: "partner-may-lag",
           onlineSetup: true,
+          keyStoreKind: "file",
           keyFileSavedConfigNotWritten: setup,
         },
         INTERRUPTED,
@@ -156,7 +159,7 @@ describe("a key-file write failure", () => {
   test("states what happened, the path and the write's failure, then its step, and marks the step", () => {
     const err = keyFileWriteFailure(
       "first-store",
-      "/k/.alcove.key",
+      fileKeyStore("/k/.alcove.key"),
       "EACCES: permission denied",
     );
     expect(err.message).toBe(
@@ -171,7 +174,10 @@ describe("a key-file write failure", () => {
   });
 
   test("a failure with no write of its own runs the step on from the path", () => {
-    const err = keyFileWriteFailure("partner-store", "/k/.alcove.key");
+    const err = keyFileWriteFailure(
+      "partner-store",
+      fileKeyStore("/k/.alcove.key"),
+    );
     expect(err.message).toMatch(
       /^Your partner could not save the new shared secret, so the exchange stopped\. This side had already saved it to \/k\/\.alcove\.key, and kept the secret this run used/,
     );
@@ -179,7 +185,11 @@ describe("a key-file write failure", () => {
 
   test("escapes the key file path where the failure is shown", () => {
     const shown = renderFailureForOperator(
-      keyFileWriteFailure("previous-drop", "/k/\x1b[31m.alcove.key", "EIO"),
+      keyFileWriteFailure(
+        "previous-drop",
+        fileKeyStore("/k/\x1b[31m.alcove.key"),
+        "EIO",
+      ),
     );
     expect(shown).not.toContain("\x1b");
     expect(shown).toContain(

@@ -20,7 +20,8 @@ import type {
 import { AUTHENTICATION_FAILED_EXIT_CODE } from "@alcove/cli-contract";
 
 import type { KeyFile } from "./keyFile";
-import { fileKeyStore, type KeyStore } from "./keyStore";
+import type { KeyStore } from "./keyStore";
+import { keyStoreWords, type KeyStoreKind } from "./keyStoreWords";
 import {
   relayRegistrarLabel,
   relayRegistrarUnreachableError,
@@ -54,6 +55,7 @@ export function relayRegistrationError(
   registrar: RelayRegistrar,
   outcome: Exclude<RelayRegistrationOutcome, { kind: "registered" }>,
   stage: "rotation" | "pending",
+  keyStoreKind: KeyStoreKind,
 ): Error {
   const label = relayRegistrarLabel(registrar);
   const detail = relayRegistrationOutcomeDetail(outcome);
@@ -61,8 +63,9 @@ export function relayRegistrationError(
     stage === "rotation"
       ? `the exchange's shared secret rotated, and ${label} did not register ` +
         "the relay key derived from the new secret"
-      : "the key file records a relay key registration that was not " +
-        `confirmed, and ${label} did not confirm it before this run dialed`;
+      : `the ${keyStoreWords(keyStoreKind).noun} records a relay key ` +
+        `registration that was not confirmed, and ${label} did not confirm ` +
+        "it before this run dialed";
   const sent =
     stage === "pending"
       ? "Nothing was sent to your partner, and the shared secret is unchanged."
@@ -112,13 +115,15 @@ export type RotatedRelayKeyResult =
   | {
       kind: "registered";
       outcome: Extract<RelayRegistrationOutcome, { kind: "registered" }>;
-      /** A failure to drop the confirmed pending registration from the key file. */
+      /** A failure to drop the confirmed pending registration from the store. */
       clearError?: unknown;
+      /** The store the key is kept in, which the clear's failure names. */
+      keyStoreKind: KeyStoreKind;
     }
   | { kind: "failed"; error: Error };
 
 /**
- * After a run: when the key file at `keyFilePath` holds a secret other than
+ * After a run: when `keyStore` holds a secret other than
  * `preRotationSecret` -- the run rotated it -- register the relay key derived
  * from the rotated secret, signed with the key derived from
  * `preRotationSecret`, which the registrar holds. `preRotationSecret` is the
@@ -130,24 +135,23 @@ export async function registerRotatedRelayKey(
   params: {
     registrar: RelayRegistrar;
     preRotationSecret: string;
-    keyFilePath: string;
-    /** Where the key is kept, where it is not the key file at `keyFilePath`. */
-    keyStore?: KeyStore;
+    keyStore: KeyStore;
     maxAgeDays: number | null;
   },
   env: RelayRegistrationEnvironment = {},
 ): Promise<RotatedRelayKeyResult> {
-  const { registrar, preRotationSecret, keyFilePath, maxAgeDays } = params;
-  const store = params.keyStore ?? fileKeyStore(keyFilePath);
+  const { registrar, preRotationSecret, keyStore, maxAgeDays } = params;
+  const keyStoreKind = keyStore.kind;
   let current: KeyFile | undefined;
   try {
-    current = await store.load({ warnOnPermissive: false });
+    current = await keyStore.load({ warnOnPermissive: false });
   } catch (err) {
     return {
       kind: "failed",
       error: new Error(
-        `the key file could not be read back to register the rotated relay ` +
-          `key at ${relayRegistrarLabel(registrar)}; ${RELAY_REENROLLMENT_STEP}.`,
+        `the ${keyStoreWords(keyStoreKind).noun} could not be read back to ` +
+          "register the rotated relay key at " +
+          `${relayRegistrarLabel(registrar)}; ${RELAY_REENROLLMENT_STEP}.`,
         { cause: err },
       ),
     };
@@ -166,14 +170,19 @@ export async function registerRotatedRelayKey(
   if (outcome.kind !== "registered")
     return {
       kind: "failed",
-      error: relayRegistrationError(registrar, outcome, "rotation"),
+      error: relayRegistrationError(
+        registrar,
+        outcome,
+        "rotation",
+        keyStoreKind,
+      ),
     };
   try {
-    await store.clearRelayRegistrationPending(current.sharedSecret);
+    await keyStore.clearRelayRegistrationPending(current.sharedSecret);
   } catch (clearError) {
-    return { kind: "registered", outcome, clearError };
+    return { kind: "registered", outcome, clearError, keyStoreKind };
   }
-  return { kind: "registered", outcome };
+  return { kind: "registered", outcome, keyStoreKind };
 }
 
 /**
@@ -197,8 +206,9 @@ export function logRotatedRelayKey(
   log.info(relayRegistrationNotice(registrar, result.outcome));
   if (result.clearError !== undefined)
     log.warn(
-      "the key file still records the registration as unconfirmed, so the " +
-        "next run confirms it again before it dials: " +
+      `the ${keyStoreWords(result.keyStoreKind).noun} still records the ` +
+        "registration as unconfirmed, so the next run confirms it again " +
+        "before it dials: " +
         sanitizeErrorForDisplay(result.clearError),
     );
   return false;
@@ -220,16 +230,14 @@ export function logRotatedRelayKey(
 export async function retryPendingRelayRegistration(
   params: {
     registrar: RelayRegistrar;
-    keyFilePath: string;
-    /** Where the key is kept, where it is not the key file at `keyFilePath`. */
-    keyStore?: KeyStore;
+    keyStore: KeyStore;
     sharedSecret: string;
     previousSharedSecret?: string;
     maxAgeDays: number | null;
   },
   env: RelayRegistrationEnvironment = {},
 ): Promise<Extract<RelayRegistrationOutcome, { kind: "registered" }>> {
-  const { registrar, keyFilePath, sharedSecret, maxAgeDays } = params;
+  const { registrar, keyStore, sharedSecret, maxAgeDays } = params;
   const outcome = await registerRelayKey(
     {
       registrar,
@@ -240,9 +248,7 @@ export async function retryPendingRelayRegistration(
     env,
   );
   if (outcome.kind !== "registered")
-    throw relayRegistrationError(registrar, outcome, "pending");
-  await (
-    params.keyStore ?? fileKeyStore(keyFilePath)
-  ).clearRelayRegistrationPending(sharedSecret);
+    throw relayRegistrationError(registrar, outcome, "pending", keyStore.kind);
+  await keyStore.clearRelayRegistrationPending(sharedSecret);
   return outcome;
 }

@@ -5,7 +5,6 @@ import type { RelayRegistrar } from "@alcove/core";
 
 import { AUTHENTICATION_FAILED_EXIT_CODE } from "@alcove/cli-contract";
 
-import { clearRelayRegistrationPending } from "../keyFile";
 import {
   addLoggingOptions,
   configFileFlag,
@@ -182,8 +181,7 @@ export async function enrollRelay(
   );
   if (outcome.kind !== "registered")
     throw enrollmentError(registrar, outcome, options.replace);
-  clearRelayRegistrationPending(
-    authentication.keyFilePath,
+  await authentication.keyStore.clearRelayRegistrationPending(
     authentication.sharedSecret,
   );
   return relayRegistrationNotice(registrar, outcome);

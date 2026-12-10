@@ -42,8 +42,7 @@ import {
 } from "../connection/webrtc/providerTurn";
 import type { ProviderTurnRun } from "../connection/webrtc/providerTurn";
 import { assertFirstRoundFits } from "../firstRoundFits";
-import { preflightKeyFilePath } from "../keyFilePreflight";
-import { fileKeyStore, type KeyStore } from "../keyStore";
+import { keyFilePathOf, type KeyStore } from "../keyStore";
 import type {
   AuthPersist,
   FileSyncRuntimeOptions,
@@ -282,7 +281,6 @@ export function fileSyncInactivityTimeoutMs(
 
 /** What {@link checkRunLocalInputs} resolves, for the transport to be built from. */
 interface RunLocalInputs {
-  trimmedKeyFilePath?: string;
   keyStore?: KeyStore;
   webRtcDial?: WebRtcDial;
   runRelayCredential?: RelayCredential;
@@ -418,7 +416,7 @@ async function checkRunLocalInputs(params: {
     emit,
   } = params;
   if (output !== undefined) preflightOutputFolder(output, log);
-  let trimmedKeyFilePath: string | undefined;
+  let keyStore: KeyStore | undefined;
   if (auth) {
     // Fail fast on the locally-knowable secret preconditions -- a malformed
     // or already-expired shared secret -- before any credential is
@@ -433,17 +431,10 @@ async function checkRunLocalInputs(params: {
     // Validate and trim the key-file path before any credential is
     // presented, so a misconfiguration fails here rather than at
     // saveKeyFile post-handshake, before the partner could be left holding
-    // a rotated token this side cannot persist. The trimmed path is the one
-    // saveKeyFile writes after the handshake. A key store other than the key
-    // file was read when the configuration loaded, and no key file is written.
-    if (auth.keyStore === undefined)
-      trimmedKeyFilePath = preflightKeyFilePath(auth.keyFilePath, log);
+    // a rotated token this side cannot persist. The store it returns, on the
+    // trimmed path, is the one the run writes through after the handshake.
+    keyStore = auth.keyStore.preflight(log);
   }
-  const keyStore =
-    auth?.keyStore ??
-    (trimmedKeyFilePath === undefined
-      ? undefined
-      : fileKeyStore(trimmedKeyFilePath));
   // The memory check reads only the record count, so it is decided before the
   // first-round count walks the input.
   if (!memoryBudgetReported)
@@ -454,7 +445,7 @@ async function checkRunLocalInputs(params: {
   await withFirstRoundCountDisplay({ verbosity, logFile, log }, (report) =>
     assertFirstRoundFits(prepared, report),
   );
-  if (connection.channel !== "webrtc") return { trimmedKeyFilePath, keyStore };
+  if (connection.channel !== "webrtc") return { keyStore };
   // Resolve the rendezvous -- broker location, ICE servers, role, and the
   // secret both ids derive from -- here rather than at the dial, so a
   // misconfigured connection fails with no socket opened and no id
@@ -469,14 +460,20 @@ async function checkRunLocalInputs(params: {
     auth,
     Date.now(),
   );
-  const webRtcDial = webRtcDialFrom(
+  const dialed = webRtcDialFrom(
     connection,
     auth?.sharedSecret,
     runRelayCredential,
     previousSharedSecret,
   );
+  const webRtcDial =
+    dialed.options.previousSharedSecret === undefined || keyStore === undefined
+      ? dialed
+      : {
+          ...dialed,
+          options: { ...dialed.options, previousSecretKeptIn: keyStore.kind },
+        };
   return {
-    trimmedKeyFilePath,
     keyStore,
     runRelayCredential,
     webRtcDial:
@@ -644,13 +641,12 @@ export async function preflightRun(options: {
 
 /**
  * What the preparation stage builds: the transport pieces the run then opens
- * and exchanges over, plus the validated key-file path. Filled in place rather
+ * and exchanges over, plus the validated key store. Filled in place rather
  * than returned, so a throw partway through still leaves the caller holding
  * whatever was already constructed -- the terminal metrics event reads the
  * client's counters, which a failure after its construction must not lose.
  */
 export interface PreparedTransport {
-  trimmedKeyFilePath?: string;
   /** Where the run keeps the rotated secret; set whenever the run authenticates. */
   keyStore?: KeyStore;
   webRtcDial?: WebRtcDial;
@@ -797,13 +793,12 @@ export async function prepareTransport(
     log,
     emit,
   });
-  build.trimmedKeyFilePath = checked.trimmedKeyFilePath;
   build.keyStore = checked.keyStore;
   for (const warning of runFilesInSharedFolderWarnings({
     connection,
     output,
     writeRecord,
-    keyFilePath: checked.trimmedKeyFilePath,
+    keyFilePath: keyFilePathOf(checked.keyStore),
     signingIdentityFilePath: signing?.identityFilePath,
     logFilePath:
       logFile === undefined ? undefined : normalizeLogFilePath(logFile),

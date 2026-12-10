@@ -14,6 +14,7 @@ import {
 import { BOTH_SWEPT_GUIDANCE } from "../../../src/failureRemedy";
 import { loadKeyFile, saveKeyFile } from "../../../src/keyFile";
 import { preparedFor, waitFor } from "../../support";
+import { fileKeyStore } from "../../../src/keyStore";
 
 // What `--sweep-exchange-files` does when both operators reach for it, and
 // whether what each of them is then told works.
@@ -138,7 +139,7 @@ async function runSequentialPair(options: PairOptions): Promise<PairOutcome> {
       connection: connection(),
       auth: {
         sharedSecret: loadKeyFile(keyFiles[party])!.sharedSecret,
-        keyFilePath: keyFiles[party],
+        keyStore: fileKeyStore(keyFiles[party]),
       },
       prepared: preparedFor(
         party === "a" ? "Party A" : "Party B",

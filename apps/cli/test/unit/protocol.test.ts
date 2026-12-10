@@ -547,6 +547,7 @@ import {
   markConfigAppearedLate,
 } from "../../src/failureRemedy";
 import { captureProcessExit, recordProcessExit } from "../exitCapture";
+import { fileKeyStore } from "../../src/keyStore";
 
 // 32 zero bytes in base64url (43 chars, no padding).
 const TOKEN_A = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -749,7 +750,7 @@ test("rejects before opening a connection when keyFilePath is whitespace-only", 
         channel: "filedrop",
         path: dropDir,
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath: "   " },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore("   ") },
       prepared: minimalPrepared,
       output: undefined,
       verbosity: -1,
@@ -823,7 +824,7 @@ test("rejects before opening a connection when saveIntent is passed on an authen
       },
       auth: {
         sharedSecret: TOKEN_A,
-        keyFilePath: path.join(tmpDir, "k.key"),
+        keyStore: fileKeyStore(path.join(tmpDir, "k.key")),
       },
       prepared: minimalPrepared,
       output: undefined,
@@ -875,7 +876,7 @@ test.skipIf(process.getuid?.() === 0)(
           },
           auth: {
             sharedSecret: TOKEN_A,
-            keyFilePath: path.join(readOnlyDir, "key.json"),
+            keyStore: fileKeyStore(path.join(readOnlyDir, "key.json")),
           },
           prepared: minimalPrepared,
           output: undefined,
@@ -904,7 +905,7 @@ test("rejects before opening a connection when keyFilePath parent exists but is 
       },
       auth: {
         sharedSecret: TOKEN_A,
-        keyFilePath: path.join(fileParent, "key.json"),
+        keyStore: fileKeyStore(path.join(fileParent, "key.json")),
       },
       prepared: minimalPrepared,
       output: undefined,
@@ -932,7 +933,7 @@ test("creates the keyFilePath parent directory when it does not yet exist", asyn
       },
       auth: {
         sharedSecret: TOKEN_A,
-        keyFilePath: path.join(createdParent, "key.json"),
+        keyStore: fileKeyStore(path.join(createdParent, "key.json")),
       },
       prepared: minimalPrepared,
       output: undefined,
@@ -958,7 +959,7 @@ test("rejects before opening a connection when keyFilePath itself is a directory
       },
       auth: {
         sharedSecret: TOKEN_A,
-        keyFilePath: keyDirAsFile,
+        keyStore: fileKeyStore(keyDirAsFile),
       },
       prepared: minimalPrepared,
       output: undefined,
@@ -977,7 +978,7 @@ test("does not mutate the caller-supplied auth object when trimming whitespace f
   const originalPath = `  ${realKey}  `;
   const auth = {
     sharedSecret: TOKEN_A,
-    keyFilePath: originalPath,
+    keyStore: fileKeyStore(originalPath),
   };
   // Force the run to fail after the pre-flight runs by pointing dropDir at
   // a non-existent path; the pre-flight write probe must succeed (which
@@ -995,7 +996,7 @@ test("does not mutate the caller-supplied auth object when trimming whitespace f
       loggerName: "test",
     }),
   ).rejects.toThrow();
-  expect(auth.keyFilePath).toBe(originalPath);
+  expect(auth.keyStore.location).toBe(originalPath);
 }, 20_000);
 
 test.skipIf(process.platform === "win32")(
@@ -1016,7 +1017,7 @@ test.skipIf(process.platform === "win32")(
         },
         auth: {
           sharedSecret: TOKEN_A,
-          keyFilePath: path.join(link, "key.json"),
+          keyStore: fileKeyStore(path.join(link, "key.json")),
         },
         prepared: minimalPrepared,
         output: undefined,
@@ -2120,7 +2121,7 @@ test("a result-delivery failure on a relay-registering run does not report a loc
         },
         auth: {
           sharedSecret: TOKEN_A,
-          keyFilePath: keyFileA,
+          keyStore: fileKeyStore(keyFileA),
           relayRegistrationFollows: true,
         },
         prepared: minimalPrepared,
@@ -2135,7 +2136,7 @@ test("a result-delivery failure on a relay-registering run does not report a loc
           path: dropDir,
           options: TWO_PARTY_OPTIONS,
         },
-        auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileB },
+        auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileB) },
         prepared: minimalPrepared,
         output: undefined,
         verbosity: -1,
@@ -2544,7 +2545,7 @@ test("runProtocol rejects an expired token without rotating, and the marked reco
     auth: {
       sharedSecret: TOKEN_A,
       expires: "2000-01-01T00:00:00.000Z",
-      keyFilePath: keyFileA,
+      keyStore: fileKeyStore(keyFileA),
     },
     prepared: minimalPrepared,
     output: undefined,
@@ -2560,7 +2561,7 @@ test("runProtocol rejects an expired token without rotating, and the marked reco
     auth: {
       sharedSecret: TOKEN_A,
       expires: "2000-01-01T00:00:00.000Z",
-      keyFilePath: keyFileB,
+      keyStore: fileKeyStore(keyFileB),
     },
     prepared: minimalPrepared,
     output: undefined,
@@ -2615,7 +2616,7 @@ test("runProtocol rejects an already-expired token before opening any connection
       auth: {
         sharedSecret: TOKEN_A,
         expires: "2000-01-01T00:00:00.000Z",
-        keyFilePath: keyFile,
+        keyStore: fileKeyStore(keyFile),
       },
       prepared: minimalPrepared,
       output: undefined,
@@ -2657,7 +2658,7 @@ test("runProtocol writes no key when the partner never arrives (accept-timeout)"
         inactivityTimeoutMs: LONE_PARTY_PEER_BUDGET_MS,
       },
     },
-    auth: { sharedSecret: TOKEN_A, keyFilePath: keyFile },
+    auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFile) },
     prepared: minimalPrepared,
     output: undefined,
     verbosity: -1,
@@ -2711,7 +2712,7 @@ test("runProtocol writes no key when SIGINT cancels before the handshake complet
         inactivityTimeoutMs: 5_000,
       },
     },
-    auth: { sharedSecret: TOKEN_A, keyFilePath: keyFile },
+    auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFile) },
     prepared: minimalPrepared,
     output: undefined,
     verbosity: -1,
@@ -2774,7 +2775,10 @@ async function runIntoLeftoverPeerHello(
           inactivityTimeoutMs: LONE_PARTY_PEER_BUDGET_MS,
         },
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath: path.join(tmpDir, "a.key") },
+      auth: {
+        sharedSecret: TOKEN_A,
+        keyStore: fileKeyStore(path.join(tmpDir, "a.key")),
+      },
       prepared: minimalPrepared,
       output: undefined,
       verbosity: -1,
@@ -2909,7 +2913,10 @@ async function runLonePartyWithNoPartner(
           inactivityTimeoutMs: LONE_PARTY_PEER_BUDGET_MS,
         },
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath: path.join(tmpDir, "a.key") },
+      auth: {
+        sharedSecret: TOKEN_A,
+        keyStore: fileKeyStore(path.join(tmpDir, "a.key")),
+      },
       prepared: minimalPrepared,
       output: undefined,
       verbosity: -1,
@@ -2953,7 +2960,10 @@ async function runPartyToKeyExchangeTimeout(
         ...connectionOptions,
       },
     },
-    auth: { sharedSecret: TOKEN_A, keyFilePath: path.join(tmpDir, "a.key") },
+    auth: {
+      sharedSecret: TOKEN_A,
+      keyStore: fileKeyStore(path.join(tmpDir, "a.key")),
+    },
     prepared: minimalPrepared,
     output: undefined,
     verbosity: -1,
@@ -3174,7 +3184,7 @@ test("a keyed run does not ask the file-sync connection to select versions", asy
   const { synchronizeOptions, exchangeOptions } =
     await runPairRecordingVersionWiring((keyFilePath) => {
       saveKeyFile(keyFilePath, { sharedSecret: TOKEN_A });
-      return { sharedSecret: TOKEN_A, keyFilePath };
+      return { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFilePath) };
     }, "real");
   expect(synchronizeOptions).toHaveLength(2);
   for (const options of synchronizeOptions)
@@ -3280,7 +3290,9 @@ test.each([
     await Promise.allSettled([
       runProtocol({
         connection: { channel: "filedrop", path: dropDir },
-        auth: keyed ? { sharedSecret: TOKEN_A, keyFilePath: keyFile } : null,
+        auth: keyed
+          ? { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFile) }
+          : null,
         prepared: minimalPrepared,
         output: undefined,
         verbosity: -1,
@@ -3332,7 +3344,7 @@ test("both key files hold the same rotated token after a successful exchange", a
         path: dropDir,
         options: TWO_PARTY_OPTIONS,
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileA },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileA) },
       prepared: minimalPrepared,
       output: outputA,
       verbosity: -1,
@@ -3344,7 +3356,7 @@ test("both key files hold the same rotated token after a successful exchange", a
         path: dropDir,
         options: TWO_PARTY_OPTIONS,
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileB },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileB) },
       prepared: minimalPrepared,
       output: outputB,
       verbosity: -1,
@@ -3408,7 +3420,7 @@ test("a completed run ends with one outcome line naming the count, the paths and
           path: dropDir,
           options: TWO_PARTY_OPTIONS,
         },
-        auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileA },
+        auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileA) },
         prepared: minimalPrepared,
         output: folderA,
         verbosity: -1,
@@ -3423,7 +3435,7 @@ test("a completed run ends with one outcome line naming the count, the paths and
           path: dropDir,
           options: TWO_PARTY_OPTIONS,
         },
-        auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileB },
+        auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileB) },
         prepared: minimalPrepared,
         output: undefined,
         verbosity: -1,
@@ -3479,7 +3491,7 @@ test("a run with no record stamps a folder result from the output stage's start"
           path: dropDir,
           options: TWO_PARTY_OPTIONS,
         },
-        auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileA },
+        auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileA) },
         prepared: minimalPrepared,
         output: `${resultsDir}/`,
         verbosity: -1,
@@ -3491,7 +3503,7 @@ test("a run with no record stamps a folder result from the output stage's start"
           path: dropDir,
           options: TWO_PARTY_OPTIONS,
         },
-        auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileB },
+        auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileB) },
         prepared: minimalPrepared,
         output: undefined,
         verbosity: -1,
@@ -3570,7 +3582,7 @@ async function runResponderBThenInitiatorA(
         path: dropDir,
         options: TWO_PARTY_OPTIONS,
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFilePath) },
       prepared: minimalPrepared,
       output: undefined,
       verbosity: -1,
@@ -3919,12 +3931,11 @@ async function runResponderBThenVaultInitiatorA(
       verbosity: -1,
       loggerName,
     });
-  const b = run({ sharedSecret, keyFilePath: keyFileB }, "test-b");
+  const b = run({ sharedSecret, keyStore: fileKeyStore(keyFileB) }, "test-b");
   await waitForFirstPartyHello(dropDir);
   const a = run(
     {
       sharedSecret,
-      keyFilePath: path.join(tmpDir, "unused.key"),
       keyStore: store,
     },
     "test-a",
@@ -3939,7 +3950,7 @@ test("a key store other than the key file keeps the rotated secret, written with
   const server = fakeVault();
   server.seed(serializeKeyFile({ sharedSecret: TOKEN_A }));
   const first = vaultStoreOn(server);
-  await first.load();
+  await first.open();
 
   const results = await runResponderBThenVaultInitiatorA(
     keyFileB,
@@ -3952,7 +3963,8 @@ test("a key store other than the key file keeps the rotated secret, written with
   expect(rotated).toBeDefined();
   expect(rotated).not.toBe(TOKEN_A);
   const next = vaultStoreOn(server);
-  const stored = await next.load();
+  await next.open();
+  const stored = next.startingContents();
   expect(stored?.sharedSecret).toBe(rotated);
   expect(fs.existsSync(path.join(tmpDir, "unused.key"))).toBe(false);
   const writes = server.requests.filter(
@@ -3978,7 +3990,7 @@ test("a second copy's write to the key store first: the initiator's rotated save
   const server = fakeVault();
   server.seed(serializeKeyFile({ sharedSecret: TOKEN_A }));
   const store = vaultStoreOn(server);
-  await store.load();
+  await store.open();
   const otherCopy = serializeKeyFile({
     sharedSecret: TOKEN_A,
     rotationInFlightSince: new Date().toISOString(),
@@ -4011,7 +4023,8 @@ test("a second copy's write to the key store first: the initiator's rotated save
     "authentication succeeded, but the next shared secret could not be " +
       `saved to ${store.location}: ${store.location} changed after this run ` +
       "read it (version 1), so another copy of this exchange may be running " +
-      "Your partner did not save it.",
+      "Your partner did not save it. Stop the other copy of this exchange, " +
+      "then run the same command again;",
   );
   expect(statesItsOwnNextStep(reason)).toBe(true);
   expect(exitCodeForError(reason)).toBe(69);
@@ -4105,7 +4118,7 @@ test("a failed save on an online invite or accept responder, which holds no key 
       },
       auth: {
         sharedSecret: TOKEN_A,
-        keyFilePath,
+        keyStore: fileKeyStore(keyFilePath),
         saveKeyFileExclusively: true,
       },
       prepared: minimalPrepared,
@@ -4308,7 +4321,7 @@ test("an exclusive rotated save refuses a key file already at the path and leave
         },
         auth: {
           sharedSecret: TOKEN_A,
-          keyFilePath,
+          keyStore: fileKeyStore(keyFilePath),
           saveKeyFileExclusively: true,
         },
         prepared: minimalPrepared,
@@ -4413,7 +4426,7 @@ test("a key exchange that fails closed removes both markers and leaves both secr
           path: dropDir,
           options: TWO_PARTY_OPTIONS,
         },
-        auth: { sharedSecret, keyFilePath },
+        auth: { sharedSecret, keyStore: fileKeyStore(keyFilePath) },
         prepared: minimalPrepared,
         output: undefined,
         verbosity: -1,
@@ -4465,7 +4478,7 @@ test("a security failure wrapped in a transport failure removes the marker and l
           path: dropDir,
           options: TWO_PARTY_OPTIONS,
         },
-        auth: { sharedSecret: TOKEN_A, keyFilePath },
+        auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFilePath) },
         prepared: minimalPrepared,
         output: undefined,
         verbosity: -1,
@@ -4561,7 +4574,7 @@ test("a token_max_age_days policy stamps expires onto both rotated key files", a
       },
       auth: {
         sharedSecret: TOKEN_A,
-        keyFilePath: keyFileA,
+        keyStore: fileKeyStore(keyFileA),
         tokenMaxAgeDays: 30,
       },
       prepared: minimalPrepared,
@@ -4577,7 +4590,7 @@ test("a token_max_age_days policy stamps expires onto both rotated key files", a
       },
       auth: {
         sharedSecret: TOKEN_A,
-        keyFilePath: keyFileB,
+        keyStore: fileKeyStore(keyFileB),
         tokenMaxAgeDays: 30,
       },
       prepared: minimalPrepared,
@@ -4623,7 +4636,7 @@ test("a run that registers its relay key records the registration as pending in 
       },
       auth: {
         sharedSecret: TOKEN_A,
-        keyFilePath: keyFileA,
+        keyStore: fileKeyStore(keyFileA),
         relayRegistrationFollows: true,
       },
       prepared: minimalPrepared,
@@ -4643,7 +4656,7 @@ test("a run that registers its relay key records the registration as pending in 
         path: dropDir,
         options: TWO_PARTY_OPTIONS,
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileB },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileB) },
       prepared: minimalPrepared,
       output: path.join(tmpDir, "out-b.csv"),
       verbosity: -1,
@@ -4759,7 +4772,7 @@ function runAbortParty(keyFilePath: string, name: string): Promise<unknown> {
         inactivityTimeoutMs: 2_000,
       },
     },
-    auth: { sharedSecret: TOKEN_A, keyFilePath },
+    auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFilePath) },
     prepared: minimalPrepared,
     output: undefined,
     verbosity: -1,
@@ -4881,7 +4894,7 @@ function runSigningParty(
       path: dropDir,
       options: TWO_PARTY_OPTIONS,
     },
-    auth: { sharedSecret: TOKEN_A, keyFilePath },
+    auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFilePath) },
     prepared: minimalPrepared,
     output: outputFolder,
     verbosity: -1,
@@ -5004,7 +5017,7 @@ test("a filedrop run warns once each for a signing identity and a log file insid
         path: dropDir,
         options: TWO_PARTY_OPTIONS,
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileA },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileA) },
       prepared: minimalPrepared,
       output: undefined,
       verbosity: -1,
@@ -5537,7 +5550,7 @@ function runThroughWarnGate(
 ): Promise<unknown> {
   return runProtocol({
     connection: { channel: "filedrop", path: dropDir },
-    auth: { sharedSecret: TOKEN_A, keyFilePath: "" },
+    auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore("") },
     prepared: minimalPrepared,
     output: undefined,
     verbosity: -1,
@@ -5594,7 +5607,10 @@ test("an output naming a file is refused before any contact, and the file is kep
   fs.writeFileSync(file, "earlier\n");
   const error = await runProtocol({
     connection: { channel: "filedrop", path: dropDir },
-    auth: { sharedSecret: TOKEN_A, keyFilePath: path.join(tmpDir, "k") },
+    auth: {
+      sharedSecret: TOKEN_A,
+      keyStore: fileKeyStore(path.join(tmpDir, "k")),
+    },
     prepared: minimalPrepared,
     output: file,
     verbosity: -1,
@@ -5615,7 +5631,7 @@ test("a missing output folder is created before the run's other local checks", a
   await expect(
     runProtocol({
       connection: { channel: "filedrop", path: dropDir },
-      auth: { sharedSecret: TOKEN_A, keyFilePath: "" },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore("") },
       prepared: minimalPrepared,
       output: folder,
       verbosity: -1,
@@ -5647,7 +5663,7 @@ test("undeclared input columns are named on the log and the event stream before 
     await expect(
       runProtocol({
         connection: { channel: "filedrop", path: dropDir },
-        auth: { sharedSecret: TOKEN_A, keyFilePath: "" },
+        auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore("") },
         prepared: {
           ...minimalPrepared,
           undeclaredColumns: ["notes", "amount"],
@@ -5681,7 +5697,7 @@ test("a key marker in an undeclared column name costs only that name on both sin
     await expect(
       runProtocol({
         connection: { channel: "filedrop", path: dropDir },
-        auth: { sharedSecret: TOKEN_A, keyFilePath: "" },
+        auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore("") },
         prepared: { ...minimalPrepared, undeclaredColumns },
         output: undefined,
         verbosity: -1,
@@ -5721,7 +5737,7 @@ test("a wide undeclared header is counted past the listed names and keeps the re
     await expect(
       runProtocol({
         connection: { channel: "filedrop", path: dropDir },
-        auth: { sharedSecret: TOKEN_A, keyFilePath: "" },
+        auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore("") },
         prepared: { ...minimalPrepared, undeclaredColumns },
         output: undefined,
         verbosity: -1,
@@ -5836,7 +5852,7 @@ async function runWithPrepared(prepared: PreparedExchange): Promise<void> {
     await expect(
       runProtocol({
         connection: { channel: "filedrop", path: dropDir },
-        auth: { sharedSecret: TOKEN_A, keyFilePath: "" },
+        auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore("") },
         prepared,
         output: undefined,
         verbosity: -1,
@@ -5924,7 +5940,7 @@ test("preflightRun on a signed --no-record run emits the warning ahead of its ow
         auth: {
           sharedSecret: TOKEN_A,
           expires: "2000-01-01T00:00:00.000Z",
-          keyFilePath: path.join(tmpDir, "expired.key"),
+          keyStore: fileKeyStore(path.join(tmpDir, "expired.key")),
         },
         prepared: { ...minimalPrepared, undeclaredColumns },
         output: undefined,
@@ -5973,7 +5989,10 @@ test("preflightRun refuses a run short of memory before any file is written", as
     await expect(
       preflightRun({
         connection: { channel: "filedrop", path: dropDir },
-        auth: { sharedSecret: TOKEN_A, keyFilePath: path.join(tmpDir, "k") },
+        auth: {
+          sharedSecret: TOKEN_A,
+          keyStore: fileKeyStore(path.join(tmpDir, "k")),
+        },
         prepared: { ...minimalPrepared, rowCount: SHORT_MEMORY_RECORDS },
         output: undefined,
         verbosity: -1,
@@ -6004,7 +6023,10 @@ test("--allow-memory-shortfall turns the refusal into a warning on both channels
   try {
     result = await preflightRun({
       connection: { channel: "filedrop", path: dropDir },
-      auth: { sharedSecret: TOKEN_A, keyFilePath: path.join(tmpDir, "k") },
+      auth: {
+        sharedSecret: TOKEN_A,
+        keyStore: fileKeyStore(path.join(tmpDir, "k")),
+      },
       prepared: { ...minimalPrepared, rowCount: SHORT_MEMORY_RECORDS },
       output: undefined,
       verbosity: -1,
@@ -6038,7 +6060,10 @@ test("runProtocol with no preflight refuses a run short of memory before any fil
   await expect(
     runProtocol({
       connection: { channel: "filedrop", path: dropDir },
-      auth: { sharedSecret: TOKEN_A, keyFilePath: path.join(tmpDir, "k") },
+      auth: {
+        sharedSecret: TOKEN_A,
+        keyStore: fileKeyStore(path.join(tmpDir, "k")),
+      },
       prepared: { ...minimalPrepared, rowCount: SHORT_MEMORY_RECORDS },
       output: undefined,
       verbosity: -1,
@@ -6061,7 +6086,10 @@ test("a run whose preflight reported its memory does not report it again", async
         path: dropDir,
         options: { pollIntervalMs: 1, peerTimeoutMs: 50 },
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath: path.join(tmpDir, "k") },
+      auth: {
+        sharedSecret: TOKEN_A,
+        keyStore: fileKeyStore(path.join(tmpDir, "k")),
+      },
       prepared: { ...minimalPrepared, rowCount: SHORT_MEMORY_RECORDS },
       output: undefined,
       verbosity: -1,
@@ -6140,7 +6168,7 @@ async function runSigningPartyWithPreflight(
     path: dropDir,
     options: TWO_PARTY_OPTIONS,
   };
-  const auth = { sharedSecret: TOKEN_A, keyFilePath };
+  const auth = { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFilePath) };
   const signing = signingPersistFixture();
   const { eventStream, signingWithoutRecordWarned, undeclaredColumnsWarned } =
     await preflightRun({
@@ -6263,7 +6291,7 @@ test("runProtocol suppresses the generic advisory when a marked error is wrapped
       path: dropDir,
       options: TWO_PARTY_OPTIONS,
     },
-    auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileA },
+    auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileA) },
     prepared: minimalPrepared,
     output: undefined,
     verbosity: -1,
@@ -6275,7 +6303,7 @@ test("runProtocol suppresses the generic advisory when a marked error is wrapped
       path: dropDir,
       options: TWO_PARTY_OPTIONS,
     },
-    auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileB },
+    auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileB) },
     prepared: minimalPrepared,
     output: undefined,
     verbosity: -1,
@@ -6316,7 +6344,7 @@ test("runProtocol marks the key-file path when the rotated token cannot be saved
       path: dropDir,
       options: TWO_PARTY_OPTIONS,
     },
-    auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileA },
+    auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileA) },
     prepared: minimalPrepared,
     output: undefined,
     verbosity: -1,
@@ -6329,7 +6357,7 @@ test("runProtocol marks the key-file path when the rotated token cannot be saved
       path: dropDir,
       options: TWO_PARTY_OPTIONS,
     },
-    auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileB },
+    auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileB) },
     prepared: minimalPrepared,
     output: undefined,
     verbosity: -1,
@@ -6386,7 +6414,7 @@ test("runProtocol suppresses the generic advisory for a terminal FrameSizeExceed
       path: dropDir,
       options: TWO_PARTY_OPTIONS,
     },
-    auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileA },
+    auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileA) },
     prepared: minimalPrepared,
     output: undefined,
     verbosity: -1,
@@ -6398,7 +6426,7 @@ test("runProtocol suppresses the generic advisory for a terminal FrameSizeExceed
       path: dropDir,
       options: TWO_PARTY_OPTIONS,
     },
-    auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileB },
+    auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileB) },
     prepared: minimalPrepared,
     output: undefined,
     verbosity: -1,
@@ -6456,7 +6484,7 @@ test.each([
         path: dropDir,
         options: TWO_PARTY_OPTIONS,
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileA },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileA) },
       prepared: minimalPrepared,
       output: undefined,
       verbosity: -1,
@@ -6468,7 +6496,7 @@ test.each([
         path: dropDir,
         options: TWO_PARTY_OPTIONS,
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileB },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileB) },
       prepared: minimalPrepared,
       output: undefined,
       verbosity: -1,
@@ -6533,7 +6561,7 @@ test.each([
           path: dropDir,
           options: TWO_PARTY_OPTIONS,
         },
-        auth: { sharedSecret: TOKEN_A, keyFilePath },
+        auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFilePath) },
         prepared: minimalPrepared,
         output: undefined,
         verbosity: -1,
@@ -6575,7 +6603,7 @@ test("runProtocol after rotation prints no retry line beneath a terms-change ref
       const terms = getDefaultLinkageTerms("Partner");
       await termsChangeHandler({
         configPath,
-        keyPath,
+        keyStore: fileKeyStore(keyPath),
         interactive: false,
         log: getLogger("terms-change"),
       })({
@@ -6606,7 +6634,7 @@ test("runProtocol after rotation prints no retry line beneath a terms-change ref
         path: dropDir,
         options: TWO_PARTY_OPTIONS,
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFilePath) },
       prepared: minimalPrepared,
       output: undefined,
       verbosity: -1,
@@ -6705,7 +6733,7 @@ test.each([
           path: dropDir,
           options: TWO_PARTY_OPTIONS,
         },
-        auth: { sharedSecret: TOKEN_A, keyFilePath },
+        auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFilePath) },
         prepared: minimalPrepared,
         output: undefined,
         verbosity: -1,
@@ -6758,7 +6786,7 @@ test("runProtocol suppresses the generic advisory for the invitation-term diverg
       path: dropDir,
       options: TWO_PARTY_OPTIONS,
     },
-    auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileA },
+    auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileA) },
     prepared: minimalPrepared,
     output: undefined,
     verbosity: -1,
@@ -6770,7 +6798,7 @@ test("runProtocol suppresses the generic advisory for the invitation-term diverg
       path: dropDir,
       options: TWO_PARTY_OPTIONS,
     },
-    auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileB },
+    auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileB) },
     prepared: minimalPrepared,
     output: undefined,
     verbosity: -1,
@@ -6811,7 +6839,7 @@ test("runProtocol logs recovery message when an error occurs after tokenRotated=
       path: dropDir,
       options: TWO_PARTY_OPTIONS,
     },
-    auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileA },
+    auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileA) },
     prepared: minimalPrepared,
     output: undefined,
     verbosity: -1,
@@ -6823,7 +6851,7 @@ test("runProtocol logs recovery message when an error occurs after tokenRotated=
       path: dropDir,
       options: TWO_PARTY_OPTIONS,
     },
-    auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileB },
+    auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileB) },
     prepared: minimalPrepared,
     output: undefined,
     verbosity: -1,
@@ -6886,7 +6914,7 @@ test.skipIf(process.platform === "win32")(
       connection: {
         ...dropConfig,
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath: bogusKeyFile },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(bogusKeyFile) },
       prepared: minimalPrepared,
       output: undefined,
       verbosity: -1,
@@ -6900,7 +6928,7 @@ test.skipIf(process.platform === "win32")(
       connection: {
         ...dropConfig,
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileA },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileA) },
       prepared: minimalPrepared,
       output: undefined,
       verbosity: -1,
@@ -7115,7 +7143,7 @@ test("SIGINT logs recovery message when tokenRotated=true", async () => {
       path: dropDir,
       options: TWO_PARTY_OPTIONS,
     },
-    auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileA },
+    auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileA) },
     prepared: minimalPrepared,
     output: undefined,
     verbosity: -1,
@@ -7127,7 +7155,7 @@ test("SIGINT logs recovery message when tokenRotated=true", async () => {
       path: dropDir,
       options: TWO_PARTY_OPTIONS,
     },
-    auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileB },
+    auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileB) },
     prepared: minimalPrepared,
     output: undefined,
     verbosity: -1,
@@ -7334,7 +7362,7 @@ test("SIGTERM logs recovery message when tokenRotated=true", async () => {
       path: dropDir,
       options: TWO_PARTY_OPTIONS,
     },
-    auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileA },
+    auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileA) },
     prepared: minimalPrepared,
     output: undefined,
     verbosity: -1,
@@ -7346,7 +7374,7 @@ test("SIGTERM logs recovery message when tokenRotated=true", async () => {
       path: dropDir,
       options: TWO_PARTY_OPTIONS,
     },
-    auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileB },
+    auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileB) },
     prepared: minimalPrepared,
     output: undefined,
     verbosity: -1,
@@ -7602,7 +7630,7 @@ test("authenticated exchange runs through EncryptedMessageConnection: wire bytes
           path: dropDir,
           options: TWO_PARTY_OPTIONS,
         },
-        auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileA },
+        auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileA) },
         prepared: minimalPrepared,
         output: undefined,
         verbosity: -1,
@@ -7614,7 +7642,7 @@ test("authenticated exchange runs through EncryptedMessageConnection: wire bytes
           path: dropDir,
           options: TWO_PARTY_OPTIONS,
         },
-        auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileB },
+        auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileB) },
         prepared: minimalPrepared,
         output: undefined,
         verbosity: -1,
@@ -7726,7 +7754,7 @@ test("runProtocol invokes writeConfig after the rotated key is saved and before 
         path: dropDir,
         options: TWO_PARTY_OPTIONS,
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileA },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileA) },
       prepared: preparedA,
       output: undefined,
       verbosity: -1,
@@ -7739,7 +7767,7 @@ test("runProtocol invokes writeConfig after the rotated key is saved and before 
         path: dropDir,
         options: TWO_PARTY_OPTIONS,
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileB },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileB) },
       prepared: preparedB,
       output: undefined,
       verbosity: -1,
@@ -7782,7 +7810,7 @@ test("runProtocol persists the writeConfig side effect even when the data exchan
       path: dropDir,
       options: TWO_PARTY_OPTIONS,
     },
-    auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileA },
+    auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileA) },
     prepared: minimalPrepared,
     output: undefined,
     verbosity: -1,
@@ -7795,7 +7823,7 @@ test("runProtocol persists the writeConfig side effect even when the data exchan
       path: dropDir,
       options: TWO_PARTY_OPTIONS,
     },
-    auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileB },
+    auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileB) },
     prepared: minimalPrepared,
     output: undefined,
     verbosity: -1,
@@ -7846,7 +7874,7 @@ test("runProtocol's recovery hint does not promise a clean retry when the config
       path: dropDir,
       options: TWO_PARTY_OPTIONS,
     },
-    auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileA },
+    auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileA) },
     prepared: minimalPrepared,
     output: undefined,
     verbosity: -1,
@@ -7859,7 +7887,7 @@ test("runProtocol's recovery hint does not promise a clean retry when the config
       path: dropDir,
       options: TWO_PARTY_OPTIONS,
     },
-    auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileB },
+    auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileB) },
     prepared: minimalPrepared,
     output: undefined,
     verbosity: -1,
@@ -7911,7 +7939,7 @@ test("runProtocol does not invoke writeConfig when the handshake fails", async (
     auth: {
       sharedSecret: TOKEN_A,
       expires: expired,
-      keyFilePath: keyFileA,
+      keyStore: fileKeyStore(keyFileA),
     },
     prepared: minimalPrepared,
     output: undefined,
@@ -7928,7 +7956,7 @@ test("runProtocol does not invoke writeConfig when the handshake fails", async (
     auth: {
       sharedSecret: TOKEN_A,
       expires: expired,
-      keyFilePath: keyFileB,
+      keyStore: fileKeyStore(keyFileB),
     },
     prepared: minimalPrepared,
     output: undefined,
@@ -7969,7 +7997,7 @@ test("a throw from writeConfig is non-fatal: the exchange still runs and the fai
         path: dropDir,
         options: TWO_PARTY_OPTIONS,
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileA },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileA) },
       prepared: minimalPrepared,
       output: undefined,
       verbosity: -1,
@@ -7982,7 +8010,7 @@ test("a throw from writeConfig is non-fatal: the exchange still runs and the fai
         path: dropDir,
         options: TWO_PARTY_OPTIONS,
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileB },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileB) },
       prepared: minimalPrepared,
       output: undefined,
       verbosity: -1,
@@ -8033,7 +8061,7 @@ test("a failed configuration step warns on fd 3 and exits 73 with a result termi
           path: dropDir,
           options: TWO_PARTY_OPTIONS,
         },
-        auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileA },
+        auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileA) },
         prepared: minimalPrepared,
         output: undefined,
         verbosity: -1,
@@ -8049,7 +8077,7 @@ test("a failed configuration step warns on fd 3 and exits 73 with a result termi
           path: dropDir,
           options: TWO_PARTY_OPTIONS,
         },
-        auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileB },
+        auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileB) },
         prepared: minimalPrepared,
         output: undefined,
         verbosity: -1,
@@ -8104,7 +8132,7 @@ test("an async writeConfig that rejects is non-fatal: the exchange still runs an
         path: dropDir,
         options: TWO_PARTY_OPTIONS,
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileA },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileA) },
       prepared: minimalPrepared,
       output: undefined,
       verbosity: -1,
@@ -8117,7 +8145,7 @@ test("an async writeConfig that rejects is non-fatal: the exchange still runs an
         path: dropDir,
         options: TWO_PARTY_OPTIONS,
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileB },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileB) },
       prepared: minimalPrepared,
       output: undefined,
       verbosity: -1,
@@ -8171,7 +8199,7 @@ test("a hook that throws a falsy value still reports a defined configWriteError 
         path: dropDir,
         options: TWO_PARTY_OPTIONS,
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileA },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileA) },
       prepared: minimalPrepared,
       output: undefined,
       verbosity: -1,
@@ -8184,7 +8212,7 @@ test("a hook that throws a falsy value still reports a defined configWriteError 
         path: dropDir,
         options: TWO_PARTY_OPTIONS,
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileB },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileB) },
       prepared: minimalPrepared,
       output: undefined,
       verbosity: -1,
@@ -8217,7 +8245,7 @@ test("runProtocol without onlineSetup runs a normal authenticated exchange (exis
         path: dropDir,
         options: TWO_PARTY_OPTIONS,
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileA },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileA) },
       prepared: minimalPrepared,
       output: undefined,
       verbosity: -1,
@@ -8229,7 +8257,7 @@ test("runProtocol without onlineSetup runs a normal authenticated exchange (exis
         path: dropDir,
         options: TWO_PARTY_OPTIONS,
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileB },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileB) },
       prepared: minimalPrepared,
       output: undefined,
       verbosity: -1,
@@ -8265,7 +8293,7 @@ async function runPairRecordingHooks(
         path: dropDir,
         options: TWO_PARTY_OPTIONS,
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFilePath) },
       prepared: minimalPrepared,
       output: undefined,
       verbosity: -1,
@@ -8447,7 +8475,7 @@ async function startCutPair(
         path: dropDir,
         options: TWO_PARTY_OPTIONS,
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFilePath) },
       prepared: minimalPrepared,
       output: undefined,
       verbosity: -1,
@@ -8936,7 +8964,7 @@ test("an expired shared secret under --event-stream emits exactly one terminal e
         auth: {
           sharedSecret: TOKEN_A,
           expires: "2000-01-01T00:00:00.000Z",
-          keyFilePath: path.join(tmpDir, "expired.key"),
+          keyStore: fileKeyStore(path.join(tmpDir, "expired.key")),
         },
         prepared: minimalPrepared,
         output: undefined,
@@ -9289,7 +9317,7 @@ test("a failure after the handshake states its error before the close begins", a
             path: dropDir,
             options: TWO_PARTY_OPTIONS,
           },
-          auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileA },
+          auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileA) },
           prepared: minimalPrepared,
           output: undefined,
           verbosity: -1,
@@ -9303,7 +9331,7 @@ test("a failure after the handshake states its error before the close begins", a
           path: dropDir,
           options: TWO_PARTY_OPTIONS,
         },
-        auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileB },
+        auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileB) },
         prepared: minimalPrepared,
         output: undefined,
         verbosity: -1,
@@ -10178,7 +10206,7 @@ test("a mismatched shared secret under --event-stream emits category security an
           path: dropDir,
           options: TWO_PARTY_OPTIONS,
         },
-        auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileA },
+        auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileA) },
         prepared: minimalPrepared,
         output: undefined,
         verbosity: -1,
@@ -10524,7 +10552,7 @@ test("a failed configuration step under --event-stream emits a warning event bef
           path: dropDir,
           options: TWO_PARTY_OPTIONS,
         },
-        auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileA },
+        auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileA) },
         prepared: minimalPrepared,
         output: undefined,
         verbosity: -1,
@@ -10540,7 +10568,7 @@ test("a failed configuration step under --event-stream emits a warning event bef
           path: dropDir,
           options: TWO_PARTY_OPTIONS,
         },
-        auth: { sharedSecret: TOKEN_A, keyFilePath: keyFileB },
+        auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileB) },
         prepared: minimalPrepared,
         output: undefined,
         verbosity: -1,

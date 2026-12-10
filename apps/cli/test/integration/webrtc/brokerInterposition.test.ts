@@ -43,6 +43,7 @@ import type {
   RelayedDatagram,
 } from "./interposingBroker";
 import type { RefusingStunServer } from "./refusingStunServer";
+import { fileKeyStore } from "../../../src/keyStore";
 
 /**
  * Two real CLI parties run a whole exchange through `runProtocol` over the
@@ -184,7 +185,7 @@ async function runThroughBroker(
     saveKeyFile(keyFilePath, { sharedSecret: secret });
     return runProtocol({
       connection: connection(role),
-      auth: { sharedSecret: secret, keyFilePath },
+      auth: { sharedSecret: secret, keyStore: fileKeyStore(keyFilePath) },
       prepared,
       output: path.join(work, `${role}-out`),
       verbosity: -1,

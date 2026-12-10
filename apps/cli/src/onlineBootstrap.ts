@@ -66,6 +66,7 @@ import {
   markConfigAppearedLate,
 } from "./failureRemedy";
 import { detectFileConflicts, FileExistsError } from "./fileUtils";
+import { fileKeyStore } from "./keyStore";
 import {
   acceptedPinNotice,
   writeAcceptanceRecordReportingLoss,
@@ -1229,7 +1230,7 @@ export async function runOnlineBootstrap(params: {
   const auth: AuthPersist = {
     sharedSecret: params.sharedSecret,
     expires: params.expires,
-    keyFilePath: params.keyPath,
+    keyStore: fileKeyStore(params.keyPath),
     saveKeyFileExclusively: true,
   };
 

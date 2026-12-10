@@ -9,11 +9,10 @@ import { FileExistsError } from "../../src/fileUtils";
 import {
   keyFileFromInvitation,
   rotationInFlightNotice,
-  saveInvitedKeyToStore,
 } from "../../src/keyFile";
-import { fileKeyStore } from "../../src/keyStore";
+import { fileKeyStore, type KeyStore } from "../../src/keyStore";
 import { vaultKeyStore } from "../../src/vaultKeyStore";
-import { fakeVault } from "../fakeVault";
+import { fakeVault, type FakeVault } from "../fakeVault";
 
 const SECRET_A = "A".repeat(42) + "A";
 const SECRET_B = "B".repeat(42) + "A";
@@ -28,9 +27,11 @@ afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+/** A store over a fake server holding a seeded key; `cutOff` makes it unreachable. */
 function seededVault() {
   const server = fakeVault();
   server.seed(serializeKeyFile({ sharedSecret: SECRET_A }));
+  let reachable = true;
   const store = vaultKeyStore(
     {
       backend: "vault",
@@ -38,9 +39,21 @@ function seededVault() {
       path: "alcove/agency-b",
       auth: { method: "kubernetes", role: "alcove-agency-b" },
     },
-    { fetch: server.fetch, readServiceAccountToken: () => "eyJfake-for-tests" },
+    {
+      fetch: (input, init) =>
+        reachable
+          ? server.fetch(input, init)
+          : Promise.reject(new TypeError("fetch failed")),
+      readServiceAccountToken: () => "eyJfake-for-tests",
+    },
   );
-  return { server, store };
+  return {
+    server,
+    store,
+    cutOff: () => {
+      reachable = false;
+    },
+  };
 }
 
 describe("the key file behind the key store interface", () => {
@@ -89,43 +102,69 @@ describe("the key file behind the key store interface", () => {
 describe("a key store other than the key file", () => {
   test("--invitation refuses a store that already holds a key, before decoding", async () => {
     const { store } = seededVault();
-    await expect(
-      keyFileFromInvitation("not-decoded", path.join(dir, "unused"), store),
-    ).rejects.toThrow(
+    await expect(keyFileFromInvitation("not-decoded", store)).rejects.toThrow(
       /^--invitation cannot provision the Vault secret secret\/alcove\/agency-b at https:\/\/vault\.example\.org:8200 because it already holds a key\./,
     );
   });
 
   test("an invitation's key written exclusively is refused where one was stored first", async () => {
     const { store } = seededVault();
-    await expect(
-      saveInvitedKeyToStore(store, { sharedSecret: SECRET_B }),
-    ).rejects.toThrow(/because it already holds a key/);
+    await expect(store.saveInvited({ sharedSecret: SECRET_B })).rejects.toThrow(
+      /because it already holds a key\. .*delete the secret/,
+    );
   });
 
-  test("a failed write is reported as the key file's is, in the key store's words", () => {
-    const { store } = seededVault();
-    for (const kind of [
-      "rotation-mark",
-      "first-store",
-      "responder-store",
-      "previous-drop",
-    ] as const) {
-      const fromStore = keyFileWriteFailure(kind, store, "denied");
-      expect(fromStore.message).toContain(store.location);
-      expect(fromStore.message).not.toMatch(/key file/);
-      expect(fromStore.message.toLowerCase()).toContain(
-        "the key store's address, its sign-in, or its access policy",
+  test("a failed write states its cause's one step, in the store's words", async () => {
+    const steps = {
+      conflict: "Stop the other copy of this exchange",
+      "sign-in":
+        "Check that the Vault role is bound to this pod's service account",
+      policy:
+        "Check that the Vault policy grants read and update on the secret",
+      unreachable: "Check the Vault address, and that this pod can reach it",
+    };
+    const failures: Record<keyof typeof steps, Error> = {
+      conflict: await saveFailure(({ server }) =>
+        server.seed(serializeKeyFile({ sharedSecret: SECRET_B })),
+      ),
+      "sign-in": await saveFailure(({ server }) => {
+        server.expireTokens();
+        server.failNext(
+          { status: 403, body: { errors: ["permission denied"] } },
+          { status: 400, body: { errors: ["invalid role name"] } },
+        );
+      }),
+      policy: await saveFailure(({ server }) => {
+        const denial = { status: 403, body: { errors: ["permission denied"] } };
+        server.failNext(
+          denial,
+          { status: 200, body: { auth: { client_token: "renewed" } } },
+          denial,
+        );
+      }),
+      unreachable: await saveFailure(({ cutOff }) => cutOff()),
+    };
+    for (const cause of Object.keys(steps) as Array<keyof typeof steps>) {
+      const err = keyFileWriteFailure(
+        "first-store",
+        vaultStore,
+        failures[cause],
       );
+      expect(err.message).toContain(`${steps[cause]}, then run the same`);
+      for (const other of Object.values(steps))
+        if (other !== steps[cause]) expect(err.message).not.toContain(other);
+      expect(err.message).not.toMatch(/key file/);
+      expect(err.message).toContain(vaultStore.location);
     }
-    expect(keyFileWriteFailure("first-store", store, "denied").message).toBe(
-      "authentication succeeded, but the next shared secret could not be " +
-        `saved to ${store.location}: denied Your partner did not save it. ` +
-        "Fix the key store's address, its sign-in, or its access policy (a " +
-        "write that another copy of this exchange changed first is refused: " +
-        "stop that copy), then run the same command again; if " +
-        "authentication fails on that run, ask your partner for a new " +
-        "invitation.",
+    expect(
+      keyFileWriteFailure("rotation-mark", vaultStore, failures.policy).message,
+    ).toBe(
+      "the key exchange did not start because it could not be recorded in " +
+        `${vaultStore.location}: could not write ${vaultStore.location} ` +
+        "(Vault answered HTTP 403: permission denied) The shared secret is " +
+        "unchanged, though the Vault secret may still record this attempt; " +
+        "check that the Vault policy grants read and update on the secret " +
+        "and run the exchange again.",
     );
   });
 
@@ -133,8 +172,33 @@ describe("a key store other than the key file", () => {
     const { store } = seededVault();
     const notice = rotationInFlightNotice(store, "2026-01-02T00:00:00.000Z");
     expect(notice).toMatch(
-      /^Your key store, the Vault secret secret\/alcove\/agency-b at https:\/\/vault\.example\.org:8200, records a key exchange that began at 2026-01-02T00:00:00\.000Z/,
+      /^The Vault secret secret\/alcove\/agency-b at https:\/\/vault\.example\.org:8200 records a key exchange that began at 2026-01-02T00:00:00\.000Z/,
     );
+    expect(notice).toContain("this Vault secret does not hold");
     expect(notice).not.toMatch(/key file/);
   });
 });
+
+let vaultStore: KeyStore;
+
+/**
+ * The failure of a save on a store opened over a seeded secret, after
+ * `between` acts on the server.
+ */
+async function saveFailure(
+  between: (vault: { server: FakeVault; cutOff: () => void }) => void,
+): Promise<Error> {
+  const { server, store, cutOff } = seededVault();
+  vaultStore = store;
+  await store.open();
+  between({ server, cutOff });
+  try {
+    await store.save({
+      sharedSecret: SECRET_B,
+      previousSharedSecret: SECRET_A,
+    });
+  } catch (err) {
+    return err as Error;
+  }
+  throw new Error("expected the save to fail");
+}

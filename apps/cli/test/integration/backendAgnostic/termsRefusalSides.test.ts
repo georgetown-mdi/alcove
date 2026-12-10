@@ -35,6 +35,7 @@ import { TERMS_REFUSAL_NEXT_STEPS } from "../../../src/termsRefusalRemedy";
 import { renderFailureForOperator } from "../../../src/util/exit";
 import { promptConfirm } from "../../../src/util/prompt";
 import { firstNameTerms } from "../../support";
+import { fileKeyStore } from "../../../src/keyStore";
 
 // Two CLI parties whose linkage strategies differ run a real file-drop
 // exchange. The party that refuses and the party whose run its abort ends each
@@ -90,7 +91,10 @@ async function run(
   try {
     await runProtocol({
       connection,
-      auth: { sharedSecret: SHARED_SECRET, keyFilePath },
+      auth: {
+        sharedSecret: SHARED_SECRET,
+        keyStore: fileKeyStore(keyFilePath),
+      },
       prepared: exchange,
       output: path.join(work, `${name}-out`),
       verbosity: -1,
@@ -347,7 +351,7 @@ test("a kept configuration's stale acceptance record stops the next exchange at 
           undefined,
           termsChangeHandler({
             configPath: keptConfig,
-            keyPath: path.join(work, "kept.key"),
+            keyStore: fileKeyStore(path.join(work, "kept.key")),
             interactive: false,
             log: getLogger("terms-sides-kept"),
           }),

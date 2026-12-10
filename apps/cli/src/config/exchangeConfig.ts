@@ -2,6 +2,7 @@ import {
   classifyFailure,
   describeYamlSyntaxPosition,
   getLogger,
+  InternalConsistencyError,
   keepOperatorSuppliedText,
   messageWithOperatorText,
   OperatorConfigError,
@@ -11,20 +12,17 @@ import {
   redactAndRenderOperatorSuppliedText,
   UsageError,
 } from "@alcove/core";
-import type {
-  ExchangeDataSpec,
-  FileSyncOptions,
-  KeyStoreConfig,
-} from "@alcove/core";
+import type { ExchangeDataSpec, FileSyncOptions } from "@alcove/core";
 
 import { applyConnectionOverrides, assertNoConfigPlaceholder } from "../config";
 import {
   checkKeyFileExpiry,
-  loadKeyFile,
   rotationInFlightNotice,
   type KeyFile,
 } from "../keyFile";
-import type { KeyStore } from "../keyStore";
+import { fileKeyStore, type KeyStore } from "../keyStore";
+import { keyStoreWords, type KeyStoreKind } from "../keyStoreWords";
+import { vaultKeyStore } from "../vaultKeyStore";
 import {
   connectionOverridesFrom,
   warnConnectionPerPollShortInterval,
@@ -70,28 +68,30 @@ export type ExchangeConfigOptions = Omit<
 // block of alcove.yaml is warned and the value is stripped. Each entry lists
 // the user-input spellings (snake_case and camelCase) a field can appear as
 // before `camelizeKeys` runs, plus the hint shown when it is stripped.
-const INJECTED_AUTH_FIELDS: Record<string, { forms: string[]; hint: string }> =
-  {
-    sharedSecret: {
-      forms: ["shared_secret", "sharedSecret"],
-      hint:
-        "the shared secret is always loaded from the key file (any @-file " +
-        "reference in this field was also not resolved)",
-    },
-    expires: {
-      forms: ["expires"],
-      hint:
-        "expiration is always loaded from the key file (any @-file reference " +
-        "in this field was also not resolved)",
-    },
-  };
+const INJECTED_AUTH_FIELDS: Record<
+  string,
+  { forms: string[]; hint: (noun: string) => string }
+> = {
+  sharedSecret: {
+    forms: ["shared_secret", "sharedSecret"],
+    hint: (noun) =>
+      `the shared secret is always loaded from the ${noun} (any @-file ` +
+      "reference in this field was also not resolved)",
+  },
+  expires: {
+    forms: ["expires"],
+    hint: (noun) =>
+      `expiration is always loaded from the ${noun} (any @-file reference ` +
+      "in this field was also not resolved)",
+  },
+};
 
 /**
  * Warn about and strip the runtime-injected authentication fields
  * (`shared_secret`/`expires`) from a raw top-level `authentication` block, in
- * place. Their values come only from `.alcove.key`, so a value set in YAML is
- * ignored; warning rather than silently dropping lets the operator see why their
- * setting did nothing. Operator-policy fields (e.g. `token_max_age_days`) are NOT
+ * place. Their values come only from the key store of `keyStoreKind`, so a
+ * value set in YAML is ignored; warning rather than silently dropping lets the
+ * operator see why their setting did nothing. Operator-policy fields (e.g. `token_max_age_days`) are NOT
  * touched -- they pass through to schema validation, which is the authority on
  * which policy fields are valid (and, being strict, rejects an unrecognized one).
  * Runs on the raw config before `parseExchangeSpec` (which applies `camelizeKeys`
@@ -104,13 +104,15 @@ export function warnAndStripInjectedAuthFields(
   rawAuth: Record<string, unknown>,
   configFile: string,
   log: ReturnType<typeof getLogger>,
+  keyStoreKind: KeyStoreKind = "file",
 ): void {
   // Map every accepted spelling straight to its hint, so matching a key both
   // identifies it as injected and yields the message in one lookup (no second
   // indexed access that could interpolate `undefined` if the tables drifted).
+  const { noun } = keyStoreWords(keyStoreKind);
   const formToHint = new Map<string, string>();
   for (const { forms, hint } of Object.values(INJECTED_AUTH_FIELDS))
-    for (const form of forms) formToHint.set(form, hint);
+    for (const form of forms) formToHint.set(form, hint(noun));
 
   for (const key of Object.keys(rawAuth)) {
     const hint = formToHint.get(key);
@@ -126,25 +128,43 @@ export function warnAndStripInjectedAuthFields(
   }
 }
 
-/** What {@link loadConfig} states behind a key-file path with no file at it. */
-const MISSING_KEY_FILE_REMEDY =
-  " does not exist. Create one with 'alcove invite' (generate an " +
-  "invitation) or 'alcove accept' (accept a partner's invitation); both " +
-  "write a .alcove.key.";
+/**
+ * What {@link loadConfig} states ahead of and behind a store's location where
+ * it holds no key.
+ */
+const MISSING_KEY: {
+  readonly [K in KeyStoreKind]: { lead: string; remedy: string };
+} = {
+  file: {
+    lead: "key file ",
+    remedy:
+      " does not exist. Create one with 'alcove invite' (generate an " +
+      "invitation) or 'alcove accept' (accept a partner's invitation); both " +
+      "write a .alcove.key.",
+  },
+  vault: {
+    lead: "",
+    remedy:
+      " holds no key. Store a key file's contents in it as its key_file " +
+      "field, or run 'alcove exchange --invitation' once to write it there.",
+  },
+};
 
-/** What {@link loadConfig} states behind a key store holding no key. */
-const MISSING_STORED_KEY_REMEDY =
-  " holds no key. Store a key file's contents in it as its key_file field, " +
-  "or run 'alcove exchange --invitation' once to write it there.";
-
-/** What {@link loadConfig} states behind an expired secret's key-file path. */
-const EXPIRED_SECRET_REMEDY =
-  " and cannot be used; no exchange was attempted. Both parties must " +
-  "re-invite to establish a new shared secret: remove the expired key file " +
-  "on both sides, then one party runs 'alcove invite' (the offline form, " +
-  "with no URL) and the other runs 'alcove accept INVITATION " +
-  "[INPUT_FILE]'. Each side's configuration is reused; only the key file is " +
-  "recreated.";
+/** What {@link loadConfig} states behind an expired secret's location. */
+const EXPIRED_SECRET_REMEDY: { readonly [K in KeyStoreKind]: string } = {
+  file:
+    " and cannot be used; no exchange was attempted. Both parties must " +
+    "re-invite to establish a new shared secret: remove the expired key " +
+    "file on both sides, then one party runs 'alcove invite' (the offline " +
+    "form, with no URL) and the other runs 'alcove accept INVITATION " +
+    "[INPUT_FILE]'. Each side's configuration is reused; only the key file " +
+    "is recreated.",
+  vault:
+    " and cannot be used; no exchange was attempted. Both parties must " +
+    "re-invite to establish a new shared secret: delete the secret, then " +
+    "run 'alcove exchange --invitation INVITATION' with a new invitation " +
+    "from your partner to store its key there.",
+};
 
 /** The refusal for a configuration that fails exchange-spec validation. */
 function invalidExchangeSpecError(
@@ -216,12 +236,13 @@ type LoadedExchangeConfig = {
 } & ExchangeDataSpec;
 
 /**
- * Read and validate the configuration and key file `options` name. With
- * `invitedKeyFile`, the key decoded from `--invitation` and not yet written,
- * that key stands in for the key file and nothing is read from its path. With
- * `stored`, the key store the configuration's `key_store` block names and what
- * the caller read from it, that store stands in for the key file; a
- * configuration naming a `key_store` without it is refused.
+ * Read and validate the configuration `options` names and the key in
+ * `keyStore`, the key file at `options.keyFile` unless the caller built the
+ * store the configuration's `key_store` block names ({@link exchangeKeyStore}).
+ * With `invitedKeyFile`, the key decoded from `--invitation` and not yet
+ * written, that key stands in for the stored one and nothing is read from the
+ * store. A configuration naming a `key_store` read through the key file is
+ * refused.
  *
  * @throws {UsageError} for any failure to load them (exit 64), since nothing
  *   here touches a transport: a failure raised as some other class is wrapped
@@ -231,10 +252,10 @@ type LoadedExchangeConfig = {
 export function loadConfig(
   options: ExchangeConfigOptions,
   invitedKeyFile?: KeyFile,
-  stored?: StoredKey,
+  keyStore: KeyStore = fileKeyStore(options.keyFile),
 ): LoadedExchangeConfig {
   try {
-    return readExchangeConfig(options, invitedKeyFile, stored);
+    return readExchangeConfig(options, invitedKeyFile, keyStore);
   } catch (err) {
     const failureClass = classifyFailure(err);
     if (failureClass === "usage-error" || failureClass === "internal-fault")
@@ -250,28 +271,26 @@ export function loadConfig(
 }
 
 /**
- * The `key_store` block of the configuration `options` names, read ahead of
- * {@link loadConfig} so the key can be read from it first; a file that cannot
- * be read or parsed is refused as {@link loadConfig} refuses it.
+ * The one store a command reads and writes the shared secret through: the
+ * Vault secret the `key_store` block of the configuration at
+ * `options.configFile` names, else the key file at `options.keyFile`. A file
+ * that cannot be read or parsed is refused as {@link loadConfig} refuses it.
  */
-export function loadKeyStoreConfig(
-  options: Pick<ExchangeConfigOptions, "configFile">,
-): KeyStoreConfig | undefined {
-  return loadConfigKeyStore(options.configFile, (failure) =>
+export function exchangeKeyStore(
+  options: Pick<ExchangeConfigOptions, "configFile" | "keyFile">,
+): KeyStore {
+  const config = loadConfigKeyStore(options.configFile, (failure) =>
     configReadRefusal(options.configFile, failure),
   );
-}
-
-/** A key store other than the key file, and what was read from it. */
-export interface StoredKey {
-  store: KeyStore;
-  keyFile: KeyFile | undefined;
+  return config === undefined
+    ? fileKeyStore(options.keyFile)
+    : vaultKeyStore(config);
 }
 
 function readExchangeConfig(
   options: ExchangeConfigOptions,
   invitedKeyFile: KeyFile | undefined,
-  stored: StoredKey | undefined,
+  keyStore: KeyStore,
 ): LoadedExchangeConfig {
   const log = getLogger("exchange");
 
@@ -290,6 +309,7 @@ function readExchangeConfig(
       rawAuth as Record<string, unknown>,
       options.configFile,
       log,
+      keyStore.kind,
     );
 
   let parsedSpec: ReturnType<typeof parseExchangeSpec>;
@@ -320,7 +340,7 @@ function readExchangeConfig(
     keyStore: keyStoreConfig,
     ...exchangeDataSpec
   } = resolvedSpec;
-  if (keyStoreConfig !== undefined && stored === undefined) {
+  if (keyStoreConfig !== undefined && keyStore.kind === "file") {
     const message = messageWithOperatorText`config file ${operatorSuppliedText(
       options.configFile,
     )} keeps the shared secret in Vault (key_store), which only 'alcove exchange' reads. Run this command with a configuration that names no key_store and the key file beside it.`;
@@ -443,9 +463,7 @@ function readExchangeConfig(
 
   let keyData: KeyFile | undefined;
   try {
-    keyData =
-      invitedKeyFile ??
-      (stored === undefined ? loadKeyFile(options.keyFile) : stored.keyFile);
+    keyData = invitedKeyFile ?? keyStore.startingContents();
   } catch (err) {
     // A malformed existing key file is bad input the operator must fix or
     // re-provision (exit 64), the same classification saveKeyFile gives a
@@ -453,27 +471,23 @@ function readExchangeConfig(
     // already raises a complete, leak-safe UsageError for an invalid-JSON key
     // file; pass it through rather than re-wrapping (which would echo it twice).
     // A schema failure (a raw ZodError, naming the field not its value) or an
-    // errno is reclassified here.
-    if (err instanceof UsageError) throw err;
+    // errno is reclassified here. A Vault store read its key in open().
+    if (err instanceof UsageError || err instanceof InternalConsistencyError)
+      throw err;
     const message = messageWithOperatorText`key file at ${operatorSuppliedText(
-      options.keyFile,
+      keyStore.location,
     )} is malformed: ${err instanceof Error ? err.message : String(err)}`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
   // A missing key file is a configuration problem (exit 64), consistent with
   // the missing-config case above.
   if (keyData === undefined) {
-    const message =
-      stored === undefined
-        ? messageWithOperatorText`key file ${operatorSuppliedText(
-            options.keyFile,
-          )}${MISSING_KEY_FILE_REMEDY}`
-        : messageWithOperatorText`${operatorSuppliedText(
-            stored.store.location,
-          )}${MISSING_STORED_KEY_REMEDY}`;
+    const missing = MISSING_KEY[keyStore.kind];
+    const message = messageWithOperatorText`${missing.lead}${operatorSuppliedText(
+      keyStore.location,
+    )}${missing.remedy}`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
-  const keyLocation = stored?.store.location ?? options.keyFile;
   // Hard stop on an already-expired token before any dataset prep, connection, or
   // PAKE handshake. The `expires` in the key file is authoritative regardless of
   // token_max_age_days -- it may be an invitation token's short lifetime or a
@@ -489,17 +503,12 @@ function readExchangeConfig(
     // message a definite string rather than risk rendering "undefined".
     const expiredAt = keyData.expires ?? "(unknown)";
     const message = messageWithOperatorText`the shared secret in ${operatorSuppliedText(
-      keyLocation,
-    )} expired at ${expiredAt}${EXPIRED_SECRET_REMEDY}`;
+      keyStore.location,
+    )} expired at ${expiredAt}${EXPIRED_SECRET_REMEDY[keyStore.kind]}`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
   if (keyData.rotationInFlightSince !== undefined)
-    log.warn(
-      rotationInFlightNotice(
-        stored?.store ?? options.keyFile,
-        keyData.rotationInFlightSince,
-      ),
-    );
+    log.warn(rotationInFlightNotice(keyStore, keyData.rotationInFlightSince));
   const authPersist: AuthPersist = {
     // Operator-policy fields parsed from the YAML `authentication` block (today,
     // token_max_age_days), passed through end to end -- protocol.ts reads
@@ -508,8 +517,7 @@ function readExchangeConfig(
     ...specAuth,
     sharedSecret: keyData.sharedSecret,
     expires: keyData.expires,
-    keyFilePath: options.keyFile,
-    ...(stored !== undefined && { keyStore: stored.store }),
+    keyStore,
     ...(invitedKeyFile !== undefined && { keyFileWrittenThisRun: true }),
     ...(keyData.previousSharedSecret !== undefined && {
       previousSharedSecret: keyData.previousSharedSecret,

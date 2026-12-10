@@ -12,6 +12,7 @@ import type {
 } from "@alcove/core";
 import type { EventStreamEmitter } from "../../../src/eventStream";
 import type { KeyFile } from "../../../src/keyFile";
+import { fileKeyStore } from "../../../src/keyStore";
 
 /**
  * `runProtocol`'s webrtc dispatch: the branch that runs the exchange over a data
@@ -379,7 +380,7 @@ function runParty(
   saveKeyFile(keyFilePath, { sharedSecret: SECRET });
   return runProtocol({
     connection: webrtcConnection(role, host),
-    auth: { sharedSecret: SECRET, keyFilePath },
+    auth: { sharedSecret: SECRET, keyStore: fileKeyStore(keyFilePath) },
     prepared: minimalPrepared,
     output: path.join(tmpDir, `${role}.csv`),
     verbosity: -1,
@@ -416,7 +417,7 @@ test("a run whose connection lists a WebSocket relay parks it under the derived 
           ...webrtcConnection(role),
           websocketRelay: "wss://relay.example.org/relay",
         },
-        auth: { sharedSecret: SECRET, keyFilePath },
+        auth: { sharedSecret: SECRET, keyStore: fileKeyStore(keyFilePath) },
         prepared: minimalPrepared,
         output: path.join(tmpDir, `${role}.csv`),
         verbosity: -1,
@@ -594,7 +595,7 @@ function runPartyFrom(
     connection: { ...webrtcConnection(role), ...connection },
     auth: {
       sharedSecret: keyFile.sharedSecret,
-      keyFilePath,
+      keyStore: fileKeyStore(keyFilePath),
       ...(keyFile.previousSharedSecret !== undefined && {
         previousSharedSecret: keyFile.previousSharedSecret,
       }),
@@ -791,7 +792,7 @@ test.each([
         connection: webrtcConnection("acceptor"),
         auth: {
           sharedSecret: SECRET,
-          keyFilePath,
+          keyStore: fileKeyStore(keyFilePath),
           ...(keyFileWrittenThisRun && { keyFileWrittenThisRun }),
         },
         prepared: minimalPrepared,
@@ -906,7 +907,7 @@ test("a signal during the rendezvous closes the channel it opened", async () => 
   try {
     await runProtocol({
       connection: webrtcConnection("inviter"),
-      auth: { sharedSecret: SECRET, keyFilePath },
+      auth: { sharedSecret: SECRET, keyStore: fileKeyStore(keyFilePath) },
       prepared: minimalPrepared,
       output: path.join(tmpDir, "signal.csv"),
       verbosity: -1,
@@ -962,7 +963,7 @@ test("a signal cancels a rendezvous that is still in flight", async () => {
   try {
     await runProtocol({
       connection: webrtcConnection("inviter"),
-      auth: { sharedSecret: SECRET, keyFilePath },
+      auth: { sharedSecret: SECRET, keyStore: fileKeyStore(keyFilePath) },
       prepared: minimalPrepared,
       output: path.join(tmpDir, "cancel.csv"),
       verbosity: -1,
@@ -1006,7 +1007,7 @@ test("a webrtc connection with no role is refused before anything is dialed", as
   await expect(
     runProtocol({
       connection: roleless,
-      auth: { sharedSecret: SECRET, keyFilePath },
+      auth: { sharedSecret: SECRET, keyStore: fileKeyStore(keyFilePath) },
       prepared: minimalPrepared,
       output: path.join(tmpDir, "out.csv"),
       verbosity: -1,
@@ -1069,7 +1070,7 @@ test("a first round over the per-set maximum is refused before anything is diale
   saveKeyFile(keyFilePath, { sharedSecret: SECRET });
   const error = await runProtocol({
     connection: webrtcConnection("inviter"),
-    auth: { sharedSecret: SECRET, keyFilePath },
+    auth: { sharedSecret: SECRET, keyStore: fileKeyStore(keyFilePath) },
     prepared,
     output: path.join(tmpDir, "inviter.csv"),
     verbosity: -1,
@@ -1311,7 +1312,7 @@ test("an injected path fails the run before anything is dialed", async () => {
           path: "@attacker.example",
         },
       },
-      auth: { sharedSecret: SECRET, keyFilePath },
+      auth: { sharedSecret: SECRET, keyStore: fileKeyStore(keyFilePath) },
       prepared: minimalPrepared,
       output: path.join(tmpDir, "injected.csv"),
       verbosity: -1,
@@ -1529,7 +1530,7 @@ async function runPairEnrollingAt(
             registrar: INVITATION_REGISTRAR,
           },
         },
-        auth: { sharedSecret: SECRET, keyFilePath },
+        auth: { sharedSecret: SECRET, keyStore: fileKeyStore(keyFilePath) },
         prepared: minimalPrepared,
         output: path.join(tmpDir, "acceptor.csv"),
         verbosity: -1,
