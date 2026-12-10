@@ -3027,6 +3027,18 @@ const FOLDER_NAME_SPLIT_ENDPOINT: ConnectionEndpoint = {
   outboundPath: "to-agency-b",
 };
 
+const RETAIN_TRIO = {
+  retainFiles: true,
+  locklessRendezvous: true,
+  timestampInFilename: true,
+};
+
+const URL_FOLDER_FOR_BOTH_LINE =
+  "the invitation names separate folders for reading and writing; this " +
+  "acceptance uses the folder your URL names for both. To use separate " +
+  "folders, name the one you read from in the URL and pass --retain-files " +
+  "--outbound-path=<THE FOLDER YOU WRITE TO>.";
+
 // A CSV the default linkage terms can fully satisfy, so the online path reaches
 // prepareForOnlineExchange without a satisfiability abort. Returns a temp dir
 // holding the input, config, and key paths (the caller removes the dir).
@@ -3068,8 +3080,9 @@ describe("online accept: invitation-endpoint split directories", () => {
       const ready = await validateAccept({
         resolved: {
           mode: "online",
-          // Credentials + reachable host come from the acceptor's own URL.
-          url: new URL("sftp://acceptor:pw@reach-host/ignored-url-path"),
+          // Credentials come from the acceptor's own URL, which names the
+          // invitation's server.
+          url: new URL("sftp://acceptor:pw@inviter-host/ignored-url-path"),
           invitation: encoded,
           input,
         },
@@ -3080,7 +3093,7 @@ describe("online accept: invitation-endpoint split directories", () => {
       if (ready.mode !== "online") return;
       const { connection } = ready;
       if (connection.channel !== "sftp") throw new Error("expected sftp");
-      expect(connection.server.host).toBe("reach-host");
+      expect(connection.server.host).toBe("inviter-host");
       expect(connection.server.username).toBe("acceptor");
       // Mirror-swapped from the endpoint (inviter outbound -> acceptor inbound);
       // the URL's single path is dropped in favor of the split pair.
@@ -3134,13 +3147,14 @@ describe("online accept: invitation-endpoint split directories", () => {
     }
   });
 
-  test("validateAccept: online refuses a filedrop endpoint naming its folders without --outbound-path", async () => {
+  test("validateAccept: online uses its URL's folder for a filedrop endpoint naming its folders, and says so", async () => {
     const { dir, input, configFile, keyFile } = onlineSplitFixture();
+    const messages: string[] = [];
     try {
       const encoded = await encodeInvitation(
         splitEndpointToken(FUTURE(), FOLDER_NAME_SPLIT_ENDPOINT),
       );
-      const refusal = await validateAccept({
+      const ready = await validateAccept({
         resolved: {
           mode: "online",
           url: platformFileUrl("/mnt/my-share"),
@@ -3148,16 +3162,19 @@ describe("online accept: invitation-endpoint split directories", () => {
           input,
         },
         options: testOptions({ configFile, keyFile }),
-        log: silentLog,
-      }).catch((error: unknown) => error);
-      expect(refusal).toBeInstanceOf(UsageError);
-      const { message } = refusal as UsageError;
-      expect(message).toContain(
-        '--outbound-path=<YOUR PATH TO "to-agency-a"> --retain-files ' +
-          'file://<YOUR PATH TO "to-agency-b">',
-      );
-      expect(message).not.toContain("must be an absolute path");
-      expect(fs.existsSync(configFile)).toBe(false);
+        log: recordingLog(messages),
+      });
+      expect(ready.mode).toBe("online");
+      if (ready.mode !== "online") return;
+      expect(ready.connection).toMatchObject({
+        channel: "filedrop",
+        path: platformAbsolutePath("/mnt/my-share"),
+        options: RETAIN_TRIO,
+      });
+      expect(ready.endpointDirectories).toBeUndefined();
+      expect(
+        messages.filter((message) => message === URL_FOLDER_FOR_BOTH_LINE),
+      ).toHaveLength(1);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -3232,16 +3249,18 @@ describe("online accept: invitation-endpoint split directories", () => {
         keyFile: acceptor.keyFile,
       });
 
-      const refusal = await validateAccept({
+      const urlFolderOnly = await validateAccept({
         resolved,
         options,
         log: silentLog,
-      }).catch((error: unknown) => error);
-      expect(refusal).toBeInstanceOf(UsageError);
-      expect((refusal as UsageError).message).toContain(
-        '--outbound-path=<YOUR PATH TO "to-agency-a"> --retain-files ' +
-          'file://<YOUR PATH TO "to-agency-b">',
-      );
+      });
+      expect(urlFolderOnly.mode).toBe("online");
+      if (urlFolderOnly.mode !== "online") return;
+      expect(urlFolderOnly.connection).toMatchObject({
+        channel: "filedrop",
+        path: platformAbsolutePath("/mnt/acceptor/from-agency-a"),
+        options: RETAIN_TRIO,
+      });
 
       const ready = await validateAccept({
         resolved,
@@ -3315,7 +3334,7 @@ describe("online accept: invitation-endpoint split directories", () => {
       const ready = await validateAccept({
         resolved: {
           mode: "online",
-          url: platformFileUrl("/mnt/ignored"),
+          url: platformFileUrl(dir),
           invitation: encoded,
           input,
         },
@@ -3348,7 +3367,7 @@ describe("online accept: invitation-endpoint split directories", () => {
       const refusal = await validateAccept({
         resolved: {
           mode: "online",
-          url: platformFileUrl("/mnt/ignored"),
+          url: platformFileUrl(dir),
           invitation: encoded,
           input,
         },
@@ -3381,7 +3400,7 @@ describe("online accept: invitation-endpoint split directories", () => {
       const refusal = await validateAccept({
         resolved: {
           mode: "online",
-          url: platformFileUrl("/mnt/ignored"),
+          url: platformFileUrl(dir),
           invitation: encoded,
           input,
         },
@@ -4361,14 +4380,9 @@ describe("handler: '--consent-to-terms' gates the confirmation prompt", () => {
     }
   });
 
-  test("handler: a declared inviterRetainsFiles does not reach the acceptor's own connection options", async () => {
-    // FILE_SYNC_MODES.md states this boundary as critical: a declared flag on the
-    // invitation stays disclosure-only, and an accept path that reads it into the
-    // acceptor's own configuration -- even to pre-fill it -- has crossed from
-    // disclosure into adaptation. Pin it on a non-split sftp endpoint (a single
-    // `path`, no inbound/outbound pair), so the endpoint-shape seed -- which does
-    // legitimately write the retain trio, derived from the endpoint's SHAPE rather
-    // than from the declared flag -- never fires and cannot confound the assertion.
+  test("handler: a declared inviterRetainsFiles writes retain mode into the acceptor's connection options", async () => {
+    // A single `path`, so the split pair's own retain seeding cannot confound
+    // the assertion.
     const endpoint: ConnectionEndpoint = {
       channel: "sftp",
       host: "sftp.example.org",
@@ -4414,9 +4428,20 @@ describe("handler: '--consent-to-terms' gates the confirmation prompt", () => {
       inviterRetainsFiles: true,
     });
     const silent = await acceptAndReadConnection(base);
+    const declaredFalse = await acceptAndReadConnection({
+      ...base,
+      inviterRetainsFiles: false,
+    });
 
-    expect(Object.keys(declaring)).not.toContain("options");
-    expect(declaring).toEqual(silent);
+    expect(declaring["options"]).toEqual({
+      retain_files: true,
+      lockless_rendezvous: true,
+      timestamp_in_filename: true,
+    });
+    expect(Object.keys(silent)).not.toContain("options");
+    expect(declaredFalse).toEqual(silent);
+    const { options: _options, ...declaringRest } = declaring;
+    expect(declaringRest).toEqual(silent);
   });
 
   test("handler: without --consent-to-terms the prompt runs and a decline writes no files", async () => {
@@ -4722,7 +4747,7 @@ describe("handler: an acceptance names the directories its invitation supplies",
   const ownDirectoriesStep =
     "run again with your URL naming the directory you read from, " +
     "--outbound-path naming the one you write to, and --retain-files.";
-  const url = platformFileUrl("/mnt/share").href;
+  const url = platformFileUrl(share).href;
 
   test("handler: both directories are shown before the question, which states the run", async () => {
     const fixture = offlineAcceptFixture();
@@ -4972,7 +4997,7 @@ describe("handler: an online acceptance stops before its terms when the invitati
           _: [],
           $0: "alcove",
           identity: "Agency B",
-          args: [platformFileUrl("/mnt/share").href, encoded, fixture.input],
+          args: [platformFileUrl(fixture.dir).href, encoded, fixture.input],
           "config-file": fixture.configFile,
           "key-file": fixture.keyFile,
           record: false,
@@ -5033,7 +5058,7 @@ describe("handler: an online acceptance stops before its terms when the invitati
       const { stderrWrites } = await runOfflineAcceptCapturingStdio({
         encoded,
         fixture,
-        url: platformFileUrl("/mnt/share").href,
+        url: platformFileUrl(fixture.dir).href,
         flags: { run: false },
         onPrompt: () => false,
       });
@@ -5079,7 +5104,7 @@ describe("handler: an online acceptance stops before its terms when the invitati
       const { stderrWrites } = await runOfflineAcceptCapturingStdio({
         encoded,
         fixture,
-        url: platformFileUrl("/mnt/share").href,
+        url: platformFileUrl(fixture.dir).href,
         flags: { "connection-timeout": "1s" },
         onPrompt: () => false,
       });

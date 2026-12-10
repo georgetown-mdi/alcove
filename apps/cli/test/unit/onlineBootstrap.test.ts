@@ -28,6 +28,7 @@ import {
   UsageError,
   redactUrlCredentials,
   sanitizeErrorForDisplay,
+  summarizeInvitation,
 } from "@alcove/core";
 import {
   CsvRowParseError,
@@ -64,6 +65,7 @@ import {
 } from "../../src/optionDefinitions";
 import {
   applyEndpointSplitDirectories,
+  invitationRequiresRetainedFiles,
   isNetworkFolderPath,
   buildDataSpec,
   connectionFromEndpoint,
@@ -79,6 +81,7 @@ import {
   linkageStrategyNote,
   singlePassDisclosureNotice,
   warnSanitizedColumns,
+  withInvitationRetainMode,
 } from "../../src/onlineBootstrap";
 import { markNoHealSaveFailure } from "../../src/protocol";
 import { openInputSource } from "../../src/util/dataIo";
@@ -1657,19 +1660,19 @@ describe("applyEndpointSplitDirectories", () => {
     ).toThrow(/names only one of inbound_path and outbound_path/);
   });
 
-  test("grafts a split sftp endpoint onto the URL connection, keeping host/credentials", () => {
-    // The acceptor's URL holds the reachable host + credentials; the endpoint
-    // holds the inviter's split pair. The merged connection reaches the host the
-    // URL names with the URL's credentials, but reads/writes the mirror-swapped
-    // directories (inviter outbound -> acceptor inbound) the endpoint conveys.
+  test("grafts a split sftp endpoint onto a URL naming its server, keeping the URL's credentials", () => {
+    // The acceptor's URL holds the credentials; the endpoint holds the
+    // inviter's split pair. The merged connection signs in with the URL's
+    // credentials, but reads/writes the mirror-swapped directories (inviter
+    // outbound -> acceptor inbound) the endpoint conveys.
     const urlConnection = connectionFromURL(
       new URL("sftp://alice:secret@reach-host:2200/ignored-url-path"),
       {},
     );
     const endpoint: ConnectionEndpoint = {
       channel: "sftp",
-      host: "inviter-host",
-      port: 22,
+      host: "reach-host",
+      port: 2200,
       inboundPath: "/exchange/inviter-in",
       outboundPath: "/exchange/inviter-out",
     };
@@ -1682,7 +1685,7 @@ describe("applyEndpointSplitDirectories", () => {
       outboundPath: "/exchange/inviter-in",
     });
     if (connection.channel !== "sftp") throw new Error("expected sftp");
-    // Host/port/credentials are the URL's, never the endpoint's.
+    // Credentials are the URL's, never the endpoint's.
     expect(connection.server.host).toBe("reach-host");
     expect(connection.server.port).toBe(2200);
     expect(connection.server.username).toBe("alice");
@@ -1697,27 +1700,28 @@ describe("applyEndpointSplitDirectories", () => {
     expect(connection.options?.timestampInFilename).toBe(true);
   });
 
-  test("grafts a split filedrop endpoint onto a filedrop URL", () => {
-    const urlConnection = connectionFromURL(
-      platformFileUrl("/mnt/ignored"),
-      {},
-    );
+  test("grafts a split filedrop endpoint onto a filedrop URL whose folder holds both", () => {
+    const urlConnection = connectionFromURL(platformFileUrl("/mnt/share"), {});
     const endpoint: ConnectionEndpoint = {
       channel: "filedrop",
-      inboundPath: "/mnt/share/from-inviter",
-      outboundPath: "/mnt/share/to-inviter",
+      inboundPath: platformAbsolutePath("/mnt/share/from-inviter"),
+      outboundPath: platformAbsolutePath("/mnt/share/to-inviter"),
     };
     const { connection, endpointDirectories } = applyEndpointSplitDirectories(
       urlConnection,
       endpoint,
     );
     expect(endpointDirectories).toEqual({
-      inboundPath: "/mnt/share/to-inviter",
-      outboundPath: "/mnt/share/from-inviter",
+      inboundPath: platformAbsolutePath("/mnt/share/to-inviter"),
+      outboundPath: platformAbsolutePath("/mnt/share/from-inviter"),
     });
     if (connection.channel !== "filedrop") throw new Error("expected filedrop");
-    expect(connection.inboundPath).toBe("/mnt/share/to-inviter");
-    expect(connection.outboundPath).toBe("/mnt/share/from-inviter");
+    expect(connection.inboundPath).toBe(
+      platformAbsolutePath("/mnt/share/to-inviter"),
+    );
+    expect(connection.outboundPath).toBe(
+      platformAbsolutePath("/mnt/share/from-inviter"),
+    );
     expect(connection.path).toBeUndefined();
     expect(connection.options?.retainFiles).toBe(true);
   });
@@ -1777,101 +1781,209 @@ describe("applyEndpointSplitDirectories", () => {
 });
 
 describe("applyEndpointSplitDirectories", () => {
-  test("a channel-mismatched endpoint places the roles per the URL's channel", () => {
-    // A bridged acceptor may reach the rendezvous over a different channel than the
-    // inviter advertises (see FILE_SYNC_MODES.md). The resulting connection's channel is
-    // the URL's, and the swapped path strings land where that channel keeps them --
-    // here a filedrop endpoint's roles graft onto an sftp URL's `server.*`, with
-    // the host/credentials still the URL's.
-    const urlConnection = connectionFromURL(
-      new URL("sftp://alice@reach-host/ignored"),
-      {},
-    );
-    const endpoint: ConnectionEndpoint = {
-      channel: "filedrop",
-      inboundPath: "/mnt/inviter-in",
-      outboundPath: "/mnt/inviter-out",
-    };
-    const { connection, endpointDirectories } = applyEndpointSplitDirectories(
-      urlConnection,
-      endpoint,
-    );
-    expect(endpointDirectories).toEqual({
-      inboundPath: "/mnt/inviter-out",
-      outboundPath: "/mnt/inviter-in",
-    });
-    expect(connection.channel).toBe("sftp");
-    if (connection.channel !== "sftp") return;
-    expect(connection.server.host).toBe("reach-host");
-    expect(connection.server.username).toBe("alice");
-    // Mirror-swapped from the filedrop endpoint, placed under the sftp `server`.
-    expect(connection.server.inboundPath).toBe("/mnt/inviter-out");
-    expect(connection.server.outboundPath).toBe("/mnt/inviter-in");
+  const sftpSplit = (host: string, port?: number): ConnectionEndpoint => ({
+    channel: "sftp",
+    host,
+    ...(port !== undefined ? { port } : {}),
+    inboundPath: "/exchange/inviter-in",
+    outboundPath: "/exchange/inviter-out",
   });
+  const filedropSplit = (
+    inboundPath: string,
+    outboundPath: string,
+  ): ConnectionEndpoint => ({ channel: "filedrop", inboundPath, outboundPath });
 
-  test("refuses a filedrop endpoint naming its folders, naming --outbound-path", () => {
-    // An offline filedrop invitation names each folder by name, which the
-    // acceptor's machine cannot locate, so the refusal names the flag and the
-    // acceptor's own folders after the mirror swap.
-    const urlConnection = connectionFromURL(
-      platformFileUrl("/mnt/ignored"),
-      {},
-    );
-    const endpoint: ConnectionEndpoint = {
-      channel: "filedrop",
-      inboundPath: "to-agency-a",
-      outboundPath: "to-agency-b",
-    };
-    let refusal: unknown;
-    try {
-      applyEndpointSplitDirectories(urlConnection, endpoint);
-    } catch (error) {
-      refusal = error;
-    }
-    expect(refusal).toBeInstanceOf(UsageError);
-    expect((refusal as UsageError).message).toBe(
-      'the invitation names your folders "to-agency-b" and "to-agency-a" ' +
-        "without their paths. Run again with the path of each on this " +
-        "computer in place of the URL: " +
-        '--outbound-path=<YOUR PATH TO "to-agency-a"> --retain-files ' +
-        'file://<YOUR PATH TO "to-agency-b">',
-    );
-  });
-
-  test("on an sftp URL, refuses a filedrop endpoint naming its folders with the sftp remedy", () => {
-    const urlConnection = connectionFromURL(
-      new URL("sftp://alice@reach-host/ignored"),
-      {},
-    );
-    expect(() =>
-      applyEndpointSplitDirectories(urlConnection, {
-        channel: "filedrop",
-        inboundPath: "to-agency-a",
-        outboundPath: "to-agency-b",
-      }),
-    ).toThrow(
-      new UsageError(
-        'the invitation names your folders "to-agency-b" and "to-agency-a" ' +
-          "without their paths. Run again with your URL's path naming " +
-          '"to-agency-b" on the server, and --outbound-path=<YOUR PATH TO ' +
-          '"to-agency-a"> --retain-files.',
+  test.each([
+    [
+      "an sftp URL naming another host",
+      "sftp://alice@reach-host/in",
+      sftpSplit("inviter-host"),
+    ],
+    [
+      "an sftp URL naming another port",
+      "sftp://alice@inviter-host:2200/in",
+      sftpSplit("inviter-host", 22),
+    ],
+    [
+      "a file URL, for an sftp pair",
+      platformFileUrl("/mnt/share").href,
+      sftpSplit("inviter-host"),
+    ],
+    [
+      "an sftp URL, for a filedrop pair",
+      "sftp://alice@inviter-host/in",
+      filedropSplit(platformAbsolutePath("/in"), platformAbsolutePath("/out")),
+    ],
+    [
+      "a file URL, for a filedrop pair of folder names",
+      platformFileUrl("/mnt/share").href,
+      filedropSplit("to-agency-a", "to-agency-b"),
+    ],
+    [
+      "a file URL, for a filedrop pair half folder name",
+      platformFileUrl("/mnt/share").href,
+      filedropSplit(platformAbsolutePath("/mnt/share/in"), "relative/out"),
+    ],
+    [
+      "a file URL, for a filedrop pair outside its folder",
+      platformFileUrl("/mnt/share").href,
+      filedropSplit(
+        platformAbsolutePath("/mnt/share/in"),
+        platformAbsolutePath("/mnt/elsewhere"),
       ),
-    );
+    ],
+    [
+      "a file URL, for a filedrop pair leaving its folder by ..",
+      platformFileUrl("/mnt/share").href,
+      filedropSplit(
+        platformAbsolutePath("/mnt/share/in"),
+        `${platformAbsolutePath("/mnt/share")}${path.sep}..${path.sep}out`,
+      ),
+    ],
+    [
+      "a file URL, for a filedrop pair in a sibling whose name it begins",
+      platformFileUrl("/mnt/share").href,
+      filedropSplit(
+        platformAbsolutePath("/mnt/share/in"),
+        platformAbsolutePath("/mnt/share-out"),
+      ),
+    ],
+  ] as const)("%s keeps the URL's directory", (_label, url, endpoint) => {
+    const urlConnection = connectionFromURL(new URL(url), {});
+    const merged = applyEndpointSplitDirectories(urlConnection, endpoint);
+    expect(merged).toEqual({
+      connection: urlConnection,
+      endpointPairNotAdopted: true,
+    });
   });
 
-  test("refuses a filedrop endpoint whose pair is half folder name", () => {
-    const urlConnection = connectionFromURL(
-      platformFileUrl("/mnt/ignored"),
-      {},
+  test.each([
+    [
+      "the same host and port",
+      "sftp://alice@inviter-host:2200/in",
+      sftpSplit("inviter-host", 2200),
+    ],
+    [
+      "no port, against port 22",
+      "sftp://alice@inviter-host/in",
+      sftpSplit("inviter-host", 22),
+    ],
+    [
+      "port 22, against no port",
+      "sftp://alice@inviter-host:22/in",
+      sftpSplit("inviter-host"),
+    ],
+  ] as const)(
+    "an sftp URL naming the invitation's server by %s adopts its pair",
+    (_label, url, endpoint) => {
+      const merged = applyEndpointSplitDirectories(
+        connectionFromURL(new URL(url), {}),
+        endpoint,
+      );
+      expect(merged.endpointPairNotAdopted).toBeUndefined();
+      expect(merged.endpointDirectories).toEqual({
+        inboundPath: "/exchange/inviter-out",
+        outboundPath: "/exchange/inviter-in",
+      });
+    },
+  );
+
+  test("a file URL adopts a filedrop pair whose one folder is its own", () => {
+    const share = platformAbsolutePath("/mnt/share");
+    const merged = applyEndpointSplitDirectories(
+      connectionFromURL(platformFileUrl("/mnt/share"), {}),
+      filedropSplit(share, platformAbsolutePath("/mnt/share/out")),
     );
-    expect(() =>
-      applyEndpointSplitDirectories(urlConnection, {
-        channel: "filedrop",
-        inboundPath: "/mnt/inviter-in",
-        outboundPath: "relative/out",
-      }),
-    ).toThrow(/--outbound-path/);
+    expect(merged.endpointDirectories).toEqual({
+      inboundPath: platformAbsolutePath("/mnt/share/out"),
+      outboundPath: share,
+    });
   });
+});
+
+describe("withInvitationRetainMode", () => {
+  const RETAIN = {
+    retainFiles: true,
+    locklessRendezvous: true,
+    timestampInFilename: true,
+  };
+  const single: ConnectionEndpoint = {
+    channel: "sftp",
+    host: "inviter-host",
+    path: "/drop",
+  };
+  const split: ConnectionEndpoint = {
+    channel: "sftp",
+    host: "inviter-host",
+    inboundPath: "/in",
+    outboundPath: "/out",
+  };
+
+  test.each([
+    [new URL("sftp://alice@host/drop")],
+    [platformFileUrl("/mnt/share")],
+  ])("merges the retain trio over %s's options where declared", (url) => {
+    const connection = connectionFromURL(url, {
+      options: { connectionTimeout: 45 },
+    });
+    expect(
+      withInvitationRetainMode(connection, {
+        connectionEndpoint: single,
+        inviterRetainsFiles: true,
+      }).options,
+    ).toEqual({ ...connection.options, ...RETAIN });
+  });
+
+  test("merges it where only the split pair requires it", () => {
+    const connection = connectionFromURL(new URL("sftp://alice@host/drop"), {});
+    expect(
+      withInvitationRetainMode(connection, { connectionEndpoint: split })
+        .options,
+    ).toEqual(RETAIN);
+  });
+
+  test.each([
+    ["nothing declared", { connectionEndpoint: single }],
+    [
+      "delete mode declared",
+      { connectionEndpoint: single, inviterRetainsFiles: false },
+    ],
+    ["no endpoint and nothing declared", {}],
+  ] as const)("leaves the connection unchanged with %s", (_label, token) => {
+    const connection = connectionFromURL(new URL("sftp://alice@host/drop"), {});
+    expect(withInvitationRetainMode(connection, token)).toBe(connection);
+  });
+
+  test("leaves a webrtc connection unchanged", () => {
+    const connection = connectionFromEndpoint({
+      channel: "webrtc",
+      host: "peer.example.org",
+      path: "/psi",
+    }).connection;
+    expect(
+      withInvitationRetainMode(connection, { inviterRetainsFiles: true }),
+    ).toBe(connection);
+  });
+
+  test.each([
+    [{ connectionEndpoint: single }],
+    [{ connectionEndpoint: single, inviterRetainsFiles: true }],
+    [{ connectionEndpoint: single, inviterRetainsFiles: false }],
+    [{ connectionEndpoint: split }],
+    [{ connectionEndpoint: split, inviterRetainsFiles: true }],
+    [{ inviterRetainsFiles: true }],
+    [{}],
+  ] as const)(
+    "invitationRequiresRetainedFiles agrees with the consent display for %j",
+    (token) => {
+      expect(invitationRequiresRetainedFiles(token)).toBe(
+        summarizeInvitation({
+          linkageTerms: getDefaultLinkageTerms("Inviter Org"),
+          ...token,
+        }).disclosesRetainedFiles,
+      );
+    },
+  );
 });
 
 describe("endpointFoldersRefusal", () => {

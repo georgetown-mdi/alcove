@@ -141,6 +141,7 @@ import {
   prepareForOnlineExchange,
   runOnlineBootstrap,
   withEndpointSftpRelay,
+  withInvitationRetainMode,
   type EndpointDirectories,
   type EndpointSplitMerge,
   type ResolvedDataSpec,
@@ -608,6 +609,12 @@ const SIGN_IN_FLAGS_UNSET = {
   serverHostKeyFingerprint: undefined,
 } as const;
 
+const URL_FOLDER_FOR_BOTH =
+  "the invitation names separate folders for reading and writing; this " +
+  "acceptance uses the folder your URL names for both. To use separate " +
+  "folders, name the one you read from in the URL and pass --retain-files " +
+  "--outbound-path=<THE FOLDER YOU WRITE TO>.";
+
 const FOLDER_PATH_NO_EFFECT =
   "--folder-path has no effect on this acceptance: it places your folder " +
   "only on a new configuration written from a shared-folder invitation, " +
@@ -705,10 +712,11 @@ async function onlineAcceptConnection(params: {
     options.outboundPath === undefined
       ? applyEndpointSplitDirectories(urlConnection, token.connectionEndpoint)
       : { connection: urlConnection };
+  if (split.endpointPairNotAdopted === true) log.info(URL_FOLDER_FOR_BOTH);
   const seeded: EndpointSplitMerge = {
     ...split,
     connection: withEndpointSftpRelay(
-      split.connection,
+      withInvitationRetainMode(split.connection, token),
       token.connectionEndpoint,
     ),
   };
@@ -1076,8 +1084,11 @@ export async function validateAccept(params: {
   // the diagnostic even when the acceptance then fails.
   // --server-provision takes effect on the acceptance that runs the exchange,
   // so it is reported below, once runsExchange is known.
-  const { connection: seededConnection, seeded } = connectionFromEndpoint(
-    token.connectionEndpoint,
+  const { connection: endpointSeededConnection, seeded } =
+    connectionFromEndpoint(token.connectionEndpoint);
+  const seededConnection = withInvitationRetainMode(
+    endpointSeededConnection,
+    token,
   );
   const placesOwnSettings = seeded && keptConfig === undefined;
   const takesSignIn = placesOwnSettings && seededConnection.channel === "sftp";

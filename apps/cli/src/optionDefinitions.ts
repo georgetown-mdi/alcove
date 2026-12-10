@@ -1279,8 +1279,8 @@ export function warnConnectionPerPollShortInterval(
  * The tuning overrides (timeouts, `--max-reconnect-attempts`) and the file-sync
  * toggles (`--retain-files`, `--peer-id`, etc.) are ALSO dropped offline, but they
  * target the `connection.options` tuning/behavior fields, which the offline flow
- * never populates from an override -- a split seed pre-seeds only the fixed
- * retain-mode trio there ({@link SPLIT_SEED_OPTIONS}), never operator tuning. So
+ * never populates from an override -- the invitation's retain mode seeds only the
+ * retain-mode trio there ({@link RETAIN_MODE_OPTIONS}), never operator tuning. So
  * the right diagnostic for them is a differently-worded one ("set it under
  * connection.options"), tracked as a follow-up, not folded in here where it would
  * blur this message's "set the connection details in that block" remedy.
@@ -1367,10 +1367,11 @@ export function warnServerOverridesIgnoredOffline(
  * server block's WHERE/credentials that {@link OfflineIgnoredServerOverrides}
  * covers.
  *
- * The offline placeholder has no `options` block on any channel (a split seed
- * pre-seeds only the fixed retain-mode trio there, {@link SPLIT_SEED_OPTIONS},
- * never operator tuning), so these overrides are parsed and silently dropped on
- * the offline paths. They are the `connection.options` half scoped out of
+ * The offline placeholder has no `options` block on any channel (the
+ * invitation's retain mode seeds only the retain-mode trio,
+ * {@link RETAIN_MODE_OPTIONS}, never operator tuning), so these overrides are
+ * parsed and silently dropped on the offline paths. They are the
+ * `connection.options` half scoped out of
  * {@link OfflineIgnoredServerOverrides} by design: warning for them belongs
  * in a separate, differently-worded diagnostic ("set them under
  * connection.options") rather than folded into the server warning's "set the

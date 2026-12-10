@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import type { Arguments } from "yargs";
 
 import {
@@ -41,6 +43,7 @@ import type {
   FileDropConnectionConfig,
   FileSyncOptions,
   FolderMissingCode,
+  InvitationToken,
   LinkageStrategy,
   LinkageTerms,
   Metadata,
@@ -111,17 +114,50 @@ import {
  */
 export type ResolvedDataSpec = Omit<ExchangeSpec, "connection">;
 
-// Options seeded onto a connection built from a split-directory endpoint: split
-// configuration requires retain mode, which requires lockless rendezvous and
-// timestamped filenames (enforced by core's ConnectionConfig schema), and retain
-// mode is bilateral, so a mirrored acceptor needs the same trio. Seeded exactly
-// where core's `endpointRequiresRetainedFiles` says retention applies, the same
-// predicate the acceptance display states the retention on.
-const SPLIT_SEED_OPTIONS: FileSyncOptions = {
+// Options seeded onto an acceptor's file-sync connection where the invitation
+// puts the inviter in retain mode: retain mode is bilateral, and requires
+// lockless rendezvous and timestamped filenames (core's ConnectionConfig
+// schema). Seeded exactly where invitationRequiresRetainedFiles holds.
+const RETAIN_MODE_OPTIONS: FileSyncOptions = {
   retainFiles: true,
   locklessRendezvous: true,
   timestampInFilename: true,
 };
+
+/**
+ * Whether an acceptance of `token` runs in retain mode: the inviter declared
+ * it, or the endpoint's split pair requires it. The same two grounds the
+ * consent display states the retention on (`disclosesRetainedFiles` in core's
+ * invitation summary).
+ */
+export function invitationRequiresRetainedFiles(
+  token: Pick<InvitationToken, "connectionEndpoint" | "inviterRetainsFiles">,
+): boolean {
+  return (
+    token.inviterRetainsFiles === true ||
+    endpointRequiresRetainedFiles(token.connectionEndpoint)
+  );
+}
+
+/**
+ * `connection` with the retain-mode trio merged over its options, where it is
+ * a file-sync connection and {@link invitationRequiresRetainedFiles} holds for
+ * `token`. Unchanged otherwise.
+ */
+export function withInvitationRetainMode<T extends ConnectionConfig>(
+  connection: T,
+  token: Pick<InvitationToken, "connectionEndpoint" | "inviterRetainsFiles">,
+): T {
+  if (
+    (connection.channel !== "sftp" && connection.channel !== "filedrop") ||
+    !invitationRequiresRetainedFiles(token)
+  )
+    return connection;
+  return {
+    ...connection,
+    options: { ...connection.options, ...RETAIN_MODE_OPTIONS },
+  } as T;
+}
 
 /**
  * Default time the inviter waits, from printing the invitation to receiving the
@@ -184,7 +220,7 @@ export interface SeededConnection {
  * never reaches a seeded branch and cannot double-swap). The swapped paths are
  * the inviter's own strings: the role assignment is exact, but the concrete
  * paths, host, and channel remain the operator's to reconcile, as for the single
- * `path` form. Split mode requires retain mode, so {@link SPLIT_SEED_OPTIONS} is
+ * `path` form. Split mode requires retain mode, so {@link RETAIN_MODE_OPTIONS} is
  * seeded alongside the pair. The pair is always whole here: the endpoint schema
  * rejects a half pair, and this runs only on a decoded (validated) endpoint.
  *
@@ -222,7 +258,7 @@ export function connectionFromEndpoint(
             // must supply (a password or private key is added via @path).
             username: PLACEHOLDER_SSH_USERNAME,
           },
-          options: SPLIT_SEED_OPTIONS,
+          options: RETAIN_MODE_OPTIONS,
           ...sftpRelay,
         };
         return { connection, seeded: true };
@@ -249,7 +285,7 @@ export function connectionFromEndpoint(
           channel: "filedrop",
           inboundPath: endpoint.outboundPath,
           outboundPath: endpoint.inboundPath,
-          options: SPLIT_SEED_OPTIONS,
+          options: RETAIN_MODE_OPTIONS,
         };
         return { connection, seeded: true };
       }
@@ -327,8 +363,9 @@ function splitDirectoriesOf(connection: ConnectionConfig): {
  * schema's own absolute-path rule. An offline filedrop invitation names its
  * folders this way.
  */
-export function isFiledropFolderName(path: string): boolean {
-  return !safeParseConnectionConfig({ channel: "filedrop", path }).success;
+export function isFiledropFolderName(folder: string): boolean {
+  return !safeParseConnectionConfig({ channel: "filedrop", path: folder })
+    .success;
 }
 
 /**
@@ -366,6 +403,68 @@ export interface EndpointSplitMerge {
   connection: RunnableConnectionConfig;
   /** The pair placed on `connection`; absent when the endpoint supplied none. */
   endpointDirectories?: EndpointDirectories;
+  /**
+   * True where the endpoint names a split pair that the URL's directory
+   * governs instead ({@link urlAdoptsEndpointPair}).
+   */
+  endpointPairNotAdopted?: true;
+}
+
+/** The SFTP port a connection naming none uses. */
+const DEFAULT_SFTP_PORT = 22;
+
+/**
+ * Whether an sftp URL connection names the server an sftp endpoint names: the
+ * same host, and the same port with 22 standing for none.
+ */
+function urlNamesEndpointServer(
+  connection: ConnectionConfig,
+  endpoint: ConnectionEndpoint,
+): boolean {
+  return (
+    connection.channel === "sftp" &&
+    endpoint.channel === "sftp" &&
+    connection.server.host === endpoint.host &&
+    (connection.server.port ?? DEFAULT_SFTP_PORT) ===
+      (endpoint.port ?? DEFAULT_SFTP_PORT)
+  );
+}
+
+/** Whether `candidate` is `folder` or lies under it, compared by path text. */
+function isWithinFolder(folder: string, candidate: string): boolean {
+  const relative = path.relative(path.resolve(folder), path.resolve(candidate));
+  return (
+    relative === "" ||
+    (relative !== ".." &&
+      !relative.startsWith(`..${path.sep}`) &&
+      !path.isAbsolute(relative))
+  );
+}
+
+/**
+ * Whether an online acceptance takes the endpoint's split pair in place of the
+ * URL's directory: on an sftp URL naming the endpoint's own server, or on a
+ * file URL where both swapped folders of a filedrop endpoint are absolute paths
+ * inside the URL's folder. A pair of folder names, as `alcove invite` writes a
+ * filedrop pair, names no path, so the URL's folder governs.
+ */
+function urlAdoptsEndpointPair(
+  urlConnection: RunnableConnectionConfig,
+  endpoint: ConnectionEndpoint,
+  directories: EndpointDirectories,
+): boolean {
+  if (urlConnection.channel === "sftp")
+    return urlNamesEndpointServer(urlConnection, endpoint);
+  if (urlConnection.channel !== "filedrop" || endpoint.channel !== "filedrop")
+    return false;
+  const urlFolder = urlConnection.path;
+  return (
+    urlFolder !== undefined &&
+    [directories.inboundPath, directories.outboundPath].every(
+      (folder) =>
+        !isFiledropFolderName(folder) && isWithinFolder(urlFolder, folder),
+    )
+  );
 }
 
 /**
@@ -375,17 +474,17 @@ export interface EndpointSplitMerge {
  *
  * Merges the typed URL (channel, host, port, credentials) with the
  * credential-free endpoint's split-directory role mapping: when the endpoint
- * names a split pair, grafts the mirror-swapped pair (via
- * {@link connectionFromEndpoint}, the single swap site) and the
- * {@link SPLIT_SEED_OPTIONS} retain trio onto the URL-built connection,
- * replacing its single directory; host, port, credentials, and channel stay the
- * URL's. URL-derived `options` are preserved, with the retain trio merged on
- * top. Skipped when `--outbound-path` was passed (that explicit override wins).
+ * names a split pair the URL adopts ({@link urlAdoptsEndpointPair}), grafts
+ * the mirror-swapped pair (via {@link connectionFromEndpoint}, the single swap
+ * site) and the {@link RETAIN_MODE_OPTIONS} retain trio onto the URL-built
+ * connection, replacing its single directory; host, port, credentials, and
+ * channel stay the URL's. URL-derived `options` are preserved, with the retain
+ * trio merged on top. Skipped when `--outbound-path` was passed (that explicit
+ * override wins).
  *
  * A no-op (no `endpointDirectories`) with no endpoint, a webrtc
- * endpoint, or a single shared `path` rather than a split pair. A filedrop
- * pair of folder names ({@link isFiledropFolderName}) is a {@link UsageError}
- * naming `--outbound-path`, since only the acceptor knows where the folders are.
+ * endpoint, or a single shared `path` rather than a split pair, and, marked
+ * `endpointPairNotAdopted`, with a split pair the URL does not adopt.
  *
  * @internal exported for testing
  */
@@ -413,34 +512,18 @@ export function applyEndpointSplitDirectories(
     throw new InternalConsistencyError(
       "split endpoint names only one of inbound_path and outbound_path",
     );
+  if (!urlAdoptsEndpointPair(urlConnection, endpoint, directories))
+    return { connection: urlConnection, endpointPairNotAdopted: true };
   const { inboundPath, outboundPath } = directories;
-  if (
-    endpoint.channel === "filedrop" &&
-    (isFiledropFolderName(inboundPath) || isFiledropFolderName(outboundPath))
-  ) {
-    /* eslint-disable no-restricted-syntax -- both folder names come from the partner's invitation, so they keep the escape. */
-    throw new UsageError(
-      `the invitation names your folders "${inboundPath}" and ` +
-        `"${outboundPath}" without their paths. ` +
-        (urlConnection.channel === "sftp"
-          ? `Run again with your URL's path naming "${inboundPath}" on the ` +
-            `server, and --outbound-path=<YOUR PATH TO "${outboundPath}"> ` +
-            "--retain-files."
-          : "Run again with the path of each on this computer in place of " +
-            "the URL: " +
-            ownSplitFolderArguments(
-              `<YOUR PATH TO "${inboundPath}">`,
-              `<YOUR PATH TO "${outboundPath}">`,
-            )),
-    );
-    /* eslint-enable no-restricted-syntax */
-  }
 
   const result = structuredClone(urlConnection);
   // Retain mode (with the lockless rendezvous + timestamped names it implies) is
   // mandatory for a split directory; merge it over any URL-derived options rather
   // than replacing them, so a --connection-timeout etc. set on the URL survives.
-  const options: FileSyncOptions = { ...result.options, ...SPLIT_SEED_OPTIONS };
+  const options: FileSyncOptions = {
+    ...result.options,
+    ...RETAIN_MODE_OPTIONS,
+  };
   // Place the swapped pair per the URL's channel. Explicit per-channel branches
   // (matching diffConnectionAgainstTarget) rather than a bare else, so a future
   // RunnableConnectionConfig channel falls through to fail the schema validation
@@ -470,9 +553,6 @@ export function applyEndpointSplitDirectories(
   return { connection: result, endpointDirectories: directories };
 }
 
-/** The SFTP port a connection naming none uses. */
-const DEFAULT_SFTP_PORT = 22;
-
 /**
  * `connection` with the invitation endpoint's SFTP relay as `sftp_relay`,
  * where both are sftp and name the same server: the relay reaches only the
@@ -486,12 +566,9 @@ export function withEndpointSftpRelay<T extends ConnectionConfig>(
   endpoint: ConnectionEndpoint | undefined,
 ): T {
   if (
-    connection.channel !== "sftp" ||
     endpoint?.channel !== "sftp" ||
     endpoint.relayUrl === undefined ||
-    connection.server.host !== endpoint.host ||
-    (connection.server.port ?? DEFAULT_SFTP_PORT) !==
-      (endpoint.port ?? DEFAULT_SFTP_PORT)
+    !urlNamesEndpointServer(connection, endpoint)
   )
     return connection;
   return { ...connection, sftpRelay: endpoint.relayUrl };
