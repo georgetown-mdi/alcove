@@ -48,8 +48,8 @@ beforeEach(() => {
   vi.mocked(runProtocol).mockImplementation((async (
     options: RunProtocolOptions,
   ) => {
-    if (options.auth?.keyFilePath !== undefined)
-      saveKeyFile(options.auth.keyFilePath, {
+    if (options.auth?.keyStore !== undefined)
+      saveKeyFile(options.auth.keyStore.location, {
         sharedSecret: generateSharedSecret(),
       });
     await options.onlineSetup?.writeConfig();

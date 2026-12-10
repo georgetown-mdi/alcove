@@ -24,6 +24,7 @@ import {
   jsonResponse,
   registrationAnswer,
 } from "./relayRegistrarFake";
+import { fileKeyStore } from "../../src/keyStore";
 
 // Two 43-char base64url secrets: the one a run starts with and the one its key
 // exchange rotates to.
@@ -226,7 +227,7 @@ describe("registerRotatedRelayKey", () => {
       {
         registrar: REGISTRAR,
         preRotationSecret: PRE_ROTATION,
-        keyFilePath: keyFile,
+        keyStore: fileKeyStore(keyFile),
         maxAgeDays: 30,
       },
       { fetch: registrar.fetch, now: () => NOW },
@@ -256,7 +257,7 @@ describe("registerRotatedRelayKey", () => {
       {
         registrar: REGISTRAR,
         preRotationSecret: PRE_ROTATION,
-        keyFilePath: keyFile,
+        keyStore: fileKeyStore(keyFile),
         maxAgeDays: 30,
       },
       { fetch: registrar.fetch },
@@ -278,7 +279,7 @@ describe("registerRotatedRelayKey", () => {
       {
         registrar: REGISTRAR,
         preRotationSecret: PRE_ROTATION,
-        keyFilePath: keyFile,
+        keyStore: fileKeyStore(keyFile),
         maxAgeDays: 30,
       },
       { fetch: registrar.fetch, sleep: noSleep },
@@ -309,7 +310,7 @@ describe("registerRotatedRelayKey", () => {
       {
         registrar: REGISTRAR,
         preRotationSecret: PRE_ROTATION,
-        keyFilePath: keyFile,
+        keyStore: fileKeyStore(keyFile),
         maxAgeDays: 30,
       },
       { fetch: registrar.fetch, sleep: noSleep },
@@ -332,7 +333,7 @@ describe("retryPendingRelayRegistration", () => {
     await retryPendingRelayRegistration(
       {
         registrar: REGISTRAR,
-        keyFilePath: keyFile,
+        keyStore: fileKeyStore(keyFile),
         sharedSecret: ROTATED,
         maxAgeDays: 30,
       },
@@ -364,7 +365,7 @@ describe("retryPendingRelayRegistration", () => {
     const failure = await retryPendingRelayRegistration(
       {
         registrar: REGISTRAR,
-        keyFilePath: keyFile,
+        keyStore: fileKeyStore(keyFile),
         sharedSecret: ROTATED,
         maxAgeDays: 30,
       },
@@ -400,7 +401,7 @@ describe("retryPendingRelayRegistration", () => {
       await retryPendingRelayRegistration(
         {
           registrar: REGISTRAR,
-          keyFilePath: keyFile,
+          keyStore: fileKeyStore(keyFile),
           sharedSecret: ROTATED,
           previousSharedSecret: PRE_ROTATION,
           maxAgeDays: 30,
@@ -425,7 +426,7 @@ describe("retryPendingRelayRegistration", () => {
     const failure = await retryPendingRelayRegistration(
       {
         registrar: REGISTRAR,
-        keyFilePath: keyFile,
+        keyStore: fileKeyStore(keyFile),
         sharedSecret: ROTATED,
         maxAgeDays: 30,
       },
@@ -445,7 +446,7 @@ describe("retryPendingRelayRegistration", () => {
     const failure = await retryPendingRelayRegistration(
       {
         registrar: REGISTRAR,
-        keyFilePath: keyFile,
+        keyStore: fileKeyStore(keyFile),
         sharedSecret: ROTATED,
         maxAgeDays: 30,
       },
@@ -513,7 +514,7 @@ describe("a registrar that does not answer", () => {
       {
         registrar,
         preRotationSecret: PRE_ROTATION,
-        keyFilePath: keyFile,
+        keyStore: fileKeyStore(keyFile),
         maxAgeDays: 30,
       },
       { timeoutMs: 200, retryDelaysMs: [], ...(fetch && { fetch }) },
@@ -600,7 +601,7 @@ describe("a registrar that does not answer", () => {
     const failure = await retryPendingRelayRegistration(
       {
         registrar: localRegistrar(closedPort),
-        keyFilePath: keyFile,
+        keyStore: fileKeyStore(keyFile),
         sharedSecret: ROTATED,
         maxAgeDays: 30,
       },

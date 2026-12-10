@@ -76,6 +76,7 @@ import {
   keyFileWriteFailure,
   markArrivalWait,
   markKeyFileSavedConfigNotWritten,
+  markKeyStoreKind,
   missingReceiptWarning,
   type ArrivalWait,
   type KeyFileSavedConfigNotWritten,
@@ -94,14 +95,9 @@ import {
   reportInvitationRelayEnrollment,
 } from "./invitationRelayEnrollment";
 import { describeExchangeOutcome, zeroMatchWarning } from "./exchangeOutcome";
-import {
-  clearRotationInFlight,
-  dropPreviousSecret,
-  markRotationInFlight,
-  rotationWriteContents,
-  saveKeyFile,
-  type KeyFile,
-} from "./keyFile";
+import { rotationWriteContents, type KeyFile } from "./keyFile";
+import { keyFilePathOf, type KeyStore } from "./keyStore";
+import { keyStoreWords } from "./keyStoreWords";
 import { loadCliPsiBackend } from "./psiBackend";
 import {
   createPsiProgressDisplay,
@@ -170,9 +166,10 @@ import {
  */
 export interface AuthPersist extends Authentication {
   sharedSecret: string;
-  keyFilePath: string;
+  /** Where the run reads and writes the rotated secret. */
+  keyStore: KeyStore;
   /** Save the rotated secret with an exclusive create, refusing a key file
-   * already at {@link keyFilePath}: the online `invite` and `accept` hold no
+   * already in {@link keyStore}: the online `invite` and `accept` hold no
    * key file before the handshake, so one found there is not theirs. */
   saveKeyFileExclusively?: boolean;
   /** The caller registers the rotated secret's relay key at a relay registrar
@@ -1056,18 +1053,20 @@ async function openRunTransport(params: {
  * leaves the marker. A write failure is logged rather than
  * thrown, so it cannot replace the run's own failure.
  */
-function clearRotationInFlightMarker(
-  keyFilePath: string,
+async function clearRotationInFlightMarker(
+  keyStore: KeyStore,
   sharedSecret: string,
   log: ReturnType<typeof getLogger>,
-): void {
+): Promise<void> {
   try {
-    clearRotationInFlight(keyFilePath, sharedSecret);
+    await keyStore.clearRotationInFlight(sharedSecret);
   } catch (err) {
+    const location = redactAndRenderOperatorSuppliedText(
+      operatorSuppliedText(keyStore.location),
+    );
     log.warn(
-      `the key file at ${redactAndRenderOperatorSuppliedText(
-        operatorSuppliedText(keyFilePath),
-      )} still records this key exchange as in flight, because removing ` +
+      `${keyStoreWords(keyStore.kind).lead}${location} still records this ` +
+        "key exchange as in flight, because removing " +
         `that record failed: ${sanitizeErrorForDisplay(err)}`,
     );
   }
@@ -1176,19 +1175,19 @@ function initiatorKeepsSecretRunUsed(
 function partnerSaveFailure(
   err: unknown,
   run: RunLifecycle,
-  keyFilePath: string | undefined,
+  keyStore: KeyStore | undefined,
   nextRunHeals: boolean,
 ): Error | undefined {
   if (
     run.handshakeRole !== "initiator" ||
     !run.tokenRotated ||
-    keyFilePath === undefined ||
+    keyStore === undefined ||
     !isPartnerNextSecretStoreFailure(err)
   )
     return undefined;
   const failure = keyFileWriteFailure(
     nextRunHeals ? "partner-store" : "partner-store-no-heal",
-    keyFilePath,
+    keyStore,
   );
   return nextRunHeals
     ? failure
@@ -1231,18 +1230,14 @@ export function rotationHealWarning(secretUsed: {
  * the next secret as their current one, so the next run works as usual on
  * every channel, WebRTC included, and the failure exits 69.
  */
-function dropStoredPreviousSecret(
-  keyFilePath: string,
+async function dropStoredPreviousSecret(
+  keyStore: KeyStore,
   storedSecret: string,
-): void {
+): Promise<void> {
   try {
-    dropPreviousSecret(keyFilePath, storedSecret);
+    await keyStore.dropPreviousSecret(storedSecret);
   } catch (err) {
-    throw keyFileWriteFailure(
-      "previous-drop",
-      keyFilePath,
-      err instanceof Error ? err.message : String(err),
-    );
+    throw keyFileWriteFailure("previous-drop", keyStore, err);
   }
 }
 
@@ -1326,12 +1321,10 @@ async function authenticateRun(params: {
     channel,
   } = params;
   log.info("authenticating");
-  // Discard the (possibly whitespace-padded) keyFilePath from auth;
-  // saveKeyFile below uses trimmedKeyFilePath, which was captured and
-  // trimmed during pre-flight without mutating the caller-supplied
-  // auth object.
+  // Discard auth's key store, whose key file path may be whitespace-padded;
+  // the writes below go through build.keyStore, the one pre-flight returned.
   const {
-    keyFilePath: _ignored,
+    keyStore: _store,
     keyFileWrittenThisRun: _written,
     saveKeyFileExclusively,
     relayRegistrationFollows,
@@ -1341,9 +1334,11 @@ async function authenticateRun(params: {
     rotationInFlightSince: _marked,
     ...authParams
   } = auth;
-  // trimmedKeyFilePath is set whenever auth is set: prepareTransport trims
-  // it from auth's key-file path.
-  const keyFilePath = build.trimmedKeyFilePath!;
+  if (build.keyStore === undefined)
+    throw new InternalConsistencyError(
+      "an authenticated run was prepared with no key store",
+    );
+  const keyStore: KeyStore = build.keyStore;
   // Before the key exchange can rotate anything, and only as the responder:
   // the initiator stores first, so only a responder can be left behind by a
   // run that stops partway. A marker an earlier run left stays until a
@@ -1351,13 +1346,9 @@ async function authenticateRun(params: {
   // the secret unchanged.
   try {
     if (role === "responder")
-      markRotationInFlight(keyFilePath, auth.sharedSecret, Date.now());
+      await keyStore.markRotationInFlight(auth.sharedSecret, Date.now());
   } catch (err) {
-    throw keyFileWriteFailure(
-      "rotation-mark",
-      keyFilePath,
-      err instanceof Error ? err.message : String(err),
-    );
+    throw keyFileWriteFailure("rotation-mark", keyStore, err);
   }
   // Set synchronously before the await, so a signal arriving during the key
   // exchange reads this run's role in the store order.
@@ -1397,9 +1388,9 @@ async function authenticateRun(params: {
       history: rotationHistory ?? [],
     },
     supportedVersions({ approvedKexSuitesOnly: getFips() === 1 }),
-  ).catch((err: unknown) => {
+  ).catch(async (err: unknown) => {
     if (isTrustBoundaryFailure(classifyFailure(err)))
-      clearRotationInFlightMarker(keyFilePath, auth.sharedSecret, log);
+      await clearRotationInFlightMarker(keyStore, auth.sharedSecret, log);
     throw err;
   });
   const { nextSecretInputs, sessionKey, applyEncryption, secretUsed } =
@@ -1426,9 +1417,9 @@ async function authenticateRun(params: {
       run.partnerMayHoldNextSecret = mayHold;
     },
     ...(role === "initiator" && {
-      partnerStored: () => {
+      partnerStored: async () => {
         if (storedSecret !== undefined)
-          dropStoredPreviousSecret(keyFilePath, storedSecret);
+          await dropStoredPreviousSecret(keyStore, storedSecret);
       },
     }),
   });
@@ -1462,13 +1453,15 @@ async function authenticateRun(params: {
       }),
     };
     try {
-      // saveKeyFile is synchronous; the assignment below runs in the same
-      // microtask tick, so no signal can interleave between them. A
-      // signal handler that reads tokenRotated sees either both pre-save
-      // state (false) or both post-save state (true). Maintain this: do
-      // not insert an await between saveKeyFile and the assignment.
+      // The key file's save is synchronous and its continuation a microtask,
+      // so no signal can interleave between it and the assignment below: a
+      // signal handler reads both pre-save state or both post-save state. Do
+      // not insert another await between them. A secrets manager's save
+      // awaits the network, so a signal can arrive between the two; the
+      // standing it then reads leads to a retry, which the previous secret
+      // the initiator keeps heals whether or not the write landed.
       run.rotationStoreBegan = true;
-      saveKeyFile(keyFilePath, rotatedKeyFile, {
+      await keyStore.save(rotatedKeyFile, {
         exclusive: saveKeyFileExclusively === true,
       });
       run.tokenRotated = true;
@@ -1491,8 +1484,8 @@ async function authenticateRun(params: {
           : responderCannotHeal
             ? "responder-store-no-heal"
             : "responder-store",
-        keyFilePath,
-        err instanceof Error ? err.message : String(err),
+        keyStore,
+        err,
       );
       throw responderCannotHeal
         ? markNoHealSaveFailure(
@@ -2002,11 +1995,11 @@ export interface RunProtocolOptions {
  * writes results to output. Authentication is supplied on the separate
  * {@link RunProtocolOptions.auth} field, not embedded in `connection`.
  *
- * When `auth` is an {@link AuthPersist}, `keyFilePath` must be a non-empty,
- * non-whitespace string, checked before any credential is presented so a
- * whitespace-only path cannot silently create a file named " " in the
- * current directory. `sharedSecret` is validated by
- * {@link authenticateConnection} after the connection opens; `keyFilePath` is
+ * When `auth` is an {@link AuthPersist} whose key store is a key file, its
+ * path must be a non-empty, non-whitespace string, checked before any
+ * credential is presented so a whitespace-only path cannot silently create a
+ * file named " " in the current directory. `sharedSecret` is validated by
+ * {@link authenticateConnection} after the connection opens; the path is
  * checked only for non-emptiness, and an invalid path is caught with a plain
  * OS error at the key-file write step.
  *
@@ -2283,9 +2276,10 @@ export async function runProtocol(
       {
         standing: rotationStanding(run),
         onlineSetup: onlineSetup !== undefined,
+        keyStoreKind: auth?.keyStore.kind ?? "file",
         keyFileSavedConfigNotWritten: keyFileSavedConfigNotWritten(
           run,
-          build.trimmedKeyFilePath,
+          keyFilePathOf(build.keyStore),
           onlineSetup,
         ),
       },
@@ -2575,9 +2569,11 @@ export async function runProtocol(
         result: delivered.result,
         record: delivered.record,
         rotatedKeyFilePath:
-          run.tokenRotated && build.trimmedKeyFilePath !== undefined
-            ? path.resolve(build.trimmedKeyFilePath)
-            : undefined,
+          !run.tokenRotated || build.keyStore === undefined
+            ? undefined
+            : build.keyStore.kind === "file"
+              ? path.resolve(build.keyStore.location)
+              : build.keyStore.location,
       }),
     );
     return {
@@ -2588,15 +2584,16 @@ export async function runProtocol(
     // What the run reports and exits on. The partner's abort stays `err` for
     // what reads the abort itself: the echo gate and the disclosed record.
     const reported =
-      partnerSaveFailure(err, run, build.trimmedKeyFilePath, nextRunHeals) ??
-      err;
+      partnerSaveFailure(err, run, build.keyStore, nextRunHeals) ?? err;
     // A run whose key file was there before it started may hold an older copy.
     markArrivalWait(err, arrivalWait, {
       fromKeyFile:
         auth !== null &&
+        auth.keyStore.kind === "file" &&
         auth.saveKeyFileExclusively !== true &&
         auth.keyFileWrittenThisRun !== true,
     });
+    if (auth !== null) markKeyStoreKind(err, auth.keyStore.kind);
     // Only the online invite and accept pass an online setup.
     markTermsRefusalRun(
       err,
@@ -2730,26 +2727,26 @@ export async function runProtocol(
       run.handshakeRole === "responder" &&
       run.rotation !== undefined &&
       auth !== null &&
-      build.trimmedKeyFilePath !== undefined
+      build.keyStore !== undefined
     )
-      clearRotationInFlightMarker(
-        build.trimmedKeyFilePath,
-        auth.sharedSecret,
-        log,
-      );
+      await clearRotationInFlightMarker(build.keyStore, auth.sharedSecret, log);
     // An online setup that saved its key file and wrote no configuration
     // gets the step for that state instead of a rotation line: the
     // command boundary renders it beneath this error, and on a signal the
     // handler has already stated it.
     const setup = keyFileSavedConfigNotWritten(
       run,
-      build.trimmedKeyFilePath,
+      keyFilePathOf(build.keyStore),
       onlineSetup,
     );
     if (setup !== undefined) markKeyFileSavedConfigNotWritten(reported, setup);
     else if (!hintAlreadyEmitted) {
       const rotationLine = keyFileStateStep(
-        { standing, onlineSetup: onlineSetup !== undefined },
+        {
+          standing,
+          onlineSetup: onlineSetup !== undefined,
+          keyStoreKind: auth?.keyStore.kind ?? "file",
+        },
         {
           kind: "failed",
           errorStatesItsStep: retryRuledOut,

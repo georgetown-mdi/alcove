@@ -26,7 +26,7 @@ import {
   exchangeRunConfigWrites,
   persistFilledPayloadReceive,
 } from "../config";
-import { loadConfig } from "../config/exchangeConfig";
+import { exchangeKeyStore, loadConfig } from "../config/exchangeConfig";
 import { outcomeLineWriter } from "../exchangeOutcome";
 import { expandTilde } from "../fileUtils";
 import {
@@ -53,10 +53,10 @@ import {
   loadKeyFile,
   checkKeyFileExpiry,
   keyFileFromInvitation,
-  saveInvitedKeyFile,
   type KeyFile,
   type KeyFileExpiryStatus,
 } from "../keyFile";
+import { keyStoreWords } from "../keyStoreWords";
 import { optionalIdentity } from "../partyIdentity";
 import { loadCertificateModeIdentity } from "../certificateModeIdentity";
 import { displayExchangeDisclosure } from "../exchangeDisclosure";
@@ -388,12 +388,14 @@ export function tokenExpiringAdvisory(
   keyFilePath: string,
   now: number,
   warnThresholdDays: number | undefined,
+  reload: () => KeyFile | undefined = () =>
+    loadKeyFile(keyFilePath, { warnOnPermissive: false }),
 ): string | undefined {
   if (expiryBefore !== "expiring-soon") return undefined;
   // loadKeyFile returns undefined only for ENOENT (file gone); any other failure
   // (EACCES, malformed JSON) throws and is left to propagate to the caller rather
   // than being silently swallowed.
-  const reloaded = loadKeyFile(keyFilePath, { warnOnPermissive: false });
+  const reloaded = reload();
   if (reloaded === undefined) return undefined;
   const expiryAfter = checkKeyFileExpiry(reloaded, now, { warnThresholdDays });
   if (!shouldWarnTokenExpiring(expiryBefore, expiryAfter)) return undefined;
@@ -684,20 +686,21 @@ export async function handler(argv: Arguments): Promise<void> {
       // no secret, so --invitation supplies it: the code is decoded here
       // (fail-closed on checksum, schema, or expiry; an existing key file is
       // refused) and the run uses the decoded key from memory. Its key file is
-      // written only once every local refusal below has passed.
+      // written only once every local refusal below has passed. A
+      // configuration naming a key_store keeps the key there, and the key file
+      // at --key-file is not read.
+      const keyStore = exchangeKeyStore(options);
+      await keyStore.open();
       let invitedKeyFile: KeyFile | undefined;
       if (invitation !== undefined) {
-        invitedKeyFile = await keyFileFromInvitation(
-          invitation,
-          options.keyFile,
-        );
+        invitedKeyFile = await keyFileFromInvitation(invitation, keyStore);
       }
 
       const {
         connection,
         authentication: loadedAuthentication,
         ...exchangeDataSpec
-      } = loadConfig(options, invitedKeyFile);
+      } = loadConfig(options, invitedKeyFile, keyStore);
 
       // The registration signs with authentication.sharedSecret, the secret
       // loaded before the run: the rotation rewrites the key file, not this object.
@@ -717,7 +720,7 @@ export async function handler(argv: Arguments): Promise<void> {
           result = await registerRotatedRelayKey({
             registrar: relayRegistrar,
             preRotationSecret: authentication.sharedSecret,
-            keyFilePath: authentication.keyFilePath,
+            keyStore,
             maxAgeDays: relayMaxAgeDays,
           });
         } catch (err) {
@@ -895,7 +898,7 @@ export async function handler(argv: Arguments): Promise<void> {
       // run it refuses leaves no key file behind.
       if (invitedKeyFile !== undefined) {
         assertWakeCallFormable(connection);
-        saveInvitedKeyFile(options.keyFile, invitedKeyFile);
+        await keyStore.saveInvited(invitedKeyFile);
       }
 
       // A rotation an earlier run made that the relay registrar did not confirm
@@ -903,18 +906,17 @@ export async function handler(argv: Arguments): Promise<void> {
       // contact with the partner: a relay that holds a key this run cannot mint
       // under stops the run while the shared secret is still unchanged.
       if (relayRegistrar !== undefined) {
-        const pendingSince = loadKeyFile(authentication.keyFilePath, {
-          warnOnPermissive: false,
-        })?.relayRegistrationPendingSince;
+        const pendingSince = (await keyStore.load({ warnOnPermissive: false }))
+          ?.relayRegistrationPendingSince;
         if (pendingSince !== undefined) {
           log.info(
-            `the key file records a relay key registration not confirmed ` +
-              `since ${pendingSince}; confirming it with ` +
-              `${relayRegistrarLabel(relayRegistrar)} before dialing`,
+            `the ${keyStoreWords(keyStore.kind).noun} records a relay key ` +
+              `registration not confirmed since ${pendingSince}; confirming ` +
+              `it with ${relayRegistrarLabel(relayRegistrar)} before dialing`,
           );
           const confirmed = await retryPendingRelayRegistration({
             registrar: relayRegistrar,
-            keyFilePath: authentication.keyFilePath,
+            keyStore,
             sharedSecret: authentication.sharedSecret,
             previousSharedSecret: authentication.previousSharedSecret,
             maxAgeDays: relayMaxAgeDays,
@@ -983,7 +985,7 @@ export async function handler(argv: Arguments): Promise<void> {
           }),
           onTermsChange: termsChangeHandler({
             configPath: options.configFile,
-            keyPath: authentication.keyFilePath,
+            keyStore,
             interactive,
             log,
           }),
@@ -1013,11 +1015,16 @@ export async function handler(argv: Arguments): Promise<void> {
       // tokenExpiringAdvisory, which re-reads the on-disk token.
       let advisory: string | undefined;
       try {
+        const storedAfter =
+          expiryBefore === "expiring-soon"
+            ? await keyStore.load({ warnOnPermissive: false })
+            : undefined;
         advisory = tokenExpiringAdvisory(
           expiryBefore,
-          authentication.keyFilePath,
+          keyStore.location,
           Date.now(),
           warnThresholdDays,
+          () => storedAfter,
         );
       } catch (err) {
         // The advisory is best-effort. A re-read failure here (the file became
@@ -1025,7 +1032,7 @@ export async function handler(argv: Arguments): Promise<void> {
         // validated it) is non-fatal -- record it at debug rather than let it mask
         // the exchange's own outcome reported below.
         log.debug(
-          "could not re-read the key file for the token-expiry advisory:",
+          `could not re-read the ${keyStoreWords(keyStore.kind).noun} for the token-expiry advisory:`,
           sanitizeErrorForDisplay(err),
         );
       }

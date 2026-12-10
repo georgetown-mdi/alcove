@@ -20,6 +20,7 @@ import { serverAuth } from "../sftpServer/testContext";
 import type { InProcessSftpServer } from "../sftpServer/types";
 import { inProcessOnly } from "../sftpBackendGate";
 import { preparedFor } from "../support";
+import { fileKeyStore } from "../../src/keyStore";
 
 // What an operator is told after a mid-exchange message write the transport
 // could not settle, and whether what they are told works.
@@ -175,7 +176,10 @@ async function runAttempt(options: AttemptOptions): Promise<AttemptOutcome> {
     async () => {
       const receiver = runProtocol({
         connection: serverBlock(srv.handle.usera),
-        auth: { sharedSecret: secretR, keyFilePath: keyFiles.receiver },
+        auth: {
+          sharedSecret: secretR,
+          keyStore: fileKeyStore(keyFiles.receiver),
+        },
         prepared: preparedFor("Receiver", RECEIVER_ROWS),
         output: outR,
         verbosity: -1,
@@ -184,7 +188,10 @@ async function runAttempt(options: AttemptOptions): Promise<AttemptOutcome> {
       });
       const sender = runProtocol({
         connection: serverBlock(srv.handle.userb),
-        auth: { sharedSecret: secretS, keyFilePath: keyFiles.sender },
+        auth: {
+          sharedSecret: secretS,
+          keyStore: fileKeyStore(keyFiles.sender),
+        },
         prepared: preparedFor("Sender", SENDER_ROWS),
         output: outS,
         verbosity: -1,

@@ -82,6 +82,26 @@ test("metadata and standardization are optional", () => {
   expect(result.success).toBe(true);
 });
 
+test("key_store is optional and parses to keyStore", () => {
+  expect(parseExchangeSpec(minimalSpec).keyStore).toBeUndefined();
+  expect(
+    parseExchangeSpec({
+      ...minimalSpec,
+      key_store: {
+        backend: "vault",
+        address: "https://vault.example.org:8200",
+        path: "alcove/agency-b",
+        auth: { method: "kubernetes", role: "alcove-agency-b" },
+      },
+    }).keyStore,
+  ).toEqual({
+    backend: "vault",
+    address: "https://vault.example.org:8200",
+    path: "alcove/agency-b",
+    auth: { method: "kubernetes", role: "alcove-agency-b" },
+  });
+});
+
 test("expectedPartnerDeduplicate: the terms-side commitment round-trips both booleans", () => {
   // The acceptance's terms-side binding: a top-level, per-party field (camelCase
   // parsed, snake_case on disk). `false` is a real declaration -- the one a

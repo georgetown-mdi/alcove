@@ -790,6 +790,17 @@ export {
 } from "./config/signing";
 export type { SigningConfig } from "./config/signing";
 export {
+  DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE,
+  DEFAULT_VAULT_KUBERNETES_AUTH_MOUNT,
+  DEFAULT_VAULT_KV_MOUNT,
+  safeParseKeyStoreConfig,
+} from "./config/keyStore";
+export type {
+  KeyStoreConfig,
+  VaultKeyStoreConfig,
+  VaultKubernetesAuth,
+} from "./config/keyStore";
+export {
   SIGNING_CERTIFICATE_VERSION,
   SIGNING_IDENTITY_VERSION,
   assertSigningKeyHandle,

@@ -24,6 +24,7 @@ import {
   saveInvitedKeyFile,
   saveKeyFile,
 } from "../../src/keyFile";
+import { fileKeyStore } from "../../src/keyStore";
 
 // 43-char base64url token satisfying the sharedSecret format constraint.
 const TOKEN = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -170,7 +171,7 @@ test("keyFileFromInvitation decodes the token's secret and expiry and writes not
   const keyPath = path.join(dir, ".alcove.key");
   const expires = new Date(Date.now() + 3_600_000).toISOString();
   const encoded = await encodeInvitation(inviteToken(expires));
-  expect(await keyFileFromInvitation(encoded, keyPath)).toEqual({
+  expect(await keyFileFromInvitation(encoded, fileKeyStore(keyPath))).toEqual({
     sharedSecret: INVITE_SECRET,
     expires,
   });
@@ -181,7 +182,10 @@ test("saveInvitedKeyFile writes the decoded key owner-only", async () => {
   const keyPath = path.join(dir, ".alcove.key");
   const expires = new Date(Date.now() + 3_600_000).toISOString();
   const encoded = await encodeInvitation(inviteToken(expires));
-  saveInvitedKeyFile(keyPath, await keyFileFromInvitation(encoded, keyPath));
+  saveInvitedKeyFile(
+    keyPath,
+    await keyFileFromInvitation(encoded, fileKeyStore(keyPath)),
+  );
   expect(loadKeyFile(keyPath)).toEqual({
     sharedSecret: INVITE_SECRET,
     expires,
@@ -198,7 +202,8 @@ test("keyFileFromInvitation resolves an @path invitation reference", async () =>
   const encoded = await encodeInvitation(inviteToken());
   fs.writeFileSync(codePath, `${encoded}\n`);
   expect(
-    (await keyFileFromInvitation(`@${codePath}`, keyPath)).sharedSecret,
+    (await keyFileFromInvitation(`@${codePath}`, fileKeyStore(keyPath)))
+      .sharedSecret,
   ).toBe(INVITE_SECRET);
 });
 
@@ -210,12 +215,12 @@ test("keyFileFromInvitation errors when a key file already exists and leaves it 
   const existing = JSON.stringify({ sharedSecret: TOKEN }) + "\n";
   fs.writeFileSync(keyPath, existing);
   const encoded = await encodeInvitation(inviteToken());
-  await expect(keyFileFromInvitation(encoded, keyPath)).rejects.toBeInstanceOf(
-    UsageError,
-  );
-  await expect(keyFileFromInvitation(encoded, keyPath)).rejects.toThrow(
-    "already exists",
-  );
+  await expect(
+    keyFileFromInvitation(encoded, fileKeyStore(keyPath)),
+  ).rejects.toBeInstanceOf(UsageError);
+  await expect(
+    keyFileFromInvitation(encoded, fileKeyStore(keyPath)),
+  ).rejects.toThrow("already exists");
   expect(fs.readFileSync(keyPath, "utf8")).toBe(existing);
 });
 
@@ -224,7 +229,7 @@ test("saveInvitedKeyFile refuses a key file written after the decode, leaving it
   // write. The exclusive create refuses with the pre-check's own message.
   const keyPath = path.join(dir, ".alcove.key");
   const encoded = await encodeInvitation(inviteToken());
-  const decoded = await keyFileFromInvitation(encoded, keyPath);
+  const decoded = await keyFileFromInvitation(encoded, fileKeyStore(keyPath));
   const concurrentWriterContent =
     JSON.stringify({ sharedSecret: TOKEN }) + "\n";
   fs.writeFileSync(keyPath, concurrentWriterContent);
@@ -242,7 +247,7 @@ test("saveInvitedKeyFile refuses a key file written after the decode, leaving it
 test("keyFileFromInvitation fails closed on a malformed code", async () => {
   const keyPath = path.join(dir, ".alcove.key");
   await expect(
-    keyFileFromInvitation("not-a-valid-invitation", keyPath),
+    keyFileFromInvitation("not-a-valid-invitation", fileKeyStore(keyPath)),
   ).rejects.toBeInstanceOf(UsageError);
   expect(fs.existsSync(keyPath)).toBe(false);
 });
@@ -257,9 +262,9 @@ test("keyFileFromInvitation fails closed on an expired code", async () => {
   vi.useFakeTimers();
   try {
     vi.setSystemTime(new Date(realNow + 120_000));
-    await expect(keyFileFromInvitation(encoded, keyPath)).rejects.toThrow(
-      expires,
-    );
+    await expect(
+      keyFileFromInvitation(encoded, fileKeyStore(keyPath)),
+    ).rejects.toThrow(expires);
   } finally {
     vi.useRealTimers();
   }
@@ -472,7 +477,7 @@ test("loadKeyFile rejects a marker that is not an ISO 8601 datetime", () => {
 
 test("rotationInFlightNotice names the instant, the new-invitation remedy, and the confirm-first step", () => {
   const notice = rotationInFlightNotice(
-    "/srv/alcove/.alcove.key",
+    fileKeyStore("/srv/alcove/.alcove.key"),
     "2026-03-01T12:00:00.000Z",
   );
   expect(notice).toContain("/srv/alcove/.alcove.key");
@@ -729,7 +734,7 @@ test("a re-invite's key file holds no previous secret and no history", async () 
   const keyPath = path.join(dir, ".alcove.key");
   const keyFile = await keyFileFromInvitation(
     await encodeInvitation(inviteToken()),
-    keyPath,
+    fileKeyStore(keyPath),
   );
   saveInvitedKeyFile(keyPath, keyFile);
   const written = loadKeyFile(keyPath);

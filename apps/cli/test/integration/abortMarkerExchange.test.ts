@@ -89,6 +89,7 @@ import {
   sftpServer,
 } from "../sftpServer/testContext";
 import { preparedFor } from "../support";
+import { fileKeyStore } from "../../src/keyStore";
 
 const srv = sftpServer();
 
@@ -184,7 +185,7 @@ async function runAbortScenario(
       Promise.allSettled([
         runProtocol({
           connection: makeConfig(),
-          auth: { sharedSecret: secretA, keyFilePath: keyA },
+          auth: { sharedSecret: secretA, keyStore: fileKeyStore(keyA) },
           prepared: preparedFor(IDENTITY_A, ROWS_A),
           output: outputs.a,
           verbosity: -1,
@@ -192,7 +193,7 @@ async function runAbortScenario(
         }),
         runProtocol({
           connection: makeConfig(),
-          auth: { sharedSecret: secretB, keyFilePath: keyB },
+          auth: { sharedSecret: secretB, keyStore: fileKeyStore(keyB) },
           prepared: preparedFor(IDENTITY_B, ROWS_B),
           output: outputs.b,
           verbosity: -1,

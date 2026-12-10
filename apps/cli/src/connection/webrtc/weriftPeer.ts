@@ -36,6 +36,7 @@ import {
   readIceStats,
   relaysLeftOutDetails,
 } from "./iceDiagnostics";
+import { keyStoreWords, type KeyStoreKind } from "../../keyStoreWords";
 
 import type {
   BrokerClient,
@@ -418,6 +419,8 @@ export interface WebRtcPeerOptions {
    * inviter ignores it.
    */
   previousSharedSecret?: string;
+  /** The store holding {@link previousSharedSecret}; the key file when absent. */
+  previousSecretKeptIn?: KeyStoreKind;
   /** ICE servers, already resolved. Empty or absent selects werift's default. */
   iceServers?: Array<RTCIceServer>;
   /**
@@ -1228,8 +1231,9 @@ async function openUnderBothSecrets(
   options: WebRtcPeerOptions,
   previousSharedSecret: string,
 ): Promise<WebRtcPeerSession> {
+  const { noun } = keyStoreWords(options.previousSecretKeptIn ?? "file");
   log.info(
-    "the key file holds the shared secret from before a run that stopped " +
+    `the ${noun} holds the shared secret from before a run that stopped ` +
       "partway, so this run also looks for your partner under that secret",
   );
   let registered = false;

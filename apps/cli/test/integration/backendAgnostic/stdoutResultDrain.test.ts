@@ -13,6 +13,7 @@ import {
 import { annotatedExitCode } from "../../../src/util/exit";
 import { captureFd3 } from "../../eventStreamTestSupport";
 import { preparedFor } from "../../support";
+import { fileKeyStore } from "../../../src/keyStore";
 
 /**
  * What a completed run does when the reader of its stdout result stops taking
@@ -111,7 +112,10 @@ test("a reader that stops mid-result fails the run at 73 rather than reporting o
         Promise.allSettled([
           runProtocol({
             connection: makeConfig(),
-            auth: { sharedSecret: INITIAL_SECRET, keyFilePath: keyA },
+            auth: {
+              sharedSecret: INITIAL_SECRET,
+              keyStore: fileKeyStore(keyA),
+            },
             prepared: preparedFor("Party A"),
             output: undefined,
             verbosity: -1,
@@ -120,7 +124,10 @@ test("a reader that stops mid-result fails the run at 73 rather than reporting o
           }),
           runProtocol({
             connection: makeConfig(),
-            auth: { sharedSecret: INITIAL_SECRET, keyFilePath: keyB },
+            auth: {
+              sharedSecret: INITIAL_SECRET,
+              keyStore: fileKeyStore(keyB),
+            },
             prepared: preparedFor("Party B"),
             output: path.join(work, "b-out"),
             verbosity: -1,

@@ -93,6 +93,7 @@ import {
   transportTeardownCeilingMs,
 } from "../../src/transportTeardown";
 import { recordProcessExit } from "../exitCapture";
+import { fileKeyStore } from "../../src/keyStore";
 
 // 32 zero bytes in base64url (43 chars, no padding).
 const TOKEN_A = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -183,7 +184,7 @@ test("a SIGINT interrupt under --event-stream emits no terminal event", async ()
       path: dropDir,
       options: { pollIntervalMs: 1, peerTimeoutMs: 5_000 },
     },
-    auth: { sharedSecret: TOKEN_A, keyFilePath: keyFile },
+    auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFile) },
     prepared: minimalPrepared,
     output: undefined,
     verbosity: -1,
@@ -247,7 +248,7 @@ test("an interrupt drops the live progress line before it logs anything", async 
       path: dropDir,
       options: { pollIntervalMs: 1, peerTimeoutMs: 5_000 },
     },
-    auth: { sharedSecret: TOKEN_A, keyFilePath: keyFile },
+    auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFile) },
     prepared: minimalPrepared,
     output: undefined,
     verbosity: -1,
@@ -292,7 +293,7 @@ async function deliverSignals(
         path: dropDir,
         options: { pollIntervalMs: 1, peerTimeoutMs: 5_000 },
       },
-      auth: { sharedSecret: TOKEN_A, keyFilePath: keyFile },
+      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFile) },
       prepared: minimalPrepared,
       output: undefined,
       verbosity: -1,
@@ -374,7 +375,7 @@ test("a slow cleanup says so once, and a second Ctrl-C during it exits 130 witho
       },
       auth: {
         sharedSecret: TOKEN_A,
-        keyFilePath: path.join(tmpDir, "slow-cleanup.key"),
+        keyStore: fileKeyStore(path.join(tmpDir, "slow-cleanup.key")),
       },
       prepared: minimalPrepared,
       output: undefined,

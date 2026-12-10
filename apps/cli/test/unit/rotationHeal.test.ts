@@ -118,6 +118,7 @@ import { loadKeyFile, saveKeyFile, type KeyFile } from "../../src/keyFile";
 import { runProtocol } from "../../src/protocol";
 import type { EventStreamEmitter } from "../../src/eventStream";
 import { exitCodeForError } from "../../src/util/exit";
+import { fileKeyStore } from "../../src/keyStore";
 
 // 32 zero bytes, and 32 0x01 bytes, in base64url.
 const SECRET_X = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -204,7 +205,7 @@ async function runBoth(
       auth: {
         sharedSecret: keyFile.sharedSecret,
         expires: keyFile.expires,
-        keyFilePath,
+        keyStore: fileKeyStore(keyFilePath),
         previousSharedSecret: keyFile.previousSharedSecret,
         previousExpires: keyFile.previousExpires,
         rotationHistory: keyFile.rotationHistory,

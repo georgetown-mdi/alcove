@@ -19,6 +19,7 @@ import {
   type ProtocolConnectionConfig,
 } from "../../../src/protocol";
 import { firstNameTerms } from "../../support";
+import { fileKeyStore } from "../../../src/keyStore";
 
 // Two CLI parties run a real file-drop exchange. The sending party's metadata
 // is switched once the PSI round begins, after both parties agreed on terms
@@ -138,7 +139,10 @@ async function runWithSentMetadata(
       Promise.allSettled([
         runProtocol({
           connection: connection(),
-          auth: { sharedSecret: INITIAL_SECRET, keyFilePath: keyReceiver },
+          auth: {
+            sharedSecret: INITIAL_SECRET,
+            keyStore: fileKeyStore(keyReceiver),
+          },
           prepared: receiver(),
           output: path.join(work, "receiver-out"),
           verbosity: -1,
@@ -146,7 +150,10 @@ async function runWithSentMetadata(
         }),
         runProtocol({
           connection: connection(),
-          auth: { sharedSecret: INITIAL_SECRET, keyFilePath: keySender },
+          auth: {
+            sharedSecret: INITIAL_SECRET,
+            keyStore: fileKeyStore(keySender),
+          },
           prepared: sender.prepared,
           output: path.join(work, "sender-out"),
           verbosity: -1,

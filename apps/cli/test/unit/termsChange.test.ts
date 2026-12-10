@@ -47,6 +47,7 @@ import { handler as applyHandler } from "../../src/commands/apply";
 import { saveConfig } from "../../src/config";
 import { buildErrorEvent, classifyTerminalError } from "../../src/eventStream";
 import { saveKeyFile } from "../../src/keyFile";
+import { fileKeyStore } from "../../src/keyStore";
 import { termsChangeHandler, termsProposalPath } from "../../src/termsChange";
 import { exitCodeForError } from "../../src/util/exit";
 import { promptConfirm, promptConfirmOrClosed } from "../../src/util/prompt";
@@ -137,7 +138,7 @@ async function settle(
 ): Promise<{ error: unknown; stderr: string }> {
   const handler = termsChangeHandler({
     configPath: setup.config,
-    keyPath: setup.key,
+    keyStore: fileKeyStore(setup.key),
     interactive,
     log: getLogger("exchange"),
   });
@@ -359,7 +360,7 @@ async function exchangeWithPartner(
         psiLibrary,
         onTermsChange: termsChangeHandler({
           configPath: setup.config,
-          keyPath: setup.key,
+          keyStore: fileKeyStore(setup.key),
           interactive,
           log: getLogger("exchange"),
         }),

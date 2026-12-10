@@ -22,6 +22,7 @@ import {
   PLACEHOLDER_SSH_USERNAME,
   prepareForExchange,
   sanitizeErrorForDisplay,
+  serializeKeyFile,
   snakeizeKeys,
   termsAsTheRunStatedThem,
 } from "@alcove/core";
@@ -73,6 +74,7 @@ import { PLACEHOLDER_IDENTITY } from "../../../src/partyIdentity";
 import { renderConfigTemplate } from "../../../src/configTemplate";
 import { streamOf, ttyStream, withStdin } from "../../stdinStream";
 import { captureProcessExit } from "../../exitCapture";
+import { fakeVault, type FakeVault } from "../../fakeVault";
 import { withExitCode } from "../../../src/util/exit";
 import { ERROR_CLASS_EXIT_CODES } from "../../exitCodeCases";
 
@@ -355,7 +357,7 @@ test.each([
     expect(result.authentication.sharedSecret).toBe(TOKEN_A);
     expect(
       preflightKeyFilePath(
-        result.authentication.keyFilePath,
+        result.authentication.keyStore.location,
         getLogger("test"),
       ),
     ).toBe(keyFile);
@@ -530,7 +532,7 @@ test("returns connection and injects sharedSecret from key file", () => {
   const result = loadConfig(baseOptions());
   expect(result.connection.channel).toBe("sftp");
   expect(result.authentication.sharedSecret).toBe(TOKEN_A);
-  expect(result.authentication.keyFilePath).toBe(keyFile);
+  expect(result.authentication.keyStore.location).toBe(keyFile);
 });
 
 test("injects expires from key file when present", () => {
@@ -845,7 +847,7 @@ test("filedrop config injects sharedSecret from key file", () => {
   const result = loadConfig(baseOptions());
   expect(result.connection.channel).toBe("filedrop");
   expect(result.authentication.sharedSecret).toBe(TOKEN_A);
-  expect(result.authentication.keyFilePath).toBe(keyFile);
+  expect(result.authentication.keyStore.location).toBe(keyFile);
 });
 
 // --- connection_per_poll ignored-warning -------------------------------------
@@ -4221,4 +4223,80 @@ test("handler: --server-provision replaces the config's block, its @path bearer 
     exitSpy.mockRestore();
     vi.unstubAllGlobals();
   }
+});
+
+// --- key_store: the shared secret kept in Vault ----------------------------
+
+function keyStoreRun(): { argv: Arguments; vault: FakeVault } {
+  const tokenFile = path.join(dir, "sa-token");
+  fs.writeFileSync(tokenFile, "eyJfake-service-account-token\n");
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      ...minimalFiledropConfig,
+      key_store: {
+        backend: "vault",
+        address: "https://vault.example.org:8200",
+        path: "alcove/agency-b",
+        auth: {
+          method: "kubernetes",
+          role: "alcove-agency-b",
+          service_account_token: `@${tokenFile}`,
+        },
+      },
+    }),
+  );
+  const input = path.join(dir, "in.csv");
+  fs.writeFileSync(input, "ssn\n123456789\n");
+  const vault = fakeVault();
+  vi.stubGlobal("fetch", vault.fetch);
+  return {
+    argv: {
+      _: [],
+      $0: "alcove",
+      input,
+      "config-file": configFile,
+      "key-file": keyFile,
+      "log-level": "silent",
+    } as unknown as Arguments,
+    vault,
+  };
+}
+
+test("handler: a key_store config runs with the secret Vault holds and writes no key file", async () => {
+  const { argv, vault } = keyStoreRun();
+  vault.seed(serializeKeyFile({ sharedSecret: TOKEN_B }));
+  vi.mocked(runProtocol).mockReset();
+  vi.mocked(runProtocol).mockResolvedValueOnce({ outcome: "completed" });
+  try {
+    await handler(argv);
+    const auth = vi.mocked(runProtocol).mock.calls[0][0].auth;
+    expect(auth?.sharedSecret).toBe(TOKEN_B);
+    expect(auth?.keyStore?.kind).toBe("vault");
+    expect(fs.existsSync(keyFile)).toBe(false);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("handler: a key_store holding no key exits 64 and names the store, not the key file beside the config", async () => {
+  const { argv } = keyStoreRun();
+  saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+  try {
+    await expectExchangeExit(argv, 64);
+    expect(mockState.errors.join("\n")).toContain(
+      "the Vault secret secret/alcove/agency-b at https://vault.example.org:8200 holds no key.",
+    );
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("loadConfig: a key_store config read without its stored key is refused", () => {
+  keyStoreRun();
+  vi.unstubAllGlobals();
+  saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+  expect(() => loadConfig({ configFile, keyFile })).toThrow(
+    /keeps the shared secret in Vault \(key_store\), which only .alcove exchange. reads/,
+  );
 });

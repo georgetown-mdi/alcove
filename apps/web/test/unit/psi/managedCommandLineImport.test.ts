@@ -744,6 +744,23 @@ describe("refusing what this app cannot hold", () => {
     expect(message).not.toContain("partner_program");
   });
 
+  test("a key_store block is refused by name, and nothing it states is shown", () => {
+    const message = refusal(
+      stringifyYaml({
+        ...(snakeizeKeys(commandLineDocument()) as Record<string, unknown>),
+        key_store: {
+          backend: "vault",
+          address: "https://vault.example.org:8200",
+          path: "alcove/agency-b",
+          auth: { method: "kubernetes", role: "alcove-agency-b" },
+        },
+      }),
+    );
+
+    expect(message).toContain("key_store");
+    expect(message).not.toContain("vault.example.org");
+  });
+
   test("a key outside the schema under the server block is refused, not trimmed", () => {
     const message = refusal(configTextHoldingKey("mysteryKey", "server"));
 

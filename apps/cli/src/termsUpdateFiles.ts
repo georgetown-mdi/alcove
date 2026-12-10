@@ -23,7 +23,9 @@ import {
   type ConfigLinkageSource,
 } from "./config";
 import { writeFileOwnerOnly } from "./fileUtils";
-import { checkKeyFileExpiry, loadKeyFile } from "./keyFile";
+import { checkKeyFileExpiry, loadKeyFile, type KeyFile } from "./keyFile";
+import type { KeyStore } from "./keyStore";
+import { keyStoreFailureOf, type KeyStoreKind } from "./keyStoreWords";
 import { parseSensitiveYaml } from "./sensitiveFile";
 
 /** A refusal naming an operator's file, the path marked as theirs. */
@@ -108,13 +110,72 @@ export function readPartnershipConfig(configPath: string): ExchangeSpec {
   }
 }
 
+/** What a store holding no key, and one whose secret expired, state. */
+const UNUSABLE_KEY: {
+  readonly [K in KeyStoreKind]: {
+    missingLead: string;
+    missing: string;
+    reestablish: string;
+  };
+} = {
+  file: {
+    missingLead: "no key file at ",
+    missing: "." + ESTABLISHED_PARTNERSHIP_REMEDY,
+    reestablish:
+      "remove the key file on both sides, then one party runs 'alcove " +
+      "invite' and the other 'alcove accept'.",
+  },
+  vault: {
+    missingLead: "",
+    missing:
+      " holds no key to authenticate a terms update. Store the " +
+      "partnership's key there, then run the command again.",
+    reestablish:
+      "delete the secret, then run 'alcove exchange --invitation " +
+      "INVITATION' with a new invitation from your partner.",
+  },
+};
+
+function malformedKeyRefusal(location: string, err: unknown): UsageError {
+  return refusalAbout(
+    "key file at ",
+    location,
+    ` is malformed: ${err instanceof Error ? err.message : String(err)}`,
+  );
+}
+
+/**
+ * The shared secret in `keyFile`, read from `location` in a store of `kind`.
+ *
+ * @throws {UsageError} where there is no key, or its secret has expired: an
+ *   expired secret is one no exchange can use, so the partnership is
+ *   re-established rather than updated.
+ */
+function partnershipSecretIn(
+  keyFile: KeyFile | undefined,
+  kind: KeyStoreKind,
+  location: string,
+): string {
+  const unusable = UNUSABLE_KEY[kind];
+  if (keyFile === undefined)
+    throw refusalAbout(unusable.missingLead, location, unusable.missing);
+  if (checkKeyFileExpiry(keyFile, Date.now()) === "expired")
+    throw refusalAbout(
+      "the shared secret in ",
+      location,
+      ` expired at ${keyFile.expires ?? "(unknown)"}, so it cannot ` +
+        "authenticate a terms update. Re-establish the partnership instead: " +
+        unusable.reestablish,
+    );
+  return keyFile.sharedSecret;
+}
+
 /**
  * The shared secret in the key file at `keyPath`, the one both parties hold
  * and a terms update is authenticated under.
  *
  * @throws {UsageError} where no key file is there, it is malformed, or its
- *   secret has expired: an expired secret is one no exchange can use, so the
- *   partnership is re-established rather than updated.
+ *   secret has expired.
  */
 export function readPartnershipSecret(keyPath: string): string {
   let keyFile;
@@ -122,28 +183,27 @@ export function readPartnershipSecret(keyPath: string): string {
     keyFile = loadKeyFile(keyPath);
   } catch (err) {
     if (err instanceof UsageError) throw err;
-    throw refusalAbout(
-      "key file at ",
-      keyPath,
-      ` is malformed: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    throw malformedKeyRefusal(keyPath, err);
   }
-  if (keyFile === undefined)
-    throw refusalAbout(
-      "no key file at ",
-      keyPath,
-      "." + ESTABLISHED_PARTNERSHIP_REMEDY,
-    );
-  if (checkKeyFileExpiry(keyFile, Date.now()) === "expired")
-    throw refusalAbout(
-      "the shared secret in ",
-      keyPath,
-      ` expired at ${keyFile.expires ?? "(unknown)"}, so it cannot ` +
-        "authenticate a terms update. Re-establish the partnership instead: " +
-        "remove the key file on both sides, then one party runs 'alcove " +
-        "invite' and the other 'alcove accept'.",
-    );
-  return keyFile.sharedSecret;
+  return partnershipSecretIn(keyFile, "file", keyPath);
+}
+
+/**
+ * The shared secret in `keyStore`, as {@link readPartnershipSecret} reads it
+ * from a key file. A store's own failure to read passes through.
+ */
+export async function readStoredPartnershipSecret(
+  keyStore: KeyStore,
+): Promise<string> {
+  let keyFile;
+  try {
+    keyFile = await keyStore.load();
+  } catch (err) {
+    if (err instanceof UsageError || keyStoreFailureOf(err) !== undefined)
+      throw err;
+    throw malformedKeyRefusal(keyStore.location, err);
+  }
+  return partnershipSecretIn(keyFile, keyStore.kind, keyStore.location);
 }
 
 /** The name of the file a terms update made at `at` is saved to:

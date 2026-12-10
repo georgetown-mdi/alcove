@@ -49,7 +49,8 @@ import {
 } from "./invitationDisplay";
 import { DEFAULT_KEY_PATH } from "./keyFile";
 import { recordTermsChangeNotTaken } from "./termsChangeNotTaken";
-import { readPartnershipSecret } from "./termsUpdateFiles";
+import { keyFilePathOf, type KeyStore } from "./keyStore";
+import { readStoredPartnershipSecret } from "./termsUpdateFiles";
 import { promptConfirm } from "./util/prompt";
 
 /**
@@ -61,17 +62,21 @@ export function termsProposalPath(configPath: string): string {
   return path.join(dir, `${name}.proposed-terms`);
 }
 
-/** The `alcove apply` invocation that applies the proposal for `paths`. */
+/**
+ * The `alcove apply` invocation that applies the proposal for `paths`; a
+ * `keyPath` of `undefined` is a key kept outside a key file, so no
+ * `--key-file` is named.
+ */
 export function applyCommand(paths: {
   configPath: string;
-  keyPath: string;
+  keyPath: string | undefined;
   proposalPath: string;
 }): string {
   const flags = [
     ...(paths.configPath === DEFAULT_CONFIG_PATH
       ? []
       : [`--config-file ${paths.configPath}`]),
-    ...(paths.keyPath === DEFAULT_KEY_PATH
+    ...(paths.keyPath === undefined || paths.keyPath === DEFAULT_KEY_PATH
       ? []
       : [`--key-file ${paths.keyPath}`]),
   ];
@@ -150,7 +155,11 @@ const NOT_CONTINUABLE_REFUSAL =
  */
 function proposalRefusal(
   change: TermsChange,
-  paths: { configPath: string; keyPath: string; proposalPath: string },
+  paths: {
+    configPath: string;
+    keyPath: string | undefined;
+    proposalPath: string;
+  },
 ): OperatorConfigError {
   const refused = messageWithOperatorText`${change.continuable ? UNATTENDED_REFUSAL : NOT_CONTINUABLE_REFUSAL} Your partner's terms were written to ${operatorSuppliedText(
     paths.proposalPath,
@@ -198,7 +207,7 @@ function notTaken<E extends Error>(
  *   continues under them. A no refuses, and nothing is written.
  * - otherwise: writes the partner's terms as a terms update beside the
  *   configuration ({@link termsProposalPath}), authenticated under the
- *   shared secret in `keyPath`, and refuses naming the `alcove apply`
+ *   shared secret in `keyStore`, and refuses naming the `alcove apply`
  *   command that applies it.
  *
  * Each refusal is an {@link OperatorConfigError} composed of this party's own
@@ -207,11 +216,11 @@ function notTaken<E extends Error>(
  */
 export function termsChangeHandler(params: {
   configPath: string;
-  keyPath: string;
+  keyStore: KeyStore;
   interactive: boolean;
   log: ReturnType<typeof getLogger>;
 }): (change: TermsChange) => Promise<void> {
-  const { configPath, keyPath, interactive, log } = params;
+  const { configPath, keyStore, interactive, log } = params;
   return async (change) => {
     const emit = consentSurfaceSink({
       log,
@@ -272,12 +281,12 @@ export function termsChangeHandler(params: {
     const proposalPath = termsProposalPath(configPath);
     const proposal = await encodeTermsUpdate(
       { linkageTerms: change.partnerTerms },
-      readPartnershipSecret(keyPath),
+      await readStoredPartnershipSecret(keyStore),
     );
     writeFileOwnerOnly(proposalPath, `${proposal}\n`);
     throw proposalRefusal(change, {
       configPath,
-      keyPath,
+      keyPath: keyFilePathOf(keyStore),
       proposalPath,
     });
   };

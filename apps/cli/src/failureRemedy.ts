@@ -35,6 +35,14 @@ import {
 
 import { raiseInactivityLimit } from "./connection/timeoutGuidance";
 import { OUT_OF_SYNC_TOKENS_DOC_URL } from "./docLinks";
+import type { KeyStore } from "./keyStore";
+import {
+  keyStoreFailureOf,
+  keyStoreFix,
+  keyStoreWords,
+  newInvitationRemedy,
+  type KeyStoreKind,
+} from "./keyStoreWords";
 
 /**
  * Which flag bounds this run's wait for the partner: `--accept-timeout` for an
@@ -50,6 +58,8 @@ export interface RemedyContext {
    * command wrote, which may be an older copy than the partner's.
    */
   readonly fromKeyFile?: boolean;
+  /** The store the run keeps its key in; the key file where absent. */
+  readonly keyStoreKind?: KeyStoreKind;
 }
 
 const DEFAULT_CONTEXT: RemedyContext = { arrivalWait: "exchange" };
@@ -163,7 +173,8 @@ export const CLI_FAILURE_REMEDIES: {
   "set-over-limit": setOverLimitRemedy,
   "single-pass-over-limit": singlePassOverLimitRemedy,
   "matches-over-limit": () => MATCHES_OVER_LIMIT_REMEDY,
-  "shared-secret-unusable": () => NEW_INVITATION_REMEDY,
+  "shared-secret-unusable": (_cause, { keyStoreKind }) =>
+    newInvitationRemedy(keyStoreKind),
   "partner-stopped-at-matching": () => PARTNER_STOPPED_AT_MATCHING_REMEDY,
   "partner-refused-certificate": ({ certificate }) =>
     PARTNER_REFUSED_CERTIFICATE_REMEDIES[certificate],
@@ -218,6 +229,24 @@ function arrivalWaitOf(err: unknown): ArrivalWait {
   return annotationOf(err, ARRIVAL_WAIT) ?? "exchange";
 }
 
+const KEY_STORE_KIND = annotationKey<KeyStoreKind>("run's key store kind");
+
+/**
+ * Record on `err` the `kind` of store the run keeps its key in, so the
+ * command boundary that renders a shared-secret failure names the re-invite
+ * step for that store ({@link RemedyContext.keyStoreKind}). Any other error
+ * is returned unchanged.
+ */
+export function markKeyStoreKind<E>(err: E, kind: KeyStoreKind): E {
+  if (
+    typeof err === "object" &&
+    err !== null &&
+    failureCauseOf(err)?.kind === "shared-secret-unusable"
+  )
+    annotate(err, KEY_STORE_KIND, kind);
+  return err;
+}
+
 /**
  * The CLI's remedy for the catalog cause `err` holds anywhere in its cause
  * chain, else `undefined`: also for a tagged kind with no row here, since a
@@ -230,6 +259,7 @@ export function failureRemedy(err: unknown): string | undefined {
     : remedyForCause(cause, {
         arrivalWait: arrivalWaitOf(err),
         fromKeyFile: annotationOf(err, FROM_KEY_FILE) === true,
+        keyStoreKind: annotationOf(err, KEY_STORE_KIND),
       });
 }
 
@@ -399,6 +429,8 @@ export interface RunKeyFileState {
   readonly standing: RotationStanding;
   /** The run is an online `alcove invite` or `alcove accept`. */
   readonly onlineSetup: boolean;
+  /** The store the run keeps its key in, which the line names. */
+  readonly keyStoreKind: KeyStoreKind;
   /**
    * The online setup saved its key file and wrote no configuration, whose step
    * ({@link keyFileSavedConfigNotWrittenRemedy}) replaces every other.
@@ -406,9 +438,9 @@ export interface RunKeyFileState {
   readonly keyFileSavedConfigNotWritten?: KeyFileSavedConfigNotWritten;
 }
 
-const AUTHENTICATION_FAILED_STEP =
-  "Authentication failed, and a retry with this key file fails the same " +
-  `way. ${NEW_INVITATION_REMEDY} If the SFTP server's host key is not the ` +
+const authenticationFailedStep = (kind: KeyStoreKind): string =>
+  `Authentication failed, and a retry with this ${keyStoreWords(kind).noun} ` +
+  `fails the same way. ${newInvitationRemedy(kind)} If the SFTP server's host key is not the ` +
   "pinned one, confirm the server's key with its administrator and pin " +
   "that key instead.";
 
@@ -431,6 +463,7 @@ export function keyFileStateStep(
     );
   const interrupted = ending.kind === "interrupted";
   const retryRuledOut = ending.kind === "failed" && ending.errorStatesItsStep;
+  const { noun } = keyStoreWords(state.keyStoreKind);
   const saved =
     "The shared secret was already rotated and saved before " +
     `${interrupted ? "the exchange was interrupted" : "this error"}.`;
@@ -441,14 +474,14 @@ export function keyFileStateStep(
   switch (state.standing) {
     case "unchanged":
       return ending.kind === "failed" && ending.authenticationFailed === true
-        ? AUTHENTICATION_FAILED_STEP
+        ? authenticationFailedStep(state.keyStoreKind)
         : undefined;
     case "partner-may-lead":
       if (state.onlineSetup) return keyFileNotSavedRemedy(ending);
       return retryRuledOut
         ? `${behind}, so the next run may need a new invitation from your ` +
             "partner."
-        : `${behind}. Retry the exchange with the existing key file; if ` +
+        : `${behind}. Retry the exchange with the existing ${noun}; if ` +
             "authentication fails on retry, ask your partner for a new " +
             "invitation.";
     case "partner-may-lag":
@@ -459,11 +492,11 @@ export function keyFileStateStep(
       // would name a new invitation a retry may not need.
       if (retryRuledOut) return undefined;
       return state.standing === "partner-may-lag"
-        ? `${saved} Retry the exchange with the same key file; if ` +
+        ? `${saved} Retry the exchange with the same ${noun}; if ` +
             "authentication fails on retry, ask your partner for a new " +
             "invitation."
         : `${saved} Your partner saved it too, so retry the exchange with ` +
-            "the same key file.";
+            `the same ${noun}.`;
   }
 }
 
@@ -502,86 +535,106 @@ const RESPONDER_STORE_PREAMBLE =
   "authentication succeeded and the shared token was rotated, but the " +
   "updated token could not be saved to ";
 
-// The text ahead of the key file path, and the text after it and after the
-// write's own failure where there is one.
+/** What a write failure's text names the store with. */
+interface WriteFailureWords {
+  /** The store's noun and the text ahead of its location (keyStoreWords). */
+  readonly noun: string;
+  readonly lead: string;
+  /** The step for the write's cause, starting a sentence. */
+  readonly fix: string;
+  /** The step to start again with a new invitation ({@link newInvitationRemedy}). */
+  readonly newInvitation: string;
+}
+
+// The text ahead of the store's location, and the text after it and after
+// the write's own failure where there is one.
 const KEY_FILE_WRITE_FAILURES: {
-  readonly [K in KeyFileWriteFailureKind]: {
+  readonly [K in KeyFileWriteFailureKind]: (words: WriteFailureWords) => {
     readonly preamble: string;
     readonly step: string;
   };
 } = {
-  "rotation-mark": {
+  "rotation-mark": ({ noun, lead, fix }) => ({
     preamble:
       "the key exchange did not start because it could not be recorded in " +
-      "the key file at ",
+      lead,
     step:
-      " The shared secret is unchanged, though the key file may still " +
-      "record this attempt; fix the key file's location or permissions and " +
-      "run the exchange again.",
-  },
-  "first-store": {
+      ` The shared secret is unchanged, though the ${noun} may still ` +
+      `record this attempt; ${fix.charAt(0).toLowerCase()}${fix.slice(1)} ` +
+      "and run the exchange again.",
+  }),
+  "first-store": ({ fix }) => ({
     preamble:
       "authentication succeeded, but the next shared secret could not be " +
       "saved to ",
     step:
-      " Your partner did not save it. Fix the key file's location or " +
-      "permissions, then run the same command again; if authentication " +
-      "fails on that run, ask your partner for a new invitation.",
-  },
-  "responder-store": {
+      ` Your partner did not save it. ${fix}, then run the same command ` +
+      "again; if authentication fails on that run, ask your partner for a " +
+      "new invitation.",
+  }),
+  "responder-store": ({ fix }) => ({
     preamble: RESPONDER_STORE_PREAMBLE,
     step:
       " Your partner saved the new token and kept the one this run used, so " +
-      "the next run can use that one. Fix the key file's location or " +
-      "permissions, then run the same command again; if authentication " +
-      "fails on that run or it never meets your partner, ask your partner " +
-      "for a new invitation.",
-  },
-  "responder-store-no-heal": {
+      `the next run can use that one. ${fix}, then run the same command ` +
+      "again; if authentication fails on that run or it never meets your " +
+      "partner, ask your partner for a new invitation.",
+  }),
+  "responder-store-no-heal": ({ newInvitation }) => ({
     preamble: RESPONDER_STORE_PREAMBLE,
-    step: ` Your partner may already hold the rotated token. ${NEW_INVITATION_REMEDY}`,
-  },
-  "previous-drop": {
+    step: ` Your partner may already hold the rotated token. ${newInvitation}`,
+  }),
+  "previous-drop": ({ fix }) => ({
     preamble:
       "both sides saved the new shared secret, but removing the secret " +
       "before it failed in ",
-    step:
-      ". The exchange stopped. Fix the key file's location or permissions, " +
-      "then run the same command again.",
-  },
-  "partner-store": {
+    step: `. The exchange stopped. ${fix}, then run the same command again.`,
+  }),
+  "partner-store": ({ newInvitation }) => ({
     preamble: PARTNER_STORE_PREAMBLE,
     step:
       ", and kept the secret this run used, so the next run can use that " +
       "one. Run the exchange again once your partner has fixed what stopped " +
       "their save. If authentication then fails, or the run never meets " +
       "your partner, you and your partner hold different secrets. " +
-      `${NEW_INVITATION_REMEDY} See ${OUT_OF_SYNC_TOKENS_DOC_URL} for how.`,
-  },
-  "partner-store-no-heal": {
+      `${newInvitation} See ${OUT_OF_SYNC_TOKENS_DOC_URL} for how.`,
+  }),
+  "partner-store-no-heal": ({ newInvitation }) => ({
     preamble: PARTNER_STORE_PREAMBLE,
     step:
       ", so you and your partner now hold different secrets, and running " +
-      `the exchange again cannot reconnect you. ${NEW_INVITATION_REMEDY} ` +
+      `the exchange again cannot reconnect you. ${newInvitation} ` +
       `See ${OUT_OF_SYNC_TOKENS_DOC_URL} for how.`,
-  },
+  }),
 };
 
 /**
- * The failure of the `kind` write to the key file at `keyFilePath`: what
- * happened, the path marked as operator-supplied text, the write's own
- * failure `reason` where there is one, and the step, marked as stating its
- * own next step so no rotation line prints beneath it.
+ * The failure of the `kind` write to `store`: what happened, its location
+ * marked as operator-supplied text, the write's own `failure` where there is
+ * one, and the step for that failure's cause, marked as stating its own next
+ * step so no rotation line prints beneath it.
  */
 export function keyFileWriteFailure(
   kind: KeyFileWriteFailureKind,
-  keyFilePath: string,
-  reason?: string,
+  store: KeyStore,
+  failure?: unknown,
 ): Error {
-  const { preamble, step } = KEY_FILE_WRITE_FAILURES[kind];
+  const { noun, lead } = keyStoreWords(store.kind);
+  const fix = keyStoreFix(store.kind, failure);
+  const { preamble, step } = KEY_FILE_WRITE_FAILURES[kind]({
+    noun,
+    lead,
+    fix,
+    newInvitation: newInvitationRemedy(store.kind),
+  });
+  const reason =
+    failure === undefined
+      ? undefined
+      : (keyStoreFailureOf(failure)?.happened ??
+        (failure instanceof Error ? failure.message : String(failure)));
   const after = reason === undefined ? step : `: ${reason}${step}`;
   const message = messageWithOperatorText`${preamble}${operatorSuppliedText(
-    keyFilePath,
+    store.location,
   )}${after}`;
   return markStatesItsOwnNextStep(
     keepOperatorSuppliedText(new Error(message.text), message),

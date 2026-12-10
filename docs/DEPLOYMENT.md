@@ -988,6 +988,50 @@ spec:
                 sizeLimit: 16Mi
 ```
 
+#### Keeping the key in Vault
+
+Where a cluster runs Vault or OpenBao, the shared secret can live in one of its KV version 2 secrets in place of the key volume, through the configuration's [`key_store`](EXCHANGE_REFERENCE.md#key-store) block. The CronJob then mounts no writable volume for the key: the run signs in to Vault with the pod's service account token, reads the secret before it connects, and writes each rotated secret back with check-and-set.
+
+On the Vault side, with the Kubernetes auth method enabled and configured for your cluster as Vault's own documentation describes:
+
+1. **A policy for the one secret.** Rotation needs `read` and `update`. Add `create` only while a provisioning Job writes the secret's first version, then remove it:
+
+   ```hcl
+   path "secret/data/alcove/agency-b" {
+     capabilities = ["read", "update"]
+   }
+   ```
+
+   ```sh
+   vault policy write alcove-agency-b alcove-agency-b.hcl
+   ```
+
+2. **A role binding it to the job's service account**, here `alcove-runner` in the namespace `alcove`. The role is what `key_store.auth.role` names:
+
+   ```sh
+   vault write auth/kubernetes/role/alcove-agency-b \
+     bound_service_account_names=alcove-runner \
+     bound_service_account_namespaces=alcove \
+     token_policies=alcove-agency-b token_ttl=15m
+   ```
+
+   A run can outlast `token_ttl`, since it waits for the partner before it writes the rotated secret. When Vault refuses the run's token because it has expired, the run signs in once more, reading the service account token file again, since the kubelet replaces that token before it expires, and repeats the request, so `token_ttl` can stay short. Each request signs in again at most once. A request refused again after the new sign-in fails with the step to check the Vault policy, since Vault refused a token it had just issued.
+
+3. **The first version of the secret**, written one of two ways. Run the [provisioning Job](#provisioning-the-key-file-once) with the `key_store` configuration: `alcove exchange --invitation` writes the invitation's key into the secret, which needs `create`, and refuses a secret that already holds one. Or move a key file you already have into it, then delete the file and stop running the exchange from where it was ([The key file on the scheduling machine](CLI.md#the-key-file-on-the-scheduling-machine)):
+
+   ```sh
+   vault kv put -mount=secret alcove/agency-b key_file=@.alcove.key
+   ```
+
+In the manifests above:
+
+- **Remove the key volume** and its claim, and the `--key-file` argument; the run does not read the key file when `key_store` is set.
+- **Run the pod as the bound service account**, `serviceAccountName: alcove-runner`, with its token mounted, which is the default. A token at another path is named with `key_store.auth.service_account_token`.
+- **Set `concurrencyPolicy: Forbid`** as before. A second copy that runs anyway has its write refused by the check-and-set and exits 69, and the recovery is in [Out-of-sync tokens](CLI.md#out-of-sync-tokens).
+- **Allow egress to Vault's address**, beside the exchange's own ([Egress](#egress)).
+- **A Vault certificate from a private CA** is trusted by mounting that CA's certificate, from a `ConfigMap`, and naming the file in the container's `NODE_EXTRA_CA_CERTS` environment variable. Without it, the run stops before it connects with `fetch failed (UNABLE_TO_VERIFY_LEAF_SIGNATURE)`.
+- **The configuration can stay read-only** for every run, as the [Volumes](#volumes) list says, once nothing is left for a run to record in it: set `connection.server.host_key_fingerprint` on `sftp`, and `signing.partner_fingerprint` under `signing.mode: certificate`, before the first scheduled run.
+
 ### Installing with Helm
 
 The chart in `charts/alcove` renders the manifests in [Kubernetes and OpenShift](#kubernetes-and-openshift) from a values file, and everything that section says about them applies to it. With only the image and your configuration set, it renders those manifests field for field, apart from the labels it adds and the invitation Secret, which you create; a test holds the two together. The kind cluster check installs it under the same two identities ([TESTING.md](TESTING.md#kubernetes-example-check)).

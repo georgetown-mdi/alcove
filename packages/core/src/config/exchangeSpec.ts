@@ -29,6 +29,7 @@ import {
   MATCHING_KEY_CONFIG_REFUSALS,
   matchingKeyUnavailableReason,
 } from "./matchingKeyAvailability.js";
+import { KeyStoreConfigSchema } from "./keyStore.js";
 import { SigningConfigSchema } from "./signing.js";
 
 // --- Exchange spec -----------------------------------------------------------
@@ -80,6 +81,9 @@ export const ExchangeSpecSchema = z
     // file path, and the pinned partner fingerprint). Absent in exchanges that
     // do not sign receipts; see signing.ts and EXCHANGE_REFERENCE.md.
     signing: SigningConfigSchema.optional(),
+    // Optional local setting: where the CLI keeps the rotating shared secret
+    // in place of the key file (keyStore.ts). Per-party and local, never sent.
+    keyStore: KeyStoreConfigSchema.optional(),
     // Optional self-facing retention/disposition note for the self-attested
     // exchange record: free text describing where this party files its copy
     // and under what retention schedule. Per-party and local -- written into

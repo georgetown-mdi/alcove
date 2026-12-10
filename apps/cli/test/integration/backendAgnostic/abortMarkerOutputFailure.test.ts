@@ -12,6 +12,7 @@ import {
 } from "../../../src/protocol";
 import { saveKeyFile } from "../../../src/keyFile";
 import { preparedFor } from "../../support";
+import { fileKeyStore } from "../../../src/keyStore";
 
 // A clean authenticated exchange completes for both parties; then one party's
 // result-CSV write fails (ENOENT at the file's open) AFTER runExchange has
@@ -88,7 +89,7 @@ test("a result-write failure after a completed exchange writes no abort marker",
       Promise.allSettled([
         runProtocol({
           connection: makeConfig(),
-          auth: { sharedSecret: INITIAL_SECRET, keyFilePath: keyA },
+          auth: { sharedSecret: INITIAL_SECRET, keyStore: fileKeyStore(keyA) },
           prepared: preparedFor("Party A"),
           output: outA,
           verbosity: -1,
@@ -96,7 +97,7 @@ test("a result-write failure after a completed exchange writes no abort marker",
         }),
         runProtocol({
           connection: makeConfig(),
-          auth: { sharedSecret: INITIAL_SECRET, keyFilePath: keyB },
+          auth: { sharedSecret: INITIAL_SECRET, keyStore: fileKeyStore(keyB) },
           prepared: preparedFor("Party B"),
           output: outB,
           verbosity: -1,
