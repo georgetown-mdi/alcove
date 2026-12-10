@@ -6,3 +6,7 @@
 - - -> Group 0 is why the `/app` walk includes it: under that identity a group-writable path owned by group 0 is code the run could rewrite.
 - Both images declare `USER node`, so a bit left in place would be a boundary an unprivileged process could push against rather than a formality, and neither role authenticates a Unix account or mounts a filesystem. -> Both images declare `USER 1000:1000`, so a bit left in place would be a boundary an unprivileged process could push against rather than a formality, and neither role authenticates a Unix account or mounts a filesystem.
 - Because the runtime stage declares `USER node`, the process that bit would elevate is unprivileged, so it would have to be read as a boundary rather than as the formality it is for uid 0 -- which is why the stage removes it instead, leaving nothing to reason about. -> Because the runtime stage declares `USER 1000:1000`, the process that bit would elevate is unprivileged, so it would have to be read as a boundary rather than as the formality it is for uid 0 -- which is why the stage removes it instead, leaving nothing to reason about.
+- - -> The walk covers `/app` alone, so a few paths the base OS and its packages ship outside it stay writable under that identity.
+- - -> They are group-writable and owned by group 0: `/etc/network/if-up.d/dad` and `/var/lib/samba/bind-dns` in the default image, and license files under `/usr/share/licenses` in the variant.
+- - -> The CLI runs none of them.
+- - -> No check measures that set, so a base image or package bump can add to it unnoticed.

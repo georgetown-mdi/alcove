@@ -638,6 +638,8 @@ writes its results into the image's own `/work`. Group 0 is why the `/app`
 walk includes it: under that identity a group-writable path owned by group 0
 is code the run could rewrite.
 
+The walk covers `/app` alone, so a few paths the base OS and its packages ship outside it stay writable under that identity. They are group-writable and owned by group 0: `/etc/network/if-up.d/dad` and `/var/lib/samba/bind-dns` in the default image, and license files under `/usr/share/licenses` in the variant. The CLI runs none of them. No check measures that set, so a base image or package bump can add to it unnoticed.
+
 Symlinks are outside that walk. Linux has no `chmod` for one, so a symlink's
 own mode is always 0777 and an other-writable test matches every link in the
 image while none of them is rewritable through that mode. What re-points a link
