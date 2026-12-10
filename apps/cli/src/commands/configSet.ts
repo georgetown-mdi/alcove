@@ -122,6 +122,24 @@ function wholeDays(value: string): number {
   return Number(value.trim());
 }
 
+function trueOrFalse(key: string): (value: string) => boolean {
+  return (value) => {
+    const word = value.trim();
+    if (word === "true" || word === "false") return word === "true";
+    throw new UsageError(
+      `${key} takes true or false, for example ${key}=false.`,
+    );
+  };
+}
+
+/** A list given as its entries separated by commas; empty is an empty list. */
+function commaList(value: string): string[] {
+  return value
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry !== "");
+}
+
 const IDENTITY_FILE_KEPT =
   "already names a signing identity file (signing.identity_file), which " +
   `${CONFIG_SET_INVOCATION} does not replace or remove. To use another, ` +
@@ -222,6 +240,19 @@ const OWN_SETTINGS: readonly OwnSetting[] = [
     optionKey("unexpected_files"),
     SHARED_FOLDER_CHANNELS,
     "error, warn, or ignore",
+  ),
+  keyed(
+    ["connection", "allowed_relays"],
+    ["webrtc"],
+    "relay hosts separated by commas, such as " +
+      "relay.example.org,relay.example.org:443; an empty value keeps no relay",
+    commaList,
+  ),
+  keyed(
+    ["connection", "server", "secure"],
+    ["webrtc"],
+    "false for a coordination server reached without TLS, or true",
+    trueOrFalse("connection.server.secure"),
   ),
   flagged("csv-delimiter", ["csv_delimiter"], EVERY_CHANNEL, (argv) =>
     csvDelimiterFlag(argv) === undefined
@@ -509,7 +540,9 @@ function refuseOffChannel(
 
 function shownValue(value: unknown): string {
   if (value === undefined) return "(not set)";
-  return typeof value === "string" ? JSON.stringify(value) : String(value);
+  return typeof value === "string" || Array.isArray(value)
+    ? JSON.stringify(value)
+    : String(value);
 }
 
 function changeLine(change: SettingChange): string {

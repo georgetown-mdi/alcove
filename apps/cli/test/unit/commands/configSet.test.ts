@@ -462,6 +462,82 @@ describe("each refused category is refused by name, with nothing written", () =>
   });
 });
 
+describe("the webrtc connection settings", () => {
+  function connectionOf(): Record<string, unknown> {
+    return loaded().connection as unknown as Record<string, unknown>;
+  }
+
+  test("connection.allowed_relays takes a comma-separated list, and an empty one", async () => {
+    seed(WEBRTC);
+    expect(
+      (
+        await runSet([
+          "connection.allowed_relays=relay.example.org, backup.example.org:443",
+        ])
+      ).exit,
+    ).toBe("");
+    expect(connectionOf().allowedRelays).toEqual([
+      "relay.example.org",
+      "backup.example.org:443",
+    ]);
+    expect(fs.readFileSync(configFile, "utf8")).toContain(
+      "  allowed_relays:\n    - relay.example.org\n",
+    );
+    expect((await runSet(["connection.allowed_relays="])).exit).toBe("");
+    expect(connectionOf().allowedRelays).toEqual([]);
+  });
+
+  test("the same list writes nothing, and --unset removes it", async () => {
+    seed(
+      WEBRTC.replace(
+        "  role: inviter\n",
+        "  role: inviter\n  allowed_relays: [relay.example.org]\n",
+      ),
+    );
+    const before = fs.readFileSync(configFile, "utf8");
+    const same = await runSet(["connection.allowed_relays=relay.example.org"]);
+    expect(same.exit).toBe("");
+    expect(same.stderr).toContain("nothing was written");
+    expect(fs.readFileSync(configFile, "utf8")).toBe(before);
+    expect((await runSet(["--unset", "connection.allowed_relays"])).exit).toBe(
+      "",
+    );
+    expect(connectionOf().allowedRelays).toBeUndefined();
+  });
+
+  test("an entry the schema refuses is refused, naming the setting, with nothing written", async () => {
+    seed(WEBRTC);
+    const { exit, stderr } = await runSet([
+      "connection.allowed_relays=turn:relay.example.org",
+    ]);
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain("allowed_relays");
+    expect(fs.readFileSync(configFile, "utf8")).toBe(WEBRTC);
+  });
+
+  test("connection.server.secure takes true or false", async () => {
+    seed(WEBRTC.replace("    secure: false\n", ""));
+    expect((await runSet(["connection.server.secure=false"])).exit).toBe("");
+    expect((connectionOf().server as Record<string, unknown>).secure).toBe(
+      false,
+    );
+    const { exit, stderr } = await runSet(["connection.server.secure=no"]);
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain("connection.server.secure takes true or false");
+  });
+
+  test.each([
+    "connection.allowed_relays=relay.example.org",
+    "connection.server.secure=false",
+  ])("%s is refused on a shared-folder configuration", async (setting) => {
+    seed(FILEDROP);
+    const { exit, stderr } = await runSet([setting]);
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain("applies only to webrtc");
+    expect(fs.readFileSync(configFile, "utf8")).toBe(FILEDROP);
+  });
+});
+
 describe("the channel gate", () => {
   test("a shared-folder setting is refused on a webrtc configuration, naming the channel", async () => {
     seed(WEBRTC);

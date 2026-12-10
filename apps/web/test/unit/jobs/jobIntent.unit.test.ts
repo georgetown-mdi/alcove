@@ -28,12 +28,12 @@ import {
 } from "@jobs/intentArgv";
 
 import {
-  acceptanceConfigurationEdits,
   composeConfigDocument,
   composeKeyFileDocument,
   composeSftpConfigDocument,
   composeWebrtcConfigDocument,
 } from "@jobs/intentConfig";
+import { acceptanceConfigSet } from "@jobs/acceptChild";
 import { runArtifactNames } from "@jobContract/runArtifactNames";
 
 import {
@@ -70,17 +70,13 @@ import {
 } from "../../utils/jobFixtures";
 
 import type {
-  JobAcceptanceIntent,
-  JobWebrtcExchangeIntent,
-} from "@jobContract/intentSchemas";
-import type {
   Metadata,
   RelayLocator,
   Standardization,
   StandardizationStep,
 } from "@alcove/core";
 import type { AcceptedConnection } from "@jobs/intentConfig";
-import type { JobSftpServerEntry } from "@jobContract/sftpConnection";
+import type { JobWebrtcExchangeIntent } from "@jobContract/intentSchemas";
 
 // The intent schema is the ONLY channel from the client into a CLI invocation.
 // These pin its injection-closure: unknown/injection-shaped values are rejected,
@@ -825,12 +821,13 @@ describe("a webrtc run's allowed relays", () => {
       allowedRelays: Array<string> | undefined,
       invitationRelay: RelayLocator,
     ) => {
-      const document = acceptedWith(
-        validWebrtcAcceptanceIntent(
-          allowedRelays !== undefined ? { allowedRelays } : {},
-        ),
-        { channel: "webrtc", signalingServer: SERVER },
-        { relay: invitationRelay },
+      const document = editSensitiveYamlDocument(
+        acceptedConfigDocument({ relay: invitationRelay }),
+        "the accepted configuration",
+        (doc) => {
+          if (allowedRelays !== undefined)
+            doc.setIn(["connection", "allowed_relays"], allowedRelays);
+        },
       );
       const parsed = safeParseExchangeSpec(parseYaml(document));
       expect(parsed.success).toBe(true);
@@ -872,42 +869,19 @@ describe("a webrtc run's allowed relays", () => {
   });
 });
 
-/** The `alcove.yaml` the stub's `accept` writes, as
- * {@link acceptedConfigDocument} describes it, with the edits an
- * acceptance of `intent` over `held` makes. */
-function acceptedWith(
-  intent: JobAcceptanceIntent,
-  held: AcceptedConnection,
-  written: Parameters<typeof acceptedConfigDocument>[0] = {},
-  identityFile?: string,
-): string {
-  return editSensitiveYamlDocument(
-    acceptedConfigDocument(written),
-    "the accepted configuration",
-    (doc) => {
-      for (const { path, value } of acceptanceConfigurationEdits(
-        intent,
-        held,
-        identityFile,
-      ))
-        doc.setIn([...path], value);
-    },
-  );
-}
-
-describe("the edits an acceptance makes to the alcove.yaml alcove accept wrote", () => {
+describe("the alcove config set an acceptance runs on the alcove.yaml alcove accept wrote", () => {
   const SERVER: AcceptedConnection = {
     channel: "webrtc",
     signalingServer: { host: "peers.test", path: "/psi/", secure: true },
   };
 
-  test("are none where the intent states no choice and the server takes TLS", () => {
-    expect(
-      acceptanceConfigurationEdits(validWebrtcAcceptanceIntent(), SERVER),
-    ).toEqual([]);
+  test("sets nothing where the intent states no choice and the server takes TLS", () => {
+    expect(acceptanceConfigSet(validWebrtcAcceptanceIntent(), SERVER)).toEqual({
+      settings: {},
+    });
   });
 
-  test("set each stated choice at its snake_case key, and the file is a valid configuration", () => {
+  test("states each choice as a setting, and the terms blocks through its terms file", () => {
     const metadata: Metadata = [
       { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
       { name: "notes", type: "other", role: "payload", isPayload: true },
@@ -925,164 +899,65 @@ describe("the edits an acceptance makes to the alcove.yaml alcove accept wrote",
       allowedRelays: ["relay.example.org"],
       options: { peerTimeoutMs: 120_000 },
     });
-    const document = acceptedWith(intent, SERVER);
-    const spec = safeParseExchangeSpec(parseYaml(document));
-    expect(spec.success).toBe(true);
-    const doc = parseYaml(document) as Record<string, unknown> & {
-      linkage_terms: Record<string, unknown>;
-      connection: Record<string, unknown>;
-    };
-    expect(doc.linkage_terms.deduplicate).toBe(true);
-    expect(doc.linkage_terms.identity).toBe("Accepting Org");
-    expect(doc.expected_partner_deduplicate).toBe(false);
-    expect(doc.metadata).toEqual([
-      { name: "ssn", type: "ssn", role: "linkage", is_payload: false },
-      { name: "notes", type: "other", role: "payload", is_payload: true },
-    ]);
-    expect(spec.data?.standardization).toEqual(standardization);
-    expect(doc.include_own_columns).toBe("all");
-    expect(doc.include_matching_key).toBe(true);
-    expect(doc.authentication).toEqual({ token_max_age_days: 7 });
-    expect(doc.connection).toMatchObject({
-      role: "acceptor",
-      allowed_relays: ["relay.example.org"],
-      options: { peer_timeout_ms: 120_000 },
-    });
-    expect(doc.connection.server).toEqual({
-      host: "peers.test",
-      path: "/psi/",
+    expect(acceptanceConfigSet(intent, SERVER)).toEqual({
+      settings: {
+        peerTimeoutMs: 120_000,
+        includeOwnColumns: "all",
+        includeMatchingKey: true,
+        tokenMaxAgeDays: 7,
+        allowedRelays: ["relay.example.org"],
+      },
+      terms: { metadata, standardization },
     });
   });
 
   test("states secure: false for a server that takes no TLS", () => {
-    const doc = parseYaml(
-      acceptedWith(
-        validWebrtcAcceptanceIntent(),
-        {
-          channel: "webrtc",
-          signalingServer: {
-            host: "127.0.0.1",
-            port: 9000,
-            path: "/",
-            secure: false,
-          },
+    expect(
+      acceptanceConfigSet(validWebrtcAcceptanceIntent(), {
+        channel: "webrtc",
+        signalingServer: {
+          host: "127.0.0.1",
+          port: 9000,
+          path: "/",
+          secure: false,
         },
-        { server: { host: "127.0.0.1", port: 9000, path: "/" } },
-      ),
-    ) as { connection: { server: unknown } };
-    expect(doc.connection.server).toEqual({
-      host: "127.0.0.1",
-      port: 9000,
-      path: "/",
-      secure: false,
-    });
+      }).settings,
+    ).toEqual({ serverSecure: false });
   });
 
   test("names the identity file for a certificate-signed acceptance", () => {
-    const doc = parseYaml(
-      acceptedWith(
+    expect(
+      acceptanceConfigSet(
         validWebrtcAcceptanceIntent({ signing: { mode: "certificate" } }),
         SERVER,
-        {},
         "/data/identity.json",
       ),
-    ) as { signing?: Record<string, unknown> };
-    expect(doc.signing).toMatchObject({
-      mode: "certificate",
-      identity_file: "/data/identity.json",
+    ).toEqual({
+      settings: { signingMode: "certificate" },
+      identityFile: "/data/identity.json",
     });
   });
 
-  test("set the authored sftp connection in place of the block with the placeholder username", () => {
-    const serverEntry: JobSftpServerEntry = {
-      host: "sftp.partner.test",
-      port: 2222,
-      path: "/exchange",
-      username: "linkage",
-      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
-      privateKey: "@/run/secrets/partner-key",
-    };
-    const document = acceptedWith(
-      validSftpAcceptanceIntent({ options: { pollIntervalMs: 5000 } }),
-      { channel: "sftp", serverEntry },
-      {
-        connection: {
+  test("an sftp or filedrop acceptance states its options, and nothing of its connection", () => {
+    expect(
+      acceptanceConfigSet(
+        validSftpAcceptanceIntent({ options: { pollIntervalMs: 5000 } }),
+        {
           channel: "sftp",
-          server: {
+          serverEntry: {
             host: "sftp.partner.test",
-            port: 2222,
-            path: "/exchange",
-            username: "REPLACE_WITH_SSH_USERNAME",
+            hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
           },
         },
-      },
-    );
-    const spec = safeParseExchangeSpec(parseYaml(document));
-    expect(spec.success).toBe(true);
-    const doc = parseYaml(document) as {
-      connection: Record<string, unknown>;
-    };
-    expect(doc.connection).toEqual({
-      channel: "sftp",
-      server: {
-        host: "sftp.partner.test",
-        port: 2222,
-        path: "/exchange",
-        username: "linkage",
-        host_key_fingerprint: TEST_HOST_KEY_FINGERPRINT,
-        private_key: "@/run/secrets/partner-key",
-      },
-      options: { poll_interval_ms: 5000 },
-    });
+      ),
+    ).toEqual({ settings: { pollIntervalMs: 5000 } });
+    expect(
+      acceptanceConfigSet(validFiledropAcceptanceIntent(), {
+        channel: "filedrop",
+        rendezvousPath: "/rendezvous",
+      }),
+    ).toEqual({ settings: {} });
   });
-
-  test.each([
-    [
-      "one shared folder",
-      { channel: "filedrop", path: "exchange" },
-      { channel: "filedrop", rendezvousPath: "/rendezvous" } as const,
-      { channel: "filedrop", path: "/rendezvous" },
-    ],
-    [
-      "a split pair",
-      {
-        channel: "filedrop",
-        inboundPath: "to-acceptor",
-        outboundPath: "to-inviter",
-        options: {
-          retainFiles: true,
-          locklessRendezvous: true,
-          timestampInFilename: true,
-        },
-      },
-      {
-        channel: "filedrop",
-        rendezvousPath: "/inbound",
-        outboundRendezvousPath: "/outbound",
-      } as const,
-      {
-        channel: "filedrop",
-        inbound_path: "/inbound",
-        outbound_path: "/outbound",
-        options: {
-          retain_files: true,
-          lockless_rendezvous: true,
-          timestamp_in_filename: true,
-        },
-      },
-    ],
-  ])(
-    "set the mounted folders in place of the folder names a filedrop invitation states, for %s",
-    (_, connection, held, expected) => {
-      const document = acceptedWith(validFiledropAcceptanceIntent(), held, {
-        connection,
-      });
-      expect(safeParseExchangeSpec(parseYaml(document)).success).toBe(true);
-      expect(
-        (parseYaml(document) as { connection: unknown }).connection,
-      ).toEqual(expected);
-    },
-  );
 });
 
 describe("sftp and filedrop acceptance intents", () => {

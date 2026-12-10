@@ -1,21 +1,17 @@
 /**
- * The `alcove.yaml` and `.alcove.key` of a console webrtc exchange. For an
- * invitation the console writes `alcove.yaml` and its `alcove invite` child
- * writes the key; for an acceptance the console writes both when the run
- * starts. The CLI rotates the key and records the partner's pin in them in
- * place, so the same folder runs the exchange again from the command line.
+ * The `alcove.yaml` and `.alcove.key` of a console exchange in the working
+ * folder. For an invitation the console writes `alcove.yaml` and its
+ * `alcove invite` child writes the key; for an acceptance its `alcove accept`
+ * child writes both. The CLI rotates the key and records the partner's pin in
+ * them in place, so the same folder runs the exchange again from the command
+ * line.
  */
 
 import crypto from "node:crypto";
 import fs from "node:fs";
-import path from "node:path";
-
-import { z } from "zod";
 
 import {
-  AllowedRelaySchema,
   KeyFileSchema,
-  editSensitiveYamlDocument,
   parseSensitiveJson,
   parseSensitiveYaml,
 } from "@alcove/core";
@@ -384,162 +380,23 @@ export function workingFolderConnection(
     : undefined;
 }
 
-const ALLOWED_RELAYS_PATH = ["connection", "allowed_relays"];
-
 const CONFIGURATION_LABEL = "the working folder's exchange configuration";
-
-const StatedAllowedRelaysSchema = z.array(AllowedRelaySchema).optional();
 
 function isMapping(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**
- * The `connection.allowed_relays` a configuration's bytes state, each entry
- * normalized by core's rule, or undefined where they state none. Null where
- * the bytes are not a YAML mapping with a `connection` mapping, or the key
- * holds anything but a list of entries.
- */
-function statedAllowedRelays(config: Buffer): Array<string> | undefined | null {
-  let parsed: unknown;
-  try {
-    parsed = parseSensitiveYaml(config.toString("utf8"), CONFIGURATION_LABEL);
-  } catch {
-    return null;
-  }
-  if (!isMapping(parsed) || !isMapping(parsed.connection)) return null;
-  const stated = StatedAllowedRelaysSchema.safeParse(
-    parsed.connection.allowed_relays,
-  );
-  return stated.success ? stated.data : null;
-}
-
-function sameAllowedRelays(
-  a: ReadonlyArray<string> | undefined,
-  b: ReadonlyArray<string> | undefined,
-): boolean {
-  if (a === undefined || b === undefined) return a === b;
-  return a.length === b.length && a.every((entry, index) => entry === b[index]);
-}
-
-/**
- * The working folder's `alcove.yaml` with each of `edits` set at its path,
- * every other line keeping its bytes where the YAML writer allows. Nothing is
- * written ({@link replaceWorkingFolderConfiguration}).
+ * The working folder's `alcove.yaml` as text, read once without following a
+ * link.
  *
- * @throws {Error} where no configuration within its size bound is there, or
- *   it is not YAML.
+ * @throws {Error} where no configuration within its size bound is there.
  */
-export function editedWorkingFolderConfiguration(
-  dataRoot: string,
-  edits: ReadonlyArray<{ path: ReadonlyArray<string>; value: unknown }>,
-): string {
-  const { configPath } = workingFolderExchangeFilePaths(dataRoot);
-  const config = readConfigBytes(configPath);
+export function workingFolderConfigurationText(dataRoot: string): string {
+  const config = readConfigBytes(
+    workingFolderExchangeFilePaths(dataRoot).configPath,
+  );
   if (config === undefined)
-    throw new Error("the working folder holds no configuration to edit");
-  return editSensitiveYamlDocument(
-    config.toString("utf8"),
-    CONFIGURATION_LABEL,
-    (doc) => {
-      for (const { path: keyPath, value } of edits)
-        doc.setIn([...keyPath], value);
-    },
-  );
-}
-
-/**
- * Replace the working folder's `alcove.yaml` with `config`: a new owner-only
- * file renamed over its name, so a link put there is replaced rather than
- * written through.
- *
- * @throws {WorkingFolderFilesRefusedError} `unwritable` where it cannot be
- *   replaced.
- */
-export function replaceWorkingFolderConfiguration(
-  dataRoot: string,
-  config: string,
-): void {
-  const { configPath } = workingFolderExchangeFilePaths(dataRoot);
-  try {
-    writeReplacing(configPath, Buffer.from(config, "utf8"), JOB_FILE_MODE);
-  } catch {
-    throw new WorkingFolderFilesRefusedError("unwritable");
-  }
-}
-
-/**
- * Set the working folder's `alcove.yaml`, whose bytes have the digest
- * `expectedConfig`, to state `allowedRelays` as its
- * `connection.allowed_relays`, removing the key where that is undefined. A
- * file already stating that list is left as it is. Every other line keeps
- * its bytes where the YAML writer allows, and the file is replaced by a new
- * owner-only file renamed over its name, so a link put there is replaced
- * rather than written through.
- *
- * @returns the digest of the bytes written, or undefined where nothing was.
- * @throws {WorkingFolderFilesRefusedError} `present` where the file's bytes
- *   are not those, `unwritable` where it is no configuration this can edit
- *   or cannot be replaced.
- */
-export function setWorkingFolderAllowedRelays(
-  dataRoot: string,
-  expectedConfig: string,
-  allowedRelays: ReadonlyArray<string> | undefined,
-): string | undefined {
-  const { configPath } = workingFolderExchangeFilePaths(dataRoot);
-  const config = readConfigBytes(configPath);
-  if (config === undefined || digestOf(config) !== expectedConfig)
-    throw new WorkingFolderFilesRefusedError("present");
-  const stated = statedAllowedRelays(config);
-  if (stated !== null && sameAllowedRelays(stated, allowedRelays))
-    return undefined;
-  let edited: Buffer;
-  try {
-    edited = Buffer.from(
-      editSensitiveYamlDocument(
-        config.toString("utf8"),
-        CONFIGURATION_LABEL,
-        (doc) => {
-          if (allowedRelays === undefined) doc.deleteIn(ALLOWED_RELAYS_PATH);
-          else doc.setIn(ALLOWED_RELAYS_PATH, [...allowedRelays]);
-        },
-      ),
-      "utf8",
-    );
-    writeReplacing(configPath, edited, JOB_FILE_MODE);
-  } catch {
-    throw new WorkingFolderFilesRefusedError("unwritable");
-  }
-  return digestOf(edited);
-}
-
-/**
- * Write `content` to a new file beside `destination`, flush it, and rename it
- * over `destination`, so an interrupted write leaves what was there as it was.
- */
-function writeReplacing(
-  destination: string,
-  content: string | Buffer,
-  mode: number,
-): void {
-  const temporary = path.join(
-    path.dirname(destination),
-    `.${path.basename(destination)}.${crypto.randomUUID()}.tmp`,
-  );
-  let renamed = false;
-  try {
-    const fd = fs.openSync(temporary, "wx", mode);
-    try {
-      fs.writeFileSync(fd, content);
-      fs.fchmodSync(fd, mode);
-      fs.fsyncSync(fd);
-    } finally {
-      fs.closeSync(fd);
-    }
-    fs.renameSync(temporary, destination);
-    renamed = true;
-  } finally {
-    if (!renamed) fs.rmSync(temporary, { force: true });
-  }
+    throw new Error("the working folder holds no configuration");
+  return config.toString("utf8");
 }

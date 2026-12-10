@@ -1,0 +1,354 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { encodeInvitation, parseExchangeSpec } from "@alcove/core";
+import type { ConnectionEndpoint, ExchangeSpec } from "@alcove/core";
+
+import { buildCli } from "../../../src/cliParser";
+import { parseSensitiveYaml } from "../../../src/sensitiveFile";
+import { captureProcessExit } from "../../exitCapture";
+import { FUTURE, sampleToken } from "../../invitationDisplayTestSupport";
+import { captureStdio } from "../../loggingTestSupport";
+import { platformAbsolutePath } from "../../platformPaths";
+
+// An offline acceptance places this party's own connection settings on the
+// connection it seeds from the invitation: the sign-in flags on an sftp
+// server, and its folders on a shared-folder invitation. Driven through the
+// command-line parser, as the console's accept child runs it.
+
+const FINGERPRINT_A = `SHA256:${"A".repeat(43)}`;
+const FINGERPRINT_B = `SHA256:${"B".repeat(42)}A`;
+
+let dir: string;
+let configFile: string;
+let keyFile: string;
+let input: string;
+
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-accept-own-"));
+  configFile = path.join(dir, "alcove.yaml");
+  keyFile = path.join(dir, ".alcove.key");
+  input = path.join(dir, "input.csv");
+  fs.writeFileSync(
+    input,
+    "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
+  );
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+async function run(
+  argv: readonly string[],
+): Promise<{ exit: string; stderr: string }> {
+  const consoleErrors: string[] = [];
+  vi.spyOn(console, "error").mockImplementation((...parts: unknown[]) => {
+    consoleErrors.push(parts.map(String).join(" "));
+  });
+  const exitSpy = captureProcessExit();
+  const stdio = captureStdio();
+  let exit = "";
+  try {
+    await buildCli([...argv]).parseAsync();
+  } catch (err) {
+    exit = err instanceof Error ? err.message : String(err);
+  } finally {
+    stdio.restore();
+    exitSpy.mockRestore();
+  }
+  return {
+    exit,
+    stderr: [...stdio.stderrWrites, ...consoleErrors].join("\n"),
+  };
+}
+
+/** Run an offline `alcove accept` of an invitation naming `endpoint`, with
+ * `flags`, the way the console's accept child runs it. */
+async function accept(
+  endpoint: ConnectionEndpoint,
+  flags: readonly string[],
+): Promise<{ exit: string; stderr: string }> {
+  const invitationPath = path.join(dir, "invitation");
+  fs.writeFileSync(
+    invitationPath,
+    await encodeInvitation({
+      ...sampleToken(FUTURE(), endpoint),
+      ...("inboundPath" in endpoint ? { inviterRetainsFiles: true } : {}),
+    }),
+  );
+  return run([
+    "accept",
+    "--consent-to-terms",
+    "--no-run",
+    `--config-file=${configFile}`,
+    `--key-file=${keyFile}`,
+    "--identity=Agency B",
+    ...flags,
+    `@${invitationPath}`,
+    input,
+  ]);
+}
+
+function written(): Record<string, unknown> {
+  return parseSensitiveYaml(
+    fs.readFileSync(configFile, "utf8"),
+    "test configuration",
+  ) as Record<string, unknown>;
+}
+
+function writtenSpec(): ExchangeSpec {
+  return parseExchangeSpec(written());
+}
+
+const SFTP_ENDPOINT: ConnectionEndpoint = {
+  channel: "sftp",
+  host: "sftp.example.org",
+  path: "/drop",
+};
+
+describe("an sftp invitation", () => {
+  test("takes the sign-in flags into the server block, each credential as given", async () => {
+    const { exit, stderr } = await accept(SFTP_ENDPOINT, [
+      "--server-username=agency-b",
+      "--server-password=@/run/secrets/sftp-password",
+      "--server-keyboard-interactive",
+      `--server-host-key-fingerprint=${FINGERPRINT_A}`,
+      `--server-host-key-fingerprint=${FINGERPRINT_B}`,
+    ]);
+    expect(exit).toBe("");
+    expect(stderr).not.toContain("--server-");
+    expect((written().connection as Record<string, unknown>).server).toEqual({
+      host: "sftp.example.org",
+      path: "/drop",
+      username: "agency-b",
+      password: "@/run/secrets/sftp-password",
+      keyboard_interactive: true,
+      host_key_fingerprint: [FINGERPRINT_A, FINGERPRINT_B],
+    });
+  });
+
+  test("a private key and its passphrase", async () => {
+    const { exit } = await accept(SFTP_ENDPOINT, [
+      "--server-username=agency-b",
+      "--server-private-key=@/run/secrets/id_alcove",
+      "--server-private-key-passphrase=@/run/secrets/passphrase",
+      `--server-host-key-fingerprint=${FINGERPRINT_A}`,
+    ]);
+    expect(exit).toBe("");
+    expect(writtenSpec().connection).toMatchObject({
+      channel: "sftp",
+      server: {
+        privateKey: "@/run/secrets/id_alcove",
+        privateKeyPassphrase: "@/run/secrets/passphrase",
+        hostKeyFingerprint: FINGERPRINT_A,
+      },
+    });
+  });
+
+  test("without the flags keeps the username placeholder", async () => {
+    expect((await accept(SFTP_ENDPOINT, [])).exit).toBe("");
+    expect(
+      (
+        (written().connection as Record<string, unknown>).server as Record<
+          string,
+          unknown
+        >
+      ).username,
+    ).toBe("REPLACE_WITH_SSH_USERNAME");
+  });
+
+  test("--folder-path has no effect, and says so", async () => {
+    const { exit, stderr } = await accept(SFTP_ENDPOINT, [
+      `--folder-path=${platformAbsolutePath("/mnt/share")}`,
+    ]);
+    expect(exit).toBe("");
+    expect(stderr).toContain("--folder-path has no effect");
+  });
+});
+
+describe("a shared-folder invitation", () => {
+  const shared: ConnectionEndpoint = { channel: "filedrop", path: "exchange" };
+  const split: ConnectionEndpoint = {
+    channel: "filedrop",
+    inboundPath: "to-inviter",
+    outboundPath: "from-inviter",
+  };
+  const mine = platformAbsolutePath("/mnt/exchange");
+  const readFrom = platformAbsolutePath("/mnt/from-inviter");
+  const writeTo = platformAbsolutePath("/mnt/to-inviter");
+
+  test("--folder-path replaces the one folder it names", async () => {
+    expect((await accept(shared, [`--folder-path=${mine}`])).exit).toBe("");
+    expect(writtenSpec().connection).toMatchObject({
+      channel: "filedrop",
+      path: mine,
+    });
+  });
+
+  test("--folder-path and --outbound-path replace a separate pair", async () => {
+    const { exit } = await accept(split, [
+      `--folder-path=${readFrom}`,
+      `--outbound-path=${writeTo}`,
+    ]);
+    expect(exit).toBe("");
+    const { connection } = writtenSpec();
+    expect(connection).toMatchObject({
+      channel: "filedrop",
+      inboundPath: readFrom,
+      outboundPath: writeTo,
+      options: { retainFiles: true },
+    });
+  });
+
+  test.each<[string, ConnectionEndpoint, string[], string]>([
+    [
+      "--outbound-path on one shared folder",
+      shared,
+      [`--folder-path=${readFrom}`, `--outbound-path=${writeTo}`],
+      "names one shared folder",
+    ],
+    [
+      "one path for a separate pair",
+      split,
+      [`--folder-path=${readFrom}`],
+      "Give both",
+    ],
+    [
+      "a folder name in place of a path",
+      shared,
+      ["--folder-path=exchange"],
+      "--folder-path takes the absolute path of your folder",
+    ],
+  ])("refuses %s, writing nothing", async (_, endpoint, flags, message) => {
+    const { exit, stderr } = await accept(endpoint, flags);
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain(message);
+    expect(fs.existsSync(configFile)).toBe(false);
+    expect(fs.existsSync(keyFile)).toBe(false);
+  });
+});
+
+describe("--deduplicate", () => {
+  test("writes this party's own side; absent, false", async () => {
+    expect((await accept(SFTP_ENDPOINT, ["--deduplicate"])).exit).toBe("");
+    expect(writtenSpec().linkageTerms.deduplicate).toBe(true);
+    fs.rmSync(keyFile);
+    fs.rmSync(configFile);
+    expect((await accept(SFTP_ENDPOINT, [])).exit).toBe("");
+    expect(writtenSpec().linkageTerms.deduplicate).toBe(false);
+  });
+});
+
+describe("the console's acceptance: alcove accept, then alcove config set", () => {
+  test("every setting the console states lands in alcove.yaml", async () => {
+    const mine = platformAbsolutePath("/mnt/exchange");
+    expect(
+      (
+        await accept({ channel: "filedrop", path: "exchange" }, [
+          "--deduplicate",
+          `--folder-path=${mine}`,
+        ])
+      ).exit,
+    ).toBe("");
+    const pinned = writtenSpec().signing;
+    const termsPath = path.join(dir, "terms.yaml");
+    const metadata = [
+      {
+        name: "first_name",
+        type: "first_name",
+        role: "linkage",
+        is_payload: false,
+      },
+      {
+        name: "last_name",
+        type: "last_name",
+        role: "linkage",
+        is_payload: false,
+      },
+      {
+        name: "dob",
+        type: "date_of_birth",
+        role: "linkage",
+        is_payload: false,
+      },
+      { name: "ssn", type: "ssn", role: "payload", is_payload: true },
+    ];
+    fs.writeFileSync(termsPath, JSON.stringify({ metadata }));
+    const { exit, stderr } = await run([
+      "config",
+      "set",
+      `--config-file=${configFile}`,
+      "--polling-frequency=500ms",
+      "--peer-timeout=600s",
+      "--retain-files",
+      "--include-matching-key=true",
+      "include_own_columns=all",
+      "retention_disposition=Filed with the records office",
+      "authentication.token_max_age_days=30",
+      "signing.mode=certificate",
+      "--identity-file=/run/signing/identity.json",
+      `--terms-file=${termsPath}`,
+    ]);
+    expect(stderr).not.toContain("[ERROR]");
+    expect(exit).toBe("");
+    const spec = writtenSpec();
+    expect(spec.connection).toMatchObject({
+      channel: "filedrop",
+      path: mine,
+      options: {
+        pollIntervalMs: 500,
+        peerTimeoutMs: 600_000,
+        retainFiles: true,
+        locklessRendezvous: true,
+        timestampInFilename: true,
+      },
+    });
+    expect(spec.linkageTerms.deduplicate).toBe(true);
+    expect(spec.metadata?.find((column) => column.name === "ssn")).toEqual({
+      name: "ssn",
+      type: "ssn",
+      role: "payload",
+      isPayload: true,
+    });
+    expect(spec).toMatchObject({
+      includeMatchingKey: true,
+      includeOwnColumns: "all",
+      retentionDisposition: "Filed with the records office",
+      authentication: { tokenMaxAgeDays: 30 },
+      signing: {
+        mode: "certificate",
+        identityFile: "/run/signing/identity.json",
+      },
+    });
+    expect(spec.signing?.partnerFingerprint).toBe(pinned?.partnerFingerprint);
+  });
+
+  test("a webrtc acceptance takes its relays and a coordination server without TLS", async () => {
+    expect(
+      (
+        await accept(
+          { channel: "webrtc", host: "peers.example.org", path: "/psi" },
+          [],
+        )
+      ).exit,
+    ).toBe("");
+    const { exit } = await run([
+      "config",
+      "set",
+      `--config-file=${configFile}`,
+      "connection.allowed_relays=relay.example.org",
+      "connection.server.secure=false",
+    ]);
+    expect(exit).toBe("");
+    expect(writtenSpec().connection).toMatchObject({
+      channel: "webrtc",
+      role: "acceptor",
+      allowedRelays: ["relay.example.org"],
+      server: { host: "peers.example.org", secure: false },
+    });
+  });
+});

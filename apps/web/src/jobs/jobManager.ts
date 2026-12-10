@@ -58,12 +58,10 @@ import {
   WorkingFolderFilesRefusedError,
   acceptedInvitationIdOf,
   createWorkingFolderConfiguration,
-  editedWorkingFolderConfiguration,
   invitationIdOf,
   removeUnchangedWorkingFolderExchangeFiles,
   removeWorkingFolderExchangeFiles,
-  replaceWorkingFolderConfiguration,
-  setWorkingFolderAllowedRelays,
+  workingFolderConfigurationText,
   workingFolderConnection,
   workingFolderExchangeFileDigests,
   workingFolderExchangeFilePaths,
@@ -73,8 +71,8 @@ import {
   workingFolderKeySecret,
   workingFolderServerCredentials,
 } from "./workingFolderExchangeFiles";
+import { acceptanceConfigSet, runAcceptChild } from "./acceptChild";
 import {
-  acceptanceConfigurationEdits,
   composeCommandLineSftpConfigSpec,
   composeConfigDocument,
   composeFiledropConfigSpec,
@@ -88,7 +86,6 @@ import { readTermsUpdateFile, writeTermsUpdateFile } from "./termsUpdateFile";
 import { runPastedTermsApply, runPastedTermsPreview } from "./pastedTermsApply";
 import { readJobFolderContents } from "./jobFolder";
 import { resolveAuthoredSignalingServer } from "./signalingServer";
-import { runAcceptChild } from "./acceptChild";
 import { runInviteChild } from "./inviteChild";
 import { runTermsUpdateChild } from "./termsUpdateChild";
 
@@ -192,7 +189,7 @@ import type {
 import type { TermsProposalApplyResult } from "./termsProposal";
 import type { TermsUpdateChildResult } from "./termsUpdateChild";
 
-import type { AcceptedConnection, ConfigurationEdit } from "./intentConfig";
+import type { AcceptChildResult, AcceptanceConfigSet } from "./acceptChild";
 import type {
   ExchangeFileDigests,
   ExchangeFilePaths,
@@ -215,7 +212,7 @@ import type {
   OpenedMountedConfiguration,
 } from "./configLoad";
 import type { RelayCheckOffer, RelayCheckResult } from "./relayCheck";
-import type { AcceptChildResult } from "./acceptChild";
+import type { AcceptedConnection } from "./intentConfig";
 import type { AuthoredSignalingServer } from "./signalingServer";
 import type { CapturedChildStop } from "./capturedCliChild";
 import type { ConfigSetTerms } from "./settingsChild";
@@ -614,6 +611,12 @@ export class AcceptanceRefusedError extends Error {
 
 const ACCEPTANCE_REFUSED_MESSAGE = "alcove accept wrote no configuration";
 
+const ACCEPTANCE_SETTINGS_REFUSED_MESSAGE =
+  "alcove config set did not write this party's choices";
+
+const ALLOWED_RELAYS_REFUSED_MESSAGE =
+  "alcove config set did not write the allowed relays";
+
 /**
  * Thrown by {@link JobManager.createJob} when an acceptance failed past
  * `alcove accept`'s own refusals and the console could not remove the
@@ -816,12 +819,15 @@ export class MountedSigningIdentityMismatchError extends Error {
  * Thrown by {@link JobManager.createJob} when core refuses the configuration or
  * the hand-off composed from a schema-valid intent: a cross-field rule the
  * intent schema does not restate (a split sftp connection run without retain
- * mode), or a composed document past core's size bounds. The route maps it to a
- * 400 whose body is {@link JobIntentUncomposableError.detail}.
+ * mode), or a composed document past core's size bounds; or when the CLI
+ * refused to write a run's allowed relays into the working folder's
+ * `alcove.yaml`. The route maps it to a 400 whose body is
+ * {@link JobIntentUncomposableError.detail}.
  */
 export class JobIntentUncomposableError extends Error {
   /** The refusal as `<field>: <reason>`, `<field>` naming a field of the
-   * composed configuration, or core's fixed message when it names none. */
+   * composed configuration, core's fixed message when it names none, or the
+   * CLI's own message. */
   readonly detail: string;
 
   constructor(detail: string, options?: ErrorOptions) {
@@ -1525,7 +1531,7 @@ export class JobManager {
           : undefined;
       let workingFolderPair = pairToRunOver;
       if (pairToRunOver !== undefined && intent.channel === "webrtc")
-        this.setPairAllowedRelays(pairToRunOver, intent.allowedRelays);
+        await this.setPairAllowedRelays(pairToRunOver, intent.allowedRelays);
       if (isAcceptanceIntent(intent) && workingFolderPair === undefined) {
         if (mountedInputPath === undefined)
           throw new Error("an acceptance reached its files without an input");
@@ -1755,22 +1761,49 @@ export class JobManager {
 
   /**
    * Write the allowed relays a run over the console's pair commits into the
-   * pair's `alcove.yaml` ({@link setWorkingFolderAllowedRelays}), so the run
-   * uses the list its review showed, and record the bytes written as the
-   * pair's latest.
+   * pair's `alcove.yaml` by running `alcove config set` on it
+   * ({@link runConfigSetChild}), removing the list where the intent states
+   * none, so the run uses the list its review showed, and record the bytes
+   * the file then holds as the pair's latest. The CLI leaves a file already
+   * stating that list as it is.
+   *
+   * @throws {WorkingFolderFilesRefusedError} `present` where the file is not
+   *   the bytes the pair's latest run left.
+   * @throws {JobIntentUncomposableError} carrying the CLI's message when it
+   *   refused the list.
    */
-  private setPairAllowedRelays(
+  private async setPairAllowedRelays(
     pair: WorkingFolderPair,
     allowedRelays: ReadonlyArray<string> | undefined,
-  ): void {
-    if (pair.latest === undefined)
+  ): Promise<void> {
+    const { latest } = pair;
+    if (latest === undefined)
       throw new Error("a run reached the console's pair with no content held");
-    const config = setWorkingFolderAllowedRelays(
-      this.dataRoot,
-      pair.latest.config,
-      allowedRelays,
+    if (
+      workingFolderExchangeFileDigests(this.dataRoot)?.config !== latest.config
+    )
+      throw new WorkingFolderFilesRefusedError("present");
+    const result = await this.runStoppableChild((stop) =>
+      runConfigSetChild({
+        binaryPath: this.binaryPath,
+        configPath: workingFolderExchangeFilePaths(this.dataRoot).configPath,
+        settings: { allowedRelays: allowedRelays ?? null },
+        cwd: this.dataRoot,
+        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
+        stop,
+      }),
     );
-    if (config !== undefined) pair.latest = { ...pair.latest, config };
+    if (result.kind === "refused")
+      throw new JobIntentUncomposableError(
+        refusalCliMessage(ALLOWED_RELAYS_REFUSED_MESSAGE, result.stderrTail) ??
+          ALLOWED_RELAYS_REFUSED_MESSAGE,
+      );
+    if (result.kind === "failed")
+      throw new Error("alcove config set did not complete");
+    const written = workingFolderExchangeFileDigests(this.dataRoot);
+    if (written === undefined)
+      throw new Error("alcove config set left no exchange files");
+    pair.latest = { ...latest, config: written.config };
   }
 
   /** The connection the console holds for an acceptance on `intent`'s
@@ -1799,17 +1832,18 @@ export class JobManager {
    * Accept an invitation as an operator does on the command line: run
    * `alcove accept --consent-to-terms --no-run` over it, which decodes and
    * checks the invitation and writes the working folder's `alcove.yaml` and
-   * `.alcove.key`, then set this party's choices that command takes no flag
-   * for, and the connection the console holds where the invitation's endpoint
-   * leaves it to the operator, in that `alcove.yaml`
-   * ({@link acceptanceConfigurationEdits}). The console composes neither file.
-   * The pair is refused where the connection the CLI wrote contradicts the
-   * one the console holds ({@link acceptedEndpointRefusal}), which a change on
-   * another tab may have replaced. Where no pair results, nothing is left in
-   * the working folder, unless the removal fails, which the error thrown
-   * names.
+   * `.alcove.key` with this party's side of the connection the console holds
+   * (the sign-in of the authored SFTP connection, or the mounted folders),
+   * then run `alcove config set` on that `alcove.yaml` with this party's
+   * other choices ({@link acceptanceConfigSet}). The console composes and
+   * edits neither file. The pair is refused where the connection the CLI
+   * wrote contradicts the one the console holds
+   * ({@link acceptedEndpointRefusal}), which a change on another tab may have
+   * replaced. Where no pair results, nothing is left in the working folder,
+   * unless the removal fails, which the error thrown names.
    *
-   * @throws {AcceptanceRefusedError} when `alcove accept` exited non-zero.
+   * @throws {AcceptanceRefusedError} when `alcove accept` or
+   *   `alcove config set` exited non-zero.
    * @throws {AcceptanceFilesLeftError} when any other failure left files the
    *   console could not remove.
    * @throws {SignalingServerChangedError} when a webrtc invitation names
@@ -1819,8 +1853,7 @@ export class JobManager {
    * @throws {JobIntentUncomposableError} when core refuses the configuration
    *   with this party's choices set in it, or a filedrop invitation's folders
    *   are not the shape of the console's.
-   * @throws {WorkingFolderFilesRefusedError} when either name is taken or the
-   *   configuration cannot be replaced.
+   * @throws {WorkingFolderFilesRefusedError} when either name is taken.
    */
   private async acceptIntoWorkingFolder(
     intent: JobAcceptanceIntent,
@@ -1829,8 +1862,8 @@ export class JobManager {
     inputPath: string,
     pastedCredentialPath: string | undefined,
   ): Promise<WorkingFolderPair> {
-    const edits = composedFromIntent(() =>
-      acceptanceConfigurationEdits(intent, connection, identityPath),
+    const configSet = composedFromIntent(() =>
+      acceptanceConfigSet(intent, connection, identityPath),
     );
     if (workingFolderExchangeFilesPresent(this.dataRoot))
       throw new WorkingFolderFilesRefusedError("present");
@@ -1855,17 +1888,22 @@ export class JobManager {
           ...(intent.csvDelimiter !== undefined
             ? { csvDelimiter: intent.csvDelimiter }
             : {}),
+          ...(intent.deduplicate !== undefined
+            ? { deduplicate: intent.deduplicate }
+            : {}),
+          connection,
           cwd: this.dataRoot,
           ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
           stop,
         });
         try {
-          return this.acceptedPair(
+          return await this.acceptedPair(
             result,
             intent.invitation,
             connection,
-            edits,
+            configSet,
             pastedCredentialPath,
+            stop,
           );
         } catch (error) {
           throw this.withAcceptedFilesRemoved(error);
@@ -1876,15 +1914,16 @@ export class JobManager {
     });
   }
 
-  /** The pair an accept child that exited 0 wrote, with `edits` set in its
-   * `alcove.yaml`, once its connection is held against `held`. */
-  private acceptedPair(
+  /** The pair an accept child that exited 0 wrote, once its connection is
+   * held against `held` and `configSet` is written into its `alcove.yaml`. */
+  private async acceptedPair(
     result: AcceptChildResult,
     invitation: string,
     held: AcceptedConnection,
-    edits: ReadonlyArray<ConfigurationEdit>,
+    configSet: AcceptanceConfigSet,
     pastedCredentialPath: string | undefined,
-  ): WorkingFolderPair {
+    stop: CapturedChildStop,
+  ): Promise<WorkingFolderPair> {
     if (result.kind === "refused")
       throw new AcceptanceRefusedError(
         refusalCliMessage(ACCEPTANCE_REFUSED_MESSAGE, result.stderrTail),
@@ -1896,7 +1935,30 @@ export class JobManager {
       held,
     );
     if (refusal !== undefined) throw refusal;
-    const config = editedWorkingFolderConfiguration(this.dataRoot, edits);
+    if (
+      configSet.terms !== undefined ||
+      configSet.identityFile !== undefined ||
+      changesAnySetting(configSet.settings)
+    ) {
+      const set = await runConfigSetChild({
+        binaryPath: this.binaryPath,
+        configPath: workingFolderExchangeFilePaths(this.dataRoot).configPath,
+        ...configSet,
+        cwd: this.dataRoot,
+        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
+        stop,
+      });
+      if (set.kind === "refused")
+        throw new AcceptanceRefusedError(
+          refusalCliMessage(
+            ACCEPTANCE_SETTINGS_REFUSED_MESSAGE,
+            set.stderrTail,
+          ),
+        );
+      if (set.kind === "failed")
+        throw new Error("alcove config set did not complete");
+    }
+    const config = workingFolderConfigurationText(this.dataRoot);
     const { connection } = composedFromIntent(() =>
       parseExchangeSpec(
         parseSensitiveYaml(config, "the accepted exchange configuration"),
@@ -1921,7 +1983,6 @@ export class JobManager {
         ))
     )
       throw new SignalingServerChangedError();
-    replaceWorkingFolderConfiguration(this.dataRoot, config);
     const secret = workingFolderKeySecret(this.dataRoot);
     const written = workingFolderExchangeFileDigests(this.dataRoot);
     if (secret === undefined || written === undefined)
@@ -3147,8 +3208,8 @@ export class JobManager {
         settings: handBackSettings(handBack, document),
         terms: {
           linkageTerms,
-          ...(metadata !== undefined ? { metadata } : {}),
-          ...(standardization !== undefined ? { standardization } : {}),
+          metadata: metadata ?? null,
+          standardization: standardization ?? null,
         },
         ...(handBack.signing.mode === "certificate" &&
         inPlaceSigningIdentityFile(document) === undefined

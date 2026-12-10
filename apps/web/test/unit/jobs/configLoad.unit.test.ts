@@ -5,7 +5,11 @@ import path from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { stringify as stringifyYaml } from "yaml";
 
-import { getDefaultLinkageTerms, snakeizeKeys } from "@alcove/core";
+import {
+  editSensitiveYamlDocument,
+  getDefaultLinkageTerms,
+  snakeizeKeys,
+} from "@alcove/core";
 
 import {
   ConfigurationLoadRefusedError,
@@ -30,14 +34,12 @@ import {
   runWithheldReason,
 } from "@console/mountedConfiguration";
 import {
-  acceptanceConfigurationEdits,
   composeKeyFileDocument,
   composeSftpConfigSpec,
   composeWebrtcConfigDocument,
 } from "@jobs/intentConfig";
 import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@jobContract/handoffBindPaths";
 import { authoringStateFromDocument } from "@console/loadedConfig";
-import { editedWorkingFolderConfiguration } from "@jobs/workingFolderExchangeFiles";
 import { fetchMountedConfiguration } from "@psi/jobClient/mountedConfigClient";
 import { signingIdentityPath } from "@jobs/signingIdentity";
 
@@ -47,7 +49,6 @@ import {
   testSftpServerEntry,
   trackScratchDirs,
   validSftpIntent,
-  validWebrtcAcceptanceIntent,
   validWebrtcIntent,
 } from "../../utils/jobFixtures";
 
@@ -823,30 +824,18 @@ describe("an accepted invitation's allowed relays through alcove.yaml", () => {
 
   /** The folder an acceptor's console run leaves, opened as the browser
    * opens it: the alcove.yaml alcove accept wrote, with the run's allowed
-   * relays set in it. */
+   * relays set in it as `alcove config set` sets the list. */
   async function openedAcceptorRun(allowedRelays?: Array<string>) {
     const dir = scratchDir("accepted-relays");
     fs.writeFileSync(
       path.join(dir, "alcove.yaml"),
-      acceptedConfigDocument({ relay: { turn: [KEPT_URL, LEFT_OUT_URL] } }),
-    );
-    fs.writeFileSync(
-      path.join(dir, "alcove.yaml"),
-      editedWorkingFolderConfiguration(
-        dir,
-        acceptanceConfigurationEdits(
-          validWebrtcAcceptanceIntent(
-            allowedRelays !== undefined ? { allowedRelays } : {},
-          ),
-          {
-            channel: "webrtc",
-            signalingServer: {
-              host: "peers.test",
-              path: "/psi/",
-              secure: true,
-            },
-          },
-        ),
+      editSensitiveYamlDocument(
+        acceptedConfigDocument({ relay: { turn: [KEPT_URL, LEFT_OUT_URL] } }),
+        "the accepted configuration",
+        (doc) => {
+          if (allowedRelays !== undefined)
+            doc.setIn(["connection", "allowed_relays"], allowedRelays);
+        },
       ),
     );
     fs.writeFileSync(
