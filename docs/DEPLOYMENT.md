@@ -1036,7 +1036,7 @@ resources:
 | `podSecurityContext` | as in the manifests | The pod's security context. On OpenShift, set `podSecurityContext.fsGroup` to `null`. |
 | `resources` | none | Requests and limits; set `limits.memory` for the size of your exchange. |
 | `extraVolumes`, `extraVolumeMounts` | none | More volumes: a shared folder at the path `connection.path` names, or a Secret holding an `@`-file credential. |
-| `fullnameOverride` | the release name | The prefix of every object's name. |
+| `fullnameOverride` | the release name, followed by `-alcove` unless it already contains `alcove` | The prefix of every object's name, cut to 40 characters. |
 
 No value sets `backoffLimit`, `concurrencyPolicy`, `podFailurePolicy`, or the container's security settings. `backoffLimit` stays `0` because only exit 69 may be retried, and a retry after exit 73 conducts a second exchange ([Batch behavior](#batch-behavior)). A value the chart does not have is refused.
 
@@ -1047,7 +1047,7 @@ Name the release `alcove`, so the objects take the names the manifests use, such
 1. **Install, suspended**: `helm install alcove ./alcove/charts/alcove -f values.yaml --set suspend=true`. This creates the configuration, the two volumes, and the CronJob, which starts no run.
 2. **Put your input file on the data volume** at `exchange.inputFile`. If your process already writes to a claim of its own, set `dataVolume.existingClaim` to it instead, and start at step 3.
 3. **Put the invitation in a Secret**: `kubectl create secret generic alcove-invitation --from-file=invitation=./invitation.txt`. The invitation is never a value, because Helm keeps every revision's values in the namespace.
-4. **Provision**, while your partner runs its side: `helm upgrade alcove ./alcove/charts/alcove -f values.yaml --set provisioning.enabled=true`. This replaces the CronJob with the provisioning Job, so no scheduled run overlaps it. Watch it with `kubectl get job alcove-provision --watch`. If it fails, read its log, then run it again by upgrading once with `provisioning.enabled=false` and once more with `true`; it refuses to run when a key file is already there.
+4. **Provision**, while your partner runs its side: `helm upgrade alcove ./alcove/charts/alcove -f values.yaml --set provisioning.enabled=true`. This replaces the CronJob with the provisioning Job, so no scheduled run overlaps it. Watch it with `kubectl get job alcove-provision --watch`. If it fails, read its log. If the run was refused before it connected, no key file was written: fix what the log names, then run it again by upgrading once with `provisioning.enabled=false` and once more with `true`. Otherwise the key file is already written, and the Job refuses to run when a key file is there ([the CLI's rule](CLI.md#provisioning-the-key-file-from-an-invitation)): upgrade with `provisioning.enabled=false`, which replaces the Job with the CronJob, and start one run from it with `kubectl create job --from=cronjob/alcove-exchange alcove-retry`, which runs without the invitation.
 5. **Schedule**: once the Job completes, `helm upgrade alcove ./alcove/charts/alcove -f values.yaml`. This removes the Job and creates the CronJob, running on schedule. Delete the Secret: `kubectl delete secret alcove-invitation`.
 
 Later upgrades leave the key file as the last run left it.
