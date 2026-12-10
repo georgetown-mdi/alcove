@@ -300,9 +300,9 @@ export const TERMS_APPLY_NOT_APPLIED_TEXT = {
     "alcove.yaml changed after you opened it, so the update was not " +
     "applied. Open it again, then apply the update.",
   "preview-changed":
-    "alcove.yaml or the update changed after its changes were listed, so " +
-    "the update was checked again and not applied. Review the changes " +
-    "listed above, then apply it.",
+    "alcove.yaml changed after the update's changes were listed, so the " +
+    "update was checked again and not applied. Review the changes listed " +
+    "above, then apply it.",
   "exchange-running":
     "An exchange is using this folder's files. Apply the update after it ends.",
   busy: TERMS_UPDATE_NOT_MADE_TEXT.busy,

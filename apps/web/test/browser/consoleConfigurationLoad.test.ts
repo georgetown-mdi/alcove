@@ -32,6 +32,8 @@ import {
   OPEN_CONFIGURATION_LABEL,
   RELAY_ENROLLMENT_NOTICE,
   REOPEN_CONFIGURATION_LABEL,
+  SETTINGS_ALREADY_SAVED,
+  SETTINGS_SAVED,
   START_OPENED_EXCHANGE_LABEL,
 } from "@console/mountedConfiguration";
 import {
@@ -284,7 +286,7 @@ function holdPreviewTerms(): () => Promise<void> {
   };
 }
 
-/** Each body a `PUT /api/jobs/config` sent, in order. */
+/** Each body a `PUT` or `POST` to `/api/jobs/config` sent, in order. */
 const savedBodies: Array<unknown> = [];
 
 /** Each body a `POST /api/jobs` sent, in order. */
@@ -318,6 +320,8 @@ function stubConfigRoute(
     files?: Array<unknown>;
     sftp?: unknown;
     saveRefusal?: { error: string; reason?: string };
+    /** The body a written save answers, `{ written: true }` by default. */
+    saveAnswer?: { written: true; unchanged?: true };
     createRefusal?: string;
     /** The body `GET /api/jobs/rendezvous` answers, no mount by default. */
     rendezvous?: unknown;
@@ -344,13 +348,16 @@ function stubConfigRoute(
             headers: { "Content-Type": "application/json" },
           }),
         );
-      if (url === "/api/jobs/config" && init?.method === "PUT") {
+      if (
+        url === "/api/jobs/config" &&
+        (init?.method === "PUT" || init?.method === "POST")
+      ) {
         savedBodies.push(JSON.parse(String(init.body)) as unknown);
         if (mount.saveRefusal !== undefined)
           return json(mount.saveRefusal, 400);
         writes.push("save");
         saved = true;
-        return json({ written: true });
+        return json(mount.saveAnswer ?? { written: true });
       }
       if (url === "/api/jobs/webrtc") {
         if (init?.method === "PUT") {
@@ -1380,6 +1387,7 @@ describe("the review step of an opened configuration's run", () => {
   async function goToReview(
     stated: object = {},
     afterApply?: unknown,
+    saveAnswer?: { written: true; unchanged?: true },
   ): Promise<void> {
     stubConfigRoute(
       {
@@ -1399,6 +1407,7 @@ describe("the review step of an opened configuration's run", () => {
           path: "/exchange",
         },
         ...(afterApply !== undefined ? { afterApply } : {}),
+        ...(saveAnswer !== undefined ? { saveAnswer } : {}),
       },
     );
     app.render(createElement(InviterScreen));
@@ -1695,6 +1704,70 @@ describe("the review step of an opened configuration's run", () => {
       .element(page.getByText(previewLineFor("PASTED-UPDATE")))
       .toBeInTheDocument();
     await expect.element(applyButton()).toBeEnabled();
+  });
+
+  const SAVE_CONFIGURATION_LABEL = "Save changes to alcove.yaml";
+
+  /** Paste `PASTED-UPDATE` and wait for its list and Apply, which the review
+   * step then holds. */
+  async function showPastedPreview(): Promise<void> {
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    await expect
+      .element(page.getByText(previewLineFor("PASTED-UPDATE")))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeEnabled();
+    expect(previewTermsRoute.texts).toEqual(["PASTED-UPDATE"]);
+  }
+
+  /** Save the settings with the list shown, and check the list is dropped and
+   * asked for again. */
+  async function expectSaveDropsPreview(saved: string): Promise<void> {
+    await showPastedPreview();
+    const release = holdPreviewTerms();
+    await page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }).click();
+    await expect.element(page.getByText(saved).first()).toBeInTheDocument();
+    await expect
+      .element(statusSaying(TERMS_PREVIEW_CHECKING_TEXT))
+      .toBeInTheDocument();
+    expect(app.container.textContent).not.toContain(
+      previewLineFor("PASTED-UPDATE"),
+    );
+    await expect.element(applyButton()).toBeDisabled();
+    await expect
+      .poll(() => previewTermsRoute.texts)
+      .toEqual(["PASTED-UPDATE", "PASTED-UPDATE"]);
+    await release();
+    await expect
+      .element(page.getByText(previewLineFor("PASTED-UPDATE")))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeEnabled();
+  }
+
+  /** Save the settings with the list shown, and check the same list stays and
+   * no new check starts. */
+  async function expectSaveKeepsPreview(saved: string): Promise<void> {
+    await showPastedPreview();
+    await page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }).click();
+    await expect.element(page.getByText(saved).first()).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(previewTermsRoute.texts).toEqual(["PASTED-UPDATE"]);
+    await expect
+      .element(page.getByText(previewLineFor("PASTED-UPDATE")))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeEnabled();
+  }
+
+  test("a settings save that changed alcove.yaml drops the list held for the pasted text and checks it again", async () => {
+    await goToReview({}, undefined, { written: true });
+    await expectSaveDropsPreview(SETTINGS_SAVED);
+  });
+
+  test("a settings save that changed nothing keeps the list held for the pasted text", async () => {
+    await goToReview({}, undefined, { written: true, unchanged: true });
+    await expectSaveKeepsPreview(SETTINGS_ALREADY_SAVED);
   });
 
   /** A file the terms update browse lists. */

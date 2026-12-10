@@ -22,6 +22,7 @@ import {
   SETTINGS_SAVED_REOPEN_REFUSED,
   carriedThroughNotice,
   columnsNotCoveredNotice,
+  configurationRewritten,
   configurationSaveShown,
   configurationSaveState,
   configurationSavedLine,
@@ -402,6 +403,28 @@ describe("a webrtc configuration stating a relay", () => {
     const { state } = mountedConfigurationRead(openedWebrtc());
     expect(state).not.toHaveProperty("relayEnrollment");
     expect(mountedConfigurationNotices(state, {}).warnings).toEqual([]);
+  });
+
+  test("only a save that wrote and changed the file rewrote it", () => {
+    expect(configurationRewritten({ kind: "written" })).toBe(true);
+    expect(
+      configurationRewritten({ kind: "written", reopenRefusal: "Not valid." }),
+    ).toBe(true);
+    expect(configurationRewritten({ kind: "written", unchanged: true })).toBe(
+      false,
+    );
+    expect(
+      configurationRewritten({ kind: "refused", error: "Change them." }),
+    ).toBe(false);
+    expect(
+      configurationRewritten({
+        kind: "refused",
+        error: "Open it again.",
+        changedSinceOpened: true,
+      }),
+    ).toBe(false);
+    expect(configurationRewritten({ kind: "busy" })).toBe(false);
+    expect(configurationRewritten({ kind: "unavailable" })).toBe(false);
   });
 
   test("a save leaves the state its answer names", () => {
