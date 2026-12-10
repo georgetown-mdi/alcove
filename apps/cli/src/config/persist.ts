@@ -508,9 +508,8 @@ export function persistHostKeyFingerprint(
  * the operator wherever the failure is caught.
  */
 const PARTNER_FINGERPRINT_REMEDIES =
-  "set signing.partner_fingerprint in that file by hand to the fingerprint " +
-  "your partner sends you, or mount the configuration writable for the run " +
-  "that records the pin";
+  "mount the configuration writable for the run that records the pin, or " +
+  "set signing.partner_fingerprint in that file by hand";
 
 /**
  * Refuse a `certificate`-mode exchange that pins no partner fingerprint and
@@ -634,8 +633,8 @@ function recordPartnerFingerprint(
     throw configFileRefusal(
       configPath,
       "already pins a partner fingerprint; it was left unchanged. " +
-        "Changing a pin is a deliberate act: set signing.partner_fingerprint " +
-        "yourself to the fingerprint your partner sends you.",
+        "To change it, accept a new invitation that states your partner's " +
+        "fingerprint, or edit signing.partner_fingerprint by hand.",
     );
   // setIn creates the signing path node if absent; for a certificate-mode
   // config loaded by the exchange command it already exists. A `signing`

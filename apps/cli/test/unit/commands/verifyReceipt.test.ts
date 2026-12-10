@@ -518,7 +518,7 @@ describe("formatSignedRecordReport", () => {
     expect(lines[0]).toMatch(/^SIGNED RECEIPT VERIFIED/);
     expect(out).toContain("initiator: Party A");
     expect(out).toContain("responder: Party B");
-    expect(out).toContain("matches a fingerprint you pinned");
+    expect(out).toContain("matches a fingerprint you supplied");
     expect(exitCode).toBe(0);
   });
 
@@ -531,7 +531,7 @@ describe("formatSignedRecordReport", () => {
       "SIGNED RECEIPT VERIFIED: every check below passed. Both signatures " +
         "verify, and something outside the receipt anchors each certificate: " +
         "the initiator's by your own signing identity, and the responder's by " +
-        "a fingerprint you pinned.",
+        "a fingerprint you supplied.",
     );
     const out = lines.join("\n");
     expect(out).toContain("is your own signing identity's certificate");
@@ -559,11 +559,11 @@ describe("formatSignedRecordReport", () => {
     // the run did check, and no more.
     expect(out).toContain(
       "not anchored - nothing you supplied confirms whose certificate this " +
-        "is (no fingerprint you pinned matches it)",
+        "is (no fingerprint you supplied matches it)",
     );
     expect(out).not.toContain("your own certificate");
     expect(out).toContain(
-      "to confirm who holds the initiator's certificate, pin that party's " +
+      "to confirm who holds the initiator's certificate, pass that party's " +
         "fingerprint",
     );
     expect(out).toContain("--identity-file");
@@ -589,7 +589,7 @@ describe("formatSignedRecordReport", () => {
     expect(out).toContain(
       "not anchored - nothing you supplied confirms whose certificate this is",
     );
-    expect(out).not.toContain("no fingerprint you pinned matches it");
+    expect(out).not.toContain("no fingerprint you supplied matches it");
   });
 
   test("an unanchored slot names your own identity only once one was compared", () => {
@@ -607,7 +607,7 @@ describe("formatSignedRecordReport", () => {
     );
     expect(lines.join("\n")).toContain(
       "not anchored - nothing you supplied confirms whose certificate this " +
-        "is (no fingerprint you pinned matches it, and it is not your own " +
+        "is (no fingerprint you supplied matches it, and it is not your own " +
         "certificate)",
     );
   });
@@ -658,8 +658,8 @@ describe("formatSignedRecordReport", () => {
       }),
     );
     expect(lines.join("\n")).toContain(
-      "the fingerprint you pinned matches NEITHER certificate in this signed " +
-        "receipt, so it is not a receipt from the party you pinned.",
+      "the fingerprint you supplied matches NEITHER certificate in this signed " +
+        "receipt, so this receipt is not from that party.",
     );
     // A pinned value that reached nothing is not the same as none supplied, and
     // the line answering it is not followed by advice to supply one.
@@ -734,7 +734,7 @@ describe("formatSignedRecordReport", () => {
     // The checks that did pass are still reported as passing.
     expect(out).toContain("receipt signature: verifies over this receipt's");
     expect(out).toContain("asserted identity: matches an identity expected");
-    expect(out).toContain("matches a fingerprint you pinned");
+    expect(out).toContain("matches a fingerprint you supplied");
     // And the operator is told how to pair them.
     expect(out).toContain("so pair them by that timestamp");
     expect(exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
@@ -1341,7 +1341,7 @@ describe("handler", () => {
     expect(exits).toEqual([]);
     expect(stderr).not.toContain("invitation");
     expect(stdout).toContain("SIGNED RECEIPT VERIFIED");
-    expect(stdout).toContain("matches a fingerprint you pinned");
+    expect(stdout).toContain("matches a fingerprint you supplied");
     // The same config names this party's signing identity, so its own slot is
     // anchored without a second value on the command line.
     expect(stdout).toContain("is your own signing identity's certificate");
@@ -1995,7 +1995,7 @@ describe("handler", () => {
     });
     expect(exits).toEqual([]);
     expect(stdout).toMatch(/^SIGNED RECEIPT/);
-    expect(stdout).toContain("matches a fingerprint you pinned");
+    expect(stdout).toContain("matches a fingerprint you supplied");
     // No exchange record was named, so no commitment is opened or reported.
     expect(stdout).not.toContain("commitment");
     expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);

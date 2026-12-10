@@ -100,11 +100,11 @@ export const COMPLETED_RECORD_NOTICE =
  */
 export const CERTIFICATE_MISMATCH_RECORD_NOTICE =
   "The record also states that your partner presented a certificate that is not " +
-  "the one pinned for them. Who received what this run disclosed is therefore in " +
-  "doubt rather than simply unconfirmed: treat this run's output as possibly " +
-  "disclosed to someone other than the partner you pinned. Confirm with your " +
-  "partner which certificate they hold before you rely on this run's result " +
-  "or run the exchange again.";
+  "the one this exchange holds for them. Who received what this run disclosed is " +
+  "therefore in doubt rather than simply unconfirmed: treat this run's output " +
+  "as possibly disclosed to someone other than your partner. Confirm with " +
+  "your partner which certificate they hold before you rely on this run's " +
+  "result or run the exchange again.";
 
 /**
  * The lead the seat shows over a record file the console holds and cannot read

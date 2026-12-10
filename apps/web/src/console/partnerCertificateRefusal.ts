@@ -55,11 +55,13 @@ export function consoleStartOverStep(
 }
 
 /**
- * How a console seat replaces the partner pin it holds: a new invitation. The
- * inviter's first exchange over it pins the certificate the partner presents,
- * and the acceptor's acceptance pins the fingerprint it states.
+ * How a console seat gets a new invitation, which replaces the seat's own
+ * partner pin: the inviter's is composed with no pin, so its first exchange
+ * pins the certificate the partner presents, and the acceptor's acceptance
+ * pins the fingerprint it states. It replaces the partner's pin too, except a
+ * command-line inviter's, which `alcove invite` leaves in place.
  */
-function consoleNewInvitationStep(seat: ExchangeSeat): string {
+export function consoleNewInvitationStep(seat: ExchangeSeat): string {
   return seat === "inviter"
     ? "start over, create a new invitation, and send it to your partner"
     : "ask your partner for a new invitation and choose Start over with a " +
@@ -94,8 +96,8 @@ const CONSOLE_REFUSAL_COPY: Record<
     `then ${consoleNewInvitationStep(seat)}.`,
   unauthorizedIdentity: (seat) =>
     "Your partner's signing certificate does not cover the name under which " +
-    "they agreed on the terms, so nothing was pinned, and the exchange stopped " +
-    "and sent none of your data: a certificate bound to another party could " +
+    "they agreed on the terms, so the exchange stopped and sent none of your " +
+    "data: a certificate bound to another party could " +
     "never sign a receipt this exchange would accept. Ask your partner to " +
     "present the certificate bound to the name under which they agree on the " +
     "terms, or to agree on terms under the name their certificate holds, then " +

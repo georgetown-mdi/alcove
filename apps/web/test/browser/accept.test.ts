@@ -2953,11 +2953,12 @@ describe("acceptor screen: run and completion", () => {
         "fingerprint on file for you. If this browser holds the identity " +
         "they pinned, ask your partner for a new invitation, choose Start " +
         "over with a fresh invitation, and choose it under 'Sign as' when you " +
-        "accept it. If it does not, send your partner the fingerprint of the " +
-        "identity you sign with ('Copy fingerprint' under 'Signing " +
-        "identities' on the home page), for them to replace the one they " +
-        "hold, then ask your partner for a new invitation and choose Start " +
-        "over with a fresh invitation.",
+        "accept it. If it does not, ask your partner for a new invitation " +
+        "and choose Start over with a fresh invitation: a new invitation " +
+        "replaces the fingerprint your partner holds for you. A partner who " +
+        "invited you from the command line instead sets " +
+        "signing.partner_fingerprint to your fingerprint ('Copy fingerprint' " +
+        "under 'Signing identities' on the home page).",
     },
   ])(
     "$label: its own copy, a fresh invitation, no retry",

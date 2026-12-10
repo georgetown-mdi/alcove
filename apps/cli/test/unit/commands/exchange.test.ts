@@ -3097,7 +3097,9 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
       const reported = mockState.errors.join("\n");
       expect(reported).toContain(readOnlyConfig);
       expect(reported).toContain("signing.partner_fingerprint");
-      expect(reported).toContain("the fingerprint your partner sends you");
+      expect(reported).toContain(
+        "set signing.partner_fingerprint in that file by hand",
+      );
       expect(reported).toContain("mount the configuration writable");
     } finally {
       exitSpy.mockRestore();

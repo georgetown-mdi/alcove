@@ -161,14 +161,18 @@ test("fingerprint (created): stdout is the bare fingerprint value, diagnostics o
     expect(stdout).not.toContain(" ");
     expect(stdout).not.toContain("signing identity");
     expect(stdout).not.toContain("Identity:");
-    expect(stdout).not.toContain("Share the fingerprint");
+    expect(stdout).not.toContain(
+      "An invitation you create states this fingerprint",
+    );
 
     // The action banner, the bound identity, and the sharing instructions are
     // diagnostics, so they land on stderr (naming the stream each is on, not just
     // asserting its absence from stdout, so dropping a line entirely still fails).
     expect(stderr).toContain("Created signing identity");
     expect(stderr).toContain("Identity:");
-    expect(stderr).toContain("Share the fingerprint");
+    expect(stderr).toContain(
+      "An invitation you create states this fingerprint",
+    );
     expect(stderr).toMatch(DIAGNOSTIC_PREFIX);
   } finally {
     process.chdir(cwd);
@@ -206,13 +210,17 @@ test("fingerprint (loaded): stdout is the bare fingerprint value, diagnostics on
     expect(stdout).not.toMatch(DIAGNOSTIC_PREFIX);
     expect(stdout).not.toContain(" ");
     expect(stdout).not.toContain("signing identity");
-    expect(stdout).not.toContain("Share the fingerprint");
+    expect(stdout).not.toContain(
+      "An invitation you create states this fingerprint",
+    );
 
     // The load banner, the bound identity, and the sharing instructions are
     // diagnostics on stderr.
     expect(stderr).toContain("Loaded signing identity");
     expect(stderr).toContain("Identity:");
-    expect(stderr).toContain("Share the fingerprint");
+    expect(stderr).toContain(
+      "An invitation you create states this fingerprint",
+    );
     expect(stderr).toMatch(DIAGNOSTIC_PREFIX);
   } finally {
     process.chdir(cwd);

@@ -190,15 +190,16 @@ describe("this browser's refusal of the partner's certificate on a recurring run
   });
 });
 
-const OWN_FINGERPRINT_SENTENCE = `This exchange signs with the signing identity whose fingerprint is ${OWN}.`;
-
 const PINNED_OTHER_REMEDY =
-  "Send your partner the fingerprint of the identity this exchange signs " +
-  "with ('Copy fingerprint' under 'Signing identities' on the home page), " +
-  "for them to replace the one they hold, then run this exchange again.";
+  "A new invitation replaces the fingerprint your partner holds for you: " +
+  "re-invite your partner, or, if they invited you, ask them to re-invite " +
+  "you. A partner who invited you from the command line instead sets " +
+  "signing.partner_fingerprint to the fingerprint of the identity this " +
+  "exchange signs with ('Copy fingerprint' under 'Signing identities' on " +
+  "the home page).";
 
 describe("a partner holding another fingerprint for a signing exchange, live", () => {
-  test("the alert states this exchange's own fingerprint beside the step that asks for it", () => {
+  test("the alert states the re-invite that replaces the fingerprint the partner holds", () => {
     const cause = {
       kind: "partner-refused-certificate",
       certificate: "divergent",
@@ -228,7 +229,7 @@ describe("a partner holding another fingerprint for a signing exchange, live", (
     expect(failure.kind).toBe("partner-refused-certificate");
     expect(failure.message).toBe(
       `${failureCauseSentence(cause)} Running it again stops the same way. ` +
-        `${OWN_FINGERPRINT_SENTENCE} ${PINNED_OTHER_REMEDY}`,
+        PINNED_OTHER_REMEDY,
     );
   });
 });
@@ -249,11 +250,11 @@ describe("a partner refusing a signing exchange's certificate, read back from th
     expect(failure?.message).toBe(
       "The last run stopped because your partner has a different signing " +
         "fingerprint on file for you. Running it again stops the same way. " +
-        `${OWN_FINGERPRINT_SENTENCE} ${PINNED_OTHER_REMEDY}`,
+        PINNED_OTHER_REMEDY,
     );
     expect(failure?.message).not.toContain("does not");
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
-      /^Last run stopped: your partner has a different fingerprint for you \(.*\); send your partner your fingerprint$/,
+      /^Last run stopped: your partner has a different fingerprint for you \(.*\); re-invite your partner, or ask them to re-invite you, or, if they invited you from the command line, to set signing\.partner_fingerprint in their alcove\.yaml to your fingerprint$/,
     );
   });
 });
@@ -343,7 +344,14 @@ describe("a signing identity this browser does not hold", () => {
 
   test.each([
     ["inviter", "re-invite your partner."],
-    ["acceptor", "ask your partner to re-invite you."],
+    [
+      "acceptor",
+      "ask your partner to re-invite you, or, if they invited you from the " +
+        "command line, to set signing.partner_fingerprint in their " +
+        "alcove.yaml to the fingerprint of the identity this exchange " +
+        "signs with ('Copy fingerprint' under 'Signing identities' on the " +
+        "home page).",
+    ],
   ] as const)(
     "is named before the run for the %s, records why, and is not retried",
     (side, step) => {
@@ -421,7 +429,9 @@ describe("a signing identity this browser does not hold", () => {
         "this browser did not hold the signing identity this exchange " +
           "signed with then.",
       );
-      expect(failure?.message).toMatch(/ask your partner to re-invite you\.$/);
+      expect(failure?.message).toMatch(
+        /ask your partner to re-invite you, or, if they invited you from the command line, to set signing\.partner_fingerprint in their alcove\.yaml to the fingerprint of the identity this exchange signs with \('Copy fingerprint' under 'Signing identities' on the home page\)\.$/,
+      );
     },
   );
 

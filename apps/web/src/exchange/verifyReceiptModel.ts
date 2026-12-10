@@ -383,7 +383,7 @@ export async function parseCertificateDocument(
 
 const MALFORMED_PIN_MESSAGE =
   "That is not a certificate fingerprint: it is an unpadded base64url SHA-256 " +
-  "digest, 43 characters. Copy the whole value your partner sends you.";
+  "digest, 43 characters. Copy the whole value.";
 
 /**
  * Why a typed partner fingerprint cannot be used, or `undefined` when it is a
@@ -994,10 +994,10 @@ const PAIR_BY_STAMP =
 
 const ANCHORED_CERTIFICATE_COPY: Record<AnchoredCertificateStatus, RowCopy> = {
   "partner-pin": {
-    status: "Matches the fingerprint you pinned",
+    status: "Matches the fingerprint you entered",
     explanation:
-      "The pin ties this certificate to a party you know, and it came from " +
-      "outside this receipt.",
+      "The fingerprint you entered ties this certificate to a party you " +
+      "know, and it came from outside this receipt.",
   },
   "local-identity": {
     status: "Is the certificate you supplied as your own",
@@ -1013,7 +1013,7 @@ const ANCHORED_CERTIFICATE_COPY: Record<AnchoredCertificateStatus, RowCopy> = {
 // not run, or one that ran and matched this very certificate, is not narrated
 // here as a check this certificate failed.
 const UNANCHORED_CLAUSE_COPY: Record<UnanchoredCertificateClause, string> = {
-  "no-pinned-value-matches": "no fingerprint you pinned matches it",
+  "no-pinned-value-matches": "no fingerprint you entered matches it",
   "not-your-own-certificate":
     "it is not the certificate you supplied as your own",
 };
@@ -1021,7 +1021,7 @@ const UNANCHORED_CLAUSE_COPY: Record<UnanchoredCertificateClause, string> = {
 // This page's words for each anchoring source, for the sentence `anchorsPhrase`
 // assembles them into.
 const ANCHOR_SOURCE_PHRASES: Record<AnchoredCertificateStatus, string> = {
-  "partner-pin": "a fingerprint you pinned",
+  "partner-pin": "a fingerprint you entered",
   "local-identity": "the certificate you supplied as your own",
 };
 
@@ -1143,8 +1143,8 @@ function guidanceLine(
     case "pinned-fingerprint-unmatched":
       return {
         sentence:
-          "The fingerprint you pinned matches neither certificate in this " +
-          "signed receipt, so it is not a receipt from the party you pinned.",
+          "The fingerprint you entered matches neither certificate in this " +
+          "signed receipt, so this receipt is not from that party.",
         unmatched: true,
       };
     case "named-local-identity-unmatched":
@@ -1166,7 +1166,7 @@ function guidanceLine(
       return {
         sentence:
           "Nothing you supplied confirms whose certificates these are. Enter " +
-          "your partner's pinned fingerprint, and load your own exported " +
+          "your partner's certificate fingerprint, and load your own exported " +
           "certificate if one of these is yours.",
         unmatched: false,
       };
@@ -1174,7 +1174,7 @@ function guidanceLine(
       return {
         sentence:
           `To confirm who holds the ${guidance.role}'s certificate, enter that ` +
-          "party's pinned fingerprint, or load your own exported certificate if " +
+          "party's certificate fingerprint, or load your own exported certificate if " +
           "that certificate is yours. Until then the verdict stays short of " +
           "verified.",
         unmatched: false,

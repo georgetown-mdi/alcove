@@ -681,17 +681,6 @@ const PARTNER_STOP_AT_MATCHING_START_FAILURE: ManagedRunFailure = {
   recovery: "ask-partner",
 };
 
-/** The remedy for a partner holding another fingerprint for this party,
- * preceded by the fingerprint this exchange signs with, which it asks the
- * operator to send. */
-function pinnedOtherFingerprintRemedy(record: ManagedExchangeRecord): string {
-  const fingerprint = managedSigningFingerprint(record);
-  return fingerprint === undefined
-    ? PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY
-    : "This exchange signs with the signing identity whose fingerprint is " +
-        `${fingerprint}. ${PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY}`;
-}
-
 /** The state of a live run the partner stopped over this party's signing
  * certificate: core's sentence for the refusal, then this app's step, which
  * differs for an exchange that signs, whose certificate the partner pinned
@@ -699,7 +688,6 @@ function pinnedOtherFingerprintRemedy(record: ManagedExchangeRecord): string {
  * identically until one side changes how it signs. */
 function partnerRefusedCertificateFailure(
   cause: FailureCauseOfKind<"partner-refused-certificate">,
-  record: ManagedExchangeRecord,
 ): ManagedRunFailure {
   const divergent = cause.certificate === "divergent";
   return {
@@ -710,7 +698,7 @@ function partnerRefusedCertificateFailure(
     message:
       `${failureCauseSentence(cause)} Running it again stops the same way. ` +
       (divergent
-        ? pinnedOtherFingerprintRemedy(record)
+        ? PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY
         : RECURRING_CERTIFICATE_REMEDY),
     recovery: "ask-partner",
   };
@@ -736,7 +724,7 @@ function recordedPartnerRefusedCertificateFailure(
         : PARTNER_REFUSED_CERTIFICATE_PROBLEM) +
       ". Running it again stops the same way. " +
       (signs
-        ? pinnedOtherFingerprintRemedy(record)
+        ? PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY
         : RECURRING_CERTIFICATE_REMEDY),
     recovery: "ask-partner",
   };
@@ -1393,7 +1381,7 @@ function classifyLaunchState(
     case "partner-refused-certificate": {
       const cause = failureCauseOf(error);
       if (cause?.kind === "partner-refused-certificate")
-        return partnerRefusedCertificateFailure(cause, records.afterRun);
+        return partnerRefusedCertificateFailure(cause);
       break;
     }
     case "partner-stopped-signing":

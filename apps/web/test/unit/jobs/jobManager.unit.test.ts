@@ -2587,8 +2587,10 @@ describe("a filedrop run that would publish the signing identity", () => {
         "picked",
     );
     expect(alert.message).toContain(
-      "a replacement has a new fingerprint every partner who pinned the old " +
-        "one must be sent",
+      "a replacement has a new fingerprint, and every partner who pinned the " +
+        "old one refuses it until they pin the new one, by a new invitation, " +
+        "or, if they invited you from the command line, by setting " +
+        "signing.partner_fingerprint in their alcove.yaml",
     );
   });
 

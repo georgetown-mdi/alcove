@@ -349,18 +349,16 @@ const PRE_CONNECTION_REFUSAL =
   "that file cannot be replaced: recording the pin writes a new file in the " +
   "directory holding it and renames that over the old one, which needs the " +
   "directory writable by the user this run is. The run stopped before " +
-  "connecting. Either set signing.partner_fingerprint in that file by hand " +
-  "to the fingerprint your partner sends you, or mount the configuration " +
-  "writable for the run that records the pin.";
+  "connecting. Either mount the configuration writable for the run that " +
+  "records the pin, or set signing.partner_fingerprint in that file by hand.";
 
 const ADOPTION_WRITE_FAILURE =
   "the partner's signing certificate was pinned on this first contact, but " +
   `the fingerprint could not be recorded in ${STUB_CONFIG_FILE_TOKEN} ` +
   "(EROFS: read-only file system), so the run stops here. The partner's " +
-  `fingerprint is ${ADOPTED_FINGERPRINT}; before the next run, either set ` +
-  "signing.partner_fingerprint in that file by hand to the fingerprint your " +
-  "partner sends you, or mount the configuration writable for the run that " +
-  "records the pin.";
+  `fingerprint is ${ADOPTED_FINGERPRINT}; before the next run, either mount ` +
+  "the configuration writable for the run that records the pin, or set " +
+  "signing.partner_fingerprint in that file by hand.";
 
 /** One certificate-mode job whose child emits `message` as its terminal
  * failure, run to that terminal: the data root it ran under, the buffered

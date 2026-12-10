@@ -106,6 +106,8 @@ included. The console does not show it.
 - **Choosing another identity.** Your partner's runs check the identity this
   exchange signed with before, and refuse another. After saving, re-invite
   your partner, or ask them to re-invite you, so their runs take the new one.
+  A partner who invited you from the command line instead sets
+  `signing.partner_fingerprint` in their `alcove.yaml` to its fingerprint.
 - **An identity that is not in this browser.** The setting names its
   fingerprint and says to load it from its file or choose another; its runs
   stop before connecting until you do (see [An exchange that signs
@@ -722,7 +724,9 @@ offers a retry:
   connecting and nothing leaves the device. The run screen and the next visit
   name the identity's fingerprint and say to load it from its file under
   **Signing identities**; without the file, choose another identity in the
-  receipt setting and re-invite your partner, or ask them to re-invite you.
+  receipt setting and re-invite your partner, or ask them to re-invite you;
+  a partner who invited you from the command line instead sets
+  `signing.partner_fingerprint` in their `alcove.yaml` to its fingerprint.
   The notification says the same. The saved exchanges list marks an exchange
   whose identity is not in this browser before any run meets it.
 - **Your partner did not sign.** Their run presented no certificate, so
@@ -741,8 +745,10 @@ offers a retry:
 - **Your partner has a different fingerprint for you.** Their run stops yours
   after the terms exchange, which can be after this party's first set was
   sent. The run screen, the next visit, the list, and the notification say to
-  send your partner the fingerprint of the identity this exchange signs with,
-  for them to replace the one they hold.
+  re-invite your partner, or to ask them to re-invite you: a new invitation
+  replaces the fingerprint they hold for you. A partner who invited you from
+  the command line instead sets `signing.partner_fingerprint` to your
+  identity's fingerprint.
 
 #### Partner data that does not follow the protocol
 

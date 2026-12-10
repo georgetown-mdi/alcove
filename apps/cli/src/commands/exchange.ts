@@ -528,7 +528,10 @@ const SIGNING_IDENTITY_FILE_UNSET_REFUSAL =
   "/run/signing/alcove-signing-identity.json - and create the file there " +
   "with 'alcove fingerprint --identity-file " +
   "/run/signing/alcove-signing-identity.json'. The run reads it and writes " +
-  "nothing to it, so a read-only mount is enough. Or set signing.mode to " +
+  "nothing to it, so a read-only mount is enough. If you lost the file a " +
+  "partner pinned, they must pin your new fingerprint, by a new invitation, " +
+  "or, if they invited you from the command line, by setting " +
+  "signing.partner_fingerprint in their alcove.yaml. Or set signing.mode to " +
   '"none" to run unsigned.';
 
 /**

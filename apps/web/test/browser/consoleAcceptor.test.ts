@@ -1895,7 +1895,11 @@ describe("console acceptor recoveries against the run's exchange record", () => 
       .element(page.getByText(TERMINATED_RECORD_LEAD))
       .toBeInTheDocument();
     await expect
-      .element(page.getByText("not the one pinned for them", { exact: false }))
+      .element(
+        page.getByText("not the one this exchange holds for them", {
+          exact: false,
+        }),
+      )
       .toBeInTheDocument();
   });
 
@@ -1916,7 +1920,11 @@ describe("console acceptor recoveries against the run's exchange record", () => 
       .element(page.getByText(TERMINATED_RECORD_LEAD))
       .toBeInTheDocument();
     expect(
-      page.getByText("not the one pinned for them", { exact: false }).query(),
+      page
+        .getByText("not the one this exchange holds for them", {
+          exact: false,
+        })
+        .query(),
     ).toBeNull();
   });
 

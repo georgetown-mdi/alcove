@@ -89,9 +89,9 @@ describe("establishBrowserHostKeyTrust", () => {
         ),
       ).rejects.toThrow(
         new UsageError(
-          "The SFTP server's host key is not pinned, so a scheduled run " +
-            "cannot check the server and did not connect. Open the exchange " +
-            "and run it once to pin the server's host key.",
+          "This exchange has no saved key for its SFTP server, so a " +
+            "scheduled run cannot check the server and did not connect. Open " +
+            "the exchange, run it once, and trust the server's key when asked.",
         ),
       );
       expect(steps.probe).not.toHaveBeenCalled();

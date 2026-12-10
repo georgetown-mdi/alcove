@@ -197,7 +197,8 @@ interface FingerprintFailure {
  * message, since those belong to this visit to the card, not to the exchange.
  *
  * Creating the signing identity is an explicit action, not a side effect of the
- * run, since the operator must share their fingerprint before the exchange runs.
+ * run, since the invitation states its fingerprint, which needs the identity
+ * before the invitation is created.
  * The button drives the CLI's own `fingerprint` command on the console, which is
  * create-or-reuse, so pressing it twice shows the same value.
  */
@@ -387,7 +388,7 @@ export function ReceiptsCard({
 
             <Stack gap="xs">
               <Text size="sm" fw={600}>
-                Your fingerprint, to share with your partner
+                Your fingerprint
               </Text>
               <Text size="xs" c="dimmed">
                 {draft.identityLocation === undefined
@@ -464,7 +465,7 @@ export function ReceiptsCard({
                             : "your secrets folder"
                         })`
                       : ""}
-                    . Send this fingerprint to your partner.
+                    .
                     {exportedName !== undefined
                       ? ` Your public certificate is in ${exportedName}.`
                       : ""}

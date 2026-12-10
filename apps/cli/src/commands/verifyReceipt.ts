@@ -146,10 +146,10 @@ export function builder(cmd: Argv): Argv {
     .option("partner-fingerprint", {
       type: "string",
       describe:
-        "the partner's pinned certificate fingerprint, for checking a signed " +
+        "the partner's certificate fingerprint, for checking a signed " +
         "receipt; overrides signing.partner_fingerprint in --config-file. Repeat " +
-        "it to pin both signers when you were not a party to the exchange: a " +
-        "verified verdict needs both certificates anchored",
+        "it to give both signers' fingerprints when you were not a party to the " +
+        "exchange: a verified verdict needs both certificates anchored",
     })
     .option("identity-file", {
       type: "string",
@@ -603,7 +603,7 @@ const RECEIPT_SIGNATURE_WORD: Record<ReceiptSignatureStatus, string> = {
   failed: "DOES NOT VERIFY",
 };
 const ANCHORED_CERTIFICATE_WORD: Record<AnchoredCertificateStatus, string> = {
-  "partner-pin": "matches a fingerprint you pinned",
+  "partner-pin": "matches a fingerprint you supplied",
   "local-identity": "is your own signing identity's certificate",
 };
 
@@ -612,7 +612,7 @@ const ANCHORED_CERTIFICATE_WORD: Record<AnchoredCertificateStatus, string> = {
 // not run, or one that ran and matched this very certificate, is not narrated
 // here as a check this certificate failed.
 const UNANCHORED_CLAUSE_WORD: Record<UnanchoredCertificateClause, string> = {
-  "no-pinned-value-matches": "no fingerprint you pinned matches it",
+  "no-pinned-value-matches": "no fingerprint you supplied matches it",
   "not-your-own-certificate": "it is not your own certificate",
 };
 
@@ -631,7 +631,7 @@ function unanchoredCertificateWord(
 // This command's words for each anchoring source, for the sentence
 // `anchorsPhrase` assembles them into.
 const ANCHOR_SOURCE_PHRASE: Record<AnchoredCertificateStatus, string> = {
-  "partner-pin": "a fingerprint you pinned",
+  "partner-pin": "a fingerprint you supplied",
   "local-identity": "your own signing identity",
 };
 const ASSERTED_IDENTITY_WORD: Record<AssertedIdentityStatus, string> = {
@@ -728,8 +728,8 @@ function guidanceLine(guidance: SignedReceiptVerdictGuidance): string {
   switch (guidance.kind) {
     case "pinned-fingerprint-unmatched":
       return (
-        "  the fingerprint you pinned matches NEITHER certificate in this " +
-        "signed receipt, so it is not a receipt from the party you pinned."
+        "  the fingerprint you supplied matches NEITHER certificate in this " +
+        "signed receipt, so this receipt is not from that party."
       );
     case "named-local-identity-unmatched":
       return (
@@ -749,7 +749,7 @@ function guidanceLine(guidance: SignedReceiptVerdictGuidance): string {
       );
     case "certificate-unanchored":
       return (
-        `  to confirm who holds the ${guidance.role}'s certificate, pin that ` +
+        `  to confirm who holds the ${guidance.role}'s certificate, pass that ` +
         "party's fingerprint with --partner-fingerprint (repeatable), or name " +
         "your own signing identity with --identity-file if that certificate " +
         "is yours. Until then the verdict stays short of VERIFIED."
@@ -1049,7 +1049,7 @@ export interface ConfigSigningBlock {
 const MALFORMED_PARTNER_PIN_REMEDY =
   " has a signing.partner_fingerprint that is not a certificate fingerprint " +
   "(an unpadded base64url SHA-256 digest, 43 characters); copy the whole " +
-  "value your partner sends you";
+  "value";
 
 /**
  * `signing.partner_fingerprint` from the config's signing block. A malformed
@@ -1110,15 +1110,13 @@ function resolvePinnedFingerprints(
   if (flagValues.length > 2)
     throw new UsageError(
       "--partner-fingerprint may be given at most twice: a signed receipt " +
-        "has two certificates, so a third pinned value can anchor none of " +
-        "them",
+        "has two certificates, so a third value has none left to anchor",
     );
   for (const value of flagValues)
     if (!FINGERPRINT_REGEX.test(value))
       throw new UsageError(
         "--partner-fingerprint must be a certificate fingerprint (an unpadded " +
-          "base64url SHA-256 digest, 43 characters); copy the whole value " +
-          "your partner sends you",
+          "base64url SHA-256 digest, 43 characters); copy the whole value",
       );
   return flagValues;
 }
@@ -1338,7 +1336,7 @@ export async function handler(argv: Arguments): Promise<void> {
 
       if (signedRecord === undefined && partnerFingerprintArgs.length > 0)
         throw new UsageError(
-          "--partner-fingerprint pins a certificate in a signed receipt, " +
+          "--partner-fingerprint checks a certificate in a signed receipt, " +
             "and no signed receipt was named; pass --signed-record, or name " +
             "the signed receipt as the artifact to verify",
         );

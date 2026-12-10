@@ -910,7 +910,7 @@ describe("pinnedFingerprintProblem", () => {
   test("a malformed pin is its own error, not a certificate that does not match", () => {
     const problem = pinnedFingerprintProblem("not-a-fingerprint");
     expect(problem).toContain("43 characters");
-    expect(problem).toContain("the whole value your partner sends you");
+    expect(problem).toContain("Copy the whole value.");
   });
 });
 
@@ -936,7 +936,7 @@ describe("verifySignedRecord: both certificates anchored", () => {
       "the initiator's by the certificate you supplied as your own",
     );
     expect(view.headline.detail).toContain(
-      "the responder's by a fingerprint you pinned",
+      "the responder's by a fingerprint you entered",
     );
     expect(view.guidance).toEqual([]);
     for (const party of view.parties)
@@ -1070,12 +1070,14 @@ describe("verifySignedRecord: one certificate anchored", () => {
     // support saying no pinned value matches this one -- and says nothing about
     // an own-certificate check that never ran.
     expect(anchorRow.explanation).toContain(
-      "no fingerprint you pinned matches it",
+      "no fingerprint you entered matches it",
     );
     expect(anchorRow.explanation).not.toContain(
       "the certificate you supplied as your own",
     );
-    expect(responder.rows[0].status).toBe("Matches the fingerprint you pinned");
+    expect(responder.rows[0].status).toBe(
+      "Matches the fingerprint you entered",
+    );
 
     expect(view.guidance).toHaveLength(1);
     expect(view.guidance[0]?.sentence).toContain(
@@ -1151,8 +1153,8 @@ describe("verifySignedRecord: an anchoring value matching neither certificate", 
     // A finding that the receipt is not tied to the pinned party, so a warning.
     expect(view.guidance[0]).toEqual({
       sentence:
-        "The fingerprint you pinned matches neither certificate in this " +
-        "signed receipt, so it is not a receipt from the party you pinned.",
+        "The fingerprint you entered matches neither certificate in this " +
+        "signed receipt, so this receipt is not from that party.",
       unmatched: true,
     });
   });
@@ -1180,7 +1182,7 @@ describe("verifySignedRecord: an anchoring value matching neither certificate", 
 
     const view = signedVerdictViewModel(report);
     expect(view.parties[1]?.rows[0]?.status).toBe(
-      "Matches the fingerprint you pinned",
+      "Matches the fingerprint you entered",
     );
     expect(view.guidance).toEqual([
       {

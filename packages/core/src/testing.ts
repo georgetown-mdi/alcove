@@ -26,6 +26,7 @@ export {
   boundIdentityOf,
   certificateOnlyLoadCases,
 } from "./records/signingIdentityDocuments.js";
+export { assertPartnerCertificateTrusted } from "./records/signingIdentity.js";
 
 export {
   COMMAND_LINE_EXPORT_INVITATION_RELAY,

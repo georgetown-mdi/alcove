@@ -1389,7 +1389,7 @@ Certificate mode with no `identity_file` is refused before the exchange runs (ex
 The partner's pinned certificate fingerprint. A presented partner certificate is trusted only if its self-signature verifies and its fingerprint matches this value; a mismatch rejects the certificate, and any receipt it holds, before any data crosses. The value stays valid until the partner regenerates its identity. Three ways to fill it:
 
 - **Accept an invitation that states it.** An invitation your partner made with `alcove invite` from a configuration that signs states their fingerprint, and `alcove accept` writes it here, replacing any value on file ([CLI.md](CLI.md#your-partners-signing-fingerprint)).
-- **Set it yourself, before the first run**, to the fingerprint your partner sends you: the command line prints it with `alcove fingerprint`, and the web app shows it under **Signed receipt**. The first exchange refuses a partner certificate that does not match it.
+- **Set it by hand.** The first exchange then refuses a partner certificate that does not match it.
 - **Leave it out**, and the first exchange adopts the certificate presented at the authenticated setup step, writes its fingerprint here, and states the value on stderr and on the machine-readable warning stream.
 
 What each pin is anchored to: [SECURITY_DESIGN.md](SECURITY_DESIGN.md#pinned-self-signed-trust-model). Besides `alcove accept`, only `alcove exchange` writes this field, only into the configuration file named on its command line, and only when the file holds none; a run whose partner presents a different certificate is refused and leaves the file unchanged. No schema rule ties this field to `signing.mode`, so a config with no partner fingerprint yet still parses.

@@ -565,7 +565,7 @@ RESOLVER=192.0.2.53        # the resolver you hand the container in step 3
 sudo iptables -I DOCKER-USER 1 -s "$SUBNET" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
 # The one endpoint an exchange needs.
 sudo iptables -I DOCKER-USER 2 -s "$SUBNET" -p tcp -d "$SFTP_ADDR" --dport "$SFTP_PORT" -j ACCEPT
-# Name resolution -- omit both if you pin the server by address instead.
+# Name resolution -- omit both if you name the server by address instead.
 sudo iptables -I DOCKER-USER 3 -s "$SUBNET" -p udp -d "$RESOLVER" --dport 53 -j ACCEPT
 sudo iptables -I DOCKER-USER 4 -s "$SUBNET" -p tcp -d "$RESOLVER" --dport 53 -j ACCEPT
 # Everything else the container tries to reach.
@@ -589,7 +589,7 @@ docker run --rm --network alcove-egress --dns 192.0.2.53 \
   docker.io/gumdi/alcove:latest serve
 ```
 
-`--dns` names the resolver the container uses, so the address the rules permit is one you chose. Drop the flag along with the two resolver rules if you pin the server by address.
+`--dns` names the resolver the container uses, so the address the rules permit is one you chose. Drop the flag along with the two resolver rules if you name the server by address.
 
 #### Substituting your own endpoint
 
@@ -600,7 +600,7 @@ docker run --rm --network alcove-egress --dns 192.0.2.53 \
 
 A hostname that resolves to several addresses needs a rule per address. Confirm the set with `dig +short <host>` and re-confirm it whenever the server's operator changes anything: an address that moves out of the allowlist stops the exchange with a connection failure.
 
-**Pinning the server by address instead.** Naming the server by address takes name resolution out entirely: drop the two resolver rules and the `--dns` flag, and the allowlist is one endpoint. The server is still authenticated by its pinned `host_key_fingerprint`, which is mandatory for a console-authored connection and effectively so for a containerized CLI run, which has no terminal and fails closed (see [SFTP host-key trust](CLI.md#sftp-host-key-trust)). The cost is maintenance: an address the server's operator changes has to be changed in the configuration and in the rules.
+**Naming the server by address instead.** Naming the server by address takes name resolution out entirely: drop the two resolver rules and the `--dns` flag, and the allowlist is one endpoint. The server is still authenticated by its pinned `host_key_fingerprint`, which is mandatory for a console-authored connection and effectively so for a containerized CLI run, which has no terminal and fails closed (see [SFTP host-key trust](CLI.md#sftp-host-key-trust)). The cost is maintenance: an address the server's operator changes has to be changed in the configuration and in the rules.
 
 #### Verify it rather than assuming it
 
@@ -624,7 +624,7 @@ docker run --rm --network alcove-egress --dns 192.0.2.53 \
 
 A blocked endpoint answers nothing rather than refusing, so each blocked row takes about its `--connect-timeout` to exit.
 
-Probing by name is also the name-resolution check. A probe that fails by name and succeeds against the address means the rules are dropping resolution: permit the resolver, or pin the server by address.
+Probing by name is also the name-resolution check. A probe that fails by name and succeeds against the address means the rules are dropping resolution: permit the resolver, or name the server by address.
 
 Alcove's image smoke workflow (`.github/workflows/image_smoke.yaml`) runs these steps against each image it builds: the permitted endpoint read by name, the denied port and the denied host refused, each of the three reached again off the restricted network, and the by-name probe refused once the resolver rules are removed. Your own subnet, resolver, server address, and port are still yours to check.
 
@@ -633,7 +633,7 @@ Finally, start the console once on the restricted network and confirm it still l
 #### What the restriction does not cover
 
 - **The host and the operator's browser are unaffected.** This bounds one container's reach, not the machine's.
-- **Name resolution is a permitted channel whenever you allow a resolver.** Pin the server by address and drop the resolver rules if you need that closed too.
+- **Name resolution is a permitted channel whenever you allow a resolver.** Name the server by address and drop the resolver rules if you need that closed too.
 - **Traffic the host delivers to itself is not forwarded**, so `DOCKER-USER` does not decide whether a container reaches a service on the host's own address; close that at the host's `INPUT` chain if it matters to you.
 - **It is not a substitute for the controls that protect the exchange.** The partner's material is bounded by the exchange protocol (see [SECURITY_DESIGN.md](SECURITY_DESIGN.md#channel-security)); who reaches the console is bounded by the publish binding (see [Reachable only where you publish it](CONSOLE.md#reachable-only-where-you-publish-it)).
 
@@ -721,7 +721,7 @@ containers:
 
 On any platform:
 
-- **Make the host directory durable, and back it up.** Losing the file means creating a new identity with a new fingerprint, which every partner must re-pin before your receipts verify again.
+- **Make the host directory durable, and back it up.** Losing the file means creating a new identity with a new fingerprint, which every partner who pinned the old one refuses until they pin the new one, by a new invitation, or, if they invited you from the command line, by setting `signing.partner_fingerprint` in their `alcove.yaml`.
 - **Never put it in a directory the partner writes into.** In a shared-folder exchange the shared folder is exactly that, and a signing identity there hands the partner the private key that signs for you with every partner. On the command line nothing checks this; the console checks its own mounts and refuses such a run (see [CONSOLE.md](CONSOLE.md#signing-a-receipt-and-noting-where-the-result-is-filed)).
 
 ### Kubernetes and OpenShift

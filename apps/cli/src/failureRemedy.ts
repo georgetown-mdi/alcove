@@ -94,9 +94,11 @@ const PARTNER_REFUSED_CERTIFICATE_REMEDIES = {
     "makes one), then run again.",
   divergent:
     "If your partner pinned another of your signing identities, set " +
-    "signing.identity_file to it; otherwise send them the fingerprint " +
-    "'alcove fingerprint' prints, to replace the one they hold. Then run " +
-    "again.",
+    "signing.identity_file to it and run again. Otherwise a new invitation " +
+    "replaces the fingerprint they hold for you: re-invite your partner, " +
+    "or, if they invited you, ask them to re-invite you. A partner who " +
+    "invited you from the command line instead sets " +
+    "signing.partner_fingerprint to what 'alcove fingerprint' prints.",
 } as const;
 
 const partnerNeverArrived = (

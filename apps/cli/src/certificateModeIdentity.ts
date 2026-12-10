@@ -16,9 +16,12 @@ const MISSING_SIGNING_IDENTITY_PREAMBLE =
 
 /** What {@link loadCertificateModeIdentity} states behind the identity path. */
 const MISSING_SIGNING_IDENTITY_REMEDY =
-  ", the path signing.identity_file names; create it there with 'alcove " +
-  "fingerprint --identity-file <that path>', or point signing.identity_file " +
-  "at the file you already hold";
+  ", the path signing.identity_file names; point signing.identity_file at " +
+  "the file you already hold, or create one there with 'alcove fingerprint " +
+  "--identity-file <that path>'. If you lost the file a partner pinned, " +
+  "they must pin your new fingerprint, by a new invitation, or, if they " +
+  "invited you from the command line, by setting " +
+  "signing.partner_fingerprint in their alcove.yaml";
 
 /**
  * The signing identity a `certificate`-mode configuration names at

@@ -542,8 +542,11 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
         "folder you share with a partner, and move the file left at the " +
         "console's default path to the location you picked - or remove it, " +
         "if that key is not one you use, knowing that a replacement has a " +
-        "new fingerprint every partner who pinned the old one must be sent " +
-        "before their verification works again. You can also give the " +
+        "new fingerprint, and every partner who pinned the old one refuses " +
+        "it until they pin the new one, by a new invitation, or, if they " +
+        "invited you from the command line, by setting " +
+        "signing.partner_fingerprint in their alcove.yaml. You can " +
+        "also give the " +
         "shared folder a mount of its own (JOB_RENDEZVOUS_DIR), separate " +
         "from the folder holding your key, input, and results, then run the " +
         "exchange again."

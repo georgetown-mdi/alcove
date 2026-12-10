@@ -339,10 +339,10 @@ describe("a console run that failed on a catalog cause", () => {
       "Your partner has a different fingerprint for you",
       "If you still have the identity they pinned, start over, copy its " +
         "file into your secrets folder and choose it under 'Where your " +
-        "signing identity is kept', and run the exchange again. If you do not, send your partner the fingerprint " +
-        "under 'Your fingerprint, to share with your partner', for them to " +
-        "replace the one they hold, then start over and run the exchange " +
-        "again.",
+        "signing identity is kept', and run the exchange again. If you do " +
+        "not, start over, create a new invitation, and send it to your " +
+        "partner: a new invitation replaces the fingerprint your partner " +
+        "holds for you.",
     ],
     [
       "acceptor",
@@ -351,10 +351,12 @@ describe("a console run that failed on a catalog cause", () => {
       "If you still have the identity they pinned, ask your partner for a " +
         "new invitation, choose Start over with a fresh invitation, and copy " +
         "its file into your secrets folder and choose it under 'Where your " +
-        "signing identity is kept' when you accept it. If you do not, send your partner the fingerprint under " +
-        "'Your fingerprint, to share with your partner', for them to replace " +
-        "the one they hold, then ask your partner for a new invitation and " +
-        "choose Start over with a fresh invitation.",
+        "signing identity is kept' when you accept it. If you do not, ask " +
+        "your partner for a new invitation and choose Start over with a " +
+        "fresh invitation: a new invitation replaces the fingerprint your " +
+        "partner holds for you. A partner who invited you from the command " +
+        "line instead sets signing.partner_fingerprint to the fingerprint " +
+        "under 'Your fingerprint'.",
     ],
   ] as const)(
     "a partner's refusal of this side's certificate names the %s's way back (%#)",

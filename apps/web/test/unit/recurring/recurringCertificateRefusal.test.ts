@@ -5,9 +5,13 @@ import {
   PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
   PSI_SET_REFUSED_ABORT_REASON,
   PeerAbortError,
+  ReceiptVerificationError,
+  computeCertificateFingerprint,
   failureCauseSentence,
+  generateSigningIdentity,
   markFailureCause,
 } from "@alcove/core";
+import { assertPartnerCertificateTrusted } from "@alcove/core/testing";
 
 import {
   PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,
@@ -96,9 +100,12 @@ const REMEDY =
   "'Signed receipt' on this exchange's page.";
 
 const DIVERGENT_REMEDY =
-  "Send your partner the fingerprint of the identity this exchange signs " +
-  "with ('Copy fingerprint' under 'Signing identities' on the home page), " +
-  "for them to replace the one they hold, then run this exchange again.";
+  "A new invitation replaces the fingerprint your partner holds for you: " +
+  "re-invite your partner, or, if they invited you, ask them to re-invite " +
+  "you. A partner who invited you from the command line instead sets " +
+  "signing.partner_fingerprint to the fingerprint of the identity this " +
+  "exchange signs with ('Copy fingerprint' under 'Signing identities' on " +
+  "the home page).";
 
 describe("a partner that stops a recurring run over this party's certificate", () => {
   test.each(["absent", "divergent"] as const)(
@@ -148,7 +155,7 @@ describe("a partner that stops a recurring run over this party's certificate", (
     );
   });
 
-  test("a partner holding another fingerprint is answered with this exchange's own", () => {
+  test("a partner holding another fingerprint is answered with a re-invite", () => {
     expect(RECURRING_CERTIFICATE_REMEDY).toBe(REMEDY);
     expect(PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY).toBe(DIVERGENT_REMEDY);
     expect(
@@ -288,6 +295,53 @@ describe("the stamps of the failures beside the certificate refusal", () => {
         failureKind,
         ...(refusedInRound === undefined ? {} : { refusedInRound }),
       });
+    },
+  );
+});
+
+// Core's receipt-time pin check runs in this browser too, and a recurring run
+// shows its text as the reported cause, so the hand edit it names must read
+// as the command-line route.
+describe("a recurring run whose receipt swap refuses the partner's certificate", () => {
+  test.each([
+    ["unpinned", "or, on the command line, set signing.partner_fingerprint"],
+    [
+      "divergent",
+      "or, if you invited them from the command line, set " +
+        "signing.partner_fingerprint",
+    ],
+  ] as const)(
+    "the %s refusal is shown with the hand edit as the command-line route",
+    async (condition, commandLineRoute) => {
+      const partner = await generateSigningIdentity("Partner Agency");
+      const other = await generateSigningIdentity("Partner Agency");
+      const pin =
+        condition === "unpinned"
+          ? undefined
+          : await computeCertificateFingerprint(other.certificate);
+      const refusal: unknown = await assertPartnerCertificateTrusted(
+        partner.certificate,
+        pin,
+      ).then(
+        () => undefined,
+        (err: unknown) => err,
+      );
+      if (!(refusal instanceof Error))
+        throw new Error("expected the pin check to refuse");
+      expect(refusal.message).toContain(commandLineRoute);
+      const error = new ReceiptVerificationError(
+        `partner certificate is not trusted: ${refusal.message}`,
+        { cause: refusal },
+      );
+      const lastRun = rerunFailureLastRun(error, RUN_AT, false, true);
+      const failure = classifyManagedRunFailure(
+        error,
+        { atLaunch: record(), afterRun: { ...record(), lastRun } },
+        undefined,
+        NOW,
+        true,
+      );
+      expect(failure.reportedCause).toContain(refusal.message);
     },
   );
 });
