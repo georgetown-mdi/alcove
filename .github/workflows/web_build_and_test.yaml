@@ -365,8 +365,8 @@ jobs:
       # serialize the slowest leg behind that job for a build of about half a
       # minute. The static-host harness (apps/web/test/staticHost) serves the
       # hosted build over http, where the app refuses a wss: broker address,
-      # and the suites dial no broker; so the build names a loopback ws:
-      # address.
+      # and the browser's signaling is routed to the standalone broker; so the
+      # build names a loopback ws: address.
       - name: Build the web app for the integration suites
         if: matrix.build-web == 'true'
         run: |
