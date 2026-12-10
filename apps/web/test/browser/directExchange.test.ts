@@ -1738,7 +1738,7 @@ describe("direct exchange saved connection a quick exchange refuses", () => {
       "two host-key fingerprints",
       { path: "/exchange", zeroSetupRefusal: "sftp-fingerprint-list" },
       "The saved SFTP connection holds more than one fingerprint",
-      "The saved SFTP connection holds more than one server identity fingerprint, and a quick exchange pins one. Choose Edit connection and keep only the fingerprint the server presents now.",
+      "The saved SFTP connection holds more than one server identity fingerprint, and a quick exchange accepts only one. Choose Edit connection and keep only the fingerprint the server presents now.",
     ],
   ])(
     "%s shows job create's refusal and withholds Continue",

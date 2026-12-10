@@ -469,9 +469,9 @@ function CommandSteps({
       <p className={styles.small}>
         A quick exchange has no shared secret, so the server or shared folder is
         all that protects it. It infers the linkage terms from your file on each
-        run, so there is no key file to copy. To persist a configuration and
-        host-key pin for later plain alcove exchange runs, add --save the first
-        time you run it.
+        run, so there is no key file to copy. To save a configuration, with the
+        server&apos;s host-key fingerprint, for later alcove exchange runs, add
+        --save the first time you run it.
       </p>
     </>
   );

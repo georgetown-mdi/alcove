@@ -95,8 +95,8 @@ const CONSOLE_REFUSAL_COPY: Record<
     `then ${consoleNewInvitationStep(seat)}.`,
   unauthorizedIdentity: (seat) =>
     "Your partner's signing certificate does not cover the name under which " +
-    "they agreed on the terms, so nothing was pinned, and the exchange stopped " +
-    "and sent none of your data: a certificate bound to another party could " +
+    "they agreed on the terms, so the exchange stopped and sent none of your " +
+    "data: a certificate bound to another party could " +
     "never sign a receipt this exchange would accept. Ask your partner to " +
     "present the certificate bound to the name under which they agree on the " +
     "terms, or to agree on terms under the name their certificate holds, then " +

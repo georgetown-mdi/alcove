@@ -34,7 +34,7 @@ export function quickExchangeSftpRefusalCopy(
         title: "The saved SFTP connection holds more than one fingerprint",
         problem:
           "The saved SFTP connection holds more than one server identity " +
-          "fingerprint, and a quick exchange pins one.",
+          "fingerprint, and a quick exchange accepts only one.",
         change: "keep only the fingerprint the server presents now.",
       };
 }

@@ -287,8 +287,8 @@ const PARTNER_CERTIFICATE_REFUSALS = {
     abortReason: PARTNER_CERTIFICATE_UNVERIFIED_ABORT_REASON,
     message:
       "your partner's signing certificate does not verify under its own key, " +
-      "so nothing was pinned. The run stopped before any linkage key or " +
-      "payload row was sent. Their signing identity is damaged. Ask your " +
+      "so the run stopped before any linkage key or payload row was sent. " +
+      "Their signing identity is damaged. Ask your " +
       "partner to make a new one and send you only its fingerprint, and set " +
       "signing.partner_fingerprint to it.",
   },
@@ -296,8 +296,8 @@ const PARTNER_CERTIFICATE_REFUSALS = {
     abortReason: PARTNER_CERTIFICATE_UNAUTHORIZED_IDENTITY_ABORT_REASON,
     message:
       "your partner's signing certificate is bound to a name other than the " +
-      "identity in their agreed linkage terms, so nothing was pinned. The " +
-      "run stopped before any linkage key or payload row was sent. Ask your " +
+      "identity in their agreed linkage terms. The run stopped before any " +
+      "linkage key or payload row was sent. Ask your " +
       "partner to sign with the certificate bound to the identity in their " +
       "terms, or to set that identity to the name their certificate holds.",
   },

@@ -198,7 +198,7 @@ describe("the exchange-record copy", () => {
     // separately, so the copy states what the run observed and leaves how the run
     // ended to the lead above it.
     expect(CERTIFICATE_MISMATCH_RECORD_NOTICE).toContain(
-      "not the one pinned for them",
+      "not the one this exchange holds for them",
     );
     // The doubt is over who received the disclosure, which is stronger than the
     // merely-unverified partner every other termination leaves, and the copy says
@@ -207,7 +207,7 @@ describe("the exchange-record copy", () => {
       "in doubt rather than simply unconfirmed",
     );
     expect(CERTIFICATE_MISMATCH_RECORD_NOTICE).toContain(
-      "possibly disclosed to someone other than the partner you pinned",
+      "possibly disclosed to someone other than your partner",
     );
     expect(CERTIFICATE_MISMATCH_RECORD_NOTICE).toContain(
       "which certificate they hold",
