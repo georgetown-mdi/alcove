@@ -636,12 +636,10 @@ Drafted, pending the owner's ratification:
 - **Kubernetes support** (boards 9 and 10) -- Done is: an operator can install
   the published chart and run the CLI as a scheduled Job with no fixed uid,
   under the Pod Security restricted profile with a read-only root filesystem,
-  keeping the rotated token on its own persistent volume or in Vault through
-  the store interface. CI shows this on the oldest and newest supported
-  Kubernetes minor versions, and a recorded host run shows it on OpenShift
-  under its default restricted-v2 policy. The owner, docket 2026-12-10: "I
-  don't have a strong opinion, but the wording is literal in a way that one
-  might want to say that "one can" do those things, not that one does."
+  keeping the rotated token on its own persistent volume or in Vault. CI
+  shows this on the oldest and newest Kubernetes minor versions upstream
+  supports, and a recorded host run shows it on OpenShift under its default
+  restricted-v2 policy.
 
 ## What the PM does NOT do
 
