@@ -218,7 +218,7 @@ How to read the columns:
 
 Notes:
 
-1. The P-256 group and the scalars from BoringSSL's generator are stated in [PROTOCOL.md](spec/PROTOCOL.md#psi-base-function). The hash to the curve is read from the C++ source at the commits the vendored engine is built from and stated in [The masking map](spec/PROTOCOL.md#the-masking-map). The vendored package ships compiled code only, so the shipped binary is measured against that map by the known answer in the pinning-check column.
+1. The P-256 group and the scalars from BoringSSL's generator are stated in [PROTOCOL.md](spec/PROTOCOL.md#psi-base-function). The hash to the curve is read from the C++ source at the commit the vendored engine is built from and stated in [The masking map](spec/PROTOCOL.md#the-masking-map). The vendored package ships compiled code only, so the shipped binary is measured against that map by the known answer in the pinning-check column.
 2. Each row was checked against the code at these paths:
    - PSI group: `packages/core/src/psi/psiEngine.ts` and `psiBackend.ts`.
    - Key agreement and the Noise chaining KDF: `packages/core/src/kex.ts`.
