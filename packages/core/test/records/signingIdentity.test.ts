@@ -582,6 +582,34 @@ describe("partner certificate pinning", () => {
     ).rejects.toThrow(SigningError);
   });
 
+  test("the unpinned refusal names the hand edit as the command-line route", async () => {
+    const id = await freshIdentity();
+    await expect(
+      assertPartnerCertificateTrusted(id.certificate, undefined),
+    ).rejects.toThrow(
+      "no pinned partner fingerprint is configured, so the partner's " +
+        "certificate cannot be trusted; accept an invitation that states " +
+        "your partner's fingerprint, or run the exchange over an " +
+        "authenticated connection, whose first run records it, or, on the " +
+        "command line, set signing.partner_fingerprint in alcove.yaml",
+    );
+  });
+
+  test("the divergent refusal names the hand edit for a command-line inviter only", async () => {
+    const a = await freshIdentity();
+    const b = await freshIdentity();
+    const pinnedB = await computeCertificateFingerprint(b.certificate);
+    await expect(
+      assertPartnerCertificateTrusted(a.certificate, pinnedB),
+    ).rejects.toThrow(
+      "partner certificate fingerprint does not match the pinned value; the " +
+        "certificate is not the partner's pinned identity; if the partner " +
+        "made a new identity, a new invitation replaces the pin, or, if " +
+        "you invited them from the command line, set " +
+        "signing.partner_fingerprint to their new fingerprint",
+    );
+  });
+
   test("rejects a certificate whose fingerprint does not match the pin", async () => {
     const a = await freshIdentity();
     const b = await freshIdentity();

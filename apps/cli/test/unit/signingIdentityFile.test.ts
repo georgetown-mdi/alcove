@@ -166,8 +166,9 @@ test.each([
       "(linkage_terms.identity); give --config-file for a configuration that " +
       "holds it in place of --identity. The replacement is a new identity: a " +
       "new key with a new fingerprint, which every partner who pinned the old " +
-      "one refuses until they pin the new one, by a new invitation or by " +
-      "setting signing.partner_fingerprint.",
+      "one refuses until they pin the new one, by a new invitation, or, if " +
+      "they invited you from the command line, by setting " +
+      "signing.partner_fingerprint in their alcove.yaml.",
   },
   {
     age: "newer",

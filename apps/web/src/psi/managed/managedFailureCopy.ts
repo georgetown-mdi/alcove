@@ -341,6 +341,13 @@ export const PARTNER_STOPPED_SIGNING_REMEDY =
 export const SIGNING_IDENTITY_MISSING_TITLE =
   "This browser does not hold this exchange's signing identity";
 
+/** How a partner who invited from the command line takes another identity:
+ * `alcove invite` leaves its own pin in place, so a re-invite does not. */
+const ANOTHER_IDENTITY_ACCEPTOR_STEP =
+  "ask your partner to re-invite you, or, if they invited you from the " +
+  "command line, to set signing.partner_fingerprint in their alcove.yaml " +
+  "to its fingerprint.";
+
 /**
  * Why such a run stopped and what to do, as the run ends. Without the
  * identity's file, another identity is a new fingerprint for the partner,
@@ -360,7 +367,7 @@ export function signingIdentityMissingMessage(
     "receipt' on this exchange's page, then " +
     (side === "inviter"
       ? "re-invite your partner."
-      : "ask your partner to re-invite you.")
+      : ANOTHER_IDENTITY_ACCEPTOR_STEP)
   );
 }
 
@@ -393,7 +400,7 @@ export function recordedSigningIdentityMissingMessage(
     "exchange's page, then " +
     (side === "inviter"
       ? "re-invite your partner."
-      : "ask your partner to re-invite you.")
+      : ANOTHER_IDENTITY_ACCEPTOR_STEP)
   );
 }
 

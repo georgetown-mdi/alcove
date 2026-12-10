@@ -146,7 +146,7 @@ function identityFormatVersionError(
           identityPath,
         )} was written by an older version of Alcove: its format is ${foundVersion}, and this version reads ${SIGNING_IDENTITY_VERSION}. Run 'alcove fingerprint --identity-file "${operatorSuppliedText(
           identityPath,
-        )}" --force --identity NAME' to replace it, with NAME the identity your agreed terms name (linkage_terms.identity); give --config-file for a configuration that holds it in place of --identity. The replacement is a new identity: a new key with a new fingerprint, which every partner who pinned the old one refuses until they pin the new one, by a new invitation or by setting signing.partner_fingerprint.`;
+        )}" --force --identity NAME' to replace it, with NAME the identity your agreed terms name (linkage_terms.identity); give --config-file for a configuration that holds it in place of --identity. The replacement is a new identity: a new key with a new fingerprint, which every partner who pinned the old one refuses until they pin the new one, by a new invitation, or, if they invited you from the command line, by setting signing.partner_fingerprint in their alcove.yaml.`;
   return keepOperatorSuppliedText(
     new IdentityFormatVersionError(message.text, foundVersion, age),
     message,

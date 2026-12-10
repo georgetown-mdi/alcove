@@ -102,9 +102,11 @@ export function receiptSettingPartnerNote(
         "Your partner's runs check the identity this exchange signed with " +
         "before, and refuse another. After saving, " +
         (side === "inviter"
-          ? "re-invite your partner"
-          : "ask your partner to re-invite you") +
-        " so their runs take the new one."
+          ? "re-invite your partner so their runs take the new one."
+          : "ask your partner to re-invite you so their runs take the new " +
+            "one, or, if they invited you from the command line, to set " +
+            "signing.partner_fingerprint in their alcove.yaml to its " +
+            "fingerprint.")
       );
   }
 }

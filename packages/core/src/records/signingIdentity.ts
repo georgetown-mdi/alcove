@@ -719,8 +719,8 @@ export async function assertPartnerCertificateTrusted(
         "no pinned partner fingerprint is configured, so the partner's " +
           "certificate cannot be trusted; accept an invitation that states " +
           "your partner's fingerprint, or run the exchange over an " +
-          "authenticated connection, whose first run records it, or set " +
-          "signing.partner_fingerprint by hand",
+          "authenticated connection, whose first run records it, or, on the " +
+          "command line, set signing.partner_fingerprint in alcove.yaml",
       ),
       "unpinned",
     );
@@ -742,7 +742,8 @@ export async function assertPartnerCertificateTrusted(
       new SigningError(
         "partner certificate fingerprint does not match the pinned value; the " +
           "certificate is not the partner's pinned identity; if the partner " +
-          "made a new identity, accept a new invitation from them or set " +
+          "made a new identity, a new invitation replaces the pin, or, if " +
+          "you invited them from the command line, set " +
           "signing.partner_fingerprint to their new fingerprint",
       ),
       "divergent",

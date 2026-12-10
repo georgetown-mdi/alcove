@@ -254,7 +254,7 @@ describe("a partner refusing a signing exchange's certificate, read back from th
     );
     expect(failure?.message).not.toContain("does not");
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
-      /^Last run stopped: your partner has a different fingerprint for you \(.*\); re-invite your partner, or ask them to re-invite you or to set your new fingerprint$/,
+      /^Last run stopped: your partner has a different fingerprint for you \(.*\); re-invite your partner, or ask them to re-invite you, or, if they invited you from the command line, to set signing\.partner_fingerprint to your fingerprint$/,
     );
   });
 });
@@ -344,7 +344,12 @@ describe("a signing identity this browser does not hold", () => {
 
   test.each([
     ["inviter", "re-invite your partner."],
-    ["acceptor", "ask your partner to re-invite you."],
+    [
+      "acceptor",
+      "ask your partner to re-invite you, or, if they invited you from the " +
+        "command line, to set signing.partner_fingerprint in their " +
+        "alcove.yaml to its fingerprint.",
+    ],
   ] as const)(
     "is named before the run for the %s, records why, and is not retried",
     (side, step) => {
@@ -422,7 +427,9 @@ describe("a signing identity this browser does not hold", () => {
         "this browser did not hold the signing identity this exchange " +
           "signed with then.",
       );
-      expect(failure?.message).toMatch(/ask your partner to re-invite you\.$/);
+      expect(failure?.message).toMatch(
+        /ask your partner to re-invite you, or, if they invited you from the command line, to set signing\.partner_fingerprint in their alcove\.yaml to its fingerprint\.$/,
+      );
     },
   );
 

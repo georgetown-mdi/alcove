@@ -388,8 +388,8 @@ const REKEY_COMMAND_POINTER =
  * its pin in place, so its route is the hand edit. */
 const PARTNERS_REFUSE_UNTIL_REPINNED =
   "every partner who pinned the old one refuses it until they pin the new " +
-  "one, by a new invitation or, on the command line, by setting " +
-  "signing.partner_fingerprint";
+  "one, by a new invitation, or, if they invited you from the command " +
+  "line, by setting signing.partner_fingerprint in their alcove.yaml";
 
 /**
  * The two ways out of an ordinary divergence, in the order the CLI offers them:
