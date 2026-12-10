@@ -14,6 +14,11 @@ import {
 
 const UPDATE = "eyJraW5kIjoidGVybXMtdXBkYXRlIn0.bWFjLXRhZw";
 
+const PASTED_UPDATE = { kind: "pasted", update: UPDATE } as const;
+
+/** The file a made update was written to, as the console answers it. */
+const WRITTEN = { name: "terms-update-20261209T183307Z.txt", written: true };
+
 /** A fetch answering every request with `body` as JSON at `status`, or with
  * no body where `body` is undefined. */
 function answering(body: unknown, status = 200): typeof fetch {
@@ -38,25 +43,68 @@ describe("makeConsoleTermsUpdate", () => {
   test.each<[string, typeof fetch, unknown]>([
     [
       "a made update",
+      answering({ status: "made", update: UPDATE, file: WRITTEN }),
+      { kind: "made", update: UPDATE, file: WRITTEN },
+    ],
+    [
+      "a made update not written to its file, and why",
+      answering({
+        status: "made",
+        update: UPDATE,
+        file: { ...WRITTEN, written: false, reason: "not-permitted" },
+      }),
+      {
+        kind: "made",
+        update: UPDATE,
+        file: { ...WRITTEN, written: false, reason: "not-permitted" },
+      },
+    ],
+    [
+      "a made update with no file",
       answering({ status: "made", update: UPDATE }),
-      { kind: "made", update: UPDATE },
+      { kind: "error" },
+    ],
+    [
+      "a made update whose file is not one the console names",
+      answering({
+        status: "made",
+        update: UPDATE,
+        file: { name: "../alcove.yaml", written: true },
+      }),
+      { kind: "error" },
+    ],
+    [
+      "a made update whose file was not written for no known reason",
+      answering({
+        status: "made",
+        update: UPDATE,
+        file: { ...WRITTEN, written: false, reason: "lost" },
+      }),
+      { kind: "error" },
     ],
     [
       "a made update the CLI warned about",
       answering({
         status: "made",
         update: UPDATE,
+        file: WRITTEN,
         cliWarning: "alcove update: payload.send is rewritten",
       }),
       {
         kind: "made",
         update: UPDATE,
+        file: WRITTEN,
         cliWarning: "alcove update: payload.send is rewritten",
       },
     ],
     [
       "a made update whose warning is not text",
-      answering({ status: "made", update: UPDATE, cliWarning: null }),
+      answering({
+        status: "made",
+        update: UPDATE,
+        file: WRITTEN,
+        cliWarning: null,
+      }),
       { kind: "error" },
     ],
     [
@@ -86,7 +134,7 @@ describe("makeConsoleTermsUpdate", () => {
     ["no answer", failing, { kind: "error" }],
     [
       "an update with padding",
-      answering({ status: "made", update: `${UPDATE}=` }),
+      answering({ status: "made", update: `${UPDATE}=`, file: WRITTEN }),
       { kind: "error" },
     ],
     [
@@ -94,6 +142,7 @@ describe("makeConsoleTermsUpdate", () => {
       answering({
         status: "made",
         update: `${"A".repeat(MAX_ENCODED_TERMS_UPDATE_LENGTH)}.B`,
+        file: WRITTEN,
       }),
       { kind: "error" },
     ],
@@ -112,10 +161,13 @@ describe("applyConsoleTermsUpdate", () => {
   test("posts the pasted text as it was pasted", async () => {
     const pasted = `\n  ${UPDATE}\r\n\n`;
     let seen: { url: string; init: RequestInit | undefined } | undefined;
-    await applyConsoleTermsUpdate(pasted, (input, init) => {
-      seen = { url: String(input), init };
-      return Promise.resolve(new Response(null, { status: 409 }));
-    });
+    await applyConsoleTermsUpdate(
+      { kind: "pasted", update: pasted },
+      (input, init) => {
+        seen = { url: String(input), init };
+        return Promise.resolve(new Response(null, { status: 409 }));
+      },
+    );
     expect(seen?.url).toBe("/api/jobs/config/apply-terms");
     expect(seen?.init?.method).toBe("POST");
     expect(JSON.parse(String(seen?.init?.body))).toEqual({ update: pasted });
@@ -155,11 +207,46 @@ describe("applyConsoleTermsUpdate", () => {
     ["another request", answering(undefined, 409), { kind: "busy" }],
     ["a timeout", answering({ status: "timeout" }), { kind: "error" }],
     ["a malformed body", answering(undefined, 400), { kind: "error" }],
+    [
+      "a chosen file no longer there",
+      answering({ status: "file-unavailable" }),
+      { kind: "file-unavailable" },
+    ],
+    [
+      "a chosen file too large",
+      answering({ status: "file-too-large" }),
+      { kind: "file-too-large" },
+    ],
     ["no answer", failing, { kind: "error" }],
     ["an unknown status", answering({ status: "made" }), { kind: "error" }],
   ])("%s", async (_name, fetchImpl, outcome) => {
-    expect(await applyConsoleTermsUpdate(UPDATE, fetchImpl)).toEqual(outcome);
+    expect(await applyConsoleTermsUpdate(PASTED_UPDATE, fetchImpl)).toEqual(
+      outcome,
+    );
   });
+});
+
+describe("a chosen terms update file", () => {
+  test.each([
+    ["apply", "/api/jobs/config/apply-terms"],
+    ["preview", "/api/jobs/config/preview-terms"],
+  ] as const)(
+    "%s posts the file's name and nothing else",
+    async (action, url) => {
+      let seen: { url: string; init: RequestInit | undefined } | undefined;
+      const fetchImpl: typeof fetch = (input, init) => {
+        seen = { url: String(input), init };
+        return Promise.resolve(new Response(null, { status: 409 }));
+      };
+      const source = { kind: "file", name: "from-partner.txt" } as const;
+      if (action === "apply") await applyConsoleTermsUpdate(source, fetchImpl);
+      else await previewConsoleTermsUpdate(source, undefined, fetchImpl);
+      expect(seen?.url).toBe(url);
+      expect(JSON.parse(String(seen?.init?.body))).toStrictEqual({
+        updateFile: "from-partner.txt",
+      });
+    },
+  );
 });
 
 describe("previewConsoleTermsUpdate", () => {
@@ -174,10 +261,14 @@ describe("previewConsoleTermsUpdate", () => {
     const pasted = `\n  ${UPDATE}\r\n\n`;
     const request = new AbortController();
     let seen: { url: string; init: RequestInit | undefined } | undefined;
-    await previewConsoleTermsUpdate(pasted, request.signal, (input, init) => {
-      seen = { url: String(input), init };
-      return Promise.resolve(new Response(null, { status: 409 }));
-    });
+    await previewConsoleTermsUpdate(
+      { kind: "pasted", update: pasted },
+      request.signal,
+      (input, init) => {
+        seen = { url: String(input), init };
+        return Promise.resolve(new Response(null, { status: 409 }));
+      },
+    );
     expect(seen?.url).toBe("/api/jobs/config/preview-terms");
     expect(seen?.init?.method).toBe("POST");
     expect(seen?.init?.signal).toBe(request.signal);
@@ -235,12 +326,22 @@ describe("previewConsoleTermsUpdate", () => {
       { kind: "exchange-running" },
     ],
     ["an apply or another write", answering(undefined, 409), { kind: "busy" }],
+    [
+      "a chosen file no longer there",
+      answering({ status: "file-unavailable" }),
+      { kind: "file-unavailable" },
+    ],
+    [
+      "a chosen file too large",
+      answering({ status: "file-too-large" }),
+      { kind: "file-too-large" },
+    ],
     ["a timeout", answering({ status: "timeout" }), { kind: "error" }],
     ["no answer", failing, { kind: "error" }],
     ["an applied status", answering({ status: "applied" }), { kind: "error" }],
   ])("%s", async (_name, fetchImpl, outcome) => {
     expect(
-      await previewConsoleTermsUpdate(UPDATE, undefined, fetchImpl),
+      await previewConsoleTermsUpdate(PASTED_UPDATE, undefined, fetchImpl),
     ).toEqual(outcome);
   });
 });

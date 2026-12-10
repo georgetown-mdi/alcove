@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
   SIGNING_IDENTITY_BROWSE_PURPOSE,
+  TERMS_UPDATE_BROWSE_PURPOSE,
   VERIFY_BROWSE_PURPOSE,
 } from "@jobContract/mountBrowsePurpose";
 
@@ -238,6 +239,43 @@ describe("GET /api/jobs/mounts/folder/entries", () => {
         { name: JOB_ID_SHAPED_NAME, kind: "dir" },
         { name: "alcove.yaml", kind: "file" },
       ],
+    });
+  });
+
+  test("a terms update browse lists only the top level's files a terms update may be chosen from", async () => {
+    const dataRoot = enable();
+    fs.writeFileSync(path.join(dataRoot, "terms-update.txt"), "x");
+    fs.writeFileSync(path.join(dataRoot, "records.csv"), "x");
+    fs.writeFileSync(path.join(dataRoot, ".update"), "x");
+    fs.writeFileSync(path.join(dataRoot, ".alcove.key"), "secret");
+    fs.writeFileSync(path.join(dataRoot, "alcove.yaml"), "x");
+    fs.mkdirSync(path.join(dataRoot, "inbox"));
+    fs.writeFileSync(path.join(dataRoot, "inbox", "nested.txt"), "x");
+    fs.mkdirSync(path.join(dataRoot, JOB_ID_SHAPED_NAME));
+    const listing = async (segments: Array<string>) => {
+      const url = new URL("http://localhost/api/jobs/mounts/folder/entries");
+      for (const segment of segments)
+        url.searchParams.append("subPath", segment);
+      url.searchParams.append("purpose", TERMS_UPDATE_BROWSE_PURPOSE);
+      return (await (
+        (await handlersOf(FolderEntriesRoute).GET({
+          request: new Request(url, { headers: { host: "localhost" } }),
+          params: {},
+        })) as Response
+      ).json()) as unknown;
+    };
+    expect(await listing([])).toEqual({
+      configured: true,
+      readable: true,
+      entries: [
+        { name: "records.csv", kind: "file" },
+        { name: "terms-update.txt", kind: "file" },
+      ],
+    });
+    expect(await listing(["inbox"])).toEqual({
+      configured: true,
+      readable: false,
+      entries: [],
     });
   });
 

@@ -6,8 +6,8 @@ import {
 } from "@jobs/routeSupport";
 import {
   TERMS_UPDATE_EXCHANGE_RUNNING_REASON,
-  pastedTermsUpdateOf,
   termsPreviewChanges,
+  termsUpdateSourceOf,
 } from "@jobContract/termsUpdate";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
 
@@ -20,9 +20,9 @@ const TERMS_PREVIEW_CAUSE_HEAD = "alcove apply";
 
 /**
  * `POST /api/jobs/config/preview-terms` -- what a terms update the operator
- * pasted would change in the opened configuration, from `alcove apply
- * --dry-run` on the working folder's `alcove.yaml` and `.alcove.key`, the
- * pasted text passed to it unread and nothing written
+ * pasted or chose would change in the opened configuration, from `alcove
+ * apply --dry-run` on the working folder's `alcove.yaml` and `.alcove.key`,
+ * the update passed to it unread and nothing written
  * (docs/spec/SERVER_JOB_API.md, Previewing a pasted terms update).
  *
  * The body, its cap and its `400`/`413`, the `409`s and the `503` are
@@ -42,17 +42,12 @@ export const route = defineJobRoute({
       );
       if (body.kind === "too-large") return jobEmptyResponse(413);
       if (body.kind === "invalid") return jobEmptyResponse(400);
-      const update = pastedTermsUpdateOf(body.value);
-      if (update === undefined) return jobEmptyResponse(400);
+      const source = termsUpdateSourceOf(body.value);
+      if (source === undefined) return jobEmptyResponse(400);
 
-      let result: Awaited<
-        ReturnType<typeof gate.manager.previewPastedTermsUpdate>
-      >;
+      let result: Awaited<ReturnType<typeof gate.manager.previewTermsUpdate>>;
       try {
-        result = await gate.manager.previewPastedTermsUpdate(
-          update,
-          request.signal,
-        );
+        result = await gate.manager.previewTermsUpdate(source, request.signal);
       } catch (error) {
         if (error instanceof ConsoleShuttingDownError)
           return jobEmptyResponse(503);
@@ -71,6 +66,8 @@ export const route = defineJobRoute({
             status: "preview",
             changes: termsPreviewChanges(result.preview),
           } satisfies JobTermsPreviewResponse);
+        case "file-unavailable":
+        case "file-too-large":
         case "configuration-changed":
         case "timeout":
           return jobJsonResponse({

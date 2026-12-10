@@ -26,6 +26,13 @@ type Handler = (ctx: {
 
 const UPDATE = "eyJraW5kIjoidGVybXMtdXBkYXRlIn0.bWFjLXRhZw";
 
+/** A made update's file the manager could not write. */
+const UNWRITTEN = {
+  name: "terms-update-20261209T183307Z.txt",
+  written: false,
+  reason: "no-space",
+} as const;
+
 const roots: Array<string> = [];
 
 beforeEach(() => {
@@ -86,16 +93,56 @@ async function post(): Promise<Response> {
 }
 
 describe("POST /api/jobs/config/terms-update", () => {
-  test("answers the update alcove update printed", async () => {
+  test("answers the update alcove update printed and the file it was written to", async () => {
     seedManager({
       STUB_UPDATE_STDOUT: `${UPDATE}\n`,
     }).openMountedConfiguration();
     const response = await post();
     expect(response.status).toBe(200);
-    expect(await response.json()).toStrictEqual({
+    const body = (await response.json()) as {
+      file: { name: string };
+    };
+    expect(body).toStrictEqual({
       status: "made",
       update: UPDATE,
+      file: {
+        name: expect.stringMatching(/^terms-update-\d{8}T\d{6}Z\.txt$/),
+        written: true,
+      },
     });
+    expect(
+      fs.readFileSync(
+        path.join(process.env.JOB_DATA_ROOT as string, body.file.name),
+        "utf8",
+      ),
+    ).toBe(UPDATE);
+  });
+
+  test("answers why the file was not written beside the update", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-09T18:33:07Z"));
+    try {
+      seedManager({
+        STUB_UPDATE_STDOUT: `${UPDATE}\n`,
+      }).openMountedConfiguration();
+      fs.mkdirSync(
+        path.join(
+          process.env.JOB_DATA_ROOT as string,
+          "terms-update-20261209T183307Z.txt",
+        ),
+      );
+      expect(await (await post()).json()).toStrictEqual({
+        status: "made",
+        update: UPDATE,
+        file: {
+          name: "terms-update-20261209T183307Z.txt",
+          written: false,
+          reason: "exists",
+        },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("answers the warning alcove update wrote beside the update it printed", async () => {
@@ -140,20 +187,22 @@ describe("POST /api/jobs/config/terms-update", () => {
     [{ kind: "timeout" }, 200, { status: "timeout" }],
     [{ kind: "failed" }, 200, { status: "error" }],
     [
-      { kind: "made", update: UPDATE, stderrTail: null },
+      { kind: "made", update: UPDATE, stderrTail: null, file: UNWRITTEN },
       200,
-      { status: "made", update: UPDATE },
+      { status: "made", update: UPDATE, file: UNWRITTEN },
     ],
     [
       {
         kind: "made",
         update: UPDATE,
         stderrTail: partnerOriginText("rewritten to match"),
+        file: UNWRITTEN,
       },
       200,
       {
         status: "made",
         update: UPDATE,
+        file: UNWRITTEN,
         cliWarning: expect.stringContaining("rewritten to match"),
       },
     ],

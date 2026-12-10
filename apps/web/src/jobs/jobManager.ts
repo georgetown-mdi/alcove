@@ -84,6 +84,10 @@ import {
   composeWebrtcConfigDocument,
 } from "./intentConfig";
 import { latestRunStampIn, runArtifactPaths } from "./runArtifacts";
+import {
+  resolveTermsUpdateFile,
+  writeTermsUpdateFile,
+} from "./termsUpdateFile";
 import { runPastedTermsApply, runPastedTermsPreview } from "./pastedTermsApply";
 import { readJobFolderContents } from "./jobFolder";
 import { resolveAuthoredSignalingServer } from "./signalingServer";
@@ -179,7 +183,13 @@ import type {
 import type {
   PastedTermsApplyChildResult,
   PastedTermsPreviewChildResult,
+  TermsUpdateChildSource,
 } from "./pastedTermsApply";
+import type {
+  TermsUpdateFileAnswer,
+  TermsUpdateFileStatus,
+  TermsUpdateSource,
+} from "@jobContract/termsUpdate";
 import type { TermsProposalApplyResult } from "./termsProposal";
 import type { TermsUpdateChildResult } from "./termsUpdateChild";
 
@@ -405,30 +415,48 @@ export class TermsUpdateBusyError extends Error {
  * nothing ran -- `busy` while another request holds the working folder's
  * files, `exchange-running` while a run is starting or its child has not
  * exited, and `configuration-changed` where the file is not the one this
- * console opened.
+ * console opened. A made update also states the file in the working folder
+ * it was written to, or why it could not be.
  */
 export type TermsUpdateMakeResult =
-  | TermsUpdateChildResult
+  | Exclude<TermsUpdateChildResult, { kind: "made" }>
+  | (Extract<TermsUpdateChildResult, { kind: "made" }> & {
+      file: TermsUpdateFileAnswer;
+    })
   | { kind: "busy" | "exchange-running" | "configuration-changed" };
 
 /**
- * How applying a pasted terms update to the opened configuration ended
- * ({@link JobManager.applyPastedTermsUpdate}): the child's own result, or
- * why nothing ran, as for {@link TermsUpdateMakeResult}.
+ * How applying a terms update the operator pasted or chose to the opened
+ * configuration ended ({@link JobManager.applyTermsUpdate}): the child's own
+ * result, or why nothing ran, as for {@link TermsUpdateMakeResult}, and for
+ * a chosen file, where its name holds none the console offers or one larger
+ * than an update can be ({@link TermsUpdateFileStatus}).
  */
 export type PastedTermsApplyResult =
   | PastedTermsApplyChildResult
-  | { kind: "busy" | "exchange-running" | "configuration-changed" };
+  | {
+      kind:
+        | TermsUpdateFileStatus
+        | "busy"
+        | "exchange-running"
+        | "configuration-changed";
+    };
 
 /**
- * How previewing a pasted terms update against the opened configuration
- * ended ({@link JobManager.previewPastedTermsUpdate}): the child's own
- * result, or why nothing ran or its answer no longer holds, as for
- * {@link PastedTermsApplyResult}.
+ * How previewing a terms update the operator pasted or chose against the
+ * opened configuration ended ({@link JobManager.previewTermsUpdate}): the
+ * child's own result, or why nothing ran or its answer no longer holds, as
+ * for {@link PastedTermsApplyResult}.
  */
 export type PastedTermsPreviewResult =
   | PastedTermsPreviewChildResult
-  | { kind: "busy" | "exchange-running" | "configuration-changed" };
+  | {
+      kind:
+        | TermsUpdateFileStatus
+        | "busy"
+        | "exchange-running"
+        | "configuration-changed";
+    };
 
 /** The message reaching the operator when a save finds an exchange in the
  * console's slot. */
@@ -3239,7 +3267,9 @@ export class JobManager {
    * `linkage_terms.payload.send`), the configuration is opened again from
    * the new bytes, so a later save, apply or run is not refused as changed;
    * an open that refuses them leaves nothing opened, and the next of those
-   * asks for the file to be opened again.
+   * asks for the file to be opened again. A made update is written to a new
+   * file in the working folder ({@link writeTermsUpdateFile}); a write that
+   * fails leaves the update made, and its answer says why.
    *
    * @throws {ConsoleShuttingDownError} after {@link shutdown}.
    */
@@ -3265,25 +3295,45 @@ export class JobManager {
         ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
         stop,
       });
-      if (result.kind === "made") this.reopenWhereWritten(opened.source);
-      return result;
+      if (result.kind !== "made") return result;
+      this.reopenWhereWritten(opened.source);
+      return {
+        ...result,
+        file: writeTermsUpdateFile(this.dataRoot, result.update, new Date()),
+      };
     });
   }
 
   /**
-   * Apply a terms update the operator pasted to the opened configuration by
-   * running `alcove apply` on the working folder's `alcove.yaml` and
-   * `.alcove.key` ({@link runPastedTermsApply}), which reads, checks and
-   * applies it; the console passes the text on unread. It runs as the run's
-   * proposal apply does, under the same claim on those files
-   * ({@link applyTermsProposal}), and nothing runs under the conditions
-   * {@link makeTermsUpdate} refuses. An applied update is opened again from
-   * the written file, as a made update is.
+   * The update `source` names as its child takes it: pasted text as it is,
+   * and a chosen file by the path {@link resolveTermsUpdateFile} confined to
+   * the working folder, or why that name holds none it takes.
+   */
+  private termsUpdateChildSource(
+    source: TermsUpdateSource,
+  ): TermsUpdateChildSource | { kind: TermsUpdateFileStatus } {
+    if (source.kind === "pasted") return source;
+    const resolved = resolveTermsUpdateFile(this.dataRoot, source.name);
+    return resolved.kind === "file"
+      ? { kind: "file", path: resolved.path }
+      : resolved;
+  }
+
+  /**
+   * Apply a terms update the operator pasted or chose in the working folder
+   * to the opened configuration by running `alcove apply` on the working
+   * folder's `alcove.yaml` and `.alcove.key` ({@link runPastedTermsApply}),
+   * which reads, checks and applies it; the console passes the update on
+   * unread. It runs as the run's proposal apply does, under the same claim
+   * on those files ({@link applyTermsProposal}), and nothing runs under the
+   * conditions {@link makeTermsUpdate} refuses, or where a chosen file is
+   * not one the child is given ({@link termsUpdateChildSource}). An applied
+   * update is opened again from the written file, as a made update is.
    *
    * @throws {ConsoleShuttingDownError} after {@link shutdown}.
    */
-  async applyPastedTermsUpdate(
-    update: string,
+  async applyTermsUpdate(
+    source: TermsUpdateSource,
   ): Promise<PastedTermsApplyResult> {
     if (this.shuttingDown) throw new ConsoleShuttingDownError();
     if (this.workingFolderFilesHolder() !== undefined) return { kind: "busy" };
@@ -3298,11 +3348,14 @@ export class JobManager {
     const keyPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.key);
     if (configPath === null || keyPath === null) return { kind: "failed" };
     return this.runSingleFlight("termsApply", async (stop) => {
+      const childSource = this.termsUpdateChildSource(source);
+      if (childSource.kind !== "pasted" && childSource.kind !== "file")
+        return childSource;
       const result = await runPastedTermsApply({
         binaryPath: this.binaryPath,
         configPath,
         keyPath,
-        update,
+        source: childSource,
         cwd: this.dataRoot,
         ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
         stop,
@@ -3313,10 +3366,10 @@ export class JobManager {
   }
 
   /**
-   * What a terms update the operator pasted would change in the opened
-   * configuration, from `alcove apply --dry-run` on the working folder's
-   * `alcove.yaml` and `.alcove.key` ({@link runPastedTermsPreview}), which
-   * checks it as {@link applyPastedTermsUpdate}'s child does and writes
+   * What a terms update the operator pasted or chose would change in the
+   * opened configuration, from `alcove apply --dry-run` on the working
+   * folder's `alcove.yaml` and `.alcove.key` ({@link runPastedTermsPreview}),
+   * which checks it as {@link applyTermsUpdate}'s child does and writes
    * nothing. It takes no claim on those files, so previews run beside each
    * other, but it is refused under the conditions that apply is, a write to
    * the files included, and a file changed while it ran makes its answer
@@ -3325,8 +3378,8 @@ export class JobManager {
    *
    * @throws {ConsoleShuttingDownError} after {@link shutdown}.
    */
-  async previewPastedTermsUpdate(
-    update: string,
+  async previewTermsUpdate(
+    source: TermsUpdateSource,
     requestSignal?: AbortSignal,
   ): Promise<PastedTermsPreviewResult> {
     if (this.shuttingDown) throw new ConsoleShuttingDownError();
@@ -3341,12 +3394,15 @@ export class JobManager {
     const configPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.config);
     const keyPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.key);
     if (configPath === null || keyPath === null) return { kind: "failed" };
+    const childSource = this.termsUpdateChildSource(source);
+    if (childSource.kind !== "pasted" && childSource.kind !== "file")
+      return childSource;
     const result = await this.runStoppableChild((shutdownStop) =>
       runPastedTermsPreview({
         binaryPath: this.binaryPath,
         configPath,
         keyPath,
-        update,
+        source: childSource,
         cwd: this.dataRoot,
         ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
         stop:

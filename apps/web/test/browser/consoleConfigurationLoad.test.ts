@@ -38,13 +38,20 @@ import {
   TERMS_APPLY_APPLIED_TEXT,
   TERMS_APPLY_INPUT_LABEL,
   TERMS_APPLY_NOT_APPLIED_TEXT,
+  TERMS_APPLY_OFFER_TEXT,
   TERMS_PREVIEW_CHECKING_TEXT,
+  TERMS_PREVIEW_LEAD,
   TERMS_PREVIEW_RETRY_LABEL,
+  TERMS_UPDATE_FILE_LABEL,
+  TERMS_UPDATE_FILE_LISTING_TEXT,
+  termsApplyWithheldReason,
+  termsUpdateFileUseLabel,
 } from "@console/termsUpdateModel";
 import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
+import { TERMS_UPDATE_BROWSE_PURPOSE } from "@jobContract/mountBrowsePurpose";
 import { isolatedColumnName } from "@components/ColumnName";
 
 import { disclosureToggle, openDisclosure } from "./collapsePanels";
@@ -181,9 +188,27 @@ const termsUpdateAnswer: { body?: unknown } = {};
 const applyTermsRoute: {
   answers: Array<unknown>;
   requests: number;
+  /** Each update applied, as {@link updateGiven} names it. */
+  given: Array<string>;
   gate?: Promise<void>;
   release?: () => void;
-} = { answers: [], requests: 0 };
+} = { answers: [], requests: 0, given: [] };
+
+/** The update a preview or apply body gives: the pasted text, or `file:`
+ * and the name of the file chosen. */
+function updateGiven(body: BodyInit | null | undefined): string {
+  const parsed = JSON.parse(String(body)) as {
+    update?: string;
+    updateFile?: string;
+  };
+  return parsed.update ?? `file:${String(parsed.updateFile)}`;
+}
+
+/** What the terms update browse of the working folder answers, no file
+ * unless a test sets a body, and how many times it was asked. */
+const termsUpdateFolder: { body?: unknown; listings: number } = {
+  listings: 0,
+};
 
 /** Hold the next apply's answer; the returned function releases it and waits
  * for the page to have taken it in. */
@@ -309,15 +334,22 @@ function stubConfigRoute(
       if (url === "/api/jobs/config/terms-update" && init?.method === "POST")
         return (termsUpdateHold.gate ?? Promise.resolve()).then(() =>
           json(
-            termsUpdateAnswer.body ?? { status: "made", update: TERMS_UPDATE },
+            termsUpdateAnswer.body ?? {
+              status: "made",
+              update: TERMS_UPDATE,
+              file: {
+                name: "terms-update-20261209T183306Z.txt",
+                written: true,
+              },
+            },
           ),
         );
       if (url === "/api/jobs/config/preview-terms" && init?.method === "POST") {
-        const { update } = JSON.parse(String(init.body)) as { update: string };
-        previewTermsRoute.texts.push(update);
-        const previewAnswer = previewTermsRoute.answers.get(update) ?? {
+        const given = updateGiven(init.body);
+        previewTermsRoute.texts.push(given);
+        const previewAnswer = previewTermsRoute.answers.get(given) ?? {
           status: "preview",
-          changes: { otherTerms: [], stated: [previewLineFor(update)] },
+          changes: { otherTerms: [], stated: [previewLineFor(given)] },
         };
         return (previewTermsRoute.gate ?? Promise.resolve()).then(() =>
           json(previewAnswer),
@@ -325,6 +357,7 @@ function stubConfigRoute(
       }
       if (url === "/api/jobs/config/apply-terms" && init?.method === "POST") {
         applyTermsRoute.requests += 1;
+        applyTermsRoute.given.push(updateGiven(init.body));
         const applyAnswer = applyTermsRoute.answers.shift() ?? {
           status: "applied",
         };
@@ -341,6 +374,19 @@ function stubConfigRoute(
         return saved && mount.afterSave !== undefined
           ? json(mount.afterSave)
           : json(answer.body, answer.status);
+      }
+      if (
+        url ===
+        `/api/jobs/mounts/folder/entries?purpose=${TERMS_UPDATE_BROWSE_PURPOSE}`
+      ) {
+        termsUpdateFolder.listings += 1;
+        return json(
+          termsUpdateFolder.body ?? {
+            configured: true,
+            readable: true,
+            entries: [],
+          },
+        );
       }
       if (url.startsWith("/api/jobs/mounts/secrets/entries"))
         return json({
@@ -418,6 +464,9 @@ afterEach(() => {
   termsUpdateAnswer.body = undefined;
   applyTermsRoute.answers.splice(0);
   applyTermsRoute.requests = 0;
+  applyTermsRoute.given.splice(0);
+  termsUpdateFolder.body = undefined;
+  termsUpdateFolder.listings = 0;
   applyTermsRoute.gate = undefined;
   applyTermsRoute.release = undefined;
   previewTermsRoute.answers.clear();
@@ -1470,6 +1519,10 @@ describe("the review step of an opened configuration's run", () => {
   const applyButton = () =>
     page.getByRole("button", { name: APPLY_TERMS_LABEL });
 
+  /** The status region whose text is `text`. */
+  const statusSaying = (text: string) =>
+    page.getByRole("status").filter({ hasText: text });
+
   test("Apply is withheld until the list for the pasted text arrives, then shown with it", async () => {
     await goToReview();
     await expect.element(applyButton()).toBeDisabled();
@@ -1479,16 +1532,154 @@ describe("the review step of an opened configuration's run", () => {
       "PASTED-UPDATE",
     );
     await expect
-      .element(page.getByText(TERMS_PREVIEW_CHECKING_TEXT))
+      .element(statusSaying(TERMS_PREVIEW_CHECKING_TEXT))
       .toBeInTheDocument();
     await expect.poll(() => previewTermsRoute.texts).toEqual(["PASTED-UPDATE"]);
     await expect.element(applyButton()).toBeDisabled();
+    await expect
+      .element(applyButton())
+      .toHaveAccessibleDescription(
+        termsApplyWithheldReason({ status: "checking" }) ?? "",
+      );
     await release();
+    await expect
+      .element(
+        page
+          .getByRole("group", { name: TERMS_PREVIEW_LEAD })
+          .getByText(previewLineFor("PASTED-UPDATE")),
+      )
+      .toBeInTheDocument();
+    await expect.element(statusSaying(TERMS_PREVIEW_LEAD)).toBeInTheDocument();
+    await expect.element(applyButton()).toBeEnabled();
+    await expect.element(applyButton()).not.toHaveAttribute("aria-describedby");
+    expect(applyTermsRoute.requests).toBe(0);
+  });
+
+  /** A file the terms update browse lists. */
+  const UPDATE_FILE = "terms-update-20261209T183307Z.txt";
+
+  const useFileButton = () =>
+    page.getByRole("button", { name: termsUpdateFileUseLabel(UPDATE_FILE) });
+
+  test("the paste field is described by the lead, and Apply by why it waits", async () => {
+    await goToReview();
+    await expect
+      .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
+      .toHaveAccessibleDescription(TERMS_APPLY_OFFER_TEXT);
+    await expect
+      .element(page.getByRole("group", { name: TERMS_UPDATE_FILE_LABEL }))
+      .toBeInTheDocument();
+    await expect
+      .element(applyButton())
+      .toHaveAccessibleDescription(
+        termsApplyWithheldReason({ status: "empty" }) ?? "",
+      );
+  });
+
+  test("a file chosen in the folder is checked and applied by its name, then unchosen", async () => {
+    termsUpdateFolder.body = {
+      configured: true,
+      readable: true,
+      entries: [{ name: UPDATE_FILE, kind: "file" }],
+    };
+    await goToReview();
+    await expect
+      .element(useFileButton())
+      .toHaveAttribute("aria-pressed", "false");
+    await useFileButton().click();
+    await expect
+      .element(useFileButton())
+      .toHaveAttribute("aria-pressed", "true");
+    await expect.element(useFileButton()).toHaveTextContent("Chosen");
+    await expect
+      .poll(() => previewTermsRoute.texts)
+      .toEqual([`file:${UPDATE_FILE}`]);
+    await expect
+      .element(page.getByText(previewLineFor(`file:${UPDATE_FILE}`)))
+      .toBeInTheDocument();
+    await applyButton().click();
+    await expect
+      .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+      .toBeInTheDocument();
+    expect(applyTermsRoute.given).toEqual([`file:${UPDATE_FILE}`]);
+    await expect
+      .element(useFileButton())
+      .toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("typing in the field unchooses the file, and choosing a file empties the field", async () => {
+    termsUpdateFolder.body = {
+      configured: true,
+      readable: true,
+      entries: [{ name: UPDATE_FILE, kind: "file" }],
+    };
+    await goToReview();
+    await useFileButton().click();
+    await expect
+      .poll(() => previewTermsRoute.texts)
+      .toEqual([`file:${UPDATE_FILE}`]);
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    await expect
+      .element(useFileButton())
+      .toHaveAttribute("aria-pressed", "false");
     await expect
       .element(page.getByText(previewLineFor("PASTED-UPDATE")))
       .toBeInTheDocument();
-    await expect.element(applyButton()).toBeEnabled();
-    expect(applyTermsRoute.requests).toBe(0);
+    await useFileButton().click();
+    await expect
+      .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
+      .toHaveValue("");
+    await expect
+      .element(page.getByText(previewLineFor(`file:${UPDATE_FILE}`)))
+      .toBeInTheDocument();
+  });
+
+  test("a chosen file the console could not read says so and offers no Apply", async () => {
+    termsUpdateFolder.body = {
+      configured: true,
+      readable: true,
+      entries: [{ name: UPDATE_FILE, kind: "file" }],
+    };
+    previewTermsRoute.answers.set(`file:${UPDATE_FILE}`, {
+      status: "file-unavailable",
+    });
+    await goToReview();
+    await useFileButton().click();
+    await expect
+      .element(page.getByText(/is no longer in the folder that holds/))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeDisabled();
+  });
+
+  test("an empty folder and an unreadable one say what to do, and the paste field stays", async () => {
+    await goToReview();
+    await expect
+      .element(statusSaying(TERMS_UPDATE_FILE_LISTING_TEXT.empty.title).first())
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText(TERMS_UPDATE_FILE_LISTING_TEXT.empty.body))
+      .toBeInTheDocument();
+    termsUpdateFolder.body = { configured: true, readable: false, entries: [] };
+    const listings = termsUpdateFolder.listings;
+    await page
+      .getByRole("group", { name: TERMS_UPDATE_FILE_LABEL })
+      .getByRole("button", { name: "Refresh" })
+      .click();
+    await expect.poll(() => termsUpdateFolder.listings).toBe(listings + 1);
+    await expect
+      .element(
+        statusSaying(TERMS_UPDATE_FILE_LISTING_TEXT.unreadable.title).first(),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText(TERMS_UPDATE_FILE_LISTING_TEXT.unreadable.body))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
+      .toBeEnabled();
   });
 
   test("editing the pasted text drops its list and withholds Apply until the new text's list arrives", async () => {

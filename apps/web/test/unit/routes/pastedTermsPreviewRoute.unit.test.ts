@@ -109,20 +109,18 @@ function workingFolderFiles(): Array<{ name: string; bytes: Buffer }> {
 describe("POST /api/jobs/config/preview-terms", () => {
   test("passes the pasted text to the manager as it was pasted, with the request's signal", async () => {
     const manager = seedManager();
-    const preview = vi
-      .spyOn(manager, "previewPastedTermsUpdate")
-      .mockResolvedValue({
-        kind: "preview",
-        preview: {
-          delta: {
-            received: { added: ["county"], removed: [] },
-            sent: undefined,
-            partnerDeduplicate: undefined,
-            otherTerms: [],
-          },
-          stated: ["your partner's deduplicate: recorded as false"],
+    const preview = vi.spyOn(manager, "previewTermsUpdate").mockResolvedValue({
+      kind: "preview",
+      preview: {
+        delta: {
+          received: { added: ["county"], removed: [] },
+          sent: undefined,
+          partnerDeduplicate: undefined,
+          otherTerms: [],
         },
-      });
+        stated: ["your partner's deduplicate: recorded as false"],
+      },
+    });
     const response = await post(JSON.stringify({ update: PASTED }));
     expect(response.status).toBe(200);
     expect(await response.json()).toStrictEqual({
@@ -133,7 +131,10 @@ describe("POST /api/jobs/config/preview-terms", () => {
         stated: ["your partner's deduplicate: recorded as false"],
       },
     });
-    expect(preview).toHaveBeenCalledWith(PASTED, expect.any(AbortSignal));
+    expect(preview).toHaveBeenCalledWith(
+      { kind: "pasted", update: PASTED },
+      expect.any(AbortSignal),
+    );
   });
 
   test("answers what alcove apply --dry-run printed, writing nothing in the working folder", async () => {
@@ -160,7 +161,7 @@ describe("POST /api/jobs/config/preview-terms", () => {
       STUB_APPLY_RECORD_FILE: record,
     });
     manager.openMountedConfiguration();
-    const preview = vi.spyOn(manager, "previewPastedTermsUpdate");
+    const preview = vi.spyOn(manager, "previewTermsUpdate");
     const applying = post(
       JSON.stringify({ update: PASTED }),
       {},
@@ -188,8 +189,17 @@ describe("POST /api/jobs/config/preview-terms", () => {
     ["an update that is not a string", JSON.stringify({ update: 1 })],
     ["another field", JSON.stringify({ update: PASTED, force: true })],
     ["an array", JSON.stringify([PASTED])],
+    [
+      "both an update and a file",
+      JSON.stringify({ update: PASTED, updateFile: "update.txt" }),
+    ],
+    ["a file name that is not a string", JSON.stringify({ updateFile: 1 })],
+    ["a dot-prefixed file", JSON.stringify({ updateFile: ".alcove.key" })],
+    ["a file up a level", JSON.stringify({ updateFile: "../update.txt" })],
+    ["a file in a subfolder", JSON.stringify({ updateFile: "a/update.txt" })],
+    ["an absolute path", JSON.stringify({ updateFile: "/etc/passwd" })],
   ])("refuses a body that is %s, running nothing", async (_name, body) => {
-    const preview = vi.spyOn(seedManager(), "previewPastedTermsUpdate");
+    const preview = vi.spyOn(seedManager(), "previewTermsUpdate");
     const before = workingFolderFiles();
     expect((await post(body)).status).toBe(400);
     expect(preview).not.toHaveBeenCalled();
@@ -197,7 +207,7 @@ describe("POST /api/jobs/config/preview-terms", () => {
   });
 
   test("refuses a body over the apply route's cap, running nothing", async () => {
-    const preview = vi.spyOn(seedManager(), "previewPastedTermsUpdate");
+    const preview = vi.spyOn(seedManager(), "previewTermsUpdate");
     const before = workingFolderFiles();
     const update = "A".repeat(MAX_TERMS_APPLY_BODY_BYTES);
     expect((await post(JSON.stringify({ update }))).status).toBe(413);
@@ -226,7 +236,7 @@ describe("POST /api/jobs/config/preview-terms", () => {
       403,
     ],
   ])("refuses %s, running nothing", async (_name, arrange, headers, status) => {
-    const preview = vi.spyOn(seedManager(), "previewPastedTermsUpdate");
+    const preview = vi.spyOn(seedManager(), "previewTermsUpdate");
     arrange();
     const before = workingFolderFiles();
     expect(
@@ -246,6 +256,8 @@ describe("POST /api/jobs/config/preview-terms", () => {
     ],
     [{ kind: "timeout" }, 200, { status: "timeout" }],
     [{ kind: "failed" }, 200, { status: "error" }],
+    [{ kind: "file-unavailable" }, 200, { status: "file-unavailable" }],
+    [{ kind: "file-too-large" }, 200, { status: "file-too-large" }],
     [
       { kind: "refused", stderrTail: partnerOriginText("refused \u001b here") },
       200,
@@ -263,17 +275,65 @@ describe("POST /api/jobs/config/preview-terms", () => {
       { status: "refused", cliMessage: null },
     ],
   ])("maps %o to %i", async (result, status, body) => {
-    vi.spyOn(seedManager(), "previewPastedTermsUpdate").mockResolvedValue(
-      result,
-    );
+    vi.spyOn(seedManager(), "previewTermsUpdate").mockResolvedValue(result);
     const response = await post(JSON.stringify({ update: PASTED }));
     expect(response.status).toBe(status);
     const text = await response.text();
     expect(text === "" ? null : (JSON.parse(text) as unknown)).toEqual(body);
   });
 
+  test("previews a file chosen in the working folder through its @path there", async () => {
+    const record = path.join(
+      fs.mkdtempSync(path.join(os.tmpdir(), "preview-route-record-")),
+      "apply.json",
+    );
+    roots.push(path.dirname(record));
+    const manager = seedManager({ STUB_APPLY_RECORD_FILE: record });
+    manager.openMountedConfiguration();
+    const root = process.env.JOB_DATA_ROOT as string;
+    fs.writeFileSync(path.join(root, "from-partner.txt"), PASTED);
+    const response = await post(
+      JSON.stringify({ updateFile: "from-partner.txt" }),
+    );
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as { status: string }).status).toBe(
+      "preview",
+    );
+    const { argv } = JSON.parse(fs.readFileSync(record, "utf8")) as {
+      argv: Array<string>;
+    };
+    expect(argv.at(-1)).toBe(
+      `@${path.join(fs.realpathSync(root), "from-partner.txt")}`,
+    );
+  });
+
+  test("answers file-unavailable for a link out of the working folder, running nothing", async () => {
+    const record = path.join(
+      fs.mkdtempSync(path.join(os.tmpdir(), "preview-route-record-")),
+      "apply.json",
+    );
+    roots.push(path.dirname(record));
+    const manager = seedManager({ STUB_APPLY_RECORD_FILE: record });
+    manager.openMountedConfiguration();
+    const root = process.env.JOB_DATA_ROOT as string;
+    fs.symlinkSync(path.dirname(record), path.join(root, "elsewhere"));
+    fs.writeFileSync(path.join(path.dirname(record), "update.txt"), PASTED);
+    fs.symlinkSync(
+      path.join(path.dirname(record), "update.txt"),
+      path.join(root, "linked.txt"),
+    );
+    for (const updateFile of ["linked.txt", "elsewhere"]) {
+      const response = await post(JSON.stringify({ updateFile }));
+      expect(response.status).toBe(200);
+      expect(await response.json()).toStrictEqual({
+        status: "file-unavailable",
+      });
+    }
+    expect(fs.existsSync(record)).toBe(false);
+  });
+
   test("answers 503 once the console is shutting down", async () => {
-    vi.spyOn(seedManager(), "previewPastedTermsUpdate").mockRejectedValue(
+    vi.spyOn(seedManager(), "previewTermsUpdate").mockRejectedValue(
       new ConsoleShuttingDownError(),
     );
     expect((await post(JSON.stringify({ update: PASTED }))).status).toBe(503);

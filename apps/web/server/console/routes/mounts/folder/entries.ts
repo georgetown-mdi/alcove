@@ -1,7 +1,11 @@
+import {
+  TERMS_UPDATE_BROWSE_PURPOSE,
+  VERIFY_BROWSE_PURPOSE,
+} from "@jobContract/mountBrowsePurpose";
 import { jobJsonResponse, readJobApiConfig } from "@jobs/gate";
-import { VERIFY_BROWSE_PURPOSE } from "@jobContract/mountBrowsePurpose";
 import { gateJobRoute } from "@jobs/routeSupport";
 import { isConsoleOwnedFolderName } from "@jobs/consoleOwnedFiles";
+import { isTermsUpdateFileChoice } from "@jobs/termsUpdateFile";
 import { listMountEntries } from "@jobs/mountBrowse";
 
 import { defineJobRoute } from "../../../jobRoute";
@@ -22,7 +26,10 @@ import { defineJobRoute } from "../../../jobRoute";
  * and the job working directories -- are left out, so the picker never offers
  * one of them as a credential. A listing asked with `purpose=verify`
  * ({@link VERIFY_BROWSE_PURPOSE}) keeps them: a run's exchange record is in
- * its job working directory.
+ * its job working directory. One asked with `purpose=terms-update`
+ * ({@link TERMS_UPDATE_BROWSE_PURPOSE}) lists the top level's files a terms
+ * update may be chosen from ({@link isTermsUpdateFileChoice}) and nothing
+ * else, and a `subPath` makes it `readable: false`.
  */
 export const route = defineJobRoute({
   path: "/api/jobs/mounts/folder/entries",
@@ -32,9 +39,27 @@ export const route = defineJobRoute({
       if (gate.kind === "response") return gate.response;
       const params = new URL(request.url).searchParams;
       const subPath = params.getAll("subPath");
+      const purpose = params.get("purpose");
+      if (purpose === TERMS_UPDATE_BROWSE_PURPOSE) {
+        if (subPath.length > 0)
+          return jobJsonResponse({
+            configured: true,
+            readable: false,
+            entries: [],
+          });
+        const listing = listMountEntries(readJobApiConfig().dataRoot, []);
+        return jobJsonResponse({
+          configured: true,
+          readable: listing.readable,
+          entries: listing.entries.filter(
+            (entry) =>
+              entry.kind === "file" && isTermsUpdateFileChoice(entry.name),
+          ),
+        });
+      }
       const listing = listMountEntries(readJobApiConfig().dataRoot, subPath);
       const keepConsoleNames =
-        subPath.length > 0 || params.get("purpose") === VERIFY_BROWSE_PURPOSE;
+        subPath.length > 0 || purpose === VERIFY_BROWSE_PURPOSE;
       return jobJsonResponse({
         configured: true,
         readable: listing.readable,

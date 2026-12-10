@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 import { Button, Textarea } from "@mantine/core";
 
 import { TermsChangeDelta } from "@components/TermsChangeDelta";
@@ -6,15 +8,17 @@ import styles from "@styles/app.module.css";
 import {
   TERMS_APPLY_INPUT_LABEL,
   TERMS_APPLY_OFFER_TEXT,
-  TERMS_PREVIEW_CHECKING_TEXT,
-  TERMS_PREVIEW_LEAD,
   TERMS_PREVIEW_RETRY_LABEL,
+  TERMS_UPDATE_SOURCE_OR,
   termsApplyOffered,
   termsApplyStatusLine,
+  termsApplyWithheldReason,
+  termsPreviewAnnouncement,
   termsPreviewStatusLine,
 } from "./termsUpdateModel";
 import { APPLY_TERMS_LABEL } from "./termsChangeRecoveryModel";
 import { REOPEN_CONFIGURATION_LABEL } from "./mountedConfiguration";
+import { TermsUpdateFileChooser } from "./TermsUpdateFileChooser";
 
 import type {
   ConsoleTermsApplyState,
@@ -22,15 +26,20 @@ import type {
 } from "./termsUpdateModel";
 
 /**
- * The review step's field for a terms update the partner sent: the pasted
- * text goes to the console's `alcove apply --dry-run` as it is, the step
- * shows what it would change -- as a run's terms change is shown, as text --
- * or the CLI's reason where it refused, and Apply runs `alcove apply` on the
- * same text only once that list is shown.
+ * The review step's intake for a terms update the partner sent: a file the
+ * operator chooses in the folder that holds `alcove.yaml`, or text they
+ * paste beneath it. The console runs `alcove apply --dry-run` on the update
+ * as it is, the step shows what it would change -- as a run's terms change
+ * is shown, as text -- or the CLI's reason where it refused, and Apply runs
+ * `alcove apply` on the same update only once that list is shown. A polite
+ * status region says the update is being checked and then leads the list.
  */
 export function TermsUpdateApply({
   state,
   preview,
+  chosenFile,
+  onChooseFile,
+  filesListedAgain,
   pasted,
   onPastedChange,
   onApply,
@@ -38,18 +47,26 @@ export function TermsUpdateApply({
   onPreviewAgain,
 }: {
   state: ConsoleTermsApplyState;
-  /** What the pasted text would change in the opened configuration. */
+  /** What the update given would change in the opened configuration. */
   preview: ShownTermsPreview;
+  /** The name of the file chosen, if any. */
+  chosenFile: string | undefined;
+  onChooseFile: (name: string) => void;
+  /** A count whose change lists the folder's files again. */
+  filesListedAgain?: number;
   /** The field's text, held by the caller so a reopen keeps it. */
   pasted: string;
   onPastedChange: (pasted: string) => void;
-  onApply: (update: string) => void;
+  onApply: () => void;
   /** Open the configuration again, offered where the file changed since it
    * was opened. */
   onReopen: () => void;
-  /** Ask again what the pasted text would change. */
+  /** Ask again what the update given would change. */
   onPreviewAgain: () => void;
 }) {
+  const leadId = useId();
+  const announcementId = useId();
+  const withheldReasonId = useId();
   const outcome = state.status === "done" ? state.outcome : undefined;
   const statusLine =
     outcome === undefined ? undefined : termsApplyStatusLine(outcome);
@@ -62,23 +79,42 @@ export function TermsUpdateApply({
   const reopenOffered =
     outcome?.kind === "configuration-changed" ||
     previewOutcome?.kind === "configuration-changed";
+  const withheldReason =
+    state.status === "applying" ? undefined : termsApplyWithheldReason(preview);
   return (
     <div className={styles.workFoot}>
-      <p className={styles.small}>{TERMS_APPLY_OFFER_TEXT}</p>
+      <p id={leadId} className={styles.small}>
+        {TERMS_APPLY_OFFER_TEXT}
+      </p>
+      <TermsUpdateFileChooser
+        chosen={chosenFile}
+        onChoose={onChooseFile}
+        describedBy={leadId}
+        {...(filesListedAgain !== undefined
+          ? { listedAgain: filesListedAgain }
+          : {})}
+      />
+      <p className={styles.small}>{TERMS_UPDATE_SOURCE_OR}</p>
       <Textarea
         label={TERMS_APPLY_INPUT_LABEL}
+        description={TERMS_APPLY_OFFER_TEXT}
+        classNames={{ description: styles.visuallyHidden }}
         autosize
         minRows={2}
         maxRows={6}
         value={pasted}
         onChange={(event) => onPastedChange(event.currentTarget.value)}
       />
-      {preview.status === "checking" && (
-        <p className={styles.small}>{TERMS_PREVIEW_CHECKING_TEXT}</p>
-      )}
+      <p
+        id={announcementId}
+        role="status"
+        aria-live="polite"
+        className={styles.small}
+      >
+        {termsPreviewAnnouncement(preview)}
+      </p>
       {previewOutcome?.kind === "preview" && (
-        <div role="group" aria-label={TERMS_PREVIEW_LEAD}>
-          <p className={styles.small}>{TERMS_PREVIEW_LEAD}</p>
+        <div role="group" aria-labelledby={announcementId}>
           <TermsChangeDelta delta={previewOutcome.preview.delta} escaped />
           {previewOutcome.preview.stated.length > 0 && (
             <pre className={styles.handoffCode}>
@@ -106,10 +142,18 @@ export function TermsUpdateApply({
         variant="default"
         loading={state.status === "applying"}
         disabled={!termsApplyOffered(preview)}
-        onClick={() => onApply(pasted)}
+        {...(withheldReason !== undefined
+          ? { "aria-describedby": withheldReasonId }
+          : {})}
+        onClick={onApply}
       >
         {APPLY_TERMS_LABEL}
       </Button>
+      {withheldReason !== undefined && (
+        <p id={withheldReasonId} className={styles.small}>
+          {withheldReason}
+        </p>
+      )}
       <p
         role="status"
         className={

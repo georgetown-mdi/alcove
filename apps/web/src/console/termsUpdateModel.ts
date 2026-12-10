@@ -5,7 +5,12 @@ import type {
   TermsPreviewOutcome,
   TermsUpdateOutcome,
 } from "@psi/jobClient/termsUpdateClient";
+import type {
+  TermsUpdateFileAnswer,
+  TermsUpdateSource,
+} from "@jobContract/termsUpdate";
 import type { MountedConfigurationState } from "./mountedConfiguration";
+import type { SecretsEntriesResult } from "@psi/jobClient/sftpAuthoringClient";
 
 /** Where making a terms update from the opened configuration stands. */
 export type ConsoleTermsUpdateState =
@@ -23,10 +28,59 @@ export const TERMS_UPDATE_OFFER_TEXT =
   "If you changed the terms in alcove.yaml, make a terms update and send it " +
   "to your partner before you start.";
 
-/** The next step beside a made update. */
-export const TERMS_UPDATE_NEXT_STEP =
-  "Send all of it to your partner, unchanged. They apply it with alcove " +
-  "apply, or on their exchange's page in the web app.";
+/** How the review step names the working folder, where the operator keeps
+ * `alcove.yaml` and a terms update file: the input folder can be another
+ * mount. */
+export const TERMS_UPDATE_FOLDER_PHRASE = "the folder that holds alcove.yaml";
+
+/** The next step beside a made update, naming the file it was written to
+ * where it was. */
+export function termsUpdateNextStep(file: TermsUpdateFileAnswer): string {
+  return file.written
+    ? `Send ${file.name}, or all of this text, to your partner unchanged. ` +
+        `On the command line they run alcove apply @${file.name}. In the ` +
+        "web app they paste the text on their exchange's page."
+    : "Send all of this text to your partner, unchanged. On the command " +
+        "line they save it to a file and run alcove apply @<file>. In the " +
+        "web app they paste it on their exchange's page.";
+}
+
+/** Why a made update was not written to its file, as the end of a
+ * sentence. */
+function fileWriteFailureClause(
+  file: TermsUpdateFileAnswer & { written: false },
+): string {
+  switch (file.reason) {
+    case "exists":
+      return `a file named ${file.name} is already in ${TERMS_UPDATE_FOLDER_PHRASE}`;
+    case "not-permitted":
+      return `the console may not write to ${TERMS_UPDATE_FOLDER_PHRASE}`;
+    case "no-space":
+      return "the disk is full";
+    case "failed":
+      return `${TERMS_UPDATE_FOLDER_PHRASE} could not be written to`;
+  }
+}
+
+/** The line beside a made update on the file it was written to, or why it
+ * was not; undefined for any other outcome. */
+export function termsUpdateFileLine(
+  outcome: TermsUpdateOutcome,
+): { message: string; written: boolean } | undefined {
+  if (outcome.kind !== "made") return undefined;
+  const { file } = outcome;
+  return file.written
+    ? {
+        message: `The update was saved as ${file.name} in ${TERMS_UPDATE_FOLDER_PHRASE}.`,
+        written: true,
+      }
+    : {
+        message:
+          `The update could not be saved to a file, because ` +
+          `${fileWriteFailureClause(file)}. Copy the text below instead.`,
+        written: false,
+      };
+}
 
 const TERMS_UPDATE_REFUSED_LEAD =
   "The command line did not make the terms update.";
@@ -104,13 +158,104 @@ export const CONSOLE_TERMS_APPLY_IDLE: ConsoleTermsApplyState = {
   status: "idle",
 };
 
-/** What the review step says beside the paste field. */
+/** What the review step says above the file chooser and the paste field. */
 export const TERMS_APPLY_OFFER_TEXT =
-  "If your partner sent you a terms update, paste it here to see what it " +
-  "changes in alcove.yaml, then apply it before you start.";
+  "If your partner sent you a terms update, choose its file or paste it to " +
+  "see what it changes in alcove.yaml, then apply it before you start.";
 
 /** The label of the paste field. */
 export const TERMS_APPLY_INPUT_LABEL = "Terms update from your partner";
+
+/** The label of the file chooser. */
+export const TERMS_UPDATE_FILE_LABEL = "Terms update file from your partner";
+
+/** What the file chooser says under its label. */
+export const TERMS_UPDATE_FILE_HINT =
+  `The files in ${TERMS_UPDATE_FOLDER_PHRASE}. Save the file your partner ` +
+  "sent there, then refresh. Folders and dot-prefixed files are not listed.";
+
+/** The line between the file chooser and the paste field. */
+export const TERMS_UPDATE_SOURCE_OR = "or";
+
+/** The label of the action that chooses a listed file, by its shown name. */
+export function termsUpdateFileUseLabel(displayName: string): string {
+  return `Use ${displayName}`;
+}
+
+/** What the file chooser shows for each listing that offers no file: a
+ * title and what to do. */
+export const TERMS_UPDATE_FILE_LISTING_TEXT = {
+  loading: `Loading the files in ${TERMS_UPDATE_FOLDER_PHRASE}...`,
+  disabled: `list ${TERMS_UPDATE_FOLDER_PHRASE}`,
+  error: {
+    title: `Could not list ${TERMS_UPDATE_FOLDER_PHRASE}`,
+    body:
+      "The console did not return a list of files. Refresh to try again, or " +
+      "paste the update below.",
+  },
+  unreadable: {
+    title: `Could not read ${TERMS_UPDATE_FOLDER_PHRASE}`,
+    body:
+      "Check that it is mounted and readable on this console, then refresh. " +
+      "Or paste the update below.",
+  },
+  empty: {
+    title: `No files in ${TERMS_UPDATE_FOLDER_PHRASE}`,
+    body:
+      `Save the file your partner sent in ${TERMS_UPDATE_FOLDER_PHRASE}, ` +
+      "then refresh. Or paste the update below.",
+  },
+} as const;
+
+/** What the file chooser's status region announces once a listing
+ * resolves. */
+export function termsUpdateFileListingAnnouncement(
+  listing: SecretsEntriesResult | "loading",
+): string {
+  if (listing === "loading") return "";
+  if (listing.kind === "disabled")
+    return "This console was started without a folder.";
+  if (listing.kind === "error")
+    return TERMS_UPDATE_FILE_LISTING_TEXT.error.title;
+  if (!listing.readable) return TERMS_UPDATE_FILE_LISTING_TEXT.unreadable.title;
+  if (listing.entries.length === 0)
+    return TERMS_UPDATE_FILE_LISTING_TEXT.empty.title;
+  const count = listing.entries.length;
+  return `Listed ${count} ${count === 1 ? "file" : "files"} in ${TERMS_UPDATE_FOLDER_PHRASE}.`;
+}
+
+/**
+ * The update the review step would check and apply: the file chosen, else
+ * the pasted text where it is not blank, else none.
+ */
+export function termsUpdateSourceShown(
+  chosenFile: string | undefined,
+  pasted: string,
+): TermsUpdateSource | undefined {
+  if (chosenFile !== undefined) return { kind: "file", name: chosenFile };
+  return pasted.trim() === "" ? undefined : { kind: "pasted", update: pasted };
+}
+
+/** Whether `a` and `b` name the same update: the same file, or the same
+ * text. */
+export function sameTermsUpdateSource(
+  a: TermsUpdateSource,
+  b: TermsUpdateSource,
+): boolean {
+  if (a.kind === "file") return b.kind === "file" && a.name === b.name;
+  return b.kind === "pasted" && a.update === b.update;
+}
+
+/** What the review step says where a chosen file was not checked or
+ * applied, by why. */
+const TERMS_UPDATE_FILE_NOT_READ_TEXT = {
+  "file-unavailable":
+    `That file is no longer in ${TERMS_UPDATE_FOLDER_PHRASE}, or cannot be ` +
+    "read there. Refresh the list and choose it again.",
+  "file-too-large":
+    "That file is larger than a terms update can be, so it was not read. " +
+    "Choose the file your partner sent, or paste the update instead.",
+} as const;
 
 /** What the review step says once the update was applied and the file
  * opened again. */
@@ -130,6 +275,7 @@ export const TERMS_APPLY_NOT_APPLIED_TEXT = {
     "An exchange is using this folder's files. Apply the update after it ends.",
   busy: TERMS_UPDATE_NOT_MADE_TEXT.busy,
   error: "The terms update could not be applied. Try again.",
+  ...TERMS_UPDATE_FILE_NOT_READ_TEXT,
 } as const;
 
 /** The line a finished apply shows, the CLI's own message escaped here. */
@@ -148,36 +294,38 @@ export function termsApplyStatusLine(outcome: TermsApplyOutcome): string {
 }
 
 /**
- * The preview of a pasted update the page holds: what the console answered
- * for `pasted` against the configuration open in `generation`.
+ * The preview the page holds: what the console answered for `source`
+ * against the configuration open in `generation`.
  */
 export interface HeldTermsPreview {
-  pasted: string;
+  source: TermsUpdateSource;
   generation: number;
   outcome: TermsPreviewOutcome;
 }
 
 /**
- * The preview shown beside `pasted` with the configuration of `generation`
- * open: `held`'s outcome where it is for that text and that configuration,
- * `checking` where the text is not empty and no such answer has arrived, and
- * `empty` for an empty field. Any other pair shows no preview, so editing the
- * text, closing the configuration, or opening it again drops the list.
+ * The preview shown for an update with the configuration of `generation`
+ * open: `held`'s outcome where it is for that update and that configuration,
+ * `checking` where an update is given and no such answer has arrived, and
+ * `empty` where none is. Any other pair shows no preview, so editing the
+ * text, choosing another file, closing the configuration, or opening it
+ * again drops the list.
  */
 export type ShownTermsPreview =
   | { status: "empty" }
   | { status: "checking" }
   | { status: "done"; outcome: TermsPreviewOutcome };
 
-/** The preview shown for `pasted` and `generation` ({@link ShownTermsPreview}). */
+/** The preview shown for `source` and `generation`
+ * ({@link ShownTermsPreview}). */
 export function shownTermsPreview(
   held: HeldTermsPreview | undefined,
-  pasted: string,
+  source: TermsUpdateSource | undefined,
   generation: number,
 ): ShownTermsPreview {
-  if (pasted.trim() === "") return { status: "empty" };
+  if (source === undefined) return { status: "empty" };
   return held !== undefined &&
-    held.pasted === pasted &&
+    sameTermsUpdateSource(held.source, source) &&
     held.generation === generation
     ? { status: "done", outcome: held.outcome }
     : { status: "checking" };
@@ -190,6 +338,19 @@ export const TERMS_PREVIEW_DELAY_MS = 250;
 /** Whether Apply is offered: the preview shown lists the update's changes. */
 export function termsApplyOffered(preview: ShownTermsPreview): boolean {
   return preview.status === "done" && preview.outcome.kind === "preview";
+}
+
+/** Why Apply is withheld for `preview`, shown beside it; undefined where it
+ * is offered. */
+export function termsApplyWithheldReason(
+  preview: ShownTermsPreview,
+): string | undefined {
+  if (termsApplyOffered(preview)) return undefined;
+  if (preview.status === "empty")
+    return "Choose a file or paste an update first. Apply is available once its changes are listed.";
+  if (preview.status === "checking")
+    return "Apply is available once the changes are listed.";
+  return "Apply is available once a check of the update lists its changes.";
 }
 
 /** What the review step says over the list of an update's changes. */
@@ -217,7 +378,18 @@ export const TERMS_PREVIEW_NOT_LISTED_TEXT = {
     "it ends.",
   busy: "The console is changing alcove.yaml. Check the update again in a moment.",
   error: "The console could not check the terms update. Check it again.",
+  ...TERMS_UPDATE_FILE_NOT_READ_TEXT,
 } as const;
+
+/** What the review step's status region says for `preview`: that it is
+ * checking, or the lead over the list once the list has arrived; empty
+ * otherwise. */
+export function termsPreviewAnnouncement(preview: ShownTermsPreview): string {
+  if (preview.status === "checking") return TERMS_PREVIEW_CHECKING_TEXT;
+  return preview.status === "done" && preview.outcome.kind === "preview"
+    ? TERMS_PREVIEW_LEAD
+    : "";
+}
 
 /** The line a preview that listed no changes shows, the CLI's own message
  * escaped here; undefined for a listed preview. */

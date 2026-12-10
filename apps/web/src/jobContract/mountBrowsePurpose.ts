@@ -13,3 +13,11 @@ export const SIGNING_IDENTITY_BROWSE_PURPOSE = "signing-identity";
  * run folders holding each exchange record among them.
  */
 export const VERIFY_BROWSE_PURPOSE = "verify";
+
+/**
+ * The `purpose` query value of a working-folder listing asked for while a
+ * partner's terms update is chosen. It lists the folder's own top level
+ * only, and only the files there a terms update can be chosen from: no
+ * folder, no dot-prefixed name, and none of the console's own files.
+ */
+export const TERMS_UPDATE_BROWSE_PURPOSE = "terms-update";

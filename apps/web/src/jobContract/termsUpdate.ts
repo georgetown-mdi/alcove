@@ -12,6 +12,8 @@ import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
 } from "@alcove/core";
 
+import { isAdmissibleInputName } from "./workInputName";
+
 import type { PayloadColumnsChange, TermsDelta } from "@alcove/core";
 import type { ApplyDryRunOutput } from "@alcove/cli-contract";
 
@@ -28,10 +30,32 @@ export function isEncodedTermsUpdate(value: unknown): value is string {
   );
 }
 
+/** The name of the file a made update is written to in the working folder:
+ * `terms-update-` and the UTC time it was made, to the second. */
+export const TERMS_UPDATE_FILE_NAME_PATTERN =
+  /^terms-update-\d{8}T\d{6}Z\.txt$/;
+
+/**
+ * Why a made update was not written to its file: `exists` where a file of
+ * that name is already in the working folder, `not-permitted` where the
+ * console may not write there, `no-space` where the disk is full, and
+ * `failed` for any other error.
+ */
+export type TermsUpdateFileWriteFailure =
+  "exists" | "not-permitted" | "no-space" | "failed";
+
+/** What became of the file a made update is written to: its `name`, and
+ * whether it was written or why not. */
+export type TermsUpdateFileAnswer =
+  | { name: string; written: true }
+  | { name: string; written: false; reason: TermsUpdateFileWriteFailure };
+
 /**
  * The `200` answer:
- * - `made`: `alcove update` exited 0 and printed `update`; `cliWarning`, where
- *   it warned, is its labelled stderr, raw as `cliMessage` is.
+ * - `made`: `alcove update` exited 0 and printed `update`; `file` is the
+ *   file in the working folder the console wrote it to, or why it could not;
+ *   `cliWarning`, where it warned, is its labelled stderr, raw as
+ *   `cliMessage` is.
  * - `refused`: it exited non-zero; `cliMessage` is its labelled stderr tail,
  *   raw apart from control characters, or null where it wrote none.
  * - `configuration-changed`: `alcove.yaml` is not the file this console
@@ -40,7 +64,12 @@ export function isEncodedTermsUpdate(value: unknown): value is string {
  * - `error`: the child could not run, or printed no update.
  */
 export type JobTermsUpdateResponse =
-  | { status: "made"; update: string; cliWarning?: string }
+  | {
+      status: "made";
+      update: string;
+      file: TermsUpdateFileAnswer;
+      cliWarning?: string;
+    }
   | { status: "refused"; cliMessage: string | null }
   | { status: "configuration-changed" | "timeout" | "error" };
 
@@ -49,37 +78,71 @@ export type JobTermsUpdateResponse =
 export const TERMS_UPDATE_EXCHANGE_RUNNING_REASON = "exchange-running";
 
 /**
- * The body of `POST /api/jobs/config/apply-terms`: the text the operator
- * pasted, as pasted. The CLI reads and checks it. Contract:
- * docs/spec/SERVER_JOB_API.md, "Applying a pasted terms update".
+ * A terms update the operator gave the console: text they `pasted`, as
+ * pasted, or the name of a `file` in the working folder they chose. The CLI
+ * reads and checks either.
  */
-export interface JobTermsApplyRequest {
-  update: string;
+export type TermsUpdateSource =
+  { kind: "pasted"; update: string } | { kind: "file"; name: string };
+
+/**
+ * The body of `POST /api/jobs/config/apply-terms` and of
+ * `POST /api/jobs/config/preview-terms`: `update`, the text the operator
+ * pasted, or `updateFile`, the name of a file in the working folder.
+ * Contract: docs/spec/SERVER_JOB_API.md, "Applying a pasted terms update".
+ */
+export type JobTermsApplyRequest = { update: string } | { updateFile: string };
+
+/** `source` as a {@link JobTermsApplyRequest} body. */
+export function termsApplyRequestOf(
+  source: TermsUpdateSource,
+): JobTermsApplyRequest {
+  return source.kind === "pasted"
+    ? { update: source.update }
+    : { updateFile: source.name };
 }
 
-/** The pasted text of a {@link JobTermsApplyRequest} body, or undefined where
- * the body is not an object holding exactly that one string. */
-export function pastedTermsUpdateOf(body: unknown): string | undefined {
+/**
+ * The {@link TermsUpdateSource} a {@link JobTermsApplyRequest} body names, or
+ * undefined where the body is not an object holding exactly one of its two
+ * strings, or `updateFile` is not a single name without a leading dot.
+ */
+export function termsUpdateSourceOf(
+  body: unknown,
+): TermsUpdateSource | undefined {
   if (typeof body !== "object" || body === null || Array.isArray(body))
     return undefined;
   const keys = Object.keys(body);
-  if (keys.length !== 1 || keys[0] !== "update") return undefined;
-  const { update } = body as { update: unknown };
-  return typeof update === "string" ? update : undefined;
+  if (keys.length !== 1) return undefined;
+  const value = (body as Record<string, unknown>)[keys[0]];
+  if (typeof value !== "string") return undefined;
+  if (keys[0] === "update") return { kind: "pasted", update: value };
+  if (keys[0] === "updateFile" && isAdmissibleInputName(value))
+    return { kind: "file", name: value };
+  return undefined;
 }
+
+/** The statuses an answer for a chosen file has and a paste never does:
+ * the name holds no file the console offers in the working folder, or one
+ * larger than an update can be, so nothing ran. */
+export type TermsUpdateFileStatus = "file-unavailable" | "file-too-large";
 
 /**
  * The `200` answer of `POST /api/jobs/config/apply-terms`:
  * - `applied`: `alcove apply` exited 0, having written `alcove.yaml`.
  * - `refused`: it exited non-zero and changed nothing; `cliMessage` is its
  *   labelled stderr tail, raw apart from control characters, or null.
+ * - `file-unavailable`, `file-too-large`: {@link TermsUpdateFileStatus}.
  * - `configuration-changed`, `timeout`, `error`: as for
  *   {@link JobTermsUpdateResponse}.
  */
 export type JobTermsApplyResponse =
   | { status: "applied" }
   | { status: "refused"; cliMessage: string | null }
-  | { status: "configuration-changed" | "timeout" | "error" };
+  | {
+      status:
+        TermsUpdateFileStatus | "configuration-changed" | "timeout" | "error";
+    };
 
 /**
  * What `alcove apply --dry-run` says a terms update would change in the
@@ -254,13 +317,17 @@ export function termsUpdatePreviewOf(
  * - `preview`: `alcove apply --dry-run` exited 0 and printed what the update
  *   would change; `changes` is its `delta`'s fields and `stated`, as the CLI
  *   printed them. Nothing was written.
- * - `refused`, `configuration-changed`, `timeout`, `error`: as for
+ * - `refused`, `file-unavailable`, `file-too-large`,
+ *   `configuration-changed`, `timeout`, `error`: as for
  *   {@link JobTermsApplyResponse}.
  */
 export type JobTermsPreviewResponse =
   | { status: "preview"; changes: JobTermsPreviewChanges }
   | { status: "refused"; cliMessage: string | null }
-  | { status: "configuration-changed" | "timeout" | "error" };
+  | {
+      status:
+        TermsUpdateFileStatus | "configuration-changed" | "timeout" | "error";
+    };
 
 /** The `changes` of a `preview` answer: the fields `alcove apply --dry-run`
  * prints but its `version`, an absent part left out. */
