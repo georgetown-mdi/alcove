@@ -285,9 +285,9 @@ export const PARTNER_PINNED_OTHER_FINGERPRINT_PROBLEM =
 
 /** The remedy for such a run, live or recorded. */
 export const PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY =
-  "Send your partner the fingerprint of the identity this exchange signs " +
-  "with ('Copy fingerprint' under 'Signing identities' on the home page), " +
-  "for them to replace the one they hold, then run this exchange again.";
+  "A new invitation replaces the fingerprint your partner holds for you: " +
+  "re-invite your partner, or, if they invited you, ask them to re-invite " +
+  "you.";
 
 /** The title over a run of an exchange that signs, stopped because this
  * browser refused the certificate the partner presented. */

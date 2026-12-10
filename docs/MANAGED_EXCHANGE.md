@@ -741,8 +741,8 @@ offers a retry:
 - **Your partner has a different fingerprint for you.** Their run stops yours
   after the terms exchange, which can be after this party's first set was
   sent. The run screen, the next visit, the list, and the notification say to
-  send your partner the fingerprint of the identity this exchange signs with,
-  for them to replace the one they hold.
+  re-invite your partner, or to ask them to re-invite you: a new invitation
+  replaces the fingerprint they hold for you.
 
 #### Partner data that does not follow the protocol
 

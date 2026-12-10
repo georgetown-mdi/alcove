@@ -931,7 +931,7 @@ describe("runExchange: an unpinned certificate-mode run that cannot pin is refus
       OperatorConfigError,
     );
     await expect(runWithSigning({ mode: "certificate" })).rejects.toThrow(
-      /signing\.partner_fingerprint/,
+      /accept an invitation that states it/,
     );
   });
 

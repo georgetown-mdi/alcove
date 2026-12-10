@@ -224,10 +224,11 @@ export function SigningIdentities({
         Signing identities
       </h2>
       <p className={`${styles.small} ${styles.sub}`}>
-        Signing identities are kept in this browser. Send an identity&apos;s
-        fingerprint to each partner. To use a new identity in the command line
-        app, save it to a file when you make it. To check a receipt an identity
-        signed on the Verify page, save its certificate.
+        Signing identities are kept in this browser. An invitation you create
+        while signing states its identity&apos;s fingerprint. To use a new
+        identity in the command line app, save it to a file when you make it. To
+        check a receipt an identity signed on the Verify page, save its
+        certificate.
       </p>
       {unreadable ? (
         <Alert color="error" role={alertRoleFor("error")} mb="sm">
@@ -380,7 +381,8 @@ function IdentityRow({
           </p>
           <p className={`${styles.small} ${styles.sub}`}>
             If you saved its file, you can load it again. Otherwise a new
-            identity has a new fingerprint, which you send to each partner.
+            identity has a new fingerprint, and every partner who pinned this
+            one refuses it until a new invitation between you replaces the pin.
           </p>
         </AsyncConfirmButton>
       </div>

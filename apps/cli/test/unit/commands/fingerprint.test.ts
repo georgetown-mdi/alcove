@@ -1079,7 +1079,7 @@ test("the refusal holds the whole remedy, unrendered by the display sanitizer", 
   // The static reuse line, which closes the message rather than probing for a
   // file Alcove no longer knows a location for.
   expect(stderr).toContain("already hold an identity from an earlier release");
-  expect(stderr).toContain("re-pin");
+  expect(stderr).toContain("a new invitation replaces the pin");
   // Nothing was truncated away, and no elision marker reached the operator.
   expect(stderr).not.toContain(DISPLAY_TRUNCATION_MARKER);
 });

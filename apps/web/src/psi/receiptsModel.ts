@@ -395,8 +395,8 @@ const DIVERGENCE_RECONCILE_GUIDANCE =
   "Make the two match: set 'Your name or agency' for this exchange to the " +
   "name the identity is bound to, or create a new signing identity under " +
   `the name these terms state at the command line, ${REKEY_COMMAND_POINTER}. ` +
-  "That gives you a new fingerprint every partner who pinned the old one " +
-  "must be sent before their verification works again.";
+  "That gives you a new fingerprint, and every partner who pinned the old " +
+  "one refuses it until a new invitation between you replaces the pin.";
 
 /**
  * The re-key remedy, for the two divergences the 'Your name or agency' edit cannot
@@ -719,8 +719,8 @@ export const IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT =
   "and a shared-folder exchange is refused while a key sits in a " +
   "folder your partner syncs. Move that file to the location you picked, " +
   "or remove it if that key is not one you use, knowing that a " +
-  "replacement has a new fingerprint every partner who pinned the old " +
-  "one must be sent before their verification works again.";
+  "replacement has a new fingerprint, and every partner who pinned the " +
+  "old one refuses it until a new invitation between you replaces the pin.";
 
 /**
  * The whole picked-location notice: what the console does at the picked file,
@@ -803,8 +803,8 @@ export function identityRegenerationNotice(
       "for your system and NAME your name" +
       (picked ? " and FILE the file you picked" : "") +
       ", because the new key has a new fingerprint, and every partner who " +
-      "pinned the old one must be sent the new one before their " +
-      "verification works again.",
+      "pinned the old one refuses it until a new invitation between you " +
+      "replaces the pin.",
     command: fingerprintCommand(picked, ["--force", ...NEW_IDENTITY_ARGS]),
   };
 }

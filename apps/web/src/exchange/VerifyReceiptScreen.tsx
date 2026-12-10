@@ -1018,7 +1018,7 @@ export function VerifyReceiptScreen() {
             )}
             <TextInput
               label="Your partner's certificate fingerprint"
-              description="The fingerprint your partner sends you. It anchors their certificate. Without it, nothing outside the receipt confirms whose certificate it is."
+              description="The fingerprint your side's exchange holds for your partner: a signed run's results show it as Your partner's fingerprint, and alcove.yaml holds it as signing.partner_fingerprint. It anchors their certificate. Without it, nothing outside the receipt confirms whose certificate it is."
               classNames={{ input: styles.mono }}
               value={pinnedFingerprint}
               error={pinProblem}

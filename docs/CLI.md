@@ -973,7 +973,7 @@ A partner verifies a receipt against the identity in the agreed terms, so the id
 
 Both parties present their signing certificate during the authenticated setup step that opens the exchange, before the first linkage key or payload row crosses. What your side does with it depends on whether `signing.partner_fingerprint` is set.
 
-- **It is set.** The presented certificate must match it. A different certificate ends the run there, with no result, no receipt, nothing disclosed, and the configuration unchanged. The match reads the certificate's body alone: one that matches the pin but fails its own signature, or names a party other than the one under which your partner agreed on the terms, is refused at the receipt swap, after the linkage keys and payload have crossed. To re-pin, accept a new invitation from your partner, which replaces the pin when it states their fingerprint ([Your partner's signing fingerprint](#your-partners-signing-fingerprint)), or replace `signing.partner_fingerprint` with the fingerprint your partner sends you: the command line prints it with `alcove fingerprint`, and the web app shows it under **Signed receipt**.
+- **It is set.** The presented certificate must match it. A different certificate ends the run there, with no result, no receipt, nothing disclosed, and the configuration unchanged. The match reads the certificate's body alone: one that matches the pin but fails its own signature, or names a party other than the one under which your partner agreed on the terms, is refused at the receipt swap, after the linkage keys and payload have crossed. To re-pin, accept a new invitation from your partner, which replaces the pin when it states their fingerprint ([Your partner's signing fingerprint](#your-partners-signing-fingerprint)), or edit `signing.partner_fingerprint` by hand.
 - **It is not set.** The run pins the presented fingerprint, records it in the configuration file passed to `alcove exchange`, and prints the value and the file; the line also rides the [machine-readable event stream](#machine-readable-event-stream) as `partnerCertificatePinned`. It pins only a certificate that verifies under its own key and names the party under which your partner agreed on the terms; anything else ends the run with nothing pinned and nothing disclosed. The write renames a new file over the configuration, so the directory holding it must be writable: on a read-only configuration mount the run exits 64 before it connects, telling you to set `signing.partner_fingerprint` yourself or mount the configuration writable for the first run ([DEPLOYMENT.md](DEPLOYMENT.md#key-file-permissions-in-containers)).
 
 You can also set `signing.partner_fingerprint` yourself before the first run. Nothing is asked interactively, so a scheduled exchange pins and reports without a terminal. Trust model: [Pinned self-signed trust model](SECURITY_DESIGN.md#pinned-self-signed-trust-model).
@@ -1220,7 +1220,7 @@ The output and exit codes are those of the other checks ([Output](#output)): a `
 alcove fingerprint [--identity-file PATH] [--identity STRING] [--config-file PATH] [--force] [--export-certificate PATH]
 ```
 
-Print this party's signing certificate fingerprint, creating the signing identity on first use: the long-lived keypair and self-signed certificate behind a certificate-backed receipt, which a partner pins once ([Receipt signing identities](SECURITY_DESIGN.md#receipt-signing-identities)). Send the value to your partner.
+Print this party's signing certificate fingerprint, creating the signing identity on first use: the long-lived keypair and self-signed certificate behind a certificate-backed receipt, which a partner pins once ([Receipt signing identities](SECURITY_DESIGN.md#receipt-signing-identities)). An invitation you create states it ([Offline invitation](#offline-invitation)).
 
 Creation is announced on stderr. The identity string bound into the certificate comes from `--identity`, or from `linkage_terms.identity` in the configuration; once an identity exists, `--identity` is ignored without `--force`. A label containing a control character, one of the nine Unicode text-direction formatting characters, or a PEM or OpenSSH private-key block, or longer than the linkage terms allow, is refused. The direction marks `U+200E`, `U+200F`, and `U+061C` are admitted.
 
@@ -1302,7 +1302,7 @@ A receipt from a run with `--no-record` is always the **not checked** case, on a
 - **Your own signing identity**, from `--identity-file`, else `signing.identity_file` in `--config-file`; the command computes the fingerprint itself. With neither, your certificate is left unanchored and the verdict is `INCOMPLETE` (exit 66). Only the certificate half of the file is read and nothing is written, so a read-only mount works. A file named with `--identity-file` that matches neither certificate fails the run; one from the config is reported instead.
 - **A pinned fingerprint.** Repeat `--partner-fingerprint` to pin both signers, as a verifier who was party to no exchange does; a third value is refused. Each value anchors at most one certificate, and your own fingerprint pinned beside your identity anchors only one.
 
-An unanchored certificate is still checked against itself and the identities you supplied, which whoever assembled the record could satisfy with a certificate of their own. So anchoring one certificate says that party signed and nothing about the other: the command reports `INCOMPLETE` (exit 66), naming it (`Nothing you supplied confirms who holds the initiator's certificate`) and what would anchor it. With nothing anchoring either, it reports `nothing you supplied confirms whose certificates these are`, also `INCOMPLETE`. Ask your partner for their fingerprint and pass it. Trust model: [Pinned self-signed trust model](SECURITY_DESIGN.md#pinned-self-signed-trust-model).
+An unanchored certificate is still checked against itself and the identities you supplied, which whoever assembled the record could satisfy with a certificate of their own. So anchoring one certificate says that party signed and nothing about the other: the command reports `INCOMPLETE` (exit 66), naming it (`Nothing you supplied confirms who holds the initiator's certificate`) and what would anchor it. With nothing anchoring either, it reports `nothing you supplied confirms whose certificates these are`, also `INCOMPLETE`. Pass your partner's fingerprint with `--partner-fingerprint`, or a `--config-file` that sets `signing.partner_fingerprint`. Trust model: [Pinned self-signed trust model](SECURITY_DESIGN.md#pinned-self-signed-trust-model).
 
 ## From a quick exchange to signed receipts
 
@@ -1345,7 +1345,7 @@ signing:
   identity_file: /run/signing/alcove-signing-identity.json
 ```
 
-Certificate mode naming no `identity_file`, or a path that holds no identity file, is refused from the configuration alone (exit 64). Leave `signing.partner_fingerprint` out for the first contact to record it, or write in the fingerprint your partner sends you ([What the setup step authenticates](#what-the-setup-step-authenticates)).
+Certificate mode naming no `identity_file`, or a path that holds no identity file, is refused from the configuration alone (exit 64). If you lost the identity file a partner pinned, a new identity needs a new invitation between you, which replaces the pin. Leave `signing.partner_fingerprint` out: accepting an invitation that states your partner's fingerprint writes it, and otherwise the first contact records it ([What the setup step authenticates](#what-the-setup-step-authenticates)).
 
 ### Run the first signed exchange
 
@@ -1359,15 +1359,15 @@ With no `signing.partner_fingerprint` on file, your side pins the certificate it
 
 The pin is authenticated by the channel the shared secret travelled: after a `--save` bootstrap, the SFTP server or shared folder's access controls; after `alcove invite` and `alcove accept`, the channel the invitation went over ([Pinned self-signed trust model](SECURITY_DESIGN.md#pinned-self-signed-trust-model)).
 
-To pin it before the first run instead, write your partner's value into `signing.partner_fingerprint`; the first exchange then holds the presented certificate to it. Their value is what [`alcove fingerprint`](#signing-identity-fingerprint) prints on their side, or what the web app shows under **Signed receipt**.
+An invitation that states your partner's fingerprint pins it before the first run instead: `alcove accept` writes it into `signing.partner_fingerprint`, and the first exchange holds the presented certificate to it ([Your partner's signing fingerprint](#your-partners-signing-fingerprint)).
 
 ### Every run after it
 
-A later exchange verifies the presented certificate against the pin and prints nothing on a match; it writes the exchange record, its verification keys, and the signed receipt. A different certificate ends the run before any linkage key or payload row is sent, leaving `signing.partner_fingerprint` unchanged. A partner who made a new identity, or moved between the command line and the web app without keeping its identity file, is the usual cause; replace `signing.partner_fingerprint` with the new fingerprint they send you.
+A later exchange verifies the presented certificate against the pin and prints nothing on a match; it writes the exchange record, its verification keys, and the signed receipt. A different certificate ends the run before any linkage key or payload row is sent, leaving `signing.partner_fingerprint` unchanged. A partner who made a new identity, or moved between the command line and the web app without keeping its identity file, is the usual cause; accept a new invitation from them, which replaces the pin when it states their fingerprint, or edit `signing.partner_fingerprint` by hand.
 
 A partner who presents no certificate also ends the run before anything is sent. Ask them to sign: `signing.mode: certificate` on the command line, or **Sign a receipt** turned on under **Signed receipt** in the web app.
 
-When your partner's run refuses your certificate, your run reports which refusal it was, exits 76, and states the fix: set `signing.mode: certificate` with a `signing.identity_file` where they sign and you do not, or, where they pinned another fingerprint, point `signing.identity_file` at the identity they pinned or send them the one `alcove fingerprint` prints.
+When your partner's run refuses your certificate, your run reports which refusal it was, exits 76, and states the fix: set `signing.mode: certificate` with a `signing.identity_file` where they sign and you do not, or, where they pinned another fingerprint, point `signing.identity_file` at the identity they pinned, or re-invite your partner, or ask them to re-invite you: a new invitation replaces the fingerprint they hold for you.
 
 ### Check a receipt
 

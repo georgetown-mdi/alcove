@@ -46,8 +46,8 @@ import { parseOrExit, singleValue } from "../util/flags";
 import { configureLogging, logLevelFlag } from "../util/logging";
 
 // `alcove fingerprint` is the front door to the signing identity: generation
-// is lazy and anchored here, not at exchange time, since a party must display
-// its fingerprint to share it before any signed exchange. Creation is
+// is lazy and anchored here, not at exchange time, since an invitation states
+// the inviter's fingerprint before any signed exchange. Creation is
 // announced, never silent; regeneration is a gated action (`--force`) because
 // it invalidates pins.
 //
@@ -75,8 +75,8 @@ const NO_IDENTITY_PATH_REFUSAL =
   "durable, and never a directory your partner syncs into. That would put " +
   "your private signing key in their hands. If you already hold an identity " +
   "from an earlier release, name THAT file rather than creating a second one: " +
-  "a new identity has a new fingerprint, and every partner has to re-pin it " +
-  "before your receipts verify again.";
+  "a new identity has a new fingerprint, which every partner who pinned the " +
+  "old one refuses until a new invitation replaces the pin.";
 
 export function builder(cmd: Argv): Argv {
   const beforeLogging = declarePositionals(cmd, {
@@ -87,8 +87,8 @@ export function builder(cmd: Argv): Argv {
       "Usage: $0 fingerprint [options]\n\n" +
         "Print the fingerprint of this party's signing certificate, creating\n" +
         "the signing identity at --identity-file (or signing.identity_file)\n" +
-        "first if it does not exist yet. Send the fingerprint to your partner,\n" +
-        "so they can check the receipts you sign.",
+        "first if it does not exist yet. An invitation you create states the\n" +
+        "fingerprint, and a partner who accepts it pins it.",
     )
     .option("identity", {
       type: "string",
@@ -115,7 +115,7 @@ export function builder(cmd: Argv): Argv {
       describe:
         "regenerate the signing identity even if one exists. This creates a " +
         "NEW key with a NEW fingerprint and INVALIDATES any fingerprint a " +
-        "partner has already pinned. They must re-pin the new one",
+        "partner has already pinned. A new invitation replaces their pin",
     })
     .option("export-certificate", {
       type: "string",
@@ -423,17 +423,18 @@ function report(
   if (action === "Regenerated")
     log.warn(
       "this is a NEW identity with a NEW fingerprint. Any partner who pinned " +
-        "the previous fingerprint must re-pin the new one, or verification of " +
-        "your receipts will fail.",
+        "the previous fingerprint refuses it until a new invitation replaces " +
+        "the pin: re-invite your partner, or, if they invited you, ask them " +
+        "to re-invite you.",
     );
   log.info(
-    "Share the fingerprint with your partner; they pin it as " +
-      "signing.partner_fingerprint. Keep the identity file private (it holds " +
-      "your signing private key).",
+    "An invitation you create states this fingerprint, and a partner who " +
+      "accepts it pins it as signing.partner_fingerprint. Keep the identity " +
+      "file private (it holds your signing private key).",
   );
   // The result line: the bare fingerprint value on stdout, nothing else, so a
   // capture or pipe gets exactly the value. Printed last so on an interactive
-  // terminal it follows the "Share the fingerprint" instruction pointing at it.
+  // terminal it follows the line about the invitation stating it.
   console.log(fingerprint);
 }
 

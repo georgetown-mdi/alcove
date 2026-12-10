@@ -96,9 +96,9 @@ const REMEDY =
   "'Signed receipt' on this exchange's page.";
 
 const DIVERGENT_REMEDY =
-  "Send your partner the fingerprint of the identity this exchange signs " +
-  "with ('Copy fingerprint' under 'Signing identities' on the home page), " +
-  "for them to replace the one they hold, then run this exchange again.";
+  "A new invitation replaces the fingerprint your partner holds for you: " +
+  "re-invite your partner, or, if they invited you, ask them to re-invite " +
+  "you.";
 
 describe("a partner that stops a recurring run over this party's certificate", () => {
   test.each(["absent", "divergent"] as const)(
@@ -148,7 +148,7 @@ describe("a partner that stops a recurring run over this party's certificate", (
     );
   });
 
-  test("a partner holding another fingerprint is answered with this exchange's own", () => {
+  test("a partner holding another fingerprint is answered with a re-invite", () => {
     expect(RECURRING_CERTIFICATE_REMEDY).toBe(REMEDY);
     expect(PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY).toBe(DIVERGENT_REMEDY);
     expect(

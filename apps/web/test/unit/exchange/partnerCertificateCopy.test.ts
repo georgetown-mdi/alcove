@@ -19,10 +19,8 @@ import type { PartnerCertificateRefusalKind } from "@alcove/core";
 // by the fixed reason its abort states, and this browser's own refusal of the
 // partner's.
 
-const DIVERGENT_FINGERPRINT_STEP =
-  "If it does not, send your partner the fingerprint of the identity you " +
-  "sign with ('Copy fingerprint' under 'Signing identities' on the home " +
-  "page), for them to replace the one they hold, then ";
+const NEW_INVITATION_REPLACES =
+  ": a new invitation replaces the fingerprint your partner holds for you.";
 
 const STOPS = [
   {
@@ -46,18 +44,18 @@ const STOPS = [
       "The exchange stopped because your partner has a different signing " +
       "fingerprint on file for you. If this browser holds the identity they " +
       "pinned, choose Start over with a fresh invitation, choose it under " +
-      "'Sign as', and send your partner the new invitation. " +
-      DIVERGENT_FINGERPRINT_STEP +
+      "'Sign as', and send your partner the new invitation. If it does not, " +
       "choose Start over with a fresh invitation and send your partner the " +
-      "new invitation.",
+      "new invitation" +
+      NEW_INVITATION_REPLACES,
     acceptor:
       "The exchange stopped because your partner has a different signing " +
       "fingerprint on file for you. If this browser holds the identity they " +
       "pinned, ask your partner for a new invitation, choose Start over with " +
       "a fresh invitation, and choose it under 'Sign as' when you accept it. " +
-      DIVERGENT_FINGERPRINT_STEP +
-      "ask your partner for a new invitation and choose Start over with a " +
-      "fresh invitation.",
+      "If it does not, ask your partner for a new invitation and choose " +
+      "Start over with a fresh invitation" +
+      NEW_INVITATION_REPLACES,
   },
 ];
 
@@ -248,7 +246,7 @@ describe("this browser's own refusal of the partner's certificate", () => {
     expect(receipts).toContain(
       'label: "Signed receipt both parties and an auditor can check"',
     );
-    expect(receipts).toContain("Your fingerprint, to share with your partner");
+    expect(receipts).toContain("Your fingerprint");
     expect(source("../../../src/exchange/YourFileSection.tsx")).toContain(
       'label="Your name or agency"',
     );

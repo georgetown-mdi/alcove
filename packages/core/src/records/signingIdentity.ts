@@ -717,8 +717,9 @@ export async function assertPartnerCertificateTrusted(
     throw withPartnerCertificateCondition(
       new SigningError(
         "no pinned partner fingerprint is configured, so the partner's " +
-          "certificate cannot be trusted; set signing.partner_fingerprint to " +
-          "the fingerprint your partner sends you",
+          "certificate cannot be trusted; accept an invitation that states " +
+          "your partner's fingerprint, or run the exchange over an " +
+          "authenticated connection, whose first run records it",
       ),
       "unpinned",
     );
@@ -739,8 +740,8 @@ export async function assertPartnerCertificateTrusted(
     throw withPartnerCertificateCondition(
       new SigningError(
         "partner certificate fingerprint does not match the pinned value; the " +
-          "certificate is not the partner's pinned identity (or the partner " +
-          "has regenerated its identity and must re-share its fingerprint)",
+          "certificate is not the partner's pinned identity; if the partner " +
+          "made a new identity, a new invitation between you replaces the pin",
       ),
       "divergent",
     );

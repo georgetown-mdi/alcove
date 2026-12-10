@@ -910,7 +910,7 @@ describe("pinnedFingerprintProblem", () => {
   test("a malformed pin is its own error, not a certificate that does not match", () => {
     const problem = pinnedFingerprintProblem("not-a-fingerprint");
     expect(problem).toContain("43 characters");
-    expect(problem).toContain("the whole value your partner sends you");
+    expect(problem).toContain("Copy the whole value.");
   });
 });
 

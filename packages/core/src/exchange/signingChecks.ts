@@ -97,10 +97,9 @@ export function assertCertificateModePinsPartner(
       "use an authenticated connection. It would send your data and then " +
       "stop with no result and no receipt, keeping at most the exchange " +
       "record of that disclosure, or nothing where record writing is off. " +
-      "Run this exchange over an " +
-      "authenticated connection, or ask your partner for their fingerprint " +
-      "and set signing.partner_fingerprint to it, or " +
-      'set signing.mode to "none" to run unsigned until you have it.',
+      "Run this exchange over an authenticated connection, whose first run " +
+      "records your partner's fingerprint, or accept an invitation that " +
+      'states it, or set signing.mode to "none" to run unsigned.',
   );
 }
 
