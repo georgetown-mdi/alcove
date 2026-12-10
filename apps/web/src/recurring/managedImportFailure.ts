@@ -38,7 +38,11 @@ import {
   ManagedKeyFileRefusedError,
   ManagedPairSigningRefusedError,
 } from "@psi/managed/managedCommandLineImport";
-import { ManagedImportBackupNotConfigurationError } from "@psi/managed/managedExchangeImport";
+import {
+  ManagedImportAlreadyHeldError,
+  ManagedImportBackupNotConfigurationError,
+  ManagedImportChosenCopyError,
+} from "@psi/managed/managedExchangeImport";
 
 import type { ManagedChosenCopyRefusal } from "@psi/managed/managedExchangeImport";
 import type { ManagedStoredCopy } from "@psi/managed/managedPairRecognition";
@@ -417,4 +421,61 @@ export function chosenCopyImportReason(
         `finishes, import ${again} again.`
     : "That exchange changed since you chose it - it was deleted or edited " +
         `- so nothing was imported. Import ${again} again.`;
+}
+
+/** What the import affordance shows when nothing was imported: the alert's color,
+ * its heading, and the reason under it. */
+export interface ImportFailureAlert {
+  color: "error" | "info" | "warn";
+  title: string;
+  reason: string;
+}
+
+/** Which alert a backup import failure is shown as. A refusal the store raises
+ * is about an exchange this browser holds, not the file: nothing changed, so it
+ * is information under its own heading. Everything else is the file's own
+ * failure. */
+export function importFailureAlert(error: unknown): ImportFailureAlert {
+  if (error instanceof ManagedImportChosenCopyError)
+    return {
+      color: "info",
+      title: CHOSEN_COPY_IMPORT_TITLE,
+      reason: chosenCopyImportReason(error.reason, "backup"),
+    };
+  if (error instanceof ManagedImportAlreadyHeldError)
+    return {
+      color: "info",
+      title: ALREADY_HELD_IMPORT_TITLE,
+      reason: alreadyHeldBackupImportReason(error.label, error.stateUnreadable),
+    };
+  return {
+    color: "error",
+    title: IMPORT_FAILURE_TITLE,
+    reason: importFailureReason(error),
+  };
+}
+
+/** Which alert an alcove.yaml imported with its `.alcove.key` is refused with:
+ * as {@link importFailureAlert}, in words that speak of the two files rather
+ * than a backup ({@link pairImportFailureReason}), except that a refusal over
+ * an exchange already held here is a warning: its reason asks the operator to
+ * stop a second schedule of that exchange. */
+export function pairImportFailureAlert(error: unknown): ImportFailureAlert {
+  if (error instanceof ManagedImportChosenCopyError)
+    return {
+      color: "info",
+      title: CHOSEN_COPY_IMPORT_TITLE,
+      reason: chosenCopyImportReason(error.reason, "files"),
+    };
+  if (error instanceof ManagedImportAlreadyHeldError)
+    return {
+      color: "warn",
+      title: ALREADY_HELD_IMPORT_TITLE,
+      reason: alreadyHeldImportReason(error.label, error.stateUnreadable),
+    };
+  return {
+    color: "error",
+    title: IMPORT_FAILURE_TITLE,
+    reason: pairImportFailureReason(error),
+  };
 }

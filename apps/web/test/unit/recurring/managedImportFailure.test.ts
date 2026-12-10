@@ -10,19 +10,28 @@ import { stringify as stringifyYaml } from "yaml";
 import { readManagedCommandLineConfiguration } from "@psi/managed/managedCommandLineImport";
 
 import {
+  ALREADY_HELD_IMPORT_TITLE,
+  CHOSEN_COPY_IMPORT_TITLE,
+  IMPORT_FAILURE_TITLE,
   LIVE_COPY_IMPORT_CONFIRM,
   UNREADABLE_IMPORT_REASON,
   UNRECOGNIZED_IMPORT_REASON,
   alreadyHeldBackupImportReason,
   alreadyHeldImportReason,
   chosenCopyImportReason,
+  importFailureAlert,
   importFailureReason,
   liveCopyImportReason,
   liveCopyKeepLabel,
   liveCopyReplaceLabel,
+  pairImportFailureAlert,
   storedCopyImportReason,
   storedCopyTakeLabel,
 } from "@recurring/managedImportFailure";
+import {
+  ManagedImportAlreadyHeldError,
+  ManagedImportChosenCopyError,
+} from "@psi/managed/managedExchangeImport";
 import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
@@ -238,6 +247,46 @@ describe("a failure that is not the file's", () => {
     expect(importFailureReason(new Error("the store would not open"))).toBe(
       UNREADABLE_IMPORT_REASON,
     );
+  });
+});
+
+describe("the alert an import refusal is shown as", () => {
+  test.each([
+    ["backup", importFailureAlert],
+    ["pair", pairImportFailureAlert],
+  ] as const)(
+    "a %s refused over the chosen copy is information",
+    (_, alertFor) => {
+      expect(
+        alertFor(new ManagedImportChosenCopyError("run-in-flight")),
+      ).toMatchObject({ color: "info", title: CHOSEN_COPY_IMPORT_TITLE });
+    },
+  );
+
+  test("a backup refused over an exchange held here is information", () => {
+    expect(
+      importFailureAlert(
+        new ManagedImportAlreadyHeldError("Riverbend quarterly"),
+      ),
+    ).toMatchObject({ color: "info", title: ALREADY_HELD_IMPORT_TITLE });
+  });
+
+  test("a pair refused over an exchange held here stays a warning", () => {
+    expect(
+      pairImportFailureAlert(
+        new ManagedImportAlreadyHeldError("Riverbend quarterly"),
+      ),
+    ).toMatchObject({ color: "warn", title: ALREADY_HELD_IMPORT_TITLE });
+  });
+
+  test.each([
+    ["backup", importFailureAlert],
+    ["pair", pairImportFailureAlert],
+  ] as const)("a %s that cannot be read is an error", (_, alertFor) => {
+    expect(alertFor(new Error("the store would not open"))).toMatchObject({
+      color: "error",
+      title: IMPORT_FAILURE_TITLE,
+    });
   });
 });
 

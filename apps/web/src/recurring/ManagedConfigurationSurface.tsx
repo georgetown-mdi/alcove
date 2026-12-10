@@ -96,7 +96,7 @@ export function ManagedConfigurationSurface({
         <p className={styles.sub}>{configurationOnlyLead(record)}</p>
         {referenceNotice !== undefined && (
           <Alert
-            color="warn"
+            color="info"
             title="Files Alcove reads when it runs"
             mt="sm"
             mb="sm"

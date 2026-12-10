@@ -11,6 +11,8 @@ import {
 import { Link } from "@tanstack/react-router";
 import { sanitizeErrorForDisplay } from "@alcove/core";
 
+import { alertRoleFor } from "@theme";
+
 import { downloadBlob, triggerBlobDownload } from "@components/blobDownload";
 
 import {
@@ -255,7 +257,7 @@ export function ManagedExchangeDetail({
   } = host;
   // The last run's own declared counts are what a projection of the next run's
   // result size is drawn from, and they are kept beside what that run left. The
-  // warning they raise is shown once, in the run schedule section. The size
+  // notice they raise is shown once, in the run schedule section. The size
   // bound only binds an unattended run, so it is withheld once the schedule is
   // off.
   const scheduled = record.schedule !== undefined;
@@ -872,6 +874,9 @@ function WorkingFolderGrantField({
   const [failed, setFailed] = useState<"grant" | "stop-using" | undefined>(
     undefined,
   );
+  // A failed grant leaves runs on the folder they had; with none, a run with
+  // nobody present cannot happen until one is chosen.
+  const grantFailedColor = grant.kind === "granted" ? "info" : "warn";
 
   function take(which: "grant" | "stop-using", action: () => Promise<void>) {
     if (busy) return;
@@ -897,7 +902,13 @@ function WorkingFolderGrantField({
         </p>
       )}
       {failed === "grant" && (
-        <Alert color="warn" title="That folder was not set" mt="sm" mb="sm">
+        <Alert
+          color={grantFailedColor}
+          role={alertRoleFor(grantFailedColor)}
+          title="That folder was not set"
+          mt="sm"
+          mb="sm"
+        >
           Nothing changed: runs keep using whatever they used before. Try
           choosing the folder again.
         </Alert>
@@ -997,7 +1008,7 @@ function RunSchedule({
       )}
       {resultSizeWarning !== undefined && (
         <Alert
-          color="warn"
+          color="info"
           title="A result on these terms could exceed what this browser keeps"
           mt="sm"
           mb="sm"
@@ -1573,13 +1584,10 @@ function UnrecordedRunAlert({ onShown }: { onShown: () => void }) {
       mt="sm"
     >
       <p>
-        A run disclosed your columns but has no entry in the accounting below.
-        Record it in your compliance material, and free storage space if this
-        browser is low on it.
-      </p>
-      <p>
-        To find the run, check the run history above, which keeps only the last{" "}
-        {MAX_RECENT_RUNS} runs, or this browser&apos;s diagnostic log.
+        A run of this exchange disclosed your columns, and this browser could
+        not store its record, so the accounting below has no entry for it.
+        Record the disclosure in your own compliance material. If this browser
+        is low on storage, free space so the next run can store its record.
       </p>
     </Alert>
   );

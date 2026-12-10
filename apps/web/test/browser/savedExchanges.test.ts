@@ -50,6 +50,7 @@ import {
   ALREADY_HELD_IMPORT_TITLE,
   LIVE_COPY_IMPORT_CONFIRM,
   LIVE_COPY_IMPORT_TITLE,
+  STORED_COPY_IMPORT_TITLE,
 } from "@recurring/managedImportFailure";
 import {
   KEY_FILE_ALONE_REASON,
@@ -71,6 +72,7 @@ import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import styles from "@styles/app.module.css";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
+import { alertStatus } from "./alertStatus";
 import { createAppMount } from "./renderApp";
 
 import type {
@@ -975,6 +977,10 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
     await expect
       .element(page.getByText(ALREADY_HELD_IMPORT_TITLE))
       .toBeInTheDocument();
+    // Nothing changed, so the refusal is information.
+    expect(
+      alertStatus(page.getByText(ALREADY_HELD_IMPORT_TITLE).element()),
+    ).toBe("info");
     await expect
       .element(
         page.getByText('"Riverbend quarterly" already runs', { exact: false }),
@@ -998,6 +1004,10 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
     await expect
       .element(page.getByText(LIVE_COPY_IMPORT_TITLE))
       .toBeInTheDocument();
+    // Nothing is imported until it is answered, so the question is information.
+    expect(alertStatus(page.getByText(LIVE_COPY_IMPORT_TITLE).element())).toBe(
+      "info",
+    );
     expect(page.getByText(/open it from the list/i).query()).toBeNull();
     await page.getByRole("button", { name: "Replace the saved copy" }).click();
 
@@ -1346,6 +1356,33 @@ describe("saved list route: an alcove.yaml imports with the .alcove.key beside i
       .toBeInTheDocument();
     expect(document.body.innerHTML).not.toContain(listed.sharedSecret);
     expect(await listManagedExchanges()).toHaveLength(1);
+  });
+
+  test("a pair that may belong to a stored exchange asks first, as information", async () => {
+    const listed = await createRunnableExchange(
+      newExchange({ label: "Riverbend quarterly" }),
+    );
+    const exported = composeManagedCronExport(
+      runnableManagedExchangeOrRefuse({
+        ...listed,
+        sharedSecret: generateSharedSecret(),
+      }),
+    );
+    app.render(createElement(SavedExchanges));
+    await expect
+      .element(page.getByRole("button", { name: "Import a file" }))
+      .toBeInTheDocument();
+
+    await chooseFiles([
+      { bytes: exported.config.text, name: "alcove.yaml" },
+      { bytes: exported.key.text, name: "alcove.key" },
+    ]);
+
+    const title = page.getByText(STORED_COPY_IMPORT_TITLE);
+    await expect.element(title).toBeInTheDocument();
+    // Nothing is imported until it is answered, so the question is information.
+    expect(alertStatus(title.element())).toBe("info");
+    expect(await listManagedExchanges()).toEqual([listed]);
   });
 });
 

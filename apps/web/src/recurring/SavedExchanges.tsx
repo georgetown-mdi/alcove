@@ -8,8 +8,6 @@ import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
 import {
   MAX_IMPORT_FILE_BYTES,
-  ManagedImportAlreadyHeldError,
-  ManagedImportChosenCopyError,
   ManagedImportLiveCopyError,
   ManagedImportStoredCopyError,
   importManagedCommandLinePair,
@@ -47,8 +45,6 @@ import {
 } from "./managedSectionIds";
 
 import {
-  ALREADY_HELD_IMPORT_TITLE,
-  CHOSEN_COPY_IMPORT_TITLE,
   IMPORT_FAILURE_TITLE,
   LIVE_COPY_IMPORT_CONFIRM,
   LIVE_COPY_IMPORT_TITLE,
@@ -56,14 +52,11 @@ import {
   STORED_COPY_IMPORT_CONFIRM,
   STORED_COPY_IMPORT_TITLE,
   UNREADABLE_IMPORT_REASON,
-  alreadyHeldBackupImportReason,
-  alreadyHeldImportReason,
-  chosenCopyImportReason,
-  importFailureReason,
+  importFailureAlert,
   liveCopyImportReason,
   liveCopyKeepLabel,
   liveCopyReplaceLabel,
-  pairImportFailureReason,
+  pairImportFailureAlert,
   storedCopyImportReason,
   storedCopyTakeLabel,
 } from "./managedImportFailure";
@@ -90,6 +83,7 @@ import type {
   ManagedPairImportOptions,
   ManagedStoredCopy,
 } from "@psi/managed/managedPairRecognition";
+import type { ImportFailureAlert } from "./managedImportFailure";
 import type { ManagedBackupImportOptions } from "@psi/managed/managedExchangeStore";
 import type { ManagedFolderBackupLocation } from "@psi/managed/managedBackupState";
 import type { ManagedImportGrantNotice } from "./managedImportGrantNotice";
@@ -728,62 +722,6 @@ function RecoveryListing({
   );
 }
 
-/** What the import affordance shows when nothing was imported: the alert's color,
- * its heading, and the reason under it. */
-interface ImportFailureAlert {
-  color: "error" | "warn";
-  title: string;
-  reason: string;
-}
-
-/** Which alert an import failure is shown as. The refusal the store raises is
- * about an exchange this browser holds rather than about the file, so it names the
- * exchange under its own heading; everything else is the file's own failure and is
- * shown as one. */
-function importFailureAlert(error: unknown): ImportFailureAlert {
-  if (error instanceof ManagedImportChosenCopyError)
-    return {
-      color: "warn",
-      title: CHOSEN_COPY_IMPORT_TITLE,
-      reason: chosenCopyImportReason(error.reason, "backup"),
-    };
-  if (error instanceof ManagedImportAlreadyHeldError)
-    return {
-      color: "warn",
-      title: ALREADY_HELD_IMPORT_TITLE,
-      reason: alreadyHeldBackupImportReason(error.label, error.stateUnreadable),
-    };
-  return {
-    color: "error",
-    title: IMPORT_FAILURE_TITLE,
-    reason: importFailureReason(error),
-  };
-}
-
-/** Which alert an alcove.yaml imported with its `.alcove.key` is refused with.
- * The store's refusals name an exchange this browser holds, each under its
- * own heading, in words that speak of the two files rather than a backup;
- * everything else is the files' own failure ({@link pairImportFailureReason}). */
-function pairImportFailureAlert(error: unknown): ImportFailureAlert {
-  if (error instanceof ManagedImportChosenCopyError)
-    return {
-      color: "warn",
-      title: CHOSEN_COPY_IMPORT_TITLE,
-      reason: chosenCopyImportReason(error.reason, "files"),
-    };
-  if (error instanceof ManagedImportAlreadyHeldError)
-    return {
-      color: "warn",
-      title: ALREADY_HELD_IMPORT_TITLE,
-      reason: alreadyHeldImportReason(error.label, error.stateUnreadable),
-    };
-  return {
-    color: "error",
-    title: IMPORT_FAILURE_TITLE,
-    reason: pairImportFailureReason(error),
-  };
-}
-
 /** The file type the import control offers in the file chooser beside its
  * own: the `.alcove.key` a configuration is imported with. */
 const KEY_FILE_ACCEPT = ".key";
@@ -819,7 +757,7 @@ const KEY_FILE_CHOOSER_NOTE =
  * ({@link storedCopyImportReason}).
  *
  * A file the import will not take is refused with the reason its failure has
- * ({@link importFailureReason}): a configuration this app cannot hold says what
+ * ({@link importFailureAlert}): a configuration this app cannot hold says what
  * it holds and what to remove, a document the artifact schema rejects can be a
  * newer build's export, which the operator cannot see from the file, while bytes
  * that do not parse at all leave only the file itself to check.
@@ -1168,7 +1106,7 @@ function ImportOutcomeAlerts({
   return (
     <>
       {storedCopy !== undefined && (
-        <Alert color="warn" title={STORED_COPY_IMPORT_TITLE} mb="sm">
+        <Alert color="info" title={STORED_COPY_IMPORT_TITLE} mb="sm">
           <p className={styles.small}>
             {storedCopyImportReason(storedCopy.copies)}
           </p>
@@ -1199,7 +1137,7 @@ function ImportOutcomeAlerts({
         </Alert>
       )}
       {liveCopy !== undefined && (
-        <Alert color="warn" title={LIVE_COPY_IMPORT_TITLE} mb="sm">
+        <Alert color="info" title={LIVE_COPY_IMPORT_TITLE} mb="sm">
           <p className={styles.small}>
             {liveCopyImportReason(liveCopy.copies)}
           </p>
