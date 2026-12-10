@@ -8,7 +8,7 @@
 - - -> Field | Type | Meaning
 - - -> `version` | integer | `1`. The line's schema version. A reader takes only a version it knows.
 - - -> `update` | string | The encoded terms update, as the command prints it without the flag ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#terms-update)).
-- - -> `updateFile` | optional string | The name of the file the command saved the update to, in the folder holding the configuration: `terms-update-<YYYYMMDD>T<HHMMSS>Z.txt`, named for the UTC time the update was made. Absent where the command saved no file; its warning on stderr says why.
+- - -> `updateFile` | optional string | The name of the file the command saved the update to, in the folder holding the configuration: `terms-update-<YYYYMMDD>T<HHMMSS>Z.txt`, named for the UTC time the update was made. Absent where the command saved no file; its warning on stderr says why, and where a link or a folder is at the name it gives the reason a lost race gets, that another process may have created it.
 - - -> The file is created owner-only, as the key file is ([CREDENTIAL_STORAGE.md](CREDENTIAL_STORAGE.md#posix-write-discipline)), and only where nothing is at the name, a link included, so it never replaces or writes through what is there.
 - - -> It holds the update followed by `\n`.
 - - -> Every string in the line is printable ASCII by construction.
