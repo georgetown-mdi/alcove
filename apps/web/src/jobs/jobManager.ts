@@ -3256,8 +3256,8 @@ export class JobManager {
         ? undefined
         : {
             linkageTerms,
-            ...(metadata !== undefined ? { metadata } : {}),
-            ...(standardization !== undefined ? { standardization } : {}),
+            metadata: metadata ?? null,
+            standardization: standardization ?? null,
           };
     return this.saveOpenedConfiguration((document) =>
       isJobChannel(document.connection.channel)
