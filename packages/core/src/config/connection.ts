@@ -2032,7 +2032,7 @@ const filedropPathSchema = z
 const FileDropConnectionConfigSchema = z.object({
   channel: z.literal("filedrop"),
   sftpRelay: z
-    .never({ error: () => sftpRelayOnSftpOnlyMessage("sftp_relay") })
+    .never({ error: () => sftpRelayOnSftpOnlyMessage("sftpRelay") })
     .optional(),
   path: filedropPathSchema.optional(),
   inboundPath: filedropPathSchema.optional(),

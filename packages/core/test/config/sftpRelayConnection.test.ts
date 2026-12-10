@@ -92,6 +92,41 @@ describe("connection.sftp_relay", () => {
     ]);
   });
 
+  test("is refused on a filedrop connection naming the key as written in camelCase", () => {
+    const parsed = safeParseConnectionConfig({
+      channel: "filedrop",
+      path: "/mnt/share/drop",
+      sftpRelay: RELAY,
+    });
+    expect(parsed.success).toBe(false);
+    if (parsed.success) return;
+    expect(parsed.error.issues).toEqual([
+      expect.objectContaining({
+        path: ["sftpRelay"],
+        message: "sftpRelay applies to an sftp connection only; remove it",
+      }),
+    ]);
+  });
+
+  test.each(["sftp_relay", "sftpRelay"])(
+    "an exchange file with a filedrop connection writing %s is refused naming it as written",
+    (key) => {
+      const parsed = safeParseExchangeSpec({
+        connection: {
+          channel: "filedrop",
+          path: "/mnt/share/drop",
+          [key]: RELAY,
+        },
+        linkage_terms: linkageTerms,
+      });
+      expect(parsed.success).toBe(false);
+      if (parsed.success) return;
+      expect(parsed.error.issues.map((issue) => issue.message)).toEqual([
+        `${key} applies to an sftp connection only; remove it`,
+      ]);
+    },
+  );
+
   test("an exchange file holding it loads, and writes it back", () => {
     const parsed = safeParseExchangeSpec({
       connection: sftpConnection(RELAY),
