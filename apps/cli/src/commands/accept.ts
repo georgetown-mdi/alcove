@@ -743,7 +743,7 @@ async function onlineAcceptConnection(params: {
   const overridden = retainModeOverrideLine(
     retainModeFlagsOverridden(split.connection, token, options),
   );
-  if (overridden !== undefined) log.info(overridden);
+  if (overridden !== undefined) log.warn(overridden);
   const seeded: EndpointSplitMerge = {
     ...split,
     connection: withEndpointSftpRelay(
@@ -1128,7 +1128,7 @@ export async function validateAccept(params: {
           retainModeFlagsOverridden(endpointSeededConnection, token, options),
         )
       : undefined;
-  if (overridden !== undefined) log.info(overridden);
+  if (overridden !== undefined) log.warn(overridden);
   const takesSignIn = placesOwnSettings && seededConnection.channel === "sftp";
   const takesFolders =
     placesOwnSettings && seededConnection.channel === "filedrop";

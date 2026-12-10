@@ -518,7 +518,9 @@ describe("a --no- retain-mode flag the invitation's retain mode turns back on", 
       leading(["--no-retain-files"]),
     );
     expect(exit).toBe("");
-    expect(stderr).toContain(`--no-retain-files has ${RETAIN_OVERRIDE_TAIL}`);
+    expect(stderr).toMatch(
+      /\[WARN\][^\n]*--no-retain-files has no effect on this acceptance/,
+    );
   });
 
   test.each(forms)(
