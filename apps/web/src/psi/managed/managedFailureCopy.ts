@@ -341,12 +341,14 @@ export const PARTNER_STOPPED_SIGNING_REMEDY =
 export const SIGNING_IDENTITY_MISSING_TITLE =
   "This browser does not hold this exchange's signing identity";
 
-/** How a partner who invited from the command line takes another identity:
- * `alcove invite` leaves its own pin in place, so a re-invite does not. */
+/** How an acceptor's partner takes another identity: a re-invite, or, where
+ * the partner invited from the command line, a hand edit, since `alcove
+ * invite` leaves its own pin in place. */
 const ANOTHER_IDENTITY_ACCEPTOR_STEP =
   "ask your partner to re-invite you, or, if they invited you from the " +
   "command line, to set signing.partner_fingerprint in their alcove.yaml " +
-  "to its fingerprint.";
+  "to the fingerprint of the identity this exchange signs with ('Copy " +
+  "fingerprint' under 'Signing identities' on the home page).";
 
 /**
  * Why such a run stopped and what to do, as the run ends. Without the

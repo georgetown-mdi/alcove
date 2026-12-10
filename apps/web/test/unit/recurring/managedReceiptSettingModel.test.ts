@@ -80,7 +80,9 @@ describe("what the setting says of the partner's side", () => {
     expect(receiptSettingPartnerNote("switch", "acceptor", true)).toContain(
       "After saving, ask your partner to re-invite you so their runs take " +
         "the new one, or, if they invited you from the command line, to set " +
-        "signing.partner_fingerprint in their alcove.yaml to its fingerprint.",
+        "signing.partner_fingerprint in their alcove.yaml to the " +
+        "fingerprint of the identity this exchange signs with ('Copy " +
+        "fingerprint' under 'Signing identities' on the home page).",
     );
   });
 

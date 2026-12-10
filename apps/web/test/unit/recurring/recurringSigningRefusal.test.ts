@@ -254,7 +254,7 @@ describe("a partner refusing a signing exchange's certificate, read back from th
     );
     expect(failure?.message).not.toContain("does not");
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
-      /^Last run stopped: your partner has a different fingerprint for you \(.*\); re-invite your partner, or ask them to re-invite you, or, if they invited you from the command line, to set signing\.partner_fingerprint to your fingerprint$/,
+      /^Last run stopped: your partner has a different fingerprint for you \(.*\); re-invite your partner, or ask them to re-invite you, or, if they invited you from the command line, to set signing\.partner_fingerprint in their alcove\.yaml to your fingerprint$/,
     );
   });
 });
@@ -348,7 +348,9 @@ describe("a signing identity this browser does not hold", () => {
       "acceptor",
       "ask your partner to re-invite you, or, if they invited you from the " +
         "command line, to set signing.partner_fingerprint in their " +
-        "alcove.yaml to its fingerprint.",
+        "alcove.yaml to the fingerprint of the identity this exchange " +
+        "signs with ('Copy fingerprint' under 'Signing identities' on the " +
+        "home page).",
     ],
   ] as const)(
     "is named before the run for the %s, records why, and is not retried",
@@ -428,7 +430,7 @@ describe("a signing identity this browser does not hold", () => {
           "signed with then.",
       );
       expect(failure?.message).toMatch(
-        /ask your partner to re-invite you, or, if they invited you from the command line, to set signing\.partner_fingerprint in their alcove\.yaml to its fingerprint\.$/,
+        /ask your partner to re-invite you, or, if they invited you from the command line, to set signing\.partner_fingerprint in their alcove\.yaml to the fingerprint of the identity this exchange signs with \('Copy fingerprint' under 'Signing identities' on the home page\)\.$/,
       );
     },
   );
