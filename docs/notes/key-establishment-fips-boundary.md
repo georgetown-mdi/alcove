@@ -532,7 +532,9 @@ both applications. So dual signing needs ML-DSA-87, and the hybrid key
 exchange ML-KEM-1024, the parameter sets in
 [The open decision](#the-open-decision), through Web Crypto: dual signing in
 every runtime Alcove runs on, the hybrid in both parties' runtimes, and, in
-the `-fips` image, served by the validated module.
+the `-fips` image, served by the validated module; whether the `-fips` image
+may take the hybrid's ML-KEM half from outside that module is open
+([Suite 4 and the FIPS variant](#suite-4-and-the-fips-variant)).
 
 The measurement of 2026-10-28 drove ML-KEM-768 and ML-DSA-65. ML-KEM-1024 and
 ML-DSA-87 were not measured on any runtime that day. Each runtime was driven through the
@@ -647,8 +649,10 @@ whose runtimes both offer it. Each wait ends on its own trigger:
   vendor-affirmed environment. Its section 6.2 requires no operational
   environment restriction. A swap gives up the arrangement in
   [fips-variant-image.md](fips-variant-image.md#the-three-tiers-a-claim-has-to-distinguish).
-  Whether the image ships it is not decided, and a swap waits until Firefox
-  and Safari pass, since dual signing waits on them.
+  Whether the image ships it is not decided. Dual signing, which waits on
+  Firefox and Safari, would use it once they pass; the hybrid key exchange,
+  which no longer waits on them, could use it now for its ML-KEM half
+  ([Suite 4 and the FIPS variant](#suite-4-and-the-fips-variant)).
 - **Firefox.** The trigger is a Firefox release whose Web Crypto supports
   ML-KEM-1024 and ML-DSA-87.
 - **Safari.** The trigger is a Safari release whose Web Crypto supports
@@ -1075,9 +1079,8 @@ answered and what the build chose.
   hybrid that derives over `Z || T` in one call would need `Z` in application
   memory, or a second derivation chained after this one. Suite 4 takes the
   second form: its ML-KEM secret is mixed into the chaining key after `ee`,
-  and into the rotation and history inputs by a derivation over the second
-  and third blocks
-  ([Suite 4 and the FIPS variant](#suite-4-and-the-fips-variant)).
+  and again into the rotation and history inputs
+  ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#suite-4-p-256-ecdh-with-ml-kem-1024)).
 
 ## Open questions
 

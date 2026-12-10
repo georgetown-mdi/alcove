@@ -21,7 +21,7 @@
 - - -> Everything in [P-256 authenticated key exchange](#p-256-authenticated-key-exchange) applies to suite 4 except where this section states otherwise.
 - - -> Suite 4 is specified ahead of its build: this build implements suite 3 alone (`KEX_SUITES` in `packages/core/src/kex.ts`), and its hello lists 3.
 - - -> **What it adds.**
-- - -> A recorder who later solves the Diffie-Hellman of a suite-4 handshake derives no session key, rotation input or history key without also recovering the ML-KEM shared secret, even where it holds the pre-shared secret.
+- - -> A recorder who later solves the Diffie-Hellman of a suite-4 handshake derives no session key, rotation input or history input without also recovering the ML-KEM shared secret, even where it holds the pre-shared secret.
 - - -> That covers the two cases the pre-shared-secret bound leaves open ([key-establishment-fips-boundary.md](../notes/key-establishment-fips-boundary.md#key-agreement-nnpsk0-over-p-256-ecdh)): a recorder who holds one secret, and a secret bootstrapped on a quick exchange.
 - - -> Against an active adversary who holds the pre-shared secret, suite 4 adds nothing: that adversary completes a handshake with each party, its ML-KEM half included, as on suite 3.
 - - -> **Protocol name.**
@@ -160,3 +160,5 @@
 - - -> **The browser run.**
 - - -> `apps/web/test/browser/kex.test.ts` runs the suite-4 case in real Chromium.
 - - -> **One test per rule above**: the responder role against the vector (**The responder role**, above); a share of 1,632 and of 1,634 bytes; an encapsulation key with a coefficient at or above `q` on each platform; a message 2 share of the other suite's length; a hello with 4 removed in transit, which fails both sides with the generic failure; the selections `[3]` against `[3, 4]` and `[3, 4]` against `[3, 4]`; a FIPS-variant hello listing 3 alone; a failed detection giving a hello listing 3 alone; no `encapsulateBits` or `decapsulateBits` call in a handshake, with `K_pq` reaching only its `MixKey` and the hybrid-inputs derivation; `alcove-kex-v2:hybrid-inputs` in the label-space test (`packages/core/test/labelSpace.test.ts`); and the four message sizes above, at the cap's test.
+- - -> On suite 4 the next secret takes `ka_4` in place of `ka`, a value that also depends on the ML-KEM-1024 secret ([KEY_EXCHANGE.md](KEY_EXCHANGE.md#suite-4-p-256-ecdh-with-ml-kem-1024)); the formula and its label are unchanged.
+- - -> On suite 4, `k_his_4` takes the place of `k_his` in these formulas ([KEY_EXCHANGE.md](KEY_EXCHANGE.md#suite-4-p-256-ecdh-with-ml-kem-1024)), and `e_I` and `e_R` are the two 65-byte P-256 points.

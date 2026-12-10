@@ -164,7 +164,7 @@ Suite 4 is suite 3 with an ML-KEM-1024 key encapsulation ([FIPS 203](https://doi
 
 Suite 4 is specified ahead of its build: this build implements suite 3 alone (`KEX_SUITES` in `packages/core/src/kex.ts`), and its hello lists 3.
 
-**What it adds.** A recorder who later solves the Diffie-Hellman of a suite-4 handshake derives no session key, rotation input or history key without also recovering the ML-KEM shared secret, even where it holds the pre-shared secret. That covers the two cases the pre-shared-secret bound leaves open ([key-establishment-fips-boundary.md](../notes/key-establishment-fips-boundary.md#key-agreement-nnpsk0-over-p-256-ecdh)): a recorder who holds one secret, and a secret bootstrapped on a quick exchange. Against an active adversary who holds the pre-shared secret, suite 4 adds nothing: that adversary completes a handshake with each party, its ML-KEM half included, as on suite 3.
+**What it adds.** A recorder who later solves the Diffie-Hellman of a suite-4 handshake derives no session key, rotation input or history input without also recovering the ML-KEM shared secret, even where it holds the pre-shared secret. That covers the two cases the pre-shared-secret bound leaves open ([key-establishment-fips-boundary.md](../notes/key-establishment-fips-boundary.md#key-agreement-nnpsk0-over-p-256-ecdh)): a recorder who holds one secret, and a secret bootstrapped on a quick exchange. Against an active adversary who holds the pre-shared secret, suite 4 adds nothing: that adversary completes a handshake with each party, its ML-KEM half included, as on suite 3.
 
 **Protocol name.** Suite 4 has its own tag, whose version is the suite id:
 
