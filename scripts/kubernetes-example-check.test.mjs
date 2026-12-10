@@ -1,0 +1,159 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { parseAllDocuments } from "yaml";
+
+import {
+  exampleManifests,
+  jsonDocuments,
+} from "./kubernetes-example-check.mjs";
+
+const REPOSITORY_ROOT = join(
+  fileURLToPath(new URL(".", import.meta.url)),
+  "..",
+);
+const read = (path) => readFileSync(join(REPOSITORY_ROOT, path), "utf8");
+
+describe("exampleManifests", () => {
+  it("takes the yaml blocks of the section alone", () => {
+    const markdown = [
+      "```yaml",
+      "before: 1",
+      "```",
+      "### Kubernetes and OpenShift",
+      "#### A subsection stays inside",
+      "```yaml",
+      "first: 1",
+      "```",
+      "```sh",
+      "not: yaml",
+      "```",
+      "```yaml",
+      "second: 2",
+      "```",
+      "## The next section",
+      "```yaml",
+      "after: 3",
+      "```",
+    ].join("\n");
+    expect(exampleManifests(markdown)).toBe("first: 1\n---\nsecond: 2");
+  });
+
+  it("refuses a document without the section", () => {
+    expect(() => exampleManifests("# Nothing here")).toThrow(
+      /Kubernetes and OpenShift/,
+    );
+  });
+});
+
+describe("jsonDocuments", () => {
+  it("splits concatenated objects, braces inside strings included", () => {
+    expect(jsonDocuments('{"a":"}{"}\n{"b":{"c":"\\"{"}}')).toEqual([
+      { a: "}{" },
+      { b: { c: '"{' } },
+    ]);
+  });
+
+  it("unwraps a List", () => {
+    expect(jsonDocuments('{"kind":"List","items":[{"x":1},{"y":2}]}')).toEqual([
+      { x: 1 },
+      { y: 2 },
+    ]);
+  });
+});
+
+// The batch settings the doc's prose states, held against the manifests it
+// prints, and the re-invite codes against the CLI's exit-code table.
+describe("the Kubernetes example in docs/DEPLOYMENT.md", () => {
+  const objects = parseAllDocuments(
+    exampleManifests(read("docs/DEPLOYMENT.md")),
+  ).map((document) => document.toJS());
+  const job = objects.find(({ kind }) => kind === "Job");
+  const cronJob = objects.find(({ kind }) => kind === "CronJob");
+  const jobSpecs = [job.spec, cronJob.spec.jobTemplate.spec];
+
+  it("schedules without overlap", () => {
+    expect(cronJob.spec.concurrencyPolicy).toBe("Forbid");
+  });
+
+  it("leaves the uid to the cluster and runs as non-root", () => {
+    for (const { template } of jobSpecs) {
+      const pod = template.spec;
+      expect(pod.securityContext.runAsUser).toBeUndefined();
+      expect(pod.securityContext.runAsNonRoot).toBe(true);
+      expect(pod.securityContext.fsGroupChangePolicy).toBe("OnRootMismatch");
+      for (const container of pod.containers) {
+        expect(container.securityContext?.runAsUser).toBeUndefined();
+      }
+    }
+  });
+
+  it("retries no pod and fails outright on the re-invite codes", () => {
+    const cliDoc = read("docs/CLI.md");
+    const reinviteCodes = cliDoc
+      .split("\n")
+      .filter((line) => /^\| `\d+` \|/.test(line))
+      .filter((line) => /re-invite/i.test(line.split(" | ").at(-1)))
+      .map((line) => Number(/^\| `(\d+)`/.exec(line)[1]));
+    expect(reinviteCodes).toEqual([65, 77]);
+    for (const spec of jobSpecs) {
+      expect(spec.backoffLimit).toBe(0);
+      expect(spec.template.spec.restartPolicy).toBe("Never");
+      expect(spec.podFailurePolicy.rules).toEqual([
+        {
+          action: "FailJob",
+          onExitCodes: {
+            containerName: "alcove",
+            operator: "In",
+            values: reinviteCodes,
+          },
+        },
+      ]);
+    }
+  });
+
+  it("sets a deadline above the default partner-wait budget", () => {
+    // peer_timeout_ms plus inactivity_timeout_ms at their sftp and filedrop
+    // defaults (docs/EXCHANGE_REFERENCE.md, Shared options).
+    const reference = read("docs/EXCHANGE_REFERENCE.md");
+    const defaultOf = (field) =>
+      Number(
+        new RegExp(`^\\| \`${field}\` \\| integer \\| (\\d+) \\|`, "m").exec(
+          reference,
+        )[1],
+      );
+    const budgetSeconds =
+      (defaultOf("peer_timeout_ms") + defaultOf("inactivity_timeout_ms")) /
+      1000;
+    for (const spec of jobSpecs) {
+      expect(spec.activeDeadlineSeconds).toBeGreaterThan(budgetSeconds);
+    }
+  });
+
+  it("puts the key file on a volume of its own, provisioned from the invitation", () => {
+    const keyClaim = objects.find(
+      ({ kind, metadata }) =>
+        kind === "PersistentVolumeClaim" && metadata.name === "alcove-key",
+    );
+    expect(keyClaim.spec.accessModes).toEqual(["ReadWriteOncePod"]);
+    const args = job.spec.template.spec.containers[0].args;
+    expect(args).toContain("--invitation");
+    expect(
+      cronJob.spec.jobTemplate.spec.template.spec.containers[0].args,
+    ).not.toContain("--invitation");
+    for (const { template } of jobSpecs) {
+      const keyMount = template.spec.containers[0].volumeMounts.find(
+        ({ name }) => name === "key",
+      );
+      const dataMount = template.spec.containers[0].volumeMounts.find(
+        ({ name }) => name === "data",
+      );
+      expect(keyMount.mountPath).not.toBe(dataMount.mountPath);
+      expect(
+        template.spec.volumes.find(({ name }) => name === "key")
+          .persistentVolumeClaim.claimName,
+      ).toBe("alcove-key");
+    }
+  });
+});

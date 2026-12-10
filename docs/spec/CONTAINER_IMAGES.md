@@ -623,9 +623,22 @@ the write is the case a `stat` cannot tell apart.
 Refusing the write into `/app` is only half the claim, since a file the account
 can rewrite in place needs no writable directory around it. The other half is a
 walk of `/app` for any path owned by that account, owned by any group the
-account belongs to, or other-writable; the expected set is empty. The walk runs
+account belongs to, group-writable and owned by group 0, or other-writable; the
+expected set is empty. The walk runs
 as uid 0, so no directory mode can hide a path from it -- ownership and mode
 read the same whoever asks.
+
+The CLI also runs as an arbitrary uid with gid 0, the identity OpenShift's
+restricted SCC assigns. `/work` and the home directory, `/home/node`, belong to
+group 0 with the owner's permissions, which is what that uid writes through;
+`/run/alcove` stays the account's alone, since only the console writes it. A
+separate step runs as uid 1000650000 and gid 0, creates a file in `/work` and
+in the home directory, and conducts a quick exchange over a shared folder that
+writes its results into the image's own `/work`. Group 0 is why the `/app`
+walk includes it: under that identity a group-writable path owned by group 0
+is code the run could rewrite.
+
+The walk covers `/app` alone, so a few paths the base OS and its packages ship outside it stay writable under that identity. They are group-writable and owned by group 0: `/etc/network/if-up.d/dad` and `/var/lib/samba/bind-dns` in the default image, and license files under `/usr/share/licenses` in the variant. The CLI runs none of them. No check measures that set, so a base image or package bump can add to it unnoticed.
 
 Symlinks are outside that walk. Linux has no `chmod` for one, so a symlink's
 own mode is always 0777 and an other-writable test matches every link in the
@@ -743,7 +756,7 @@ results were empty.
 
 Both inventories are empty because each runtime stage takes off every bit its
 own OS install brings in, and neither stage's base has another. Both images
-declare `USER node`, so a bit left in place would be a boundary an unprivileged
+declare `USER 1000:1000`, so a bit left in place would be a boundary an unprivileged
 process could push against rather than a formality, and neither role
 authenticates a Unix account or mounts a filesystem.
 
@@ -999,7 +1012,7 @@ no setuid file at all -- on the built `arm64` image, and at `x86_64` on the
 pinned base plus that one instruction. It sits beside the PAM helpers `faillock`,
 `mkhomedir_helper`, `pam_namespace_helper`, `pam_timestamp_check` and
 `pwhistory_helper`, none of them setgid. Because the runtime stage declares
-`USER node`, the process that bit would elevate is unprivileged, so it would have
+`USER 1000:1000`, the process that bit would elevate is unprivileged, so it would have
 to be read as a boundary rather than as the formality it is for uid 0 -- which is
 why the stage removes it instead, leaving nothing to reason about. The enforced
 form of that, and the same `find` run against both built images on every pull

@@ -317,10 +317,13 @@ ENV OPENSSL_MODULES=/usr/lib64/ossl-modules
 # console's pasted-credential scratch directory, whose root-owned parent an
 # unprivileged server cannot create at boot. /app is deliberately not among
 # them, so the running process reads and executes its own code without being
-# able to rewrite it.
+# able to rewrite it. /work and the home directory belong to group 0 with the
+# owner's permissions, so the CLI also runs under an arbitrary uid with gid 0.
 RUN mkdir -p /work /run/alcove/sftp-credentials \
-  && chown -R node:node /work /run/alcove \
-  && chmod -R 700 /run/alcove
+  && chown -R node:node /run/alcove \
+  && chmod -R 700 /run/alcove \
+  && chown -R 1000:0 /work /home/node \
+  && chmod -R g=u /work /home/node
 
 # Stated rather than left to the runtime's passwd lookup: the CLI derives its default signing-identity directory from the
 # home directory while its module loads, ahead of any command.
@@ -330,7 +333,8 @@ ENV HOME=/home/node
 # those still build as root and /app stays root-owned, and before the WORKDIR
 # below so the ENTRYPOINT inherits it. The preamble the ENTRYPOINT runs needs no
 # privilege either: it reads /proc/sys/crypto/fips_enabled and runs a probe.
-USER node
+# Numeric, as in the root Dockerfile.
+USER 1000:1000
 
 WORKDIR /work
 

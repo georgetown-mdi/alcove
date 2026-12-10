@@ -717,6 +717,32 @@ durations themselves stay a tracked limit recorded in
 [docs/spec/WEBRTC_TRANSPORT.md](spec/WEBRTC_TRANSPORT.md#the-clean-close), read
 across runs before anything tighter gates on them.
 
+## Kubernetes example check
+
+`scripts/kubernetes-example-check.mjs` applies the Kubernetes manifests in [DEPLOYMENT.md](DEPLOYMENT.md#kubernetes-and-openshift), read out of that section, to a kind cluster.
+Each of two namespaces enforces the Pod Security `restricted` profile.
+In the first the pods run as the doc writes them, with no `runAsUser`, so as the image's own uid 1000; in the second with a random `runAsUser`, `runAsGroup: 0`, and the same value as `fsGroup`, as OpenShift's `restricted-v2` SCC assigns them.
+In each it checks that the profile admits both pod templates, runs the provisioning Job's exchange and one from the CronJob against a partner Job over a shared folder, checks that applying the provisioning Job a second time fails with exit 64, and reads back the key file's mode and owner and both result files.
+The key claim is bound to a `local` volume, which applies `fsGroup` where kind's default local-path storage does not, so the read-back mode is the one the doc's `fsGroupChangePolicy` leaves: with `Always` in its place the check fails on a key file at mode 660.
+
+The `kubernetes_example` job of `image_smoke.yaml` runs it against the default image the smoke job built.
+It is in the workflow's path filter, while `docs/DEPLOYMENT.md` is not: a change to the manifests alone runs `scripts/kubernetes-example-check.test.mjs`, which holds the batch settings the prose states, and the cluster check at the next image change or weekly run, so run it locally after editing them.
+
+A local run needs Docker, `kind`, and `kubectl`; it creates a cluster named `alcove-k8s-check` and deletes it at the end:
+
+```sh
+docker build -t alcove:k8s-check .
+node scripts/kubernetes-example-check.mjs alcove:k8s-check
+```
+
+`--cluster NAME` runs against an existing kind cluster instead and leaves it in place; `--keep-cluster` keeps the one the run created.
+
+What it does not reach:
+
+- **Other storage drivers.** How a CSI driver applies `fsGroup` is its own; only the `local` volume is measured.
+- **OpenShift's SCC admission.** The second namespace sets the identity `restricted-v2` would assign; it does not run the SCC.
+- **Other channels.** Both exchanges are over a shared folder.
+
 ## Core stress tier
 
 `npm run test:stress -w packages/core` runs `packages/core/test/stress/`, the large-input cases kept out of `npm run test` and run on a schedule by `.github/workflows/nightly_core_stress.yaml`, which gives each file a job and a hosted runner of its own, except six short files that share one. The four engine files that take from 14 minutes to about three hours on a hosted runner (`psiRoundWalls`, `streamedMatchLarge`, `streamedMatchLargeNative`, `wasmMaskingGrowth`) run weekly, on Sunday, and every other file runs nightly; a manual dispatch runs either set or both, on the branch it is dispatched on. Stress files run one at a time, and a case that needs more memory than the machine has skips with a message naming the case, its need, and the memory it found: the free memory, or on macOS, whose free figure leaves out the cache it can reclaim, the available memory `memory_pressure` reports: free, inactive, and speculative pages.
