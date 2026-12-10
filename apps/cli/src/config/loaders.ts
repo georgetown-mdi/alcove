@@ -241,7 +241,9 @@ function schemaIssueLocation(
   const path = schemaIssuePathAsWritten(issue.path ?? [], keys);
   const reason = schemaIssueReason(issue);
   const field = path[path.length - 1];
-  return field !== undefined && reason.startsWith(`${field} `)
+  const camelizedField = String((issue.path ?? [])[path.length - 1]);
+  return field !== undefined &&
+    (reason.startsWith(`${field} `) || reason.startsWith(`${camelizedField} `))
     ? { path: path.slice(0, -1), reason }
     : { path, reason };
 }

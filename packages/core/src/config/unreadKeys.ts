@@ -384,12 +384,35 @@ function messageNamingWrittenKeys(
 }
 
 /**
+ * The refusal of a key a block declares as `z.never()` (a key valid on another
+ * channel only), worded the way {@link unrecognizedKeysAsWritten} words an
+ * unrecognized one: the key at the end of the issue path put back into the
+ * spelling the document holds, in the message too. The path stays as the schema
+ * reported it.
+ */
+function neverKeyAsWritten(
+  rawDocument: unknown,
+  issue: z.core.$ZodIssue,
+): z.core.$ZodIssue {
+  const path = issue.path ?? [];
+  const key = String(path[path.length - 1]);
+  const written = keyAsWritten(nodeAtPath(rawDocument, path.slice(0, -1)), key);
+  if (written === key) return issue;
+  return {
+    ...issue,
+    message: messageNamingWrittenKeys(issue.message, [key], [written]),
+  };
+}
+
+/**
  * Every `unrecognized_keys` issue of a camelize-then-parse refusal, with each
  * key named as the RAW document spells it and the message reworded to match:
  * the schema works on the camelized shape, so a key it reports is the case
  * conversion's output rather than a line the operator's file holds
- * (docs/spec/EXCHANGE_FILE.md, "How a setting is named"). Every other issue is
- * returned unchanged, keys and message both.
+ * (docs/spec/EXCHANGE_FILE.md, "How a setting is named"). A refused
+ * `z.never()` key ({@link neverKeyAsWritten}) has its message reworded the same
+ * way, its path left as the schema reported it. Every other issue is returned
+ * unchanged.
  *
  * The key is looked up rather than converted back, so a document that writes it
  * in camelCase or outside either convention (`Mystery-Key`) is named the way it
@@ -407,6 +430,8 @@ export function unrecognizedKeysAsWritten(
   issues: ReadonlyArray<z.core.$ZodIssue>,
 ): Array<z.core.$ZodIssue> {
   return issues.map((issue) => {
+    if (issue.code === "invalid_type" && issue.expected === "never")
+      return neverKeyAsWritten(rawDocument, issue);
     if (issue.code !== "unrecognized_keys") return issue;
     const node = nodeAtPath(rawDocument, issue.path ?? []);
     const written = issue.keys.map((key) => keyAsWritten(node, key));
