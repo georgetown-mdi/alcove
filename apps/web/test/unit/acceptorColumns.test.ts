@@ -26,6 +26,7 @@ import {
   acceptorVerdict,
   acceptorWidenedMetadata,
   acceptorWideningOfferSentence,
+  deadKeyNotice,
 } from "@exchange/acceptorColumnsModel";
 
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
@@ -620,6 +621,21 @@ describe("acceptor launch gates", () => {
         "cleaning declared in the agreed terms drops every record for a key, " +
         "so it can never match.",
     );
+  });
+
+  test("the dead-key notice says the exchange cannot start and names the partner's remedy", () => {
+    expect(deadKeyNotice(1)).toEqual({
+      title: "A linkage key's rule drops every record",
+      message:
+        "This key's cleaning rule drops every record, so the exchange cannot " +
+        "start. Ask your partner for a corrected invitation.",
+    });
+    expect(deadKeyNotice(2)).toEqual({
+      title: "2 linkage keys have a rule that drops every record",
+      message:
+        "These keys' cleaning rules drop every record, so the exchange cannot " +
+        "start. Ask your partner for a corrected invitation.",
+    });
   });
 
   test("two identifier columns disable launch even when the keys are satisfiable, naming the identifier rule", () => {

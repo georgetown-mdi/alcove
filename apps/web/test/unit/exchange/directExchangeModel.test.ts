@@ -11,6 +11,7 @@ import {
 } from "@alcove/core";
 
 import { disclosedColumnNames } from "@psi/metadataEditing";
+import { sanitizedColumnsAlert } from "@psi/columnNames";
 
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
 import { unlinkableFileAlert } from "@components/UnlinkableFileAlert";
@@ -660,6 +661,20 @@ describe("the file step's state", () => {
     const profile = controlsOnlyProfile();
     expect(directFileRefusal(profile)?.title).toBeDefined();
     expect(directFileSanitizedNotice(profile)?.title).toBeDefined();
+  });
+
+  test("the removal notice names no declared column", () => {
+    // The quick exchange infers its terms from the header, so it has no name
+    // declared in linkage terms or a metadata block for the notice to be about.
+    const profile = controlsOnlyProfile();
+    expect(directFileSanitizedNotice(profile)).toEqual(
+      sanitizedColumnsAlert(profile.sanitizedColumnPositions, {
+        declaredNames: false,
+      }),
+    );
+    expect(directFileSanitizedNotice(profile)?.message).not.toContain(
+      "metadata block",
+    );
   });
 
   test("a header that read as one column is refused beside the control", () => {

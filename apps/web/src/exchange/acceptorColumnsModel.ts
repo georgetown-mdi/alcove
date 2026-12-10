@@ -53,6 +53,7 @@ import type {
   FieldStepOverride,
 } from "@psi/standardizationAuthoring";
 import type { AcceptorDataEdits } from "@psi/acceptInvitation";
+import type { AlertContent } from "@components/csvIntake";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { FieldValueCoverage } from "@psi/workers/nonEmptyAggregate";
 import type { ProfiledDateInputFormats } from "@psi/authoring/advancedInvite";
@@ -405,6 +406,26 @@ const NO_STEP_BLOCKS: AcceptorLaunchStepBlocks = {
   runDiagnosticsBlocked: false,
   receiptsBlocked: false,
 };
+
+/**
+ * The notice for agreed keys whose cleaning drops every record, which the
+ * column verdict cannot see: the columns are present, but the key can never
+ * match, so the exchange cannot start. The remedy is the partner's, a corrected
+ * invitation. A count only, never the partner-controlled key names.
+ */
+export function deadKeyNotice(deadKeyCount: number): AlertContent {
+  const one = deadKeyCount === 1;
+  return {
+    title: one
+      ? "A linkage key's rule drops every record"
+      : `${deadKeyCount} linkage keys have a rule that drops every record`,
+    message:
+      (one
+        ? "This key's cleaning rule drops every record"
+        : "These keys' cleaning rules drop every record") +
+      ", so the exchange cannot start. Ask your partner for a corrected invitation.",
+  };
+}
 
 /**
  * The launch gate's sentence, exactly as the step renders it beside the disabled
