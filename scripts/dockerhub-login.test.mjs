@@ -49,6 +49,10 @@ const HUB_THROUGH_SCRIPT = new Map([
     "broker_front_logs.yaml check Check",
     "scripts/check-broker-front-logs.mjs runs the nginx image infra/broker/Dockerfile pins",
   ],
+  [
+    "image_smoke.yaml kubernetes_example Apply the example and run two exchanges per identity",
+    "scripts/kubernetes-example-check.mjs creates a kind cluster, whose node image is on Docker Hub",
+  ],
 ]);
 
 // `${file} ${job} ${step name}` -> the registry the step pulls from instead.

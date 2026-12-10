@@ -235,9 +235,15 @@ RUN chmod +x /app/docker-entrypoint.sh
 #   (apps/web/src/jobs/sftpScratch.ts). Its parent /run is root-owned, so an
 #   unprivileged server cannot create it at boot -- and that boot fails closed
 #   rather than starting without it.
+#
+# /work and the home directory belong to group 0 with the owner's permissions,
+# so the CLI also runs under an arbitrary uid with gid 0, as OpenShift's
+# restricted SCC starts it (docs/DEPLOYMENT.md, Kubernetes and OpenShift).
 RUN mkdir -p /work /run/alcove/sftp-credentials \
-  && chown -R node:node /work /run/alcove \
-  && chmod -R 700 /run/alcove
+  && chown -R node:node /run/alcove \
+  && chmod -R 700 /run/alcove \
+  && chown -R 1000:0 /work /home/node \
+  && chmod -R g=u /work /home/node
 
 # Stated rather than left to the runtime's passwd lookup: the CLI derives its
 # default signing-identity directory from the home directory while its module
@@ -248,9 +254,10 @@ ENV HOME=/home/node
 # Drop to the base image's `node` account (uid 1000, gid 1000) for both roles.
 # Nothing the entrypoint dispatches to needs privilege: the CLI writes only into
 # the operator's mounted working directory, and the console server binds an
-# unprivileged port. Placed after every COPY and RUN above so those still build
-# as root, and before the WORKDIR below so the ENTRYPOINT inherits it.
-USER node
+# unprivileged port. Numeric, so a Kubernetes runAsNonRoot check can verify it
+# without a runAsUser. Placed after every COPY and RUN above so those still
+# build as root, and before the WORKDIR below so the ENTRYPOINT inherits it.
+USER 1000:1000
 
 WORKDIR /work
 

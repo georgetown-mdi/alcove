@@ -15,7 +15,8 @@ name: Image Smoke
 #
 # A second job drives the restricted-egress recipe docs/DEPLOYMENT.md hands the
 # operator. It needs Docker and root on the same machine, which is what puts it
-# here rather than anywhere else, and its own comment carries the rest.
+# here rather than anywhere else, and its own comment carries the rest. Another
+# applies the doc's Kubernetes manifests to a kind cluster.
 #
 # The pull-request trigger is scoped by path to changes that can affect an
 # image. If this is made a required status check, configure branch protection so
@@ -69,6 +70,8 @@ on:
       - "scripts/list-node-modules-packages.mjs"
       # The bind-mount smoke step waits on its two exchange halves through this.
       - "scripts/wait-container-pair.mjs"
+      # The Kubernetes example job runs this check.
+      - "scripts/kubernetes-example-check.mjs"
       # Both legs run a real exchange over these two synthetic inputs, so a
       # change to their schema breaks it here rather than in a release build.
       - "test_data/**"
@@ -280,10 +283,12 @@ jobs:
             echo "/app: not writable"
           '
 
+          # Group 0 is the group an arbitrary uid runs under on OpenShift, so a
+          # group-writable path group 0 owns is code that run could rewrite.
           reachable=$(docker run --rm --user 0 --entrypoint sh ${{ matrix.tag }} -c '
             set -eu
             echo "the runtime account is uid $(id -u node), in groups $(id -Gn node)" >&2
-            set -- -user "$(id -u node)" -o -perm -0002
+            set -- -user "$(id -u node)" -o -perm -0002 -o \( -group 0 -perm -0020 \)
             for gid in $(id -G node)
             do
               set -- "$@" -o -group "$gid"
@@ -292,11 +297,73 @@ jobs:
           ')
           if [ -n "$reachable" ]; then
             count=$(printf '%s\n' "$reachable" | wc -l)
-            echo "$count paths under /app are owned by, or writable by, the account the image runs as; the first of them:" >&2
+            echo "$count paths under /app are owned by, or writable by, the account the image runs as or group 0; the first of them:" >&2
             printf '%s\n' "$reachable" | head -n 40 >&2
             exit 1
           fi
-          echo "/app: no path owned by that account or by a group it carries, and none other-writable"
+          echo "/app: no path owned by that account or by a group it carries, none writable by group 0, and none other-writable"
+
+      # The CLI under the uid an OpenShift restricted SCC picks: an arbitrary
+      # high uid outside 1000, with gid 0 and no passwd entry. The image's own
+      # /work and HOME are the only places it writes -- group 0 owns both, with
+      # the owner's permissions -- so nothing here is bind-mounted writable but
+      # the shared folder, which an OpenShift volume would also present to
+      # group 0. The identity step above keeps the default pair.
+      - name: Run an exchange as an arbitrary uid with gid 0
+        run: |
+          set -euo pipefail
+          arbitrary_user=1000650000:0
+          docker run --rm --user "$arbitrary_user" --entrypoint sh ${{ matrix.tag }} -c '
+            set -eu
+            echo "running as $(id)"
+            for tree in /work "$HOME"
+            do
+              probe="$tree/.write-probe.$$"
+              if ! touch "$probe"; then
+                echo "$tree is not writable by an arbitrary uid with gid 0" >&2
+                exit 1
+              fi
+              rm -f "$probe"
+              echo "$tree: writable"
+            done
+          '
+
+          share="$RUNNER_TEMP/arbitrary-uid-share"
+          mkdir -p "$share"
+          sudo chown 0:0 "$share"
+          sudo chmod 0770 "$share"
+          docker run -d --name arbitrary-a --user "$arbitrary_user" \
+            -v "$PWD/test_data/fake_data_1.csv:/input/input.csv:ro" -v "$share:/share" \
+            ${{ matrix.tag }} --linkage-strategy single-pass file:///share /input/input.csv output
+          docker run -d --name arbitrary-b --user "$arbitrary_user" \
+            -v "$PWD/test_data/fake_data_2.csv:/input/input.csv:ro" -v "$share:/share" \
+            ${{ matrix.tag }} --linkage-strategy single-pass file:///share /input/input.csv output
+
+          codes=$(timeout 900 docker wait arbitrary-a arbitrary-b || true)
+          echo "party exit codes: $codes"
+          for party in a b; do
+            echo "--- party $party ---"
+            docker logs "arbitrary-$party" 2>&1 || true
+          done
+          if [ "$codes" != "$(printf '0\n0')" ]; then
+            docker rm -f arbitrary-a arbitrary-b >/dev/null 2>&1 || true
+            echo "an exchange party did not exit 0" >&2
+            exit 1
+          fi
+
+          # Read out of the stopped containers, since the results are in the
+          # image's own /work rather than on a mount.
+          for party in a b; do
+            lines=$(docker cp "arbitrary-$party:/work/output" - \
+              | tar -xO --wildcards 'output/alcove-results-*.csv' | wc -l)
+            echo "party $party wrote $lines lines of results"
+            if [ "$lines" != "11" ]; then
+              docker rm -f arbitrary-a arbitrary-b >/dev/null 2>&1 || true
+              echo "party $party wrote $lines lines, expected 11 (a header and ten matched rows)" >&2
+              exit 1
+            fi
+          done
+          docker rm -f arbitrary-a arbitrary-b >/dev/null 2>&1 || true
 
       # The step above skips symlinks for the reason given there; this pass
       # closes the gap that leaves: a symlink under /app whose target
@@ -1543,6 +1610,70 @@ jobs:
           sudo ip link del psi-egress-h
           sudo rm -f "/var/run/netns/$ENDPOINT_NETNS"
           exit 0
+
+  # docs/DEPLOYMENT.md hands the operator Kubernetes manifests: a Job that
+  # provisions the key file from an invitation and a CronJob that runs the
+  # exchange. This job applies them, read out of the doc, to a kind cluster
+  # under the Pod Security "restricted" profile, once as the image's own user
+  # and once as a random uid with gid 0, and runs two exchanges through each.
+  # It runs the default image the smoke job built, as the job above does.
+  kubernetes_example:
+    name: Apply the documented Kubernetes example
+    needs: smoke
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      # A step's `if:` is not given the secrets context, so whether the Docker
+      # Hub token is set reaches the login step below through this.
+      DOCKERHUB_LOGIN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
+      # Pinned with their checksums, which no update tool moves: bump both by
+      # hand. kind pins the node image, and with it the Kubernetes version.
+      KIND_VERSION: v0.33.0
+      KIND_SHA256: aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
+      KUBECTL_VERSION: v1.36.1
+      KUBECTL_SHA256: 629d3f410e09bf49b64ae7079f7f0bda1191efed311f7d37fdbab0ad5b0ec2b7
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The check is dependency-free, so a plain pinned Node suffices.
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+
+      - name: Fetch the default image the smoke job built
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: alcove-image-default
+          path: ${{ runner.temp }}/alcove-image
+      - name: Load the default image into local Docker
+        run: docker load --input "$RUNNER_TEMP/alcove-image/alcove-image.tar"
+
+      # kind pulls its node image from Docker Hub.
+      - name: Log in to Docker Hub
+        if: ${{ env.DOCKERHUB_LOGIN == 'true' }}
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Install kind and kubectl
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/bin"
+          mkdir -p "$bin"
+          curl -fsSLo "$bin/kind" "https://github.com/kubernetes-sigs/kind/releases/download/$KIND_VERSION/kind-linux-amd64"
+          echo "$KIND_SHA256  $bin/kind" | sha256sum -c -
+          curl -fsSLo "$bin/kubectl" "https://dl.k8s.io/release/$KUBECTL_VERSION/bin/linux/amd64/kubectl"
+          echo "$KUBECTL_SHA256  $bin/kubectl" | sha256sum -c -
+          chmod +x "$bin/kind" "$bin/kubectl"
+          echo "$bin" >> "$GITHUB_PATH"
+
+      - name: Apply the example and run two exchanges per identity
+        run: node scripts/kubernetes-example-check.mjs alcove:smoke
 
   # What `ghcr.io/georgetown-mdi/alcove:latest` -- the image an operator's launcher pulls --
   # answers, and what it ships. Setup-AlcoveFileDrop.ps1 is fetched off the

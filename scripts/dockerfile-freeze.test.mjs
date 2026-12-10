@@ -678,18 +678,26 @@ for (const {
 // Held over both published images. They differ in where the account comes from
 // -- the default image inherits it from node:26-alpine, the variant creates it,
 // Amazon Linux 2023 has none -- and in nothing this block reads.
-const RUNTIME_USER = "node";
+//
+// The USER is numeric: a Kubernetes pod with runAsNonRoot and no runAsUser is
+// admitted only when the kubelet can read a non-zero uid off the image, and a
+// name gives it none. /work and the home directory go to group 0 with the
+// owner's permissions, the group an OpenShift arbitrary uid runs under.
+const RUNTIME_USER = "1000:1000";
 const EXPECTED_WRITABLE_SETUP =
   "RUN mkdir -p /work /run/alcove/sftp-credentials " +
-  "&& chown -R node:node /work /run/alcove " +
-  "&& chmod -R 700 /run/alcove";
+  "&& chown -R node:node /run/alcove " +
+  "&& chmod -R 700 /run/alcove " +
+  "&& chown -R 1000:0 /work /home/node " +
+  "&& chmod -R g=u /work /home/node";
 
 // The other half of that claim: /app is NOT among them, so the process reads and
 // executes its own code without being able to rewrite it. The Dockerfile says so
 // in a comment, which cannot hold it -- a `--chown` on a COPY, or one path added
 // to the chown above, hands the code to the account the entrypoint runs as and
-// displays as ordinary housekeeping in a diff.
-const WRITABLE_TREES = ["/work", "/run/alcove"];
+// displays as ordinary housekeeping in a diff. The account's home directory is
+// among them: the account owns it whichever image it comes from.
+const WRITABLE_TREES = ["/work", "/run/alcove", "/home/node"];
 const withinWritableTree = (path) =>
   WRITABLE_TREES.some((tree) => path === tree || path.startsWith(`${tree}/`));
 

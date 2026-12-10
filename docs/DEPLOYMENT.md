@@ -428,6 +428,8 @@ It publishes two variants, differing only in what serves the cryptography. The u
 
 Both roles run unprivileged in both variants. Left alone they run as the image's `node` account, **uid 1000, gid 1000**; both also run as an account you name with `--user` (below). Neither role runs as root, and the program files inside the container belong to `root`, so the running process cannot rewrite its own code. The number 1000 is the base image's default, not an Alcove requirement.
 
+The CLI also runs as an arbitrary uid with gid 0, as OpenShift starts a container: the image's own `/work` and home directory belong to group 0 with the owner's permissions, and no file under `/app` is writable by group 0 ([Kubernetes and OpenShift](#kubernetes-and-openshift)).
+
 A bind mount keeps its host directory's ownership inside the container, so every directory the container writes -- `/work` for the CLI, and the data, input, and rendezvous mounts for the console -- has to be writable by uid 1000, and every file it reads readable by it. The container engine decides which case applies:
 
 - **Docker Desktop**, on macOS, Windows, or Linux, presents a bind mount to whichever user the container runs as, so there is nothing to do.
@@ -642,7 +644,7 @@ Automated deployment tooling -- CI runners, container entrypoints, Kubernetes in
 **Mount the file at runtime; never copy `.alcove.key` into an image layer**, which anyone with pull access to the registry can read.
 
 - **Docker**: bind-mount the directory that holds the key file, read-write, and name the file inside it with `--key-file`: `--mount type=bind,src=/host/path/secrets,dst=/run/secrets` with `--key-file /run/secrets/.alcove.key`. Do not mount the key file on its own: the CLI saves the rotated token after each successful exchange by writing a new file beside the old one and renaming it into place, and a rename onto a file that is itself a mount point fails (`EBUSY`). On Linux the key-file pre-flight refuses such a mount before the key exchange; elsewhere the save fails after it, and both parties must re-invite where the partner had already saved ([Out-of-sync tokens](CLI.md#out-of-sync-tokens)). For the same reason do not use a read-only mount or a Docker secret. Set the directory's owner to uid 1000 and the file to mode `0600` and owner uid 1000 on the host before the container starts.
-- **Kubernetes**: a `Secret` volume is mounted read-only, so the key-file pre-flight refuses a key file inside one. Use the `Secret` to seed a writable persistent volume: an init container copies it there, mode `0600`, when the volume holds no key file yet, and `--key-file` names the copy. Do not use a `ConfigMap` for the key file. Set the pod's `securityContext` so the copy belongs to the identity the container runs as. This bullet and the example below are not tested on a cluster: confirm the copied file's mode and owner on yours before relying on it.
+- **Kubernetes**: a `Secret` volume is mounted read-only, so the key-file pre-flight refuses a key file inside one, and a copy kept in a `Secret` is stale after the first exchange. Provision the key file once onto a persistent volume of its own and name it with `--key-file`: [Kubernetes and OpenShift](#kubernetes-and-openshift). Do not use a `ConfigMap` for the key file.
 - **CI runners**: write the token with `install -m 0600 /dev/stdin .alcove.key <<< "$TOKEN"` (bash) or `printf '%s' "$TOKEN" | install -m 0600 /dev/stdin .alcove.key` (POSIX sh) rather than `echo "$TOKEN" > .alcove.key`, which may leave a world-readable file depending on the runner's umask.
 
 **Separate read-only config from read-write secrets.** If the working directory (containing `alcove.yaml` and input data) is mounted read-only, mount a separate read-write volume for the key file and use `--key-file` to redirect the CLI. One exception needs the directory holding the config writable: under `signing.mode: certificate` a first contact with a partner you have not pinned records the fingerprint into `alcove.yaml` by renaming a new file over it (see [CLI.md](CLI.md#pinning-the-partners-certificate)), so either set `signing.partner_fingerprint` before that run or mount the configuration writable for it; a run that can do neither is refused before it connects.
@@ -656,48 +658,7 @@ docker run \
   docker.io/gumdi/alcove exchange input.csv --key-file /run/secrets/.alcove.key
 ```
 
-```yaml
-# Kubernetes: a writable key volume seeded once from a Secret, alongside a
-# read-only configMap mount.
-securityContext:
-  runAsUser: 1000
-  runAsGroup: 1000
-  fsGroup: 1000
-volumes:
-  - name: config
-    configMap:
-      name: alcove-config
-      defaultMode: 0444
-  - name: key-seed
-    secret:
-      secretName: alcove-key
-      defaultMode: 0400
-  - name: secrets
-    persistentVolumeClaim:
-      claimName: alcove-key-state
-initContainers:
-  - name: seed-key
-    image: busybox
-    command:
-      - sh
-      - -c
-      - "[ -e /run/secrets/.alcove.key ] || install -m 0600 /run/key-seed/.alcove.key /run/secrets/.alcove.key"
-    volumeMounts:
-      - name: key-seed
-        mountPath: /run/key-seed
-        readOnly: true
-      - name: secrets
-        mountPath: /run/secrets
-containers:
-  - name: alcove
-    volumeMounts:
-      - name: config
-        mountPath: /work
-        readOnly: true
-      - name: secrets
-        mountPath: /run/secrets
-    args: ["exchange", "input.csv", "--key-file", "/run/secrets/.alcove.key"]
-```
+The Kubernetes form of the same split is in [Kubernetes and OpenShift](#kubernetes-and-openshift).
 
 `--key-file` is accepted by `exchange` (reads the token on start and writes the rotated token back to the same path after a successful exchange) and by a quick exchange (the output path when `--save` is used).
 
@@ -762,6 +723,235 @@ On any platform:
 
 - **Make the host directory durable, and back it up.** Losing the file means creating a new identity with a new fingerprint, which every partner must re-pin before your receipts verify again.
 - **Never put it in a directory the partner writes into.** In a shared-folder exchange the shared folder is exactly that, and a signing identity there hands the partner the private key that signs for you with every partner. On the command line nothing checks this; the console checks its own mounts and refuses such a run (see [CONSOLE.md](CONSOLE.md#signing-a-receipt-and-noting-where-the-result-is-filed)).
+
+### Kubernetes and OpenShift
+
+The CLI role runs on Kubernetes as a Job: one pod conducts one exchange and exits, and its exit code is the outcome. The manifests below provision the key file once with a Job, then run the exchange on a schedule with a CronJob. The console role is not covered.
+
+**Not yet run on a real cluster.** The manifests are applied on every image change to a local kind cluster under the Pod Security `restricted` profile, once as the image's own user and once as an arbitrary uid with gid 0 ([TESTING.md](TESTING.md#kubernetes-example-check)). They have not yet been run on OpenShift or on a managed cluster, whose SCC admission and storage they have not met; confirm the key file's mode on yours, as below.
+
+#### The user the pod runs as
+
+- **Set no `runAsUser`.** The image's `USER` is numeric, `1000:1000`, so a pod with `runAsNonRoot: true` and no `runAsUser` is admitted under the `restricted` profile and runs as uid 1000. A named user would be refused at container start, since the kubelet cannot tell whether a name is root.
+- **OpenShift picks the uid.** Its default `restricted-v2` SCC runs the pod as a uid from the namespace's range, with gid 0. The image's `/work` and home directory belong to group 0 with the owner's permissions, so that uid can write them. An explicit `runAsUser` works the same way; give it `runAsGroup: 0`.
+- **`fsGroup` makes the volumes writable.** Most storage presents a new volume owned by root, and `fsGroup` hands it to that group. The example sets `fsGroup: 1000`, the image's gid. On OpenShift, delete the line: the SCC assigns one from the namespace's range, and refuses a value outside it.
+- **`fsGroupChangePolicy: OnRootMismatch`** applies that ownership only while the volume's top directory does not already have it. With the default, `Always`, the kubelet re-applies group ownership at every pod start, and on a kind `local` volume that left `.alcove.key` at mode `0660` for the next run, which the CLI only warns about ([Key file security](SECURITY_DESIGN.md#key-file-security)); under `OnRootMismatch` it stayed `0600`. Storage drivers apply `fsGroup` differently, so check yours after the second run: its log must not hold the warning `/run/key/.alcove.key has permissions 0660`.
+
+#### Provisioning the key file once
+
+The key file rotates after every exchange, so it cannot live in a `Secret`: a copy taken before a run is stale after it. A volume re-seeded from such a copy turns a lost key volume into a failed key exchange instead of a missing file, and both parties re-invite either way ([Out-of-sync tokens](CLI.md#out-of-sync-tokens)).
+
+Write it once instead, from the invitation your partner sent:
+
+1. **Put the invitation in a `Secret`**, mounted read-only into the provisioning Job alone.
+2. **Run the provisioning Job** while your partner runs its side. It runs [`alcove exchange --invitation`](CLI.md#provisioning-the-key-file-from-an-invitation), which writes the key file just before its first network contact and then conducts the first exchange. It refuses to run when a key file is already there, so applying it again cannot overwrite a rotated key.
+3. **Once it succeeds, delete the Job and the invitation `Secret`**, and create the CronJob.
+
+If the key volume is lost, the next scheduled run stops at the missing key file (exit 64). Re-invite, put the new invitation in the `Secret`, and run the provisioning Job again.
+
+#### Volumes
+
+- **The key file has a volume of its own**, separate from the data. `ReadWriteOncePod` lets one pod at a time mount it; use `ReadWriteOnce` where your storage class does not offer it.
+- **Keep the key volume when its claim is deleted.** Give it a storage class whose `reclaimPolicy` is `Retain`, or set the bound volume's policy after the provisioning Job: `kubectl patch pv "$(kubectl get pvc alcove-key -o jsonpath='{.spec.volumeName}')" -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'`.
+- **The data volume** holds the input file, which your own process writes there, and the results folder, where each run writes its result and records owner-only under the pod's uid.
+- **`alcove.yaml` comes from a `ConfigMap`**, mounted read-only: it holds no shared secret. Reference any credential in it as an [`@`-file](EXCHANGE_REFERENCE.md#file-references) and mount that from a `Secret`. A read-only configuration cannot record anything, so settle beforehand what an unattended run would otherwise write or ask ([What an unattended run refuses rather than asking](CLI.md#what-an-unattended-run-refuses-rather-than-asking)).
+- **A shared-folder exchange** mounts the shared folder as one more volume, at the path `connection.path` names.
+
+#### Batch behavior
+
+- **`concurrencyPolicy: Forbid`** skips a scheduled start while the previous run is still going, as `flock` does for cron ([Schedule it](../site/guides/cli-schedule.md)). Two runs from one key file must never overlap ([Runs that overlap, and runs that wait](CLI.md#runs-that-overlap-and-runs-that-wait)).
+- **`backoffLimit: 0`**: no pod is retried within a Job. Only exit 69 may be retried, and only while your partner is still running; every other failure repeats on a retry, and a retry after exit 73 conducts a second exchange ([Logs, and what the exit code tells the scheduler](CLI.md#logs-and-what-the-exit-code-tells-the-scheduler)). The next scheduled run is the retry. A run that stopped between the two parties' key saves does not need one: the next run heals it ([Out-of-sync tokens](CLI.md#out-of-sync-tokens)).
+- **`podFailurePolicy`** marks the Job failed by rule on exit 65 and 77, the two codes whose remedy is to re-invite ([Exit codes](CLI.md#exit-codes)), so an alert can tell them from a failure the next run may clear. It requires `restartPolicy: Never`.
+- **`activeDeadlineSeconds`** bounds the run. Set it above the time the run may wait for its partner, `--peer-timeout` plus `inactivity_timeout_ms` ([Shared options](EXCHANGE_REFERENCE.md#shared-options)) -- two hours by default on `sftp` and `filedrop` -- plus the matching time on your data. The example's three hours fits the defaults on a small exchange. A run the deadline stops exits 143.
+- **Logs**: every diagnostic, the outcome line included, is on `stderr`; with a results folder named, `stdout` is empty. Point your log collector at the container's `stderr` and leave out `--log-file`. Act on the exit code, which the pod reports as its container's `terminated.exitCode` ([Exit codes](CLI.md#exit-codes)).
+- **Memory**: the CLI reads the container's memory limit and refuses a run that needs more before it connects ([Giving a run more memory](#giving-a-run-more-memory)), so set `resources.limits.memory` for the size of your exchange.
+
+#### Egress
+
+What the pod reaches outbound depends on the channel; the full tables are in [Network requirements](#network-requirements).
+
+- **`sftp`**: TCP to the SFTP server's host and port, 22 by default, and DNS unless the server is named by address.
+- **`filedrop`**: nothing; the shared folder is a volume.
+- **`webrtc`**: the coordination server over WSS, TCP 443; the STUN server, `stun.l.google.com:19302` unless you set one, over UDP, the transport WebRTC queries it on (not measured for Alcove); the TURN relay, UDP 3478 then TCP, or TLS on 5349 for `turns:`; and any other row of [CLI over WebRTC](#cli-over-webrtc) your configuration names, such as a WebSocket relay or a relay registrar.
+
+A `NetworkPolicy` matches addresses, not names, so an allowlist for a named server is kept up to date by hand.
+
+#### The manifests
+
+Replace `X.Y.Z` with the release you run, and fill in the invitation and your `alcove.yaml`. The first block holds the invitation, the configuration, and the two volumes:
+
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: alcove-invitation
+type: Opaque
+stringData:
+  invitation: "the invitation your partner sent"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alcove-config
+data:
+  alcove.yaml: |
+    # your alcove.yaml
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: alcove-key
+spec:
+  accessModes: [ReadWriteOncePod]
+  resources:
+    requests:
+      storage: 1Mi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: alcove-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+```
+
+The provisioning Job:
+
+```yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: alcove-provision
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 10800
+  podFailurePolicy:
+    rules:
+      - action: FailJob
+        onExitCodes:
+          containerName: alcove
+          operator: In
+          values: [65, 77]
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 1000 # OpenShift: delete this line
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: alcove
+          image: docker.io/gumdi/alcove:X.Y.Z
+          args:
+            - exchange
+            - /data/input.csv
+            - /data/results
+            - --config-file
+            - /config/alcove.yaml
+            - --key-file
+            - /run/key/.alcove.key
+            - --invitation
+            - "@/run/invitation/invitation"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: invitation
+              mountPath: /run/invitation
+              readOnly: true
+            - name: key
+              mountPath: /run/key
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: config
+          configMap:
+            name: alcove-config
+        - name: invitation
+          secret:
+            secretName: alcove-invitation
+            defaultMode: 0440
+        - name: key
+          persistentVolumeClaim:
+            claimName: alcove-key
+        - name: data
+          persistentVolumeClaim:
+            claimName: alcove-data
+```
+
+The scheduled exchange, the same pod without the invitation:
+
+```yaml
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: alcove-exchange
+spec:
+  schedule: "0 2 * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 10800
+      podFailurePolicy:
+        rules:
+          - action: FailJob
+            onExitCodes:
+              containerName: alcove
+              operator: In
+              values: [65, 77]
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            fsGroup: 1000 # OpenShift: delete this line
+            fsGroupChangePolicy: OnRootMismatch
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: alcove
+              image: docker.io/gumdi/alcove:X.Y.Z
+              args:
+                - exchange
+                - /data/input.csv
+                - /data/results
+                - --config-file
+                - /config/alcove.yaml
+                - --key-file
+                - /run/key/.alcove.key
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - name: config
+                  mountPath: /config
+                  readOnly: true
+                - name: key
+                  mountPath: /run/key
+                - name: data
+                  mountPath: /data
+          volumes:
+            - name: config
+              configMap:
+                name: alcove-config
+            - name: key
+              persistentVolumeClaim:
+                claimName: alcove-key
+            - name: data
+              persistentVolumeClaim:
+                claimName: alcove-data
+```
 
 ## See also
 

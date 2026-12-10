@@ -30,6 +30,9 @@ check off it. Beside them:
   over the built image's tree and the lockfile's, to diff the two;
 - `wait-container-pair.mjs`, the container-pair wait that `image_smoke.yaml`'s
   bind-mount smoke step runs the exchange under;
+- `kubernetes-example-check.mjs`, which `image_smoke.yaml` runs to apply the
+  Kubernetes manifests in docs/DEPLOYMENT.md to a kind cluster and run
+  exchanges through them;
 - [`required-suites.mjs`](required-suites.mjs), which prints the builds, test
   suites, and gates a diff needs, as read from the workflows CI runs;
 - `slowest-test-files.mjs`, the ranking of slowest test files CI writes into
