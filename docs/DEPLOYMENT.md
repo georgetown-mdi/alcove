@@ -737,6 +737,17 @@ The CLI role runs on Kubernetes as a Job: one pod conducts one exchange and exit
 - **`fsGroup` makes the volumes writable.** Most storage presents a new volume owned by root, and `fsGroup` hands it to that group. The example sets `fsGroup: 1000`, the image's gid. On OpenShift, delete the line: the SCC assigns one from the namespace's range, and refuses a value outside it.
 - **`fsGroupChangePolicy: OnRootMismatch`** applies that ownership only while the volume's top directory does not already have it. With the default, `Always`, the kubelet re-applies group ownership at every pod start, and on a kind `local` volume that left `.alcove.key` at mode `0660` for the next run, which the CLI only warns about ([Key file security](SECURITY_DESIGN.md#key-file-security)); under `OnRootMismatch` it stayed `0600`. Storage drivers apply `fsGroup` differently, so check yours after the second run: its log must not hold the warning `/run/key/.alcove.key has permissions 0660`.
 
+#### The container's security settings
+
+The pods set the four settings strict cluster baselines ask for, all of which the `restricted` profile and OpenShift's `restricted-v2` SCC admit:
+
+- **`readOnlyRootFilesystem: true`.** A `filedrop` exchange writes only to the paths it is given: the key file's volume, the results folder on the data volume, and the shared folder. It writes nothing under the image's own `/work`, which is the working directory, so every path in the pod's arguments is absolute. It writes nothing under the home directory either, which Alcove uses only to expand a `~` you wrote yourself. An `sftp` or `webrtc` exchange has not yet been run on a read-only root ([TESTING.md](TESTING.md#kubernetes-example-check)).
+- **`/tmp` is an `emptyDir`**, the one writable path outside the volumes. `alcove doctor probe` writes the SMB credentials file it hands `smbclient`, and the small files it copies to the share, to a directory it creates under `/tmp` and removes when it finishes ([Checking a network shared folder](CLI.md#checking-a-network-shared-folder)). A `filedrop` exchange and `alcove doctor mount` write nothing there. The volume is memory-backed so the credentials file never reaches the node's disk. Whether `smbclient` itself writes anywhere else under a read-only root has not been measured.
+- **`capabilities: drop: [ALL]`** and **`allowPrivilegeEscalation: false`**, on the container. The CLI needs no capability.
+- **`seccompProfile: RuntimeDefault`**, on the pod.
+
+Under Docker the same settings are `--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges`; Docker applies its default seccomp profile unless told not to.
+
 #### Provisioning the key file once
 
 The key file rotates after every exchange, so it cannot live in a `Secret`: a copy taken before a run is stale after it. A volume re-seeded from such a copy turns a lost key volume into a failed key exchange instead of a missing file, and both parties re-invite either way ([Out-of-sync tokens](CLI.md#out-of-sync-tokens)).
@@ -858,6 +869,7 @@ spec:
             - --invitation
             - "@/run/invitation/invitation"
           securityContext:
+            readOnlyRootFilesystem: true
             allowPrivilegeEscalation: false
             capabilities:
               drop: [ALL]
@@ -872,6 +884,8 @@ spec:
               mountPath: /run/key
             - name: data
               mountPath: /data
+            - name: tmp
+              mountPath: /tmp
       volumes:
         - name: config
           configMap:
@@ -886,6 +900,10 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: alcove-data
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
 ```
 
 The scheduled exchange, the same pod without the invitation:
@@ -930,6 +948,7 @@ spec:
                 - --key-file
                 - /run/key/.alcove.key
               securityContext:
+                readOnlyRootFilesystem: true
                 allowPrivilegeEscalation: false
                 capabilities:
                   drop: [ALL]
@@ -941,6 +960,8 @@ spec:
                   mountPath: /run/key
                 - name: data
                   mountPath: /data
+                - name: tmp
+                  mountPath: /tmp
           volumes:
             - name: config
               configMap:
@@ -951,7 +972,59 @@ spec:
             - name: data
               persistentVolumeClaim:
                 claimName: alcove-data
+            - name: tmp
+              emptyDir:
+                medium: Memory
+                sizeLimit: 16Mi
 ```
+
+### Admitting only the released image
+
+A cluster can refuse to run any Alcove image this project's release workflow did not sign, by checking the signature when the pod is admitted.
+
+The example is a [Kyverno](https://kyverno.io/) `ImageValidatingPolicy`. In a kind cluster running Kyverno 1.19.2 and again 1.20.0, it admitted release v0.9.0-beta.1's image from Docker Hub and from ghcr.io, and refused both once its identity named a branch instead of a release tag ([the evidence](notes/cosign-keyless-signing.md#admission)). On Kyverno 1.19, the older `ClusterPolicy` admits the release image only with `type: SigstoreBundle` on its `verifyImages` rule; Kyverno 1.20 no longer accepts a `ClusterPolicy`.
+
+The release signs with Cosign 3, which stores the signature as a Sigstore bundle. The Sigstore policy-controller does not yet verify that format: version 0.13.1 refuses the release image. Whether OpenShift's own `ClusterImagePolicy` verifies it has not been tried.
+
+What the release workflow publishes for each image:
+
+- **A signature, in the registry beside the image**, made by the release workflow at a release tag ([Verifying a Release](RELEASES.md#container-image)). The policy admits a release tag and nothing else, as the published `cosign verify` command does.
+- **A build provenance attestation**, of predicate type `https://slsa.dev/provenance/v1` and from the same identity, held in GitHub's attestation store rather than in the registry. Kyverno reads attestations from the registry, so it cannot check this one. Check it with `gh attestation verify` ([Build provenance](RELEASES.md#build-provenance)), then name the image by the digest you checked, `docker.io/gumdi/alcove:X.Y.Z@sha256:...`, so the pods run that manifest.
+
+The policy:
+
+```yaml
+apiVersion: policies.kyverno.io/v1beta1
+kind: ImageValidatingPolicy
+metadata:
+  name: alcove-release
+spec:
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+  matchImageReferences:
+    - glob: "docker.io/gumdi/alcove*"
+    - glob: "index.docker.io/gumdi/alcove*"
+    - glob: "ghcr.io/georgetown-mdi/alcove*"
+  attestors:
+    - name: cosign
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subjectRegExp: '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$'
+        ctlog:
+          url: https://rekor.sigstore.dev
+  validations:
+    - expression: "images.containers.map(image, verifyImageSignatures(image, [attestors.cosign])).all(e, e > 0)"
+      message: the image has no verified release signature
+```
+
+Kyverno checks each pod as it is created, in the namespaces it watches. It checks the pod's containers, which is where the manifests above run the image. An image the globs do not name is admitted.
 
 ## See also
 

@@ -4,9 +4,12 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parseAllDocuments } from "yaml";
 
+import { publishedCertificatePair } from "./check-release-signing.mjs";
 import {
   exampleManifests,
+  hardeningGaps,
   jsonDocuments,
+  scratchOf,
 } from "./kubernetes-example-check.mjs";
 
 const REPOSITORY_ROOT = join(
@@ -44,6 +47,55 @@ describe("exampleManifests", () => {
     expect(() => exampleManifests("# Nothing here")).toThrow(
       /Kubernetes and OpenShift/,
     );
+  });
+
+  it("reads another section by its heading", () => {
+    const markdown = [
+      "### Kubernetes and OpenShift",
+      "```yaml",
+      "first: 1",
+      "```",
+      "### Another",
+      "```yaml",
+      "other: 2",
+      "```",
+    ].join("\n");
+    expect(exampleManifests(markdown, "### Another")).toBe("other: 2");
+  });
+});
+
+describe("hardeningGaps", () => {
+  const hardened = () => ({
+    securityContext: { seccompProfile: { type: "RuntimeDefault" } },
+    containers: [
+      {
+        name: "alcove",
+        securityContext: {
+          readOnlyRootFilesystem: true,
+          allowPrivilegeEscalation: false,
+          capabilities: { drop: ["ALL"] },
+        },
+      },
+    ],
+  });
+
+  it("finds none in a pod with all four settings", () => {
+    expect(hardeningGaps(hardened())).toEqual([]);
+  });
+
+  it("names each setting a pod lacks", () => {
+    const pod = hardened();
+    pod.securityContext = {};
+    pod.containers[0].securityContext = {
+      readOnlyRootFilesystem: false,
+      capabilities: { drop: ["NET_RAW"] },
+    };
+    expect(hardeningGaps(pod)).toEqual([
+      "pod seccompProfile RuntimeDefault",
+      "alcove readOnlyRootFilesystem",
+      "alcove allowPrivilegeEscalation false",
+      "alcove capabilities drop [ALL]",
+    ]);
   });
 });
 
@@ -86,6 +138,17 @@ describe("the Kubernetes example in docs/DEPLOYMENT.md", () => {
       for (const container of pod.containers) {
         expect(container.securityContext?.runAsUser).toBeUndefined();
       }
+    }
+  });
+
+  it("runs under the four hardened settings, with /tmp the one scratch path", () => {
+    for (const { template } of jobSpecs) {
+      expect(hardeningGaps(template.spec)).toEqual([]);
+      const scratch = scratchOf(template.spec);
+      expect(scratch.mounts.map(({ mountPath }) => mountPath)).toEqual([
+        "/tmp",
+      ]);
+      expect(scratch.volumes[0].emptyDir.medium).toBe("Memory");
     }
   });
 
@@ -155,5 +218,28 @@ describe("the Kubernetes example in docs/DEPLOYMENT.md", () => {
           .persistentVolumeClaim.claimName,
       ).toBe("alcove-key");
     }
+  });
+});
+
+// The admission policy's pin, held to the `cosign verify` pair RELEASES.md
+// publishes, which check:release-signing holds to release.yaml.
+describe("the admission policy in docs/DEPLOYMENT.md", () => {
+  const [policy] = parseAllDocuments(
+    exampleManifests(
+      read("docs/DEPLOYMENT.md"),
+      "### Admitting only the released image",
+    ),
+  ).map((document) => document.toJS());
+
+  it("pins the release workflow's signing identity", () => {
+    const published = publishedCertificatePair(read("docs/RELEASES.md"));
+    expect(published.identity).toBeDefined();
+    expect(policy.kind).toBe("ImageValidatingPolicy");
+    const identities = policy.spec.attestors.flatMap(
+      ({ cosign }) => cosign.keyless.identities,
+    );
+    expect(identities).toEqual([
+      { issuer: published.issuer, subjectRegExp: published.identity },
+    ]);
   });
 });

@@ -725,7 +725,9 @@ across runs before anything tighter gates on them.
 `scripts/kubernetes-example-check.mjs` applies the Kubernetes manifests in [DEPLOYMENT.md](DEPLOYMENT.md#kubernetes-and-openshift), read out of that section, to a kind cluster.
 Each of two namespaces enforces the Pod Security `restricted` profile.
 In the first the pods run as the doc writes them, with no `runAsUser`, so as the image's own uid 1000; in the second with a random `runAsUser`, `runAsGroup: 0`, and the same value as `fsGroup`, as OpenShift's `restricted-v2` SCC assigns them.
-In each it checks that the profile admits both pod templates, runs the provisioning Job's exchange and one from the CronJob against a partner Job over a shared folder, checks that applying the provisioning Job a second time fails with exit 64, and reads back the key file's mode and owner and both result files.
+In each it checks that the profile admits both pod templates, runs the provisioning Job's exchange and one from the CronJob against a partner Job over a shared folder, checks that applying the provisioning Job a second time fails with exit 64, runs `alcove doctor mount` on the shared folder in the CronJob's pod, and reads back the key file's mode and owner and both result files.
+It refuses a doc pod without the four hardened settings the doc names (`hardeningGaps`), and gives every fixture pod the doc's container settings and `emptyDir` scratch volumes, so both halves of each exchange run on a read-only root; the read-back pod confirms that a write to the image's `/work` fails as a read-only file system.
+The image smoke runs one exchange per image with the Docker form of the same settings: the default image's authenticated exchange over a bind mount, and the variant's quick exchange.
 The key claim is bound to a `local` volume, which applies `fsGroup` where kind's default local-path storage does not, so the read-back mode is the one the doc's `fsGroupChangePolicy` leaves: with `Always` in its place the check fails on a key file at mode 660.
 
 The `kubernetes_example` job of `image_smoke.yaml` runs it against the default image the smoke job built.
@@ -744,7 +746,9 @@ What it does not reach:
 
 - **Other storage drivers.** How a CSI driver applies `fsGroup` is its own; only the `local` volume is measured.
 - **OpenShift's SCC admission.** The second namespace sets the identity `restricted-v2` would assign; it does not run the SCC.
-- **Other channels.** Both exchanges are over a shared folder.
+- **Other channels.** Both exchanges are over a shared folder, and `alcove doctor relay` is not run.
+- **`alcove doctor probe`.** It needs an SMB server, which the cluster does not run, so what `smbclient` writes under a read-only root is not measured.
+- **The admission policy.** No admission controller runs in the cluster this check drives. The policy was applied by hand in throwaway runs ([the evidence](notes/cosign-keyless-signing.md#admission)); the policy's identity is held to the published `cosign verify` pair by `scripts/kubernetes-example-check.test.mjs`.
 
 ## Core stress tier
 

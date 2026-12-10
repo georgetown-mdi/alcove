@@ -492,10 +492,15 @@ jobs:
           cli acceptor accept "$invitation" input.csv --consent-to-terms --identity "CI Smoke Acceptor"
           repoint acceptor
 
-          inviter_cid=$(docker run -d \
+          # Both halves run under the hardened settings docs/DEPLOYMENT.md
+          # gives a pod, in their Docker form, with /tmp the one scratch mount
+          # the doc names; Docker's default seccomp profile stands for
+          # RuntimeDefault.
+          hardened=(--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges)
+          inviter_cid=$(docker run -d "${hardened[@]}" \
             -v "$work/inviter":/work -v "$work/drop":/drop \
             ${{ matrix.tag }} exchange input.csv output --polling-frequency 1s)
-          acceptor_cid=$(docker run -d \
+          acceptor_cid=$(docker run -d "${hardened[@]}" \
             -v "$work/acceptor":/work -v "$work/drop":/drop \
             ${{ matrix.tag }} exchange input.csv output --polling-frequency 1s)
           echo "started exchange halves $inviter_cid and $acceptor_cid"
@@ -772,8 +777,10 @@ jobs:
           # runner's, so the steps below can still stat what the containers wrote.
           sudo chown -R 1000:1000 "$work/a" "$work/b" "$work/share"
 
+          # The hardened settings, as the default leg's bind-mount step runs them.
           for party in a b; do
             docker run -d --name "exchange-$party" \
+              --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
               -v "$work/$party:/work" -v "$work/share:/share" \
               ${{ matrix.tag }} \
               --linkage-strategy single-pass file:///share input.csv output
@@ -1616,7 +1623,8 @@ jobs:
   # provisions the key file from an invitation and a CronJob that runs the
   # exchange. This job applies them, read out of the doc, to a kind cluster
   # under the Pod Security "restricted" profile, once as the image's own user
-  # and once as a random uid with gid 0, and runs two exchanges through each.
+  # and once as a random uid with gid 0, and runs two exchanges and
+  # `alcove doctor mount` through each, every pod on a read-only root.
   # It runs the default image the smoke job built, as the job above does.
   kubernetes_example:
     name: Apply the documented Kubernetes example
