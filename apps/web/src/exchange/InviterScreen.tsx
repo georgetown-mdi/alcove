@@ -655,7 +655,6 @@ export function InviterScreen() {
       name: fileName,
       choice: termsUpdateFileChoices.current,
     });
-    setTermsPreview(undefined);
     setPastedTermsUpdate("");
   }
   function refreshTermsUpdateFiles(): void {
@@ -664,7 +663,6 @@ export function InviterScreen() {
     setChosenTermsUpdateFile((held) =>
       held === undefined ? undefined : { name: held.name, choice },
     );
-    setTermsPreview(undefined);
   }
 
   // Open the configuration the operator mounted. The read answers here and the

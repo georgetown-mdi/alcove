@@ -1703,6 +1703,29 @@ describe("the review step of an opened configuration's run", () => {
     },
   );
 
+  test("refreshing the list with pasted text and no file chosen keeps the shown list and Apply, and checks nothing again", async () => {
+    await goToReview();
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    await expect
+      .element(page.getByText(previewLineFor("PASTED-UPDATE")))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeEnabled();
+    const listings = termsUpdateFolder.listings;
+    await page
+      .getByRole("group", { name: TERMS_UPDATE_FILE_LABEL })
+      .getByRole("button", { name: "Refresh" })
+      .click();
+    await expect.poll(() => termsUpdateFolder.listings).toBe(listings + 1);
+    await expect
+      .element(page.getByText(previewLineFor("PASTED-UPDATE")))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeEnabled();
+    expect(previewTermsRoute.texts).toEqual(["PASTED-UPDATE"]);
+  });
+
   test("typing in the field unchooses the file, and choosing a file empties the field", async () => {
     termsUpdateFolder.body = {
       configured: true,
