@@ -633,6 +633,13 @@ Drafted, pending the owner's ratification:
   host key before presenting a credential held as a non-extractable WebCrypto
   key; and the browser SSH dependency is pinned and has passed the dependency
   policy's check.
+- **Kubernetes support** (boards 9 and 10) -- Done is: an operator can install
+  the published chart and run the CLI as a scheduled Job with no fixed uid,
+  under the Pod Security restricted profile with a read-only root filesystem,
+  keeping the rotated token on its own persistent volume or in Vault. CI
+  shows this on the oldest and newest Kubernetes minor versions upstream
+  supports, and a recorded host run shows it on OpenShift under its default
+  restricted-v2 policy.
 
 ## What the PM does NOT do
 
