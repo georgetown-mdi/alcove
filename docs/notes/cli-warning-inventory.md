@@ -1,0 +1,322 @@
+---
+title: "CLI Warning Inventory"
+---
+
+# CLI warning inventory: every site where the CLI warns
+
+_Status: open.
+Every disposition below is a proposal: no CLI warning has changed, and none changes before the proposals are weighed.
+The test is the one [warning-inventory.md](warning-inventory.md) applies to the web app, read for a terminal ([The test this inventory applies](#the-test-this-inventory-applies)).
+The console's frame around a relayed line, row E5a of that note, is audited here ([The console's relayed-warning frame](#the-consoles-relayed-warning-frame-row-e5a)).
+See [docs/notes/README.md](README.md)._
+
+This note lists every site in `apps/cli/src`, and every site in `packages/core/src` whose text reaches the CLI's terminal, that raises a warning, and proposes what each becomes under the warning test.
+Sites under `apps/cli/src` are given from there; a site starting `core/` is under `packages/core/src`.
+Line numbers are as of staging `9c5213f3d` and move with any edit above them.
+
+## Summary
+
+| Disposition | Rows |
+| --- | --- |
+| keep | 41 |
+| shorten, stays a warning | 6 |
+| information | 49 |
+| shorten, becomes information | 10 |
+| debug | 3 |
+| Total | 109 |
+
+- Four rows are held as warnings by the acceptance criteria, whatever the test says: L2 and L34 (checking the SFTP host-key fingerprint against an independent source), L35 (a quick exchange has no shared secret), and L33 (a credential file inside a folder the partner syncs).
+  L2 is counted under shorten, stays a warning; the rest under keep.
+- 47 rows still raise a warning after the proposals: the 41 kept and the 6 shortened that stay warnings.
+- **Rows the console relays.** A console run raises 17 rows as fd-3 `warning` events, which the console shows in its run view: L1, L2, L3, L4, L5, L6, L8, L9, L10, L13, L14, L15, L16, L17, L20, L21 and L22.
+  Of these, 10 stay warnings (L2, L4, L9, L13, L15, L16, L17, L20, L21 and L22) and 7 become information (L1, L3, L5, L6, L8, L10 and L14).
+  Two more, L7 and L11, are fd-3 warnings the relay would pass through, but no console run sets the flag that raises them.
+  L109 shows in the console's relay check, not in the run view.
+- **Rows the console shows from a child's stderr.** L76, L77 and L78 show in the console's verify view, and L60 and L65 in its terms update notice, from `alcove verify-receipt` and `alcove update` ([How the sites were found](#how-the-sites-were-found)).
+  Every other row shows on the terminal only.
+- The four default flows measured for the web note ([The default flows, measured](warning-inventory.md#the-default-flows-measured)) relayed no CLI warning event: the two warnings the console flows showed, E22 and E5c, are the console's own.
+  No CLI flow was measured for this note.
+
+## How the sites were found
+
+The inventory starts from the CLI's emitters, not from a search for the word "warning":
+
+- **The logger's warn level.** `getLogger(...).warn` (core's `utils/logger.ts`) writes `[ISO] [WARN] [CONTEXT]` lines to stderr, or to the `--log-file` sink (`util/logging.ts`).
+  Every `.warn(` call in non-test code under `apps/cli/src` (140) and `packages/core/src` (22) was read, and each warn sink passed as a callback was followed to the text it receives: `csvDelimiterForRun`, the SFTP adapter's paced ledger, `brokerLocationFromConnection`, `buildPeerConfiguration`, the held warnings of `provision.ts`, and the warning lists of the reconcile diffs.
+- **The consent-surface sink at warn.** `consentSurfaceSink({ level: "warn" })` (`invitationDisplay.ts`) prints plain lines to stderr and records them at warn in a separate `--log-file`; it is used for the exchange disclosure, an unattended terms change, and two acceptance notices.
+- **The fd-3 event stream.** Every `warning` event goes through `buildWarningEvent` (`eventStream.ts`), under one of the 17 `source` values of `WARNING_SOURCES` (`packages/cli-contract/src/warningSources.ts`); every call of the stream's `warning`, `logFileLoss`, `invitationRelayEnrollment` and `payloadReceiveTaken` methods, and of `reportPersistenceLoss`, was traced to its text.
+  The console relays this stream for the two kinds of run it starts with fd 3 open, `alcove exchange` and a quick exchange (`spawnExchangeJob` and `spawnZeroSetupJob` in `apps/web/src/jobs/cliDriver.ts`).
+  Its other CLI children run without fd 3.
+  Two of them pass their warnings to the console on success: `alcove verify-receipt` and `alcove update` run at `--log-level=warn` (`apps/web/src/jobs/verifyChild.ts`, `termsUpdateChild.ts`), and the console shows whatever they write on stderr, the verify view after "It also noted:" (`console/consoleVerifyModel.ts`) and a made terms update in a `warn` Alert after "The command line warned while making the update." (`console/TermsUpdateOffer.tsx`).
+  The rest (invite, accept, settings, relay check, probe) pass their stderr to the console only as the cause of a refusal.
+- **Direct stderr writes.** Each `process.stderr.write` and `console.error` was read: the log-file loss lines in `util/logging.ts` are warnings (L21); the usage errors (`cliParser.ts`, `util/flags.ts`), the failure renderers (`util/exit.ts`), the PSI worker's start failure and the progress display are not.
+- **`alcove doctor`.** A check with status `warn` (`warn` in `doctor/verdict.ts`, and `doctor/relay.ts`) prints a `WARN` line; its own definition is "a check that passed and still has something for the operator to do".
+- **Core's terms warnings.** Core hands the CLI one list of terms warnings through `onWarning` (`core/exchange.ts`), whose one entry is the date mismatch (`core/linkageTermsNegotiation.ts`).
+- Not a warning: the `note:` lines `alcove verify-receipt` prints in its report (`core/records/recordVerification.ts`), which are part of the verdict on stdout.
+
+A row is one warning and the sites that raise it:
+
+- A message logged on the terminal and emitted on fd 3 for the same condition is one row, which lists both sites.
+- A message composed by one helper and raised at several call sites is one row.
+- A family of messages one function composes for the same condition, such as the eight "has no effect on the ... channel" lines, is one row; where its variants take different dispositions, each variant has its own row.
+- A per-row warning that is capped or summarized (the key-round drop lines) is one row.
+
+## Reading the table
+
+- **Shows**: where the operator sees it.
+  `terminal` is stderr, or the `--log-file` where one is set; `both` with a `source` named is the terminal and the console's run view, through the relayed fd-3 event; `both` with a console screen named is the terminal and that screen.
+- **Disposition**, proposed:
+  - **keep**: stays a warning, with the reason it passes the test; **held** marks a row the acceptance criteria keep.
+  - **information**: logged at info, its text unchanged; on a relayed row, the console also shows that `source` as information ([What information means for a relayed row](#what-information-means-for-a-relayed-row)).
+  - **shorten**: the shortened text, and the status it takes.
+  - **debug**: moved to the debug level, out of a default run's output: a line for diagnosing the CLI, with nothing for the operator in it.
+  - **(close call)**: a row the test does not decide on its own; the alternative is named in [Close calls](#close-calls).
+- No proposed disposition adds copy: each shortened text replaces the text before it.
+
+## The test this inventory applies
+
+- **The warning test**: a notice the operator can act on now, where not acting changes what is disclosed, what is kept, or whether the run succeeds ([STATUS_COLOURS.md](../STATUS_COLOURS.md)).
+- **A choice just made is information**: a line about a flag, setting, or configuration value the operator just chose states a consequence they chose.
+  Where the choice leaves a run that is refused or fails, or an artifact that cannot serve its purpose, the line is kept as a close call.
+  A flag that is ignored is not a consequence the operator chose: where the ignored flag would have changed what is disclosed, the line is kept as a close call; otherwise it is information.
+- **Text not needed to move forward is cut or shortened**: a row keeps the sentence that names the condition and the one that names the action.
+  Reassurance the operator cannot act on, design rationale, and advice addressed to a maintainer (check a library's changelog) are the text a shortened row drops.
+- **A line that accompanies a failure** whose own error states the step is information: the error is what the operator acts on.
+
+### What information means for a relayed row
+
+The fd-3 stream has no information event: `warning` is its only notice type (`EVENT_TYPES` in `packages/cli-contract/src/events.ts`).
+For a relayed row, information therefore proposes two changes, made separately:
+
+- The CLI logs the line at info on the terminal.
+- The console shows that `source` as information rather than in the warning frame, a change keyed on the closed `source` set, which the contract states a consumer may switch on.
+
+The CLI keeps emitting the `warning` event, since an unattended supervisor reading fd 3 has no other channel for it (`describeResolvedRunShape`'s call in `protocol.ts` states this for L5 and L6).
+Whether the event itself changes, by a new event type or a field on `warning`, is a contract change outside this inventory.
+
+## Close calls
+
+1. L1 and L57, a date mismatch: information, since every term that decides what is linked and sent matched, or the run would have stopped; keep is the alternative, since a stale copy of the terms may be the wrong file.
+2. L4, an unnamed partner: kept, since the record of a disclosure lacks its recipient; information is the alternative, since the record is still written.
+3. L5, the resolved cardinality: information, since both parties agreed the terms it follows from; keep is the alternative, since the resolved disclosure is decided only at this point.
+4. L7, signing without a record: kept, shortened, since the receipt this run writes can never verify above INCOMPLETE; information is the alternative, a choice just made.
+5. L11 and L12, running under `--allow-memory-shortfall`: kept, since the run may fail for both parties; information is the alternative, a choice just made.
+6. L13, a healed rotation: kept, since a second copy of the exchange makes later runs fail; information is the alternative, since this run heals and the step applies only if no run stopped partway.
+7. L14, a registrar that did not enroll the exchange: information, since the text names no step and the run goes on; keep is the alternative, since the run may then fail to connect.
+8. L21, log-file loss: kept, shortened, since it is the one report of a lost log on an unattended run; information is the alternative, since the log is not an artifact the run must produce.
+9. L23, the disclosure's log copy: information, since it states the disclosure the operator configured; keep is the alternative, since its warn level is what keeps the file copy at `--log-level warn`, and a demotion needs another way to keep it.
+10. L24, an unattended terms change: kept, since the run stopped and these lines are what the operator weighs before `alcove apply`; folding them into the error is the alternative.
+11. L26, a receipt that never arrived: information, since the run's own failure is the error; keep is the alternative, since the run keeps no receipt.
+12. L29 and L41, a key exchange recorded as in flight: information, since the step applies only if the run then fails, and that failure states it; keep is the alternative.
+13. L45, L53 and L90, a setting that fails only under conditions outside the run (a server's flood limit, a late acceptance, a network that needs a relay): information; keep is the alternative.
+14. L54, a terms flag with no effect: kept, since the terms agreed are the file's, not the ones typed; information is the alternative, since the terms display states the file's values.
+15. L60, `payload.send` rewritten to the metadata: kept, as L9, since the columns sent differ from the list the operator wrote; information is the alternative, since the invitation states the columns.
+16. L67, a Windows access list that could not be checked: kept, since the key file may be readable by other users; information is the alternative, since nothing was found.
+17. L71, a regenerated signing identity: kept, shortened, since every partner refuses runs until they pin the new fingerprint; information is the alternative, a choice just made.
+18. L76, a send set the verifier cannot know: kept, since the verdict then reports an agreed-terms mismatch that is not one; information is the alternative, as for the web's E10.
+19. L79, a held SFTP session re-dialed: kept, shortened, since the run fails once the re-dial budget is spent; information is the alternative, since this run continues.
+20. L82, an SFTP library defect: information, since the failure it accompanies is reported as its own error; keep is the alternative, since it asks the operator to report the defect.
+21. L89, the built-in STUN server: information, shortened, since it is the default and discloses no exchange content; keep is the alternative, since this host's address goes to a third-party server.
+22. L94, `--force-retain-sweep`: information, a choice just made; keep is the alternative, since an audit transcript is deleted.
+23. L97, an unexpected file in the exchange folder: kept, since the operator set `unexpected_files: warn` to be told; information is the alternative, since the run continues.
+24. L99, a date-of-birth format that could not be inferred: information, since only matching suffers; keep is the alternative, since misparsed dates can leave almost no matches.
+25. L101, a wide per-record expansion: kept, shortened, since it changes what the partner can learn; information is the alternative, since nothing is refused.
+26. L103, L106 and L108, `alcove doctor` findings that do not stop an exchange (a marker from another run, a cut listing, low free space): L106 kept, L103 and L108 information; the opposite is the alternative for each.
+
+## Warnings that may belong to an error or a refusal
+
+Recorded for the CLI rewording stage; nothing here changes in this inventory:
+
+- L54: a terms flag (`--deduplicate`, `--identity`, `--linkage-strategy`) that a configuration overrides could be refused as a usage error, as other conflicting flags are; the operator is trusted and the CLI warns on their own choices (`CLAUDE.md`, Applications), so it stays a warning unless the owner rules otherwise.
+- L24 and L26: each explains a run that already failed, and could be part of that failure's own step (the error event's `nextStep`, [CLI_EVENTS.md](../spec/CLI_EVENTS.md#the-next-step)) rather than a separate warning.
+
+## The inventory
+
+### Run notices on the event stream
+
+| # | Site | Text | Trigger | Operator can | If nothing | Shows | Disposition |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| L1 | `protocol.ts:619`; `core/linkageTermsNegotiation.ts:797` | "terms exchange: date mismatch: yours is ..., your partner's is ...; one of you may have a stale copy of the linkage terms" | The two parties' terms state different dates | Confirm with the partner which copy is current | Run goes on; every other term matched | both (`termsExchange`) | information (close call) |
+| L2 | `protocol.ts:638`; `core/hostKeyReconciliation.ts:48` | "WARNING: the two parties observed different SFTP host keys. ..." | The parties observed different SFTP host keys | Confirm the host key out-of-band with both parties | A one-sided interception goes unchecked | both (`hostKeyDivergence`) | shorten, stays a warning (held: host-key check): drop the leading "WARNING:", which the `[WARN]` prefix and the console frame already state |
+| L3 | `protocol.ts:541`; `run/notices.ts:216` | "Pinned the partner's signing certificate on this first contact: fingerprint ..., recorded as signing.partner_fingerprint in ..." | First authenticated contact with certificate signing | Nothing asked | Later runs refuse another certificate | both (`partnerCertificatePinned`); the console rebuilds the text | information: a record of what the run did, which asks nothing (as the web's C13a, cut) |
+| L4 | `protocol.ts:713`; `run/notices.ts:206` | "terms agreed, partner identity: .... This exchange's record will hold no partner name, ..." | The partner named no identity on a run that writes a record | Note the partner in own records, or ask them to set an identity | Accounting lacks the recipient | both (`unnamedPartnerRecord`) | keep (close call): the record of a disclosure lacks its recipient |
+| L5 | `protocol.ts:744`; `core/pairTableProjection.ts:127` | "This exchange resolved to many-to-one matching: ..." (and one-to-many, many-to-many) | Agreed `deduplicate` values resolve past one-to-one | Nothing in this run | Result has the stated shape | both (`resolvedCardinality`) | information (close call): it follows from terms both parties agreed |
+| L6 | `protocol.ts:744`; `core/pairTableProjection.ts:180` | "This run projects up to N matched pairs ... above the advisory bound ... Nothing refuses on ..." | Projected pair table past the advisory bound | Nothing named | Run goes on | both (`pairTableAdvisory`) | information: the text names no step, and nothing is refused |
+| L7 | `run/prepare.ts:313`; `run/notices.ts:65` | `SIGNING_WITHOUT_RECORD_WARNING`: "A signing identity is configured but record writing is off (--no-record). ..." | `--no-record` with a signing identity | Drop `--no-record` or the signing block, before anything is sent | Receipt never verifies above INCOMPLETE | terminal; no console run passes `--no-record` (`signingWithoutRecord`) | shorten, stays a warning (close call): "Record writing is off (--no-record), so this run's signed receipt can never verify above INCOMPLETE. Drop --no-record to keep the record, or remove the signing block." |
+| L8 | `run/prepare.ts:348`; `run/notices.ts:146` | `undeclaredColumnsNotice`: the input's columns the metadata does not declare, which are not sent, and how to declare one | Input has undeclared columns | Declare one to send it, or mark it ignored | Those columns are not sent | both (`undeclaredColumns`) | information: nothing is sent that the operator did not declare (as the web's C4f) |
+| L9 | `run/prepare.ts:769`; `run/notices.ts:161` | "This run tells your partner it sends N columns that payload.send does not list ..." | Metadata sends columns `payload.send` omits | Record them in `payload.send`, or change the metadata | Columns sent that the configuration does not list | both (`payloadSendBeyondConfiguration`) | keep: the run discloses columns the operator's `payload.send` does not list |
+| L10 | `run/prepare.ts:825`; `run/notices.ts:53` | `WRITE_WITHOUT_RENAMING_WARNING`: "Writing without renaming: ... only safe if the shared folder never passes a file to your partner while it is still being written; ..." | `write_without_renaming` on an sftp or filedrop run | Turn it off | Partner may read a partial file | both (`writeWithoutRenaming`) | shorten, becomes information (a choice just made), the text the web's C1 shipped: "Use this only if the shared folder never passes a file to your partner while it is still being written. Alcove cannot check this." |
+| L11 | `psiMemoryBudget.ts:288`, `:477`, `:559`, `:614`, `:658`; raised from `run/prepare.ts:378`, `:860` and `protocol.ts:478` | "running with --allow-memory-shortfall: .... The exchange may run out of memory partway through, which fails it for both parties." | `--allow-memory-shortfall` over a memory shortfall | Stop, and give the process more memory | Run may fail for both parties | terminal; no console run passes the flag (`memoryShortfall`) | keep (close call): the run may fail for both parties |
+| L12 | `inputHeapCheck.ts:179` | "running with --allow-memory-shortfall: .... The run may run out of heap while it reads the input and end with exit 134." | The same flag over an input heap shortfall | Stop, and give the process more heap | Run may end with exit 134 | terminal | keep (close call): as L11 |
+| L13 | `protocol.ts:1409`; `protocol.ts:1206` | `rotationHealWarning`: "The last run stopped before your partner saved the new shared secret, ... ask your partner whether they ran this exchange from another copy." (and the partner's variant) | Key exchange used the previous secret | If no run stopped partway, look for a second copy of the exchange | A second copy makes later runs fail | both (`rotationHeal`) | keep (close call): a second copy of the exchange makes later runs fail |
+| L14 | `invitationRelayEnrollment.ts:118`; `core/relayCheck.ts:431` | "the relay registrar at ... that your partner's invitation names did not enroll this exchange (...). The run continues with its other relays, ..." | The invitation's registrar refused, or did not answer | Nothing named | Run goes on with its other relays | both (`invitationRelayEnrollment`) | information (close call): the text names no step, and the run goes on |
+| L15 | `run/outputs.ts:286`; `recordFile.ts:187`; `receiptFile.ts:63`; `core/exchange/owedRecord.ts:98` | "the exchange and results succeeded but the exchange record could not be written (...); ... need not be re-run" (and the receipt's and the unbuilt record's) | A completed run's record or receipt was not written | Keep the result, do not re-run, record the disclosure elsewhere | No audit artifact for a disclosure | both (`persistenceLoss`, exit 73) | keep: a disclosure has no record |
+| L16 | `run/outputs.ts:307` | "..., so the post-exchange persistence step did not run: ... The exchange itself completed, so do not re-run it; ..." | The result was not delivered, so later persistence was skipped | Confirm with the partner what each side saved | Recurring setup missing on this side | both (`persistenceLoss`); the terminal line is at error | keep: the configuration a later run needs is missing |
+| L17 | `run/outputs.ts:330`, `:349`; `commands/exchange.ts:957` | "a post-exchange persistence step did not complete; ... must not be re-run, and the error logged beside this notice names the step" (and the relay registrar's) | A post-exchange write or remote registration failed | Do the step the logged error names; do not re-run | The next run lacks what the step writes | both (`persistenceLoss`); the terminal line is at error | keep: a later run lacks what the step writes |
+| L18 | `protocol.ts:1286`; `acceptedTermsRecords.ts:148` | "writing the configuration after the terms exchange did not complete; ..." and "... recording the duplicate matching your partner declared in it failed; ..." | An online invite or accept could not write its configuration or consent record | Restore the configuration; do not re-run | A later run lacks the setup or the consent record | terminal (`persistenceLoss`; the console runs no online invite or accept) | keep: a later run lacks what was not written |
+| L19 | `commands/zeroSetup.ts:1064`; `commands/zeroSetup.ts:696` | `unsavedBootstrapNotice`: the configuration and key file a `--save` could not write | A quick exchange with `--save` could not save | Set up with `alcove invite`; do not re-run | No recurring setup | terminal (`persistenceLoss`; the console passes no `--save`) | keep: the recurring setup was not saved |
+| L20 | `protocol.ts:2672`, `:2675`; `recordFile.ts:187`; `run/notices.ts:196`; `core/exchange/owedRecord.ts:98`; `core/exchange/failureRecords.ts:78` | "the exchange disclosed before it failed, but the exchange record of that disclosure could not be written ..." and `TERMINATED_RECORD_UNBUILT_WARNING` | A terminated run's record of its disclosure was not written or built | Record the disclosure in own compliance files | A disclosure has no local record | both (`terminatedRunRecord`); the non-object failure in `failureRecords.ts` is terminal only | keep: a disclosure has no local record |
+| L21 | `util/logging.ts:333`, `:503` | "log file ... write error: .... Lines that cannot be written to it are counted, ..." then "N diagnostic lines could not be written to log file ..., and the file is missing them; the exit code does not reflect this. Check the disk or mount ..." | `--log-file` writes failed | Check the disk or mount | The log keeps missing lines | both (`logFileLoss`), on a console run with diagnostics on | shorten, stays a warning (close call): drop "the exit code does not reflect this" |
+| L22 | `termsChange.ts:481` | "this run took the payload columns your partner declares it sends you, without asking: .... They were written to ... as linkage_terms.payload.receive, ..." | Unattended run whose terms list no columns received | Review the columns and edit `payload.receive` | Columns no one reviewed are received and kept | both (`payloadReceiveTaken`); stderr at every level; the console rebuilds the text | keep: the run received partner columns no one reviewed |
+
+### Run notices on the terminal only
+
+| # | Site | Text | Trigger | Operator can | If nothing | Shows | Disposition |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| L23 | `exchangeDisclosure.ts:431`, `:438` | The exchange disclosure, and "Disclosure digest: sha256:..." | Every self-authored exchange; stderr in plain text, the `--log-file` copy at warn | Nothing asked | Nothing | terminal | information (close call): the disclosure the operator configured, kept in the log by its warn level |
+| L24 | `termsChange.ts:216` | "Your partner's linkage terms differ from those in ...:" and the differences | Unattended run meets the partner's changed terms | Review them, then `alcove apply` or ask the partner | Every run stops until applied | terminal | keep (close call): the run stopped, and these lines are what the operator weighs |
+| L25 | `protocol.ts:2294`; `failureRemedy.ts:423` | `keyFileStateStep`: "The shared secret was already rotated and saved before the exchange was interrupted. ..." | Interrupted run with the key file in a known state | Take the step it names before the next run | The two key files may not match | terminal | keep: the next run may fail authentication |
+| L26 | `protocol.ts:2639`; `failureRemedy.ts:646` | "A signed receipt was configured for this exchange, but no receipt reached this side ..." | A failed run with signing configured | Check the transport and the peer's logs | No receipt | terminal | information (close call): the run's own failure is the error |
+| L27 | `protocol.ts:2572`; `exchangeOutcome.ts:99` | "no records matched. If you expected matches, confirm with your partner ..." | Zero matches | Check keys and input files, if matches were expected | Nothing | terminal | information: a result, with a step only for an operator who expected matches |
+| L28 | `protocol.ts:1700`; `connection/webrtc/webrtcMessageConnection.ts:150` | "the exchange partner did not confirm receiving this side's last message ... Check with your partner that their exchange finished ..." | A completed webrtc run's last message unconfirmed | Check with the partner | The partner's copy may be incomplete | terminal | keep: the partner's run may have ended without the last message |
+| L29 | `protocol.ts:1067` | "the key file at ... still records this key exchange as in flight, because removing that record failed: ..." | Clearing the in-flight mark failed | Nothing named | The next run reports a key exchange in flight (L41) | terminal | information (close call): the text names no step |
+| L30 | `protocol.ts:2429` | "native PSI addon failed to load, using WASM: ..." | Native addon unavailable | Nothing | Slower run | terminal | information |
+| L31 | `protocol.ts:1739` | "failed to close connection during cleanup: ..." | Transport close failed after the run | Nothing | Nothing | terminal | debug |
+| L32 | `commands/exchange.ts:1032`, `:386` | `tokenExpiringAdvisory`: "the shared secret in ... is expiring soon (expires ...)" or "... expired at ... during this exchange and was not refreshed. Ask your partner for a new invitation, ..." | Secret near or past expiry after the run | Ask for a new invitation | Later runs are refused | terminal | keep: later runs are refused (as the web's R15) |
+| L33 | `run/prepare.ts:798`; `resultFile.ts:74` | `runFilesInSharedFolderWarnings`: the output folder, working directory, key file, signing identity file, or log file "is inside the shared folder ..., so anyone who can read that folder, your partner included, can read ..." | A run file inside a filedrop shared folder | Move it out, and pass the new path | The partner can read it | terminal | keep (held: a credential in a folder the partner syncs) |
+| L34 | `hostKeyTrust.ts:259` | "The authenticity of host ... cannot be established: ... Verify this matches the server's published fingerprint out-of-band ..." | No pinned host key; the `--log-file` copy of the prompt line | Check the fingerprint elsewhere | An unverified server sees the records | terminal | keep (held: host-key check) |
+| L35 | `commands/zeroSetup.ts:916`, `:131` | `QUICK_EXCHANGE_TRUST_NOTICE`: "This quick exchange has no shared secret, so anyone who administers the server or shared folder could stand in for your partner. ..." | Every quick exchange | Set up with `alcove invite` and `alcove accept` | An administrator could stand in for the partner | terminal | keep (held: a quick exchange has no shared secret) |
+| L36 | `commands/zeroSetup.ts:850` | "existing file(s) ... will be ignored by this quick exchange; ..." | Configuration or key file present on a quick exchange | Run `alcove exchange` instead | The run proceeds as a quick exchange | terminal | information: L35 states the consequence that matters |
+| L37 | `commands/valueConstraintWarnings.ts:34` | "value constraint warning: N cleaned values of linkage field "..." flagged "..." (a warning only; the exchange still proceeds)." | Cleaned values fail a type constraint | Change the cleaning steps | Nothing; constraints do not change matching | terminal | shorten, becomes information (as the web's K11): "N cleaned values of linkage field "..." flagged "..."." |
+| L38 | `onlineBootstrap.ts:1410` | "column(s) N of your CSV input had names that held invisible control characters, ..." | Own header had control characters | Check the column names | Names used without those characters | terminal | information (as the web's E3, E4, E16, E19 and E21) |
+| L39 | `psiMemoryBudget.ts:486` | "your partner declared N value slots, ... at worst this run needs about ... of memory and N minute(s), ..." | A single-pass partner declares a large set | Nothing named | Nothing | terminal | information |
+| L40 | `config/loaders.ts:775`, raised from `commands/exchange.ts:746`, `commands/accept.ts:887` and `commands/invite.ts:1296` | "--csv-delimiter ... applies to this run; every later exchange over ... Edit csv_delimiter in ... to change it." | `--csv-delimiter` differs from the configuration's | Edit `csv_delimiter` | Later runs use the configuration's | terminal | information: a choice just made |
+| L41 | `config/exchangeConfig.ts:447`; `keyFile.ts:344` | `rotationInFlightNotice`: "The key file at ... records a key exchange that began at ... and did not save its rotated shared secret: ... If this run fails authentication ..." | Key file marks a key exchange in flight | Nothing yet; a new invitation if the run fails | The run may fail authentication, which states the step | terminal | shorten, becomes information (close call): "The key file at ... records a key exchange that began at ... and did not finish. If this run fails authentication, ask your partner for a new invitation." |
+| L42 | `util/runtimeEnv.ts:101` | "runtime: environment probe failed (...)" | Runtime banner probe failed | Nothing | Nothing | terminal | debug |
+
+### Setup commands and flags
+
+| # | Site | Text | Trigger | Operator can | If nothing | Shows | Disposition |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| L43 | `optionDefinitions.ts:1019` to `:1060` | "--X has no effect on the Y channel and will be ignored; it is only supported on sftp[ and filedrop]" (eight flags) | A file-sync flag on another channel | Drop the flag | Run as without it | terminal | information |
+| L44 | `optionDefinitions.ts:1124`, `:1132`, `:1159` | "--server-port has no effect on the webrtc channel ...", "--server-username ...", and the SSH sign-in flags: "... What you typed is neither used nor echoed. ..." | A server flag on a webrtc run | Drop the flag | Run as without it | terminal | shorten, becomes information: `:1132` drops "A username has no webrtc form and is never sent." and `:1159` drops "What you typed is neither used nor echoed.", reassurance in each; `:1124` unchanged |
+| L45 | `optionDefinitions.ts:1215` | "--polling-frequency Nms is below ...; polling this aggressively may trip an SFTP server's anti-flood/DoS protection ..." | Sub-second polling | Raise the interval | The server may drop the connection | terminal | information (close call): a choice just made, failing only on a server that limits it |
+| L46 | `optionDefinitions.ts:1253` | "--connection-per-poll with a Nms poll interval opens a fresh SFTP session every cycle, ... The mode exists to survive ..." | Connection per poll with a short interval | Lengthen the interval | Slower run | terminal | shorten, becomes information: "--connection-per-poll with a Nms poll interval opens a new SFTP session every cycle. Pair it with a --polling-frequency of minutes." |
+| L47 | `optionDefinitions.ts:1345`, `:1457` | "... have no effect on an offline invite/accept: the connection block is written for you to edit ..." | Connection or tuning flags on an offline invite or accept | Set them in the written configuration | Not applied | terminal | shorten, becomes information: name the flags and "Set them in the written configuration's connection block before 'alcove exchange'." |
+| L48 | `commands/invite.ts:316` | "--sftp-relay applies only to an invitation that names an SFTP server: ..., so it was ignored." | `--sftp-relay` on another invitation | Drop the flag | Not applied | terminal | information |
+| L49 | `commands/invite.ts:510`, `:517`, `:524` | "--folder-name applies only to ...", "--outbound-folder-name applies only to ..." | Folder-name flags where they do not apply | Drop the flag | Not applied | terminal | information |
+| L50 | `commands/invite.ts:943`, `:1124` | "--X applies only to an online invitation over a webrtc URL ..." and "... this ... invitation names no relay and saves none, so it was ignored." | Relay flags where no relay is saved | Set the relay in the configuration | Not applied | terminal | information |
+| L51 | `commands/invite.ts:1114`, `:1458`, `:735` | `plaintextEndpointWarning`: "this invitation's connection endpoint names the coordination server but not the plaintext (ws://) scheme, ...; your partner's configuration will be seeded to dial it over TLS (wss://). ..." | Invite over a ws:// coordination server | Invite over wss://, or tell the partner to set `secure: false` | The partner's run cannot connect | terminal | keep: the partner's run fails unless one side acts |
+| L52 | `commands/invite.ts:1168` | "--peer-timeout does not bound this online invitation: --accept-timeout (...) is how long ... When the configuration is saved, ..." | `--peer-timeout` on an online invite | Use `--accept-timeout` | Recorded for later runs | terminal | shorten, becomes information: "--peer-timeout does not bound this invitation; --accept-timeout does. It is saved for later 'alcove exchange' runs." |
+| L53 | `commands/invite.ts:1181` | "--accept-timeout (...) exceeds the invitation lifetime (...); the token will expire first and a later acceptance will be rejected." | Accept timeout past the token lifetime | Shorten the timeout | A late acceptance is rejected | terminal | information (close call): a choice just made, failing only on a late acceptance |
+| L54 | `commands/invite.ts:1256`, `:1278`; `commands/accept.ts:906`, `:1327` | "--linkage-strategy ... has no effect when the linkage terms come from an existing configuration file; ...", the same for `--identity`, and for an acceptance `--deduplicate` and `--identity` | A terms flag overridden by a configuration | Edit the configuration | Terms agreed are the file's, not the ones typed | terminal | keep (close call): the terms agreed are not the ones the operator typed |
+| L55 | `commands/accept.ts:932`, `:1027`, `:1096`, `:1151`, `:1198` | `FOLDER_PATH_NO_EFFECT`, `OUTPUT_FOLDER_UNUSED`, `NO_RUN_NO_EFFECT` | A flag or positional that does nothing on this acceptance | Drop it | Not applied | terminal | information |
+| L56 | `commands/accept.ts:1500` | "the connection details you specified differ from the saved configuration at ...; they apply to this exchange only ..." | Connection flags differ from a kept configuration | Edit the configuration to keep them | Later runs use the saved details | terminal | information: a choice just made |
+| L57 | `acceptedTermsRecords.ts:110`; `config/reconcileDiffs.ts:484`, `:613` | "the existing config's linkage-terms date (...) differs from the invitation's (...); one copy may be stale" and "... could not be compared ...; verify it manually (the exchange re-checks compatibility before running)" | A kept configuration differs softly from the invitation | Check the copies | The exchange re-checks compatibility | terminal | information (close call), as L1 |
+| L58 | `commands/accept.ts:726`; `onlineBootstrap.ts:551` | "this invitation names ... as the folder you read from and ... as the folder you write to, and on this computer ... does not exist. Before running 'alcove exchange', ..." | `--no-run` acceptance of filedrop folders absent here | Mount the folders, or edit the connection block | The next exchange fails | terminal | keep: the next exchange fails (with a run, the same text is the refusal) |
+| L59 | `commands/linkagePreflight.ts:285` | "the invitation declares that the inviting party will accept no payload columns, but your input file discloses columns to send: ..." | Acceptance whose input sends columns the inviter refuses | Stop sending them, or ask for another invitation | The exchange stops before data moves | terminal | keep: the run is refused unless the inviter accepts them |
+| L60 | `commands/invite.ts:1824`; `commands/update.ts:91`; `config/persist.ts:751` | `replacedPayloadSendWarning`: "linkage_terms.payload.send in ... named other columns than its metadata sends. ... rewritten to match. ..." | `payload.send` disagrees with the metadata | Change the metadata and generate it again | The metadata's columns are stated and sent | terminal; for `alcove update`, also the console's terms update notice | keep (close call): as L9, the columns sent differ from the list the operator wrote |
+| L61 | `literalCredentials.ts:297`, `:236`; `commands/provision.ts:254` | "the configuration saved to ... holds a credential as typed in ..., and anyone with a copy of the file can use it. ..." | A saved configuration has a typed credential | Move it to a file and write `@path` | Anyone with the file can use it | terminal | keep: anyone with a copy of the file can use the credential |
+| L62 | `config/exchangeConfig.ts:280`; `literalCredentials.ts:260` | "the configuration ... holds a ... API token as typed in the api_token of a connection.turn entry, ..." | A typed TURN provider token | Move it to a file and write `@path` | Anyone with the file can use it | terminal | keep: as L61 |
+| L63 | `literalCredentials.ts:229`, `:210` | "the command line holds a credential as typed in ..., which other users of this machine can see while the command runs and your shell may keep in its history. ..." | A credential typed on the command line | Use the remedy it names next time; clear the history | Other users and the history can read it | terminal | keep: other users of the machine can read it |
+| L64 | `config/exchangeConfig.ts:114` | "...: authentication.shared_secret is set and will be ignored; the shared secret is always loaded from the key file ..." | A secret field in the configuration's authentication block | Remove it | The key file is used | terminal | information |
+| L65 | `fileUtils.ts:402` | "... has permissions 0644; restrict to 0600 (owner-read-only) to prevent other users from reading the ..." | Key or credential file readable by others | `chmod 600` | Other users can read the secret | terminal; for `alcove update`, also the console's terms update notice | keep: other users of the machine can read the secret |
+| L66 | `fileUtils.ts:182`, `:262` | "... has ACL entries granting read access to other users; restrict to owner-read-only via icacls ..." | Windows access list grants others | Restrict it | Other users can read the secret | terminal | keep: as L65 |
+| L67 | `fileUtils.ts:163`, `:206`, `:217`, `:228`, `:243` | "The access list on ... could not be checked: ...; check it by hand with `icacls ...`" (and could not be read, could not determine the current user) | The Windows access-list check could not run | Check it by hand | The file may be readable by others | terminal | keep (close call): the key file may be readable by other users |
+| L68 | `commands/fingerprint.ts:293` | "the existing signing identity at ... could not be read (...); --force regenerates it." (and the format-version variant) | `--force` over an unreadable identity | Nothing | Replaced | terminal | information: a choice just made |
+| L69 | `commands/fingerprint.ts:321` | "--identity is ignored: the existing identity is bound to .... Use --force to regenerate ..." | `--identity` with an existing identity | `--force` | The existing identity is kept | terminal | information |
+| L70 | `commands/fingerprint.ts:374` | "another process created the signing identity concurrently; using the existing file ..." | A concurrent create | Nothing | Nothing | terminal | information |
+| L71 | `commands/fingerprint.ts:428` | "this is a NEW identity with a NEW fingerprint. Any partner who pinned the previous fingerprint refuses it until they pin this one: re-invite your partner, ..." | `alcove fingerprint --force` regenerated | Re-invite, or have the partner pin it | Every pinning partner refuses runs | terminal | shorten, stays a warning (close call), without the capitals: "This is a new identity with a new fingerprint. A partner who pinned the previous one refuses it until they pin this one: re-invite them, or ask them to re-invite you." |
+| L72 | `signingIdentityDivergence.ts:61`, `:70` | "the signing identity is bound to "...", which differs from linkage_terms.identity "..." in the config. ... an exchange configured this way is refused before it runs. ..." | `alcove fingerprint` finds the identity differs from the terms | Set `linkage_terms.identity`, or create a new identity | Every exchange is refused | terminal | keep: every exchange is refused |
+| L73 | `relayKeyRotation.ts:199` | "the key file still records the registration as unconfirmed, so the next run confirms it again before it dials: ..." | Clearing the unconfirmed mark failed | Nothing | The next run confirms again | terminal | information |
+
+### Records and verification
+
+| # | Site | Text | Trigger | Operator can | If nothing | Shows | Disposition |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| L74 | `recordFile.ts:109` | "the agreed terms could not be written to ... (...); the record is unaffected; ..." | The agreed-terms file beside the record failed | Take the remedy it names | Verification lacks the agreed terms | terminal | keep: what verification needs is not kept |
+| L75 | `recordFile.ts:204` | "the private verification keys were already written to ... before this failure; ... Delete them or keep them private" | A record write failed after the keys file | Delete or protect the keys file | A private file is left on disk | terminal | keep: a private file is left on disk |
+| L76 | `commands/verifyReceipt.ts:917`, `:958`, `:877`, `:886` | `SEND_SET_UNKNOWN_WARNING` and `PARTNER_SEND_SET_UNKNOWN_WARNING`: "... the agreed-terms hash will not match; pass the exchange's input and result files ..." | `verify-receipt` cannot know the stated send set | Pass the files, or add the metadata block | The verdict reports a hash mismatch that is not one | both, in the console's verify view | keep (close call): the verdict misreports |
+| L77 | `commands/verifyReceipt.ts:982`, `:1002`, `:1012`, `:1028` | "the agreed-terms file ... is not a regular file / is larger than ... / could not be read / is not valid, so it supplies no terms" | The agreed-terms file is unusable | Supply a valid file | The verdict leaves that check open | both, in the console's verify view | information: a verification, not a run (as the web's E10) |
+| L78 | `commands/verifyReceipt.ts:1185`, `:1192` | "the signing identity at ... could not be read / does not exist, so it anchors no certificate in this record" | Own identity unreadable or absent | Fix the path | The certificate check stays open | both, in the console's verify view | information (as the web's E11) |
+
+### SFTP transport
+
+| # | Site | Text | Trigger | Operator can | If nothing | Shows | Disposition |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| L79 | `connection/ssh2SftpAdapter.ts:1330`; `connection/sftpAdapterWarnings.ts:192` | `sessionRecoveredHeldWarning`: "The SFTP session dropped mid-exchange and was transparently re-dialed ... N further mid-exchange re-dials are allowed ..." (paced) | A held session dropped and was re-dialed | Use `--connection-per-poll` on the next run | The run fails once the budget is spent | terminal | shorten, stays a warning (close call): the condition, the re-dials left, and "If the server limits session length, use --connection-per-poll." |
+| L80 | `connection/ssh2SftpAdapter.ts:1323`; `connection/sftpAdapterWarnings.ts:163` | `sessionRecoveredEphemeralWarning`: "The SFTP session dropped mid-exchange and was transparently re-dialed (N sessions lost ...); the exchange continues. ..." (paced) | A per-poll session dropped and was re-dialed | Nothing | Run continues | terminal | information |
+| L81 | `connection/ssh2SftpAdapter.ts:2445`, `:2458`, `:2701`, `:2766`, `:2782`; `connection/sftpAdapterWarnings.ts:370`, `:412`, `:436`, `:457` | Idle release declined, partner dropped at an idle boundary, forced idle release, re-dial skipped, "ephemeral SFTP re-dial failed; skipping this poll cycle ..." (paced) | Connection-per-poll boundary events | Nothing | Run continues | terminal | information: each line ends "the exchange continues" |
+| L82 | `connection/ssh2SftpAdapter.ts:1185`, `:1517`, `:1528`, `:1542`, `:1557`, `:1937`, `:2009`, `:2230`, `:2318` | "... This build of Alcove is not compatible with the installed SFTP library; report it at ... with the version from 'alcove --version'." | An SFTP library internal is missing or misbehaves | Report it | The operation's own failure, if any, is reported | terminal | information (close call): the failure is its own error |
+| L83 | `connection/ssh2SftpAdapter.ts:596`, `:1744`, `:1764`, `:2451`; `connection/sftpAdapterWarnings.ts:393` | "ssh2's client.setNoDelay() is not available after connect(); ... Check the ssh2 / ssh2-sftp-client changelog." (and the listener ceiling, keepalive, and idle release that did not close) | An ssh2 internal is unavailable | Nothing; the changelog step is for a maintainer | Slower run, or a session held across an idle gap | terminal | shorten, becomes information: drop the changelog sentence |
+| L84 | `connection/ssh2SftpAdapter.ts:1970`, `:2035`, `:2250`, `:2257`, `:2337`, `:2341`; `connection/sftpAdapterWarnings.ts:338`, `:351` | "Closing the SFTP connection from this side failed at teardown: .... The connection is left to the operating system, may stay half-open, ..." | Teardown or dial close failed | Nothing | The process may not exit | terminal | information |
+| L85 | `connection/sftpLivenessGuard.ts:234` | "SFTP ... of ... is still running after N ms ...; this may be a slow transfer or an unresponsive server" | A slow SFTP operation | Wait | The liveness bound decides | terminal | information |
+| L86 | `connection/sftpKexCapability.ts:220`, `:234`, `:262` | "dropping N key-exchange algorithm(s) from connection.provider_options.algorithms.kex: this process's crypto provider does not offer ..." (and an empty or malformed list) | Configured kex list adjusted to the crypto provider | Edit the list | Run uses the remaining algorithms | terminal | information |
+| L87 | `core/connection/sftpSession.ts:227`, `:260`, `:273` | "ignoring connection.providerOptions....: not in the allowed set of SFTP transport-tuning options. ..." | A provider option outside the allowed set | Remove it | Not applied | terminal | information |
+
+### File sync and WebRTC transport
+
+| # | Site | Text | Trigger | Operator can | If nothing | Shows | Disposition |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| L88 | `connection/webrtc/weriftPeer.ts:258`, raised at `:614` | `PLAINTEXT_SIGNALING_WARNING`: "this webrtc connection sets `secure: false`, so signaling runs over a plain `ws:` socket: ... No exchange content is disclosed. ..." | `secure: false` | Use TLS | The network sees ids and addresses | terminal | shorten, becomes information (a choice just made, as the web's C12): drop the sentences stating what is not disclosed |
+| L89 | `connection/webrtc/weriftPeer.ts:226`, raised at `:928` | `NO_ICE_SERVERS_WARNING`: "no ICE servers are configured for this webrtc connection, so the built-in default (...) will be used to discover this host's public address. ..." | A webrtc run with no `stun` set | Set `stun` | This host's address goes to the default STUN server | terminal | shorten, becomes information (close call): "No stun server is set, so the built-in default ... learns this host's public address. Set stun to use your own." |
+| L90 | `connection/webrtc/weriftPeer.ts:245`, raised at `:927` | "connection.allowed_relays left out every TURN url this connection lists (...), so the run continues without a relay. ..." | `allowed_relays` excludes every TURN url | Add a relay host, or remove the setting | A network that needs a relay cannot connect | terminal | information (close call) |
+| L91 | `connection/webrtc/weriftPeer.ts:1437`, `:1825`, `:1883` | "...; trying again until the wait for the partner ends" and "...; starting a new connection attempt" | Rendezvous or attempt failed, retried | Wait | Retried | terminal | information |
+| L92 | `core/connection/relayFallback.ts:336` | Each relay refusal other than the one the run fails with | A relay race fails | Nothing beyond the failure | The run fails with its primary cause | terminal | information |
+| L93 | `core/connection/fileSyncConnection.ts:669` | "[role] superseding earlier buffered error: ..." | Two transport errors before a listener | Nothing | Nothing | terminal | debug |
+| L94 | `core/connection/fileSyncRendezvous.ts:1221`, `:1232` | "--force-retain-sweep: permanently deleting a retain-mode audit transcript ... This is destructive and irreversible; ..." | `--force-retain-sweep` over a retain transcript | Nothing; the deletion runs | The transcript is deleted | terminal | information (close call): a choice just made |
+| L95 | `core/connection/fileSyncRendezvous.ts:1891` | "[joiner] could not delete ... after writing this party's hello (...); it is removed when the exchange closes." | Joining file not deleted | Nothing | Removed at close | terminal | information |
+| L96 | `core/connection/fileSyncMessageLoop.ts:518`, `:526` | "[role] could not delete the refused message file (two attempts). In delete mode ... the account must be allowed to delete files ..." (and acknowledge) | A refused message's file not deleted or acknowledged | Grant delete permission, or set `retain_files: true` on both sides | Later runs fail | terminal | keep: later runs fail until the account may delete |
+| L97 | `core/connection/fileSyncMessageLoop.ts:843` | "[role] unexpected file ... in ... during the exchange; continuing (unexpected_files: warn). ..." | Unexpected file, with `unexpected_files: warn` | Check the folder | Run continues | terminal | keep (close call): the setting asks for this warning |
+| L98 | `core/connection/fileSyncMessageLoop.ts:1485` | "[role] message from ... disappeared between list and get; ..." | A message vanished before it was read | Nothing | Retried, or taken as cleaned up | terminal | information |
+
+### Core data and exchange
+
+| # | Site | Text | Trigger | Operator can | If nothing | Shows | Disposition |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| L99 | `core/exchange.ts:739` | "could not infer the date of birth format: ... parsed as .... Set the parse_date input_format ..." | No candidate format parses most values | Set the input format | Fewer matches | terminal | information (close call) |
+| L100 | `core/standardization.ts:3602`, `:3624`, `:3631` | "row N, key "...": ..., so the record contributes no value to this key's round ..." (capped, then summarized) | A row's value for a key cleans away | Change the cleaning steps | Fewer matches | terminal | information (as the web's E23) |
+| L101 | `core/standardization.ts:3653`, `:3673`, `:3681` | "row N, key "...": cross-product produced N key strings (>...); a wide per-record expansion in dual-party-output exchanges may degrade privacy guarantees" | A row fans out into many key strings | Change the key or its cleaning | The partner can learn more from the output | terminal | shorten, stays a warning (close call): "row N, key "...": produced N key strings. When both parties receive output, a row that fans out this far tells your partner more about it. Narrow the key's cleaning steps." |
+| L102 | `core/exchange/psiPhase.ts:202` | "the connection to the exchange partner ended (...) while a PSI crypto step was running; the run stops with that error ..." | Connection ended mid-step | Wait | The run fails with that error | terminal | information: the failure is its own error |
+
+### alcove doctor
+
+| # | Site | Text | Trigger | Operator can | If nothing | Shows | Disposition |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| L103 | `doctor/mount.ts:122` | "... is here but is not this run's file." | Another run's marker in the folder | Delete it and run again | Nothing; the mount reached the folder | terminal | information (close call) |
+| L104 | `doctor/mount.ts:137` | "the folders match, but the marker could not be removed." | The mount refuses deletes | Fix write access, remove the marker | Write checks fail too | terminal | keep: an exchange in delete mode fails |
+| L105 | `doctor/mount.ts:301`, `:327` | "this share does not refuse to create a file that already exists." and "this share will not rename a file onto an existing one." | The share lacks a primitive the rendezvous uses | Pass `--lockless-rendezvous` on both sides | Both sides may believe they went first | terminal | keep: the rendezvous misbehaves |
+| L106 | `doctor/probe.ts:245` | The folder's listing was too long to capture, so its entry count is unknown | A cut listing | Confirm the count, or use a dedicated folder | An exchange refuses a folder past the bound | terminal | keep (close call) |
+| L107 | `doctor/probe.ts:575` | "the share reports no free space." | No free space | Ask for quota | An exchange fails partway | terminal | keep: an exchange fails partway |
+| L108 | `doctor/probe.ts:584` | "N MB free on this share." (low) | Low free space | Ask for quota, if inputs are large | A large exchange may exhaust it | terminal | information (close call) |
+| L109 | `doctor/relay.ts:335` | The registrar did not record this exchange's relay key | Relay enrollment failed | Run it again, or ask the partner about the registrar | The relay refuses the run's credential | both, in the console's relay check (`console/relayCheckModel.ts` labels it "Warning") | keep: the relay refuses the run |
+
+## The console's relayed-warning frame (row E5a)
+
+### What the console shows around a relayed line
+
+- **Where**: `RunWarningsAlert` (`apps/web/src/exchange/RunSurface.tsx`), rendered in the run view on the console and in the hosted app's run views.
+  One frame takes every warning the run reports: the CLI's relayed fd-3 warnings (E5a), the console's job-start shared-folder notice (E5b), its other notices and the relay's own degradations (E5c, the `relay...` sources of `RELAY_WARNING_SOURCES` in `apps/web/src/jobs/cliDriver.ts`), and, in the hosted app, the in-browser run's warnings (E5d).
+- **Colour and title**: a `warn` Alert with the triangle icon, titled "The exchange reported a warning", or "The exchange reported warnings" for more than one.
+- **Lines**: each message a paragraph of its own, line breaks kept, escaped once and fitted to 4,096 characters (`WARNING_MESSAGE_MAX_DISPLAY_LENGTH`).
+  The text is the CLI's own, except two sources the console server rebuilds: `partnerCertificatePinned` and `payloadReceiveTaken` (`relayedForConsole` in `apps/web/src/jobs/jobManager.ts`).
+- **Region**: the Alert takes `role="presentation"`; a polite region beside it announces only the count, "The exchange reported N warnings".
+- **Persistence**: not dismissible; it stays through completion and failure.
+
+### Against the test
+
+- **The colour fails for information rows.** The frame paints every line `warn`, whatever its source.
+  Under the proposals, 7 of the 17 relayed rows become information (L1, L3, L5, L6, L8, L10 and L14), and the frame would still show each as a warning.
+  The frame passes the test only while every line in it is a kept row.
+- **The title passes as a heading for kept rows only.** It names no condition or step, which the lines state; it adds nothing for an information line.
+  It also says "the exchange" reported a notice the console composed before the exchange started (`relayRendezvousPreflight`) or a degradation of the relay itself.
+- **Persistence and the count announcement pass**: a kept row such as a persistence loss (L15 to L17), whose step is not to re-run, has to stay visible after completion, and the count changes with each arrival, so every arrival is announced once.
+- **CLI wording in a console**: a relayed line keeps the CLI's terminal wording, so a remedy can name a flag or file the console operator does not use.
+  Among the relayed rows, L8 names the configuration's metadata block where the console offers the columns step, and L17 points at "the error logged beside this notice", a terminal line the console does not show.
+  Rewording a relayed line is a CLI change; changing how the console shows it is not.
+
+### Two other console frames around CLI text
+
+Neither is row E5a, and neither is a row of [warning-inventory.md](warning-inventory.md):
+
+- **The terms update notice** (`console/TermsUpdateOffer.tsx:90`): a `warn` Alert, `role="presentation"`, reading "The command line warned while making the update." and then every line `alcove update` wrote on stderr at `--log-level=warn`.
+  The rows it can show, L60 and L65, are both kept, so the frame passes for them; it would fail for any line a later stage demotes, since it paints all of them `warn`.
+- **The verify view** (`console/consoleVerifyModel.ts:170`): "The report from alcove verify-receipt follows. It also noted:" and then `alcove verify-receipt`'s stderr, inside the verdict's own Alert: success, error, or the warning of an incomplete verdict (the web's C14).
+  It shows L76, kept, and L77 and L78, information, at the verdict's status, so it adds no warning of its own.
+
+### Proposed, for a later stage
+
+- Split the frame by `source`, as C4a to C4f's alert was split: the relayed sources whose rows stay warnings keep the `warn` frame, and the sources whose rows become information go to an `info` notice of their own.
+  The `source` set is closed and none of it is partner-derived, so the split needs no parsing of `message`.
+- No copy is added: the information notice takes a title of the same length or shorter, and the warning frame keeps its title.
+- The relay's degradations and the console's own notices are web rows (E5b and E5c) and keep the dispositions ruled there.

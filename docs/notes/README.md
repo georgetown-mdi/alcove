@@ -33,6 +33,7 @@ a restatement.
 | [cascade-fan-out.md](cascade-fan-out.md) | Fan-out under the cascade strategy | built |
 | [chunked-aead-envelope.md](chunked-aead-envelope.md) | The chunked AEAD envelope's measurements | built |
 | [claude-md-spawn-cost.md](claude-md-spawn-cost.md) | CLAUDE.md's per-spawn cost and its split | built |
+| [cli-warning-inventory.md](cli-warning-inventory.md) | Every CLI warning site, and its proposed disposition | open |
 | [cli-webrtc-attempt-cycle.md](cli-webrtc-attempt-cycle.md) | The CLI's WebRTC partner wait in bounded attempts | built |
 | [cli-webrtc-stack.md](cli-webrtc-stack.md) | The CLI's WebRTC library | built |
 | [cloudflare-turn-sizing.md](cloudflare-turn-sizing.md) | Two relayed runs through Cloudflare TURN | measured |
