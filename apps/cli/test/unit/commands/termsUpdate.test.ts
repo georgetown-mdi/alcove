@@ -530,9 +530,7 @@ describe("the file alcove update saves the update to", () => {
     expect(oneLine).toContain("The terms update was not saved to a file");
     expect(oneLine).toContain(SAVED_NAME);
     expect(oneLine).toContain("it already exists");
-    expect(oneLine).toContain(
-      "Send your partner the update printed on stdout instead.",
-    );
+    expect(oneLine).toContain("Send your partner the update text instead.");
   });
 
   test.skipIf(process.platform === "win32")(

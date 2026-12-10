@@ -82,7 +82,7 @@ function saveUpdateFileOrWarn(
   } catch (err) {
     log.warn(
       `The terms update was not saved to a file: ${sanitizeErrorForDisplay(err)}. ` +
-        "Send your partner the update printed on stdout instead.",
+        "Send your partner the update text instead.",
     );
     return undefined;
   }
