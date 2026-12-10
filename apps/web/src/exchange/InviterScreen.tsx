@@ -168,6 +168,7 @@ import {
   CONFIGURATION_SAVE_UNAVAILABLE,
   OPENED_SIGNALING_SERVER_UNREADABLE,
   REOPEN_CONFIGURATION_LABEL,
+  configurationRewritten,
   configurationSaveShown,
   configurationSaveState,
   connectionSettingsHeldNotice,
@@ -615,8 +616,10 @@ export function InviterScreen() {
     };
   }, []);
 
-  // Each open and each close of the mounted configuration starts a generation.
-  // What an action on the opened configuration reached is shown only under the
+  // Each open and each close of the mounted configuration starts a generation,
+  // and so does each answer after which the console may have written it and
+  // opened it again: a written save, a made update and an applied one. What
+  // an action on the opened configuration reached is shown only under the
   // generation it started in; the ref is the one an answer arriving later
   // compares against.
   const configurationGeneration = useRef(0);
@@ -718,6 +721,7 @@ export function InviterScreen() {
     const sent = currentHandBack;
     setConfigurationSave({ status: "saving" });
     const answer = await saveOpenedConfiguration(sent);
+    if (configurationRewritten(answer)) nextConfigurationGeneration();
     setConfigurationSave(configurationSaveState(answer, sent));
   }
 
@@ -891,10 +895,14 @@ export function InviterScreen() {
     termsUpdateGeneration.current += 1;
     setTermsUpdate(CONSOLE_TERMS_UPDATE_IDLE);
   }, [mountedConfiguration.status, openedTermsEdited]);
+  // A made update may rewrite alcove.yaml, which the console then opens
+  // again, so it starts a configuration generation, as an applied update
+  // does: a list of changes held from before is dropped and asked for again.
   async function makeTermsUpdate(): Promise<void> {
     const generation = termsUpdateGeneration.current;
     setTermsUpdate({ status: "making" });
     const outcome = await makeConsoleTermsUpdate();
+    if (outcome.kind === "made") nextConfigurationGeneration();
     if (outcome.kind === "made" && outcome.file.written)
       setTermsUpdateFilesListed((listed) => listed + 1);
     if (generation !== termsUpdateGeneration.current) return;
@@ -968,19 +976,33 @@ export function InviterScreen() {
     termsUpdateSource,
     shownConfigurationGeneration,
   );
-  const termsApplyText = termsApplyUpdate(termsPreviewShown);
+  const termsApplyRequest = termsApplyUpdate(termsPreviewShown);
+  // A `preview-changed` answer replaces the held list with the one the
+  // console's check just listed, in the same update that ends the apply, so
+  // Apply is offered again only beside that list.
   async function applyTermsUpdate(): Promise<void> {
     if (termsApplyInFlight.current) return;
     const source = termsUpdateSource;
-    const update = termsApplyText;
-    if (source === undefined || update === undefined) return;
+    const request = termsApplyRequest;
+    if (source === undefined || request === undefined) return;
     termsApplyInFlight.current = true;
     setTermsApplying(true);
     const generation = configurationGeneration.current;
-    const outcome = await applyConsoleTermsUpdate(update);
+    const outcome = await applyConsoleTermsUpdate(request);
     termsApplyInFlight.current = false;
-    setTermsApplying(false);
     const onTime = generation === configurationGeneration.current;
+    if (outcome.kind === "preview-changed" && onTime)
+      setTermsPreview({
+        source,
+        generation,
+        outcome: {
+          kind: "preview",
+          preview: outcome.preview,
+          update: outcome.update,
+          previewDigest: outcome.previewDigest,
+        },
+      });
+    setTermsApplying(false);
     if (outcome.kind !== "applied") {
       if (onTime)
         setTermsApply({ state: { status: "done", outcome }, generation });
@@ -1054,6 +1076,7 @@ export function InviterScreen() {
     const answer = await saveOpenedConfigurationSettings(
       changedOwnSettings(openedOwnSettings, sent, { termsAsOpened }),
     );
+    if (configurationRewritten(answer)) nextConfigurationGeneration();
     if (answer.kind === "written")
       dispatch({
         type: "opened-settings-saved",

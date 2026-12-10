@@ -8,6 +8,7 @@ import { partnerOriginText, snakeizeKeys } from "@alcove/core";
 
 import { ConsoleShuttingDownError, JobManager } from "@jobs/jobManager";
 import { MAX_TERMS_APPLY_BODY_BYTES } from "@jobs/routeSupport";
+import { termsPreviewDigest } from "@jobs/pastedTermsApply";
 
 import { route as ApplyTermsRoute } from "../../../server/console/routes/config/apply-terms";
 
@@ -26,6 +27,17 @@ type Handler = (ctx: {
 }) => unknown;
 
 const PASTED = "\n  eyJraW5kIjoidGVybXMtdXBkYXRlIn0.bWFjLXRhZw\n";
+
+/** The digest of the change list the stub's dry run prints by default. */
+const NO_CHANGE_DIGEST = termsPreviewDigest(
+  `${JSON.stringify({ version: 1, otherTerms: [], stated: ["linkage terms: no change"] })}\n`,
+);
+
+/** An apply body for the pasted text and the stub's default list. */
+const APPLY_BODY = JSON.stringify({
+  update: PASTED,
+  previewDigest: NO_CHANGE_DIGEST,
+});
 
 const roots: Array<string> = [];
 
@@ -87,15 +99,54 @@ async function post(body: string): Promise<Response> {
 }
 
 describe("POST /api/jobs/config/apply-terms", () => {
-  test("passes the pasted text to the manager as it was pasted", async () => {
+  test("passes the pasted text and the preview's digest to the manager as sent", async () => {
     const manager = seedManager();
     const apply = vi
       .spyOn(manager, "applyTermsUpdate")
       .mockResolvedValue({ kind: "applied" });
-    const response = await post(JSON.stringify({ update: PASTED }));
+    const response = await post(APPLY_BODY);
     expect(response.status).toBe(200);
     expect(await response.json()).toStrictEqual({ status: "applied" });
-    expect(apply).toHaveBeenCalledWith(PASTED);
+    expect(apply).toHaveBeenCalledWith({
+      update: PASTED,
+      previewDigest: NO_CHANGE_DIGEST,
+    });
+  });
+
+  test("applies where the check before the apply lists the preview's changes", async () => {
+    const log = path.join(tempDataRoot("apply-route-log"), "apply.log");
+    roots.push(path.dirname(log));
+    fs.mkdirSync(path.dirname(log), { recursive: true });
+    seedManager({ STUB_APPLY_LOG_FILE: log }).openMountedConfiguration();
+    const response = await post(APPLY_BODY);
+    expect(await response.json()).toStrictEqual({ status: "applied" });
+    const children = fs.readFileSync(log, "utf8").trim().split("\n");
+    expect(children).toHaveLength(2);
+    expect(children[0]).toContain("--dry-run");
+    expect(children[1]).toContain("--consent-to-terms");
+  });
+
+  test("answers preview-changed with the check's list where it differs, and runs no apply child", async () => {
+    const log = path.join(tempDataRoot("apply-route-log"), "apply.log");
+    roots.push(path.dirname(log));
+    fs.mkdirSync(path.dirname(log), { recursive: true });
+    seedManager({
+      STUB_APPLY_LOG_FILE: log,
+      STUB_APPLY_DRY_RUN_STATES_CONFIG: "1",
+    }).openMountedConfiguration();
+    const response = await post(APPLY_BODY);
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(body.status).toBe("preview-changed");
+    expect(body.update).toBe(PASTED);
+    expect(body.previewDigest).toMatch(/^[0-9a-f]{64}$/);
+    expect(body.previewDigest).not.toBe(NO_CHANGE_DIGEST);
+    expect((body.changes as { stated: Array<string> }).stated).toEqual([
+      expect.stringMatching(/^configuration [0-9a-f]{64}$/),
+    ]);
+    const children = fs.readFileSync(log, "utf8").trim().split("\n");
+    expect(children).toHaveLength(1);
+    expect(children[0]).toContain("--dry-run");
   });
 
   test("refuses a chosen file's name, even one in the working folder: Apply sends the text its preview checked", async () => {
@@ -124,7 +175,7 @@ describe("POST /api/jobs/config/apply-terms", () => {
         "partner made it. Nothing was changed. Ask your partner to send it " +
         "again.\n",
     }).openMountedConfiguration();
-    const response = await post(JSON.stringify({ update: PASTED }));
+    const response = await post(APPLY_BODY);
     expect(response.status).toBe(200);
     const body = (await response.json()) as Record<string, unknown>;
     expect(body.status).toBe("refused");
@@ -134,14 +185,32 @@ describe("POST /api/jobs/config/apply-terms", () => {
 
   test.each([
     ["not JSON", "update"],
-    ["no update", JSON.stringify({})],
-    ["an update that is not a string", JSON.stringify({ update: 1 })],
-    ["another field", JSON.stringify({ update: PASTED, force: true })],
-    ["an array", JSON.stringify([PASTED])],
+    ["no update", JSON.stringify({ previewDigest: NO_CHANGE_DIGEST })],
+    ["the text without a digest", JSON.stringify({ update: PASTED })],
+    [
+      "a digest that is not one",
+      JSON.stringify({ update: PASTED, previewDigest: "A".repeat(64) }),
+    ],
+    [
+      "an update that is not a string",
+      JSON.stringify({ update: 1, previewDigest: NO_CHANGE_DIGEST }),
+    ],
+    [
+      "another field",
+      JSON.stringify({
+        update: PASTED,
+        previewDigest: NO_CHANGE_DIGEST,
+        force: true,
+      }),
+    ],
+    ["an array", JSON.stringify([PASTED, NO_CHANGE_DIGEST])],
     ["a file name", JSON.stringify({ updateFile: "update.txt" })],
     [
-      "a file name beside the text",
-      JSON.stringify({ update: PASTED, updateFile: "update.txt" }),
+      "a file name beside the digest",
+      JSON.stringify({
+        updateFile: "update.txt",
+        previewDigest: NO_CHANGE_DIGEST,
+      }),
     ],
   ])("refuses a body that is %s, running nothing", async (_name, body) => {
     const apply = vi.spyOn(seedManager(), "applyTermsUpdate");
@@ -152,7 +221,10 @@ describe("POST /api/jobs/config/apply-terms", () => {
   test("refuses a body over its cap, running nothing", async () => {
     const apply = vi.spyOn(seedManager(), "applyTermsUpdate");
     const update = "A".repeat(MAX_TERMS_APPLY_BODY_BYTES);
-    expect((await post(JSON.stringify({ update }))).status).toBe(413);
+    expect(
+      (await post(JSON.stringify({ update, previewDigest: NO_CHANGE_DIGEST })))
+        .status,
+    ).toBe(413);
     expect(apply).not.toHaveBeenCalled();
   });
 
@@ -179,9 +251,36 @@ describe("POST /api/jobs/config/apply-terms", () => {
       200,
       { status: "refused", cliMessage: null },
     ],
+    [
+      {
+        kind: "preview-changed",
+        preview: {
+          delta: {
+            received: { added: ["county"], removed: [] },
+            sent: undefined,
+            partnerDeduplicate: undefined,
+            otherTerms: [],
+          },
+          stated: [],
+        },
+        previewDigest: "b".repeat(64),
+        update: PASTED,
+      },
+      200,
+      {
+        status: "preview-changed",
+        changes: {
+          received: { added: ["county"], removed: [] },
+          otherTerms: [],
+          stated: [],
+        },
+        update: PASTED,
+        previewDigest: "b".repeat(64),
+      },
+    ],
   ])("maps %o to %i", async (result, status, body) => {
     vi.spyOn(seedManager(), "applyTermsUpdate").mockResolvedValue(result);
-    const response = await post(JSON.stringify({ update: PASTED }));
+    const response = await post(APPLY_BODY);
     expect(response.status).toBe(status);
     const text = await response.text();
     expect(text === "" ? null : (JSON.parse(text) as unknown)).toEqual(body);
@@ -191,6 +290,6 @@ describe("POST /api/jobs/config/apply-terms", () => {
     vi.spyOn(seedManager(), "applyTermsUpdate").mockRejectedValue(
       new ConsoleShuttingDownError(),
     );
-    expect((await post(JSON.stringify({ update: PASTED }))).status).toBe(503);
+    expect((await post(APPLY_BODY)).status).toBe(503);
   });
 });

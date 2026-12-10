@@ -10,6 +10,7 @@
  * invocation".
  */
 
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -55,12 +56,12 @@ export type PastedTermsApplyChildResult =
 
 /**
  * How the preview child ended: `preview` when it exited 0 and printed a
- * change list this reader takes; `failed` also where it printed none, or one
- * past its cap or outside its shape; otherwise as for
- * {@link PastedTermsApplyChildResult}.
+ * change list this reader takes, with the {@link termsPreviewDigest} of the
+ * line; `failed` also where it printed none, or one past its cap or outside
+ * its shape; otherwise as for {@link PastedTermsApplyChildResult}.
  */
 export type PastedTermsPreviewChildResult =
-  | { kind: "preview"; preview: TermsUpdatePreview }
+  | { kind: "preview"; preview: TermsUpdatePreview; previewDigest: string }
   | { kind: "refused"; stderrTail: PartnerOriginText | null }
   | { kind: "timeout" }
   | { kind: "failed" };
@@ -125,6 +126,24 @@ export function pastedTermsPreviewArgv(
   ];
 }
 
+/** A preview child's stdout without the line break that ends its line. */
+function previewLineOf(stdout: string): string {
+  return stdout.endsWith("\n") ? stdout.slice(0, -1) : stdout;
+}
+
+/**
+ * The SHA-256, in lowercase hex, of the line a preview child printed, which
+ * {@link termsPreviewOfStdout} took: the CLI prints the same line for the
+ * same update against the same files, so an equal digest is an equal list.
+ *
+ * @internal exported for testing
+ */
+export function termsPreviewDigest(stdout: string): string {
+  return createHash("sha256")
+    .update(previewLineOf(stdout), "utf8")
+    .digest("hex");
+}
+
 /**
  * The change list a preview child printed, or undefined unless stdout is
  * one line holding a {@link TermsUpdatePreview} of the version this reader
@@ -135,7 +154,7 @@ export function pastedTermsPreviewArgv(
 export function termsPreviewOfStdout(
   stdout: string,
 ): TermsUpdatePreview | undefined {
-  const line = stdout.endsWith("\n") ? stdout.slice(0, -1) : stdout;
+  const line = previewLineOf(stdout);
   if (line.length === 0 || line.includes("\n")) return undefined;
   let parsed: unknown;
   try {
@@ -229,9 +248,13 @@ export async function runPastedTermsPreview(
     (stdout) => {
       const preview =
         stdout === undefined ? undefined : termsPreviewOfStdout(stdout);
-      return preview === undefined
+      return stdout === undefined || preview === undefined
         ? { kind: "failed" as const }
-        : { kind: "preview" as const, preview };
+        : {
+            kind: "preview" as const,
+            preview,
+            previewDigest: termsPreviewDigest(stdout),
+          };
     },
   );
 }

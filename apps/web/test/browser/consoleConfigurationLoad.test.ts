@@ -249,6 +249,17 @@ function previewLineFor(text: string): string {
   return `linkage terms: no change (${text.trim()})`;
 }
 
+/** The digest the stubbed preview of `given` answers: 64 hex digits from an
+ * FNV-1a hash of it, so each update's list has its own. */
+function previewDigestFor(given: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < given.length; index += 1) {
+    hash ^= given.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0").repeat(8);
+}
+
 /** What `POST /api/jobs/config/preview-terms` answers: the answer a test set
  * for the pasted text, else a list naming it; each request is held on the
  * `gate` set when it arrived. `texts` is each text asked for, in order. */
@@ -377,9 +388,14 @@ function stubConfigRoute(
                 status: "preview",
                 changes: { otherTerms: [], stated: [previewLineFor(given)] },
                 update: checked,
+                previewDigest: previewDigestFor(given),
               }
             : set.status === "preview"
-              ? { update: checked, ...set }
+              ? {
+                  update: checked,
+                  previewDigest: previewDigestFor(given),
+                  ...set,
+                }
               : set;
         return (previewTermsRoute.gate ?? Promise.resolve()).then(() =>
           json(previewAnswer),
@@ -1589,6 +1605,98 @@ describe("the review step of an opened configuration's run", () => {
     expect(applyTermsRoute.requests).toBe(0);
   });
 
+  test("an apply the console checked again shows the new list in place of the old, and Apply sends that list's digest", async () => {
+    await goToReview();
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    await expect.element(applyButton()).toBeEnabled();
+    const NEW_LINE = "columns you send: change (alcove.yaml was rewritten)";
+    const NEW_DIGEST = "e".repeat(64);
+    const changed = {
+      changes: { otherTerms: [], stated: [NEW_LINE] },
+      previewDigest: NEW_DIGEST,
+    };
+    applyTermsRoute.answers.push({
+      status: "preview-changed",
+      update: "PASTED-UPDATE",
+      ...changed,
+    });
+    previewTermsRoute.answers.set("PASTED-UPDATE", {
+      status: "preview",
+      ...changed,
+    });
+    const releaseApply = holdApplyTerms();
+    await applyButton().click();
+    await expect.poll(() => applyTermsRoute.requests).toBe(1);
+    expect(applyTermsRoute.bodies[0]).toStrictEqual({
+      update: "PASTED-UPDATE",
+      previewDigest: previewDigestFor("PASTED-UPDATE"),
+    });
+    expect(app.container.textContent).not.toContain(NEW_LINE);
+    // The check the page asks for once the apply ends is held, so the list
+    // and Apply shown come from the apply's own answer.
+    const releasePreview = holdPreviewTerms();
+    await releaseApply();
+    await expect
+      .element(
+        page
+          .getByRole("group", { name: TERMS_PREVIEW_LEAD })
+          .getByText(NEW_LINE),
+      )
+      .toBeInTheDocument();
+    expect(app.container.textContent).not.toContain(
+      previewLineFor("PASTED-UPDATE"),
+    );
+    await expect
+      .element(page.getByText(TERMS_APPLY_NOT_APPLIED_TEXT["preview-changed"]))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeEnabled();
+    await releasePreview();
+    await applyButton().click();
+    await expect
+      .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+      .toBeInTheDocument();
+    expect(applyTermsRoute.bodies[1]).toStrictEqual({
+      update: "PASTED-UPDATE",
+      previewDigest: NEW_DIGEST,
+    });
+  });
+
+  test("a made terms update drops the list held for the pasted text and checks it again", async () => {
+    await goToReview();
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    await expect
+      .element(page.getByText(previewLineFor("PASTED-UPDATE")))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeEnabled();
+    expect(previewTermsRoute.texts).toEqual(["PASTED-UPDATE"]);
+    const release = holdPreviewTerms();
+    await page.getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL }).click();
+    await expect
+      .element(page.getByRole("button", { name: "Show full update" }))
+      .toBeInTheDocument();
+    await expect
+      .element(statusSaying(TERMS_PREVIEW_CHECKING_TEXT))
+      .toBeInTheDocument();
+    expect(app.container.textContent).not.toContain(
+      previewLineFor("PASTED-UPDATE"),
+    );
+    await expect.element(applyButton()).toBeDisabled();
+    await expect
+      .poll(() => previewTermsRoute.texts)
+      .toEqual(["PASTED-UPDATE", "PASTED-UPDATE"]);
+    await release();
+    await expect
+      .element(page.getByText(previewLineFor("PASTED-UPDATE")))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeEnabled();
+  });
+
   /** A file the terms update browse lists. */
   const UPDATE_FILE = "terms-update-20261209T183307Z.txt";
 
@@ -1636,7 +1744,10 @@ describe("the review step of an opened configuration's run", () => {
       .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
       .toBeInTheDocument();
     expect(applyTermsRoute.bodies).toStrictEqual([
-      { update: fileTextOf(UPDATE_FILE) },
+      {
+        update: fileTextOf(UPDATE_FILE),
+        previewDigest: previewDigestFor(`file:${UPDATE_FILE}`),
+      },
     ]);
     await expect
       .element(useFileButton())

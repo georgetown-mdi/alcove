@@ -112,6 +112,12 @@ export const NODE_CRYPTO_USES = [
     reason: "a unique name for a write probe file",
   },
   {
+    file: "apps/web/src/jobs/pastedTermsApply.ts",
+    members: ["createHash"],
+    reason:
+      "a digest identifying the change list a terms update preview printed, which the apply compares",
+  },
+  {
     file: "apps/web/src/jobs/relayCheck.ts",
     members: ["createHash"],
     reason: "a digest naming the configuration a relay check ran against",

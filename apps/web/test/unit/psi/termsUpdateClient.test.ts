@@ -17,6 +17,12 @@ const UPDATE = "eyJraW5kIjoidGVybXMtdXBkYXRlIn0.bWFjLXRhZw";
 
 const PASTED_UPDATE = { kind: "pasted", update: UPDATE } as const;
 
+/** A preview's digest, as the console answers it. */
+const DIGEST = "0123456789abcdef".repeat(4);
+
+/** Another preview's digest. */
+const OTHER_DIGEST = "f".repeat(64);
+
 /** The file a made update was written to, as the console answers it. */
 const WRITTEN = { name: "terms-update-20261209T183307Z.txt", written: true };
 
@@ -159,25 +165,87 @@ describe("makeConsoleTermsUpdate", () => {
 });
 
 describe("applyConsoleTermsUpdate", () => {
-  test("posts the text it is given, and only that", async () => {
+  test("posts the text and the preview's digest it is given, and only those", async () => {
     const checked = `\n  ${UPDATE}\r\n\n`;
     let seen: { url: string; init: RequestInit | undefined } | undefined;
-    await applyConsoleTermsUpdate(checked, (input, init) => {
-      seen = { url: String(input), init };
-      return Promise.resolve(new Response(null, { status: 409 }));
-    });
+    await applyConsoleTermsUpdate(
+      { update: checked, previewDigest: DIGEST },
+      (input, init) => {
+        seen = { url: String(input), init };
+        return Promise.resolve(new Response(null, { status: 409 }));
+      },
+    );
     expect(seen?.url).toBe("/api/jobs/config/apply-terms");
     expect(seen?.init?.method).toBe("POST");
     expect(JSON.parse(String(seen?.init?.body))).toStrictEqual({
       update: checked,
+      previewDigest: DIGEST,
     });
   });
+
+  const CHANGED = {
+    received: { added: ["county"], removed: [] },
+    otherTerms: [],
+    stated: [],
+  };
 
   test.each<[string, typeof fetch, unknown]>([
     [
       "an applied update",
       answering({ status: "applied" }),
       { kind: "applied" },
+    ],
+    [
+      "a changed list, with its digest",
+      answering({
+        status: "preview-changed",
+        changes: CHANGED,
+        update: UPDATE,
+        previewDigest: OTHER_DIGEST,
+      }),
+      {
+        kind: "preview-changed",
+        preview: {
+          delta: {
+            received: CHANGED.received,
+            sent: undefined,
+            partnerDeduplicate: undefined,
+            otherTerms: [],
+          },
+          stated: [],
+        },
+        update: UPDATE,
+        previewDigest: OTHER_DIGEST,
+      },
+    ],
+    [
+      "a changed list of another text than the one sent",
+      answering({
+        status: "preview-changed",
+        changes: CHANGED,
+        update: `${UPDATE}A`,
+        previewDigest: OTHER_DIGEST,
+      }),
+      { kind: "error" },
+    ],
+    [
+      "a changed list with no digest",
+      answering({
+        status: "preview-changed",
+        changes: CHANGED,
+        update: UPDATE,
+      }),
+      { kind: "error" },
+    ],
+    [
+      "a changed list holding a control character",
+      answering({
+        status: "preview-changed",
+        changes: { ...CHANGED, stated: ["\u001b[31mred"] },
+        update: UPDATE,
+        previewDigest: OTHER_DIGEST,
+      }),
+      { kind: "error" },
     ],
     [
       "a refusal with the CLI's message",
@@ -215,7 +283,12 @@ describe("applyConsoleTermsUpdate", () => {
     ["no answer", failing, { kind: "error" }],
     ["an unknown status", answering({ status: "made" }), { kind: "error" }],
   ])("%s", async (_name, fetchImpl, outcome) => {
-    expect(await applyConsoleTermsUpdate(UPDATE, fetchImpl)).toEqual(outcome);
+    expect(
+      await applyConsoleTermsUpdate(
+        { update: UPDATE, previewDigest: DIGEST },
+        fetchImpl,
+      ),
+    ).toEqual(outcome);
   });
 });
 
@@ -266,8 +339,13 @@ describe("previewConsoleTermsUpdate", () => {
 
   test.each<[string, typeof fetch, unknown]>([
     [
-      "a listed preview, with the text it checked",
-      answering({ status: "preview", changes: CHANGES, update: UPDATE }),
+      "a listed preview, with the text it checked and its digest",
+      answering({
+        status: "preview",
+        changes: CHANGES,
+        update: UPDATE,
+        previewDigest: DIGEST,
+      }),
       {
         kind: "preview",
         preview: {
@@ -280,16 +358,37 @@ describe("previewConsoleTermsUpdate", () => {
           stated: CHANGES.stated,
         },
         update: UPDATE,
+        previewDigest: DIGEST,
       },
     ],
     [
       "a listed preview naming no text it checked",
-      answering({ status: "preview", changes: CHANGES }),
+      answering({ status: "preview", changes: CHANGES, previewDigest: DIGEST }),
+      { kind: "error" },
+    ],
+    [
+      "a listed preview with no digest",
+      answering({ status: "preview", changes: CHANGES, update: UPDATE }),
+      { kind: "error" },
+    ],
+    [
+      "a listed preview whose digest is not one",
+      answering({
+        status: "preview",
+        changes: CHANGES,
+        update: UPDATE,
+        previewDigest: DIGEST.toUpperCase(),
+      }),
       { kind: "error" },
     ],
     [
       "a listed preview whose text is not a string",
-      answering({ status: "preview", changes: CHANGES, update: 7 }),
+      answering({
+        status: "preview",
+        changes: CHANGES,
+        update: 7,
+        previewDigest: DIGEST,
+      }),
       { kind: "error" },
     ],
     [
@@ -298,6 +397,7 @@ describe("previewConsoleTermsUpdate", () => {
         status: "preview",
         changes: CHANGES,
         update: "A".repeat(MAX_TERMS_UPDATE_TEXT_LENGTH + 1),
+        previewDigest: DIGEST,
       }),
       { kind: "error" },
     ],
@@ -306,6 +406,8 @@ describe("previewConsoleTermsUpdate", () => {
       answering({
         status: "preview",
         changes: { ...CHANGES, stated: ["\u001b[31mred"] },
+        update: UPDATE,
+        previewDigest: DIGEST,
       }),
       { kind: "error" },
     ],

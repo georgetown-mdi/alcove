@@ -178,14 +178,16 @@ import type {
 } from "@jobContract/intentSchemas";
 
 import type {
+  JobTermsApplyRequest,
+  TermsUpdateFileAnswer,
+  TermsUpdateFileStatus,
+  TermsUpdatePreview,
+  TermsUpdateSource,
+} from "@jobContract/termsUpdate";
+import type {
   PastedTermsApplyChildResult,
   PastedTermsPreviewChildResult,
 } from "./pastedTermsApply";
-import type {
-  TermsUpdateFileAnswer,
-  TermsUpdateFileStatus,
-  TermsUpdateSource,
-} from "@jobContract/termsUpdate";
 import type { TermsProposalApplyResult } from "./termsProposal";
 import type { TermsUpdateChildResult } from "./termsUpdateChild";
 
@@ -423,11 +425,20 @@ export type TermsUpdateMakeResult =
 
 /**
  * How applying a terms update a preview listed to the opened configuration
- * ended ({@link JobManager.applyTermsUpdate}): the child's own result, or
- * why nothing ran, as for {@link TermsUpdateMakeResult}.
+ * ended ({@link JobManager.applyTermsUpdate}): the apply child's own result;
+ * the check just before it where that check did not list the changes, and
+ * `preview-changed`, with the list it did, where it listed others than the
+ * preview sent; or why nothing ran, as for {@link TermsUpdateMakeResult}.
  */
 export type PastedTermsApplyResult =
   | PastedTermsApplyChildResult
+  | Exclude<PastedTermsPreviewChildResult, { kind: "preview" }>
+  | {
+      kind: "preview-changed";
+      preview: TermsUpdatePreview;
+      previewDigest: string;
+      update: string;
+    }
   | { kind: "busy" | "exchange-running" | "configuration-changed" };
 
 /**
@@ -3306,12 +3317,18 @@ export class JobManager {
    * console passes the text on unread. It runs as the run's proposal apply
    * does, under the same claim on those files ({@link applyTermsProposal}),
    * and nothing runs under the conditions {@link makeTermsUpdate} refuses.
-   * An applied update is opened again from the written file, as a made
-   * update is.
+   * Under that claim, the update is first checked again as
+   * {@link previewTermsUpdate} checks it, and applied only where that check
+   * prints the line whose digest the request sent: a file changed since the
+   * preview answers `preview-changed` with the new list. An applied update
+   * is opened again from the written file, as a made update is.
    *
    * @throws {ConsoleShuttingDownError} after {@link shutdown}.
    */
-  async applyTermsUpdate(update: string): Promise<PastedTermsApplyResult> {
+  async applyTermsUpdate({
+    update,
+    previewDigest,
+  }: JobTermsApplyRequest): Promise<PastedTermsApplyResult> {
     if (this.shuttingDown) throw new ConsoleShuttingDownError();
     if (this.workingFolderFilesHolder() !== undefined) return { kind: "busy" };
     if (this.exchangeRunning()) return { kind: "exchange-running" };
@@ -3325,7 +3342,7 @@ export class JobManager {
     const keyPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.key);
     if (configPath === null || keyPath === null) return { kind: "failed" };
     return this.runSingleFlight("termsApply", async (stop) => {
-      const result = await runPastedTermsApply({
+      const childArgs = {
         binaryPath: this.binaryPath,
         configPath,
         keyPath,
@@ -3333,7 +3350,20 @@ export class JobManager {
         cwd: this.dataRoot,
         ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
         stop,
-      });
+      };
+      const checked = await runPastedTermsPreview(childArgs);
+      if (checked.kind !== "preview") return checked;
+      if (stop.signal.aborted) return { kind: "failed" };
+      if (!mountedConfigurationUnchanged(this.dataRoot, opened.source))
+        return { kind: "configuration-changed" };
+      if (checked.previewDigest !== previewDigest)
+        return {
+          kind: "preview-changed",
+          preview: checked.preview,
+          previewDigest: checked.previewDigest,
+          update,
+        };
+      const result = await runPastedTermsApply(childArgs);
       if (result.kind === "applied") this.reopenWhereWritten(opened.source);
       return result;
     });

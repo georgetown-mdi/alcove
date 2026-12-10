@@ -4,6 +4,7 @@ import {
   TERMS_UPDATE_EXCHANGE_RUNNING_REASON,
   TERMS_UPDATE_FILE_NAME_PATTERN,
   isEncodedTermsUpdate,
+  isTermsPreviewDigest,
   termsPreviewRequestOf,
   termsUpdatePreviewOf,
 } from "@jobContract/termsUpdate";
@@ -126,12 +127,24 @@ export async function makeConsoleTermsUpdate(
   return { kind: "error" };
 }
 
+/** A list of the changes a check of `update` printed, and the digest of the
+ * line it printed them on, which an apply of that list sends. */
+export interface TermsListedPreview {
+  preview: TermsUpdatePreview;
+  update: string;
+  previewDigest: string;
+}
+
 /**
  * How asking the console to apply the text of a terms update a preview
  * listed to the opened configuration ended
  * (`POST /api/jobs/config/apply-terms`, docs/spec/SERVER_JOB_API.md,
  * Applying a pasted terms update):
  * - `applied`: `alcove apply` wrote the partner's terms to `alcove.yaml`.
+ * - `preview-changed`: the console checked the update again just before
+ *   applying it and the check listed other changes than the preview sent, so
+ *   nothing was applied; `preview` is the new list, of the same `update`,
+ *   which an apply sends with `previewDigest`.
  * - `refused`: it refused and changed nothing; `cliMessage` is its message,
  *   raw as for {@link TermsUpdateOutcome}, or null.
  * - `configuration-changed`, `exchange-running`, `busy`, `error`: as for
@@ -139,6 +152,7 @@ export async function makeConsoleTermsUpdate(
  */
 export type TermsApplyOutcome =
   | { kind: "applied" }
+  | ({ kind: "preview-changed" } & TermsListedPreview)
   | { kind: "refused"; cliMessage: string | null }
   | {
       kind: "configuration-changed" | "exchange-running" | "busy" | "error";
@@ -150,8 +164,8 @@ export type TermsApplyOutcome =
  * (`POST /api/jobs/config/preview-terms`, docs/spec/SERVER_JOB_API.md,
  * Previewing a pasted terms update):
  * - `preview`: `alcove apply --dry-run` listed the changes, each string the
- *   CLI's escaped text, of `update`, the text it checked; nothing was
- *   written.
+ *   CLI's escaped text, of `update`, the text it checked, which an apply
+ *   sends with `previewDigest`; nothing was written.
  * - `file-unavailable`: the chosen file is no longer in the working folder,
  *   or is not one the console offers, so nothing ran.
  * - `file-too-large`: the chosen file is longer than an update can be, so
@@ -160,7 +174,7 @@ export type TermsApplyOutcome =
  *   as for {@link TermsApplyOutcome}, a request aborted included in `error`.
  */
 export type TermsPreviewOutcome =
-  | { kind: "preview"; preview: TermsUpdatePreview; update: string }
+  | ({ kind: "preview" } & TermsListedPreview)
   | { kind: "refused"; cliMessage: string | null }
   | {
       kind:
@@ -244,36 +258,55 @@ export async function previewConsoleTermsUpdate(
   );
   if (!isRecord(body)) return { kind: "error" };
   if (body.status === "preview") {
-    const preview = termsUpdatePreviewOf(body.changes);
-    const { update } = body;
-    return preview === undefined ||
-      typeof update !== "string" ||
-      update.length > MAX_TERMS_UPDATE_TEXT_LENGTH
+    const listed = listedPreviewOf(body);
+    return listed === undefined
       ? { kind: "error" }
-      : { kind: "preview", preview, update };
+      : { kind: "preview", ...listed };
   }
   if (body.status === "file-unavailable" || body.status === "file-too-large")
     return { kind: body.status };
   return sharedOutcomeOf(body) ?? { kind: "error" };
 }
 
-/** Ask the console to run `alcove apply` on `update`, the text a preview
- * listed, against the working folder's files. */
+/** The list a `preview` or `preview-changed` answer states, or undefined
+ * where any part of it is not the shape and bound the console answers. */
+function listedPreviewOf(
+  body: Record<string, unknown>,
+): TermsListedPreview | undefined {
+  const preview = termsUpdatePreviewOf(body.changes);
+  const { update, previewDigest } = body;
+  return preview === undefined ||
+    typeof update !== "string" ||
+    update.length > MAX_TERMS_UPDATE_TEXT_LENGTH ||
+    !isTermsPreviewDigest(previewDigest)
+    ? undefined
+    : { preview, update, previewDigest };
+}
+
+/** Ask the console to run `alcove apply` on `request.update`, the text a
+ * preview listed, against the working folder's files, once its check just
+ * before the apply prints the line `request.previewDigest` names. */
 export async function applyConsoleTermsUpdate(
-  update: string,
+  request: JobTermsApplyRequest,
   fetchImpl: typeof fetch = fetch,
 ): Promise<TermsApplyOutcome> {
   const posted = await postTermsUpdateBody(
     "/api/jobs/config/apply-terms",
-    { update },
+    { update: request.update, previewDigest: request.previewDigest },
     fetchImpl,
   );
   if (posted.kind !== "response") return posted;
   const body = await readJsonOrNull(
     posted.response,
-    MAX_INVITATION_MINT_RESPONSE_BYTES,
+    MAX_TERMS_PREVIEW_RESPONSE_BYTES,
   );
   if (!isRecord(body)) return { kind: "error" };
   if (body.status === "applied") return { kind: "applied" };
+  if (body.status === "preview-changed") {
+    const listed = listedPreviewOf(body);
+    return listed === undefined || listed.update !== request.update
+      ? { kind: "error" }
+      : { kind: "preview-changed", ...listed };
+  }
   return sharedOutcomeOf(body) ?? { kind: "error" };
 }

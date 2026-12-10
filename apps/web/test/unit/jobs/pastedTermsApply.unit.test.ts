@@ -28,6 +28,7 @@ import {
   pastedTermsPreviewArgv,
   runPastedTermsApply,
   runPastedTermsPreview,
+  termsPreviewDigest,
   termsPreviewOfStdout,
 } from "@jobs/pastedTermsApply";
 import { MAX_TERMS_APPLY_BODY_BYTES } from "@jobs/routeSupport";
@@ -55,6 +56,30 @@ afterEach(() => {
 const PASTED = "\n  eyJraW5kIjoidGVybXMtdXBkYXRlIn0\n  .bWFjLXRhZw\r\n\n";
 
 const PASTED_SOURCE = { kind: "pasted", update: PASTED } as const;
+
+/** The change list the stub's dry run prints by default. */
+const NO_CHANGE_LINE = `${JSON.stringify({ version: 1, otherTerms: [], stated: ["linkage terms: no change"] })}\n`;
+
+/** An apply of the pasted text whose preview listed the stub's default
+ * list. */
+const PASTED_REQUEST = {
+  update: PASTED,
+  previewDigest: termsPreviewDigest(NO_CHANGE_LINE),
+};
+
+/** Each `apply` child the stub logged, by its mode. */
+function childrenLogged(logPath: string): Array<"dry-run" | "consent"> {
+  if (!fs.existsSync(logPath)) return [];
+  return fs
+    .readFileSync(logPath, "utf8")
+    .trim()
+    .split("\n")
+    .map((line) =>
+      (JSON.parse(line) as Array<string>).includes("--dry-run")
+        ? "dry-run"
+        : "consent",
+    );
+}
 
 /** What `alcove apply --log-level=warn` writes on stderr for an altered
  * update before it exits 64. */
@@ -264,6 +289,28 @@ describe("the pasted terms preview child", () => {
     expect(termsPreviewOfStdout(stdout)).toBeUndefined();
   });
 
+  test("the digest identifies the line read: the same line gives the same digest, any other line another", () => {
+    const line = dryRunLine({
+      received: { added: ["county"], removed: [] },
+      otherTerms: [],
+      stated: [],
+    });
+    expect(termsPreviewDigest(line)).toMatch(/^[0-9a-f]{64}$/);
+    expect(termsPreviewDigest(line)).toBe(termsPreviewDigest(line));
+    expect(termsPreviewDigest(line)).toBe(
+      termsPreviewDigest(line.slice(0, -1)),
+    );
+    expect(termsPreviewDigest(line)).not.toBe(
+      termsPreviewDigest(
+        dryRunLine({
+          received: { added: ["county", "zip"], removed: [] },
+          otherTerms: [],
+          stated: [],
+        }),
+      ),
+    );
+  });
+
   test("the stdout cap holds the longest change list the schema admits, so no list is cut", () => {
     // Each direction shows the configuration's list and the update's, each at
     // most MAX_PAYLOAD_ENTRIES names; every name, line and diagnostic is at its
@@ -313,6 +360,7 @@ describe("the pasted terms preview child", () => {
         },
         stated: ["linkage terms: no change"],
       },
+      previewDigest: termsPreviewDigest(NO_CHANGE_LINE),
     });
     const recorded = readRecord(record);
     expect(recorded.update).toBe(PASTED);
@@ -387,23 +435,22 @@ describe("previewing a pasted terms update against the opened configuration", ()
 
   test("is refused while an apply holds the working folder's files, running nothing", async () => {
     const root = mountedRoot();
-    const record = path.join(scratchDir("record"), "apply.json");
+    const log = path.join(scratchDir("log"), "apply.log");
     const manager = managerFor(root, {
       STUB_APPLY_DELAY_MS: "300",
-      STUB_APPLY_RECORD_FILE: record,
+      STUB_APPLY_LOG_FILE: log,
     });
     manager.openMountedConfiguration();
-    const applying = manager.applyTermsUpdate(PASTED);
-    await waitFor(() => fs.existsSync(record), {
+    const applying = manager.applyTermsUpdate(PASTED_REQUEST);
+    await waitFor(() => fs.existsSync(log), {
       timeoutMs: 5000,
-      message: "the apply child did not start",
+      message: "the apply's check did not start",
     });
-    fs.rmSync(record);
     expect(await manager.previewTermsUpdate(PASTED_SOURCE)).toEqual({
       kind: "busy",
     });
     expect((await applying).kind).toBe("applied");
-    expect(fs.existsSync(record)).toBe(false);
+    expect(childrenLogged(log)).toEqual(["dry-run", "consent"]);
   });
 
   test("is refused while a terms update is being made", async () => {
@@ -420,14 +467,20 @@ describe("previewing a pasted terms update against the opened configuration", ()
     expect((await making).kind).toBe("made");
   });
 
-  test("takes no claim on the files: an apply runs while a preview does", async () => {
+  test("takes no claim on the files: an update is made and an apply runs while a preview does, and the file they changed drops its list", async () => {
     const root = mountedRoot();
-    const manager = managerFor(root, { STUB_APPLY_DELAY_MS: "300" });
+    const manager = managerFor(root, {
+      STUB_APPLY_DELAY_MS: "300",
+      STUB_UPDATE_DELAY_MS: "0",
+      STUB_UPDATE_STDOUT: "eyJraW5kIjoidGVybXMtdXBkYXRlIn0.bWFjLXRhZw\n",
+      STUB_UPDATE_CONTENT: documentText("2026-12-09"),
+    });
     manager.openMountedConfiguration();
     const previewing = manager.previewTermsUpdate(PASTED_SOURCE);
-    const applying = manager.applyTermsUpdate(PASTED);
-    expect((await applying).kind).toBe("applied");
+    expect((await manager.makeTermsUpdate()).kind).toBe("made");
+    const applying = manager.applyTermsUpdate(PASTED_REQUEST);
     expect((await previewing).kind).toBe("configuration-changed");
+    expect((await applying).kind).toBe("applied");
   });
 
   test("runs nothing while a run is in progress, or where the file changed since it was opened", async () => {
@@ -485,7 +538,7 @@ describe("applying a pasted terms update to the opened configuration", () => {
     const record = path.join(scratchDir("record"), "apply.json");
     const manager = managerFor(root, { STUB_APPLY_RECORD_FILE: record });
     manager.openMountedConfiguration();
-    expect(await manager.applyTermsUpdate(PASTED)).toEqual({
+    expect(await manager.applyTermsUpdate(PASTED_REQUEST)).toEqual({
       kind: "applied",
     });
     const applied = readRecord(record);
@@ -504,6 +557,77 @@ describe("applying a pasted terms update to the opened configuration", () => {
     expect(path.dirname(path.dirname(updateFile))).not.toBe(root);
   });
 
+  test("checks the update again under its claim, and applies it where the check lists what the preview did", async () => {
+    const root = mountedRoot();
+    const log = path.join(scratchDir("log"), "apply.log");
+    const manager = managerFor(root, {
+      STUB_APPLY_LOG_FILE: log,
+      STUB_APPLY_DRY_RUN_STATES_CONFIG: "1",
+    });
+    manager.openMountedConfiguration();
+    const previewed = await manager.previewTermsUpdate(PASTED_SOURCE);
+    if (previewed.kind !== "preview") throw new Error("no preview listed");
+    expect(
+      await manager.applyTermsUpdate({
+        update: previewed.update,
+        previewDigest: previewed.previewDigest,
+      }),
+    ).toEqual({ kind: "applied" });
+    expect(childrenLogged(log)).toEqual(["dry-run", "dry-run", "consent"]);
+  });
+
+  test("an alcove.yaml a made update rewrote after the preview answers preview-changed with the new list, and applies nothing", async () => {
+    const root = mountedRoot();
+    const log = path.join(scratchDir("log"), "apply.log");
+    const manager = managerFor(root, {
+      STUB_APPLY_LOG_FILE: log,
+      STUB_APPLY_DRY_RUN_STATES_CONFIG: "1",
+      STUB_UPDATE_STDOUT: "eyJraW5kIjoidGVybXMtdXBkYXRlIn0.bWFjLXRhZw\n",
+      STUB_UPDATE_CONTENT: documentText("2026-12-09"),
+    });
+    manager.openMountedConfiguration();
+    const previewed = await manager.previewTermsUpdate(PASTED_SOURCE);
+    if (previewed.kind !== "preview") throw new Error("no preview listed");
+    expect((await manager.makeTermsUpdate()).kind).toBe("made");
+    const rewritten = fs.readFileSync(path.join(root, "alcove.yaml"), "utf8");
+    expect(rewritten).toBe(documentText("2026-12-09"));
+
+    const changed = await manager.applyTermsUpdate({
+      update: previewed.update,
+      previewDigest: previewed.previewDigest,
+    });
+    if (changed.kind !== "preview-changed")
+      throw new Error(`answered ${changed.kind}`);
+    expect(changed.update).toBe(PASTED);
+    expect(changed.previewDigest).not.toBe(previewed.previewDigest);
+    expect(changed.preview.stated).not.toEqual(previewed.preview.stated);
+    expect(childrenLogged(log)).toEqual(["dry-run", "dry-run"]);
+    expect(fs.readFileSync(path.join(root, "alcove.yaml"), "utf8")).toBe(
+      rewritten,
+    );
+
+    const repreviewed = await manager.previewTermsUpdate(PASTED_SOURCE);
+    expect(repreviewed).toEqual({
+      kind: "preview",
+      preview: changed.preview,
+      previewDigest: changed.previewDigest,
+      update: PASTED,
+    });
+    expect(
+      await manager.applyTermsUpdate({
+        update: changed.update,
+        previewDigest: changed.previewDigest,
+      }),
+    ).toEqual({ kind: "applied" });
+    expect(childrenLogged(log)).toEqual([
+      "dry-run",
+      "dry-run",
+      "dry-run",
+      "dry-run",
+      "consent",
+    ]);
+  });
+
   test("opens the written file again, so the next run and a save start from the partner's terms", async () => {
     const root = mountedRoot();
     const written = documentText("2026-12-09");
@@ -512,7 +636,9 @@ describe("applying a pasted terms update to the opened configuration", () => {
       STUB_DELAY_MS: "0",
     });
     manager.openMountedConfiguration();
-    expect((await manager.applyTermsUpdate(PASTED)).kind).toBe("applied");
+    expect((await manager.applyTermsUpdate(PASTED_REQUEST)).kind).toBe(
+      "applied",
+    );
     expect(fs.readFileSync(path.join(root, "alcove.yaml"), "utf8")).toBe(
       written,
     );
@@ -532,28 +658,39 @@ describe("applying a pasted terms update to the opened configuration", () => {
     expect(record.events.map(({ event }) => event.type)).toEqual(["result"]);
   });
 
-  test("a refusal answers the command's reason, changes nothing, and removes the update's file", async () => {
-    const root = mountedRoot();
-    const before = fs.readFileSync(path.join(root, "alcove.yaml"));
-    const record = path.join(scratchDir("record"), "apply.json");
-    const manager = managerFor(root, {
-      STUB_APPLY_RECORD_FILE: record,
-      STUB_APPLY_EXIT_CODE: "64",
-      STUB_APPLY_STDERR: MAC_REFUSAL,
-    });
-    manager.openMountedConfiguration();
-    const result = await manager.applyTermsUpdate(PASTED);
-    expect(result.kind).toBe("refused");
-    expect(
-      result.kind === "refused" ? String(result.stderrTail) : "",
-    ).toContain("refused by the MAC check");
-    expect(fs.readFileSync(path.join(root, "alcove.yaml"))).toEqual(before);
-    const updateFile = updateFileOf(readRecord(record));
-    expect(fs.existsSync(path.dirname(updateFile))).toBe(false);
-    expect(
-      await manager.saveOpenedConfigurationSettings({ peerTimeoutMs: 60_000 }),
-    ).toEqual({ kind: "unchanged" });
-  });
+  test.each([
+    ["the apply", "STUB_APPLY_CONSENT_EXIT_CODE", ["dry-run", "consent"]],
+    ["the check before it", "STUB_APPLY_EXIT_CODE", ["dry-run"]],
+  ] as const)(
+    "a refusal by %s answers the command's reason, changes nothing, and removes the update's file",
+    async (_by, exitCodeVariable, children) => {
+      const root = mountedRoot();
+      const before = fs.readFileSync(path.join(root, "alcove.yaml"));
+      const record = path.join(scratchDir("record"), "apply.json");
+      const log = path.join(scratchDir("log"), "apply.log");
+      const manager = managerFor(root, {
+        STUB_APPLY_RECORD_FILE: record,
+        STUB_APPLY_LOG_FILE: log,
+        [exitCodeVariable]: "64",
+        STUB_APPLY_STDERR: MAC_REFUSAL,
+      });
+      manager.openMountedConfiguration();
+      const result = await manager.applyTermsUpdate(PASTED_REQUEST);
+      expect(result.kind).toBe("refused");
+      expect(
+        result.kind === "refused" ? String(result.stderrTail) : "",
+      ).toContain("refused by the MAC check");
+      expect(childrenLogged(log)).toEqual(children);
+      expect(fs.readFileSync(path.join(root, "alcove.yaml"))).toEqual(before);
+      const updateFile = updateFileOf(readRecord(record));
+      expect(fs.existsSync(path.dirname(updateFile))).toBe(false);
+      expect(
+        await manager.saveOpenedConfigurationSettings({
+          peerTimeoutMs: 60_000,
+        }),
+      ).toEqual({ kind: "unchanged" });
+    },
+  );
 
   test("runs nothing while a run is in progress", async () => {
     const root = mountedRoot();
@@ -564,7 +701,7 @@ describe("applying a pasted terms update to the opened configuration", () => {
     });
     manager.openMountedConfiguration();
     await manager.createJob(openedIntent());
-    expect(await manager.applyTermsUpdate(PASTED)).toEqual({
+    expect(await manager.applyTermsUpdate(PASTED_REQUEST)).toEqual({
       kind: "exchange-running",
     });
     expect(fs.existsSync(record)).toBe(false);
@@ -574,12 +711,12 @@ describe("applying a pasted terms update to the opened configuration", () => {
     const root = mountedRoot();
     const record = path.join(scratchDir("record"), "apply.json");
     const manager = managerFor(root, { STUB_APPLY_RECORD_FILE: record });
-    expect(await manager.applyTermsUpdate(PASTED)).toEqual({
+    expect(await manager.applyTermsUpdate(PASTED_REQUEST)).toEqual({
       kind: "configuration-changed",
     });
     manager.openMountedConfiguration();
     fs.appendFileSync(path.join(root, "alcove.yaml"), "# edited by hand\n");
-    expect(await manager.applyTermsUpdate(PASTED)).toEqual({
+    expect(await manager.applyTermsUpdate(PASTED_REQUEST)).toEqual({
       kind: "configuration-changed",
     });
     expect(fs.existsSync(record)).toBe(false);
@@ -589,8 +726,8 @@ describe("applying a pasted terms update to the opened configuration", () => {
     const root = mountedRoot();
     const manager = managerFor(root, { STUB_APPLY_DELAY_MS: "300" });
     manager.openMountedConfiguration();
-    const applying = manager.applyTermsUpdate(PASTED);
-    expect(await manager.applyTermsUpdate(PASTED)).toEqual({
+    const applying = manager.applyTermsUpdate(PASTED_REQUEST);
+    expect(await manager.applyTermsUpdate(PASTED_REQUEST)).toEqual({
       kind: "busy",
     });
     expect(await manager.makeTermsUpdate()).toEqual({ kind: "busy" });
@@ -608,7 +745,7 @@ describe("applying a pasted terms update to the opened configuration", () => {
     });
     manager.openMountedConfiguration();
     const making = manager.makeTermsUpdate();
-    expect(await manager.applyTermsUpdate(PASTED)).toEqual({
+    expect(await manager.applyTermsUpdate(PASTED_REQUEST)).toEqual({
       kind: "busy",
     });
     expect((await making).kind).toBe("made");
@@ -619,9 +756,9 @@ describe("applying a pasted terms update to the opened configuration", () => {
     const manager = managerFor(root);
     manager.openMountedConfiguration();
     void manager.shutdown();
-    await expect(manager.applyTermsUpdate(PASTED)).rejects.toBeInstanceOf(
-      ConsoleShuttingDownError,
-    );
+    await expect(
+      manager.applyTermsUpdate(PASTED_REQUEST),
+    ).rejects.toBeInstanceOf(ConsoleShuttingDownError);
   });
 });
 
@@ -693,7 +830,12 @@ describe("a terms update file the operator chose in the working folder", () => {
       if (previewed.kind !== "preview") throw new Error("no preview listed");
       const changedText = "eyJvdGhlciI6InRlcm1zIn0.b3RoZXItbWFj";
       change(path.join(root, "from-partner.txt"), changedText);
-      expect(await manager.applyTermsUpdate(previewed.update)).toEqual({
+      expect(
+        await manager.applyTermsUpdate({
+          update: previewed.update,
+          previewDigest: previewed.previewDigest,
+        }),
+      ).toEqual({
         kind: "applied",
       });
       const applied = readRecord(record);

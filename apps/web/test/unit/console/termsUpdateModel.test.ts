@@ -38,6 +38,9 @@ import type {
 
 import type { MountedConfigurationState } from "@console/mountedConfiguration";
 
+/** A preview's digest, as the console answers it. */
+const DIGEST = "c".repeat(64);
+
 // Where the review step offers to make a terms update, and what each answer
 // says. The offer is shown only for an opened configuration whose terms the
 // steps hold unchanged and whose key file is usable.
@@ -236,6 +239,26 @@ describe("what applying a pasted update says", () => {
       /after it ends/,
     );
   });
+
+  test("a list that changed by the apply says the update was checked again and to review the changes", () => {
+    const line = termsApplyStatusLine({
+      kind: "preview-changed",
+      preview: {
+        delta: {
+          received: undefined,
+          sent: undefined,
+          partnerDeduplicate: undefined,
+          otherTerms: [],
+        },
+        stated: [],
+      },
+      update: "a.b",
+      previewDigest: DIGEST,
+    });
+    expect(line).toBe(TERMS_APPLY_NOT_APPLIED_TEXT["preview-changed"]);
+    expect(line).toMatch(/checked again and not applied/);
+    expect(line).toMatch(/Review the changes/);
+  });
 });
 
 describe("the preview a pasted update shows", () => {
@@ -256,6 +279,7 @@ describe("the preview a pasted update shows", () => {
         stated: ["linkage terms: no change"],
       },
       update: "PASTED",
+      previewDigest: DIGEST,
     },
   };
 
@@ -263,7 +287,10 @@ describe("the preview a pasted update shows", () => {
     const shown = shownTermsPreview(LISTED, PASTED, 2);
     expect(shown).toEqual({ status: "done", outcome: LISTED.outcome });
     expect(termsApplyOffered(shown)).toBe(true);
-    expect(termsApplyUpdate(shown)).toBe("PASTED");
+    expect(termsApplyUpdate(shown)).toStrictEqual({
+      update: "PASTED",
+      previewDigest: DIGEST,
+    });
   });
 
   test.each<[string, TermsUpdateIntake, number]>([
@@ -358,12 +385,16 @@ describe("the preview a chosen file shows", () => {
         stated: ["linkage terms: no change"],
       },
       update: FILE_READ,
+      previewDigest: DIGEST,
     },
   };
 
   test("offers Apply on the text the preview read, not on the file's name", () => {
     const shown = shownTermsPreview(LISTED, CHOSEN, 2);
-    expect(termsApplyUpdate(shown)).toBe(FILE_READ);
+    expect(termsApplyUpdate(shown)).toStrictEqual({
+      update: FILE_READ,
+      previewDigest: DIGEST,
+    });
   });
 
   test.each<[string, TermsUpdateIntake | undefined, number]>([
@@ -431,6 +462,7 @@ describe("the update the intake checks", () => {
             stated: [],
           },
           update: "a.b",
+          previewDigest: DIGEST,
         },
       }),
     ).toBe(TERMS_PREVIEW_LEAD);
@@ -470,6 +502,7 @@ describe("the update the intake checks", () => {
             stated: [],
           },
           update: "a.b",
+          previewDigest: DIGEST,
         },
       }),
     ).toBeUndefined();

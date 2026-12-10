@@ -60,6 +60,7 @@ import {
 import type { CliRun } from "./cliParty";
 import type { JobFiledropExchangeIntent } from "@jobContract/intentSchemas";
 import type { JobRecord } from "@jobs/jobManager";
+import type { JobTermsApplyRequest } from "@jobContract/termsUpdate";
 
 /**
  * The whole of "use the GUI for the settings and the CLI for the work", driven
@@ -718,7 +719,7 @@ describe("a partner's terms change, met by a console run of the opened configura
  */
 async function applyPastedThroughConsoleRoute(
   manager: JobManager,
-  pasted: string,
+  request: JobTermsApplyRequest,
 ) {
   vi.stubEnv("VITE_DEPLOYMENT_PROFILE", "console");
   vi.stubEnv("JOB_DATA_ROOT", workspace.mount);
@@ -731,7 +732,7 @@ async function applyPastedThroughConsoleRoute(
       params: Record<string, string>;
     }) => Promise<Response>
   >;
-  return applyConsoleTermsUpdate(pasted, async (input, init) => {
+  return applyConsoleTermsUpdate(request, async (input, init) => {
     const url = new URL(String(input), "http://localhost");
     if (url.pathname !== "/api/jobs/config/apply-terms")
       throw new Error(`no route for ${url.pathname}`);
@@ -820,7 +821,10 @@ describe("a terms update the partner sends by hand, pasted into the console", ()
 
     const beforeApply = readFileSync(workspace.mountedConfig, "utf8");
     const altered = `${update.slice(0, 40)}${update[40] === "A" ? "B" : "A"}${update.slice(41)}`;
-    const refused = await applyPastedThroughConsoleRoute(manager, altered);
+    const refused = await applyPastedThroughConsoleRoute(manager, {
+      update: altered,
+      previewDigest: "0".repeat(64),
+    });
     expect(refused.kind).toBe("refused");
     expect(refused.kind === "refused" ? refused.cliMessage : "").toContain(
       "MAC check",
@@ -838,8 +842,12 @@ describe("a terms update the partner sends by hand, pasted into the console", ()
       previewed.kind === "preview" ? previewed.preview.delta.received : null,
     ).toEqual({ added: ["county"], removed: [] });
     expect(readFileSync(workspace.mountedConfig, "utf8")).toBe(beforeApply);
+    if (previewed.kind !== "preview") throw new Error("no preview listed");
     expect(
-      await applyPastedThroughConsoleRoute(manager, `\n  ${wrapped}\n\n`),
+      await applyPastedThroughConsoleRoute(manager, {
+        update: previewed.update,
+        previewDigest: previewed.previewDigest,
+      }),
     ).toEqual({ kind: "applied" });
     const applied = mountedDocumentOf(workspace.mount);
     expect(applied.linkageTerms.payload?.receive).toEqual([{ name: "county" }]);

@@ -1077,6 +1077,32 @@ describe("alcove apply --dry-run", () => {
     expect(filesUnder(partnership.dir)).toEqual(before);
   });
 
+  test("prints the same line, byte for byte, for the same update and files, and another once the configuration changes", async () => {
+    editAgencyA();
+    const update = await runUpdate();
+
+    const first = await runDryRun(update);
+    const second = await runDryRun(update);
+    expect(first.exit).toBeUndefined();
+    expect(second.exit).toBeUndefined();
+    expect(Buffer.from(second.stdout)).toEqual(Buffer.from(first.stdout));
+
+    const spec = readSpec(partnership.b.config);
+    saveConfig(partnership.b.config, {
+      ...spec,
+      linkageTerms: {
+        ...spec.linkageTerms,
+        payload: {
+          ...spec.linkageTerms.payload,
+          receive: [{ name: "notes" }, { name: "county" }],
+        },
+      },
+    });
+    const changed = await runDryRun(update);
+    expect(changed.exit).toBeUndefined();
+    expect(changed.stdout).not.toBe(first.stdout);
+  });
+
   test("escapes a partner-chosen column name and prints only printable ASCII", async () => {
     saveConfig(partnership.a.config, {
       ...readSpec(partnership.a.config),

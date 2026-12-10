@@ -130,24 +130,48 @@ export function termsUpdateSourceOf(
   return undefined;
 }
 
+/** The length of a preview's `previewDigest`: a SHA-256 in lowercase hex. */
+export const TERMS_PREVIEW_DIGEST_LENGTH = 64;
+
+const TERMS_PREVIEW_DIGEST_PATTERN = /^[0-9a-f]{64}$/;
+
+/** Whether `value` is a preview's `previewDigest`: the SHA-256, in lowercase
+ * hex, of the change list line `alcove apply --dry-run` printed. */
+export function isTermsPreviewDigest(value: unknown): value is string {
+  return typeof value === "string" && TERMS_PREVIEW_DIGEST_PATTERN.test(value);
+}
+
 /**
  * The body of `POST /api/jobs/config/apply-terms`: the text of the update a
- * preview listed, pasted or read from a chosen file. Contract:
- * docs/spec/SERVER_JOB_API.md, "Applying a pasted terms update".
+ * preview listed, pasted or read from a chosen file, and that preview's
+ * `previewDigest`, which the console's check just before the apply must
+ * match. Contract: docs/spec/SERVER_JOB_API.md, "Applying a pasted terms
+ * update".
  */
 export interface JobTermsApplyRequest {
   update: string;
+  previewDigest: string;
 }
 
-/** The text of a {@link JobTermsApplyRequest} body, or undefined where the
- * body is not an object holding exactly that one string. */
-export function termsApplyUpdateOf(body: unknown): string | undefined {
+/** The {@link JobTermsApplyRequest} a body states, or undefined where the
+ * body is not an object holding exactly those two keys, a string and a
+ * digest. */
+export function termsApplyUpdateOf(
+  body: unknown,
+): JobTermsApplyRequest | undefined {
   if (typeof body !== "object" || body === null || Array.isArray(body))
     return undefined;
   const keys = Object.keys(body);
-  if (keys.length !== 1 || keys[0] !== "update") return undefined;
-  const { update } = body as { update: unknown };
-  return typeof update === "string" ? update : undefined;
+  if (
+    keys.length !== 2 ||
+    !keys.includes("update") ||
+    !keys.includes("previewDigest")
+  )
+    return undefined;
+  const { update, previewDigest } = body as Record<string, unknown>;
+  return typeof update === "string" && isTermsPreviewDigest(previewDigest)
+    ? { update, previewDigest }
+    : undefined;
 }
 
 /** The statuses a preview of a chosen file has and a paste's never does:
@@ -158,15 +182,33 @@ export type TermsUpdateFileStatus = "file-unavailable" | "file-too-large";
 /**
  * The `200` answer of `POST /api/jobs/config/apply-terms`:
  * - `applied`: `alcove apply` exited 0, having written `alcove.yaml`.
- * - `refused`: it exited non-zero and changed nothing; `cliMessage` is its
- *   labelled stderr tail, raw apart from control characters, or null.
+ * - `preview-changed`: the check just before the apply listed other changes
+ *   than the preview whose digest the body sent, so nothing was applied;
+ *   `changes`, `update` and `previewDigest` are that check's, as a `preview`
+ *   answer of `POST /api/jobs/config/preview-terms` states them.
+ * - `refused`: the check or the apply exited non-zero and changed nothing;
+ *   `cliMessage` is its labelled stderr tail, raw apart from control
+ *   characters, or null.
  * - `configuration-changed`, `timeout`, `error`: as for
  *   {@link JobTermsUpdateResponse}.
  */
 export type JobTermsApplyResponse =
   | { status: "applied" }
+  | ({ status: "preview-changed" } & JobTermsListedPreview)
   | { status: "refused"; cliMessage: string | null }
   | { status: "configuration-changed" | "timeout" | "error" };
+
+/**
+ * A change list a check of an update answered: `changes`, as
+ * {@link termsPreviewChanges} states it; `update`, the text checked; and
+ * `previewDigest`, which identifies the line the check printed
+ * ({@link isTermsPreviewDigest}).
+ */
+export interface JobTermsListedPreview {
+  changes: JobTermsPreviewChanges;
+  update: string;
+  previewDigest: string;
+}
 
 /**
  * What `alcove apply --dry-run` says a terms update would change in the
@@ -342,14 +384,14 @@ export function termsUpdatePreviewOf(
  * - `preview`: `alcove apply --dry-run` exited 0 and printed what the update
  *   would change; `changes` is its `delta`'s fields and `stated`, as the CLI
  *   printed them, and `update` is the text it checked, the pasted text or
- *   the chosen file's as read, which is what an apply of this list sends.
- *   Nothing was written.
+ *   the chosen file's as read, which is what an apply of this list sends,
+ *   with `previewDigest`. Nothing was written.
  * - `file-unavailable`, `file-too-large`: {@link TermsUpdateFileStatus}.
  * - `refused`, `configuration-changed`, `timeout`, `error`: as for
  *   {@link JobTermsApplyResponse}.
  */
 export type JobTermsPreviewResponse =
-  | { status: "preview"; changes: JobTermsPreviewChanges; update: string }
+  | ({ status: "preview" } & JobTermsListedPreview)
   | { status: "refused"; cliMessage: string | null }
   | {
       status:
@@ -371,5 +413,19 @@ export function termsPreviewChanges(
     ...(partnerDeduplicate !== undefined ? { partnerDeduplicate } : {}),
     otherTerms,
     stated: preview.stated,
+  };
+}
+
+/** A listed check of `update` as the {@link JobTermsListedPreview} of an
+ * answer. */
+export function termsListedPreview(listed: {
+  preview: TermsUpdatePreview;
+  update: string;
+  previewDigest: string;
+}): JobTermsListedPreview {
+  return {
+    changes: termsPreviewChanges(listed.preview),
+    update: listed.update,
+    previewDigest: listed.previewDigest,
   };
 }

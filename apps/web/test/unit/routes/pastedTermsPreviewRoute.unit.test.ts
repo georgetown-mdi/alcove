@@ -11,6 +11,7 @@ import { waitFor } from "@alcove/testkit/waitFor";
 import { ConsoleShuttingDownError, JobManager } from "@jobs/jobManager";
 import { MAX_TERMS_APPLY_BODY_BYTES } from "@jobs/routeSupport";
 import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@jobContract/termsUpdate";
+import { termsPreviewDigest } from "@jobs/pastedTermsApply";
 
 import { route as ApplyTermsRoute } from "../../../server/console/routes/config/apply-terms";
 import { route as PreviewTermsRoute } from "../../../server/console/routes/config/preview-terms";
@@ -30,6 +31,11 @@ type Handler = (ctx: {
 }) => unknown;
 
 const PASTED = "\n  eyJraW5kIjoidGVybXMtdXBkYXRlIn0.bWFjLXRhZw\n";
+
+/** The digest of the change list the stub's dry run prints by default. */
+const NO_CHANGE_DIGEST = termsPreviewDigest(
+  `${JSON.stringify({ version: 1, otherTerms: [], stated: ["linkage terms: no change"] })}\n`,
+);
 
 const roots: Array<string> = [];
 
@@ -121,6 +127,7 @@ describe("POST /api/jobs/config/preview-terms", () => {
         },
         stated: ["your partner's deduplicate: recorded as false"],
       },
+      previewDigest: "a".repeat(64),
       update: PASTED,
     });
     const response = await post(JSON.stringify({ update: PASTED }));
@@ -133,6 +140,7 @@ describe("POST /api/jobs/config/preview-terms", () => {
         stated: ["your partner's deduplicate: recorded as false"],
       },
       update: PASTED,
+      previewDigest: "a".repeat(64),
     });
     expect(preview).toHaveBeenCalledWith(
       { kind: "pasted", update: PASTED },
@@ -150,32 +158,32 @@ describe("POST /api/jobs/config/preview-terms", () => {
       status: "preview",
       changes: { otherTerms: [], stated: ["linkage terms: no change"] },
       update: PASTED,
+      previewDigest: NO_CHANGE_DIGEST,
     });
     expect(workingFolderFiles()).toEqual(before);
   });
 
   test("answers 409 while an apply runs, starting no child", async () => {
-    const record = path.join(
-      fs.mkdtempSync(path.join(os.tmpdir(), "preview-route-record-")),
-      "apply.json",
+    const log = path.join(
+      fs.mkdtempSync(path.join(os.tmpdir(), "preview-route-log-")),
+      "apply.log",
     );
-    roots.push(path.dirname(record));
+    roots.push(path.dirname(log));
     const manager = seedManager({
       STUB_APPLY_DELAY_MS: "300",
-      STUB_APPLY_RECORD_FILE: record,
+      STUB_APPLY_LOG_FILE: log,
     });
     manager.openMountedConfiguration();
     const preview = vi.spyOn(manager, "previewTermsUpdate");
     const applying = post(
-      JSON.stringify({ update: PASTED }),
+      JSON.stringify({ update: PASTED, previewDigest: NO_CHANGE_DIGEST }),
       {},
       ApplyTermsRoute,
     );
-    await waitFor(() => fs.existsSync(record), {
+    await waitFor(() => fs.existsSync(log), {
       timeoutMs: 5000,
-      message: "the apply child did not start",
+      message: "the apply's check did not start",
     });
-    fs.rmSync(record);
     const response = await post(JSON.stringify({ update: PASTED }));
     expect(response.status).toBe(409);
     expect(await response.text()).toBe("");
@@ -184,7 +192,9 @@ describe("POST /api/jobs/config/preview-terms", () => {
     expect((await (await applying).json()) as unknown).toEqual({
       status: "applied",
     });
-    expect(fs.existsSync(record)).toBe(false);
+    const children = fs.readFileSync(log, "utf8").trim().split("\n");
+    expect(children).toHaveLength(2);
+    expect(children[1]).toContain("--consent-to-terms");
   });
 
   test.each([
@@ -304,6 +314,7 @@ describe("POST /api/jobs/config/preview-terms", () => {
     const answer = (await response.json()) as {
       status: string;
       update: string;
+      previewDigest: string;
     };
     expect(answer.status).toBe("preview");
     expect(answer.update).toBe(PASTED);
@@ -316,7 +327,10 @@ describe("POST /api/jobs/config/preview-terms", () => {
 
     fs.writeFileSync(chosen, "eyJvdGhlciI6InRlcm1zIn0.b3RoZXItbWFj");
     const applied = await post(
-      JSON.stringify({ update: answer.update }),
+      JSON.stringify({
+        update: answer.update,
+        previewDigest: answer.previewDigest,
+      }),
       {},
       ApplyTermsRoute,
     );

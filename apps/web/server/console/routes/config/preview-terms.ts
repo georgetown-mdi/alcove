@@ -6,7 +6,7 @@ import {
 } from "@jobs/routeSupport";
 import {
   TERMS_UPDATE_EXCHANGE_RUNNING_REASON,
-  termsPreviewChanges,
+  termsListedPreview,
   termsUpdateSourceOf,
 } from "@jobContract/termsUpdate";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
@@ -31,7 +31,7 @@ const TERMS_PREVIEW_CAUSE_HEAD = "alcove apply";
  * A chosen file's text is read once, and that text is checked as a paste
  * is. The `409`s and the `503` are `POST /api/jobs/config/apply-terms`'s. A
  * completed attempt is a `200` {@link JobTermsPreviewResponse}, a listed
- * preview stating the text it checked.
+ * preview stating the text it checked and the digest an apply sends.
  */
 export const route = defineJobRoute({
   path: "/api/jobs/config/preview-terms",
@@ -68,8 +68,7 @@ export const route = defineJobRoute({
         case "preview":
           return jobJsonResponse({
             status: "preview",
-            changes: termsPreviewChanges(result.preview),
-            update: result.update,
+            ...termsListedPreview(result),
           } satisfies JobTermsPreviewResponse);
         case "file-unavailable":
         case "file-too-large":

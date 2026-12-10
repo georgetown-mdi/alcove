@@ -1,14 +1,15 @@
 import { cliMessageSentence } from "./consoleInvitationModel";
 
 import type {
+  JobTermsApplyRequest,
+  TermsUpdateFileAnswer,
+  TermsUpdateSource,
+} from "@jobContract/termsUpdate";
+import type {
   TermsApplyOutcome,
   TermsPreviewOutcome,
   TermsUpdateOutcome,
 } from "@psi/jobClient/termsUpdateClient";
-import type {
-  TermsUpdateFileAnswer,
-  TermsUpdateSource,
-} from "@jobContract/termsUpdate";
 import type { MountedConfigurationState } from "./mountedConfiguration";
 import type { SecretsEntriesResult } from "@psi/jobClient/sftpAuthoringClient";
 
@@ -298,6 +299,10 @@ export const TERMS_APPLY_NOT_APPLIED_TEXT = {
   "configuration-changed":
     "alcove.yaml changed after you opened it, so the update was not " +
     "applied. Open it again, then apply the update.",
+  "preview-changed":
+    "alcove.yaml or the update changed after its changes were listed, so " +
+    "the update was checked again and not applied. Review the changes " +
+    "listed above, then apply it.",
   "exchange-running":
     "An exchange is using this folder's files. Apply the update after it ends.",
   busy: TERMS_UPDATE_NOT_MADE_TEXT.busy,
@@ -362,13 +367,17 @@ export function shownTermsPreview(
  * it asks what the text would change, so typing asks once. */
 export const TERMS_PREVIEW_DELAY_MS = 250;
 
-/** The text Apply sends: the text the preview shown checked, where it lists
- * the update's changes; undefined otherwise. */
+/** What Apply sends: the text the preview shown checked and the digest of
+ * the list it shows, where it lists the update's changes; undefined
+ * otherwise. */
 export function termsApplyUpdate(
   preview: ShownTermsPreview,
-): string | undefined {
+): JobTermsApplyRequest | undefined {
   return preview.status === "done" && preview.outcome.kind === "preview"
-    ? preview.outcome.update
+    ? {
+        update: preview.outcome.update,
+        previewDigest: preview.outcome.previewDigest,
+      }
     : undefined;
 }
 
