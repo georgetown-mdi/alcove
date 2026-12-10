@@ -446,6 +446,12 @@ type AcceptReady = {
        */
       connectionFromUrl: boolean;
       /**
+       * This party's side of a connection seeded from the invitation was
+       * given by its flags: an sftp username with a credential, or its own
+       * shared folders.
+       */
+      ownSideFromFlags?: boolean;
+      /**
        * The split directory pair the invitation's endpoint seeded into the
        * configuration this acceptance writes, named on the consent surface;
        * absent when it writes none or keeps an existing configuration.
@@ -1253,9 +1259,19 @@ export async function validateAccept(params: {
     };
   }
 
-  const endpointDirectories = reuseExistingConfig
-    ? undefined
-    : endpointDirectoriesOf(connection);
+  const ownFolders = takesFolders && folderPath !== undefined;
+  const ownSignIn =
+    takesSignIn &&
+    options.serverUsername !== undefined &&
+    (options.serverPassword !== undefined ||
+      options.serverPrivateKey !== undefined ||
+      options.serverKeyboardInteractive === true);
+  // Where this party's flags replaced the folders, the block holds the
+  // operator's own paths rather than the invitation's.
+  const endpointDirectories =
+    reuseExistingConfig || ownFolders
+      ? undefined
+      : endpointDirectoriesOf(connection);
   return {
     mode: "offline",
     token,
@@ -1263,6 +1279,7 @@ export async function validateAccept(params: {
     connection,
     seeded,
     connectionFromUrl: false,
+    ...(ownFolders || ownSignIn ? { ownSideFromFlags: true } : {}),
     ...(endpointDirectories !== undefined ? { endpointDirectories } : {}),
     dataSpec,
     unsentRequestedColumns,
@@ -2008,6 +2025,13 @@ export async function handler(argv: Arguments): Promise<void> {
             (ready.unsentRequestedColumns.length === 0
               ? ` ${RUN_EXCHANGE_NEXT}`
               : ""),
+        );
+      else if (ready.ownSideFromFlags === true)
+        log.info(
+          `wrote config to ${redactAndRenderOperatorSuppliedText(
+            operatorSuppliedText(configPath),
+          )}, with the connection from the invitation's endpoint and your ` +
+            "connection flags; review it before running 'alcove exchange'.",
         );
       else if (ready.seeded && holdsFiledropFolderName(ready.connection))
         log.info(

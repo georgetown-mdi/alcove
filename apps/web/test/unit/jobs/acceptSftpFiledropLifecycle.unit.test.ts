@@ -11,19 +11,23 @@ import {
   SftpUnavailableError,
 } from "@jobs/jobManager";
 import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
+import { encodeInvitation } from "@alcove/core";
 
 import {
   STUB_CLI_PATH,
   TEST_ACCEPTED_INVITATION,
   TEST_HOST_KEY_FINGERPRINT,
   TEST_INVITE_INPUT_NAME,
+  VALID_SHARED_SECRET,
   acceptStubEnv,
   inviteInputDir,
   trackScratchDirs,
   validFiledropAcceptanceIntent,
+  validLinkageTerms,
   validSftpAcceptanceIntent,
 } from "../../utils/jobFixtures";
 
+import type { ConnectionEndpoint } from "@alcove/core";
 import type { JobRecord } from "@jobs/jobManager";
 
 // A console SFTP or shared-folder acceptance runs `alcove accept` with its
@@ -353,6 +357,52 @@ describe("a shared-folder acceptance", () => {
       "--retain-files=true",
     ]);
   });
+
+  test.each<[string, ConnectionEndpoint, boolean, RegExp]>([
+    [
+      "a split invitation on a console with one shared folder",
+      { channel: "filedrop", inboundPath: "a", outboundPath: "b" },
+      false,
+      /names separate inbound and outbound folders, and this console mounts one shared folder/,
+    ],
+    [
+      "a single-folder invitation on a console with a split pair",
+      { channel: "filedrop", path: "exchange" },
+      true,
+      /names one shared folder, and this console mounts separate/,
+    ],
+  ])(
+    "refuses %s with the console's mounts named, before alcove accept runs",
+    async (_, endpoint, split, detail) => {
+      const record = path.join(scratchDir("accept-record"), "accept.json");
+      const { manager, dataRoot } = filedropManager(
+        { channel: "filedrop", path: "exchange" },
+        split,
+        { STUB_ACCEPT_RECORD_FILE: record },
+      );
+      const invitation = await encodeInvitation({
+        version: "1",
+        linkageTerms: validLinkageTerms(),
+        sharedSecret: VALID_SHARED_SECRET,
+        expires: new Date(Date.now() + 3_600_000).toISOString(),
+        connectionEndpoint: endpoint,
+        ...("inboundPath" in endpoint ? { inviterRetainsFiles: true } : {}),
+      });
+      const refusal = await manager
+        .createJob(
+          validFiledropAcceptanceIntent({
+            invitation,
+            ...(split ? { options: { retainFiles: true } } : {}),
+          }),
+        )
+        .catch((error: unknown) => error);
+      expect(refusal).toBeInstanceOf(JobIntentUncomposableError);
+      expect((refusal as JobIntentUncomposableError).detail).toMatch(detail);
+      expect(fs.existsSync(record)).toBe(false);
+      expect(fs.readdirSync(dataRoot)).toEqual([]);
+      expect(manager.occupiedSlotId()).toBeNull();
+    },
+  );
 
   test.each([
     [

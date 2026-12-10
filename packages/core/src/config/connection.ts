@@ -1652,9 +1652,11 @@ export function webSocketRelayUrlIsAllowed(
  * An allowed-relays entry as the setting holds it: trimmed, its host
  * lowercase with no trailing dot, and its port when it names one.
  * `undefined` for text not of {@link ALLOWED_RELAY_FORM}, a url with a
- * scheme included.
+ * scheme included, or text holding a comma, which separates the entries of
+ * `alcove config set connection.allowed_relays=`.
  */
 export function normalizeAllowedRelay(text: string): string | undefined {
+  if (text.includes(",")) return undefined;
   const relay = parseRelayHostAndPort(text.trim());
   if (relay === undefined) return undefined;
   return relay.port === undefined ? relay.host : `${relay.host}:${relay.port}`;

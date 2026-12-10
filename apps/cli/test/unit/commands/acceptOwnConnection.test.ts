@@ -204,6 +204,22 @@ describe("a shared-folder invitation", () => {
     });
   });
 
+  test("names the invitation's separate pair as its own where no folder flags replace it", async () => {
+    const { exit, stderr } = await accept(split, []);
+    expect(exit).toBe("");
+    expect(stderr).toContain("directories this invitation names");
+  });
+
+  test("does not name this party's own pair as the invitation's directories", async () => {
+    const { exit, stderr } = await accept(split, [
+      `--folder-path=${readFrom}`,
+      `--outbound-path=${writeTo}`,
+    ]);
+    expect(exit).toBe("");
+    expect(stderr).not.toContain("directories this invitation names");
+    expect(stderr).not.toContain("To use your own directories");
+  });
+
   test.each<[string, ConnectionEndpoint, string[], string]>([
     [
       "--outbound-path on one shared folder",
@@ -229,6 +245,42 @@ describe("a shared-folder invitation", () => {
     expect(stderr).toContain(message);
     expect(fs.existsSync(configFile)).toBe(false);
     expect(fs.existsSync(keyFile)).toBe(false);
+  });
+});
+
+describe("the line after the configuration is written", () => {
+  const FROM_FLAGS = "your connection flags; review it before running";
+  const ADD_CREDENTIALS = "add your own credentials";
+
+  test.each<[string, ConnectionEndpoint, string[]]>([
+    [
+      "the sftp sign-in flags",
+      SFTP_ENDPOINT,
+      ["--server-username=agency-b", "--server-password=@/run/secrets/pw"],
+    ],
+    [
+      "--folder-path on a shared folder",
+      { channel: "filedrop", path: "exchange" },
+      [`--folder-path=${platformAbsolutePath("/mnt/exchange")}`],
+    ],
+  ])(
+    "says the file holds %s rather than asking for them",
+    async (_, endpoint, flags) => {
+      const { exit, stderr } = await accept(endpoint, flags);
+      expect(exit).toBe("");
+      expect(stderr).toContain(FROM_FLAGS);
+      expect(stderr).not.toContain(ADD_CREDENTIALS);
+    },
+  );
+
+  test.each<[string, string[]]>([
+    ["no sign-in flags", []],
+    ["a username without a credential", ["--server-username=agency-b"]],
+  ])("asks for credentials after %s", async (_, flags) => {
+    const { exit, stderr } = await accept(SFTP_ENDPOINT, flags);
+    expect(exit).toBe("");
+    expect(stderr).toContain(ADD_CREDENTIALS);
+    expect(stderr).not.toContain(FROM_FLAGS);
   });
 });
 

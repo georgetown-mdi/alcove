@@ -10,6 +10,7 @@ import {
   NestingDepthExceededError,
   NodeCountExceededError,
   decodeInvitation,
+  endpointRequiresRetainedFiles,
   errorWithPartnerCauseLinks,
   getLogger,
   isBareFolderName,
@@ -1852,7 +1853,8 @@ export class JobManager {
    *   server or directory than the authored connection.
    * @throws {JobIntentUncomposableError} when core refuses the configuration
    *   with this party's choices set in it, or a filedrop invitation's folders
-   *   are not the shape of the console's.
+   *   are not the shape of the console's mounts, which is checked before
+   *   `alcove accept` runs ({@link invitationMountShapeRefusal}).
    * @throws {WorkingFolderFilesRefusedError} when either name is taken.
    */
   private async acceptIntoWorkingFolder(
@@ -1867,6 +1869,11 @@ export class JobManager {
     );
     if (workingFolderExchangeFilesPresent(this.dataRoot))
       throw new WorkingFolderFilesRefusedError("present");
+    const mountRefusal = await invitationMountShapeRefusal(
+      intent.invitation,
+      connection,
+    );
+    if (mountRefusal !== undefined) throw mountRefusal;
     return this.runStoppableChild(async (stop) => {
       const invitationDir = fs.mkdtempSync(
         path.join(os.tmpdir(), "alcove-accept-"),
@@ -4595,17 +4602,47 @@ function acceptedEndpointRefusal(
     return new JobIntentUncomposableError(
       "connection: the invitation names no shared folder",
     );
-  const writtenSplit = written.inbound_path !== undefined;
+  return mountShapeRefusal(written.inbound_path !== undefined, held);
+}
+
+/** The refusal of an invitation whose shared folders are split where the
+ * console mounts one, or one where it mounts a pair. */
+function mountShapeRefusal(
+  invitationSplit: boolean,
+  held: Extract<AcceptedConnection, { channel: "filedrop" }>,
+): Error | undefined {
   const heldSplit = held.outboundRendezvousPath !== undefined;
-  if (writtenSplit && !heldSplit)
+  if (invitationSplit && !heldSplit)
     return new JobIntentUncomposableError(
       "connection: the invitation names separate inbound and outbound folders, and this console mounts one shared folder",
     );
-  if (!writtenSplit && heldSplit)
+  if (!invitationSplit && heldSplit)
     return new JobIntentUncomposableError(
       "connection: the invitation names one shared folder, and this console mounts separate inbound and outbound folders",
     );
   return undefined;
+}
+
+/**
+ * {@link mountShapeRefusal} for a shared-folder invitation, read from the
+ * invitation before `alcove accept` runs: that command refuses the console's
+ * folder flags on such an invitation in terms of flags the operator never
+ * typed. Undefined where the invitation does not decode or names no shared
+ * folder, which `alcove accept` and {@link acceptedEndpointRefusal} refuse.
+ */
+async function invitationMountShapeRefusal(
+  invitation: string,
+  held: AcceptedConnection,
+): Promise<Error | undefined> {
+  if (held.channel !== "filedrop") return undefined;
+  let endpoint;
+  try {
+    endpoint = (await decodeInvitation(invitation)).connectionEndpoint;
+  } catch {
+    return undefined;
+  }
+  if (endpoint?.channel !== "filedrop") return undefined;
+  return mountShapeRefusal(endpointRequiresRetainedFiles(endpoint), held);
 }
 
 /**

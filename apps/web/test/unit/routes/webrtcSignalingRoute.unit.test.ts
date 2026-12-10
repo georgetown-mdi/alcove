@@ -720,6 +720,27 @@ describe("POST /api/jobs on the webrtc channel", () => {
     ]);
   });
 
+  test("refuses an allowed relay holding a comma before any child runs", async () => {
+    const record = configSetRecordPath();
+    const { manager, root } = seedAccepting(
+      { relay: INVITATION_RELAY },
+      { ...ACCEPTED_RUN_ENV, STUB_CONFIG_SET_RECORD_FILE: record },
+    );
+    await manager.authorSignalingServer({
+      address: TEST_SIGNALING_ADDRESS,
+      invitationRelay: INVITATION_RELAY,
+    });
+    const response = await postJob(
+      validWebrtcAcceptanceIntent({
+        allowedRelays: ["a.example,b.example:3478"],
+      }),
+    );
+    expect(response.status).toBe(400);
+    expect(fs.existsSync(record)).toBe(false);
+    expect(fs.readdirSync(root)).toEqual([]);
+    expect(manager.occupiedSlotId()).toBeNull();
+  });
+
   test("an alcove accept that exits non-zero leaves nothing in the working folder and answers its message", async () => {
     const { manager, root } = seedAccepting(
       {},
