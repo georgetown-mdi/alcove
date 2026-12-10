@@ -197,6 +197,22 @@ describe("the Kubernetes versions CI tests", () => {
       expect(cells[3]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     }
   });
+
+  it("keeps KUBECTL_VERSION within one minor of every version", () => {
+    const { env } = workflowDocument(
+      REPOSITORY_ROOT,
+      ".github/workflows/image_smoke.yaml",
+    ).jobs.kubernetes_example;
+    const kubectlMinor = Number(
+      /^v1\.(\d+)\.\d+$/.exec(env.KUBECTL_VERSION)?.[1],
+    );
+    expect(kubectlMinor).not.toBeNaN();
+    for (const { kubernetes } of matrix.include) {
+      expect(
+        Math.abs(kubectlMinor - Number(kubernetes.split(".")[1])),
+      ).toBeLessThanOrEqual(1);
+    }
+  });
 });
 
 describe("chartValues", () => {

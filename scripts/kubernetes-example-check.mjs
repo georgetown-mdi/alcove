@@ -1088,8 +1088,15 @@ async function main(argv) {
     );
     return 64;
   }
-  const expectedVersion =
-    nodeImage === undefined ? undefined : nodeImageVersion(nodeImage);
+  let expectedVersion;
+  if (nodeImage !== undefined) {
+    try {
+      expectedVersion = nodeImageVersion(nodeImage);
+    } catch (error) {
+      console.error(`${error.message}\n${USAGE}`);
+      return 64;
+    }
+  }
   const cluster = values.cluster ?? DEFAULT_CLUSTER;
   if (createdCluster)
     run("kind", [

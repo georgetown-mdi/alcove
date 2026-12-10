@@ -1643,8 +1643,7 @@ jobs:
     # The oldest and newest Kubernetes minors upstream maintains, each on the
     # node image the kind release below lists for it, pinned by digest. The
     # version table in docs/DEPLOYMENT.md is held to this list by
-    # scripts/kubernetes-example-check.test.mjs. kubectl works within one minor
-    # of the cluster, so keep KUBECTL_VERSION inside that of every entry.
+    # scripts/kubernetes-example-check.test.mjs.
     strategy:
       fail-fast: false
       matrix:
