@@ -43,6 +43,7 @@ import {
   acceptorStandardizationValid,
   acceptorUnsatisfiedTypes,
   acceptorWideningOfferSentence,
+  deadKeyNotice,
 } from "./acceptorColumnsModel";
 
 import {
@@ -269,6 +270,8 @@ export function AcceptorColumnsStep({
     sanitizedColumnPositions.length > 0
       ? sanitizedColumnsAlert(sanitizedColumnPositions)
       : undefined;
+  const deadKeyAlert =
+    verdict.deadKeyCount > 0 ? deadKeyNotice(verdict.deadKeyCount) : undefined;
   const standardizationValid = acceptorStandardizationValid(
     editorState.standardization,
   );
@@ -399,29 +402,17 @@ export function AcceptorColumnsStep({
           {deferredVerdictAnnouncement}
         </VisuallyHidden>
 
-        {/* A dead key the column verdict cannot see: the columns are present, but a
-            cleaning rule in the partner's terms drops every record, so the key can
-            never match. Its own advisory -- role="note", amber not red -- because the
-            remedy is the partner's (a corrected invitation), not a column remap here.
-            A count only, never the partner-controlled key names. Static (the terms'
-            rules do not change as the operator edits), so not a live region. */}
-        {verdict.deadKeyCount > 0 && (
+        {/* A warning, not an error: the remedy is the partner's, not a column
+            remap here. Static (the terms' rules do not change as the operator
+            edits), so not a live region. */}
+        {deadKeyAlert !== undefined && (
           <Alert
             role="note"
             color="warn"
             icon={<IconAlertTriangle aria-hidden />}
-            title={
-              verdict.deadKeyCount === 1
-                ? "A linkage key's rule drops every record"
-                : `${verdict.deadKeyCount} linkage keys have a rule that drops every record`
-            }
+            title={deadKeyAlert.title}
           >
-            {verdict.deadKeyCount === 1 ? "A key has" : "Some keys have"} a
-            cleaning rule in the agreed terms that drops every record, so{" "}
-            {verdict.deadKeyCount === 1 ? "it" : "they"} would contribute no
-            matches no matter what your file contains. The key came with the
-            invitation, so you cannot edit it here - ask your partner for a
-            corrected invitation.
+            {deadKeyAlert.message}
           </Alert>
         )}
 

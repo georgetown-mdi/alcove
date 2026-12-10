@@ -10,11 +10,13 @@ Ruled on 2026-12-01: the default flows are measured before any notice changes, a
 Ruled on 2026-12-03: the result-size rows R14 and R20.
 Ruled on 2026-12-04: every other row as proposed, with the alternatives and row fixes the rows below carry (C4a to C4f, C10, E5b, E12, K6, R11, R16, R19, R20).
 Ruled on 2026-12-07: E3, and the two console verify rows C14 and C15.
+Ruled on 2026-12-09: E4, E15 and E16.
 The console rows shipped in #2969.
-The shared exchange screens' rows, the components only they render, and C15 shipped together, except E15 and E16, which are held for an owner call.
-E15: a dead key closes the acceptor's launch (`acceptorLaunchBlockedReason`, `exchange/acceptorColumnsModel.ts`), so its reading that the run is not refused does not hold.
-E16: the browser build reads the file on "Accept and continue", which moves on to the columns step, so E19 shows on the intake step only when a refusal holds it there (`file-accepted` and `unnameable-columns-refused`, `exchange/acceptorScreenModel.ts`); merged, the notice would leave the browser's normal path, so E16 shipped as information instead.
-The recurring rows and K3 have not changed.
+The shared exchange screens' rows, the components only they render, and C15 shipped in #3011, with E16 as information.
+E15: a dead key closes the acceptor's launch (`acceptorLaunchBlockedReason`, `exchange/acceptorColumnsModel.ts`), so it stays a warning, shortened, as ruled on 2026-12-09.
+E16: the browser build reads the file on "Accept and continue", which moves on to the columns step, so E19 shows on the intake step only when a refusal holds it there (`file-accepted` and `unnameable-columns-refused`, `exchange/acceptorScreenModel.ts`); merged, the notice would leave the browser's normal path, so E16 stays information, as ruled on 2026-12-09.
+K3, the last components row to change, and the 2026-12-09 rulings on E4 and E15 shipped in #PR; K4, K7 and K10 stay warnings, as ruled.
+The recurring rows have not changed.
 See [docs/notes/README.md](README.md)._
 
 This note lists every site in `apps/web/src`, tests excluded, that renders the `warn` status, and proposes what each becomes under the warning test.
@@ -57,17 +59,18 @@ Line numbers are as of staging `5bc628eac` and move with any edit above them.
 | Disposition | console | exchange | components | recurring | Total |
 | --- | --- | --- | --- | --- | --- |
 | keep | 12 | 7 | 3 | 20 | 42 |
-| shorten, stays a warning | 0 | 1 | 0 | 1 | 2 |
-| information | 3 | 14 | 5 | 7 | 29 |
-| shorten, becomes information | 6 | 2 | 3 | 0 | 11 |
-| merge | 0 | 3 | 0 | 0 | 3 |
+| shorten, stays a warning | 0 | 2 | 0 | 1 | 3 |
+| information | 3 | 15 | 5 | 7 | 30 |
+| shorten, becomes information | 6 | 1 | 3 | 0 | 10 |
+| merge | 0 | 2 | 0 | 0 | 2 |
 | cut | 1 | 0 | 0 | 0 | 1 |
 | removed, ruled 2026-12-03 | 0 | 0 | 0 | 1 | 1 |
 | Total | 22 | 27 | 11 | 29 | 89 |
 
 - Five rows are held as warnings by the acceptance criteria and counted under keep: C7 (checking the SFTP host-key fingerprint against an independent source, on a quick exchange, which has no shared secret), and C3, C9, C13b and C13c (a credential file inside a folder the partner syncs).
-- After the ruling, 44 rows render a warning: the 42 kept and the 2 shortened that stay warnings; E22's browser-partner variant stays a warning too.
+- After the rulings, 45 rows render a warning: the 42 kept and the 3 shortened that stay warnings; E22's browser-partner variant stays a warning too.
 - The 2026-12-04 ruling split E12 and R16 into two rows each, so the total rose from 85 to 87; the 2026-12-07 ruling added C14 and C15, for 89.
+- The 2026-12-09 ruling moved E15 from shorten, becomes information, to shorten, stays a warning, and E16 from merge to information.
 - On the measured default flows, E22 becomes information and E5c stays a warning; the statement E5c made on the measured accept flow was false ([What each flow rendered](#what-each-flow-rendered)), so its trigger is fixed, not its wording.
 - The console alone shows the `console` rows, E1 to E5c, and E18; the hosted build alone shows the `recurring` rows and E5d; both show the rest.
 
@@ -137,7 +140,7 @@ Ruled on 2026-12-04 as proposed, except 3 (C10 becomes a dimmed information line
 | E1 | `exchange/DirectConfirmSection.tsx:265` | `SINGLE_PASS_DISCLOSURE_TITLE` | Quick exchange set to single-pass | Choose cascade | One party sees weaker-key matches | console; no | alert | information (close call): a choice just made; shipped in #2969 |
 | E2 | `exchange/DirectConfirmSection.tsx:289` | "If your partner sets this too, the exchange stops" | Quick exchange deduplicate ticked | Untick or agree with partner | Run stops if both set it | console; no | alert | information (close call): a choice just made, failing only if the partner sets it too; shipped in #2969 |
 | E3 | `exchange/DirectConfirmSection.tsx:314` | `sanitizedColumnsAlert` | Own header had control characters | Check the column names | Names used without those characters | console; no | status | ruled 2026-12-07: information, its own notice on the confirm step with `role="note"` and E4's icon, without the sentence about names the linkage terms or a metadata block declare, which this path has none of; shipped in #3011 |
-| E4 | `exchange/DirectExchangeScreen.tsx:372` | `sanitizedColumnsAlert` | Own header had control characters | Check the column names | Names used without those characters | console; no | note | information; shipped in #2969 |
+| E4 | `exchange/DirectExchangeScreen.tsx:372` | `sanitizedColumnsAlert` | Own header had control characters | Check the column names | Names used without those characters | console; no | note | information; shipped in #2969. Ruled on 2026-12-09: `directFileSanitizedNotice` passes `declaredNames: false`, leaving out the sentence about names the linkage terms or a metadata block declare, which this path has none of, as E3; shipped in #PR |
 | E5a | `exchange/RunSurface.tsx:1090` | CLI `[WARN]` lines, relayed (`jobs/cliDriver.ts`); wording is a CLI change | CLI reports a warning | Varies by line | Varies by line | console; depends on the run | own region | keep: weighed with the CLI's own warnings, after the web side |
 | E5b | `exchange/RunSurface.tsx:1090` | Job-start shared-folder exposure (`jobs/jobRendezvous.ts`) | Shared folder holds the working folder or the input folder | Mount it separately, restart | Partner's sync gets input, key, results | console; no | own region | keep: it also fires where the shared folder holds only the input folder, where C3 does not show, so a merge into C3 would lose that disclosure warning |
 | E5c | `exchange/RunSurface.tsx:1090` | Other console notices (`jobs/jobRendezvous.ts`, `serverJobExchangeDriver.ts`) | Folder missing, unwritable, leftovers; skipped event | Fix the folder; reload | Run cannot start, or event lost | console; yes (accept) | own region | keep: the run cannot start, or an event is lost; the default-flow instance is a false statement, fixed in its trigger; trigger fixed, shipped in #2969: the one partner hello the entry guard starts on is no longer listed as a leftover |
@@ -152,8 +155,8 @@ Ruled on 2026-12-04 as proposed, except 3 (C10 becomes a dimmed information line
 | E12b | `exchange/VerifyReceiptScreen.tsx:818` | Signed guidance lines, unmatched | Pin or certificate unmatched | Enter or correct the pin | Receipt not tied to a party | both; no | none | keep: each of the three lines is a finding that the receipt is not tied to the pinned party; the split from E12a shipped in #3011 |
 | E13 | `exchange/VerifyReceiptScreen.tsx:1012` | Row status "Not opened", "Not checked" | A check row could not run | Supply the kept files | That row stays unchecked | both; no | none | information; shipped in #3011 |
 | E14 | `exchange/AcceptorColumnsStep.tsx:354` | Partial key coverage verdict | Columns miss some agreed keys | Map more columns | Run refused | both; no | presentation | shorten, stays a warning (the run is refused), delimiter remedy unchanged: "This exchange will not run until your columns cover every agreed key. Map more columns below, or agree new terms with your partner."; shipped in #3011 |
-| E15 | `exchange/AcceptorColumnsStep.tsx:409` | "A linkage key's rule drops every record" | Partner's rule empties a key | Ask partner for a new invitation | That key adds no matches | both; no | note | shorten, becomes information (fewer matches, nothing disclosed or refused): "This key's cleaning rule drops every record, so it adds no matches. To change it, ask your partner for a corrected invitation."; not shipped, held for an owner call: a dead key closes the launch (`acceptorLaunchBlockedReason`), so the run is refused, not only short of matches |
-| E16 | `exchange/AcceptorColumnsStep.tsx:580` | `sanitizedColumnsAlert` | Own header had control characters | Check the column names | Names used without those characters | both; no | note | merge into E19; not merged, held for an owner call: in the browser build E19 shows only while a refusal holds the intake step, so E16 shipped in #3011 as information with its text unchanged |
+| E15 | `exchange/AcceptorColumnsStep.tsx:409` | "A linkage key's rule drops every record" | Partner's rule empties a key | Ask partner for a new invitation | Run refused | both; no | note | ruled 2026-12-09: shorten, stays a warning, since a dead key closes the launch (`acceptorLaunchBlockedReason`): "This key's cleaning rule drops every record, so the exchange cannot start. Ask your partner for a corrected invitation."; shipped in #PR |
+| E16 | `exchange/AcceptorColumnsStep.tsx:580` | `sanitizedColumnsAlert` | Own header had control characters | Check the column names | Names used without those characters | both; no | note | ruled 2026-12-09: information, not merged into E19, since in the browser build E19 shows only while a refusal holds the intake step; shipped in #3011, its text unchanged |
 | E17 | `exchange/AcceptorScreen.tsx:1510` | `ALLOWED_RELAYS_CHANGED_SINCE_CONTINUE` | Relays edited after Continue | Press Continue | Exchange does not start | both; no | status | keep (close call): the exchange did not start |
 | E18 | `exchange/AcceptorScreen.tsx:1527` | `acceptUnsupported` (runtime `reviewBlock`) | Console cannot run the invitation's endpoint | Accept with the CLI, or ask partner | Cannot accept here | console; no | status | keep: a refusal, out of scope |
 | E19 | `exchange/AcceptorScreen.tsx:1837` | `sanitizedColumnsAlert` | Own header had control characters | Check the column names | Names used without those characters | both; no | note | information; shipped in #3011 |
@@ -168,7 +171,7 @@ Ruled on 2026-12-04 as proposed, except 3 (C10 becomes a dimmed information line
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | K1 | `components/CleaningSettingsEditor.tsx:145` | "... drops "x", so it never matches. Remove it." | Last-name rule entry cleaned away | Remove the entry | Entry has no effect | both; no | live div | information: a choice just made, beside its control; shipped in #3011, as dimmed text |
 | K2 | `components/CleaningSettingsEditor.tsx:150` | "Add at least one ..., or this rule drops nothing." | Last-name rule half filled | Fill the other list | Rule has no effect | both; no | live div | information: a choice just made, beside its control; shipped in #3011, as dimmed text |
-| K3 | `components/AppShellStatus.tsx:149` | "You are offline" | Browser reports no network | Reconnect | A run cannot connect | both; no | own region | shorten, becomes information (a run started offline reports its own failure), title unchanged: "Running an exchange needs a connection." |
+| K3 | `components/AppShellStatus.tsx:149` | "You are offline" | Browser reports no network | Reconnect | A run cannot connect | both; no | own region | shorten, becomes information (a run started offline reports its own failure), title unchanged: "Running an exchange needs a connection."; shipped in #PR |
 | K4 | `components/ExpertKeyEditor.tsx:92` | Badge "cleaning drops every value" | Key's cleaning empties every value | Fix the transform | Generate stays closed | both; no | none | keep (close call): Generate stays closed until the key is fixed |
 | K5 | `components/ExpertKeyEditor.tsx:414` | `ONE_FIELD_KEY_COPY.keyLine` | Expert key uses one field | Add another field | Partner can guess values in the file | both; no | none | information: a choice just made; shipped in #3011, as dimmed text |
 | K6 | `components/InvitationTerms.tsx:380` | `ONE_FIELD_KEY_COPY.keyLine` per key | Terms hold a one-field key | Decline, or change keys | Partner can guess values in the file | both; no | none | shorten, becomes information (close call; K7 states the consequence once), in strings of its own, since `keyLine` is shared with E6, K5 and the CLI: "Uses one field." and, for a key that may use one field, "May use one field."; shipped in #3011, as dimmed text (`ONE_FIELD_KEY_MARK`) |

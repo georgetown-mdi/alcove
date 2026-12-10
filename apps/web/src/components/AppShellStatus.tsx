@@ -100,9 +100,9 @@ function useAutomaticApplyNotice(): [boolean, () => void] {
  * OFFLINE. The app shell and the recurring-exchange list are served from the
  * service worker's cache and read the browser's own store, so they render with
  * no network -- but an exchange is a live two-party session and cannot. Stating
- * it once at the shell keeps the warning off the surfaces that still work and
- * names the action that cannot run, rather than letting it fail when the
- * operator presses it.
+ * it once at the shell keeps the notice off the surfaces that still work and
+ * names the action that cannot run. Information, not a warning: a run started
+ * offline reports its own failure.
  *
  * UPDATE READY. A new deployment's worker waits rather than swapping code under
  * a running page, so applying it is an explicit reload, or the scheduled
@@ -146,15 +146,14 @@ export function AppShellStatus() {
       </VisuallyHidden>
       {!online && (
         <Alert
-          color="warn"
+          color="info"
           variant="light"
           radius={0}
           role="presentation"
           title={OFFLINE_TITLE}
+          data-testid="offline-notice"
         >
-          Your recurring exchanges and their details are stored in this browser
-          and open without a connection. Running an exchange does need one - it
-          takes you and your partner online at the same time.
+          Running an exchange needs a connection.
         </Alert>
       )}
       {applying && (

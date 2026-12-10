@@ -393,12 +393,16 @@ export function directFileRefusal(
 
 /** What the console's parse removed from the committed file's header, or
  * `undefined` where it removed nothing. Stated beside a refusal over the same
- * read, since the removal can be what left a column unnamed. */
+ * read, since the removal can be what left a column unnamed. The quick
+ * exchange's terms come from the header alone, so no declared name is left to
+ * mention. */
 export function directFileSanitizedNotice(
   profile: ProfiledJobInput,
 ): AlertContent | undefined {
   const stripped = profile.sanitizedColumnPositions;
-  return stripped.length > 0 ? sanitizedColumnsAlert(stripped) : undefined;
+  return stripped.length > 0
+    ? sanitizedColumnsAlert(stripped, { declaredNames: false })
+    : undefined;
 }
 
 /**

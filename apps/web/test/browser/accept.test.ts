@@ -2192,6 +2192,71 @@ describe("acceptor columns step: the single record identifier hint", () => {
   });
 });
 
+describe("acceptor columns step: a key whose cleaning drops every record", () => {
+  // The parse_date input format omits the year, so the key's pipeline drops
+  // every record whatever the file holds.
+  const deadKeyTerms: LinkageTerms = {
+    ...acceptorTerms,
+    linkageFields: [{ name: "dob", type: "date_of_birth" }],
+    linkageKeys: [
+      {
+        name: "d",
+        elements: [
+          {
+            field: "dob",
+            transform: [
+              { function: "parse_date", params: { inputFormat: "MM/DD" } },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const columns = ["date_of_birth"];
+
+  test("is a warning that the exchange cannot start", async () => {
+    const rows = [{ date_of_birth: "x" }];
+    const columnsState = acceptorInitialColumnsState(columns);
+    const editorState = acceptorColumnsEditorState(
+      columnsState,
+      deadKeyTerms,
+      rows,
+    );
+    const noop = () => undefined;
+    app.render(
+      createElement(AcceptorColumnsStep, {
+        linkageTerms: deadKeyTerms,
+        columns,
+        sanitizedColumnPositions: [],
+        columnsState,
+        editorState,
+        verdict: acceptorVerdict(columns, deadKeyTerms, editorState),
+        onMetadataChange: noop,
+        onRemap: noop,
+        onReset: noop,
+        onLaunch: noop,
+        onBack: noop,
+      }),
+    );
+
+    const notice = page.getByRole("note", {
+      name: "A linkage key's rule drops every record",
+    });
+    await expect
+      .element(notice)
+      .toMatchTextContent(
+        "This key's cleaning rule drops every record, so the exchange cannot " +
+          "start. Ask your partner for a corrected invitation.",
+      );
+    expect(notice.element().style.getPropertyValue("--alert-color")).toContain(
+      "warn",
+    );
+    await expect
+      .element(page.getByRole("button", { name: "Start the exchange" }))
+      .toBeDisabled();
+  });
+});
+
 describe("acceptor screen: run and completion", () => {
   // Consent, name, a fully-covered file, then Start the exchange -- the columns
   // step's launch, which auto-starts the run. The run token has a future expiry

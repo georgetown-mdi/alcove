@@ -84,15 +84,22 @@ describe("the shell says what is unavailable", () => {
   // rendered first, so `.last()` is the visible one.
   const offlineTitle = () => page.getByText("You are offline");
 
-  test("an offline browser is told, and told what still works", async () => {
+  test("an offline browser is told, as information, what needs a connection", async () => {
     setConnectivity(false);
 
     app.render(createElement(AppShellStatus));
 
     await expect.element(offlineTitle().last()).toBeVisible();
+    const notice = page.getByTestId("offline-notice");
     await expect
-      .element(page.getByText(/open without a connection/))
-      .toBeInTheDocument();
+      .element(notice)
+      .toMatchTextContent("Running an exchange needs a connection.");
+    expect(notice.element().textContent).not.toContain(
+      "stored in this browser",
+    );
+    expect(notice.element().style.getPropertyValue("--alert-color")).toContain(
+      "info",
+    );
     // The announcement lands in the region the shell already held, and the
     // visible strip has no live role that would voice it a second time.
     await expect

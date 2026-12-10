@@ -550,6 +550,8 @@ describe("direct exchange confirm and run", () => {
         ),
       )
       .toBeInTheDocument();
+    // The quick exchange's terms come from the header, so no declared name.
+    expect(app.container.textContent).not.toContain("metadata block");
     // A read the step refuses does not advance it.
     await expect
       .element(page.getByRole("heading", { level: 1, name: "Your file" }))
