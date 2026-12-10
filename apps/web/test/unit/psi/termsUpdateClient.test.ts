@@ -443,6 +443,11 @@ describe("previewConsoleTermsUpdate", () => {
       { kind: "file-unavailable" },
     ],
     [
+      "a chosen file the console may not read",
+      answering({ status: "file-unreadable" }),
+      { kind: "file-unreadable" },
+    ],
+    [
       "a chosen file too large",
       answering({ status: "file-too-large" }),
       { kind: "file-too-large" },

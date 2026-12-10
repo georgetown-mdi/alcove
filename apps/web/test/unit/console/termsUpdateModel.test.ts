@@ -6,6 +6,7 @@ import {
   TERMS_PREVIEW_CHECKING_TEXT,
   TERMS_PREVIEW_LEAD,
   TERMS_PREVIEW_NOT_LISTED_TEXT,
+  TERMS_SAVE_AND_MAKE_IDLE,
   TERMS_UPDATE_FILE_TERMS_NOTE,
   TERMS_UPDATE_NOT_MADE_TEXT,
   shownTermsPreview,
@@ -16,6 +17,9 @@ import {
   termsPreviewAnnouncement,
   termsPreviewSourceOf,
   termsPreviewStatusLine,
+  termsSaveAndMakeAfterSave,
+  termsSaveNotSavedLine,
+  termsSaveReopens,
   termsUpdateFileLine,
   termsUpdateFileListingAnnouncement,
   termsUpdateFileTermsNote,
@@ -357,8 +361,12 @@ describe("the preview a pasted update shows", () => {
 
   test("a file that could not be read says what happened and what to do", () => {
     expect(termsPreviewStatusLine({ kind: "file-unavailable" })).toBe(
-      "That file is no longer in the folder that holds alcove.yaml, or " +
-        "cannot be read there. Refresh the list and choose it again.",
+      "That file is no longer in the folder that holds alcove.yaml. " +
+        "Refresh the list and choose it again.",
+    );
+    expect(termsPreviewStatusLine({ kind: "file-unreadable" })).toBe(
+      "The console cannot read that file. Check its permissions, or paste " +
+        "the update instead.",
     );
     expect(termsPreviewStatusLine({ kind: "file-too-large" })).toBe(
       "That file is larger than a terms update can be, so it was not read. " +
@@ -590,5 +598,54 @@ describe("what a made update says about its file", () => {
 
   test("no other answer has a file line", () => {
     expect(termsUpdateFileLine({ kind: "error" })).toBeUndefined();
+  });
+});
+
+describe("the edited-terms warning's save and make action", () => {
+  test("a save written and opened again leads on to the update", () => {
+    expect(
+      termsSaveAndMakeAfterSave({ status: "saved", handBack: "h" }),
+    ).toBeUndefined();
+  });
+
+  test("a refused save makes no update and shows the save's reason", () => {
+    const save = {
+      status: "failed",
+      message: "The save was refused.",
+      cliMessage: "linkage_terms: unknown field",
+    } as const;
+    expect(termsSaveAndMakeAfterSave(save)).toEqual({
+      status: "not-saved",
+      save,
+    });
+    expect(termsSaveNotSavedLine(save, true)).toBe(
+      "The save was refused. Linkage_terms: unknown field.",
+    );
+    expect(termsSaveReopens(save)).toBe(false);
+    expect(termsSaveReopens({ ...save, reopens: true })).toBe(true);
+  });
+
+  test("a save written but not opened again makes no update and offers to open it", () => {
+    const save = {
+      status: "saved",
+      handBack: "h",
+      reopenRefusal: "alcove.yaml is not a configuration.",
+    } as const;
+    expect(termsSaveAndMakeAfterSave(save)).toEqual({
+      status: "not-saved",
+      save,
+    });
+    for (const savesOwnSettings of [true, false])
+      expect(termsSaveNotSavedLine(save, savesOwnSettings)).toBe(
+        "Saved your changes to alcove.yaml in your working folder, but the " +
+          "console could not open it again. alcove.yaml is not a " +
+          "configuration.",
+      );
+    expect(termsSaveReopens(save)).toBe(true);
+  });
+
+  test("a save still running or not begun leaves the action idle", () => {
+    for (const save of [{ status: "idle" }, { status: "saving" }] as const)
+      expect(termsSaveAndMakeAfterSave(save)).toEqual(TERMS_SAVE_AND_MAKE_IDLE);
   });
 });

@@ -169,6 +169,7 @@ import type {
   JobAcceptanceIntent,
   JobConfigurationHandBack,
   JobConfigurationSettings,
+  JobConfigurationSettingsSave,
   JobCreateIntent,
   JobExchangeIntent,
   JobInputFileReference,
@@ -447,7 +448,8 @@ export type PastedTermsApplyResult =
  * child's own result, a listed preview with the text it checked, or why
  * nothing ran or its answer no longer holds, as for
  * {@link PastedTermsApplyResult}, and for a chosen file, where its name holds
- * none the console offers or one longer than an update can be
+ * none the console offers, one it may not read, or one longer than an update
+ * can be
  * ({@link TermsUpdateFileStatus}).
  */
 export type PastedTermsPreviewResult =
@@ -3165,7 +3167,9 @@ export class JobManager {
   /**
    * Write the own-side settings the steps changed into the opened
    * configuration's file by running `alcove config set` on it
-   * ({@link runConfigSetChild}), one save at a time. Refused, with nothing
+   * ({@link runConfigSetChild}), one save at a time, with the terms, metadata,
+   * and cleaning through `--terms-file` where `save` states the terms, as
+   * {@link handBackOpenedConfiguration} writes them. Refused, with nothing
    * run, while an exchange occupies the slot or a terms apply, a mint or a
    * terms update runs, where the file is not the bytes this console opened
    * or last saved, and where it is not an sftp or filedrop configuration.
@@ -3176,11 +3180,20 @@ export class JobManager {
    * @throws {ConsoleShuttingDownError} after {@link shutdown}.
    */
   async saveOpenedConfigurationSettings(
-    settings: JobConfigurationSettings,
+    save: JobConfigurationSettingsSave,
   ): Promise<ConfigurationSettingsSaveResult> {
+    const { linkageTerms, metadata, standardization, ...settings } = save;
+    const terms =
+      linkageTerms === undefined
+        ? undefined
+        : {
+            linkageTerms,
+            ...(metadata !== undefined ? { metadata } : {}),
+            ...(standardization !== undefined ? { standardization } : {}),
+          };
     return this.saveOpenedConfiguration((document) =>
       isJobChannel(document.connection.channel)
-        ? { kind: "run", settings }
+        ? { kind: "run", settings, ...(terms !== undefined ? { terms } : {}) }
         : { kind: "refused", message: SETTINGS_SAVE_CHANNEL_MESSAGE },
     );
   }

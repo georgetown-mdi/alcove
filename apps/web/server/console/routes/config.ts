@@ -1,13 +1,12 @@
 import { ConsoleShuttingDownError, refusalCliMessage } from "@jobs/jobManager";
 import {
   MAX_CONFIG_HAND_BACK_BODY_BYTES,
-  MAX_CONFIG_SETTINGS_BODY_BYTES,
   gateJobRoute,
   readJobRequestBody,
 } from "@jobs/routeSupport";
 import {
   jobConfigurationHandBackSchema,
-  jobConfigurationSettingsSchema,
+  jobConfigurationSettingsSaveSchema,
 } from "@jobContract/intentSchemas";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
 import { ConfigurationLoadRefusedError } from "@jobs/configLoad";
@@ -70,8 +69,9 @@ const CONFIG_SET_FAILED_MESSAGE =
  * {@link jobConfigurationHandBackSchema} hand-back, the file's `connection`
  * and every setting no step edits are kept from the file itself. `POST
  * /api/jobs/config` does the same for the own-side settings the steps changed
- * on an opened sftp or filedrop configuration, with a
- * {@link jobConfigurationSettingsSchema} body. Both answer `{ written: true }`,
+ * on an opened sftp or filedrop configuration, and the terms where they changed
+ * them, with a {@link jobConfigurationSettingsSaveSchema} body. Both answer
+ * `{ written: true }`,
  * with `unchanged: true` where nothing was changed, and `reopenRefusal` where
  * the file was written but the console could not open it again -- nothing of
  * the document crosses back. A save already running is a `409`. A refusal
@@ -131,12 +131,12 @@ export const route = defineJobRoute({
 
       const body = await readJobRequestBody(
         request,
-        MAX_CONFIG_SETTINGS_BODY_BYTES,
+        MAX_CONFIG_HAND_BACK_BODY_BYTES,
       );
       if (body.kind === "too-large") return jobEmptyResponse(413);
       if (body.kind === "invalid") return jobEmptyResponse(400);
 
-      const parsed = jobConfigurationSettingsSchema.safeParse(body.value);
+      const parsed = jobConfigurationSettingsSaveSchema.safeParse(body.value);
       if (!parsed.success)
         return jobJsonResponse(
           { error: formatFirstIssue(parsed.error.issues) },

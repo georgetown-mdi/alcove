@@ -71,6 +71,7 @@ export const route = defineJobRoute({
             ...termsListedPreview(result),
           } satisfies JobTermsPreviewResponse);
         case "file-unavailable":
+        case "file-unreadable":
         case "file-too-large":
         case "configuration-changed":
         case "timeout":

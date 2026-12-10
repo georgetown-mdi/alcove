@@ -39,7 +39,7 @@ import {
   setColumnType,
   withIdentifiersNotSent,
 } from "./metadataEditing";
-import { changeTermsInFile } from "./termsUpdateLabels";
+import { SAVE_AND_MAKE_TERMS_UPDATE_LABEL } from "./termsUpdateLabels";
 import { transformationWithCleaningSettings } from "./standardizationAuthoring";
 
 import { LIFETIME_CHOICES } from "./formatting";
@@ -377,9 +377,9 @@ export const KEY_NAME_SHORTHAND_INFO = {
 export const MATCHING_KEYS_LESS_CERTAIN_REMEDY = {
   checkbox: "To leave one out, turn off its checkbox.",
   openedConfiguration:
-    "To leave them out, " +
-    changeTermsInFile("delete them from linkage_keys in alcove.yaml") +
-    " Then send the update to your partner.",
+    "To leave them out, turn off their checkboxes, and on the review step " +
+    `choose ${SAVE_AND_MAKE_TERMS_UPDATE_LABEL}. Then send the update to ` +
+    "your partner.",
 } as const;
 
 /** Whether the listed keys are the built-in ones a precision floor selected,

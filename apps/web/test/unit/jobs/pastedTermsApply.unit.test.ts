@@ -904,6 +904,29 @@ describe("a terms update file the operator chose in the working folder", () => {
     ).toBeLessThanOrEqual(MAX_TERMS_APPLY_BODY_BYTES);
   });
 
+  test("a file the console may not read runs nothing and is answered unreadable", async () => {
+    const root = rootWithFile("from-partner.txt", UPDATE_TEXT);
+    const file = path.join(root, "from-partner.txt");
+    fs.chmodSync(file, 0o000);
+    let readable = true;
+    try {
+      fs.accessSync(file, fs.constants.R_OK);
+    } catch {
+      readable = false;
+    }
+    const record = path.join(scratchDir("record"), "apply.json");
+    const manager = managerFor(root, { STUB_APPLY_RECORD_FILE: record });
+    manager.openMountedConfiguration();
+    const result = await manager.previewTermsUpdate({
+      kind: "file",
+      name: "from-partner.txt",
+    });
+    fs.chmodSync(file, 0o600);
+    if (readable) return;
+    expect(result).toEqual({ kind: "file-unreadable" });
+    expect(fs.existsSync(record)).toBe(false);
+  });
+
   test("the command's refusal of the file is answered as a paste's is", async () => {
     const root = rootWithFile("invitation.txt", "alcove-invitation-text\n");
     const manager = managerFor(root, {

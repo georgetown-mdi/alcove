@@ -20,15 +20,20 @@ import {
 
 import {
   EDITED_TERMS_TITLE,
+  REOPEN_CONFIGURATION_LABEL,
   START_OPENED_EXCHANGE_LABEL,
 } from "@console/mountedConfiguration";
 import {
+  MAKE_TERMS_UPDATE_LABEL,
+  SAVE_AND_MAKE_TERMS_UPDATE_LABEL,
+} from "@psi/termsUpdateLabels";
+import {
+  TERMS_SAVE_AND_MAKE_IDLE,
   termsUpdateFileLine,
   termsUpdateNextStep,
 } from "@console/termsUpdateModel";
 import { CONNECTION_TUNING_DEFAULT } from "@console/connectionTuningModel";
 import { EXCHANGE_FILES_DEFAULT } from "@console/exchangeFilesModel";
-import { MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
 import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
 import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
 import { ReviewCreateSection } from "@exchange/ReviewCreateSection";
@@ -41,6 +46,7 @@ import type { AdvancedInviteDraft } from "@psi/authoring/advancedInvite";
 import type { ConnectionSettingsText } from "@recurring/managedConnectionSettingsModel";
 import type { EditedTermsWarning } from "@console/mountedConfiguration";
 import type { ReactNode } from "react";
+import type { TermsSaveAndMakeAction } from "@console/MountedConfigurationCard";
 
 /** The file a made update was written to. */
 const WRITTEN = {
@@ -66,12 +72,28 @@ const csv: AcquiredCsv = {
 
 const app = createAppMount();
 
+/** The edited-terms warning's action, idle and enabled unless `overrides`
+ * says otherwise. */
+function saveAndMake(
+  overrides: Partial<TermsSaveAndMakeAction> = {},
+): TermsSaveAndMakeAction {
+  return {
+    state: TERMS_SAVE_AND_MAKE_IDLE,
+    disabled: false,
+    savesOwnSettings: true,
+    onSaveAndMake: () => undefined,
+    onReopen: () => undefined,
+    ...overrides,
+  };
+}
+
 function render(
   editor: InviterEditor,
   opened: {
     continuesOpenedExchange?: boolean;
     runWithheld?: string;
     editedTermsWarning?: EditedTermsWarning;
+    termsSaveAndMake?: TermsSaveAndMakeAction;
     termsUpdateOffer?: ReactNode;
     connectionSettings?: Parameters<
       typeof ReviewCreateSection
@@ -363,7 +385,8 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
   test("changed terms are warned of, and the run can still start", async () => {
     render(editorFromCsv("Dana Okafor", csv), {
       continuesOpenedExchange: true,
-      editedTermsWarning: { message: WARNING },
+      editedTermsWarning: { message: WARNING, savesAndMakesUpdate: false },
+      termsSaveAndMake: saveAndMake(),
     });
 
     await expect.element(page.getByText(WARNING)).toBeInTheDocument();
@@ -373,6 +396,58 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
     await expect
       .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
       .toBeEnabled();
+    expect(
+      page
+        .getByRole("button", { name: SAVE_AND_MAKE_TERMS_UPDATE_LABEL })
+        .query(),
+    ).toBeNull();
+  });
+
+  test("the warning offers to save the terms and make an update", async () => {
+    let chosen = 0;
+    render(editorFromCsv("Dana Okafor", csv), {
+      continuesOpenedExchange: true,
+      editedTermsWarning: { message: WARNING, savesAndMakesUpdate: true },
+      termsSaveAndMake: saveAndMake({
+        onSaveAndMake: () => {
+          chosen += 1;
+        },
+      }),
+    });
+
+    const action = page.getByRole("button", {
+      name: SAVE_AND_MAKE_TERMS_UPDATE_LABEL,
+    });
+    await expect.element(action).toBeEnabled();
+    await action.click();
+    expect(chosen).toBe(1);
+  });
+
+  test("a save that failed shows its reason in the warning, with the way on", async () => {
+    let reopened = 0;
+    const message =
+      "alcove.yaml changed after you opened it, so nothing was saved.";
+    render(editorFromCsv("Dana Okafor", csv), {
+      continuesOpenedExchange: true,
+      editedTermsWarning: { message: WARNING, savesAndMakesUpdate: true },
+      termsSaveAndMake: saveAndMake({
+        state: {
+          status: "not-saved",
+          save: { status: "failed", message, reopens: true },
+        },
+        onReopen: () => {
+          reopened += 1;
+        },
+      }),
+    });
+
+    await expect
+      .element(page.getByRole("status").filter({ hasText: message }))
+      .toBeInTheDocument();
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    expect(reopened).toBe(1);
   });
 
   test("unchanged terms draw no warning", async () => {

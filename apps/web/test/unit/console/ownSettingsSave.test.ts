@@ -3,7 +3,6 @@ import { describe, expect, test } from "vitest";
 import { getDefaultLinkageTerms } from "@alcove/core";
 
 import {
-  SETTINGS_CHOICES_HELD_BACK,
   SETTINGS_SAVED,
   configurationSaveShown,
   configurationSaveState,
@@ -13,13 +12,13 @@ import {
   changedOwnSettings,
   openedOwnSettings,
   ownSettings,
-  ownSettingsAfterSave,
-  ownSettingsChoicesHeldBack,
-  ownSettingsCovered,
   ownSettingsHeld,
 } from "@console/configurationHandBack";
+import {
+  jobConfigurationSettingsSaveSchema,
+  jobConfigurationSettingsSchema,
+} from "@jobContract/intentSchemas";
 import { authoringStateFromDocument } from "@console/loadedConfig";
-import { jobConfigurationSettingsSchema } from "@jobContract/intentSchemas";
 import { matchingKeyField } from "@psi/matchingKeyModel";
 import { ownColumnsField } from "@psi/ownColumnsModel";
 
@@ -121,9 +120,9 @@ function saveThenOpen(
   const sent = changedOwnSettings(
     openedOwnSettings(opened)!,
     ownSettings(edited),
-    { termsAsOpened: true },
   );
   expect(jobConfigurationSettingsSchema.safeParse(sent).success).toBe(true);
+  expect(jobConfigurationSettingsSaveSchema.safeParse(sent).success).toBe(true);
   const saved = withSettings(document, sent);
   const reopened = authoringStateFromDocument(saved);
   return { sent, edited, reopened, saved };
@@ -249,11 +248,16 @@ describe("a saved setting opens as the operator left it", () => {
   });
 
   test("the settings schema refuses a partner pin, set or removed", () => {
-    for (const partnerFingerprint of [PIN, null])
+    for (const partnerFingerprint of [PIN, null]) {
       expect(
         jobConfigurationSettingsSchema.safeParse({ partnerFingerprint })
           .success,
       ).toBe(false);
+      expect(
+        jobConfigurationSettingsSaveSchema.safeParse({ partnerFingerprint })
+          .success,
+      ).toBe(false);
+    }
   });
 
   test("the delimiter and the result columns", () => {
@@ -284,32 +288,19 @@ describe("the settings a save sends", () => {
   const baseline = openedOwnSettings(opened)!;
 
   test("an open the operator left alone sends nothing", () => {
-    expect(
-      changedOwnSettings(baseline, ownSettings(draftsOf(opened)), {
-        termsAsOpened: true,
-      }),
-    ).toEqual({});
+    expect(changedOwnSettings(baseline, ownSettings(draftsOf(opened)))).toEqual(
+      {},
+    );
   });
 
-  test("the result columns ride only while the terms are as opened, and stay as read otherwise", () => {
+  test("a changed result column choice is sent, a removal as null", () => {
     const current = ownSettings({
       ...draftsOf(opened),
       includeOwnColumns: undefined,
     });
-    expect(
-      changedOwnSettings(baseline, current, { termsAsOpened: false }),
-    ).toEqual({});
-    expect(
-      changedOwnSettings(baseline, current, { termsAsOpened: true }),
-    ).toEqual({ includeOwnColumns: null });
-    expect(
-      ownSettingsAfterSave(baseline, current, { termsAsOpened: false })
-        .includeOwnColumns,
-    ).toBe("all");
-    expect(
-      ownSettingsAfterSave(baseline, current, { termsAsOpened: true })
-        .includeOwnColumns,
-    ).toBeUndefined();
+    expect(changedOwnSettings(baseline, current)).toEqual({
+      includeOwnColumns: null,
+    });
   });
 
   test("no settings for another channel", () => {
@@ -354,53 +345,22 @@ describe("what the review step says of a written save", () => {
     includeOwnColumns: "disclosed",
   });
 
-  /** The save the screen records for `current`, and what it then shows while
-   * the steps state `current` under `termsNow`. */
-  function shownAfterSave(termsAsOpened: boolean, termsNow = termsAsOpened) {
-    const save = configurationSaveState(
-      { kind: "written" },
-      ownSettingsCovered(current, { termsAsOpened }),
-      {
-        heldBack: ownSettingsChoicesHeldBack(baseline, current, {
-          termsAsOpened,
-        }),
-      },
-    );
-    return configurationSaveShown(
-      save,
-      ownSettingsCovered(current, { termsAsOpened: termsNow }),
-    );
-  }
+  const save = configurationSaveState({ kind: "written" }, current);
 
-  test("a save that held the column choices back names them as not saved", () => {
-    expect(
-      changedOwnSettings(baseline, current, { termsAsOpened: false }),
-    ).toEqual({ csvDelimiter: "|" });
-    const shown = shownAfterSave(false);
-    if (shown.status !== "saved") throw new Error("the save is not shown");
-    expect(configurationSavedLine(shown, true)).toBe(
-      `${SETTINGS_SAVED} ${SETTINGS_CHOICES_HELD_BACK}`,
-    );
-  });
-
-  test("a save that sent them claims them saved", () => {
-    const shown = shownAfterSave(true);
+  test("a save sends the column choices with the rest and claims them saved", () => {
+    expect(changedOwnSettings(baseline, current)).toEqual({
+      csvDelimiter: "|",
+      includeOwnColumns: "disclosed",
+    });
+    const shown = configurationSaveShown(save, current);
     if (shown.status !== "saved") throw new Error("the save is not shown");
     expect(configurationSavedLine(shown, true)).toBe(SETTINGS_SAVED);
   });
 
-  test("a held-back save is not shown saved once the terms are the file's again", () => {
-    expect(shownAfterSave(false, true)).toEqual({ status: "idle" });
-  });
-
-  test("nothing is held back where the choices are as the file states them", () => {
+  test("a save is not shown saved once the steps state anything else", () => {
     expect(
-      ownSettingsChoicesHeldBack(
-        baseline,
-        { ...current, includeOwnColumns: "all" },
-        { termsAsOpened: false },
-      ),
-    ).toBe(false);
+      configurationSaveShown(save, { ...current, includeOwnColumns: "all" }),
+    ).toEqual({ status: "idle" });
   });
 });
 

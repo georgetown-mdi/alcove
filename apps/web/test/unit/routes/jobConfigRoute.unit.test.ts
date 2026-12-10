@@ -416,7 +416,7 @@ describe("POST /api/jobs/config", () => {
     expect((await saveSettings({ pollIntervalMs: 100 })).status).toBe(404);
   });
 
-  test("admits only the own settings it names: a path, a credential, or terms is a 400", async () => {
+  test("admits only the own settings and terms it names: a path, a credential, or metadata without terms is a 400", async () => {
     const dataRoot = enable();
     writeConfiguration(dataRoot, savedSftpDocument());
     await load();
@@ -424,7 +424,8 @@ describe("POST /api/jobs/config", () => {
     for (const body of [
       { path: "/elsewhere" },
       { password: "fake-password-for-tests" },
-      { linkageTerms: getDefaultLinkageTerms("County Health") },
+      { metadata: [] },
+      { standardization: [] },
       { sweepExchangeFiles: true },
     ]) {
       const response = await saveSettings(body);
@@ -482,6 +483,17 @@ describe("POST /api/jobs/config", () => {
       "saveOpenedConfigurationSettings",
     ).mockResolvedValue({ kind: "busy" });
     expect((await saveSettings({ pollIntervalMs: 100 })).status).toBe(409);
+  });
+
+  test("passes the terms the steps state to the save", async () => {
+    enable();
+    const save = vi
+      .spyOn(JobManager.prototype, "saveOpenedConfigurationSettings")
+      .mockResolvedValue({ kind: "saved" });
+    const linkageTerms = getDefaultLinkageTerms("County Health");
+    const response = await saveSettings({ pollIntervalMs: 100, linkageTerms });
+    expect(response.status).toBe(200);
+    expect(save).toHaveBeenCalledWith({ pollIntervalMs: 100, linkageTerms });
   });
 
   test("refuses an opened webrtc configuration, leaving the file as it is", async () => {

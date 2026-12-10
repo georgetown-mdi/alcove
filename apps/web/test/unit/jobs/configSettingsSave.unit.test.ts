@@ -38,6 +38,7 @@ import type {
   JobFiledropInvitationRequest,
 } from "@jobContract/intentSchemas";
 import type { JobRecord } from "@jobs/jobManager";
+import type { Metadata } from "@alcove/core";
 
 const { scratchDir, cleanup: removeScratchDirs } = trackScratchDirs();
 const managers: Array<JobManager> = [];
@@ -189,6 +190,10 @@ describe("the alcove config set argv", () => {
   });
 });
 
+const METADATA = [
+  { name: "dob", type: "date_of_birth", role: "linkage", isPayload: false },
+] as const satisfies Metadata;
+
 describe("saving an opened configuration's settings", () => {
   test("runs alcove config set in the working folder on the mounted file, then opens what it wrote", async () => {
     const root = mountedRoot();
@@ -214,6 +219,64 @@ describe("saving an opened configuration's settings", () => {
     expect(
       await manager.saveOpenedConfigurationSettings({ pollIntervalMs: 100 }),
     ).toEqual({ kind: "unchanged" });
+  });
+
+  test("the terms, metadata and cleaning go through --terms-file, after the settings", async () => {
+    const root = mountedRoot();
+    const record = path.join(scratchDir("record"), "config-set.json");
+    const manager = managerFor(root, {
+      STUB_CONFIG_SET_RECORD_FILE: record,
+      STUB_CONFIG_SET_CONTENT: documentText({ pollIntervalMs: 100 }),
+    });
+    manager.openMountedConfiguration();
+    const linkageTerms = {
+      ...validLinkageTerms(),
+      date: "2026-12-10",
+    };
+    expect(
+      await manager.saveOpenedConfigurationSettings({
+        pollIntervalMs: 100,
+        linkageTerms,
+        metadata: METADATA,
+      }),
+    ).toEqual({ kind: "saved" });
+    const { argv, terms, termsMode } = JSON.parse(
+      fs.readFileSync(record, "utf8"),
+    ) as { argv: Array<string>; terms?: string; termsMode?: number };
+    expect(argv.slice(0, 4)).toEqual([
+      "config",
+      "set",
+      `--config-file=${path.join(root, "alcove.yaml")}`,
+      "--polling-frequency=100ms",
+    ]);
+    expect(argv).toHaveLength(5);
+    expect(argv[4]).toMatch(/^--terms-file=/);
+    const termsPath = argv[4].slice("--terms-file=".length);
+    expect(fs.existsSync(path.dirname(termsPath))).toBe(false);
+    expect(termsMode).toBe(0o600);
+    expect(JSON.parse(terms!)).toEqual({
+      linkage_terms: snakeizeKeys(linkageTerms),
+      metadata: [
+        {
+          name: "dob",
+          type: "date_of_birth",
+          role: "linkage",
+          is_payload: false,
+        },
+      ],
+      standardization: null,
+    });
+  });
+
+  test("terms alone run the command", async () => {
+    const root = mountedRoot();
+    const record = path.join(scratchDir("record"), "config-set.json");
+    const manager = managerFor(root, { STUB_CONFIG_SET_RECORD_FILE: record });
+    manager.openMountedConfiguration();
+    await manager.saveOpenedConfigurationSettings({
+      linkageTerms: validLinkageTerms(),
+    });
+    expect(recorded(record).argv.at(-1)).toMatch(/^--terms-file=/);
   });
 
   test("nothing to change answers unchanged and runs no child", async () => {

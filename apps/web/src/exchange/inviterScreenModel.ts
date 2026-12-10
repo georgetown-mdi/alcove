@@ -36,7 +36,9 @@ import {
 } from "@console/loadedConfig";
 import { CONNECTION_TUNING_DEFAULT } from "@console/connectionTuningModel";
 import { EXCHANGE_FILES_DEFAULT } from "@console/exchangeFilesModel";
+import { matchingKeyField } from "@psi/matchingKeyModel";
 import { openedOwnSettings } from "@console/configurationHandBack";
+import { ownColumnsField } from "@psi/ownColumnsModel";
 
 import { EMPTY_SAVE_FIELDS } from "./saveExchangeModel";
 import { MANAGE_OFFER_IDLE } from "./manageOfferModel";
@@ -63,12 +65,15 @@ import type { ConnectionTuningDraft } from "@console/connectionTuningModel";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { ExchangeFilesDraft } from "@console/exchangeFilesModel";
 
+import type {
+  ConfigurationTerms,
+  OwnSettings,
+} from "@console/configurationHandBack";
 import type { LinkageTerms, Metadata, Standardization } from "@alcove/core";
 import type { LoadedEnforcementRecords } from "@console/loadedConfig";
 import type { MountedConfigurationAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { MountedConfigurationState } from "@console/mountedConfiguration";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
-import type { OwnSettings } from "@console/configurationHandBack";
 import type { SftpConnectionFormValues } from "@console/sftpConnectionForm";
 import type { Transport } from "@psi/transportChooser";
 
@@ -486,6 +491,17 @@ export type InviterScreenAction =
   | { type: "mounted-configuration-read"; answer: MountedConfigurationAnswer }
   /** A settings save wrote these own settings into the open configuration. */
   | { type: "opened-settings-saved"; settings: OwnSettings }
+  /** A save wrote the terms the steps held into the open configuration, and
+   * the console opened it again: `terms` as the file now states them, and
+   * `baseline` and `keys` in the canonical forms
+   * {@link InviterScreenState.loadedTermsBaseline} and
+   * {@link InviterScreenState.openedConfigurationKeys} hold. */
+  | {
+      type: "opened-terms-saved";
+      terms: Omit<LoadedConfigurationTerms, "transport">;
+      baseline: string;
+      keys: string;
+    }
   /** The open configuration's terms reached the file the import binds them
    * against, with the settings that file's own columns could not supply named
    * for the notice beside the load control. The transport the loaded channel
@@ -510,6 +526,39 @@ export type InviterScreenAction =
    * draft falls back to what the file's own headers infer. `editor` is that
    * inference, absent where the file step holds no file to infer from. */
   | { type: "loaded-configuration-discarded"; editor?: InviterEditor };
+
+/**
+ * The action a written save of `terms`, the terms `editor` built, dispatches
+ * once the console opened the file again: the terms as the file now states
+ * them, with the own-column and matched-key choices narrowed to them as the
+ * save wrote them. Undefined where the encoding refuses the terms, which then
+ * have no baseline to compare against.
+ */
+export function openedTermsSaved(
+  editor: InviterEditor,
+  terms: ConfigurationTerms,
+): Extract<InviterScreenAction, { type: "opened-terms-saved" }> | undefined {
+  const baseline = canonicalPartnerBoundTerms(editor);
+  const keys = canonicalLinkageKeysAndFields(editor);
+  if (baseline === undefined || keys === undefined) return undefined;
+  const { linkageTerms, metadata, standardization } = terms;
+  return {
+    type: "opened-terms-saved",
+    terms: {
+      linkageTerms,
+      ownColumns:
+        ownColumnsField(editor.draft.includeOwnColumns ?? "none", linkageTerms)
+          .includeOwnColumns ?? "none",
+      matchingKey:
+        matchingKeyField(editor.draft.includeMatchingKey, linkageTerms)
+          .includeMatchingKey === true,
+      ...(metadata !== undefined ? { metadata } : {}),
+      ...(standardization !== undefined ? { standardization } : {}),
+    },
+    baseline,
+    keys,
+  };
+}
 
 /**
  * Whether the session's keys are an opened configuration's, which the partner
@@ -936,6 +985,31 @@ function applyAction(
     case "opened-settings-saved":
       if (state.openedOwnSettings === undefined) return state;
       return { ...state, openedOwnSettings: action.settings };
+    case "opened-terms-saved": {
+      const loaded = state.loadedConfiguration;
+      if (loaded === undefined || state.loadedTermsBaseline === undefined)
+        return state;
+      return {
+        ...state,
+        loadedConfiguration: {
+          ...action.terms,
+          ...(loaded.transport !== undefined
+            ? { transport: loaded.transport }
+            : {}),
+        },
+        // The file states the steps' terms, so none of its terms is left
+        // that the steps could not place.
+        mountedConfiguration: withTermsNotApplied(
+          state.mountedConfiguration,
+          [],
+          state.mountedConfiguration.status === "opened"
+            ? (state.mountedConfiguration.notCovered ?? [])
+            : [],
+        ),
+        loadedTermsBaseline: action.baseline,
+        openedConfigurationKeys: action.keys,
+      };
+    }
     case "loaded-terms-applied": {
       // The draft was rebuilt against the file the screen held when the import
       // ran. A commit or a void landing first leaves that file off the step, and

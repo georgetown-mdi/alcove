@@ -1,8 +1,8 @@
 /**
  * The `alcove config set` child that writes the steps' edits into the opened
  * configuration in the working folder, as an operator runs it there by hand:
- * this party's own settings on any channel, and on a webrtc configuration the
- * terms blocks through `--terms-file`. The CLI edits the file in place and
+ * this party's own settings, and the terms blocks through `--terms-file`
+ * where the save states them. The CLI edits the file in place and
  * checks the result; this driver writes nothing there. Contract:
  * docs/spec/SERVER_JOB_API.md, "Saving settings to an opened configuration"
  * and "Saving an opened configuration back".

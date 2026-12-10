@@ -52,7 +52,7 @@ import {
   withTermsNotApplied,
   withUnavailableTransport,
 } from "@console/mountedConfiguration";
-import { MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
+import { SAVE_AND_MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
 
 import type {
   DisclosedExchangeDocument,
@@ -60,6 +60,7 @@ import type {
 } from "@jobContract/disclosedConfiguration";
 import type { JobConfigurationHandBack } from "@jobContract/intentSchemas";
 import type { MountedConfigurationAnswer } from "@psi/jobClient/mountedConfigClient";
+import type { MountedConfigurationState } from "@console/mountedConfiguration";
 
 // The load offer as a value: which of the three states each answer lands in, and
 // the copy beside it. Every notice names SETTINGS ONLY, as the file spells them
@@ -908,8 +909,9 @@ describe("a webrtc configuration stating no relay settings", () => {
     );
     expect(warning?.message).toContain("undo the change before you start");
     expect(warning?.message).toContain(
-      `To change them, edit alcove.yaml, open it again, and choose ${MAKE_TERMS_UPDATE_LABEL}.`,
+      `To change them, choose ${SAVE_AND_MAKE_TERMS_UPDATE_LABEL}, then send the update to your partner.`,
     );
+    expect(warning?.savesAndMakesUpdate).toBe(true);
     expect(warning?.message).not.toMatch(/close the configuration/);
     expect(warning?.message).not.toMatch(/alcove update/);
   });
@@ -1043,9 +1045,20 @@ describe("the terms of an opened configuration changed here", () => {
     expect(warning?.message).toMatch(/still holds its terms as they were/);
     expect(warning?.message).toMatch(/This run is refused/);
     expect(warning?.message).toContain(
-      `To change the terms, edit alcove.yaml, open it again, and choose ${MAKE_TERMS_UPDATE_LABEL}.`,
+      `To change them, choose ${SAVE_AND_MAKE_TERMS_UPDATE_LABEL}, then send the update to your partner.`,
     );
+    expect(warning?.savesAndMakesUpdate).toBe(true);
     expect(warning?.message).not.toMatch(/alcove update/);
+  });
+
+  test("a key file the update cannot use offers no save and update", () => {
+    const warning = editedTermsWarning(
+      { ...conducted, keyFileFault: "absent" } as MountedConfigurationState,
+      { termsEdited: true, continuesOpenedExchange: true },
+    );
+    expect(warning?.savesAndMakesUpdate).toBe(false);
+    expect(warning?.message).toMatch(/This run is refused/);
+    expect(warning?.message).not.toContain(SAVE_AND_MAKE_TERMS_UPDATE_LABEL);
   });
 
   test("unchanged terms raise nothing", () => {

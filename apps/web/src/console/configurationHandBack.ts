@@ -22,8 +22,14 @@ import {
 import type {
   JobConfigurationHandBack,
   JobConfigurationSettings,
+  JobConfigurationSettingsSave,
 } from "@jobContract/intentSchemas";
-import type { LinkageTerms, OwnColumnSelection } from "@alcove/core";
+import type {
+  LinkageTerms,
+  Metadata,
+  OwnColumnSelection,
+  Standardization,
+} from "@alcove/core";
 import type { InviterEditor } from "@psi/inviterEditor";
 import type { ReceiptsDraft } from "@psi/receiptsModel";
 
@@ -149,77 +155,60 @@ export function ownSettingsHeld(drafts: OwnSettingsDrafts): boolean {
 }
 
 /**
- * The save body: each setting `current` states differently from `baseline`,
- * what the open or the last save filled in, as its value, or as null where
- * `current` states none. The own-column and matched-key choices are sent only
- * while `termsAsOpened`, since both are narrowed to terms this save does not
- * write.
+ * The own settings a save sends: each setting `current` states differently
+ * from `baseline`, what the open or the last save filled in, as its value, or
+ * as null where `current` states none.
  */
 export function changedOwnSettings(
   baseline: OwnSettings,
   current: OwnSettings,
-  { termsAsOpened }: { termsAsOpened: boolean },
 ): JobConfigurationSettings {
   const changed: Record<string, unknown> = {};
   for (const name of Object.keys(current) as Array<keyof OwnSettings>) {
-    if (
-      !termsAsOpened &&
-      (name === "includeOwnColumns" || name === "includeMatchingKey")
-    )
-      continue;
     if (current[name] === baseline[name]) continue;
     changed[name] = current[name] ?? null;
   }
   return changed;
 }
 
+/** The terms blocks a save writes, as a run's configuration would state them. */
+export interface ConfigurationTerms {
+  linkageTerms: LinkageTerms;
+  metadata?: Metadata;
+  standardization?: Standardization;
+}
+
 /**
- * What of `current` a save covers, which the review step compares the steps
- * against to show it saved: all of it while `termsAsOpened`, and otherwise all
- * but the two choices {@link changedOwnSettings} does not send, so a save never
- * shows those as saved.
+ * The terms blocks the steps hold, as an invitation minted from them would
+ * state them: `terms`, the reviewed terms, with the column metadata and the
+ * cleaning reconciled to those terms.
  */
-export function ownSettingsCovered(
-  current: OwnSettings,
-  { termsAsOpened }: { termsAsOpened: boolean },
-): Partial<OwnSettings> {
-  if (termsAsOpened) return current;
-  const {
-    includeOwnColumns: _ownColumns,
-    includeMatchingKey: _matchingKey,
-    ...covered
-  } = current;
-  return covered;
-}
-
-/** Whether a save of `current` leaves either of the two choices it does not
- * send on the steps only: stated otherwise than `baseline` states it. */
-export function ownSettingsChoicesHeldBack(
-  baseline: OwnSettings,
-  current: OwnSettings,
-  { termsAsOpened }: { termsAsOpened: boolean },
-): boolean {
-  return (
-    !termsAsOpened &&
-    (current.includeOwnColumns !== baseline.includeOwnColumns ||
-      current.includeMatchingKey !== baseline.includeMatchingKey)
-  );
-}
-
-/** The own settings the file states after a written save of
- * {@link changedOwnSettings}: `current`, with the two choices it did not send
- * kept as `baseline` holds them. */
-export function ownSettingsAfterSave(
-  baseline: OwnSettings,
-  current: OwnSettings,
-  { termsAsOpened }: { termsAsOpened: boolean },
-): OwnSettings {
-  if (termsAsOpened) return current;
+export function configurationTerms({
+  editor,
+  terms,
+}: {
+  editor: InviterEditor;
+  terms: LinkageTerms;
+}): ConfigurationTerms {
+  const { metadata, standardization } = editor.draft;
   return {
-    ...current,
-    includeOwnColumns: baseline.includeOwnColumns,
-    includeMatchingKey: baseline.includeMatchingKey,
+    linkageTerms: terms,
+    metadata,
+    standardization: standardizationForTerms(standardization, terms),
   };
+}
+
+/**
+ * The body of a save of an opened sftp or filedrop configuration: the own
+ * settings {@link changedOwnSettings} sends, and `terms` where the steps
+ * changed them.
+ */
+export function ownSettingsSave(
+  baseline: OwnSettings,
+  current: OwnSettings,
+  terms: ConfigurationTerms | undefined,
+): JobConfigurationSettingsSave {
+  return { ...changedOwnSettings(baseline, current), ...terms };
 }
 
 /**
@@ -247,13 +236,10 @@ export function configurationHandBack({
   csvDelimiter: string | undefined;
   receipts: ReceiptsDraft;
 }): JobConfigurationHandBack {
-  const { metadata, standardization, includeOwnColumns, includeMatchingKey } =
-    editor.draft;
+  const { includeOwnColumns, includeMatchingKey } = editor.draft;
   const note = receipts.retentionDisposition.trim();
   return {
-    linkageTerms: terms,
-    metadata,
-    standardization: standardizationForTerms(standardization, terms),
+    ...configurationTerms({ editor, terms }),
     ...ownColumnsField(includeOwnColumns ?? "none", terms),
     ...matchingKeyField(includeMatchingKey, terms),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),

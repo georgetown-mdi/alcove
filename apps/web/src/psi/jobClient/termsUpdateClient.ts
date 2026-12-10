@@ -168,6 +168,8 @@ export type TermsApplyOutcome =
  *   sends with `previewDigest`; nothing was written.
  * - `file-unavailable`: the chosen file is no longer in the working folder,
  *   or is not one the console offers, so nothing ran.
+ * - `file-unreadable`: the chosen file is there, but the console could not
+ *   read it, so nothing ran.
  * - `file-too-large`: the chosen file is longer than an update can be, so
  *   nothing ran.
  * - `refused`, `configuration-changed`, `exchange-running`, `busy`, `error`:
@@ -263,7 +265,11 @@ export async function previewConsoleTermsUpdate(
       ? { kind: "error" }
       : { kind: "preview", ...listed };
   }
-  if (body.status === "file-unavailable" || body.status === "file-too-large")
+  if (
+    body.status === "file-unavailable" ||
+    body.status === "file-unreadable" ||
+    body.status === "file-too-large"
+  )
     return { kind: body.status };
   return sharedOutcomeOf(body) ?? { kind: "error" };
 }
