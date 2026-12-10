@@ -132,6 +132,18 @@ function processRuns(pid: number): boolean {
   }
 }
 
+/**
+ * Signal a process that may exit, or be reaped, at any moment: an ESRCH means
+ * it is already gone, which is the outcome the caller wants.
+ */
+function killIfRunning(pid: number): void {
+  try {
+    process.kill(pid);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+  }
+}
+
 /** The pid a stub child wrote to `pidFile`, once it has written it. */
 async function pidIn(pidFile: string): Promise<number> {
   await waitFor(
@@ -350,7 +362,7 @@ describe("a captured child's stop", () => {
         stdout: "",
       });
     } finally {
-      if (processRuns(pids.grandchild)) process.kill(pids.grandchild);
+      killIfRunning(pids.grandchild);
     }
   });
 });
