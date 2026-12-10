@@ -71,6 +71,7 @@ a restatement.
 | [portable-configuration-readers.md](portable-configuration-readers.md) | The exchange-file readers under the portable-configuration rule | built |
 | [prebuild-provenance.md](prebuild-provenance.md) | Provenance of the vendored prebuilds | built |
 | [psi-c-count-only.md](psi-c-count-only.md) | Count-only linkage | built |
+| [psi-masking-curve-spike.md](psi-masking-curve-spike.md) | P-384 against P-256 for PSI masking | measured |
 | [psi-run-to-run-determinism.md](psi-run-to-run-determinism.md) | A psi result changing between runs | built |
 | [psi-step-liveness.md](psi-step-liveness.md) | Liveness through a partner's PSI step | built |
 | [rebase-reattestation.md](rebase-reattestation.md) | Re-attesting a review across a rebase | built |
