@@ -528,10 +528,11 @@ key exchange.
 ### ML-KEM and ML-DSA through Web Crypto, measured 2026-10-28
 
 Reasons 1 and 5 above bind any replacement primitive to `crypto.subtle` in
-both applications. So a hybrid key exchange and dual signing need ML-KEM-1024
-and ML-DSA-87, the parameter sets in [The open decision](#the-open-decision),
-through Web Crypto in every runtime Alcove runs on, and, in the `-fips` image,
-served by the validated module.
+both applications. So dual signing needs ML-DSA-87, and the hybrid key
+exchange ML-KEM-1024, the parameter sets in
+[The open decision](#the-open-decision), through Web Crypto: dual signing in
+every runtime Alcove runs on, the hybrid in both parties' runtimes, and, in
+the `-fips` image, served by the validated module.
 
 The measurement of 2026-10-28 drove ML-KEM-768 and ML-DSA-65. ML-KEM-1024 and
 ML-DSA-87 were not measured on any runtime that day. Each runtime was driven through the
@@ -619,9 +620,11 @@ What this rests on:
 
 ### The dated wait
 
-As of 2026-10-28, the hybrid key exchange and dual signing wait on the three
-runtimes that failed at ML-KEM-768 and ML-DSA-65. Each wait ends on its own
-trigger:
+Dual signing waits on the three runtimes that failed at ML-KEM-768 and
+ML-DSA-65 on 2026-10-28. The hybrid key exchange waited on them too until the
+maintainer's decision of 2026-12-09
+([The open decision](#the-open-decision)), and is now taken for the pairs
+whose runtimes both offer it. Each wait ends on its own trigger:
 
 - **The `-fips` image's validated module.** The trigger is a FIPS provider the
   image can ship whose validation covers ML-KEM-1024 and ML-DSA-87. Whether the
@@ -645,8 +648,7 @@ trigger:
   environment restriction. A swap gives up the arrangement in
   [fips-variant-image.md](fips-variant-image.md#the-three-tiers-a-claim-has-to-distinguish).
   Whether the image ships it is not decided, and a swap waits until Firefox
-  and Safari pass, since the hybrid key exchange and dual signing wait on them
-  too.
+  and Safari pass, since dual signing waits on them.
 - **Firefox.** The trigger is a Firefox release whose Web Crypto supports
   ML-KEM-1024 and ML-DSA-87.
 - **Safari.** The trigger is a Safari release whose Web Crypto supports
@@ -658,10 +660,11 @@ driven with ML-KEM-1024 and ML-DSA-87. On 2026-12-09 Node and
 Chromium were measured that way and pass
 ([the pass](#the-2026-12-09-pass-at-ml-kem-1024-and-ml-dsa-87)). Neither
 runtime offers a single-call hybrid for ML-KEM-1024 with P-256: Node refuses
-`MLKEM1024-P256`, and Chromium refuses both NIST-curve hybrids. The ruled
-pairing would therefore be built, on those two runtimes, from separate ECDH
-and ML-KEM calls. Firefox and Safari were not measured in that pass, so the triggers
-above are unchanged. The key exchange takes the hybrid wherever both parties'
+`MLKEM1024-P256`, and Chromium refuses both NIST-curve hybrids. So suite 4 is
+specified with separate ECDH and ML-KEM calls
+([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#suite-4-p-256-ecdh-with-ml-kem-1024)).
+Firefox and Safari were not measured in that pass, so the triggers above are
+unchanged. The key exchange takes the hybrid wherever both parties'
 runtimes offer it, the maintainer's decision of 2026-12-09
 ([The open decision](#the-open-decision)), so a trigger that fires moves that
 runtime's parties onto suite 4. Dual signing is reconsidered once every
@@ -724,10 +727,11 @@ before the measurement, was:
   plan and its date are not written yet.
 
 **Parameter sets, the maintainer's direction of 2026-12-03.** The hybrid key
-exchange, if taken, uses ML-KEM-1024, with P-256 ECDH kept as the classical
-half, and dual signing uses ML-DSA-87 alongside ECDSA over P-256. Nothing is built: the
-direction fixes the parameter sets of the plan, not whether or when either
-part of it is taken. The reasons, each source read on 2026-12-03:
+exchange uses ML-KEM-1024, with P-256 ECDH kept as the classical half, and
+dual signing uses ML-DSA-87 alongside ECDSA over P-256. The direction fixed
+the parameter sets of the plan, not whether or when either part is taken. The
+hybrid key exchange was taken on 2026-12-09, for the pairs whose runtimes both
+offer it; dual signing is not taken. The reasons, each source read on 2026-12-03:
 
 - **IR 8547 allows either choice.** It names ML-KEM-768 the default (section
   4.1.2, p. 17) and permits the other parameter sets where higher security is
@@ -775,8 +779,8 @@ The reasons, and what stays open:
   ([What the primary sources actually say](#what-the-primary-sources-actually-say)),
   and IR 8547 section 3.2.1 (p. 11) allows that composite "even if T is
   derived from an unapproved source (including a disallowed algorithm)".
-- **Suite 4 is not that composite.** Its ML-KEM secret is mixed by a second
-  derivation chained after the one over `Z`, which keeps `Z` in a
+- **Suite 4 is not that composite.** Its ML-KEM secret is mixed by
+  derivations chained after the one over `Z`, which keeps `Z` in a
   non-extractable key ([The build, 2026-10-31](#the-build-2026-10-31)). The
   composite is one derivation over `Z || T`, so that permission does not
   describe suite 4. Nothing is lost by it: this note claims no composition
@@ -1070,7 +1074,9 @@ answered and what the build chose.
 - **Forward constraint.** `deriveKey` takes `Z` alone, so a later ML-KEM
   hybrid that derives over `Z || T` in one call would need `Z` in application
   memory, or a second derivation chained after this one. Suite 4 takes the
-  second form: its ML-KEM secret is mixed into the chaining key after `ee`
+  second form: its ML-KEM secret is mixed into the chaining key after `ee`,
+  and into the rotation and history inputs by a derivation over the second
+  and third blocks
   ([Suite 4 and the FIPS variant](#suite-4-and-the-fips-variant)).
 
 ## Open questions
