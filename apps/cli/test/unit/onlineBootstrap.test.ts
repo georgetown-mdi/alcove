@@ -2,6 +2,7 @@ import fs from "node:fs";
 import fsPromises from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
@@ -80,7 +81,9 @@ import {
   runOnlineBootstrap,
   linkageStrategyNote,
   singlePassDisclosureNotice,
+  retainModeFlagsOverridden,
   warnSanitizedColumns,
+  withEndpointSftpRelay,
   withInvitationRetainMode,
 } from "../../src/onlineBootstrap";
 import { markNoHealSaveFailure } from "../../src/protocol";
@@ -1851,9 +1854,81 @@ describe("applyEndpointSplitDirectories", () => {
   ] as const)("%s keeps the URL's directory", (_label, url, endpoint) => {
     const urlConnection = connectionFromURL(new URL(url), {});
     const merged = applyEndpointSplitDirectories(urlConnection, endpoint);
+    const pair = endpoint as { inboundPath?: string; outboundPath?: string };
     expect(merged).toEqual({
       connection: urlConnection,
-      endpointPairNotAdopted: true,
+      endpointPairNotAdopted: {
+        inboundPath: pair.outboundPath,
+        outboundPath: pair.inboundPath,
+      },
+    });
+  });
+
+  describe.skipIf(process.platform === "win32")(
+    "on a POSIX file URL, whatever the working directory",
+    () => {
+      let share: string;
+      let previousCwd: string;
+      beforeEach(() => {
+        previousCwd = process.cwd();
+        share = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-split-cwd-"));
+        fs.mkdirSync(path.join(share, "sub"));
+      });
+      afterEach(() => {
+        process.chdir(previousCwd);
+        fs.rmSync(share, { recursive: true, force: true });
+      });
+      const workingDirectories = [
+        ["the URL's folder", () => share],
+        ["a folder inside it", () => path.join(share, "sub")],
+        ["the root", () => "/"],
+      ] as const;
+
+      describe.each(workingDirectories)("in %s", (_cwdLabel, cwd) => {
+        test.each([
+          ["\\\\host\\share\\in", "\\\\host\\share\\out"],
+          ["C:\\share\\in", "C:\\share\\out"],
+          ["C:\\share\\in", "\\\\host\\share\\out"],
+        ])("does not take the pair %s and %s", (inboundPath, outboundPath) => {
+          process.chdir(cwd());
+          const urlConnection = connectionFromURL(pathToFileURL(share), {});
+          const merged = applyEndpointSplitDirectories(
+            urlConnection,
+            filedropSplit(inboundPath, outboundPath),
+          );
+          expect(merged.connection).toEqual(urlConnection);
+          expect(merged.endpointDirectories).toBeUndefined();
+          expect(merged.endpointPairNotAdopted).toEqual({
+            inboundPath: outboundPath,
+            outboundPath: inboundPath,
+          });
+        });
+
+        test("takes a pair of absolute paths inside the folder", () => {
+          process.chdir(cwd());
+          const merged = applyEndpointSplitDirectories(
+            connectionFromURL(pathToFileURL(share), {}),
+            filedropSplit(path.join(share, "in"), path.join(share, "out")),
+          );
+          expect(merged.endpointPairNotAdopted).toBeUndefined();
+          expect(merged.endpointDirectories).toEqual({
+            inboundPath: path.join(share, "out"),
+            outboundPath: path.join(share, "in"),
+          });
+        });
+      });
+    },
+  );
+
+  test("an sftp URL naming the invitation's host in another case adopts its pair", () => {
+    const merged = applyEndpointSplitDirectories(
+      connectionFromURL(new URL("sftp://alice@inviter-host:2200/in"), {}),
+      sftpSplit("Inviter-HOST", 2200),
+    );
+    expect(merged.endpointPairNotAdopted).toBeUndefined();
+    expect(merged.endpointDirectories).toEqual({
+      inboundPath: "/exchange/inviter-out",
+      outboundPath: "/exchange/inviter-in",
     });
   });
 
@@ -1984,6 +2059,88 @@ describe("withInvitationRetainMode", () => {
       );
     },
   );
+
+  describe("retainModeFlagsOverridden", () => {
+    const sftp = (): ConnectionConfig =>
+      connectionFromURL(new URL("sftp://alice@host/drop"), {});
+    const ALL_OFF = {
+      retainFiles: false,
+      locklessRendezvous: false,
+      timestampInFilename: false,
+    };
+
+    test("names each --no- flag the invitation's retain mode turns back on", () => {
+      expect(
+        retainModeFlagsOverridden(
+          sftp(),
+          { connectionEndpoint: single, inviterRetainsFiles: true },
+          ALL_OFF,
+        ),
+      ).toEqual([
+        "--no-lockless-rendezvous",
+        "--no-timestamp-in-filename",
+        "--no-retain-files",
+      ]);
+      expect(
+        retainModeFlagsOverridden(
+          connectionFromURL(platformFileUrl("/mnt/share"), {}),
+          { connectionEndpoint: split },
+          { retainFiles: false },
+        ),
+      ).toEqual(["--no-retain-files"]);
+    });
+
+    test.each([
+      [
+        "no flag was passed",
+        sftp,
+        { connectionEndpoint: single, inviterRetainsFiles: true },
+        {},
+      ],
+      [
+        "the flags were passed on",
+        sftp,
+        { connectionEndpoint: single, inviterRetainsFiles: true },
+        { retainFiles: true, locklessRendezvous: true },
+      ],
+      [
+        "the invitation keeps nothing",
+        sftp,
+        { connectionEndpoint: single },
+        ALL_OFF,
+      ],
+      [
+        "the connection is webrtc",
+        () =>
+          connectionFromEndpoint({
+            channel: "webrtc",
+            host: "peer.example.org",
+            path: "/psi",
+          }).connection,
+        { inviterRetainsFiles: true },
+        ALL_OFF,
+      ],
+    ] as const)("names none where %s", (_label, connection, token, flags) => {
+      expect(retainModeFlagsOverridden(connection(), token, flags)).toEqual([]);
+    });
+  });
+});
+
+describe("withEndpointSftpRelay", () => {
+  test("keeps the relay of an invitation naming its host in another case", () => {
+    const connection = connectionFromURL(
+      new URL("sftp://alice@sftp.example.org/drop"),
+      {},
+    );
+    expect(
+      withEndpointSftpRelay(connection, {
+        channel: "sftp",
+        host: "SFTP.Example.org",
+        path: "/drop",
+        relayUrl: "wss://relay.example.org/sftp",
+      }),
+    ).toEqual({ ...connection, sftpRelay: "wss://relay.example.org/sftp" });
+  });
 });
 
 describe("endpointFoldersRefusal", () => {

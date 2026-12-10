@@ -139,6 +139,7 @@ import {
   logOnlineBootstrapOutcome,
   looksLikeUrl,
   prepareForOnlineExchange,
+  retainModeFlagsOverridden,
   runOnlineBootstrap,
   withEndpointSftpRelay,
   withInvitationRetainMode,
@@ -609,11 +610,36 @@ const SIGN_IN_FLAGS_UNSET = {
   serverHostKeyFingerprint: undefined,
 } as const;
 
-const URL_FOLDER_FOR_BOTH =
-  "the invitation names separate folders for reading and writing; this " +
-  "acceptance uses the folder your URL names for both. To use separate " +
-  "folders, name the one you read from in the URL and pass --retain-files " +
-  "--outbound-path=<THE FOLDER YOU WRITE TO>.";
+/**
+ * The line an online acceptance prints where its URL's folder serves both
+ * directions in place of the invitation's pair, naming that pair as the
+ * invitation states it, escaped.
+ */
+function urlFolderForBothLine(directories: EndpointDirectories): string {
+  const readFrom = redactAndSanitizeForDisplay(directories.inboundPath);
+  const writeTo = redactAndSanitizeForDisplay(directories.outboundPath);
+  return (
+    `the invitation names a folder for you to read from, "${readFrom}", ` +
+    `and one for you to write to, "${writeTo}"; this acceptance uses the ` +
+    "folder your URL names for both. To use separate folders, name your " +
+    `path to "${readFrom}" in the URL and pass --retain-files ` +
+    `--outbound-path=<YOUR PATH TO "${writeTo}">.`
+  );
+}
+
+/**
+ * The line naming each `--no-` retain-mode flag the operator passed that the
+ * invitation's retain mode turns back on; undefined where there is none.
+ */
+function retainModeOverrideLine(flags: readonly string[]): string | undefined {
+  if (flags.length === 0) return undefined;
+  return (
+    `${new Intl.ListFormat("en", { type: "conjunction" }).format(flags)} ` +
+    `${flags.length === 1 ? "has" : "have"} no effect on this acceptance: ` +
+    "the invitation keeps its exchange files, so retain_files, " +
+    "lockless_rendezvous, and timestamp_in_filename are on."
+  );
+}
 
 const FOLDER_PATH_NO_EFFECT =
   "--folder-path has no effect on this acceptance: it places your folder " +
@@ -712,7 +738,12 @@ async function onlineAcceptConnection(params: {
     options.outboundPath === undefined
       ? applyEndpointSplitDirectories(urlConnection, token.connectionEndpoint)
       : { connection: urlConnection };
-  if (split.endpointPairNotAdopted === true) log.info(URL_FOLDER_FOR_BOTH);
+  if (split.endpointPairNotAdopted !== undefined)
+    log.info(urlFolderForBothLine(split.endpointPairNotAdopted));
+  const overridden = retainModeOverrideLine(
+    retainModeFlagsOverridden(split.connection, token, options),
+  );
+  if (overridden !== undefined) log.info(overridden);
   const seeded: EndpointSplitMerge = {
     ...split,
     connection: withEndpointSftpRelay(
@@ -1091,6 +1122,13 @@ export async function validateAccept(params: {
     token,
   );
   const placesOwnSettings = seeded && keptConfig === undefined;
+  const overridden =
+    keptConfig === undefined
+      ? retainModeOverrideLine(
+          retainModeFlagsOverridden(endpointSeededConnection, token, options),
+        )
+      : undefined;
+  if (overridden !== undefined) log.info(overridden);
   const takesSignIn = placesOwnSettings && seededConnection.channel === "sftp";
   const takesFolders =
     placesOwnSettings && seededConnection.channel === "filedrop";

@@ -22,6 +22,7 @@ import {
   keepOperatorSuppliedText,
   LinkageStrategySchema,
   messageWithOperatorText,
+  normalizeFiledropPath,
   OperatorConfigError,
   operatorSuppliedText,
   PeerAbortError,
@@ -148,15 +149,42 @@ export function withInvitationRetainMode<T extends ConnectionConfig>(
   connection: T,
   token: Pick<InvitationToken, "connectionEndpoint" | "inviterRetainsFiles">,
 ): T {
-  if (
-    (connection.channel !== "sftp" && connection.channel !== "filedrop") ||
-    !invitationRequiresRetainedFiles(token)
-  )
-    return connection;
+  if (!invitationRetainModeApplies(connection, token)) return connection;
   return {
     ...connection,
     options: { ...connection.options, ...RETAIN_MODE_OPTIONS },
   } as T;
+}
+
+function invitationRetainModeApplies(
+  connection: ConnectionConfig,
+  token: Pick<InvitationToken, "connectionEndpoint" | "inviterRetainsFiles">,
+): boolean {
+  return (
+    (connection.channel === "sftp" || connection.channel === "filedrop") &&
+    invitationRequiresRetainedFiles(token)
+  );
+}
+
+/**
+ * The `--no-` forms of the retain-mode flags the operator passed that
+ * {@link withInvitationRetainMode} turns back on for `connection` and
+ * `token`, in the order the help lists them; empty where it changes nothing.
+ */
+export function retainModeFlagsOverridden(
+  connection: ConnectionConfig,
+  token: Pick<InvitationToken, "connectionEndpoint" | "inviterRetainsFiles">,
+  flags: Pick<
+    FileSyncOptions,
+    "locklessRendezvous" | "retainFiles" | "timestampInFilename"
+  >,
+): string[] {
+  if (!invitationRetainModeApplies(connection, token)) return [];
+  return [
+    flags.locklessRendezvous === false ? "--no-lockless-rendezvous" : [],
+    flags.timestampInFilename === false ? "--no-timestamp-in-filename" : [],
+    flags.retainFiles === false ? "--no-retain-files" : [],
+  ].flat();
 }
 
 /**
@@ -404,10 +432,11 @@ export interface EndpointSplitMerge {
   /** The pair placed on `connection`; absent when the endpoint supplied none. */
   endpointDirectories?: EndpointDirectories;
   /**
-   * True where the endpoint names a split pair that the URL's directory
-   * governs instead ({@link urlAdoptsEndpointPair}).
+   * The mirrored pair the endpoint names, where the URL's directory governs
+   * instead ({@link urlAdoptsEndpointPair}): the invitation's own text, so
+   * escape it before display.
    */
-  endpointPairNotAdopted?: true;
+  endpointPairNotAdopted?: EndpointDirectories;
 }
 
 /** The SFTP port a connection naming none uses. */
@@ -415,7 +444,7 @@ const DEFAULT_SFTP_PORT = 22;
 
 /**
  * Whether an sftp URL connection names the server an sftp endpoint names: the
- * same host, and the same port with 22 standing for none.
+ * same host in any letter case, and the same port with 22 standing for none.
  */
 function urlNamesEndpointServer(
   connection: ConnectionConfig,
@@ -424,15 +453,24 @@ function urlNamesEndpointServer(
   return (
     connection.channel === "sftp" &&
     endpoint.channel === "sftp" &&
-    connection.server.host === endpoint.host &&
+    connection.server.host.toLowerCase() === endpoint.host.toLowerCase() &&
     (connection.server.port ?? DEFAULT_SFTP_PORT) ===
       (endpoint.port ?? DEFAULT_SFTP_PORT)
   );
 }
 
-/** Whether `candidate` is `folder` or lies under it, compared by path text. */
+/**
+ * Whether `candidate` is `folder` or lies under it, compared by path text in
+ * the form a run opens (backslashes folded), so a `\\host\share` text is the
+ * network path the run reaches and not a name under the working directory.
+ */
 function isWithinFolder(folder: string, candidate: string): boolean {
-  const relative = path.relative(path.resolve(folder), path.resolve(candidate));
+  const onDisk = normalizeFiledropPath(candidate);
+  if (!path.isAbsolute(onDisk)) return false;
+  const relative = path.relative(
+    path.resolve(normalizeFiledropPath(folder)),
+    path.resolve(onDisk),
+  );
   return (
     relative === "" ||
     (relative !== ".." &&
@@ -513,7 +551,7 @@ export function applyEndpointSplitDirectories(
       "split endpoint names only one of inbound_path and outbound_path",
     );
   if (!urlAdoptsEndpointPair(urlConnection, endpoint, directories))
-    return { connection: urlConnection, endpointPairNotAdopted: true };
+    return { connection: urlConnection, endpointPairNotAdopted: directories };
   const { inboundPath, outboundPath } = directories;
 
   const result = structuredClone(urlConnection);

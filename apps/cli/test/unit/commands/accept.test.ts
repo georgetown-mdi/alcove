@@ -3034,10 +3034,11 @@ const RETAIN_TRIO = {
 };
 
 const URL_FOLDER_FOR_BOTH_LINE =
-  "the invitation names separate folders for reading and writing; this " +
-  "acceptance uses the folder your URL names for both. To use separate " +
-  "folders, name the one you read from in the URL and pass --retain-files " +
-  "--outbound-path=<THE FOLDER YOU WRITE TO>.";
+  'the invitation names a folder for you to read from, "to-agency-b", and ' +
+  'one for you to write to, "to-agency-a"; this acceptance uses the folder ' +
+  'your URL names for both. To use separate folders, name your path to "to-' +
+  'agency-b" in the URL and pass --retain-files --outbound-path=<YOUR PATH ' +
+  'TO "to-agency-a">.';
 
 // A CSV the default linkage terms can fully satisfy, so the online path reaches
 // prepareForOnlineExchange without a satisfiability abort. Returns a temp dir

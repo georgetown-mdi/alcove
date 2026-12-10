@@ -11,7 +11,7 @@ import { parseSensitiveYaml } from "../../../src/sensitiveFile";
 import { captureProcessExit } from "../../exitCapture";
 import { FUTURE, sampleToken } from "../../invitationDisplayTestSupport";
 import { captureStdio } from "../../loggingTestSupport";
-import { platformFileUrl } from "../../platformPaths";
+import { pathAsDisplayed, platformFileUrl } from "../../platformPaths";
 
 // The configuration an online `alcove accept --no-run` writes, for each kind
 // of URL crossed with each kind of invitation: whose folder layout governs,
@@ -19,10 +19,21 @@ import { platformFileUrl } from "../../platformPaths";
 // form writes too.
 
 const URL_FOLDER_FOR_BOTH =
-  "the invitation names separate folders for reading and writing; this " +
-  "acceptance uses the folder your URL names for both. To use separate " +
-  "folders, name the one you read from in the URL and pass --retain-files " +
-  "--outbound-path=<THE FOLDER YOU WRITE TO>.";
+  "this acceptance uses the folder your URL names for both";
+
+/** The whole line, for the folders this party reads from and writes to. */
+function urlFolderForBoth(readFrom: string, writeTo: string): string {
+  return (
+    `the invitation names a folder for you to read from, "${readFrom}", ` +
+    `and one for you to write to, "${writeTo}"; ${URL_FOLDER_FOR_BOTH}. To ` +
+    `use separate folders, name your path to "${readFrom}" in the URL and ` +
+    `pass --retain-files --outbound-path=<YOUR PATH TO "${writeTo}">.`
+  );
+}
+
+const RETAIN_OVERRIDE_TAIL =
+  "no effect on this acceptance: the invitation keeps its exchange files, " +
+  "so retain_files, lockless_rendezvous, and timestamp_in_filename are on.";
 
 const RETAIN_TRIO = {
   retain_files: true,
@@ -130,13 +141,17 @@ async function runAccept(
   };
 }
 
-/** The folder fields and options of the written connection. */
-function writtenLayout(): Record<string, unknown> {
+function writtenConnection(): Record<string, unknown> {
   const written = parseSensitiveYaml(
     fs.readFileSync(configFile, "utf8"),
     "test configuration",
   ) as { connection: Record<string, unknown> };
-  const connection = written.connection;
+  return written.connection;
+}
+
+/** The folder fields and options of the written connection. */
+function writtenLayout(): Record<string, unknown> {
+  const connection = writtenConnection();
   const pick = (block: Record<string, unknown>): Record<string, unknown> =>
     Object.fromEntries(
       ["path", "inbound_path", "outbound_path"]
@@ -235,9 +250,53 @@ describe("an sftp invitation naming separate directories", () => {
         options: RETAIN_TRIO,
       });
       expect(stderr.split(URL_FOLDER_FOR_BOTH)).toHaveLength(2);
-      expect(stderr).not.toContain("/exchange/inviter-");
+      expect(stderr).toContain(
+        urlFolderForBoth("/exchange/inviter-out", "/exchange/inviter-in"),
+      );
     },
   );
+
+  test("on an sftp URL naming its server in another case, the mirrored pair and the relay", async () => {
+    const relayUrl = "wss://relay.example.org/sftp";
+    const { exit, stderr } = await acceptOnline(
+      {
+        ...token(),
+        connectionEndpoint: {
+          ...SPLIT_SFTP,
+          host: "SFTP.Example.org",
+          relayUrl,
+        },
+      },
+      "sftp, the invitation's server",
+    );
+    expect(exit).toBe("");
+    expect(writtenLayout()).toEqual({
+      server: {
+        inbound_path: "/exchange/inviter-out",
+        outbound_path: "/exchange/inviter-in",
+      },
+      options: RETAIN_TRIO,
+    });
+    expect(writtenConnection()["sftp_relay"]).toBe(relayUrl);
+    expect(stderr).not.toContain(URL_FOLDER_FOR_BOTH);
+  });
+
+  test("names the invitation's folders escaped", async () => {
+    const { exit, stderr } = await acceptOnline(
+      {
+        ...token(),
+        connectionEndpoint: {
+          ...SPLIT_SFTP,
+          inboundPath: "/in\u001b[2J",
+          outboundPath: "/out",
+        },
+      },
+      "file",
+    );
+    expect(exit).toBe("");
+    expect(stderr).not.toContain("\u001b");
+    expect(stderr).toContain('write to, "/in\\x1b[2J"');
+  });
 
   test("on a URL on the same host but another port, the URL's directory", async () => {
     const { exit } = await acceptOnline(
@@ -312,8 +371,27 @@ describe("a shared-folder invitation naming separate folders", () => {
     );
     expect(exit).toBe("");
     expect(writtenLayout()).toEqual({ path: share, options: RETAIN_TRIO });
-    expect(stderr).toContain(URL_FOLDER_FOR_BOTH);
+    expect(stderr).toContain(urlFolderForBoth("to-agency-b", "to-agency-a"));
   });
+
+  test.skipIf(process.platform === "win32")(
+    "by network or drive paths, run from inside the URL's folder: the URL's folder for both",
+    async () => {
+      const previousCwd = process.cwd();
+      process.chdir(share);
+      try {
+        const { exit, stderr } = await acceptOnline(
+          splitToken("\\\\host\\share\\in", "C:\\share\\out"),
+          "file",
+        );
+        expect(exit).toBe("");
+        expect(writtenLayout()).toEqual({ path: share, options: RETAIN_TRIO });
+        expect(stderr.split(URL_FOLDER_FOR_BOTH)).toHaveLength(2);
+      } finally {
+        process.chdir(previousCwd);
+      }
+    },
+  );
 
   test("by paths inside the URL's folder: the mirrored pair", async () => {
     const fromInviter = path.join(share, "from-inviter");
@@ -350,7 +428,9 @@ describe("a shared-folder invitation naming separate folders", () => {
       );
       expect(exit).toBe("");
       expect(writtenLayout()).toEqual({ path: share, options: RETAIN_TRIO });
-      expect(stderr).toContain(URL_FOLDER_FOR_BOTH);
+      expect(stderr).toContain(
+        urlFolderForBoth(pathAsDisplayed(outbound), pathAsDisplayed(inbound)),
+      );
     },
   );
 
@@ -398,6 +478,68 @@ describe("an offline acceptance", () => {
       );
       expect(declaring.exit).toBe("");
       expect(writtenLayout()["options"]).toEqual(RETAIN_TRIO);
+    },
+  );
+});
+
+describe("a --no- retain-mode flag the invitation's retain mode turns back on", () => {
+  const declaring = (): InvitationToken => ({
+    ...sampleToken(FUTURE(), SINGLE_SFTP),
+    inviterRetainsFiles: true,
+  });
+  const forms = [
+    [
+      "online",
+      (flags: readonly string[]) => urlArguments("file").concat(flags),
+    ],
+    ["offline", (flags: readonly string[]) => [...flags]],
+  ] as const;
+
+  test.each(forms)("%s: one line names each flag", async (_form, leading) => {
+    const { exit, stderr } = await runAccept(
+      declaring(),
+      leading([
+        "--no-retain-files",
+        "--no-lockless-rendezvous",
+        "--no-timestamp-in-filename",
+      ]),
+    );
+    expect(exit).toBe("");
+    expect(writtenLayout()["options"]).toEqual(RETAIN_TRIO);
+    const line =
+      "--no-lockless-rendezvous, --no-timestamp-in-filename, and " +
+      `--no-retain-files have ${RETAIN_OVERRIDE_TAIL}`;
+    expect(stderr.split(line)).toHaveLength(2);
+  });
+
+  test.each(forms)("%s: one flag", async (_form, leading) => {
+    const { exit, stderr } = await runAccept(
+      declaring(),
+      leading(["--no-retain-files"]),
+    );
+    expect(exit).toBe("");
+    expect(stderr).toContain(`--no-retain-files has ${RETAIN_OVERRIDE_TAIL}`);
+  });
+
+  test.each(forms)(
+    "%s: no line where no flag was passed",
+    async (_form, leading) => {
+      const { exit, stderr } = await runAccept(declaring(), leading([]));
+      expect(exit).toBe("");
+      expect(writtenLayout()["options"]).toEqual(RETAIN_TRIO);
+      expect(stderr).not.toContain(RETAIN_OVERRIDE_TAIL);
+    },
+  );
+
+  test.each(forms)(
+    "%s: no line where the invitation keeps nothing",
+    async (_form, leading) => {
+      const { exit, stderr } = await runAccept(
+        sampleToken(FUTURE(), SINGLE_SFTP),
+        leading(["--no-retain-files"]),
+      );
+      expect(exit).toBe("");
+      expect(stderr).not.toContain(RETAIN_OVERRIDE_TAIL);
     },
   );
 });
