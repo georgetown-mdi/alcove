@@ -217,11 +217,11 @@ Whether to deduplicate the inputs of the party holding these terms. `true` says 
 >
 > **Where each party's value comes from:** an invitation holds the inviting party's `deduplicate` and nothing more.
 >
-> - **Accepting an invitation:** for any invitation shape but count-only, the web accept screen offers the accepting party a control for its own value, defaulting to `false`, and the consent display states both values and what the pair discloses. `alcove accept` offers no such control and always derives `false`, so an accepted deduplicating invitation runs many-to-one with the inviting party as the "many" side.
+> - **Accepting an invitation:** for any invitation shape but count-only, the web accept screen offers the accepting party a control for its own value, defaulting to `false`, and the consent display states both values and what the pair discloses. `alcove accept` takes it as [`--deduplicate`](CLI.md#what-the-display-shows-in-order), off by default, so without it an accepted deduplicating invitation runs many-to-one with the inviting party as the "many" side. The console's accept screen passes its control's value as that flag.
 > - **A quick exchange:** each side declares its own value with [`--deduplicate`](CLI.md#quick-exchange), off by default, and the pair is settled at the terms exchange. The console's quick exchange offers the same value on its confirm step and passes it to the recurring-run hand-off as `--deduplicate`.
 > - **The inviting party's side** is held to what its invitation declared: an acceptance records that value in [`expected_partner_deduplicate`](#expected_partner_deduplicate), and a partner presenting a different one at the run is refused before any key or payload moves.
 > - **Two parties that each authored their own configuration file** have no such declaration between them, and that pair runs as written.
-> - **An accepting party on a route with no control** groups its own records by declaring `deduplicate: true` in its own configuration file; where both files declare it, the exchange is many-to-many. Nothing records an inviting party's expectation of its partner's value, so this is not refused.
+> - **An accepting party whose configuration was kept** groups its own records by declaring `deduplicate: true` in its own configuration file; where both files declare it, the exchange is many-to-many. Nothing records an inviting party's expectation of its partner's value, so this is not refused.
 
 ```yaml
 linkage_terms:
@@ -1865,7 +1865,7 @@ The cells:
 | `linkage_terms.linkage_strategy` | authored | authored | carried with a notice |
 | `linkage_terms.output.expects_output` | carried | authored | carried with a notice |
 | `linkage_terms.output.share_with_partner` | carried | authored | carried with a notice |
-| `linkage_terms.deduplicate` | authored (quick exchange only) | authored | carried with a notice |
+| `linkage_terms.deduplicate` | authored (quick exchange and `alcove accept`) | authored | carried with a notice |
 | `expected_partner_deduplicate` | authored (recorded on accept) | carried with a notice | carried with a notice |
 | `linkage_terms.linkage_fields` (`name`, `type`) | authored (inferred) | authored (inferred) | carried with a notice |
 | `linkage_terms.linkage_fields` (`constraints`) | carried | carried with a notice | carried with a notice |
@@ -1903,6 +1903,7 @@ The cells:
 | `connection.turn` | carried | carried (its urls shown on the review step) | refused, except beside `connection.relay_registrar` (see that row and [MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#what-the-exports-write)) |
 | `connection.invitation_relay` | authored (recorded on accept) | carried (its turn urls shown on the review step) | carried (recorded on accept; the browser relays through it on each re-run) |
 | `connection.relay_registrar` | carried | carried with a notice (the enrollment step) | authored (enrolled under Relay registration; read from a file imported with its key file, refused in one imported alone) |
+| `connection.allowed_relays` | authored (`alcove config set`) | authored (Allowed relays when accepting an invitation; `alcove config set` writes it on acceptance and on a retry) | authored (Allowed relays on a saved exchange's page) |
 | `connection.options.peer_timeout_ms` | authored | authored | refused |
 | `connection.options.inactivity_timeout_ms` | authored | authored | refused |
 | `connection.options.server_connect_timeout_ms` | authored | authored | refused |

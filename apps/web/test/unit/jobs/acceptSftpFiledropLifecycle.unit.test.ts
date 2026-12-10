@@ -2,7 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { parse as parseYaml } from "yaml";
 
 import {
   AcceptanceRefusedError,
@@ -12,26 +11,31 @@ import {
   SftpUnavailableError,
 } from "@jobs/jobManager";
 import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
+import { encodeInvitation } from "@alcove/core";
 
 import {
   STUB_CLI_PATH,
   TEST_ACCEPTED_INVITATION,
   TEST_HOST_KEY_FINGERPRINT,
   TEST_INVITE_INPUT_NAME,
+  VALID_SHARED_SECRET,
   acceptStubEnv,
   inviteInputDir,
   trackScratchDirs,
   validFiledropAcceptanceIntent,
+  validLinkageTerms,
   validSftpAcceptanceIntent,
 } from "../../utils/jobFixtures";
 
+import type { ConnectionEndpoint } from "@alcove/core";
 import type { JobRecord } from "@jobs/jobManager";
 
-// A console SFTP or shared-folder acceptance runs `alcove accept`, which
-// writes the working folder's alcove.yaml and .alcove.key from the
-// invitation's endpoint. The console sets the connection it holds in that
-// alcove.yaml, refusing an endpoint that contradicts it, then runs the
-// exchange over the pair.
+// A console SFTP or shared-folder acceptance runs `alcove accept` with its
+// side of the connection it holds as flags, which writes the working
+// folder's alcove.yaml and .alcove.key from the invitation's endpoint. The
+// console refuses an endpoint that contradicts its connection, sets this
+// party's other choices with `alcove config set`, then runs the exchange
+// over the pair.
 
 const PLACEHOLDER_USERNAME = "REPLACE_WITH_SSH_USERNAME";
 
@@ -94,8 +98,13 @@ function sftpManager(childEnv: Record<string, string> = {}): {
   };
 }
 
+/** A console with a shared folder, a split pair where `split`, whose stub
+ * `alcove accept` writes `connection`, or the one `connection` gives for the
+ * console's folders. */
 function filedropManager(
-  connection: Record<string, unknown>,
+  connection:
+    | Record<string, unknown>
+    | ((rendezvous: string, outbound?: string) => Record<string, unknown>),
   split: boolean,
   childEnv: Record<string, string> = {},
 ): {
@@ -114,7 +123,12 @@ function filedropManager(
     jobRendezvousDir: rendezvous,
     ...(outbound !== undefined ? { jobRendezvousOutboundDir: outbound } : {}),
     childEnv: {
-      ...acceptStubEnv({ connection }),
+      ...acceptStubEnv({
+        connection:
+          typeof connection === "function"
+            ? connection(rendezvous, outbound)
+            : connection,
+      }),
       STUB_FD3_EVENTS: JSON.stringify([]),
       ...childEnv,
     },
@@ -130,18 +144,10 @@ async function exited(manager: JobManager, id: string): Promise<JobRecord> {
   return manager.getJob(id)!;
 }
 
-function connectionIn(dataRoot: string): Record<string, unknown> {
-  return (
-    parseYaml(
-      fs.readFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), "utf8"),
-    ) as { connection: Record<string, unknown> }
-  ).connection;
-}
-
 describe("an SFTP acceptance", () => {
-  test("runs alcove accept on the same argv as any acceptance, with no connection or credential on it", async () => {
+  test("runs alcove accept with the authored sign-in as its flags, the credential by reference", async () => {
     const record = path.join(scratchDir("accept-record"), "accept.json");
-    const { manager, dataRoot, inputs } = sftpManager({
+    const { manager, dataRoot, inputs, pastedPath } = sftpManager({
       STUB_ACCEPT_RECORD_FILE: record,
     });
     await exited(
@@ -161,34 +167,57 @@ describe("an SFTP acceptance", () => {
       `--key-file=${path.join(dataRoot, JOB_FILE_NAMES.key)}`,
       "--identity=Accepting Org",
       "--csv-delimiter=;",
+      "--server-username=linkage",
+      `--server-password=@${pastedPath}`,
+      `--server-host-key-fingerprint=${TEST_HOST_KEY_FINGERPRINT}`,
       `@${accepted.invitationPath}`,
       fs.realpathSync(path.join(inputs, TEST_INVITE_INPUT_NAME)),
     ]);
     expect(accepted.invitation).toBe(TEST_ACCEPTED_INVITATION);
-    expect(accepted.argv.join(" ")).not.toMatch(/s3cret|linkage|sftp\.test/);
+    expect(accepted.argv.join(" ")).not.toMatch(/s3cret|sftp\.test/);
   });
 
-  test("sets the authored connection in place of the block with the placeholder username, and the run keeps its pasted credential", async () => {
-    const { manager, dataRoot, pastedPath } = sftpManager();
+  test("sets this party's other choices with alcove config set, and the run keeps its pasted credential", async () => {
+    const record = path.join(scratchDir("config-set-record"), "set.json");
+    const { manager, dataRoot, pastedPath } = sftpManager({
+      STUB_CONFIG_SET_RECORD_FILE: record,
+    });
     const id = await manager.createJob(
       validSftpAcceptanceIntent({ options: { pollIntervalMs: 5000 } }),
     );
-    const record = await exited(manager, id);
-    expect(record.runsInWorkingFolder).toBe(true);
-    expect(connectionIn(dataRoot)).toEqual({
-      channel: "sftp",
-      server: {
-        host: "authored.sftp.test",
-        path: "/exchange",
-        username: "linkage",
-        host_key_fingerprint: TEST_HOST_KEY_FINGERPRINT,
-        password: `@${pastedPath}`,
-      },
-      options: { poll_interval_ms: 5000 },
-    });
+    const job = await exited(manager, id);
+    expect(job.runsInWorkingFolder).toBe(true);
+    expect(
+      (JSON.parse(fs.readFileSync(record, "utf8")) as { argv: unknown }).argv,
+    ).toEqual([
+      "config",
+      "set",
+      `--config-file=${path.join(dataRoot, JOB_FILE_NAMES.config)}`,
+      "--polling-frequency=5000ms",
+    ]);
     expect(manager.getJobHandoff(id)?.credentialPasted).toBe(true);
     manager.clearAuthoredSftpServer();
     expect(fs.existsSync(pastedPath)).toBe(true);
+  });
+
+  test("a refused alcove config set keeps nothing and runs nothing, with the command's message", async () => {
+    const { manager, dataRoot } = sftpManager({
+      STUB_CONFIG_SET_EXIT_CODE: "64",
+      STUB_CONFIG_SET_STDERR:
+        "error: config file alcove.yaml was left unchanged: with these settings it would not load\n",
+    });
+    const refusal = await manager
+      .createJob(
+        validSftpAcceptanceIntent({ options: { pollIntervalMs: 5000 } }),
+      )
+      .catch((error: unknown) => error);
+    expect(refusal).toBeInstanceOf(AcceptanceRefusedError);
+    expect((refusal as AcceptanceRefusedError).cliMessage).toContain(
+      "with these settings it would not load",
+    );
+    expect((refusal as AcceptanceRefusedError).filesLeft).toEqual([]);
+    expect(fs.readdirSync(dataRoot)).toEqual([]);
+    expect(manager.occupiedSlotId()).toBeNull();
   });
 
   test.each([
@@ -262,34 +291,51 @@ describe("an SFTP acceptance", () => {
 });
 
 describe("a shared-folder acceptance", () => {
-  test("sets the mounted folder in place of the folder name the invitation states", async () => {
-    const { manager, dataRoot, rendezvous } = filedropManager(
-      { channel: "filedrop", path: "exchange" },
+  /** The argv `alcove accept` recorded after its fixed head, up to the
+   * invitation. */
+  function acceptFlags(record: string): Array<string> {
+    const { argv } = JSON.parse(fs.readFileSync(record, "utf8")) as {
+      argv: Array<string>;
+    };
+    return argv.slice(
+      argv.indexOf("--identity=Accepting Org") + 1,
+      argv.findIndex((token) => token.startsWith("@")),
+    );
+  }
+
+  test("runs alcove accept with the mounted folder in place of the folder name the invitation states", async () => {
+    const record = path.join(scratchDir("accept-record"), "accept.json");
+    const { manager, rendezvous } = filedropManager(
+      (folder) => ({ channel: "filedrop", path: folder }),
       false,
+      { STUB_ACCEPT_RECORD_FILE: record },
     );
     await exited(
       manager,
       await manager.createJob(validFiledropAcceptanceIntent()),
     );
-    expect(connectionIn(dataRoot)).toEqual({
-      channel: "filedrop",
-      path: rendezvous,
-    });
+    expect(acceptFlags(record)).toEqual([`--folder-path=${rendezvous}`]);
   });
 
-  test("sets the mounted pair in place of a split invitation's folder names", async () => {
+  test("runs alcove accept with the mounted pair in place of a split invitation's folder names", async () => {
+    const acceptRecord = path.join(scratchDir("accept-record"), "accept.json");
+    const setRecord = path.join(scratchDir("config-set-record"), "set.json");
     const { manager, dataRoot, rendezvous, outbound } = filedropManager(
-      {
+      (inbound, outboundFolder) => ({
         channel: "filedrop",
-        inboundPath: "to-acceptor",
-        outboundPath: "to-inviter",
+        inboundPath: inbound,
+        outboundPath: outboundFolder,
         options: {
           retainFiles: true,
           locklessRendezvous: true,
           timestampInFilename: true,
         },
-      },
+      }),
       true,
+      {
+        STUB_ACCEPT_RECORD_FILE: acceptRecord,
+        STUB_CONFIG_SET_RECORD_FILE: setRecord,
+      },
     );
     await exited(
       manager,
@@ -297,13 +343,66 @@ describe("a shared-folder acceptance", () => {
         validFiledropAcceptanceIntent({ options: { retainFiles: true } }),
       ),
     );
-    expect(connectionIn(dataRoot)).toMatchObject({
-      channel: "filedrop",
-      inbound_path: rendezvous,
-      outbound_path: outbound,
-      options: { retain_files: true },
-    });
+    expect(acceptFlags(acceptRecord)).toEqual([
+      `--folder-path=${rendezvous}`,
+      `--outbound-path=${outbound}`,
+    ]);
+    expect(
+      (JSON.parse(fs.readFileSync(setRecord, "utf8")) as { argv: unknown })
+        .argv,
+    ).toEqual([
+      "config",
+      "set",
+      `--config-file=${path.join(dataRoot, JOB_FILE_NAMES.config)}`,
+      "--retain-files=true",
+    ]);
   });
+
+  test.each<[string, ConnectionEndpoint, boolean, RegExp]>([
+    [
+      "a split invitation on a console with one shared folder",
+      { channel: "filedrop", inboundPath: "a", outboundPath: "b" },
+      false,
+      /names separate inbound and outbound folders, and this console mounts one shared folder/,
+    ],
+    [
+      "a single-folder invitation on a console with a split pair",
+      { channel: "filedrop", path: "exchange" },
+      true,
+      /names one shared folder, and this console mounts separate/,
+    ],
+  ])(
+    "refuses %s with the console's mounts named, before alcove accept runs",
+    async (_, endpoint, split, detail) => {
+      const record = path.join(scratchDir("accept-record"), "accept.json");
+      const { manager, dataRoot } = filedropManager(
+        { channel: "filedrop", path: "exchange" },
+        split,
+        { STUB_ACCEPT_RECORD_FILE: record },
+      );
+      const invitation = await encodeInvitation({
+        version: "1",
+        linkageTerms: validLinkageTerms(),
+        sharedSecret: VALID_SHARED_SECRET,
+        expires: new Date(Date.now() + 3_600_000).toISOString(),
+        connectionEndpoint: endpoint,
+        ...("inboundPath" in endpoint ? { inviterRetainsFiles: true } : {}),
+      });
+      const refusal = await manager
+        .createJob(
+          validFiledropAcceptanceIntent({
+            invitation,
+            ...(split ? { options: { retainFiles: true } } : {}),
+          }),
+        )
+        .catch((error: unknown) => error);
+      expect(refusal).toBeInstanceOf(JobIntentUncomposableError);
+      expect((refusal as JobIntentUncomposableError).detail).toMatch(detail);
+      expect(fs.existsSync(record)).toBe(false);
+      expect(fs.readdirSync(dataRoot)).toEqual([]);
+      expect(manager.occupiedSlotId()).toBeNull();
+    },
+  );
 
   test.each([
     [

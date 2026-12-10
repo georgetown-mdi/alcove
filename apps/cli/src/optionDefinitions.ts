@@ -124,12 +124,19 @@ export function namedConfigFileFlag(argv: Arguments): string | undefined {
  * `host_key_fingerprint` -- so a pre-pinned CLI value and a pre-pinned config
  * value are checked identically, and its failure names the reference. A
  * literal value passes through that helper unvalidated (no earlier schema saw
- * it), so its format check follows here, flag-named. Rejects a repeat (via
- * {@link singleValue}) before either step.
+ * it), so its format check follows here, flag-named. A repeated flag pins
+ * each value given, as a `host_key_fingerprint` list does.
  */
-export function hostKeyFingerprintFlag(argv: Arguments): string | undefined {
-  const raw = singleValue(argv, "server-host-key-fingerprint");
+export function hostKeyFingerprintFlag(
+  argv: Arguments,
+): string | string[] | undefined {
+  const raw: unknown = argv["server-host-key-fingerprint"];
   if (raw === undefined) return undefined;
+  if (Array.isArray(raw)) return raw.map(hostKeyFingerprintValue);
+  return hostKeyFingerprintValue(raw);
+}
+
+function hostKeyFingerprintValue(raw: unknown): string {
   if (typeof raw !== "string")
     throw new UsageError(
       "--server-host-key-fingerprint must be a string; got " + String(raw),
@@ -497,7 +504,8 @@ export function addCommonBootstrapOptions(
         "pre-pin the server's SSH host-key fingerprint (OpenSSH SHA256 " +
           "format, e.g. SHA256:abc...xyz; the value ssh-keygen -lf prints, or " +
           "the fingerprint shown by a prior interactive Alcove run); use " +
-          "@path to read from file. Lets an unattended (non-interactive) run " +
+          "@path to read from file, and repeat the flag to accept several " +
+          "keys. Lets an unattended (non-interactive) run " +
           "connect without the interactive trust prompt; a server presenting a " +
           "different key still fails closed",
     })
@@ -743,7 +751,7 @@ export interface CommonBootstrapOptions {
    * interactive prompt; the real connection then verifies it exactly as a
    * stored pin, so a wrong value still fails closed. See hostKeyTrust.ts.
    */
-  serverHostKeyFingerprint?: string;
+  serverHostKeyFingerprint?: string | string[];
   /**
    * The start-mode `server.provision` block `--server-provision` and its
    * credential flags state, from {@link serverProvisionFlag}; its auth holds
@@ -1102,7 +1110,7 @@ export function warnUnsupportedWebRTCServerFlags(
     serverPrivateKey?: string;
     serverPrivateKeyPassphrase?: string;
     serverKeyboardInteractive?: boolean;
-    serverHostKeyFingerprint?: string;
+    serverHostKeyFingerprint?: string | string[];
   },
   log: { warn: (message: string) => void },
   source: WebRTCConnectionSource,

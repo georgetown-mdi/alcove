@@ -1,16 +1,28 @@
 /**
- * The `alcove accept` child that accepts a console WebRTC invitation:
+ * The `alcove accept` child that accepts an invitation in the console:
  * offline, with advance consent and no run, as an operator runs it in the
  * working folder by hand. The CLI decodes and checks the invitation, writes
- * `alcove.yaml` and `.alcove.key` there, and stops; the console's exchange
- * child then runs that pair. Contract: docs/spec/SERVER_JOB_SUBPROCESS.md, "Accept
- * invocation".
+ * `alcove.yaml` and `.alcove.key` there with the connection the console
+ * holds, and stops; `alcove config set` then writes this party's other
+ * choices into that `alcove.yaml` ({@link acceptanceConfigSet}), and the
+ * console's exchange child runs the pair. Contract:
+ * docs/spec/SERVER_JOB_SUBPROCESS.md, "Accept invocation".
  */
+
+import {
+  CREDENTIAL_FILE_FIELD_SPELLINGS,
+  composedCredentialFields,
+} from "@jobContract/connectionPathFields";
+import { composedSigning } from "@jobContract/intentSchemas";
 
 import { runCapturedCliChild } from "./capturedCliChild";
 
-import type { CapturedChildStop } from "./capturedCliChild";
+import type { JobAcceptanceIntent } from "@jobContract/intentSchemas";
 import type { PartnerOriginText } from "@alcove/core";
+
+import type { ConfigSetSettings, ConfigSetTerms } from "./settingsChild";
+import type { AcceptedConnection } from "./intentConfig";
+import type { CapturedChildStop } from "./capturedCliChild";
 
 /** The child's budget: it reads the whole input file to check it against the
  * terms, so a large mounted file takes a while. */
@@ -45,6 +57,11 @@ export interface AcceptChildArgs {
   /** The delimiter this party's input is read and result written with,
    * resolved by the intent schema; absent means commas. */
   csvDelimiter?: string;
+  /** Whether several of this party's records may match one of the
+   * partner's; absent or false keeps the `false` the CLI writes. */
+  deduplicate?: boolean;
+  /** The connection the console holds, server-side state. */
+  connection: AcceptedConnection;
 }
 
 /**
@@ -52,7 +69,8 @@ export interface AcceptChildArgs {
  * client-derived values, the label and the delimiter, are each a single
  * `--flag=value` token, so neither is read as a flag or a positional
  * whatever it holds; the invitation is read from its file (`@path`), never
- * from the command line.
+ * from the command line. The connection flags are drawn from the
+ * connection the console holds ({@link acceptConnectionArgv}).
  *
  * @internal exported for testing
  */
@@ -68,9 +86,120 @@ export function acceptArgv(args: AcceptChildArgs): Array<string> {
     ...(args.csvDelimiter !== undefined
       ? [`--csv-delimiter=${args.csvDelimiter}`]
       : []),
+    ...(args.deduplicate === true ? ["--deduplicate"] : []),
+    ...acceptConnectionArgv(args.connection),
     `@${args.invitationPath}`,
     args.inputPath,
   ];
+}
+
+/**
+ * The flags placing this party's side of the connection the console holds
+ * on the one `alcove accept` seeds from the invitation: on sftp the
+ * authored entry's username, credential `@path` references, keyboard
+ * interactive toggle and each host-key fingerprint; on filedrop the mounted
+ * folders, a split pair's outbound leg as `--outbound-path`. A webrtc
+ * acceptance takes none: what the console adds to that connection is
+ * written by `alcove config set` ({@link acceptanceConfigSet}). The server,
+ * port and directory are the invitation's, which the console checks against
+ * its own once the CLI has written them.
+ */
+function acceptConnectionArgv(connection: AcceptedConnection): Array<string> {
+  switch (connection.channel) {
+    case "webrtc":
+      return [];
+    case "sftp": {
+      const entry = connection.serverEntry;
+      return [
+        ...(entry.username !== undefined
+          ? [`--server-username=${entry.username}`]
+          : []),
+        ...composedCredentialFields(entry).map(
+          ({ field, value }) =>
+            `${CREDENTIAL_FILE_FIELD_SPELLINGS[field].flag}=${value}`,
+        ),
+        ...(entry.keyboardInteractive === true
+          ? ["--server-keyboard-interactive"]
+          : []),
+        ...[entry.hostKeyFingerprint]
+          .flat()
+          .map((fingerprint) => `--server-host-key-fingerprint=${fingerprint}`),
+      ];
+    }
+    case "filedrop":
+      return [
+        `--folder-path=${connection.rendezvousPath}`,
+        ...(connection.outboundRendezvousPath !== undefined
+          ? [`--outbound-path=${connection.outboundRendezvousPath}`]
+          : []),
+      ];
+  }
+}
+
+/** What an acceptance writes with `alcove config set` into the
+ * `alcove.yaml` `alcove accept` wrote ({@link acceptanceConfigSet}). */
+export interface AcceptanceConfigSet {
+  settings: ConfigSetSettings;
+  terms?: ConfigSetTerms;
+  identityFile?: string;
+}
+
+/**
+ * This party's choices `alcove accept` takes no flag for, as one
+ * `alcove config set` run writes them: the connection options, the output
+ * and record-keeping settings, and the signing mode and identity file, each
+ * a setting of its own, so the inviter's fingerprint `alcove accept` pinned
+ * is kept; the metadata and standardization blocks through its terms file;
+ * and on webrtc the intent's allowed relays and, for a coordination server
+ * reached without TLS, `connection.server.secure: false`, which an
+ * invitation cannot state. A choice the intent leaves unset is not written,
+ * so the file keeps what the CLI wrote. `identityFile` is the console's
+ * path for this party's signing identity, read only under `certificate`
+ * mode.
+ */
+export function acceptanceConfigSet(
+  intent: JobAcceptanceIntent,
+  connection: AcceptedConnection,
+  identityFile?: string,
+): AcceptanceConfigSet {
+  const signing = composedSigning(intent, identityFile);
+  const settings: ConfigSetSettings = {
+    ...intent.options,
+    ...(intent.includeOwnColumns !== undefined
+      ? { includeOwnColumns: intent.includeOwnColumns }
+      : {}),
+    ...(intent.includeMatchingKey !== undefined
+      ? { includeMatchingKey: intent.includeMatchingKey }
+      : {}),
+    ...(intent.retentionDisposition !== undefined
+      ? { retentionDisposition: intent.retentionDisposition }
+      : {}),
+    ...(intent.tokenMaxAgeDays !== undefined
+      ? { tokenMaxAgeDays: intent.tokenMaxAgeDays }
+      : {}),
+    ...(signing !== undefined ? { signingMode: signing.mode } : {}),
+    ...(intent.channel === "webrtc" && intent.allowedRelays !== undefined
+      ? { allowedRelays: intent.allowedRelays }
+      : {}),
+    ...(connection.channel === "webrtc" && !connection.signalingServer.secure
+      ? { serverSecure: false }
+      : {}),
+  };
+  const { metadata, standardization } = intent;
+  return {
+    settings,
+    ...(metadata !== undefined || standardization !== undefined
+      ? {
+          terms: {
+            ...(metadata !== undefined ? { metadata } : {}),
+            ...(standardization !== undefined ? { standardization } : {}),
+          },
+        }
+      : {}),
+    ...(signing?.identityFile !== undefined
+      ? { identityFile: signing.identityFile }
+      : {}),
+  };
 }
 
 /**

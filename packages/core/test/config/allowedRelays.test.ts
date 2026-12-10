@@ -50,6 +50,8 @@ describe("an allowed_relays entry", () => {
     "user@relay.example.org",
     "2001:db8::1",
     "",
+    "a.example,b.example:3478",
+    "relay.example.org,",
   ])("%j is refused, naming the form", (entry) => {
     expect(() =>
       parsedConnectionConfig({

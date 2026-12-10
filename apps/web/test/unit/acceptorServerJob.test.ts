@@ -6,6 +6,7 @@ import {
   disclosedColumnNames,
   editSensitiveYamlDocument,
   parseExchangeSpec,
+  snakeizeKeys,
 } from "@alcove/core";
 
 import {
@@ -13,7 +14,7 @@ import {
   acceptorInitialColumnsState,
   acceptorLaunchPayload,
 } from "@exchange/acceptorColumnsModel";
-import { acceptanceConfigurationEdits } from "@jobs/intentConfig";
+import { acceptanceConfigSet } from "@jobs/acceptChild";
 import { acceptanceIntentFor } from "@psi/jobClient/serverJobExchangeDriver";
 import { acceptorServerJobConfig } from "@exchange/useAcceptorExchange";
 import { jobExchangeIntentSchema } from "@jobContract/intentSchemas";
@@ -242,15 +243,20 @@ describe("the accepting party's cleaning settings in the accepted configuration"
       throw new Error("expected a filedrop acceptance");
     const document = editSensitiveYamlDocument(
       acceptedConfigDocument({
-        connection: { channel: "filedrop", path: "exchange" },
+        connection: { channel: "filedrop", path: "/rendezvous" },
       }),
       "the accepted configuration",
       (doc) => {
-        for (const { path, value } of acceptanceConfigurationEdits(intent, {
+        // The blocks of the terms file `alcove config set` is given, each
+        // set whole as that command sets it.
+        const { terms } = acceptanceConfigSet(intent, {
           channel: "filedrop",
           rendezvousPath: "/rendezvous",
-        }))
-          doc.setIn([...path], value);
+        });
+        for (const [block, value] of Object.entries(
+          snakeizeKeys(terms ?? {}) as Record<string, unknown>,
+        ))
+          doc.setIn([block], value);
       },
     );
     return {

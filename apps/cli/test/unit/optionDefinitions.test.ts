@@ -109,7 +109,7 @@ test("hostKeyFingerprintFlag: a well-formed literal fingerprint is returned unch
 });
 
 test("hostKeyFingerprintFlag: a malformed fingerprint is a UsageError naming the flag and format", () => {
-  const run = (): string | undefined =>
+  const run = (): string | string[] | undefined =>
     hostKeyFingerprintFlag(
       argv({ "server-host-key-fingerprint": "not-a-fingerprint" }),
     );
@@ -140,7 +140,7 @@ test("hostKeyFingerprintFlag: reads and validates an @file reference", () => {
 
 test("hostKeyFingerprintFlag: an @file reference resolving to a malformed value is a UsageError naming the reference", () => {
   const ref = atFile("bad-fp.txt", "garbage\n");
-  const run = (): string | undefined =>
+  const run = (): string | string[] | undefined =>
     hostKeyFingerprintFlag(argv({ "server-host-key-fingerprint": ref }));
   expect(run).toThrow(UsageError);
   expect(run).toThrow(ref);
@@ -148,16 +148,27 @@ test("hostKeyFingerprintFlag: an @file reference resolving to a malformed value 
 
 test("hostKeyFingerprintFlag: a missing @file reference is a UsageError naming the reference", () => {
   const ref = `@${path.join(dir, "absent.txt")}`;
-  const run = (): string | undefined =>
+  const run = (): string | string[] | undefined =>
     hostKeyFingerprintFlag(argv({ "server-host-key-fingerprint": ref }));
   expect(run).toThrow(UsageError);
   expect(run).toThrow(ref);
 });
 
-test("hostKeyFingerprintFlag: a repeated flag is rejected before format validation", () => {
+test("hostKeyFingerprintFlag: a repeated flag pins each value given", () => {
+  const second = "SHA256:" + "B".repeat(42) + "A";
+  expect(
+    hostKeyFingerprintFlag(
+      argv({ "server-host-key-fingerprint": [FP, second] }),
+    ),
+  ).toEqual([FP, second]);
+});
+
+test("hostKeyFingerprintFlag: a malformed value among repeated flags is a UsageError", () => {
   expect(() =>
-    hostKeyFingerprintFlag(argv({ "server-host-key-fingerprint": [FP, FP] })),
-  ).toThrow(/may be given only once/);
+    hostKeyFingerprintFlag(
+      argv({ "server-host-key-fingerprint": [FP, "garbage"] }),
+    ),
+  ).toThrow(UsageError);
 });
 
 // --- connectionOverridesFrom ---------------------------------------------------

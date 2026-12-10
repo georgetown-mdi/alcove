@@ -37,7 +37,7 @@ export interface ConnectionServerOverrides {
    * fingerprint already on the base config. A wrong value still fails closed
    * at the real connect. sftp-only.
    */
-  hostKeyFingerprint?: string;
+  hostKeyFingerprint?: string | string[];
   /**
    * The start-mode `server.provision` block from `--server-provision`, its auth
    * `@path` references unread. Replaces any block on the base config. Applies

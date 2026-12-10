@@ -37,6 +37,7 @@ import type {
   JobFiledropExchangeIntent,
   JobFiledropInvitationRequest,
 } from "@jobContract/intentSchemas";
+import type { ConfigSetSettings } from "@jobs/settingsChild";
 import type { JobRecord } from "@jobs/jobManager";
 import type { Metadata } from "@alcove/core";
 
@@ -158,6 +159,28 @@ describe("the alcove config set argv", () => {
       "retention_disposition=--filed under case 12",
       "authentication.token_max_age_days=30",
       "signing.mode=certificate",
+    ]);
+  });
+
+  test("names the webrtc connection settings by key, a list as its entries joined by commas", () => {
+    const argv = (settings: ConfigSetSettings) =>
+      configSetArgv({
+        binaryPath: "/opt/alcove/index.js",
+        configPath: "/data/alcove.yaml",
+        settings,
+      }).slice(4);
+    expect(
+      argv({
+        allowedRelays: ["relay.example.org", "other.example.org:443"],
+        serverSecure: false,
+      }),
+    ).toEqual([
+      "connection.allowed_relays=relay.example.org,other.example.org:443",
+      "connection.server.secure=false",
+    ]);
+    expect(argv({ allowedRelays: [] })).toEqual(["connection.allowed_relays="]);
+    expect(argv({ allowedRelays: null })).toEqual([
+      "--unset=connection.allowed_relays",
     ]);
   });
 
@@ -583,7 +606,7 @@ describe("one request at a time holds the working folder's files", () => {
       jobInputDir: inviteInputDir(scratchDir),
       jobRendezvousDir: scratchDir("rvz"),
       childEnv: {
-        ...acceptStubEnv({ connection: { channel: "filedrop", path: "x" } }),
+        ...acceptStubEnv({ connection: { channel: "filedrop", path: "/x" } }),
         STUB_FD3_EVENTS: JSON.stringify([]),
         STUB_CONFIG_SET_DELAY_MS: "300",
       },

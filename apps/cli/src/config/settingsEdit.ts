@@ -12,7 +12,7 @@ import {
   UsageError,
 } from "@alcove/core";
 
-import { isMap } from "yaml";
+import { isCollection, isMap } from "yaml";
 import type { Document } from "yaml";
 
 import { writeFileOwnerOnly } from "../fileUtils";
@@ -29,8 +29,8 @@ import {
   resolvedValueAt,
 } from "./persist";
 
-/** A scalar value one setting takes in `alcove.yaml`. */
-export type SettingValue = string | number | boolean;
+/** A value one setting takes in `alcove.yaml`: a scalar, or a list of strings. */
+export type SettingValue = string | number | boolean | readonly string[];
 
 /**
  * One setting {@link persistOwnSettings} writes: `value` at `keyPath`, the
@@ -341,9 +341,11 @@ function applyEdit(
 ): SettingChange | undefined {
   const { keyPath, value } = edit;
   refuseAnchoredWrite(configPath, doc, source, edit, SETTING_ANCHOR_REFUSAL);
-  const before: unknown = doc.getIn(keyPath);
+  const node: unknown = doc.getIn(keyPath);
+  const before: unknown = isCollection(node) ? node.toJSON() : node;
   const stated = before !== undefined && before !== null;
-  if (before === value || (value === undefined && !stated)) return undefined;
+  if (isDeepStrictEqual(before, value) || (value === undefined && !stated))
+    return undefined;
   if (edit.keepStatedValue !== undefined && stated)
     throw configFileRefusal(configPath, edit.keepStatedValue);
   try {
@@ -351,7 +353,10 @@ function applyEdit(
       doc.deleteIn(keyPath);
       removeEmptiedParents(doc, keyPath);
     } else {
-      doc.setIn(keyPath, value);
+      doc.setIn(
+        keyPath,
+        Array.isArray(value) ? doc.createNode([...value]) : value,
+      );
     }
   } catch (err) {
     throw configFileRefusal(

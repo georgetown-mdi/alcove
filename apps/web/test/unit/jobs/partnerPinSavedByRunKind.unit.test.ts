@@ -201,7 +201,7 @@ const RUN_KINDS: Array<RunKind> = [
       const dataRoot = scratchDir("filedrop-accept");
       const manager = managerOver(
         dataRoot,
-        acceptStubEnv({ connection: { channel: "filedrop", path: "x" } }),
+        acceptStubEnv({ connection: { channel: "filedrop", path: "/x" } }),
         {
           jobInputDir: inviteInputDir(scratchDir),
           jobRendezvousDir: scratchDir("rendezvous"),

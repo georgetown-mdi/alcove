@@ -347,6 +347,12 @@ alcove accept [--identity IDENTITY] INVITATION [INPUT_FILE] [OUTPUT_FOLDER]
 
 An argument past the last positional is a usage error (exit 64) on this form and the [online](#online-acceptance) one. The two read the third position differently -- `OUTPUT_FOLDER` here, `INPUT_FILE` there -- so an extra argument is reported with the form's usage.
 
+**Your side of the connection.** The connection block is seeded from the invitation's endpoint, which says where to connect and nothing of your own side. On a new configuration, flags fill your side in:
+
+- **An SFTP invitation.** `--server-username`, `--server-password`, `--server-private-key`, `--server-private-key-passphrase`, `--server-keyboard-interactive`, and `--server-host-key-fingerprint` are written into `connection.server` as given. A credential given as an `@path` reference is written as that reference, and its file is not read; a fingerprint given as one is read, and the fingerprint is written. Repeat `--server-host-key-fingerprint` to pin several keys. Without `--server-username` the block holds a placeholder username to replace.
+- **A shared-folder invitation.** `--folder-path` replaces the folder the invitation names with the absolute path of your copy of it. Where the invitation names a folder for each direction, `--folder-path` is the one you read from and `--outbound-path` the one you write to, and both are required. A path that is not absolute, or flags that do not match the invitation's folders, are refused (exit 64), and nothing is written.
+- **Anywhere else** -- a WebRTC invitation, a [kept configuration](#existing-files), or the other channel's flags -- the flags are reported as having no effect.
+
 **An SFTP invitation's relay.** Where an invitation names the SFTP relay a browser reaches its server through ([`--sftp-relay`](#offline-invitation)), the configuration an acceptance writes keeps it as [`sftp_relay`](EXCHANGE_REFERENCE.md#connectionsftp_relay), so the web app fills it in when you import the two files there. The [online](#online-acceptance) form keeps it only where your URL names the invitation's server and port, since the relay reaches that server alone. A kept configuration is not changed, and the command line does not dial the relay.
 
 ### When an acceptance runs the exchange
@@ -374,7 +380,7 @@ The display is an indented outline, one entry per line. It leads with what this 
 Two kinds of acceptance add lines above the outline:
 
 - **One that runs the exchange itself** ([Accepting and running a WebRTC exchange](#accepting-and-running-a-webrtc-exchange)) names the coordination server it will dial, host and port, and states that confirming connects to it immediately and runs the exchange from your input file; declining writes nothing and connects to nothing.
-- **One that takes its exchange directories from the invitation's endpoint** names the inbound directory (where you read your partner's files) and the outbound directory (where you write yours), which your partner chose, and what confirming does with them. On an [online acceptance](#online-acceptance) the run uses them and your configuration keeps them, and `--outbound-path` uses your own instead. On an offline acceptance the written configuration records them, and editing its connection block before you run uses your own. An offline acceptance that keeps an existing configuration writes no connection and names none.
+- **One that takes its exchange directories from the invitation's endpoint** names the inbound directory (where you read your partner's files) and the outbound directory (where you write yours), which your partner chose, and what confirming does with them. On an [online acceptance](#online-acceptance) the run uses them and your configuration keeps them, and `--outbound-path` uses your own instead. On an offline acceptance the written configuration records them, and editing its connection block before you run uses your own; on a shared-folder invitation, so do `--folder-path` and `--outbound-path`. An offline acceptance that keeps an existing configuration writes no connection and names none.
 
 Under `--consent-to-terms` the same lines state what the recorded consent authorizes, in the log at the default `info` level.
 
@@ -406,7 +412,7 @@ Every matching rule is shown here: under `psi`, what is matched decides which id
 
 - **Declared, and refused.** An exchange whose agreed linkage strategy cannot match several candidates per record refuses a term that expands one value into several -- an approximate-match setting -- rather than running a narrower match. The note states the refusal and what to ask your partner for. Both strategies built today, and the count-only algorithm, match such terms.
 - **Applied, and it discloses more.** The `duplicate matches` line states what the grouping discloses, by who receives the result. Where you receive it, you learn, for each of your matched records, how many of your partner's records group onto it and which rows they are. Where your partner alone receives it, it reads that grouping about its own records, and Alcove shows you none of it, although the matching rounds do send it to your machine.
-- **Applied to your partner's side, not yours.** Accepting turns duplicate matching on for the inviting party alone; your own records are not grouped, but more of them can match, each disclosing its membership and any payload columns you send. `alcove accept` offers no control for your own side, which stays `false`; to group your records, each party sets `deduplicate` in its own configuration and runs `alcove exchange` (both `true` is a many-to-many match, which runs under `linkage_strategy: cascade`). The web app's accept screen does offer it ([`linkage_terms.deduplicate`](EXCHANGE_REFERENCE.md#linkage_termsdeduplicate)).
+- **Applied to your partner's side, not yours.** Accepting turns duplicate matching on for the inviting party alone; your own records are not grouped, but more of them can match, each disclosing its membership and any payload columns you send. Your own side stays `false` unless you accept with `--deduplicate`, which writes `true` into the configuration the acceptance writes; a [kept configuration](#existing-files) keeps its own value, and a flag that differs from it is reported as having no effect. Both `true` is a many-to-many match, which runs under `linkage_strategy: cascade` ([`linkage_terms.deduplicate`](EXCHANGE_REFERENCE.md#linkage_termsdeduplicate)).
 - **Not recognized.** A value transform this version does not recognize is marked as unrecognized.
 
 ### The decision facts, repeated at the prompt
@@ -472,7 +478,7 @@ Five cases keep the two-command shape, and each is reported:
 - **`--no-run`.** Acceptance writes the configuration and key file and stops ([Accepting without running](#accepting-without-running)).
 - **A requested column the configuration does not send.** Acceptance writes the configuration and key file, names each such column, and stops ([When an acceptance runs the exchange](#when-an-acceptance-runs-the-exchange)).
 - **No `INPUT_FILE`.** Acceptance writes the configuration and key file; run `alcove exchange` with your input afterward.
-- **An invitation holding no WebRTC endpoint.** An `sftp` or `filedrop` endpoint, or none, leaves a connection block whose credentials you supply.
+- **An invitation holding no WebRTC endpoint.** An `sftp` or `filedrop` endpoint, or none, leaves a connection block whose credentials you supply, in the file or with [the flags for your side](#offline-acceptance).
 - **A reused configuration.** The configuration at the path governs its own exchange, so acceptance writes the key file and stops.
 
 In these, `--peer-timeout`, `--inactivity-timeout`, and the other connection-options overrides are reported as having no effect; put them under `connection.options` in the file. Both parties then run `alcove exchange` at their convenience.
@@ -595,11 +601,12 @@ alcove config set --polling-frequency 30s
 ### What it changes
 
 - **Settings with a flag** are set by that flag, with the values `alcove exchange` takes: `--connection-timeout`, `--peer-timeout`, `--inactivity-timeout`, `--polling-frequency`, `--max-reconnect-attempts`, `--retain-files`, `--timestamp-in-filename`, `--lockless-rendezvous`, `--peer-id`, `--ignore-files-older-than`, `--write-without-renaming`, `--connection-per-poll`, `--csv-delimiter`, `--include-matching-key`, `--partner-fingerprint`, and `--identity-file`. The `--no-` form of a yes-or-no flag writes `false`.
-- **Settings with no flag** are given as `KEY=VALUE`: `connection.options.unexpected_files`, `include_own_columns`, `retention_disposition`, `authentication.token_max_age_days`, and `signing.mode`, for example `retention_disposition="Records office, kept 7 years"`. A setting that has a flag is refused in this form, naming the flag.
+- **Settings with no flag** are given as `KEY=VALUE`: `connection.options.unexpected_files`, `connection.allowed_relays`, `connection.server.secure`, `include_own_columns`, `retention_disposition`, `authentication.token_max_age_days`, and `signing.mode`, for example `retention_disposition="Records office, kept 7 years"`. A setting that has a flag is refused in this form, naming the flag.
+- **`connection.allowed_relays`** takes its relay hosts separated by commas, such as `connection.allowed_relays=relay.example.org,relay.example.org:443`, and an empty value writes an empty list, which keeps no relay ([Using only the relays you choose](#using-only-the-relays-you-choose)). **`connection.server.secure`** takes `true` or `false`; `false` is for a coordination server reached without TLS.
 - **`--unset NAME`** removes a setting so its default applies. `NAME` is the flag without its dashes (`--unset polling-frequency`) or the key (`--unset retention_disposition`).
 - **`--retain-files`** also writes `lockless_rendezvous: true` and `timestamp_in_filename: true` where neither the file nor the command states them, as the flag does for one run.
 - **`--identity-file`** is written only where the configuration names no signing identity file. A file it already names is neither replaced nor removed; to use another, edit `signing.identity_file` yourself.
-- **The channel.** `--polling-frequency`, the file handling flags, and `connection.options.unexpected_files` apply only to `sftp` and `filedrop`, and `--connection-per-poll` only to `sftp`. On another channel they are refused, naming the file's channel.
+- **The channel.** `--polling-frequency`, the file handling flags, and `connection.options.unexpected_files` apply only to `sftp` and `filedrop`, `--connection-per-poll` only to `sftp`, and `connection.allowed_relays` and `connection.server.secure` only to `webrtc`. On another channel they are refused, naming the file's channel.
 - **`--terms-file FILE`** replaces whole terms blocks. `FILE` is YAML (JSON is YAML too) holding any of `linkage_terms`, `metadata`, and `standardization`, spelled as in `alcove.yaml`. Each block it states replaces the configuration's block where the two differ once loaded, and `null` removes the block; a block that is the same keeps the file's own text and comments. `FILE` is read with the same parse rules as `alcove.yaml`, and a block written from it has its values expanded, with no anchor or alias. Any other top-level key is refused by name, as is a file that is not a mapping or states no block. It can be given with setting flags, and one write makes them all. Where the terms you agree with your partner or the columns you disclose changed, the command says on stderr to run `alcove update` and send your partner what it prints ([Changing the terms](#changing-the-terms-of-an-established-partnership)).
 
 ### What it refuses
@@ -610,7 +617,7 @@ Each of these is refused by name (exit 64), and nothing is written. Change it in
 - **The shared secret** and its expiry. They are kept in the key file, and Alcove rotates them.
 - **The terms** as single settings: a key under `linkage_terms`, `metadata`, or `standardization`, `expected_partner_deduplicate`, and `--identity`. Change them in `alcove.yaml`, or give a whole block with `--terms-file`, then run `alcove update` ([Changing the terms](#changing-the-terms-of-an-established-partnership)).
 - **Paths**: `connection.path`, the server's `path`, the inbound and outbound pairs, and `--outbound-path`.
-- **Anything else**: the connection's address, channel and role, the relays, and a misspelled key.
+- **Anything else**: the connection's address, channel and role, the relays themselves, and a misspelled key.
 
 ### How it writes
 
@@ -1010,7 +1017,7 @@ Every command that opens an SFTP connection -- `alcove exchange`, an online `alc
 
 A configuration whose `connection.server` states a start-mode `provision` endpoint, or a run given `--server-provision`, has the run wake the server through it before this step, so the probe reaches a server that is up ([On-demand server provisioning](EXCHANGE_REFERENCE.md#on-demand-server-provisioning)).
 
-The command-line spelling of the same pin is `--server-host-key-fingerprint` (accepted by every command above): it sets `host_key_fingerprint` for that run, overriding any value in the configuration, so a supervised or scripted run that already knows the fingerprint connects with no prompt while a server presenting a different key still fails closed with a mismatch error.
+The command-line spelling of the same pin is `--server-host-key-fingerprint` (accepted by every command above): it sets `host_key_fingerprint` for that run, overriding any value in the configuration, and given more than once it pins each value, as a `host_key_fingerprint` list does, so a supervised or scripted run that already knows the fingerprint connects with no prompt while a server presenting a different key still fails closed with a mismatch error.
 
 ## Reading a host key with `probe-host-key`
 

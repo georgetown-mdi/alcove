@@ -157,8 +157,7 @@ export function composeSftpConfigSpec(
  * `alcove invite` names them. The intent's `allowedRelays` are stated as
  * `allowed_relays`, so a later run of the file in the working folder lists
  * the same relays. Every other block is composed as on the sftp path. An
- * acceptor's file is the one `alcove accept` writes
- * ({@link acceptanceConfigurationEdits}).
+ * acceptor's file is the one `alcove accept` writes ({@link ./acceptChild}).
  */
 function composeWebrtcConfigSpec(
   intent: JobWebrtcExchangeIntent & { side: "inviter" },
@@ -209,12 +208,6 @@ export function composeWebrtcConfigDocument(
   );
 }
 
-/** A key of `alcove.yaml`, as its snake_case path, and the value set there. */
-export interface ConfigurationEdit {
-  path: ReadonlyArray<string>;
-  value: unknown;
-}
-
 /**
  * The connection an acceptance's run uses, as the console holds it: the
  * coordination server, the operator-authored SFTP connection, or the mounted
@@ -229,87 +222,6 @@ export type AcceptedConnection =
       rendezvousPath: string;
       outboundRendezvousPath?: string;
     };
-
-/**
- * The edits an acceptance makes to the `alcove.yaml` `alcove accept` wrote:
- * each of this party's choices the command takes no flag for, at the key the
- * console's own composition states it under (connection options and the
- * signing block one key each, so an option the operator left unset, and the
- * inviter's fingerprint `alcove accept` pinned, keep what the CLI wrote), and
- * the connection the console holds where the invitation's endpoint cannot
- * state it. On webrtc that is `connection.server.secure: false` for a
- * coordination server with no TLS; on sftp the whole `connection.server`
- * block, the authored entry with its `@path` credential references, in place
- * of the block whose credentials `alcove accept` leaves for the operator; on
- * filedrop the mounted folders, in place of the folder names or paths the
- * invitation states.
- * The label and the delimiter are flags ({@link ./acceptChild}), and a choice
- * the intent leaves unset is no edit, so the file keeps what the CLI wrote.
- * `identityFile` is as in {@link composeConfigDocument}.
- */
-export function acceptanceConfigurationEdits(
-  intent: JobAcceptanceIntent,
-  connection: AcceptedConnection,
-  identityFile?: string,
-): Array<ConfigurationEdit> {
-  const options = intentOptionsToFileSyncOptions(intent.options);
-  const signing = composedSigning(intent, identityFile);
-  const choices: Array<[ReadonlyArray<string>, unknown]> = [
-    [["linkage_terms", "deduplicate"], intent.deduplicate],
-    [["metadata"], intent.metadata],
-    [["standardization"], intent.standardization],
-    [["include_own_columns"], intent.includeOwnColumns],
-    [["include_matching_key"], intent.includeMatchingKey],
-    [["retention_disposition"], intent.retentionDisposition],
-    [["authentication", "token_max_age_days"], intent.tokenMaxAgeDays],
-    // One key each, and no partner pin, so the pin `alcove accept` wrote from
-    // the invitation is kept.
-    [["signing", "mode"], signing?.mode],
-    [["signing", "identity_file"], signing?.identityFile],
-    ...acceptedConnectionChoices(intent, connection),
-    ...Object.entries(
-      snakeizeKeys(options ?? {}) as Record<string, unknown>,
-    ).map(([key, value]): [ReadonlyArray<string>, unknown] => [
-      ["connection", "options", key],
-      value,
-    ]),
-  ];
-  return choices
-    .filter(([, value]) => value !== undefined)
-    .map(([path, value]) => ({ path, value: snakeizeKeys(value) }));
-}
-
-/** The connection keys {@link acceptanceConfigurationEdits} sets, by channel. */
-function acceptedConnectionChoices(
-  intent: JobAcceptanceIntent,
-  connection: AcceptedConnection,
-): Array<[ReadonlyArray<string>, unknown]> {
-  switch (connection.channel) {
-    case "webrtc":
-      return [
-        [
-          ["connection", "allowed_relays"],
-          intent.channel === "webrtc" ? intent.allowedRelays : undefined,
-        ],
-        [
-          ["connection", "server", "secure"],
-          connection.signalingServer.secure ? undefined : false,
-        ],
-      ];
-    case "sftp":
-      return [[["connection", "server"], connection.serverEntry]];
-    case "filedrop":
-      return connection.outboundRendezvousPath === undefined
-        ? [[["connection", "path"], connection.rendezvousPath]]
-        : [
-            [["connection", "inbound_path"], connection.rendezvousPath],
-            [
-              ["connection", "outbound_path"],
-              connection.outboundRendezvousPath,
-            ],
-          ];
-  }
-}
 
 /**
  * The spec an sftp invitation for the operator's own command-line run is

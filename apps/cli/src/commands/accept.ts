@@ -21,6 +21,7 @@ import {
 import type {
   ConnectionConfig,
   ExchangeSpec,
+  FileDropConnectionConfig,
   InvitationToken,
   LinkageTerms,
   Metadata,
@@ -80,7 +81,11 @@ import {
 } from "../util/atSignRefs";
 import { runOrExit } from "../util/exit";
 import { openEventStream } from "../eventStream";
-import { assertNoUnknownOptions, csvDelimiterFlag } from "../util/flags";
+import {
+  assertNoUnknownOptions,
+  csvDelimiterFlag,
+  singleValue,
+} from "../util/flags";
 import {
   declarePositionals,
   positionalsBeforeDoubleDash,
@@ -257,6 +262,23 @@ export function builder(cmd: Argv): Argv {
         "stdin. Without it, accept refuses to run (exit 64) when standard " +
         "input is not a terminal.",
     })
+    .option("deduplicate", {
+      type: "boolean",
+      describe:
+        "let several of your records match a single one of your partner's " +
+        "(default: off). This is your own side of the setting, written to " +
+        "linkage_terms.deduplicate; setting it widens what your partner " +
+        "discloses. See https://github.com/georgetown-mdi/alcove/blob/main/" +
+        "docs/EXCHANGE_REFERENCE.md (linkage_terms.deduplicate).",
+    })
+    .option("folder-path", {
+      type: "string",
+      describe:
+        "offline, on a shared-folder invitation: the absolute path of your " +
+        "folder, written in place of the folder the invitation names. On an " +
+        "invitation naming separate folders it is the folder you read from, " +
+        "and --outbound-path the folder you write to",
+    })
     .option("run", {
       type: "boolean",
       default: true,
@@ -424,6 +446,12 @@ type AcceptReady = {
        */
       connectionFromUrl: boolean;
       /**
+       * This party's side of a connection seeded from the invitation was
+       * given by its flags: an sftp username with a credential, or its own
+       * shared folders.
+       */
+      ownSideFromFlags?: boolean;
+      /**
        * The split directory pair the invitation's endpoint seeded into the
        * configuration this acceptance writes, named on the consent surface;
        * absent when it writes none or keeps an existing configuration.
@@ -569,6 +597,86 @@ function withRunTimeouts(
   }) as WebRTCConnectionConfig;
 }
 
+/** The sign-in flags an offline acceptance places on an sftp server, each
+ * unset, so the ignored-flags notice leaves them out. */
+const SIGN_IN_FLAGS_UNSET = {
+  serverUsername: undefined,
+  serverPassword: undefined,
+  serverPrivateKey: undefined,
+  serverPrivateKeyPassphrase: undefined,
+  serverKeyboardInteractive: undefined,
+  serverHostKeyFingerprint: undefined,
+} as const;
+
+const FOLDER_PATH_NO_EFFECT =
+  "--folder-path has no effect on this acceptance: it places your folder " +
+  "only on a new configuration written from a shared-folder invitation, " +
+  "without a URL. On the online form your URL names the folder.";
+
+/**
+ * The sftp connection seeded from the invitation's endpoint with the sign-in
+ * flags placed on its server: the username, each credential as given (an
+ * `@path` reference stays one), keyboard-interactive, and the host-key
+ * fingerprints. Host, port, and folders stay the endpoint's.
+ */
+function withSignInFlags(
+  connection: ConnectionConfig,
+  options: CommonBootstrapOptions,
+): ConnectionConfig {
+  return applyConnectionOverrides(connection, {
+    server: {
+      username: options.serverUsername,
+      password: options.serverPassword,
+      privateKey: options.serverPrivateKey,
+      privateKeyPassphrase: options.serverPrivateKeyPassphrase,
+      keyboardInteractive: options.serverKeyboardInteractive,
+      hostKeyFingerprint: options.serverHostKeyFingerprint,
+    },
+  });
+}
+
+/**
+ * The filedrop connection seeded from the invitation's endpoint with this
+ * party's folders in place of the ones it names: `folderPath` for a shared
+ * folder, or `folderPath` to read from and `outboundPath` to write to for a
+ * separate pair. Unchanged where neither is given.
+ *
+ * @throws {UsageError} when the flags do not match the invitation's folders,
+ *   or a path is not absolute.
+ */
+function withOwnFolders(
+  connection: FileDropConnectionConfig,
+  folderPath: string | undefined,
+  outboundPath: string | undefined,
+): FileDropConnectionConfig {
+  if (folderPath === undefined && outboundPath === undefined) return connection;
+  for (const [flag, value] of [
+    ["--folder-path", folderPath],
+    ["--outbound-path", outboundPath],
+  ] as const)
+    if (value !== undefined && isFiledropFolderName(value))
+      throw new UsageError(
+        `${flag} takes the absolute path of your folder, such as ` +
+          "/mnt/shares/exchange or C:\\shares\\exchange.",
+      );
+  if (connection.path !== undefined) {
+    if (outboundPath !== undefined || folderPath === undefined)
+      throw new UsageError(
+        "this invitation names one shared folder, so --outbound-path does " +
+          "not apply. Give the path of your copy of that folder with " +
+          "--folder-path alone.",
+      );
+    return { ...connection, path: folderPath };
+  }
+  if (folderPath === undefined || outboundPath === undefined)
+    throw new UsageError(
+      "this invitation names a folder you read from and a folder you write " +
+        "to. Give both: --folder-path for the folder you read from and " +
+        "--outbound-path for the folder you write to.",
+    );
+  return { ...connection, inboundPath: folderPath, outboundPath };
+}
+
 /**
  * The connection an online acceptance uses: the one its URL and flags build,
  * validated before the input file is read, with a split pair the invitation's
@@ -680,6 +788,12 @@ export async function validateAccept(params: {
    * instead of connecting. Defaults to true.
    */
   run?: boolean;
+  /** `--deduplicate`: this party's own side of the cardinality, `false` where
+   * absent. A kept configuration's own value governs instead. */
+  ownDeduplicate?: boolean;
+  /** `--folder-path`: this party's path to the folder a shared-folder
+   * invitation names, placed by an offline acceptance. */
+  folderPath?: string;
 }): Promise<AcceptReady> {
   const {
     resolved,
@@ -689,6 +803,8 @@ export async function validateAccept(params: {
     askIdentity,
     csvDelimiter: csvDelimiterArg,
     run = true,
+    ownDeduplicate,
+    folderPath,
   } = params;
 
   // Validate (checksum, schema, expiry) first, so the user is never prompted for
@@ -776,8 +892,22 @@ export async function validateAccept(params: {
   // output as a mirror, so a verbatim copy only happens to agree in the symmetric
   // both-receive case and would abort any one-sided exchange. The shared core
   // helper also backs the web acceptor (see deriveAcceptedLinkageTerms).
-  const accepted = deriveAcceptedInvitationTerms(token, myIdentity);
+  const accepted = deriveAcceptedInvitationTerms(
+    token,
+    myIdentity,
+    ownDeduplicate ?? false,
+  );
   const myTerms: LinkageTerms = accepted.linkageTerms;
+  if (
+    keptConfig !== undefined &&
+    ownDeduplicate !== undefined &&
+    ownDeduplicate !== (keptConfig.linkageTerms.deduplicate ?? false)
+  )
+    log.warn(
+      `--deduplicate has no effect on this acceptance: it keeps the ` +
+        `configuration at ${redactAndRenderOperatorSuppliedText(operatorSuppliedText(options.configFile))}, ` +
+        "whose linkage_terms.deduplicate governs. Change it there.",
+    );
   // The columns the inviting party requests from this party: its own
   // `payload.receive`, mirrored. Every configuration written from an input
   // file lists each of them, unsent where inference does not send it, so
@@ -799,6 +929,7 @@ export async function validateAccept(params: {
       endpointDirectories,
     } = online;
     const connection = withWebRTCPeerRole(seededConnection, "acceptor");
+    if (folderPath !== undefined) log.warn(FOLDER_PATH_NO_EFFECT);
     // Only on this online path -- the offline path reports --polling-frequency
     // ignored (see below). connectionFromURL has already rejected a webrtc URL,
     // so `connection` is a file-sync channel here and the channel gate always
@@ -936,27 +1067,44 @@ export async function validateAccept(params: {
     };
   }
 
-  // Offline: the server-block overrides (--server-* and --outbound-path) cannot
-  // take effect (the connection block is seeded from the invitation endpoint or
-  // a placeholder, not built from a URL), so warn rather than silently drop a
-  // flag the operator passed. Ahead of the config reconciliation and the input
-  // read below, either of which aborts, so the operator reads the diagnostic
-  // even when the acceptance then fails.
+  // Offline: the connection block is seeded from the invitation endpoint or a
+  // placeholder, not built from a URL. A new configuration seeded with an sftp
+  // server takes the sign-in flags, and one seeded with shared folders takes
+  // this party's folder paths; every other server-block override is reported
+  // ignored rather than silently dropped. Ahead of the config reconciliation
+  // and the input read below, either of which aborts, so the operator reads
+  // the diagnostic even when the acceptance then fails.
   // --server-provision takes effect on the acceptance that runs the exchange,
   // so it is reported below, once runsExchange is known.
+  const { connection: seededConnection, seeded } = connectionFromEndpoint(
+    token.connectionEndpoint,
+  );
+  const placesOwnSettings = seeded && keptConfig === undefined;
+  const takesSignIn = placesOwnSettings && seededConnection.channel === "sftp";
+  const takesFolders =
+    placesOwnSettings && seededConnection.channel === "filedrop";
   warnServerOverridesIgnoredOffline(
-    { ...options, serverProvision: undefined },
+    {
+      ...options,
+      serverProvision: undefined,
+      ...(takesSignIn ? SIGN_IN_FLAGS_UNSET : {}),
+      ...(takesFolders ? { outboundPath: undefined } : {}),
+    },
     log,
   );
+  if (folderPath !== undefined && !takesFolders)
+    log.warn(FOLDER_PATH_NO_EFFECT);
+  const endpointConnection = takesSignIn
+    ? withSignInFlags(seededConnection, options)
+    : takesFolders && seededConnection.channel === "filedrop"
+      ? withOwnFolders(seededConnection, folderPath, options.outboundPath)
+      : seededConnection;
   const { reuse: reuseExistingConfig } = reconcileAcceptConfig({
     configPath: options.configFile,
     existing: keptConfig,
     myTerms,
     log,
   });
-  const { connection: endpointConnection, seeded } = connectionFromEndpoint(
-    token.connectionEndpoint,
-  );
   const endpointRoleConnection = withWebRTCPeerRole(
     endpointConnection,
     "acceptor",
@@ -1111,9 +1259,19 @@ export async function validateAccept(params: {
     };
   }
 
-  const endpointDirectories = reuseExistingConfig
-    ? undefined
-    : endpointDirectoriesOf(connection);
+  const ownFolders = takesFolders && folderPath !== undefined;
+  const ownSignIn =
+    takesSignIn &&
+    options.serverUsername !== undefined &&
+    (options.serverPassword !== undefined ||
+      options.serverPrivateKey !== undefined ||
+      options.serverKeyboardInteractive === true);
+  // Where this party's flags replaced the folders, the block holds the
+  // operator's own paths rather than the invitation's.
+  const endpointDirectories =
+    reuseExistingConfig || ownFolders
+      ? undefined
+      : endpointDirectoriesOf(connection);
   return {
     mode: "offline",
     token,
@@ -1121,6 +1279,7 @@ export async function validateAccept(params: {
     connection,
     seeded,
     connectionFromUrl: false,
+    ...(ownFolders || ownSignIn ? { ownSideFromFlags: true } : {}),
     ...(endpointDirectories !== undefined ? { endpointDirectories } : {}),
     dataSpec,
     unsentRequestedColumns,
@@ -1530,6 +1689,12 @@ export async function handler(argv: Arguments): Promise<void> {
         csvDelimiter,
         // A hand-built argv without the key is the default, a run.
         run: argv["run"] !== false,
+        ...(typeof argv["deduplicate"] === "boolean"
+          ? { ownDeduplicate: argv["deduplicate"] }
+          : {}),
+        ...(argv["folder-path"] !== undefined
+          ? { folderPath: singleValue(argv, "folder-path") as string }
+          : {}),
         log,
         // The identity question is asked exactly where the consent question is:
         // at a terminal, and only where --consent-to-terms has not declared the
@@ -1860,6 +2025,13 @@ export async function handler(argv: Arguments): Promise<void> {
             (ready.unsentRequestedColumns.length === 0
               ? ` ${RUN_EXCHANGE_NEXT}`
               : ""),
+        );
+      else if (ready.ownSideFromFlags === true)
+        log.info(
+          `wrote config to ${redactAndRenderOperatorSuppliedText(
+            operatorSuppliedText(configPath),
+          )}, with the connection from the invitation's endpoint and your ` +
+            "connection flags; review it before running 'alcove exchange'.",
         );
       else if (ready.seeded && holdsFiledropFolderName(ready.connection))
         log.info(

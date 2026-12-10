@@ -1,11 +1,14 @@
 /**
- * The `alcove config set` child that writes the steps' edits into the opened
- * configuration in the working folder, as an operator runs it there by hand:
- * this party's own settings, and the terms blocks through `--terms-file`
- * where the save states them. The CLI edits the file in place and
- * checks the result; this driver writes nothing there. Contract:
+ * The `alcove config set` child that writes this party's choices into the
+ * working folder's configuration, as an operator runs it there by hand: the
+ * steps' edits to an opened configuration, an acceptance's choices on the
+ * file `alcove accept` wrote, and a retry's allowed relays. Its own settings
+ * go as flags or `KEY=VALUE`, and terms blocks through `--terms-file` where
+ * the save states them. The CLI edits the file in place and checks the
+ * result; this driver writes nothing there. Contract:
  * docs/spec/SERVER_JOB_API.md, "Saving settings to an opened configuration"
- * and "Saving an opened configuration back".
+ * and "Saving an opened configuration back", and
+ * docs/spec/SERVER_JOB_SUBPROCESS.md, "Accept invocation".
  */
 
 import fs from "node:fs";
@@ -35,9 +38,18 @@ const CONFIG_SET_SIGKILL_GRACE_MS = 5_000;
 /** The stderr kept for a refusal: the CLI writes its reason last. */
 const CONFIG_SET_STDERR_TAIL_CAP = 8192;
 
-type SettingValue = NonNullable<
-  JobConfigurationSettings[keyof JobConfigurationSettings]
->;
+/**
+ * The settings one `alcove config set` run writes: those a save request
+ * carries, and the webrtc connection settings only the console states, which
+ * an acceptance and a run over the console's pair write. `allowedRelays` set
+ * to null removes the list.
+ */
+export interface ConfigSetSettings extends JobConfigurationSettings {
+  allowedRelays?: ReadonlyArray<string> | null;
+  serverSecure?: boolean;
+}
+
+type SettingValue = NonNullable<ConfigSetSettings[keyof ConfigSetSettings]>;
 
 /** How the command line names one setting: by its `alcove config set` flag,
  * or by its key where it has none. `spell` writes a value as the CLI reads
@@ -64,7 +76,16 @@ const flag = (
   spell?: (value: SettingValue) => string,
 ): SettingSpelling => ({ form: "flag", name, ...(spell ? { spell } : {}) });
 
-const key = (name: string): SettingSpelling => ({ form: "key", name });
+const key = (
+  name: string,
+  spell?: (value: SettingValue) => string,
+): SettingSpelling => ({ form: "key", name, ...(spell ? { spell } : {}) });
+
+/** A list as the CLI reads a list-valued key: its entries joined by commas,
+ * and no entry for an empty list. */
+function commaListText(value: SettingValue): string {
+  return Array.isArray(value) ? value.join(",") : String(value);
+}
 
 /**
  * Every setting the save writes, and the name the command line gives it: an
@@ -72,7 +93,7 @@ const key = (name: string): SettingSpelling => ({ form: "key", name });
  * is always one written here and never a client string.
  */
 const SETTING_SPELLINGS: {
-  readonly [Name in keyof Required<JobConfigurationSettings>]: SettingSpelling;
+  readonly [Name in keyof Required<ConfigSetSettings>]: SettingSpelling;
 } = {
   pollIntervalMs: flag("polling-frequency", (value) => `${Number(value)}ms`),
   peerTimeoutMs: flag("peer-timeout", coarseDurationText),
@@ -93,13 +114,15 @@ const SETTING_SPELLINGS: {
   retentionDisposition: key("retention_disposition"),
   tokenMaxAgeDays: key("authentication.token_max_age_days"),
   signingMode: key("signing.mode"),
+  allowedRelays: key("connection.allowed_relays", commaListText),
+  serverSecure: key("connection.server.secure"),
 };
 
 /** The command-line tokens `settings` asks for, in the allowlist's order. */
-function settingTokens(settings: JobConfigurationSettings): Array<string> {
+function settingTokens(settings: ConfigSetSettings): Array<string> {
   const tokens: Array<string> = [];
   for (const [field, spelling] of Object.entries(SETTING_SPELLINGS)) {
-    const value = settings[field as keyof JobConfigurationSettings];
+    const value = settings[field as keyof ConfigSetSettings];
     if (value === undefined) continue;
     if (value === null) {
       tokens.push(`--unset=${spelling.name}`);
@@ -116,19 +139,19 @@ function settingTokens(settings: JobConfigurationSettings): Array<string> {
 }
 
 /** Whether `settings` asks for any change at all. */
-export function changesAnySetting(settings: JobConfigurationSettings): boolean {
+export function changesAnySetting(settings: ConfigSetSettings): boolean {
   return settingTokens(settings).length > 0;
 }
 
 /**
- * The terms blocks a save writes through `--terms-file`: each replaces the
- * file's block where the two differ once loaded, and an absent `metadata` or
- * `standardization` removes the file's.
+ * The terms blocks a save writes through `--terms-file`: each block given
+ * replaces the file's where the two differ once loaded, a null one removes
+ * the file's, and an absent one leaves the file's as it is.
  */
 export interface ConfigSetTerms {
-  linkageTerms: LinkageTerms;
-  metadata?: Metadata;
-  standardization?: Standardization;
+  linkageTerms?: LinkageTerms;
+  metadata?: Metadata | null;
+  standardization?: Standardization | null;
 }
 
 /**
@@ -143,7 +166,7 @@ export interface ConfigSetTerms {
 export function configSetArgv(args: {
   binaryPath: string;
   configPath: string;
-  settings: JobConfigurationSettings;
+  settings: ConfigSetSettings;
   termsPath?: string;
   identityFile?: string;
 }): Array<string> {
@@ -163,13 +186,7 @@ export function configSetArgv(args: {
 /** The terms file's text: the blocks as `alcove.yaml` spells them, in JSON,
  * which the command reads as YAML. */
 function termsFileText(terms: ConfigSetTerms): string {
-  return JSON.stringify(
-    snakeizeKeys({
-      linkageTerms: terms.linkageTerms,
-      metadata: terms.metadata ?? null,
-      standardization: terms.standardization ?? null,
-    }),
-  );
+  return JSON.stringify(snakeizeKeys(terms));
 }
 
 /**
@@ -191,7 +208,7 @@ export type ConfigSetChildResult =
 export async function runConfigSetChild(args: {
   binaryPath: string;
   configPath: string;
-  settings: JobConfigurationSettings;
+  settings: ConfigSetSettings;
   terms?: ConfigSetTerms;
   identityFile?: string;
   cwd: string;

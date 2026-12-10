@@ -55,8 +55,10 @@ const COMMANDS: Record<string, (cmd: Argv) => Argv> = {
 
 // Options whose help text states what the flag does on that command: the
 // path flags name the file each command reads or writes, and the connection
-// overrides name a URL or a loaded configuration.
+// overrides name a URL or a loaded configuration. `--deduplicate` states where
+// the partner's side comes from, which is the invitation only on accept.
 const WORDED_PER_COMMAND = new Set([
+  "deduplicate",
   "config-file",
   "key-file",
   "identity",

@@ -139,9 +139,9 @@ export const NODE_CRYPTO_USES = [
   },
   {
     file: "apps/web/src/jobs/workingFolderExchangeFiles.ts",
-    members: ["createHash", "randomUUID"],
+    members: ["createHash"],
     reason:
-      "digests naming an invitation and a file's contents in the console's local state, and a unique temporary file name",
+      "digests naming an invitation and a file's contents in the console's local state",
   },
   {
     file: "support/fips-probe/engagement.mjs",
