@@ -68,7 +68,7 @@ on:
       # Both sides of the production-scope measurement below are read by this
       # one lister, so an edit to it moves what that step measures.
       - "scripts/list-node-modules-packages.mjs"
-      # The bind-mount smoke step waits on its two exchange halves through this.
+      # The bind-mount and arbitrary-uid smoke steps wait on their two exchange halves through this.
       - "scripts/wait-container-pair.mjs"
       # The Kubernetes example job runs this check.
       - "scripts/kubernetes-example-check.mjs"
@@ -339,13 +339,14 @@ jobs:
             -v "$PWD/test_data/fake_data_2.csv:/input/input.csv:ro" -v "$share:/share" \
             ${{ matrix.tag }} --linkage-strategy single-pass file:///share /input/input.csv output
 
-          codes=$(timeout 900 docker wait arbitrary-a arbitrary-b || true)
-          echo "party exit codes: $codes"
+          pair_status=0
+          node scripts/wait-container-pair.mjs 900 \
+            "a=arbitrary-a" "b=arbitrary-b" || pair_status=$?
           for party in a b; do
             echo "--- party $party ---"
             docker logs "arbitrary-$party" 2>&1 || true
           done
-          if [ "$codes" != "$(printf '0\n0')" ]; then
+          if [ "$pair_status" != 0 ]; then
             docker rm -f arbitrary-a arbitrary-b >/dev/null 2>&1 || true
             echo "an exchange party did not exit 0" >&2
             exit 1

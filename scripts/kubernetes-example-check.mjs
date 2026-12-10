@@ -267,6 +267,7 @@ async function waitForJobs(kubectl, namespace, names) {
       );
       if (condition) outcome.set(name, condition);
     }
+    if ([...outcome.values()].some(({ type }) => type === "Failed")) break;
     if (outcome.size < names.length) await sleep(2000);
   }
   return outcome;
@@ -311,10 +312,11 @@ async function expectJobsComplete(kubectl, namespace, names) {
   for (const name of names) {
     const lines = logsOf(kubectl, namespace, name).split("\n");
     const warnings = lines.filter((line) => line.includes("[WARN]"));
+    const state = outcome.get(name)?.type ?? "unfinished";
     console.log(
-      `--- ${namespace}/${name}: ${outcome.get(name).type} ---\n${[...warnings, ...lines.slice(-4)].join("\n")}`,
+      `--- ${namespace}/${name}: ${state} ---\n${[...warnings, ...lines.slice(-4)].join("\n")}`,
     );
-    if (outcome.get(name).type !== "Complete") {
+    if (state === "Failed") {
       throw new Error(
         `${namespace}/${name} failed: ${outcome.get(name).reason} ${outcome.get(name).message ?? ""}`,
       );

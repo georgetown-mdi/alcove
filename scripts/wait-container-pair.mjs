@@ -7,7 +7,8 @@
 //
 // Exits 0 only when both containers exit 0. Otherwise it prints each half's
 // exit status and why it ended, and exits 1. Printing logs and removing the
-// containers stay with the caller: image_smoke.yaml's bind-mount step.
+// containers stay with the caller: image_smoke.yaml's bind-mount and
+// arbitrary-uid steps.
 
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
