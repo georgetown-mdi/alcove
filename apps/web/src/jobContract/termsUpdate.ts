@@ -30,31 +30,17 @@ export function isEncodedTermsUpdate(value: unknown): value is string {
   );
 }
 
-/** The name of the file a made update is written to in the working folder:
- * `terms-update-` and the UTC time it was made, to the second. */
-export const TERMS_UPDATE_FILE_NAME_PATTERN =
-  /^terms-update-\d{8}T\d{6}Z\.txt$/;
-
-/**
- * Why a made update was not written to its file: `exists` where a file of
- * that name is already in the working folder, `not-permitted` where the
- * console may not write there, `no-space` where the disk is full, and
- * `failed` for any other error.
- */
-export type TermsUpdateFileWriteFailure =
-  "exists" | "not-permitted" | "no-space" | "failed";
-
-/** What became of the file a made update is written to: its `name`, and
- * whether it was written or why not. */
+/** What became of the file `alcove update` saves a made update to: its
+ * `name` in the working folder where it was written, and where it was not,
+ * nothing more; the command's warning says why. */
 export type TermsUpdateFileAnswer =
-  | { name: string; written: true }
-  | { name: string; written: false; reason: TermsUpdateFileWriteFailure };
+  { name: string; written: true } | { written: false };
 
 /**
  * The `200` answer:
  * - `made`: `alcove update` exited 0 and printed `update`; `file` is the
- *   file in the working folder the console wrote it to, or why it could not;
- *   `cliWarning`, where it warned, is its labelled stderr, raw as
+ *   file in the working folder it saved the update to, or that it saved
+ *   none; `cliWarning`, where it warned, is its labelled stderr, raw as
  *   `cliMessage` is.
  * - `refused`: it exited non-zero; `cliMessage` is its labelled stderr tail,
  *   raw apart from control characters, or null where it wrote none.

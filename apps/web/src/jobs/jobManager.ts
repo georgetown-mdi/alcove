@@ -83,9 +83,9 @@ import {
   composeWebrtcConfigDocument,
 } from "./intentConfig";
 import { latestRunStampIn, runArtifactPaths } from "./runArtifacts";
-import { readTermsUpdateFile, writeTermsUpdateFile } from "./termsUpdateFile";
 import { runPastedTermsApply, runPastedTermsPreview } from "./pastedTermsApply";
 import { readJobFolderContents } from "./jobFolder";
+import { readTermsUpdateFile } from "./termsUpdateFile";
 import { resolveAuthoredSignalingServer } from "./signalingServer";
 import { runInviteChild } from "./inviteChild";
 import { runTermsUpdateChild } from "./termsUpdateChild";
@@ -178,7 +178,6 @@ import type {
 
 import type {
   JobTermsApplyRequest,
-  TermsUpdateFileAnswer,
   TermsUpdateFileStatus,
   TermsUpdatePreview,
   TermsUpdateSource,
@@ -412,14 +411,10 @@ export class TermsUpdateBusyError extends Error {
  * nothing ran -- `busy` while another request holds the working folder's
  * files, `exchange-running` while a run is starting or its child has not
  * exited, and `configuration-changed` where the file is not the one this
- * console opened. A made update also states the file in the working folder
- * it was written to, or why it could not be.
+ * console opened.
  */
 export type TermsUpdateMakeResult =
-  | Exclude<TermsUpdateChildResult, { kind: "made" }>
-  | (Extract<TermsUpdateChildResult, { kind: "made" }> & {
-      file: TermsUpdateFileAnswer;
-    })
+  | TermsUpdateChildResult
   | { kind: "busy" | "exchange-running" | "configuration-changed" };
 
 /**
@@ -3353,9 +3348,9 @@ export class JobManager {
    * `linkage_terms.payload.send`), the configuration is opened again from
    * the new bytes, so a later save, apply or run is not refused as changed;
    * an open that refuses them leaves nothing opened, and the next of those
-   * asks for the file to be opened again. A made update is written to a new
-   * file in the working folder ({@link writeTermsUpdateFile}); a write that
-   * fails leaves the update made, and its answer says why.
+   * asks for the file to be opened again. The command saves a made update to
+   * a new file in the working folder, which the answer names as the command
+   * reported it; the console writes no file of its own.
    *
    * @throws {ConsoleShuttingDownError} after {@link shutdown}.
    */
@@ -3381,12 +3376,8 @@ export class JobManager {
         ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
         stop,
       });
-      if (result.kind !== "made") return result;
-      this.reopenWhereWritten(opened.source);
-      return {
-        ...result,
-        file: writeTermsUpdateFile(this.dataRoot, result.update, new Date()),
-      };
+      if (result.kind === "made") this.reopenWhereWritten(opened.source);
+      return result;
     });
   }
 

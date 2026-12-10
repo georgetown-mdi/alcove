@@ -98,37 +98,23 @@ export const TERMS_UPDATE_OFFER_TEXT =
  * mount. */
 export const TERMS_UPDATE_FOLDER_PHRASE = "the folder that holds alcove.yaml";
 
-/** The next step beside a made update, naming the file it was written to
+/** The next step beside a made update, naming the file it was saved to
  * where it was. */
 export function termsUpdateNextStep(file: TermsUpdateFileAnswer): string {
   return file.written
     ? `Send ${file.name}, or all of this text, to your partner unchanged. ` +
         `On the command line they run alcove apply @${file.name}. In the ` +
-        "web app they paste the text on their exchange's page."
+        `console they choose the file in ${TERMS_UPDATE_FOLDER_PHRASE}. In ` +
+        "the web app they paste the text on their exchange's page."
     : "Send all of this text to your partner, unchanged. On the command " +
         "line they save it to a file and run alcove apply @<file>. In the " +
-        "web app they paste it on their exchange's page.";
+        "console they paste it on the review step. In the web app they " +
+        "paste it on their exchange's page.";
 }
 
-/** Why a made update was not written to its file, as the end of a
- * sentence. */
-function fileWriteFailureClause(
-  file: TermsUpdateFileAnswer & { written: false },
-): string {
-  switch (file.reason) {
-    case "exists":
-      return `a file named ${file.name} is already in ${TERMS_UPDATE_FOLDER_PHRASE}`;
-    case "not-permitted":
-      return `the console may not write to ${TERMS_UPDATE_FOLDER_PHRASE}`;
-    case "no-space":
-      return "the disk is full";
-    case "failed":
-      return `${TERMS_UPDATE_FOLDER_PHRASE} could not be written to`;
-  }
-}
-
-/** The line beside a made update on the file it was written to, or why it
- * was not; undefined for any other outcome. */
+/** The line beside a made update on the file it was saved to, or that it
+ * was not, whose reason the command's warning gives; undefined for any
+ * other outcome. */
 export function termsUpdateFileLine(
   outcome: TermsUpdateOutcome,
 ): { message: string; written: boolean } | undefined {
@@ -141,8 +127,8 @@ export function termsUpdateFileLine(
       }
     : {
         message:
-          `The update could not be saved to a file, because ` +
-          `${fileWriteFailureClause(file)}. Copy the text below instead.`,
+          "The update could not be saved to a file. Copy the text below " +
+          "instead; the warning under it says why.",
         written: false,
       };
 }

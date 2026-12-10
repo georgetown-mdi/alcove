@@ -2,9 +2,11 @@
  * The two files `alcove update` and `alcove apply` read: the established
  * partnership's configuration and the key file holding the shared secret a
  * terms update is authenticated under. Neither command writes the key file.
+ * Also the file `alcove update` saves a made update to.
  */
 
 import fs from "node:fs";
+import path from "node:path";
 
 import {
   keepOperatorSuppliedText,
@@ -20,6 +22,7 @@ import {
   loadConfigLinkageSource,
   type ConfigLinkageSource,
 } from "./config";
+import { writeFileOwnerOnly } from "./fileUtils";
 import { checkKeyFileExpiry, loadKeyFile } from "./keyFile";
 import { parseSensitiveYaml } from "./sensitiveFile";
 
@@ -141,4 +144,34 @@ export function readPartnershipSecret(keyPath: string): string {
         "invite' and the other 'alcove accept'.",
     );
   return keyFile.sharedSecret;
+}
+
+/** The name of the file a terms update made at `at` is saved to:
+ * `terms-update-` and the UTC time, to the second. */
+export function termsUpdateFileName(at: Date): string {
+  const compactUtc = at.toISOString().slice(0, 19).replace(/[-:]/g, "");
+  return `terms-update-${compactUtc}Z.txt`;
+}
+
+/**
+ * Save `update` to a new owner-only file named for `at`
+ * ({@link termsUpdateFileName}) in the folder holding the configuration at
+ * `configPath`, and return its path. The file is created only where nothing
+ * is at the name, so a second update made in the same second overwrites
+ * nothing.
+ *
+ * @throws {FileExistsError} where something is already at the name, and the
+ *   write's own error where it fails.
+ */
+export function saveTermsUpdateFile(
+  configPath: string,
+  update: string,
+  at: Date,
+): string {
+  const filePath = path.join(
+    path.dirname(path.resolve(configPath)),
+    termsUpdateFileName(at),
+  );
+  writeFileOwnerOnly(filePath, `${update}\n`, { exclusive: true });
+  return filePath;
 }

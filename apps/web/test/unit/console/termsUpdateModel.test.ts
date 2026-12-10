@@ -564,37 +564,43 @@ describe("what a made update says about its file", () => {
     expect(termsUpdateNextStep(WRITTEN)).toBe(
       "Send terms-update-20261209T183307Z.txt, or all of this text, to " +
         "your partner unchanged. On the command line they run alcove apply " +
-        "@terms-update-20261209T183307Z.txt. In the web app they paste the " +
-        "text on their exchange's page.",
+        "@terms-update-20261209T183307Z.txt. In the console they choose the " +
+        "file in the folder that holds alcove.yaml. In the web app they " +
+        "paste the text on their exchange's page.",
     );
   });
 
-  test.each([
-    [
-      "exists",
-      "a file named terms-update-20261209T183307Z.txt is already in the folder that holds alcove.yaml",
-    ],
-    [
-      "not-permitted",
-      "the console may not write to the folder that holds alcove.yaml",
-    ],
-    ["no-space", "the disk is full"],
-    ["failed", "the folder that holds alcove.yaml could not be written to"],
-  ] as const)(
-    "a file not written (%s) says why, keeps the text to copy, and names alcove apply @<file>",
-    (reason, why) => {
-      const file = { ...WRITTEN, written: false, reason } as const;
-      expect(
-        termsUpdateFileLine({ kind: "made", update: "a.b", file }),
-      ).toEqual({
-        message: `The update could not be saved to a file, because ${why}. Copy the text below instead.`,
-        written: false,
-      });
-      expect(termsUpdateNextStep(file)).toMatch(
-        /save it to a file and run alcove apply @<file>/,
-      );
-    },
-  );
+  test("a file not saved keeps the text to copy, points at the command's warning, and names alcove apply @<file>", () => {
+    const file = { written: false } as const;
+    expect(termsUpdateFileLine({ kind: "made", update: "a.b", file })).toEqual({
+      message:
+        "The update could not be saved to a file. Copy the text below " +
+        "instead; the warning under it says why.",
+      written: false,
+    });
+    expect(termsUpdateNextStep(file)).toBe(
+      "Send all of this text to your partner, unchanged. On the command " +
+        "line they save it to a file and run alcove apply @<file>. In the " +
+        "console they paste it on the review step. In the web app they " +
+        "paste it on their exchange's page.",
+    );
+  });
+
+  test("the command's warning about the payload.send it filled is shown beside the update", () => {
+    const notice = termsUpdateWarningNotice({
+      kind: "made",
+      update: "a.b",
+      file: WRITTEN,
+      cliWarning:
+        "alcove update: linkage_terms.payload.send in alcove.yaml was not " +
+        "set, so it was written with the columns your metadata discloses.",
+    });
+    expect(notice).toMatch(/^The command line warned while making the update/);
+    expect(notice).toContain(
+      "linkage_terms.payload.send in alcove.yaml was not set, so it was " +
+        "written with the columns your metadata discloses.",
+    );
+  });
 
   test("no other answer has a file line", () => {
     expect(termsUpdateFileLine({ kind: "error" })).toBeUndefined();

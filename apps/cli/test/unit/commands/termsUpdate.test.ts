@@ -17,6 +17,10 @@ import {
   termsUpdateFor,
 } from "@alcove/core";
 import type { ExchangeSpec, LinkageTerms, Metadata } from "@alcove/core";
+import {
+  TERMS_UPDATE_FILE_NAME_PATTERN,
+  TERMS_UPDATE_OUTPUT_VERSION,
+} from "@alcove/cli-contract";
 
 vi.mock("../../../src/util/prompt", async () => {
   const actual = await vi.importActual<
@@ -136,7 +140,9 @@ function argv(
 
 /** Run `alcove update` for Agency A, returning the printed update, each line
  *  it printed, and what the run wrote to stderr. */
-async function runUpdateWithStderr(): Promise<{
+async function runUpdateWithStderr(
+  extra: Record<string, unknown> = {},
+): Promise<{
   printed: string;
   printedLines: string[];
   stderr: string;
@@ -149,7 +155,7 @@ async function runUpdateWithStderr(): Promise<{
     });
   const stdio = captureStdio();
   try {
-    await updateHandler(argv("update", partnership.a));
+    await updateHandler(argv("update", partnership.a, extra));
   } finally {
     stdio.restore();
     logSpy.mockRestore();
@@ -440,6 +446,136 @@ describe("alcove update", () => {
     }
     expect(printed).toEqual([]);
     expect(stdio.stderrWrites.join("")).toContain("no key file at");
+    expect(savedUpdateFiles()).toEqual([]);
+  });
+
+  test("logs the payload.send it wrote into an unset field as a warning", async () => {
+    const { stderr } = await runUpdateWithStderr({ "log-level": "warn" });
+
+    const line = unsetSendWrittenLine(partnership.a.config);
+    expect(stderr).toContain(line);
+    expect(
+      stderr.split("\n").find((written) => written.includes(line)),
+    ).toContain("[WARN]");
+    expect(stderr).not.toContain("Send this terms update");
+  });
+});
+
+/** The names of the terms update files in the partnership's folder. */
+function savedUpdateFiles(): string[] {
+  return fs
+    .readdirSync(partnership.dir)
+    .filter((name) => name.startsWith("terms-update-"));
+}
+
+describe("the file alcove update saves the update to", () => {
+  const MADE_AT = new Date("2026-12-10T09:05:03.250Z");
+  const SAVED_NAME = "terms-update-20261210T090503Z.txt";
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(MADE_AT);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("is a new owner-only file beside the configuration, named for the UTC second, holding the printed update", async () => {
+    editAgencyA();
+    const { printed, stderr } = await runUpdateWithStderr();
+
+    expect(savedUpdateFiles()).toEqual([SAVED_NAME]);
+    const saved = path.join(partnership.dir, SAVED_NAME);
+    expect(fs.readFileSync(saved, "utf8")).toBe(`${printed}\n`);
+    if (process.platform !== "win32")
+      expect(fs.statSync(saved).mode & 0o777).toBe(0o600);
+    const oneLine = stderr.replace(/\s+/g, " ");
+    expect(oneLine).toContain(`The update was saved to ${saved}.`);
+    expect(oneLine).toContain(`alcove apply @${SAVED_NAME}`);
+    expect(oneLine).toContain("in the console by choosing the file");
+    expect(oneLine).toContain("in the web app by pasting the update");
+  });
+
+  test("applies on the partner's side with alcove apply @<file>", async () => {
+    editAgencyA();
+    const update = await runUpdate();
+    promptConfirmMock.mockResolvedValue("yes");
+
+    const { exit } = await runApply(
+      `@${path.join(partnership.dir, SAVED_NAME)}`,
+    );
+
+    expect(exit).toBeUndefined();
+    const stated = await decodeTermsUpdate(update, partnership.secret);
+    expect(readSpec(partnership.b.config).linkageTerms).toEqual(
+      deriveAcceptedLinkageTerms(stated.linkageTerms, "Agency B", false),
+    );
+  });
+
+  test("a second update in the same second overwrites nothing: it is printed, with a warning that names the file", async () => {
+    const first = await runUpdate();
+    editAgencyA();
+    const { printed, stderr } = await runUpdateWithStderr({
+      "log-level": "warn",
+    });
+
+    expect(printed).not.toBe(first);
+    expect(savedUpdateFiles()).toEqual([SAVED_NAME]);
+    expect(
+      fs.readFileSync(path.join(partnership.dir, SAVED_NAME), "utf8"),
+    ).toBe(`${first}\n`);
+    const oneLine = stderr.replace(/\s+/g, " ");
+    expect(oneLine).toContain("[WARN]");
+    expect(oneLine).toContain("The terms update was not saved to a file");
+    expect(oneLine).toContain(SAVED_NAME);
+    expect(oneLine).toContain("it already exists");
+    expect(oneLine).toContain(
+      "Send your partner the update printed on stdout instead.",
+    );
+  });
+
+  test.skipIf(process.platform === "win32")(
+    "a symbolic link at the name is left alone, and nothing is written through it",
+    async () => {
+      const outside = path.join(partnership.dir, "outside.txt");
+      fs.writeFileSync(outside, "untouched");
+      fs.symlinkSync(outside, path.join(partnership.dir, SAVED_NAME));
+      const { printed } = await runUpdateWithStderr();
+
+      expect(printed).not.toBe("");
+      expect(fs.readFileSync(outside, "utf8")).toBe("untouched");
+      expect(
+        fs.lstatSync(path.join(partnership.dir, SAVED_NAME)).isSymbolicLink(),
+      ).toBe(true);
+    },
+  );
+
+  test("with --json, prints one line holding the update and the saved file's name", async () => {
+    const { printedLines } = await runUpdateWithStderr({ json: true });
+
+    expect(printedLines).toHaveLength(1);
+    const output = JSON.parse(printedLines[0]!) as Record<string, unknown>;
+    const spec = readSpec(partnership.a.config);
+    expect(output).toEqual({
+      version: TERMS_UPDATE_OUTPUT_VERSION,
+      update: await encodeTermsUpdate(
+        termsUpdateFor(spec.linkageTerms, spec.metadata),
+        partnership.secret,
+      ),
+      updateFile: SAVED_NAME,
+    });
+    expect(SAVED_NAME).toMatch(TERMS_UPDATE_FILE_NAME_PATTERN);
+  });
+
+  test("with --json, leaves the file's name out where the update was not saved", async () => {
+    await runUpdate();
+    const { printedLines } = await runUpdateWithStderr({ json: true });
+
+    const output = JSON.parse(printedLines[0]!) as Record<string, unknown>;
+    expect(output.version).toBe(TERMS_UPDATE_OUTPUT_VERSION);
+    expect(typeof output.update).toBe("string");
+    expect(output).not.toHaveProperty("updateFile");
   });
 });
 

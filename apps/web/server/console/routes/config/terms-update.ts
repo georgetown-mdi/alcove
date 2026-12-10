@@ -14,7 +14,7 @@ const TERMS_UPDATE_CAUSE_HEAD = "alcove update";
  * `POST /api/jobs/config/terms-update` -- make a terms update from the opened
  * configuration by running `alcove update` on the working folder's
  * `alcove.yaml` and `.alcove.key`, and answer the update it printed and the
- * file in the working folder the console wrote it to
+ * file in the working folder it saved the update to
  * (docs/spec/SERVER_JOB_API.md, Making a terms update).
  *
  * No request body. `409` (empty body) while another request is reading or

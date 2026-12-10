@@ -500,12 +500,8 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
     expect(app.container.textContent).not.toContain("warned");
   });
 
-  test("a made terms update the console could not save to a file still shows the text to copy, and says why", async () => {
-    const file = {
-      ...WRITTEN,
-      written: false,
-      reason: "not-permitted",
-    } as const;
+  test("a made terms update the command line could not save to a file still shows the text to copy", async () => {
+    const file = { written: false } as const;
     render(editorFromCsv("Dana Okafor", csv), {
       continuesOpenedExchange: true,
       termsUpdateOffer: createElement(TermsUpdateOffer, {
@@ -521,9 +517,8 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
     await expect
       .element(
         page.getByText(
-          "The update could not be saved to a file, because the console may " +
-            "not write to the folder that holds alcove.yaml. Copy the text " +
-            "below instead.",
+          "The update could not be saved to a file. Copy the text below " +
+            "instead; the warning under it says why.",
         ),
       )
       .toBeInTheDocument();
