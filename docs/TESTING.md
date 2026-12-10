@@ -745,7 +745,7 @@ What it does not reach:
 - **OpenShift's SCC admission.** The second namespace sets the identity `restricted-v2` would assign; it does not run the SCC.
 - **Other channels.** Both exchanges are over a shared folder, and `alcove doctor relay` is not run.
 - **`alcove doctor probe`.** It needs an SMB server, which the cluster does not run, so what `smbclient` writes under a read-only root is not measured.
-- **The admission policy.** No admission controller runs in the cluster; the policy's identity is held to the published `cosign verify` pair by `scripts/kubernetes-example-check.test.mjs`.
+- **The admission policy.** No admission controller runs in the cluster this check drives. The policy was applied by hand in throwaway runs ([the evidence](notes/cosign-keyless-signing.md#admission)); the policy's identity is held to the published `cosign verify` pair by `scripts/kubernetes-example-check.test.mjs`.
 
 ## Core stress tier
 

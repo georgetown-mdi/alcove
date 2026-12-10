@@ -982,37 +982,49 @@ spec:
 
 A cluster can refuse to run any Alcove image this project's release workflow did not sign, by checking the signature when the pod is admitted.
 
-**Not yet applied to a cluster.** No admission controller has yet run the policy below.
+The example is a [Kyverno](https://kyverno.io/) `ImageValidatingPolicy`. In a kind cluster running Kyverno 1.19.2 and again 1.20.0, it admitted release v0.9.0-beta.1's image from Docker Hub and from ghcr.io, and refused both once its identity named a branch instead of a release tag ([the evidence](notes/cosign-keyless-signing.md#admission)). On Kyverno 1.19, the older `ClusterPolicy` admits the release image only with `type: SigstoreBundle` on its `verifyImages` rule; Kyverno 1.20 no longer accepts a `ClusterPolicy`.
 
-The example uses the [Sigstore policy-controller](https://docs.sigstore.dev/policy-controller/overview/). Kyverno's `verifyImages` rule and OpenShift's `ClusterImagePolicy` take the same issuer and identity in their own form.
+The release signs with Cosign 3, which stores the signature as a Sigstore bundle. The Sigstore policy-controller does not yet verify that format: version 0.13.1 refuses the release image. Whether OpenShift's own `ClusterImagePolicy` verifies it has not been tried.
 
 What the release workflow publishes for each image:
 
 - **A signature, in the registry beside the image**, made by the release workflow at a release tag ([Verifying a Release](RELEASES.md#container-image)). The policy admits a release tag and nothing else, as the published `cosign verify` command does.
-- **A build provenance attestation**, of predicate type `https://slsa.dev/provenance/v1` and from the same identity, held in GitHub's attestation store rather than in the registry. The policy-controller reads attestations from the registry, so it cannot check this one. Check it with `gh attestation verify` ([Build provenance](RELEASES.md#build-provenance)), then name the image by the digest you checked, `docker.io/gumdi/alcove:X.Y.Z@sha256:...`, so the pods run that manifest.
+- **A build provenance attestation**, of predicate type `https://slsa.dev/provenance/v1` and from the same identity, held in GitHub's attestation store rather than in the registry. Kyverno reads attestations from the registry, so it cannot check this one. Check it with `gh attestation verify` ([Build provenance](RELEASES.md#build-provenance)), then name the image by the digest you checked, `docker.io/gumdi/alcove:X.Y.Z@sha256:...`, so the pods run that manifest.
 
 The policy:
 
 ```yaml
-apiVersion: policy.sigstore.dev/v1beta1
-kind: ClusterImagePolicy
+apiVersion: policies.kyverno.io/v1beta1
+kind: ImageValidatingPolicy
 metadata:
   name: alcove-release
 spec:
-  images:
-    - glob: "index.docker.io/gumdi/alcove**"
-    - glob: "ghcr.io/georgetown-mdi/alcove**"
-  authorities:
-    - keyless:
-        url: https://fulcio.sigstore.dev
-        identities:
-          - issuer: https://token.actions.githubusercontent.com
-            subjectRegExp: '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$'
-      ctlog:
-        url: https://rekor.sigstore.dev
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+  matchImageReferences:
+    - glob: "docker.io/gumdi/alcove*"
+    - glob: "index.docker.io/gumdi/alcove*"
+    - glob: "ghcr.io/georgetown-mdi/alcove*"
+  attestors:
+    - name: cosign
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subjectRegExp: '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$'
+        ctlog:
+          url: https://rekor.sigstore.dev
+  validations:
+    - expression: "images.containers.map(image, verifyImageSignatures(image, [attestors.cosign])).all(e, e > 0)"
+      message: the image has no verified release signature
 ```
 
-The policy-controller checks only namespaces labeled `policy.sigstore.dev/include=true`, so label the one the manifests above run in. An image no policy names is admitted unless the controller's `no-match-policy` is set to `deny`.
+Kyverno checks each pod as it is created, in the namespaces it watches. It checks the pod's containers, which is where the manifests above run the image. An image the globs do not name is admitted.
 
 ## See also
 

@@ -124,6 +124,34 @@ two runs' sign-blob bundle entries; the keyless image signings in the same runs
 wrote their own transparency-log entries, which cosign reported verified but
 which are not indexed here.
 
+### Admission
+
+Throwaway workflows on GitHub runners applied admission policies in kind
+clusters against release v0.9.0-beta.1's image,
+`sha256:48102f6227fd585830ad402c30d565de3ff3d1e03a5ce196c300e109dc6493b9`, on
+both registries. Five runs, read from their logs:
+
+- Runs 48640550213 and 48641155342, Sigstore policy-controller 0.12.0 and
+  0.13.1: the `ClusterImagePolicy` as written refuses the image on both
+  registries with "no signatures found". On 0.13.1 with
+  `signatureFormat: bundle` it refuses with "bundle support for image
+  signatures is not yet implemented". `cosign verify` v3.1.4 with the published
+  pair verifies both digests.
+- Run 48643928602, Kyverno chart 3.10.0 (app v1.20.0): the
+  `ImageValidatingPolicy` in `docs/DEPLOYMENT.md` admits a pod for each
+  registry's image. The same policy with the subject regexp
+  `...release\.yaml@refs/heads/main$` refuses both. Kyverno reports the
+  certificate's identity as the release workflow at `refs/tags/v0.9.0-beta.1`.
+  Kyverno 1.20 refuses to create any `kyverno.io/v1` `ClusterPolicy`.
+- Run 48643926103, Kyverno chart 3.9.2 (app v1.19.2): the same
+  `ImageValidatingPolicy` admits both and its main-only control refuses both. A
+  `ClusterPolicy` `verifyImages` rule refuses both with "no signatures found" by
+  default, and admits both with `type: SigstoreBundle`, its main-only control
+  refusing.
+
+OpenShift's own `ClusterImagePolicy` was not tried. The probe branch was
+deleted, and the runs' logs expire.
+
 ## The Docker Hub copy
 
 Two runs on the maintainer's machine on 2026-10-31, with Cosign v3.1.4 against

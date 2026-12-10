@@ -234,9 +234,9 @@ describe("the admission policy in docs/DEPLOYMENT.md", () => {
   it("pins the release workflow's signing identity", () => {
     const published = publishedCertificatePair(read("docs/RELEASES.md"));
     expect(published.identity).toBeDefined();
-    expect(policy.kind).toBe("ClusterImagePolicy");
-    const identities = policy.spec.authorities.flatMap(
-      ({ keyless }) => keyless.identities,
+    expect(policy.kind).toBe("ImageValidatingPolicy");
+    const identities = policy.spec.attestors.flatMap(
+      ({ cosign }) => cosign.keyless.identities,
     );
     expect(identities).toEqual([
       { issuer: published.issuer, subjectRegExp: published.identity },
