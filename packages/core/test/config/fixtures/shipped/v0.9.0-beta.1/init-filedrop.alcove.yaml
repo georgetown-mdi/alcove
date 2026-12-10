@@ -1,0 +1,754 @@
+# Alcove configuration template.
+
+# Every option below is documented inline. Edit the placeholders (anything
+# REPLACE_WITH_...; an exchange refuses a file still holding one), fill in
+# your connection credentials, and review the linkage terms before running an
+# exchange. The shared secret is NOT stored here. It lives in the key file
+# (.alcove.key), written by invite/accept.
+
+# Field reference:
+#   https://github.com/georgetown-mdi/alcove/blob/main/docs/EXCHANGE_REFERENCE.md
+# CLI usage: https://github.com/georgetown-mdi/alcove/blob/main/docs/CLI.md
+# snake_case keys; a value beginning with @ is read from the file at that path
+# (use it for credentials so secrets stay out of this file).
+
+# The version of this file's format. An older Alcove refuses a file
+# whose version is newer than it reads.
+format_version: 1
+# How to reach your exchange partner. channel is one of sftp, filedrop (a
+# shared mounted directory), or webrtc; a commented webrtc block is at the
+# end of this file. The block each one takes is at
+# https://github.com/georgetown-mdi/alcove/blob/main/docs/EXCHANGE_REFERENCE.md#connection-blocks-by-channel
+connection:
+  channel: filedrop
+  # Absolute path of the shared folder both parties mount, for example a
+  # network share. Each party writes its own mount point here.
+  path: /REPLACE_WITH_SHARED_DIRECTORY
+  # Connection tuning. Defaults shown; most exchanges leave these untouched.
+  # For a scheduled run, also set a stable peer_id naming this party, so a
+  # file a killed run left behind stops the next run with the file named:
+  #   peer_id: agency-a
+  # If the partner's file transfer refuses a file name it has passed
+  # before, add fields Alcove fills in for each run, such as the UTC
+  # date and time in agency-a_%Y%m%d-%H%M%S.
+  options:
+    # Per-attempt timeout connecting to the server, in ms.
+    server_connect_timeout_ms: 30000
+    # How long to wait for the partner to arrive, in ms.
+    peer_timeout_ms: 3600000
+    # How long the partner, once arrived, may send nothing before the
+    # exchange fails, in ms.
+    inactivity_timeout_ms: 3600000
+    # How often to check for the partner's file, in ms.
+    # Every wait for the partner's next file costs up to one poll_interval_ms, and
+    # an exchange makes many, so the interval adds up across a run. Lower it on a
+    # directory or a server you control.
+    poll_interval_ms: 250
+    # Retries after a transient connection failure.
+    max_reconnect_attempts: 3
+    # Encode a timestamp + sequence in message filenames (sync-mediated drops).
+    timestamp_in_filename: false
+    # Use an ack-handshake barrier instead of a lock file; both parties must
+    # set this identically. Required for transports without atomic create.
+    lockless_rendezvous: false
+    # Keep every message as a durable transcript instead of deleting it.
+    # Requires lockless_rendezvous and timestamp_in_filename both true; both
+    # parties must set it identically. A later exchange may reuse the
+    # directory if each run writes new file names: give peer_id date and
+    # time fields, for example site-%Y%m%d%H%M%S.
+    retain_files: false
+# What will be matched and how. Both parties' terms must agree, or the
+# exchange aborts. linkage_fields are the standardized PII elements;
+# linkage_keys are the ordered keys built from them, tried in turn.
+linkage_terms:
+  # Who holds these terms (name, organization, contact). Self-asserted.
+  identity: Agency A
+  # Date these terms were last edited (YYYY-MM-DD).
+  date: 2026-12-10
+  # psi reveals matched ids; psi-c reveals only the match count, counted
+  # across every key, and sends no payload columns. psi-c is for research.
+  algorithm: psi
+  # cascade (one PSI round per key) or single-pass (all keys in one round,
+  # fewer round-trips, but discloses your full per-key value structure).
+  # psi-c runs the cascade's rounds under either and reveals the same.
+  linkage_strategy: cascade
+  # expects_output: do you receive the result. share_with_partner: does the
+  # partner receive it.
+  output:
+    expects_output: true
+    share_with_partner: true
+  # Allow several of your records to match the same partner record.
+  deduplicate: false
+  # The standardized PII fields keys are built from.
+  linkage_fields:
+    - name: ssn
+      type: ssn
+      constraints:
+        exclude:
+          - "111111111"
+          - "123456789"
+        valid_only: true
+    - name: ssn4
+      type: ssn4
+      constraints:
+        valid_only: true
+    - name: first_name
+      type: first_name
+      constraints:
+        affixes_allowed: false
+        allowed_characters: "A-Z "
+    - name: last_name
+      type: last_name
+      constraints:
+        affixes_allowed: false
+        allowed_characters: "A-Z "
+    - name: date_of_birth
+      type: date_of_birth
+    - name: phone_number
+      type: phone_number
+    - name: email_address
+      type: email_address
+    - name: zip_code
+      type: zip_code
+    - name: state
+      type: state
+    - name: county
+      type: county
+    - name: street_number
+      type: street_number
+  # Ordered keys, tried in turn. The keys written list the highest-precision
+  # rules first, then the rules broader matching adds. A key with
+  # condition: missing_field: date_of_birth matches only where one side's
+  # record has no valid date of birth.
+  # The keys written are the rules broader matching selects. Three of them
+  # are less certain, matching on a name and a date of birth alone:
+  # LN + FN + DOB, swap(LN, FN) + DOB, and split(LN) + FN + DOB.
+  # Different people share a name and a date of birth more often the more
+  # people the two files cover, so delete those three keys when your files
+  # cover many people. A file of one age group, such as one school class,
+  # counts as covering many people, because its members share birth years.
+  # To run the highest-precision rules only, delete those three and SSN + FN,
+  # SSN4 + LN4 + YOB + MOB, LN + FN + DOB + ZIP3,
+  # ZIP5 + soundex(LN) + FN + DOB, ZIP5 + LN + FN + DOB +/-1 year,
+  # LN + FN + DOB + STATE, LN + FN + DOB + COUNTY,
+  # LN + FN + YOB + MOB + ZIP5, LN + FN + PHONE, PHONE + soundex(LN) + FN,
+  # FN + PHONE, FN + DOB + EMAIL, LN + FN + EMAIL, and
+  # EMAIL + soundex(LN) + FN.
+  # A key your input file cannot supply is not written.
+  linkage_keys:
+    - name: SSN + LN + DOB
+      elements:
+        - field: ssn
+        - field: last_name
+        - field: date_of_birth
+    - name: SSN + LN4 + DOB
+      elements:
+        - field: ssn
+        - field: last_name
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 4
+        - field: date_of_birth
+    - name: SSN + LN3 + DOB
+      elements:
+        - field: ssn
+        - field: last_name
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 3
+        - field: date_of_birth
+    - name: SSN + DOB + FN
+      elements:
+        - field: ssn
+        - field: date_of_birth
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+    - name: SSN + FN3 + DOB
+      elements:
+        - field: ssn
+        - field: first_name
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 3
+        - field: date_of_birth
+    - name: SSN + DOB
+      elements:
+        - field: ssn
+        - field: date_of_birth
+    - name: SSN + FN + LN
+      elements:
+        - field: ssn
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: last_name
+    - name: SSN + soundex(FN) + soundex(LN)
+      elements:
+        - field: ssn
+        - field: first_name
+          transform:
+            - function: phonetic
+              params:
+                algorithm: soundex
+        - field: last_name
+          transform:
+            - function: phonetic
+              params:
+                algorithm: soundex
+    - name: SSN + LN + FN1
+      elements:
+        - field: ssn
+        - field: last_name
+        - field: first_name
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 1
+    - name: SSN + LN3 + FN1
+      elements:
+        - field: ssn
+        - field: last_name
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 3
+        - field: first_name
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 1
+    - name: SSN + FN + YOB + MOB
+      elements:
+        - field: ssn
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 6
+    - name: SSN + FN3 + YOB + MOB
+      elements:
+        - field: ssn
+        - field: first_name
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 3
+        - field: date_of_birth
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 6
+    - name: SSN + LN4 + YOB + MOB
+      elements:
+        - field: ssn
+        - field: last_name
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 4
+        - field: date_of_birth
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 6
+    - name: SSN4 + LN + DOB
+      elements:
+        - field: ssn4
+        - field: last_name
+        - field: date_of_birth
+    - name: SSN4 + split(LN) + FN + DOB
+      elements:
+        - field: ssn4
+        - field: last_name
+          transform:
+            - function: split_on
+              params:
+                delimiter: " "
+                include_original: true
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+    - name: SSN4 + FN + DOB
+      elements:
+        - field: ssn4
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+    - name: SSN4 + LN + FN + DOB +/-1 year
+      elements:
+        - field: ssn4
+        - field: last_name
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+          generate_fuzzy_comparisons: adjacent_years
+    - name: SSN4 + LN + FN + DOB +/-1 day
+      elements:
+        - field: ssn4
+        - field: last_name
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+          generate_fuzzy_comparisons: adjacent_days
+    - name: SSN4 + LN + FN + DOB day/month exchanged
+      elements:
+        - field: ssn4
+        - field: last_name
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+          generate_fuzzy_comparisons: day_month_swaps
+    - name: SSN4 + swap(LN, FN) + DOB
+      elements:
+        - field: ssn4
+        - field: last_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+      swap:
+        - last_name
+        - first_name
+    - name: LN + FN + DOB + street number + ZIP5
+      elements:
+        - field: last_name
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+        - field: street_number
+        - field: zip_code
+    - name: LN + FN + DOB + ZIP5
+      elements:
+        - field: last_name
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+        - field: zip_code
+    - name: LN + FN + DOB + PHONE
+      elements:
+        - field: last_name
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+        - field: phone_number
+    - name: FN + DOB + PHONE
+      elements:
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+        - field: phone_number
+    - name: SSN + FN
+      elements:
+        - field: ssn
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+    - name: SSN4 + LN4 + YOB + MOB
+      elements:
+        - field: ssn4
+        - field: last_name
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 4
+        - field: date_of_birth
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 6
+    - name: LN + FN + DOB + ZIP3
+      elements:
+        - field: last_name
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+        - field: zip_code
+          transform:
+            - function: zip3
+    - name: ZIP5 + soundex(LN) + FN + DOB
+      elements:
+        - field: zip_code
+        - field: last_name
+          transform:
+            - function: phonetic
+              params:
+                algorithm: soundex
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+    - name: ZIP5 + LN + FN + DOB +/-1 year
+      elements:
+        - field: zip_code
+        - field: last_name
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+          generate_fuzzy_comparisons: adjacent_years
+    - name: LN + FN + DOB + STATE
+      elements:
+        - field: last_name
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+        - field: state
+    - name: LN + FN + DOB + COUNTY
+      elements:
+        - field: last_name
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+        - field: county
+    - name: LN + FN + DOB
+      elements:
+        - field: last_name
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+    - name: swap(LN, FN) + DOB
+      elements:
+        - field: last_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+      swap:
+        - last_name
+        - first_name
+    - name: split(LN) + FN + DOB
+      elements:
+        - field: last_name
+          transform:
+            - function: split_on
+              params:
+                delimiter: " "
+                include_original: true
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+    - name: LN + FN + YOB + MOB + ZIP5
+      elements:
+        - field: last_name
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 6
+        - field: zip_code
+    - name: LN + FN + PHONE
+      elements:
+        - field: last_name
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: phone_number
+      condition:
+        missing_field: date_of_birth
+    - name: PHONE + soundex(LN) + FN
+      elements:
+        - field: phone_number
+        - field: last_name
+          transform:
+            - function: phonetic
+              params:
+                algorithm: soundex
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+      condition:
+        missing_field: date_of_birth
+    - name: FN + PHONE
+      elements:
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: phone_number
+      condition:
+        missing_field: date_of_birth
+    - name: FN + DOB + EMAIL
+      elements:
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+        - field: email_address
+    - name: LN + FN + EMAIL
+      elements:
+        - field: last_name
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: email_address
+      condition:
+        missing_field: date_of_birth
+    - name: EMAIL + soundex(LN) + FN
+      elements:
+        - field: email_address
+        - field: last_name
+          transform:
+            - function: phonetic
+              params:
+                algorithm: soundex
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+      condition:
+        missing_field: date_of_birth
+  # payload.receive is not set: the first exchange sets it to the payload
+  # columns your partner declares it sends, and later exchanges refuse a
+  # partner that sends a different list. Write payload: {receive: []} to
+  # receive none.
+# metadata and standardization are inferred from an input CSV: run
+# 'alcove init data.csv' to fill them in, or author them by hand.
+#
+# metadata:
+#   - name: ssn
+#     type: ssn
+#     role: linkage
+#     is_payload: false
+#     description: Social Security number
+# standardization:
+#   - output: ssn
+#     input: ssn
+#     # Drop an SSN more than this many people in the file hold.
+#     max_people_per_value: 1
+#     steps:
+#       - function: trim_whitespace
+#       - function: pad_left
+#         params:
+#           length: 9
+#           char: "0"
+
+# csv_delimiter: the field delimiter of the CSV you link and of the result
+# Alcove writes - one character, 'tab', or 'detect' to take it from the input
+# file. Local to you: your partner reads and writes its own files however it
+# likes, and nothing about this is sent. Omit the field to read and write
+# commas.
+# csv_delimiter: "|"
+
+# --- Optional sections (uncomment and edit to enable) ------------------------
+
+# A webrtc connection, in place of the connection block above: a direct
+# channel between the two parties, set up through a peer-coordination server.
+# role is inviter on the party that issued the invitation and acceptor on the
+# other; 'alcove accept' writes this block for you. key is the coordination
+# server's API key (default peerjs). port defaults to 443, or to 80 with
+# secure: false, which opens the signaling socket without TLS. stun replaces
+# the built-in STUN server list. turn names relay servers for networks where a
+# direct connection fails (write the credential as an @path, or leave out
+# username and credential to have each run mint one from the shared secret;
+# credential_type is hmac-sha1 for a time-limited credential your relay's
+# deployment minted, password otherwise). A turn entry may instead name
+# provider: cloudflare, with your Cloudflare TURN key_id and an api_token
+# written as an @path, to have each run mint servers and a credential from
+# your own Cloudflare account. allowed_relays names the relay
+# hosts, each with a port when given, that your side may connect through,
+# enroll at, and name in its invitations, among your own and an invitation's;
+# unset, it may use them all. Your relay_registrar, where set, still receives
+# each rotated relay key.
+# connection:
+#   channel: webrtc
+#   server:
+#     host: REPLACE_WITH_COORDINATION_SERVER_HOST
+#     port: 443
+#     key: peerjs
+#     secure: true
+#   role: inviter
+#   stun:
+#     - "stun:stun.example.org:3478"
+#   turn:
+#     - url: "turns:relay.example.org:443?transport=tcp"
+#       username: REPLACE_WITH_TURN_USERNAME
+#       credential: "@./turn-credential.txt"
+#       credential_type: password
+#     - provider: cloudflare
+#       key_id: REPLACE_WITH_CLOUDFLARE_TURN_KEY_ID
+#       api_token: "@./cloudflare-api-token.txt"
+#   allowed_relays:
+#     - relay.example.org
+#     - turn.cloudflare.com
+
+# unexpected_files (sftp and filedrop): what to do when a file that is not part
+# of the exchange appears in the shared directory during it. error stops the
+# exchange, warn logs the file and continues, ignore skips it. Unset, it is
+# error, or warn when retain_files or lockless_rendezvous is set. Your own
+# setting: your partner may use another. Add it under connection.options above:
+# connection:
+#   options:
+#     unexpected_files: warn
+
+# legal_agreement: the data sharing agreement authorizing this exchange, the
+# purpose of this disclosure under it, and the agreement's expiration date,
+# recorded in both parties' exchange records. purpose and expiration_date are
+# optional. Both parties must write identical values, omitting the same ones, or
+# the exchange is cancelled, and it fails once expiration_date has passed. Add it
+# under linkage_terms above:
+# linkage_terms:
+#   legal_agreement:
+#     reference: "MOU-2025-0042"
+#     purpose: "Audit and evaluation of the State tutoring program"
+#     expiration_date: "2027-12-31"
+
+# authentication: partner shared-secret policy. The secret itself lives in the
+# key file, never here; only policy belongs in the config.
+# authentication:
+#   # The shared secret expires after this many days of inactivity (no
+#   # successful run); omit it and the shared secret does not expire.
+#   token_max_age_days: 365
+
+# signing: receipt signing and partner-certificate trust. mode is none or
+# certificate (third-party verifiable); the session-derived mode is not yet
+# implemented and an exchange configured with it is refused. Under certificate
+# mode identity_file is required: the signing identity is a long-lived
+# credential, so you choose where it lives and Alcove never does. A mount of
+# its own is the usual home, read-only for every run except the one that creates
+# the file. Create it with
+# 'alcove fingerprint --identity-file <the path below>'. A signed run writes its
+# receipt into the output folder beside the result and record.
+# signing:
+#   mode: none
+#   # identity_file: /run/signing/alcove-signing-identity.json
+#   # partner_fingerprint: <43-char base64url>  # pin the partner's certificate
+
+# retention_disposition: a local note (recorded in your own exchange record
+# only, never shared) describing where you file the result and under what
+# retention schedule.
+# retention_disposition: "Filed in the secure share; purged after 90 days."
+
+# about: notes about this file that Alcove keeps but never acts on, such as a
+# label or a comment.
+# about:
+#   label: "Quarterly enrollment match"
+#   comment: "Set up with the county records office."
+
+# include_own_columns: which of your own input columns your result file holds
+# beside the values your partner sends, so you do not have to join the result
+# back to your input by hand. disclosed writes the columns you send to the
+# partner; all writes every column your metadata block declares, or, with no
+# metadata block, every column of your input file. Your identifier column, if
+# you have one, is left out either way. The result's first column holds it.
+# Purely local: nothing extra is sent, and your partner's result is unchanged.
+# Omit the field to write your partner's values alone.
+# include_own_columns: disclosed
+
+# include_matching_key: true adds a last column, matched_on_key, to your result
+# file, naming the linkage key each pair matched on. Requires the psi algorithm
+# and the cascade linkage strategy, and terms that give you a result. Purely
+# local: nothing extra is sent, and your partner's result is unchanged.
+# --include-matching-key or --no-include-matching-key overrides it for one run.
+# include_matching_key: true
+
+# expected_partner_deduplicate: the linkage_terms.deduplicate your partner
+# declared for its own side in the invitation you accepted. 'alcove accept'
+# fills this in; you rarely set it by hand. An exchange refuses a partner that
+# presents a different value than the invitation declared, before any key or
+# payload moves. Omit the field for an exchange you and your partner each
+# authored from your own configuration, where neither side declared anything to
+# the other.
+# expected_partner_deduplicate: false
+

@@ -305,14 +305,46 @@ leaves out a field holding the value an older reader assumes for its absence,
 including when it writes back a document it read.
 A file that uses no newer field is therefore read by every Alcove that reads
 its version. Alcove builds from before format versions refuse the
-`format_version` key, since their exchange-file schema is strict; below
-`1.0.0` partners upgrade together, so there are no mixed-version readers to hold apart. A file that does use
+`format_version` key, since their exchange-file schema is strict; each predates
+`0.9.0-beta.1`, before which partners upgrade together. A file that does use
 one is refused by an older reader, naming the version or the field, rather
 than read short of it.
 
 The rule covers fields a version adds. A change to the shape or meaning of a
-field the schema already holds is not one an older reader can be made to read,
-and it is refused by that reader's schema as the cases above describe.
+field the schema already holds is not one an older reader can be made to read:
+it moves the version and takes a migration step, as the next section states.
+
+### Reading what a shipped build wrote
+
+From `0.9.0-beta.1`, every build reads every `alcove.yaml` and key file that an
+earlier served build wrote. A served build is an image a release shipped, or a
+page production served ([RELEASES.md](../RELEASES.md#compatibility-policy)).
+
+- **Backward.** A change to either file's schema or to a reader of it keeps
+  every file a served build wrote readable, with the meaning it had there.
+  `packages/core/test/config/shippedStoredFormats.test.ts` reads both files as
+  each shipped image's CLI wrote them, from the release's directory under
+  `packages/core/test/config/fixtures/shipped/`, and each release adds its
+  own.
+- **Forward.** A change that a served build would refuse or misread in a file
+  this build writes moves that file's version, `format_version` for
+  `alcove.yaml` and `version` for the key file, with a migration step from each
+  earlier version.
+- **The step for `alcove.yaml`.** A version that only adds fields reads every
+  earlier version's file as written, through the version table
+  ([The format version](#the-format-version)), and a writer states it only in a
+  file that uses an added field
+  ([What a written file targets](#what-a-written-file-targets)). A change to
+  the shape or meaning of a field the schema already holds takes a step that
+  moves an earlier file to the new form before the schema reads it.
+- **The step for the key file.** A step of `KEY_FILE_MIGRATIONS`
+  ([The key file schema](#the-key-file-schema)). A key file kept in a
+  `key_store` is the same document and follows the same rule.
+
+A version move reaches a served build only where that build checks the
+version. At `0.9.0-beta.1`, `alcove exchange` refused a file stating
+`format_version: 2`, naming both versions, and an offline `alcove invite`,
+which reads the blocks it uses, read the same file and exited 0.
 
 ## What a consumer does with a setting it cannot honor
 
