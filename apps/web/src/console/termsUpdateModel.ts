@@ -225,29 +225,56 @@ export function termsUpdateFileListingAnnouncement(
 }
 
 /**
- * The update the review step would check and apply: the file chosen, else
- * the pasted text where it is not blank, else none.
+ * A file chosen for a terms update: its `name`, and `choice`, which numbers
+ * each choice and each refresh of the list, so choosing the same name again
+ * reads the file again.
+ */
+export interface ChosenTermsUpdateFile {
+  name: string;
+  choice: number;
+}
+
+/** The update the review step checks: text the operator pasted, or a file
+ * they chose ({@link ChosenTermsUpdateFile}). */
+export type TermsUpdateIntake =
+  | { kind: "pasted"; update: string }
+  | ({ kind: "file" } & ChosenTermsUpdateFile);
+
+/**
+ * The update the review step would check: the file chosen, else the pasted
+ * text where it is not blank, else none.
  */
 export function termsUpdateSourceShown(
-  chosenFile: string | undefined,
+  chosenFile: ChosenTermsUpdateFile | undefined,
   pasted: string,
-): TermsUpdateSource | undefined {
-  if (chosenFile !== undefined) return { kind: "file", name: chosenFile };
+): TermsUpdateIntake | undefined {
+  if (chosenFile !== undefined) return { kind: "file", ...chosenFile };
   return pasted.trim() === "" ? undefined : { kind: "pasted", update: pasted };
 }
 
-/** Whether `a` and `b` name the same update: the same file, or the same
- * text. */
+/** `intake` as the console's preview takes it: the text, or the file's
+ * name. */
+export function termsPreviewSourceOf(
+  intake: TermsUpdateIntake,
+): TermsUpdateSource {
+  return intake.kind === "pasted"
+    ? intake
+    : { kind: "file", name: intake.name };
+}
+
+/** Whether `a` and `b` are the same update: the same choice of a file, or
+ * the same text. */
 export function sameTermsUpdateSource(
-  a: TermsUpdateSource,
-  b: TermsUpdateSource,
+  a: TermsUpdateIntake,
+  b: TermsUpdateIntake,
 ): boolean {
-  if (a.kind === "file") return b.kind === "file" && a.name === b.name;
+  if (a.kind === "file")
+    return b.kind === "file" && a.name === b.name && a.choice === b.choice;
   return b.kind === "pasted" && a.update === b.update;
 }
 
-/** What the review step says where a chosen file was not checked or
- * applied, by why. */
+/** What the review step says where a chosen file was not checked, by
+ * why. */
 const TERMS_UPDATE_FILE_NOT_READ_TEXT = {
   "file-unavailable":
     `That file is no longer in ${TERMS_UPDATE_FOLDER_PHRASE}, or cannot be ` +
@@ -275,7 +302,6 @@ export const TERMS_APPLY_NOT_APPLIED_TEXT = {
     "An exchange is using this folder's files. Apply the update after it ends.",
   busy: TERMS_UPDATE_NOT_MADE_TEXT.busy,
   error: "The terms update could not be applied. Try again.",
-  ...TERMS_UPDATE_FILE_NOT_READ_TEXT,
 } as const;
 
 /** The line a finished apply shows, the CLI's own message escaped here. */
@@ -295,10 +321,11 @@ export function termsApplyStatusLine(outcome: TermsApplyOutcome): string {
 
 /**
  * The preview the page holds: what the console answered for `source`
- * against the configuration open in `generation`.
+ * against the configuration open in `generation`. A listed `outcome` states
+ * the exact text the console checked, the only text Apply sends.
  */
 export interface HeldTermsPreview {
-  source: TermsUpdateSource;
+  source: TermsUpdateIntake;
   generation: number;
   outcome: TermsPreviewOutcome;
 }
@@ -308,8 +335,8 @@ export interface HeldTermsPreview {
  * open: `held`'s outcome where it is for that update and that configuration,
  * `checking` where an update is given and no such answer has arrived, and
  * `empty` where none is. Any other pair shows no preview, so editing the
- * text, choosing another file, closing the configuration, or opening it
- * again drops the list.
+ * text, choosing a file, the same one included, closing the configuration,
+ * or opening it again drops the list.
  */
 export type ShownTermsPreview =
   | { status: "empty" }
@@ -320,7 +347,7 @@ export type ShownTermsPreview =
  * ({@link ShownTermsPreview}). */
 export function shownTermsPreview(
   held: HeldTermsPreview | undefined,
-  source: TermsUpdateSource | undefined,
+  source: TermsUpdateIntake | undefined,
   generation: number,
 ): ShownTermsPreview {
   if (source === undefined) return { status: "empty" };
@@ -335,9 +362,20 @@ export function shownTermsPreview(
  * it asks what the text would change, so typing asks once. */
 export const TERMS_PREVIEW_DELAY_MS = 250;
 
-/** Whether Apply is offered: the preview shown lists the update's changes. */
+/** The text Apply sends: the text the preview shown checked, where it lists
+ * the update's changes; undefined otherwise. */
+export function termsApplyUpdate(
+  preview: ShownTermsPreview,
+): string | undefined {
+  return preview.status === "done" && preview.outcome.kind === "preview"
+    ? preview.outcome.update
+    : undefined;
+}
+
+/** Whether Apply is offered: the preview shown lists the update's changes
+ * ({@link termsApplyUpdate}). */
 export function termsApplyOffered(preview: ShownTermsPreview): boolean {
-  return preview.status === "done" && preview.outcome.kind === "preview";
+  return termsApplyUpdate(preview) !== undefined;
 }
 
 /** Why Apply is withheld for `preview`, shown beside it; undefined where it

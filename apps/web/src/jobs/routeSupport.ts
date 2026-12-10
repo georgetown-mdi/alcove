@@ -1,11 +1,11 @@
 import {
-  MAX_ENCODED_TERMS_UPDATE_LENGTH,
   getLogger,
   readBoundedJsonBody,
   redactAndSanitizeForDisplay,
 } from "@alcove/core";
 
 import { MAX_INPUT_CSV_LENGTH } from "@jobContract/intentSchemas";
+import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@jobContract/termsUpdate";
 
 import {
   JOB_ALLOWED_HOSTS_ENV,
@@ -310,13 +310,13 @@ export const MAX_CONFIG_HAND_BACK_BODY_BYTES = 32 * 1024 ** 2;
 export const MAX_CONFIG_SETTINGS_BODY_BYTES = 64 * 1024;
 
 /**
- * The byte cap on a `POST /api/jobs/config/apply-terms` body: the pasted
- * text, as long as any paste `alcove apply` reads. The CLI strips the
- * whitespace of up to twice an update's encoded length, and JSON writes a
- * UTF-16 code unit in at most six bytes; 1 KiB is for the object around it.
+ * The byte cap on a `POST /api/jobs/config/apply-terms` or
+ * `preview-terms` body: an update of {@link MAX_TERMS_UPDATE_TEXT_LENGTH},
+ * whose every UTF-16 code unit JSON writes in at most six bytes; 1 KiB is
+ * for the object around it.
  */
 export const MAX_TERMS_APPLY_BODY_BYTES =
-  6 * (2 * MAX_ENCODED_TERMS_UPDATE_LENGTH) + 1024;
+  6 * MAX_TERMS_UPDATE_TEXT_LENGTH + 1024;
 
 /**
  * The outcome of reading a job request body under a byte cap:

@@ -1,9 +1,10 @@
 import {
   MAX_TERMS_PREVIEW_RESPONSE_BYTES,
+  MAX_TERMS_UPDATE_TEXT_LENGTH,
   TERMS_UPDATE_EXCHANGE_RUNNING_REASON,
   TERMS_UPDATE_FILE_NAME_PATTERN,
   isEncodedTermsUpdate,
-  termsApplyRequestOf,
+  termsPreviewRequestOf,
   termsUpdatePreviewOf,
 } from "@jobContract/termsUpdate";
 
@@ -16,6 +17,7 @@ import {
 
 import type {
   JobTermsApplyRequest,
+  JobTermsPreviewRequest,
   TermsUpdateFileAnswer,
   TermsUpdateFileStatus,
   TermsUpdateFileWriteFailure,
@@ -125,16 +127,13 @@ export async function makeConsoleTermsUpdate(
 }
 
 /**
- * How asking the console to apply a terms update the operator pasted or
- * chose to the opened configuration ended (`POST /api/jobs/config/apply-terms`,
- * docs/spec/SERVER_JOB_API.md, Applying a pasted terms update):
+ * How asking the console to apply the text of a terms update a preview
+ * listed to the opened configuration ended
+ * (`POST /api/jobs/config/apply-terms`, docs/spec/SERVER_JOB_API.md,
+ * Applying a pasted terms update):
  * - `applied`: `alcove apply` wrote the partner's terms to `alcove.yaml`.
  * - `refused`: it refused and changed nothing; `cliMessage` is its message,
  *   raw as for {@link TermsUpdateOutcome}, or null.
- * - `file-unavailable`: the chosen file is no longer in the working folder,
- *   or is not one the console offers, so nothing ran.
- * - `file-too-large`: the chosen file is larger than an update can be, so
- *   nothing ran.
  * - `configuration-changed`, `exchange-running`, `busy`, `error`: as for
  *   {@link TermsUpdateOutcome}.
  */
@@ -142,12 +141,7 @@ export type TermsApplyOutcome =
   | { kind: "applied" }
   | { kind: "refused"; cliMessage: string | null }
   | {
-      kind:
-        | TermsUpdateFileStatus
-        | "configuration-changed"
-        | "exchange-running"
-        | "busy"
-        | "error";
+      kind: "configuration-changed" | "exchange-running" | "busy" | "error";
     };
 
 /**
@@ -156,13 +150,17 @@ export type TermsApplyOutcome =
  * (`POST /api/jobs/config/preview-terms`, docs/spec/SERVER_JOB_API.md,
  * Previewing a pasted terms update):
  * - `preview`: `alcove apply --dry-run` listed the changes, each string the
- *   CLI's escaped text; nothing was written.
- * - `refused`, `file-unavailable`, `file-too-large`, `configuration-changed`,
- *   `exchange-running`, `busy`, `error`: as for {@link TermsApplyOutcome}, a
- *   request aborted included in `error`.
+ *   CLI's escaped text, of `update`, the text it checked; nothing was
+ *   written.
+ * - `file-unavailable`: the chosen file is no longer in the working folder,
+ *   or is not one the console offers, so nothing ran.
+ * - `file-too-large`: the chosen file is longer than an update can be, so
+ *   nothing ran.
+ * - `refused`, `configuration-changed`, `exchange-running`, `busy`, `error`:
+ *   as for {@link TermsApplyOutcome}, a request aborted included in `error`.
  */
 export type TermsPreviewOutcome =
-  | { kind: "preview"; preview: TermsUpdatePreview }
+  | { kind: "preview"; preview: TermsUpdatePreview; update: string }
   | { kind: "refused"; cliMessage: string | null }
   | {
       kind:
@@ -173,32 +171,28 @@ export type TermsPreviewOutcome =
         | "error";
     };
 
-/** The outcome the statuses every answer of the two routes may have map
- * to, or undefined for any other. */
+/** The outcome a `refused` or `configuration-changed` answer of either
+ * route maps to, or undefined for any other. */
 function sharedOutcomeOf(
   body: Record<string, unknown>,
 ):
   | { kind: "refused"; cliMessage: string | null }
-  | { kind: TermsUpdateFileStatus | "configuration-changed" }
+  | { kind: "configuration-changed" }
   | undefined {
   if (
     body.status === "refused" &&
     (typeof body.cliMessage === "string" || body.cliMessage === null)
   )
     return { kind: "refused", cliMessage: body.cliMessage };
-  if (
-    body.status === "configuration-changed" ||
-    body.status === "file-unavailable" ||
-    body.status === "file-too-large"
-  )
-    return { kind: body.status };
+  if (body.status === "configuration-changed")
+    return { kind: "configuration-changed" };
   return undefined;
 }
 
-/** POST `source` to `url`, answering the `409`s as both routes do. */
-async function postTermsUpdateSource(
+/** POST `body` to `url`, answering the `409`s as both routes do. */
+async function postTermsUpdateBody(
   url: string,
-  source: TermsUpdateSource,
+  body: JobTermsPreviewRequest | JobTermsApplyRequest,
   fetchImpl: typeof fetch,
   signal?: AbortSignal,
 ): Promise<
@@ -210,9 +204,7 @@ async function postTermsUpdateSource(
     response = await fetchImpl(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(
-        termsApplyRequestOf(source) satisfies JobTermsApplyRequest,
-      ),
+      body: JSON.stringify(body),
       ...(signal !== undefined ? { signal } : {}),
     });
   } catch {
@@ -239,9 +231,9 @@ export async function previewConsoleTermsUpdate(
   signal?: AbortSignal,
   fetchImpl: typeof fetch = fetch,
 ): Promise<TermsPreviewOutcome> {
-  const posted = await postTermsUpdateSource(
+  const posted = await postTermsUpdateBody(
     "/api/jobs/config/preview-terms",
-    source,
+    termsPreviewRequestOf(source),
     fetchImpl,
     signal,
   );
@@ -253,22 +245,27 @@ export async function previewConsoleTermsUpdate(
   if (!isRecord(body)) return { kind: "error" };
   if (body.status === "preview") {
     const preview = termsUpdatePreviewOf(body.changes);
-    return preview === undefined
+    const { update } = body;
+    return preview === undefined ||
+      typeof update !== "string" ||
+      update.length > MAX_TERMS_UPDATE_TEXT_LENGTH
       ? { kind: "error" }
-      : { kind: "preview", preview };
+      : { kind: "preview", preview, update };
   }
+  if (body.status === "file-unavailable" || body.status === "file-too-large")
+    return { kind: body.status };
   return sharedOutcomeOf(body) ?? { kind: "error" };
 }
 
-/** Ask the console to run `alcove apply` on `source`, the text the operator
- * pasted or the file they chose, against the working folder's files. */
+/** Ask the console to run `alcove apply` on `update`, the text a preview
+ * listed, against the working folder's files. */
 export async function applyConsoleTermsUpdate(
-  source: TermsUpdateSource,
+  update: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<TermsApplyOutcome> {
-  const posted = await postTermsUpdateSource(
+  const posted = await postTermsUpdateBody(
     "/api/jobs/config/apply-terms",
-    source,
+    { update },
     fetchImpl,
   );
   if (posted.kind !== "response") return posted;

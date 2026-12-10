@@ -84,10 +84,7 @@ import {
   composeWebrtcConfigDocument,
 } from "./intentConfig";
 import { latestRunStampIn, runArtifactPaths } from "./runArtifacts";
-import {
-  resolveTermsUpdateFile,
-  writeTermsUpdateFile,
-} from "./termsUpdateFile";
+import { readTermsUpdateFile, writeTermsUpdateFile } from "./termsUpdateFile";
 import { runPastedTermsApply, runPastedTermsPreview } from "./pastedTermsApply";
 import { readJobFolderContents } from "./jobFolder";
 import { resolveAuthoredSignalingServer } from "./signalingServer";
@@ -183,7 +180,6 @@ import type {
 import type {
   PastedTermsApplyChildResult,
   PastedTermsPreviewChildResult,
-  TermsUpdateChildSource,
 } from "./pastedTermsApply";
 import type {
   TermsUpdateFileAnswer,
@@ -426,30 +422,28 @@ export type TermsUpdateMakeResult =
   | { kind: "busy" | "exchange-running" | "configuration-changed" };
 
 /**
- * How applying a terms update the operator pasted or chose to the opened
- * configuration ended ({@link JobManager.applyTermsUpdate}): the child's own
- * result, or why nothing ran, as for {@link TermsUpdateMakeResult}, and for
- * a chosen file, where its name holds none the console offers or one larger
- * than an update can be ({@link TermsUpdateFileStatus}).
+ * How applying a terms update a preview listed to the opened configuration
+ * ended ({@link JobManager.applyTermsUpdate}): the child's own result, or
+ * why nothing ran, as for {@link TermsUpdateMakeResult}.
  */
 export type PastedTermsApplyResult =
   | PastedTermsApplyChildResult
-  | {
-      kind:
-        | TermsUpdateFileStatus
-        | "busy"
-        | "exchange-running"
-        | "configuration-changed";
-    };
+  | { kind: "busy" | "exchange-running" | "configuration-changed" };
 
 /**
  * How previewing a terms update the operator pasted or chose against the
  * opened configuration ended ({@link JobManager.previewTermsUpdate}): the
- * child's own result, or why nothing ran or its answer no longer holds, as
- * for {@link PastedTermsApplyResult}.
+ * child's own result, a listed preview with the text it checked, or why
+ * nothing ran or its answer no longer holds, as for
+ * {@link PastedTermsApplyResult}, and for a chosen file, where its name holds
+ * none the console offers or one longer than an update can be
+ * ({@link TermsUpdateFileStatus}).
  */
 export type PastedTermsPreviewResult =
-  | PastedTermsPreviewChildResult
+  | Exclude<PastedTermsPreviewChildResult, { kind: "preview" }>
+  | (Extract<PastedTermsPreviewChildResult, { kind: "preview" }> & {
+      update: string;
+    })
   | {
       kind:
         | TermsUpdateFileStatus
@@ -3305,36 +3299,19 @@ export class JobManager {
   }
 
   /**
-   * The update `source` names as its child takes it: pasted text as it is,
-   * and a chosen file by the path {@link resolveTermsUpdateFile} confined to
-   * the working folder, or why that name holds none it takes.
-   */
-  private termsUpdateChildSource(
-    source: TermsUpdateSource,
-  ): TermsUpdateChildSource | { kind: TermsUpdateFileStatus } {
-    if (source.kind === "pasted") return source;
-    const resolved = resolveTermsUpdateFile(this.dataRoot, source.name);
-    return resolved.kind === "file"
-      ? { kind: "file", path: resolved.path }
-      : resolved;
-  }
-
-  /**
-   * Apply a terms update the operator pasted or chose in the working folder
-   * to the opened configuration by running `alcove apply` on the working
-   * folder's `alcove.yaml` and `.alcove.key` ({@link runPastedTermsApply}),
-   * which reads, checks and applies it; the console passes the update on
-   * unread. It runs as the run's proposal apply does, under the same claim
-   * on those files ({@link applyTermsProposal}), and nothing runs under the
-   * conditions {@link makeTermsUpdate} refuses, or where a chosen file is
-   * not one the child is given ({@link termsUpdateChildSource}). An applied
-   * update is opened again from the written file, as a made update is.
+   * Apply the text of a terms update a preview listed, pasted or read from
+   * a chosen file, to the opened configuration by running `alcove apply` on
+   * the working folder's `alcove.yaml` and `.alcove.key`
+   * ({@link runPastedTermsApply}), which reads, checks and applies it; the
+   * console passes the text on unread. It runs as the run's proposal apply
+   * does, under the same claim on those files ({@link applyTermsProposal}),
+   * and nothing runs under the conditions {@link makeTermsUpdate} refuses.
+   * An applied update is opened again from the written file, as a made
+   * update is.
    *
    * @throws {ConsoleShuttingDownError} after {@link shutdown}.
    */
-  async applyTermsUpdate(
-    source: TermsUpdateSource,
-  ): Promise<PastedTermsApplyResult> {
+  async applyTermsUpdate(update: string): Promise<PastedTermsApplyResult> {
     if (this.shuttingDown) throw new ConsoleShuttingDownError();
     if (this.workingFolderFilesHolder() !== undefined) return { kind: "busy" };
     if (this.exchangeRunning()) return { kind: "exchange-running" };
@@ -3348,14 +3325,11 @@ export class JobManager {
     const keyPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.key);
     if (configPath === null || keyPath === null) return { kind: "failed" };
     return this.runSingleFlight("termsApply", async (stop) => {
-      const childSource = this.termsUpdateChildSource(source);
-      if (childSource.kind !== "pasted" && childSource.kind !== "file")
-        return childSource;
       const result = await runPastedTermsApply({
         binaryPath: this.binaryPath,
         configPath,
         keyPath,
-        source: childSource,
+        update,
         cwd: this.dataRoot,
         ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
         stop,
@@ -3370,11 +3344,13 @@ export class JobManager {
    * opened configuration, from `alcove apply --dry-run` on the working
    * folder's `alcove.yaml` and `.alcove.key` ({@link runPastedTermsPreview}),
    * which checks it as {@link applyTermsUpdate}'s child does and writes
-   * nothing. It takes no claim on those files, so previews run beside each
-   * other, but it is refused under the conditions that apply is, a write to
-   * the files included, and a file changed while it ran makes its answer
-   * `configuration-changed`. Aborting `requestSignal` stops the child as a
-   * shutdown does.
+   * nothing. A chosen file is read once ({@link readTermsUpdateFile}) and its
+   * text checked as a paste is; a listed preview states the text it checked,
+   * which an apply of it sends. It takes no claim on those files, so previews
+   * run beside each other, but it is refused under the conditions that apply
+   * is, a write to the files included, and a file changed while it ran makes
+   * its answer `configuration-changed`. Aborting `requestSignal` stops the
+   * child as a shutdown does.
    *
    * @throws {ConsoleShuttingDownError} after {@link shutdown}.
    */
@@ -3394,15 +3370,18 @@ export class JobManager {
     const configPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.config);
     const keyPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.key);
     if (configPath === null || keyPath === null) return { kind: "failed" };
-    const childSource = this.termsUpdateChildSource(source);
-    if (childSource.kind !== "pasted" && childSource.kind !== "file")
-      return childSource;
+    const text =
+      source.kind === "pasted"
+        ? { kind: "text" as const, update: source.update }
+        : readTermsUpdateFile(this.dataRoot, source.name);
+    if (text.kind !== "text") return text;
+    const { update } = text;
     const result = await this.runStoppableChild((shutdownStop) =>
       runPastedTermsPreview({
         binaryPath: this.binaryPath,
         configPath,
         keyPath,
-        source: childSource,
+        update,
         cwd: this.dataRoot,
         ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
         stop:
@@ -3419,7 +3398,7 @@ export class JobManager {
       !mountedConfigurationUnchanged(this.dataRoot, opened.source)
     )
       return { kind: "configuration-changed" };
-    return result;
+    return result.kind === "preview" ? { ...result, update } : result;
   }
 
   /** Whether a run is starting, or the slot's run has a child that has not

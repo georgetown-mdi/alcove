@@ -78,34 +78,42 @@ export type JobTermsUpdateResponse =
 export const TERMS_UPDATE_EXCHANGE_RUNNING_REASON = "exchange-running";
 
 /**
- * A terms update the operator gave the console: text they `pasted`, as
- * pasted, or the name of a `file` in the working folder they chose. The CLI
- * reads and checks either.
+ * The longest update the console takes, pasted (in UTF-16 code units) or
+ * read from a chosen file (in bytes): the longest text `alcove apply` strips
+ * the whitespace from, twice an update's encoded length.
+ */
+export const MAX_TERMS_UPDATE_TEXT_LENGTH = 2 * MAX_ENCODED_TERMS_UPDATE_LENGTH;
+
+/**
+ * A terms update the operator gave the console to check: text they
+ * `pasted`, as pasted, or the name of a `file` in the working folder they
+ * chose, which the console reads once. The CLI checks the text either way.
  */
 export type TermsUpdateSource =
   { kind: "pasted"; update: string } | { kind: "file"; name: string };
 
 /**
- * The body of `POST /api/jobs/config/apply-terms` and of
- * `POST /api/jobs/config/preview-terms`: `update`, the text the operator
- * pasted, or `updateFile`, the name of a file in the working folder.
- * Contract: docs/spec/SERVER_JOB_API.md, "Applying a pasted terms update".
+ * The body of `POST /api/jobs/config/preview-terms`: `update`, the text the
+ * operator pasted, or `updateFile`, the name of a file in the working
+ * folder. Contract: docs/spec/SERVER_JOB_API.md, "Previewing a pasted terms
+ * update".
  */
-export type JobTermsApplyRequest = { update: string } | { updateFile: string };
+export type JobTermsPreviewRequest =
+  { update: string } | { updateFile: string };
 
-/** `source` as a {@link JobTermsApplyRequest} body. */
-export function termsApplyRequestOf(
+/** `source` as a {@link JobTermsPreviewRequest} body. */
+export function termsPreviewRequestOf(
   source: TermsUpdateSource,
-): JobTermsApplyRequest {
+): JobTermsPreviewRequest {
   return source.kind === "pasted"
     ? { update: source.update }
     : { updateFile: source.name };
 }
 
 /**
- * The {@link TermsUpdateSource} a {@link JobTermsApplyRequest} body names, or
- * undefined where the body is not an object holding exactly one of its two
- * strings, or `updateFile` is not a single name without a leading dot.
+ * The {@link TermsUpdateSource} a {@link JobTermsPreviewRequest} body names,
+ * or undefined where the body is not an object holding exactly one of its
+ * two strings, or `updateFile` is not a single name without a leading dot.
  */
 export function termsUpdateSourceOf(
   body: unknown,
@@ -122,9 +130,29 @@ export function termsUpdateSourceOf(
   return undefined;
 }
 
-/** The statuses an answer for a chosen file has and a paste never does:
+/**
+ * The body of `POST /api/jobs/config/apply-terms`: the text of the update a
+ * preview listed, pasted or read from a chosen file. Contract:
+ * docs/spec/SERVER_JOB_API.md, "Applying a pasted terms update".
+ */
+export interface JobTermsApplyRequest {
+  update: string;
+}
+
+/** The text of a {@link JobTermsApplyRequest} body, or undefined where the
+ * body is not an object holding exactly that one string. */
+export function termsApplyUpdateOf(body: unknown): string | undefined {
+  if (typeof body !== "object" || body === null || Array.isArray(body))
+    return undefined;
+  const keys = Object.keys(body);
+  if (keys.length !== 1 || keys[0] !== "update") return undefined;
+  const { update } = body as { update: unknown };
+  return typeof update === "string" ? update : undefined;
+}
+
+/** The statuses a preview of a chosen file has and a paste's never does:
  * the name holds no file the console offers in the working folder, or one
- * larger than an update can be, so nothing ran. */
+ * longer than {@link MAX_TERMS_UPDATE_TEXT_LENGTH}, so nothing ran. */
 export type TermsUpdateFileStatus = "file-unavailable" | "file-too-large";
 
 /**
@@ -132,17 +160,13 @@ export type TermsUpdateFileStatus = "file-unavailable" | "file-too-large";
  * - `applied`: `alcove apply` exited 0, having written `alcove.yaml`.
  * - `refused`: it exited non-zero and changed nothing; `cliMessage` is its
  *   labelled stderr tail, raw apart from control characters, or null.
- * - `file-unavailable`, `file-too-large`: {@link TermsUpdateFileStatus}.
  * - `configuration-changed`, `timeout`, `error`: as for
  *   {@link JobTermsUpdateResponse}.
  */
 export type JobTermsApplyResponse =
   | { status: "applied" }
   | { status: "refused"; cliMessage: string | null }
-  | {
-      status:
-        TermsUpdateFileStatus | "configuration-changed" | "timeout" | "error";
-    };
+  | { status: "configuration-changed" | "timeout" | "error" };
 
 /**
  * What `alcove apply --dry-run` says a terms update would change in the
@@ -209,9 +233,10 @@ export const MAX_TERMS_PREVIEW_STDOUT_LENGTH =
     jsonStringElementLength(PREVIEW_DIFFERENCE_MAX_LENGTH);
 
 /** The cap on a `POST /api/jobs/config/preview-terms` answer: the preview,
- * which is all printable ASCII, and the object around it. */
+ * which is all printable ASCII, the update it checked, at six JSON bytes a
+ * code unit, and the object around them. */
 export const MAX_TERMS_PREVIEW_RESPONSE_BYTES =
-  MAX_TERMS_PREVIEW_STDOUT_LENGTH + 1024;
+  MAX_TERMS_PREVIEW_STDOUT_LENGTH + 6 * MAX_TERMS_UPDATE_TEXT_LENGTH + 1024;
 
 const PRINTABLE_ASCII = /^[\x20-\x7e]*$/;
 
@@ -316,13 +341,15 @@ export function termsUpdatePreviewOf(
  * The `200` answer of `POST /api/jobs/config/preview-terms`:
  * - `preview`: `alcove apply --dry-run` exited 0 and printed what the update
  *   would change; `changes` is its `delta`'s fields and `stated`, as the CLI
- *   printed them. Nothing was written.
- * - `refused`, `file-unavailable`, `file-too-large`,
- *   `configuration-changed`, `timeout`, `error`: as for
+ *   printed them, and `update` is the text it checked, the pasted text or
+ *   the chosen file's as read, which is what an apply of this list sends.
+ *   Nothing was written.
+ * - `file-unavailable`, `file-too-large`: {@link TermsUpdateFileStatus}.
+ * - `refused`, `configuration-changed`, `timeout`, `error`: as for
  *   {@link JobTermsApplyResponse}.
  */
 export type JobTermsPreviewResponse =
-  | { status: "preview"; changes: JobTermsPreviewChanges }
+  | { status: "preview"; changes: JobTermsPreviewChanges; update: string }
   | { status: "refused"; cliMessage: string | null }
   | {
       status:

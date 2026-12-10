@@ -4,7 +4,6 @@
 - - -> `503` (empty body) once the server has begun shutting down.
 - - -> **Where it is offered.**
 - - -> Applying a pasted terms update
-- - -> It is read under `MAX_TERMS_APPLY_BODY_BYTES`, sized to the longest text the CLI reads as an update: whitespace stripping over twice `MAX_ENCODED_TERMS_UPDATE_LENGTH`, at six JSON bytes a code unit, plus 1 KiB.
 - - -> **Only over the file as the console last knew it,** and **one request on the working folder's files at a time,** as for [a terms update](#making-a-terms-update): `configuration-changed` unless `alcove.yaml` holds the bytes the latest open read or the latest save wrote, `409` (empty body) while another request holds the files, and `409 { "reason": "exchange-running" }` while a run is starting or its child has not exited.
 - - -> It holds the files as [the apply of a run's proposal](SERVER_JOB_SUBPROCESS.md#applying-a-partners-terms-change) does, and one excludes the other.
 - - -> `200 { "status": "applied" }` once the command exits 0, having written the file; the console then opens the file again, as after a made update, and the browser opens it again too, so the steps and the next run take on the terms it states.
@@ -28,7 +27,6 @@
 - - -> **The invocation** is in [SERVER_JOB_SUBPROCESS.md](SERVER_JOB_SUBPROCESS.md#terms-update-invocation).
 - - -> `503` (empty body) once the server has begun shutting down.
 - - -> **What crosses.**
-- - -> The browser offers Apply only once [the preview](#previewing-a-pasted-terms-update) of the same text, against the configuration open in the page, has listed the changes, so the operator consents to a list shown; the review step then shows the terms the file holds once it is opened again, before any run.
 - - -> Previewing a pasted terms update
 - - -> Nothing runs, and the answer is `200 { "status": "configuration-changed" }`, unless `alcove.yaml` holds the bytes the latest open read or the latest save wrote.
 - - -> The same answer replaces the list where the file changed, or was opened again, while the child ran, so a list never describes a file other than the one open.
@@ -36,7 +34,6 @@
 - - -> It is answered `409` (empty body) while another request holds the working folder's files, and `409 { "reason": "exchange-running" }` while a run is starting or its child has not exited.
 - - -> It holds nothing itself: it writes nothing, so a save, an apply or an update may start while a preview runs, and the check after the child decides whether its list still stands.
 - - -> Previews do not exclude one another; the browser stops the one it no longer shows, and a request whose connection closes stops its child.
-- - -> `200 { "status": "preview", "changes" }` once the command exits 0 having printed one change list: `changes` holds the command's `received`, `sent`, `partnerDeduplicate`, `otherTerms` and `stated`, as [CLI_EVENTS.md](CLI_EVENTS.md#the-apply-dry-run-line) states them.
 - - -> A non-zero exit answers `200 { "status": "refused", "cliMessage" }` as the apply does, and the browser shows it in place of a list.
 - - -> A watchdog kill answers `{ "status": "timeout" }`, and a child that could not run, was stopped, or printed anything but one change list `{ "status": "error" }`.
 - - -> The list is shown to the operator and acted on only as the condition for offering Apply.
@@ -72,7 +69,7 @@
 - The console writes nothing. -> -
 - - -> `GET` | `/api/jobs/mounts/folder/entries` | `200` `{ "configured": true, "readable", "entries" }` | List the working folder (`JOB_DATA_ROOT`), which the credential picker browses on a console with no secrets directory (see [Browsing the working folder for a credential](#browsing-the-working-folder-for-a-credential)), and the verify page browses for the files it checks; with `purpose=terms-update`, the files a terms update may be chosen from (see [Browsing the working folder for a terms update](#browsing-the-working-folder-for-a-terms-update)).
 - - -> `POST` | `/api/jobs/config/preview-terms` | `200` `{ "status" }` | List what a terms update the operator pasted or chose would change in the opened configuration by running `alcove apply --dry-run` on it against the working folder's `alcove.yaml` and `.alcove.key`, writing nothing (see [Previewing a pasted terms update](#previewing-a-pasted-terms-update)). Body `{ "update" }` or `{ "updateFile" }`. `400` (empty body) for any other body, `413` (empty body) above its cap, `409` (empty body) while another request holds the working folder's files, `409` `{ "reason": "exchange-running" }` while a run is starting or its child has not exited, `503` (empty body) once the server has begun shutting down.
-- - -> `POST` | `/api/jobs/config/apply-terms` | `200` `{ "status" }` | Apply a terms update the operator pasted or chose to the opened configuration by running `alcove apply` on it against the working folder's `alcove.yaml` and `.alcove.key` (see [Applying a pasted terms update](#applying-a-pasted-terms-update)). Body `{ "update" }` or `{ "updateFile" }`. `400` (empty body) for any other body, `413` (empty body) above its cap, `409` (empty body) while another request holds the working folder's files, `409` `{ "reason": "exchange-running" }` while a run is starting or its child has not exited, `503` (empty body) once the server has begun shutting down.
+- - -> `POST` | `/api/jobs/config/apply-terms` | `200` `{ "status" }` | Apply the text of a terms update a preview listed, pasted or read from a chosen file, to the opened configuration by running `alcove apply` on it against the working folder's `alcove.yaml` and `.alcove.key` (see [Applying a pasted terms update](#applying-a-pasted-terms-update)). Body `{ "update" }`. `400` (empty body) for any other body, `413` (empty body) above its cap, `409` (empty body) while another request holds the working folder's files, `409` `{ "reason": "exchange-running" }` while a run is starting or its child has not exited, `503` (empty body) once the server has begun shutting down.
 - - -> The console writes the update to a file in the working folder, and the browser names that file and shows the update for the operator to send to the partner.
 - - -> **The file.**
 - - -> Once the command has printed an update, the console writes exactly that update, with no line break, to `terms-update-<YYYYMMDD>T<HHMMSS>Z.txt` at the top of the working folder, named for the UTC time it was made.
@@ -80,19 +77,23 @@
 - - -> Neither a refused nor a failed update writes a file.
 - - -> A file that could not be written leaves the update made and shown.
 - - -> `200 { "status": "made", "update", "file" }` once the command exits 0 having printed one update, where `file` is `{ "name", "written": true }` for the file written, or `{ "name", "written": false, "reason" }` with `reason` one of `exists` (something is already at the name), `not-permitted` (the console may not write the folder), `no-space` (the disk is full) and `failed`; `"cliWarning"` is added where the command wrote on stderr: its stderr as a refusal's `cliMessage` forwards it, which the `warn` log level keeps to the command's warnings.
-- - -> `POST /api/jobs/config/apply-terms` applies a terms update the partner sent, pasted by the operator or chosen as a file in the working folder, to the opened configuration by running [`alcove apply`](../CLI.md#applying-an-update) on it against the working folder's `alcove.yaml` and `.alcove.key`.
-- - -> The CLI reads, checks and applies the update, so the file changes as it would on the command line; the console neither reads nor checks the text or the file, and writes nothing to the working folder.
-- - -> **The body** is `{ "update" }`, the text as pasted, surrounding whitespace and line breaks included, which the CLI strips, or `{ "updateFile" }`, the name of a file at the top of the working folder.
-- - -> Any other body is a `400` and nothing runs, a file name with a leading dot or naming more than one path segment included.
-- - -> **A chosen file** is resolved to its real path, which must be a regular file inside the working folder, and is handed to the CLI by that path.
-- - -> The name must be one [the browse for an update](#browsing-the-working-folder-for-a-terms-update) lists.
-- - -> Nothing runs, and the answer is `200 { "status": "file-unavailable" }`, where the name is one of the console's own files, holds no regular file, or is a link out of the folder; and `200 { "status": "file-too-large" }` where the file is larger than `MAX_ENCODED_TERMS_UPDATE_LENGTH` plus one byte, the bound the console reads a run's proposal under.
-- - -> No byte of the file is read.
+- - -> `POST /api/jobs/config/apply-terms` applies the text of a terms update the partner sent, which [the preview](#previewing-a-pasted-terms-update) listed, pasted by the operator or read from a file they chose in the working folder, to the opened configuration by running [`alcove apply`](../CLI.md#applying-an-update) on it against the working folder's `alcove.yaml` and `.alcove.key`.
+- - -> The CLI checks and applies the text, so the file changes as it would on the command line; the console does not check the text, and writes nothing to the working folder.
+- - -> **The body** is `{ "update" }`: the text as pasted, surrounding whitespace and line breaks included, which the CLI strips, or the text a preview of a chosen file answered.
+- - -> Any other body is a `400` and nothing runs, a file name (`{ "updateFile" }`) included: the apply takes no file, so a file changed after its preview is never what is applied.
+- - -> It is read under `MAX_TERMS_APPLY_BODY_BYTES`, sized to an update of `MAX_TERMS_UPDATE_TEXT_LENGTH` code units (twice `MAX_ENCODED_TERMS_UPDATE_LENGTH`, the longest text the CLI strips the whitespace from) at six JSON bytes a code unit, plus 1 KiB.
+- - -> The browser offers Apply only once [the preview](#previewing-a-pasted-terms-update) of the update given, against the configuration open in the page, has listed the changes, and Apply sends the text that preview checked, so the operator consents to a list shown of the text applied; the review step then shows the terms the file holds once it is opened again, before any run.
 - - -> `POST /api/jobs/config/preview-terms` lists what a pasted or chosen terms update would change in the opened configuration by running [`alcove apply --dry-run`](../CLI.md#checking-an-update-without-applying-it) on it against the working folder's `alcove.yaml` and `.alcove.key`.
-- - -> The CLI reads and checks the update as [the apply](#applying-a-pasted-terms-update) would, and prints the changes instead of writing them; the console neither reads nor checks the text or the file, and writes nothing to the working folder.
-- - -> **The body** is the apply's: `{ "update" }` or `{ "updateFile" }` under `MAX_TERMS_APPLY_BODY_BYTES`, any other body a `400`, and nothing runs for either.
-- - -> A chosen file is resolved as for the apply, with the same `file-unavailable` and `file-too-large` answers.
-- - -> The browser asks for it once the pasted text has stood unchanged for a moment, and again for each edit or file chosen; it drops a list once the text, the file chosen, or the configuration open in the page differs from what it was asked for.
+- - -> The CLI checks the text as [the apply](#applying-a-pasted-terms-update) would, and prints the changes instead of writing them; the console reads a chosen file once but does not check its text, and writes nothing to the working folder.
+- - -> **The body** is `{ "update" }`, the text as pasted, or `{ "updateFile" }`, the name of a file at the top of the working folder, under `MAX_TERMS_APPLY_BODY_BYTES`.
+- - -> Any other body is a `400` and nothing runs, a file name with a leading dot or naming more than one path segment included.
+- - -> **A chosen file** is resolved to its real path, which must be a regular file inside the working folder; the name must be one [the browse for an update](#browsing-the-working-folder-for-a-terms-update) lists.
+- - -> The console reads it once, through one descriptor that refuses a link at that path, under `MAX_TERMS_UPDATE_TEXT_LENGTH` bytes, the bound a paste is taken under, and from there runs exactly a paste's preview on the text it read.
+- - -> Nothing runs, and the answer is `200 { "status": "file-unavailable" }`, where the name is one of the console's own files, holds no regular file, is a link out of the folder, or cannot be read; and `200 { "status": "file-too-large" }` where the file is longer than that bound.
+- - -> `200 { "status": "preview", "changes", "update" }` once the command exits 0 having printed one change list: `changes` holds the command's `received`, `sent`, `partnerDeduplicate`, `otherTerms` and `stated`, as [CLI_EVENTS.md](CLI_EVENTS.md#the-apply-dry-run-line) states them, and `update` is the text the command checked, the pasted text or the chosen file's as read, which is what the browser's Apply sends.
+- - -> The `update` crosses only with a listed change list, so the text of a chosen file the command refused stays on the server; the browser takes it only as a string within `MAX_TERMS_UPDATE_TEXT_LENGTH`, for which the answer's cap leaves room at six JSON bytes a code unit.
+- - -> The browser asks for it once the pasted text has stood unchanged for a moment, and again for each edit, each choice of a file, the same file chosen again included, and each refresh of the list of files; it drops a list once the text, the choice of file, or the configuration open in the page differs from what it was asked for.
+- - -> A link is listed only where it resolves, as a choice of it is resolved, to a regular file inside the folder; a file too large to read is listed, and choosing it answers `file-too-large`.
 - - -> Choosing a file empties the paste field and typing in it unchooses the file, so one update is checked at a time.
 - - -> Browsing the working folder for a terms update
 - - -> The review step lists the files an update may be chosen from through `GET /api/jobs/mounts/folder/entries?purpose=terms-update`: the body of [the working-folder listing](#browsing-the-working-folder-for-a-credential), holding only the files at the top of the folder, leaving out folders, dot-prefixed names and the console's own files.
@@ -101,8 +102,7 @@
 - - -> As for every listing, no file bytes are read.
 - - -> The console writes nothing to either; it writes the printed update to a new file of its own beside them ([Making a terms update](SERVER_JOB_API.md#making-a-terms-update)).
 - - -> The update reaches the CLI only as the content of `updatePath`, never as an argument, so no text the partner wrote can be taken as a flag or as an `@path` of its own.
-- - -> **A chosen file.**
-- - -> For an `updateFile` body, `updatePath` is the file's real path, resolved by the server inside the data root ([Applying a pasted terms update](SERVER_JOB_API.md#applying-a-pasted-terms-update)), so the only request value that shapes argv is a name the server has resolved to an absolute path in the working folder.
-- - -> The console reads no byte of the file and copies it nowhere; the CLI reads it.
-- - -> **A pasted update.**
-- - -> For an `update` body, `updatePath` is a file the server writes the request's `update` into, exclusively and owner-only, in a new directory under the system temporary directory, as for [the accept child's invitation](#accept-invocation): never the data root, the input folder or a shared folder.
+- - -> **The update file.**
+- - -> `updatePath` is a file the server writes the update's text into: the request's `update`, or, for a preview of a chosen file, the text the server read from it once ([Previewing a pasted terms update](SERVER_JOB_API.md#previewing-a-pasted-terms-update)).
+- - -> A chosen file is never handed to the CLI by its own path, so the text the CLI checks is the text the preview answers, and an apply takes only text.
+- - -> The server writes it exclusively and owner-only, in a new directory under the system temporary directory, as for [the accept child's invitation](#accept-invocation): never the data root, the input folder or a shared folder.

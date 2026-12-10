@@ -80,8 +80,7 @@ export function termsApplyArgv(args: {
  * update, capped at the terms update's encoded length, and a newline; a
  * larger file is no proposal it wrote.
  */
-export const MAX_TERMS_PROPOSAL_FILE_BYTES =
-  MAX_ENCODED_TERMS_UPDATE_LENGTH + 1;
+const MAX_TERMS_PROPOSAL_FILE_BYTES = MAX_ENCODED_TERMS_UPDATE_LENGTH + 1;
 
 /**
  * The hex SHA-256 of the terms proposal file in `workdir`, or null where the

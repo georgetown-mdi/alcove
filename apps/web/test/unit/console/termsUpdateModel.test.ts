@@ -11,8 +11,10 @@ import {
   shownTermsPreview,
   termsApplyOffered,
   termsApplyStatusLine,
+  termsApplyUpdate,
   termsApplyWithheldReason,
   termsPreviewAnnouncement,
+  termsPreviewSourceOf,
   termsPreviewStatusLine,
   termsUpdateFileLine,
   termsUpdateFileListingAnnouncement,
@@ -28,8 +30,11 @@ import {
   runWithheldReason,
   withNewInvitation,
 } from "@console/mountedConfiguration";
-import type { HeldTermsPreview } from "@console/termsUpdateModel";
-import type { TermsUpdateSource } from "@jobContract/termsUpdate";
+
+import type {
+  HeldTermsPreview,
+  TermsUpdateIntake,
+} from "@console/termsUpdateModel";
 
 import type { MountedConfigurationState } from "@console/mountedConfiguration";
 
@@ -250,25 +255,32 @@ describe("the preview a pasted update shows", () => {
         },
         stated: ["linkage terms: no change"],
       },
+      update: "PASTED",
     },
   };
 
-  test("is the answer for the pasted text and the open configuration, and offers Apply", () => {
+  test("is the answer for the pasted text and the open configuration, and offers Apply on the text it checked", () => {
     const shown = shownTermsPreview(LISTED, PASTED, 2);
     expect(shown).toEqual({ status: "done", outcome: LISTED.outcome });
     expect(termsApplyOffered(shown)).toBe(true);
+    expect(termsApplyUpdate(shown)).toBe("PASTED");
   });
 
-  test.each<[string, TermsUpdateSource, number]>([
+  test.each<[string, TermsUpdateIntake, number]>([
     ["the text was edited", { kind: "pasted", update: "PASTED-EDITED" }, 2],
     ["the configuration was closed or opened again", PASTED, 3],
-    ["a file was chosen instead", { kind: "file", name: "PASTED" }, 2],
+    [
+      "a file was chosen instead",
+      { kind: "file", name: "PASTED", choice: 1 },
+      2,
+    ],
   ])(
     "drops the list and withholds Apply once %s",
     (_name, source, generation) => {
       const shown = shownTermsPreview(LISTED, source, generation);
       expect(shown).toEqual({ status: "checking" });
       expect(termsApplyOffered(shown)).toBe(false);
+      expect(termsApplyUpdate(shown)).toBeUndefined();
     },
   );
 
@@ -316,7 +328,7 @@ describe("the preview a pasted update shows", () => {
       );
   });
 
-  test("a file that could not be read says what happened and what to do, for a check and an apply", () => {
+  test("a file that could not be read says what happened and what to do", () => {
     expect(termsPreviewStatusLine({ kind: "file-unavailable" })).toBe(
       "That file is no longer in the folder that holds alcove.yaml, or " +
         "cannot be read there. Refresh the list and choose it again.",
@@ -325,18 +337,72 @@ describe("the preview a pasted update shows", () => {
       "That file is larger than a terms update can be, so it was not read. " +
         "Choose the file your partner sent, or paste the update instead.",
     );
-    for (const kind of ["file-unavailable", "file-too-large"] as const)
-      expect(termsApplyStatusLine({ kind })).toBe(
-        termsPreviewStatusLine({ kind }),
-      );
+  });
+});
+
+describe("the preview a chosen file shows", () => {
+  const FILE_READ = "eyJraW5kIjoidGVybXMtdXBkYXRlIn0.bWFjLXRhZw\n";
+  const CHOSEN = { kind: "file", name: "from-partner.txt", choice: 4 } as const;
+  const LISTED: HeldTermsPreview = {
+    source: CHOSEN,
+    generation: 2,
+    outcome: {
+      kind: "preview",
+      preview: {
+        delta: {
+          received: undefined,
+          sent: undefined,
+          partnerDeduplicate: undefined,
+          otherTerms: [],
+        },
+        stated: ["linkage terms: no change"],
+      },
+      update: FILE_READ,
+    },
+  };
+
+  test("offers Apply on the text the preview read, not on the file's name", () => {
+    const shown = shownTermsPreview(LISTED, CHOSEN, 2);
+    expect(termsApplyUpdate(shown)).toBe(FILE_READ);
+  });
+
+  test.each<[string, TermsUpdateIntake | undefined, number]>([
+    ["the same name was chosen again", { ...CHOSEN, choice: 5 }, 2],
+    ["the list was refreshed", { ...CHOSEN, choice: 6 }, 2],
+    ["another file was chosen", { ...CHOSEN, name: "other.txt" }, 2],
+    ["the configuration was closed or opened again", CHOSEN, 3],
+    ["the text was pasted instead", { kind: "pasted", update: FILE_READ }, 2],
+    ["no update is given", undefined, 2],
+  ])(
+    "withholds Apply once %s, until a new preview is held",
+    (_name, source, generation) => {
+      const shown = shownTermsPreview(LISTED, source, generation);
+      expect(shown.status).not.toBe("done");
+      expect(termsApplyOffered(shown)).toBe(false);
+      expect(termsApplyUpdate(shown)).toBeUndefined();
+    },
+  );
+
+  test("asks the console by the file's name alone", () => {
+    expect(termsPreviewSourceOf(CHOSEN)).toStrictEqual({
+      kind: "file",
+      name: "from-partner.txt",
+    });
+    expect(termsPreviewSourceOf({ kind: "pasted", update: "a.b" })).toEqual({
+      kind: "pasted",
+      update: "a.b",
+    });
   });
 });
 
 describe("the update the intake checks", () => {
   test("is the chosen file, else the pasted text where it is not blank", () => {
-    expect(termsUpdateSourceShown("update.txt", "")).toEqual({
+    expect(
+      termsUpdateSourceShown({ name: "update.txt", choice: 1 }, ""),
+    ).toEqual({
       kind: "file",
       name: "update.txt",
+      choice: 1,
     });
     expect(termsUpdateSourceShown(undefined, " a.b\n")).toEqual({
       kind: "pasted",
@@ -364,6 +430,7 @@ describe("the update the intake checks", () => {
             },
             stated: [],
           },
+          update: "a.b",
         },
       }),
     ).toBe(TERMS_PREVIEW_LEAD);
@@ -402,6 +469,7 @@ describe("the update the intake checks", () => {
             },
             stated: [],
           },
+          update: "a.b",
         },
       }),
     ).toBeUndefined();

@@ -6,7 +6,6 @@ import { stringify as stringifyYaml } from "yaml";
 
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
-  MAX_ENCODED_TERMS_UPDATE_LENGTH,
   MAX_PAYLOAD_ENTRIES,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
@@ -22,6 +21,7 @@ import {
 import {
   MAX_TERMS_PREVIEW_RESPONSE_BYTES,
   MAX_TERMS_PREVIEW_STDOUT_LENGTH,
+  MAX_TERMS_UPDATE_TEXT_LENGTH,
 } from "@jobContract/termsUpdate";
 import {
   pastedTermsApplyArgv,
@@ -30,6 +30,7 @@ import {
   runPastedTermsPreview,
   termsPreviewOfStdout,
 } from "@jobs/pastedTermsApply";
+import { MAX_TERMS_APPLY_BODY_BYTES } from "@jobs/routeSupport";
 
 import {
   STUB_CLI_PATH,
@@ -142,7 +143,7 @@ describe("the pasted terms apply child", () => {
       binaryPath: STUB_CLI_PATH,
       configPath: "/data/alcove.yaml",
       keyPath: "/data/.alcove.key",
-      source: PASTED_SOURCE,
+      update: PASTED,
       cwd: scratchDir("cwd"),
       tempRoot: path.join(scratchDir("missing"), "not-a-directory"),
       childEnv: { STUB_APPLY_RECORD_FILE: record },
@@ -158,7 +159,7 @@ describe("the pasted terms apply child", () => {
       binaryPath: STUB_CLI_PATH,
       configPath: path.join(scratchDir("data"), "alcove.yaml"),
       keyPath: "/data/.alcove.key",
-      source: PASTED_SOURCE,
+      update: PASTED,
       cwd: scratchDir("cwd"),
       tempRoot,
       childEnv: { STUB_APPLY_RECORD_FILE: record },
@@ -284,7 +285,7 @@ describe("the pasted terms preview child", () => {
     expect(line.length).toBeLessThanOrEqual(MAX_TERMS_PREVIEW_STDOUT_LENGTH);
     expect(termsPreviewOfStdout(line)).toBeDefined();
     expect(MAX_TERMS_PREVIEW_RESPONSE_BYTES).toBeGreaterThan(
-      MAX_TERMS_PREVIEW_STDOUT_LENGTH,
+      MAX_TERMS_PREVIEW_STDOUT_LENGTH + 6 * MAX_TERMS_UPDATE_TEXT_LENGTH,
     );
   });
 
@@ -296,7 +297,7 @@ describe("the pasted terms preview child", () => {
       binaryPath: STUB_CLI_PATH,
       configPath,
       keyPath: "/data/.alcove.key",
-      source: PASTED_SOURCE,
+      update: PASTED,
       cwd: scratchDir("cwd"),
       tempRoot,
       childEnv: { STUB_APPLY_RECORD_FILE: record },
@@ -333,7 +334,7 @@ describe("the pasted terms preview child", () => {
       binaryPath: STUB_CLI_PATH,
       configPath: "/data/alcove.yaml",
       keyPath: "/data/.alcove.key",
-      source: PASTED_SOURCE,
+      update: PASTED,
       cwd: scratchDir("cwd"),
       childEnv: { STUB_APPLY_DRY_RUN_STDOUT: stdout },
     });
@@ -353,6 +354,7 @@ describe("previewing a pasted terms update against the opened configuration", ()
     manager.openMountedConfiguration();
     const result = await manager.previewTermsUpdate(PASTED_SOURCE);
     expect(result.kind).toBe("preview");
+    expect(result.kind === "preview" ? result.update : "").toBe(PASTED);
     const previewed = readRecord(record);
     expect(previewed.update).toBe(PASTED);
     expect(previewed.argv.slice(0, -1)).toEqual([
@@ -391,7 +393,7 @@ describe("previewing a pasted terms update against the opened configuration", ()
       STUB_APPLY_RECORD_FILE: record,
     });
     manager.openMountedConfiguration();
-    const applying = manager.applyTermsUpdate(PASTED_SOURCE);
+    const applying = manager.applyTermsUpdate(PASTED);
     await waitFor(() => fs.existsSync(record), {
       timeoutMs: 5000,
       message: "the apply child did not start",
@@ -423,7 +425,7 @@ describe("previewing a pasted terms update against the opened configuration", ()
     const manager = managerFor(root, { STUB_APPLY_DELAY_MS: "300" });
     manager.openMountedConfiguration();
     const previewing = manager.previewTermsUpdate(PASTED_SOURCE);
-    const applying = manager.applyTermsUpdate(PASTED_SOURCE);
+    const applying = manager.applyTermsUpdate(PASTED);
     expect((await applying).kind).toBe("applied");
     expect((await previewing).kind).toBe("configuration-changed");
   });
@@ -483,7 +485,7 @@ describe("applying a pasted terms update to the opened configuration", () => {
     const record = path.join(scratchDir("record"), "apply.json");
     const manager = managerFor(root, { STUB_APPLY_RECORD_FILE: record });
     manager.openMountedConfiguration();
-    expect(await manager.applyTermsUpdate(PASTED_SOURCE)).toEqual({
+    expect(await manager.applyTermsUpdate(PASTED)).toEqual({
       kind: "applied",
     });
     const applied = readRecord(record);
@@ -510,9 +512,7 @@ describe("applying a pasted terms update to the opened configuration", () => {
       STUB_DELAY_MS: "0",
     });
     manager.openMountedConfiguration();
-    expect((await manager.applyTermsUpdate(PASTED_SOURCE)).kind).toBe(
-      "applied",
-    );
+    expect((await manager.applyTermsUpdate(PASTED)).kind).toBe("applied");
     expect(fs.readFileSync(path.join(root, "alcove.yaml"), "utf8")).toBe(
       written,
     );
@@ -542,7 +542,7 @@ describe("applying a pasted terms update to the opened configuration", () => {
       STUB_APPLY_STDERR: MAC_REFUSAL,
     });
     manager.openMountedConfiguration();
-    const result = await manager.applyTermsUpdate(PASTED_SOURCE);
+    const result = await manager.applyTermsUpdate(PASTED);
     expect(result.kind).toBe("refused");
     expect(
       result.kind === "refused" ? String(result.stderrTail) : "",
@@ -564,7 +564,7 @@ describe("applying a pasted terms update to the opened configuration", () => {
     });
     manager.openMountedConfiguration();
     await manager.createJob(openedIntent());
-    expect(await manager.applyTermsUpdate(PASTED_SOURCE)).toEqual({
+    expect(await manager.applyTermsUpdate(PASTED)).toEqual({
       kind: "exchange-running",
     });
     expect(fs.existsSync(record)).toBe(false);
@@ -574,12 +574,12 @@ describe("applying a pasted terms update to the opened configuration", () => {
     const root = mountedRoot();
     const record = path.join(scratchDir("record"), "apply.json");
     const manager = managerFor(root, { STUB_APPLY_RECORD_FILE: record });
-    expect(await manager.applyTermsUpdate(PASTED_SOURCE)).toEqual({
+    expect(await manager.applyTermsUpdate(PASTED)).toEqual({
       kind: "configuration-changed",
     });
     manager.openMountedConfiguration();
     fs.appendFileSync(path.join(root, "alcove.yaml"), "# edited by hand\n");
-    expect(await manager.applyTermsUpdate(PASTED_SOURCE)).toEqual({
+    expect(await manager.applyTermsUpdate(PASTED)).toEqual({
       kind: "configuration-changed",
     });
     expect(fs.existsSync(record)).toBe(false);
@@ -589,8 +589,8 @@ describe("applying a pasted terms update to the opened configuration", () => {
     const root = mountedRoot();
     const manager = managerFor(root, { STUB_APPLY_DELAY_MS: "300" });
     manager.openMountedConfiguration();
-    const applying = manager.applyTermsUpdate(PASTED_SOURCE);
-    expect(await manager.applyTermsUpdate(PASTED_SOURCE)).toEqual({
+    const applying = manager.applyTermsUpdate(PASTED);
+    expect(await manager.applyTermsUpdate(PASTED)).toEqual({
       kind: "busy",
     });
     expect(await manager.makeTermsUpdate()).toEqual({ kind: "busy" });
@@ -608,7 +608,7 @@ describe("applying a pasted terms update to the opened configuration", () => {
     });
     manager.openMountedConfiguration();
     const making = manager.makeTermsUpdate();
-    expect(await manager.applyTermsUpdate(PASTED_SOURCE)).toEqual({
+    expect(await manager.applyTermsUpdate(PASTED)).toEqual({
       kind: "busy",
     });
     expect((await making).kind).toBe("made");
@@ -619,9 +619,9 @@ describe("applying a pasted terms update to the opened configuration", () => {
     const manager = managerFor(root);
     manager.openMountedConfiguration();
     void manager.shutdown();
-    await expect(
-      manager.applyTermsUpdate(PASTED_SOURCE),
-    ).rejects.toBeInstanceOf(ConsoleShuttingDownError);
+    await expect(manager.applyTermsUpdate(PASTED)).rejects.toBeInstanceOf(
+      ConsoleShuttingDownError,
+    );
   });
 });
 
@@ -635,37 +635,109 @@ describe("a terms update file the operator chose in the working folder", () => {
     return root;
   }
 
+  test("is read once and previewed as its text, through a file of the console's own, and answers that text", async () => {
+    const root = rootWithFile("from-partner.txt");
+    const record = path.join(scratchDir("record"), "apply.json");
+    const manager = managerFor(root, { STUB_APPLY_RECORD_FILE: record });
+    manager.openMountedConfiguration();
+    const result = await manager.previewTermsUpdate({
+      kind: "file",
+      name: "from-partner.txt",
+    });
+    expect(result.kind).toBe("preview");
+    expect(result.kind === "preview" ? result.update : "").toBe(
+      `${UPDATE_TEXT}\n`,
+    );
+    const recorded = readRecord(record);
+    expect(recorded.argv.slice(0, -1)).toEqual([
+      "apply",
+      "--log-level=warn",
+      "--dry-run",
+      `--config-file=${path.join(root, "alcove.yaml")}`,
+      `--key-file=${path.join(root, ".alcove.key")}`,
+    ]);
+    const handed = updateFileOf(recorded);
+    expect(handed.startsWith(fs.realpathSync(root))).toBe(false);
+    expect(handed.startsWith(root)).toBe(false);
+    expect(path.basename(handed)).toBe("update");
+    expect(recorded.update).toBe(`${UPDATE_TEXT}\n`);
+    expect(fs.readFileSync(path.join(root, "from-partner.txt"), "utf8")).toBe(
+      `${UPDATE_TEXT}\n`,
+    );
+  });
+
   test.each([
-    ["previewed", "--dry-run"],
-    ["applied", "--consent-to-terms"],
+    [
+      "rewritten in place",
+      (filePath: string, text: string) => fs.writeFileSync(filePath, text),
+    ],
+    [
+      "replaced by a rename",
+      (filePath: string, text: string) => {
+        const replacement = `${filePath}.new`;
+        fs.writeFileSync(replacement, text);
+        fs.renameSync(replacement, filePath);
+      },
+    ],
   ] as const)(
-    "is %s through the @path of the file in the folder, which stays as it was",
-    async (action, flag) => {
+    "%s after its preview, the text the preview checked is what is applied",
+    async (_how, change) => {
       const root = rootWithFile("from-partner.txt");
       const record = path.join(scratchDir("record"), "apply.json");
       const manager = managerFor(root, { STUB_APPLY_RECORD_FILE: record });
       manager.openMountedConfiguration();
-      const source = { kind: "file", name: "from-partner.txt" } as const;
-      const result =
-        action === "previewed"
-          ? await manager.previewTermsUpdate(source)
-          : await manager.applyTermsUpdate(source);
-      expect(result.kind).toBe(action === "previewed" ? "preview" : "applied");
-      const recorded = readRecord(record);
-      expect(recorded.argv).toEqual([
-        "apply",
-        "--log-level=warn",
-        flag,
-        `--config-file=${path.join(root, "alcove.yaml")}`,
-        `--key-file=${path.join(root, ".alcove.key")}`,
-        `@${path.join(fs.realpathSync(root), "from-partner.txt")}`,
-      ]);
-      expect(recorded.update).toBe(`${UPDATE_TEXT}\n`);
-      expect(fs.readFileSync(path.join(root, "from-partner.txt"), "utf8")).toBe(
-        `${UPDATE_TEXT}\n`,
-      );
+      const previewed = await manager.previewTermsUpdate({
+        kind: "file",
+        name: "from-partner.txt",
+      });
+      if (previewed.kind !== "preview") throw new Error("no preview listed");
+      const changedText = "eyJvdGhlciI6InRlcm1zIn0.b3RoZXItbWFj";
+      change(path.join(root, "from-partner.txt"), changedText);
+      expect(await manager.applyTermsUpdate(previewed.update)).toEqual({
+        kind: "applied",
+      });
+      const applied = readRecord(record);
+      expect(applied.argv).toContain("--consent-to-terms");
+      expect(applied.update).toBe(`${UPDATE_TEXT}\n`);
+      expect(applied.update).not.toContain(changedText);
     },
   );
+
+  test("the read bound is a paste's: a file at it is previewed, one byte over it runs nothing", async () => {
+    const root = rootWithFile(
+      "at-bound.txt",
+      "A".repeat(MAX_TERMS_UPDATE_TEXT_LENGTH),
+    );
+    fs.writeFileSync(
+      path.join(root, "over-bound.txt"),
+      "A".repeat(MAX_TERMS_UPDATE_TEXT_LENGTH + 1),
+    );
+    const record = path.join(scratchDir("record"), "apply.json");
+    const manager = managerFor(root, { STUB_APPLY_RECORD_FILE: record });
+    manager.openMountedConfiguration();
+    expect(
+      await manager.previewTermsUpdate({
+        kind: "file",
+        name: "over-bound.txt",
+      }),
+    ).toEqual({ kind: "file-too-large" });
+    expect(fs.existsSync(record)).toBe(false);
+    const atBound = await manager.previewTermsUpdate({
+      kind: "file",
+      name: "at-bound.txt",
+    });
+    expect(atBound.kind).toBe("preview");
+    expect(readRecord(record).update).toHaveLength(
+      MAX_TERMS_UPDATE_TEXT_LENGTH,
+    );
+    expect(
+      Buffer.byteLength(
+        JSON.stringify({
+          update: "\u0000".repeat(MAX_TERMS_UPDATE_TEXT_LENGTH),
+        }),
+      ),
+    ).toBeLessThanOrEqual(MAX_TERMS_APPLY_BODY_BYTES);
+  });
 
   test("the command's refusal of the file is answered as a paste's is", async () => {
     const root = rootWithFile("invitation.txt", "alcove-invitation-text\n");
@@ -701,32 +773,11 @@ describe("a terms update file the operator chose in the working folder", () => {
       "alcove.yaml",
       "../outside/update.txt",
     ]) {
-      const source = { kind: "file", name } as const;
-      expect(await manager.previewTermsUpdate(source), name).toEqual({
-        kind: "file-unavailable",
-      });
-      expect(await manager.applyTermsUpdate(source), name).toEqual({
-        kind: "file-unavailable",
-      });
+      expect(
+        await manager.previewTermsUpdate({ kind: "file", name }),
+        name,
+      ).toEqual({ kind: "file-unavailable" });
     }
-    expect(fs.existsSync(record)).toBe(false);
-  });
-
-  test("a file larger than an update can be runs nothing", async () => {
-    const root = rootWithFile(
-      "records.csv",
-      "A".repeat(MAX_ENCODED_TERMS_UPDATE_LENGTH + 2),
-    );
-    const record = path.join(scratchDir("record"), "apply.json");
-    const manager = managerFor(root, { STUB_APPLY_RECORD_FILE: record });
-    manager.openMountedConfiguration();
-    const source = { kind: "file", name: "records.csv" } as const;
-    expect(await manager.previewTermsUpdate(source)).toEqual({
-      kind: "file-too-large",
-    });
-    expect(await manager.applyTermsUpdate(source)).toEqual({
-      kind: "file-too-large",
-    });
     expect(fs.existsSync(record)).toBe(false);
   });
 });

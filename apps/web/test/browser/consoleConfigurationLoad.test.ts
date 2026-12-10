@@ -188,14 +188,16 @@ const termsUpdateAnswer: { body?: unknown } = {};
 const applyTermsRoute: {
   answers: Array<unknown>;
   requests: number;
-  /** Each update applied, as {@link updateGiven} names it. */
+  /** The text of each update applied. */
   given: Array<string>;
+  /** Each apply body, as sent. */
+  bodies: Array<unknown>;
   gate?: Promise<void>;
   release?: () => void;
-} = { answers: [], requests: 0, given: [] };
+} = { answers: [], requests: 0, given: [], bodies: [] };
 
-/** The update a preview or apply body gives: the pasted text, or `file:`
- * and the name of the file chosen. */
+/** The update a preview body asks for: the pasted text, or `file:` and the
+ * name of the file chosen. */
 function updateGiven(body: BodyInit | null | undefined): string {
   const parsed = JSON.parse(String(body)) as {
     update?: string;
@@ -205,10 +207,29 @@ function updateGiven(body: BodyInit | null | undefined): string {
 }
 
 /** What the terms update browse of the working folder answers, no file
- * unless a test sets a body, and how many times it was asked. */
-const termsUpdateFolder: { body?: unknown; listings: number } = {
-  listings: 0,
-};
+ * unless a test sets a body, how many times it was asked, and what each file
+ * holds when the stubbed preview reads it ({@link fileTextOf}). */
+const termsUpdateFolder: {
+  body?: unknown;
+  listings: number;
+  contents: Map<string, string>;
+} = { listings: 0, contents: new Map() };
+
+/** The text the stubbed preview reads from the file `name`: what a test
+ * set, else `FILE <name>`. */
+function fileTextOf(name: string): string {
+  return termsUpdateFolder.contents.get(name) ?? `FILE ${name}`;
+}
+
+/** The text a preview body has the console check: the pasted text, or the
+ * chosen file's as it reads now. */
+function textChecked(body: BodyInit | null | undefined): string {
+  const parsed = JSON.parse(String(body)) as {
+    update?: string;
+    updateFile?: string;
+  };
+  return parsed.update ?? fileTextOf(String(parsed.updateFile));
+}
 
 /** Hold the next apply's answer; the returned function releases it and waits
  * for the page to have taken it in. */
@@ -346,18 +367,29 @@ function stubConfigRoute(
         );
       if (url === "/api/jobs/config/preview-terms" && init?.method === "POST") {
         const given = updateGiven(init.body);
+        const checked = textChecked(init.body);
         previewTermsRoute.texts.push(given);
-        const previewAnswer = previewTermsRoute.answers.get(given) ?? {
-          status: "preview",
-          changes: { otherTerms: [], stated: [previewLineFor(given)] },
-        };
+        const set = previewTermsRoute.answers.get(given) as
+          { status?: string } | undefined;
+        const previewAnswer =
+          set === undefined
+            ? {
+                status: "preview",
+                changes: { otherTerms: [], stated: [previewLineFor(given)] },
+                update: checked,
+              }
+            : set.status === "preview"
+              ? { update: checked, ...set }
+              : set;
         return (previewTermsRoute.gate ?? Promise.resolve()).then(() =>
           json(previewAnswer),
         );
       }
       if (url === "/api/jobs/config/apply-terms" && init?.method === "POST") {
         applyTermsRoute.requests += 1;
-        applyTermsRoute.given.push(updateGiven(init.body));
+        const applyBody = JSON.parse(String(init.body)) as { update: string };
+        applyTermsRoute.bodies.push(applyBody);
+        applyTermsRoute.given.push(applyBody.update);
         const applyAnswer = applyTermsRoute.answers.shift() ?? {
           status: "applied",
         };
@@ -465,8 +497,10 @@ afterEach(() => {
   applyTermsRoute.answers.splice(0);
   applyTermsRoute.requests = 0;
   applyTermsRoute.given.splice(0);
+  applyTermsRoute.bodies.splice(0);
   termsUpdateFolder.body = undefined;
   termsUpdateFolder.listings = 0;
+  termsUpdateFolder.contents.clear();
   applyTermsRoute.gate = undefined;
   applyTermsRoute.release = undefined;
   previewTermsRoute.answers.clear();
@@ -1576,7 +1610,7 @@ describe("the review step of an opened configuration's run", () => {
       );
   });
 
-  test("a file chosen in the folder is checked and applied by its name, then unchosen", async () => {
+  test("a file chosen in the folder is checked by its name, the text its check read is applied, and it is unchosen", async () => {
     termsUpdateFolder.body = {
       configured: true,
       readable: true,
@@ -1601,11 +1635,73 @@ describe("the review step of an opened configuration's run", () => {
     await expect
       .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
       .toBeInTheDocument();
-    expect(applyTermsRoute.given).toEqual([`file:${UPDATE_FILE}`]);
+    expect(applyTermsRoute.bodies).toStrictEqual([
+      { update: fileTextOf(UPDATE_FILE) },
+    ]);
     await expect
       .element(useFileButton())
       .toHaveAttribute("aria-pressed", "false");
   });
+
+  test("a chosen file rewritten after its check has the text the check read applied", async () => {
+    termsUpdateFolder.body = {
+      configured: true,
+      readable: true,
+      entries: [{ name: UPDATE_FILE, kind: "file" }],
+    };
+    termsUpdateFolder.contents.set(UPDATE_FILE, "CHECKED-TEXT");
+    await goToReview();
+    await useFileButton().click();
+    await expect.element(applyButton()).toBeEnabled();
+    termsUpdateFolder.contents.set(UPDATE_FILE, "REWRITTEN-TEXT");
+    await applyButton().click();
+    await expect
+      .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+      .toBeInTheDocument();
+    expect(applyTermsRoute.given).toEqual(["CHECKED-TEXT"]);
+  });
+
+  test.each([
+    ["choosing the same file again", () => useFileButton().click()],
+    [
+      "refreshing the list",
+      () =>
+        page
+          .getByRole("group", { name: TERMS_UPDATE_FILE_LABEL })
+          .getByRole("button", { name: "Refresh" })
+          .click(),
+    ],
+  ])(
+    "%s checks the file again, withholding Apply until the new check's list arrives",
+    async (_name, again) => {
+      termsUpdateFolder.body = {
+        configured: true,
+        readable: true,
+        entries: [{ name: UPDATE_FILE, kind: "file" }],
+      };
+      termsUpdateFolder.contents.set(UPDATE_FILE, "CHECKED-TEXT");
+      await goToReview();
+      await useFileButton().click();
+      await expect.element(applyButton()).toBeEnabled();
+      termsUpdateFolder.contents.set(UPDATE_FILE, "REWRITTEN-TEXT");
+      const release = holdPreviewTerms();
+      await again();
+      await expect
+        .poll(() => previewTermsRoute.texts)
+        .toEqual([`file:${UPDATE_FILE}`, `file:${UPDATE_FILE}`]);
+      await expect.element(applyButton()).toBeDisabled();
+      await expect
+        .element(useFileButton())
+        .toHaveAttribute("aria-pressed", "true");
+      await release();
+      await expect.element(applyButton()).toBeEnabled();
+      await applyButton().click();
+      await expect
+        .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+        .toBeInTheDocument();
+      expect(applyTermsRoute.given).toEqual(["REWRITTEN-TEXT"]);
+    },
+  );
 
   test("typing in the field unchooses the file, and choosing a file empties the field", async () => {
     termsUpdateFolder.body = {

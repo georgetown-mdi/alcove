@@ -7,6 +7,7 @@ import {
   makeConsoleTermsUpdate,
   previewConsoleTermsUpdate,
 } from "@psi/jobClient/termsUpdateClient";
+import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@jobContract/termsUpdate";
 
 // The console's terms-update answer is re-validated on the way in, and
 // anything malformed is the client's `error`, never a throw or an update the
@@ -158,19 +159,18 @@ describe("makeConsoleTermsUpdate", () => {
 });
 
 describe("applyConsoleTermsUpdate", () => {
-  test("posts the pasted text as it was pasted", async () => {
-    const pasted = `\n  ${UPDATE}\r\n\n`;
+  test("posts the text it is given, and only that", async () => {
+    const checked = `\n  ${UPDATE}\r\n\n`;
     let seen: { url: string; init: RequestInit | undefined } | undefined;
-    await applyConsoleTermsUpdate(
-      { kind: "pasted", update: pasted },
-      (input, init) => {
-        seen = { url: String(input), init };
-        return Promise.resolve(new Response(null, { status: 409 }));
-      },
-    );
+    await applyConsoleTermsUpdate(checked, (input, init) => {
+      seen = { url: String(input), init };
+      return Promise.resolve(new Response(null, { status: 409 }));
+    });
     expect(seen?.url).toBe("/api/jobs/config/apply-terms");
     expect(seen?.init?.method).toBe("POST");
-    expect(JSON.parse(String(seen?.init?.body))).toEqual({ update: pasted });
+    expect(JSON.parse(String(seen?.init?.body))).toStrictEqual({
+      update: checked,
+    });
   });
 
   test.each<[string, typeof fetch, unknown]>([
@@ -208,45 +208,34 @@ describe("applyConsoleTermsUpdate", () => {
     ["a timeout", answering({ status: "timeout" }), { kind: "error" }],
     ["a malformed body", answering(undefined, 400), { kind: "error" }],
     [
-      "a chosen file no longer there",
+      "a file status the apply never answers",
       answering({ status: "file-unavailable" }),
-      { kind: "file-unavailable" },
-    ],
-    [
-      "a chosen file too large",
-      answering({ status: "file-too-large" }),
-      { kind: "file-too-large" },
+      { kind: "error" },
     ],
     ["no answer", failing, { kind: "error" }],
     ["an unknown status", answering({ status: "made" }), { kind: "error" }],
   ])("%s", async (_name, fetchImpl, outcome) => {
-    expect(await applyConsoleTermsUpdate(PASTED_UPDATE, fetchImpl)).toEqual(
-      outcome,
-    );
+    expect(await applyConsoleTermsUpdate(UPDATE, fetchImpl)).toEqual(outcome);
   });
 });
 
 describe("a chosen terms update file", () => {
-  test.each([
-    ["apply", "/api/jobs/config/apply-terms"],
-    ["preview", "/api/jobs/config/preview-terms"],
-  ] as const)(
-    "%s posts the file's name and nothing else",
-    async (action, url) => {
-      let seen: { url: string; init: RequestInit | undefined } | undefined;
-      const fetchImpl: typeof fetch = (input, init) => {
-        seen = { url: String(input), init };
-        return Promise.resolve(new Response(null, { status: 409 }));
-      };
-      const source = { kind: "file", name: "from-partner.txt" } as const;
-      if (action === "apply") await applyConsoleTermsUpdate(source, fetchImpl);
-      else await previewConsoleTermsUpdate(source, undefined, fetchImpl);
-      expect(seen?.url).toBe(url);
-      expect(JSON.parse(String(seen?.init?.body))).toStrictEqual({
-        updateFile: "from-partner.txt",
-      });
-    },
-  );
+  test("its preview posts the file's name and nothing else", async () => {
+    let seen: { url: string; init: RequestInit | undefined } | undefined;
+    const fetchImpl: typeof fetch = (input, init) => {
+      seen = { url: String(input), init };
+      return Promise.resolve(new Response(null, { status: 409 }));
+    };
+    await previewConsoleTermsUpdate(
+      { kind: "file", name: "from-partner.txt" },
+      undefined,
+      fetchImpl,
+    );
+    expect(seen?.url).toBe("/api/jobs/config/preview-terms");
+    expect(JSON.parse(String(seen?.init?.body))).toStrictEqual({
+      updateFile: "from-partner.txt",
+    });
+  });
 });
 
 describe("previewConsoleTermsUpdate", () => {
@@ -277,8 +266,8 @@ describe("previewConsoleTermsUpdate", () => {
 
   test.each<[string, typeof fetch, unknown]>([
     [
-      "a listed preview",
-      answering({ status: "preview", changes: CHANGES }),
+      "a listed preview, with the text it checked",
+      answering({ status: "preview", changes: CHANGES, update: UPDATE }),
       {
         kind: "preview",
         preview: {
@@ -290,7 +279,27 @@ describe("previewConsoleTermsUpdate", () => {
           },
           stated: CHANGES.stated,
         },
+        update: UPDATE,
       },
+    ],
+    [
+      "a listed preview naming no text it checked",
+      answering({ status: "preview", changes: CHANGES }),
+      { kind: "error" },
+    ],
+    [
+      "a listed preview whose text is not a string",
+      answering({ status: "preview", changes: CHANGES, update: 7 }),
+      { kind: "error" },
+    ],
+    [
+      "a listed preview whose text is longer than an update can be",
+      answering({
+        status: "preview",
+        changes: CHANGES,
+        update: "A".repeat(MAX_TERMS_UPDATE_TEXT_LENGTH + 1),
+      }),
+      { kind: "error" },
     ],
     [
       "a preview holding a control character",

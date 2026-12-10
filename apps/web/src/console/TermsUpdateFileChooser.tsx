@@ -39,18 +39,21 @@ import type { SecretsEntriesResult } from "@psi/jobClient/sftpAuthoringClient";
  * the working folder, the one holding `alcove.yaml`, that the console offers
  * for an update ({@link TERMS_UPDATE_BROWSE_PURPOSE}), each with an action
  * that chooses it. A name browse only: the console reads no byte of a file
- * until the CLI is run on the one chosen. A polite status region announces
- * each listing, and every listing that offers no file says what to do.
+ * until one is chosen. A polite status region announces each listing, and
+ * every listing that offers no file says what to do.
  */
 export function TermsUpdateFileChooser({
   chosen,
   onChoose,
+  onRefresh,
   describedBy,
   listedAgain,
 }: {
   /** The name of the file chosen, if any. */
   chosen: string | undefined;
   onChoose: (name: string) => void;
+  /** Called when the operator refreshes the list. */
+  onRefresh?: () => void;
   /** The id of the text that describes the intake this chooser is part of. */
   describedBy?: string;
   /** A count whose change lists the folder again, as after an update was
@@ -88,7 +91,14 @@ export function TermsUpdateFileChooser({
     void load();
   }, [load, listedAgain]);
 
-  const refresh = <RefreshButton onRefresh={() => void load()} />;
+  const refresh = (
+    <RefreshButton
+      onRefresh={() => {
+        onRefresh?.();
+        void load();
+      }}
+    />
+  );
 
   return (
     <div

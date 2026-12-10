@@ -213,7 +213,8 @@ import {
   CONSOLE_TERMS_UPDATE_IDLE,
   TERMS_PREVIEW_DELAY_MS,
   shownTermsPreview,
-  termsApplyOffered,
+  termsApplyUpdate,
+  termsPreviewSourceOf,
   termsUpdateFileTermsNote,
   termsUpdateOffered,
   termsUpdateSourceShown,
@@ -333,6 +334,7 @@ import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 import type { Transport } from "@psi/transportChooser";
 
 import type {
+  ChosenTermsUpdateFile,
   ConsoleTermsApplyState,
   ConsoleTermsUpdateState,
   HeldTermsPreview,
@@ -628,19 +630,41 @@ export function InviterScreen() {
   // A terms update the operator pasted, or the file they chose for one, held
   // here rather than in the intake so that opening the configuration again
   // keeps it. Choosing a file empties the field and typing in the field drops
-  // the file, so the intake checks and applies one update.
+  // the file, so the intake checks and applies one update. Each choice of a
+  // file, and each refresh of the list, is numbered, so the file is read and
+  // checked again even where its name is the same.
   const [pastedTermsUpdate, setPastedTermsUpdate] = useState("");
   const [chosenTermsUpdateFile, setChosenTermsUpdateFile] = useState<
-    string | undefined
+    ChosenTermsUpdateFile | undefined
   >(undefined);
+  const termsUpdateFileChoices = useRef(0);
   const [termsUpdateFilesListed, setTermsUpdateFilesListed] = useState(0);
+  // What the update given would change in the opened configuration, held with
+  // the update and the configuration generation it was asked for
+  // ({@link HeldTermsPreview}).
+  const [termsPreview, setTermsPreview] = useState<
+    HeldTermsPreview | undefined
+  >(undefined);
   function changePastedTermsUpdate(pasted: string): void {
     setPastedTermsUpdate(pasted);
     setChosenTermsUpdateFile(undefined);
   }
   function chooseTermsUpdateFile(fileName: string): void {
-    setChosenTermsUpdateFile(fileName);
+    termsUpdateFileChoices.current += 1;
+    setChosenTermsUpdateFile({
+      name: fileName,
+      choice: termsUpdateFileChoices.current,
+    });
+    setTermsPreview(undefined);
     setPastedTermsUpdate("");
+  }
+  function refreshTermsUpdateFiles(): void {
+    termsUpdateFileChoices.current += 1;
+    const choice = termsUpdateFileChoices.current;
+    setChosenTermsUpdateFile((held) =>
+      held === undefined ? undefined : { name: held.name, choice },
+    );
+    setTermsPreview(undefined);
   }
 
   // Open the configuration the operator mounted. The read answers here and the
@@ -900,15 +924,12 @@ export function InviterScreen() {
     : termsApply.generation === shownConfigurationGeneration
       ? termsApply.state
       : CONSOLE_TERMS_APPLY_IDLE;
-  // What the update given would change in the opened configuration, held with
-  // the update and the configuration generation it was asked for. The list
-  // and Apply are shown only for the current pair ({@link shownTermsPreview});
-  // a change to either asks again, and the request for the earlier pair is
-  // abandoned, which stops its child. No preview is asked for while an apply
-  // runs, since the apply holds the files the preview reads.
-  const [termsPreview, setTermsPreview] = useState<
-    HeldTermsPreview | undefined
-  >(undefined);
+  // The list and Apply are shown only for the held preview's own update and
+  // configuration generation ({@link shownTermsPreview}), and Apply sends the
+  // text that preview checked ({@link termsApplyUpdate}). A change to either
+  // asks again, and the request for the earlier pair is abandoned, which
+  // stops its child. No preview is asked for while an apply runs, since the
+  // apply holds the files the preview reads.
   const [termsPreviewAsked, setTermsPreviewAsked] = useState(0);
   const configurationOpened = mountedConfiguration.status === "opened";
   useEffect(() => {
@@ -920,7 +941,10 @@ export function InviterScreen() {
     const generation = shownConfigurationGeneration;
     const request = new AbortController();
     const delay = setTimeout(() => {
-      void previewConsoleTermsUpdate(source, request.signal).then((outcome) => {
+      void previewConsoleTermsUpdate(
+        termsPreviewSourceOf(source),
+        request.signal,
+      ).then((outcome) => {
         if (!request.signal.aborted)
           setTermsPreview({ source, generation, outcome });
       });
@@ -946,14 +970,16 @@ export function InviterScreen() {
     termsUpdateSource,
     shownConfigurationGeneration,
   );
+  const termsApplyText = termsApplyUpdate(termsPreviewShown);
   async function applyTermsUpdate(): Promise<void> {
     if (termsApplyInFlight.current) return;
     const source = termsUpdateSource;
-    if (source === undefined || !termsApplyOffered(termsPreviewShown)) return;
+    const update = termsApplyText;
+    if (source === undefined || update === undefined) return;
     termsApplyInFlight.current = true;
     setTermsApplying(true);
     const generation = configurationGeneration.current;
-    const outcome = await applyConsoleTermsUpdate(source);
+    const outcome = await applyConsoleTermsUpdate(update);
     termsApplyInFlight.current = false;
     setTermsApplying(false);
     const onTime = generation === configurationGeneration.current;
@@ -966,7 +992,7 @@ export function InviterScreen() {
       setPastedTermsUpdate((held) => (held === source.update ? "" : held));
     else
       setChosenTermsUpdateFile((held) =>
-        held === source.name ? undefined : held,
+        held?.choice === source.choice ? undefined : held,
       );
     const configurationOpen =
       mountedConfigurationStatus.current === "opened" ||
@@ -2588,8 +2614,9 @@ export function InviterScreen() {
                           <TermsUpdateApply
                             state={termsApplyShown}
                             preview={termsPreviewShown}
-                            chosenFile={chosenTermsUpdateFile}
+                            chosenFile={chosenTermsUpdateFile?.name}
                             onChooseFile={chooseTermsUpdateFile}
+                            onRefreshFiles={refreshTermsUpdateFiles}
                             filesListedAgain={termsUpdateFilesListed}
                             pasted={pastedTermsUpdate}
                             onPastedChange={changePastedTermsUpdate}

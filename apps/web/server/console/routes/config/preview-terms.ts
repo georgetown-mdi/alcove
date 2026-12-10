@@ -22,12 +22,16 @@ const TERMS_PREVIEW_CAUSE_HEAD = "alcove apply";
  * `POST /api/jobs/config/preview-terms` -- what a terms update the operator
  * pasted or chose would change in the opened configuration, from `alcove
  * apply --dry-run` on the working folder's `alcove.yaml` and `.alcove.key`,
- * the update passed to it unread and nothing written
+ * the text passed to it unread and nothing written
  * (docs/spec/SERVER_JOB_API.md, Previewing a pasted terms update).
  *
- * The body, its cap and its `400`/`413`, the `409`s and the `503` are
- * `POST /api/jobs/config/apply-terms`'s. A completed attempt is a `200`
- * {@link JobTermsPreviewResponse}.
+ * The body is `{ "update" }` or `{ "updateFile" }`, read under
+ * {@link MAX_TERMS_APPLY_BODY_BYTES}: `413` above it, `400` for any other
+ * shape, a file name with a leading dot or more than one segment included.
+ * A chosen file's text is read once, and that text is checked as a paste
+ * is. The `409`s and the `503` are `POST /api/jobs/config/apply-terms`'s. A
+ * completed attempt is a `200` {@link JobTermsPreviewResponse}, a listed
+ * preview stating the text it checked.
  */
 export const route = defineJobRoute({
   path: "/api/jobs/config/preview-terms",
@@ -65,6 +69,7 @@ export const route = defineJobRoute({
           return jobJsonResponse({
             status: "preview",
             changes: termsPreviewChanges(result.preview),
+            update: result.update,
           } satisfies JobTermsPreviewResponse);
         case "file-unavailable":
         case "file-too-large":

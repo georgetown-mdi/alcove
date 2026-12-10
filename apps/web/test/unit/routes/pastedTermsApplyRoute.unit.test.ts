@@ -95,20 +95,10 @@ describe("POST /api/jobs/config/apply-terms", () => {
     const response = await post(JSON.stringify({ update: PASTED }));
     expect(response.status).toBe(200);
     expect(await response.json()).toStrictEqual({ status: "applied" });
-    expect(apply).toHaveBeenCalledWith({ kind: "pasted", update: PASTED });
+    expect(apply).toHaveBeenCalledWith(PASTED);
   });
 
-  test("passes a chosen file's name to the manager, which resolves it in the working folder", async () => {
-    const manager = seedManager();
-    const apply = vi
-      .spyOn(manager, "applyTermsUpdate")
-      .mockResolvedValue({ kind: "applied" });
-    const response = await post(JSON.stringify({ updateFile: "update.txt" }));
-    expect(response.status).toBe(200);
-    expect(apply).toHaveBeenCalledWith({ kind: "file", name: "update.txt" });
-  });
-
-  test("applies a file chosen in the working folder through its @path there", async () => {
+  test("refuses a chosen file's name, even one in the working folder: Apply sends the text its preview checked", async () => {
     const record = path.join(tempDataRoot("apply-route-record"), "apply.json");
     roots.push(path.dirname(record));
     fs.mkdirSync(path.dirname(record), { recursive: true });
@@ -116,17 +106,13 @@ describe("POST /api/jobs/config/apply-terms", () => {
     manager.openMountedConfiguration();
     const root = process.env.JOB_DATA_ROOT as string;
     fs.writeFileSync(path.join(root, "from-partner.txt"), PASTED);
+    const apply = vi.spyOn(manager, "applyTermsUpdate");
     const response = await post(
       JSON.stringify({ updateFile: "from-partner.txt" }),
     );
-    expect(await response.json()).toStrictEqual({ status: "applied" });
-    const { argv } = JSON.parse(fs.readFileSync(record, "utf8")) as {
-      argv: Array<string>;
-    };
-    expect(argv).toContain("--consent-to-terms");
-    expect(argv.at(-1)).toBe(
-      `@${path.join(fs.realpathSync(root), "from-partner.txt")}`,
-    );
+    expect(response.status).toBe(400);
+    expect(apply).not.toHaveBeenCalled();
+    expect(fs.existsSync(record)).toBe(false);
   });
 
   test("answers a refusal with the command's labelled reason", async () => {
@@ -152,8 +138,11 @@ describe("POST /api/jobs/config/apply-terms", () => {
     ["an update that is not a string", JSON.stringify({ update: 1 })],
     ["another field", JSON.stringify({ update: PASTED, force: true })],
     ["an array", JSON.stringify([PASTED])],
-    ["a dot-prefixed file", JSON.stringify({ updateFile: ".alcove.key" })],
-    ["a file up a level", JSON.stringify({ updateFile: "../update.txt" })],
+    ["a file name", JSON.stringify({ updateFile: "update.txt" })],
+    [
+      "a file name beside the text",
+      JSON.stringify({ update: PASTED, updateFile: "update.txt" }),
+    ],
   ])("refuses a body that is %s, running nothing", async (_name, body) => {
     const apply = vi.spyOn(seedManager(), "applyTermsUpdate");
     expect((await post(body)).status).toBe(400);
@@ -177,8 +166,6 @@ describe("POST /api/jobs/config/apply-terms", () => {
     ],
     [{ kind: "timeout" }, 200, { status: "timeout" }],
     [{ kind: "failed" }, 200, { status: "error" }],
-    [{ kind: "file-unavailable" }, 200, { status: "file-unavailable" }],
-    [{ kind: "file-too-large" }, 200, { status: "file-too-large" }],
     [
       { kind: "refused", stderrTail: partnerOriginText("refused here") },
       200,

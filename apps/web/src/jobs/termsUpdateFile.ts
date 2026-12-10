@@ -1,19 +1,19 @@
 /**
  * The terms update files in the working folder: the one a made update is
- * written to, and the one the operator chooses for `alcove apply`, which the
- * console resolves to a path inside the folder and hands on unread.
+ * written to, and the one the operator chooses for `alcove apply`, whose
+ * text the console reads once, inside the folder, for the preview to check.
  * Contract: docs/spec/SERVER_JOB_API.md, "Making a terms update" and
- * "Applying a pasted terms update".
+ * "Previewing a pasted terms update".
  */
 
-import fs from "node:fs";
 import path from "node:path";
 
+import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@jobContract/termsUpdate";
 import { isAdmissibleInputName } from "@jobContract/workInputName";
 
-import { MAX_TERMS_PROPOSAL_FILE_BYTES } from "./termsProposal";
 import { createOwnerOnly } from "./workingFolderExchangeFiles";
 import { isConsoleOwnedFolderName } from "./consoleOwnedFiles";
+import { readBoundedMountedBytes } from "./boundedMountedFile";
 import { resolveMountFile } from "./mountBrowse";
 
 import type {
@@ -70,26 +70,41 @@ export function isTermsUpdateFileChoice(name: string): boolean {
 }
 
 /**
- * The path `alcove apply` is given for the file `name` the operator chose in
- * `dataRoot`: its real path, confined to the folder. `file-unavailable`
- * where the name is not one {@link isTermsUpdateFileChoice} admits or holds
- * no regular file in the folder, a link out of it included, and
- * `file-too-large` where the file is larger than an update can be. No byte of
- * the file is read.
+ * The real path of the file `name` the operator chose in `dataRoot`,
+ * confined to the folder, or `file-unavailable` where the name is not one
+ * {@link isTermsUpdateFileChoice} admits or holds no regular file in the
+ * folder, a link out of it included. No byte of the file is read.
  */
 export function resolveTermsUpdateFile(
   dataRoot: string,
   name: string,
-): { kind: "file"; path: string } | { kind: TermsUpdateFileStatus } {
+): { kind: "file"; path: string } | { kind: "file-unavailable" } {
   if (!isTermsUpdateFileChoice(name)) return { kind: "file-unavailable" };
   const resolved = resolveMountFile(dataRoot, [name]);
-  if (resolved === null) return { kind: "file-unavailable" };
-  let size: number;
-  try {
-    size = fs.statSync(resolved.absolutePath).size;
-  } catch {
-    return { kind: "file-unavailable" };
-  }
-  if (size > MAX_TERMS_PROPOSAL_FILE_BYTES) return { kind: "file-too-large" };
-  return { kind: "file", path: resolved.absolutePath };
+  return resolved === null
+    ? { kind: "file-unavailable" }
+    : { kind: "file", path: resolved.absolutePath };
+}
+
+/**
+ * The text of the file `name` the operator chose in `dataRoot`
+ * ({@link resolveTermsUpdateFile}), read once through one descriptor under
+ * {@link MAX_TERMS_UPDATE_TEXT_LENGTH} bytes, the bound a pasted update is
+ * taken under: `file-too-large` past it, and `file-unavailable` where the
+ * name holds no file the console offers or the read fails.
+ */
+export function readTermsUpdateFile(
+  dataRoot: string,
+  name: string,
+): { kind: "text"; update: string } | { kind: TermsUpdateFileStatus } {
+  const resolved = resolveTermsUpdateFile(dataRoot, name);
+  if (resolved.kind !== "file") return resolved;
+  const read = readBoundedMountedBytes(
+    resolved.path,
+    MAX_TERMS_UPDATE_TEXT_LENGTH,
+    { followLink: false },
+  );
+  if (read.outcome === "over-large") return { kind: "file-too-large" };
+  if (read.outcome !== "read") return { kind: "file-unavailable" };
+  return { kind: "text", update: read.bytes.toString("utf8") };
 }

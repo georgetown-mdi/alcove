@@ -6,12 +6,16 @@ import { afterEach, describe, expect, test } from "vitest";
 import { MAX_ENCODED_TERMS_UPDATE_LENGTH } from "@alcove/core";
 
 import {
+  MAX_TERMS_UPDATE_TEXT_LENGTH,
+  TERMS_UPDATE_FILE_NAME_PATTERN,
+} from "@jobContract/termsUpdate";
+import {
   isTermsUpdateFileChoice,
+  readTermsUpdateFile,
   resolveTermsUpdateFile,
   termsUpdateFileName,
   writeTermsUpdateFile,
 } from "@jobs/termsUpdateFile";
-import { TERMS_UPDATE_FILE_NAME_PATTERN } from "@jobContract/termsUpdate";
 
 import { trackScratchDirs } from "../../utils/jobFixtures";
 
@@ -141,25 +145,46 @@ describe("a terms update file the operator chose", () => {
       "alcove.yaml",
       ".hidden",
       "../outside/update.txt",
-    ])
+    ]) {
       expect(resolveTermsUpdateFile(root, name), name).toEqual({
         kind: "file-unavailable",
       });
+      expect(readTermsUpdateFile(root, name), name).toEqual({
+        kind: "file-unavailable",
+      });
+    }
   });
 
-  test("a file over the proposal read's bound is too large; one at it is not", () => {
+  test("is read as its text, bytes as written", () => {
+    const root = scratchDir("terms-update-choice");
+    fs.writeFileSync(path.join(root, "from-partner.txt"), `\n  ${UPDATE}\r\n`);
+    expect(readTermsUpdateFile(root, "from-partner.txt")).toEqual({
+      kind: "text",
+      update: `\n  ${UPDATE}\r\n`,
+    });
+  });
+
+  test("the read bound is a paste's: a file at it is read, one byte over it is too large", () => {
     const root = scratchDir("terms-update-choice");
     fs.writeFileSync(
       path.join(root, "at-bound.txt"),
-      "A".repeat(MAX_ENCODED_TERMS_UPDATE_LENGTH + 1),
+      "A".repeat(MAX_TERMS_UPDATE_TEXT_LENGTH),
     );
     fs.writeFileSync(
       path.join(root, "over-bound.csv"),
-      "A".repeat(MAX_ENCODED_TERMS_UPDATE_LENGTH + 2),
+      "A".repeat(MAX_TERMS_UPDATE_TEXT_LENGTH + 1),
     );
-    expect(resolveTermsUpdateFile(root, "at-bound.txt").kind).toBe("file");
-    expect(resolveTermsUpdateFile(root, "over-bound.csv")).toEqual({
+    const atBound = readTermsUpdateFile(root, "at-bound.txt");
+    expect(atBound.kind).toBe("text");
+    expect(atBound.kind === "text" ? atBound.update.length : 0).toBe(
+      MAX_TERMS_UPDATE_TEXT_LENGTH,
+    );
+    expect(readTermsUpdateFile(root, "over-bound.csv")).toEqual({
       kind: "file-too-large",
     });
+    expect(resolveTermsUpdateFile(root, "over-bound.csv").kind).toBe("file");
+    expect(MAX_TERMS_UPDATE_TEXT_LENGTH).toBe(
+      2 * MAX_ENCODED_TERMS_UPDATE_LENGTH,
+    );
   });
 });

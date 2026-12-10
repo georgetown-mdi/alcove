@@ -1,12 +1,11 @@
 /**
- * The `alcove apply` children run on a terms update the operator pasted or
- * chose as a file in the working folder: the preview (`--dry-run`), which
- * prints what the update would change and writes nothing, and the apply,
- * which writes it to the working folder's `alcove.yaml`, each against the
- * `.alcove.key` beside it, as an operator runs them there by hand. Either
- * update reaches the CLI as an `@path` file, so the CLI reads and checks it.
- * For pasted text this driver writes that file and removes it once the child
- * exits; a chosen file it neither reads nor writes.
+ * The `alcove apply` children run on a terms update the operator pasted:
+ * the preview (`--dry-run`), which prints what the update would change and
+ * writes nothing, and the apply, which writes it to the working folder's
+ * `alcove.yaml`, each against the `.alcove.key` beside it, as an operator
+ * runs them there by hand. The pasted text reaches the CLI as an `@path`
+ * file, so the CLI reads and checks it; this driver writes nothing but that
+ * file and removes it once the child exits.
  * Contract: docs/spec/SERVER_JOB_SUBPROCESS.md, "Pasted terms update
  * invocation".
  */
@@ -73,17 +72,9 @@ export interface PastedTermsApplyArgs {
   keyPath: string;
 }
 
-/**
- * The update either child is run on: text the operator `pasted`, which this
- * driver writes to a file of its own, or a `file` the operator chose, by
- * the path the server resolved inside the working folder.
- */
-export type TermsUpdateChildSource =
-  { kind: "pasted"; update: string } | { kind: "file"; path: string };
-
 /** What running either child takes beyond its paths. */
 type PastedTermsChildArgs = PastedTermsApplyArgs & {
-  source: TermsUpdateChildSource;
+  update: string;
   cwd: string;
   tempRoot?: string;
   childEnv?: NodeJS.ProcessEnv;
@@ -93,10 +84,9 @@ type PastedTermsChildArgs = PastedTermsApplyArgs & {
 /**
  * The child's argv: a fixed template whose every element is a server
  * constant or a server-chosen path in a single token, the update the `@path`
- * of the file it was written to or the chosen file's path the server
- * resolved inside the working folder. No other request value reaches it.
- * The operator's Apply is the consent `--consent-to-terms` records, and the
- * log level keeps stderr to warnings and the refusal.
+ * of the file it was written to. No request value reaches it. The operator's
+ * Apply is the consent `--consent-to-terms` records, and the log level keeps
+ * stderr to warnings and the refusal.
  *
  * @internal exported for testing
  */
@@ -162,71 +152,26 @@ export function termsPreviewOfStdout(
   return termsUpdatePreviewOf(parsed);
 }
 
-/** How either child ended where it printed nothing this driver reads. */
-type TermsUpdateChildEnd =
+/**
+ * Write `update` to an owner-only file in a new directory under `tempRoot`
+ * (the system temporary directory by default), run `alcove apply` on it in
+ * `cwd` through the shared captured-child boundary with the argv `argvOf`
+ * builds, and remove the directory once the child has exited, however it
+ * ended.
+ */
+async function runOnPastedUpdate<TResult>(
+  args: PastedTermsChildArgs,
+  argvOf: (
+    paths: PastedTermsApplyArgs & { updatePath: string },
+  ) => Array<string>,
+  stdoutCap: number | undefined,
+  exitedZero: (stdout: string | undefined) => TResult,
+): Promise<
+  | TResult
   | { kind: "refused"; stderrTail: PartnerOriginText | null }
   | { kind: "timeout" }
-  | { kind: "failed" };
-
-/**
- * Run `alcove apply` on the update at `updatePath` in `cwd` through the
- * shared captured-child boundary with the argv `argvOf` builds.
- */
-async function runOnUpdateFile<TResult>(
-  args: PastedTermsChildArgs,
-  updatePath: string,
-  argvOf: (
-    paths: PastedTermsApplyArgs & { updatePath: string },
-  ) => Array<string>,
-  stdoutCap: number | undefined,
-  exitedZero: (stdout: string | undefined) => TResult,
-): Promise<TResult | TermsUpdateChildEnd> {
-  const outcome = await runCapturedCliChild({
-    argv: argvOf({ ...args, updatePath }),
-    cwd: args.cwd,
-    ...(args.childEnv !== undefined ? { childEnv: args.childEnv } : {}),
-    ...(stdoutCap !== undefined ? { stdoutCap } : {}),
-    sigtermMs: PASTED_APPLY_SIGTERM_MS,
-    sigkillGraceMs: PASTED_APPLY_SIGKILL_GRACE_MS,
-    stderrTailCap: PASTED_APPLY_STDERR_TAIL_CAP,
-    ...(args.stop !== undefined ? { stop: args.stop } : {}),
-  });
-  if (outcome.kind === "timedOut") return { kind: "timeout" };
-  if (outcome.kind !== "exited" || outcome.code === null)
-    return { kind: "failed" };
-  if (outcome.code === 0) return exitedZero(outcome.stdout);
-  return { kind: "refused", stderrTail: outcome.stderrTail ?? null };
-}
-
-/**
- * Run `alcove apply` on `args.source` ({@link runOnUpdateFile}). A chosen
- * file is passed by its path. Pasted text is first written to an owner-only
- * file in a new directory under `tempRoot` (the system temporary directory
- * by default), and the directory is removed once the child has exited,
- * however it ended.
- */
-async function runOnUpdate<TResult>(
-  args: PastedTermsChildArgs,
-  argvOf: (
-    paths: PastedTermsApplyArgs & { updatePath: string },
-  ) => Array<string>,
-  stdoutCap: number | undefined,
-  exitedZero: (stdout: string | undefined) => TResult,
-): Promise<TResult | TermsUpdateChildEnd> {
-  const { source } = args;
-  if (source.kind === "file") {
-    try {
-      return await runOnUpdateFile(
-        args,
-        source.path,
-        argvOf,
-        stdoutCap,
-        exitedZero,
-      );
-    } catch {
-      return { kind: "failed" };
-    }
-  }
+  | { kind: "failed" }
+> {
   let updateDir: string;
   try {
     updateDir = fs.mkdtempSync(
@@ -237,14 +182,22 @@ async function runOnUpdate<TResult>(
   }
   try {
     const updatePath = path.join(updateDir, PASTED_UPDATE_FILE_NAME);
-    fs.writeFileSync(updatePath, source.update, { flag: "wx", mode: 0o600 });
-    return await runOnUpdateFile(
-      args,
-      updatePath,
-      argvOf,
-      stdoutCap,
-      exitedZero,
-    );
+    fs.writeFileSync(updatePath, args.update, { flag: "wx", mode: 0o600 });
+    const outcome = await runCapturedCliChild({
+      argv: argvOf({ ...args, updatePath }),
+      cwd: args.cwd,
+      ...(args.childEnv !== undefined ? { childEnv: args.childEnv } : {}),
+      ...(stdoutCap !== undefined ? { stdoutCap } : {}),
+      sigtermMs: PASTED_APPLY_SIGTERM_MS,
+      sigkillGraceMs: PASTED_APPLY_SIGKILL_GRACE_MS,
+      stderrTailCap: PASTED_APPLY_STDERR_TAIL_CAP,
+      ...(args.stop !== undefined ? { stop: args.stop } : {}),
+    });
+    if (outcome.kind === "timedOut") return { kind: "timeout" };
+    if (outcome.kind !== "exited" || outcome.code === null)
+      return { kind: "failed" };
+    if (outcome.code === 0) return exitedZero(outcome.stdout);
+    return { kind: "refused", stderrTail: outcome.stderrTail ?? null };
   } catch {
     return { kind: "failed" };
   } finally {
@@ -252,25 +205,24 @@ async function runOnUpdate<TResult>(
   }
 }
 
-/** Run `alcove apply` on the update `args.source` names
- * ({@link runOnUpdate}). */
+/** Run `alcove apply` on the pasted `update` ({@link runOnPastedUpdate}). */
 export async function runPastedTermsApply(
   args: PastedTermsChildArgs,
 ): Promise<PastedTermsApplyChildResult> {
-  return runOnUpdate(args, pastedTermsApplyArgv, undefined, () => ({
+  return runOnPastedUpdate(args, pastedTermsApplyArgv, undefined, () => ({
     kind: "applied" as const,
   }));
 }
 
 /**
- * Run `alcove apply --dry-run` on the update `args.source` names
- * ({@link runOnUpdate}), its stdout read under
+ * Run `alcove apply --dry-run` on the pasted `update`
+ * ({@link runOnPastedUpdate}), its stdout read under
  * {@link MAX_TERMS_PREVIEW_STDOUT_LENGTH}.
  */
 export async function runPastedTermsPreview(
   args: PastedTermsChildArgs,
 ): Promise<PastedTermsPreviewChildResult> {
-  return runOnUpdate(
+  return runOnPastedUpdate(
     args,
     pastedTermsPreviewArgv,
     MAX_TERMS_PREVIEW_STDOUT_LENGTH,

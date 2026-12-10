@@ -10,6 +10,7 @@ import { waitFor } from "@alcove/testkit/waitFor";
 
 import { ConsoleShuttingDownError, JobManager } from "@jobs/jobManager";
 import { MAX_TERMS_APPLY_BODY_BYTES } from "@jobs/routeSupport";
+import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@jobContract/termsUpdate";
 
 import { route as ApplyTermsRoute } from "../../../server/console/routes/config/apply-terms";
 import { route as PreviewTermsRoute } from "../../../server/console/routes/config/preview-terms";
@@ -120,6 +121,7 @@ describe("POST /api/jobs/config/preview-terms", () => {
         },
         stated: ["your partner's deduplicate: recorded as false"],
       },
+      update: PASTED,
     });
     const response = await post(JSON.stringify({ update: PASTED }));
     expect(response.status).toBe(200);
@@ -130,6 +132,7 @@ describe("POST /api/jobs/config/preview-terms", () => {
         otherTerms: [],
         stated: ["your partner's deduplicate: recorded as false"],
       },
+      update: PASTED,
     });
     expect(preview).toHaveBeenCalledWith(
       { kind: "pasted", update: PASTED },
@@ -146,6 +149,7 @@ describe("POST /api/jobs/config/preview-terms", () => {
     expect(await response.json()).toStrictEqual({
       status: "preview",
       changes: { otherTerms: [], stated: ["linkage terms: no change"] },
+      update: PASTED,
     });
     expect(workingFolderFiles()).toEqual(before);
   });
@@ -282,7 +286,7 @@ describe("POST /api/jobs/config/preview-terms", () => {
     expect(text === "" ? null : (JSON.parse(text) as unknown)).toEqual(body);
   });
 
-  test("previews a file chosen in the working folder through its @path there", async () => {
+  test("previews a chosen file's text as read, and an apply of the answered text applies it after the file is rewritten", async () => {
     const record = path.join(
       fs.mkdtempSync(path.join(os.tmpdir(), "preview-route-record-")),
       "apply.json",
@@ -291,20 +295,56 @@ describe("POST /api/jobs/config/preview-terms", () => {
     const manager = seedManager({ STUB_APPLY_RECORD_FILE: record });
     manager.openMountedConfiguration();
     const root = process.env.JOB_DATA_ROOT as string;
-    fs.writeFileSync(path.join(root, "from-partner.txt"), PASTED);
+    const chosen = path.join(root, "from-partner.txt");
+    fs.writeFileSync(chosen, PASTED);
     const response = await post(
       JSON.stringify({ updateFile: "from-partner.txt" }),
     );
     expect(response.status).toBe(200);
-    expect(((await response.json()) as { status: string }).status).toBe(
-      "preview",
-    );
-    const { argv } = JSON.parse(fs.readFileSync(record, "utf8")) as {
-      argv: Array<string>;
+    const answer = (await response.json()) as {
+      status: string;
+      update: string;
     };
-    expect(argv.at(-1)).toBe(
-      `@${path.join(fs.realpathSync(root), "from-partner.txt")}`,
+    expect(answer.status).toBe("preview");
+    expect(answer.update).toBe(PASTED);
+    const previewed = JSON.parse(fs.readFileSync(record, "utf8")) as {
+      argv: Array<string>;
+      update: string;
+    };
+    expect(previewed.argv.at(-1)).not.toBe(`@${fs.realpathSync(chosen)}`);
+    expect(previewed.update).toBe(PASTED);
+
+    fs.writeFileSync(chosen, "eyJvdGhlciI6InRlcm1zIn0.b3RoZXItbWFj");
+    const applied = await post(
+      JSON.stringify({ update: answer.update }),
+      {},
+      ApplyTermsRoute,
     );
+    expect(await applied.json()).toStrictEqual({ status: "applied" });
+    const recorded = JSON.parse(fs.readFileSync(record, "utf8")) as {
+      argv: Array<string>;
+      update: string;
+    };
+    expect(recorded.argv).toContain("--consent-to-terms");
+    expect(recorded.update).toBe(PASTED);
+  });
+
+  test("answers file-too-large for a file one byte over a paste's bound, running nothing", async () => {
+    const record = path.join(
+      fs.mkdtempSync(path.join(os.tmpdir(), "preview-route-record-")),
+      "apply.json",
+    );
+    roots.push(path.dirname(record));
+    const manager = seedManager({ STUB_APPLY_RECORD_FILE: record });
+    manager.openMountedConfiguration();
+    const root = process.env.JOB_DATA_ROOT as string;
+    fs.writeFileSync(
+      path.join(root, "records.csv"),
+      "A".repeat(MAX_TERMS_UPDATE_TEXT_LENGTH + 1),
+    );
+    const response = await post(JSON.stringify({ updateFile: "records.csv" }));
+    expect(await response.json()).toStrictEqual({ status: "file-too-large" });
+    expect(fs.existsSync(record)).toBe(false);
   });
 
   test("answers file-unavailable for a link out of the working folder, running nothing", async () => {

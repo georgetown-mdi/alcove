@@ -31,14 +31,16 @@ import type {
  * paste beneath it. The console runs `alcove apply --dry-run` on the update
  * as it is, the step shows what it would change -- as a run's terms change
  * is shown, as text -- or the CLI's reason where it refused, and Apply runs
- * `alcove apply` on the same update only once that list is shown. A polite
- * status region says the update is being checked and then leads the list.
+ * `alcove apply` on the text that check read only once that list is shown. A
+ * polite status region says the update is being checked and then leads the
+ * list.
  */
 export function TermsUpdateApply({
   state,
   preview,
   chosenFile,
   onChooseFile,
+  onRefreshFiles,
   filesListedAgain,
   pasted,
   onPastedChange,
@@ -52,6 +54,8 @@ export function TermsUpdateApply({
   /** The name of the file chosen, if any. */
   chosenFile: string | undefined;
   onChooseFile: (name: string) => void;
+  /** Called when the operator refreshes the list of files. */
+  onRefreshFiles?: () => void;
   /** A count whose change lists the folder's files again. */
   filesListedAgain?: number;
   /** The field's text, held by the caller so a reopen keeps it. */
@@ -89,6 +93,7 @@ export function TermsUpdateApply({
       <TermsUpdateFileChooser
         chosen={chosenFile}
         onChoose={onChooseFile}
+        {...(onRefreshFiles !== undefined ? { onRefresh: onRefreshFiles } : {})}
         describedBy={leadId}
         {...(filesListedAgain !== undefined
           ? { listedAgain: filesListedAgain }

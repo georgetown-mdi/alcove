@@ -8,6 +8,7 @@ import {
   TERMS_UPDATE_BROWSE_PURPOSE,
   VERIFY_BROWSE_PURPOSE,
 } from "@jobContract/mountBrowsePurpose";
+import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@jobContract/termsUpdate";
 
 import { route as FolderEntriesRoute } from "../../../server/console/routes/mounts/folder/entries";
 import { route as SecretsEntriesRoute } from "../../../server/console/routes/mounts/secrets/entries";
@@ -276,6 +277,37 @@ describe("GET /api/jobs/mounts/folder/entries", () => {
       configured: true,
       readable: false,
       entries: [],
+    });
+  });
+
+  test("a terms update browse leaves out a link out of the folder, and keeps a link inside it and a file too large to read", async () => {
+    const dataRoot = enable();
+    const outside = path.join(scratchDir("outside"), "update.txt");
+    fs.writeFileSync(outside, "x");
+    fs.symlinkSync(outside, path.join(dataRoot, "linked-out.txt"));
+    fs.writeFileSync(path.join(dataRoot, "from-partner.txt"), "x");
+    fs.symlinkSync(
+      path.join(dataRoot, "from-partner.txt"),
+      path.join(dataRoot, "linked-in.txt"),
+    );
+    fs.writeFileSync(
+      path.join(dataRoot, "large.csv"),
+      "A".repeat(MAX_TERMS_UPDATE_TEXT_LENGTH + 1),
+    );
+    const url = new URL("http://localhost/api/jobs/mounts/folder/entries");
+    url.searchParams.append("purpose", TERMS_UPDATE_BROWSE_PURPOSE);
+    const response = (await handlersOf(FolderEntriesRoute).GET({
+      request: new Request(url, { headers: { host: "localhost" } }),
+      params: {},
+    })) as Response;
+    expect(await response.json()).toEqual({
+      configured: true,
+      readable: true,
+      entries: [
+        { name: "from-partner.txt", kind: "file" },
+        { name: "large.csv", kind: "file" },
+        { name: "linked-in.txt", kind: "file" },
+      ],
     });
   });
 

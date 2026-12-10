@@ -731,20 +731,17 @@ async function applyPastedThroughConsoleRoute(
       params: Record<string, string>;
     }) => Promise<Response>
   >;
-  return applyConsoleTermsUpdate(
-    { kind: "pasted", update: pasted },
-    async (input, init) => {
-      const url = new URL(String(input), "http://localhost");
-      if (url.pathname !== "/api/jobs/config/apply-terms")
-        throw new Error(`no route for ${url.pathname}`);
-      const headers = new Headers(init?.headers);
-      headers.set("host", "localhost");
-      return handlers[init?.method ?? "GET"]({
-        request: new Request(url, { ...init, headers }),
-        params: {},
-      });
-    },
-  );
+  return applyConsoleTermsUpdate(pasted, async (input, init) => {
+    const url = new URL(String(input), "http://localhost");
+    if (url.pathname !== "/api/jobs/config/apply-terms")
+      throw new Error(`no route for ${url.pathname}`);
+    const headers = new Headers(init?.headers);
+    headers.set("host", "localhost");
+    return handlers[init?.method ?? "GET"]({
+      request: new Request(url, { ...init, headers }),
+      params: {},
+    });
+  });
 }
 
 /**
