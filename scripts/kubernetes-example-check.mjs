@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // Applies the Kubernetes manifests docs/DEPLOYMENT.md hands the operator to a
-// kind cluster and runs two exchanges through them, under the Pod Security
-// "restricted" profile: once as the image's own user (no runAsUser) and once
-// as a random uid with gid 0, the way OpenShift's restricted-v2 SCC starts a
-// pod. Run by image_smoke.yaml against the image it built; a local run is
+// kind cluster and runs two exchanges and `alcove doctor mount` through them,
+// under the Pod Security "restricted" profile: once as the image's own user
+// (no runAsUser) and once as a random uid with gid 0, the way OpenShift's
+// restricted-v2 SCC starts a pod. Every pod, the fixtures' included, takes the
+// doc's hardened settings (hardeningGaps) and its emptyDir scratch volumes.
+// Run by image_smoke.yaml against the image it built; a local run is
 // described in docs/TESTING.md.
 //
 // Usage: kubernetes-example-check.mjs <image> [--cluster NAME] [--keep-cluster]
@@ -38,14 +40,13 @@ const KEY_STORAGE_CLASS = "alcove-check-local";
 const EXPECTED_RESULT_LINES = 11;
 
 /**
- * The YAML of every fenced `yaml` block in the doc's Kubernetes section, as one
- * multi-document stream.
+ * The YAML of every fenced `yaml` block in one `###` section of the doc, the
+ * Kubernetes section by default, as one multi-document stream.
  */
-export function exampleManifests(markdown) {
+export function exampleManifests(markdown, heading = SECTION_HEADING) {
   const lines = markdown.split("\n");
-  const start = lines.indexOf(SECTION_HEADING);
-  if (start === -1)
-    throw new Error(`no "${SECTION_HEADING}" in ${DEPLOYMENT_DOC}`);
+  const start = lines.indexOf(heading);
+  if (start === -1) throw new Error(`no "${heading}" in ${DEPLOYMENT_DOC}`);
   const blocks = [];
   let block = null;
   for (const line of lines.slice(start + 1)) {
@@ -59,9 +60,43 @@ export function exampleManifests(markdown) {
       block.push(line);
     }
   }
-  if (blocks.length === 0)
-    throw new Error(`no yaml block under "${SECTION_HEADING}"`);
+  if (blocks.length === 0) throw new Error(`no yaml block under "${heading}"`);
   return blocks.join("\n---\n");
+}
+
+/**
+ * Each of the four hardened settings a pod spec lacks, by name: a read-only
+ * root, no capabilities and no privilege escalation on every container, and
+ * the runtime's default seccomp profile.
+ */
+export function hardeningGaps(podSpec) {
+  const gaps = [];
+  if (podSpec.securityContext?.seccompProfile?.type !== "RuntimeDefault")
+    gaps.push("pod seccompProfile RuntimeDefault");
+  for (const container of podSpec.containers) {
+    const context = container.securityContext ?? {};
+    if (context.readOnlyRootFilesystem !== true)
+      gaps.push(`${container.name} readOnlyRootFilesystem`);
+    if (context.allowPrivilegeEscalation !== false)
+      gaps.push(`${container.name} allowPrivilegeEscalation false`);
+    const dropped = context.capabilities?.drop ?? [];
+    if (dropped.length !== 1 || dropped[0] !== "ALL")
+      gaps.push(`${container.name} capabilities drop [ALL]`);
+  }
+  return gaps;
+}
+
+/**
+ * The `emptyDir` volumes of a pod spec and its first container's mounts of
+ * them: the writable paths outside the data volumes a read-only root leaves.
+ */
+export function scratchOf(podSpec) {
+  const volumes = podSpec.volumes.filter((volume) => "emptyDir" in volume);
+  const names = new Set(volumes.map(({ name }) => name));
+  const mounts = podSpec.containers[0].volumeMounts.filter(({ name }) =>
+    names.has(name),
+  );
+  return { volumes, mounts };
 }
 
 // `secret` withholds the command line and its stderr from a failure report:
@@ -199,13 +234,13 @@ function preparePartnership(image, scratch) {
   };
 }
 
-/** A restricted-profile Job running `script` (or the image's CLI) in the image. */
-function fixtureJob(
-  name,
-  image,
-  podSecurityContext,
-  { command, args, mounts, volumes },
-) {
+/**
+ * A restricted-profile Job running `command` (or the image's CLI) in the image,
+ * under the doc's pod and container security settings and with its scratch
+ * volumes.
+ */
+function fixtureJob(name, image, docPod, { command, args, mounts, volumes }) {
+  const scratch = scratchOf(docPod);
   return {
     apiVersion: "batch/v1",
     kind: "Job",
@@ -215,7 +250,7 @@ function fixtureJob(
       template: {
         spec: {
           restartPolicy: "Never",
-          securityContext: podSecurityContext,
+          securityContext: docPod.securityContext,
           containers: [
             {
               name: "fixture",
@@ -223,14 +258,11 @@ function fixtureJob(
               imagePullPolicy: "IfNotPresent",
               ...(command ? { command } : {}),
               ...(args ? { args } : {}),
-              securityContext: {
-                allowPrivilegeEscalation: false,
-                capabilities: { drop: ["ALL"] },
-              },
-              volumeMounts: mounts,
+              securityContext: docPod.containers[0].securityContext,
+              volumeMounts: [...mounts, ...scratch.mounts],
             },
           ],
-          volumes,
+          volumes: [...volumes, ...scratch.volumes],
         },
       },
     },
@@ -382,7 +414,6 @@ async function runPass(kubectl, image, docObjects, pass) {
     const partnership = preparePartnership(image, scratch);
 
     const objects = structuredClone(docObjects);
-    let podSecurityContext;
     for (const object of objects) {
       // The client-side dry run fills in the context's default namespace.
       delete object.metadata.namespace;
@@ -412,8 +443,13 @@ async function runPass(kubectl, image, docObjects, pass) {
           `the doc's ${object.kind} sets runAsUser; the example must leave it to the cluster`,
         );
       }
+      const gaps = hardeningGaps(podSpec);
+      if (gaps.length > 0) {
+        throw new Error(
+          `the doc's ${object.kind} lacks the hardened settings: ${gaps.join(", ")}`,
+        );
+      }
       Object.assign(podSpec.securityContext, identity.podSecurityContext);
-      podSecurityContext = podSpec.securityContext;
       podSpec.volumes.push({
         name: "drop",
         persistentVolumeClaim: { claimName: "drop" },
@@ -427,6 +463,7 @@ async function runPass(kubectl, image, docObjects, pass) {
     const docJob = objects.find((o) => o.kind === "Job");
     const docCronJob = objects.find((o) => o.kind === "CronJob");
     const docRest = objects.filter((o) => o !== docJob && o !== docCronJob);
+    const docPod = podSpecOf(docCronJob);
 
     // Admission alone, ahead of any Job: a pod the restricted profile refuses
     // fails here with the reason, where a Job would only stall.
@@ -458,7 +495,7 @@ async function runPass(kubectl, image, docObjects, pass) {
       metadata: { name: "operator-input" },
       data: { "input.csv": partnership.operatorInput },
     };
-    const seed = fixtureJob("seed", image, podSecurityContext, {
+    const seed = fixtureJob("seed", image, docPod, {
       command: ["sh", "-c"],
       args: [
         "set -e; cp /seed/partner/alcove.yaml /seed/partner/.alcove.key /seed/partner/input.csv /partner/; " +
@@ -484,7 +521,7 @@ async function runPass(kubectl, image, docObjects, pass) {
       ],
     });
     const partner = (name) =>
-      fixtureJob(name, image, podSecurityContext, {
+      fixtureJob(name, image, docPod, {
         args: ["exchange", "input.csv", "output"],
         mounts: [
           { name: "partner-work", mountPath: "/work" },
@@ -594,6 +631,19 @@ async function runPass(kubectl, image, docObjects, pass) {
       "partner-2",
     ]);
 
+    // `alcove doctor mount` on the shared folder, in the doc's own pod.
+    const doctorPod = structuredClone(docPod);
+    doctorPod.containers[0].args = ["doctor", "mount", "/drop"];
+    apply([
+      {
+        apiVersion: "batch/v1",
+        kind: "Job",
+        metadata: { name: "alcove-doctor" },
+        spec: { backoffLimit: 0, template: { spec: doctorPod } },
+      },
+    ]);
+    await expectJobsComplete(kubectl, namespace, ["alcove-doctor"]);
+
     // What the two runs left, read under the same identity.
     kubectl([
       "-n",
@@ -603,12 +653,14 @@ async function runPass(kubectl, image, docObjects, pass) {
       "alcove-provision",
       "alcove-provision-again",
       "alcove-exchange-check",
+      "alcove-doctor",
     ]);
-    const inspect = fixtureJob("inspect", image, podSecurityContext, {
+    const inspect = fixtureJob("inspect", image, docPod, {
       command: ["sh", "-c"],
       args: [
         'set -e; stat -c "key %a %u" /run/key/.alcove.key; ' +
-          'for f in /data/results/alcove-results-*.csv; do echo "result $(wc -l < "$f")"; done',
+          'for f in /data/results/alcove-results-*.csv; do echo "result $(wc -l < "$f")"; done; ' +
+          '{ touch /work/.root-probe 2>&1 || true; } | sed "s/^/root: /"',
       ],
       mounts: [
         { name: "key", mountPath: "/run/key" },
@@ -626,6 +678,12 @@ async function runPass(kubectl, image, docObjects, pass) {
     const results = report
       .filter((line) => line.startsWith("result "))
       .map((line) => Number(line.split(" ")[1]));
+    const root = report.find((line) => line.startsWith("root: "));
+    if (!root?.includes("Read-only file system")) {
+      throw new Error(
+        `writing the image's /work under the doc's settings gave "${root ?? "no error"}", expected a read-only file system`,
+      );
+    }
     if (key !== `key 600 ${identity.uid}`) {
       throw new Error(
         `the key file is "${key}", expected mode 600 owned by uid ${identity.uid}`,
@@ -640,7 +698,7 @@ async function runPass(kubectl, image, docObjects, pass) {
       );
     }
     console.log(
-      `${namespace}: two exchanges, key file mode 600 owned by uid ${identity.uid}, two results of ${EXPECTED_RESULT_LINES} lines`,
+      `${namespace}: two exchanges and doctor mount on a read-only root, key file mode 600 owned by uid ${identity.uid}, two results of ${EXPECTED_RESULT_LINES} lines`,
     );
   } catch (error) {
     diagnose(kubectl, namespace);
