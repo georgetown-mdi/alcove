@@ -398,10 +398,10 @@ interface CommittedConnectionSettings {
 }
 
 /** A save of the opened configuration sent: what the review step shows of
- * it, and whether the steps' terms were taken as the file's. */
+ * it, and the steps' terms it took as the file's, where it took any. */
 interface WrittenSave {
   save: ConfigurationSaveState;
-  termsTaken: boolean;
+  termsTaken: string | undefined;
 }
 
 const SPINE_LABELS: Record<InviterSpineStep, string> = {
@@ -728,20 +728,13 @@ export function InviterScreen() {
   // connection itself, so the save sends only what the steps hold.
   async function saveConfiguration(): Promise<void> {
     setConfigurationSave({ status: "saving" });
-    const written = await writeHandBack({ savesTerms: false });
+    const written = await writeHandBack();
     setConfigurationSave(written?.save ?? { status: "idle" });
   }
-  // The hand-back always states the steps' terms, but only a save made to
-  // send them to the partner (`savesTerms`) takes them as the file's: after a
-  // plain save the edited-terms warning stays, offering that save.
-  async function writeHandBack({
-    savesTerms,
-  }: {
-    savesTerms: boolean;
-  }): Promise<WrittenSave | undefined> {
+  async function writeHandBack(): Promise<WrittenSave | undefined> {
     if (currentHandBack === undefined || editor === undefined) return undefined;
     const sent = currentHandBack;
-    const savedTerms = savesTerms ? openedTermsSaved(editor, sent) : undefined;
+    const savedTerms = openedTermsSaved(editor, sent);
     const generation = configurationGeneration.current;
     const answer = await saveOpenedConfiguration(sent);
     return {
@@ -751,12 +744,13 @@ export function InviterScreen() {
   }
   // A written save that sent the terms, of a configuration still the one
   // open when it was sent, moves the terms the steps are compared against to
-  // those it wrote, which the console opened again; true where it did.
+  // those it wrote, which the console opened again; the terms it took, where
+  // it did.
   function afterTermsSave(
     answer: ConfigurationHandBackAnswer,
     savedTerms: ReturnType<typeof openedTermsSaved>,
     generation: number,
-  ): boolean {
+  ): string | undefined {
     const onTime = generation === configurationGeneration.current;
     if (configurationRewritten(answer)) nextConfigurationGeneration();
     if (
@@ -765,9 +759,9 @@ export function InviterScreen() {
       answer.kind !== "written" ||
       answer.reopenRefusal !== undefined
     )
-      return false;
+      return undefined;
     dispatch(savedTerms);
-    return true;
+    return savedTerms.baseline;
   }
 
   // Convert the open configuration to the console's own paths: the run's
@@ -925,6 +919,12 @@ export function InviterScreen() {
       editor === undefined ? undefined : canonicalPartnerBoundTerms(editor),
     [editor],
   );
+  // The steps' terms as the latest render holds them, for a save that finishes
+  // in a handler closed over an earlier render.
+  const stepsTermsNow = useRef(stepsTerms);
+  useEffect(() => {
+    stepsTermsNow.current = stepsTerms;
+  }, [stepsTerms]);
   const openedTermsFileHeld =
     loadedTermsFile !== undefined && loadedTermsFile === acquired;
   // Whether the terms this draft builds are still the ones the opened
@@ -979,7 +979,7 @@ export function InviterScreen() {
     const written =
       ownSettingsDrafts !== undefined
         ? await writeOwnSettings({ savesTerms: true })
-        : await writeHandBack({ savesTerms: true });
+        : await writeHandBack();
     if (written === undefined) {
       setTermsSaveAndMake(TERMS_SAVE_AND_MAKE_IDLE);
       return;
@@ -991,7 +991,12 @@ export function InviterScreen() {
     }
     setConfigurationSave(written.save);
     setTermsSaveAndMake(TERMS_SAVE_AND_MAKE_IDLE);
-    if (written.termsTaken && offered) await makeTermsUpdate();
+    if (
+      offered &&
+      written.termsTaken !== undefined &&
+      written.termsTaken === stepsTermsNow.current
+    )
+      await makeTermsUpdate();
   }
   // A pasted or chosen terms update applied to the opened configuration, with
   // the configuration generation its outcome belongs to. Whether an apply is
@@ -2770,8 +2775,6 @@ export function InviterScreen() {
                       onSaveConfiguration: () => void saveConfiguration(),
                       onReopenConfiguration: () =>
                         void openMountedConfiguration(),
-                      configurationSaveHeld:
-                        termsSaveAndMake.status === "saving",
                     }
                   : {})}
                 {...(ownSettingsDrafts !== undefined

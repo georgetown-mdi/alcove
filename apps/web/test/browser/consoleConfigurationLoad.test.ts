@@ -1903,6 +1903,25 @@ describe("the review step of an opened configuration's run", () => {
       .toBeEnabled();
   });
 
+  test("save and make: terms edited while it saves make no update, and the warning offers the action again", async () => {
+    await goToReview();
+    await editTerms();
+    const release = holdSave();
+    await saveAndMakeButton().click();
+    await expect.poll(() => savedBodies.length).toBe(1);
+    await editTerms();
+    release();
+    await expect
+      .element(page.getByText(SETTINGS_SAVED).first())
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText(EDITED_TERMS_TITLE).first())
+      .toBeInTheDocument();
+    await expect.element(saveAndMakeButton()).toBeEnabled();
+    expect(savedBodies[0]).toHaveProperty("linkageTerms");
+    expect(termsUpdateAnswer.requests).toBe(0);
+  });
+
   /** A file the terms update browse lists. */
   const UPDATE_FILE = "terms-update-20261209T183307Z.txt";
 
