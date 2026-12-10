@@ -249,7 +249,7 @@ The four flows the owner used were driven to their result screens at staging `5f
 - **Not mocked**: neither build's run or job API was stubbed.
   The browser suite's console tests do stub the job API at the fetch boundary (`apps/web/test/browser/consoleStates.ts`) and run no CLI child, so this measurement ran in the web integration project instead; it needed no host step.
 - **Command**: a probe run as `npx vitest run --project integration <probe>` from `apps/web`, after the builds above and `npm run build -w apps/cli`.
-  The probe is not committed; the committed check is a later stage.
+  The committed check is `apps/web/test/integration/defaultFlowWarnings.test.ts`.
 
 ### Left unmeasured
 

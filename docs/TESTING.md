@@ -342,7 +342,9 @@ Some of these specs drive the built console server at
 `npm run build:console -w apps/web` and `npm run build:console-server -w apps/web`
 first. Without those builds the project fails at setup, naming the missing paths
 and the build commands, rather than reporting a pass with those specs quietly
-skipped.
+skipped. The console half of `defaultFlowWarnings` also runs the built CLI as
+each console server's child, so build it too (`npm run build -w apps/cli`);
+without it that half fails in setup.
 
 ### Static-host harness
 
@@ -354,8 +356,9 @@ relies on; the list, and what of it was measured on Pages, is in
 It refuses to start on an output holding `_redirects` or `404.html`, and on
 `_headers` syntax outside that subset. `appShellWarm`,
 `offlineUnvisitedRoute`, `csvWorkerProd`, `securityHeaders`,
-`contentSecurityPolicyExchange`, and the hosted half of `apiNamespace` run
-against it.
+`contentSecurityPolicyExchange`, the hosted half of `apiNamespace`, and the
+hosted half of `defaultFlowWarnings` run against it; the last also routes
+signaling to the standalone broker.
 
 For a dev-server-only run, set `ALCOVE_ALLOW_MISSING_WEB_BUILD=1`:
 the built-server specs report as skipped and the run passes. That is the one

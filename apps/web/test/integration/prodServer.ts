@@ -41,8 +41,9 @@ export const CONSOLE_BUILD_COMMAND =
 export const hostedOutput = resolve(webRoot, "dist/hosted");
 
 /** The command that produces {@link hostedOutput}, quoted in the guard's
- * message so a failing run says how to fix itself. The suites dial no broker,
- * so it names a loopback address. */
+ * message so a failing run says how to fix itself. The static host serves over
+ * http, where the app refuses a wss: address, so it names a loopback ws:
+ * address. */
 export const HOSTED_BUILD_COMMAND =
   "VITE_SIGNALING_SERVER_URL=ws://127.0.0.1/api/ npm run build -w apps/web";
 
