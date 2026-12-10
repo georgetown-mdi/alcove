@@ -6,6 +6,7 @@
  * "Previewing a pasted terms update".
  */
 
+import fs from "node:fs";
 import path from "node:path";
 
 import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@jobContract/termsUpdate";
@@ -70,10 +71,12 @@ export function isTermsUpdateFileChoice(name: string): boolean {
 }
 
 /**
- * The real path of the file `name` the operator chose in `dataRoot`,
- * confined to the folder, or `file-unavailable` where the name is not one
- * {@link isTermsUpdateFileChoice} admits or holds no regular file in the
- * folder, a link out of it included. No byte of the file is read.
+ * The real path of the file `name` the operator chose in `dataRoot`, or
+ * `file-unavailable` unless both the name and the real path's base name are
+ * ones {@link isTermsUpdateFileChoice} admits and the real path is a regular
+ * file directly in the folder's real path. A link is followed, so a link to
+ * a console-owned file, a dot-prefixed file, a file in a subfolder or one
+ * outside the folder is unavailable. No byte of the file is read.
  */
 export function resolveTermsUpdateFile(
   dataRoot: string,
@@ -81,9 +84,18 @@ export function resolveTermsUpdateFile(
 ): { kind: "file"; path: string } | { kind: "file-unavailable" } {
   if (!isTermsUpdateFileChoice(name)) return { kind: "file-unavailable" };
   const resolved = resolveMountFile(dataRoot, [name]);
-  return resolved === null
-    ? { kind: "file-unavailable" }
-    : { kind: "file", path: resolved.absolutePath };
+  if (resolved === null) return { kind: "file-unavailable" };
+  let realRoot: string;
+  try {
+    realRoot = fs.realpathSync(dataRoot);
+  } catch {
+    return { kind: "file-unavailable" };
+  }
+  const realPath = resolved.absolutePath;
+  return path.dirname(realPath) === realRoot &&
+    isTermsUpdateFileChoice(path.basename(realPath))
+    ? { kind: "file", path: realPath }
+    : { kind: "file-unavailable" };
 }
 
 /**

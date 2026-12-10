@@ -155,6 +155,49 @@ describe("a terms update file the operator chose", () => {
     }
   });
 
+  test("a link to the key file, alcove.yaml, a dot file or a file in a subfolder is unavailable and not read", () => {
+    const root = scratchDir("terms-update-choice");
+    fs.writeFileSync(path.join(root, ".alcove.key"), '{"secret":"KEY"}');
+    fs.writeFileSync(path.join(root, "alcove.yaml"), "linkage_terms: {}\n");
+    fs.writeFileSync(path.join(root, ".hidden"), UPDATE);
+    fs.mkdirSync(path.join(root, "inbox"));
+    fs.writeFileSync(path.join(root, "inbox", "nested.txt"), UPDATE);
+    const links = {
+      "key.txt": ".alcove.key",
+      "config.txt": "alcove.yaml",
+      "hidden.txt": ".hidden",
+      "nested.txt": path.join("inbox", "nested.txt"),
+    };
+    for (const [link, target] of Object.entries(links))
+      fs.symlinkSync(path.join(root, target), path.join(root, link));
+    for (const link of Object.keys(links)) {
+      expect(isTermsUpdateFileChoice(link), link).toBe(true);
+      expect(resolveTermsUpdateFile(root, link), link).toEqual({
+        kind: "file-unavailable",
+      });
+      expect(readTermsUpdateFile(root, link), link).toEqual({
+        kind: "file-unavailable",
+      });
+    }
+  });
+
+  test("a link to a file at the top of the folder resolves to that file and is read as its text", () => {
+    const root = scratchDir("terms-update-choice");
+    fs.writeFileSync(path.join(root, "from-partner.txt"), `${UPDATE}\n`);
+    fs.symlinkSync(
+      path.join(root, "from-partner.txt"),
+      path.join(root, "linked.txt"),
+    );
+    expect(resolveTermsUpdateFile(root, "linked.txt")).toEqual({
+      kind: "file",
+      path: path.join(fs.realpathSync(root), "from-partner.txt"),
+    });
+    expect(readTermsUpdateFile(root, "linked.txt")).toEqual({
+      kind: "text",
+      update: `${UPDATE}\n`,
+    });
+  });
+
   test("is read as its text, bytes as written", () => {
     const root = scratchDir("terms-update-choice");
     fs.writeFileSync(path.join(root, "from-partner.txt"), `\n  ${UPDATE}\r\n`);

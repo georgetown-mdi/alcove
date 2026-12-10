@@ -311,6 +311,38 @@ describe("GET /api/jobs/mounts/folder/entries", () => {
     });
   });
 
+  test("a terms update browse leaves out a link to the key file, alcove.yaml, a dot file or a file in a subfolder", async () => {
+    const dataRoot = enable();
+    fs.writeFileSync(path.join(dataRoot, ".alcove.key"), "secret");
+    fs.writeFileSync(path.join(dataRoot, "alcove.yaml"), "x");
+    fs.writeFileSync(path.join(dataRoot, ".update"), "x");
+    fs.mkdirSync(path.join(dataRoot, "inbox"));
+    fs.writeFileSync(path.join(dataRoot, "inbox", "nested.txt"), "x");
+    fs.writeFileSync(path.join(dataRoot, "from-partner.txt"), "x");
+    for (const [link, target] of [
+      ["key.txt", ".alcove.key"],
+      ["config.txt", "alcove.yaml"],
+      ["dot.txt", ".update"],
+      ["nested.txt", path.join("inbox", "nested.txt")],
+      ["linked-in.txt", "from-partner.txt"],
+    ])
+      fs.symlinkSync(path.join(dataRoot, target), path.join(dataRoot, link));
+    const url = new URL("http://localhost/api/jobs/mounts/folder/entries");
+    url.searchParams.append("purpose", TERMS_UPDATE_BROWSE_PURPOSE);
+    const response = (await handlersOf(FolderEntriesRoute).GET({
+      request: new Request(url, { headers: { host: "localhost" } }),
+      params: {},
+    })) as Response;
+    expect(await response.json()).toEqual({
+      configured: true,
+      readable: true,
+      entries: [
+        { name: "from-partner.txt", kind: "file" },
+        { name: "linked-in.txt", kind: "file" },
+      ],
+    });
+  });
+
   test("an escaping subpath is readable:false, empty", async () => {
     enable();
     expect(await (await folderEntries([".."])).json()).toEqual({
