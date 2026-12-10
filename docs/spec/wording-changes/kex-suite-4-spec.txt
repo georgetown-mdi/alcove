@@ -1,0 +1,141 @@
+- JSON message on a file-sync run with a key exchange (`fileSyncMessageLoop.ts`, set by `apps/cli/src/run/prepare.ts`) | 4,096 bytes of payload (`KEX_MESSAGE_MAX_BYTES`) | The run's only JSON messages are the key exchange's; the largest, message 2 carrying a hello at the hello's limit, is 1,683 bytes, and the rest is room for further key shares in message 1 | 163 KB -> JSON message on a file-sync run with a key exchange (`fileSyncMessageLoop.ts`, set by `apps/cli/src/run/prepare.ts`) | 4,096 bytes of payload (`KEX_MESSAGE_MAX_BYTES`) | The run's only JSON messages are the key exchange's; the largest, message 2 with a hello at the hello's limit, is 1,683 bytes on suite 3 and 3,774 bytes on suite 4 ([KEY_EXCHANGE.md](KEY_EXCHANGE.md#suite-4-p-256-ecdh-with-ml-kem-1024), Message sizes and the message cap) | 163 KB
+- - -> It specifies suite 4, which adds an ML-KEM-1024 key encapsulation to the P-256 ECDH.
+- - -> **The FIPS variant.**
+- - -> A suite is marked approved only where the FIPS variant's validated module serves every operation it makes; suite 4 is not ([Suite 4](#suite-4-p-256-ecdh-with-ml-kem-1024), The FIPS variant).
+- - -> **The key-agreement derivation.**
+- - -> Offset | Length | Field | Content
+- - -> 0 | 27 | U label | `alcove-kex-v2:key-agreement`, ASCII
+- - -> That is a stated limit.
+- - -> MixKeyAndHash(psk) # psk token at position 0
+- - -> MixKey(e_initiator_public) # ... and MixKey (PSK mode)
+- - -> MixHash(initiator_flag_byte) # msg1 payload: initiator's request-encryption flag
+- - -> MixKey(e_responder_public) # ... and MixKey (PSK mode)
+- - -> MixHash(responder_flag_byte) # msg2 payload: responder's request-encryption flag
+- - -> **Peer-share validation.**
+- - -> **Failure handling.**
+- - -> Suite 4: P-256 ECDH with ML-KEM-1024
+- - -> Suite 4 is suite 3 with an ML-KEM-1024 key encapsulation ([FIPS 203](https://doi.org/10.6028/NIST.FIPS.203)) beside the P-256 ECDH.
+- - -> The initiator sends an ML-KEM-1024 encapsulation key with its P-256 share, the responder encapsulates to that key and sends the ciphertext with its own share, and both mix the resulting shared secret into the chaining key after `ee`.
+- - -> ML-KEM-1024 is the parameter set of the maintainer's direction of 2026-12-03 ([The open decision](../notes/key-establishment-fips-boundary.md#the-open-decision)).
+- - -> Everything in [P-256 authenticated key exchange](#p-256-authenticated-key-exchange) applies to suite 4 except where this section states otherwise.
+- - -> Suite 4 is specified ahead of its build: this build implements suite 3 alone (`KEX_SUITES` in `packages/core/src/kex.ts`), and its hello lists 3.
+- - -> **What it adds.**
+- - -> A recorder who later solves the Diffie-Hellman of a suite-4 handshake derives no session key without also recovering the ML-KEM shared secret, even where it holds the pre-shared secret.
+- - -> That covers the two cases the pre-shared-secret bound leaves open ([key-establishment-fips-boundary.md](../notes/key-establishment-fips-boundary.md#key-agreement-nnpsk0-over-p-256-ecdh)): a recorder who holds one secret, and a secret bootstrapped on a quick exchange.
+- - -> Against an active adversary who holds the pre-shared secret, suite 4 adds nothing: that adversary completes a handshake with each party, its ML-KEM half included, as on suite 3.
+- - -> **Protocol name.**
+- - -> Suite 4 has its own tag, whose version is the suite id:
+- - -> protocol_name = "alcove-kex-v4:NNpsk0_P256+MLKEM1024_SHA256"
+- - -> The tag is 42 bytes, longer than the hash output, so the Noise `InitializeSymmetric` (section 5.2) sets `h0 = SHA-256(protocol_name)`, and `ck0 = h0`.
+- - -> Suite 4 adds no domain-separation label: the `alcove-kex-v2:*` labels above serve both suites, and the tag separates their transcripts.
+- - -> **The shares.**
+- - -> Each suite-4 share is a fixed-length concatenation, 1,633 bytes, base64url-encoded as 2,178 characters unpadded:
+- - -> Share | Bytes 0-64 | Bytes 65-1632
+- - -> The initiator's, message 1 key `"4"` | `e_I`, its P-256 point, encoded as above | `ek_I`, its ML-KEM-1024 encapsulation key
+- - -> The responder's, message 2 `e` on suite 4 | `e_R`, its P-256 point, encoded as above | `ct_R`, the ML-KEM-1024 ciphertext encapsulated to `ek_I`
+- - -> An initiator offering suites 3 and 4 sends `e: { "3": e_I3, "4": e_I || ek_I }`, each P-256 point from a key pair of its own, never one key pair for both suites.
+- - -> It keeps the key pairs of the selected suite alone and discards the rest.
+- - -> The responder decodes only the selected suite's share: a share for a suite not selected is not validated, enters no derivation, and is not bound by the transcript, so a change to it in transit changes nothing either side derives.
+- - -> **Offered on feature detection.**
+- - -> A party lists 4 in its hello only where its runtime has passed this detection, in the same process or page, through `crypto.subtle`:
+- - -> `generateKey` of an ML-KEM-1024 key pair;
+- - -> `exportKey("raw-public")` of the public key, giving 1,568 bytes, and `importKey("raw-public")` of those bytes;
+- - -> `encapsulateKey` to the imported key, and `decapsulateKey` of the ciphertext under the private key, each with HKDF as the shared-key algorithm, not extractable, and `deriveBits` as the only usage;
+- - -> one HKDF `deriveBits` under each of the two shared keys with the same parameters, giving equal output.
+- - -> A party whose runtime throws at any call, or gives unequal output, lists suite 3 alone, and the run proceeds on it: a failed detection is not an error.
+- - -> On the FIPS variant the hello lists suite 3 alone whatever the detection finds (**The FIPS variant**, below).
+- - -> A hello that offers both suites is `{"kex":[3,4],"protocol":[1],"envelope":[1,2]}`.
+- - -> **Selection and downgrade.**
+- - -> The selection rule above is unchanged: two parties that both list 4 select 4, and a party listing 3 and 4 with one listing 3 alone selects 3.
+- - -> An in-path change that removes 4 from either hello fails the run with the generic failure: either the two sides bind different prologues, so the confirmation fails, or they select different suites, so the initiator reads a message 2 share of the wrong length.
+- - -> So two parties that both list 4 cannot be made to complete on suite 3.
+- - -> The responder, on selecting suite 4, validates the initiator's share in this order before it derives any key or sends a tag:
+- - -> The decoded share must be exactly 1,633 bytes.
+- - -> Anything else is rejected without being decoded further.
+- - -> Bytes 0-64 are validated as a P-256 share is (**Peer-share validation**, above), in both layers.
+- - -> Bytes 65-1632 are imported with `importKey("raw-public", ek_I, { name: "ML-KEM-1024" }, ...)`
+- - -> with `encapsulateKey` as the only usage.
+- - -> The import refuses a key that fails the modulus check of FIPS 203 section 7.2: a key any of whose 12-bit coefficients is 3,329 (`q`) or more.
+- - -> Measured on 2026-12-10 in Node v26.15.0: the import of such a key throws `DataError`.
+- - -> The build measures it on each platform, in `packages/core/test/kex.test.ts` and the browser suite, as for the P-256 point, and a platform that accepts such a key is a change to this section before suite 4 is offered there.
+- - -> The initiator, on reading message 2 under suite 4, requires the decoded `e` to be exactly 1,633 bytes, validates bytes 0-64 as a P-256 share, and takes bytes 65-1632 as `ct_R`.
+- - -> That fixed length is the ciphertext check of FIPS 203 section 7.3; that section's other input checks are on the initiator's own decapsulation key.
+- - -> A ciphertext changed in transit decapsulates to an unrelated secret (ML-KEM's implicit rejection), so it fails the confirmation, and no separate check is made.
+- - -> On either suite, a message 2 `e` of any length other than the selected suite's share is rejected.
+- - -> Each failure in this section is the generic failure with an abort, as on suite 3.
+- - -> **Keeping the ML-KEM secret in the platform.**
+- - -> The ML-KEM shared secret `K_pq` (32 bytes) is never read as bytes, as `Z` is not:
+- - -> The initiator generates its key pair with `generateKey({ name: "ML-KEM-1024" }, false, ["decapsulateKey"])` and exports the public key with `exportKey("raw-public")`.
+- - -> The private key's only usage makes the platform refuse `decapsulateBits`, which would return `K_pq` as bytes (measured in Node v26.15.0, `InvalidAccessError`).
+- - -> The responder calls `encapsulateKey({ name: "ML-KEM-1024" }, ek_I, "HKDF", false, ["deriveBits"])`, which gives `K_pq` as a key and `ct_R` as bytes.
+- - -> The initiator calls `decapsulateKey({ name: "ML-KEM-1024" }, dk_I, ct_R, "HKDF", false, ["deriveBits"])`.
+- - -> No `encapsulateBits` or `decapsulateBits` call is made in a handshake, and `K_pq` enters one derivation per schedule, its `MixKey` below.
+- - -> The mix comes after `ee` rather than in one derivation over `Z || K_pq` because that derivation would need `Z` as bytes, and `Z` reaches only `deriveKey` (**The key-agreement derivation**, above).
+- - -> It is the one above with suite 4's tag in both party-info fields and the two P-256 points as the shares, so `FixedInfo` is 286 bytes.
+- - -> `K_pq`, `ek_I` and `ct_R` do not enter it:
+- - -> 27 | 42 | U protocol name | suite 4's `protocol_name`, ASCII
+- - -> 69 | 9 | U role | `initiator`, ASCII
+- - -> 78 | 65 | U share | `e_I`, as sent
+- - -> 143 | 27 | V label | `alcove-kex-v2:key-agreement`, ASCII
+- - -> 170 | 42 | V protocol name | suite 4's `protocol_name`, ASCII
+- - -> 212 | 9 | V role | `responder`, ASCII
+- - -> 221 | 65 | V share | `e_R`, as sent
+- - -> `k_ee`, `ka` and `k_his` are its first three blocks, as on suite 3, and the all-zero safety check runs on them unchanged.
+- - -> **Key schedule.**
+- - -> MixHash(prologue) # both hellos, as received
+- - -> MixHash(e_initiator_public) # initiator's P-256 point: MixHash ...
+- - -> MixHash(ek_initiator) # initiator's ML-KEM-1024 encapsulation key, 1,568 bytes
+- - -> MixHash(e_responder_public) # responder's P-256 point: MixHash ...
+- - -> MixHash(ct_responder) # responder's ML-KEM-1024 ciphertext, 1,568 bytes
+- - -> MixKey(k_ee) # ee: the key-agreement derivation's first block
+- - -> MixKey(K_pq) # the ML-KEM-1024 shared secret, as a key
+- - -> **The orders.**
+- - -> The chaining-key order is `psk -> e_initiator -> e_responder -> ee -> K_pq`, and the hash order is `e_initiator -> ek_initiator -> initiator_flag -> e_responder -> ct_responder -> responder_flag`.
+- - -> `ek_I` and `ct_R` enter `h` alone, as their wire bytes; `K_pq` enters `ck` alone.
+- - -> **`MixKey(K_pq)`** is one `crypto.subtle` HKDF `deriveBits` call whose base key is `K_pq`, with `ck` as the salt and an empty info string, for 64 bytes, the first 32 of which are the new `ck`: the Noise chaining HKDF of every other `MixKey`.
+- - -> **After the tokens**, the session key, the confirmation key and both tags are derived by the formulas and labels above, over suite 4's `ck` and `h`.
+- - -> **Both schedules.**
+- - -> The responder encapsulates once per handshake and the initiator decapsulates once.
+- - -> Each side's two schedules, under its current secret and under its previous secret or stand-in, mix the same `K_pq`.
+- - -> **Why the mix is sound.**
+- - -> `MixKey(K_pq)` is an HKDF extract with `ck` as the salt and `K_pq` as the input keying material.
+- - -> Its output stays secret where either input is secret, on the assumption that HMAC-SHA-256 is a pseudorandom function in either input: `ck` depends on the pre-shared secret and `k_ee`, and `K_pq` is the ML-KEM secret.
+- - -> That is the property `MixKey(k_ee)` after `MixKeyAndHash(psk)` already rests on.
+- - -> [NIST IR 8547](https://doi.org/10.6028/NIST.IR.8547) section 3.2.1 (p.
+- - -> 11) states the property a hybrid aims at, that "derived keys remain secure if at least one of the component schemes is secure", and leaves its analysis to each composite "on a case-by-case basis".
+- - -> The composite that section allows is `Z' = Z || T` under one SP 800-56C derivation; suite 4 chains a second derivation after the first instead, and claims no conformance to that composite.
+- - -> **Rotation and history.**
+- - -> `ka` and `k_his` derive from `Z` alone, as on suite 3.
+- - -> Wherever [SHARED_SECRET_ROTATION.md](SHARED_SECRET_ROTATION.md#the-rotation-history) takes the handshake's shares, in the history proofs and behind notices over `e_I || e_R`, suite 4 takes the two 65-byte P-256 points.
+- - -> So the ML-KEM half adds nothing to the history proofs.
+- - -> The next secret stays closed to the recorder under **What it adds** all the same: it also takes `N_I` and `N_R`, which travel wrapped under keys derived from the session key.
+- - -> Suite 4 is marked not approved (`approved: false`): the FIPS variant image's validated module serves no ML-KEM ([key-establishment-fips-boundary.md](../notes/key-establishment-fips-boundary.md#suite-4-and-the-fips-variant)).
+- - -> So the FIPS variant's hello lists suite 3 alone, and a FIPS-variant party and a party listing 3 and 4 complete on suite 3.
+- - -> Whether the FIPS variant may offer suite 4 with its ML-KEM half taken from outside its validated module is an open question for the maintainer; until it is decided, suite 4 stays not approved.
+- - -> Every refusal in this section is the generic failure with an abort, and the timing split above (a failure before the key schedule against one after it) is unchanged.
+- - -> A fault the platform raises inside an ML-KEM call, on input that passed validation, ends the handshake with that error and sends no abort, as a fault inside the key-agreement derivation does.
+- - -> Decapsulation has no failure branch, so a changed ciphertext and a mismatched pre-shared secret fail alike, at the confirmation.
+- - -> **Message sizes and the message cap.**
+- - -> With a hello at its 1,024-byte limit, 1,368 base64url characters, and `reqEnc` false, messages 1 and 2 have these JSON lengths:
+- - -> Message | Bytes
+- - -> Message 1 offering suite 3 | 1,508
+- - -> Message 1 offering suites 3 and 4 | 3,693
+- - -> Message 2 on suite 3 | 1,683
+- - -> Message 2 on suite 4 | 3,774
+- - -> **The largest** is message 2 on suite 4: the hello, the 2,178-character share, and three 43-character MAC values.
+- - -> Message 3 and the aborts contain no share, so suite 4 does not change their size.
+- - -> **No AEAD tag counts.**
+- - -> The handshake runs before the application-layer AEAD, and each message is sent as its JSON alone, so the cap counts the JSON bytes ([PARSED_INPUT_BOUNDS.md](PARSED_INPUT_BOUNDS.md#application-layer-parsed-input-bounds), Per-message byte caps).
+- - -> **The cap is unchanged.**
+- - -> `KEX_MESSAGE_MAX_BYTES` (4,096 bytes, `packages/core/src/kex.ts`) exceeds the largest by 322 bytes.
+- - -> Message 1 offering suites 3 and 4 leaves 403 bytes, less than another share of suite 4's size, so a build that offers a further suite with a share that size raises the cap.
+- - -> **Test vectors and checks.**
+- - -> The build adds:
+- - -> **A suite-4 case in `packages/core/test/vectors/kex-vectors.json`**, reproduced by `generate-kex-vectors.mjs` through `node:crypto`.
+- - -> It fixes, beside suite 3's inputs, both hellos listing 3 and 4, the initiator's ML-KEM-1024 decapsulation key as a 64-byte seed, and the ciphertext as an input, since `crypto.subtle` takes no encapsulation randomness from its caller.
+- - -> It records `ek_I` from the seed, `K_pq`, the 286-byte `FixedInfo` and its three blocks, the chaining key and confirmation key, and, for each request-encryption flag combination, the handshake hash, session key and both tags, with the schedule under a previous secret and the history proofs as suite 3's vectors record them.
+- - -> The module reproduces it by importing the seed (`importKey("raw-seed")`) and decapsulating the recorded ciphertext.
+- - -> **A published ML-KEM-1024 known answer**, from outside Alcove's code, checked against the platform's decapsulation, as the RFC 6979 key pair anchors P-256.
+- - -> **The browser run.**
+- - -> `apps/web/test/browser/kex.test.ts` runs the suite-4 case in real Chromium.
+- - -> **One test per rule above**: a share of 1,632 and of 1,634 bytes; an encapsulation key with a coefficient at or above `q` on each platform; a message 2 share of the other suite's length; a hello with 4 removed in transit, which fails both sides with the generic failure; the selections `[3]` against `[3, 4]` and `[3, 4]` against `[3, 4]`; a FIPS-variant hello listing 3 alone; a failed detection giving a hello listing 3 alone; no `encapsulateBits` or `decapsulateBits` call in a handshake, with `K_pq` reaching only its `MixKey`; and the four message sizes above, at the cap's test.

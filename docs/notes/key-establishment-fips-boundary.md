@@ -396,15 +396,15 @@ maintainer's direction of 2026-12-03 ([The open decision](#the-open-decision)).
 IR 8547 defines a hybrid key-establishment
 mode as a combination of two or more key-establishment schemes, and a shared
 secret key generated as specified in FIPS 203 "may be used as the value Z in the generic composite
-mode" (section 3.2.1, p. 11). Taking a hybrid ECDH and ML-KEM exchange is a
-wire-format change: the protocol-version tag changes, and peers on different
-tags fail closed rather than negotiate, as peers on the earlier `kex-v1` and
-`kex-v2` tags do
-([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange)). Two
-developments bear on the open decision below: an agency requirement for
-post-quantum or hybrid key establishment, and hybrid support maturing in both
-platforms' `crypto.subtle`, since reasons 1 and 5 above bind whatever primitive
-replaces this one.
+mode" (section 3.2.1, p. 11). The hybrid is key-exchange suite 4, P-256
+ECDH with ML-KEM-1024
+([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#suite-4-p-256-ecdh-with-ml-kem-1024)).
+It has a protocol-version tag of its own and is selected through the version
+hello, so a party whose runtime cannot offer it completes on suite 3 with one
+that can. Reasons 1 and 5 above bind its ML-KEM half to `crypto.subtle`, so
+which parties take it follows ML-KEM-1024 support in each runtime's
+`crypto.subtle`; its FIPS position is in
+[Suite 4 and the FIPS variant](#suite-4-and-the-fips-variant).
 
 ### Signatures: certificate and receipt, ECDSA over P-256
 
@@ -426,9 +426,12 @@ deadline for systems in its categories.
   Chromium and fails in the `-fips` image's validated module, Firefox, and
   Safari ([measurement](#ml-kem-and-ml-dsa-through-web-crypto-measured-2026-10-28)).
   The target parameter set is ML-DSA-87
-  ([The open decision](#the-open-decision)), which has been measured once,
-  in Node under certificate 5586's provider on linux/arm64
-  ([The dated wait](#the-dated-wait)), and nowhere else.
+  ([The open decision](#the-open-decision)). It passes in Node with the
+  default provider and in Chromium
+  ([the 2026-12-09 pass](#the-2026-12-09-pass-at-ml-kem-1024-and-ml-dsa-87)),
+  and in Node under certificate 5586's provider on linux/arm64
+  ([The dated wait](#the-dated-wait)). Firefox and Safari have not been
+  measured at it.
   SLH-DSA has not been measured.
 
 The signature plan is part of the open decision below.
@@ -658,8 +661,11 @@ runtime offers a single-call hybrid for ML-KEM-1024 with P-256: Node refuses
 `MLKEM1024-P256`, and Chromium refuses both NIST-curve hybrids. The ruled
 pairing would therefore be built, on those two runtimes, from separate ECDH
 and ML-KEM calls. Firefox and Safari were not measured in that pass, so the triggers
-above are unchanged. The hybrid key exchange and dual signing are
-reconsidered once every runtime passes.
+above are unchanged. The key exchange takes the hybrid wherever both parties'
+runtimes offer it, the maintainer's decision of 2026-12-09
+([The open decision](#the-open-decision)), so a trigger that fires moves that
+runtime's parties onto suite 4. Dual signing is reconsidered once every
+runtime passes.
 
 The signal to watch, as of 2026-10-29, is the
 [WebKit blog feed](https://webkit.org/feed/). Its "WebKit Features for Safari"
@@ -704,8 +710,13 @@ The measurement does not choose a plan. The maintainer's direction for each use,
 before the measurement, was:
 
 - **Key agreement.** Measure first, then decide on a hybrid P-256 and
-  ML-KEM exchange, at the parameter set below. The measurement is above, and
-  the decision has not been taken.
+  ML-KEM exchange, at the parameter set below. The measurement is above. On
+  2026-12-09 the maintainer decided to build the hybrid now for the pairs
+  whose runtimes both offer it, negotiated, in place of waiting until every
+  runtime passes. It is key-exchange suite 4
+  ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#suite-4-p-256-ecdh-with-ml-kem-1024)).
+  Parties that cannot offer it stay on suite 3, and their triggers under
+  [The dated wait](#the-dated-wait) stay on the quarterly check.
 - **Signatures.** Dual-sign with ECDSA and ML-DSA before release if ML-DSA
   works everywhere; otherwise a dated plan after the hybrid, before 2031.
   ML-DSA does not work everywhere, so the second branch applies. This note
@@ -745,6 +756,39 @@ part of it is taken. The reasons, each source read on 2026-12-03:
 - **Cost.** Keys, ciphertexts, and signatures are larger. The handshake runs
   once per exchange and a receipt is signed once per exchange, so the
   difference is immaterial to Alcove.
+
+### Suite 4 and the FIPS variant
+
+Suite 4 is marked not approved, so the `-fips` image's hello lists suite 3
+alone, and a FIPS-variant party completes on suite 3 with a party that offers
+suite 4
+([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#suite-4-p-256-ecdh-with-ml-kem-1024)).
+The reasons, and what stays open:
+
+- **The module serves no ML-KEM.** Under the image's fips-only configuration,
+  certificate 5438's module refuses ML-KEM: `generateKey` throws
+  ([the measurement](#ml-kem-and-ml-dsa-through-web-crypto-measured-2026-10-28)).
+  So the image could offer suite 4 only with its ML-KEM half taken from
+  outside the module.
+- **What the standards allow.** SP 800-56C Rev. 2 sets no restriction on how
+  the auxiliary secret `T` of a `Z || T` shared secret is generated
+  ([What the primary sources actually say](#what-the-primary-sources-actually-say)),
+  and IR 8547 section 3.2.1 (p. 11) allows that composite "even if T is
+  derived from an unapproved source (including a disallowed algorithm)".
+- **Suite 4 is not that composite.** Its ML-KEM secret is mixed by a second
+  derivation chained after the one over `Z`, which keeps `Z` in a
+  non-extractable key ([The build, 2026-10-31](#the-build-2026-10-31)). The
+  composite is one derivation over `Z || T`, so that permission does not
+  describe suite 4. Nothing is lost by it: this note claims no composition
+  for suite 3 either
+  ([What a scoped FIPS claim may and may not say](#what-a-scoped-fips-claim-may-and-may-not-say-about-key-establishment)).
+- **Open: whether the `-fips` image may offer suite 4 with an ML-KEM half from
+  outside its validated module.** That half would come from the default
+  provider loaded beside the module, or from a library, and either is an image
+  change measured on the host. It is the maintainer's to decide; until then
+  suite 4 stays not approved and the image runs suite 3. A swap to
+  certificate 5586's provider, whose validation covers ML-KEM-1024, is a
+  separate path, under [The dated wait](#the-dated-wait).
 
 ## Rotation moves to an independent secret
 
@@ -1025,8 +1069,9 @@ answered and what the build chose.
   key, because `MixKeyAndHash(psk)` precedes the `ee` step.
 - **Forward constraint.** `deriveKey` takes `Z` alone, so a later ML-KEM
   hybrid that derives over `Z || T` in one call would need `Z` in application
-  memory, or a second derivation chained after this one. The post-quantum
-  decision ([The open decision](#the-open-decision)) takes that up.
+  memory, or a second derivation chained after this one. Suite 4 takes the
+  second form: its ML-KEM secret is mixed into the chaining key after `ee`
+  ([Suite 4 and the FIPS variant](#suite-4-and-the-fips-variant)).
 
 ## Open questions
 
