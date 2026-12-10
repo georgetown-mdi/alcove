@@ -3352,10 +3352,10 @@ export class JobManager {
         stop,
       };
       const checked = await runPastedTermsPreview(childArgs);
-      if (checked.kind !== "preview") return checked;
-      if (stop.signal.aborted) return { kind: "failed" };
       if (!mountedConfigurationUnchanged(this.dataRoot, opened.source))
         return { kind: "configuration-changed" };
+      if (checked.kind !== "preview") return checked;
+      if (stop.signal.aborted) return { kind: "failed" };
       if (checked.previewDigest !== previewDigest)
         return {
           kind: "preview-changed",

@@ -628,6 +628,29 @@ describe("applying a pasted terms update to the opened configuration", () => {
     ]);
   });
 
+  test("an alcove.yaml rewritten from outside while the check runs answers configuration-changed, though the check refused", async () => {
+    const root = mountedRoot();
+    const log = path.join(scratchDir("log"), "apply.log");
+    const manager = managerFor(root, {
+      STUB_APPLY_LOG_FILE: log,
+      STUB_APPLY_EXIT_CODE: "64",
+      STUB_APPLY_STDERR: MAC_REFUSAL,
+      STUB_APPLY_DELAY_MS: "300",
+    });
+    manager.openMountedConfiguration();
+    const applying = manager.applyTermsUpdate(PASTED_REQUEST);
+    await waitFor(() => childrenLogged(log).length === 1, {
+      timeoutMs: 5000,
+      message: "the apply's check did not start",
+    });
+    fs.writeFileSync(
+      path.join(root, "alcove.yaml"),
+      documentText("2026-12-09"),
+    );
+    expect(await applying).toEqual({ kind: "configuration-changed" });
+    expect(childrenLogged(log)).toEqual(["dry-run"]);
+  });
+
   test("opens the written file again, so the next run and a save start from the partner's terms", async () => {
     const root = mountedRoot();
     const written = documentText("2026-12-09");
