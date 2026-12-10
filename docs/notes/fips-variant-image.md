@@ -639,7 +639,15 @@ key the base image holds.
 trust was placed in the bytes at pin time, so the signature is checked by hand
 when the values are resolved. No build runs any of this.
 
-The committed pair is v26.14.0, released 2026-11-30 and checked on 2026-12-07.
+The committed pair is v26.15.0, released 2026-12-07 and checked on 2026-12-10.
+Both hashes match the `SHASUMS256.txt` lines for the two tarballs the
+Dockerfile fetches, and `sha256sum -c` over the tarballs downloaded on the host
+passed for both. The signature on `SHASUMS256.txt` was not verified for this
+release, so this pair has the manifest's integrity check and not the
+provenance check the earlier pairs below have. Both architectures' image builds
+passed the committed `sha256sum -c` on 2026-12-10.
+
+The pair before it, v26.14.0, was checked on 2026-12-07, released 2026-11-30.
 Its `SHASUMS256.txt.sig` is an EdDSA signature made 2026-11-30 by
 `5BE8A3F6C8A5C01D106C0AD820B1A390B168D356` (Antoine du Hamel), a fingerprint
 listed under the Node.js releasers in `nodejs/node`'s README. The signature
@@ -651,7 +659,7 @@ Dockerfile fetches. `sha256sum` over the downloaded tarballs was checked on the
 host on 2026-12-07 and was not re-run with the signature check, and both
 architectures' image builds passed the committed `sha256sum -c` on 2026-12-07.
 
-The pair before it, v26.13.1, was checked on 2026-11-29. Its
+The pair before v26.14.0, v26.13.1, was checked on 2026-11-29. Its
 `SHASUMS256.txt.sig` is an EdDSA signature made 2026-11-11 by
 `5BE8A3F6C8A5C01D106C0AD820B1A390B168D356` (Antoine du Hamel), a fingerprint
 listed under the Node.js releasers in `nodejs/node`'s README. The key came from
@@ -661,7 +669,7 @@ verified as `Good signature` under `gpgv` against each separately. Both hashes
 also match `sha256sum` over the downloaded tarballs, and both architectures'
 image builds passed the committed `sha256sum -c` on 2026-11-29.
 
-The pair before that, v26.13.0, was checked on 2026-10-29. Its
+The pair before v26.13.1, v26.13.0, was checked on 2026-10-29. Its
 `SHASUMS256.txt.sig` is an RSA signature made 2026-10-28 by
 `C82FA3AE1CBEDC6BE46B9360C43CEC45C17AB93C` (Richard Lau), a fingerprint listed
 under the Node.js releasers in `nodejs/node`'s README. The signature verified as
