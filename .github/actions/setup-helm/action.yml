@@ -1,0 +1,28 @@
+# Installs the one Helm version CI renders and installs charts/alcove with:
+# static_checks.yaml, where scripts/helm-chart.test.mjs renders the chart
+# against the manifests docs/DEPLOYMENT.md prints, and image_smoke.yaml's
+# kubernetes_example job, which installs it on a kind cluster.
+#
+# Pinned with its checksum, which no update tool moves: bump both by hand,
+# from the release's own page (linux-amd64, the runners' platform).
+name: "Setup Helm"
+description: "Install the pinned Helm release and put it on the PATH"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install Helm
+      shell: bash
+      env:
+        HELM_VERSION: v4.3.3
+        HELM_SHA256: 6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656
+      run: |
+        set -euo pipefail
+        dir="$RUNNER_TEMP/helm"
+        mkdir -p "$dir"
+        archive="$dir/helm.tar.gz"
+        curl -fsSLo "$archive" "https://get.helm.sh/helm-$HELM_VERSION-linux-amd64.tar.gz"
+        echo "$HELM_SHA256  $archive" | sha256sum -c -
+        tar -xzf "$archive" -C "$dir" --strip-components 1 linux-amd64/helm
+        echo "$dir" >> "$GITHUB_PATH"
+        "$dir/helm" version --short

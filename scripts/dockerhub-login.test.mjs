@@ -50,7 +50,7 @@ const HUB_THROUGH_SCRIPT = new Map([
     "scripts/check-broker-front-logs.mjs runs the nginx image infra/broker/Dockerfile pins",
   ],
   [
-    "image_smoke.yaml kubernetes_example Apply the example and run two exchanges per identity",
+    "image_smoke.yaml kubernetes_example Apply the example and install the chart, per identity",
     "scripts/kubernetes-example-check.mjs creates a kind cluster, whose node image is on Docker Hub",
   ],
 ]);

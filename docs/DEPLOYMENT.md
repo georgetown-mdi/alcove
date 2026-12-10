@@ -726,7 +726,7 @@ On any platform:
 
 ### Kubernetes and OpenShift
 
-The CLI role runs on Kubernetes as a Job: one pod conducts one exchange and exits, and its exit code is the outcome. The manifests below provision the key file once with a Job, then run the exchange on a schedule with a CronJob. The console role is not covered.
+The CLI role runs on Kubernetes as a Job: one pod conducts one exchange and exits, and its exit code is the outcome. The manifests below provision the key file once with a Job, then run the exchange on a schedule with a CronJob. The same manifests install as a Helm chart ([Installing with Helm](#installing-with-helm)). The console role is not covered.
 
 **Not yet run on a real cluster.** The manifests are applied on every image change to a local kind cluster under the Pod Security `restricted` profile, once as the image's own user and once as an arbitrary uid with gid 0 ([TESTING.md](TESTING.md#kubernetes-example-check)). They have not yet been run on OpenShift or on a managed cluster, whose SCC admission and storage they have not met; confirm the key file's mode on yours, as below.
 
@@ -977,6 +977,88 @@ spec:
                 medium: Memory
                 sizeLimit: 16Mi
 ```
+
+### Installing with Helm
+
+The chart in `charts/alcove` renders the manifests in [Kubernetes and OpenShift](#kubernetes-and-openshift) from a values file, and everything that section says about them applies to it. With only the image and your configuration set, it renders those manifests field for field, apart from the labels it adds and the invitation Secret, which you create; a test holds the two together. The kind cluster check installs it under the same two identities ([TESTING.md](TESTING.md#kubernetes-example-check)).
+
+The chart is not yet published to a registry. Install it from a checkout of the release you run:
+
+```sh
+git clone --depth 1 --branch vX.Y.Z https://github.com/georgetown-mdi/alcove.git
+```
+
+#### A values file
+
+```yaml
+image:
+  tag: X.Y.Z
+  digest: sha256:... # the digest you verified
+schedule: "0 2 * * *"
+timeZone: America/New_York
+config:
+  alcoveYaml: |
+    # your alcove.yaml
+signing:
+  identitySecret: alcove-signing-identity
+keyVolume:
+  storageClassName: retained # a class whose reclaimPolicy is Retain
+resources:
+  limits:
+    memory: 4Gi
+```
+
+| Value | Default | What it sets |
+| --- | --- | --- |
+| `image.repository` | `docker.io/gumdi/alcove` | The image; `ghcr.io/georgetown-mdi/alcove` is the same release. |
+| `image.tag` | the chart's release | The image tag. |
+| `image.digest` | none | With it set, the pods name the image as `tag@digest` ([Admitting only the released image](#admitting-only-the-released-image)). |
+| `imagePullSecrets` | none | Secrets for pulling from a registry mirror. |
+| `schedule` | `0 2 * * *` | When the CronJob starts a run. |
+| `timeZone` | the cluster's | The time zone the schedule is read in. |
+| `suspend` | `false` | `true` keeps the CronJob from starting runs. |
+| `activeDeadlineSeconds` | `10800` | The bound on each run ([Batch behavior](#batch-behavior)). |
+| `config.alcoveYaml` | none | The content of your `alcove.yaml`. Set this or `config.existingConfigMap`. |
+| `config.existingConfigMap` | none | A ConfigMap you manage, holding `alcove.yaml`. |
+| `exchange.inputFile` | `/data/input.csv` | The input file, on the data volume. |
+| `exchange.resultsFolder` | `/data/results` | The results folder, on the data volume. |
+| `provisioning.enabled` | `false` | `true` renders the provisioning Job in place of the CronJob. |
+| `provisioning.invitationSecret` | `alcove-invitation` | The Secret holding your partner's invitation. |
+| `signing.identitySecret` | none | A Secret holding the signing identity, mounted read-only at `/run/signing` ([Mounting the signing identity](#mounting-the-signing-identity)). |
+| `keyVolume.existingClaim` | none | A claim you manage for the key file, used in place of the chart's. |
+| `keyVolume.storageClassName` | the cluster's default | The key claim's storage class. |
+| `keyVolume.accessModes` | `[ReadWriteOncePod]` | Use `[ReadWriteOnce]` where your storage class does not offer `ReadWriteOncePod`. |
+| `keyVolume.size` | `1Mi` | The key claim's size. |
+| `dataVolume.existingClaim` | none | A claim you manage for the input and results, used in place of the chart's. |
+| `dataVolume.storageClassName` | the cluster's default | The data claim's storage class. |
+| `dataVolume.accessModes` | `[ReadWriteOnce]` | The data claim's access modes. |
+| `dataVolume.size` | `1Gi` | The data claim's size. |
+| `podSecurityContext` | as in the manifests | The pod's security context. On OpenShift, set `podSecurityContext.fsGroup` to `null`. |
+| `resources` | none | Requests and limits; set `limits.memory` for the size of your exchange. |
+| `extraVolumes`, `extraVolumeMounts` | none | More volumes: a shared folder at the path `connection.path` names, or a Secret holding an `@`-file credential. |
+| `fullnameOverride` | the release name | The prefix of every object's name. |
+
+No value sets `backoffLimit`, `concurrencyPolicy`, `podFailurePolicy`, or the container's security settings. `backoffLimit` stays `0` because only exit 69 may be retried, and a retry after exit 73 conducts a second exchange ([Batch behavior](#batch-behavior)). A value the chart does not have is refused.
+
+#### Installing, provisioning, and scheduling
+
+Name the release `alcove`, so the objects take the names the manifests use, such as `alcove-key`.
+
+1. **Install, suspended**: `helm install alcove ./alcove/charts/alcove -f values.yaml --set suspend=true`. This creates the configuration, the two volumes, and the CronJob, which starts no run.
+2. **Put your input file on the data volume** at `exchange.inputFile`. If your process already writes to a claim of its own, set `dataVolume.existingClaim` to it instead, and start at step 3.
+3. **Put the invitation in a Secret**: `kubectl create secret generic alcove-invitation --from-file=invitation=./invitation.txt`. The invitation is never a value, because Helm keeps every revision's values in the namespace.
+4. **Provision**, while your partner runs its side: `helm upgrade alcove ./alcove/charts/alcove -f values.yaml --set provisioning.enabled=true`. This replaces the CronJob with the provisioning Job, so no scheduled run overlaps it. Watch it with `kubectl get job alcove-provision --watch`. If it fails, read its log, then run it again by upgrading once with `provisioning.enabled=false` and once more with `true`; it refuses to run when a key file is already there.
+5. **Schedule**: once the Job completes, `helm upgrade alcove ./alcove/charts/alcove -f values.yaml`. This removes the Job and creates the CronJob, running on schedule. Delete the Secret: `kubectl delete secret alcove-invitation`.
+
+Later upgrades leave the key file as the last run left it.
+
+#### The key volume
+
+The chart never writes the key file: the provisioning Job's `alcove exchange --invitation` writes it, and every run after it rotates the token in place. The chart holds no key object, only the claim the file lives on, and that claim is annotated `helm.sh/resource-policy: keep`:
+
+- **`helm uninstall` leaves it**, and deletes the CronJob, the configuration, and the data claim the chart created. Keep your results apart by setting `dataVolume.existingClaim`.
+- **A reinstall under the same release name takes it back.** Under another name the chart creates an empty claim, and the first run stops at the missing key file (exit 64); set `keyVolume.existingClaim` to the kept claim instead.
+- **The claim's volume still follows its reclaim policy** once the claim itself is deleted, so give it a storage class whose `reclaimPolicy` is `Retain`, as for the manifests ([Volumes](#volumes)).
 
 ### Admitting only the released image
 

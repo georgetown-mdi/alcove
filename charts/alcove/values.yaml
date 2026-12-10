@@ -1,0 +1,88 @@
+# One scheduled exchange run by the command line app: the manifests in
+# docs/DEPLOYMENT.md, Kubernetes and OpenShift, rendered from these values.
+
+image:
+  repository: docker.io/gumdi/alcove
+  # Empty: the release this chart was published with (its appVersion).
+  tag: ""
+  # The image's digest, sha256:..., to run the manifest you verified
+  # (docs/RELEASES.md, Build provenance). Set, the image is named tag@digest.
+  digest: ""
+
+# Secrets for pulling from a registry mirror, as [{name: my-mirror}].
+imagePullSecrets: []
+
+# When the CronJob starts a run, in cron syntax.
+schedule: "0 2 * * *"
+# The time zone the schedule is read in, such as America/New_York. Empty: the
+# controller manager's.
+timeZone: ""
+# true creates the CronJob without starting scheduled runs.
+suspend: false
+# Bounds each run. Keep it above --peer-timeout plus inactivity_timeout_ms (two
+# hours by default on sftp and filedrop) plus the time your data takes.
+activeDeadlineSeconds: 10800
+
+config:
+  # The content of your alcove.yaml. Set this or existingConfigMap.
+  alcoveYaml: ""
+  # An existing ConfigMap holding alcove.yaml under the key alcove.yaml.
+  existingConfigMap: ""
+
+exchange:
+  # Both are on the data volume, mounted at /data.
+  inputFile: /data/input.csv
+  resultsFolder: /data/results
+
+provisioning:
+  # true renders the one-time provisioning Job in place of the CronJob: it
+  # writes the key file from your partner's invitation and conducts the first
+  # exchange. Set it back to false once that Job completes.
+  enabled: false
+  # The Secret you create holding the invitation under the key invitation.
+  invitationSecret: alcove-invitation
+
+signing:
+  # An existing Secret holding the signing identity, mounted read-only at
+  # /run/signing. Name the file in alcove.yaml with signing.identity_file.
+  identitySecret: ""
+
+# The key file's own volume. The chart never writes the key file: the
+# provisioning Job's `alcove exchange --invitation` does, and every run after it
+# rotates the token in place. The claim is kept on `helm uninstall`.
+keyVolume:
+  # An existing claim to use instead of the one the chart creates.
+  existingClaim: ""
+  # Empty: the cluster's default storage class. Prefer a class whose
+  # reclaimPolicy is Retain.
+  storageClassName: ""
+  accessModes: [ReadWriteOncePod]
+  size: 1Mi
+
+# The input file and the results folder. The claim the chart creates is
+# deleted on `helm uninstall`; set existingClaim to keep your data apart.
+dataVolume:
+  existingClaim: ""
+  storageClassName: ""
+  accessModes: [ReadWriteOnce]
+  size: 1Gi
+
+podSecurityContext:
+  runAsNonRoot: true
+  # OpenShift: set to null, and its SCC assigns one from the namespace's range.
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+# Requests and limits for the container. The CLI reads the memory limit and
+# refuses a run that needs more before it connects.
+resources: {}
+
+# More volumes and their mounts: a shared folder for a filedrop exchange, at
+# the path connection.path names, or a Secret holding an @-file credential.
+extraVolumes: []
+extraVolumeMounts: []
+
+# Replaces the release-derived prefix of every object's name.
+fullnameOverride: ""

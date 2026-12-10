@@ -95,6 +95,9 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+      # scripts/helm-chart.test.mjs among the checks below renders the chart
+      # with helm, and skips every rendering leg without it.
+      - uses: ./.github/actions/setup-helm
       # Every repo-wide guard, driven from the one list in
       # scripts/run-checks.mjs: a line per check saying what it holds, with each
       # check's reasoning reached from its script header. `npm run check:all` is

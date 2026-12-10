@@ -10,3 +10,5 @@ dist
 *.gen.ts
 *.md
 docs
+# Go templates, which are not YAML until helm renders them.
+charts/*/templates

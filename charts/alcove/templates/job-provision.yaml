@@ -1,0 +1,10 @@
+{{- if .Values.provisioning.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "alcove.fullname" . }}-provision
+  labels:
+    {{- include "alcove.labels" . | nindent 4 }}
+spec:
+  {{- include "alcove.jobSpec" (dict "root" . "provision" true) | nindent 2 }}
+{{- end }}

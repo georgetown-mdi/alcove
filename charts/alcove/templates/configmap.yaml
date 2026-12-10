@@ -1,0 +1,10 @@
+{{- if and .Values.config.alcoveYaml (not .Values.config.existingConfigMap) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "alcove.configMapName" . }}
+  labels:
+    {{- include "alcove.labels" . | nindent 4 }}
+data:
+  {{- dict "alcove.yaml" .Values.config.alcoveYaml | toYaml | nindent 2 }}
+{{- end }}

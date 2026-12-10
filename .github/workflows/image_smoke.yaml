@@ -16,7 +16,8 @@ name: Image Smoke
 # A second job drives the restricted-egress recipe docs/DEPLOYMENT.md hands the
 # operator. It needs Docker and root on the same machine, which is what puts it
 # here rather than anywhere else, and its own comment carries the rest. Another
-# applies the doc's Kubernetes manifests to a kind cluster.
+# applies the doc's Kubernetes manifests to a kind cluster, and installs the
+# Helm chart that renders them.
 #
 # The pull-request trigger is scoped by path to changes that can affect an
 # image. If this is made a required status check, configure branch protection so
@@ -70,8 +71,10 @@ on:
       - "scripts/list-node-modules-packages.mjs"
       # The bind-mount and arbitrary-uid smoke steps wait on their two exchange halves through this.
       - "scripts/wait-container-pair.mjs"
-      # The Kubernetes example job runs this check.
+      # The Kubernetes example job runs this check, which installs this chart.
       - "scripts/kubernetes-example-check.mjs"
+      - "charts/**"
+      - ".github/actions/setup-helm/**"
       # Both legs run a real exchange over these two synthetic inputs, so a
       # change to their schema breaks it here rather than in a release build.
       - "test_data/**"
@@ -1624,14 +1627,17 @@ jobs:
   # exchange. This job applies them, read out of the doc, to a kind cluster
   # under the Pod Security "restricted" profile, once as the image's own user
   # and once as a random uid with gid 0, and runs two exchanges and
-  # `alcove doctor mount` through each, every pod on a read-only root.
+  # `alcove doctor mount` through each, every pod on a read-only root. Under
+  # the same two identities it then installs the Helm chart in charts/alcove,
+  # which renders those manifests, and runs three exchanges through it around
+  # an upgrade, then uninstalls and reinstalls it, holding the key file in place.
   # It runs the default image the smoke job built, as the job above does.
   kubernetes_example:
-    name: Apply the documented Kubernetes example
+    name: Apply the documented Kubernetes example and chart
     needs: smoke
     if: ${{ !cancelled() }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
     env:
@@ -1681,7 +1687,9 @@ jobs:
           chmod +x "$bin/kind" "$bin/kubectl"
           echo "$bin" >> "$GITHUB_PATH"
 
-      - name: Apply the example and run two exchanges per identity
+      - uses: ./.github/actions/setup-helm
+
+      - name: Apply the example and install the chart, per identity
         run: node scripts/kubernetes-example-check.mjs alcove:smoke
 
   # What `ghcr.io/georgetown-mdi/alcove:latest` -- the image an operator's launcher pulls --

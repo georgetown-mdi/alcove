@@ -6,9 +6,12 @@ import { parseAllDocuments } from "yaml";
 
 import { publishedCertificatePair } from "./check-release-signing.mjs";
 import {
+  chartValues,
   exampleManifests,
   hardeningGaps,
+  imageValues,
   jsonDocuments,
+  readBackFailures,
   scratchOf,
 } from "./kubernetes-example-check.mjs";
 
@@ -112,6 +115,69 @@ describe("jsonDocuments", () => {
       { x: 1 },
       { y: 2 },
     ]);
+  });
+});
+
+describe("imageValues", () => {
+  it("splits a tag off the repository, a registry port aside", () => {
+    expect(imageValues("alcove:smoke")).toEqual({
+      repository: "alcove",
+      tag: "smoke",
+    });
+    expect(imageValues("localhost:5000/alcove/cli:1.2.3")).toEqual({
+      repository: "localhost:5000/alcove/cli",
+      tag: "1.2.3",
+    });
+    expect(imageValues("localhost:5000/alcove")).toEqual({
+      repository: "localhost:5000/alcove",
+      tag: "latest",
+    });
+  });
+
+  it("refuses a digest reference", () => {
+    expect(() => imageValues(`alcove@sha256:${"0".repeat(64)}`)).toThrow(
+      /by tag/,
+    );
+  });
+});
+
+describe("chartValues", () => {
+  it("passes the identity through as the pod security context", () => {
+    const identity = {
+      podSecurityContext: { runAsUser: 1234, runAsGroup: 0, fsGroup: 1234 },
+    };
+    const values = chartValues("alcove:smoke", "a: 1\n", identity);
+    expect(values.podSecurityContext).toBe(identity.podSecurityContext);
+    expect(values.suspend).toBe(true);
+    expect(values.config).toEqual({ alcoveYaml: "a: 1\n" });
+    expect(values.extraVolumeMounts).toEqual([
+      { name: "drop", mountPath: "/drop" },
+    ]);
+  });
+});
+
+describe("readBackFailures", () => {
+  const good = {
+    key: "key 600 1000",
+    digest: "digest abc",
+    results: [11, 11],
+    root: "root: touch: /work/.root-probe: Read-only file system",
+  };
+
+  it("finds none in a read-back that meets every expectation", () => {
+    expect(readBackFailures(good, 1000, 2)).toEqual([]);
+  });
+
+  it("names a writable root, a loose key file, and a missing result", () => {
+    const failures = readBackFailures(
+      { ...good, key: "key 660 1000", results: [11], root: undefined },
+      1000,
+      2,
+    );
+    expect(failures).toHaveLength(3);
+    expect(failures[0]).toMatch(/read-only file system/);
+    expect(failures[1]).toMatch(/mode 600 owned by uid 1000/);
+    expect(failures[2]).toMatch(/expected 2 of 11/);
   });
 });
 
