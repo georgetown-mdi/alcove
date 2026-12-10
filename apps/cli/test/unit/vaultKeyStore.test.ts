@@ -1,5 +1,5 @@
 import { serializeKeyFile, UsageError } from "@alcove/core";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import {
   KeyStoreWriteConflictError,
@@ -383,30 +383,80 @@ test("read failure: Vault's text is checked for a sent value before it is shorte
   expect(err.message).not.toContain("eyJxxxx");
 });
 
-test("read failure: an unreachable server exits 69 and is named with the system error code under the failed fetch", async () => {
-  const store = vaultKeyStore(
+function storeFailingWith(fetchFn: typeof fetch) {
+  return vaultKeyStore(
     {
       backend: "vault",
       address: ADDRESS,
       path: "alcove/agency-b",
       auth: { method: "kubernetes", role: "alcove-agency-b" },
     },
-    {
-      fetch: () =>
-        Promise.reject(
-          new TypeError("fetch failed", {
-            cause: { code: "UNABLE_TO_VERIFY_LEAF_SIGNATURE" },
-          }),
-        ),
-      readServiceAccountToken: () => SERVICE_ACCOUNT_TOKEN,
-    },
+    { fetch: fetchFn, readServiceAccountToken: () => SERVICE_ACCOUNT_TOKEN },
   );
-  const err = await failureOf(() => store.load());
-  expect(exitCodeForError(err)).toBe(69);
-  expect(err.message).toBe(
-    `could not reach Vault at ${ADDRESS}: fetch failed ` +
-      "(UNABLE_TO_VERIFY_LEAF_SIGNATURE). Check the Vault address, and that " +
-      "this pod can reach it.",
-  );
-  expect(keyStoreFailureOf(err)?.cause).toBe("unreachable");
+}
+
+const UNREACHABLE_STEP =
+  "Check the Vault address, and that this pod can reach it";
+const TRUST_CA_STEP =
+  "Trust the CA that signed Vault's certificate: name its certificate file " +
+  "in the NODE_EXTRA_CA_CERTS environment variable";
+
+test.each([
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+])(
+  "read failure: a certificate no trusted CA signed (%s) names the CA step",
+  async (code) => {
+    const store = storeFailingWith(() =>
+      Promise.reject(new TypeError("fetch failed", { cause: { code } })),
+    );
+    const err = await failureOf(() => store.load());
+    expect(exitCodeForError(err)).toBe(69);
+    expect(err.message).toBe(
+      `could not reach Vault at ${ADDRESS}: fetch failed (${code}). ${TRUST_CA_STEP}.`,
+    );
+    expect(keyStoreFailureOf(err)?.cause).toBe("untrusted-certificate");
+  },
+);
+
+test.each([
+  ["a refused connection", "ECONNREFUSED"],
+  ["a hostname the certificate does not name", "ERR_TLS_CERT_ALTNAME_INVALID"],
+  ["an expired certificate", "CERT_HAS_EXPIRED"],
+])(
+  "read failure: %s is unreachable, with its system error code",
+  async (_name, code) => {
+    const store = storeFailingWith(() =>
+      Promise.reject(new TypeError("fetch failed", { cause: { code } })),
+    );
+    const err = await failureOf(() => store.load());
+    expect(exitCodeForError(err)).toBe(69);
+    expect(err.message).toBe(
+      `could not reach Vault at ${ADDRESS}: fetch failed (${code}). ${UNREACHABLE_STEP}.`,
+    );
+    expect(keyStoreFailureOf(err)?.cause).toBe("unreachable");
+  },
+);
+
+test("read failure: a timeout is unreachable even where the abort carries a trust code", async () => {
+  const timeout = vi
+    .spyOn(AbortSignal, "timeout")
+    .mockReturnValue(AbortSignal.abort());
+  try {
+    const store = storeFailingWith(() =>
+      Promise.reject(
+        new TypeError("fetch failed", {
+          cause: { code: "UNABLE_TO_VERIFY_LEAF_SIGNATURE" },
+        }),
+      ),
+    );
+    const err = await failureOf(() => store.load());
+    expect(err.message).toBe(
+      `could not reach Vault at ${ADDRESS}: no answer within 15 seconds. ${UNREACHABLE_STEP}.`,
+    );
+    expect(keyStoreFailureOf(err)?.cause).toBe("unreachable");
+  } finally {
+    timeout.mockRestore();
+  }
 });

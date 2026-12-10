@@ -78,6 +78,24 @@ function causeCode(err: Error): string {
     : "";
 }
 
+// The codes Node's fetch reports for a server certificate no trusted CA
+// signed, measured against a local https server: a self-signed certificate, a
+// leaf of an untrusted CA, and a chain ending in that CA's own certificate. A
+// hostname mismatch or an expired certificate has other codes and is not a
+// trust failure.
+const CERTIFICATE_TRUST_CODES: ReadonlySet<unknown> = new Set([
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+]);
+
+function isCertificateTrustFailure(err: unknown): boolean {
+  const cause = err instanceof Error ? err.cause : undefined;
+  return CERTIFICATE_TRUST_CODES.has(
+    (cause as { code?: unknown } | undefined)?.code,
+  );
+}
+
 function errorsOf(body: unknown): string[] {
   if (typeof body !== "object" || body === null) return [];
   const errors = (body as Record<string, unknown>)["errors"];
@@ -176,7 +194,9 @@ export function vaultKeyStore(
           : String(err);
       throw vaultFailure(
         Error,
-        "unreachable",
+        !signal.aborted && isCertificateTrustFailure(err)
+          ? "untrusted-certificate"
+          : "unreachable",
         `could not reach Vault at ${base}: ${why}`,
       );
     }

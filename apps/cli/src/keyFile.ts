@@ -35,7 +35,9 @@ import type {
 import type { KeyStore } from "./keyStore";
 import {
   keyStoreWords,
+  newInvitationRemedy,
   sentenceStart,
+  VAULT_RE_INVITE_CLAUSE,
   type KeyStoreKind,
 } from "./keyStoreWords";
 
@@ -424,7 +426,7 @@ export function rotationInFlightNotice(
     `may have saved a secret this ${noun} does not hold. ` +
     "If this run fails authentication or never meets your partner, " +
     "the two of you probably hold different secrets. " +
-    `${NEW_INVITATION_REMEDY} See ${OUT_OF_SYNC_TOKENS_DOC_URL} for how. ` +
+    `${newInvitationRemedy(store.kind)} See ${OUT_OF_SYNC_TOKENS_DOC_URL} for how. ` +
     "If neither of you had a run stop partway, confirm with " +
     "your partner over a channel you trust before asking for a new " +
     "invitation."
@@ -455,8 +457,8 @@ const ALREADY_PROVISIONED_REMEDY: { readonly [K in KeyStoreKind]: string } = {
   vault:
     "because it already holds a key. After the first exchange the shared " +
     "secret rotates, so the original invitation can no longer establish a " +
-    "valid key. To provision it again, delete the secret. " +
-    `${NEW_INVITATION_REMEDY} Or drop --invitation to run with the stored key.`,
+    `valid key. To provision it again, ${VAULT_RE_INVITE_CLAUSE}. ` +
+    "Or drop --invitation to run with the stored key.",
 };
 
 /**

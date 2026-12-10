@@ -21,7 +21,11 @@ import {
   type KeyFile,
 } from "../keyFile";
 import { fileKeyStore, type KeyStore } from "../keyStore";
-import { keyStoreWords, type KeyStoreKind } from "../keyStoreWords";
+import {
+  keyStoreWords,
+  VAULT_RE_INVITE_CLAUSE,
+  type KeyStoreKind,
+} from "../keyStoreWords";
 import { vaultKeyStore } from "../vaultKeyStore";
 import {
   connectionOverridesFrom,
@@ -161,9 +165,7 @@ const EXPIRED_SECRET_REMEDY: { readonly [K in KeyStoreKind]: string } = {
     "is recreated.",
   vault:
     " and cannot be used; no exchange was attempted. Both parties must " +
-    "re-invite to establish a new shared secret: delete the secret, then " +
-    "run 'alcove exchange --invitation INVITATION' with a new invitation " +
-    "from your partner to store its key there.",
+    `re-invite to establish a new shared secret: ${VAULT_RE_INVITE_CLAUSE}.`,
 };
 
 /** The refusal for a configuration that fails exchange-spec validation. */

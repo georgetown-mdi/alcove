@@ -76,6 +76,7 @@ import {
   keyFileWriteFailure,
   markArrivalWait,
   markKeyFileSavedConfigNotWritten,
+  markKeyStoreKind,
   missingReceiptWarning,
   type ArrivalWait,
   type KeyFileSavedConfigNotWritten,
@@ -2592,6 +2593,7 @@ export async function runProtocol(
         auth.saveKeyFileExclusively !== true &&
         auth.keyFileWrittenThisRun !== true,
     });
+    if (auth !== null) markKeyStoreKind(err, auth.keyStore.kind);
     // Only the online invite and accept pass an online setup.
     markTermsRefusalRun(
       err,

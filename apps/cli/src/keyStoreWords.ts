@@ -1,4 +1,9 @@
-import { annotate, annotationKey, annotationOf } from "@alcove/core";
+import {
+  annotate,
+  annotationKey,
+  annotationOf,
+  NEW_INVITATION_REMEDY,
+} from "@alcove/core";
 
 /** Which store a run keeps its key in. */
 export type KeyStoreKind = "file" | "vault";
@@ -20,7 +25,12 @@ export class KeyStoreWriteConflictError extends Error {
  * for that cause.
  */
 export type KeyStoreFailureCause =
-  "conflict" | "sign-in" | "policy" | "unreachable" | "other";
+  | "conflict"
+  | "sign-in"
+  | "policy"
+  | "untrusted-certificate"
+  | "unreachable"
+  | "other";
 
 const KEY_STORE_FAILURE = annotationKey<{
   cause: KeyStoreFailureCause;
@@ -50,9 +60,32 @@ const VAULT_STEPS: { readonly [C in KeyStoreFailureCause]: string } = {
   conflict: "Stop the other copy of this exchange",
   "sign-in": "Check that the Vault role is bound to this pod's service account",
   policy: "Check that the Vault policy grants read and update on the secret",
+  "untrusted-certificate":
+    "Trust the CA that signed Vault's certificate: name its certificate " +
+    "file in the NODE_EXTRA_CA_CERTS environment variable",
   unreachable: "Check the Vault address, and that this pod can reach it",
   other: "Check the key_store address, mount and path",
 };
+
+/**
+ * The step to start again on a Vault run, as a clause after a colon: the
+ * secret holds the run's key, so a new invitation is stored there by
+ * `alcove exchange`, not written to a key file by `alcove invite`.
+ */
+export const VAULT_RE_INVITE_CLAUSE =
+  "delete the secret, then run 'alcove exchange --invitation INVITATION' " +
+  "with a new invitation from your partner to store its key there";
+
+/**
+ * The step for a shared secret no exchange can use, on a run whose key is in a
+ * store of `kind`: {@link NEW_INVITATION_REMEDY} for the key file, and for
+ * Vault the step {@link VAULT_RE_INVITE_CLAUSE} gives.
+ */
+export function newInvitationRemedy(kind: KeyStoreKind = "file"): string {
+  return kind === "vault"
+    ? `${sentenceStart(VAULT_RE_INVITE_CLAUSE)}.`
+    : NEW_INVITATION_REMEDY;
+}
 
 /** The step a Vault failure of `cause` names. */
 export function vaultStep(cause: KeyStoreFailureCause): string {
