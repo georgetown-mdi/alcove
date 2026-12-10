@@ -256,7 +256,7 @@ Each item read in Alcove's source on the branch this note landed on.
   georgetown-mdi/OpenMinedPSI#32 ("Spike, do not merge: P-384 masking
   suite"), head `7dca9a858b5f131f1b57eb18a27ac764e13c8bcb`. Fork CI run
   48638593859 passed on it. The harness is one further commit on the branch,
-  `d22f25e`, local and not pushed, adding only `curve-bench.mjs` and the
+  `d22f25e`, adding only `curve-bench.mjs` and the
   bench-only module target; the bench box ran it before a formatting pass
   that rewrapped one line.
 - **Native addon.** The `prebuild-linux-x64-glibc` artifact,
