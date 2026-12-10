@@ -70,7 +70,7 @@ No worker is created from a `blob:` URL: the three workers load from `/assets/`,
 - **The policy.** `'unsafe-eval'` is dropped; `'wasm-unsafe-eval'` and the hash source stay.
 
 The measurement repeated the first one's exchange and sweep through `apps/web/test/integration/contentSecurityPolicyExchange.test.ts`, against a branch build of the fork (commit `bb71a72`, run [42955257319](https://github.com/georgetown-mdi/OpenMinedPSI/actions/runs/42955257319)) installed in a staging checkout.
-The vendored engine, `2.0.6-alcove.3`, is the `master` build of the merged fork change (fork commit `78cf78142`, run [42967308533](https://github.com/georgetown-mdi/OpenMinedPSI/actions/runs/42967308533)).
+The engine vendored then, `2.0.6-alcove.3`, was the `master` build of the merged fork change (fork commit `78cf78142`, run [42967308533](https://github.com/georgetown-mdi/OpenMinedPSI/actions/runs/42967308533)).
 The exchange and sweep under the shipped policy, and `npm run check:vectors`, were run again against that tarball as installed, with no report and no vector change.
 The timing below is the branch build's.
 
