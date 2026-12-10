@@ -145,7 +145,7 @@ function removeQuietly(filePath: string): void {
 
 /** Create `filePath` owner-only, failing when anything is at the name. A file
  * this call created is removed when its write fails. */
-function createOwnerOnly(filePath: string, content: Buffer): void {
+export function createOwnerOnly(filePath: string, content: Buffer): void {
   const fd = fs.openSync(filePath, "wx", JOB_FILE_MODE);
   try {
     try {

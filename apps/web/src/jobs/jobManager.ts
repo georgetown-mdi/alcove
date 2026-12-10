@@ -84,6 +84,8 @@ import {
   composeWebrtcConfigDocument,
 } from "./intentConfig";
 import { latestRunStampIn, runArtifactPaths } from "./runArtifacts";
+import { readTermsUpdateFile, writeTermsUpdateFile } from "./termsUpdateFile";
+import { runPastedTermsApply, runPastedTermsPreview } from "./pastedTermsApply";
 import { readJobFolderContents } from "./jobFolder";
 import { resolveAuthoredSignalingServer } from "./signalingServer";
 import { runAcceptChild } from "./acceptChild";
@@ -175,6 +177,17 @@ import type {
   JobWebrtcExchangeIntent,
 } from "@jobContract/intentSchemas";
 
+import type {
+  JobTermsApplyRequest,
+  TermsUpdateFileAnswer,
+  TermsUpdateFileStatus,
+  TermsUpdatePreview,
+  TermsUpdateSource,
+} from "@jobContract/termsUpdate";
+import type {
+  PastedTermsApplyChildResult,
+  PastedTermsPreviewChildResult,
+} from "./pastedTermsApply";
 import type { TermsProposalApplyResult } from "./termsProposal";
 import type { TermsUpdateChildResult } from "./termsUpdateChild";
 
@@ -400,11 +413,55 @@ export class TermsUpdateBusyError extends Error {
  * nothing ran -- `busy` while another request holds the working folder's
  * files, `exchange-running` while a run is starting or its child has not
  * exited, and `configuration-changed` where the file is not the one this
- * console opened.
+ * console opened. A made update also states the file in the working folder
+ * it was written to, or why it could not be.
  */
 export type TermsUpdateMakeResult =
-  | TermsUpdateChildResult
+  | Exclude<TermsUpdateChildResult, { kind: "made" }>
+  | (Extract<TermsUpdateChildResult, { kind: "made" }> & {
+      file: TermsUpdateFileAnswer;
+    })
   | { kind: "busy" | "exchange-running" | "configuration-changed" };
+
+/**
+ * How applying a terms update a preview listed to the opened configuration
+ * ended ({@link JobManager.applyTermsUpdate}): the apply child's own result;
+ * the check just before it where that check did not list the changes, and
+ * `preview-changed`, with the list it did, where it listed others than the
+ * preview sent; or why nothing ran, as for {@link TermsUpdateMakeResult}.
+ */
+export type PastedTermsApplyResult =
+  | PastedTermsApplyChildResult
+  | Exclude<PastedTermsPreviewChildResult, { kind: "preview" }>
+  | {
+      kind: "preview-changed";
+      preview: TermsUpdatePreview;
+      previewDigest: string;
+      update: string;
+    }
+  | { kind: "busy" | "exchange-running" | "configuration-changed" };
+
+/**
+ * How previewing a terms update the operator pasted or chose against the
+ * opened configuration ended ({@link JobManager.previewTermsUpdate}): the
+ * child's own result, a listed preview with the text it checked, or why
+ * nothing ran or its answer no longer holds, as for
+ * {@link PastedTermsApplyResult}, and for a chosen file, where its name holds
+ * none the console offers or one longer than an update can be
+ * ({@link TermsUpdateFileStatus}).
+ */
+export type PastedTermsPreviewResult =
+  | Exclude<PastedTermsPreviewChildResult, { kind: "preview" }>
+  | (Extract<PastedTermsPreviewChildResult, { kind: "preview" }> & {
+      update: string;
+    })
+  | {
+      kind:
+        | TermsUpdateFileStatus
+        | "busy"
+        | "exchange-running"
+        | "configuration-changed";
+    };
 
 /** The message reaching the operator when a save finds an exchange in the
  * console's slot. */
@@ -3215,19 +3272,16 @@ export class JobManager {
    * `linkage_terms.payload.send`), the configuration is opened again from
    * the new bytes, so a later save, apply or run is not refused as changed;
    * an open that refuses them leaves nothing opened, and the next of those
-   * asks for the file to be opened again.
+   * asks for the file to be opened again. A made update is written to a new
+   * file in the working folder ({@link writeTermsUpdateFile}); a write that
+   * fails leaves the update made, and its answer says why.
    *
    * @throws {ConsoleShuttingDownError} after {@link shutdown}.
    */
   async makeTermsUpdate(): Promise<TermsUpdateMakeResult> {
     if (this.shuttingDown) throw new ConsoleShuttingDownError();
     if (this.workingFolderFilesHolder() !== undefined) return { kind: "busy" };
-    const running = this.activeSlotRecord();
-    if (
-      this.slot?.phase === "starting" ||
-      (running !== null && running.terminal === null)
-    )
-      return { kind: "exchange-running" };
+    if (this.exchangeRunning()) return { kind: "exchange-running" };
     const opened = this.openedConfiguration;
     if (
       opened === undefined ||
@@ -3246,18 +3300,160 @@ export class JobManager {
         ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
         stop,
       });
-      if (
-        result.kind === "made" &&
-        !mountedConfigurationUnchanged(this.dataRoot, opened.source)
-      ) {
-        try {
-          this.openMountedConfiguration();
-        } catch (error) {
-          if (!(error instanceof ConfigurationLoadRefusedError)) throw error;
-        }
-      }
+      if (result.kind !== "made") return result;
+      this.reopenWhereWritten(opened.source);
+      return {
+        ...result,
+        file: writeTermsUpdateFile(this.dataRoot, result.update, new Date()),
+      };
+    });
+  }
+
+  /**
+   * Apply the text of a terms update a preview listed, pasted or read from
+   * a chosen file, to the opened configuration by running `alcove apply` on
+   * the working folder's `alcove.yaml` and `.alcove.key`
+   * ({@link runPastedTermsApply}), which reads, checks and applies it; the
+   * console passes the text on unread. It runs as the run's proposal apply
+   * does, under the same claim on those files ({@link applyTermsProposal}),
+   * and nothing runs under the conditions {@link makeTermsUpdate} refuses.
+   * Under that claim, the update is first checked again as
+   * {@link previewTermsUpdate} checks it, and applied only where that check
+   * prints the line whose digest the request sent: a file changed since the
+   * preview answers `preview-changed` with the new list. An applied update
+   * is opened again from the written file, as a made update is.
+   *
+   * @throws {ConsoleShuttingDownError} after {@link shutdown}.
+   */
+  async applyTermsUpdate({
+    update,
+    previewDigest,
+  }: JobTermsApplyRequest): Promise<PastedTermsApplyResult> {
+    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    if (this.workingFolderFilesHolder() !== undefined) return { kind: "busy" };
+    if (this.exchangeRunning()) return { kind: "exchange-running" };
+    const opened = this.openedConfiguration;
+    if (
+      opened === undefined ||
+      !mountedConfigurationUnchanged(this.dataRoot, opened.source)
+    )
+      return { kind: "configuration-changed" };
+    const configPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.config);
+    const keyPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.key);
+    if (configPath === null || keyPath === null) return { kind: "failed" };
+    return this.runSingleFlight("termsApply", async (stop) => {
+      const childArgs = {
+        binaryPath: this.binaryPath,
+        configPath,
+        keyPath,
+        update,
+        cwd: this.dataRoot,
+        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
+        stop,
+      };
+      const checked = await runPastedTermsPreview(childArgs);
+      if (!mountedConfigurationUnchanged(this.dataRoot, opened.source))
+        return { kind: "configuration-changed" };
+      if (checked.kind !== "preview") return checked;
+      if (stop.signal.aborted) return { kind: "failed" };
+      if (checked.previewDigest !== previewDigest)
+        return {
+          kind: "preview-changed",
+          preview: checked.preview,
+          previewDigest: checked.previewDigest,
+          update,
+        };
+      const result = await runPastedTermsApply(childArgs);
+      if (result.kind === "applied") this.reopenWhereWritten(opened.source);
       return result;
     });
+  }
+
+  /**
+   * What a terms update the operator pasted or chose would change in the
+   * opened configuration, from `alcove apply --dry-run` on the working
+   * folder's `alcove.yaml` and `.alcove.key` ({@link runPastedTermsPreview}),
+   * which checks it as {@link applyTermsUpdate}'s child does and writes
+   * nothing. A chosen file is read once ({@link readTermsUpdateFile}) and its
+   * text checked as a paste is; a listed preview states the text it checked,
+   * which an apply of it sends. It takes no claim on those files, so previews
+   * run beside each other, but it is refused under the conditions that apply
+   * is, a write to the files included, and a file changed while it ran makes
+   * its answer `configuration-changed`. Aborting `requestSignal` stops the
+   * child as a shutdown does.
+   *
+   * @throws {ConsoleShuttingDownError} after {@link shutdown}.
+   */
+  async previewTermsUpdate(
+    source: TermsUpdateSource,
+    requestSignal?: AbortSignal,
+  ): Promise<PastedTermsPreviewResult> {
+    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    if (this.workingFolderFilesHolder() !== undefined) return { kind: "busy" };
+    if (this.exchangeRunning()) return { kind: "exchange-running" };
+    const opened = this.openedConfiguration;
+    if (
+      opened === undefined ||
+      !mountedConfigurationUnchanged(this.dataRoot, opened.source)
+    )
+      return { kind: "configuration-changed" };
+    const configPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.config);
+    const keyPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.key);
+    if (configPath === null || keyPath === null) return { kind: "failed" };
+    const text =
+      source.kind === "pasted"
+        ? { kind: "text" as const, update: source.update }
+        : readTermsUpdateFile(this.dataRoot, source.name);
+    if (text.kind !== "text") return text;
+    const { update } = text;
+    const result = await this.runStoppableChild((shutdownStop) =>
+      runPastedTermsPreview({
+        binaryPath: this.binaryPath,
+        configPath,
+        keyPath,
+        update,
+        cwd: this.dataRoot,
+        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
+        stop:
+          requestSignal === undefined
+            ? shutdownStop
+            : {
+                signal: AbortSignal.any([shutdownStop.signal, requestSignal]),
+                sigkillGraceMs: shutdownStop.sigkillGraceMs,
+              },
+      }),
+    );
+    if (
+      this.openedConfiguration !== opened ||
+      !mountedConfigurationUnchanged(this.dataRoot, opened.source)
+    )
+      return { kind: "configuration-changed" };
+    return result.kind === "preview" ? { ...result, update } : result;
+  }
+
+  /** Whether a run is starting, or the slot's run has a child that has not
+   * exited: either may rotate the secret in the working folder's key file. */
+  private exchangeRunning(): boolean {
+    const running = this.activeSlotRecord();
+    return (
+      this.slot?.phase === "starting" ||
+      (running !== null && running.terminal === null)
+    );
+  }
+
+  /**
+   * Open the configuration again where a child wrote it since `openedSource`
+   * was read, so a later save, apply or run is not refused as changed. An
+   * open that refuses the written file leaves nothing opened, and the next of
+   * those asks for the file to be opened again.
+   */
+  private reopenWhereWritten(openedSource: string): void {
+    if (mountedConfigurationUnchanged(this.dataRoot, openedSource)) return;
+    try {
+      this.openMountedConfiguration();
+    } catch (error) {
+      if (!(error instanceof ConfigurationLoadRefusedError)) throw error;
+    }
   }
 
   /**

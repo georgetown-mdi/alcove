@@ -1,0 +1,22 @@
+// The line `alcove apply --dry-run` prints on stdout. Its contract, field by
+// field: docs/spec/CLI_EVENTS.md#the-apply-dry-run-line.
+
+import type { ErrorEventTermsChange } from "./events.js";
+
+/** The `version` of the line `alcove apply --dry-run` prints. */
+export const APPLY_DRY_RUN_OUTPUT_VERSION = 1;
+
+/**
+ * The object `alcove apply --dry-run` prints as one JSON line: what a terms
+ * update would change in the configuration. `received`, `sent`,
+ * `partnerDeduplicate` and `otherTerms` are an `error` event's
+ * `termsChange` without `proposalWritten`; `stated` holds the lines for what
+ * those parts do not show. Every string is printable ASCII.
+ */
+export interface ApplyDryRunOutput extends Omit<
+  ErrorEventTermsChange,
+  "proposalWritten"
+> {
+  version: typeof APPLY_DRY_RUN_OUTPUT_VERSION;
+  stated: string[];
+}

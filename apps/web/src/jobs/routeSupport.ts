@@ -4,6 +4,10 @@ import {
   redactAndSanitizeForDisplay,
 } from "@alcove/core";
 
+import {
+  MAX_TERMS_UPDATE_TEXT_LENGTH,
+  TERMS_PREVIEW_DIGEST_LENGTH,
+} from "@jobContract/termsUpdate";
 import { MAX_INPUT_CSV_LENGTH } from "@jobContract/intentSchemas";
 
 import {
@@ -307,6 +311,15 @@ export const MAX_CONFIG_HAND_BACK_BODY_BYTES = 32 * 1024 ** 2;
  * settings, the retention note the longest. An arbitrary working value.
  */
 export const MAX_CONFIG_SETTINGS_BODY_BYTES = 64 * 1024;
+
+/**
+ * The byte cap on a `POST /api/jobs/config/apply-terms` or
+ * `preview-terms` body: an update of {@link MAX_TERMS_UPDATE_TEXT_LENGTH},
+ * whose every UTF-16 code unit JSON writes in at most six bytes, and an
+ * apply's preview digest; 1 KiB is for the object around them.
+ */
+export const MAX_TERMS_APPLY_BODY_BYTES =
+  6 * MAX_TERMS_UPDATE_TEXT_LENGTH + TERMS_PREVIEW_DIGEST_LENGTH + 1024;
 
 /**
  * The outcome of reading a job request body under a byte cap:

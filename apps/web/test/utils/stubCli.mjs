@@ -56,6 +56,28 @@
 //                     read from stdin is written to this path.
 //   STUB_APPLY_EXIT_CODE  When set, the `apply` subcommand exits with this code
 //                     and writes nothing.
+//   STUB_APPLY_CONSENT_EXIT_CODE  When set, an `apply --consent-to-terms`
+//                     exits with this code and writes nothing, in place of
+//                     STUB_APPLY_EXIT_CODE; an `apply --dry-run` is unaffected.
+//   STUB_APPLY_RECORD_FILE  When set, the `apply` subcommand writes to this
+//                     path, as JSON, its argv after the subcommand, its cwd,
+//                     and the text of the file its `@path` update names (null
+//                     where none can be read).
+//   STUB_APPLY_STDERR  Text the `apply` subcommand writes to stderr before it
+//                     exits.
+//   STUB_APPLY_CONTENT  When set, a consented `apply` that exits 0 replaces
+//                     the file --config-file names with this content, in place
+//                     of appending its line.
+//   STUB_APPLY_DRY_RUN_STDOUT  What an `apply --dry-run` that exits 0 prints
+//                     on stdout, in place of a change list stating no change;
+//                     it writes nothing.
+//   STUB_APPLY_DRY_RUN_STATES_CONFIG  When set, an `apply --dry-run` that
+//                     exits 0 prints a change list whose one stated line holds
+//                     the SHA-256 of the file --config-file names, so the list
+//                     changes when that file does.
+//   STUB_APPLY_LOG_FILE  When set, each `apply` appends its argv after the
+//                     subcommand to this path as one JSON line, so a test can
+//                     count the children of one request.
 //   STUB_APPLY_DELAY_MS  Milliseconds the `apply` subcommand waits before
 //                     exiting, in place of STUB_DELAY_MS, which the exchange
 //                     run sharing its environment also reads. The branch honors
@@ -170,6 +192,7 @@
 //                     directory the driver spawned the child in -- which is what
 //                     decides whose ./alcove.yaml the real CLI would resolve.
 
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -509,21 +532,72 @@ function runApplyStub() {
     const answer = Buffer.concat(chunks).toString("utf8");
     if (process.env.STUB_APPLY_STDIN_FILE !== undefined)
       fs.writeFileSync(process.env.STUB_APPLY_STDIN_FILE, answer);
-    if (process.env.STUB_APPLY_EXIT_CODE !== undefined) {
-      exitAfterDelay(
-        Number.parseInt(process.env.STUB_APPLY_EXIT_CODE, 10),
-        "STUB_APPLY_DELAY_MS",
+    const updateArgument = process.argv.find((token) => token.startsWith("@"));
+    if (process.env.STUB_APPLY_LOG_FILE !== undefined)
+      fs.appendFileSync(
+        process.env.STUB_APPLY_LOG_FILE,
+        `${JSON.stringify(process.argv.slice(2))}\n`,
       );
+    if (process.env.STUB_APPLY_RECORD_FILE !== undefined) {
+      let update = null;
+      try {
+        update =
+          updateArgument === undefined
+            ? null
+            : fs.readFileSync(updateArgument.slice(1), "utf8");
+      } catch {
+        update = null;
+      }
+      fs.writeFileSync(
+        process.env.STUB_APPLY_RECORD_FILE,
+        JSON.stringify({
+          argv: process.argv.slice(2),
+          cwd: process.cwd(),
+          update,
+        }),
+      );
+    }
+    if (process.env.STUB_APPLY_STDERR !== undefined)
+      writeStdio(process.stderr, process.env.STUB_APPLY_STDERR);
+    const applyExitCode = process.argv.includes("--consent-to-terms")
+      ? (process.env.STUB_APPLY_CONSENT_EXIT_CODE ??
+        process.env.STUB_APPLY_EXIT_CODE)
+      : process.env.STUB_APPLY_EXIT_CODE;
+    if (applyExitCode !== undefined) {
+      exitAfterDelay(Number.parseInt(applyExitCode, 10), "STUB_APPLY_DELAY_MS");
       return;
     }
-    const update = process.argv.find((token) => token.startsWith("@"));
-    if (update === undefined || !fs.existsSync(update.slice(1))) {
+    if (
+      updateArgument === undefined ||
+      !fs.existsSync(updateArgument.slice(1))
+    ) {
       exitAfterDelay(64, "STUB_APPLY_DELAY_MS");
       return;
     }
+    if (process.argv.includes("--dry-run")) {
+      const dryRunConfig = flagValue(process.argv, "--config-file");
+      const stated =
+        process.env.STUB_APPLY_DRY_RUN_STATES_CONFIG !== undefined &&
+        dryRunConfig !== undefined
+          ? `configuration ${createHash("sha256").update(fs.readFileSync(dryRunConfig)).digest("hex")}`
+          : "linkage terms: no change";
+      writeStdio(
+        process.stdout,
+        process.env.STUB_APPLY_DRY_RUN_STDOUT ??
+          `${JSON.stringify({ version: 1, otherTerms: [], stated: [stated] })}\n`,
+      );
+      exitAfterDelay(0, "STUB_APPLY_DELAY_MS");
+      return;
+    }
     const configFile = flagValue(process.argv, "--config-file");
-    if (process.argv.includes("--consent-to-terms") && configFile !== undefined)
-      fs.appendFileSync(configFile, "# applied by the stub\n");
+    if (
+      process.argv.includes("--consent-to-terms") &&
+      configFile !== undefined
+    ) {
+      if (process.env.STUB_APPLY_CONTENT !== undefined)
+        fs.writeFileSync(configFile, process.env.STUB_APPLY_CONTENT);
+      else fs.appendFileSync(configFile, "# applied by the stub\n");
+    }
     exitAfterDelay(0, "STUB_APPLY_DELAY_MS");
   });
 }

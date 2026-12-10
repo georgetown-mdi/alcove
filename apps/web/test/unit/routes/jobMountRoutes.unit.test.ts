@@ -5,8 +5,10 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
   SIGNING_IDENTITY_BROWSE_PURPOSE,
+  TERMS_UPDATE_BROWSE_PURPOSE,
   VERIFY_BROWSE_PURPOSE,
 } from "@jobContract/mountBrowsePurpose";
+import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@jobContract/termsUpdate";
 
 import { route as FolderEntriesRoute } from "../../../server/console/routes/mounts/folder/entries";
 import { route as SecretsEntriesRoute } from "../../../server/console/routes/mounts/secrets/entries";
@@ -237,6 +239,106 @@ describe("GET /api/jobs/mounts/folder/entries", () => {
       entries: [
         { name: JOB_ID_SHAPED_NAME, kind: "dir" },
         { name: "alcove.yaml", kind: "file" },
+      ],
+    });
+  });
+
+  test("a terms update browse lists only the top level's files a terms update may be chosen from", async () => {
+    const dataRoot = enable();
+    fs.writeFileSync(path.join(dataRoot, "terms-update.txt"), "x");
+    fs.writeFileSync(path.join(dataRoot, "records.csv"), "x");
+    fs.writeFileSync(path.join(dataRoot, ".update"), "x");
+    fs.writeFileSync(path.join(dataRoot, ".alcove.key"), "secret");
+    fs.writeFileSync(path.join(dataRoot, "alcove.yaml"), "x");
+    fs.mkdirSync(path.join(dataRoot, "inbox"));
+    fs.writeFileSync(path.join(dataRoot, "inbox", "nested.txt"), "x");
+    fs.mkdirSync(path.join(dataRoot, JOB_ID_SHAPED_NAME));
+    const listing = async (segments: Array<string>) => {
+      const url = new URL("http://localhost/api/jobs/mounts/folder/entries");
+      for (const segment of segments)
+        url.searchParams.append("subPath", segment);
+      url.searchParams.append("purpose", TERMS_UPDATE_BROWSE_PURPOSE);
+      return (await (
+        (await handlersOf(FolderEntriesRoute).GET({
+          request: new Request(url, { headers: { host: "localhost" } }),
+          params: {},
+        })) as Response
+      ).json()) as unknown;
+    };
+    expect(await listing([])).toEqual({
+      configured: true,
+      readable: true,
+      entries: [
+        { name: "records.csv", kind: "file" },
+        { name: "terms-update.txt", kind: "file" },
+      ],
+    });
+    expect(await listing(["inbox"])).toEqual({
+      configured: true,
+      readable: false,
+      entries: [],
+    });
+  });
+
+  test("a terms update browse leaves out a link out of the folder, and keeps a link inside it and a file too large to read", async () => {
+    const dataRoot = enable();
+    const outside = path.join(scratchDir("outside"), "update.txt");
+    fs.writeFileSync(outside, "x");
+    fs.symlinkSync(outside, path.join(dataRoot, "linked-out.txt"));
+    fs.writeFileSync(path.join(dataRoot, "from-partner.txt"), "x");
+    fs.symlinkSync(
+      path.join(dataRoot, "from-partner.txt"),
+      path.join(dataRoot, "linked-in.txt"),
+    );
+    fs.writeFileSync(
+      path.join(dataRoot, "large.csv"),
+      "A".repeat(MAX_TERMS_UPDATE_TEXT_LENGTH + 1),
+    );
+    const url = new URL("http://localhost/api/jobs/mounts/folder/entries");
+    url.searchParams.append("purpose", TERMS_UPDATE_BROWSE_PURPOSE);
+    const response = (await handlersOf(FolderEntriesRoute).GET({
+      request: new Request(url, { headers: { host: "localhost" } }),
+      params: {},
+    })) as Response;
+    expect(await response.json()).toEqual({
+      configured: true,
+      readable: true,
+      entries: [
+        { name: "from-partner.txt", kind: "file" },
+        { name: "large.csv", kind: "file" },
+        { name: "linked-in.txt", kind: "file" },
+      ],
+    });
+  });
+
+  test("a terms update browse leaves out a link to the key file, alcove.yaml, a dot file or a file in a subfolder", async () => {
+    const dataRoot = enable();
+    fs.writeFileSync(path.join(dataRoot, ".alcove.key"), "secret");
+    fs.writeFileSync(path.join(dataRoot, "alcove.yaml"), "x");
+    fs.writeFileSync(path.join(dataRoot, ".update"), "x");
+    fs.mkdirSync(path.join(dataRoot, "inbox"));
+    fs.writeFileSync(path.join(dataRoot, "inbox", "nested.txt"), "x");
+    fs.writeFileSync(path.join(dataRoot, "from-partner.txt"), "x");
+    for (const [link, target] of [
+      ["key.txt", ".alcove.key"],
+      ["config.txt", "alcove.yaml"],
+      ["dot.txt", ".update"],
+      ["nested.txt", path.join("inbox", "nested.txt")],
+      ["linked-in.txt", "from-partner.txt"],
+    ])
+      fs.symlinkSync(path.join(dataRoot, target), path.join(dataRoot, link));
+    const url = new URL("http://localhost/api/jobs/mounts/folder/entries");
+    url.searchParams.append("purpose", TERMS_UPDATE_BROWSE_PURPOSE);
+    const response = (await handlersOf(FolderEntriesRoute).GET({
+      request: new Request(url, { headers: { host: "localhost" } }),
+      params: {},
+    })) as Response;
+    expect(await response.json()).toEqual({
+      configured: true,
+      readable: true,
+      entries: [
+        { name: "from-partner.txt", kind: "file" },
+        { name: "linked-in.txt", kind: "file" },
       ],
     });
   });

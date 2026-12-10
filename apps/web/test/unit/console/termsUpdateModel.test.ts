@@ -1,23 +1,55 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  TERMS_APPLY_APPLIED_TEXT,
+  TERMS_APPLY_NOT_APPLIED_TEXT,
+  TERMS_PREVIEW_CHECKING_TEXT,
+  TERMS_PREVIEW_LEAD,
+  TERMS_PREVIEW_NOT_LISTED_TEXT,
   TERMS_UPDATE_FILE_TERMS_NOTE,
   TERMS_UPDATE_NOT_MADE_TEXT,
+  shownTermsPreview,
+  termsApplyOffered,
+  termsApplyStatusLine,
+  termsApplyUpdate,
+  termsApplyWithheldReason,
+  termsPreviewAnnouncement,
+  termsPreviewSourceOf,
+  termsPreviewStatusLine,
+  termsUpdateFileLine,
+  termsUpdateFileListingAnnouncement,
   termsUpdateFileTermsNote,
+  termsUpdateNextStep,
   termsUpdateOffered,
+  termsUpdateSourceShown,
   termsUpdateStatusLine,
   termsUpdateWarningNotice,
 } from "@console/termsUpdateModel";
+
 import {
   runWithheldReason,
   withNewInvitation,
 } from "@console/mountedConfiguration";
 
+import type {
+  HeldTermsPreview,
+  TermsUpdateIntake,
+} from "@console/termsUpdateModel";
+
 import type { MountedConfigurationState } from "@console/mountedConfiguration";
+
+/** A preview's digest, as the console answers it. */
+const DIGEST = "c".repeat(64);
 
 // Where the review step offers to make a terms update, and what each answer
 // says. The offer is shown only for an opened configuration whose terms the
 // steps hold unchanged and whose key file is usable.
+
+/** The file a made update was written to. */
+const WRITTEN = {
+  name: "terms-update-20261209T183307Z.txt",
+  written: true,
+} as const;
 
 const OPENED: MountedConfigurationState = {
   status: "opened",
@@ -107,10 +139,10 @@ describe("the line on whose terms the update states", () => {
 describe("what each answer says", () => {
   test("a made update shows no line, only the update", () => {
     expect(
-      termsUpdateStatusLine({ kind: "made", update: "a.b" }),
+      termsUpdateStatusLine({ kind: "made", update: "a.b", file: WRITTEN }),
     ).toBeUndefined();
     expect(
-      termsUpdateWarningNotice({ kind: "made", update: "a.b" }),
+      termsUpdateWarningNotice({ kind: "made", update: "a.b", file: WRITTEN }),
     ).toBeUndefined();
   });
 
@@ -118,6 +150,7 @@ describe("what each answer says", () => {
     const outcome = {
       kind: "made",
       update: "a.b",
+      file: WRITTEN,
       cliWarning: "alcove update: payload.send is rewritten to match\u0007",
     } as const;
     expect(termsUpdateStatusLine(outcome)).toBeUndefined();
@@ -165,5 +198,397 @@ describe("what each answer says", () => {
     expect(TERMS_UPDATE_NOT_MADE_TEXT["configuration-changed"]).toMatch(
       /Open it again/,
     );
+  });
+});
+
+describe("what applying a pasted update says", () => {
+  test("an applied update says the terms were written and to review them", () => {
+    expect(termsApplyStatusLine({ kind: "applied" })).toBe(
+      TERMS_APPLY_APPLIED_TEXT,
+    );
+  });
+
+  test("a refusal shows the CLI's own reason, escaped, after the console's words", () => {
+    expect(
+      termsApplyStatusLine({
+        kind: "refused",
+        cliMessage:
+          "the terms update was refused by the MAC check. Ask your " +
+          "partner to send it again.\u0007",
+      }),
+    ).toBe(
+      "The command line did not apply the terms update. The terms update " +
+        "was refused by the MAC check. Ask your partner to send it again.\\x07.",
+    );
+    expect(termsApplyStatusLine({ kind: "refused", cliMessage: null })).toBe(
+      "The command line did not apply the terms update. It gave no reason.",
+    );
+  });
+
+  test("each request that ran nothing says why", () => {
+    for (const kind of [
+      "configuration-changed",
+      "exchange-running",
+      "busy",
+      "error",
+    ] as const)
+      expect(termsApplyStatusLine({ kind })).toBe(
+        TERMS_APPLY_NOT_APPLIED_TEXT[kind],
+      );
+    expect(TERMS_APPLY_NOT_APPLIED_TEXT["exchange-running"]).toMatch(
+      /after it ends/,
+    );
+  });
+
+  test("a list that changed by the apply says the update was checked again and to review the changes", () => {
+    const line = termsApplyStatusLine({
+      kind: "preview-changed",
+      preview: {
+        delta: {
+          received: undefined,
+          sent: undefined,
+          partnerDeduplicate: undefined,
+          otherTerms: [],
+        },
+        stated: [],
+      },
+      update: "a.b",
+      previewDigest: DIGEST,
+    });
+    expect(line).toBe(TERMS_APPLY_NOT_APPLIED_TEXT["preview-changed"]);
+    expect(line).toMatch(/checked again and not applied/);
+    expect(line).toMatch(/Review the changes/);
+  });
+});
+
+describe("the preview a pasted update shows", () => {
+  const PASTED = { kind: "pasted", update: "PASTED" } as const;
+
+  const LISTED: HeldTermsPreview = {
+    source: PASTED,
+    generation: 2,
+    outcome: {
+      kind: "preview",
+      preview: {
+        delta: {
+          received: undefined,
+          sent: undefined,
+          partnerDeduplicate: undefined,
+          otherTerms: [],
+        },
+        stated: ["linkage terms: no change"],
+      },
+      update: "PASTED",
+      previewDigest: DIGEST,
+    },
+  };
+
+  test("is the answer for the pasted text and the open configuration, and offers Apply on the text it checked", () => {
+    const shown = shownTermsPreview(LISTED, PASTED, 2);
+    expect(shown).toEqual({ status: "done", outcome: LISTED.outcome });
+    expect(termsApplyOffered(shown)).toBe(true);
+    expect(termsApplyUpdate(shown)).toStrictEqual({
+      update: "PASTED",
+      previewDigest: DIGEST,
+    });
+  });
+
+  test.each<[string, TermsUpdateIntake, number]>([
+    ["the text was edited", { kind: "pasted", update: "PASTED-EDITED" }, 2],
+    ["the configuration was closed or opened again", PASTED, 3],
+    [
+      "a file was chosen instead",
+      { kind: "file", name: "PASTED", choice: 1 },
+      2,
+    ],
+  ])(
+    "drops the list and withholds Apply once %s",
+    (_name, source, generation) => {
+      const shown = shownTermsPreview(LISTED, source, generation);
+      expect(shown).toEqual({ status: "checking" });
+      expect(termsApplyOffered(shown)).toBe(false);
+      expect(termsApplyUpdate(shown)).toBeUndefined();
+    },
+  );
+
+  test("shows nothing and withholds Apply for an empty field and no file", () => {
+    const shown = shownTermsPreview(
+      LISTED,
+      termsUpdateSourceShown(undefined, "  \n"),
+      2,
+    );
+    expect(shown).toEqual({ status: "empty" });
+    expect(termsApplyOffered(shown)).toBe(false);
+  });
+
+  test("a refused preview shows the CLI's reason, escaped, and withholds Apply", () => {
+    const shown = shownTermsPreview(
+      {
+        ...LISTED,
+        outcome: {
+          kind: "refused",
+          cliMessage: "refused by the MAC check\u0007",
+        },
+      },
+      PASTED,
+      2,
+    );
+    expect(termsApplyOffered(shown)).toBe(false);
+    expect(
+      shown.status === "done" ? termsPreviewStatusLine(shown.outcome) : "",
+    ).toBe(
+      "The command line refused the terms update, so it cannot be applied " +
+        "until you fix what it names and check again. " +
+        "Refused by the MAC check\\x07.",
+    );
+  });
+
+  test("each preview that listed nothing says why", () => {
+    for (const kind of [
+      "configuration-changed",
+      "exchange-running",
+      "busy",
+      "error",
+    ] as const)
+      expect(termsPreviewStatusLine({ kind })).toBe(
+        TERMS_PREVIEW_NOT_LISTED_TEXT[kind],
+      );
+  });
+
+  test("a file that could not be read says what happened and what to do", () => {
+    expect(termsPreviewStatusLine({ kind: "file-unavailable" })).toBe(
+      "That file is no longer in the folder that holds alcove.yaml, or " +
+        "cannot be read there. Refresh the list and choose it again.",
+    );
+    expect(termsPreviewStatusLine({ kind: "file-too-large" })).toBe(
+      "That file is larger than a terms update can be, so it was not read. " +
+        "Choose the file your partner sent, or paste the update instead.",
+    );
+  });
+});
+
+describe("the preview a chosen file shows", () => {
+  const FILE_READ = "eyJraW5kIjoidGVybXMtdXBkYXRlIn0.bWFjLXRhZw\n";
+  const CHOSEN = { kind: "file", name: "from-partner.txt", choice: 4 } as const;
+  const LISTED: HeldTermsPreview = {
+    source: CHOSEN,
+    generation: 2,
+    outcome: {
+      kind: "preview",
+      preview: {
+        delta: {
+          received: undefined,
+          sent: undefined,
+          partnerDeduplicate: undefined,
+          otherTerms: [],
+        },
+        stated: ["linkage terms: no change"],
+      },
+      update: FILE_READ,
+      previewDigest: DIGEST,
+    },
+  };
+
+  test("offers Apply on the text the preview read, not on the file's name", () => {
+    const shown = shownTermsPreview(LISTED, CHOSEN, 2);
+    expect(termsApplyUpdate(shown)).toStrictEqual({
+      update: FILE_READ,
+      previewDigest: DIGEST,
+    });
+  });
+
+  test.each<[string, TermsUpdateIntake | undefined, number]>([
+    ["the same name was chosen again", { ...CHOSEN, choice: 5 }, 2],
+    ["the list was refreshed", { ...CHOSEN, choice: 6 }, 2],
+    ["another file was chosen", { ...CHOSEN, name: "other.txt" }, 2],
+    ["the configuration was closed or opened again", CHOSEN, 3],
+    ["the text was pasted instead", { kind: "pasted", update: FILE_READ }, 2],
+    ["no update is given", undefined, 2],
+  ])(
+    "withholds Apply once %s, until a new preview is held",
+    (_name, source, generation) => {
+      const shown = shownTermsPreview(LISTED, source, generation);
+      expect(shown.status).not.toBe("done");
+      expect(termsApplyOffered(shown)).toBe(false);
+      expect(termsApplyUpdate(shown)).toBeUndefined();
+    },
+  );
+
+  test("asks the console by the file's name alone", () => {
+    expect(termsPreviewSourceOf(CHOSEN)).toStrictEqual({
+      kind: "file",
+      name: "from-partner.txt",
+    });
+    expect(termsPreviewSourceOf({ kind: "pasted", update: "a.b" })).toEqual({
+      kind: "pasted",
+      update: "a.b",
+    });
+  });
+});
+
+describe("the update the intake checks", () => {
+  test("is the chosen file, else the pasted text where it is not blank", () => {
+    expect(
+      termsUpdateSourceShown({ name: "update.txt", choice: 1 }, ""),
+    ).toEqual({
+      kind: "file",
+      name: "update.txt",
+      choice: 1,
+    });
+    expect(termsUpdateSourceShown(undefined, " a.b\n")).toEqual({
+      kind: "pasted",
+      update: " a.b\n",
+    });
+    expect(termsUpdateSourceShown(undefined, " \n")).toBeUndefined();
+  });
+
+  test("the status region says it is checking, then leads the list once it arrives", () => {
+    expect(termsPreviewAnnouncement({ status: "empty" })).toBe("");
+    expect(termsPreviewAnnouncement({ status: "checking" })).toBe(
+      TERMS_PREVIEW_CHECKING_TEXT,
+    );
+    expect(
+      termsPreviewAnnouncement({
+        status: "done",
+        outcome: {
+          kind: "preview",
+          preview: {
+            delta: {
+              received: undefined,
+              sent: undefined,
+              partnerDeduplicate: undefined,
+              otherTerms: [],
+            },
+            stated: [],
+          },
+          update: "a.b",
+          previewDigest: DIGEST,
+        },
+      }),
+    ).toBe(TERMS_PREVIEW_LEAD);
+    expect(
+      termsPreviewAnnouncement({
+        status: "done",
+        outcome: { kind: "refused", cliMessage: null },
+      }),
+    ).toBe("");
+  });
+
+  test("a withheld Apply says why, and an offered one says nothing", () => {
+    expect(termsApplyWithheldReason({ status: "empty" })).toMatch(
+      /^Choose a file or paste an update first\./,
+    );
+    expect(termsApplyWithheldReason({ status: "checking" })).toBe(
+      "Apply is available once the changes are listed.",
+    );
+    expect(
+      termsApplyWithheldReason({
+        status: "done",
+        outcome: { kind: "file-too-large" },
+      }),
+    ).toMatch(/lists its changes/);
+    expect(
+      termsApplyWithheldReason({
+        status: "done",
+        outcome: {
+          kind: "preview",
+          preview: {
+            delta: {
+              received: undefined,
+              sent: undefined,
+              partnerDeduplicate: undefined,
+              otherTerms: [],
+            },
+            stated: [],
+          },
+          update: "a.b",
+          previewDigest: DIGEST,
+        },
+      }),
+    ).toBeUndefined();
+  });
+});
+
+describe("the file chooser's announcements", () => {
+  test.each<
+    [string, Parameters<typeof termsUpdateFileListingAnnouncement>[0], string]
+  >([
+    ["loading", "loading", ""],
+    [
+      "a folder that could not be read",
+      { kind: "entries", configured: true, readable: false, entries: [] },
+      "Could not read the folder that holds alcove.yaml",
+    ],
+    [
+      "no file in the folder",
+      { kind: "entries", configured: true, readable: true, entries: [] },
+      "No files in the folder that holds alcove.yaml",
+    ],
+    [
+      "a listing that did not come back",
+      { kind: "error" },
+      "Could not list the folder that holds alcove.yaml",
+    ],
+    [
+      "one file",
+      {
+        kind: "entries",
+        configured: true,
+        readable: true,
+        entries: [{ name: "update.txt", kind: "file" }],
+      },
+      "Listed 1 file in the folder that holds alcove.yaml.",
+    ],
+  ])("%s", (_name, listing, announced) => {
+    expect(termsUpdateFileListingAnnouncement(listing)).toBe(announced);
+  });
+});
+
+describe("what a made update says about its file", () => {
+  test("a written file is named, and the next step names it for alcove apply", () => {
+    const outcome = { kind: "made", update: "a.b", file: WRITTEN } as const;
+    expect(termsUpdateFileLine(outcome)).toEqual({
+      message:
+        "The update was saved as terms-update-20261209T183307Z.txt in the " +
+        "folder that holds alcove.yaml.",
+      written: true,
+    });
+    expect(termsUpdateNextStep(WRITTEN)).toBe(
+      "Send terms-update-20261209T183307Z.txt, or all of this text, to " +
+        "your partner unchanged. On the command line they run alcove apply " +
+        "@terms-update-20261209T183307Z.txt. In the web app they paste the " +
+        "text on their exchange's page.",
+    );
+  });
+
+  test.each([
+    [
+      "exists",
+      "a file named terms-update-20261209T183307Z.txt is already in the folder that holds alcove.yaml",
+    ],
+    [
+      "not-permitted",
+      "the console may not write to the folder that holds alcove.yaml",
+    ],
+    ["no-space", "the disk is full"],
+    ["failed", "the folder that holds alcove.yaml could not be written to"],
+  ] as const)(
+    "a file not written (%s) says why, keeps the text to copy, and names alcove apply @<file>",
+    (reason, why) => {
+      const file = { ...WRITTEN, written: false, reason } as const;
+      expect(
+        termsUpdateFileLine({ kind: "made", update: "a.b", file }),
+      ).toEqual({
+        message: `The update could not be saved to a file, because ${why}. Copy the text below instead.`,
+        written: false,
+      });
+      expect(termsUpdateNextStep(file)).toMatch(
+        /save it to a file and run alcove apply @<file>/,
+      );
+    },
+  );
+
+  test("no other answer has a file line", () => {
+    expect(termsUpdateFileLine({ kind: "error" })).toBeUndefined();
   });
 });

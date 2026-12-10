@@ -1424,9 +1424,11 @@ holds its shared secret. It does for a saved exchange what `alcove update` and
   the names of the columns you send, authenticated under the shared secret, with
   no secret, credential, or connection detail. Send it to your partner over any
   channel that delivers it unchanged; they apply it on their exchange's page, or
-  with `alcove apply`. Every run replaces the secret an update was made under,
-  so an update not applied before the next run is refused and has to be made
-  again.
+  with `alcove apply`. A run that gets past the terms check replaces the secret
+  an update was made under, so an update not applied before such a run is
+  refused and has to be made again. A run that the changed terms stop replaces
+  nothing, and the update still applies after it
+  ([SHARED_SECRET_ROTATION.md](spec/SHARED_SECRET_ROTATION.md#the-rotation-at-the-terms-exchange)).
 - **Apply a terms update.** Paste an update your partner made and choose **Check
   update**. It is refused, naming what is wrong, when it is incomplete, made for
   a different exchange or under a replaced secret, altered, made from your own

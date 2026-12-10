@@ -32,11 +32,28 @@ import {
   OPEN_CONFIGURATION_LABEL,
   RELAY_ENROLLMENT_NOTICE,
   REOPEN_CONFIGURATION_LABEL,
+  SETTINGS_ALREADY_SAVED,
+  SETTINGS_SAVED,
   START_OPENED_EXCHANGE_LABEL,
 } from "@console/mountedConfiguration";
+import {
+  TERMS_APPLY_APPLIED_TEXT,
+  TERMS_APPLY_INPUT_LABEL,
+  TERMS_APPLY_NOT_APPLIED_TEXT,
+  TERMS_APPLY_OFFER_TEXT,
+  TERMS_PREVIEW_CHECKING_TEXT,
+  TERMS_PREVIEW_LEAD,
+  TERMS_PREVIEW_RETRY_LABEL,
+  TERMS_UPDATE_FILE_LABEL,
+  TERMS_UPDATE_FILE_LISTING_TEXT,
+  termsApplyWithheldReason,
+  termsUpdateFileUseLabel,
+} from "@console/termsUpdateModel";
+import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
+import { TERMS_UPDATE_BROWSE_PURPOSE } from "@jobContract/mountBrowsePurpose";
 import { isolatedColumnName } from "@components/ColumnName";
 
 import { disclosureToggle, openDisclosure } from "./collapsePanels";
@@ -163,7 +180,113 @@ function holdTermsUpdate(): () => Promise<void> {
   };
 }
 
-/** Each body a `PUT /api/jobs/config` sent, in order. */
+/** The body `POST /api/jobs/config/terms-update` answers, a made update
+ * unless a test sets another. */
+const termsUpdateAnswer: { body?: unknown } = {};
+
+/** What `POST /api/jobs/config/apply-terms` answers, each request taking the
+ * next of `answers` (applied once they run out), held until a test releases
+ * it where `gate` is set. */
+const applyTermsRoute: {
+  answers: Array<unknown>;
+  requests: number;
+  /** The text of each update applied. */
+  given: Array<string>;
+  /** Each apply body, as sent. */
+  bodies: Array<unknown>;
+  gate?: Promise<void>;
+  release?: () => void;
+} = { answers: [], requests: 0, given: [], bodies: [] };
+
+/** The update a preview body asks for: the pasted text, or `file:` and the
+ * name of the file chosen. */
+function updateGiven(body: BodyInit | null | undefined): string {
+  const parsed = JSON.parse(String(body)) as {
+    update?: string;
+    updateFile?: string;
+  };
+  return parsed.update ?? `file:${String(parsed.updateFile)}`;
+}
+
+/** What the terms update browse of the working folder answers, no file
+ * unless a test sets a body, how many times it was asked, and what each file
+ * holds when the stubbed preview reads it ({@link fileTextOf}). */
+const termsUpdateFolder: {
+  body?: unknown;
+  listings: number;
+  contents: Map<string, string>;
+} = { listings: 0, contents: new Map() };
+
+/** The text the stubbed preview reads from the file `name`: what a test
+ * set, else `FILE <name>`. */
+function fileTextOf(name: string): string {
+  return termsUpdateFolder.contents.get(name) ?? `FILE ${name}`;
+}
+
+/** The text a preview body has the console check: the pasted text, or the
+ * chosen file's as it reads now. */
+function textChecked(body: BodyInit | null | undefined): string {
+  const parsed = JSON.parse(String(body)) as {
+    update?: string;
+    updateFile?: string;
+  };
+  return parsed.update ?? fileTextOf(String(parsed.updateFile));
+}
+
+/** Hold the next apply's answer; the returned function releases it and waits
+ * for the page to have taken it in. */
+function holdApplyTerms(): () => Promise<void> {
+  applyTermsRoute.gate = new Promise<void>((resolve) => {
+    applyTermsRoute.release = resolve;
+  });
+  return async () => {
+    applyTermsRoute.release?.();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  };
+}
+
+/** The line the stubbed preview of `text` lists, naming the text so a test
+ * can tell which paste a shown list is for. */
+function previewLineFor(text: string): string {
+  return `linkage terms: no change (${text.trim()})`;
+}
+
+/** The digest the stubbed preview of `given` answers: 64 hex digits from an
+ * FNV-1a hash of it, so each update's list has its own. */
+function previewDigestFor(given: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < given.length; index += 1) {
+    hash ^= given.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0").repeat(8);
+}
+
+/** What `POST /api/jobs/config/preview-terms` answers: the answer a test set
+ * for the pasted text, else a list naming it; each request is held on the
+ * `gate` set when it arrived. `texts` is each text asked for, in order. */
+const previewTermsRoute: {
+  answers: Map<string, unknown>;
+  texts: Array<string>;
+  gate?: Promise<void>;
+} = { answers: new Map(), texts: [] };
+
+/** Hold the previews asked for from now until another hold; the returned
+ * function releases them and waits for the page to have taken them in. */
+function holdPreviewTerms(): () => Promise<void> {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  previewTermsRoute.gate = gate;
+  return async () => {
+    if (previewTermsRoute.gate === gate) previewTermsRoute.gate = undefined;
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  };
+}
+
+/** Each body a `PUT` or `POST` to `/api/jobs/config` sent, in order. */
 const savedBodies: Array<unknown> = [];
 
 /** Each body a `POST /api/jobs` sent, in order. */
@@ -197,17 +320,22 @@ function stubConfigRoute(
     files?: Array<unknown>;
     sftp?: unknown;
     saveRefusal?: { error: string; reason?: string };
+    /** The body a written save answers, `{ written: true }` by default. */
+    saveAnswer?: { written: true; unchanged?: true };
     createRefusal?: string;
     /** The body `GET /api/jobs/rendezvous` answers, no mount by default. */
     rendezvous?: unknown;
     /** The body `GET /api/jobs/config` answers once a save was written. */
     afterSave?: unknown;
+    /** The body `GET /api/jobs/config` answers once an apply was applied. */
+    afterApply?: unknown;
     secretsEntries?: Array<{ name: string; kind: "dir" | "file" }>;
   } = {},
 ): void {
   const realFetch = window.fetch.bind(window);
   let signalingServerSet = false;
   let saved = false;
+  let applied = false;
   vi.stubGlobal(
     "fetch",
     (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -220,13 +348,16 @@ function stubConfigRoute(
             headers: { "Content-Type": "application/json" },
           }),
         );
-      if (url === "/api/jobs/config" && init?.method === "PUT") {
+      if (
+        url === "/api/jobs/config" &&
+        (init?.method === "PUT" || init?.method === "POST")
+      ) {
         savedBodies.push(JSON.parse(String(init.body)) as unknown);
         if (mount.saveRefusal !== undefined)
           return json(mount.saveRefusal, 400);
         writes.push("save");
         saved = true;
-        return json({ written: true });
+        return json(mount.saveAnswer ?? { written: true });
       }
       if (url === "/api/jobs/webrtc") {
         if (init?.method === "PUT") {
@@ -241,13 +372,76 @@ function stubConfigRoute(
       }
       if (url === "/api/jobs/config/terms-update" && init?.method === "POST")
         return (termsUpdateHold.gate ?? Promise.resolve()).then(() =>
-          json({ status: "made", update: TERMS_UPDATE }),
+          json(
+            termsUpdateAnswer.body ?? {
+              status: "made",
+              update: TERMS_UPDATE,
+              file: {
+                name: "terms-update-20261209T183306Z.txt",
+                written: true,
+              },
+            },
+          ),
         );
+      if (url === "/api/jobs/config/preview-terms" && init?.method === "POST") {
+        const given = updateGiven(init.body);
+        const checked = textChecked(init.body);
+        previewTermsRoute.texts.push(given);
+        const set = previewTermsRoute.answers.get(given) as
+          { status?: string } | undefined;
+        const previewAnswer =
+          set === undefined
+            ? {
+                status: "preview",
+                changes: { otherTerms: [], stated: [previewLineFor(given)] },
+                update: checked,
+                previewDigest: previewDigestFor(given),
+              }
+            : set.status === "preview"
+              ? {
+                  update: checked,
+                  previewDigest: previewDigestFor(given),
+                  ...set,
+                }
+              : set;
+        return (previewTermsRoute.gate ?? Promise.resolve()).then(() =>
+          json(previewAnswer),
+        );
+      }
+      if (url === "/api/jobs/config/apply-terms" && init?.method === "POST") {
+        applyTermsRoute.requests += 1;
+        const applyBody = JSON.parse(String(init.body)) as { update: string };
+        applyTermsRoute.bodies.push(applyBody);
+        applyTermsRoute.given.push(applyBody.update);
+        const applyAnswer = applyTermsRoute.answers.shift() ?? {
+          status: "applied",
+        };
+        return (applyTermsRoute.gate ?? Promise.resolve()).then(() => {
+          if ((applyAnswer as { status?: string }).status === "applied")
+            applied = true;
+          return json(applyAnswer);
+        });
+      }
       if (url === "/api/jobs/config") {
         configReads.push(url);
+        if (applied && mount.afterApply !== undefined)
+          return json(mount.afterApply);
         return saved && mount.afterSave !== undefined
           ? json(mount.afterSave)
           : json(answer.body, answer.status);
+      }
+      if (
+        url ===
+        `/api/jobs/mounts/folder/entries?purpose=${TERMS_UPDATE_BROWSE_PURPOSE}`
+      ) {
+        termsUpdateFolder.listings += 1;
+        return json(
+          termsUpdateFolder.body ?? {
+            configured: true,
+            readable: true,
+            entries: [],
+          },
+        );
       }
       if (url.startsWith("/api/jobs/mounts/secrets/entries"))
         return json({
@@ -322,6 +516,19 @@ afterEach(() => {
   configReads.splice(0);
   termsUpdateHold.gate = undefined;
   termsUpdateHold.release = undefined;
+  termsUpdateAnswer.body = undefined;
+  applyTermsRoute.answers.splice(0);
+  applyTermsRoute.requests = 0;
+  applyTermsRoute.given.splice(0);
+  applyTermsRoute.bodies.splice(0);
+  termsUpdateFolder.body = undefined;
+  termsUpdateFolder.listings = 0;
+  termsUpdateFolder.contents.clear();
+  applyTermsRoute.gate = undefined;
+  applyTermsRoute.release = undefined;
+  previewTermsRoute.answers.clear();
+  previewTermsRoute.texts.splice(0);
+  previewTermsRoute.gate = undefined;
   mintHarness.mints = 0;
 });
 
@@ -1177,7 +1384,11 @@ describe("an opened configuration's own signing paths on the review step", () =>
 // them here is warned of before the run; the run makes no invitation, so the
 // review step offers no duration for one.
 describe("the review step of an opened configuration's run", () => {
-  async function goToReview(stated: object = {}): Promise<void> {
+  async function goToReview(
+    stated: object = {},
+    afterApply?: unknown,
+    saveAnswer?: { written: true; unchanged?: true },
+  ): Promise<void> {
     stubConfigRoute(
       {
         status: 200,
@@ -1195,6 +1406,8 @@ describe("the review step of an opened configuration's run", () => {
           port: 22,
           path: "/exchange",
         },
+        ...(afterApply !== undefined ? { afterApply } : {}),
+        ...(saveAnswer !== undefined ? { saveAnswer } : {}),
       },
     );
     app.render(createElement(InviterScreen));
@@ -1350,6 +1563,775 @@ describe("the review step of an opened configuration's run", () => {
     expect(
       page.getByRole("button", { name: "Show full update" }).query(),
     ).toBeNull();
+  });
+
+  /** Paste `update` into the review step's field, wait for its list of
+   * changes, and apply it. */
+  async function applyPasted(update: string): Promise<void> {
+    await userEvent.fill(page.getByLabelText(TERMS_APPLY_INPUT_LABEL), update);
+    await expect
+      .element(page.getByText(previewLineFor(update)))
+      .toBeInTheDocument();
+    await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
+  }
+
+  const applyButton = () =>
+    page.getByRole("button", { name: APPLY_TERMS_LABEL });
+
+  /** The status region whose text is `text`. */
+  const statusSaying = (text: string) =>
+    page.getByRole("status").filter({ hasText: text });
+
+  test("Apply is withheld until the list for the pasted text arrives, then shown with it", async () => {
+    await goToReview();
+    await expect.element(applyButton()).toBeDisabled();
+    const release = holdPreviewTerms();
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    await expect
+      .element(statusSaying(TERMS_PREVIEW_CHECKING_TEXT))
+      .toBeInTheDocument();
+    await expect.poll(() => previewTermsRoute.texts).toEqual(["PASTED-UPDATE"]);
+    await expect.element(applyButton()).toBeDisabled();
+    await expect
+      .element(applyButton())
+      .toHaveAccessibleDescription(
+        termsApplyWithheldReason({ status: "checking" }) ?? "",
+      );
+    await release();
+    await expect
+      .element(
+        page
+          .getByRole("group", { name: TERMS_PREVIEW_LEAD })
+          .getByText(previewLineFor("PASTED-UPDATE")),
+      )
+      .toBeInTheDocument();
+    await expect.element(statusSaying(TERMS_PREVIEW_LEAD)).toBeInTheDocument();
+    await expect.element(applyButton()).toBeEnabled();
+    await expect.element(applyButton()).not.toHaveAttribute("aria-describedby");
+    expect(applyTermsRoute.requests).toBe(0);
+  });
+
+  test("an apply the console checked again shows the new list in place of the old, and Apply sends that list's digest", async () => {
+    await goToReview();
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    await expect.element(applyButton()).toBeEnabled();
+    const NEW_LINE = "columns you send: change (alcove.yaml was rewritten)";
+    const NEW_DIGEST = "e".repeat(64);
+    const changed = {
+      changes: { otherTerms: [], stated: [NEW_LINE] },
+      previewDigest: NEW_DIGEST,
+    };
+    applyTermsRoute.answers.push({
+      status: "preview-changed",
+      update: "PASTED-UPDATE",
+      ...changed,
+    });
+    previewTermsRoute.answers.set("PASTED-UPDATE", {
+      status: "preview",
+      ...changed,
+    });
+    const releaseApply = holdApplyTerms();
+    await applyButton().click();
+    await expect.poll(() => applyTermsRoute.requests).toBe(1);
+    expect(applyTermsRoute.bodies[0]).toStrictEqual({
+      update: "PASTED-UPDATE",
+      previewDigest: previewDigestFor("PASTED-UPDATE"),
+    });
+    expect(app.container.textContent).not.toContain(NEW_LINE);
+    // The check the page asks for once the apply ends is held, so the list
+    // and Apply shown come from the apply's own answer.
+    const releasePreview = holdPreviewTerms();
+    await releaseApply();
+    await expect
+      .element(
+        page
+          .getByRole("group", { name: TERMS_PREVIEW_LEAD })
+          .getByText(NEW_LINE),
+      )
+      .toBeInTheDocument();
+    expect(app.container.textContent).not.toContain(
+      previewLineFor("PASTED-UPDATE"),
+    );
+    await expect
+      .element(page.getByText(TERMS_APPLY_NOT_APPLIED_TEXT["preview-changed"]))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeEnabled();
+    await releasePreview();
+    await applyButton().click();
+    await expect
+      .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+      .toBeInTheDocument();
+    expect(applyTermsRoute.bodies[1]).toStrictEqual({
+      update: "PASTED-UPDATE",
+      previewDigest: NEW_DIGEST,
+    });
+  });
+
+  test("a made terms update drops the list held for the pasted text and checks it again", async () => {
+    await goToReview();
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    await expect
+      .element(page.getByText(previewLineFor("PASTED-UPDATE")))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeEnabled();
+    expect(previewTermsRoute.texts).toEqual(["PASTED-UPDATE"]);
+    const release = holdPreviewTerms();
+    await page.getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL }).click();
+    await expect
+      .element(page.getByRole("button", { name: "Show full update" }))
+      .toBeInTheDocument();
+    await expect
+      .element(statusSaying(TERMS_PREVIEW_CHECKING_TEXT))
+      .toBeInTheDocument();
+    expect(app.container.textContent).not.toContain(
+      previewLineFor("PASTED-UPDATE"),
+    );
+    await expect.element(applyButton()).toBeDisabled();
+    await expect
+      .poll(() => previewTermsRoute.texts)
+      .toEqual(["PASTED-UPDATE", "PASTED-UPDATE"]);
+    await release();
+    await expect
+      .element(page.getByText(previewLineFor("PASTED-UPDATE")))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeEnabled();
+  });
+
+  const SAVE_CONFIGURATION_LABEL = "Save changes to alcove.yaml";
+
+  /** Paste `PASTED-UPDATE` and wait for its list and Apply, which the review
+   * step then holds. */
+  async function showPastedPreview(): Promise<void> {
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    await expect
+      .element(page.getByText(previewLineFor("PASTED-UPDATE")))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeEnabled();
+    expect(previewTermsRoute.texts).toEqual(["PASTED-UPDATE"]);
+  }
+
+  /** Save the settings with the list shown, and check the list is dropped and
+   * asked for again. */
+  async function expectSaveDropsPreview(saved: string): Promise<void> {
+    await showPastedPreview();
+    const release = holdPreviewTerms();
+    await page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }).click();
+    await expect.element(page.getByText(saved).first()).toBeInTheDocument();
+    await expect
+      .element(statusSaying(TERMS_PREVIEW_CHECKING_TEXT))
+      .toBeInTheDocument();
+    expect(app.container.textContent).not.toContain(
+      previewLineFor("PASTED-UPDATE"),
+    );
+    await expect.element(applyButton()).toBeDisabled();
+    await expect
+      .poll(() => previewTermsRoute.texts)
+      .toEqual(["PASTED-UPDATE", "PASTED-UPDATE"]);
+    await release();
+    await expect
+      .element(page.getByText(previewLineFor("PASTED-UPDATE")))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeEnabled();
+  }
+
+  /** Save the settings with the list shown, and check the same list stays and
+   * no new check starts. */
+  async function expectSaveKeepsPreview(saved: string): Promise<void> {
+    await showPastedPreview();
+    await page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }).click();
+    await expect.element(page.getByText(saved).first()).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(previewTermsRoute.texts).toEqual(["PASTED-UPDATE"]);
+    await expect
+      .element(page.getByText(previewLineFor("PASTED-UPDATE")))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeEnabled();
+  }
+
+  test("a settings save that changed alcove.yaml drops the list held for the pasted text and checks it again", async () => {
+    await goToReview({}, undefined, { written: true });
+    await expectSaveDropsPreview(SETTINGS_SAVED);
+  });
+
+  test("a settings save that changed nothing keeps the list held for the pasted text", async () => {
+    await goToReview({}, undefined, { written: true, unchanged: true });
+    await expectSaveKeepsPreview(SETTINGS_ALREADY_SAVED);
+  });
+
+  /** A file the terms update browse lists. */
+  const UPDATE_FILE = "terms-update-20261209T183307Z.txt";
+
+  const useFileButton = () =>
+    page.getByRole("button", { name: termsUpdateFileUseLabel(UPDATE_FILE) });
+
+  test("the paste field is described by the lead, and Apply by why it waits", async () => {
+    await goToReview();
+    await expect
+      .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
+      .toHaveAccessibleDescription(TERMS_APPLY_OFFER_TEXT);
+    await expect
+      .element(page.getByRole("group", { name: TERMS_UPDATE_FILE_LABEL }))
+      .toBeInTheDocument();
+    await expect
+      .element(applyButton())
+      .toHaveAccessibleDescription(
+        termsApplyWithheldReason({ status: "empty" }) ?? "",
+      );
+  });
+
+  test("a file chosen in the folder is checked by its name, the text its check read is applied, and it is unchosen", async () => {
+    termsUpdateFolder.body = {
+      configured: true,
+      readable: true,
+      entries: [{ name: UPDATE_FILE, kind: "file" }],
+    };
+    await goToReview();
+    await expect
+      .element(useFileButton())
+      .toHaveAttribute("aria-pressed", "false");
+    await useFileButton().click();
+    await expect
+      .element(useFileButton())
+      .toHaveAttribute("aria-pressed", "true");
+    await expect.element(useFileButton()).toHaveTextContent("Chosen");
+    await expect
+      .poll(() => previewTermsRoute.texts)
+      .toEqual([`file:${UPDATE_FILE}`]);
+    await expect
+      .element(page.getByText(previewLineFor(`file:${UPDATE_FILE}`)))
+      .toBeInTheDocument();
+    await applyButton().click();
+    await expect
+      .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+      .toBeInTheDocument();
+    expect(applyTermsRoute.bodies).toStrictEqual([
+      {
+        update: fileTextOf(UPDATE_FILE),
+        previewDigest: previewDigestFor(`file:${UPDATE_FILE}`),
+      },
+    ]);
+    await expect
+      .element(useFileButton())
+      .toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("a chosen file rewritten after its check has the text the check read applied", async () => {
+    termsUpdateFolder.body = {
+      configured: true,
+      readable: true,
+      entries: [{ name: UPDATE_FILE, kind: "file" }],
+    };
+    termsUpdateFolder.contents.set(UPDATE_FILE, "CHECKED-TEXT");
+    await goToReview();
+    await useFileButton().click();
+    await expect.element(applyButton()).toBeEnabled();
+    termsUpdateFolder.contents.set(UPDATE_FILE, "REWRITTEN-TEXT");
+    await applyButton().click();
+    await expect
+      .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+      .toBeInTheDocument();
+    expect(applyTermsRoute.given).toEqual(["CHECKED-TEXT"]);
+  });
+
+  test.each([
+    ["choosing the same file again", () => useFileButton().click()],
+    [
+      "refreshing the list",
+      () =>
+        page
+          .getByRole("group", { name: TERMS_UPDATE_FILE_LABEL })
+          .getByRole("button", { name: "Refresh" })
+          .click(),
+    ],
+  ])(
+    "%s checks the file again, withholding Apply until the new check's list arrives",
+    async (_name, again) => {
+      termsUpdateFolder.body = {
+        configured: true,
+        readable: true,
+        entries: [{ name: UPDATE_FILE, kind: "file" }],
+      };
+      termsUpdateFolder.contents.set(UPDATE_FILE, "CHECKED-TEXT");
+      await goToReview();
+      await useFileButton().click();
+      await expect.element(applyButton()).toBeEnabled();
+      termsUpdateFolder.contents.set(UPDATE_FILE, "REWRITTEN-TEXT");
+      const release = holdPreviewTerms();
+      await again();
+      await expect
+        .poll(() => previewTermsRoute.texts)
+        .toEqual([`file:${UPDATE_FILE}`, `file:${UPDATE_FILE}`]);
+      await expect.element(applyButton()).toBeDisabled();
+      await expect
+        .element(useFileButton())
+        .toHaveAttribute("aria-pressed", "true");
+      await release();
+      await expect.element(applyButton()).toBeEnabled();
+      await applyButton().click();
+      await expect
+        .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+        .toBeInTheDocument();
+      expect(applyTermsRoute.given).toEqual(["REWRITTEN-TEXT"]);
+    },
+  );
+
+  test("refreshing the list with pasted text and no file chosen keeps the shown list and Apply, and checks nothing again", async () => {
+    await goToReview();
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    await expect
+      .element(page.getByText(previewLineFor("PASTED-UPDATE")))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeEnabled();
+    const listings = termsUpdateFolder.listings;
+    await page
+      .getByRole("group", { name: TERMS_UPDATE_FILE_LABEL })
+      .getByRole("button", { name: "Refresh" })
+      .click();
+    await expect.poll(() => termsUpdateFolder.listings).toBe(listings + 1);
+    await expect
+      .element(page.getByText(previewLineFor("PASTED-UPDATE")))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeEnabled();
+    expect(previewTermsRoute.texts).toEqual(["PASTED-UPDATE"]);
+  });
+
+  test("typing in the field unchooses the file, and choosing a file empties the field", async () => {
+    termsUpdateFolder.body = {
+      configured: true,
+      readable: true,
+      entries: [{ name: UPDATE_FILE, kind: "file" }],
+    };
+    await goToReview();
+    await useFileButton().click();
+    await expect
+      .poll(() => previewTermsRoute.texts)
+      .toEqual([`file:${UPDATE_FILE}`]);
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    await expect
+      .element(useFileButton())
+      .toHaveAttribute("aria-pressed", "false");
+    await expect
+      .element(page.getByText(previewLineFor("PASTED-UPDATE")))
+      .toBeInTheDocument();
+    await useFileButton().click();
+    await expect
+      .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
+      .toHaveValue("");
+    await expect
+      .element(page.getByText(previewLineFor(`file:${UPDATE_FILE}`)))
+      .toBeInTheDocument();
+  });
+
+  test("a chosen file the console could not read says so and offers no Apply", async () => {
+    termsUpdateFolder.body = {
+      configured: true,
+      readable: true,
+      entries: [{ name: UPDATE_FILE, kind: "file" }],
+    };
+    previewTermsRoute.answers.set(`file:${UPDATE_FILE}`, {
+      status: "file-unavailable",
+    });
+    await goToReview();
+    await useFileButton().click();
+    await expect
+      .element(page.getByText(/is no longer in the folder that holds/))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeDisabled();
+  });
+
+  test("an empty folder and an unreadable one say what to do, and the paste field stays", async () => {
+    await goToReview();
+    await expect
+      .element(statusSaying(TERMS_UPDATE_FILE_LISTING_TEXT.empty.title).first())
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText(TERMS_UPDATE_FILE_LISTING_TEXT.empty.body))
+      .toBeInTheDocument();
+    termsUpdateFolder.body = { configured: true, readable: false, entries: [] };
+    const listings = termsUpdateFolder.listings;
+    await page
+      .getByRole("group", { name: TERMS_UPDATE_FILE_LABEL })
+      .getByRole("button", { name: "Refresh" })
+      .click();
+    await expect.poll(() => termsUpdateFolder.listings).toBe(listings + 1);
+    await expect
+      .element(
+        statusSaying(TERMS_UPDATE_FILE_LISTING_TEXT.unreadable.title).first(),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText(TERMS_UPDATE_FILE_LISTING_TEXT.unreadable.body))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
+      .toBeEnabled();
+  });
+
+  test("editing the pasted text drops its list and withholds Apply until the new text's list arrives", async () => {
+    await goToReview();
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    await expect.element(applyButton()).toBeEnabled();
+    const release = holdPreviewTerms();
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "NEWER-UPDATE",
+    );
+    expect(app.container.textContent).not.toContain(
+      previewLineFor("PASTED-UPDATE"),
+    );
+    await expect.element(applyButton()).toBeDisabled();
+    await release();
+    await expect
+      .element(page.getByText(previewLineFor("NEWER-UPDATE")))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeEnabled();
+  });
+
+  test("a refused preview shows the CLI's reason and no Apply", async () => {
+    await goToReview();
+    previewTermsRoute.answers.set("PASTED-UPDATE", {
+      status: "refused",
+      cliMessage: "the update was refused by its MAC check",
+    });
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    await expect
+      .element(page.getByText(/refused by its MAC check/))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeDisabled();
+  });
+
+  test("a refused preview offers to check again, which runs the preview again", async () => {
+    await goToReview();
+    previewTermsRoute.answers.set("PASTED-UPDATE", {
+      status: "refused",
+      cliMessage: "the shared secret in the key file has expired",
+    });
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    await expect
+      .element(page.getByText(/shared secret in the key file has expired/))
+      .toBeInTheDocument();
+    expect(previewTermsRoute.texts).toEqual(["PASTED-UPDATE"]);
+    previewTermsRoute.answers.delete("PASTED-UPDATE");
+    await page.getByRole("button", { name: TERMS_PREVIEW_RETRY_LABEL }).click();
+    await expect
+      .poll(() => previewTermsRoute.texts)
+      .toEqual(["PASTED-UPDATE", "PASTED-UPDATE"]);
+    await expect
+      .element(page.getByText(previewLineFor("PASTED-UPDATE")))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeEnabled();
+  });
+
+  test("partner text with markup or escaped control characters is shown as text", async () => {
+    await goToReview();
+    previewTermsRoute.answers.set("PASTED-UPDATE", {
+      status: "preview",
+      changes: {
+        received: { added: ["<img src=x onerror=alert(1)>"], removed: [] },
+        otherTerms: [],
+        stated: [
+          "columns you send: change",
+          "  before:",
+          "    <b>\\x1b[31m</b>",
+        ],
+      },
+    });
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    await expect
+      .element(page.getByText("<img src=x onerror=alert(1)>"))
+      .toBeInTheDocument();
+    expect(app.container.textContent).toContain("<b>\\x1b[31m</b>");
+    expect(app.container.querySelector("img")).toBeNull();
+    expect(app.container.querySelector("pre b")).toBeNull();
+    await expect.element(applyButton()).toBeEnabled();
+  });
+
+  test("closing and opening the configuration again drops the list until the reopened file's list arrives", async () => {
+    await goToReview();
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    await expect.element(applyButton()).toBeEnabled();
+    await closeFromReview();
+    await openConfiguration();
+    const release = holdPreviewTerms();
+    await returnToReview();
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    expect(app.container.textContent).not.toContain(
+      previewLineFor("PASTED-UPDATE"),
+    );
+    await expect.element(applyButton()).toBeDisabled();
+    await release();
+    await expect.element(applyButton()).toBeEnabled();
+  });
+
+  test("a reopen while a preview is in flight shows nothing until the reopened file's own answer", async () => {
+    await goToReview();
+    const releaseFirst = holdPreviewTerms();
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    await expect.poll(() => previewTermsRoute.texts).toHaveLength(1);
+    termsUpdateAnswer.body = { status: "configuration-changed" };
+    await page.getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL }).click();
+    const releaseSecond = holdPreviewTerms();
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expect.poll(() => previewTermsRoute.texts).toHaveLength(2);
+    await releaseFirst();
+    expect(app.container.textContent).not.toContain(
+      previewLineFor("PASTED-UPDATE"),
+    );
+    await expect.element(applyButton()).toBeDisabled();
+    await releaseSecond();
+    await expect
+      .element(page.getByText(previewLineFor("PASTED-UPDATE")))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeEnabled();
+  });
+
+  test("a reopen while an apply is in flight drops the list and asks for none until the apply ends", async () => {
+    await goToReview();
+    applyTermsRoute.answers.push({
+      status: "refused",
+      cliMessage: "the update was refused by its MAC check",
+    });
+    const release = await applyHeldThenReopen("PASTED-UPDATE");
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(app.container.textContent).not.toContain(
+      previewLineFor("PASTED-UPDATE"),
+    );
+    expect(previewTermsRoute.texts).toEqual(["PASTED-UPDATE"]);
+    await release();
+    await expect.poll(() => previewTermsRoute.texts).toHaveLength(2);
+    await expect
+      .element(page.getByText(previewLineFor("PASTED-UPDATE")))
+      .toBeInTheDocument();
+  });
+
+  /** From the review step, close the configuration on the file step. */
+  async function closeFromReview(): Promise<void> {
+    window.history.back();
+    window.history.back();
+    await page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }).click();
+  }
+
+  /** From the file step with the configuration open, back to review. */
+  async function returnToReview(): Promise<void> {
+    await commitFile();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await expect
+      .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
+      .toBeInTheDocument();
+  }
+
+  test("a pasted update the file changed under stays in the field once it is opened again, and the message goes", async () => {
+    await goToReview();
+    applyTermsRoute.answers.push({ status: "configuration-changed" });
+    await applyPasted("PASTED-UPDATE");
+    await expect
+      .element(
+        page.getByText(TERMS_APPLY_NOT_APPLIED_TEXT["configuration-changed"]),
+      )
+      .toBeInTheDocument();
+    const reads = configReads.length;
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expect.poll(() => configReads.length).toBe(reads + 1);
+    await expect
+      .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
+      .toHaveValue("PASTED-UPDATE");
+    expect(app.container.textContent).not.toContain(
+      TERMS_APPLY_NOT_APPLIED_TEXT["configuration-changed"],
+    );
+    expect(
+      page.getByRole("button", { name: REOPEN_CONFIGURATION_LABEL }).query(),
+    ).toBeNull();
+  });
+
+  test("a refused update's message goes once the configuration is opened again, and the pasted text stays", async () => {
+    await goToReview();
+    applyTermsRoute.answers.push({
+      status: "refused",
+      cliMessage: "the update was refused by its MAC check",
+    });
+    await applyPasted("PASTED-UPDATE");
+    await expect
+      .element(page.getByText(/refused by its MAC check/))
+      .toBeInTheDocument();
+    termsUpdateAnswer.body = { status: "configuration-changed" };
+    await page.getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL }).click();
+    const reads = configReads.length;
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expect.poll(() => configReads.length).toBe(reads + 1);
+    await expect
+      .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
+      .toHaveValue("PASTED-UPDATE");
+    expect(app.container.textContent).not.toContain("refused by its MAC check");
+  });
+
+  test("an applied update empties the field and says so once the file is opened again", async () => {
+    await goToReview();
+    const reads = configReads.length;
+    await applyPasted("PASTED-UPDATE");
+    await expect.poll(() => configReads.length).toBe(reads + 1);
+    await expect
+      .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
+      .toHaveValue("");
+  });
+
+  test("an apply answered after the configuration was closed shows nothing and opens nothing", async () => {
+    await goToReview();
+    const release = holdApplyTerms();
+    await applyPasted("PASTED-UPDATE");
+    await closeFromReview();
+    const reads = configReads.length;
+    await release();
+    expect(configReads.length).toBe(reads);
+    await expect
+      .element(page.getByRole("button", { name: OPEN_CONFIGURATION_LABEL }))
+      .toBeInTheDocument();
+    await openConfiguration();
+    await returnToReview();
+    await expect
+      .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
+      .toHaveValue("");
+    expect(app.container.textContent).not.toContain(TERMS_APPLY_APPLIED_TEXT);
+  });
+
+  /** The terms the file states once an apply changed it: one key only. */
+  function appliedTerms(): object {
+    const terms = getDefaultLinkageTerms("County Health");
+    return {
+      ...CONFIG_DOCUMENT,
+      metadata: STATED_COLUMNS,
+      linkageTerms: { ...terms, linkageKeys: terms.linkageKeys.slice(0, 1) },
+    };
+  }
+
+  /** From the review step with an apply of `update` held, make a terms update
+   * the file has changed under and open the configuration again from it. */
+  async function applyHeldThenReopen(
+    update: string,
+  ): Promise<() => Promise<void>> {
+    const release = holdApplyTerms();
+    await applyPasted(update);
+    termsUpdateAnswer.body = { status: "configuration-changed" };
+    await page.getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL }).click();
+    const reads = configReads.length;
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expect.poll(() => configReads.length).toBe(reads + 1);
+    return release;
+  }
+
+  test("an apply that applied after the configuration was opened again reads the file again and says so", async () => {
+    await goToReview({}, openedBody(appliedTerms()));
+    await expect
+      .element(page.getByText("3 keys, tried in order"))
+      .toBeInTheDocument();
+    const release = await applyHeldThenReopen("PASTED-UPDATE");
+    const reads = configReads.length;
+    await release();
+    await expect.poll(() => configReads.length).toBe(reads + 1);
+    await expect
+      .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
+      .toHaveValue("");
+    await expect
+      .element(page.getByText("0 keys", { exact: true }))
+      .toBeInTheDocument();
+  });
+
+  test("an apply still running keeps Apply loading after the configuration was opened again, and starts no second apply", async () => {
+    await goToReview();
+    const release = await applyHeldThenReopen("PASTED-UPDATE");
+    const apply = page.getByRole("button", { name: APPLY_TERMS_LABEL });
+    await expect.element(apply).toHaveAttribute("data-loading");
+    await apply.click({ force: true });
+    await release();
+    expect(applyTermsRoute.requests).toBe(1);
+    await expect.element(apply).not.toHaveAttribute("data-loading");
+  });
+
+  test("a refused answer arriving after the configuration was opened again shows nothing and keeps the pasted text", async () => {
+    await goToReview();
+    applyTermsRoute.answers.push({
+      status: "refused",
+      cliMessage: "the update was refused by its MAC check",
+    });
+    const release = await applyHeldThenReopen("PASTED-UPDATE");
+    await release();
+    expect(app.container.textContent).not.toContain("refused by its MAC check");
+    await expect
+      .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
+      .toHaveValue("PASTED-UPDATE");
+  });
+
+  test("text pasted after the configuration was opened again stays when the earlier apply applied", async () => {
+    await goToReview();
+    const release = await applyHeldThenReopen("PASTED-UPDATE");
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "NEWER-UPDATE",
+    );
+    await release();
+    await expect
+      .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
+      .toHaveValue("NEWER-UPDATE");
   });
 
   test("Matching keys offers Use the built-in rules over the configuration's keys, before and after an edit, in no note", async () => {

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { stringify as stringifyYaml } from "yaml";
 
 import { MAX_ENCODED_TERMS_UPDATE_LENGTH, snakeizeKeys } from "@alcove/core";
@@ -210,6 +210,7 @@ describe("making a terms update from the opened configuration", () => {
       kind: "made",
       update: UPDATE,
       stderrTail: null,
+      file: { name: expect.stringMatching(/^terms-update-/), written: true },
     });
     const { argv, cwd } = JSON.parse(fs.readFileSync(record, "utf8")) as {
       argv: Array<string>;
@@ -315,6 +316,97 @@ describe("making a terms update from the opened configuration", () => {
     await expect(manager.makeTermsUpdate()).rejects.toBeInstanceOf(
       ConsoleShuttingDownError,
     );
+  });
+});
+
+describe("the file a made terms update is written to", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("is a new file in the working folder named for the UTC second, holding the update the command printed", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-09T18:33:07.250Z"));
+    const root = mountedRoot();
+    const manager = managerFor(root);
+    manager.openMountedConfiguration();
+    const result = await manager.makeTermsUpdate();
+    expect(result).toMatchObject({
+      kind: "made",
+      file: { name: "terms-update-20261209T183307Z.txt", written: true },
+    });
+    expect(
+      fs.readFileSync(
+        path.join(root, "terms-update-20261209T183307Z.txt"),
+        "utf8",
+      ),
+    ).toBe(UPDATE);
+    expect(
+      await manager.saveOpenedConfigurationSettings({ peerTimeoutMs: 60_000 }),
+    ).toEqual({ kind: "unchanged" });
+  });
+
+  test("a second update in the same second overwrites nothing: it is made, and says why it has no file", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-09T18:33:07.250Z"));
+    const root = mountedRoot();
+    const manager = managerFor(root);
+    manager.openMountedConfiguration();
+    expect((await manager.makeTermsUpdate()).kind).toBe("made");
+    const second = "c2Vjb25kLXVwZGF0ZQ.bWFjLXR3bw";
+    const managerAgain = managerFor(root, {
+      STUB_UPDATE_STDOUT: `${second}\n`,
+    });
+    managerAgain.openMountedConfiguration();
+    expect(await managerAgain.makeTermsUpdate()).toEqual({
+      kind: "made",
+      update: second,
+      stderrTail: null,
+      file: {
+        name: "terms-update-20261209T183307Z.txt",
+        written: false,
+        reason: "exists",
+      },
+    });
+    expect(
+      fs.readFileSync(
+        path.join(root, "terms-update-20261209T183307Z.txt"),
+        "utf8",
+      ),
+    ).toBe(UPDATE);
+  });
+
+  test.skipIf(process.getuid?.() === 0)(
+    "a folder the console may not write leaves the update made, and says why",
+    async () => {
+      const root = mountedRoot();
+      const manager = managerFor(root);
+      manager.openMountedConfiguration();
+      fs.chmodSync(root, 0o500);
+      try {
+        const result = await manager.makeTermsUpdate();
+        expect(result).toMatchObject({
+          kind: "made",
+          update: UPDATE,
+          file: { written: false, reason: "not-permitted" },
+        });
+      } finally {
+        fs.chmodSync(root, 0o700);
+      }
+      expect(
+        fs.readdirSync(root).filter((name) => name.startsWith("terms-update")),
+      ).toEqual([]);
+    },
+  );
+
+  test("a refused update writes no file", async () => {
+    const root = mountedRoot();
+    const manager = managerFor(root, { STUB_UPDATE_EXIT_CODE: "64" });
+    manager.openMountedConfiguration();
+    expect((await manager.makeTermsUpdate()).kind).toBe("refused");
+    expect(
+      fs.readdirSync(root).filter((name) => name.startsWith("terms-update")),
+    ).toEqual([]);
   });
 });
 

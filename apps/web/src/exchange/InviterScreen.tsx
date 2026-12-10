@@ -168,6 +168,7 @@ import {
   CONFIGURATION_SAVE_UNAVAILABLE,
   OPENED_SIGNALING_SERVER_UNREADABLE,
   REOPEN_CONFIGURATION_LABEL,
+  configurationRewritten,
   configurationSaveShown,
   configurationSaveState,
   connectionSettingsHeldNotice,
@@ -209,12 +210,23 @@ import {
 import { MountedConfigurationCard } from "@console/MountedConfigurationCard";
 
 import {
+  CONSOLE_TERMS_APPLY_IDLE,
   CONSOLE_TERMS_UPDATE_IDLE,
+  TERMS_PREVIEW_DELAY_MS,
+  shownTermsPreview,
+  termsApplyUpdate,
+  termsPreviewSourceOf,
   termsUpdateFileTermsNote,
   termsUpdateOffered,
+  termsUpdateSourceShown,
 } from "@console/termsUpdateModel";
+import {
+  applyConsoleTermsUpdate,
+  makeConsoleTermsUpdate,
+  previewConsoleTermsUpdate,
+} from "@psi/jobClient/termsUpdateClient";
+import { TermsUpdateApply } from "@console/TermsUpdateApply";
 import { TermsUpdateOffer } from "@console/TermsUpdateOffer";
-import { makeConsoleTermsUpdate } from "@psi/jobClient/termsUpdateClient";
 
 import {
   INVITER_SCREEN_INITIAL,
@@ -323,13 +335,18 @@ import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 import type { Transport } from "@psi/transportChooser";
 
 import type {
+  ChosenTermsUpdateFile,
+  ConsoleTermsApplyState,
+  ConsoleTermsUpdateState,
+  HeldTermsPreview,
+} from "@console/termsUpdateModel";
+import type {
   ManageOfferChoices,
   ManagedDepositInputs,
 } from "./manageOfferModel";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { ColumnSamples } from "@psi/columnSamples";
 import type { ConfigurationSaveState } from "@console/mountedConfiguration";
-import type { ConsoleTermsUpdateState } from "@console/termsUpdateModel";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { InviterSpineStep } from "./inviterScreenModel";
 import type { PendingInvitation } from "./pendingInvitation";
@@ -599,11 +616,67 @@ export function InviterScreen() {
     };
   }, []);
 
+  // Each open and each close of the mounted configuration starts a generation,
+  // and so does each answer after which the console may have written it and
+  // opened it again: a written save, a made update and an applied one. What
+  // an action on the opened configuration reached is shown only under the
+  // generation it started in; the ref is the one an answer arriving later
+  // compares against.
+  const configurationGeneration = useRef(0);
+  const [shownConfigurationGeneration, setShownConfigurationGeneration] =
+    useState(0);
+  function nextConfigurationGeneration(): number {
+    configurationGeneration.current += 1;
+    setShownConfigurationGeneration(configurationGeneration.current);
+    return configurationGeneration.current;
+  }
+  // A terms update the operator pasted, or the file they chose for one, held
+  // here rather than in the intake so that opening the configuration again
+  // keeps it. Choosing a file empties the field and typing in the field drops
+  // the file, so the intake checks and applies one update. Each choice of a
+  // file, and each refresh of the list, is numbered, so the file is read and
+  // checked again even where its name is the same.
+  const [pastedTermsUpdate, setPastedTermsUpdate] = useState("");
+  const [chosenTermsUpdateFile, setChosenTermsUpdateFile] = useState<
+    ChosenTermsUpdateFile | undefined
+  >(undefined);
+  const termsUpdateFileChoices = useRef(0);
+  const [termsUpdateFilesListed, setTermsUpdateFilesListed] = useState(0);
+  // What the update given would change in the opened configuration, held with
+  // the update and the configuration generation it was asked for
+  // ({@link HeldTermsPreview}).
+  const [termsPreview, setTermsPreview] = useState<
+    HeldTermsPreview | undefined
+  >(undefined);
+  function changePastedTermsUpdate(pasted: string): void {
+    setPastedTermsUpdate(pasted);
+    setChosenTermsUpdateFile(undefined);
+  }
+  function chooseTermsUpdateFile(fileName: string): void {
+    termsUpdateFileChoices.current += 1;
+    setChosenTermsUpdateFile({
+      name: fileName,
+      choice: termsUpdateFileChoices.current,
+    });
+    setPastedTermsUpdate("");
+  }
+  function refreshTermsUpdateFiles(): void {
+    termsUpdateFileChoices.current += 1;
+    const choice = termsUpdateFileChoices.current;
+    setChosenTermsUpdateFile((held) =>
+      held === undefined ? undefined : { name: held.name, choice },
+    );
+  }
+
   // Open the configuration the operator mounted. The read answers here and the
   // reducer decides what it may change, the delimiter included: an invitation
   // minted while this fetch is in flight leaves every field the document states
   // where the sealed terms had it.
   async function openMountedConfiguration(): Promise<void> {
+    nextConfigurationGeneration();
+    await readMountedConfiguration();
+  }
+  async function readMountedConfiguration(): Promise<void> {
     dispatch({ type: "mounted-configuration-reading" });
     dispatch({
       type: "mounted-configuration-read",
@@ -648,6 +721,7 @@ export function InviterScreen() {
     const sent = currentHandBack;
     setConfigurationSave({ status: "saving" });
     const answer = await saveOpenedConfiguration(sent);
+    if (configurationRewritten(answer)) nextConfigurationGeneration();
     setConfigurationSave(configurationSaveState(answer, sent));
   }
 
@@ -659,8 +733,11 @@ export function InviterScreen() {
 
   // Close the open configuration: it stops being an input here, so the draft
   // falls back to what the file's own headers infer and the reducer drops
-  // everything else the load filled.
+  // everything else the load filled, a pasted or chosen terms update included.
   function closeMountedConfiguration() {
+    nextConfigurationGeneration();
+    setPastedTermsUpdate("");
+    setChosenTermsUpdateFile(undefined);
     dispatch({
       type: "loaded-configuration-discarded",
       ...(acquired !== undefined
@@ -818,12 +895,134 @@ export function InviterScreen() {
     termsUpdateGeneration.current += 1;
     setTermsUpdate(CONSOLE_TERMS_UPDATE_IDLE);
   }, [mountedConfiguration.status, openedTermsEdited]);
+  // A made update may rewrite alcove.yaml, which the console then opens
+  // again, so it starts a configuration generation, as an applied update
+  // does: a list of changes held from before is dropped and asked for again.
   async function makeTermsUpdate(): Promise<void> {
     const generation = termsUpdateGeneration.current;
     setTermsUpdate({ status: "making" });
     const outcome = await makeConsoleTermsUpdate();
+    if (outcome.kind === "made") nextConfigurationGeneration();
+    if (outcome.kind === "made" && outcome.file.written)
+      setTermsUpdateFilesListed((listed) => listed + 1);
     if (generation !== termsUpdateGeneration.current) return;
     setTermsUpdate({ status: "done", outcome });
+  }
+  // A pasted or chosen terms update applied to the opened configuration, with
+  // the configuration generation its outcome belongs to. Whether an apply is
+  // in flight does not follow the generation: it holds from the start until
+  // the answer arrives, across reopens and closes, so no second apply starts.
+  // An answer arriving under a later generation is dropped, except an applied
+  // one while a configuration is open: the file changed, so it is read again
+  // and the outcome belongs to that read.
+  const [termsApply, setTermsApply] = useState<{
+    state: ConsoleTermsApplyState;
+    generation: number;
+  }>({ state: CONSOLE_TERMS_APPLY_IDLE, generation: 0 });
+  const [termsApplying, setTermsApplying] = useState(false);
+  const termsApplyInFlight = useRef(false);
+  const mountedConfigurationStatus = useRef(mountedConfiguration.status);
+  useEffect(() => {
+    mountedConfigurationStatus.current = mountedConfiguration.status;
+  }, [mountedConfiguration.status]);
+  const termsApplyShown: ConsoleTermsApplyState = termsApplying
+    ? { status: "applying" }
+    : termsApply.generation === shownConfigurationGeneration
+      ? termsApply.state
+      : CONSOLE_TERMS_APPLY_IDLE;
+  // The list and Apply are shown only for the held preview's own update and
+  // configuration generation ({@link shownTermsPreview}), and Apply sends the
+  // text that preview checked ({@link termsApplyUpdate}). A change to either
+  // asks again, and the request for the earlier pair is abandoned, which
+  // stops its child. No preview is asked for while an apply runs, since the
+  // apply holds the files the preview reads.
+  const [termsPreviewAsked, setTermsPreviewAsked] = useState(0);
+  const configurationOpened = mountedConfiguration.status === "opened";
+  useEffect(() => {
+    const source = termsUpdateSourceShown(
+      chosenTermsUpdateFile,
+      pastedTermsUpdate,
+    );
+    if (!configurationOpened || termsApplying || source === undefined) return;
+    const generation = shownConfigurationGeneration;
+    const request = new AbortController();
+    const delay = setTimeout(() => {
+      void previewConsoleTermsUpdate(
+        termsPreviewSourceOf(source),
+        request.signal,
+      ).then((outcome) => {
+        if (!request.signal.aborted)
+          setTermsPreview({ source, generation, outcome });
+      });
+    }, TERMS_PREVIEW_DELAY_MS);
+    return () => {
+      clearTimeout(delay);
+      request.abort();
+    };
+  }, [
+    configurationOpened,
+    termsApplying,
+    chosenTermsUpdateFile,
+    pastedTermsUpdate,
+    shownConfigurationGeneration,
+    termsPreviewAsked,
+  ]);
+  const termsUpdateSource = termsUpdateSourceShown(
+    chosenTermsUpdateFile,
+    pastedTermsUpdate,
+  );
+  const termsPreviewShown = shownTermsPreview(
+    termsPreview,
+    termsUpdateSource,
+    shownConfigurationGeneration,
+  );
+  const termsApplyRequest = termsApplyUpdate(termsPreviewShown);
+  // A `preview-changed` answer replaces the held list with the one the
+  // console's check just listed, in the same update that ends the apply, so
+  // Apply is offered again only beside that list.
+  async function applyTermsUpdate(): Promise<void> {
+    if (termsApplyInFlight.current) return;
+    const source = termsUpdateSource;
+    const request = termsApplyRequest;
+    if (source === undefined || request === undefined) return;
+    termsApplyInFlight.current = true;
+    setTermsApplying(true);
+    const generation = configurationGeneration.current;
+    const outcome = await applyConsoleTermsUpdate(request);
+    termsApplyInFlight.current = false;
+    const onTime = generation === configurationGeneration.current;
+    if (outcome.kind === "preview-changed" && onTime)
+      setTermsPreview({
+        source,
+        generation,
+        outcome: {
+          kind: "preview",
+          preview: outcome.preview,
+          update: outcome.update,
+          previewDigest: outcome.previewDigest,
+        },
+      });
+    setTermsApplying(false);
+    if (outcome.kind !== "applied") {
+      if (onTime)
+        setTermsApply({ state: { status: "done", outcome }, generation });
+      return;
+    }
+    if (source.kind === "pasted")
+      setPastedTermsUpdate((held) => (held === source.update ? "" : held));
+    else
+      setChosenTermsUpdateFile((held) =>
+        held?.choice === source.choice ? undefined : held,
+      );
+    const configurationOpen =
+      mountedConfigurationStatus.current === "opened" ||
+      mountedConfigurationStatus.current === "reading";
+    if (!onTime && !configurationOpen) return;
+    setTermsApply({
+      state: { status: "done", outcome },
+      generation: nextConfigurationGeneration(),
+    });
+    await readMountedConfiguration();
   }
   // An opened sftp or filedrop configuration runs from a copy in the job's
   // folder, so its own Save writes the steps' own settings into the file;
@@ -877,6 +1076,7 @@ export function InviterScreen() {
     const answer = await saveOpenedConfigurationSettings(
       changedOwnSettings(openedOwnSettings, sent, { termsAsOpened }),
     );
+    if (configurationRewritten(answer)) nextConfigurationGeneration();
     if (answer.kind === "written")
       dispatch({
         type: "opened-settings-saved",
@@ -2423,14 +2623,32 @@ export function InviterScreen() {
                 })
                   ? {
                       termsUpdateOffer: (
-                        <TermsUpdateOffer
-                          state={termsUpdate}
-                          fileTermsNote={termsUpdateFileTermsNote(
-                            mountedConfiguration,
-                          )}
-                          onMake={() => void makeTermsUpdate()}
-                          onReopen={() => void openMountedConfiguration()}
-                        />
+                        <>
+                          <TermsUpdateOffer
+                            state={termsUpdate}
+                            fileTermsNote={termsUpdateFileTermsNote(
+                              mountedConfiguration,
+                            )}
+                            onMake={() => void makeTermsUpdate()}
+                            onReopen={() => void openMountedConfiguration()}
+                          />
+                          <TermsUpdateApply
+                            state={termsApplyShown}
+                            preview={termsPreviewShown}
+                            chosenFile={chosenTermsUpdateFile?.name}
+                            onChooseFile={chooseTermsUpdateFile}
+                            onRefreshFiles={refreshTermsUpdateFiles}
+                            filesListedAgain={termsUpdateFilesListed}
+                            pasted={pastedTermsUpdate}
+                            onPastedChange={changePastedTermsUpdate}
+                            onApply={() => void applyTermsUpdate()}
+                            onReopen={() => void openMountedConfiguration()}
+                            onPreviewAgain={() => {
+                              setTermsPreview(undefined);
+                              setTermsPreviewAsked((asked) => asked + 1);
+                            }}
+                          />
+                        </>
                       ),
                     }
                   : {})}

@@ -22,13 +22,16 @@ import {
   EDITED_TERMS_TITLE,
   START_OPENED_EXCHANGE_LABEL,
 } from "@console/mountedConfiguration";
+import {
+  termsUpdateFileLine,
+  termsUpdateNextStep,
+} from "@console/termsUpdateModel";
 import { CONNECTION_TUNING_DEFAULT } from "@console/connectionTuningModel";
 import { EXCHANGE_FILES_DEFAULT } from "@console/exchangeFilesModel";
 import { MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
 import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
 import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
 import { ReviewCreateSection } from "@exchange/ReviewCreateSection";
-import { TERMS_UPDATE_NEXT_STEP } from "@console/termsUpdateModel";
 import { TermsUpdateOffer } from "@console/TermsUpdateOffer";
 
 import { createAppMount } from "./renderApp";
@@ -38,6 +41,12 @@ import type { AdvancedInviteDraft } from "@psi/authoring/advancedInvite";
 import type { ConnectionSettingsText } from "@recurring/managedConnectionSettingsModel";
 import type { EditedTermsWarning } from "@console/mountedConfiguration";
 import type { ReactNode } from "react";
+
+/** The file a made update was written to. */
+const WRITTEN = {
+  name: "terms-update-20261209T183307Z.txt",
+  written: true,
+} as const;
 
 const csv: AcquiredCsv = {
   fileName: "clients.csv",
@@ -383,7 +392,11 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
       termsUpdateOffer: createElement(TermsUpdateOffer, {
         state: {
           status: "done",
-          outcome: { kind: "made", update: "eyJraW5kIjoidCJ9.bWFj" },
+          outcome: {
+            kind: "made",
+            update: "eyJraW5kIjoidCJ9.bWFj",
+            file: WRITTEN,
+          },
         },
         onMake: () => undefined,
         onReopen: () => undefined,
@@ -394,13 +407,58 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
       .element(page.getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL }))
       .toBeInTheDocument();
     await expect
-      .element(page.getByText(TERMS_UPDATE_NEXT_STEP))
+      .element(page.getByText(termsUpdateNextStep(WRITTEN)))
       .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("status").filter({ hasText: WRITTEN.name }))
+      .toHaveTextContent(
+        termsUpdateFileLine({
+          kind: "made",
+          update: "eyJraW5kIjoidCJ9.bWFj",
+          file: WRITTEN,
+        })?.message ?? "",
+      );
     await page.getByRole("button", { name: "Show full update" }).click();
     await expect
       .element(page.getByLabelText("Terms update", { exact: true }))
       .toHaveValue("eyJraW5kIjoidCJ9.bWFj");
     expect(app.container.textContent).not.toContain("warned");
+  });
+
+  test("a made terms update the console could not save to a file still shows the text to copy, and says why", async () => {
+    const file = {
+      ...WRITTEN,
+      written: false,
+      reason: "not-permitted",
+    } as const;
+    render(editorFromCsv("Dana Okafor", csv), {
+      continuesOpenedExchange: true,
+      termsUpdateOffer: createElement(TermsUpdateOffer, {
+        state: {
+          status: "done",
+          outcome: { kind: "made", update: "eyJraW5kIjoidCJ9.bWFj", file },
+        },
+        onMake: () => undefined,
+        onReopen: () => undefined,
+      }),
+    });
+
+    await expect
+      .element(
+        page.getByText(
+          "The update could not be saved to a file, because the console may " +
+            "not write to the folder that holds alcove.yaml. Copy the text " +
+            "below instead.",
+        ),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText(termsUpdateNextStep(file)))
+      .toBeInTheDocument();
+    await page.getByRole("button", { name: "Show full update" }).click();
+    await expect
+      .element(page.getByLabelText("Terms update", { exact: true }))
+      .toHaveValue("eyJraW5kIjoidCJ9.bWFj");
   });
 
   test("a made terms update the command line warned about shows its warning beside the update", async () => {
@@ -412,6 +470,7 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
           outcome: {
             kind: "made",
             update: "eyJraW5kIjoidCJ9.bWFj",
+            file: WRITTEN,
             cliWarning:
               "the CLI last wrote on stderr: linkage_terms.payload.send " +
               "is rewritten to match",
@@ -423,7 +482,7 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
     });
 
     await expect
-      .element(page.getByText(TERMS_UPDATE_NEXT_STEP))
+      .element(page.getByText(termsUpdateNextStep(WRITTEN)))
       .toBeInTheDocument();
     await expect
       .element(
@@ -455,6 +514,8 @@ describe("ReviewCreateSection: a run of an opened configuration", () => {
     await expect
       .element(page.getByText(/the shared secret has expired/))
       .toBeInTheDocument();
-    expect(app.container.textContent).not.toContain(TERMS_UPDATE_NEXT_STEP);
+    expect(app.container.textContent).not.toContain(
+      termsUpdateNextStep(WRITTEN),
+    );
   });
 });

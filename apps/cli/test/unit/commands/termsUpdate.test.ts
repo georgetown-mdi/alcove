@@ -964,6 +964,243 @@ describe("alcove apply", () => {
   });
 });
 
+/** Every file under `dir` and its bytes. */
+function filesUnder(dir: string): Map<string, Buffer> {
+  const files = new Map<string, Buffer>();
+  for (const entry of fs.readdirSync(dir, { recursive: true })) {
+    const filePath = path.join(dir, String(entry));
+    if (fs.statSync(filePath).isFile())
+      files.set(filePath, fs.readFileSync(filePath));
+  }
+  return files;
+}
+
+/** Run `alcove apply --dry-run` for Agency B; returns what it printed on
+ * stdout, its stderr, and the exit code. */
+async function runDryRun(
+  update: string,
+  extra: Record<string, unknown> = {},
+): Promise<{ stdout: string; stderr: string; exit: string | undefined }> {
+  const exitSpy = captureProcessExit();
+  const stdio = captureStdio();
+  let exit: string | undefined;
+  try {
+    await applyHandler(
+      argv("apply", partnership.b, {
+        args: [update],
+        "dry-run": true,
+        ...extra,
+      }),
+    );
+  } catch (err) {
+    exit = err instanceof Error ? err.message : String(err);
+  } finally {
+    stdio.restore();
+    exitSpy.mockRestore();
+  }
+  return {
+    stdout: stdio.stdoutWrites.join(""),
+    stderr: stdio.stderrWrites.join(""),
+    exit,
+  };
+}
+
+describe("alcove apply --dry-run", () => {
+  test("prints the change list as one JSON line and leaves every file byte-identical", async () => {
+    editAgencyA();
+    const update = await runUpdate();
+    const before = filesUnder(partnership.dir);
+
+    const { stdout, stderr, exit } = await runDryRun(update);
+    expect(exit).toBeUndefined();
+    expect(promptConfirmMock).not.toHaveBeenCalled();
+    expect(stdout.endsWith("\n")).toBe(true);
+    expect(stdout.trimEnd().split("\n")).toHaveLength(1);
+    const printed = JSON.parse(stdout) as Record<string, unknown>;
+    expect(printed["version"]).toBe(1);
+    expect(printed["received"]).toEqual({ added: ["county"], removed: [] });
+    expect(
+      (printed["otherTerms"] as string[]).some((line) =>
+        line.startsWith("linkage keys do not match"),
+      ),
+    ).toBe(true);
+    expect(printed["stated"]).toEqual([]);
+    expect(stderr).not.toContain("Changes this update makes");
+    expect(filesUnder(partnership.dir)).toEqual(before);
+  });
+
+  test("states what the comparison does not show, as apply's confirmation does", async () => {
+    const { metadata: _metadata, ...withoutMetadata } = readSpec(
+      partnership.a.config,
+    );
+    saveConfig(partnership.a.config, withoutMetadata);
+    const update = await runUpdate();
+
+    promptConfirmMock.mockResolvedValue("no");
+    const shown = (await runApply(update)).stderr
+      .split("\n")
+      .filter((line) => line.startsWith("  "));
+    const { stdout, exit } = await runDryRun(update);
+    expect(exit).toBeUndefined();
+    const printed = JSON.parse(stdout) as { stated: string[] };
+    expect(printed.stated).toEqual([
+      "linkage terms: no change",
+      "columns you will receive: change",
+      "  before:",
+      "    notes",
+      "  after: not stated - the next exchange takes whatever columns your partner sends",
+    ]);
+    for (const line of printed.stated) expect(shown).toContain(`  ${line}`);
+  });
+
+  test("lists an update that changes nothing it would ask about, and writes nothing", async () => {
+    saveConfig(partnership.a.config, {
+      ...readSpec(partnership.a.config),
+      linkageTerms: {
+        ...partnership.aTerms,
+        payload: {
+          send: [{ name: "notes", description: "case notes, reworded" }],
+        },
+      },
+    });
+    const update = await runUpdate();
+    stdinIsNotATerminal();
+    const before = filesUnder(partnership.dir);
+
+    const { stdout, exit } = await runDryRun(update);
+    expect(exit).toBeUndefined();
+    expect(JSON.parse(stdout)).toEqual({
+      version: 1,
+      otherTerms: [],
+      stated: ["linkage terms: no change"],
+    });
+    expect(filesUnder(partnership.dir)).toEqual(before);
+  });
+
+  test("prints the same line, byte for byte, for the same update and files, and another once the configuration changes", async () => {
+    editAgencyA();
+    const update = await runUpdate();
+
+    const first = await runDryRun(update);
+    const second = await runDryRun(update);
+    expect(first.exit).toBeUndefined();
+    expect(second.exit).toBeUndefined();
+    expect(Buffer.from(second.stdout)).toEqual(Buffer.from(first.stdout));
+
+    const spec = readSpec(partnership.b.config);
+    saveConfig(partnership.b.config, {
+      ...spec,
+      linkageTerms: {
+        ...spec.linkageTerms,
+        payload: {
+          ...spec.linkageTerms.payload,
+          receive: [{ name: "notes" }, { name: "county" }],
+        },
+      },
+    });
+    const changed = await runDryRun(update);
+    expect(changed.exit).toBeUndefined();
+    expect(changed.stdout).not.toBe(first.stdout);
+  });
+
+  test("escapes a partner-chosen column name and prints only printable ASCII", async () => {
+    saveConfig(partnership.a.config, {
+      ...readSpec(partnership.a.config),
+      metadata: metadataWith("notes", "<b>café</b>"),
+    });
+    const update = await runUpdate();
+
+    const { stdout, exit } = await runDryRun(update);
+    expect(exit).toBeUndefined();
+    expect(stdout).toMatch(/^[\x20-\x7e]*\n$/);
+    expect(
+      (JSON.parse(stdout) as { received: { added: string[] } }).received.added,
+    ).toEqual(["<b>caf\\xe9</b>"]);
+  });
+
+  test("is refused with --consent-to-terms, writing nothing", async () => {
+    editAgencyA();
+    const update = await runUpdate();
+    const before = filesUnder(partnership.dir);
+
+    const { stdout, stderr, exit } = await runDryRun(update, {
+      "consent-to-terms": true,
+    });
+    expect(exit).toBe("exit:64");
+    expect(stdout).toBe("");
+    expect(stderr).toContain("Run it without --consent-to-terms");
+    expect(filesUnder(partnership.dir)).toEqual(before);
+  });
+
+  const refusals: Array<{
+    name: string;
+    message: string;
+    arrange: () => Promise<string>;
+  }> = [
+    {
+      name: "an update made for another partnership",
+      message: "refused by the partnership check",
+      arrange: () =>
+        encodeTermsUpdate(
+          { linkageTerms: partnership.aTerms },
+          generateSharedSecret(),
+        ),
+    },
+    {
+      name: "an update altered after it was made",
+      message: "refused by the MAC check",
+      arrange: async () => {
+        const encoded = await runUpdate();
+        const [, mac] = encoded.split(".") as [string, string];
+        const content = updateBody(encoded) as {
+          linkageTerms: Record<string, unknown>;
+        };
+        content.linkageTerms["deduplicate"] = !partnership.aTerms.deduplicate;
+        return `${Buffer.from(JSON.stringify(content)).toString("base64url")}.${mac}`;
+      },
+    },
+    {
+      name: "text that is not a terms update",
+      message: "the terms update could not be read",
+      arrange: () => Promise.resolve("not-an-update"),
+    },
+    {
+      name: "a missing key file",
+      message: "no key file at",
+      arrange: async () => {
+        const update = await runUpdate();
+        fs.rmSync(partnership.b.key);
+        return update;
+      },
+    },
+    {
+      name: "an update made from this party's own configuration",
+      message: "names your own identity",
+      arrange: async () => {
+        const update = await runUpdate();
+        fs.copyFileSync(partnership.a.config, partnership.b.config);
+        return update;
+      },
+    },
+  ];
+
+  test.each(refusals)(
+    "refuses $name as apply does, with apply's exit status",
+    async ({ message, arrange }) => {
+      const update = await arrange();
+      const before = filesUnder(partnership.dir);
+
+      const applied = await runApply(update);
+      const dryRun = await runDryRun(update);
+      expect(applied.exit).toBe("exit:64");
+      expect(dryRun.exit).toBe(applied.exit);
+      expect(dryRun.stderr).toContain(message);
+      expect(dryRun.stdout).toBe("");
+      expect(filesUnder(partnership.dir)).toEqual(before);
+    },
+  );
+});
+
 describe("a configuration holding an unrecognized top-level key", () => {
   /** Add `key` to the configuration at `configPath` as written YAML. */
   function addUnrecognizedKey(configPath: string, key: string): void {

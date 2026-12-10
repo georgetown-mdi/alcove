@@ -625,7 +625,7 @@ Each of these is refused by name (exit 64), and nothing is written. Change it in
 
 ```sh
 alcove update [--config-file FILE] [--key-file FILE]
-alcove apply [--config-file FILE] [--key-file FILE] [--consent-to-terms] UPDATE
+alcove apply [--config-file FILE] [--key-file FILE] [--consent-to-terms | --dry-run] UPDATE
 ```
 
 Once a partnership is set up with `alcove invite` and `alcove accept`, either party can change its linkage terms or the columns it discloses without re-inviting: no new shared secret, and no change to either party's connection block. One party edits its own configuration and runs `alcove update`; the other runs `alcove apply` on what it prints.
@@ -667,7 +667,19 @@ An update that passes is a consent event, shown as an [offline acceptance](#offl
 
 An update is applied without being shown, exiting 0, only when it changes nothing in `linkage_terms` but the `date` or a payload column `description`, and states the `deduplicate` already recorded for your partner in `expected_partner_deduplicate`.
 
-`--consent-to-terms` records your consent in advance and skips the question, so `apply` can run unattended; with no terminal and without it, `apply` exits 64 before it shows the terms, naming the flag, and changes nothing. The checks above still run. The change and the terms are then diagnostic output, as for [an acceptance without the prompt](#accepting-without-the-prompt). The [console](CONSOLE.md#when-your-partners-terms-change) runs `alcove apply` this way when you choose Apply.
+`--consent-to-terms` records your consent in advance and skips the question, so `apply` can run unattended; with no terminal and without it, `apply` exits 64 before it shows the terms, naming the flag, and changes nothing. The checks above still run. The change and the terms are then diagnostic output, as for [an acceptance without the prompt](#accepting-without-the-prompt). The [console](CONSOLE.md#when-your-partners-terms-change) runs `alcove apply` this way when you choose Apply, after `--dry-run` has shown you what the update changes.
+
+#### Checking an update without applying it
+
+`--dry-run` runs every check above, prints what the update would change, and exits 0. It asks nothing and writes nothing: not the configuration, not the key file. An update the checks refuse is refused as without the flag, with the same exit status, and nothing is printed on stdout. It runs with no terminal, since it asks nothing, and lists an update `apply` would apply without asking too. With `--consent-to-terms` it exits 64.
+
+It prints one JSON line on stdout, for example:
+
+```json
+{"version":1,"received":{"added":["county"],"removed":[]},"otherTerms":[],"stated":["your partner's deduplicate: recorded as false"]}
+```
+
+It holds the change step 1 lists, a part that does not change left out, and the lines step 1 shows after those parts. Every string is printable ASCII, a column name escaped as the terminal shows it. The line's fields and its version: [CLI_EVENTS.md](spec/CLI_EVENTS.md#the-apply-dry-run-line).
 
 Confirming rewrites the configuration in one write. `linkage_terms` becomes the update's terms under your own identity, with the output direction mirrored as an acceptance mirrors it. Your own `deduplicate` is kept, the columns you receive become the ones the update says your partner sends, and `expected_partner_deduplicate` takes the `deduplicate` the update states for your partner. The connection block and every other key keep their values and order, unchanged lines are kept as [Configuration](#configuration) describes, and the key file is not touched. Your next `alcove exchange` runs on the new terms.
 

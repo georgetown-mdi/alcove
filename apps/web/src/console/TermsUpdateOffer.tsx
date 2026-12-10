@@ -9,8 +9,9 @@ import { CopyRow } from "@exchange/RunSurface";
 import styles from "@styles/app.module.css";
 
 import {
-  TERMS_UPDATE_NEXT_STEP,
   TERMS_UPDATE_OFFER_TEXT,
+  termsUpdateFileLine,
+  termsUpdateNextStep,
   termsUpdateStatusLine,
   termsUpdateWarningNotice,
 } from "./termsUpdateModel";
@@ -20,8 +21,9 @@ import type { ConsoleTermsUpdateState } from "./termsUpdateModel";
 
 /**
  * The review step's offer to make a terms update from the opened
- * configuration (`termsUpdateOffered`): the action, then the update to copy
- * with the next step and any warning the command gave, or why none was made.
+ * configuration (`termsUpdateOffered`): the action, then the file the update
+ * was saved to or why it was not, the update to copy with the next step, and
+ * any warning the command gave; or why none was made.
  */
 export function TermsUpdateOffer({
   state,
@@ -39,8 +41,12 @@ export function TermsUpdateOffer({
   onReopen: () => void;
 }) {
   const outcome = state.status === "done" ? state.outcome : undefined;
+  const fileLine =
+    outcome === undefined ? undefined : termsUpdateFileLine(outcome);
   const statusLine =
-    outcome === undefined ? undefined : termsUpdateStatusLine(outcome);
+    outcome === undefined
+      ? undefined
+      : (termsUpdateStatusLine(outcome) ?? fileLine?.message);
   const warningNotice =
     outcome === undefined ? undefined : termsUpdateWarningNotice(outcome);
   return (
@@ -59,7 +65,11 @@ export function TermsUpdateOffer({
         </Button>
         <p
           role="status"
-          className={`${styles.statusLine} ${styles.statusLineDanger}`}
+          className={
+            fileLine?.written === true
+              ? `${styles.statusLine} ${styles.statusLineOk}`
+              : `${styles.statusLine} ${styles.statusLineDanger}`
+          }
         >
           {statusLine ?? ""}
         </p>
@@ -72,7 +82,7 @@ export function TermsUpdateOffer({
       {outcome?.kind === "made" && (
         <CopyRow
           label={TERMS_UPDATE_COPY_LABEL}
-          hint={TERMS_UPDATE_NEXT_STEP}
+          hint={termsUpdateNextStep(outcome.file)}
           value={outcome.update}
         />
       )}

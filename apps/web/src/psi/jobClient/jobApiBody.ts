@@ -23,7 +23,9 @@ export const MAX_JOB_STATUS_RESPONSE_BYTES = 16 * 1024;
  * `MAX_ENCODED_INVITATION_LENGTH`, or a refusal holding the CLI's fitted
  * message, with headroom. `POST /api/jobs/config/terms-update` answers under
  * it too: core's `MAX_ENCODED_TERMS_UPDATE_LENGTH` is the same bound, and
- * the warning beside a made update is fitted as a refusal's message is.
+ * the warning beside a made update is fitted as a refusal's message is. So
+ * does `POST /api/jobs/config/apply-terms`, whose longest answer is a
+ * refusal.
  */
 export const MAX_INVITATION_MINT_RESPONSE_BYTES = 128 * 1024;
 

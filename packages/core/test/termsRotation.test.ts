@@ -132,6 +132,7 @@ async function runRotating(options: {
   rewriteInitiator?: (frame: Record<string, unknown>) => unknown;
   closeWhenInitiatorStops?: boolean;
   releasable?: boolean;
+  responderTerms?: LinkageTerms;
 }) {
   const inputs = handshakeInputs();
   const [rawA, rawB] = createMessagePipe();
@@ -177,7 +178,7 @@ async function runRotating(options: {
     exchangeTerms(
       b.conn,
       "responder",
-      terms,
+      options.responderTerms ?? terms,
       20,
       undefined,
       undefined,
@@ -404,6 +405,18 @@ describe("the responder's value on terms message 2", () => {
       "fulfilled",
     ]);
     expect("responderValue" in run.b.sent[0]!).toBe(false);
+  });
+});
+
+describe("a run the parties' differing terms stop", () => {
+  test("stores nothing on either side, so the secret a terms update was made under stays current", async () => {
+    const run = await runRotating({
+      responderTerms: { ...terms, linkageStrategy: "single-pass" },
+    });
+    expect(run.settled.map((s) => s.status)).toEqual(["rejected", "rejected"]);
+    expect(run.b.sent[0]?.decision).toBe("abort");
+    expect(run.initiator.stored).toEqual([]);
+    expect(run.responder.stored).toEqual([]);
   });
 });
 
