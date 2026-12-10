@@ -91,6 +91,8 @@ function readings(
     isOnline: () => signaling !== "offline",
     pageProtocol: () => window.location.protocol,
     probeSignalingServer: () => Promise.resolve(signaling === "answered"),
+    requestOwnOrigin: () => Promise.resolve("reached"),
+    recordNetworkReached: () => undefined,
     checkWorkingFolder: () => Promise.resolve(folder),
   };
 }

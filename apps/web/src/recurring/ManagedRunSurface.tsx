@@ -6,7 +6,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { describeResolvedMatching } from "@alcove/core";
 
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
-import { useOnlineStatus } from "@components/useOnlineStatus";
+import { useOnlineStatusByRequests } from "@components/useOnlineStatus";
 
 import {
   managedSftpRunTarget,
@@ -140,7 +140,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
   // the action names that rather than letting the operator press it into an opaque
   // connection failure. Only the offline direction is gated -- being online is no
   // promise the partner is there (see @utils/networkStatus).
-  const online = useOnlineStatus();
+  const online = useOnlineStatusByRequests();
   // The Tier-2 confirmation gate: once the operator confirms a real partner-side
   // failure, the surface proceeds to re-invite; a "does not add up" reply routes to
   // the compromise-response copy instead.

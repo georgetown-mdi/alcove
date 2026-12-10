@@ -17,6 +17,7 @@ import { AppShellStatus } from "@components/AppShellStatus";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { SavedExchanges } from "@recurring/SavedExchanges";
 import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { recordNetworkReached } from "@utils/networkStatus";
 
 import { restoreConnectivity, setConnectivity } from "./connectivity";
 import { createAppMount } from "./renderApp";
@@ -75,6 +76,7 @@ beforeEach(async () => {
 afterEach(async () => {
   app.unmount();
   restoreConnectivity();
+  recordNetworkReached(true);
   await clearManagedExchanges();
 });
 
@@ -180,6 +182,32 @@ describe("the run action with no network", () => {
       .toBeInTheDocument();
 
     setConnectivity(true);
+
+    await expect.element(runButton).toBeEnabled();
+    await expect
+      .element(page.getByText(/This device is offline/))
+      .not.toBeInTheDocument();
+  });
+
+  test("is held back and says why when a request fails while the browser reports a network, and comes back when one reaches it", async () => {
+    const created = await createManagedExchange(
+      newExchange({ workingDirectoryHandle: await workingFolder() }),
+    );
+    setConnectivity(true);
+
+    app.render(createElement(ManagedRunSurface, { id: created.id }));
+
+    const runButton = page.getByRole("button", { name: "Run exchange" });
+    await expect.element(runButton).toBeEnabled();
+
+    recordNetworkReached(false);
+
+    await expect.element(runButton).toBeDisabled();
+    await expect
+      .element(page.getByText(/This device is offline/))
+      .toBeInTheDocument();
+
+    recordNetworkReached(true);
 
     await expect.element(runButton).toBeEnabled();
     await expect

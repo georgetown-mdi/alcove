@@ -1,6 +1,11 @@
 import { useSyncExternalStore } from "react";
 
-import { isOnline, subscribeOnlineStatus } from "@utils/networkStatus";
+import {
+  isOnline,
+  isOnlineByRequests,
+  subscribeOnlineByRequests,
+  subscribeOnlineStatus,
+} from "@utils/networkStatus";
 
 /**
  * Whether the browser reports a usable network interface, re-rendering on the
@@ -13,4 +18,18 @@ import { isOnline, subscribeOnlineStatus } from "@utils/networkStatus";
  */
 export function useOnlineStatus(): boolean {
   return useSyncExternalStore(subscribeOnlineStatus, isOnline, () => true);
+}
+
+/**
+ * {@link useOnlineStatus}, also `false` once a request from this page has
+ * failed with a network error and none has reached the network since
+ * (`isOnlineByRequests` in `apps/web/src/utils/networkStatus.ts`): the offline
+ * signal of a browser whose `navigator.onLine` stays true with the network off.
+ */
+export function useOnlineStatusByRequests(): boolean {
+  return useSyncExternalStore(
+    subscribeOnlineByRequests,
+    isOnlineByRequests,
+    () => true,
+  );
 }

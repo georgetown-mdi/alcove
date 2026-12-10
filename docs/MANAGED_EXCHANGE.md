@@ -259,6 +259,11 @@ A scheduled exchange's page has a **Keep it running** section:
   `input.csv`, and whether this browser can connect to the coordination server
   the exchange saved, the one its runs use. Where a run would refuse that
   address, it says so and contacts no server.
+  Where that server does not answer, the check asks this app's own server for
+  one small file. If that request also fails, it reports this computer offline,
+  and **Run exchange** is held with the offline reason until a later check
+  reaches the network: Safari keeps reporting a network with the Wi-Fi off, so
+  this is how the page learns it is offline there.
   An exchange that runs over SFTP reaches no coordination server, so its check
   has no such line; it shows one only when this computer is offline.
   It starts no run, does not contact the partner or test the relay, and changes

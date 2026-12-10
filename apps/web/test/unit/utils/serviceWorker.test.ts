@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "vitest";
 
+import { OWN_ORIGIN_PROBE_PATH } from "@utils/networkStatus";
 import { securityResponseHeaders } from "@utils/securityHeaders";
 
 import {
@@ -283,11 +284,14 @@ describe("requests the worker does not intercept", () => {
     );
   });
 
-  test("leaves a same-origin file outside the cached set alone", async () => {
-    harness.network.route("/robots.txt", () => new Response("User-agent: *"));
+  test("leaves a same-origin file outside the cached set alone, the own-origin probe's file among them", async () => {
+    harness.network.route(
+      OWN_ORIGIN_PROBE_PATH,
+      () => new Response("User-agent: *"),
+    );
 
     const response = await harness.handleFetch(
-      subresourceRequest("/robots.txt"),
+      subresourceRequest(OWN_ORIGIN_PROBE_PATH),
     );
 
     expect(response).toBeUndefined();
