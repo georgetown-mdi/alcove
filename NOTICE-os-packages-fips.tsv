@@ -7,10 +7,10 @@
 # which covers this repository's npm tree and no OS package.
 #
 # image: the FIPS variant image, built from Dockerfile.fips
-# base pin: public.ecr.aws/amazonlinux/amazonlinux@sha256:3e7b0ffe7af430d7af252a12ecb419209afb008e3a3552fab7474ae3e513bbda
+# base pin: public.ecr.aws/amazonlinux/amazonlinux@sha256:2a72550bb0fa21f562db34ad3ed2813f388a20a82cb38fafa9f040078f1cda76
 # query: rpm -qa --qf "%{NAME}\t%|EPOCH?{%{EPOCH}}:{0}|\t%{VERSION}\t%{RELEASE}\t%{ARCH}\t%{LICENSE}\n"
 # architectures:
-#   linux/amd64 and linux/arm64 were built and queried on 2026-12-07 and
+#   linux/amd64 and linux/arm64 were built and queried on 2026-12-10 and
 #   agree on every package's name, version and license, so one list holds
 #   for both. The drift check on .github/workflows/image_smoke.yaml
 #   compares linux/amd64 only, that job building no other architecture.
@@ -21,7 +21,7 @@
 #
 # package	version	license
 alternatives	0:1.15-2.amzn2023.0.2	GPLv2
-amazon-linux-repo-cdn	0:2023.12.20261204-0.amzn2023	MIT
+amazon-linux-repo-cdn	0:2023.12.20261209-0.amzn2023	MIT
 audit-libs	0:3.1.5-1.amzn2023.0.2	LGPL-2.0-or-later
 avahi-libs	0:0.8-14.amzn2023.0.14	LGPLv2+
 basesystem	0:11-11.amzn2023.0.2	Public Domain
@@ -34,10 +34,10 @@ crypto-policies	0:20260224-1.gitea0f072.amzn2023.0.6	LGPL-2.1-or-later
 cryptsetup-libs	0:2.6.1-1.amzn2023.0.1	GPLv2+ and LGPLv2+
 curl-minimal	0:8.21.0-5.amzn2023.0.5	curl
 cyrus-sasl-lib	0:2.1.27-18.amzn2023.0.4	BSD with advertising
-dbus	1:1.12.28-1.amzn2023.0.2	(GPLv2+ or AFL) and GPLv2+
+dbus	1:1.12.28-1.amzn2023.0.3	(GPLv2+ or AFL) and GPLv2+
 dbus-broker	0:32-1.amzn2023.0.2	ASL 2.0
-dbus-common	1:1.12.28-1.amzn2023.0.2	(GPLv2+ or AFL) and GPLv2+
-dbus-libs	1:1.12.28-1.amzn2023.0.2	(GPLv2+ or AFL) and GPLv2+
+dbus-common	1:1.12.28-1.amzn2023.0.3	(GPLv2+ or AFL) and GPLv2+
+dbus-libs	1:1.12.28-1.amzn2023.0.3	(GPLv2+ or AFL) and GPLv2+
 device-mapper	0:1.02.185-1.amzn2023.0.6	GPLv2
 device-mapper-libs	0:1.02.185-1.amzn2023.0.6	LGPLv2
 diffutils	0:3.8-1.amzn2023.0.2	GPLv3+
@@ -53,10 +53,10 @@ findutils	1:4.8.0-2.amzn2023.0.2	GPLv3+
 gawk	0:5.1.0-3.amzn2023.0.4	GPLv3+ and GPLv2+ and LGPLv2+ and BSD
 gdbm-libs	1:1.19-2.amzn2023.0.2	GPLv3+
 glib2	0:2.82.2-771.amzn2023	LGPL-2.1-or-later
-glibc	0:2.34-231.amzn2023.0.7	LGPLv2+ and LGPLv2+ with exceptions and GPLv2+ and GPLv2+ with exceptions and BSD and Inner-Net and ISC and Public Domain and GFDL
-glibc-common	0:2.34-231.amzn2023.0.7	LGPLv2+ and LGPLv2+ with exceptions and GPLv2+ and GPLv2+ with exceptions and BSD and Inner-Net and ISC and Public Domain and GFDL
-glibc-gconv-extra	0:2.34-231.amzn2023.0.7	LGPLv2+ and LGPLv2+ with exceptions and GPLv2+ and GPLv2+ with exceptions and BSD and Inner-Net and ISC and Public Domain and GFDL
-glibc-minimal-langpack	0:2.34-231.amzn2023.0.7	LGPLv2+ and LGPLv2+ with exceptions and GPLv2+ and GPLv2+ with exceptions and BSD and Inner-Net and ISC and Public Domain and GFDL
+glibc	0:2.34-231.amzn2023.0.8	LGPLv2+ and LGPLv2+ with exceptions and GPLv2+ and GPLv2+ with exceptions and BSD and Inner-Net and ISC and Public Domain and GFDL
+glibc-common	0:2.34-231.amzn2023.0.8	LGPLv2+ and LGPLv2+ with exceptions and GPLv2+ and GPLv2+ with exceptions and BSD and Inner-Net and ISC and Public Domain and GFDL
+glibc-gconv-extra	0:2.34-231.amzn2023.0.8	LGPLv2+ and LGPLv2+ with exceptions and GPLv2+ and GPLv2+ with exceptions and BSD and Inner-Net and ISC and Public Domain and GFDL
+glibc-minimal-langpack	0:2.34-231.amzn2023.0.8	LGPLv2+ and LGPLv2+ with exceptions and GPLv2+ and GPLv2+ with exceptions and BSD and Inner-Net and ISC and Public Domain and GFDL
 gmp	1:6.2.1-2.amzn2023.0.2	LGPLv3+ or GPLv2+
 gnupg2-minimal	0:2.3.7-1.amzn2023.0.9	GPLv3+
 gnutls	0:3.8.10-4.amzn2023.0.3	GPLv3+ and LGPLv2+
@@ -124,7 +124,7 @@ libwbclient	2:4.17.12-1.amzn2023.0.7	GPL-3.0-or-later AND LGPL-3.0-or-later
 libxcrypt	0:4.4.33-7.amzn2023	LGPL-2.1-or-later AND BSD-3-Clause AND BSD-2-Clause AND BSD-2-Clause-FreeBSD AND 0BSD AND CC0-1.0 AND LicenseRef-Fedora-Public-Domain
 libxkbcommon	0:1.6.0-2.amzn2023.0.1	MIT AND X11 AND MIT-CMU
 libxml2	0:2.10.4-1.amzn2023.0.22	MIT
-libyaml	0:0.2.5-5.amzn2023.0.2	MIT
+libyaml	0:0.2.5-5.amzn2023.0.3	MIT
 libzstd	0:1.5.7-2.amzn2023.0.1	BSD-3-Clause AND GPL-2.0-only
 lmdb-libs	0:0.9.29-1.amzn2023.0.3	OpenLDAP
 logrotate	0:3.20.1-2.amzn2023.0.3	GPLv2+
@@ -175,12 +175,12 @@ selinux-policy-targeted	0:38.1.76-1.amzn2023.0.3	GPLv2+
 setup	0:2.13.7-3.amzn2023.0.2	Public Domain
 shadow-utils	2:4.9-12.amzn2023.0.4	BSD and GPLv2+
 sqlite-libs	0:3.40.0-1.amzn2023.0.10	Public Domain
-system-release	0:2023.12.20261204-0.amzn2023	MIT
-systemd	0:252.23-15.amzn2023	LGPLv2+ and MIT and GPLv2+
-systemd-libs	0:252.23-15.amzn2023	LGPLv2+ and MIT
-systemd-networkd	0:252.23-15.amzn2023	LGPLv2+
-systemd-pam	0:252.23-15.amzn2023	LGPLv2+ and MIT and GPLv2+
-systemd-resolved	0:252.23-15.amzn2023	LGPLv2+ and MIT and GPLv2+
+system-release	0:2023.12.20261209-0.amzn2023	MIT
+systemd	0:252.23-16.amzn2023	LGPLv2+ and MIT and GPLv2+
+systemd-libs	0:252.23-16.amzn2023	LGPLv2+ and MIT
+systemd-networkd	0:252.23-16.amzn2023	LGPLv2+
+systemd-pam	0:252.23-16.amzn2023	LGPLv2+ and MIT and GPLv2+
+systemd-resolved	0:252.23-16.amzn2023	LGPLv2+ and MIT and GPLv2+
 tar	2:1.34-1.amzn2023.0.4	GPLv3+
 tzdata	0:2026f-1.amzn2023.0.1	LicenseRef-Fedora-Public-Domain AND (GPL-2.0-only WITH ClassPath-exception-2.0)
 util-linux	0:2.37.4-1.amzn2023.0.7	GPLv2 and GPLv2+ and LGPLv2+ and BSD with advertising and Public Domain
