@@ -255,17 +255,29 @@ describe("the alert an import refusal is shown as", () => {
     ["backup", importFailureAlert],
     ["pair", pairImportFailureAlert],
   ] as const)(
-    "a %s refused over an exchange held here is information",
+    "a %s refused over the chosen copy is information",
     (_, alertFor) => {
-      // Nothing changed, so neither refusal asks anything of the operator.
       expect(
         alertFor(new ManagedImportChosenCopyError("run-in-flight")),
       ).toMatchObject({ color: "info", title: CHOSEN_COPY_IMPORT_TITLE });
-      expect(
-        alertFor(new ManagedImportAlreadyHeldError("Riverbend quarterly")),
-      ).toMatchObject({ color: "info", title: ALREADY_HELD_IMPORT_TITLE });
     },
   );
+
+  test("a backup refused over an exchange held here is information", () => {
+    expect(
+      importFailureAlert(
+        new ManagedImportAlreadyHeldError("Riverbend quarterly"),
+      ),
+    ).toMatchObject({ color: "info", title: ALREADY_HELD_IMPORT_TITLE });
+  });
+
+  test("a pair refused over an exchange held here stays a warning", () => {
+    expect(
+      pairImportFailureAlert(
+        new ManagedImportAlreadyHeldError("Riverbend quarterly"),
+      ),
+    ).toMatchObject({ color: "warn", title: ALREADY_HELD_IMPORT_TITLE });
+  });
 
   test.each([
     ["backup", importFailureAlert],

@@ -426,7 +426,7 @@ export function chosenCopyImportReason(
 /** What the import affordance shows when nothing was imported: the alert's color,
  * its heading, and the reason under it. */
 export interface ImportFailureAlert {
-  color: "error" | "info";
+  color: "error" | "info" | "warn";
   title: string;
   reason: string;
 }
@@ -457,7 +457,9 @@ export function importFailureAlert(error: unknown): ImportFailureAlert {
 
 /** Which alert an alcove.yaml imported with its `.alcove.key` is refused with:
  * as {@link importFailureAlert}, in words that speak of the two files rather
- * than a backup ({@link pairImportFailureReason}). */
+ * than a backup ({@link pairImportFailureReason}), except that a refusal over
+ * an exchange already held here is a warning: its reason asks the operator to
+ * stop a second schedule of that exchange. */
 export function pairImportFailureAlert(error: unknown): ImportFailureAlert {
   if (error instanceof ManagedImportChosenCopyError)
     return {
@@ -467,7 +469,7 @@ export function pairImportFailureAlert(error: unknown): ImportFailureAlert {
     };
   if (error instanceof ManagedImportAlreadyHeldError)
     return {
-      color: "info",
+      color: "warn",
       title: ALREADY_HELD_IMPORT_TITLE,
       reason: alreadyHeldImportReason(error.label, error.stateUnreadable),
     };

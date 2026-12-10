@@ -16,7 +16,7 @@ The shared exchange screens' rows, the components only they render, and C15 ship
 E15: a dead key closes the acceptor's launch (`acceptorLaunchBlockedReason`, `exchange/acceptorColumnsModel.ts`), so it stays a warning, shortened, as ruled on 2026-12-09.
 E16: the browser build reads the file on "Accept and continue", which moves on to the columns step, so E19 shows on the intake step only when a refusal holds it there (`file-accepted` and `unnameable-columns-refused`, `exchange/acceptorScreenModel.ts`); merged, the notice would leave the browser's normal path, so E16 stays information, as ruled on 2026-12-09.
 K3, the last components row to change, and the 2026-12-09 rulings on E4 and E15 shipped in #3035; K4, K7 and K10 stay warnings, as ruled.
-The recurring rows shipped in #3036, R14 earlier in #2958.
+The recurring rows shipped in #3036, R14 earlier in #2958, except R9's pair-import variant, held for an owner call.
 See [docs/notes/README.md](README.md)._
 
 This note lists every site in `apps/web/src`, tests excluded, that renders the `warn` status, and proposes what each becomes under the warning test.
@@ -192,8 +192,8 @@ Ruled on 2026-12-04 as proposed, except 3 (C10 becomes a dimmed information line
 | R5 | `recurring/ManagedRunSections.tsx:182` | "That folder was not set" | Folder grant failed on the run page | Choose again | Run cannot read input | hosted; no | status | keep: the run cannot read its input |
 | R6 | `recurring/LocalDocumentFields.tsx:133` | "Check this separator" | Separator re-read short or unreadable | Pick the right separator | Run refused | hosted; no | status | keep: the run is refused |
 | R7 | `recurring/SavedExchanges.tsx:376` | Repeated-miss line (`savedRowMiss`) | Windows missed repeatedly | Open the schedule, coordinate | Runs keep missing | hosted; no | none | keep: runs keep missing |
-| R8 | `recurring/SavedExchanges.tsx:702` | "Nothing was imported" (also `:726`) | Chosen exchange cannot take the import | Wait, then import again | Nothing changes | hosted; no | status | information; shipped in #3036 |
-| R9 | `recurring/SavedExchanges.tsx:708` | "That exchange is already here" (also `:732`) | Import matches a held exchange | Nothing | Nothing changes | hosted; no | status | information; shipped in #3036 |
+| R8 | `recurring/managedImportFailure.ts`, `importFailureAlert` | "Nothing was imported" (also `pairImportFailureAlert`) | Chosen exchange cannot take the import | Wait, then import again | Nothing changes | hosted; no | status | information; shipped in #3036 |
+| R9 | `recurring/managedImportFailure.ts`, `importFailureAlert` | "That exchange is already here" (also `pairImportFailureAlert`) | Import matches a held exchange | Nothing | Nothing changes | hosted; no | status | information for a backup import; shipped in #3036. A pair import's refusal keeps its warning, held for an owner call: its reason asks the operator to stop a second schedule of the exchange, the remedy R12a keeps as a warning |
 | R10 | `recurring/SavedExchanges.tsx:1026` | `STORED_COPY_IMPORT_TITLE` with choices | Import may duplicate a stored exchange | Pick a copy or cancel | Nothing imported | hosted; no | status | information (close call): a choice just made, and nothing is imported until it is answered; shipped in #3036 |
 | R11 | `recurring/SavedExchanges.tsx:1057` | `LIVE_COPY_IMPORT_TITLE` with choices | Import may duplicate a live exchange | Pick a copy or dismiss | Nothing imported; dismissing keeps the saved copy | hosted; no | status | information (close call), as R10: the text starts "Nothing was imported", and only "Add as a new exchange", which R10 also offers, leaves a second copy; shipped in #3036 |
 | R12a | `recurring/SavedExchanges.tsx:1088` | "Imported with its key file" | Pair import installed an exchange | Stop the CLI schedule | Copies diverge, runs fail | hosted; no | status | keep (close call): two schedules of one exchange make its runs fail |
