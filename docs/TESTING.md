@@ -738,7 +738,8 @@ The digests are compared in the check and never printed.
 `scripts/helm-chart.test.mjs` renders the chart's defaults with `helm template` and holds them to the manifests in DEPLOYMENT.md, field for field apart from labels, along with `helm lint --strict` and each value's effect.
 Without `helm` on the host its rendering legs skip and say so; `static_checks.yaml` installs the version `.github/actions/setup-helm` pins, so a change to the manifests alone is held to the chart there.
 
-The `kubernetes_example` job of `image_smoke.yaml` runs it against the default image the smoke job built.
+The `kubernetes_example` job of `image_smoke.yaml` runs it against the default image the smoke job built, once per Kubernetes version in the job's matrix, each a kind node image pinned by digest.
+`scripts/kubernetes-example-check.test.mjs` holds the versions in the matrix and the Kubernetes rows of the table in [DEPLOYMENT.md](DEPLOYMENT.md#versions-tested) to the same list.
 It is in the workflow's path filter, while `docs/DEPLOYMENT.md` is not: a change to the manifests alone runs `scripts/kubernetes-example-check.test.mjs`, which holds the batch settings the prose states, and the cluster check at the next image change or weekly run, so run it locally after editing them.
 
 A local run needs Docker, `kind`, `kubectl`, and `helm`; it creates a cluster named `alcove-k8s-check` and deletes it at the end:
@@ -748,6 +749,7 @@ docker build -t alcove:k8s-check .
 node scripts/kubernetes-example-check.mjs alcove:k8s-check
 ```
 
+`--node-image IMAGE` creates the cluster from that kind node image, such as one the job's matrix names, and fails when the cluster reports another Kubernetes version; without it, the cluster runs the kind release's default.
 `--cluster NAME` runs against an existing kind cluster instead and leaves it in place; `--keep-cluster` keeps the one the run created.
 
 What it does not reach:

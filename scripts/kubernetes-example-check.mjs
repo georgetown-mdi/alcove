@@ -8,9 +8,15 @@
 // Then the same two identities install the Helm chart in charts/alcove, run
 // three exchanges through it, and upgrade, uninstall and reinstall it around
 // the key claim (runChartPass). Run by image_smoke.yaml against the image it
-// built; a local run is described in docs/TESTING.md.
+// built, once per Kubernetes version its matrix names; a local run is
+// described in docs/TESTING.md.
 //
-// Usage: kubernetes-example-check.mjs <image> [--cluster NAME] [--keep-cluster]
+// Usage: kubernetes-example-check.mjs <image> [--node-image IMAGE]
+//          [--cluster NAME] [--keep-cluster]
+//
+// `--node-image` is the kind node image the created cluster runs, pinned by
+// digest, and with it the Kubernetes version; the check fails when the
+// cluster reports another version.
 //
 // The manifests are read out of the doc's "Kubernetes and OpenShift" section,
 // so the check applies what an operator copies. What it changes in them is
@@ -30,6 +36,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 
 const REPOSITORY_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DEPLOYMENT_DOC = join(REPOSITORY_ROOT, "docs", "DEPLOYMENT.md");
@@ -67,6 +74,21 @@ export function exampleManifests(markdown, heading = SECTION_HEADING) {
   }
   if (blocks.length === 0) throw new Error(`no yaml block under "${heading}"`);
   return blocks.join("\n---\n");
+}
+
+/**
+ * The Kubernetes version a kind node image runs, `1.35.8` from
+ * `kindest/node:v1.35.8@sha256:...`. Refuses a reference not pinned by digest.
+ */
+export function nodeImageVersion(reference) {
+  const match = /^kindest\/node:v(\d+\.\d+\.\d+)@sha256:[0-9a-f]{64}$/.exec(
+    reference,
+  );
+  if (!match)
+    throw new Error(
+      `${reference} is not a kindest/node image tagged vX.Y.Z and pinned by digest`,
+    );
+  return match[1];
 }
 
 /**
@@ -1033,24 +1055,64 @@ async function runChartPass(kubectl, helm, image, pass) {
   }
 }
 
+const USAGE =
+  "usage: kubernetes-example-check.mjs <image> [--node-image IMAGE] [--cluster NAME] [--keep-cluster]";
+
 async function main(argv) {
-  const image = argv.find(
-    (arg) =>
-      !arg.startsWith("--") && argv[argv.indexOf(arg) - 1] !== "--cluster",
-  );
-  if (!image) {
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args: argv,
+      allowPositionals: true,
+      options: {
+        "node-image": { type: "string" },
+        cluster: { type: "string" },
+        "keep-cluster": { type: "boolean", default: false },
+      },
+    });
+  } catch (error) {
+    console.error(`${error.message}\n${USAGE}`);
+    return 64;
+  }
+  const { positionals, values } = parsed;
+  if (positionals.length !== 1) {
+    console.error(USAGE);
+    return 64;
+  }
+  const [image] = positionals;
+  const nodeImage = values["node-image"];
+  const createdCluster = values.cluster === undefined;
+  if (nodeImage !== undefined && !createdCluster) {
     console.error(
-      "usage: kubernetes-example-check.mjs <image> [--cluster NAME] [--keep-cluster]",
+      "--node-image applies to a cluster the run creates; leave it out with --cluster",
     );
     return 64;
   }
-  const clusterFlag = argv.indexOf("--cluster");
-  const cluster = clusterFlag === -1 ? DEFAULT_CLUSTER : argv[clusterFlag + 1];
-  const createdCluster = clusterFlag === -1;
+  const expectedVersion =
+    nodeImage === undefined ? undefined : nodeImageVersion(nodeImage);
+  const cluster = values.cluster ?? DEFAULT_CLUSTER;
   if (createdCluster)
-    run("kind", ["create", "cluster", "--name", cluster, "--wait", "120s"]);
+    run("kind", [
+      "create",
+      "cluster",
+      "--name",
+      cluster,
+      ...(nodeImage === undefined ? [] : ["--image", nodeImage]),
+      "--wait",
+      "120s",
+    ]);
   const kubectl = kubectlFor(`kind-${cluster}`);
   try {
+    const serverVersion = JSON.parse(kubectl(["version", "-o", "json"]).stdout)
+      .serverVersion.gitVersion;
+    console.log(`cluster ${cluster} runs Kubernetes ${serverVersion}`);
+    if (
+      expectedVersion !== undefined &&
+      serverVersion !== `v${expectedVersion}`
+    )
+      throw new Error(
+        `the cluster runs Kubernetes ${serverVersion}, not the v${expectedVersion} of ${nodeImage}`,
+      );
     run("kind", ["load", "docker-image", image, "--name", cluster]);
     const docObjects = jsonDocuments(
       kubectl(["create", "--dry-run=client", "-o", "json", "-f", "-"], {
@@ -1107,7 +1169,7 @@ async function main(argv) {
     console.log(`all ${passes.length} passes completed`);
     return 0;
   } finally {
-    if (createdCluster && !argv.includes("--keep-cluster")) {
+    if (createdCluster && !values["keep-cluster"]) {
       run("kind", ["delete", "cluster", "--name", cluster], {
         allowFailure: true,
       });

@@ -728,7 +728,17 @@ On any platform:
 
 The CLI role runs on Kubernetes as a Job: one pod conducts one exchange and exits, and its exit code is the outcome. The manifests below provision the key file once with a Job, then run the exchange on a schedule with a CronJob. The same manifests install as a Helm chart ([Installing with Helm](#installing-with-helm)). The console role is not covered.
 
-**Not yet run on a real cluster.** The manifests are applied on every image change to a local kind cluster under the Pod Security `restricted` profile, once as the image's own user and once as an arbitrary uid with gid 0 ([TESTING.md](TESTING.md#kubernetes-example-check)). They have not yet been run on OpenShift or on a managed cluster, whose SCC admission and storage they have not met; confirm the key file's mode on yours, as below.
+**Not yet run on a real cluster.** The manifests are applied on every image change to a local kind cluster under the Pod Security `restricted` profile, once as the image's own user and once as an arbitrary uid with gid 0, on each Kubernetes version below ([TESTING.md](TESTING.md#kubernetes-example-check)). They have not yet been run on OpenShift or on a managed cluster, whose SCC admission and storage they have not met; confirm the key file's mode on yours, as below.
+
+#### Versions tested
+
+CI tests the oldest and the newest Kubernetes minor version the Kubernetes project maintains. Each Kubernetes row gives the date the version was added to the tests. Each version has a job of its own in every Image Smoke run, so the date it last ran is in that workflow's run history.
+
+| Platform | Version | Added | Last run |
+| --- | --- | --- | --- |
+| Kubernetes | 1.35.8 | 2026-12-10 | [run history](https://github.com/georgetown-mdi/alcove/actions/workflows/image_smoke.yaml) |
+| Kubernetes | 1.37.0 | 2026-12-10 | [run history](https://github.com/georgetown-mdi/alcove/actions/workflows/image_smoke.yaml) |
+| OpenShift Local | not yet chosen | - | not yet run |
 
 #### The user the pod runs as
 
