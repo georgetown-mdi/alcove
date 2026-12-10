@@ -741,8 +741,8 @@ The CLI role runs on Kubernetes as a Job: one pod conducts one exchange and exit
 
 The pods set the four settings strict cluster baselines ask for, all of which the `restricted` profile and OpenShift's `restricted-v2` SCC admit:
 
-- **`readOnlyRootFilesystem: true`.** An exchange writes only to the paths it is given: the key file's volume, the results folder on the data volume, and, on `filedrop`, the shared folder. It writes nothing under the image's own `/work`, which is the working directory, so every path in the pod's arguments is absolute. It writes nothing under the home directory either, which Alcove uses only to expand a `~` you wrote yourself.
-- **`/tmp` is an `emptyDir`**, the one writable path outside the volumes. `alcove doctor probe` writes the SMB credentials file it hands `smbclient`, and the small files it copies to the share, to a directory it creates under `/tmp` and removes when it finishes ([Checking a network shared folder](CLI.md#checking-a-network-shared-folder)). An exchange, `alcove doctor mount`, and `alcove doctor relay` write nothing there. The volume is memory-backed so the credentials file never reaches the node's disk. Whether `smbclient` itself writes anywhere else under a read-only root has not been measured.
+- **`readOnlyRootFilesystem: true`.** A `filedrop` exchange writes only to the paths it is given: the key file's volume, the results folder on the data volume, and the shared folder. It writes nothing under the image's own `/work`, which is the working directory, so every path in the pod's arguments is absolute. It writes nothing under the home directory either, which Alcove uses only to expand a `~` you wrote yourself. An `sftp` or `webrtc` exchange has not yet been run on a read-only root ([TESTING.md](TESTING.md#kubernetes-example-check)).
+- **`/tmp` is an `emptyDir`**, the one writable path outside the volumes. `alcove doctor probe` writes the SMB credentials file it hands `smbclient`, and the small files it copies to the share, to a directory it creates under `/tmp` and removes when it finishes ([Checking a network shared folder](CLI.md#checking-a-network-shared-folder)). A `filedrop` exchange and `alcove doctor mount` write nothing there. The volume is memory-backed so the credentials file never reaches the node's disk. Whether `smbclient` itself writes anywhere else under a read-only root has not been measured.
 - **`capabilities: drop: [ALL]`** and **`allowPrivilegeEscalation: false`**, on the container. The CLI needs no capability.
 - **`seccompProfile: RuntimeDefault`**, on the pod.
 
@@ -982,13 +982,13 @@ spec:
 
 A cluster can refuse to run any Alcove image this project's release workflow did not sign, by checking the signature when the pod is admitted.
 
-**Not yet applied to a cluster.** The issuer, identity, and predicate type below are read from the signature and attestation published with release 0.9.0-beta.1, and the release workflow's own `cosign verify` with that issuer and identity passed on both registries for it. No admission controller has yet run the policy.
+**Not yet applied to a cluster.** No admission controller has yet run the policy below.
 
-The example uses the [Sigstore policy-controller](https://docs.sigstore.dev/policy-controller/overview/), the Sigstore project's own admission controller, because it checks the same keyless identity `cosign verify` checks ([Verifying a Release](RELEASES.md#container-image)). Kyverno's `verifyImages` rule and OpenShift's `ClusterImagePolicy` take the same issuer and identity in their own form.
+The example uses the [Sigstore policy-controller](https://docs.sigstore.dev/policy-controller/overview/). Kyverno's `verifyImages` rule and OpenShift's `ClusterImagePolicy` take the same issuer and identity in their own form.
 
 What the release workflow publishes for each image:
 
-- **A signature, in the registry beside the image**, from the issuer `https://token.actions.githubusercontent.com` with the identity `https://github.com/georgetown-mdi/alcove/.github/workflows/release.yaml@refs/tags/vX.Y.Z`. The pattern in the policy admits a release tag and nothing else, as the published `cosign verify` command does.
+- **A signature, in the registry beside the image**, made by the release workflow at a release tag ([Verifying a Release](RELEASES.md#container-image)). The policy admits a release tag and nothing else, as the published `cosign verify` command does.
 - **A build provenance attestation**, of predicate type `https://slsa.dev/provenance/v1` and from the same identity, held in GitHub's attestation store rather than in the registry. The policy-controller reads attestations from the registry, so it cannot check this one. Check it with `gh attestation verify` ([Build provenance](RELEASES.md#build-provenance)), then name the image by the digest you checked, `docker.io/gumdi/alcove:X.Y.Z@sha256:...`, so the pods run that manifest.
 
 The policy:

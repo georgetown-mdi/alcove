@@ -743,7 +743,7 @@ What it does not reach:
 
 - **Other storage drivers.** How a CSI driver applies `fsGroup` is its own; only the `local` volume is measured.
 - **OpenShift's SCC admission.** The second namespace sets the identity `restricted-v2` would assign; it does not run the SCC.
-- **Other channels.** Both exchanges are over a shared folder.
+- **Other channels.** Both exchanges are over a shared folder, and `alcove doctor relay` is not run.
 - **`alcove doctor probe`.** It needs an SMB server, which the cluster does not run, so what `smbclient` writes under a read-only root is not measured.
 - **The admission policy.** No admission controller runs in the cluster; the policy's identity is held to the published `cosign verify` pair by `scripts/kubernetes-example-check.test.mjs`.
 
