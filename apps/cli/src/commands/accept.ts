@@ -139,8 +139,10 @@ import {
   logOnlineBootstrapOutcome,
   looksLikeUrl,
   prepareForOnlineExchange,
+  retainModeFlagsOverridden,
   runOnlineBootstrap,
   withEndpointSftpRelay,
+  withInvitationRetainMode,
   type EndpointDirectories,
   type EndpointSplitMerge,
   type ResolvedDataSpec,
@@ -608,6 +610,37 @@ const SIGN_IN_FLAGS_UNSET = {
   serverHostKeyFingerprint: undefined,
 } as const;
 
+/**
+ * The line an online acceptance prints where its URL's folder serves both
+ * directions in place of the invitation's pair, naming that pair as the
+ * invitation states it, escaped.
+ */
+function urlFolderForBothLine(directories: EndpointDirectories): string {
+  const readFrom = redactAndSanitizeForDisplay(directories.inboundPath);
+  const writeTo = redactAndSanitizeForDisplay(directories.outboundPath);
+  return (
+    `the invitation names a folder for you to read from, "${readFrom}", ` +
+    `and one for you to write to, "${writeTo}"; this acceptance uses the ` +
+    "folder your URL names for both. To use separate folders, name your " +
+    `path to "${readFrom}" in the URL and pass --retain-files ` +
+    `--outbound-path=<YOUR PATH TO "${writeTo}">.`
+  );
+}
+
+/**
+ * The line naming each `--no-` retain-mode flag the operator passed that the
+ * invitation's retain mode turns back on; undefined where there is none.
+ */
+function retainModeOverrideLine(flags: readonly string[]): string | undefined {
+  if (flags.length === 0) return undefined;
+  return (
+    `${new Intl.ListFormat("en", { type: "conjunction" }).format(flags)} ` +
+    `${flags.length === 1 ? "has" : "have"} no effect on this acceptance: ` +
+    "the invitation keeps its exchange files, so retain_files, " +
+    "lockless_rendezvous, and timestamp_in_filename are on."
+  );
+}
+
 const FOLDER_PATH_NO_EFFECT =
   "--folder-path has no effect on this acceptance: it places your folder " +
   "only on a new configuration written from a shared-folder invitation, " +
@@ -705,10 +738,16 @@ async function onlineAcceptConnection(params: {
     options.outboundPath === undefined
       ? applyEndpointSplitDirectories(urlConnection, token.connectionEndpoint)
       : { connection: urlConnection };
+  if (split.endpointPairNotAdopted !== undefined)
+    log.info(urlFolderForBothLine(split.endpointPairNotAdopted));
+  const overridden = retainModeOverrideLine(
+    retainModeFlagsOverridden(split.connection, token, options),
+  );
+  if (overridden !== undefined) log.warn(overridden);
   const seeded: EndpointSplitMerge = {
     ...split,
     connection: withEndpointSftpRelay(
-      split.connection,
+      withInvitationRetainMode(split.connection, token),
       token.connectionEndpoint,
     ),
   };
@@ -1076,10 +1115,20 @@ export async function validateAccept(params: {
   // the diagnostic even when the acceptance then fails.
   // --server-provision takes effect on the acceptance that runs the exchange,
   // so it is reported below, once runsExchange is known.
-  const { connection: seededConnection, seeded } = connectionFromEndpoint(
-    token.connectionEndpoint,
+  const { connection: endpointSeededConnection, seeded } =
+    connectionFromEndpoint(token.connectionEndpoint);
+  const seededConnection = withInvitationRetainMode(
+    endpointSeededConnection,
+    token,
   );
   const placesOwnSettings = seeded && keptConfig === undefined;
+  const overridden =
+    keptConfig === undefined
+      ? retainModeOverrideLine(
+          retainModeFlagsOverridden(endpointSeededConnection, token, options),
+        )
+      : undefined;
+  if (overridden !== undefined) log.warn(overridden);
   const takesSignIn = placesOwnSettings && seededConnection.channel === "sftp";
   const takesFolders =
     placesOwnSettings && seededConnection.channel === "filedrop";
