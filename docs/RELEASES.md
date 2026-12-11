@@ -51,6 +51,27 @@ Compatibility between the CLI and its core dependency is recorded by the lockfil
 
 The canonical release version is `0.9.0-beta.1`, the first prerelease of `0.9.0` and the only release published so far. The release checks read a prerelease of `0.9.0` as `0.9.0`, so this prerelease resets the six record-format literals to their `v1` forms ([Reset the exchange-record format at 0.9.0](#reset-the-exchange-record-format-at-090)), and from it a record-format change bumps its version and adds a migration step. The wire format stays at its pre-release footing until the `1.0.0` release rather than ending it at publication, as specified in `docs/spec/FAN_OUT_MATCHING.md` (Wire-format deltas). The release checks below enforce both.
 
+### Moving the signing formats to v2
+
+The v2 signing certificate, signing identity and signed receipt add an ML-DSA-87 key and signature beside the ECDSA P-256 ones ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#signing-formats-v2-ml-dsa-87-beside-ecdsa-over-p-256)). They are specified and not built. Three of the record-format literals move, so under the record-format rule above the release that ships the build bumps each one and adds the migration steps below.
+
+**The literals.**
+
+- **Moved:** `SIGNING_CERTIFICATE_VERSION` to `alcove-signing-cert/v2` and `SIGNING_IDENTITY_VERSION` to `alcove-signing-identity/v2` (`packages/core/src/records/signingIdentity.ts`), and `SIGNED_RECEIPT_VERSION` to `alcove-signed-receipt/v2` (`packages/core/src/records/signedReceipt.ts`).
+- **Kept:** `RECEIPT_CONTENT_DOMAIN` (`alcove-signed-receipt-content/v1`), since the shape of the signed receipt bytes does not change and the signer's fingerprint inside them already differs between a v1 and a v2 certificate; and the certificate signature and fingerprint domains (`alcove-signing-cert-signature/v2`, `alcove-signing-cert-fingerprint/v2`), since the body's `version` is inside the bytes both cover.
+- **Added:** the succession statement's domain, `alcove-signing-cert-succession/v1`.
+
+**The migration steps.** Each runs on read, in memory, and none rewrites a file:
+
+1. **Signed receipt, v1 to v2.** The step moves `version` alone: the v2 receipt admits a v1 certificate in either block, and no signature covers `version`, so every stored v1 receipt verifies under P-256 as it did ([EXCHANGE_RECORD.md](spec/EXCHANGE_RECORD.md#the-v2-signed-receipt)). It joins `SIGNED_RECEIPT_MIGRATIONS`, which has no step before it.
+2. **Signing identity, v1 to v2.** The step moves `version` alone. The certificate stays the v1 certificate, since its fingerprint covers its own `version` and the step cannot change it, and the identity has no ML-DSA-87 key. A build signs with it, presenting the v1 certificate, and tells the operator that the identity has no ML-DSA-87 key and how to upgrade it. The file is written at v2 only by the upgrade below or by making a new identity.
+3. **Signing certificate.** No step, and none is possible, for the reason in step 2. A v1 certificate stays readable on the wire, in a receipt, and in an identity file.
+4. **The browser's identity store.** The entries of the `signingIdentities` store have no version of their own, and an entry's certificate version says which members it has, so a stored v1 entry is read as it is ([CREDENTIAL_STORAGE.md](spec/CREDENTIAL_STORAGE.md#browser-signing-identities)).
+
+**The upgrade is the operator's, not a step.** A v1 or ECDSA-only identity becomes a dual one only by the upgrade: a new identity with two new keys, whose file includes a succession statement signed by the old key. On each partner's next run the statement moves that partner's pin to the new fingerprint, and a re-invite also moves it ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#the-succession-statement)). The CLI and the console run the upgrade as an explicit command, and the web app from its list of signing identities. A partner whose build reads only v1 certificates refuses a v2 certificate at the terms exchange, so below `1.0.0` partners upgrade together, as the compatibility policy states.
+
+**Vectors.** `generate-signing-cert-vectors.mjs`, `generate-signed-receipt-vectors.mjs` and `generate-terms-envelope-vectors.mjs` under `packages/core/test/vectors/` gain v2 vectors beside their v1 ones, which stay, since v1 is still read. The ML-DSA-87 signatures are verify-only, as the ECDSA ones are, since ML-DSA-87 signing is randomized.
+
 ## Release Artifacts
 
 Each release produces:

@@ -277,6 +277,24 @@ Neither signature covers the field. It is retained so a holder re-derives the ag
 
 **Contents and custody.** The record holds **no payload contents and no private keys**: only public certificates, signatures, the agreed-terms hash, the two session-keyed payload MACs (from which a holder without the session key can recover neither the payload nor its presence), the per-exchange binder, and the partner's linkage terms in the envelope above. Both parties' identities and the terms are bound into it -- that is its purpose, a mutually non-repudiable attestation -- so it is not anonymous; see [Receipt privacy properties](#receipt-privacy-properties) for exactly what a holder learns. The CLI writes it owner-only by default (an operator shares it by copying the file, matching the record's conservative default) and atomically (temp file then rename), to a timestamped `alcove-receipt-<time>.json` path in the run's folder ([Where a run's files go](#where-a-runs-files-go)), sharing the exchange's `createdAt` stamp with the record. Serialized as ordinary pretty JSON with a trailing newline (the human-readable persisted form, not the canonical encoding, which is only the bytes that are signed), like the self-attested record.
 
+### The v2 signed receipt
+
+> **Specified, not implemented:** every build writes and reads the v1 receipt above. The v2 formats, and the ML-DSA-87 signatures they add, are specified in [SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#signing-formats-v2-ml-dsa-87-beside-ecdsa-over-p-256).
+
+A v2 receipt has the members of the v1 receipt above, with these differences:
+
+- `version` is `alcove-signed-receipt/v2`.
+- Each role's block is `{ certificate, signature, mlDsaSignature }`, its third member present exactly when the block's certificate is a dual v2 certificate. The `certificate` is a v1, an ECDSA-only v2, or a dual v2 certificate, and the two blocks need not be of one kind. A block with `mlDsaSignature` beside a certificate that has no ML-DSA-87 key, or without it beside one that has, is refused at parse, and so is a block with any other member.
+- `content` and `partnerTerms` are unchanged.
+
+**Signed bytes.** Unchanged: the signer-bound bytes under [Receipt signature](#receipt-signature), with the content domain `alcove-signed-receipt-content/v1`. `<signer fingerprint>` is the fingerprint of the block's certificate, computed by its own version's rules. `signature` is the ECDSA signature over those bytes, as in v1. `mlDsaSignature` is a pure ML-DSA-87 signature with an empty context string over the same bytes, under the certificate's `mlDsaPublicKey`: 4,627 bytes in unpadded base64url, 6,170 characters, and a value that decodes to any other length is refused rather than checked.
+
+**Earlier receipt versions.** A v1 receipt is read through a migration step that moves `version` alone. The step is admissible under the rule in [Signed receipt file](#signed-receipt-file), that a step moves only what no signature covers, since the v2 shape admits a v1 certificate in either block and no signature covers `version`. So every signature of a stored v1 receipt verifies, under P-256, exactly as before the step, and the receipt is never rewritten.
+
+**Agreement between the two parties' copies.** ML-DSA-87 signing is randomized too ([measured](SIGNED_RECEIPT.md#measured-sizes)), so each party stores the ML-DSA-87 signature its partner sent, as it stores the ECDSA one, and the two copies agree by copying. Two receipts are still compared by verifying them, never by their bytes.
+
+**What it adds for a holder.** Each dual block adds an ML-DSA-87 public key, in its certificate, and two ML-DSA-87 signatures. All three are public values, and none states anything about the linked data, so the [privacy properties](#receipt-privacy-properties) below are unchanged except that the attestation is by both signatures of each dual signer.
+
 ### Receipt privacy properties
 
 A third-party holder of the signed receipt (without the session key and without either party's retained input or result) learns:

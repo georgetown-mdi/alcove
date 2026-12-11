@@ -776,6 +776,19 @@ the ECDSA P-256 private key that signs for it. The code is
   which identity the exchange signs with, or turns signing off, through the
   same calls as the list; it takes only an identity whose certificate names the
   party name the agreed terms state.
+- **v2 identities (specified, not implemented).** A v2 identity
+  ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#the-v2-signing-identity)) is stored
+  in the same store under its certificate's fingerprint, with its ML-DSA-87
+  private key beside the P-256 one as a second `CryptoKey`, not extractable,
+  and its succession statement where it has one. An entry's certificate
+  version says which members the entry has, so a stored v1 entry is read as it
+  is and stays usable. A browser that does not offer ML-DSA-87 makes
+  ECDSA-only v2 identities and refuses to load a dual identity file. The
+  upgrade from the list replaces a v1 or ECDSA-only identity with a dual one:
+  it makes both new keys, offers the new identity's file as a newly made
+  identity's is offered, signs the succession statement with the old stored
+  P-256 key, and moves every saved exchange that signed with the old identity
+  to the new one. The old entry stays until its own delete.
 
 **Held by**: `apps/web/test/unit/psi/signingIdentityStore.test.ts` (a loaded
 identity file signs a receipt that verifies, every export path refused, a
