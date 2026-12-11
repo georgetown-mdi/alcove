@@ -47,7 +47,9 @@ process.stdin.on("end", () => {
     const usage = contextWindow.current_usage;
     // Summed blind, a subfield the payload leaves out renders as "NaNk". The
     // count is shown only when all four are numbers; the percentage alone is
-    // the fallback, as it is for a payload carrying no usage at all.
+    // the fallback, as it is for a payload carrying no usage at all. The
+    // percentage is against the auto-compact window, not context_window_size,
+    // so no denominator is shown.
     const counted = [
       usage?.input_tokens,
       usage?.cache_read_input_tokens,
@@ -57,12 +59,11 @@ process.stdin.on("end", () => {
     const usedTokens = counted.every((count) => Number.isFinite(count))
       ? counted.reduce((sum, count) => sum + count, 0)
       : null;
-    const windowSize = contextWindow.context_window_size;
     const percent = Math.round(contextWindow.used_percentage);
     const kilo = (n) => `${Math.round(n / 1000)}k`;
     const detail =
-      usedTokens != null && Number.isFinite(windowSize) && windowSize > 0
-        ? `ctx ${percent}% (${kilo(usedTokens)}/${kilo(windowSize)})`
+      usedTokens != null
+        ? `ctx ${percent}% (${kilo(usedTokens)})`
         : `ctx ${percent}%`;
     const color = percent >= 80 ? RED : percent >= 60 ? YELLOW : "";
     parts.push(color ? `${color}${detail}${RESET}` : detail);

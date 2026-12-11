@@ -5,8 +5,7 @@
   "model": "opus",
   "modelSettings": {
     "claude-opus-5-5": {
-      "effortLevel": "xhigh",
-      "autoCompactWindow": 400000
+      "effortLevel": "xhigh"
     }
   },
   "statusLine": {
