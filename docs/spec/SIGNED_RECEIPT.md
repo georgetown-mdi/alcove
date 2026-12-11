@@ -150,12 +150,12 @@ FIPS 204 fixes ML-DSA-87's sizes, and every bound in this section is derived fro
 
 ### Where a runtime offers ML-DSA-87
 
-A runtime is probed for ML-DSA-87 twice, once for verifying and once for signing, and each probe makes the calls that use makes:
+A runtime is probed for ML-DSA-87 twice, once for verifying and once for signing, and each probe makes the calls that operation makes:
 
 - **Verifying.** `crypto.subtle` imports an AKP JWK public key for `ML-DSA-87`, and `verify` returns true for a fixed signature over a fixed message under it. The key, message and signature are a constant kept beside the probe, one of the verify-only ML-DSA-87 vectors.
 - **Signing.** `crypto.subtle` imports a private key from a fixed seed in the `priv` form of the identity file's `mlDsaPrivateKey`, `sign` makes a signature over a fixed message with it, and `verify` returns true for that signature.
 
-Any refusal, or a false result, means the runtime does not perform that operation. A process runs each probe once, before its first ML-DSA-87 operation of that kind, so a failure after a passing probe is a failed check, never an unavailable algorithm. A runtime that verifies ML-DSA-87 but cannot sign with it checks dual certificates and receipts in full, and signs with ECDSA alone.
+Any refusal, or a false result, means the runtime does not perform that operation. A process runs each probe once, before its first ML-DSA-87 operation of that kind, so a failure after a passing probe is a failed check, never an unavailable algorithm. A runtime that verifies ML-DSA-87 but cannot sign with it checks dual certificates and receipts in full, and signs with ECDSA alone. A runtime counts as signing with ML-DSA-87 only when both probes pass.
 
 The runtimes listed as signing, and so as verifying, are Node with its default provider and Chromium, each measured to sign and verify ML-DSA-87. Firefox, Safari, and the validated module of the `-fips` image are not known to do either. The measurements, taken before the two probes were set out, are in [receipt-signing-fips-boundary.md](../notes/receipt-signing-fips-boundary.md#ml-dsa-87-through-cryptosubtle-measured-2026-12-11).
 
@@ -193,7 +193,7 @@ A v2 identity file has these members, and no others:
 - `version`: `alcove-signing-identity/v2`.
 - `privateKey`: the P-256 private JWK of v1.
 - `mlDsaPrivateKey`, exactly when the certificate is dual: `{ kty, alg, pub, priv }`, the members of `crypto.subtle`'s `jwk` export of the private key less `ext` and `key_ops`. `priv` is the 32-byte seed in 43 characters, and `pub` equals the certificate's `mlDsaPublicKey.pub`.
-- `certificate`: a v2 certificate, dual or ECDSA-only, or, in an identity migrated from v1 ([Earlier certificate and identity versions](#earlier-certificate-and-identity-versions)), the v1 certificate. That migration is the one place this section replaces the v1 rule that refuses an identity file of an earlier version. An identity with a v1 certificate has no `mlDsaPrivateKey` and no `succession`.
+- `certificate`: a v2 certificate, dual or ECDSA-only, or, in an identity migrated from v1 ([Earlier certificate and identity versions](#earlier-certificate-and-identity-versions)), the v1 certificate.
 - `succession`, optional: a [succession statement](#the-succession-statement) whose successor is this certificate.
 
 Loading a v2 identity runs every v1 check, and three more. `mlDsaPrivateKey.pub` must equal the certificate's, and the key imported from `priv` must sign a probe that verifies under the certificate's ML-DSA-87 key. A `succession` must pass, with this certificate as the successor, the checks a verifier runs on it ([below](#the-succession-statement)) that need neither a pin nor agreed terms: checks 2, 3 and 5, and the half of check 4 that compares the two certificates' `identity`. Check 1 and the other half of check 4, against `partnerTerms.identity`, have nothing to compare against at load. Each refusal is a usage error (exit 64), as v1's are.
@@ -213,7 +213,7 @@ Two readers cap an identity file below that figure, and the dual-signing build r
 
 **A v1 identity file** is read through a migration step that moves `version` alone, in memory. The file is never rewritten. The identity keeps its v1 certificate, for the reason above, and has no `mlDsaPrivateKey` and no `succession`. This step replaces the v1 rule that refuses an identity file of an earlier version, for a v1 file only.
 
-A build signs with a migrated identity, presenting the v1 certificate. Where its runtime signs with ML-DSA-87, the build tells the operator that the identity has no ML-DSA-87 key and how to upgrade it. Where its runtime cannot, the build does not prompt, and the identity keeps working unchanged ([Where it is made](#the-succession-statement)). The file is written at v2 only by the upgrade or by making a new identity.
+A build signs with a migrated identity, presenting the v1 certificate. Where its runtime signs with ML-DSA-87, the build tells the operator that the identity has no ML-DSA-87 key and how to upgrade it. Where its runtime cannot, the build does not prompt, and the identity keeps working unchanged ([Where the runtime cannot sign with ML-DSA-87](#the-succession-statement)). The file is written at v2 only by the upgrade or by making a new identity.
 
 **A browser's stored identity** has no version of its own and no step: an entry's certificate version says which members it has ([CREDENTIAL_STORAGE.md](CREDENTIAL_STORAGE.md#browser-signing-identities)).
 
@@ -243,7 +243,7 @@ A partner pins a fingerprint, and a new certificate is a new fingerprint. So a p
 
 When all five hold, the successor's fingerprint replaces the pin on file. It is recorded where a pin adopted at first contact is recorded, and reported to the operator naming both fingerprints, so an operator who verifies stored receipts signed before the move keeps the predecessor's fingerprint for them. The run then continues with the successor's fingerprint as the value the terms exchange resolved, which the swap checks against. When any check fails, the run is refused as a divergent certificate, the condition a pin mismatch takes, and the pin on file is left as it was.
 
-**Where the moved pin cannot be recorded.** Some runs record no first-contact pin: a console run of an opened SFTP or shared-folder configuration ([Where each setting is edited](../EXCHANGE_REFERENCE.md#where-each-setting-is-edited)). Others cannot write the moved pin. Either way, when all five checks hold, the run proceeds on the successor for that run, and tells the operator that the partner's certificate moved, with the successor's fingerprint and how to record it. A run from a configuration file names `signing.partner_fingerprint` in that file ([EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#signingpartner_fingerprint)). A run with none, as in the web app, names a new invitation from the partner, which states the fingerprint. The run is not refused, since the statement has just authenticated the successor.
+**Where the moved pin cannot be recorded.** Some runs record no first-contact pin: a console run of an opened SFTP or shared-folder configuration ([Where each setting is edited](../EXCHANGE_REFERENCE.md#where-each-setting-is-edited)). A CLI run cannot write it either: `alcove exchange` writes `signing.partner_fingerprint` only into a configuration file that holds none, and a moved pin always replaces one. Either way, when all five checks hold, the run proceeds on the successor for that run, and tells the operator that the partner's certificate moved, with the successor's fingerprint and how to record it. A run from a configuration file names `signing.partner_fingerprint` in that file ([EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#signingpartner_fingerprint)). A run with none, as in the web app, names a new invitation from the partner, which states the fingerprint. The run is not refused, since the statement has just authenticated the successor.
 
 This is a fourth pin provenance beside the three under [Signing identity and certificate pinning](#signing-identity-and-certificate-pinning): a pin moved by its own key. It needs no operator act, because only the holder of the pinned key can sign the statement, and that holder could already sign any receipt the pin would accept.
 
