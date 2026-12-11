@@ -25,8 +25,12 @@ export function singlePassValueSlotCeiling(
 
 // Byte weights of the reply cap, each an upper bound on the serialized cost of
 // `encodeSinglePassReply` (link.ts): undershooting rejects a legitimate frame
-// (docs/spec/PROTOCOL.md, The single-pass dataset ceiling).
-const SINGLE_PASS_BYTES_PER_MASKED_VALUE = 40;
+// (docs/spec/PROTOCOL.md, The single-pass dataset ceiling). A masked value is
+// weighed at the encoded element plus headroom, so the weight follows the
+// masking suite.
+const SINGLE_PASS_MASKED_VALUE_HEADROOM_BYTES = 5;
+const SINGLE_PASS_BYTES_PER_MASKED_VALUE =
+  PSI_ENCODED_ELEMENT_BYTES + SINGLE_PASS_MASKED_VALUE_HEADROOM_BYTES;
 const SINGLE_PASS_BYTES_PER_INDEX_WORD = 4;
 const SINGLE_PASS_REPLY_OVERHEAD_BYTES = 256;
 

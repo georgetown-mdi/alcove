@@ -37,11 +37,12 @@ export const MAX_UINT32 = 0xffff_ffff;
 
 /**
  * The most distinct values one single-pass set holds over file-sync, in place
- * of {@link MAX_PSI_DECODE_ELEMENTS}: the most whose setup, at 35 bytes an
- * element plus its framing, has a length a uint32 holds. A response is 35
- * bytes an element with no framing, so the setup binds first. A sender refuses
- * a set over it before masking any value (docs/spec/PROTOCOL.md, The limits
- * over file-sync).
+ * of {@link MAX_PSI_DECODE_ELEMENTS}: the most whose setup, at
+ * {@link PSI_ENCODED_ELEMENT_BYTES} an element plus
+ * {@link PSI_SET_MAX_FRAMING_BYTES}, has a length a uint32 holds. A response
+ * takes the same bytes an element with no framing, so the setup binds first.
+ * A sender refuses a set over it before masking any value
+ * (docs/spec/PROTOCOL.md, The limits over file-sync).
  */
 export const MAX_SINGLE_PASS_SET_ELEMENTS = Math.floor(
   (MAX_UINT32 - PSI_SET_MAX_FRAMING_BYTES) / PSI_ENCODED_ELEMENT_BYTES,

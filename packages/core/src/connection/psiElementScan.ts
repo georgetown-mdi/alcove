@@ -24,12 +24,14 @@
 // frame may be handed over in pieces cut at any byte (a set received in
 // parts), and the count and the refusals are the same however it is cut.
 
+import { PSI_MASKING_SUITE } from "./psiMaskingSuite";
+
 /**
- * Bytes of one encrypted PSI element: a compressed P-256 point. Every element a
- * conforming request, response or setup holds has this length, on both
- * backends.
+ * Bytes of one encrypted PSI element, the masking suite's element: every
+ * element a conforming request, response or setup holds has this length, on
+ * both backends.
  */
-export const PSI_ELEMENT_BYTES = 33;
+export const PSI_ELEMENT_BYTES = PSI_MASKING_SUITE.elementBytes;
 
 /**
  * The three partner-supplied PSI message kinds decoded at the participant

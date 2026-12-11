@@ -292,11 +292,11 @@ export interface PsiEngine {
    * returning nothing: no pair, slot, pseudonym or per-round count leaves the
    * engine. A matched response position `q` names slot `floor(q / w)`, `w`
    * being the width of this party's request for the round. A response that
-   * is not a list of 33-byte elements or that repeats an element is refused
-   * as a protocol error before any element is matched, and one whose element
-   * count is not this party's request's after. A 33-byte element that is not
-   * a valid point is refused by the library during the match. Client role,
-   * count-only-permuted mode only.
+   * is not a list of `PSI_ELEMENT_BYTES`-byte elements or that repeats an
+   * element is refused as a protocol error before any element is matched,
+   * and one whose element count is not this party's request's after. An
+   * element of that length that is not a valid point is refused by the
+   * library during the match. Client role, count-only-permuted mode only.
    */
   matchPermutedRound(responseBytes: Uint8Array): Promise<void>;
   /**
