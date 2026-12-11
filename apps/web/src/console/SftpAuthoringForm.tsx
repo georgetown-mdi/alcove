@@ -192,7 +192,9 @@ export function SftpAuthoringForm({
           The server and directory start as your partner&apos;s invitation names
           them. Change any that differ for your account: the exchange uses what
           you save.
-          {sftpFieldsBlankedByPrefill(invitation.locator).length > 0 &&
+          {sftpFieldsBlankedByPrefill(invitation.locator).some(
+            (field) => initial[field].trim() === "",
+          ) &&
             " A field left blank holds a character this form does not fill in; type it from the invitation your partner sent."}
         </Text>
       )}
