@@ -281,6 +281,15 @@ export function builder(cmd: Argv): Argv {
         "invitation naming separate folders it is the folder you read from, " +
         "and --outbound-path the folder you write to",
     })
+    .option("keep-url-folder", {
+      type: "boolean",
+      describe:
+        "online: use the folder your URL names for both directions, in the " +
+        "retain mode the invitation requires, and take no folder pair from " +
+        "the invitation. Without it, a pair the invitation names on your " +
+        "URL's server, or inside your URL's folder, replaces that folder. " +
+        "Not with --outbound-path",
+    })
     .option("run", {
       type: "boolean",
       default: true,
@@ -646,6 +655,15 @@ const FOLDER_PATH_NO_EFFECT =
   "only on a new configuration written from a shared-folder invitation, " +
   "without a URL. On the online form your URL names the folder.";
 
+const KEEP_URL_FOLDER_NO_EFFECT =
+  "--keep-url-folder has no effect on this acceptance: it applies only to " +
+  "the online form, where your URL names the folder.";
+
+const KEEP_URL_FOLDER_WITH_OUTBOUND_PATH =
+  "--keep-url-folder and --outbound-path cannot be used together: " +
+  "--keep-url-folder uses your URL's folder for both directions, and " +
+  "--outbound-path names a separate folder to write to. Pass one of them.";
+
 /**
  * The sftp connection seeded from the invitation's endpoint with the sign-in
  * flags placed on its server: the username, each credential as given (an
@@ -713,8 +731,9 @@ function withOwnFolders(
 /**
  * The connection an online acceptance uses: the one its URL and flags build,
  * validated before the input file is read, with a split pair the invitation's
- * endpoint names grafted on where no `--outbound-path` overrides it. Host,
- * port, and credentials stay the URL's.
+ * endpoint names grafted on where neither `--outbound-path` nor
+ * `--keep-url-folder` (`keepUrlFolder`) overrides it. Host, port, and
+ * credentials stay the URL's.
  *
  * A filedrop pair taken from the invitation is checked on this computer under
  * the run's connect deadline ({@link endpointFoldersRefusal}). An acceptance
@@ -727,16 +746,22 @@ async function onlineAcceptConnection(params: {
   token: InvitationToken;
   run: boolean;
   consentToTerms: boolean;
+  keepUrlFolder: boolean;
   log: ReturnType<typeof getLogger>;
 }): Promise<EndpointSplitMerge> {
-  const { url, options, token, run, consentToTerms, log } = params;
+  const { url, options, token, run, consentToTerms, keepUrlFolder, log } =
+    params;
   const urlConnection = connectionFromURL(
     url,
     connectionOverridesFrom(options),
   );
   const split =
     options.outboundPath === undefined
-      ? applyEndpointSplitDirectories(urlConnection, token.connectionEndpoint)
+      ? applyEndpointSplitDirectories(
+          urlConnection,
+          token.connectionEndpoint,
+          keepUrlFolder,
+        )
       : { connection: urlConnection };
   if (split.endpointPairNotAdopted !== undefined)
     log.info(urlFolderForBothLine(split.endpointPairNotAdopted));
@@ -833,6 +858,9 @@ export async function validateAccept(params: {
   /** `--folder-path`: this party's path to the folder a shared-folder
    * invitation names, placed by an offline acceptance. */
   folderPath?: string;
+  /** `--keep-url-folder`: an online acceptance uses its URL's folder for both
+   * directions and takes no folder pair from the invitation. */
+  keepUrlFolder?: boolean;
 }): Promise<AcceptReady> {
   const {
     resolved,
@@ -844,7 +872,13 @@ export async function validateAccept(params: {
     run = true,
     ownDeduplicate,
     folderPath,
+    keepUrlFolder = false,
   } = params;
+
+  if (keepUrlFolder && options.outboundPath !== undefined)
+    throw new UsageError(KEEP_URL_FOLDER_WITH_OUTBOUND_PATH);
+  if (keepUrlFolder && resolved.mode !== "online")
+    log.warn(KEEP_URL_FOLDER_NO_EFFECT);
 
   // Validate (checksum, schema, expiry) first, so the user is never prompted for
   // an invalid invitation. A pre-existing key file remains a hard conflict on
@@ -891,6 +925,7 @@ export async function validateAccept(params: {
             token,
             run,
             consentToTerms,
+            keepUrlFolder,
             log,
           })),
         }
@@ -1744,6 +1779,7 @@ export async function handler(argv: Arguments): Promise<void> {
         ...(argv["folder-path"] !== undefined
           ? { folderPath: singleValue(argv, "folder-path") as string }
           : {}),
+        keepUrlFolder: argv["keep-url-folder"] === true,
         log,
         // The identity question is asked exactly where the consent question is:
         // at a terminal, and only where --consent-to-terms has not declared the

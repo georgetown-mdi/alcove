@@ -10,7 +10,6 @@ import {
   NestingDepthExceededError,
   NodeCountExceededError,
   decodeInvitation,
-  endpointRequiresRetainedFiles,
   errorWithPartnerCauseLinks,
   getLogger,
   isBareFolderName,
@@ -20,6 +19,7 @@ import {
   sanitizeErrorForDisplay,
   sanitizeForDisplay,
   serializeExchangeDocument,
+  sftpUrlDirectoryFault,
 } from "@alcove/core";
 import { INTERNAL_FAULT_EXIT_CODE } from "@alcove/cli-contract";
 
@@ -63,7 +63,6 @@ import {
   removeUnchangedWorkingFolderExchangeFiles,
   removeWorkingFolderExchangeFiles,
   workingFolderConfigurationText,
-  workingFolderConnection,
   workingFolderExchangeFileDigests,
   workingFolderExchangeFilePaths,
   workingFolderExchangeFilesLeft,
@@ -72,7 +71,11 @@ import {
   workingFolderKeySecret,
   workingFolderServerCredentials,
 } from "./workingFolderExchangeFiles";
-import { acceptanceConfigSet, runAcceptChild } from "./acceptChild";
+import {
+  acceptConnectionArgv,
+  acceptanceConfigSet,
+  runAcceptChild,
+} from "./acceptChild";
 import {
   composeCommandLineSftpConfigSpec,
   composeConfigDocument,
@@ -263,19 +266,6 @@ export class SignalingServerChangedError extends Error {
   constructor() {
     super("the webrtc intent names another coordination server");
     this.name = "SignalingServerChangedError";
-  }
-}
-
-/**
- * Thrown by {@link JobManager.createJob} when an sftp acceptance's invitation
- * names another host, port, or directory than the authored connection, which
- * a change since the accept set it up may have replaced. The route maps it to
- * a 400 naming the refusal.
- */
-export class SftpConnectionChangedError extends Error {
-  constructor() {
-    super("the sftp invitation names another server than the console holds");
-    this.name = "SftpConnectionChangedError";
   }
 }
 
@@ -1369,7 +1359,7 @@ export class JobManager {
       inPlace = { source: mounted.source, document: undefined };
       inPlaceIdentityFile = mounted.certificateIdentityFile;
     } else if (isAcceptanceIntent(intent)) {
-      // `alcove accept` writes the acceptance's pair, whose connection is
+      // `alcove accept` writes the acceptance's pair, whose webrtc server is
       // held against the console's once it is written; a retry runs over the
       // pair its first create wrote.
       if (intent.channel === "webrtc") {
@@ -1828,14 +1818,12 @@ export class JobManager {
    * Accept an invitation as an operator does on the command line: run
    * `alcove accept --consent-to-terms --no-run` over it, which decodes and
    * checks the invitation and writes the working folder's `alcove.yaml` and
-   * `.alcove.key` with this party's side of the connection the console holds
-   * (the sign-in of the authored SFTP connection, or the mounted folders),
-   * then run `alcove config set` on that `alcove.yaml` with this party's
-   * other choices ({@link acceptanceConfigSet}). The console composes and
-   * edits neither file. The pair is refused where the connection the CLI
-   * wrote contradicts the one the console holds
-   * ({@link acceptedEndpointRefusal}), which a change on another tab may have
-   * replaced. Where no pair results, nothing is left in the working folder,
+   * `.alcove.key`: on sftp and filedrop with the connection the console holds
+   * as the URL and flags of the online form, whatever the invitation names,
+   * and on webrtc from the invitation's endpoint. It then runs
+   * `alcove config set` on that `alcove.yaml` with this party's other choices
+   * ({@link acceptanceConfigSet}). The console composes and edits neither
+   * file. Where no pair results, nothing is left in the working folder,
    * unless the removal fails, which the error thrown names.
    *
    * @throws {AcceptanceRefusedError} when `alcove accept` or
@@ -1844,12 +1832,9 @@ export class JobManager {
    *   console could not remove.
    * @throws {SignalingServerChangedError} when a webrtc invitation names
    *   another server or relay than the console holds.
-   * @throws {SftpConnectionChangedError} when an sftp invitation names another
-   *   server or directory than the authored connection.
    * @throws {JobIntentUncomposableError} when core refuses the configuration
-   *   with this party's choices set in it, or a filedrop invitation's folders
-   *   are not the shape of the console's mounts, which is checked before
-   *   `alcove accept` runs ({@link invitationMountShapeRefusal}).
+   *   with this party's choices set in it, or the authored SFTP server has no
+   *   `sftp://` URL form, which is checked before `alcove accept` runs.
    * @throws {WorkingFolderFilesRefusedError} when either name is taken.
    */
   private async acceptIntoWorkingFolder(
@@ -1862,13 +1847,9 @@ export class JobManager {
     const configSet = composedFromIntent(() =>
       acceptanceConfigSet(intent, connection, identityPath),
     );
+    const connectionArgv = acceptedConnectionArgv(connection);
     if (workingFolderExchangeFilesPresent(this.dataRoot))
       throw new WorkingFolderFilesRefusedError("present");
-    const mountRefusal = await invitationMountShapeRefusal(
-      intent.invitation,
-      connection,
-    );
-    if (mountRefusal !== undefined) throw mountRefusal;
     return this.runStoppableChild(async (stop) => {
       const invitationDir = fs.mkdtempSync(
         path.join(os.tmpdir(), "alcove-accept-"),
@@ -1893,7 +1874,7 @@ export class JobManager {
           ...(intent.deduplicate !== undefined
             ? { deduplicate: intent.deduplicate }
             : {}),
-          connection,
+          connectionArgv,
           cwd: this.dataRoot,
           ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
           stop,
@@ -1916,8 +1897,9 @@ export class JobManager {
     });
   }
 
-  /** The pair an accept child that exited 0 wrote, once its connection is
-   * held against `held` and `configSet` is written into its `alcove.yaml`. */
+  /** The pair an accept child that exited 0 wrote, once `configSet` is
+   * written into its `alcove.yaml` and, on webrtc, its server is held
+   * against `held`. */
   private async acceptedPair(
     result: AcceptChildResult,
     invitation: string,
@@ -1932,11 +1914,6 @@ export class JobManager {
       );
     if (result.kind === "failed")
       throw new Error("alcove accept did not complete");
-    const refusal = acceptedEndpointRefusal(
-      workingFolderConnection(this.dataRoot),
-      held,
-    );
-    if (refusal !== undefined) throw refusal;
     if (
       configSet.terms !== undefined ||
       configSet.identityFile !== undefined ||
@@ -4555,85 +4532,38 @@ type WorkdirComposedExchangeIntent = Exclude<
   JobWebrtcExchangeIntent | JobAcceptanceIntent
 >;
 
-const DEFAULT_SFTP_PORT = 22;
+/** The refusal of an acceptance in an SFTP directory with no `sftp://` URL
+ * form. The inviter uses that directory, so another one would not meet. */
+const ACCEPT_SFTP_DIRECTORY_REFUSAL =
+  "connection.server: the console cannot accept an exchange in an SFTP " +
+  "directory of / or one with a . or .. segment, which has no sftp:// URL " +
+  "form. Ask your partner for an invitation that names another directory, " +
+  "or accept this one with the command line's offline form, alcove accept " +
+  "without a URL.";
 
 /**
- * The refusal of the connection `alcove accept` wrote from an sftp or filedrop
- * invitation's endpoint, read as its YAML states it, against the one the
- * console holds: an sftp server whose host, port, or directories are not the
- * authored connection's, or shared folders split where the console's are one,
- * or one where they are split. A shared folder's name is not compared: the
- * mount names the folder on this host. Undefined for a webrtc acceptance,
- * whose server is held after the parse.
+ * The connection's argv for `alcove accept` ({@link acceptConnectionArgv}).
+ * An authored SFTP directory with no `sftp://` URL form is refused as
+ * {@link ACCEPT_SFTP_DIRECTORY_REFUSAL}, and core's refusal of the host or
+ * port as the {@link JobIntentUncomposableError} naming that block.
  */
-function acceptedEndpointRefusal(
-  written: Record<string, unknown> | undefined,
-  held: AcceptedConnection,
-): Error | undefined {
-  if (held.channel === "webrtc") return undefined;
-  if (held.channel === "sftp") {
-    const server = written?.server;
-    const entry = held.serverEntry;
-    const matches =
-      written?.channel === "sftp" &&
-      typeof server === "object" &&
-      server !== null &&
-      "host" in server &&
-      server.host === entry.host &&
-      ("port" in server ? server.port : DEFAULT_SFTP_PORT) ===
-        (entry.port ?? DEFAULT_SFTP_PORT) &&
-      ("path" in server ? server.path : undefined) === entry.path &&
-      ("inbound_path" in server ? server.inbound_path : undefined) ===
-        entry.inboundPath &&
-      ("outbound_path" in server ? server.outbound_path : undefined) ===
-        entry.outboundPath;
-    return matches ? undefined : new SftpConnectionChangedError();
+function acceptedConnectionArgv(connection: AcceptedConnection): Array<string> {
+  if (connection.channel === "sftp") {
+    const entry = connection.serverEntry;
+    const urlPath = entry.inboundPath ?? entry.path;
+    if (urlPath !== undefined && sftpUrlDirectoryFault(urlPath) !== undefined)
+      throw new JobIntentUncomposableError(ACCEPT_SFTP_DIRECTORY_REFUSAL);
   }
-  if (written?.channel !== "filedrop")
-    return new JobIntentUncomposableError(
-      "connection: the invitation names no shared folder",
-    );
-  return mountShapeRefusal(written.inbound_path !== undefined, held);
-}
-
-/** The refusal of an invitation whose shared folders are split where the
- * console mounts one, or one where it mounts a pair. */
-function mountShapeRefusal(
-  invitationSplit: boolean,
-  held: Extract<AcceptedConnection, { channel: "filedrop" }>,
-): Error | undefined {
-  const heldSplit = held.outboundRendezvousPath !== undefined;
-  if (invitationSplit && !heldSplit)
-    return new JobIntentUncomposableError(
-      "connection: the invitation names separate inbound and outbound folders, and this console mounts one shared folder",
-    );
-  if (!invitationSplit && heldSplit)
-    return new JobIntentUncomposableError(
-      "connection: the invitation names one shared folder, and this console mounts separate inbound and outbound folders",
-    );
-  return undefined;
-}
-
-/**
- * {@link mountShapeRefusal} for a shared-folder invitation, read from the
- * invitation before `alcove accept` runs: that command refuses the console's
- * folder flags on such an invitation in terms of flags the operator never
- * typed. Undefined where the invitation does not decode or names no shared
- * folder, which `alcove accept` and {@link acceptedEndpointRefusal} refuse.
- */
-async function invitationMountShapeRefusal(
-  invitation: string,
-  held: AcceptedConnection,
-): Promise<Error | undefined> {
-  if (held.channel !== "filedrop") return undefined;
-  let endpoint;
   try {
-    endpoint = (await decodeInvitation(invitation)).connectionEndpoint;
-  } catch {
-    return undefined;
+    return acceptConnectionArgv(connection);
+  } catch (error) {
+    if (connection.channel === "sftp" && error instanceof Error)
+      throw new JobIntentUncomposableError(
+        `connection.server: ${error.message}`,
+        { cause: error },
+      );
+    throw error;
   }
-  if (endpoint?.channel !== "filedrop") return undefined;
-  return mountShapeRefusal(endpointRequiresRetainedFiles(endpoint), held);
 }
 
 /**

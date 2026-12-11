@@ -330,6 +330,91 @@ describe("an sftp invitation naming separate directories", () => {
   );
 });
 
+describe("--keep-url-folder", () => {
+  const token = (): InvitationToken => ({
+    ...sampleToken(FUTURE(), SPLIT_SFTP),
+    inviterRetainsFiles: true,
+  });
+
+  test("on an sftp URL naming the invitation's server, the URL's directory for both and one line saying so", async () => {
+    const { exit, stderr } = await acceptOnline(
+      token(),
+      "sftp, the invitation's server",
+      ["--keep-url-folder"],
+    );
+    expect(exit).toBe("");
+    expect(writtenLayout()).toEqual({
+      server: { path: "/home/b" },
+      options: RETAIN_TRIO,
+    });
+    expect(stderr.split(URL_FOLDER_FOR_BOTH)).toHaveLength(2);
+    expect(stderr).toContain(
+      urlFolderForBoth("/exchange/inviter-out", "/exchange/inviter-in"),
+    );
+  });
+
+  test("on a file URL holding the invitation's pair, the URL's folder for both", async () => {
+    const fromInviter = path.join(share, "from-inviter");
+    const toInviter = path.join(share, "to-inviter");
+    fs.mkdirSync(fromInviter);
+    fs.mkdirSync(toInviter);
+    const { exit, stderr } = await acceptOnline(
+      {
+        ...sampleToken(FUTURE(), {
+          channel: "filedrop",
+          inboundPath: fromInviter,
+          outboundPath: toInviter,
+        }),
+        inviterRetainsFiles: true,
+      },
+      "file",
+      ["--keep-url-folder"],
+    );
+    expect(exit).toBe("");
+    expect(writtenLayout()).toEqual({ path: share, options: RETAIN_TRIO });
+    expect(stderr.split(URL_FOLDER_FOR_BOTH)).toHaveLength(2);
+  });
+
+  test.each(URL_KINDS)(
+    "on a %s URL and an invitation naming one directory, the URL's directory and no line",
+    async (url) => {
+      const { exit, stderr } = await acceptOnline(
+        sampleToken(FUTURE(), SINGLE_SFTP),
+        url,
+        ["--keep-url-folder"],
+      );
+      expect(exit).toBe("");
+      expect(writtenLayout()).toEqual(urlLayout(url));
+      expect(stderr).not.toContain(URL_FOLDER_FOR_BOTH);
+    },
+  );
+
+  test("with --outbound-path is refused and writes nothing", async () => {
+    const { exit, stderr } = await acceptOnline(
+      token(),
+      "sftp, the invitation's server",
+      ["--keep-url-folder", "--retain-files", "--outbound-path=/home/b-out"],
+    );
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain(
+      "--keep-url-folder and --outbound-path cannot be used together",
+    );
+    expect(fs.existsSync(configFile)).toBe(false);
+    expect(fs.existsSync(keyFile)).toBe(false);
+  });
+
+  test("offline is reported ignored", async () => {
+    const { exit, stderr } = await runAccept(
+      sampleToken(FUTURE(), SINGLE_SFTP),
+      ["--keep-url-folder"],
+    );
+    expect(exit).toBe("");
+    expect(stderr).toMatch(
+      /\[WARN\][^\n]*--keep-url-folder has no effect on this acceptance/,
+    );
+  });
+});
+
 describe("an invitation naming no connection", () => {
   test.each(URL_KINDS)(
     "on a %s URL, the URL's directory, in retain mode only where declared",

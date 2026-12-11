@@ -498,11 +498,11 @@ describe("the console acceptance's alerts", () => {
   test("a failure with an alert of its own keeps its title and follows the files with its message", () => {
     expect(
       consoleAcceptanceFilesLeftAlert(["alcove.yaml", ".alcove.key"], {
-        title: "The SFTP connection changed",
+        title: "The coordination server changed",
         message: "The console did not start this exchange. Set it up again.",
       }),
     ).toEqual({
-      title: "The SFTP connection changed",
+      title: "The coordination server changed",
       message:
         "The console could not remove alcove.yaml and .alcove.key from your " +
         "working folder. Remove them first. The console did not start this " +
@@ -518,8 +518,8 @@ describe("the console acceptance's alerts", () => {
     ],
     [
       "a refusal token beside a files list",
-      { reason: "sftp-connection-changed", filesLeft: ["alcove.yaml"] },
-      { filesLeft: ["alcove.yaml"], reason: "sftp-connection-changed" },
+      { reason: "coordination-server-changed", filesLeft: ["alcove.yaml"] },
+      { filesLeft: ["alcove.yaml"], reason: "coordination-server-changed" },
     ],
     [
       "a refusal token with no files list",
@@ -528,7 +528,10 @@ describe("the console acceptance's alerts", () => {
     ],
     [
       "an unknown token, dropped",
-      { reason: "sftp-connection-changed\u0007", filesLeft: [".alcove.key"] },
+      {
+        reason: "coordination-server-changed\u0007",
+        filesLeft: [".alcove.key"],
+      },
       { filesLeft: [".alcove.key"] },
     ],
     ["an empty body", null, { filesLeft: [] }],

@@ -14,7 +14,6 @@ import {
   MountedSigningPathsUnconvertedError,
   OpenedConfigurationChannelError,
   OpenedConfigurationNotRunnableError,
-  SftpConnectionChangedError,
   SftpUnavailableError,
   SignalingServerChangedError,
   SignalingServerUnavailableError,
@@ -31,7 +30,6 @@ import {
   OPENED_CONFIGURATION_CHANNEL_REFUSAL,
   OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL,
   RENDEZVOUS_RETAIN_REQUIRED_REFUSAL,
-  SFTP_CONNECTION_CHANGED_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
   SFTP_FINGERPRINT_LIST_REFUSAL,
   SFTP_URL_DIRECTORY_REFUSAL,
@@ -217,11 +215,6 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   // or forgot.
   answering(SignalingServerChangedError, () =>
     refusalAnswer(COORDINATION_SERVER_CHANGED_REFUSAL),
-  ),
-  // The invitation names an SFTP server or directory other than the
-  // connection the console holds.
-  answering(SftpConnectionChangedError, () =>
-    refusalAnswer(SFTP_CONNECTION_CHANGED_REFUSAL),
   ),
   // Core refused the configuration or hand-off composed from the intent; the
   // body names the composed field and the rule it broke.

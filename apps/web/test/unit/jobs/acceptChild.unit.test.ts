@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test } from "vitest";
 
 import {
   acceptArgv,
+  acceptConnectionArgv,
   acceptanceConfigSet,
   runAcceptChild,
 } from "@jobs/acceptChild";
@@ -18,11 +19,12 @@ import {
 import type { AcceptedConnection } from "@jobs/intentConfig";
 import type { JobAcceptanceIntent } from "@jobContract/intentSchemas";
 
-// The console accepts an invitation through an offline `alcove accept
-// --no-run` child: a fixed template of server paths, with this party's label
-// and delimiter each one token, the connection the console holds as the
-// CLI's own flags, and the invitation read from a file. Its other choices
-// are an `alcove config set` run's settings.
+// The console accepts an invitation through an `alcove accept --no-run`
+// child: a fixed template of server paths, with this party's label and
+// delimiter each one token, and the invitation read from a file. An SFTP or
+// shared-folder acceptance takes the online form, the connection the console
+// holds as its URL and the CLI's own flags; a WebRTC one the offline form.
+// Its other choices are an `alcove config set` run's settings.
 
 const { scratchDir, cleanup } = trackScratchDirs();
 
@@ -41,95 +43,176 @@ const paths = {
   keyPath: "/data/.alcove.key",
   invitationPath: "/tmp/alcove-accept-x/invitation",
   inputPath: "/inputs/clients.csv",
-  connection: WEBRTC,
+  connectionArgv: [],
 };
 
 const OTHER_FINGERPRINT = `SHA256:${"B".repeat(42)}A`;
 
-describe("the alcove accept connection flags", () => {
-  const head = [
-    "/app/cli.js",
-    "accept",
-    "--consent-to-terms",
-    "--no-run",
-    "--config-file=/data/alcove.yaml",
-    "--key-file=/data/.alcove.key",
-    "--identity=Accepting Org",
-  ];
-  const tail = ["@/tmp/alcove-accept-x/invitation", "/inputs/clients.csv"];
-
-  test("an sftp acceptance passes the authored sign-in, each fingerprint its own flag", () => {
+describe("the alcove accept connection argv", () => {
+  test("an sftp acceptance passes the authored sign-in, each fingerprint its own flag, then the server's URL", () => {
     expect(
-      acceptArgv({
-        ...paths,
-        identity: "Accepting Org",
-        connection: {
-          channel: "sftp",
-          serverEntry: {
-            host: "sftp.example.org",
-            path: "/drop",
-            username: "agency-b",
-            privateKey: "@/secrets/id_alcove",
-            privateKeyPassphrase: "@/secrets/passphrase",
-            keyboardInteractive: true,
-            hostKeyFingerprint: [TEST_HOST_KEY_FINGERPRINT, OTHER_FINGERPRINT],
-          },
+      acceptConnectionArgv({
+        channel: "sftp",
+        serverEntry: {
+          host: "sftp.example.org",
+          path: "/drop",
+          username: "agency-b",
+          privateKey: "@/secrets/id_alcove",
+          privateKeyPassphrase: "@/secrets/passphrase",
+          keyboardInteractive: true,
+          hostKeyFingerprint: [TEST_HOST_KEY_FINGERPRINT, OTHER_FINGERPRINT],
         },
       }),
     ).toEqual([
-      ...head,
+      "--keep-url-folder",
       "--server-username=agency-b",
       "--server-private-key=@/secrets/id_alcove",
       "--server-private-key-passphrase=@/secrets/passphrase",
       "--server-keyboard-interactive",
       `--server-host-key-fingerprint=${TEST_HOST_KEY_FINGERPRINT}`,
       `--server-host-key-fingerprint=${OTHER_FINGERPRINT}`,
-      ...tail,
-    ]);
-  });
-
-  test("a password credential, with no username or toggle", () => {
-    const argv = acceptArgv({
-      ...paths,
-      identity: "Accepting Org",
-      connection: {
-        channel: "sftp",
-        serverEntry: {
-          host: "sftp.example.org",
-          password: "@/secrets/sftp-password",
-          hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
-        },
-      },
-    });
-    expect(argv.slice(head.length, -tail.length)).toEqual([
-      "--server-password=@/secrets/sftp-password",
-      `--server-host-key-fingerprint=${TEST_HOST_KEY_FINGERPRINT}`,
+      "sftp://sftp.example.org/drop",
     ]);
   });
 
   test.each<[string, AcceptedConnection, Array<string>]>([
     [
-      "one shared folder",
-      { channel: "filedrop", rendezvousPath: "/rendezvous" },
-      ["--folder-path=/rendezvous"],
+      "an sftp password credential on a port, with no username or toggle",
+      {
+        channel: "sftp",
+        serverEntry: {
+          host: "sftp.example.org",
+          port: 2222,
+          path: "/drop",
+          password: "@/secrets/sftp-password",
+          hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+        },
+      },
+      [
+        "--keep-url-folder",
+        "--server-password=@/secrets/sftp-password",
+        `--server-host-key-fingerprint=${TEST_HOST_KEY_FINGERPRINT}`,
+        "sftp://sftp.example.org:2222/drop",
+      ],
     ],
     [
-      "a split pair",
+      "an sftp split pair, its inbound leg in the URL",
+      {
+        channel: "sftp",
+        serverEntry: {
+          host: "sftp.example.org",
+          inboundPath: "/drop/in",
+          outboundPath: "/drop/out",
+          password: "@/secrets/sftp-password",
+          hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+        },
+      },
+      [
+        "--retain-files",
+        "--outbound-path=/drop/out",
+        "--server-password=@/secrets/sftp-password",
+        `--server-host-key-fingerprint=${TEST_HOST_KEY_FINGERPRINT}`,
+        "sftp://sftp.example.org/drop/in",
+      ],
+    ],
+    [
+      "an sftp directory under the login directory",
+      {
+        channel: "sftp",
+        serverEntry: {
+          host: "sftp.example.org",
+          path: "exchange",
+          hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+        },
+      },
+      [
+        "--keep-url-folder",
+        `--server-host-key-fingerprint=${TEST_HOST_KEY_FINGERPRINT}`,
+        "sftp://sftp.example.org/~/exchange",
+      ],
+    ],
+    [
+      "an sftp server with no directory, the login directory",
+      {
+        channel: "sftp",
+        serverEntry: {
+          host: "sftp.example.org",
+          hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+        },
+      },
+      [
+        "--keep-url-folder",
+        `--server-host-key-fingerprint=${TEST_HOST_KEY_FINGERPRINT}`,
+        "sftp://sftp.example.org",
+      ],
+    ],
+    [
+      "one shared folder",
+      { channel: "filedrop", rendezvousPath: "/rendezvous" },
+      ["--keep-url-folder", "file:///rendezvous"],
+    ],
+    [
+      "a split pair of shared folders, its inbound leg in the URL",
       {
         channel: "filedrop",
         rendezvousPath: "/rendezvous/in",
         outboundRendezvousPath: "/rendezvous/out",
       },
-      ["--folder-path=/rendezvous/in", "--outbound-path=/rendezvous/out"],
+      [
+        "--retain-files",
+        "--outbound-path=/rendezvous/out",
+        "file:///rendezvous/in",
+      ],
     ],
     ["a webrtc acceptance, none", WEBRTC, []],
-  ])("%s", (_, connection, flags) => {
+  ])("%s", (_, connection, argv) => {
+    expect(acceptConnectionArgv(connection)).toEqual(argv);
+  });
+
+  test.each(["/", "/drop/../etc"])(
+    "refuses an sftp directory of %j, which has no URL form",
+    (directory) => {
+      expect(() =>
+        acceptConnectionArgv({
+          channel: "sftp",
+          serverEntry: {
+            host: "sftp.example.org",
+            path: directory,
+            hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+          },
+        }),
+      ).toThrow(/sftp URL/);
+    },
+  );
+
+  test("the URL comes just before the invitation, after every flag", () => {
+    const connectionArgv = acceptConnectionArgv({
+      channel: "filedrop",
+      rendezvousPath: "/rendezvous/in",
+      outboundRendezvousPath: "/rendezvous/out",
+    });
     expect(
-      acceptArgv({ ...paths, identity: "Accepting Org", connection }).slice(
-        head.length,
-        -tail.length,
-      ),
-    ).toEqual(flags);
+      acceptArgv({
+        ...paths,
+        identity: "Accepting Org",
+        deduplicate: true,
+        connectionArgv,
+      }),
+    ).toEqual([
+      "/app/cli.js",
+      "accept",
+      "--consent-to-terms",
+      "--no-run",
+      "--config-file=/data/alcove.yaml",
+      "--key-file=/data/.alcove.key",
+      "--identity=Accepting Org",
+      "--deduplicate",
+      "--retain-files",
+      "--outbound-path=/rendezvous/out",
+      "file:///rendezvous/in",
+      "@/tmp/alcove-accept-x/invitation",
+      "/inputs/clients.csv",
+    ]);
   });
 
   test("states --deduplicate only where the intent asks for it", () => {
@@ -268,7 +351,7 @@ describe("runAcceptChild", () => {
       invitationPath,
       inputPath: path.join(dir, "input.csv"),
       identity: "Accepting Org",
-      connection: WEBRTC,
+      connectionArgv: [],
       cwd: dir,
     };
   }

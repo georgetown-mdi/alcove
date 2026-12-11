@@ -49,7 +49,6 @@ import {
   OPENED_CONFIGURATION_CHANNEL_REFUSAL,
   OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL,
   RENDEZVOUS_RETAIN_REQUIRED_REFUSAL,
-  SFTP_CONNECTION_CHANGED_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
   SFTP_FINGERPRINT_LIST_REFUSAL,
   SFTP_URL_DIRECTORY_REFUSAL,
@@ -631,20 +630,6 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
             "Start over, check the coordination server and relay, then " +
             "create a fresh invitation.",
         },
-  // An SFTP accept whose invitation names another server or directory than
-  // the connection the console holds: it was changed since the accept set it
-  // up.
-  [SFTP_CONNECTION_CHANGED_REFUSAL]: () => ({
-    category: "config",
-    title: "The SFTP connection changed",
-    message:
-      "The console did not start this exchange. The SFTP connection set on " +
-      "this console is not the server and folder this invitation names, or " +
-      "the invitation names no SFTP server. Set up the connection to the " +
-      "server and folder the invitation names, or ask your partner for an " +
-      "invitation that names one, then start the exchange again.",
-    changeSftpConnection: true,
-  }),
   // A minted invitation whose alcove.yaml and .alcove.key are both gone from
   // the working folder: the run writes neither, so a retry refuses
   // identically, and the folder is empty for a new invitation.
@@ -828,8 +813,8 @@ function failureContentFor(
   // copy names both causes. Each recovery names the control the seat's alert
   // offers: the inviter's start-over reaches the file picker; the acceptor's
   // only recovery returns to its columns step (whose Back link re-selects the
-  // file). The accept guard admits no sftp endpoint, so the sftp branch is the
-  // inviter's alone.
+  // file). The sftp copy is the same for both seats, an SFTP acceptance
+  // included.
   if (
     category === "config" &&
     inputSource?.kind === "workFile" &&

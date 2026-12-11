@@ -1,13 +1,18 @@
 /**
- * The `alcove accept` child that accepts an invitation in the console:
- * offline, with advance consent and no run, as an operator runs it in the
- * working folder by hand. The CLI decodes and checks the invitation, writes
- * `alcove.yaml` and `.alcove.key` there with the connection the console
- * holds, and stops; `alcove config set` then writes this party's other
- * choices into that `alcove.yaml` ({@link acceptanceConfigSet}), and the
- * console's exchange child runs the pair. Contract:
+ * The `alcove accept` child that accepts an invitation in the console, with
+ * advance consent and no run, as an operator runs it in the working folder
+ * by hand: the online form, with the URL of the connection the console
+ * holds, for an SFTP or shared-folder acceptance, and the offline form for
+ * WebRTC. The CLI decodes and checks the invitation, writes `alcove.yaml`
+ * and `.alcove.key` there, and stops; `alcove config set` then writes this
+ * party's other choices into that `alcove.yaml` ({@link acceptanceConfigSet}),
+ * and the console's exchange child runs the pair. Contract:
  * docs/spec/SERVER_JOB_SUBPROCESS.md, "Accept invocation".
  */
+
+import { pathToFileURL } from "node:url";
+
+import { formatSftpUrl } from "@alcove/core";
 
 import {
   CREDENTIAL_FILE_FIELD_SPELLINGS,
@@ -60,8 +65,9 @@ export interface AcceptChildArgs {
   /** Whether several of this party's records may match one of the
    * partner's; absent or false keeps the `false` the CLI writes. */
   deduplicate?: boolean;
-  /** The connection the console holds, server-side state. */
-  connection: AcceptedConnection;
+  /** The flags and URL of the connection the console holds
+   * ({@link acceptConnectionArgv}). */
+  connectionArgv: ReadonlyArray<string>;
 }
 
 /**
@@ -69,8 +75,8 @@ export interface AcceptChildArgs {
  * client-derived values, the label and the delimiter, are each a single
  * `--flag=value` token, so neither is read as a flag or a positional
  * whatever it holds; the invitation is read from its file (`@path`), never
- * from the command line. The connection flags are drawn from the
- * connection the console holds ({@link acceptConnectionArgv}).
+ * from the command line. The connection's flags and URL come last, the URL
+ * just before the invitation as the online form's positionals require.
  *
  * @internal exported for testing
  */
@@ -87,30 +93,43 @@ export function acceptArgv(args: AcceptChildArgs): Array<string> {
       ? [`--csv-delimiter=${args.csvDelimiter}`]
       : []),
     ...(args.deduplicate === true ? ["--deduplicate"] : []),
-    ...acceptConnectionArgv(args.connection),
+    ...args.connectionArgv,
     `@${args.invitationPath}`,
     args.inputPath,
   ];
 }
 
 /**
- * The flags placing this party's side of the connection the console holds
- * on the one `alcove accept` seeds from the invitation: on sftp the
- * authored entry's username, credential `@path` references, keyboard
- * interactive toggle and each host-key fingerprint; on filedrop the mounted
- * folders, a split pair's outbound leg as `--outbound-path`. A webrtc
- * acceptance takes none: what the console adds to that connection is
- * written by `alcove config set` ({@link acceptanceConfigSet}). The server,
- * port and directory are the invitation's, which the console checks against
- * its own once the CLI has written them.
+ * The connection the console holds as `alcove accept` takes it, whatever
+ * the invitation names: on sftp the authored entry's username, credential
+ * `@path` references, keyboard-interactive toggle and each host-key
+ * fingerprint, then its `sftp://` URL (core's `formatSftpUrl`); on filedrop
+ * the mounted folder's `file://` URL. A split pair's URL names its inbound
+ * leg, and `--retain-files --outbound-path` its outbound one; one folder
+ * takes `--keep-url-folder`, so the written folders are always the held
+ * ones and never a pair the invitation names. A webrtc
+ * acceptance takes the offline form, so none: what the console adds to that
+ * connection is written by `alcove config set` ({@link acceptanceConfigSet}).
+ *
+ * @throws {Error} core's refusal of an authored host, port, or directory
+ *   with no `sftp://` URL form.
  */
-function acceptConnectionArgv(connection: AcceptedConnection): Array<string> {
+export function acceptConnectionArgv(
+  connection: AcceptedConnection,
+): Array<string> {
   switch (connection.channel) {
     case "webrtc":
       return [];
     case "sftp": {
       const entry = connection.serverEntry;
+      const urlPath = entry.inboundPath ?? entry.path;
+      const url = formatSftpUrl({
+        host: entry.host,
+        ...(entry.port !== undefined ? { port: entry.port } : {}),
+        ...(urlPath !== undefined ? { path: urlPath } : {}),
+      });
       return [
+        ...heldFoldersArgv(entry.outboundPath),
         ...(entry.username !== undefined
           ? [`--server-username=${entry.username}`]
           : []),
@@ -124,16 +143,24 @@ function acceptConnectionArgv(connection: AcceptedConnection): Array<string> {
         ...[entry.hostKeyFingerprint]
           .flat()
           .map((fingerprint) => `--server-host-key-fingerprint=${fingerprint}`),
+        url,
       ];
     }
     case "filedrop":
       return [
-        `--folder-path=${connection.rendezvousPath}`,
-        ...(connection.outboundRendezvousPath !== undefined
-          ? [`--outbound-path=${connection.outboundRendezvousPath}`]
-          : []),
+        ...heldFoldersArgv(connection.outboundRendezvousPath),
+        pathToFileURL(connection.rendezvousPath).href,
       ];
   }
+}
+
+/** The flags that make the held folders the ones written, whatever folders
+ * the invitation names: a split pair's outbound leg, which the CLI takes only
+ * in retain mode, or, for one folder, `--keep-url-folder`. */
+function heldFoldersArgv(outboundPath: string | undefined): Array<string> {
+  return outboundPath === undefined
+    ? ["--keep-url-folder"]
+    : ["--retain-files", `--outbound-path=${outboundPath}`];
 }
 
 /** What an acceptance writes with `alcove config set` into the
