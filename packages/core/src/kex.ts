@@ -1439,10 +1439,12 @@ async function negotiateOrRefuse(
  * @param supported  The versions this side's hello offers, per layer
  *   ({@link supportedVersions}, or {@link detectSupportedVersions} to offer
  *   suite 4 where the runtime has ML-KEM-1024); its key-exchange suites must
- *   be ones this build implements. With no version in common in some layer,
- *   the run ends
- *   before the key exchange completes with a `PartnerProtocolRefusalError`
- *   holding `NO_COMMON_VERSION_MESSAGE` (versionHello.ts).
+ *   be ones this build implements, and suite 4 only where this process or
+ *   page passes the ML-KEM-1024 detection, or `runKex` throws an
+ *   `InternalConsistencyError` before sending anything. With no version in
+ *   common in some layer, the run ends before the key exchange completes
+ *   with a `PartnerProtocolRefusalError` holding `NO_COMMON_VERSION_MESSAGE`
+ *   (versionHello.ts).
  */
 export async function runKex(
   conn: MessageConnection,
@@ -1467,6 +1469,14 @@ export async function runKex(
   ) {
     throw new InternalConsistencyError(
       "runKex: the offered key-exchange suites must be implemented ones",
+    );
+  }
+  const needsMlKem1024 = KEX_SUITES.some(
+    (s) => (s.needsMlKem1024 ?? false) && supported.kex.includes(s.id),
+  );
+  if (needsMlKem1024 && !(await (mlKem1024Detection ??= detectMlKem1024()))) {
+    throw new InternalConsistencyError(
+      "runKex: a suite needing ML-KEM-1024 is offered where the detection has not passed",
     );
   }
   const myHello = encodeHello(supported);
@@ -1515,6 +1525,7 @@ export async function runKex(
     const negotiated = await negotiateOrRefuse(conn, supported, peerHello);
     const suite = implementedSuite(negotiated.kex);
     const offer = myOffers.get(suite)!;
+    myOffers.clear();
     const { privateKey: mySecret, publicKey: myPublic } = offer.p256;
     const prologue = helloPrologue(myHello, peerHello.bytes);
     const peerShare = splitPeerShare(decodeBase64Url(msg2.data.e), suite);

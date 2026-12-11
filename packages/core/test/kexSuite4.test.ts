@@ -627,6 +627,41 @@ describe("ML-KEM-1024 feature detection", () => {
     expect((await fresh.detectSupportedVersions()).kex).toEqual([3]);
   });
 
+  test.each(["initiator", "responder"] as const)(
+    "the %s, offered suite 4 where the detection failed, throws InternalConsistencyError and sends nothing",
+    async (role) => {
+      vi.resetModules();
+      const generateKey = crypto.subtle.generateKey.bind(crypto.subtle);
+      vi.spyOn(crypto.subtle, "generateKey").mockImplementation(((
+        algorithm: AlgorithmIdentifier,
+        extractable: boolean,
+        usages: KeyUsage[],
+      ) =>
+        (algorithm as { name?: string }).name === "ML-KEM-1024"
+          ? Promise.reject(new Error("NotSupportedError"))
+          : generateKey(algorithm, extractable, usages)) as never);
+      const fresh = await import("../src/kex");
+      const freshErrors = await import("../src/errors");
+      const [a] = createMessagePipe();
+      const sent: unknown[] = [];
+      a.send = (message) => {
+        sent.push(message);
+        return Promise.resolve();
+      };
+      await expect(
+        fresh.runKex(
+          a,
+          role,
+          PSK_A,
+          false,
+          { history: [] },
+          fresh.supportedVersions({ mlKem1024Available: true }),
+        ),
+      ).rejects.toBeInstanceOf(freshErrors.InternalConsistencyError);
+      expect(sent).toEqual([]);
+    },
+  );
+
   test("the FIPS variant's hello lists 3 alone whatever the detection finds", async () => {
     expect(
       (await detectSupportedVersions({ approvedKexSuitesOnly: true })).kex,
@@ -695,6 +730,12 @@ function expectGenericFailure(result: PromiseSettledResult<unknown>): void {
 
 const helloOf = (kex: number[]) =>
   toBase64Url(encodeHello({ ...BOTH_SUITES, kex }));
+
+function flipByte(share: string, index: number): string {
+  const bytes = fromBase64Url(share);
+  bytes[index] = (bytes[index] as number) ^ 1;
+  return toBase64Url(bytes);
+}
 
 describe("the selection", () => {
   test("two parties listing 3 and 4 complete on suite 4 with one session key", async () => {
@@ -776,6 +817,27 @@ describe("the selection", () => {
       const { results } = await runPair(BOTH_SUITES, BOTH_SUITES, rewrites);
       for (const r of results) expectGenericFailure(r);
     }
+  });
+
+  // Byte 1620 is in the seed rho, the encapsulation key's last 32 bytes, so the
+  // changed key still imports and the run gets past share validation.
+  test("a byte of the initiator's encapsulation key changed in transit fails both sides with the generic failure", async () => {
+    const { results } = await runPair(BOTH_SUITES, BOTH_SUITES, {
+      rewriteInitiator: (m) => {
+        if (m.kexMsg !== "1") return m;
+        const e = m.e as Record<string, string>;
+        return { ...m, e: { ...e, "4": flipByte(e["4"]!, 1620) } };
+      },
+    });
+    for (const r of results) expectGenericFailure(r);
+  });
+
+  test("a byte of the responder's ciphertext changed in transit fails both sides with the generic failure", async () => {
+    const { results } = await runPair(BOTH_SUITES, BOTH_SUITES, {
+      rewriteResponder: (m) =>
+        m.kexMsg === "2" ? { ...m, e: flipByte(m.e as string, 800) } : m,
+    });
+    for (const r of results) expectGenericFailure(r);
   });
 
   test("a share for the suite not selected is not validated", async () => {
@@ -924,6 +986,9 @@ describe("suite 4 peer-share validation", () => {
 
 describe("K_pq reaches only its MixKey and the hybrid-inputs derivation", () => {
   test("no encapsulateBits or decapsulateBits call, and three HKDF calls over K_pq per side", async () => {
+    // runKex awaits the kept detection, which makes ML-KEM calls of its own
+    // the first time; run it before the counting starts.
+    await detectSupportedVersions();
     const subtle = crypto.subtle as unknown as Record<
       string,
       (...args: unknown[]) => Promise<unknown>
