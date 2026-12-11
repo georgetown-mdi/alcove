@@ -100,6 +100,77 @@ describe("mapToPrs", () => {
     ]);
   });
 
+  it("attributes a main-recorded agent in a feature worktree by the branch its words name", () => {
+    const tree = "/workspace/.claude/worktrees/agent-afixture1";
+    const sessions = [
+      session(
+        "s1",
+        { main: 2, subagents: 6, workflow: 0, total: 8 },
+        {
+          branches: { main: 9 },
+          subBranches: { main: 40 },
+          worktreeBranches: { [tree]: { "add-report": 1 } },
+        },
+      ),
+    ];
+    const agents = [
+      agent("s1", "agent-implementer", 4, {
+        kind: "subagent",
+        branches: ["main"],
+        namedWorktrees: { [tree]: 12, "/workspace": 2 },
+      }),
+      agent("s1", "agent-fixer", 2, {
+        kind: "subagent",
+        branches: ["main"],
+        namedBranches: { "fix-parser": 1, the: 3 },
+        prMentions: [2102],
+      }),
+    ];
+    const { rows } = mapToPrs(sessions, agents, PRS, RANGE);
+    expect(agents.map((a) => [a.id, a.pr])).toEqual([
+      ["agent-implementer", 2102],
+      ["agent-fixer", 2101],
+    ]);
+    const costs = Object.fromEntries(
+      rows.map((r) => [r.number, [r.costA, r.costB, r.costD]]),
+    );
+    expect(costs).toEqual({
+      2101: [4, 4, 3],
+      2102: [4, 4, 5],
+      2103: [0, 0, 0],
+    });
+  });
+
+  it("splits a main-recorded agent evenly over the PRs its words name equally often", () => {
+    const sessions = [
+      session("s1", { main: 0, subagents: 4, workflow: 0, total: 4 }),
+    ];
+    const agents = [
+      agent("s1", "agent-tied", 4, {
+        kind: "subagent",
+        branches: ["main"],
+        namedBranches: { "fix-parser": 2, "add-report": 2, abandoned: 1 },
+      }),
+    ];
+    mapToPrs(sessions, agents, PRS, RANGE);
+    expect(agents[0].pr).toEqual([2101, 2102]);
+  });
+
+  it("keeps an agent's own branch ahead of the branches its words name", () => {
+    const sessions = [
+      session("s1", { main: 0, subagents: 1, workflow: 0, total: 1 }),
+    ];
+    const agents = [
+      agent("s1", "agent-own", 1, {
+        kind: "subagent",
+        branches: ["fix-parser"],
+        namedBranches: { "add-report": 5 },
+      }),
+    ];
+    mapToPrs(sessions, agents, PRS, RANGE);
+    expect(agents[0].pr).toBe(2101);
+  });
+
   it("attributes cost by methods A, B and D", () => {
     const { sessions, agents } = fixture();
     const { rows } = mapToPrs(sessions, agents, PRS, RANGE);

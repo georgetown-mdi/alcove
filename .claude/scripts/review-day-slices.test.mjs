@@ -10,6 +10,7 @@ import {
   assertSliceBound,
   boundaryOf,
   cutByDirectory,
+  deliveredByOnBoard,
   fitHotThreshold,
   owedFiles,
   parseOwed,
@@ -19,9 +20,9 @@ import {
   selectedRanges,
 } from "./review-day-slices.mjs";
 
-// The selectors run real git over repositories built here; the board read
-// behind an owed pass's `Delivered by:` check is a stub, so no case touches the
-// network.
+// The selectors run real git over repositories built here; the board read and
+// pull request search behind an owed pass's delivery check are stubs, so no
+// case touches the network.
 
 const SCRIPT = fileURLToPath(
   new URL("./review-day-slices.mjs", import.meta.url),
@@ -263,10 +264,49 @@ describe("owed passes", () => {
       { files: ["src/c.ts"], lens: 1, reason: "nothing blocks it" },
     ]);
     expect(plan.carried.map(({ target, why }) => ({ target, why }))).toEqual([
-      { target: "`src/a.ts`", why: "9/111 has no Delivered by: line" },
+      {
+        target: "`src/a.ts`",
+        why: "9/111 has no Delivered by: line and no merged pull request's Implements line names it",
+      },
       { target: "`src/a.ts`", why: "10/333 was not found on its board" },
       { target: "S7 split", why: "S2 is not a board item" },
     ]);
+  });
+
+  it("counts an item with no Delivered by: line as delivered when a merged PR's Implements line names it", () => {
+    const link = (board, id) =>
+      `https://github.com/orgs/example/projects/${board}/views/1?pane=issue&itemId=${id}`;
+    const calls = [];
+    const run = (command, args) => {
+      calls.push(command === "gh" ? "gh" : "fetch-issues");
+      if (command !== "gh")
+        return JSON.stringify([
+          { id: 111, body: "Fix it." },
+          { id: 222, body: "Fix it.\n\nDelivered by: #5 (2026-11-20)\n" },
+          { id: 444, body: "Fix it." },
+          { id: 555, body: "Fix it." },
+        ]);
+      const search = args[args.indexOf("--search") + 1];
+      return JSON.stringify(
+        search.startsWith("111 ")
+          ? [{ number: 7, body: `Implements [111](${link(9, 111)}).` }]
+          : search.startsWith("444 ")
+            ? [{ number: 8, body: `Part of [444](${link(9, 444)}).` }]
+            : [{ number: 9, body: `Implements [555](${link(10, 555)}).` }],
+      );
+    };
+
+    const delivered = deliveredByOnBoard(["9/111", "9/222", "9/444", "9/555"], {
+      run,
+    });
+
+    expect([...delivered]).toEqual([
+      ["9/111", true],
+      ["9/222", true],
+      ["9/444", false],
+      ["9/555", false],
+    ]);
+    expect(calls).toEqual(["fetch-issues", "gh", "gh", "gh"]);
   });
 
   it("refuses an owed line whose lens is not 1-4", () => {

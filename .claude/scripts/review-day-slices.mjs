@@ -30,11 +30,13 @@
 // (`<board>/<itemId>`) whose fix edits the pass's files. Backticked paths in
 // the second field name its files: a path with an extension matches the tracked
 // files equal to it or ending in `/<path>`, one ending in "/" every file under
-// it, and a `:<line>` suffix is dropped. A pass blocked by an item whose body has
-// no `Delivered by:` line (`.claude/pm/ruleset.md`, Task template), by an item
-// not found, or by anything that is not a board item, is carried over to
-// plan.json's `carried` list instead of being emitted. Items are read through
-// `fetch-issues.mjs`.
+// it, and a `:<line>` suffix is dropped. A pass blocked by an item not
+// delivered, by an item not found, or by anything that is not a board item, is
+// carried over to plan.json's `carried` list instead of being emitted. An item
+// is delivered when its body has a `Delivered by:` line (`.claude/pm/ruleset.md`,
+// Task template) or, without one, when a merged pull request's Implements line
+// names it (`lib/implementsLine.mjs`). Items are read through `fetch-issues.mjs`,
+// pull requests through `gh pr list`.
 //
 // Selectors, in slice order: owed passes; census changes (lens 2); hot files
 // (lens 4, plus lens 2 for the hot files on a trust boundary not already in a
@@ -57,7 +59,7 @@
 // other slice is sized by its files' whole line counts.
 //
 // Exit 0 written; 1 a slice over `maxSliceLines`, nothing written; 2 usage, an
-// unreadable input, a git error, or a failed board read.
+// unreadable input, a git error, or a failed board read or pull request search.
 
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -70,6 +72,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { implementersOf, implementingPrs } from "./lib/implementsLine.mjs";
 
 /**
  * Working values fitted from the 2026-11-06 review pass and re-fitted at each
@@ -766,10 +769,56 @@ export function owedFiles(target, tracked) {
 }
 
 /**
- * For each `<board>/<itemId>`, whether the item's body has a `Delivered by:`
- * line, read through fetch-issues.mjs; undefined for an item not found.
+ * The items of `refs` some merged pull request's Implements line names
+ * (lib/implementsLine.mjs), searched through `gh pr list`; `run` is the
+ * process runner, execFileSync's signature.
  */
-export function deliveredByOnBoard(refs) {
+export function implementedByMergedPr(refs, run = execFileSync) {
+  const implemented = new Set();
+  for (const ref of refs) {
+    const id = ref.split("/")[1];
+    let out;
+    try {
+      out = run(
+        "gh",
+        [
+          "pr",
+          "list",
+          "--state",
+          "merged",
+          "--search",
+          `${id} in:body`,
+          "--json",
+          "number,body",
+          "--limit",
+          "50",
+        ],
+        { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+      );
+    } catch (error) {
+      throw new Error(
+        `searching merged pull requests for ${ref} failed: ${error.stderr || error.message}`,
+      );
+    }
+    const prs = implementersOf(implementingPrs(JSON.parse(out)), ref);
+    if (prs.length > 0) implemented.add(ref);
+  }
+  return implemented;
+}
+
+/**
+ * For each `<board>/<itemId>`, whether the item is delivered: its body has a
+ * `Delivered by:` line, read through fetch-issues.mjs, or else a merged pull
+ * request's Implements line names it (`implementedBy`); undefined for an
+ * item not found. `run` is the process runner, execFileSync's signature.
+ */
+export function deliveredByOnBoard(
+  refs,
+  {
+    run = execFileSync,
+    implementedBy = (undelivered) => implementedByMergedPr(undelivered, run),
+  } = {},
+) {
   const byBoard = new Map();
   for (const ref of refs) {
     const [board, id] = ref.split("/");
@@ -780,11 +829,10 @@ export function deliveredByOnBoard(refs) {
   for (const [board, ids] of byBoard) {
     let out;
     try {
-      out = execFileSync(
-        process.execPath,
-        [FETCH_ISSUES, "--json", board, ...ids],
-        { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-      );
+      out = run(process.execPath, [FETCH_ISSUES, "--json", board, ...ids], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      });
     } catch (error) {
       throw new Error(
         `reading board ${board} items ${ids.join(", ")} failed: ${error.stderr || error.message}`,
@@ -798,6 +846,11 @@ export function deliveredByOnBoard(refs) {
           : DELIVERED_BY_LINE.test(item.body),
       );
   }
+  const undelivered = [...delivered]
+    .filter(([, state]) => state === false)
+    .map(([ref]) => ref);
+  if (undelivered.length > 0)
+    for (const ref of implementedBy(undelivered)) delivered.set(ref, true);
   return delivered;
 }
 
@@ -1041,7 +1094,11 @@ export function planDay({
       if (!BOARD_ITEM.test(ref)) return [`${ref} is not a board item`];
       const state = delivered.get(ref);
       if (state === undefined) return [`${ref} was not found on its board`];
-      return state ? [] : [`${ref} has no Delivered by: line`];
+      return state
+        ? []
+        : [
+            `${ref} has no Delivered by: line and no merged pull request's Implements line names it`,
+          ];
     });
     if (blocks.length > 0) {
       carried.push({ ...pass, why: blocks.join("; ") });

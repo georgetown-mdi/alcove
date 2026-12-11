@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 //
 // Review-day step of the retro spend kit: reads each review day's
-// FINAL/record.json, joins every finding's item to the board's `Delivered by:`
-// line and the kit's per-PR costs, and writes the result to --out, which
+// FINAL/record.json, joins every finding's item to the PRs that delivered it
+// and the kit's per-PR costs, and writes the result to --out, which
 // trend.mjs reads as --review-day, with a summary to stdout.
 //
 // Usage:
 //   node review-day.mjs --days DIR --out FILE [--cut DATE] [--end DATE]
-//     [--board FILE] [--pr-cost FILE] [--followups FILE] [--usage FILE]
-//     [--retro-start ISO --retro-end ISO [--retro-usd N]]
+//     [--board FILE] [--pr-cost FILE] [--followups FILE] [--prs FILE]
+//     [--usage FILE] [--retro-start ISO --retro-end ISO [--retro-usd N]]
 //   node review-day.mjs --retro-start ISO --retro-end ISO [--retro-usd N]
 //     [--usage FILE]
 //
@@ -19,7 +19,8 @@
 // read through fetch-issues.mjs, and a failure to read them stops the run
 // with a line naming --board.
 // --pr-cost is map.mjs's pr-cost.json, --followups followups.mjs's
-// followups.json. --usage is the weekly-allowance log, default
+// followups.json, --prs the merged PR bodies followups.mjs reads as its own
+// --prs. --usage is the weekly-allowance log, default
 // ~/.claude/usage-readings.jsonl, one JSON line per reading:
 // `{t, weeklyUsedPercent, resetsAt, session}`. --retro-start and --retro-end
 // bound the retro's own session, priced at --retro-usd. Given with neither
@@ -31,7 +32,10 @@
 //     the item the day's FINAL/filed.md (`<draft> -> <board>/<itemId>`) maps
 //     the outcome to; any other outcome has no item.
 //   - A finding the verifier refuted counts nowhere.
-//   - A value unit is a finding whose item has a `Delivered by:` line. Lenses 1
+//   - An item is delivered by the PRs its `Delivered by:` line names; with no
+//     such line, by the merged PRs in --prs whose Implements line names it
+//     (lib/implementsLine.mjs).
+//   - A value unit is a finding whose item is delivered. Lenses 1
 //     and 2 count a behaviour-changing finding only: its item names the test
 //     failing on the old code (.claude/review-day/consolidate-brief.md, step 1).
 //     Lenses 3 and 4 count any finding: a claim corrected, a proposal or trim
@@ -71,10 +75,12 @@ import {
   runWhenMain,
   UsageError,
 } from "./args.mjs";
+import { implementersOf, implementingPrs } from "../lib/implementsLine.mjs";
 
 const USAGE =
   "Usage: node review-day.mjs --days DIR --out FILE [--cut DATE] [--end DATE]\n" +
-  "         [--board FILE] [--pr-cost FILE] [--followups FILE] [--usage FILE]\n" +
+  "         [--board FILE] [--pr-cost FILE] [--followups FILE] [--prs FILE]\n" +
+  "         [--usage FILE]\n" +
   "         [--retro-start ISO --retro-end ISO [--retro-usd N]]\n" +
   "       node review-day.mjs --retro-start ISO --retro-end ISO [--retro-usd N]\n" +
   "         [--usage FILE]\n";
@@ -104,6 +110,7 @@ export function parseArgs(argv) {
       "--board",
       "--pr-cost",
       "--followups",
+      "--prs",
       "--usage",
       "--retro-start",
       "--retro-end",
@@ -161,6 +168,7 @@ export function parseArgs(argv) {
       "--board",
       "--pr-cost",
       "--followups",
+      "--prs",
     ]) {
       if (flag in v) {
         return { ok: false, message: `${flag} needs --days and --out` };
@@ -177,6 +185,7 @@ export function parseArgs(argv) {
       board: v["--board"] ?? null,
       prCost: v["--pr-cost"] ?? null,
       followups: v["--followups"] ?? null,
+      prs: v["--prs"] ?? null,
       usage:
         v["--usage"] ??
         path.join(os.homedir(), ".claude", "usage-readings.jsonl"),
@@ -297,16 +306,25 @@ export function daySpend(usd, record, readings, usagePath, from, to) {
 }
 
 /**
- * Whether an item body has a `Delivered by:` line, with the PR numbers it
- * names: `{ delivered, prs }`.
+ * Whether item `ref` is delivered, with the PR numbers that delivered it:
+ * `{ delivered, prs, from }`. `from` is `delivered-by` for the item body's
+ * `Delivered by:` line, else `implements` for the merged PRs whose
+ * Implements line names it in `implementers` (implementingPrs's map, or
+ * null), else null.
  */
-export function deliveredBy(body) {
+export function deliveredBy(body, ref = null, implementers = null) {
   const m = typeof body === "string" && /^Delivered by: (\S.*)$/m.exec(body);
-  if (!m) return { delivered: false, prs: [] };
-  return {
-    delivered: true,
-    prs: [...m[1].matchAll(/#(\d+)/g)].map((x) => Number(x[1])),
-  };
+  if (m) {
+    return {
+      delivered: true,
+      prs: [...m[1].matchAll(/#(\d+)/g)].map((x) => Number(x[1])),
+      from: "delivered-by",
+    };
+  }
+  const prs = ref && implementers ? implementersOf(implementers, ref) : [];
+  return prs.length
+    ? { delivered: true, prs, from: "implements" }
+    : { delivered: false, prs: [], from: null };
 }
 
 /** A FINAL/filed.md's draft-to-item map. */
@@ -415,7 +433,8 @@ const ratio = (num, den) => (den > 0 ? r2(num / den) : null);
  * The review-day reader's output over `days` (as readDays returns them).
  * `bodies` maps `<board>/<itemId>` to its body (undefined when not found);
  * `prCost` is pr-cost.json's rows or null; `followups` followups.json or null;
- * `readings` readUsageLog's result; `retro` `{ from, to, usd }` or null.
+ * `mergedPrs` the --prs rows or null; `readings` readUsageLog's result;
+ * `retro` `{ from, to, usd }` or null.
  */
 export function reviewDayReport({
   days,
@@ -423,6 +442,7 @@ export function reviewDayReport({
   bodies,
   prCost,
   followups,
+  mergedPrs = null,
   readings,
   usagePath,
   retro,
@@ -437,7 +457,21 @@ export function reviewDayReport({
   if (notFound.length) {
     notes.push(`items not found on the board: ${notFound.join(", ")}`);
   }
-  const delivery = (ref) => deliveredBy(bodies.get(ref));
+  const implementers = mergedPrs ? implementingPrs(mergedPrs) : null;
+  if (!mergedPrs) {
+    notes.push(
+      "no --prs given; an item with no Delivered by: line counts as undelivered",
+    );
+  }
+  const delivery = (ref) => deliveredBy(bodies.get(ref), ref, implementers);
+  const byImplements = itemsNamed(days).filter(
+    (ref) => delivery(ref).from === "implements",
+  );
+  if (byImplements.length) {
+    notes.push(
+      `delivered by a merged PR's Implements line, with no Delivered by: line: ${byImplements.join(", ")}`,
+    );
+  }
 
   const units = [];
   const perDay = days.map((d) => {
@@ -712,6 +746,7 @@ async function main(argv) {
     bodies,
     prCost: options.prCost ? readJson(options.prCost) : null,
     followups: options.followups ? readJson(options.followups) : null,
+    mergedPrs: options.prs ? readJson(options.prs) : null,
     readings: readUsageLog(options.usage),
     usagePath: options.usage,
     retro: options.retro,

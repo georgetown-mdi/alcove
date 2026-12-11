@@ -90,6 +90,28 @@ export function user(ts, content, extra = {}) {
   });
 }
 
+/**
+ * A message that reached the session while it was working: an `attachment`
+ * entry of type `queued_command` with the text in `prompt`.
+ */
+export function queuedCommand(
+  ts,
+  prompt,
+  { commandMode = "prompt", origin = { kind: "human" }, ...extra } = {},
+) {
+  return base(ts, {
+    type: "attachment",
+    attachment: {
+      type: "queued_command",
+      prompt,
+      commandMode,
+      origin,
+      timestamp: ts,
+    },
+    ...extra,
+  });
+}
+
 /** A user entry holding one tool result. */
 export function toolResult(ts, text, { isError = false, ...extra } = {}) {
   return user(

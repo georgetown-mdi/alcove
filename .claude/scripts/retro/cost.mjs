@@ -10,9 +10,12 @@
 //                           context per call, workflow name and denial;
 //                           `streamFix` compares each model and component's
 //                           output with its first-entry count
-//   sessions-enriched.json  one row per session with spend or owner turns
+//   sessions-enriched.json  one row per session with spend or owner turns,
+//                           with the branches its files checked out in each
+//                           worktree
 //   agents.json             one row per subagent or workflow agent with calls,
-//                           with its peak context and calls over 300k and 500k
+//                           with its peak context, calls over 300k and 500k,
+//                           and the branches and worktrees its words name
 //
 // Usage:
 //   node cost.mjs --out-dir DIR [--pricing FILE] [--first-entry-output]
@@ -91,6 +94,20 @@ function callsOf(byModel) {
 
 function ctxTokens(u) {
   return u.in + u.cacheRead + u.cache5m + u.cache1h;
+}
+
+// The trees a session and every one of its agents checked a branch out in,
+// an agent with no window calls included: map.mjs resolves another agent's
+// named worktree through them.
+function worktreeBranchesOf(s) {
+  const out = {};
+  for (const r of [s, ...s.subagents]) {
+    for (const [tree, branches] of Object.entries(r.worktreeBranches ?? {})) {
+      const t = out[tree] || (out[tree] = {});
+      for (const [b, n] of Object.entries(branches)) t[b] = (t[b] || 0) + n;
+    }
+  }
+  return out;
 }
 
 function windowOf(aggregates) {
@@ -348,6 +365,8 @@ export function cost(aggregates, pricing, { firstEntryOutput = false } = {}) {
             callsOver300k: a.callsOver300k,
             callsOver500k: a.callsOver500k,
             branches: Object.keys(a.branches),
+            namedBranches: a.namedBranches ?? {},
+            namedWorktrees: a.namedWorktrees ?? {},
             prMentions: Object.keys(a.prMentions).map(Number),
             denials: a.denials,
             toolErrors: a.toolErrors,
@@ -398,6 +417,7 @@ export function cost(aggregates, pricing, { firstEntryOutput = false } = {}) {
         subBranches,
         wfBranches,
         wfRefs,
+        worktreeBranches: worktreeBranchesOf(s),
         prMentions: mentions,
         spawns: s.spawns,
         commands: s.commands,

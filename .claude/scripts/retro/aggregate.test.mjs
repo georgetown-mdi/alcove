@@ -12,6 +12,7 @@ import {
 } from "./aggregate.mjs";
 import {
   assistant,
+  queuedCommand,
   sessionId,
   tempDir,
   toolResult,
@@ -477,6 +478,9 @@ describe("owner turns", () => {
     );
     expect(kind("<bash-input>ls</bash-input>")).toBe("other-system");
     expect(kind("[Artifact comment] looks good")).toBe("other-system");
+    expect(
+      kind('<cross-session-message from="s2">Merged.</cross-session-message>'),
+    ).toBe("peer");
     expect(kind("summary text", { isCompactSummary: true })).toBe("compact");
     expect(
       kind("This session is being continued from a previous conversation."),
@@ -512,6 +516,40 @@ describe("owner turns", () => {
     expect(session.interrupts).toBe(1);
     expect(session.commands).toEqual({ "/pm": 1 });
     expect(agentOf(session, "agent-afixture08").ownerByDay).toBeUndefined();
+  });
+
+  it("counts a message queued while the session works as an owner turn, and a peer session's message as none", async () => {
+    const at = "2026-01-11T10:00:00Z";
+    const peer =
+      '<cross-session-message from="s2">PR #2104 merged.</cross-session-message>';
+    const result = await aggregateSessions({
+      [S1]: {
+        main: [
+          user(at, "Please fix the parser."),
+          queuedCommand(at, "PR #2101 merged."),
+          queuedCommand(at, "<task-notification>done</task-notification>", {
+            commandMode: "task-notification",
+            origin: { kind: "task-notification" },
+          }),
+          queuedCommand(at, peer),
+          user(at, peer),
+          queuedCommand(at, "A sidechain message.", { isSidechain: true }),
+          queuedCommand("2026-01-12T00:00:00Z", "Past the end."),
+        ],
+        subagents: {
+          "agent-afixture09": {
+            entries: [queuedCommand(at, "A message to a subagent.")],
+          },
+        },
+      },
+    });
+    const session = sessionOf(result, S1);
+    expect(session.ownerByDay).toEqual({
+      "2026-01-11": { typed: 2, notification: 1, peer: 2 },
+    });
+    expect(session.userTurns).toBe(2);
+    expect(session.prMentions).toEqual({ 2101: 1, 2104: 2 });
+    expect(agentOf(session, "agent-afixture09").ownerByDay).toBeUndefined();
   });
 
   it("counts a slash command typed with arguments once, and a lone command once", async () => {
@@ -627,7 +665,7 @@ describe("compactions", () => {
   const command = (ts, name) =>
     user(ts, [{ type: "text", text: `<command-name>${name}</command-name>` }]);
 
-  it("counts boundaries by trigger and the owner turns on compaction", async () => {
+  it("counts boundaries by trigger, and as owner turns on compaction only /compact and the command resuming a manual boundary", async () => {
     const result = await aggregateSessions({
       [S1]: {
         main: [
@@ -637,15 +675,18 @@ describe("compactions", () => {
           command("2026-01-11T09:03:00Z", "/orchestrate"),
           command("2026-01-11T09:04:00Z", "/pm"),
           boundary("2026-01-11T10:00:00Z", "auto"),
-          user("2026-01-11T10:05:00Z", "Carry on with the next item."),
-          command("2026-01-11T10:06:00Z", "/orchestrate"),
+          command("2026-01-11T10:05:00Z", "/docket"),
+          boundary("2026-01-11T10:30:00Z", "manual"),
+          user("2026-01-11T10:35:00Z", "Carry on with the next item."),
+          command("2026-01-11T10:36:00Z", "/orchestrate"),
           boundary("2026-01-11T11:00:00Z"),
+          command("2026-01-11T11:05:00Z", "/pm"),
           boundary("2026-01-09T11:00:00Z", "auto"),
         ],
       },
     });
     expect(sessionOf(result, S1).compactByDay).toEqual({
-      "2026-01-11": { manual: 1, auto: 1, unknown: 1, ownerTurns: 3 },
+      "2026-01-11": { manual: 2, auto: 1, unknown: 1, ownerTurns: 2 },
     });
   });
 });
@@ -724,6 +765,65 @@ describe("PR mentions", () => {
       2101: 2,
       2102: 1,
       2103: 1,
+    });
+  });
+});
+
+describe("named branches and worktrees", () => {
+  it("tallies what a main-recorded agent's prompt and Bash commands name, in the window or not", async () => {
+    const tree = "/workspace/.claude/worktrees/agent-afixture30";
+    const bash = (ts, command, cwd) =>
+      assistant(ts, {
+        id: `msg_fixture_${ts}`,
+        gitBranch: "main",
+        cwd,
+        content: [toolUse("Bash", { command })],
+      });
+    const result = await aggregateSessions({
+      [S1]: {
+        main: [user("2026-01-11T09:00:00Z", "Start.")],
+        subagents: {
+          "agent-afixture30": {
+            entries: [
+              user(
+                "2026-01-09T09:00:00Z",
+                "Implement it on branch `add-report` in your worktree.",
+                { gitBranch: "main", cwd: tree },
+              ),
+              bash("2026-01-09T09:01:00Z", "git switch -c add-report", tree),
+              bash(
+                "2026-01-11T09:02:00Z",
+                "npm test && git status --short",
+                tree,
+              ),
+            ],
+          },
+          "agent-afixture31": {
+            entries: [
+              user("2026-01-11T10:00:00Z", `Apply the fix in ${tree}.`, {
+                gitBranch: "main",
+              }),
+              bash(
+                "2026-01-11T10:01:00Z",
+                `W=${tree}; git -C $W add a.ts && git -C "$W" commit -q -m fix`,
+                "/workspace",
+              ),
+            ],
+          },
+        },
+      },
+    });
+    const session = sessionOf(result, S1);
+    expect(agentOf(session, "agent-afixture30")).toMatchObject({
+      branches: { main: 1 },
+      namedBranches: { "add-report": 2 },
+      namedWorktrees: { [tree]: 2 },
+      worktreeBranches: { [tree]: { "add-report": 1 } },
+    });
+    expect(agentOf(session, "agent-afixture31")).toMatchObject({
+      namedBranches: {},
+      namedWorktrees: { [tree]: 3 },
+      worktreeBranches: {},
     });
   });
 });
