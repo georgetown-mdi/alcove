@@ -188,13 +188,14 @@ describe("taking an invitation from a file", () => {
       "file-unavailable",
       "file-unreadable",
       "file-too-large",
+      "not-invitation",
       "error",
     ] as const)
       expect(invitationFileReview({ kind }, false)).toEqual({
         kind: "refused",
         message: INVITATION_FILE_NOT_READ_TEXT[kind],
       });
-    expect(new Set(Object.values(INVITATION_FILE_NOT_READ_TEXT)).size).toBe(4);
+    expect(new Set(Object.values(INVITATION_FILE_NOT_READ_TEXT)).size).toBe(5);
   });
 });
 

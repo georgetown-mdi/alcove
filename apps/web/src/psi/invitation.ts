@@ -17,7 +17,6 @@ import {
   invitationExpires,
   overlongDisclosedColumnPositions,
   relayLocatorFromOwnRelay,
-  stripInvitationWhitespace,
   termsStatingDeclaredPayloadSend,
 } from "@alcove/core";
 
@@ -331,18 +330,6 @@ export function webrtcEndpointWithRelay(
 /** Build the deep-link URL with `encoded` in the fragment. */
 export function deepLinkFor(origin: string, encoded: string): string {
   return `${origin}${ACCEPT_ROUTE_PATH}#${encoded}`;
-}
-
-/**
- * Extract the token from a pasted deep link or bare code, the inverse of
- * {@link deepLinkFor}. `stripInvitationWhitespace` leaves input past its length
- * bound unchanged, for `decodeInvitation` to refuse at `/accept`.
- */
-export function tokenFromInput(input: string): string {
-  const trimmed = input.trim();
-  const hash = trimmed.indexOf("#");
-  const token = hash === -1 ? trimmed : trimmed.slice(hash + 1);
-  return stripInvitationWhitespace(token);
 }
 
 /** The origin of the project's demo site (docs/DEPLOYMENT.md, The demo site),

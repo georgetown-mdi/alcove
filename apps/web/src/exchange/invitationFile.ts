@@ -5,8 +5,9 @@
  * invitation is ({@link invitationReview}).
  */
 
-import { isDemoSiteInvitationLink, tokenFromInput } from "@psi/invitation";
 import { MAX_INVITATION_FILE_BYTES } from "@jobContract/invitationFile";
+import { isDemoSiteInvitationLink } from "@psi/invitation";
+import { tokenFromInput } from "@psi/invitationToken";
 
 import { triggerBlobDownload } from "@components/blobDownload";
 
@@ -87,6 +88,9 @@ export const INVITATION_FILE_NOT_READ_TEXT = {
   "file-unavailable":
     "That file is no longer in your working folder. Refresh the list and " +
     "choose it again.",
+  "not-invitation":
+    "This file is not an invitation. Choose the invitation file your " +
+    "partner sent, or paste the invitation.",
   error:
     "The console did not read that file. Try again, or paste the invitation.",
 } as const satisfies Record<

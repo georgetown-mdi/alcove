@@ -4,6 +4,7 @@ import {
   Anchor,
   Button,
   FileButton,
+  Text,
   Textarea,
   VisuallyHidden,
 } from "@mantine/core";
@@ -109,7 +110,9 @@ export function Lobby() {
   // refused where this build offers its default relay switched off; the demo
   // site is the build whose relay is on (docs/DEPLOYMENT.md).
   const refuseDemoSiteLinks = defaultRelayBuild().kind === "opt-in";
+  const [fileError, setFileError] = useState<string>();
   function reviewInvitation() {
+    setFileError(undefined);
     const review = invitationReview(invitation, refuseDemoSiteLinks);
     if (review.kind === "refused") {
       setInvitationError(review.message);
@@ -118,7 +121,6 @@ export function Lobby() {
     void navigate({ to: "/accept", hash: review.token });
   }
 
-  const [fileError, setFileError] = useState<string>();
   const [readingFile, setReadingFile] = useState(false);
   const [chosenFile, setChosenFile] = useState<string>();
   const resetFileChoice = useRef<() => void>(null);
@@ -213,49 +215,53 @@ export function Lobby() {
                   setInvitationError(undefined);
               }}
             />
-            <p>
-              <Button variant="outline" onClick={reviewInvitation}>
-                Review invitation
-              </Button>
-            </p>
-            {isConsoleBuild() ? (
-              <WorkingFolderFileChooser
-                purpose={INVITATION_BROWSE_PURPOSE}
-                text={INVITATION_FILE_CHOOSER_TEXT}
-                chosen={chosenFile}
-                onChoose={(name) => {
-                  if (readingFile) return;
-                  setChosenFile(name);
-                  void reviewInvitationFile(readConsoleInvitationFile(name));
-                }}
-                onRefresh={() => {
-                  setChosenFile(undefined);
-                  setFileError(undefined);
-                }}
-              />
-            ) : (
+            {/* One element: the card is a three-row subgrid, and a fourth
+                child would be laid over the third. */}
+            <div>
               <p>
-                <FileButton
-                  resetRef={resetFileChoice}
-                  onChange={(file) => {
-                    resetFileChoice.current?.();
-                    if (file !== null)
-                      void reviewInvitationFile(readInvitationFile(file));
+                <Button variant="outline" onClick={reviewInvitation}>
+                  Review invitation
+                </Button>
+              </p>
+              {isConsoleBuild() ? (
+                <WorkingFolderFileChooser
+                  purpose={INVITATION_BROWSE_PURPOSE}
+                  text={INVITATION_FILE_CHOOSER_TEXT}
+                  chosen={chosenFile}
+                  onChoose={(name) => {
+                    if (readingFile) return;
+                    setChosenFile(name);
+                    void reviewInvitationFile(readConsoleInvitationFile(name));
                   }}
-                >
-                  {(props) => (
-                    <Button {...props} variant="subtle" loading={readingFile}>
-                      Open an invitation file
-                    </Button>
-                  )}
-                </FileButton>
-              </p>
-            )}
-            {fileError !== undefined && (
-              <p className={styles.small} role="alert">
-                {fileError}
-              </p>
-            )}
+                  onRefresh={() => {
+                    setChosenFile(undefined);
+                    setFileError(undefined);
+                  }}
+                />
+              ) : (
+                <p>
+                  <FileButton
+                    resetRef={resetFileChoice}
+                    onChange={(file) => {
+                      resetFileChoice.current?.();
+                      if (file !== null)
+                        void reviewInvitationFile(readInvitationFile(file));
+                    }}
+                  >
+                    {(props) => (
+                      <Button {...props} variant="subtle" loading={readingFile}>
+                        Open an invitation file
+                      </Button>
+                    )}
+                  </FileButton>
+                </p>
+              )}
+              {fileError !== undefined && (
+                <Text role="alert" c="error" size="sm">
+                  {fileError}
+                </Text>
+              )}
+            </div>
           </div>
           {/* The console's third path: a direct exchange the two parties arranged
               out of band (a shared server or folder, no invitation). Console-only --

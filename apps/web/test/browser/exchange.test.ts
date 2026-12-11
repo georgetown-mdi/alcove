@@ -2355,8 +2355,12 @@ describe("inviter screen", () => {
     await createSealedInvitation();
 
     // A browser partner accepts by pasting the whole link, so the share
-    // screen offers the link and a message around it, and no bare-code row.
-    expect(document.querySelectorAll(`.${styles.copyRow}`)).toHaveLength(2);
+    // screen offers the link, a message around it, and the link saved as a
+    // file, and no bare-code row.
+    expect(document.querySelectorAll(`.${styles.copyRow}`)).toHaveLength(3);
+    await expect
+      .element(page.getByRole("button", { name: "Download invitation.txt" }))
+      .toBeInTheDocument();
     await expect
       .element(page.getByText("A message to send", { exact: true }))
       .toBeInTheDocument();

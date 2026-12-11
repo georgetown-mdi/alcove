@@ -50,6 +50,11 @@ describe("readConsoleInvitationFile", () => {
       { kind: "file-too-large" },
     ],
     [
+      "a file that is not an invitation",
+      answering({ status: "not-invitation" }),
+      { kind: "not-invitation" },
+    ],
+    [
       "a read with no contents",
       answering({ status: "read" }),
       { kind: "error" },

@@ -35,10 +35,10 @@ import {
   invitationWebrtcEndpoint,
   isDemoSiteInvitationLink,
   mintedInvitation,
-  tokenFromInput,
   webrtcEndpointFromAddress,
 } from "../../../src/psi/invitation.js";
 import { prepareAcceptedInvitation } from "../../../src/psi/acceptInvitation.js";
+import { tokenFromInput } from "../../../src/psi/invitationToken.js";
 import { webrtcEndpointForSignalingServer } from "../../../src/console/signalingServerModel.js";
 
 import type { LinkageTerms, Metadata } from "@alcove/core";

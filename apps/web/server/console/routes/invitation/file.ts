@@ -12,6 +12,7 @@ import {
   jobJsonResponse,
   readJobApiConfig,
 } from "@jobs/gate";
+import { isInvitationText } from "@jobs/invitationFileText";
 import { readWorkingFolderFileChoice } from "@jobs/workingFolderFileChoice";
 
 import { defineJobRoute } from "../../jobRoute";
@@ -23,8 +24,9 @@ import type { JobInvitationFileResponse } from "@jobContract/invitationFile";
  * operator chose at the top of the working folder, read once under
  * {@link MAX_INVITATION_FILE_BYTES}, for the start page to take as it takes
  * a pasted invitation (docs/spec/SERVER_JOB_API.md, Reading an invitation
- * file). The console does not check the text: the review decodes it as a
- * paste, and `alcove accept` decodes it again.
+ * file). The text is answered only where it is an invitation
+ * ({@link isInvitationText}), and `not-invitation`, with no text, otherwise,
+ * so a file chosen by mistake does not reach the browser.
  *
  * The body is `{ "file" }`, read under
  * {@link MAX_INVITATION_FILE_BODY_BYTES}: `413` above it, `400` for any other
@@ -52,11 +54,12 @@ export const route = defineJobRoute({
         parsed.file,
         MAX_INVITATION_FILE_BYTES,
       );
-      return jobJsonResponse(
-        (read.kind === "text"
-          ? { status: "read", contents: read.contents }
-          : { status: read.kind }) satisfies JobInvitationFileResponse,
-      );
+      let answer: JobInvitationFileResponse;
+      if (read.kind !== "text") answer = { status: read.kind };
+      else if (await isInvitationText(read.contents))
+        answer = { status: "read", contents: read.contents };
+      else answer = { status: "not-invitation" };
+      return jobJsonResponse(answer);
     },
   },
 });

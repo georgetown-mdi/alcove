@@ -2,29 +2,30 @@ import { MAX_INVITATION_FILE_RESPONSE_BYTES } from "@jobContract/invitationFile"
 
 import { isRecord, readJsonOrNull } from "./jobApiBody";
 
-import type { JobInvitationFileRequest } from "@jobContract/invitationFile";
-import type { WorkingFolderFileStatus } from "@jobContract/mountBrowsePurpose";
+import type {
+  InvitationFileStatus,
+  JobInvitationFileRequest,
+} from "@jobContract/invitationFile";
 
 /**
- * What reading an invitation file found: its `contents`, unchecked, or why there
- * is none. A {@link WorkingFolderFileStatus} is the console's answer about a
- * file in its working folder; `error` is a request that did not complete or
- * an answer this client cannot read.
+ * What reading an invitation file found: its `contents`, or why there is
+ * none. An {@link InvitationFileStatus} is the console's answer about a file
+ * in its working folder; `error` is a request that did not complete or an
+ * answer this client cannot read.
  */
 export type InvitationFileRead =
   | { kind: "text"; contents: string }
-  | { kind: WorkingFolderFileStatus }
+  | { kind: InvitationFileStatus }
   | { kind: "error" };
 
 const FILE_STATUSES: ReadonlyArray<unknown> = [
   "file-unavailable",
   "file-unreadable",
   "file-too-large",
-] satisfies ReadonlyArray<WorkingFolderFileStatus>;
+  "not-invitation",
+] satisfies ReadonlyArray<InvitationFileStatus>;
 
-function isWorkingFolderFileStatus(
-  value: unknown,
-): value is WorkingFolderFileStatus {
+function isInvitationFileStatus(value: unknown): value is InvitationFileStatus {
   return FILE_STATUSES.includes(value);
 }
 
@@ -53,6 +54,6 @@ export async function readConsoleInvitationFile(
   if (!isRecord(body)) return { kind: "error" };
   if (body.status === "read" && typeof body.contents === "string")
     return { kind: "text", contents: body.contents };
-  if (isWorkingFolderFileStatus(body.status)) return { kind: body.status };
+  if (isInvitationFileStatus(body.status)) return { kind: body.status };
   return { kind: "error" };
 }

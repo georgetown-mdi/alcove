@@ -14,7 +14,7 @@ import {
   describeDecodeError,
 } from "@alcove/core";
 
-import { tokenFromInput } from "../invitation";
+import { tokenFromInput } from "../invitationToken";
 
 import {
   getManagedExchange,

@@ -40,9 +40,15 @@ export function invitationFileRequestOf(
     : undefined;
 }
 
+/** What reading an invitation file found other than an invitation: a
+ * {@link WorkingFolderFileStatus}, or `not-invitation` for a file whose text
+ * is no invitation. */
+export type InvitationFileStatus = WorkingFolderFileStatus | "not-invitation";
+
 /**
  * The `200` answer of `POST /api/jobs/invitation/file`: `read`, with the
- * file's `contents` as UTF-8, unchecked, or a {@link WorkingFolderFileStatus}.
+ * file's `contents` as UTF-8 where they are an invitation, or an
+ * {@link InvitationFileStatus} with no contents.
  */
 export type JobInvitationFileResponse =
-  { status: "read"; contents: string } | { status: WorkingFolderFileStatus };
+  { status: "read"; contents: string } | { status: InvitationFileStatus };

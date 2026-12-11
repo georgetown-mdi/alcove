@@ -13,8 +13,9 @@ import "@mantine/core/styles.css";
 
 import { encodeInvitation, generateSharedSecret } from "@alcove/core";
 
-import { deepLinkFor, tokenFromInput } from "@psi/invitation";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { deepLinkFor } from "@psi/invitation";
+import { tokenFromInput } from "@psi/invitationToken";
 
 import { createAppMount } from "./renderApp";
 
