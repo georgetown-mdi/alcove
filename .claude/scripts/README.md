@@ -14,7 +14,11 @@ push:
 - `find-rulings.mjs`, run before a Decision item is filed or docketed: it
   searches both boards in every status, the docs and rules at
   `origin/staging`, the staging log, and `scratch/` for a standing owner
-  ruling on the question's subject words
+  ruling on the question's subject words. Its output stays under 29,000
+  characters, so it needs no `| head`: a first line gives each section's
+  matches and the number cut, then every owner-quoted line, then the rest.
+  `--section <name>` (`board`, `cited`, `docs`, `records`, `commits`,
+  `scratch`) prints one section in full
 - `context-size.mjs`, which prints the session's context size in tokens, read
   from the usage of the last model call in the session's transcript, against
   the compaction window `.claude/settings.json` sets
