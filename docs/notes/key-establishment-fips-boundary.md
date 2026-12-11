@@ -413,7 +413,9 @@ This build implements suite 4 and offers it where the runtime passes the
 ML-KEM-1024 detection
 ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#suite-4-p-256-ecdh-with-ml-kem-1024),
 Offered on feature detection). Node and Chromium passed it as measured on
-2026-12-10; Firefox, Safari and the FIPS variant stay on suite 3.
+2026-12-10; Firefox, Safari and the FIPS variant offer suite 3 alone, as
+measured on 2026-12-11
+([the run](#the-2026-12-11-run-of-suite-4-in-firefox-safari-and-the-fips-image)).
 
 ### Signatures: certificate and receipt, ECDSA over P-256
 
@@ -624,10 +626,53 @@ What this rests on:
 - **No script was kept.** The probes were one-off scripts outside the
   repository, so a later pass re-runs the call set above.
 - **Firefox and Safari** were not measured in this pass. The 2026-10-28 rows
-  for them stand.
+  for them stand, and the 2026-12-11 run below measured them at ML-KEM-1024.
 - **The `-fips` image** was not re-measured here. Its result at ML-KEM-1024
   and ML-DSA-87 is the 2026-12-03 measurement under
   [The dated wait](#the-dated-wait).
+
+#### The 2026-12-11 run of suite 4 in Firefox, Safari and the FIPS image
+
+On 2026-12-11 an agent ran key-exchange suite 4 on the owner's Mac
+(macOS 27.2.1, arm64) at staging commit 5a680f9a9, in two parts. Neither part
+measured ML-DSA-87.
+
+- **CLI pairs.** Three pairs of CLI containers ran a complete exchange, each
+  from a built image, and the key-exchange transcript was read from each run.
+  The images were the regular image (Node v26.14.0, OpenSSL 3.5.9) and the
+  FIPS image (Node v26.15.0, OpenSSL 3.5.10, `getFips` 1, provider active).
+- **Browser parties.** A probe ran core's key exchange in each browser as
+  initiator and as responder against a Node party on the host (Node v26.13.0,
+  detection passed, offering 3 and 4). It ran core's `runKex`, not the web
+  app's screens.
+
+CLI pairs:
+
+| Pair | Hello of the key-exchange initiator | Hello of the key-exchange responder | Suite | Message 2 share |
+|------|-------------------------------------|-------------------------------------|-------|-----------------|
+| Regular CLI with regular CLI | 3 and 4 | 3 and 4 | 4 | 1,633 bytes |
+| FIPS CLI inviting, regular CLI accepting | 3 and 4 (regular) | 3 (FIPS) | 3 | 65 bytes |
+| Regular CLI inviting, FIPS CLI accepting | 3 and 4 (regular) | 3 (FIPS) | 3 | 65 bytes |
+
+The regular CLI was the key-exchange initiator and the FIPS CLI the
+key-exchange responder in both mixed pairs, whichever sent the invitation, so
+the FIPS CLI's initiator role is unmeasured. Every pair completed with both
+processes exiting 0.
+
+Browsers, each as initiator and as responder against the Node party:
+
+| Browser | Version | ML-KEM-1024 `generateKey` | Hello | Suite | Message 2 share |
+|---------|---------|---------------------------|-------|-------|-----------------|
+| Chromium | 159.0.8154.6 | Passes | 3 and 4 | 4 | 1,633 bytes |
+| Firefox | 159.0 | `NotSupportedError: Operation is not supported` | 3 | 3 | 65 bytes |
+| Firefox | 162.0 | `NotSupportedError: Operation is not supported` | 3 | 3 | 65 bytes |
+| WebKit (Playwright) | 27.2 | `TypeError: Type error` | 3 | 3 | 65 bytes |
+| Safari | 27.2 | `TypeError: Type error` | 3 | 3 | 65 bytes |
+
+In every browser run both sessions completed and derived the same session
+key. The Chromium browser passed the whole detection, the others failed at
+its step 1, so none reached the modulus check of step 3. The CLI pairs did not
+report the detection's result.
 
 ### The dated wait
 
@@ -667,8 +712,10 @@ its own trigger:
 - **Firefox.** The trigger is a Firefox release whose Web Crypto supports
   ML-KEM-1024 and ML-DSA-87.
 - **Safari.** The trigger is a Safari release whose Web Crypto supports
-  ML-KEM-1024 and ML-DSA-87. Safari 27.2 was offered and not measured, so the
-  next check starts there.
+  ML-KEM-1024 and ML-DSA-87. Safari 27.2 was measured at ML-KEM-1024 on
+  2026-12-11 and fails
+  ([the run](#the-2026-12-11-run-of-suite-4-in-firefox-safari-and-the-fips-image)),
+  so the next check starts there.
 
 When a trigger fires, that runtime is measured again with the calls above,
 driven with ML-KEM-1024 and ML-DSA-87. On 2026-12-09 Node and
@@ -678,8 +725,8 @@ runtime offers a single-call hybrid for ML-KEM-1024 with P-256: Node refuses
 `MLKEM1024-P256`, and Chromium refuses both NIST-curve hybrids. So suite 4 is
 built from separate ECDH and ML-KEM calls
 ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#suite-4-p-256-ecdh-with-ml-kem-1024)).
-Firefox and Safari were not measured in that pass, so the triggers above are
-unchanged. The key exchange takes the hybrid wherever both parties'
+Firefox and Safari were not measured in that pass; on 2026-12-11 they were
+measured at ML-KEM-1024 and fail, so the triggers above are unchanged. The key exchange takes the hybrid wherever both parties'
 runtimes pass its detection, the maintainer's decision of 2026-12-09
 ([The open decision](#the-open-decision)), so a runtime that starts passing
 it moves its parties onto suite 4 with no change to the build. Dual signing is reconsidered once every
@@ -803,6 +850,11 @@ The reasons, and what stays open:
   describe suite 4. Nothing is lost by it: this note claims no composition
   for suite 3 either
   ([What a scoped FIPS claim may and may not say](#what-a-scoped-fips-claim-may-and-may-not-say-about-key-establishment)).
+- **Measured.** On 2026-12-11 the FIPS image's CLI (Node v26.15.0, OpenSSL
+  3.5.10, provider active) offered suite 3 alone and completed on suite 3 with
+  the regular CLI as the key-exchange responder in both runs. Its initiator
+  role is unmeasured
+  ([the run](#the-2026-12-11-run-of-suite-4-in-firefox-safari-and-the-fips-image)).
 - **Open: whether the `-fips` image may offer suite 4 with an ML-KEM half from
   outside its validated module.** That half would come from the default
   provider loaded beside the module, or from a library, and either is an image

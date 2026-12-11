@@ -1,0 +1,6 @@
+- - -> **Where the detection passes.**
+- - -> The CLI and Chromium 159 pass it and list 3 and 4, and two such parties select 4.
+- - -> In Firefox 159 and 162, `generateKey` of an ML-KEM-1024 key pair throws `NotSupportedError`, and in WebKit 27.2 and Safari 27.2 it throws `TypeError`.
+- - -> A party in any of them fails step 1, lists suite 3 alone, and completes on suite 3 with a party listing 3 and 4.
+- - -> The FIPS variant lists 3 alone whatever its runtime does (**The FIPS variant**, below).
+- - -> The versions, runtimes and date of each measurement are in [key-establishment-fips-boundary.md](../notes/key-establishment-fips-boundary.md#the-2026-12-11-run-of-suite-4-in-firefox-safari-and-the-fips-image).
