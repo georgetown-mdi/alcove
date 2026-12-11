@@ -58,6 +58,8 @@ import {
   releaseVersion,
 } from "@utils/alcoveImage";
 
+import { INVITATION_FILE_NAME } from "./invitationFile";
+
 import type { ImageRegistry } from "@utils/alcoveImage";
 
 export type AcceptKitEndpoint =
@@ -144,9 +146,6 @@ const ALCOVE_CLI_DOC_URL = `${PROJECT_SITE_URL}/docs/CLI`;
 /** Where the partner gets Cosign for the optional signature check: Cosign's
  * own release page, the install source `infra/broker/README.md` uses. */
 const COSIGN_RELEASES_URL = "https://github.com/sigstore/cosign/releases";
-
-/** The file the partner saves the invitation in. */
-const INVITATION_FILE_NAME = "invitation.txt";
 
 /** The accept command's argument naming {@link INVITATION_FILE_NAME}. The
  * sheet holds this and never a token: the invitation travels separately, so a

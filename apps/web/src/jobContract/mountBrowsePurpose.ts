@@ -21,3 +21,16 @@ export const VERIFY_BROWSE_PURPOSE = "verify";
  * folder, no dot-prefixed name, and none of the console's own files.
  */
 export const TERMS_UPDATE_BROWSE_PURPOSE = "terms-update";
+
+/**
+ * The `purpose` query value of a working-folder listing asked for while a
+ * partner's invitation file is chosen. It lists what
+ * {@link TERMS_UPDATE_BROWSE_PURPOSE} lists.
+ */
+export const INVITATION_BROWSE_PURPOSE = "invitation";
+
+/** What reading a file chosen in the working folder found other than its
+ * text: the name holds no file the console offers there, one the console may
+ * not read, or one past the read's bound. */
+export type WorkingFolderFileStatus =
+  "file-unavailable" | "file-unreadable" | "file-too-large";

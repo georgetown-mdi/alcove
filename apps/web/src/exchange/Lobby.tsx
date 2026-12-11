@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 
-import { Anchor, Button, Textarea, VisuallyHidden } from "@mantine/core";
+import {
+  Anchor,
+  Button,
+  FileButton,
+  Textarea,
+  VisuallyHidden,
+} from "@mantine/core";
 import { Link, useNavigate } from "@tanstack/react-router";
 
 import {
@@ -9,40 +15,38 @@ import {
 } from "@psi/managed/managedExchangeStore";
 import { listManagedLocalState } from "@psi/managed/managedLocalState";
 
-import {
-  PASTE_INVITATION_FIELD_ID,
-  isDemoSiteInvitationLink,
-  tokenFromInput,
-} from "@psi/invitation";
+import { PASTE_INVITATION_FIELD_ID } from "@psi/invitation";
 
 import { defaultRelayBuild, isConsoleBuild } from "@utils/clientConfig";
 import { isInstalledRuntime } from "@utils/installedRuntime";
 
+import { INVITATION_BROWSE_PURPOSE } from "@jobContract/mountBrowsePurpose";
 import { addSampleInputs } from "@psi/jobClient/workInputClient";
+import { readConsoleInvitationFile } from "@psi/jobClient/invitationFileClient";
 
 import { AppPage } from "@components/AppPage";
 import { HOSTED_WEB_APP_ADDRESS } from "@console/signalingServerModel";
+import { INVITATION_FILE_CHOOSER_TEXT } from "@console/invitationFileChooserText";
+import { WorkingFolderFileChooser } from "@console/WorkingFolderFileChooser";
 import { loadSavedExchanges } from "@recurring/savedExchangesLoad";
 import { sampleInputsFailure } from "@console/ConsoleSampleData";
 import styles from "@styles/app.module.css";
 
 import { HOME_HEADLINE, HOME_TAGLINE } from "./homeCopy";
 import { INSTRUCTIONS_URL, userGuideUrl } from "./userGuide";
+import {
+  invitationFileReview,
+  invitationReview,
+  readInvitationFile,
+} from "./invitationFile";
 import { HOSTED_FILE_ASSURANCE } from "./fileAssurance";
 import { SampleCsvLinks } from "./SampleCsvLinks";
 
+import type { InvitationFileRead } from "@psi/jobClient/invitationFileClient";
+import type { InvitationReview } from "./invitationFile";
+
 /** The paste card's heading, which names the invitation field. */
 const PASTE_INVITATION_HEADING_ID = "paste-invitation-heading";
-
-/**
- * The paste field's error for a full invitation link made on the demo site,
- * on a build that offers its default relay switched off.
- *
- * @internal exported for testing
- */
-export const DEMO_SITE_LINK_REFUSAL =
-  "This link opens an invitation on the demo site, so it was not opened " +
-  "here. Open the link itself in your browser to accept it there.";
 
 /**
  * The console start page's relay pointer: where a console sets a relay.
@@ -100,26 +104,38 @@ export function Lobby() {
     };
   }, []);
 
-  // "Review invitation" peels the token out of whatever was pasted -- a bare code
-  // or a deep-link URL -- via the shared tokenFromInput helper, and routes to the
-  // accept console with the token in the URL fragment, never a search param. An
-  // empty extraction shows the inline field error and does not navigate, as
-  // does a demo-site link where this build offers its default relay switched
-  // off; the demo site is the build whose relay is on (docs/DEPLOYMENT.md).
+  // A pasted invitation or a file's text routes to the accept screen with the
+  // token in the URL fragment, never a search param. A demo-site link is
+  // refused where this build offers its default relay switched off; the demo
+  // site is the build whose relay is on (docs/DEPLOYMENT.md).
+  const refuseDemoSiteLinks = defaultRelayBuild().kind === "opt-in";
   function reviewInvitation() {
-    if (
-      defaultRelayBuild().kind === "opt-in" &&
-      isDemoSiteInvitationLink(invitation)
-    ) {
-      setInvitationError(DEMO_SITE_LINK_REFUSAL);
+    const review = invitationReview(invitation, refuseDemoSiteLinks);
+    if (review.kind === "refused") {
+      setInvitationError(review.message);
       return;
     }
-    const token = tokenFromInput(invitation);
-    if (token === "") {
-      setInvitationError("An invitation is required");
+    void navigate({ to: "/accept", hash: review.token });
+  }
+
+  const [fileError, setFileError] = useState<string>();
+  const [readingFile, setReadingFile] = useState(false);
+  const [chosenFile, setChosenFile] = useState<string>();
+  const resetFileChoice = useRef<() => void>(null);
+  async function reviewInvitationFile(read: Promise<InvitationFileRead>) {
+    setFileError(undefined);
+    setReadingFile(true);
+    let review: InvitationReview;
+    try {
+      review = invitationFileReview(await read, refuseDemoSiteLinks);
+    } finally {
+      setReadingFile(false);
+    }
+    if (review.kind === "refused") {
+      setFileError(review.message);
       return;
     }
-    void navigate({ to: "/accept", hash: token });
+    void navigate({ to: "/accept", hash: review.token });
   }
 
   // Focus the field when the fragment names it.
@@ -202,6 +218,44 @@ export function Lobby() {
                 Review invitation
               </Button>
             </p>
+            {isConsoleBuild() ? (
+              <WorkingFolderFileChooser
+                purpose={INVITATION_BROWSE_PURPOSE}
+                text={INVITATION_FILE_CHOOSER_TEXT}
+                chosen={chosenFile}
+                onChoose={(name) => {
+                  if (readingFile) return;
+                  setChosenFile(name);
+                  void reviewInvitationFile(readConsoleInvitationFile(name));
+                }}
+                onRefresh={() => {
+                  setChosenFile(undefined);
+                  setFileError(undefined);
+                }}
+              />
+            ) : (
+              <p>
+                <FileButton
+                  resetRef={resetFileChoice}
+                  onChange={(file) => {
+                    resetFileChoice.current?.();
+                    if (file !== null)
+                      void reviewInvitationFile(readInvitationFile(file));
+                  }}
+                >
+                  {(props) => (
+                    <Button {...props} variant="subtle" loading={readingFile}>
+                      Open an invitation file
+                    </Button>
+                  )}
+                </FileButton>
+              </p>
+            )}
+            {fileError !== undefined && (
+              <p className={styles.small} role="alert">
+                {fileError}
+              </p>
+            )}
           </div>
           {/* The console's third path: a direct exchange the two parties arranged
               out of band (a shared server or folder, no invitation). Console-only --

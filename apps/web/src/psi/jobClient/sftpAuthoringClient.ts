@@ -17,6 +17,7 @@ import type {
   SftpConnectionProjection,
 } from "@jobContract/sftpConnection";
 import type {
+  INVITATION_BROWSE_PURPOSE,
   SIGNING_IDENTITY_BROWSE_PURPOSE,
   TERMS_UPDATE_BROWSE_PURPOSE,
   VERIFY_BROWSE_PURPOSE,
@@ -128,12 +129,14 @@ export type CredentialMount = "secrets" | "folder";
 /** What a mount browse picks: an SFTP credential file, the signing
  * identity's location ({@link SIGNING_IDENTITY_BROWSE_PURPOSE}), a file to
  * verify in the working folder ({@link VERIFY_BROWSE_PURPOSE}), or a
- * partner's terms update there ({@link TERMS_UPDATE_BROWSE_PURPOSE}). */
+ * partner's terms update ({@link TERMS_UPDATE_BROWSE_PURPOSE}) or invitation
+ * ({@link INVITATION_BROWSE_PURPOSE}) there. */
 export type MountBrowsePurpose =
   | "credential"
   | typeof SIGNING_IDENTITY_BROWSE_PURPOSE
   | typeof VERIFY_BROWSE_PURPOSE
-  | typeof TERMS_UPDATE_BROWSE_PURPOSE;
+  | typeof TERMS_UPDATE_BROWSE_PURPOSE
+  | typeof INVITATION_BROWSE_PURPOSE;
 
 /** Build the `?subPath=...&subPath=...` query: one value per path segment, never a
  * single slash-joined string, so a `/` inside a value can never compose a

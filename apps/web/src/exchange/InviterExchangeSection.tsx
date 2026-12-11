@@ -34,6 +34,7 @@ import {
 } from "./RunSurface";
 import { RunSectionTail, useRunHeadingFocus } from "./RunSectionTail";
 import { reattachHeading, runReattachView } from "./reattachedRunState";
+import { InvitationFileDownload } from "./InvitationFileDownload";
 import { InviterRelayCheck } from "./InviterRelayCheck";
 import { runPasswordError } from "./hostedSftpConnection";
 import { useBeforeUnloadPrompt } from "./useUnloadGuard";
@@ -475,6 +476,11 @@ export function InviterExchangeSection({
                 noun="invitation"
                 hint="Your partner accepts with this same text, whichever transport they run"
                 value={minted.encoded}
+              />
+            )}
+            {!isConsoleBuild() && (
+              <InvitationFileDownload
+                invitation={shareLink ? minted.deepLink : minted.encoded}
               />
             )}
             {webAppPartner && (

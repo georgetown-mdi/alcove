@@ -18,6 +18,7 @@ import {
   workingFolderRunCommand,
 } from "./saveExchangeModel";
 import { CopyRow } from "./RunSurface";
+import { InvitationFileDownload } from "./InvitationFileDownload";
 
 import type { CliTransport, SaveExchangeFields } from "./saveExchangeModel";
 import type { AlertContent } from "@components/csvIntake";
@@ -150,6 +151,9 @@ export function SaveExchangeSection({
           value={saved.invitation.encoded}
         />
       )}
+      {saved !== undefined && saved.workingFolderInput === undefined && (
+        <InvitationFileDownload invitation={saved.invitation.encoded} />
+      )}
 
       <div className={styles.workFoot}>
         <Button
@@ -226,10 +230,11 @@ export function SaveExchangeSection({
                 {saveClosingCopy(fields, transport)}
               </p>
               <p className={styles.small}>
-                Run it with this one command. Save the invitation into a file
-                named <span className={styles.mono}>invitation.txt</span> beside
-                the exchange file - this keeps it out of your shell history, and
-                the command below reads it back with{" "}
+                Run it with this one command. Download the invitation, or save
+                it into a file named{" "}
+                <span className={styles.mono}>invitation.txt</span>, beside the
+                exchange file - this keeps it out of your shell history, and the
+                command below reads it back with{" "}
                 <span className={styles.mono}>"@invitation.txt"</span>.
               </p>
               <div className={`${styles.codeBlock} ${styles.mono}`}>

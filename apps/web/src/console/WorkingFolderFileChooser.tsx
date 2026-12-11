@@ -11,7 +11,6 @@ import {
 
 import { sanitizeForDisplay } from "@alcove/core";
 
-import { TERMS_UPDATE_BROWSE_PURPOSE } from "@jobContract/mountBrowsePurpose";
 import { fetchMountEntries } from "@psi/jobClient/sftpAuthoringClient";
 
 import styles from "@styles/app.module.css";
@@ -23,32 +22,37 @@ import {
   RefreshButton,
 } from "./mountListing";
 import {
-  TERMS_UPDATE_FILE_HINT,
-  TERMS_UPDATE_FILE_LABEL,
-  TERMS_UPDATE_FILE_LISTING_TEXT,
-  TERMS_UPDATE_FOLDER_PHRASE,
-  termsUpdateFileListingAnnouncement,
-  termsUpdateFileUseLabel,
-} from "./termsUpdateModel";
+  workingFolderFileListingAnnouncement,
+  workingFolderFileUseLabel,
+} from "./workingFolderFileChooserModel";
 
+import type {
+  INVITATION_BROWSE_PURPOSE,
+  TERMS_UPDATE_BROWSE_PURPOSE,
+} from "@jobContract/mountBrowsePurpose";
 import type { ReactNode } from "react";
 import type { SecretsEntriesResult } from "@psi/jobClient/sftpAuthoringClient";
+import type { WorkingFolderFileChooserText } from "./workingFolderFileChooserModel";
 
 /**
- * The review step's chooser of a terms update file: the files at the top of
- * the working folder, the one holding `alcove.yaml`, that the console offers
- * for an update ({@link TERMS_UPDATE_BROWSE_PURPOSE}), each with an action
- * that chooses it. A name browse only: the console reads no byte of a file
- * until one is chosen. A polite status region announces each listing, and
- * every listing that offers no file says what to do.
+ * A chooser of a file the partner sent: the files at the top of the working
+ * folder that the console offers for `purpose`, each with an action that
+ * chooses it. A name browse only: the console reads no byte of a file until
+ * one is chosen. A polite status region announces each listing, and every
+ * listing that offers no file says what to do.
  */
-export function TermsUpdateFileChooser({
+export function WorkingFolderFileChooser({
+  purpose,
+  text,
   chosen,
   onChoose,
   onRefresh,
   describedBy,
   listedAgain,
 }: {
+  purpose:
+    typeof TERMS_UPDATE_BROWSE_PURPOSE | typeof INVITATION_BROWSE_PURPOSE;
+  text: WorkingFolderFileChooserText;
   /** The name of the file chosen, if any. */
   chosen: string | undefined;
   onChoose: (name: string) => void;
@@ -77,15 +81,10 @@ export function TermsUpdateFileChooser({
   const load = useCallback(async () => {
     const id = ++listingId.current;
     setListing("loading");
-    const result = await fetchMountEntries(
-      "folder",
-      [],
-      fetch,
-      TERMS_UPDATE_BROWSE_PURPOSE,
-    );
+    const result = await fetchMountEntries("folder", [], fetch, purpose);
     if (!mounted.current || id !== listingId.current) return;
     setListing(result);
-  }, []);
+  }, [purpose]);
 
   useEffect(() => {
     void load();
@@ -110,15 +109,15 @@ export function TermsUpdateFileChooser({
     >
       <Stack gap="xs">
         <Text size="sm" fw={600} id={labelId}>
-          {TERMS_UPDATE_FILE_LABEL}
+          {text.label}
         </Text>
         <Text size="sm" c="dimmed" id={hintId}>
-          {TERMS_UPDATE_FILE_HINT}
+          {text.hint}
         </Text>
         <VisuallyHidden role="status" aria-live="polite">
-          {termsUpdateFileListingAnnouncement(listing)}
+          {workingFolderFileListingAnnouncement(listing, text)}
         </VisuallyHidden>
-        {renderListing(listing, chosen, onChoose, refresh)}
+        {renderListing(listing, text, chosen, onChoose, refresh)}
       </Stack>
     </div>
   );
@@ -126,33 +125,28 @@ export function TermsUpdateFileChooser({
 
 function renderListing(
   listing: SecretsEntriesResult | "loading",
+  text: WorkingFolderFileChooserText,
   chosen: string | undefined,
   onChoose: (name: string) => void,
   refresh: ReactNode,
 ) {
   if (listing === "loading")
-    return <MountLoading message={TERMS_UPDATE_FILE_LISTING_TEXT.loading} />;
+    return <MountLoading message={text.listing.loading} />;
   if (listing.kind === "disabled")
     return (
-      <NoMountedFolderNotice
-        cannot={TERMS_UPDATE_FILE_LISTING_TEXT.disabled}
-        action={refresh}
-      />
+      <NoMountedFolderNotice cannot={text.listing.disabled} action={refresh} />
     );
   const notice = (
     color: "info" | "error",
-    text: { title: string; body: string },
+    shown: { title: string; body: string },
   ) => (
-    <MountStateNotice color={color} title={text.title} action={refresh}>
-      {text.body}
+    <MountStateNotice color={color} title={shown.title} action={refresh}>
+      {shown.body}
     </MountStateNotice>
   );
-  if (listing.kind === "error")
-    return notice("error", TERMS_UPDATE_FILE_LISTING_TEXT.error);
-  if (!listing.readable)
-    return notice("error", TERMS_UPDATE_FILE_LISTING_TEXT.unreadable);
-  if (listing.entries.length === 0)
-    return notice("info", TERMS_UPDATE_FILE_LISTING_TEXT.empty);
+  if (listing.kind === "error") return notice("error", text.listing.error);
+  if (!listing.readable) return notice("error", text.listing.unreadable);
+  if (listing.entries.length === 0) return notice("info", text.listing.empty);
   return (
     <Stack gap="xs">
       <Group justify="flex-end">{refresh}</Group>
@@ -160,7 +154,7 @@ function renderListing(
         <Table
           highlightOnHover
           withRowBorders={false}
-          aria-label={`Files in ${TERMS_UPDATE_FOLDER_PHRASE}`}
+          aria-label={`Files in ${text.folderPhrase}`}
         >
           <Table.Thead>
             <Table.Tr>
@@ -180,7 +174,7 @@ function renderListing(
                       size="xs"
                       variant={isChosen ? "filled" : "light"}
                       aria-pressed={isChosen}
-                      aria-label={termsUpdateFileUseLabel(displayName)}
+                      aria-label={workingFolderFileUseLabel(displayName)}
                       onClick={() => onChoose(entry.name)}
                     >
                       {isChosen ? "Chosen" : "Use"}

@@ -1,5 +1,9 @@
 import { sanitizeForDisplay } from "@alcove/core";
 
+import {
+  workingFolderFileListingAnnouncement,
+  workingFolderFileUseLabel,
+} from "./workingFolderFileChooserModel";
 import { cliMessageSentence } from "./consoleInvitationModel";
 import { configurationSavedLine } from "./mountedConfiguration";
 
@@ -18,6 +22,7 @@ import type {
   TermsUpdateOutcome,
 } from "@psi/jobClient/termsUpdateClient";
 import type { SecretsEntriesResult } from "@psi/jobClient/sftpAuthoringClient";
+import type { WorkingFolderFileChooserText } from "./workingFolderFileChooserModel";
 
 /** Where making a terms update from the opened configuration stands. */
 export type ConsoleTermsUpdateState =
@@ -229,9 +234,7 @@ export const TERMS_UPDATE_FILE_HINT =
 export const TERMS_UPDATE_SOURCE_OR = "or";
 
 /** The label of the action that chooses a listed file, by its shown name. */
-export function termsUpdateFileUseLabel(displayName: string): string {
-  return `Use ${displayName}`;
-}
+export const termsUpdateFileUseLabel = workingFolderFileUseLabel;
 
 /** What the file chooser shows for each listing that offers no file: a
  * title and what to do. */
@@ -258,21 +261,23 @@ export const TERMS_UPDATE_FILE_LISTING_TEXT = {
   },
 } as const;
 
+/** Everything the terms update file chooser says. */
+export const TERMS_UPDATE_FILE_CHOOSER_TEXT: WorkingFolderFileChooserText = {
+  label: TERMS_UPDATE_FILE_LABEL,
+  hint: TERMS_UPDATE_FILE_HINT,
+  folderPhrase: TERMS_UPDATE_FOLDER_PHRASE,
+  listing: TERMS_UPDATE_FILE_LISTING_TEXT,
+};
+
 /** What the file chooser's status region announces once a listing
  * resolves. */
 export function termsUpdateFileListingAnnouncement(
   listing: SecretsEntriesResult | "loading",
 ): string {
-  if (listing === "loading") return "";
-  if (listing.kind === "disabled")
-    return "This console was started without a folder.";
-  if (listing.kind === "error")
-    return TERMS_UPDATE_FILE_LISTING_TEXT.error.title;
-  if (!listing.readable) return TERMS_UPDATE_FILE_LISTING_TEXT.unreadable.title;
-  if (listing.entries.length === 0)
-    return TERMS_UPDATE_FILE_LISTING_TEXT.empty.title;
-  const count = listing.entries.length;
-  return `Listed ${count} ${count === 1 ? "file" : "files"} in ${TERMS_UPDATE_FOLDER_PHRASE}.`;
+  return workingFolderFileListingAnnouncement(
+    listing,
+    TERMS_UPDATE_FILE_CHOOSER_TEXT,
+  );
 }
 
 /**

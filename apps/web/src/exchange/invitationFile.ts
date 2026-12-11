@@ -1,0 +1,130 @@
+/**
+ * An invitation given or taken as a file, beside the link and the text: the
+ * file `alcove invite > invitation.txt` writes and `alcove accept
+ * "@invitation.txt"` reads. A file's text is taken exactly as a pasted
+ * invitation is ({@link invitationReview}).
+ */
+
+import { isDemoSiteInvitationLink, tokenFromInput } from "@psi/invitation";
+import { MAX_INVITATION_FILE_BYTES } from "@jobContract/invitationFile";
+
+import { triggerBlobDownload } from "@components/blobDownload";
+
+import type { InvitationFileRead } from "@psi/jobClient/invitationFileClient";
+
+/** The name of an invitation file, the one the command line's accept
+ * instructions name. */
+export const INVITATION_FILE_NAME = "invitation.txt";
+
+/** The action that saves the invitation as {@link INVITATION_FILE_NAME}. */
+export const INVITATION_FILE_DOWNLOAD_LABEL = "Download invitation.txt";
+
+/** The text of an invitation file holding `invitation`, a link or the bare
+ * invitation: one line, as `alcove invite` prints it. */
+export function invitationFileContent(invitation: string): string {
+  return `${invitation}\n`;
+}
+
+/** Save `invitation` to the user's disk as {@link INVITATION_FILE_NAME}. */
+export function downloadInvitationFile(invitation: string): void {
+  triggerBlobDownload(
+    INVITATION_FILE_NAME,
+    invitationFileContent(invitation),
+    "text/plain",
+  );
+}
+
+/**
+ * The start page's error for a full invitation link made on the demo site,
+ * on a build that offers its default relay switched off.
+ */
+export const DEMO_SITE_LINK_REFUSAL =
+  "This link opens an invitation on the demo site, so it was not opened " +
+  "here. Open the link itself in your browser to accept it there.";
+
+/** The start page's error for a paste with no invitation in it. */
+export const INVITATION_REQUIRED = "An invitation is required";
+
+/** The start page's error for a file with no invitation in it. */
+export const INVITATION_FILE_EMPTY =
+  "This file has no invitation in it. Choose the file your partner sent, " +
+  "or paste the invitation.";
+
+/** What the start page does with an invitation it was given: review the
+ * `token`, or show `message`. */
+export type InvitationReview =
+  { kind: "review"; token: string } | { kind: "refused"; message: string };
+
+/**
+ * What the start page does with `input`, a pasted invitation or a file's
+ * text: the token out of a link or bare invitation, the whitespace a hard
+ * wrap leaves removed ({@link tokenFromInput}), for the accept screen to
+ * decode. A demo-site link is refused where `refuseDemoSiteLinks` is set,
+ * and an input with no token in it is refused with `emptyMessage`.
+ */
+export function invitationReview(
+  input: string,
+  refuseDemoSiteLinks: boolean,
+  emptyMessage: string = INVITATION_REQUIRED,
+): InvitationReview {
+  if (refuseDemoSiteLinks && isDemoSiteInvitationLink(input))
+    return { kind: "refused", message: DEMO_SITE_LINK_REFUSAL };
+  const token = tokenFromInput(input);
+  return token === ""
+    ? { kind: "refused", message: emptyMessage }
+    : { kind: "review", token };
+}
+
+/** What the start page says for each read of an invitation file that found
+ * no text. */
+export const INVITATION_FILE_NOT_READ_TEXT = {
+  "file-too-large":
+    "This file is too large to be an invitation. Choose the file your " +
+    "partner sent, or paste the invitation.",
+  "file-unreadable":
+    "Could not read that file. Check its permissions, or paste the " +
+    "invitation.",
+  "file-unavailable":
+    "That file is no longer in your working folder. Refresh the list and " +
+    "choose it again.",
+  error:
+    "The console did not read that file. Try again, or paste the invitation.",
+} as const satisfies Record<
+  Exclude<InvitationFileRead["kind"], "text">,
+  string
+>;
+
+/** What the start page does with a read of an invitation file: its text is
+ * taken as {@link invitationReview} takes a paste. */
+export function invitationFileReview(
+  read: InvitationFileRead,
+  refuseDemoSiteLinks: boolean,
+): InvitationReview {
+  if (read.kind !== "text")
+    return {
+      kind: "refused",
+      message: INVITATION_FILE_NOT_READ_TEXT[read.kind],
+    };
+  return invitationReview(
+    read.contents,
+    refuseDemoSiteLinks,
+    INVITATION_FILE_EMPTY,
+  );
+}
+
+/**
+ * Read `file`, an invitation file the user chose in the browser, under
+ * {@link MAX_INVITATION_FILE_BYTES}, the bound a pasted invitation is taken
+ * under: `file-too-large` past it, and `file-unreadable` where the browser
+ * cannot read it.
+ */
+export async function readInvitationFile(
+  file: Blob,
+): Promise<InvitationFileRead> {
+  if (file.size > MAX_INVITATION_FILE_BYTES) return { kind: "file-too-large" };
+  try {
+    return { kind: "text", contents: await file.text() };
+  } catch {
+    return { kind: "file-unreadable" };
+  }
+}

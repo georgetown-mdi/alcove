@@ -24,6 +24,7 @@ To practice first with sample data, follow [Practice with sample data](./web-inv
 
 Open the link your partner sent.
 If your partner sent the invitation as text rather than a link, or the link arrived in pieces, paste it under **Have an invitation? Paste it here** on the start page and choose **Review invitation**.
+If your partner sent a file, such as `invitation.txt`, choose **Open an invitation file** under the paste field instead and pick the file.
 
 ### 2. Review the terms
 
