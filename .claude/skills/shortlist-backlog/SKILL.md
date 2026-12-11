@@ -106,7 +106,8 @@ Return ONLY this, as raw text (it is data for the caller, not a message):
      ruleset, environment or secret, which the container's token cannot
      change (CLAUDE.md).
    - Two or more host steps, of the kinds above or any a handoff tag names.
-   A candidate needing exactly one host step keeps its handoff tag.
+   A candidate needing exactly one host step keeps its handoff tag, whichever
+   condition that step meets.
    Before emitting a decision tag, run
    node .claude/scripts/find-rulings.mjs <the question's 2-3 subject words>
    and when a ruling the owner gave in his own words, quoted verbatim, answers

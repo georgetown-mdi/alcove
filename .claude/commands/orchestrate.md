@@ -22,7 +22,6 @@ Add it to the continuation brief's owner notes, never replacing what is there, s
 2. When a continuation brief exists, read the newest:
    the line `ls -t scratch | grep -m1 '^continuation-.*\.md$'` prints in the primary checkout, newest by modification time.
    A brief whose first line begins `Closed out`, as the follow-ups pass leaves it, is history: start from the board, and keep this session's brief in a new file.
-   A brief whose `Session:` line names a host session belongs to that session alone: the host session takes it by the day's note that launches it, and any other session passes over it to the next newest.
    Any other brief is this session's own, resumed after a compaction or a `/clear`: keep it, and enter the state it records, as that state's command sets out; with none recorded, the state is Working.
    A new brief is `scratch/continuation-<date -I>.md`, with the next letter added (`b`, `c`) when that name is taken.
    The session keeps three files under `scratch/`, the two beside the brief taking its date and letter:
