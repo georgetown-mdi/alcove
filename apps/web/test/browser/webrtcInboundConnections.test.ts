@@ -1,6 +1,6 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, expect, inject, test } from "vitest";
+import { afterEach, beforeEach, expect, inject, test, vi } from "vitest";
 
 import Peer from "peerjs";
 
@@ -8,15 +8,28 @@ import {
   PEERJS_SERIALIZATION,
   binaryBytes,
   generateSharedSecret,
+  getDefaultLinkageTerms,
+  inferMetadata,
 } from "@alcove/core";
 
+import {
+  clearManagedExchanges,
+  createManagedExchange,
+} from "@psi/managed/managedExchangeStore";
+import {
+  composeManagedExchangeFile,
+  runnableManagedExchangeOrRefuse,
+} from "@psi/managed/managedExchangeRecord";
 import { dialAsAcceptor, listenAsInviter } from "@psi/transport/rendezvous";
+import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { boundPeerSignaling } from "@psi/transport/signalingBounds";
 import { openPeerMessageConnection } from "@psi/transport/peerMessageConnection";
+import { runManagedExchangeInBrowser } from "@psi/managed/managedRunDriver";
 import { waitForIncomingConnection } from "@psi/transport/waitForConnection";
 
 import { canReachServer } from "../utils/pspiFixtures.js";
 
+import type * as Rendezvous from "@psi/transport/rendezvous";
 import type { DataConnection, PeerOptions } from "peerjs";
 import type { WebRTCEndpoint } from "@alcove/core";
 
@@ -26,11 +39,51 @@ import type { WebRTCEndpoint } from "@alcove/core";
  * from its partner's peer and an offer from any other peer id, the acceptor
  * closes every inbound offer, one arriving while it dials included, without
  * its peer raising an error, and a frame on the run's own connection still
- * arrives afterwards.
+ * arrives afterwards. A managed run's two parties, each started through the
+ * driver's entry point, meet the same offers and both complete.
  *
  * Every peer runs on one machine, so each is built with no ICE server: a
  * loopback host candidate connects them, and no STUN server is contacted.
  */
+
+/** What the rendezvous wrappers below report to the managed-run case. */
+const managedRendezvous = vi.hoisted(() => ({
+  /** Called with the inviter's peer once it is registered. */
+  onInviter: undefined as undefined | ((peer: Peer) => void),
+  /** Called with the acceptor's peer once its dial has opened, and the
+   * acceptor's run waits for it before it goes on. */
+  afterDial: undefined as
+    undefined | ((peer: Peer, conn: DataConnection) => Promise<void>),
+}));
+
+// The real rendezvous, which installs the inbound guard, with each peer built
+// hermetically (no ICE server) unless the caller names its own factory.
+vi.mock("@psi/transport/rendezvous", async (importOriginal) => {
+  const real = await importOriginal<typeof Rendezvous>();
+  return {
+    ...real,
+    listenAsInviter: async (
+      ...[secret, endpoint, options]: Parameters<typeof real.listenAsInviter>
+    ) => {
+      const peer = await real.listenAsInviter(secret, endpoint, {
+        ...options,
+        peerFactory: options?.peerFactory ?? hermeticPeer,
+      });
+      managedRendezvous.onInviter?.(peer);
+      return peer;
+    },
+    dialAsAcceptor: async (
+      ...[secret, endpoint, options]: Parameters<typeof real.dialAsAcceptor>
+    ) => {
+      const pair = await real.dialAsAcceptor(secret, endpoint, {
+        ...options,
+        peerFactory: options?.peerFactory ?? hermeticPeer,
+      });
+      await managedRendezvous.afterDial?.(pair[0], pair[1]);
+      return pair;
+    },
+  };
+});
 
 // Published by the browser project's globalSetup; absent, the probe below
 // skips the suite.
@@ -50,8 +103,18 @@ const OPEN_WINDOW_MS = 3_000;
 
 const peers: Array<Peer> = [];
 
-afterEach(() => {
+beforeEach(async () => {
+  await clearManagedExchanges();
+});
+
+afterEach(async () => {
+  managedRendezvous.onInviter = undefined;
+  managedRendezvous.afterDial = undefined;
   for (const peer of peers.splice(0)) peer.destroy();
+  await clearManagedExchanges();
+  const root = await navigator.storage.getDirectory();
+  for (const name of managedFolderNames.splice(0))
+    await root.removeEntry(name, { recursive: true }).catch(() => undefined);
 });
 
 function hermeticPeer(id: string, options: PeerOptions): Peer {
@@ -189,5 +252,155 @@ test(
     } finally {
       await Promise.allSettled([inviterSide.close(), acceptorSide.close()]);
     }
+  },
+);
+
+const managedTerms = getDefaultLinkageTerms(
+  "County Health Dept",
+  inferMetadata(["ssn", "first_name", "last_name", "date_of_birth"], []),
+);
+
+const MANAGED_INPUT_CSV =
+  "ssn,first_name,last_name,date_of_birth\n123456789,ADA,LOVELACE,01/01/1990\n";
+
+const managedFolderNames: Array<string> = [];
+
+/** A working folder holding the run's input file. */
+async function managedInputFolder(
+  name: string,
+): Promise<FileSystemDirectoryHandle> {
+  managedFolderNames.push(name);
+  const root = await navigator.storage.getDirectory();
+  const folder = await root.getDirectoryHandle(name, { create: true });
+  const file = await folder.getFileHandle(MANAGED_INPUT_FILE_NAME, {
+    create: true,
+  });
+  const writable = await file.createWritable();
+  await writable.write(MANAGED_INPUT_CSV);
+  await writable.close();
+  return folder;
+}
+
+/** One party's saved exchange on the broker under test, run through the
+ * managed driver's entry point. */
+async function runManagedParty(
+  side: "inviter" | "acceptor",
+  sharedSecret: string,
+) {
+  const directory = await managedInputFolder(`inbound-${side}`);
+  const created = await createManagedExchange({
+    label: `Riverbend quarterly (${side})`,
+    exchangeFile: composeManagedExchangeFile({
+      connection: endpoint,
+      linkageTerms: managedTerms,
+    }),
+    side,
+    sharedSecret,
+    workingDirectoryHandle: directory,
+  });
+  return runManagedExchangeInBrowser({
+    record: runnableManagedExchangeOrRefuse(created),
+    source: { kind: "folder", directory, attendance: "attended" },
+    signal: new AbortController().signal,
+    urls: { create: () => "blob:results", revoke: () => undefined },
+  });
+}
+
+/** What one connection offered to a registered peer looked like once the
+ * offers had had time to open. */
+interface OfferedConnection {
+  peer: string;
+  open: boolean;
+  registered: boolean;
+}
+
+interface ManagedOffers {
+  /** Whether each offer past the run's own opened, in the order made. */
+  opened: Array<boolean>;
+  /** Whether the run's connection was open on the inviter's and then the
+   * acceptor's side. */
+  ownOpen: Array<boolean>;
+  inviterExtras: Array<OfferedConnection>;
+  acceptorExtras: Array<OfferedConnection>;
+  inviterId: string;
+  acceptorId: string;
+}
+
+test(
+  "a managed run's registered peers close every connection offered past the run's own, and both parties complete",
+  { timeout: 120_000 },
+  async (ctx) => {
+    if (!(await canReachServer(hostString)))
+      return ctx.skip(
+        `PeerJS coordination server at ${hostString} unreachable`,
+      );
+    const secret = generateSharedSecret();
+    const stranger = await strangerPeer();
+
+    let inviterPeer: Peer | undefined;
+    let toInviter: Array<DataConnection> = [];
+    managedRendezvous.onInviter = (peer) => {
+      inviterPeer = peer;
+      toInviter = offeredTo(peer);
+    };
+
+    // The acceptor's run holds at the end of its dial, where the inviter has
+    // taken the run's connection and the handshake has not begun, so every
+    // offer below arrives past the run's own.
+    const acceptorErrors: Array<unknown> = [];
+    let observed: ManagedOffers | undefined;
+    managedRendezvous.afterDial = async (acceptorPeer, ownConn) => {
+      const inviter = inviterPeer;
+      if (inviter === undefined) throw new Error("no inviter registered");
+      acceptorPeer.on("error", (error) => acceptorErrors.push(error));
+      const toAcceptor = offeredTo(acceptorPeer);
+      const options = { serialization: PEERJS_SERIALIZATION, reliable: true };
+      const opened = await Promise.all(
+        [
+          acceptorPeer.connect(inviter.id, options),
+          stranger.connect(inviter.id, options),
+          inviter.connect(acceptorPeer.id, options),
+          stranger.connect(acceptorPeer.id, options),
+        ].map(openedWithin),
+      );
+      const describe = (
+        peer: Peer,
+        conns: Array<DataConnection>,
+      ): Array<OfferedConnection> =>
+        conns.map((conn) => ({
+          peer: conn.peer,
+          open: conn.open,
+          registered: peer.getConnection(conn.peer, conn.connectionId) !== null,
+        }));
+      observed = {
+        opened,
+        ownOpen: [toInviter[0]?.open ?? false, ownConn.open],
+        inviterExtras: describe(inviter, toInviter.slice(1)),
+        acceptorExtras: describe(acceptorPeer, toAcceptor),
+        inviterId: inviter.id,
+        acceptorId: acceptorPeer.id,
+      };
+    };
+
+    const [inviterRun, acceptorRun] = await Promise.all([
+      runManagedParty("inviter", secret),
+      runManagedParty("acceptor", secret),
+    ]);
+
+    expect(observed).toBeDefined();
+    const seen = observed as ManagedOffers;
+    expect(seen.opened).toEqual([false, false, false, false]);
+    expect(seen.inviterExtras.map((extra) => extra.peer).sort()).toEqual(
+      [seen.acceptorId, stranger.id].sort(),
+    );
+    expect(seen.acceptorExtras.map((extra) => extra.peer).sort()).toEqual(
+      [seen.inviterId, stranger.id].sort(),
+    );
+    for (const extra of [...seen.inviterExtras, ...seen.acceptorExtras])
+      expect(extra).toMatchObject({ open: false, registered: false });
+    expect(acceptorErrors).toEqual([]);
+    expect(seen.ownOpen).toEqual([true, true]);
+    expect(inviterRun.exchange.kind).toBe("matched");
+    expect(acceptorRun.exchange.kind).toBe("matched");
   },
 );
