@@ -27,8 +27,13 @@
 //      (`push-to-registry: true`) has its read-back in another job: a
 //      `cosign verify-attestation` step naming the attested subject name and
 //      digest, the digest as a `needs` output, or a step running
-//      scripts/release-read-back.mjs with that digest as the `--digest` of an
-//      artifact the script attests under that subject name. That job lists
+//      `node scripts/release-read-back.mjs` with that digest as the `--digest`
+//      of an artifact the script attests under that subject name, with that
+//      artifact and the `attestation` check among its `--artifacts` and
+//      `--checks` where it names either. The run is read as shell: it counts
+//      only as a top-level command of its own, before any `exit`, whose
+//      arguments the script's own parser accepts, and a shell form the reader
+//      does not follow counts as no run (`readBackInvocations`). That job lists
 //      every job that attests to a registry in its `needs`, no job lists it,
 //      its permissions are `contents: read` alone, and it holds no environment
 //      or secret, in the job or in the workflow's `env`. A
@@ -76,6 +81,7 @@ import {
   CERTIFICATE_IDENTITY_REGEXP,
   CERTIFICATE_OIDC_ISSUER,
   READ_BACK_ARTIFACTS,
+  parseArguments,
 } from "./release-read-back.mjs";
 
 /** The document publishing the verification commands a partner runs. */
@@ -588,19 +594,282 @@ function attestedReference(jobId, job, step) {
   };
 }
 
+const SHELL_OPERATORS = [
+  "&&",
+  "||",
+  ";;",
+  "|&",
+  ";",
+  "&",
+  "|",
+  "(",
+  ")",
+  "<",
+  ">",
+];
+
+// Shell text this reader does not follow: command substitution, a heredoc or
+// herestring, and ANSI-C or locale quoting. A run holding any is read as
+// running no command at all.
+const UNREAD_SHELL = /`|\$\(|<<|\$['"]/;
+
+const EXPRESSION = /\$\{\{.*?\}\}/g;
+
+// The end index of the shell parameter `$` at `at` opens, `at + 1` for a bare
+// `$`, or -1 for an unclosed `${`.
+function parameterEnd(run, at) {
+  if (run[at + 1] === "{") {
+    const close = run.indexOf("}", at + 2);
+    return close === -1 ? -1 : close + 1;
+  }
+  const name = /^(?:[A-Za-z_]\w*|[0-9@*#?$!-])/.exec(run.slice(at + 1));
+  return name === null ? at + 1 : at + 1 + name[0].length;
+}
+
 /**
- * Whether a step runs the read-back script on the attested image: a
- * `--digest <artifact>=<digest>` argument naming the attested digest, for an
- * artifact the script attests and reads back under the attested subject name.
+ * A step's run text as shell words and operators, or null where it holds a
+ * form this reader does not follow. A word is `{text, expanded, splittable}`:
+ * `text` unquoted, with each `${{ }}` expression kept verbatim; `expanded`
+ * when a shell parameter makes its content unknown; `splittable` when that
+ * parameter, a glob or a brace is unquoted, so its word count is unknown too.
+ * @internal
+ */
+export function shellTokens(run) {
+  if (UNREAD_SHELL.test(run)) return null;
+  const tokens = [];
+  let word = null;
+  const open = () =>
+    (word ??= { text: "", expanded: false, splittable: false });
+  const close = () => {
+    if (word !== null) tokens.push({ type: "word", ...word });
+    word = null;
+  };
+  let at = 0;
+  while (at < run.length) {
+    const character = run[at];
+    if (run.startsWith("${{", at)) {
+      const end = run.indexOf("}}", at + 3);
+      if (end === -1) return null;
+      open().text += run.slice(at, end + 2);
+      at = end + 2;
+    } else if (character === "$") {
+      const end = parameterEnd(run, at);
+      if (end === -1) return null;
+      open().text += run.slice(at, end);
+      if (end > at + 1) {
+        word.expanded = true;
+        word.splittable = true;
+      }
+      at = end;
+    } else if (character === "'") {
+      const end = run.indexOf("'", at + 1);
+      if (end === -1) return null;
+      open().text += run.slice(at + 1, end);
+      at = end + 1;
+    } else if (character === '"') {
+      open();
+      at += 1;
+      for (;;) {
+        if (at >= run.length) return null;
+        if (run[at] === '"') break;
+        if (run[at] === "\\" && '$`"\\\n'.includes(run[at + 1] ?? "")) {
+          if (run[at + 1] !== "\n") word.text += run[at + 1];
+          at += 2;
+        } else if (run.startsWith("${{", at)) {
+          const end = run.indexOf("}}", at + 3);
+          if (end === -1) return null;
+          word.text += run.slice(at, end + 2);
+          at = end + 2;
+        } else if (run[at] === "$") {
+          const end = parameterEnd(run, at);
+          if (end === -1) return null;
+          word.text += run.slice(at, end);
+          if (end > at + 1) word.expanded = true;
+          at = end;
+        } else {
+          word.text += run[at];
+          at += 1;
+        }
+      }
+      at += 1;
+    } else if (character === "\\") {
+      if (at + 1 >= run.length) return null;
+      if (run[at + 1] !== "\n") open().text += run[at + 1];
+      at += 2;
+    } else if (character === "#" && word === null) {
+      const end = run.indexOf("\n", at);
+      at = end === -1 ? run.length : end;
+    } else if (character === " " || character === "\t") {
+      close();
+      at += 1;
+    } else if (character === "\n") {
+      close();
+      tokens.push({ type: "operator", text: "\n" });
+      at += 1;
+    } else {
+      const operator = SHELL_OPERATORS.find((candidate) =>
+        run.startsWith(candidate, at),
+      );
+      if (operator !== undefined) {
+        close();
+        tokens.push({ type: "operator", text: operator });
+        at += operator.length;
+        continue;
+      }
+      open().text += character;
+      if ("*?[{}".includes(character)) word.splittable = true;
+      at += 1;
+    }
+  }
+  close();
+  return tokens;
+}
+
+const OPENING_KEYWORDS = ["if", "while", "until", "for", "select", "{"];
+const CLOSING_KEYWORDS = ["fi", "done", "}"];
+const STATEMENT_SEPARATORS = ["\n", ";"];
+
+// A digest that stands in for a `${{ }}` expression while the script's own
+// parser reads the arguments.
+const PLACEHOLDER_PREFIX = `sha256:${"0".repeat(56)}`;
+
+/**
+ * What one run of the read-back script reads, from its words after the script
+ * path, as `{artifacts, checks, digests}` with each digest the text the
+ * workflow gives, or null when the script would refuse them or this check
+ * cannot read them. The script's own parser reads them, with a stand-in for
+ * the version and for each `${{ }}` digest, the only values left unread.
+ */
+function readBackArguments(words) {
+  if (words.some((word) => word.splittable)) return null;
+  if (words.some((word) => word.text.includes(PLACEHOLDER_PREFIX))) return null;
+  const expressions = new Map();
+  const argv = [];
+  for (const [at, word] of words.entries()) {
+    const unknown = word.expanded || word.text.includes("${{");
+    if (!unknown) {
+      argv.push(word.text);
+      continue;
+    }
+    const flag = at % 2 === 1 ? words[at - 1].text : undefined;
+    if (flag === "--version") {
+      argv.push("0.0.0");
+    } else if (flag === "--digest" && !word.expanded) {
+      argv.push(
+        word.text.replace(EXPRESSION, (expression) => {
+          const placeholder = `${PLACEHOLDER_PREFIX}${expressions.size.toString(16).padStart(8, "0")}`;
+          expressions.set(placeholder, expression);
+          return placeholder;
+        }),
+      );
+    } else {
+      return null;
+    }
+  }
+  let parsed;
+  try {
+    parsed = parseArguments(argv);
+  } catch {
+    return null;
+  }
+  return {
+    artifacts: parsed.artifacts,
+    checks: parsed.checks,
+    digests: Object.fromEntries(
+      Object.entries(parsed.digests).map(([name, digest]) => [
+        name,
+        expressions.get(digest) ?? digest,
+      ]),
+    ),
+  };
+}
+
+/**
+ * Every run of the read-back script a step's run text makes as a command of
+ * its own, each as `readBackArguments` reads it. Counted only at the top
+ * level, before any `exit`, and joined to its neighbors by newlines or `;`
+ * alone: not under a condition, a loop, a group or a function, and not in a
+ * list or pipeline whose other commands decide its exit status. A `case`, a
+ * `function` or a form `shellTokens` does not follow makes the run hold none.
+ * @internal
+ */
+export function readBackInvocations(run) {
+  const tokens = shellTokens(run);
+  if (tokens === null) return [];
+  const statements = [];
+  let operators = [];
+  let words = [];
+  for (const token of tokens) {
+    if (token.type === "word") {
+      words.push(token);
+      continue;
+    }
+    if (words.length > 0) {
+      statements.push({ before: operators, words });
+      operators = [];
+      words = [];
+    }
+    operators.push(token.text);
+  }
+  if (words.length > 0) {
+    statements.push({ before: operators, words });
+    operators = [];
+  }
+
+  const invocations = [];
+  let depth = 0;
+  let exited = false;
+  for (const [index, { before, words: statement }] of statements.entries()) {
+    for (const operator of before) {
+      if (operator === "(") depth += 1;
+      if (operator === ")") depth -= 1;
+    }
+    const [command, script, ...rest] = statement;
+    if (command.text === "case" || command.text === "function") return [];
+    if (OPENING_KEYWORDS.includes(command.text)) depth += 1;
+    if (CLOSING_KEYWORDS.includes(command.text)) depth -= 1;
+    if (depth === 0 && command.text === "exit") exited = true;
+    const after = statements[index + 1]?.before ?? operators;
+    if (
+      exited ||
+      depth !== 0 ||
+      command.expanded ||
+      command.text !== "node" ||
+      script === undefined ||
+      script.expanded ||
+      script.text !== "scripts/release-read-back.mjs" ||
+      ![...before, ...after].every((operator) =>
+        STATEMENT_SEPARATORS.includes(operator),
+      )
+    ) {
+      continue;
+    }
+    const read = readBackArguments(rest);
+    if (read !== null) invocations.push(read);
+  }
+  return invocations;
+}
+
+/**
+ * Whether a step runs the read-back script on the attested image: a run of
+ * the script, as `readBackInvocations` reads one, whose `--digest` gives the
+ * attested digest to an artifact the script attests and reads back under the
+ * attested subject name, with that artifact among its `--artifacts` and the
+ * attestation among its `--checks`.
  */
 function readsBackWithScript(step, attested) {
   if (classifyStep(step).role !== "readBack") return false;
-  const run = normalizeExpressions(runText(step));
+  const invocations = readBackInvocations(normalizeExpressions(runText(step)));
   return READ_BACK_ARTIFACTS.some(
     (artifact) =>
       artifact.attested &&
       artifact.repositories.includes(attested.name) &&
-      run.includes(`--digest ${artifact.name}=${attested.digest}`),
+      invocations.some(
+        ({ artifacts, checks, digests }) =>
+          checks.includes("attestation") &&
+          artifacts.includes(artifact.name) &&
+          digests[artifact.name] === attested.digest,
+      ),
   );
 }
 
@@ -643,7 +912,7 @@ function registryReadBackViolations({
   );
   if (readBackJobId === undefined) {
     return [
-      `${file}: ${where} pushes an attestation to the registry, but no step in another job runs \`cosign verify-attestation\` against \`${attested.reference}\`, or runs scripts/release-read-back.mjs with that digest as the \`--digest\` of an artifact it reads back under that name, so an attestation the published command cannot verify there reaches a partner unchecked.`,
+      `${file}: ${where} pushes an attestation to the registry, but no step in another job runs \`cosign verify-attestation\` against \`${attested.reference}\`, or runs \`node scripts/release-read-back.mjs\` as a command of its own with that digest as the \`--digest\` of an artifact it reads back under that name, and with that artifact and the attestation check among its \`--artifacts\` and \`--checks\` where it names either, so an attestation the published command cannot verify there reaches a partner unchecked.`,
     ];
   }
   const readBackJob = jobs[readBackJobId];

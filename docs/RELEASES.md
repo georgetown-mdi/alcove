@@ -428,7 +428,7 @@ The `verify-registry-attestations` job runs `scripts/release-read-back.mjs` afte
 - **What it holds.** Read access to the repository alone: every artifact is public, so it has no registry login, secret, or environment. A repository that is missing or not public fails the read-back, as it fails a partner's pull.
 - **If it fails.** The run is red, and every image, tag, launcher, and later job is already published. Each `FAIL` line, and the run's summary page, names the reference that failed and why: a partner verifying that reference fails the same way. Do not publish the release until the cause is fixed and a re-run (`gh run rerun <run-id> --failed`) passes the job.
 
-`npm run check:release-signing` holds that the job is handed each attested image's digest and that the script verifies with the published `--certificate-` pair; `scripts/release-read-back.test.mjs` holds what the script runs for each artifact.
+`npm run check:release-signing` holds that the job runs the script as a top-level command of its own, gives it each attested image's digest by `--digest`, leaves neither that image nor the attestation check out of its `--artifacts` or `--checks`, and that the script verifies with the published `--certificate-` pair; `scripts/release-read-back.test.mjs` holds what the script runs for each artifact.
 
 **On demand.** The same script reads back a release already published: dispatch the workflow with `read_back_version` set, which runs the `read-back-release` job and nothing else:
 

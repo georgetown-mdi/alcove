@@ -484,6 +484,10 @@ The decision to sign keylessly, and the probe runs behind the issuer and identit
   That job lists the attesting jobs and the producer of each digest in its `needs`, no job lists it, its permissions are `contents: read` alone, and it holds no environment or secret, in the job or in the workflow's `env`, whether written `secrets.NAME` or `secrets['NAME']`.
   The check holds each read-back's `cosign verify-attestation` command and not its `cosign verify` line, whose failure fails the read-back job's own run.
   The digest is matched as the `needs` output the publishing job exposes, so a read-back naming another image's digest is found.
+  A read-back by `scripts/release-read-back.mjs` counts only where the step's shell runs the script as a top-level command of its own and the script's own parser, given the arguments, reads that digest for that image with the attestation check left in,
+  so a script echoed, commented out, run under a condition, or narrowed by `--checks` or `--artifacts` is not counted.
+  The shell reader follows quoting, escapes, comments, and continuations, and reads a run holding command substitution, a heredoc, a `case`, or a function as running nothing.
+  It does not read `continue-on-error`, the step's `shell`, or a `set +e` before the command, any of which can keep a failed read-back from turning the run red.
   An attest step that leaves the attestation in GitHub's store alone needs no read-back step, and whether every image attestation is pushed to its registry is `scripts/release-dry-run.test.mjs`'s to hold, not this check's.
 - The document publishes at least one `--signer-workflow`, since without it the attestation command's `--repo` is satisfied by an attestation any workflow in this repository produced.
 - The manifest of a `main` deploy has its own signer, `pages_deploy.yaml` at `refs/heads/main`, published as one exact `--certificate-identity` rather than a pattern, since one workflow at one ref signs it.

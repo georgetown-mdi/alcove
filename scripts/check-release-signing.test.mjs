@@ -27,8 +27,10 @@ import {
   publishSequenceViolations,
   publishedCertificatePair,
   refPatternAlternatives,
+  readBackInvocations,
   refPatternForTagFilter,
   releaseSigningReport,
+  shellTokens,
   signerWorkflows,
   tagFilters,
   unescapeRegexLiteral,
@@ -1184,6 +1186,128 @@ describe("the read-back of a registry attestation", () => {
         ),
       ).toBe(true);
     });
+
+    describe("in the committed release workflow", () => {
+      const INVOCATION =
+        'node scripts/release-read-back.mjs --version "${ALCOVE_TAG}"';
+      const edited = (from, to) => {
+        expect(releaseWorkflowSource.split(from)).toHaveLength(2);
+        return publishSequenceViolations(
+          releaseWorkflowSource.replace(from, to),
+          RELEASE_WORKFLOW,
+          publishedCertificatePair(releasesDocSource),
+        );
+      };
+      const unread = (violations) => {
+        expect(violations.length).toBeGreaterThan(0);
+        for (const violation of violations) {
+          expect(violation).toContain("no step in another job runs");
+        }
+      };
+
+      it("fails a run whose `--checks` leaves out the attestation", () => {
+        unread(edited(INVOCATION, `${INVOCATION} --checks tag`));
+        unread(
+          edited(INVOCATION, `${INVOCATION} --checks attestation --checks tag`),
+        );
+      });
+
+      it("fails a run whose `--artifacts` leaves out the attested image", () => {
+        unread(edited(INVOCATION, `${INVOCATION} --artifacts chart`));
+      });
+
+      it("fails the script named but not run", () => {
+        for (const shape of [
+          INVOCATION.replace("node", "echo"),
+          `# ${INVOCATION}`,
+          `false && ${INVOCATION}`,
+          `exit 0\n          ${INVOCATION}`,
+        ]) {
+          unread(edited(INVOCATION, shape));
+        }
+      });
+
+      it("passes `--checks` and `--artifacts` naming the attestation and the images among others", () => {
+        for (const added of [
+          "--checks tag,attestation,signature",
+          '--checks "signature attestation"',
+          "--artifacts image,fips,sftp-relay,chart --checks attestation",
+        ]) {
+          expect(edited(INVOCATION, `${INVOCATION} ${added}`)).toEqual([]);
+        }
+      });
+    });
+  });
+});
+
+describe("the read-back script runs a step's shell makes", () => {
+  const digest = "${{ needs.publish.outputs.digest }}";
+  const runs = (text) => readBackInvocations(text);
+
+  it("reads the arguments the script's own parser reads", () => {
+    expect(
+      runs(
+        `set -euo pipefail\nnode scripts/release-read-back.mjs --version "\${V}" \\\n  --digest image=${digest},fips=sha256:${"a".repeat(64)} --checks 'attestation tag'`,
+      ),
+    ).toEqual([
+      {
+        artifacts: ["image", "fips", "sftp-relay", "chart"],
+        checks: ["attestation", "tag"],
+        digests: { image: digest, fips: `sha256:${"a".repeat(64)}` },
+      },
+    ]);
+  });
+
+  it("reads no run under a condition, a loop, a group or a list", () => {
+    const invocation = `node scripts/release-read-back.mjs --version 1.2.3 --digest image=${digest}`;
+    for (const shape of [
+      `echo ${invocation}`,
+      `echo "${invocation}"`,
+      `# ${invocation}`,
+      `if true; then\n${invocation}\nfi`,
+      `for x in a; do ${invocation}; done`,
+      `{ ${invocation}; }`,
+      `( ${invocation} )`,
+      `f() {\n${invocation}\n}`,
+      `${invocation} || true`,
+      `${invocation} | cat`,
+      `${invocation} &`,
+      `true &&\n${invocation}`,
+      `exit 0\n${invocation}`,
+      `cat <<EOF\n${invocation}\nEOF`,
+      `x=$(${invocation})`,
+      `case a in a) ${invocation};; esac`,
+    ]) {
+      expect(runs(shape)).toEqual([]);
+    }
+    expect(runs(`if true; then echo; fi\n${invocation}`)).toHaveLength(1);
+  });
+
+  it("reads no run whose arguments it cannot read or the script refuses", () => {
+    const head = "node scripts/release-read-back.mjs --version 1.2.3";
+    for (const shape of [
+      `${head} --digest image=${digest} $EXTRA`,
+      `${head} --digest image=${digest} --checks "\${CHECKS}"`,
+      `${head} --digest \${{ inputs.digests }}`,
+      `${head} --digest image=${digest} --checks=attestation`,
+      `${head} --digest image=${digest} --checks`,
+      `${head} --digest image=${digest} --checks bogus`,
+      `node scripts/release-read-back.mjs --digest image=${digest}`,
+      `${head} --digest image=sha256:${"0".repeat(64)}`,
+    ]) {
+      expect(runs(shape)).toEqual([]);
+    }
+  });
+
+  it("follows quoting, escapes and continuations as the shell does", () => {
+    expect(shellTokens(`a "b c" 'd e'\\\n f\\ g # h`)).toEqual(
+      ["a", "b c", "d e", "f g"].map((text) => ({
+        type: "word",
+        text,
+        expanded: false,
+        splittable: false,
+      })),
+    );
   });
 });
 

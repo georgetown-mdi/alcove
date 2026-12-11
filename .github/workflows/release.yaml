@@ -1,5 +1,5 @@
 name: Release
-run-name: ${{ github.event_name == 'push' && format('Release {0}', github.ref_name) || inputs.read_back_version != '' && format('Release read-back of {0}', inputs.read_back_version) || format('Release dry run on {0}', github.ref_name) }}
+run-name: ${{ github.event_name == 'push' && format('Release {0}', github.ref_name) || inputs.read_back_version != '' && format('Release read-back of {0} from {1}', inputs.read_back_version, github.ref_name) || format('Release dry run on {0}', github.ref_name) }}
 
 on:
   push:
