@@ -199,7 +199,7 @@ export async function runPsiPhase(p: {
       const inFlight = psiParticipant.operationInFlight();
       const stopsAtChunk = psiParticipant.stopOperationInFlight();
       if (ended.kind !== "closed" && inFlight)
-        getLogger("exchange").warn(
+        getLogger("exchange").info(
           `the connection to the exchange partner ended ` +
             `(${sanitizeErrorForDisplay(ended)}) while a PSI crypto step was ` +
             "running; the run stops with that error " +

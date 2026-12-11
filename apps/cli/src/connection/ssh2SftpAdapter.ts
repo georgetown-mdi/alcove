@@ -492,11 +492,12 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // alongside attaching a listener to a fresh wrapper.
   private fatalSftpError: Error | undefined;
   // This adapter's session generations, operator-facing counters and the cadence
-  // its repeating warnings share (see ./sftpAdapterLedger). The warn sink is a closure rather
+  // its repeating lines share (see ./sftpAdapterLedger). The sinks are closures rather
   // than the logger itself so the ledger stays free of the log's type and reads
   // the adapter's log at the moment a line is due.
   private readonly ledger = new SftpAdapterLedger({
     warn: (message: string) => this.log.warn(message),
+    info: (message: string) => this.log.info(message),
   });
   // The generation whose partner-side loss a recovery re-dial last charged. One
   // lost session buys one re-dial round, so a sibling arm torn by the same drop,
@@ -593,7 +594,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
         SHARED_SSH2_CLIENT_MAX_EVENT_LISTENERS,
       );
     else
-      this.log.warn(
+      this.log.info(
         "ssh2's client is not reachable to raise its event-listener ceiling; " +
           "a wide concurrent sweep may print a spurious Node memory-leak " +
           "warning to stderr",
@@ -1182,7 +1183,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // not.
   private warnUnreadableTransportLifecycle(): void {
     if (!this.session.spendUnreadableLifecycleWarning()) return;
-    this.log.warn(unreadableTransportLifecycleWarning(FORCED_CLOSE_TIMEOUT_MS));
+    this.log.info(unreadableTransportLifecycleWarning(FORCED_CLOSE_TIMEOUT_MS));
     this.log.debug(
       `whether a connection still owes ssh2 its 'close' is watched through ` +
         `ssh2's client.on(), which is not available after connect(), so this ` +
@@ -1320,7 +1321,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   private warnSessionRecovered(): void {
     const count = this.ledger.midExchangeReconnectCount;
     if (this.ephemeralSessions) {
-      this.ledger.pacedWarn(count, () =>
+      this.ledger.pacedInfo(count, () =>
         sessionRecoveredEphemeralWarning(count),
       );
       return;
@@ -1514,7 +1515,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       sessionHeld ? "deadSessionHeld" : "unretiredTransport";
     const seams = resolveEndedTransportCloseSeams(internals);
     if ("missing" in seams) {
-      this.log.warn(
+      this.log.info(
         `The partner's SFTP server dropped the SFTP session mid-exchange and ` +
           `it could not be re-opened, so this operation failed. This build ` +
           `of Alcove is not compatible with the installed SFTP library; ` +
@@ -1525,7 +1526,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     }
     try {
       if (!(await this.forceCloseEndedTransport(held, internals, seams))) {
-        this.log.warn(
+        this.log.info(
           `The SFTP session the partner's server dropped did not close ` +
             `within ${FORCED_CLOSE_TIMEOUT_MS} ms, so it could not be ` +
             `re-opened and this operation failed. This build of Alcove may ` +
@@ -1539,7 +1540,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
         return "deadSessionHeld";
       }
     } catch (error: unknown) {
-      this.log.warn(
+      this.log.info(
         `Closing the SFTP connection from this side, to re-open a session the ` +
           `partner's server dropped mid-exchange, failed: ` +
           `${sanitizeErrorForDisplay(error)}. The dropped session could not ` +
@@ -1554,7 +1555,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       return unretired();
     }
     if (this.session.transportClose === "owed") {
-      this.log.warn(
+      this.log.info(
         `The SFTP connection the partner's server dropped mid-exchange did ` +
           `not close within ${FORCED_CLOSE_TIMEOUT_MS} ms of this side ` +
           `closing it, so the session was not re-opened and this operation ` +
@@ -1741,10 +1742,10 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     if (typeof internals.client?.setNoDelay === "function") {
       internals.client.setNoDelay(true);
     } else {
-      this.log.warn(
+      this.log.info(
         "ssh2's client.setNoDelay() is not available after connect(); the SFTP " +
           "client socket keeps Nagle enabled and may incur per-round-trip " +
-          "latency. Check the ssh2 / ssh2-sftp-client changelog.",
+          "latency.",
       );
     }
 
@@ -1761,11 +1762,11 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     if (typeof rawSocket?.setKeepAlive === "function") {
       rawSocket.setKeepAlive(true, SFTP_TCP_KEEPALIVE_DELAY_MS);
     } else {
-      this.log.warn(
+      this.log.info(
         "ssh2's underlying client socket (_sock.setKeepAlive) is not available " +
           "after connect(); the SFTP connection runs without kernel TCP " +
           "keepalive (the application heartbeat still defeats the server idle " +
-          "timeout). Check the ssh2 / ssh2-sftp-client changelog.",
+          "timeout).",
       );
     }
 
@@ -1934,7 +1935,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       this.client as unknown as Ssh2SftpClientInternals,
     );
     if ("missing" in transport) {
-      this.log.warn(
+      this.log.info(
         `The SFTP server left this connection's SFTP subsystem request ` +
           `unanswered and this build could not close the connection from this ` +
           `side, so it is left to the operating system. This build of ` +
@@ -2006,7 +2007,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     if (dialClose.seen()) return;
     const transport = resolveTerminalCloseSeam(internals);
     if ("missing" in transport) {
-      this.log.warn(
+      this.log.info(
         `The connection beneath a failed SFTP dial did not close, and this ` +
           `build could not close it from this side. The connection is left ` +
           `to the operating system to close, and the next dial may fail as ` +
@@ -2227,7 +2228,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     // warning and a bounded return.
     const seam = resolveTerminalCloseSeam(internals);
     if ("missing" in seam) {
-      this.log.warn(
+      this.log.info(
         `The SFTP connection was not closed by the partner's SFTP server at ` +
           `teardown, and this build could not close it from this side: the ` +
           `connection is left to the operating system, may stay half-open, ` +
@@ -2315,7 +2316,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     const internals = this.client as unknown as Ssh2SftpClientInternals;
     const seam = resolveTerminalCloseSeam(internals);
     if ("missing" in seam) {
-      this.log.warn(
+      this.log.info(
         `A step on this SFTP connection did not finish within the ` +
           `${TRANSITION_ACQUIRE_TIMEOUT_MS} ms allowed at shutdown, and this build ` +
           `could not close the connection from this side: the connection is ` +
@@ -2442,20 +2443,20 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     count: number,
   ): void {
     if (outcome === "declined")
-      this.ledger.pacedWarn(count, () =>
+      this.ledger.pacedInfo(count, () =>
         idleReleaseDeclinedWarning(count, TRANSITION_ACQUIRE_TIMEOUT_MS),
       );
     if (outcome === "didNotClose")
       // Unpaced by design: this is the one degraded outcome with no run
       // total, so every occurrence is its own record.
-      this.log.warn(idleReleaseDidNotCloseWarning());
+      this.log.info(idleReleaseDidNotCloseWarning());
   }
 
   // Counted as the lost session it is, and reported on the shared cadence because
   // a server that caps session lifetime does this every cycle.
   private warnPartnerDropAtIdleBoundary(): void {
     const count = this.ledger.countPartnerDropAtBoundary();
-    this.ledger.pacedWarn(count, () => partnerDropAtIdleBoundaryWarning(count));
+    this.ledger.pacedInfo(count, () => partnerDropAtIdleBoundaryWarning(count));
   }
 
   // The locked body of releaseForIdle. Taking the transition lock for the whole of
@@ -2698,7 +2699,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // than by this one, so pacing it costs the operator nothing.
   private warnForcedRelease(): void {
     const count = this.ledger.forcedReleaseCount;
-    this.ledger.pacedWarn(count, () => forcedIdleReleaseWarning(count));
+    this.ledger.pacedInfo(count, () => forcedIdleReleaseWarning(count));
   }
 
   /**
@@ -2763,7 +2764,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
           // consequence end to end. Nothing here bounds a streak that never
           // resolves: that is the consumer's peer-inactivity ceiling
           // (docs/spec/SFTP_STACK.md#key-exchange-ciphers-and-delete-of-a-missing-path).
-          this.log.warn(
+          this.log.info(
             "ephemeral SFTP re-dial failed; skipping this poll cycle and " +
               `retrying on the next tick: ${sanitizeErrorForDisplay(error)}`,
           );
@@ -2779,7 +2780,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // misstate both numbers.
   private warnCycleRedialDeclined(): void {
     const count = this.ledger.countDeclinedCycleRedial();
-    this.ledger.pacedWarn(count, () =>
+    this.ledger.pacedInfo(count, () =>
       cycleRedialDeclinedWarning(count, TRANSITION_ACQUIRE_TIMEOUT_MS),
     );
   }

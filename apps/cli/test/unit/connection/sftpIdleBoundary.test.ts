@@ -18,7 +18,7 @@ import type { SessionBoundary } from "../../../src/connection/sftpIdleBoundary";
 // total over its key type, matching the partition the ledger itself owns.
 
 const ledger = (): SftpAdapterLedger =>
-  new SftpAdapterLedger({ warn: () => {} });
+  new SftpAdapterLedger({ warn: () => {}, info: () => {} });
 
 const outcomes = Object.keys(
   IDLE_BOUNDARY_ENDS_THE_GENERATION,

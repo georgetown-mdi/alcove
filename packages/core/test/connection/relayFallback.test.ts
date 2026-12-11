@@ -197,7 +197,6 @@ function recordingAdapter() {
     log: {
       debug: (line: string) => lines.push(["debug", line]),
       info: (line: string) => lines.push(["info", line]),
-      warn: (line: string) => lines.push(["warn", line]),
     },
     fromRelay: (connection) => ({ connection }),
     closeUnused: (connection) => closedUnused.push(connection),
@@ -400,7 +399,7 @@ test("a failure the adapter takes as fatal stays fatal after a path failure", as
   expect(a.isClosed).toBe(true);
 });
 
-test("both paths failing together fail with the WebRTC failure and log each relay's refusal as a warning", async () => {
+test("both paths failing together fail with the WebRTC failure and log each relay's refusal at info", async () => {
   const [a, b] = relays("a", "b");
   b.pair();
   const { outcome, webRtc, lines } = race("inviter", [a, b]);
@@ -413,9 +412,9 @@ test("both paths failing together fail with the WebRTC failure and log each rela
   a.fail("relay a refused");
   b.fail("relay b refused");
   await expect(outcome).rejects.toBe(webRtcFailure);
-  expect(lines.filter(([level]) => level === "warn")).toEqual([
-    ["warn", "refusal: relay a refused"],
-    ["warn", "refusal: relay b refused"],
+  expect(lines.filter(([, line]) => line.startsWith("refusal:"))).toEqual([
+    ["info", "refusal: relay a refused"],
+    ["info", "refusal: relay b refused"],
   ]);
 });
 

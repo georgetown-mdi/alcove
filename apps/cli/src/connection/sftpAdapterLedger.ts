@@ -19,6 +19,9 @@ import { InternalConsistencyError } from "@alcove/core";
  */
 export const SFTP_REDIAL_WARN_INTERVAL = 10;
 
+const isPacedLineDue = (count: number, alsoDue: boolean): boolean =>
+  alsoDue || count === 1 || count % SFTP_REDIAL_WARN_INTERVAL === 0;
+
 /**
  * Why a session generation ended. Every generation ends for exactly one of
  * these, and `partner` is the only one that is a LOSS in the operator's sense --
@@ -77,8 +80,10 @@ export interface SftpSessionAccounting {
 
 /** Constructor options for {@link SftpAdapterLedger}. */
 export interface SftpAdapterLedgerOptions {
-  /** Where a due paced line is written, at the adapter's own log verbosity. */
+  /** Where a due paced warning is written, at the adapter's own log verbosity. */
   warn: (message: string) => void;
+  /** Where a due paced information line is written. */
+  info: (message: string) => void;
 }
 
 const zeroed = <K extends string>(keys: readonly K[]): Record<K, number> =>
@@ -92,6 +97,7 @@ const zeroed = <K extends string>(keys: readonly K[]): Record<K, number> =>
  */
 export class SftpAdapterLedger {
   private readonly warn: (message: string) => void;
+  private readonly info: (message: string) => void;
   // Sessions this adapter has established, counted so a loss can be attributed
   // to the session that suffered it. Identity is what the accounting needs and
   // neither the count of dials nor the count of recovery arms supplies it: one
@@ -117,6 +123,7 @@ export class SftpAdapterLedger {
 
   constructor(options: SftpAdapterLedgerOptions) {
     this.warn = options.warn;
+    this.info = options.info;
   }
 
   /**
@@ -128,9 +135,12 @@ export class SftpAdapterLedger {
    * runs only when the line is due.
    */
   pacedWarn(count: number, build: () => string, alsoDue = false): void {
-    if (!alsoDue && count !== 1 && count % SFTP_REDIAL_WARN_INTERVAL !== 0)
-      return;
-    this.warn(build());
+    if (isPacedLineDue(count, alsoDue)) this.warn(build());
+  }
+
+  /** {@link pacedWarn}'s cadence, for a condition logged at info. */
+  pacedInfo(count: number, build: () => string): void {
+    if (isPacedLineDue(count, false)) this.info(build());
   }
 
   /**

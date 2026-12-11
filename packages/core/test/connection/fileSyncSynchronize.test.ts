@@ -30,6 +30,7 @@ import {
   responsibleFilesOf,
   makeRendezvousPair,
   stubListing,
+  withCapturedLines,
 } from "../utils/fileSyncConnectionFixture";
 import { makeMockClient } from "../utils/support";
 import {
@@ -2952,14 +2953,15 @@ test("synchronize() --sweep-exchange-files: refuses (exit 64) when this party is
   expect(deleted).toHaveLength(0);
 });
 
-test("synchronize() --sweep-exchange-files --force-retain-sweep: wipes the retain transcript with a danger warning", async () => {
+test("synchronize() --sweep-exchange-files --force-retain-sweep: wipes the retain transcript with a line naming the danger", async () => {
   const peerId = "peer-uuid";
   const deleted: string[] = [];
-  const [, logs] = await withCapturedLogs(async () => {
+  const logs = await withCapturedLines("INFO", async () => {
     const { client, files } = makeMockClient();
     const conn = await makeConnectedConn(client, {
       pollingFrequency: 10,
       timeToLiveMs: 120,
+      verbose: 0,
     });
     conn.id = "me";
     conn.options.sweepExchangeFiles = true;
@@ -3195,12 +3197,13 @@ test("synchronize() --sweep-exchange-files --force-retain-sweep: an earlier unre
   const peerA = helloName("peerA", RETAIN_HELLO_BODY);
   const peerB = helloName("peerB", malformedBody);
   const deleted: string[] = [];
-  const [, logs] = await withCapturedLogs(async () => {
+  const logs = await withCapturedLines("INFO", async () => {
     const { client, files } = makeMockClient();
     const conn = await makeConnectedConn(client, {
       pollingFrequency: 10,
       joinerRecoveryMs: 30,
       timeToLiveMs: 120,
+      verbose: 0,
     });
     conn.id = "me";
     conn.options.sweepExchangeFiles = true;
@@ -3258,13 +3261,15 @@ const sweepUnreadableHello = async (
   const staleLock = "x-y-lock.json";
   const deleted: string[] = [];
   let files = new Map<string, Buffer>();
-  const [err, logs] = await withCapturedLogs(async () => {
+  let err: unknown;
+  const logs = await withCapturedLines("INFO", async () => {
     const mock = makeMockClient();
     const { client } = mock;
     files = mock.files;
     const conn = await makeConnectedConn(client, {
       pollingFrequency: 10,
       timeToLiveMs: 120,
+      verbose: 0,
     });
     conn.id = "me";
     conn.options.sweepExchangeFiles = true;
@@ -3276,7 +3281,7 @@ const sweepUnreadableHello = async (
       deleted.push(p);
       return origDelete(p);
     };
-    return conn.synchronize().then(
+    err = await conn.synchronize().then(
       () => undefined,
       (e: unknown) => e,
     );
@@ -3285,7 +3290,7 @@ const sweepUnreadableHello = async (
 };
 
 for (const hello of UNREADABLE_HELLOS) {
-  test(`synchronize() --sweep-exchange-files --force-retain-sweep: sweeps a peer hello that is ${hello.kind}, with a warning naming it`, async () => {
+  test(`synchronize() --sweep-exchange-files --force-retain-sweep: sweeps a peer hello that is ${hello.kind}, with a line naming it`, async () => {
     const run = await sweepUnreadableHello(hello.body, true);
     // The sweep proceeds; the delete-mode party then waits out its peer
     // timeout on the cleared directory, a transport Error.
@@ -3295,7 +3300,7 @@ for (const hello of UNREADABLE_HELLOS) {
     expect(run.deleted).toContain(`/test/${run.peerHelloName}`);
 
     const warning = run.logs.find(
-      (l) => l.level === "WARN" && l.message.includes("--force-retain-sweep"),
+      (l) => l.level === "INFO" && l.message.includes("--force-retain-sweep"),
     );
     expect(warning).toBeDefined();
     const message = warning!.message;

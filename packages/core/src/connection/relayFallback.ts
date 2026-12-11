@@ -84,7 +84,7 @@ export interface RelayFallbackRace<Connection> {
 /** What an application supplies to race its own transports. */
 export interface RelayFallbackAdapter<Connection> {
   /** Where the race's lines are logged. */
-  log: Pick<logLibrary.Logger, "debug" | "info" | "warn">;
+  log: Pick<logLibrary.Logger, "debug" | "info">;
   /** The connection the race resolves with for a relay that opened. */
   fromRelay: (connection: MessageConnection) => Connection;
   /** Close a connection that opened after another path carried the exchange. */
@@ -95,7 +95,7 @@ export interface RelayFallbackAdapter<Connection> {
   displayUrl: (url: string) => string;
   /** The WebRTC failure the relays can still recover from, as logged. */
   describeWebRtcFailure: (error: unknown) => string;
-  /** A relay's refusal as the warning logged for it shows it. */
+  /** A relay's refusal as the line logged for it shows it. */
   displayRefusal: (refusal: ConnectionError) => string;
 }
 
@@ -333,7 +333,7 @@ class FallbackRace<Connection> {
       : (this.webRtcError ?? relayFailure);
     for (const refusal of refusals)
       if (refusal !== primary)
-        this.adapter.log.warn(this.adapter.displayRefusal(refusal));
+        this.adapter.log.info(this.adapter.displayRefusal(refusal));
     this.fail(primary);
   }
 

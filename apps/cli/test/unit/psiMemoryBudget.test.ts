@@ -481,7 +481,7 @@ describe("the single-pass partner size at the terms exchange", () => {
       psiBackend: params.psiBackend ?? "native",
       allowShortfall,
       availableBytes,
-      log: { warn: (message) => lines.push(message) },
+      log: { info: (message) => lines.push(message) },
       onShortfallWarning: (message) => shortfall.push(message),
     });
     return { lines, shortfall };
@@ -837,7 +837,7 @@ describe("the single-pass partner size at the terms exchange", () => {
             psiBackend: "wasm",
             allowShortfall: false,
             availableBytes,
-            log: { warn: () => {} },
+            log: { info: () => {} },
             onShortfallWarning: () => {},
           });
         expect(() => check(Math.max(buildPeak, maskingPeak) - 1)).toThrow(

@@ -122,7 +122,7 @@ describe("the dial's subsystem-open bound", () => {
     }
   });
 
-  test("warns when this build cannot close the abandoned dial's transport", async () => {
+  test("logs when this build cannot close the abandoned dial's transport", async () => {
     vi.useFakeTimers();
     try {
       const { client } = stalledAtSubsystem({ closable: false });
@@ -136,10 +136,11 @@ describe("the dial's subsystem-open bound", () => {
       await vi.advanceTimersByTimeAsync(CONNECT_BUDGET_MS + 1);
       await assertion;
 
-      // The operator hears it once, and at WARN: the socket this build could
+      // The operator hears it once, at info: the socket this build could
       // not close is left to the operating system.
-      expect(log.warn).toHaveBeenCalledTimes(1);
-      expect(log.warn.mock.calls[0][0]).toContain(
+      expect(log.warn).not.toHaveBeenCalled();
+      expect(log.info).toHaveBeenCalledTimes(1);
+      expect(log.info.mock.calls[0][0]).toContain(
         "not compatible with the installed SFTP library",
       );
       expect(

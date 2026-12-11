@@ -178,11 +178,11 @@ function runPair(
   };
 }
 
-const lossNotices = (warn: { mock: { calls: Array<Array<unknown>> } }) =>
-  warn.mock.calls.filter((call) => String(call[0]).includes(LOSS_NOTICE));
+const lossNotices = (info: { mock: { calls: Array<Array<unknown>> } }) =>
+  info.mock.calls.filter((call) => String(call[0]).includes(LOSS_NOTICE));
 
 test("a partner lost during the sender's setup is reported at once, and the run fails once the step ends", async () => {
-  const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+  const info = vi.spyOn(logger, "info").mockImplementation(() => {});
   const held = heldSenderEngine();
   const { conns, outcomes } = runPair(held.engine);
 
@@ -190,7 +190,7 @@ test("a partner lost during the sender's setup is reported at once, and the run 
   // The pipe fails the far end as a dropped transport when this end closes.
   await conns.receiver.close();
   await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(lossNotices(warn)).toHaveLength(1);
+  expect(lossNotices(info)).toHaveLength(1);
   // A worker inside a native masking call aborts the process when terminated,
   // so the engine outlives the loss until its step returns.
   expect(held.isDisposed()).toBe(false);
@@ -204,12 +204,12 @@ test("a partner lost during the sender's setup is reported at once, and the run 
         (outcome as PromiseRejectedResult).reason instanceof ConnectionError,
     ),
   ).toBe(true);
-  expect(lossNotices(warn)).toHaveLength(1);
+  expect(lossNotices(info)).toHaveLength(1);
   expect(held.isDisposed()).toBe(true);
 });
 
 test("a local close during the sender's setup reports no partner loss", async () => {
-  const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+  const info = vi.spyOn(logger, "info").mockImplementation(() => {});
   const held = heldSenderEngine();
   const { conns, outcomes } = runPair(held.engine);
 
@@ -218,11 +218,11 @@ test("a local close during the sender's setup reports no partner loss", async ()
   await new Promise((resolve) => setTimeout(resolve, 0));
   held.finish();
   for (const outcome of await outcomes) expect(outcome.status).toBe("rejected");
-  expect(lossNotices(warn)).toHaveLength(0);
+  expect(lossNotices(info)).toHaveLength(0);
 });
 
 test("a local close of the encrypted channel during the sender's setup reports no partner loss", async () => {
-  const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+  const info = vi.spyOn(logger, "info").mockImplementation(() => {});
   const held = heldSenderEngine();
   const { conns, outcomes } = runPair(
     held.engine,
@@ -242,22 +242,22 @@ test("a local close of the encrypted channel during the sender's setup reports n
       (outcome as PromiseRejectedResult).reason.kind === "usage",
   );
   expect(senderOutcome).toBeDefined();
-  expect(lossNotices(warn)).toHaveLength(0);
+  expect(lossNotices(info)).toHaveLength(0);
 });
 
 test("a run that completes reports no loss when its connection closes", async () => {
-  const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+  const info = vi.spyOn(logger, "info").mockImplementation(() => {});
   const { conns, outcomes } = runPair();
   const settled = await outcomes;
   for (const outcome of settled) expect(outcome.status).toBe("fulfilled");
   await conns.sender.close();
   await conns.receiver.close();
   await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(lossNotices(warn)).toHaveLength(0);
+  expect(lossNotices(info)).toHaveLength(0);
 });
 
 test("a partner lost before the sender's setup starts fails the run without starting it", async () => {
-  const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+  const info = vi.spyOn(logger, "info").mockImplementation(() => {});
   const held = heldSenderEngine();
   let setupStarted = false;
   void held.started.then(() => (setupStarted = true));
@@ -274,12 +274,12 @@ test("a partner lost before the sender's setup starts fails the run without star
     ),
   ).toBe(true);
   expect(setupStarted).toBe(false);
-  expect(lossNotices(warn)).toHaveLength(0);
+  expect(lossNotices(info)).toHaveLength(0);
   expect(held.isDisposed()).toBe(true);
 });
 
 test("a partner lost during a stoppable sender's setup stops the step and fails the run without waiting for it", async () => {
-  const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+  const info = vi.spyOn(logger, "info").mockImplementation(() => {});
   const held = heldSenderEngine({ stoppable: true });
   const { conns, outcomes } = runPair(held.engine);
 
@@ -300,15 +300,15 @@ test("a partner lost during a stoppable sender's setup stops the step and fails 
         PsiOperationStoppedError,
     ),
   ).toBe(false);
-  expect(lossNotices(warn)).toHaveLength(1);
-  expect(String(lossNotices(warn)[0]![0])).toContain(
+  expect(lossNotices(info)).toHaveLength(1);
+  expect(String(lossNotices(info)[0]![0])).toContain(
     "when the step's current chunk finishes",
   );
   expect(held.isDisposed()).toBe(true);
 });
 
 test("a partner lost while the sender processes its request reports the lost connection, not a frame that failed to decode", async () => {
-  const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+  const info = vi.spyOn(logger, "info").mockImplementation(() => {});
   const held = heldSenderEngine({
     stoppable: true,
     held: "processClientRequest",
@@ -329,7 +329,7 @@ test("a partner lost while the sender processes its request reports the lost con
   expect((reason as ConnectionError).kind).toBe("transport");
   expect(reason).not.toBeInstanceOf(PsiOperationStoppedError);
   expect(reason.message).not.toMatch(/failed to decode/);
-  expect(lossNotices(warn)).toHaveLength(1);
+  expect(lossNotices(info)).toHaveLength(1);
   expect(held.isDisposed()).toBe(true);
 });
 

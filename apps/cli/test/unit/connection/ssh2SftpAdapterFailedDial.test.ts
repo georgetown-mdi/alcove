@@ -269,7 +269,7 @@ describe("the connection beneath a failed dial", () => {
     }
   });
 
-  test("warns after the bound when the close does not come and no destroy() is exposed", async () => {
+  test("logs after the bound when the close does not come and no destroy() is exposed", async () => {
     vi.useFakeTimers();
     try {
       const { client } = refusingClient({ destroyMissing: true });
@@ -282,8 +282,9 @@ describe("the connection beneath a failed dial", () => {
 
       await vi.advanceTimersByTimeAsync(1);
       expect(dial.outcome).toBe(refusal);
-      expect(log.warn).toHaveBeenCalledTimes(1);
-      expect(log.warn.mock.calls[0]?.[0]).toContain(
+      expect(log.warn).not.toHaveBeenCalled();
+      expect(log.info).toHaveBeenCalledTimes(1);
+      expect(log.info.mock.calls[0]?.[0]).toContain(
         "The connection beneath a failed SFTP dial did not close",
       );
     } finally {

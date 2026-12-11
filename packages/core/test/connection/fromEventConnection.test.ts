@@ -9,6 +9,7 @@ import {
 import type { FileTransportClient } from "../../src/connection/fileSyncConnection";
 import { fromEventConnection } from "../../src/connection/messageConnection";
 import { withCapturedLogs } from "../../src/testing";
+import logLibrary from "loglevel";
 
 import { makeMockClient } from "../utils/support";
 import { expectRejectionKind } from "../utils/expectRejection";
@@ -27,11 +28,12 @@ function makeConnectedConn(
   opts?: Partial<{
     pollingFrequency: number;
     inactivityTimeoutMs: number;
+    verbose: number;
   }>,
 ): FileSyncConnection {
   const conn = new FileSyncConnection(client, {
     pollingFrequency: opts?.pollingFrequency ?? 10,
-    verbose: -1,
+    verbose: opts?.verbose ?? -1,
   });
   conn.connected = true;
   conn.path = "/test";
@@ -90,29 +92,44 @@ test("fromEventConnection over FileSyncConnection: a poll-loop error shows as a 
   const peerId = "peer-test";
   // list() always reports a matching file (size matches declared) but get()
   // always throws ENOENT: after MAX_CONSECUTIVE_ENOENT cycles the poller emits
-  // a terminal error.
-  const [{ err, mc }, logs] = await withCapturedLogs(async () => {
-    const { client } = makeMockClient();
-    client.list = async () => [
-      { name: `${peerId}-5.json`, modifyTime: 0, size: 5 },
-    ];
-    client.get = async (p) => {
-      throw Object.assign(
-        new Error(`ENOENT: no such file or directory, open '${p}'`),
-        { code: "ENOENT" },
-      );
-    };
-    const conn = makeConnectedConn(client, { pollingFrequency: 10 });
-    conn.peerId = peerId;
-    const mc = fromEventConnection(conn);
-    try {
-      conn.start();
-      const err = await mc.receive().catch((e: unknown) => e);
-      return { err, mc };
-    } finally {
-      conn.stop();
-    }
-  });
+  // a terminal error. Each skipped cycle logs an info line, so the root is
+  // raised to "trace" and the connection built at verbose 0 to capture it.
+  const prevLevel = logLibrary.getLevel();
+  logLibrary.setLevel("trace");
+  let captured;
+  try {
+    captured = await withCapturedLogs(
+      async () => {
+        const { client } = makeMockClient();
+        client.list = async () => [
+          { name: `${peerId}-5.json`, modifyTime: 0, size: 5 },
+        ];
+        client.get = async (p) => {
+          throw Object.assign(
+            new Error(`ENOENT: no such file or directory, open '${p}'`),
+            { code: "ENOENT" },
+          );
+        };
+        const conn = makeConnectedConn(client, {
+          pollingFrequency: 10,
+          verbose: 0,
+        });
+        conn.peerId = peerId;
+        const mc = fromEventConnection(conn);
+        try {
+          conn.start();
+          const err = await mc.receive().catch((e: unknown) => e);
+          return { err, mc };
+        } finally {
+          conn.stop();
+        }
+      },
+      (level) => level === "INFO",
+    );
+  } finally {
+    logLibrary.setLevel(prevLevel);
+  }
+  const [{ err, mc }, logs] = captured;
 
   expect(logs).toHaveLength(2);
   expect(logs[0].message).toContain("disappeared between list and get");

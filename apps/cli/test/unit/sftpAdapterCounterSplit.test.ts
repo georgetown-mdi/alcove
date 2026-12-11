@@ -7,7 +7,7 @@ import { SftpAdapterLedger } from "../../src/connection/sftpAdapterLedger";
 // total; a drift between the parts and the total would have the two disagree
 // about the same run.
 
-const ledger = () => new SftpAdapterLedger({ warn: () => {} });
+const ledger = () => new SftpAdapterLedger({ warn: () => {}, info: () => {} });
 
 test("the reconnect total is the dialing retries plus the sessions lost", () => {
   const counters = ledger();

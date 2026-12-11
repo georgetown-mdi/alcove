@@ -4,7 +4,6 @@ import path from "node:path";
 
 import { expect } from "vitest";
 import { FileSyncConnection } from "@alcove/core";
-import { withCapturedLogs } from "@alcove/core/testing";
 import type { LogEntry } from "@alcove/core/testing";
 
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
@@ -12,6 +11,7 @@ import { startInProcessSftpServer } from "../sftpServer";
 import type { SftpTestServer } from "../sftpServer";
 import { serverAuth } from "../sftpServer/testContext";
 import { inProcessOnly } from "../sftpBackendGate";
+import { withInfoLevelLogs } from "../loggingTestSupport";
 
 // The terminal close against the partner server this defect lives on: one that
 // accepts the client's disconnect and then goes quiet, consuming the FIN and
@@ -85,29 +85,24 @@ async function completeExchangeThenClose(options: {
     });
 
     // In connection-per-poll mode each idle boundary this exchange crosses draws
-    // the release's own forced-close warning, which the suite's console sentinel
+    // the release's own forced-close line, which the suite's console sentinel
     // would otherwise flag; capture rather than silence, so the assertions can
     // still read what the operator was told.
-    const [result, logs] = await withCapturedLogs(
-      async () => {
-        await Promise.all([sender.synchronize(), receiver.synchronize()]);
-        const message = new Promise((resolve) =>
-          receiver.once("data", resolve),
-        );
-        receiver.start();
-        await sender.send({ message: "delivered before teardown" });
-        const received = await message;
-        receiver.stop();
+    const [result, logs] = await withInfoLevelLogs(async () => {
+      await Promise.all([sender.synchronize(), receiver.synchronize()]);
+      const message = new Promise((resolve) => receiver.once("data", resolve));
+      receiver.start();
+      await sender.send({ message: "delivered before teardown" });
+      const received = await message;
+      receiver.stop();
 
-        // The close under test runs with the control still armed: the partner
-        // will never complete it, so what returns this call is the adapter's own
-        // bound.
-        const started = Date.now();
-        await receiver.close();
-        return { closeMs: Date.now() - started, received };
-      },
-      (level) => level === "WARN" || level === "ERROR",
-    );
+      // The close under test runs with the control still armed: the partner
+      // will never complete it, so what returns this call is the adapter's own
+      // bound.
+      const started = Date.now();
+      await receiver.close();
+      return { closeMs: Date.now() - started, received };
+    });
     return { ...result, failures, logs };
   } finally {
     receiver.stop();

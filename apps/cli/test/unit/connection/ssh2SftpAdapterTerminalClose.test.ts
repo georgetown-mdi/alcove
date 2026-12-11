@@ -270,7 +270,7 @@ describe("terminal close against a partner that withholds its close", () => {
 
   test("a teardown whose forced close has no mechanism takes its safe branch", async () => {
     // connect() verifies the call site, but a teardown must not throw, so one
-    // gone by teardown takes the branch that warns and returns bounded.
+    // gone by teardown takes the branch that logs and returns bounded.
     vi.useFakeTimers();
     try {
       const { client, socket } = partnerThatNeverCloses();
@@ -287,8 +287,9 @@ describe("terminal close against a partner that withholds its close", () => {
       await closing;
 
       expect(settled).toBe(true);
-      expect(log.warn).toHaveBeenCalledTimes(1);
-      const message = log.warn.mock.calls[0][0] as string;
+      expect(log.warn).not.toHaveBeenCalled();
+      expect(log.info).toHaveBeenCalledTimes(1);
+      const message = log.info.mock.calls[0][0] as string;
       expect(message).toContain(
         "not compatible with the installed SFTP library",
       );
@@ -296,7 +297,6 @@ describe("terminal close against a partner that withholds its close", () => {
       expect(log.debug).toHaveBeenCalledWith(
         expect.stringContaining("client._sock.destroy()"),
       );
-      expect(log.info).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }

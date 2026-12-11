@@ -27,6 +27,7 @@ import {
 } from "./kexOfferWire";
 import type { KexPrimitive } from "../../src/connection/sftpKexCapability";
 import { inProcessOnly } from "../sftpBackendGate";
+import { withInfoLevelLogs } from "../loggingTestSupport";
 
 // What the SFTP client actually offers, read off the wire from the client's own
 // SSH_MSG_KEXINIT, with the platform-capability verdict forced to "this process
@@ -315,7 +316,7 @@ describe("the offer shapes an operator's own algorithms.kex takes", () => {
   // X25519 while still including what ssh2 appends outside its filtering.
 
   test("an explicit list is offered filtered, markers and all", async () => {
-    const [offered, logs] = await withCapturedLogs(() =>
+    const [offered, logs] = await withInfoLevelLogs(() =>
       offeredByAdapter({
         kex: [
           "curve25519-sha256",
@@ -351,7 +352,7 @@ describe("the offer shapes an operator's own algorithms.kex takes", () => {
   test("a list that arrives empty offers the defaults minus X25519", async () => {
     // An empty list names nothing to drop, so the filter has nothing to refuse --
     // and forwarding it would restore ssh2's full defaults (driven below).
-    const [offered, logs] = await withCapturedLogs(() =>
+    const [offered, logs] = await withInfoLevelLogs(() =>
       offeredByAdapter({ kex: [] }),
     );
     expect(offered.filter((name) => /25519/i.test(name))).toEqual([]);

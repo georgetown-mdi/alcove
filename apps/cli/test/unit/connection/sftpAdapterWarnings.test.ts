@@ -289,15 +289,12 @@ describe("the recovered-session line, held session", () => {
     expect(message).not.toContain("0 further mid-exchange re-dial");
   });
 
-  test("names the mode switch as the real fix and the poll interval as conditional", () => {
-    const message = sessionRecoveredHeldWarning(1, 3);
-    expect(message).toContain(
-      "--connection-per-poll, which dials a fresh session each poll cycle " +
-        "instead of holding one, is the real fix for that case",
-    );
-    expect(message).toContain(
-      "a longer poll interval (--polling-frequency) helps only if the server " +
-        "is instead reacting to how often this exchange queries it",
+  test("states the condition, the re-dials left, and the mode switch, in that order", () => {
+    expect(sessionRecoveredHeldWarning(1, 3)).toBe(
+      "The SFTP session dropped mid-exchange and was transparently " +
+        "re-dialed; the exchange continues. 2 further mid-exchange re-dials " +
+        "are allowed by max_reconnect_attempts=3 before the exchange fails. " +
+        "If the server limits session length, use --connection-per-poll.",
     );
   });
 });
@@ -340,14 +337,13 @@ describe("the idle boundary that closed nothing", () => {
     );
   });
 
-  test("the release that ended no transport has no count and names the ssh2 changelog", () => {
+  test("the release that ended no transport has no count", () => {
     // The one degraded outcome with no run total, so it has no pivot to swing on.
     expect(idleReleaseDidNotCloseWarning()).toBe(
       "The connection-per-poll idle release did not close the SFTP session " +
         "and its transport is still writable, which the ssh2 client's end() " +
         "should have ended: the session may still be live and held across " +
-        "this idle gap, which is the one thing this mode exists to prevent. " +
-        "Check the ssh2 changelog.",
+        "this idle gap, which is the one thing this mode exists to prevent.",
     );
   });
 });

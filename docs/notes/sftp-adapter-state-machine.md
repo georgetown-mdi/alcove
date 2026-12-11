@@ -152,7 +152,7 @@ anything, so a held-session run records nothing here rather than recording a
 no-op outcome. What each outcome is reached by, and what session it leaves the
 poll loop, is specified in
 [FILE_SYNC.md](../spec/FILE_SYNC.md#session-lifetime-across-an-idle-boundary);
-what each one counts, charges and warns is a row in the trigger table in
+what each one counts, charges and logs is a row in the trigger table in
 [SFTP_SESSION_RECOVERY.md](../spec/SFTP_SESSION_RECOVERY.md#what-the-accounting-counts).
 
 Two facts the partition makes visible that scattered control flow could not:
@@ -290,6 +290,7 @@ warn stream -- a shape that had already produced one copy spelled with its sense
 inverted relative to the rest. `pacedWarn` takes the caller's own running total
 for that condition rather than keeping a tally of its own, so every stream is
 paced on exactly the number its message quotes and the two cannot drift apart.
+`pacedInfo` applies the same cadence to the streams logged at info level.
 
 One outcome is unpaced by design. The degraded tail where the release's own
 `end()` left the transport still writable is the one outcome with no run total,
@@ -346,7 +347,7 @@ reason measured during implementation:
 - INV-L1 shipped as a structural property with per-cause test pins rather than as
   the proposed sum check, which measurement showed to be an identity of the
   ledger.
-- The one degraded release tail with no run total warns unpaced.
+- The one degraded release tail with no run total is logged unpaced.
 
 ## See also
 

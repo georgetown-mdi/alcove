@@ -10,6 +10,28 @@ import {
 import type { FileDropConnectionConfig } from "../../src/config/connection";
 import { sizedControlName } from "../../src/connection/fileSyncNames";
 import { makeMockClient, type MockClientOptions } from "./support";
+import { withCapturedLogs, type LogEntry } from "../../src/testing";
+import logLibrary from "loglevel";
+
+// Observing a line below WARN needs the root level raised to "trace" and the
+// connection built inside the capture at a verbosity that admits the level
+// (1 for DEBUG, 0 for INFO): a named logger is never more verbose than the root.
+export async function withCapturedLines(
+  level: "DEBUG" | "INFO",
+  fn: () => void | Promise<void>,
+): Promise<LogEntry[]> {
+  const prevLevel = logLibrary.getLevel();
+  logLibrary.setLevel("trace");
+  try {
+    const [, logs] = await withCapturedLogs(
+      async () => fn(),
+      (captured) => captured === level,
+    );
+    return logs;
+  } finally {
+    logLibrary.setLevel(prevLevel);
+  }
+}
 
 // The poll/ack/seq counters live on the connection's composed FileSyncMessageLoop;
 // the white-box pokes that read or set them reach through it. conn.seq is a
@@ -44,12 +66,13 @@ export async function makeConnectedConn(
     timeToLiveMs: number;
     inactivityTimeoutMs: number;
     joinerRecoveryMs: number;
+    verbose: number;
   }>,
 ): Promise<FileSyncConnection> {
   const conn = new FileSyncConnection(client, {
     pollingFrequency: opts?.pollingFrequency ?? 10,
     timeToLive: new Date(Date.now() + (opts?.timeToLiveMs ?? 5_000)),
-    verbose: -1,
+    verbose: opts?.verbose ?? -1,
     ...(opts?.joinerRecoveryMs !== undefined
       ? { joinerRecoveryMs: opts.joinerRecoveryMs }
       : {}),

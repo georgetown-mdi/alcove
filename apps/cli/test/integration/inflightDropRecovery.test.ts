@@ -14,6 +14,7 @@ import { startInProcessSftpServer } from "../sftpServer";
 import type { InProcessSftpServer } from "../sftpServer/types";
 import { inProcessOnly } from "../sftpBackendGate";
 import { connectParty, type ConnectedParty } from "../sftpServer/connectParty";
+import { withInfoLevelLogs } from "../loggingTestSupport";
 
 // A partner server that drops the SFTP session cleanly while a HIGH-LEVEL
 // ssh2-sftp-client operation (get, the put family, delete, rename, exists) is in
@@ -171,21 +172,18 @@ inProcessOnly(
       const controls = party.srv.sessionControls;
       controls.resetHandshakeCount();
 
-      const [, logs] = await withCapturedLogs(
-        async () => {
-          for (const cutPoint of CUT_POINTS) {
-            // The cut: the server ends the SSH connection as the cutPoint'th
-            // further opcode is dispatched, which for a read of this size is
-            // inside the READ run rather than at its edges.
-            controls.dropActiveAfterOps(cutPoint);
-            const read = await party.adapter.get(remoteFile, {
-              maxBytes: READ_CAP_BYTES,
-            });
-            expect(read).toHaveLength(TRANSFER_BYTES);
-          }
-        },
-        (level) => level === "WARN" || level === "ERROR",
-      );
+      const [, logs] = await withInfoLevelLogs(async () => {
+        for (const cutPoint of CUT_POINTS) {
+          // The cut: the server ends the SSH connection as the cutPoint'th
+          // further opcode is dispatched, which for a read of this size is
+          // inside the READ run rather than at its edges.
+          controls.dropActiveAfterOps(cutPoint);
+          const read = await party.adapter.get(remoteFile, {
+            maxBytes: READ_CAP_BYTES,
+          });
+          expect(read).toHaveLength(TRANSFER_BYTES);
+        }
+      });
 
       // Each cut cost exactly one re-dial, and each re-dial exactly one further
       // SSH session: no dial was spent on one a stale event failed, so none left a

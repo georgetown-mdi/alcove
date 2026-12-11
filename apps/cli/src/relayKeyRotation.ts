@@ -194,7 +194,6 @@ export function logRotatedRelayKey(
   registrar: RelayRegistrar,
   log: {
     info: (m: string) => void;
-    warn: (m: string) => void;
     error: (m: string) => void;
   },
 ): boolean {
@@ -205,7 +204,7 @@ export function logRotatedRelayKey(
   }
   log.info(relayRegistrationNotice(registrar, result.outcome));
   if (result.clearError !== undefined)
-    log.warn(
+    log.info(
       `the ${keyStoreWords(result.keyStoreKind).noun} still records the ` +
         "registration as unconfirmed, so the next run confirms it again " +
         "before it dials: " +

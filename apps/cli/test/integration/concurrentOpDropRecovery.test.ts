@@ -11,6 +11,7 @@ import type { InProcessSftpServer } from "../sftpServer/types";
 import { inProcessOnly } from "../sftpBackendGate";
 import { connectParty, type ConnectedParty } from "../sftpServer/connectParty";
 import { waitFor } from "../support";
+import { withInfoLevelLogs } from "../loggingTestSupport";
 
 // A partner-side drop tears every operation the adapter has on the wire, not
 // just the one whose recovery re-dial runs. The adapter issues concurrent
@@ -815,39 +816,32 @@ inProcessOnly(
       const controls = party.srv.sessionControls;
       controls.resetHandshakeCount();
 
-      const [outcome, logs] = await withCapturedLogs(
-        async () => {
-          const torn = await plantDeletables(party, "straddle", FAN_OUT_FILES);
-          controls.dropActiveAfterOps(1);
-          // Issued, then the boundary, in one turn: the release reaches the front
-          // of an idle transition queue in this same tick and reads the fan
-          // outstanding, so it is the held-boundary placement rather than a close.
-          const settledTorn = Promise.allSettled(
-            torn.map((target) => party.adapter.delete(target)),
-          );
-          const held = party.adapter.releaseForIdle();
-          const tornOutcomes = await settledTorn;
-          await held;
-          const afterTheTornFan = {
-            counted: party.adapter.midExchangeReconnectCount,
-            handshakes: controls.handshakeCount(),
-            heldBoundaries: party.adapter.heldBoundaryCount,
-          };
+      const [outcome, logs] = await withInfoLevelLogs(async () => {
+        const torn = await plantDeletables(party, "straddle", FAN_OUT_FILES);
+        controls.dropActiveAfterOps(1);
+        // Issued, then the boundary, in one turn: the release reaches the front
+        // of an idle transition queue in this same tick and reads the fan
+        // outstanding, so it is the held-boundary placement rather than a close.
+        const settledTorn = Promise.allSettled(
+          torn.map((target) => party.adapter.delete(target)),
+        );
+        const held = party.adapter.releaseForIdle();
+        const tornOutcomes = await settledTorn;
+        await held;
+        const afterTheTornFan = {
+          counted: party.adapter.midExchangeReconnectCount,
+          handshakes: controls.handshakeCount(),
+          heldBoundaries: party.adapter.heldBoundaryCount,
+        };
 
-          // With the wire empty, this boundary is the release's own to close.
-          await party.adapter.releaseForIdle();
-          const fresh = await plantDeletables(
-            party,
-            "afterIdle",
-            FAN_OUT_FILES,
-          );
-          const settledFresh = await Promise.allSettled(
-            fresh.map((target) => party.adapter.delete(target)),
-          );
-          return { tornOutcomes, afterTheTornFan, settledFresh };
-        },
-        (level) => level === "WARN" || level === "ERROR",
-      );
+        // With the wire empty, this boundary is the release's own to close.
+        await party.adapter.releaseForIdle();
+        const fresh = await plantDeletables(party, "afterIdle", FAN_OUT_FILES);
+        const settledFresh = await Promise.allSettled(
+          fresh.map((target) => party.adapter.delete(target)),
+        );
+        return { tornOutcomes, afterTheTornFan, settledFresh };
+      });
 
       expect(outcome.tornOutcomes.filter(stalled)).toEqual([]);
       expect(

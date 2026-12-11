@@ -19,6 +19,7 @@ import {
   HTTP_ERROR_PAGE,
   type PeerAnswer,
 } from "./peerIdentification";
+import { withInfoLevelLogs } from "../loggingTestSupport";
 
 // The non-SSH-answer diagnosis on the dials that run over the test SFTP server:
 // the connect loop and the connection-per-poll cycle-start re-dial. They are
@@ -245,15 +246,12 @@ test(
     conn.on("error", () => {});
     try {
       await conn.open(configFor(endpoint, remote));
-      const [, logs] = await withCapturedLogs(
-        async () => {
-          await adapter.releaseForIdle();
-          endpoint.intercept((socket) => socket.end(HTTP_ERROR_PAGE));
-          await expect(adapter.ensureConnected()).resolves.toBe(false);
-          await expect(adapter.ensureConnected()).resolves.toBe(false);
-        },
-        (level) => level === "WARN" || level === "ERROR",
-      );
+      const [, logs] = await withInfoLevelLogs(async () => {
+        await adapter.releaseForIdle();
+        endpoint.intercept((socket) => socket.end(HTTP_ERROR_PAGE));
+        await expect(adapter.ensureConnected()).resolves.toBe(false);
+        await expect(adapter.ensureConnected()).resolves.toBe(false);
+      });
       const redialLines = logs
         .map((entry) => entry.message)
         .filter((message) => message.includes("ephemeral SFTP re-dial failed"));

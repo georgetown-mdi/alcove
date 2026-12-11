@@ -6,7 +6,6 @@ import {
   FileSyncConnection,
   TransportOperationStalledError,
 } from "@alcove/core";
-import { withCapturedLogs } from "@alcove/core/testing";
 
 import { startInProcessSftpServer } from "../sftpServer";
 import { serverAuth } from "../sftpServer/testContext";
@@ -20,6 +19,7 @@ import {
 import type { KexPrimitive } from "../../src/connection/sftpKexCapability";
 import { inProcessOnly } from "../sftpBackendGate";
 import { waitFor } from "../support";
+import { withInfoLevelLogs } from "../loggingTestSupport";
 
 // A live connection-per-poll exchange whose partner's SFTP endpoint changes its
 // key-exchange policy underneath it: it accepts the exchange's opening
@@ -192,41 +192,38 @@ inProcessOnly(
       });
       await Promise.all([sender.synchronize(), receiver.synchronize()]);
 
-      const [outcome, logs] = await withCapturedLogs(
-        async () => {
-          receiver.start();
-          // Cycle at least once through the relay first, so what the flip
-          // interrupts is a poll loop that was dialing this endpoint happily.
-          // Waited out as a re-dial whose own SSH_MSG_KEXINIT the relay
-          // DECODED rather than as one it merely accepted: a dial that completes
-          // its handshake is the one whose offer can be read at all.
-          const offersBeforeStart = relay.offers.length;
-          await waitFor(() => relay.offers.length > offersBeforeStart, {
-            what: "a cycle-start re-dial's own SSH_MSG_KEXINIT through the relay",
-          });
-          const offersUpToTheFlip = relay.offers.slice();
+      const [outcome, logs] = await withInfoLevelLogs(async () => {
+        receiver.start();
+        // Cycle at least once through the relay first, so what the flip
+        // interrupts is a poll loop that was dialing this endpoint happily.
+        // Waited out as a re-dial whose own SSH_MSG_KEXINIT the relay
+        // DECODED rather than as one it merely accepted: a dial that completes
+        // its handshake is the one whose offer can be read at all.
+        const offersBeforeStart = relay.offers.length;
+        await waitFor(() => relay.offers.length > offersBeforeStart, {
+          what: "a cycle-start re-dial's own SSH_MSG_KEXINIT through the relay",
+        });
+        const offersUpToTheFlip = relay.offers.slice();
 
-          const flippedAt = Date.now();
-          relay.pointAt(restricted);
-          await waitFor(() => failures.length > 0, {
-            what: "the exchange to end",
-            timeoutMs: 30_000,
-          });
-          const endedAfterMs = Date.now() - flippedAt;
-          const dialsMeetingTheFlip = restricted.connections();
-          // A poll loop that had merely skipped the cycle would dial again on
-          // the next tick; several ticks fit in this wait.
-          await new Promise((resolve) => setTimeout(resolve, 500));
-          return {
-            endedAfterMs,
-            dialsMeetingTheFlip,
-            dialsAfterTheEnd: restricted.connections() - dialsMeetingTheFlip,
-            offersUpToTheFlip,
-            cycleStartRedials: offersUpToTheFlip.length - offersBeforeStart,
-          };
-        },
-        (level) => level === "WARN" || level === "ERROR",
-      );
+        const flippedAt = Date.now();
+        relay.pointAt(restricted);
+        await waitFor(() => failures.length > 0, {
+          what: "the exchange to end",
+          timeoutMs: 30_000,
+        });
+        const endedAfterMs = Date.now() - flippedAt;
+        const dialsMeetingTheFlip = restricted.connections();
+        // A poll loop that had merely skipped the cycle would dial again on
+        // the next tick; several ticks fit in this wait.
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        return {
+          endedAfterMs,
+          dialsMeetingTheFlip,
+          dialsAfterTheEnd: restricted.connections() - dialsMeetingTheFlip,
+          offersUpToTheFlip,
+          cycleStartRedials: offersUpToTheFlip.length - offersBeforeStart,
+        };
+      });
 
       // The exchange ended, once, with the diagnostic the operator can act on:
       // the missing primitive and its remedy, over ssh2's own account of the
@@ -346,57 +343,53 @@ inProcessOnly(
       });
       await Promise.all([sender.synchronize(), receiver.synchronize()]);
 
-      const [delivered, logs] = await withCapturedLogs(
-        async () => {
-          receiver.start();
-          const dialsBefore = relay.accepted();
-          await waitFor(() => relay.accepted() > dialsBefore, {
-            what: "a cycle-start re-dial through the relay",
+      const [delivered, logs] = await withInfoLevelLogs(async () => {
+        receiver.start();
+        const dialsBefore = relay.accepted();
+        await waitFor(() => relay.accepted() > dialsBefore, {
+          what: "a cycle-start re-dial through the relay",
+          timeoutMs: 30_000,
+        });
+
+        relay.pointAt(restricted);
+        // More than one cycle has to meet the flipped policy: a single one
+        // could be an exchange that ended, and what this measures is a loop
+        // still ticking after the refusal. Counted as offers the restricted
+        // listener received, since a dial that offered nothing was not refused.
+        const offersRefused = (): number =>
+          relay.dials.filter(
+            (dial) =>
+              dial.upstreamPort === restricted.port && dial.offer !== undefined,
+          ).length;
+        // An exchange ended here leaves nothing to wait for, so report what
+        // ended it rather than spending the whole bound on a tick that cannot
+        // come.
+        const unlessEnded = (met: () => boolean) => (): boolean => {
+          if (failures.length > 0) throw failures[0] as Error;
+          return met();
+        };
+        await waitFor(
+          unlessEnded(() => offersRefused() >= 2),
+          {
+            what: "two cycles refused by the flipped policy",
             timeoutMs: 30_000,
-          });
+          },
+        );
+        relay.pointAt(srv.handle);
 
-          relay.pointAt(restricted);
-          // More than one cycle has to meet the flipped policy: a single one
-          // could be an exchange that ended, and what this measures is a loop
-          // still ticking after the refusal. Counted as offers the restricted
-          // listener received, since a dial that offered nothing was not refused.
-          const offersRefused = (): number =>
-            relay.dials.filter(
-              (dial) =>
-                dial.upstreamPort === restricted.port &&
-                dial.offer !== undefined,
-            ).length;
-          // An exchange ended here leaves nothing to wait for, so report what
-          // ended it rather than spending the whole bound on a tick that cannot
-          // come.
-          const unlessEnded = (met: () => boolean) => (): boolean => {
-            if (failures.length > 0) throw failures[0] as Error;
-            return met();
-          };
-          await waitFor(
-            unlessEnded(() => offersRefused() >= 2),
-            {
-              what: "two cycles refused by the flipped policy",
-              timeoutMs: 30_000,
-            },
-          );
-          relay.pointAt(srv.handle);
-
-          let received: unknown;
-          receiver.once("data", (data: unknown) => (received = data));
-          await sender.send({ message: "past the refused cycles" });
-          await waitFor(
-            unlessEnded(() => received !== undefined),
-            {
-              what: "the message sent past the refused cycles",
-              timeoutMs: 30_000,
-            },
-          );
-          receiver.stop();
-          return received;
-        },
-        (level) => level === "WARN" || level === "ERROR",
-      );
+        let received: unknown;
+        receiver.once("data", (data: unknown) => (received = data));
+        await sender.send({ message: "past the refused cycles" });
+        await waitFor(
+          unlessEnded(() => received !== undefined),
+          {
+            what: "the message sent past the refused cycles",
+            timeoutMs: 30_000,
+          },
+        );
+        receiver.stop();
+        return received;
+      });
 
       // The exchange rode the refusals out and delivered on a session dialed
       // after them; nothing reached the caller.
@@ -412,7 +405,7 @@ inProcessOnly(
       );
       expect(refused.length).toBeGreaterThanOrEqual(2);
       for (const entry of refused) {
-        expect(entry.level).toBe("WARN");
+        expect(entry.level).toBe("INFO");
         expect(entry.message).toContain(
           "skipping this poll cycle and retrying on the next tick",
         );
@@ -465,21 +458,17 @@ inProcessOnly(
         ...OPERATOR_WITHHELD_X25519,
       });
 
-      const [outcome, logs] = await withCapturedLogs(
-        async () => {
-          await adapter.releaseForIdle();
-          relay.pointAt(restricted);
-          const refused = await adapter.ensureConnected();
-          const closedWhenRefused = socketBeneath()?.closed;
-          relay.pointAt(srv.handle);
-          const redialed = await adapter.ensureConnected();
-          const rootListed =
-            redialed &&
-            Array.isArray(await adapter.list(srv.handle.remoteRoot));
-          return { refused, closedWhenRefused, redialed, rootListed };
-        },
-        (level) => level === "WARN" || level === "ERROR",
-      );
+      const [outcome, logs] = await withInfoLevelLogs(async () => {
+        await adapter.releaseForIdle();
+        relay.pointAt(restricted);
+        const refused = await adapter.ensureConnected();
+        const closedWhenRefused = socketBeneath()?.closed;
+        relay.pointAt(srv.handle);
+        const redialed = await adapter.ensureConnected();
+        const rootListed =
+          redialed && Array.isArray(await adapter.list(srv.handle.remoteRoot));
+        return { refused, closedWhenRefused, redialed, rootListed };
+      });
 
       // The refusal skipped its cycle and was reported only once the connection
       // it opened had closed, so the next dial met no close still to come. That

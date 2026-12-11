@@ -522,7 +522,6 @@ describe("a registrar that does not answer", () => {
     const errors: string[] = [];
     logRotatedRelayKey(result, registrar, {
       info: () => {},
-      warn: () => {},
       error: (m) => errors.push(m),
     });
     return {

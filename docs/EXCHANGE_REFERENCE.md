@@ -958,7 +958,7 @@ The TURN and WebSocket relays this party may use, among your own [`turn`](#conne
 
 - **How an entry matches a url.** An entry matches a TURN or WebSocket relay url whose host it matches, ignoring letter case and a trailing dot, on the port it names when it names one. A url that names no port is on its scheme's default port: 3478 for `turn:`, 5349 for `turns:`, and 443 for `wss:`. A host entry matches the `turn:` and `turns:` forms of that host and every `transport`. No name is resolved: an entry naming an address does not match a url naming a host. An entry with a scheme, a user, a path, or a port outside 1 to 65535 is refused at parse.
 - **What it decides.** A CLI run lists only the TURN and WebSocket relay urls an entry names, so it allocates on, presents its credential to, and enrolls at the `registrar` of only the relays the setting keeps. An invitation it creates names only the url-only `turn` entries and the `websocket_relay` the setting keeps. An empty list keeps no relay. STUN servers are not relays, and the setting does not change them.
-- **When it keeps no relay.** A run whose every TURN url the setting leaves out continues without a relay and warns, naming the urls left out and the remedy: add the host of a relay to the setting, or remove it. Where the connection lists no `stun` url, the warning also names the default STUN server.
+- **When it keeps no relay.** A run whose every TURN url the setting leaves out continues without a relay and logs a line naming the urls left out and the remedy: add the host of a relay to the setting, or remove it. The line is informational where the connection lists a `stun` url. Where it lists none, the line is a warning that also names the default STUN server.
 - **What it does not decide.** It does not filter your partner's candidates: your partner's side can still connect through a relay the setting leaves out, and that relay then learns your network address. A run registers its rotated relay key at your own [`relay_registrar`](#connectionrelay_registrar) whatever the setting keeps.
 - **What it reports.** Each run states the relay urls it keeps and the ones it leaves out. The review before you accept an invitation into a configuration that sets it marks each of the invitation's relay urls `kept by connection.allowed_relays` or `left out by connection.allowed_relays`. [`alcove doctor relay`](CLI.md#checking-the-relay-of-a-webrtc-exchange) contacts no relay it leaves out, and names each as left out.
 - **When a run does not connect.** The failure names the relay urls the setting left out and the remedy: add a host both sides can reach, or remove the setting ([CLI.md](CLI.md#when-a-webrtc-exchange-does-not-connect)).
@@ -1158,9 +1158,9 @@ It is a local choice: the two parties may set it differently. The rendezvous wai
 Some SFTP servers accept the client's disconnect and then leave the connection half-open. In both session modes, past a short fixed teardown bound, Alcove closes the connection from this side and the command finishes normally. At the end of a run you may see, at most once:
 
 - An informational line naming what left the connection open and stating that this side closed it. It changes neither the results nor the exit code.
-- A warning in its place when this side could not close it either. The connection is then left to the operating system and the command may not exit on its own.
+- A warning in its place when this side could not close it either, or an informational line when this build has no way to close it. The connection is then left to the operating system and the command may not exit on its own.
 
-Neither is the mid-exchange release warning `connection_per_poll` can draw, which names an idle boundary in the middle of an exchange. Specified in [SFTP_SESSION_RECOVERY.md](spec/SFTP_SESSION_RECOVERY.md#sftp-mid-exchange-session-recovery).
+Neither is the mid-exchange release line `connection_per_poll` can draw, which names an idle boundary in the middle of an exchange. Specified in [SFTP_SESSION_RECOVERY.md](spec/SFTP_SESSION_RECOVERY.md#sftp-mid-exchange-session-recovery).
 
 #### Message filenames
 
@@ -1272,7 +1272,7 @@ For the SFTP channel this map is **not** a verbatim passthrough: it is filtered 
 - `strictVendor` -- ssh2's server-vendor strictness toggle.
 - `algorithms` -- accepted, but filtered to its `cipher`, `hmac`, `kex`, and `compress` sub-categories; the `serverHostKey` sub-category is dropped, as host-key-type negotiation is a host-key-trust decision and not operator-overridable here.
 
-Any other key is ignored, with a warning naming it. That includes `readyTimeout`, which Alcove sets from [`connection.options.server_connect_timeout_ms`](#shared-options) and applies again to the subsystem-open phase that follows authentication.
+Any other key is ignored, with an informational line naming it. That includes `readyTimeout`, which Alcove sets from [`connection.options.server_connect_timeout_ms`](#shared-options) and applies again to the subsystem-open phase that follows authentication.
 
 #### Key-exchange algorithms and the host's crypto provider
 
@@ -1280,9 +1280,9 @@ Alcove withholds from its SSH key-exchange offer every algorithm built on a prim
 
 The narrowing also applies to `algorithms.kex` set here:
 
-- If some listed algorithms survive, the rest are dropped with a warning naming how many and why.
+- If some listed algorithms survive, the rest are dropped with an informational line naming how many and why.
 - If **none** survives, the connection is refused with an error. List at least one available algorithm, or remove the setting.
-- An **empty** list means "algorithms unspecified": Alcove warns and offers the defaults minus the unavailable ones.
+- An **empty** list means "algorithms unspecified": Alcove logs an informational line and offers the defaults minus the unavailable ones.
 
 A server that accepts only algorithms this host cannot perform, such as one restricted to `curve25519-sha256` reached from a host without X25519, fails at the first attempt with an error naming the missing primitive. The remedy is a key exchange enabled server-side, or a different host. [`max_reconnect_attempts`](#shared-options) is not spent on it, and under [`connection_per_poll`](#sftp-only-options) the exchange ends at that cycle with the same error.
 
@@ -1778,7 +1778,7 @@ A step may produce `null` to signal that the record has no valid value for this 
 
 The `split_on` function produces `set<string>` instead of a single `string`, so the field holds several candidate values. Each value is a separate PSI entry for the row, and every entry keeps the row's identifier, so a match resolves back to the source row.
 
-**Cross-product**: a linkage key over several fan-out fields matches on the cartesian product of their values; a `split_on` on both `first_name` and `last_name` with two parts each produces four key strings per row. The count is capped at the width the agreed terms declare for that key: 20 candidate values for each element that splits, multiplied together. A row over the cap sits that key's round out, as a row with no value does, remains eligible for later keys, and draws a warning; a round names the first few dropped rows and then one line with that key's totals. The cap and its arithmetic: [FAN_OUT_MATCHING.md](spec/FAN_OUT_MATCHING.md#fan-out-matching-multi-value-key-candidates).
+**Cross-product**: a linkage key over several fan-out fields matches on the cartesian product of their values; a `split_on` on both `first_name` and `last_name` with two parts each produces four key strings per row. The count is capped at the width the agreed terms declare for that key: 20 candidate values for each element that splits, multiplied together. A row over the cap sits that key's round out, as a row with no value does, remains eligible for later keys, and draws an informational line; a round names the first few dropped rows and then one line with that key's totals. The cap and its arithmetic: [FAN_OUT_MATCHING.md](spec/FAN_OUT_MATCHING.md#fan-out-matching-multi-value-key-candidates).
 
 **Either linkage strategy**: fan-out runs under [`cascade`](#linkage_termslinkage_strategy) and `single-pass` with the same table on the same rows; each strategy keeps its own disclosure. A key whose element splits costs 20 toward the single-pass dataset ceiling in place of 1; a fan-out in your own `standardization` multiplies the record count you declare instead ([FAN_OUT_MATCHING.md](spec/FAN_OUT_MATCHING.md#the-width-bound-a-per-key-candidate-cap-the-terms-declare)). The count-only algorithm [`psi-c`](#linkage_termsalgorithm) counts a key element's fan-out, every record sending the key's declared width in encrypted values on both sides, and refuses a fan-out in a party's own `standardization` when that party prepares its data and again when the exchange starts. `deduplicate: true` on both parties does not ([`linkage_terms.deduplicate`](#linkage_termsdeduplicate)).
 

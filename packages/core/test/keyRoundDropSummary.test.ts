@@ -114,7 +114,7 @@ const refusingPsiEngine = (): PsiEngine => ({
 afterEach(() => vi.restoreAllMocks());
 
 test("a run that drops every row reports a few of them and one summary", async () => {
-  const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+  const info = vi.spyOn(logger, "info").mockImplementation(() => {});
   const [connInitiator, connResponder] = createMessagePipe();
   const [initiator, responder] = await Promise.all([
     runExchange(
@@ -145,7 +145,7 @@ test("a run that drops every row reports a few of them and one summary", async (
   expect(initiator.associationTable).toEqual([[], []]);
   expect(responder.associationTable).toEqual([[], []]);
 
-  const drops = warn.mock.calls
+  const drops = info.mock.calls
     .map((call) => call[0] as string)
     .filter((message) => message.includes('key "firstName"'));
   const perRow = drops.filter((message) => message.startsWith("row "));
@@ -162,7 +162,7 @@ test("a run that drops every row reports a few of them and one summary", async (
 });
 
 test("a run that throws still summarizes each round it opened, once", async () => {
-  const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+  const info = vi.spyOn(logger, "info").mockImplementation(() => {});
   const [connInitiator, connResponder] = createMessagePipe();
   const outcomes = await Promise.allSettled([
     runExchange(
@@ -196,7 +196,7 @@ test("a run that throws still summarizes each round it opened, once", async () =
     expect((outcome as PromiseRejectedResult).reason).toBe(engineFailure);
   }
 
-  const drops = warn.mock.calls
+  const drops = info.mock.calls
     .map((call) => call[0] as string)
     .filter((message) => message.includes('key "firstName"'));
   expect(drops.filter((message) => message.startsWith("row "))).toHaveLength(
@@ -212,8 +212,8 @@ test("a summary line the sink refuses costs no other round its close", async () 
   // A sink that throws where the run's rounds are closed sits on the exception
   // path out of a failing PSI phase: it must neither become the failure the
   // caller sees nor stop the rounds behind it from stating their totals.
-  const warn = vi
-    .spyOn(logger, "warn")
+  const info = vi
+    .spyOn(logger, "info")
     .mockImplementation((...args: unknown[]) => {
       if ((args[0] as string).startsWith('key "firstName"'))
         throw new Error("the diagnostic sink refused this line");
@@ -261,7 +261,7 @@ test("a summary line the sink refuses costs no other round its close", async () 
     expect((outcome as PromiseRejectedResult).reason).toBe(engineFailure);
   }
 
-  const summaries = warn.mock.calls
+  const summaries = info.mock.calls
     .map((call) => call[0] as string)
     .filter((message) => message.includes("rows dropped"));
   // Both parties reached the refused first-key summary and stated the second

@@ -255,16 +255,14 @@ export function relaysLeftOutWarning(
   return builtInStun ? `${warning} ${BUILT_IN_STUN_DISCLOSURE}` : warning;
 }
 
-/** The warning line emitted when the signaling socket is plaintext (see below). */
+/** The info line logged when the signaling socket is plaintext (see below). */
 export const PLAINTEXT_SIGNALING_WARNING =
   "this webrtc connection sets `secure: false`, so signaling runs over a " +
   "plain `ws:` socket: the rendezvous ids derived from the invitation " +
   "secret, both parties' session descriptions, and the candidate addresses " +
   "they gather all cross the network in the clear, disclosing each party's " +
   "network location to anything on the path and letting it disrupt the " +
-  "rendezvous. No exchange content is disclosed. The two parties " +
-  "authenticate each other directly and the data channel is encrypted end " +
-  "to end regardless. Omit `secure` or set it to true to use TLS, which is " +
+  "rendezvous. Omit `secure` or set it to true to use TLS, which is " +
   "the default; leave it false only for a broker you reach without a " +
   "network in between, such as one on the same machine.";
 
@@ -587,16 +585,16 @@ export const WEBRTC_BROKER_PATH_REFUSED =
  * `key` needs no equivalent refusal: it cannot appear on an invitation
  * endpoint and is encoded as a query parameter.
  *
- * A location that resolves to plaintext warns rather than refuses, here
- * because this is the one place the choice becomes a socket the run will
- * dial; what that discloses is recorded in docs/CLI.md.
+ * A location that resolves to plaintext is logged at info rather than
+ * refused, here because this is the one place the choice becomes a socket the
+ * run will dial; what that discloses is recorded in docs/CLI.md.
  *
  * @throws {UsageError} if the configured port is not a dialable 1-65535 value,
  *   or if `host` or `path` has a shape that could move the authority.
  */
 export function brokerLocationFromConnection(
   server: WebRTCConnectionConfig["server"],
-  warn: (message: string) => void = (message) => log.warn(message),
+  inform: (message: string) => void = (message) => log.info(message),
 ): BrokerLocation {
   const secure = server.secure ?? true;
   // The connection schema admits port 0 (an OS-assigned ephemeral port) because
@@ -613,8 +611,8 @@ export function brokerLocationFromConnection(
   if (moved === "host") throw new UsageError(WEBRTC_BROKER_HOST_REFUSED);
   if (moved === "path") throw new UsageError(WEBRTC_BROKER_PATH_REFUSED);
   // Past the refusals, so a connection that fails to resolve at all gets its
-  // refusal alone rather than a warning about a socket nothing will dial.
-  if (!secure) warn(PLAINTEXT_SIGNALING_WARNING);
+  // refusal alone rather than a line about a socket nothing will dial.
+  if (!secure) inform(PLAINTEXT_SIGNALING_WARNING);
   return {
     host: server.host,
     port: server.port ?? (secure ? 443 : 80),
@@ -903,6 +901,19 @@ export function incomingCheckVerification(): Pick<
   return { sped: true, dtls: { protocolVersions: ["1.2", "1.3"] } };
 }
 
+/** Where {@link buildPeerConfiguration} logs its lines, at their levels. */
+export interface PeerConfigurationNotices {
+  /** A line that stays a warning. */
+  warn(message: string): void;
+  /** A line logged at info. */
+  info(message: string): void;
+}
+
+const SILENT_PEER_CONFIGURATION_NOTICES: PeerConfigurationNotices = {
+  warn: () => {},
+  info: () => {},
+};
+
 /**
  * The configuration object the peer connection is constructed with, and the
  * point the no-servers warning is emitted from.
@@ -921,14 +932,19 @@ export function incomingCheckVerification(): Pick<
  */
 export function buildPeerConfiguration(
   iceServers: Array<RTCIceServer> | undefined,
-  warn: (message: string) => void = (message) => log.warn(message),
+  notices: PeerConfigurationNotices = log,
   relaysLeftOut: ReadonlyArray<string> = [],
 ): WeriftPeerConfiguration {
   const noServers = iceServers === undefined || iceServers.length === 0;
   const relaysEmptied =
     relaysLeftOut.length > 0 && !(iceServers ?? []).some(listsTurnUrl);
-  if (relaysEmptied) warn(relaysLeftOutWarning(relaysLeftOut, noServers));
-  else if (noServers) warn(NO_ICE_SERVERS_WARNING);
+  if (relaysEmptied) {
+    const line = relaysLeftOutWarning(relaysLeftOut, noServers);
+    // With no servers the line also gives the built-in STUN disclosure, which
+    // stays at warn as NO_ICE_SERVERS_WARNING does.
+    if (noServers) notices.warn(line);
+    else notices.info(line);
+  } else if (noServers) notices.warn(NO_ICE_SERVERS_WARNING);
   return noServers
     ? incomingCheckVerification()
     : {
@@ -1333,9 +1349,13 @@ async function openRendezvous(
   };
   const buildPeer = async (
     servers: Array<RTCIceServer> | undefined,
-    warn?: (message: string) => void,
+    notices?: PeerConfigurationNotices,
   ): Promise<RTCPeerConnection> => {
-    const configuration = buildPeerConfiguration(servers, warn, relaysLeftOut);
+    const configuration = buildPeerConfiguration(
+      servers,
+      notices,
+      relaysLeftOut,
+    );
     return peerConnectionFactory === undefined
       ? await defaultPeerConnection(configuration)
       : peerConnectionFactory(configuration);
@@ -1438,7 +1458,7 @@ async function openRendezvous(
           );
         } else if (!unreachableReported) {
           unreachableReported = true;
-          log.warn(
+          log.info(
             `${sanitizeErrorForDisplay(err)}; trying again until the wait ` +
               "for the partner ends",
           );
@@ -1472,8 +1492,11 @@ async function openRendezvous(
     previous: NextAttempt | undefined,
   ): Promise<AttemptOutcome> => {
     const servers = await serversForAttempt(attempt, previous?.reason);
-    // The first build already warned about the same configured list.
-    const peer = await buildPeer(servers, attempt === 0 ? undefined : () => {});
+    // The first build already logged the same configured list.
+    const peer = await buildPeer(
+      servers,
+      attempt === 0 ? undefined : SILENT_PEER_CONFIGURATION_NOTICES,
+    );
     const negotiation = new Negotiation({
       peer,
       role,
@@ -1826,7 +1849,7 @@ class Negotiation {
       this.fail(error);
       return;
     }
-    log.warn(
+    log.info(
       `${sanitizeErrorForDisplay(error)}; starting a new connection attempt`,
     );
     this.endUnmet({ cause: "signaling-dropped" });
@@ -1884,7 +1907,7 @@ class Negotiation {
     }
     const diagnosis = await this.iceDiagnosis(summary);
     if (this.settled) return;
-    log.warn(
+    log.info(
       `${sanitizeErrorForDisplay(diagnosis)}; starting a new connection attempt`,
     );
     this.endUnmet({ cause: "channel-not-opened" });

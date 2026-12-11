@@ -3135,7 +3135,7 @@ function keyStringFanOutCapRefusal(
 // integers and the key path locates the offender, so it echoes neither a local
 // value nor the partner's free text, like the two cap refusals around it.
 //
-// A declared fan-out producer takes the warned drop at this same bound instead;
+// A declared fan-out producer takes the logged drop at this same bound instead;
 // what separates them is that the drop is the fan-out rules' own normative
 // exceedance behavior, while every candidate a fuzzy element declares is one the
 // consent surface states matches independently.
@@ -3183,7 +3183,7 @@ function keyStringLengthCapRefusal(
  * What one row contributes to a key's round once its candidates cross
  * {@link MAX_ASSEMBLED_KEY_LENGTH_PER_ROW} as they accumulate: nothing for that
  * key (`drop`, the exceedance behavior the declared fan-out producers'
- * width bound specifies, warned and leaving the row eligible for later keys), or
+ * width bound specifies, logged and leaving the row eligible for later keys), or
  * an ended exchange (`refuse`).
  */
 type AccumulationFate = "drop" | "refuse";
@@ -3599,7 +3599,7 @@ function dropRowFromKeyRound(
   reason: string,
 ): null {
   if (chargeKeyRoundRowLine(tally))
-    logger.warn(
+    logger.info(
       `row ${index}, key "${redactAndSanitizeForDisplay(key.name)}": ` +
         `${reason}, so the record contributes no value to this key's round ` +
         "and remains eligible for later keys",
@@ -3621,14 +3621,14 @@ function summarizeKeyRoundDrops(
     "; each contributes no value to this key's round and remains eligible " +
     "for later keys";
   if (pending.sinceLastSummary === undefined)
-    logger.warn(
+    logger.info(
       `key "${escapedName}": ${pending.total} rows dropped from this key's ` +
         `round, ${pending.beyondIndividualLines} of them beyond ` +
         `the ${MAX_ROW_LINES_PER_KEY_ROUND} reported individually` +
         eligibility,
     );
   else
-    logger.warn(
+    logger.info(
       `key "${escapedName}": ${pending.sinceLastSummary} ` +
         "further rows dropped from this key's round since its last summary, " +
         `${pending.total} in total` +
@@ -3801,7 +3801,7 @@ function planKeyRead(
  * field value set is empty (the `NULL`/absent realization), or a candidate set a
  * function in {@link FAN_OUT_FUNCTION_NAMES} expanded exceeds the width the key
  * declares ({@link declaredKeyWidth}) or a magnitude bound on the key strings one
- * row builds, which is dropped the same way and warned.
+ * row builds, which is dropped the same way and logged.
  * Otherwise it returns the deduplicated cross-product across the elements'
  * candidate values -- one entry per distinct combination, and a set of more than
  * one entry is a fan-out (docs/spec/FAN_OUT_MATCHING.md, Fan-out matching).

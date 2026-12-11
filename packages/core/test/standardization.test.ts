@@ -2435,8 +2435,9 @@ describe("buildKeyStrings", () => {
   test("a row at the width bound keeps every candidate", () => {
     // The bound's lower side: a record realizing exactly
     // FAN_OUT_CANDIDATES_PER_ELEMENT candidate values contributes all of them and is
-    // not warned about.
+    // neither dropped nor warned about.
     const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const dataset = makeDataset({
       last_name: Array.from(
         { length: FAN_OUT_CANDIDATES_PER_ELEMENT },
@@ -2448,15 +2449,16 @@ describe("buildKeyStrings", () => {
     expect(built?.size).toBe(FAN_OUT_CANDIDATES_PER_ELEMENT);
     expect(built?.has("NAME019750716")).toBe(true);
     expect(warn).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
   });
 
   test("a row one candidate over the width bound sits the key round out", () => {
     // The bound's upper side: the record contributes NOTHING to this key rather
     // than a truncated candidate set, exactly as an absent value does, and the
-    // drop is warned. By design, it is not a run refusal -- a partner-authored
+    // drop is logged. By design, it is not a run refusal -- a partner-authored
     // delimiter that shatters one local value must not end the exchange
     // (docs/spec/FAN_OUT_MATCHING.md, The width bound).
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const dataset = makeDataset({
       last_name: Array.from(
         { length: FAN_OUT_CANDIDATES_PER_ELEMENT + 1 },
@@ -2465,8 +2467,8 @@ describe("buildKeyStrings", () => {
       date_of_birth: "19750716",
     });
     expect(buildKeyStrings(key, dataset, 0)).toBeNull();
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toMatch(/realizes 21 candidate values/);
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(info.mock.calls[0][0]).toMatch(/realizes 21 candidate values/);
   });
 
   test("the width bound counts the assembled set, not the raw candidates", () => {
@@ -2483,14 +2485,14 @@ describe("buildKeyStrings", () => {
   test("a fan-out too wide to assemble drops the row instead of refusing", () => {
     // MAX_KEY_STRINGS_PER_ROW is a resource refusal on the cross-product, and it
     // stays unreachable through fan-out: a fanning row above it is dropped and
-    // warned like any other over-width row, so a partner cannot end the exchange
+    // logged like any other over-width row, so a partner cannot end the exchange
     // by authoring a delimiter that shatters one local value.
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const wide = Array.from({ length: 33 }, (_unused, i) => `V${i}`);
     const dataset = makeDataset({ last_name: wide, date_of_birth: wide });
     expect(buildKeyStrings(key, dataset, 0)).toBeNull();
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toMatch(
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(info.mock.calls[0][0]).toMatch(
       /expands into 1089 key-string combinations/,
     );
   });
@@ -2501,6 +2503,7 @@ describe("buildKeyStrings", () => {
     // MAX_KEY_CANDIDATE_WIDTH, so the key is refused where the width is derived
     // rather than at a row that realized it.
     const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const dataset = makeDataset({
       last_name: "ABCDEFGH",
       first_name: "JKLMNOPQ",
@@ -2515,6 +2518,7 @@ describe("buildKeyStrings", () => {
     };
     expect(() => buildKeyStrings(fuzzyKey, dataset, 0)).toThrow(UsageError);
     expect(warn).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
   });
 
   // --- multiplicity no declared producer accounts for ------------------------
@@ -2597,7 +2601,7 @@ describe("buildKeyStrings", () => {
     // The row cannot reach a strategy at all -- assembling its cross-product is
     // what the cap exists to prevent -- so the fail-closed answer here is the
     // refusal the cap already raises, never the drop.
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     expect(() =>
       withUnlistedFanOutFunctions(() => {
         const wide = Array.from({ length: 33 }, (_unused, i) => `V${i}`);
@@ -2605,14 +2609,14 @@ describe("buildKeyStrings", () => {
         return buildKeyStrings(key, dataset, 0);
       }),
     ).toThrow(UsageError);
-    expect(warn).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
   });
 
   test("the unlisted-producer stand-in is restored by a throwing body", () => {
     // The stand-in moves the compile-time capture, and the refusal above leaves
     // it through a throw, so a step compiled afterwards must still see the
     // declared producer -- otherwise every later drop silently becomes a refusal.
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     expect(() =>
       withUnlistedFanOutFunctions(() => {
         throw new UsageError("refused inside the stand-in");
@@ -2621,7 +2625,7 @@ describe("buildKeyStrings", () => {
     const wide = Array.from({ length: 33 }, (_unused, i) => `V${i}`);
     const dataset = makeDataset({ last_name: wide, date_of_birth: wide });
     expect(buildKeyStrings(key, dataset, 0)).toBeNull();
-    expect(warn).toHaveBeenCalledTimes(1);
+    expect(info).toHaveBeenCalledTimes(1);
   });
 
   test("a nested call restores its caller's override, not the full list", () => {
@@ -2912,20 +2916,20 @@ describe("buildKeyStrings", () => {
     );
 
   test("a row whose key strings would hold too many bytes is dropped for a declared fan-out", () => {
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const dataset = makeDataset({
       last_name: wideAndLong(),
       date_of_birth: "19750716",
     });
     expect(buildKeyStrings(key, dataset, 0)).toBeNull();
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toMatch(
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(info.mock.calls[0][0]).toMatch(
       /assembles 4198392 characters of key strings/,
     );
   });
 
   test("the same row refuses the run when no declared producer expanded it", () => {
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     let raised: unknown;
     try {
       withUnlistedFanOutFunctions(() => {
@@ -2942,7 +2946,7 @@ describe("buildKeyStrings", () => {
     expect((raised as UsageError).message).toMatch(
       /linkage_keys\[1\] assembles 4198392 characters of key strings/,
     );
-    expect(warn).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
   });
 
   // 1024 distinct candidates whose lengths, replicated across the row's key
@@ -2957,6 +2961,7 @@ describe("buildKeyStrings", () => {
 
   test("a row assembling exactly the byte cap builds", () => {
     const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const built = withUnlistedFanOutFunctions(() =>
       buildKeyStrings(
         key,
@@ -2970,8 +2975,9 @@ describe("buildKeyStrings", () => {
       ),
     );
     expect(built?.size).toBe(1024);
-    // The only warning is the candidate cap's advisory, which is not a fate: the
+    // The only line is the candidate cap's advisory, which is not a fate: the
     // row assembled every one of its key strings.
+    expect(info).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0][0]).toMatch(
       /cross-product produced 1024 key strings/,
@@ -2979,7 +2985,7 @@ describe("buildKeyStrings", () => {
   });
 
   test("one code unit past the byte cap refuses, and drops for a declared fan-out", () => {
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     let raised: unknown;
     try {
       withUnlistedFanOutFunctions(() =>
@@ -2999,13 +3005,13 @@ describe("buildKeyStrings", () => {
       /linkage_keys\[1\] assembles 4194305 characters of key strings/,
     );
 
-    warn.mockClear();
+    info.mockClear();
     const dataset = makeDataset({
       last_name: atByteCap(1),
       date_of_birth: "19750716",
     });
     expect(buildKeyStrings(key, dataset, 0)).toBeNull();
-    expect(warn.mock.calls[0][0]).toMatch(
+    expect(info.mock.calls[0][0]).toMatch(
       /assembles 4194305 characters of key strings/,
     );
   });
@@ -3020,9 +3026,9 @@ describe("buildKeyStrings", () => {
       ),
       date_of_birth: "9".repeat(4096),
     });
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     expect(buildKeyStrings(key, makeDataset(wideAndHeavy()), 0)).toBeNull();
-    expect(warn.mock.calls[0][0]).toMatch(
+    expect(info.mock.calls[0][0]).toMatch(
       /expands into 2000 key-string combinations/,
     );
 
@@ -3056,7 +3062,7 @@ describe("buildKeyStrings", () => {
     // accumulate into one set the ceiling reads only once the last exists. A
     // declared producer expanded the values the amplifier runs over, so the
     // row drops for this key even though the amplifier crosses the ceiling.
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const cell = Array.from({ length: 1000 }, (_unused, i) =>
       String(i).padStart(3, "0"),
     ).join(",");
@@ -3080,8 +3086,8 @@ describe("buildKeyStrings", () => {
         1,
       ),
     ).toBeNull();
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toMatch(
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(info.mock.calls[0][0]).toMatch(
       /row 0, key "LN\+DOB": accumulates \d+ characters of candidate values as a step runs over the values this key's declared fan-out expands/,
     );
   });
@@ -3093,7 +3099,7 @@ describe("buildKeyStrings", () => {
     // The multiplicity it is amplifying is the FIELD's declared `split_on`, so
     // the row takes that producer's drop here exactly as it would at the
     // assembled limbs.
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const amplify = {
       function: "replace_regex",
       params: { pattern: "a*", replacement: "x".repeat(800) },
@@ -3112,8 +3118,8 @@ describe("buildKeyStrings", () => {
         1,
       ),
     ).toBeNull();
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toMatch(
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(info.mock.calls[0][0]).toMatch(
       /accumulates \d+ characters of candidate values across the key's elements/,
     );
   });
@@ -3133,7 +3139,7 @@ describe("buildKeyStrings", () => {
         params: { pattern: "a*", replacement: "x".repeat(500) },
       },
     ];
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     expect(
       buildKeyStrings(
         amplifyingKey(amplifyingSteps()),
@@ -3141,9 +3147,9 @@ describe("buildKeyStrings", () => {
         0,
       ),
     ).toBeNull();
-    expect(warn.mock.calls[0][0]).toContain("characters of candidate values");
-    expect(warn.mock.calls[0][0]).toContain("row 0");
-    expect(warn.mock.calls[0][0]).not.toContain("S3CRET");
+    expect(info.mock.calls[0][0]).toContain("characters of candidate values");
+    expect(info.mock.calls[0][0]).toContain("row 0");
+    expect(info.mock.calls[0][0]).not.toContain("S3CRET");
 
     // The same shape refused, which is the other fate this boundary takes: the
     // producer expanding the cell is unlisted, so the crossing ends the
@@ -3249,7 +3255,7 @@ describe("buildKeyStrings", () => {
   };
 
   test("elements binding one large field are held to the row's total, not each element's", () => {
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     expect(
       buildKeyStrings(
         manyElements,
@@ -3260,13 +3266,13 @@ describe("buildKeyStrings", () => {
       ),
     ).toBeNull();
     const dropped = Number(
-      /accumulates (\d+) characters/.exec(warn.mock.calls[0][0])?.[1],
+      /accumulates (\d+) characters/.exec(info.mock.calls[0][0])?.[1],
     );
     expect(dropped).toBeGreaterThan(4_194_304);
     // Above what any one element retains, which is what makes the total the
     // row's rather than the offending element's.
     expect(dropped).toBeGreaterThan(10 * 409_400);
-    expect(warn.mock.calls[0][0]).not.toContain("S3CRET");
+    expect(info.mock.calls[0][0]).not.toContain("S3CRET");
   });
 
   test("the same row's refusal names the element it was accumulating at", () => {
@@ -3339,7 +3345,7 @@ describe("buildKeyStrings", () => {
   const dobKey = { name: "DOB", elements: [{ field: "date_of_birth" }] };
 
   test("a declared fan-out crossing as it expands drops the row for that key", () => {
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const dataset = makeDataset({
       last_name: tokenCell(1443),
       date_of_birth: "19750716",
@@ -3353,13 +3359,13 @@ describe("buildKeyStrings", () => {
         1,
       ),
     ).toBeNull();
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toMatch(
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(info.mock.calls[0][0]).toMatch(
       /accumulates 4197212 characters of candidate values as a step runs over the values this key's declared fan-out expands/,
     );
     // Neither the row's own token nor the bytes the transform derived from it.
-    expect(warn.mock.calls[0][0]).not.toContain(String.fromCodePoint(0x4e00));
-    expect(warn.mock.calls[0][0]).not.toContain("y".repeat(10));
+    expect(info.mock.calls[0][0]).not.toContain(String.fromCodePoint(0x4e00));
+    expect(info.mock.calls[0][0]).not.toContain("y".repeat(10));
     // The row sits out this key's round alone.
     expect(buildKeyStrings(dobKey, dataset, 0, false, 2)).toEqual(
       new Set(["19750716"]),
@@ -3367,7 +3373,7 @@ describe("buildKeyStrings", () => {
   });
 
   test("a declared fan-out expansion exactly at the cap builds", () => {
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     expect(
       buildKeyStrings(
         amplifyingKey(splitRetainingSteps()),
@@ -3380,11 +3386,11 @@ describe("buildKeyStrings", () => {
         1,
       ),
     ).toEqual(new Set([`${collapsedCandidate.repeat(2)}19750716`]));
-    expect(warn).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
   });
 
   test("the same crossing from an unlisted producer refuses", () => {
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     let raised: unknown;
     try {
       withUnlistedFanOutFunctions(() =>
@@ -3406,7 +3412,7 @@ describe("buildKeyStrings", () => {
     expect((raised as UsageError).message).toMatch(
       /accumulated 4197212 characters of candidate values from row 0 of your data \(linkage_keys\[1\]\.elements\[0\]\)/,
     );
-    expect(warn).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
   });
 
   test("a listed producer's crossing refuses when an unlisted one expanded the row", () => {
@@ -3416,7 +3422,7 @@ describe("buildKeyStrings", () => {
     // two fates differ on the row's own provenance alone -- here the field's
     // standardization, compiled with nothing listed, expanding the row before the
     // element's declared producers charge anything.
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const steps = splitRetainingSteps();
     const unlistedField = withUnlistedFanOutFunctions(() =>
       makeDataset({
@@ -3434,7 +3440,7 @@ describe("buildKeyStrings", () => {
     expect((raised as UsageError).message).toMatch(
       /accumulated 4197212 characters of candidate values from row 0/,
     );
-    expect(warn).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
 
     expect(
       buildKeyStrings(
@@ -3448,7 +3454,7 @@ describe("buildKeyStrings", () => {
         1,
       ),
     ).toBeNull();
-    expect(warn).toHaveBeenCalledTimes(1);
+    expect(info).toHaveBeenCalledTimes(1);
   });
 
   // The row's aggregate charge, which no one step is expanding: distinct
@@ -3466,14 +3472,14 @@ describe("buildKeyStrings", () => {
   const secondElementPair = () => ["9".repeat(4096), "8".repeat(4096)];
 
   test("an aggregate crossing on a declared fan-out row drops it for that key", () => {
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const dataset = makeDataset({
       last_name: ceilingCandidates(1023),
       date_of_birth: secondElementPair(),
     });
     expect(buildKeyStrings(key, dataset, 0, false, 1)).toBeNull();
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toMatch(
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(info.mock.calls[0][0]).toMatch(
       /accumulates 4198400 characters of candidate values across the key's elements/,
     );
     // The row sits out this key's round alone.
@@ -3483,7 +3489,7 @@ describe("buildKeyStrings", () => {
   });
 
   test("the same aggregate crossing refuses when an unlisted producer expanded the row", () => {
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     let raised: unknown;
     try {
       withUnlistedFanOutFunctions(() =>
@@ -3505,7 +3511,7 @@ describe("buildKeyStrings", () => {
     expect((raised as UsageError).message).toMatch(
       /accumulated 4198400 characters of candidate values from row 0 of your data \(linkage_keys\[1\]\.elements\[1\]\)/,
     );
-    expect(warn).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
   });
 
   test("an aggregate crossing before any element fanned out still drops", () => {
@@ -3514,14 +3520,14 @@ describe("buildKeyStrings", () => {
     // producer the key DECLARES rather than one the row has been observed to
     // run, so a crossing this early takes the identical fate -- which is the
     // whole point of deciding it before the elements run.
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const dataset = makeDataset({
       last_name: ceilingCandidates(1025),
       date_of_birth: "19750716",
     });
     expect(buildKeyStrings(key, dataset, 0, false, 1)).toBeNull();
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toMatch(
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(info.mock.calls[0][0]).toMatch(
       /accumulates 4198400 characters of candidate values across the key's elements/,
     );
     // The row sits out this key's round alone.
@@ -3555,7 +3561,7 @@ describe("buildKeyStrings", () => {
   });
 
   test("a declared fan-out row takes the drop wherever the crossing lands", () => {
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     // 1025 ceiling-sized candidates cross the cap; 513 of them do not, so a key
     // holding them in one element crosses while that element is still building
     // and a key splitting them across two crosses at the second.
@@ -3577,19 +3583,19 @@ describe("buildKeyStrings", () => {
       ["half_two", "half_one"],
       ["half_one", "short_one", "half_two"],
     ]) {
-      warn.mockClear();
+      info.mockClear();
       expect(
         buildKeyStrings(orderedKey(...fields), dataset, 0, false, 1),
       ).toBeNull();
-      expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn.mock.calls[0][0]).toMatch(
+      expect(info).toHaveBeenCalledTimes(1);
+      expect(info.mock.calls[0][0]).toMatch(
         /accumulates \d+ characters of candidate values/,
       );
     }
   });
 
   test("an unlisted producer's row refuses wherever it sits in the key", () => {
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     // The unlisted producer contributes four characters and expands nothing the
     // crossing is made of: it is the key DECLARING it that fixes the fate, so
     // the element it sits in -- including one the crossing never reaches --
@@ -3607,7 +3613,7 @@ describe("buildKeyStrings", () => {
       ["unlisted", "half_one", "half_two"],
       ["half_one", "unlisted", "half_two"],
     ]) {
-      warn.mockClear();
+      info.mockClear();
       let raised: unknown;
       try {
         buildKeyStrings(orderedKey(...fields), dataset, 0, false, 1);
@@ -3618,7 +3624,7 @@ describe("buildKeyStrings", () => {
       expect((raised as UsageError).message).toMatch(
         /accumulated \d+ characters of candidate values from row 0/,
       );
-      expect(warn).not.toHaveBeenCalled();
+      expect(info).not.toHaveBeenCalled();
     }
   });
 
@@ -3650,22 +3656,22 @@ describe("buildKeyStrings", () => {
     );
 
   test("a declared fan-out row drops wherever the expanding element sits", () => {
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const dataset = inStepDataset();
     for (const key of permutedKeys()) {
-      warn.mockClear();
+      info.mockClear();
       expect(buildKeyStrings(key, dataset, 0, false, 1)).toBeNull();
-      expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn.mock.calls[0][0]).toMatch(
+      expect(info).toHaveBeenCalledTimes(1);
+      expect(info.mock.calls[0][0]).toMatch(
         /accumulates 4197212 characters of candidate values as a step runs over the values this key's declared fan-out expands/,
       );
     }
   });
 
   test("an unlisted producer's in-step crossing refuses wherever it sits", () => {
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     for (const key of permutedKeys()) {
-      warn.mockClear();
+      info.mockClear();
       let raised: unknown;
       try {
         // The element's steps compile on their first use, so the listing the
@@ -3680,7 +3686,7 @@ describe("buildKeyStrings", () => {
       expect((raised as UsageError).message).toMatch(
         /accumulated 4197212 characters of candidate values from row 0/,
       );
-      expect(warn).not.toHaveBeenCalled();
+      expect(info).not.toHaveBeenCalled();
     }
   });
 
@@ -3755,7 +3761,7 @@ describe("buildKeyStrings", () => {
     expect(ELEMENTS_OVER_BUDGET * WORK_PER_ELEMENT).toBeGreaterThan(
       WORK_BUDGET_PER_ROW,
     );
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     let raised: unknown;
     try {
       buildKeyStrings(
@@ -3779,11 +3785,11 @@ describe("buildKeyStrings", () => {
     // Neither this party's value nor the key's partner-authored name.
     expect(message).not.toContain("0".repeat(20));
     expect(message).not.toContain("PARTNER AUTHORED KEY NAME");
-    expect(warn).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
   });
 
   test("a declared fan-out row over the budget drops for that key alone", () => {
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const dataset = makeDataset({
       ...spenderRow(ELEMENTS_OVER_BUDGET),
       last_name: ["SMITH", "JONES"],
@@ -3804,8 +3810,8 @@ describe("buildKeyStrings", () => {
         1,
       ),
     ).toBeNull();
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toMatch(
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(info.mock.calls[0][0]).toMatch(
       /spends \d+ code units of transform work on this key's declared fan-out, more than the 33554432 one row may spend deriving one key/,
     );
     // The row sits out this key's round alone.
@@ -4033,7 +4039,7 @@ describe("buildKeyStrings", () => {
   test(
     "a rescanning replace_regex at the value bound refuses, naming the step",
     () => {
-      const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+      const info = vi.spyOn(logger, "info").mockImplementation(() => {});
       let raised: unknown;
       try {
         buildKeyStrings(
@@ -4062,7 +4068,7 @@ describe("buildKeyStrings", () => {
       expect(message).not.toContain("Gonzalez");
       expect(message).not.toContain("PARTNER AUTHORED KEY NAME");
       expect(message).not.toContain(RESCANNING_PATTERN);
-      expect(warn).not.toHaveBeenCalled();
+      expect(info).not.toHaveBeenCalled();
     },
     SCAN_CROSSING_TEST_TIMEOUT_MS,
   );
@@ -4071,8 +4077,8 @@ describe("buildKeyStrings", () => {
     "a rescanning split_on at the value bound takes its key's drop, naming the step",
     () => {
       // split_on is the declared fan-out producer, so its key's fate at every
-      // limb is the warned drop rather than the refusal.
-      const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+      // limb is the logged drop rather than the refusal.
+      const info = vi.spyOn(logger, "info").mockImplementation(() => {});
       const dataset = makeDataset({
         notes: valueAtTheBound(),
         date_of_birth: "19750716",
@@ -4091,11 +4097,11 @@ describe("buildKeyStrings", () => {
           1,
         ),
       ).toBeNull();
-      expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn.mock.calls[0][0]).toMatch(
+      expect(info).toHaveBeenCalledTimes(1);
+      expect(info.mock.calls[0][0]).toMatch(
         /spends \d+ code units of transform work on this key's declared fan-out, more than the 33554432 one row may spend deriving one key, crossing it while a regular-expression step searched the value \(linkage_keys\[1\]\.elements\[0\]\.transform\[0\], "split_on"\)/,
       );
-      expect(warn.mock.calls[0][0]).not.toContain("Gonzalez");
+      expect(info.mock.calls[0][0]).not.toContain("Gonzalez");
       // The row sits out this key's round alone.
       expect(
         buildKeyStrings(
@@ -4503,7 +4509,7 @@ describe("buildKeyStrings", () => {
     // act on, raised only to stop an expansion that is already decided.
     // Unexported, neither can be caught by type outside the module, and the
     // shapes that raise them return a dropped row rather than propagating.
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     expect(
       buildKeyStrings(
         amplifyingKey(splitRetainingSteps()),
@@ -4516,7 +4522,7 @@ describe("buildKeyStrings", () => {
         1,
       ),
     ).toBeNull();
-    expect(warn).toHaveBeenCalledTimes(1);
+    expect(info).toHaveBeenCalledTimes(1);
 
     const surface: Record<string, unknown> = standardizationModule;
     const exported = Object.entries(surface).flatMap(([name, value]) =>
@@ -4526,11 +4532,12 @@ describe("buildKeyStrings", () => {
     expect(exported).not.toContain("TransformWorkBudgetCrossed");
   });
 
-  test("a partner-authored key name is escaped where a drop is warned", () => {
+  test("a partner-authored key name is escaped where a drop is logged", () => {
     // The one partner-authored text on these paths, at the one sink that passes
     // it along: a name holding CR/LF for log-line spoofing, an ESC that drives
     // ANSI, and a bidi override reaches the operator escaped rather than raw.
     const hostileName = `LN${ESC}[31m\r\nDOB${RLO}`;
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
     expect(
       buildKeyStrings(
@@ -4561,10 +4568,11 @@ describe("buildKeyStrings", () => {
       ),
     );
 
-    expect(warn).toHaveBeenCalledTimes(2);
-    for (const [warned] of warn.mock.calls) {
-      expect(warned).toMatch(PRINTABLE_ASCII);
-      expect(warned).toContain("LN\\x1b[31m\\x0d\\x0aDOB\\u202e");
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+    for (const [logged] of [...info.mock.calls, ...warn.mock.calls]) {
+      expect(logged).toMatch(PRINTABLE_ASCII);
+      expect(logged).toContain("LN\\x1b[31m\\x0d\\x0aDOB\\u202e");
     }
   });
 

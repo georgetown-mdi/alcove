@@ -413,7 +413,7 @@ describe("an operation outstanding across a session transition", () => {
     },
   );
 
-  test("warns and leaves the operation terminal when the owed close never lands", async () => {
+  test("logs and leaves the operation terminal when the owed close never lands", async () => {
     // The assumption the retirement rests on -- that destroying the transport draws
     // the client 'close' -- is read back where it is driven, like its two siblings
     // on this path: a warning naming the checklist, no dial, and the operation's
@@ -426,11 +426,12 @@ describe("an operation outstanding across a session transition", () => {
         socket.destroyed = true;
       });
       const warn = vi.fn();
+      const info = vi.fn();
       const adapter = new SSH2SFTPClientAdapter();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).log = {
         warn,
-        info: vi.fn(),
+        info,
         debug: vi.fn(),
         trace: vi.fn(),
         error: vi.fn(),
@@ -448,8 +449,9 @@ describe("an operation outstanding across a session transition", () => {
       const error = await failing;
       expect((error as { code?: unknown }).code).toBe("ERR_NOT_CONNECTED");
       expect(connect).toHaveBeenCalledTimes(1);
-      expect(warn).toHaveBeenCalledOnce();
-      const message = warn.mock.calls[0][0] as string;
+      expect(warn).not.toHaveBeenCalled();
+      expect(info).toHaveBeenCalledOnce();
+      const message = info.mock.calls[0][0] as string;
       expect(message).toContain("did not close within");
       expect(message).toContain(
         "may not be compatible with the installed SFTP library",
@@ -483,11 +485,9 @@ describe("an operation outstanding across a session transition", () => {
   }
 
   // The retirement's report that it had no lifecycle reading to take, picked out of
-  // the warnings the recovery itself raises alongside it.
-  function unreadableLifecycleWarnings(
-    warn: ReturnType<typeof vi.fn>,
-  ): string[] {
-    return warn.mock.calls
+  // the info lines logged alongside it.
+  function unreadableLifecycleLines(info: ReturnType<typeof vi.fn>): string[] {
+    return info.mock.calls
       .map((call) => call[0] as string)
       .filter((message) =>
         message.includes("Every mid-exchange re-dial on this SFTP connection"),
@@ -503,12 +503,12 @@ describe("an operation outstanding across a session transition", () => {
     const { client, connect, rawClient, socket, dropFromServer } =
       tornOnEndClient(wrapperMethods());
     withoutClientOn(rawClient);
-    const warn = vi.fn();
+    const info = vi.fn();
     const adapter = new SSH2SFTPClientAdapter();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).log = {
-      warn,
-      info: vi.fn(),
+      warn: vi.fn(),
+      info,
       debug: vi.fn(),
       trace: vi.fn(),
       error: vi.fn(),
@@ -523,7 +523,7 @@ describe("an operation outstanding across a session transition", () => {
     expect(connect).toHaveBeenCalledTimes(2);
     expect(socket.destroy).toHaveBeenCalledOnce();
     expect(adapter.midExchangeReconnectCount).toBe(1);
-    const lostReading = unreadableLifecycleWarnings(warn);
+    const lostReading = unreadableLifecycleLines(info);
     expect(lostReading).toHaveLength(1);
     // A latency cost only, so it says the exchange still completes rather than
     // borrowing the terminal failures' "not compatible".
@@ -577,12 +577,12 @@ describe("an operation outstanding across a session transition", () => {
     const { client, connect, rawClient, dropFromServer } =
       tornOnEndClient(wrapperMethods());
     withoutClientOn(rawClient);
-    const warn = vi.fn();
+    const info = vi.fn();
     const adapter = new SSH2SFTPClientAdapter();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).log = {
-      warn,
-      info: vi.fn(),
+      warn: vi.fn(),
+      info,
       debug: vi.fn(),
       trace: vi.fn(),
       error: vi.fn(),
@@ -599,7 +599,7 @@ describe("an operation outstanding across a session transition", () => {
 
     expect(connect).toHaveBeenCalledTimes(3);
     expect(adapter.midExchangeReconnectCount).toBe(2);
-    expect(unreadableLifecycleWarnings(warn)).toHaveLength(1);
+    expect(unreadableLifecycleLines(info)).toHaveLength(1);
   });
 
   test("a Client with no EventEmitter surface at all is refused at connect", async () => {
@@ -704,10 +704,11 @@ describe("an operation outstanding across a session transition", () => {
     const { client, connect, rawClient, state, landed } =
       landedOnTearClient(wrapperMethods());
     const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
-    const warn = vi.fn();
+    const info = vi.fn();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).log = {
-      warn,
+      warn: vi.fn(),
+      info,
       trace: vi.fn(),
       error: vi.fn(),
       debug: vi.fn(),
@@ -733,7 +734,7 @@ describe("an operation outstanding across a session transition", () => {
     expect(connect).toHaveBeenCalledTimes(1);
     expect(adapter.reconnectCount).toBe(0);
     expect(adapter.midExchangeReconnectCount).toBe(0);
-    expect(warn).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
   });
 
   test("an idle boundary reached while a rename re-issue's probe is on the wire holds the session, and the landed rename resolves as landed", async () => {
@@ -1025,10 +1026,11 @@ describe("an operation outstanding across a session transition", () => {
     const { client, connect, rawClient, landed } =
       landedOnTearClient(wrapperMethods());
     const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
-    const warn = vi.fn();
+    const info = vi.fn();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).log = {
-      warn,
+      warn: vi.fn(),
+      info,
       trace: vi.fn(),
       error: vi.fn(),
       debug: vi.fn(),
@@ -1051,7 +1053,7 @@ describe("an operation outstanding across a session transition", () => {
     expect(connect).toHaveBeenCalledTimes(1);
     expect(adapter.reconnectCount).toBe(0);
     expect(adapter.midExchangeReconnectCount).toBe(0);
-    expect(warn).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
   });
 
   test("an operation issued while the release was still QUEUED behind another transition is likewise not torn", async () => {
@@ -1462,10 +1464,11 @@ describe("an operation outstanding across a session transition", () => {
       throw new Error("socket already destroyed");
     });
     const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
-    const warn = vi.fn();
+    const info = vi.fn();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).log = {
-      warn,
+      warn: vi.fn(),
+      info,
       trace: vi.fn(),
       error: vi.fn(),
       debug: vi.fn(),
@@ -1485,7 +1488,7 @@ describe("an operation outstanding across a session transition", () => {
     expect(connect).toHaveBeenCalledTimes(2);
     expect(adapter.reconnectCount).toBe(1);
     expect(adapter.midExchangeReconnectCount).toBe(1);
-    expect(warn).toHaveBeenCalledWith(
+    expect(info).toHaveBeenCalledWith(
       expect.stringContaining("dropped mid-exchange"),
     );
   });
@@ -1503,10 +1506,11 @@ describe("an operation outstanding across a session transition", () => {
       // clears the session: the assumption the release reads back and raises on.
       sock.destroy = vi.fn();
       const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
-      const warn = vi.fn();
+      const info = vi.fn();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).log = {
-        warn,
+        warn: vi.fn(),
+        info,
         trace: vi.fn(),
         error: vi.fn(),
         debug: vi.fn(),
@@ -1530,7 +1534,7 @@ describe("an operation outstanding across a session transition", () => {
       expect(connect).toHaveBeenCalledTimes(2);
       expect(adapter.reconnectCount).toBe(1);
       expect(adapter.midExchangeReconnectCount).toBe(1);
-      expect(warn).toHaveBeenCalledWith(
+      expect(info).toHaveBeenCalledWith(
         expect.stringContaining("dropped mid-exchange"),
       );
     } finally {
@@ -1548,10 +1552,11 @@ describe("an operation outstanding across a session transition", () => {
     // counters nor the operator.
     const { client, state, rawClient } = ephemeralClient(wrapperMethods());
     const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
-    const warn = vi.fn();
+    const info = vi.fn();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).log = {
-      warn,
+      warn: vi.fn(),
+      info,
       trace: vi.fn(),
       error: vi.fn(),
       debug: vi.fn(),
@@ -1584,7 +1589,7 @@ describe("an operation outstanding across a session transition", () => {
 
     expect(adapter.reconnectCount).toBe(1);
     expect(adapter.midExchangeReconnectCount).toBe(1);
-    expect(warn).toHaveBeenCalledWith(
+    expect(info).toHaveBeenCalledWith(
       expect.stringContaining("dropped mid-exchange"),
     );
   });
@@ -1600,10 +1605,11 @@ describe("an operation outstanding across a session transition", () => {
       throw new Error("socket already destroyed");
     });
     const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
-    const warn = vi.fn();
+    const info = vi.fn();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).log = {
-      warn,
+      warn: vi.fn(),
+      info,
       trace: vi.fn(),
       error: vi.fn(),
       debug: vi.fn(),
@@ -1626,7 +1632,7 @@ describe("an operation outstanding across a session transition", () => {
 
     expect(adapter.reconnectCount).toBe(1);
     expect(adapter.midExchangeReconnectCount).toBe(1);
-    expect(warn).toHaveBeenCalledWith(
+    expect(info).toHaveBeenCalledWith(
       expect.stringContaining("dropped mid-exchange"),
     );
   });

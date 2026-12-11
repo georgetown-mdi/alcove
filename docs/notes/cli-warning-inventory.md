@@ -5,7 +5,7 @@ title: "CLI Warning Inventory"
 # CLI warning inventory: every site where the CLI warns
 
 _Status: open.
-Every disposition below is a proposal: no CLI warning has changed, and none changes before the proposals are weighed.
+The rows listed under [Applied](#applied) are in effect; every other disposition below is still a proposal, and none changes before the proposals are weighed.
 The test is the one [warning-inventory.md](warning-inventory.md) applies to the web app, read for a terminal ([The test this inventory applies](#the-test-this-inventory-applies)).
 The console's frame around a relayed line, row E5a of that note, is audited here ([The console's relayed-warning frame](#the-consoles-relayed-warning-frame-row-e5a)).
 See [docs/notes/README.md](README.md)._
@@ -36,6 +36,19 @@ Line numbers are as of staging `9c5213f3d` and move with any edit above them.
   Every other row shows on the terminal only.
 - The four default flows measured for the web note ([The default flows, measured](warning-inventory.md#the-default-flows-measured)) relayed no CLI warning event: the two warnings the console flows showed, E22 and E5c, are the console's own.
   No CLI flow was measured for this note.
+
+## Applied
+
+These rows are in effect as proposed, at every site the row lists:
+
+- Kept as warnings, unchanged: L24, L33, L34, L63, L65, L66, L67, L72, L74, L75, L96, L97, L104, L105, L106 and L107.
+- Shortened, still warnings: L79.
+- Information: L39, L73, L80, L81, L82, L85, L86, L87, L91, L92, L94, L95, L98, L100 and L102.
+- Shortened, now information: L83 and L88.
+- Debug: L42 and L93.
+- L90 in part: the line is information where the run still has STUN or TURN servers. Where it has none, the same line also states L89's built-in STUN disclosure, so it stays a warning with L89.
+
+No other row has changed: the rows the console relays, the rows held for a decision, and the rows with a site under the command, configuration and protocol modules are as they were.
 
 ## How the sites were found
 

@@ -367,7 +367,7 @@ describe("session transitions", () => {
       internals.session.beginClose();
       internals.forceCloseAbandonedTeardown();
 
-      expect(adapterLog(adapter).warn).toHaveBeenCalledWith(
+      expect(adapterLog(adapter).info).toHaveBeenCalledWith(
         expect.stringContaining(
           "not compatible with the installed SFTP library",
         ),
@@ -651,7 +651,7 @@ describe("session transitions", () => {
     }
   });
 
-  test("both cycle-boundary signals pace their declined-wait warning, on their own counts", async () => {
+  test("both cycle-boundary signals pace their declined-wait line, on their own counts", async () => {
     // Core drives ensureConnected and releaseForIdle once each per poll cycle, and
     // one stuck transition declines both of them every cycle for as long as it
     // holds, so each line follows the cadence a chronic condition already gets
@@ -684,18 +684,19 @@ describe("session transitions", () => {
       await vi.advanceTimersByTimeAsync(ACQUIRE_BOUND_MS + 1_000);
       await expect(lastRelease).resolves.toBeUndefined();
 
-      const warned = adapterLog(adapter).warn.mock.calls.flat() as string[];
-      const declinedRedials = warned.filter((line) =>
+      expect(adapterLog(adapter).warn).not.toHaveBeenCalled();
+      const logged = adapterLog(adapter).info.mock.calls.flat() as string[];
+      const declinedRedials = logged.filter((line) =>
         line.includes("SFTP re-dial skipped:"),
       );
-      const declinedReleases = warned.filter((line) =>
+      const declinedReleases = logged.filter((line) =>
         line.includes(
           "The connection-per-poll idle release did not close the SFTP session:",
         ),
       );
       expect(declinedRedials).toHaveLength(2);
       expect(declinedReleases).toHaveLength(2);
-      expect(warned).toHaveLength(4);
+      expect(logged).toHaveLength(4);
       // The number in each escalated line is that path's own total, which is what
       // tells the operator how many cycles the condition has now cost.
       expect(declinedRedials[1]).toContain(

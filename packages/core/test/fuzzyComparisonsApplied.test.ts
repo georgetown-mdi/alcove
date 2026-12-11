@@ -275,6 +275,7 @@ describe("buildKeyStrings: fuzzy fan-out guardrails", () => {
 
   test("the width bound refuses a row the expansion widened past it", () => {
     const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     // Five unlisted candidates crossed with the three an adjacent-years
     // expansion realizes: 15, over the 3 the key's declared width buys it. The
     // row is refused rather than narrowed to a slice of the candidate set the
@@ -293,6 +294,7 @@ describe("buildKeyStrings: fuzzy fan-out guardrails", () => {
       /expands one row into 15 candidate values through fuzzy comparisons, above the 3/,
     );
     expect(warn).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
   });
 
   test("the width refusal names no local value", () => {
@@ -305,11 +307,11 @@ describe("buildKeyStrings: fuzzy fan-out guardrails", () => {
     ).toThrow(/^(?!.*SECRET).*$/s);
   });
 
-  test("a declared fan-out keeps the warned drop at the same bound", () => {
+  test("a declared fan-out keeps the logged drop at the same bound", () => {
     // The two producers take different fates at one bound, so a row a declared
-    // fan-out widened must still be dropped and warned rather than swept into the
+    // fan-out widened must still be dropped and logged rather than swept into the
     // fuzzy refusal beside it.
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const key: LinkageKey = {
       name: "split",
       elements: [
@@ -324,8 +326,8 @@ describe("buildKeyStrings: fuzzy fan-out guardrails", () => {
       (_unused, i) => `V${i}`,
     ).join("/");
     expect(buildKeyStrings(key, datasetOf({ a: parts }), 0)).toBeNull();
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toMatch(/realizes 21 candidate values/);
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(info.mock.calls[0][0]).toMatch(/realizes 21 candidate values/);
   });
 
   test("no warning fires below the threshold", () => {
@@ -835,19 +837,19 @@ describe("buildKeyStrings: the accumulating bound over an expanded element", () 
     vi.spyOn(dataset.getField("date_of_birth") as StandardizedField, "get");
 
   test("a declared fan-out row the expansion pushes past the cap drops before the next element is read", () => {
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const dataset = splitDataset(CROSSING_CELL_TOKENS);
     const laterElement = spyOnLaterElement(dataset);
     expect(buildKeyStrings(expandingKey, dataset, 0, true, 1)).toBeNull();
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toMatch(
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(info.mock.calls[0][0]).toMatch(
       /accumulates \d+ characters of candidate values once this key's fuzzy comparisons expand them/,
     );
     expect(laterElement).not.toHaveBeenCalled();
   });
 
   test("the same crossing refuses when no declared producer accounts for the row", () => {
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     let raised: unknown;
     let laterElement: ReturnType<typeof spyOnLaterElement> | undefined;
     try {
@@ -867,11 +869,11 @@ describe("buildKeyStrings: the accumulating bound over an expanded element", () 
       /declare fuzzy comparisons on fewer of the key's elements/,
     );
     expect(laterElement).not.toHaveBeenCalled();
-    expect(warn).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
   });
 
   test("the crossing row is expanded one value at a time, not in one call", () => {
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const dataset = splitDataset(CROSSING_CELL_TOKENS);
     fuzzyExpansions.count = 0;
     expect(buildKeyStrings(expandingKey, dataset, 0, true, 1)).toBeNull();
@@ -880,7 +882,7 @@ describe("buildKeyStrings: the accumulating bound over an expanded element", () 
     // allocation the charge exists to refuse; only the count separates them.
     expect(fuzzyExpansions.count).toBe(TOKENS_EXPANDED_BEFORE_CROSSING);
     expect(fuzzyExpansions.count).toBeLessThan(CROSSING_CELL_TOKENS);
-    expect(warn).toHaveBeenCalledTimes(1);
+    expect(info).toHaveBeenCalledTimes(1);
   });
 
   test("a row the expansion leaves inside the cap is built through its last element", () => {
@@ -890,13 +892,13 @@ describe("buildKeyStrings: the accumulating bound over an expanded element", () 
     // sit under. This row is still over the ASSEMBLED limbs, which is a drop of
     // their own; what it pins is that the accumulating charge let the second
     // element be read at all.
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const dataset = splitDataset(90);
     const laterElement = spyOnLaterElement(dataset);
     expect(buildKeyStrings(expandingKey, dataset, 0, true, 1)).toBeNull();
     expect(laterElement).toHaveBeenCalled();
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).not.toMatch(/once this key's fuzzy/);
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(info.mock.calls[0][0]).not.toMatch(/once this key's fuzzy/);
   });
 });
 
@@ -952,7 +954,7 @@ describe("buildKeyStrings: a value the declared expansion cannot be applied to",
   }
 
   test("refuses the exchange though the crossing would decide the row first", () => {
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const dates = canonicalDates(NON_CANONICAL_DATE_INDEX + 1);
     dates[NON_CANONICAL_DATE_INDEX] = NON_CANONICAL_DATE;
     const dataset = splitDataset(dates);
@@ -970,18 +972,18 @@ describe("buildKeyStrings: a value the declared expansion cannot be applied to",
     // Read over the whole list before any of it is expanded, so no value's
     // expansion and no crossing precedes the refusal.
     expect(fuzzyExpansions.count).toBe(0);
-    expect(warn).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
   });
 
   test("the same cell without that value drops at a crossing well before it", () => {
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const dataset = splitDataset(canonicalDates(NON_CANONICAL_DATE_INDEX + 1));
     fuzzyExpansions.count = 0;
     expect(buildKeyStrings(datesKey, dataset, 0, true, 0)).toBeNull();
     expect(fuzzyExpansions.count).toBe(DATES_EXPANDED_BEFORE_CROSSING);
     expect(fuzzyExpansions.count).toBeLessThan(NON_CANONICAL_DATE_INDEX);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toMatch(
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(info.mock.calls[0][0]).toMatch(
       /once this key's fuzzy comparisons expand them/,
     );
   });
