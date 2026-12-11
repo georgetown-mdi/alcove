@@ -577,20 +577,21 @@ jobs:
             ghcr.io/georgetown-mdi/alcove@${{ steps.build.outputs.digest }}
 
       # Answers a different question from the signature above -- what the build
-      # consumed, not that this manifest is what the release published -- and is
-      # held somewhere else, so it adds to the Cosign signature rather than
-      # replacing it. Each subject is the same manifest-list digest cosign signs,
-      # and the default image's is the one the launchers job stamps, so one
-      # manifest carries both claims.
-      # The attestation is left in this repository's store rather than
-      # pushed to the registry as an OCI referrer (push-to-registry defaults to
-      # false), so verifying it does not depend on what the registry can hold;
-      # docs/RELEASES.md carries the matching verification command.
+      # consumed, not that this manifest is what the release published -- so it
+      # adds to the Cosign signature rather than replacing it. Each subject is
+      # the same manifest-list digest cosign signs, and the default image's is
+      # the one the launchers job stamps, so one manifest carries both claims.
+      #
+      # Stored twice: in this repository's attestation store, and pushed to
+      # ghcr.io beside the signature, where an admission policy reads it. No
+      # storage record: it needs `artifact-metadata: write`, and nothing reads it.
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ghcr.io/georgetown-mdi/alcove
           subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
 
       - name: Build and push the FIPS variant
         id: build_fips
@@ -625,6 +626,8 @@ jobs:
         with:
           subject-name: ghcr.io/georgetown-mdi/alcove
           subject-digest: ${{ steps.build_fips.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
 
       # The SFTP relay's image, in a ghcr.io package of its own, signed,
       # verified and attested under the same identity as the two above. It
@@ -658,6 +661,8 @@ jobs:
         with:
           subject-name: ghcr.io/georgetown-mdi/alcove-sftp-relay
           subject-digest: ${{ steps.build_sftp_relay.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
 
   # The host-side launchers are handed to an operator as plaintext and pin the
   # image by digest rather than by tag, so a release copy runs exactly the
@@ -754,11 +759,11 @@ jobs:
   # Docker Hub serves the same three images, signed, so a pull from either
   # registry is verified where it is pulled. Each is copied from the manifest
   # ghcr.io received, by the digest the publish job signed and attested, never
-  # rebuilt, and is then signed in place on Docker Hub under the same release
-  # identity. A job of its own, so a failed copy or signature is re-run without
-  # rebuilding or moving the ghcr.io tags.
+  # rebuilt, and is then signed and attested in place on Docker Hub under the
+  # same release identity. A job of its own, so a failed copy, signature or
+  # attestation is re-run without rebuilding or moving the ghcr.io tags.
   dockerhub:
-    name: Copy and sign the images on Docker Hub
+    name: Copy, sign and attest the images on Docker Hub
     needs: [publish, release-line]
     if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-24.04
@@ -766,12 +771,14 @@ jobs:
     # v*.*.* tag can use.
     environment: Release
     # Read access to the ghcr.io package: the copy writes to Docker Hub under
-    # that registry's own token, and nothing here writes to GitHub. The OIDC
-    # token is what the in-place keyless signature is made against, the same
-    # workflow identity the publish job signs under.
+    # that registry's own token. The OIDC token is what the in-place keyless
+    # signature and attestations are made against, the same workflow identity
+    # the publish job signs under. The attest action also writes each
+    # attestation to this repository's attestation store, which it cannot skip.
     permissions:
       packages: read
       id-token: write
+      attestations: write
     env:
       GHCR_REPOSITORY: ghcr.io/georgetown-mdi/alcove
       DOCKERHUB_REPOSITORY: docker.io/gumdi/alcove
@@ -908,6 +915,116 @@ jobs:
             "${DOCKERHUB_REPOSITORY}@${DEFAULT_DIGEST}" \
             "${DOCKERHUB_REPOSITORY}@${FIPS_DIGEST}" \
             "${SFTP_RELAY_DOCKERHUB_REPOSITORY}@${SFTP_RELAY_DIGEST}"; do
+            cosign verify \
+              --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              "${reference}"
+          done
+
+      # Attested in place for the reason each image is signed in place: the
+      # attestation the publish job pushed to ghcr.io is an OCI referrer too.
+      # The same action, the same predicate type and the same workflow identity
+      # as on ghcr.io, under the Docker Hub subject name.
+      - name: Attest the image's build provenance on Docker Hub
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.DOCKERHUB_REPOSITORY }}
+          subject-digest: ${{ needs.publish.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Attest the FIPS variant's build provenance on Docker Hub
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.DOCKERHUB_REPOSITORY }}
+          subject-digest: ${{ needs.publish.outputs.fips_digest }}
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Attest the SFTP relay image's build provenance on Docker Hub
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.SFTP_RELAY_DOCKERHUB_REPOSITORY }}
+          subject-digest: ${{ needs.publish.outputs.sftp_relay_digest }}
+          push-to-registry: true
+          create-storage-record: false
+
+  # Every registry attestation and signature, read back with the commands
+  # docs/RELEASES.md publishes, after the jobs that publish them. No job waits
+  # for this one, so a read-back that fails turns the run red with every image,
+  # tag and later job already published, and stops no push. Each reference
+  # runs `cosign verify-attestation`, then `cosign verify`, against its digest.
+  # Whether `cosign verify` tells the Cosign signature from the provenance
+  # attestation's bundle has not been measured. The images
+  # are public: no registry login, secret or environment, and no write access.
+  # `npm run check:release-signing` holds this shape.
+  verify-registry-attestations:
+    name: Read back the registry attestations and signatures
+    needs: [publish, dockerhub, release-line]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.4
+
+      - name: Verify the attestation and signature on ghcr.io
+        run: |
+          set -euo pipefail
+          reference=ghcr.io/georgetown-mdi/alcove@${{ needs.publish.outputs.digest }}
+          cosign verify-attestation \
+            --type https://slsa.dev/provenance/v1 \
+            --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "${reference}"
+          cosign verify \
+            --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "${reference}"
+
+      - name: Verify the FIPS variant's attestation and signature on ghcr.io
+        run: |
+          set -euo pipefail
+          reference=ghcr.io/georgetown-mdi/alcove@${{ needs.publish.outputs.fips_digest }}
+          cosign verify-attestation \
+            --type https://slsa.dev/provenance/v1 \
+            --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "${reference}"
+          cosign verify \
+            --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "${reference}"
+
+      - name: Verify the SFTP relay image's attestation and signature on ghcr.io
+        run: |
+          set -euo pipefail
+          reference=ghcr.io/georgetown-mdi/alcove-sftp-relay@${{ needs.publish.outputs.sftp_relay_digest }}
+          cosign verify-attestation \
+            --type https://slsa.dev/provenance/v1 \
+            --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "${reference}"
+          cosign verify \
+            --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "${reference}"
+
+      - name: Verify each attestation and signature on Docker Hub
+        run: |
+          set -euo pipefail
+          for reference in \
+            docker.io/gumdi/alcove@${{ needs.publish.outputs.digest }} \
+            docker.io/gumdi/alcove@${{ needs.publish.outputs.fips_digest }} \
+            docker.io/gumdi/alcove-sftp-relay@${{ needs.publish.outputs.sftp_relay_digest }}; do
+            cosign verify-attestation \
+              --type https://slsa.dev/provenance/v1 \
+              --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              "${reference}"
             cosign verify \
               --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
               --certificate-oidc-issuer https://token.actions.githubusercontent.com \
