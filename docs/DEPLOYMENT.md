@@ -728,7 +728,11 @@ On any platform:
 
 The CLI role runs on Kubernetes as a Job: one pod conducts one exchange and exits, and its exit code is the outcome. The manifests below provision the key file once with a Job, then run the exchange on a schedule with a CronJob. The same manifests install as a Helm chart ([Installing with Helm](#installing-with-helm)). The console role is not covered.
 
-**Not yet run on a real cluster.** The manifests are applied on every image change to a local kind cluster under the Pod Security `restricted` profile, once as the image's own user and once as an arbitrary uid with gid 0, on each Kubernetes version below ([TESTING.md](TESTING.md#kubernetes-example-check)). They have not yet been run on OpenShift or on a managed cluster, whose SCC admission and storage they have not met; confirm the key file's mode on yours, as below.
+**Run on kind and on MicroShift.** The manifests are applied on every image change to a local kind cluster under the Pod Security `restricted` profile, once as the image's own user and once as an arbitrary uid with gid 0, on each Kubernetes version below ([TESTING.md](TESTING.md#kubernetes-example-check)).
+
+They were also run once by hand on MicroShift 4.19 (the OKD build, Kubernetes 1.32.8, CRI-O, arm64) under `restricted-v2` with no SCC grant, with an image built from staging after v0.9.0-beta.1: that release does not yet have the numeric `USER` and group-0 ownership these steps rely on. The SFTP and WebRTC exchanges each completed the provisioning Job and a scheduled run, and the chart with `podSecurityContext.fsGroup: null` was admitted and ran.
+
+Not exercised: OpenShift Local itself, a managed cluster, `ClusterImagePolicy` (MicroShift does not serve it), and SELinux labeling (the node's kernel had none). Confirm the key file's mode on your cluster, as below.
 
 #### Versions tested
 
@@ -738,20 +742,21 @@ CI tests the oldest and the newest Kubernetes minor version the Kubernetes proje
 | --- | --- | --- | --- |
 | Kubernetes | 1.35.8 | 2026-12-10 | [run history](https://github.com/georgetown-mdi/alcove/actions/workflows/image_smoke.yaml) |
 | Kubernetes | 1.37.0 | 2026-12-10 | [run history](https://github.com/georgetown-mdi/alcove/actions/workflows/image_smoke.yaml) |
+| MicroShift (OKD) | 4.19, Kubernetes 1.32.8 | - | 2026-12-10, one run by hand, not in CI |
 | OpenShift Local | not yet chosen | - | not yet run |
 
 #### The user the pod runs as
 
 - **Set no `runAsUser`.** The image's `USER` is numeric, `1000:1000`, so a pod with `runAsNonRoot: true` and no `runAsUser` is admitted under the `restricted` profile and runs as uid 1000. A named user would be refused at container start, since the kubelet cannot tell whether a name is root.
 - **OpenShift picks the uid.** Its default `restricted-v2` SCC runs the pod as a uid from the namespace's range, with gid 0. The image's `/work` and home directory belong to group 0 with the owner's permissions, so that uid can write them. An explicit `runAsUser` works the same way; give it `runAsGroup: 0`.
-- **`fsGroup` makes the volumes writable.** Most storage presents a new volume owned by root, and `fsGroup` hands it to that group. The example sets `fsGroup: 1000`, the image's gid. On OpenShift, delete the line: the SCC assigns one from the namespace's range, and refuses a value outside it.
-- **`fsGroupChangePolicy: OnRootMismatch`** applies that ownership only while the volume's top directory does not already have it. With the default, `Always`, the kubelet re-applies group ownership at every pod start, and on a kind `local` volume that left `.alcove.key` at mode `0660` for the next run, which the CLI only warns about ([Key file security](SECURITY_DESIGN.md#key-file-security)); under `OnRootMismatch` it stayed `0600`. Storage drivers apply `fsGroup` differently, so check yours after the second run: its log must not hold the warning `/run/key/.alcove.key has permissions 0660`.
+- **`fsGroup` makes the volumes writable.** Most storage presents a new volume owned by root, and `fsGroup` hands it to that group. The example sets `fsGroup: 1000`, the image's gid. On OpenShift, delete the line: the SCC assigns one from the namespace's range, and refuses a value outside it, as MicroShift's `restricted-v2` refused `fsGroup: 1000`. With the line deleted, the pod writes its volumes only where the storage applies the assigned `fsGroup` or creates writable directories: on a CSI driver with `fsGroupPolicy: None`, the volume stayed root-owned with mode `0755` and the pod could not write it. Set the claims' `storageClassName` to a class whose CSI driver applies `fsGroup`, as one with `fsGroupPolicy: File` did on MicroShift.
+- **`fsGroupChangePolicy: OnRootMismatch`** applies that ownership only while the volume's top directory does not already have it. With the default, `Always`, the kubelet re-applies group ownership at every pod start, and on a kind `local` volume that left `.alcove.key` at mode `0660` for the next run, which the CLI only warns about ([Key file security](SECURITY_DESIGN.md#key-file-security)); under `OnRootMismatch` it stayed `0600`. A CSI driver with `fsGroupPolicy: File` on MicroShift gave the same two results, `0660` under `Always` and `0600` under `OnRootMismatch`. Storage drivers apply `fsGroup` differently, so check yours after the second run: its log must not hold the warning `/run/key/.alcove.key has permissions 0660`.
 
 #### The container's security settings
 
 The pods set the four settings strict cluster baselines ask for, all of which the `restricted` profile and OpenShift's `restricted-v2` SCC admit:
 
-- **`readOnlyRootFilesystem: true`.** A `filedrop` exchange writes only to the paths it is given: the key file's volume, the results folder on the data volume, and the shared folder. It writes nothing under the image's own `/work`, which is the working directory, so every path in the pod's arguments is absolute. It writes nothing under the home directory either, which Alcove uses only to expand a `~` you wrote yourself. An `sftp` or `webrtc` exchange has not yet been run on a read-only root ([TESTING.md](TESTING.md#kubernetes-example-check)).
+- **`readOnlyRootFilesystem: true`.** A `filedrop` exchange writes only to the paths it is given: the key file's volume, the results folder on the data volume, and the shared folder. It writes nothing under the image's own `/work`, which is the working directory, so every path in the pod's arguments is absolute. It writes nothing under the home directory either, which Alcove uses only to expand a `~` you wrote yourself. An `sftp` or `webrtc` exchange ran on a read-only root on MicroShift, not in the kind check ([TESTING.md](TESTING.md#kubernetes-example-check)).
 - **`/tmp` is an `emptyDir`**, the one writable path outside the volumes. `alcove doctor probe` writes the SMB credentials file it hands `smbclient`, and the small files it copies to the share, to a directory it creates under `/tmp` and removes when it finishes ([Checking a network shared folder](CLI.md#checking-a-network-shared-folder)). A `filedrop` exchange and `alcove doctor mount` write nothing there. The volume is memory-backed so the credentials file never reaches the node's disk. Whether `smbclient` itself writes anywhere else under a read-only root has not been measured.
 - **`capabilities: drop: [ALL]`** and **`allowPrivilegeEscalation: false`**, on the container. The CLI needs no capability.
 - **`seccompProfile: RuntimeDefault`**, on the pod.
@@ -793,7 +798,7 @@ What the pod reaches outbound depends on the channel; the full tables are in [Ne
 
 - **`sftp`**: TCP to the SFTP server's host and port, 22 by default, and DNS unless the server is named by address.
 - **`filedrop`**: nothing; the shared folder is a volume.
-- **`webrtc`**: the coordination server over WSS, TCP 443; the STUN server, `stun.l.google.com:19302` unless you set one; the TURN relay; and any other row of [CLI over WebRTC](#cli-over-webrtc) your configuration names, such as a WebSocket relay or a relay registrar.
+- **`webrtc`**: the coordination server over WSS, TCP 443; the STUN server, `stun.l.google.com:19302` unless you set one (a pod on MicroShift reached it over UDP and got an answer); the TURN relay; and any other row of [CLI over WebRTC](#cli-over-webrtc) your configuration names, such as a WebSocket relay or a relay registrar.
 
 A `NetworkPolicy` matches addresses, not names, so an allowlist for a named server is kept up to date by hand.
 
