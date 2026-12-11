@@ -10,7 +10,7 @@ See [docs/notes/README.md](README.md).*
 
 A party waiting through its partner's PSI step used to wait in silence for a time derived from the two parties' counts, 8,439.4 s at the browser's receive ceiling, and a partner that had stopped looked the same as one still computing until that wait ended.
 That wait is replaced: the computing party sends a small message at a fixed interval, and the waiting party ends the run when those messages stop.
-The normative rows are in [WEBRTC_TRANSPORT.md, The wait through a partner's PSI step](../spec/WEBRTC_TRANSPORT.md#the-wait-through-a-partners-psi-step) and [PROTOCOL.md, The still-working frame](../spec/PROTOCOL.md#the-still-working-frame).
+The normative rows are in [WEBRTC_TRANSPORT.md, The wait through a partner's PSI step](../spec/WEBRTC_TRANSPORT.md#the-wait-through-a-partners-psi-step) and [LINKAGE_MESSAGES.md, The still-working frame](../spec/LINKAGE_MESSAGES.md#the-still-working-frame).
 
 ## What existed, checked at staging 9232a4c74
 
@@ -60,7 +60,7 @@ What the figures decide:
 ## The design as built
 
 - **The message.**
-  A still-working frame: a JSON object with `working` set to `true` and an optional integer `percent` from 0 to 100 ([PROTOCOL.md](../spec/PROTOCOL.md#the-still-working-frame)); this build sends the bare `{"working":true}`. It travels inside the encrypted stream like every frame after the key exchange.
+  A still-working frame: a JSON object with `working` set to `true` and an optional integer `percent` from 0 to 100 ([LINKAGE_MESSAGES.md](../spec/LINKAGE_MESSAGES.md#the-still-working-frame)); this build sends the bare `{"working":true}`. It travels inside the encrypted stream like every frame after the key exchange.
 - **Which connections send it.**
   An optional connection member, `exchangesStillWorkingFrames`, which the CLI and web data-channel and WebSocket relay connections state and the encryption layer forwards.
   A file-sync connection states none, so no still-working frame is sent there, and one that arrives fails the awaited frame's parse as a `protocol` error.
@@ -147,8 +147,8 @@ Its claims to verify:
 - **Nothing partner-written reaches a display or a log.**
   The frame has one shape, `working: true` and an optional integer `percent` from 0 to 100; any other is refused, and only the figure is shown, as a number the display composes into its own text ([WEBRTC_TRANSPORT.md](../spec/WEBRTC_TRANSPORT.md#the-wait-through-a-partners-psi-step), "Showing the partner's figure").
 - **The frame discloses little new.**
-  A relay sees a small frame every 30 s, which shows the PSI phase's bounds that the frame sizes already show ([PROTOCOL.md](../spec/PROTOCOL.md), "What a relay sees").
-  The frame is not padded, so it is one of four lengths: from a sender that states a progress figure, the length shows whether its crypto operation is in flight and when the figure reaches 10 and 100 ([PROTOCOL.md](../spec/PROTOCOL.md#the-still-working-frame), "The still-working frame").
+  A relay sees a small frame every 30 s, which shows the PSI phase's bounds that the frame sizes already show ([LINKAGE_MESSAGES.md](../spec/LINKAGE_MESSAGES.md#the-still-working-frame), "What a relay sees").
+  The frame is not padded, so it is one of four lengths: from a sender that states a progress figure, the length shows whether its crypto operation is in flight and when the figure reaches 10 and 100 ([LINKAGE_MESSAGES.md](../spec/LINKAGE_MESSAGES.md#the-still-working-frame), "The still-working frame").
 - **The resource bounds hold.**
   Queued still-working frames are drained each interval, every existing receive bound stands, and the partner cannot choose the interval or the bound.
 

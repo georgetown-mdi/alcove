@@ -9,7 +9,7 @@ import type { ProbeCase, ProbeResult } from "./matchedListParts.probe";
 import { stressMemory } from "./stressMemory";
 
 // The lists naming matched records, exchanged over file-sync past 2^24
-// entries (docs/spec/PROTOCOL.md, A list of matched records is sent in
+// entries (docs/spec/LINKAGE_MESSAGES.md, A list of matched records is sent in
 // parts). Both parties run in one process, which is what the memory figure in
 // the spec counts. Several GB resident, which is why it is the opt-in tier.
 

@@ -13,7 +13,7 @@
 // (5 for a mapped-element list), the part's entry count n, each entry's round,
 // each entry's position count, then every entry's positions in turn; the
 // other layouts follow the same rule with their own columns
-// (docs/spec/PROTOCOL.md, "The part body"). The parts are written here with
+// (docs/spec/LINKAGE_MESSAGES.md, "The part body"). The parts are written here with
 // Buffer rather than by the module under test, and
 // packages/core/test/psi/matchedListPartVectors.test.ts replays the file
 // against matchedListParts and the receivers. A list is cut where the next

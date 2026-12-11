@@ -622,7 +622,7 @@ export function toCommittedPayload(
  * error buffering, or per-path cleanup is needed.
  *
  * Each payload goes as a list of its rows, in parts
- * (docs/spec/PROTOCOL.md, A list of matched records is sent in parts), and
+ * (docs/spec/LINKAGE_MESSAGES.md, A list of matched records is sent in parts), and
  * the partner's is refused at its first part when it declares more than
  * `maxPartnerRows` rows.
  *

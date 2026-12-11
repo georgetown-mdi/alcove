@@ -11,7 +11,7 @@
 // header of the part that draws it, and a part longer than its remaining
 // entries can be is refused before its body is read. Each part's body is read
 // as the part arrives, so the receiver holds one unread part at a time
-// (docs/spec/PROTOCOL.md, "A list of matched records is sent in parts").
+// (docs/spec/LINKAGE_MESSAGES.md, "A list of matched records is sent in parts").
 import { ConnectionError, UsageError, chainDetailCauses } from "../errors";
 import { failureCauseSentence, markFailureCause } from "../failureCause";
 import { PSI_SET_REFUSED_ABORT_REASON } from "../partnerAbortFrame";

@@ -1,7 +1,7 @@
 // A PSI receiver's refusal of the partner's response for its length, and the
 // abort that tells the partner of it on every transport: the partner sent the
 // response and is parked on the frame after it, so without the abort it ends
-// on the channel close instead (docs/spec/PROTOCOL.md, A response of another
+// on the channel close instead (docs/spec/LINKAGE_MESSAGES.md, A response of another
 // element count is refused).
 import { annotate, annotationKey, annotationOf } from "../failureAnnotation";
 import { PSI_RESPONSE_LENGTH_ABORT_REASON } from "../partnerAbortFrame";

@@ -22,7 +22,7 @@ import { plainPayload } from "../utils/plainPayload";
 
 // The body of a payload part: its exact bytes, the payloads that round-trip
 // through it, and every body a receiver refuses before it allocates anything
-// for the part's rows (docs/spec/PROTOCOL.md, "The payload part body").
+// for the part's rows (docs/spec/LINKAGE_MESSAGES.md, "The payload part body").
 
 function context(remainingEntries: number): ListPartContext {
   return {

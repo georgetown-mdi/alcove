@@ -27,7 +27,7 @@ import {
 
 // The 32-bit word body of a matched-record list's part: its exact bytes, and
 // every body a receiver refuses before it allocates anything
-// (docs/spec/PROTOCOL.md, "The part body").
+// (docs/spec/LINKAGE_MESSAGES.md, "The part body").
 
 const LAYOUTS: ReadonlyArray<WordListLayout> = [
   INDEX_LIST_LAYOUT,

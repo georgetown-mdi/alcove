@@ -43,7 +43,7 @@
 // Each reply is also pinned as it travels in parts, on a connection whose
 // per-frame bound the derived reply cap passes: the setup, the response, and
 // the tail -- the record count and the table -- each cut as a PSI set is
-// (docs/spec/PROTOCOL.md, Single-pass messages in parts).
+// (docs/spec/LINKAGE_MESSAGES.md, Single-pass messages in parts).
 
 import {
   FAN_OUT_CANDIDATES_PER_ELEMENT,

@@ -7,7 +7,7 @@ import { z } from "zod";
  * exchange, where it is non-decreasing (the mirror case repeats `[1]`).
  * `assertMatchedPairsWellFormed` (exchange.ts) and, for a table received from
  * the partner, {@link assertPartnerIndexTable} check this. See
- * docs/spec/PROTOCOL.md#partner-supplied-index-tables-are-checked-against-local-state.
+ * docs/spec/LINKAGE_MESSAGES.md#partner-supplied-index-tables-are-checked-against-local-state.
  */
 export type AssociationTable = [Array<number>, Array<number>];
 

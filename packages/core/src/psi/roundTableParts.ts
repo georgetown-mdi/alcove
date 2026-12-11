@@ -4,7 +4,7 @@
 // each index list is one list, and a round that states groupings sends the
 // grouping as one more list after them. A grouping the sender omits is a list
 // of no entries in a layout of its own, so the receiver tells it apart from a
-// present, empty grouping (docs/spec/PROTOCOL.md, "A list of matched records
+// present, empty grouping (docs/spec/LINKAGE_MESSAGES.md, "A list of matched records
 // is sent in parts").
 import {
   MATCHED_LIST_PART_HEADER_BYTES,
