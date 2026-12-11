@@ -1582,7 +1582,7 @@ Optional. Which version of the configuration format the file is written in, and 
 *Default:* 1  
 *Consistency:* none (describes the file, not the exchange)
 
-The version of the configuration format the file uses. A file Alcove writes states it, including the ones `alcove init`, `alcove invite` and `alcove accept` write; one you write by hand may leave it out. When Alcove updates one setting in your file, it leaves the rest as you wrote it, this field included. An Alcove that reads an older version than the file states refuses the file, naming both versions, so update Alcove to run it. How versions are chosen: [EXCHANGE_FILE.md](spec/EXCHANGE_FILE.md#versioning-and-compatibility-policy).
+The version of the configuration format the file uses. A file Alcove writes states it, including the ones `alcove init`, `alcove invite` and `alcove accept` write; one you write by hand may leave it out. Alcove writes version 2 in a file that has [`connection.sftp_relay`](#connectionsftp_relay) or [`key_store`](#key-store), and version 1 in any other. You can add either of those to a version-1 file without changing its version. When Alcove updates one setting in your file, it leaves the rest as you wrote it, this field included. An Alcove that reads an older version than the file states refuses the file, naming both versions, so update Alcove to run it. How versions are chosen: [EXCHANGE_FILE.md](spec/EXCHANGE_FILE.md#versioning-and-compatibility-policy).
 
 ```yaml
 format_version: 1

@@ -1,0 +1,856 @@
+{
+  "connection": {
+    "channel": "filedrop",
+    "path": "/srv/alcove/exchange",
+  },
+  "formatVersion": 1,
+  "linkageTerms": {
+    "algorithm": "psi",
+    "date": "2026-12-11",
+    "deduplicate": false,
+    "identity": "Agency A",
+    "linkageFields": [
+      {
+        "constraints": {
+          "exclude": [
+            "111111111",
+            "123456789",
+          ],
+          "validOnly": true,
+        },
+        "name": "ssn",
+        "type": "ssn",
+      },
+      {
+        "constraints": {
+          "validOnly": true,
+        },
+        "name": "ssn4",
+        "type": "ssn4",
+      },
+      {
+        "constraints": {
+          "affixesAllowed": false,
+          "allowedCharacters": "A-Z ",
+        },
+        "name": "first_name",
+        "type": "first_name",
+      },
+      {
+        "constraints": {
+          "affixesAllowed": false,
+          "allowedCharacters": "A-Z ",
+        },
+        "name": "last_name",
+        "type": "last_name",
+      },
+      {
+        "name": "date_of_birth",
+        "type": "date_of_birth",
+      },
+      {
+        "name": "zip_code",
+        "type": "zip_code",
+      },
+    ],
+    "linkageKeys": [
+      {
+        "elements": [
+          {
+            "field": "ssn",
+          },
+          {
+            "field": "last_name",
+          },
+          {
+            "field": "date_of_birth",
+          },
+        ],
+        "name": "SSN + LN + DOB",
+      },
+      {
+        "elements": [
+          {
+            "field": "ssn",
+          },
+          {
+            "field": "last_name",
+            "transform": [
+              {
+                "function": "substring",
+                "params": {
+                  "length": 4,
+                  "start": 1,
+                },
+              },
+            ],
+          },
+          {
+            "field": "date_of_birth",
+          },
+        ],
+        "name": "SSN + LN4 + DOB",
+      },
+      {
+        "elements": [
+          {
+            "field": "ssn",
+          },
+          {
+            "field": "last_name",
+            "transform": [
+              {
+                "function": "substring",
+                "params": {
+                  "length": 3,
+                  "start": 1,
+                },
+              },
+            ],
+          },
+          {
+            "field": "date_of_birth",
+          },
+        ],
+        "name": "SSN + LN3 + DOB",
+      },
+      {
+        "elements": [
+          {
+            "field": "ssn",
+          },
+          {
+            "field": "date_of_birth",
+          },
+          {
+            "field": "first_name",
+            "transform": [
+              {
+                "function": "filter_regex",
+                "params": {
+                  "pattern": "^.{2,}$",
+                },
+              },
+            ],
+          },
+        ],
+        "name": "SSN + DOB + FN",
+      },
+      {
+        "elements": [
+          {
+            "field": "ssn",
+          },
+          {
+            "field": "first_name",
+            "transform": [
+              {
+                "function": "substring",
+                "params": {
+                  "length": 3,
+                  "start": 1,
+                },
+              },
+            ],
+          },
+          {
+            "field": "date_of_birth",
+          },
+        ],
+        "name": "SSN + FN3 + DOB",
+      },
+      {
+        "elements": [
+          {
+            "field": "ssn",
+          },
+          {
+            "field": "date_of_birth",
+          },
+        ],
+        "name": "SSN + DOB",
+      },
+      {
+        "elements": [
+          {
+            "field": "ssn",
+          },
+          {
+            "field": "first_name",
+            "transform": [
+              {
+                "function": "filter_regex",
+                "params": {
+                  "pattern": "^.{2,}$",
+                },
+              },
+            ],
+          },
+          {
+            "field": "last_name",
+          },
+        ],
+        "name": "SSN + FN + LN",
+      },
+      {
+        "elements": [
+          {
+            "field": "ssn",
+          },
+          {
+            "field": "first_name",
+            "transform": [
+              {
+                "function": "phonetic",
+                "params": {
+                  "algorithm": "soundex",
+                },
+              },
+            ],
+          },
+          {
+            "field": "last_name",
+            "transform": [
+              {
+                "function": "phonetic",
+                "params": {
+                  "algorithm": "soundex",
+                },
+              },
+            ],
+          },
+        ],
+        "name": "SSN + soundex(FN) + soundex(LN)",
+      },
+      {
+        "elements": [
+          {
+            "field": "ssn",
+          },
+          {
+            "field": "last_name",
+          },
+          {
+            "field": "first_name",
+            "transform": [
+              {
+                "function": "substring",
+                "params": {
+                  "length": 1,
+                  "start": 1,
+                },
+              },
+            ],
+          },
+        ],
+        "name": "SSN + LN + FN1",
+      },
+      {
+        "elements": [
+          {
+            "field": "ssn",
+          },
+          {
+            "field": "last_name",
+            "transform": [
+              {
+                "function": "substring",
+                "params": {
+                  "length": 3,
+                  "start": 1,
+                },
+              },
+            ],
+          },
+          {
+            "field": "first_name",
+            "transform": [
+              {
+                "function": "substring",
+                "params": {
+                  "length": 1,
+                  "start": 1,
+                },
+              },
+            ],
+          },
+        ],
+        "name": "SSN + LN3 + FN1",
+      },
+      {
+        "elements": [
+          {
+            "field": "ssn",
+          },
+          {
+            "field": "first_name",
+            "transform": [
+              {
+                "function": "filter_regex",
+                "params": {
+                  "pattern": "^.{2,}$",
+                },
+              },
+            ],
+          },
+          {
+            "field": "date_of_birth",
+            "transform": [
+              {
+                "function": "substring",
+                "params": {
+                  "length": 6,
+                  "start": 1,
+                },
+              },
+            ],
+          },
+        ],
+        "name": "SSN + FN + YOB + MOB",
+      },
+      {
+        "elements": [
+          {
+            "field": "ssn",
+          },
+          {
+            "field": "first_name",
+            "transform": [
+              {
+                "function": "substring",
+                "params": {
+                  "length": 3,
+                  "start": 1,
+                },
+              },
+            ],
+          },
+          {
+            "field": "date_of_birth",
+            "transform": [
+              {
+                "function": "substring",
+                "params": {
+                  "length": 6,
+                  "start": 1,
+                },
+              },
+            ],
+          },
+        ],
+        "name": "SSN + FN3 + YOB + MOB",
+      },
+      {
+        "elements": [
+          {
+            "field": "ssn",
+          },
+          {
+            "field": "last_name",
+            "transform": [
+              {
+                "function": "substring",
+                "params": {
+                  "length": 4,
+                  "start": 1,
+                },
+              },
+            ],
+          },
+          {
+            "field": "date_of_birth",
+            "transform": [
+              {
+                "function": "substring",
+                "params": {
+                  "length": 6,
+                  "start": 1,
+                },
+              },
+            ],
+          },
+        ],
+        "name": "SSN + LN4 + YOB + MOB",
+      },
+      {
+        "elements": [
+          {
+            "field": "ssn4",
+          },
+          {
+            "field": "last_name",
+          },
+          {
+            "field": "date_of_birth",
+          },
+        ],
+        "name": "SSN4 + LN + DOB",
+      },
+      {
+        "elements": [
+          {
+            "field": "ssn4",
+          },
+          {
+            "field": "last_name",
+            "transform": [
+              {
+                "function": "split_on",
+                "params": {
+                  "delimiter": " ",
+                  "includeOriginal": true,
+                },
+              },
+            ],
+          },
+          {
+            "field": "first_name",
+            "transform": [
+              {
+                "function": "filter_regex",
+                "params": {
+                  "pattern": "^.{2,}$",
+                },
+              },
+            ],
+          },
+          {
+            "field": "date_of_birth",
+          },
+        ],
+        "name": "SSN4 + split(LN) + FN + DOB",
+      },
+      {
+        "elements": [
+          {
+            "field": "ssn4",
+          },
+          {
+            "field": "first_name",
+            "transform": [
+              {
+                "function": "filter_regex",
+                "params": {
+                  "pattern": "^.{2,}$",
+                },
+              },
+            ],
+          },
+          {
+            "field": "date_of_birth",
+          },
+        ],
+        "name": "SSN4 + FN + DOB",
+      },
+      {
+        "elements": [
+          {
+            "field": "ssn4",
+          },
+          {
+            "field": "last_name",
+          },
+          {
+            "field": "first_name",
+            "transform": [
+              {
+                "function": "filter_regex",
+                "params": {
+                  "pattern": "^.{2,}$",
+                },
+              },
+            ],
+          },
+          {
+            "field": "date_of_birth",
+            "generateFuzzyComparisons": "adjacent_years",
+          },
+        ],
+        "name": "SSN4 + LN + FN + DOB +/-1 year",
+      },
+      {
+        "elements": [
+          {
+            "field": "ssn4",
+          },
+          {
+            "field": "last_name",
+          },
+          {
+            "field": "first_name",
+            "transform": [
+              {
+                "function": "filter_regex",
+                "params": {
+                  "pattern": "^.{2,}$",
+                },
+              },
+            ],
+          },
+          {
+            "field": "date_of_birth",
+            "generateFuzzyComparisons": "adjacent_days",
+          },
+        ],
+        "name": "SSN4 + LN + FN + DOB +/-1 day",
+      },
+      {
+        "elements": [
+          {
+            "field": "ssn4",
+          },
+          {
+            "field": "last_name",
+          },
+          {
+            "field": "first_name",
+            "transform": [
+              {
+                "function": "filter_regex",
+                "params": {
+                  "pattern": "^.{2,}$",
+                },
+              },
+            ],
+          },
+          {
+            "field": "date_of_birth",
+            "generateFuzzyComparisons": "day_month_swaps",
+          },
+        ],
+        "name": "SSN4 + LN + FN + DOB day/month exchanged",
+      },
+      {
+        "elements": [
+          {
+            "field": "ssn4",
+          },
+          {
+            "field": "last_name",
+            "transform": [
+              {
+                "function": "filter_regex",
+                "params": {
+                  "pattern": "^.{2,}$",
+                },
+              },
+            ],
+          },
+          {
+            "field": "first_name",
+            "transform": [
+              {
+                "function": "filter_regex",
+                "params": {
+                  "pattern": "^.{2,}$",
+                },
+              },
+            ],
+          },
+          {
+            "field": "date_of_birth",
+          },
+        ],
+        "name": "SSN4 + swap(LN, FN) + DOB",
+        "swap": [
+          "last_name",
+          "first_name",
+        ],
+      },
+      {
+        "elements": [
+          {
+            "field": "last_name",
+          },
+          {
+            "field": "first_name",
+            "transform": [
+              {
+                "function": "filter_regex",
+                "params": {
+                  "pattern": "^.{2,}$",
+                },
+              },
+            ],
+          },
+          {
+            "field": "date_of_birth",
+          },
+          {
+            "field": "zip_code",
+          },
+        ],
+        "name": "LN + FN + DOB + ZIP5",
+      },
+      {
+        "elements": [
+          {
+            "field": "ssn",
+          },
+          {
+            "field": "first_name",
+            "transform": [
+              {
+                "function": "filter_regex",
+                "params": {
+                  "pattern": "^.{2,}$",
+                },
+              },
+            ],
+          },
+        ],
+        "name": "SSN + FN",
+      },
+      {
+        "elements": [
+          {
+            "field": "ssn4",
+          },
+          {
+            "field": "last_name",
+            "transform": [
+              {
+                "function": "substring",
+                "params": {
+                  "length": 4,
+                  "start": 1,
+                },
+              },
+            ],
+          },
+          {
+            "field": "date_of_birth",
+            "transform": [
+              {
+                "function": "substring",
+                "params": {
+                  "length": 6,
+                  "start": 1,
+                },
+              },
+            ],
+          },
+        ],
+        "name": "SSN4 + LN4 + YOB + MOB",
+      },
+      {
+        "elements": [
+          {
+            "field": "last_name",
+          },
+          {
+            "field": "first_name",
+            "transform": [
+              {
+                "function": "filter_regex",
+                "params": {
+                  "pattern": "^.{2,}$",
+                },
+              },
+            ],
+          },
+          {
+            "field": "date_of_birth",
+          },
+          {
+            "field": "zip_code",
+            "transform": [
+              {
+                "function": "zip3",
+              },
+            ],
+          },
+        ],
+        "name": "LN + FN + DOB + ZIP3",
+      },
+      {
+        "elements": [
+          {
+            "field": "zip_code",
+          },
+          {
+            "field": "last_name",
+            "transform": [
+              {
+                "function": "phonetic",
+                "params": {
+                  "algorithm": "soundex",
+                },
+              },
+            ],
+          },
+          {
+            "field": "first_name",
+            "transform": [
+              {
+                "function": "filter_regex",
+                "params": {
+                  "pattern": "^.{2,}$",
+                },
+              },
+            ],
+          },
+          {
+            "field": "date_of_birth",
+          },
+        ],
+        "name": "ZIP5 + soundex(LN) + FN + DOB",
+      },
+      {
+        "elements": [
+          {
+            "field": "zip_code",
+          },
+          {
+            "field": "last_name",
+          },
+          {
+            "field": "first_name",
+            "transform": [
+              {
+                "function": "filter_regex",
+                "params": {
+                  "pattern": "^.{2,}$",
+                },
+              },
+            ],
+          },
+          {
+            "field": "date_of_birth",
+            "generateFuzzyComparisons": "adjacent_years",
+          },
+        ],
+        "name": "ZIP5 + LN + FN + DOB +/-1 year",
+      },
+      {
+        "elements": [
+          {
+            "field": "last_name",
+          },
+          {
+            "field": "first_name",
+            "transform": [
+              {
+                "function": "filter_regex",
+                "params": {
+                  "pattern": "^.{2,}$",
+                },
+              },
+            ],
+          },
+          {
+            "field": "date_of_birth",
+          },
+        ],
+        "name": "LN + FN + DOB",
+      },
+      {
+        "elements": [
+          {
+            "field": "last_name",
+            "transform": [
+              {
+                "function": "filter_regex",
+                "params": {
+                  "pattern": "^.{2,}$",
+                },
+              },
+            ],
+          },
+          {
+            "field": "first_name",
+            "transform": [
+              {
+                "function": "filter_regex",
+                "params": {
+                  "pattern": "^.{2,}$",
+                },
+              },
+            ],
+          },
+          {
+            "field": "date_of_birth",
+          },
+        ],
+        "name": "swap(LN, FN) + DOB",
+        "swap": [
+          "last_name",
+          "first_name",
+        ],
+      },
+      {
+        "elements": [
+          {
+            "field": "last_name",
+            "transform": [
+              {
+                "function": "split_on",
+                "params": {
+                  "delimiter": " ",
+                  "includeOriginal": true,
+                },
+              },
+            ],
+          },
+          {
+            "field": "first_name",
+            "transform": [
+              {
+                "function": "filter_regex",
+                "params": {
+                  "pattern": "^.{2,}$",
+                },
+              },
+            ],
+          },
+          {
+            "field": "date_of_birth",
+          },
+        ],
+        "name": "split(LN) + FN + DOB",
+      },
+      {
+        "elements": [
+          {
+            "field": "last_name",
+          },
+          {
+            "field": "first_name",
+            "transform": [
+              {
+                "function": "filter_regex",
+                "params": {
+                  "pattern": "^.{2,}$",
+                },
+              },
+            ],
+          },
+          {
+            "field": "date_of_birth",
+            "transform": [
+              {
+                "function": "substring",
+                "params": {
+                  "length": 6,
+                  "start": 1,
+                },
+              },
+            ],
+          },
+          {
+            "field": "zip_code",
+          },
+        ],
+        "name": "LN + FN + YOB + MOB + ZIP5",
+      },
+    ],
+    "linkageStrategy": "cascade",
+    "output": {
+      "expectsOutput": true,
+      "shareWithPartner": true,
+    },
+    "payload": {
+      "send": [],
+    },
+  },
+}

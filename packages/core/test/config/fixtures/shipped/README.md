@@ -1,8 +1,9 @@
-# Files a shipped release wrote
+# Files a served build wrote
 
-Each directory is a shipped release.
-It holds `alcove.yaml` and key files as that release's CLI wrote them,
-and `shippedStoredFormats.test.ts` reads every one at the current build
+Each directory is a served build: `v<version>/` a shipped release, and `page-<commit>/` a page production served.
+A release directory holds `alcove.yaml` and key files as that release's CLI wrote them,
+and a page directory holds the ones that page wrote.
+`shippedStoredFormats.test.ts` reads every one at the current build
 ([EXCHANGE_FILE.md](../../../../../../docs/spec/EXCHANGE_FILE.md#reading-what-a-shipped-build-wrote)).
 Beside each file, `<name>.expected` is what every build must read from it,
 so a reader change that still parses the file but reads a field differently fails too.
@@ -19,6 +20,14 @@ To add a release:
 3. Run `npx vitest run --root packages/core test/config/shippedStoredFormats.test.ts` outside CI, which writes the missing expected files and compares the rest, and check that each field the release wrote appears in the new ones with the value it wrote.
    Never add `-u`, which rewrites the earlier releases' expected files to match the current build. In CI a missing expected file fails the test.
 4. Add a section for the release below.
+
+No check names a missing page directory: a production deploy is a push to `main`, which no file here records.
+When a promotion of `main` changes what the page writes, add a `page-<commit>/` directory for the promoted commit:
+
+1. Export that commit into a scratch folder outside the repository (`git archive`), install it with `npm ci`, and build `packages/core` and `packages/cli-contract`.
+2. In that tree, call the page's own writers from a test file under `apps/web/test/unit/` with the inputs the sections below list, run it with `npx vitest run --project unit` from `apps/web`, and copy the files it writes into `page-<commit>/`.
+3. Write and check the expected files as step 3 above does.
+4. Add a section below naming every served commit the directory covers.
 
 ## v0.9.0-beta.1
 
@@ -37,3 +46,23 @@ Two kinds of value were replaced after the run, and no field:
 each shared secret and history verifier by an obviously fake value of the same form,
 and the run's scratch folder by `/srv/alcove/exchange`.
 No webrtc `alcove.yaml` is here: the release's online accept could not reach its own broker on loopback in the container these were made in.
+
+## The page's files
+
+Both page directories hold the same six files, written by that commit's own page code run in Node, on the CSVs in its `test_data/`.
+Each shared secret and fingerprint was passed in as an obviously fake value of its form, so nothing was replaced after the run.
+
+- `inviter-download-sftp.alcove.yaml`, `inviter-download-filedrop.alcove.yaml`: the exchange file the inviter's page downloads for a command-line run.
+  `generateInvitation` on `fake_data_1.csv` with an sftp or filedrop endpoint, then `mintExchangeFile` on `exchangeFileInputFor` of that invitation.
+- `cron-export-inviter.alcove.yaml`, `cron-export-inviter.alcove.key`: the command-line export of a saved webrtc exchange, `composeManagedCronExport` on the record `buildManagedDeposit` and `buildManagedExchangeRecord` make for the inviting side, with no relay and no max age.
+- `cron-export-acceptor.alcove.yaml`, `cron-export-acceptor.alcove.key`: the same export for the accepting side, terms from `fake_data_2.csv`, under an invitation naming a relay and registrar, with allowed relays, an own TURN relay, a 90-day max age, a retention note, a signed run's fingerprints, and a relay registrar enrollment pending.
+  The `0.9.0-beta.1` page writes no `signing` block for that deposit.
+
+### page-a13324ef6
+
+The `v0.9.0-beta.1` tag's commit, which production served from the release's deploy and its push to `main`.
+Production then served `df99b9e14` and `d6d0dab17`, whose page sources differ from it only in `packages/core/src/utils/linearRegex.ts`, which no writer reaches, and whose lockfiles hold the same `yaml` and `zod`, so this directory covers them too.
+
+### page-b88e017e1
+
+The build production served from the push to `main` of 2026-12-07, as that commit's `pages_deploy.yaml` run and its signed manifest name it.

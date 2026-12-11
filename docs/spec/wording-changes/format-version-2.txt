@@ -1,0 +1,17 @@
+- This build reads version 1 (`EXCHANGE_FILE_VERSION_POLICY`, `packages/core/src/config/exchangeSpec.ts`). -> This build reads versions 1 and 2 (`EXCHANGE_FILE_VERSION_POLICY`, `packages/core/src/config/exchangeSpec.ts`).
+- The format's version table (`FormatVersionPolicy`, `packages/core/src/config/formatVersion.ts`) lists each field a version after the first adds: its path, the version that adds it, and the value an older reader takes its absence to mean, where it has one. -> The format's version table (`FormatVersionPolicy`, `packages/core/src/config/formatVersion.ts`) lists each field a version after the first adds: its path, the version that adds it, the value an older reader takes its absence to mean, where it has one, and whether a file declaring an earlier version may hold it.
+- Version 1 holds every field the schema holds, so the table is empty. -> -
+- - -> Field | Added in | Read in an earlier version
+- - -> `connection.sftp_relay` | 2 | yes
+- - -> `key_store` | 2 | yes
+- - -> Version 2 is the version a file holding either field is written at.
+- - -> `0.9.0-beta.1` refuses both fields, and its `alcove exchange` refuses a version-2 file by its version, naming both versions, rather than by the key.
+- - -> This build reads either field in a version-1 or unversioned file too, so an operator who adds `key_store` to a file `alcove init` wrote, or `connection.sftp_relay` to a connection block, need not change its version.
+- - -> So a version-1 file may hold either field, both or neither, and its version does not tell a reader which.
+- After the schema parse, the reader derives the version the present fields need from the table. -> After the schema parse, the reader derives the version the present fields need from the table, leaving out each field read in an earlier version.
+- - -> That file declared version 1 or no version.
+- - -> A file Alcove writes with the field states `format_version: 2` ([The format version](#the-format-version)), which the same CLI's `alcove exchange` refuses by its version instead, and its `alcove invite` reads as above.
+- - -> It reads the files a production page wrote the same way, from a directory named for the page's commit: the exchange file the inviter's page downloads, and the `alcove.yaml` and key file of the web app's command-line export (`apps/web/src/psi/managed/managedCronExport.ts`).
+- Only files a release image's CLI wrote are checked. -> A page's files are added by hand, for each promotion of `main` that changes what the page writes, and no check fails for a production build without a directory.
+- The files a production page writes, `alcove.yaml` and the key file of the web app's command-line hand-off (`apps/web/src/psi/managed/managedCronExport.ts`), have no fixture. -> The directories present cover every page production served from `0.9.0-beta.1` to `b88e017e1`.
+- - -> A page's fixtures cover the shapes the fixtures' README lists, not every combination of settings the page writes.
