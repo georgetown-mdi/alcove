@@ -319,6 +319,13 @@ A WebRTC invitation from the web app or from `alcove invite` is accepted on the 
 
 The consent and columns steps are those of an SFTP or shared-folder invitation, without the file-handling settings, the check interval, or the leftover-file sweep.
 
+## Opening an invitation file
+
+The start page takes an invitation as a file as well as pasted. Save the file your partner sent, such as the `invitation.txt` that `alcove invite > invitation.txt` writes, at the top of your working folder, then choose it under **Or choose the invitation file your partner sent**.
+
+- **The list** holds the files at the top of your working folder, leaving out folders, dot-prefixed names and the console's own files. Refresh it after saving the file.
+- **Choosing a file** has the console read it once, as the page reads a paste, and hand the page only the invitation's token. A file holding the invitation, as **Download invitation.txt** writes it, is read, wrapped across lines or not, and so is a link with text above it. A file with text after the invitation, such as a saved email, is not: copy the link from it and paste it instead. No other text of the file reaches the page. The page reviews the invitation as for a paste, and `alcove accept` decodes it again when the exchange starts. A file that is not an invitation, one the console cannot read, or one too large to hold an invitation is refused with what to do, and its text stays in the console. Contract: [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#reading-an-invitation-file).
+
 ## Accepting an SFTP or shared-folder invitation
 
 An SFTP or shared-folder invitation is accepted on the console as `alcove accept` accepts it, then the console's `alcove` runs the exchange. The console composes neither file.

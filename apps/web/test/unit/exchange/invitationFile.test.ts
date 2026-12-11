@@ -1,0 +1,239 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+
+import {
+  MAX_RAW_INVITATION_LENGTH,
+  decodeInvitation,
+  encodeInvitation,
+  generateSharedSecret,
+  getDefaultLinkageTerms,
+} from "@alcove/core";
+
+import {
+  DEMO_SITE_LINK_REFUSAL,
+  INVITATION_FILE_DOWNLOAD_LABEL,
+  INVITATION_FILE_EMPTY,
+  INVITATION_FILE_NAME,
+  INVITATION_FILE_NOT_READ_TEXT,
+  INVITATION_REQUIRED,
+  downloadInvitationFile,
+  invitationFileContent,
+  invitationFileReview,
+  invitationReview,
+  readInvitationFile,
+} from "@exchange/invitationFile";
+import { DEMO_SITE_ORIGIN } from "@psi/demoSiteLink";
+import { INVITATION_FILE_ARGUMENT } from "@exchange/acceptKit";
+import { MAX_INVITATION_FILE_BYTES } from "@jobContract/invitationFile";
+import { deepLinkFor } from "@psi/invitation";
+import { triggerBlobDownload } from "@components/blobDownload";
+
+import type { InvitationReview } from "@exchange/invitationFile";
+
+vi.mock("@components/blobDownload", () => ({
+  triggerBlobDownload: vi.fn(),
+}));
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
+
+async function validToken(): Promise<string> {
+  return encodeInvitation({
+    version: "1",
+    linkageTerms: getDefaultLinkageTerms("County Health Department"),
+    sharedSecret: generateSharedSecret(),
+    expires: new Date(Date.now() + 3_600_000).toISOString(),
+    connectionEndpoint: {
+      channel: "webrtc",
+      host: "127.0.0.1",
+      port: 3000,
+      path: "/api/",
+    },
+  });
+}
+
+/** `text` broken into lines of `width` characters with `newline` between,
+ * as a mail client wraps a long line. */
+function hardWrapped(text: string, width: number, newline: string): string {
+  const lines: Array<string> = [];
+  for (let start = 0; start < text.length; start += width)
+    lines.push(text.slice(start, start + width));
+  return lines.join(newline) + newline;
+}
+
+/** The token a review of `review` opens, or a failure naming the refusal. */
+function reviewedToken(review: InvitationReview): string {
+  if (review.kind !== "review")
+    throw new Error(`refused with: ${review.message}`);
+  return review.token;
+}
+
+/** A Blob whose read fails, as a file removed after it was chosen does. */
+class UnreadableBlob extends Blob {
+  override text(): Promise<string> {
+    return Promise.reject(new DOMException("gone", "NotReadableError"));
+  }
+}
+
+describe("giving an invitation as a file", () => {
+  test("is the file the command line's accept instructions name", () => {
+    expect(INVITATION_FILE_NAME).toBe("invitation.txt");
+    expect(INVITATION_FILE_ARGUMENT).toBe(`"@${INVITATION_FILE_NAME}"`);
+    expect(INVITATION_FILE_DOWNLOAD_LABEL).toBe(
+      `Download ${INVITATION_FILE_NAME}`,
+    );
+  });
+
+  test("holds the invitation on one line, as alcove invite prints it", () => {
+    expect(invitationFileContent("abc")).toBe("abc\n");
+  });
+
+  test("downloads the link or text as a plain text file", async () => {
+    const token = await validToken();
+    const link = deepLinkFor("https://psi.example.org", token);
+    downloadInvitationFile(link);
+    expect(vi.mocked(triggerBlobDownload)).toHaveBeenCalledExactlyOnceWith(
+      "invitation.txt",
+      `${link}\n`,
+      "text/plain",
+    );
+  });
+
+  test("a file given is taken back to the same token, link or text", async () => {
+    const token = await validToken();
+    for (const given of [token, deepLinkFor("https://psi.example.org", token)])
+      expect(
+        reviewedToken(
+          invitationFileReview(
+            await readInvitationFile(new Blob([invitationFileContent(given)])),
+            false,
+          ),
+        ),
+      ).toBe(token);
+  });
+});
+
+describe("taking an invitation from a file", () => {
+  test("a hard-wrapped file reads, as the command line reads one", async () => {
+    const token = await validToken();
+    for (const wrapped of [
+      hardWrapped(token, 76, "\n"),
+      hardWrapped(token, 64, "\r\n"),
+      hardWrapped(deepLinkFor("https://psi.example.org", token), 72, "\n"),
+      `  \n${hardWrapped(token, 40, "\n  ")}\n\n`,
+    ]) {
+      const read = await readInvitationFile(new Blob([wrapped]));
+      const taken = reviewedToken(invitationFileReview(read, false));
+      expect(taken).toBe(token);
+      expect((await decodeInvitation(taken)).sharedSecret).toBe(
+        (await decodeInvitation(token)).sharedSecret,
+      );
+    }
+  });
+
+  test("a file's text is taken as the same text pasted is", async () => {
+    const token = await validToken();
+    const wrapped = hardWrapped(token, 60, "\n");
+    expect(
+      invitationFileReview({ kind: "text", contents: wrapped }, false),
+    ).toEqual(invitationReview(wrapped, false));
+  });
+
+  test("an unreadable file is refused with what to do", async () => {
+    const read = await readInvitationFile(new UnreadableBlob(["x"]));
+    expect(read).toEqual({ kind: "file-unreadable" });
+    expect(invitationFileReview(read, false)).toEqual({
+      kind: "refused",
+      message: INVITATION_FILE_NOT_READ_TEXT["file-unreadable"],
+    });
+  });
+
+  test("the read bound is a paste's: a file at it is read, one byte over it is too large", async () => {
+    expect(MAX_INVITATION_FILE_BYTES).toBe(MAX_RAW_INVITATION_LENGTH);
+    const atBound = await readInvitationFile(
+      new Blob(["A".repeat(MAX_INVITATION_FILE_BYTES)]),
+    );
+    expect(atBound.kind).toBe("text");
+    const over = await readInvitationFile(
+      new Blob(["A".repeat(MAX_INVITATION_FILE_BYTES + 1)]),
+    );
+    expect(over).toEqual({ kind: "file-too-large" });
+    expect(invitationFileReview(over, false)).toEqual({
+      kind: "refused",
+      message: INVITATION_FILE_NOT_READ_TEXT["file-too-large"],
+    });
+  });
+
+  test("a file with no invitation in it says so", async () => {
+    for (const contents of ["", " \n\t\r\n", "https://psi.example.org/accept#"])
+      expect(
+        invitationFileReview(
+          await readInvitationFile(new Blob([contents])),
+          false,
+        ),
+      ).toEqual({ kind: "refused", message: INVITATION_FILE_EMPTY });
+  });
+
+  test("a demo-site link in a file is refused where a pasted one is", async () => {
+    const link = deepLinkFor(DEMO_SITE_ORIGIN, await validToken());
+    const read = { kind: "text", contents: `${link}\n` } as const;
+    expect(invitationFileReview(read, true)).toEqual({
+      kind: "refused",
+      message: DEMO_SITE_LINK_REFUSAL,
+    });
+    expect(invitationFileReview(read, false).kind).toBe("review");
+  });
+
+  test("the console's read is refused or reviewed as a paste of the same text is", async () => {
+    const token = await validToken();
+    const demoLink = deepLinkFor(DEMO_SITE_ORIGIN, token);
+    for (const refuseDemoSiteLinks of [true, false]) {
+      expect(
+        invitationFileReview(
+          { kind: "token", token, demoSiteLink: true },
+          refuseDemoSiteLinks,
+        ),
+      ).toEqual(invitationReview(demoLink, refuseDemoSiteLinks));
+      expect(
+        invitationFileReview(
+          { kind: "token", token, demoSiteLink: false },
+          refuseDemoSiteLinks,
+        ),
+      ).toEqual(invitationReview(token, refuseDemoSiteLinks));
+    }
+    expect(
+      invitationFileReview(
+        { kind: "token", token: "", demoSiteLink: false },
+        false,
+      ),
+    ).toEqual({ kind: "refused", message: INVITATION_FILE_EMPTY });
+  });
+
+  test("every read that found no text has its own message", () => {
+    for (const kind of [
+      "file-unavailable",
+      "file-unreadable",
+      "file-too-large",
+      "not-invitation",
+      "error",
+    ] as const)
+      expect(invitationFileReview({ kind }, false)).toEqual({
+        kind: "refused",
+        message: INVITATION_FILE_NOT_READ_TEXT[kind],
+      });
+    expect(new Set(Object.values(INVITATION_FILE_NOT_READ_TEXT)).size).toBe(5);
+  });
+});
+
+describe("a pasted invitation", () => {
+  test("is reviewed as before: no token is required text", () => {
+    expect(invitationReview("  ", false)).toEqual({
+      kind: "refused",
+      message: INVITATION_REQUIRED,
+    });
+    expect(invitationReview(" abc\ndef ", false)).toEqual({
+      kind: "review",
+      token: "abcdef",
+    });
+  });
+});

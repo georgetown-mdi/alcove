@@ -37,6 +37,7 @@ For the real run, your partner sends a new invitation: see [Then go live](./cons
 ### 1. Paste the invitation
 
 On the start page, paste the invitation text under **Have an invitation? Paste it here** and choose **Review invitation**.
+If your partner sent a file, such as `invitation.txt`, save it in your working folder instead, choose **Refresh** under **Or choose the invitation file your partner sent**, then choose **Use** beside the file.
 
 ### 2. Review the terms
 

@@ -2,6 +2,7 @@ import { useId } from "react";
 
 import { Button, Textarea } from "@mantine/core";
 
+import { TERMS_UPDATE_BROWSE_PURPOSE } from "@jobContract/mountBrowsePurpose";
 import { TermsChangeDelta } from "@components/TermsChangeDelta";
 import styles from "@styles/app.module.css";
 
@@ -9,6 +10,7 @@ import {
   TERMS_APPLY_INPUT_LABEL,
   TERMS_APPLY_OFFER_TEXT,
   TERMS_PREVIEW_RETRY_LABEL,
+  TERMS_UPDATE_FILE_CHOOSER_TEXT,
   TERMS_UPDATE_SOURCE_OR,
   termsApplyOffered,
   termsApplyStatusLine,
@@ -18,7 +20,7 @@ import {
 } from "./termsUpdateModel";
 import { APPLY_TERMS_LABEL } from "./termsChangeRecoveryModel";
 import { REOPEN_CONFIGURATION_LABEL } from "./mountedConfiguration";
-import { TermsUpdateFileChooser } from "./TermsUpdateFileChooser";
+import { WorkingFolderFileChooser } from "./WorkingFolderFileChooser";
 
 import type {
   ConsoleTermsApplyState,
@@ -90,7 +92,9 @@ export function TermsUpdateApply({
       <p id={leadId} className={styles.small}>
         {TERMS_APPLY_OFFER_TEXT}
       </p>
-      <TermsUpdateFileChooser
+      <WorkingFolderFileChooser
+        purpose={TERMS_UPDATE_BROWSE_PURPOSE}
+        text={TERMS_UPDATE_FILE_CHOOSER_TEXT}
         chosen={chosenFile}
         onChoose={onChooseFile}
         {...(onRefreshFiles !== undefined ? { onRefresh: onRefreshFiles } : {})}

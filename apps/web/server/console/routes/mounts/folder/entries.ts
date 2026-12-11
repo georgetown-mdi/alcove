@@ -1,4 +1,5 @@
 import {
+  INVITATION_BROWSE_PURPOSE,
   TERMS_UPDATE_BROWSE_PURPOSE,
   VERIFY_BROWSE_PURPOSE,
 } from "@jobContract/mountBrowsePurpose";
@@ -6,7 +7,7 @@ import { jobJsonResponse, readJobApiConfig } from "@jobs/gate";
 import { gateJobRoute } from "@jobs/routeSupport";
 import { isConsoleOwnedFolderName } from "@jobs/consoleOwnedFiles";
 import { listMountEntries } from "@jobs/mountBrowse";
-import { resolveTermsUpdateFile } from "@jobs/termsUpdateFile";
+import { resolveWorkingFolderFileChoice } from "@jobs/workingFolderFileChoice";
 
 import { defineJobRoute } from "../../../jobRoute";
 
@@ -27,8 +28,9 @@ import { defineJobRoute } from "../../../jobRoute";
  * one of them as a credential. A listing asked with `purpose=verify`
  * ({@link VERIFY_BROWSE_PURPOSE}) keeps them: a run's exchange record is in
  * its job working directory. One asked with `purpose=terms-update`
- * ({@link TERMS_UPDATE_BROWSE_PURPOSE}) lists the top level's files a terms
- * update may be chosen from ({@link resolveTermsUpdateFile}) and nothing
+ * ({@link TERMS_UPDATE_BROWSE_PURPOSE}) or `purpose=invitation`
+ * ({@link INVITATION_BROWSE_PURPOSE}) lists the top level's files the
+ * operator may choose ({@link resolveWorkingFolderFileChoice}) and nothing
  * else, and a `subPath` makes it `readable: false`.
  */
 export const route = defineJobRoute({
@@ -41,7 +43,10 @@ export const route = defineJobRoute({
       const subPath = params.getAll("subPath");
       const purpose = params.get("purpose");
       const { dataRoot } = readJobApiConfig();
-      if (purpose === TERMS_UPDATE_BROWSE_PURPOSE) {
+      if (
+        purpose === TERMS_UPDATE_BROWSE_PURPOSE ||
+        purpose === INVITATION_BROWSE_PURPOSE
+      ) {
         if (subPath.length > 0)
           return jobJsonResponse({
             configured: true,
@@ -55,7 +60,7 @@ export const route = defineJobRoute({
           entries: listing.entries.filter(
             (entry) =>
               entry.kind === "file" &&
-              resolveTermsUpdateFile(dataRoot, entry.name).kind !==
+              resolveWorkingFolderFileChoice(dataRoot, entry.name).kind !==
                 "file-unavailable",
           ),
         });

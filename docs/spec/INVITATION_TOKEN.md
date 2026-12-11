@@ -38,7 +38,7 @@ Anyone can recompute it over any payload, so it gives no integrity or authentici
 The encoded string is passed as a bare code or inside a web application accept link, `<origin>/accept#<encoded>`, where `/accept` is `INVITATION_ACCEPT_ROUTE_PATH`.
 The token sits in the URL fragment, so a browser does not send it to the server.
 The CLI accepts either form: `invitationFromAcceptLink` (`apps/cli/src/invitationDecode.ts`) takes the fragment of an `http:` or `https:` URL and passes any other value through unchanged.
-The web paste field uses `tokenFromInput` (`apps/web/src/psi/invitation.ts`), which takes the text after the first `#` of any input that has one.
+The web paste field uses `tokenFromInput` (`apps/web/src/psi/invitationToken.ts`), which takes the text after the first `#` of any input that has one.
 
 A pasted token may arrive wrapped by an email or chat client.
 `stripInvitationWhitespace` removes every ECMAScript `\s` character from it, interior ones included, before the decode.

@@ -6,11 +6,11 @@ import { afterEach, describe, expect, test } from "vitest";
 import { MAX_ENCODED_TERMS_UPDATE_LENGTH } from "@alcove/core";
 
 import {
-  isTermsUpdateFileChoice,
-  readTermsUpdateFile,
-  resolveTermsUpdateFile,
-} from "@jobs/termsUpdateFile";
+  isWorkingFolderFileChoice,
+  resolveWorkingFolderFileChoice,
+} from "@jobs/workingFolderFileChoice";
 import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@jobContract/termsUpdate";
+import { readTermsUpdateFile } from "@jobs/termsUpdateFile";
 
 import { trackScratchDirs } from "../../utils/jobFixtures";
 
@@ -24,7 +24,7 @@ const UPDATE = "eyJraW5kIjoidGVybXMtdXBkYXRlIn0.bWFjLXRhZw";
 
 describe("a terms update file the operator chose", () => {
   test("only a name without a leading dot that is not the console's own is a choice", () => {
-    expect(isTermsUpdateFileChoice("terms-update.txt")).toBe(true);
+    expect(isWorkingFolderFileChoice("terms-update.txt")).toBe(true);
     for (const name of [
       ".update",
       ".alcove.key",
@@ -36,13 +36,13 @@ describe("a terms update file the operator chose", () => {
       "sub/update",
       "",
     ])
-      expect(isTermsUpdateFileChoice(name), name).toBe(false);
+      expect(isWorkingFolderFileChoice(name), name).toBe(false);
   });
 
   test("resolves to its real path in the folder", () => {
     const root = scratchDir("terms-update-choice");
     fs.writeFileSync(path.join(root, "from-partner.txt"), `${UPDATE}\n`);
-    expect(resolveTermsUpdateFile(root, "from-partner.txt")).toEqual({
+    expect(resolveWorkingFolderFileChoice(root, "from-partner.txt")).toEqual({
       kind: "file",
       path: path.join(fs.realpathSync(root), "from-partner.txt"),
     });
@@ -64,7 +64,7 @@ describe("a terms update file the operator chose", () => {
       ".hidden",
       "../outside/update.txt",
     ]) {
-      expect(resolveTermsUpdateFile(root, name), name).toEqual({
+      expect(resolveWorkingFolderFileChoice(root, name), name).toEqual({
         kind: "file-unavailable",
       });
       expect(readTermsUpdateFile(root, name), name).toEqual({
@@ -89,8 +89,8 @@ describe("a terms update file the operator chose", () => {
     for (const [link, target] of Object.entries(links))
       fs.symlinkSync(path.join(root, target), path.join(root, link));
     for (const link of Object.keys(links)) {
-      expect(isTermsUpdateFileChoice(link), link).toBe(true);
-      expect(resolveTermsUpdateFile(root, link), link).toEqual({
+      expect(isWorkingFolderFileChoice(link), link).toBe(true);
+      expect(resolveWorkingFolderFileChoice(root, link), link).toEqual({
         kind: "file-unavailable",
       });
       expect(readTermsUpdateFile(root, link), link).toEqual({
@@ -106,7 +106,7 @@ describe("a terms update file the operator chose", () => {
       path.join(root, "from-partner.txt"),
       path.join(root, "linked.txt"),
     );
-    expect(resolveTermsUpdateFile(root, "linked.txt")).toEqual({
+    expect(resolveWorkingFolderFileChoice(root, "linked.txt")).toEqual({
       kind: "file",
       path: path.join(fs.realpathSync(root), "from-partner.txt"),
     });
@@ -136,7 +136,7 @@ describe("a terms update file the operator chose", () => {
     } catch {
       readable = false;
     }
-    expect(resolveTermsUpdateFile(root, "from-partner.txt")).toEqual({
+    expect(resolveWorkingFolderFileChoice(root, "from-partner.txt")).toEqual({
       kind: "file",
       path: path.join(fs.realpathSync(root), "from-partner.txt"),
     });
@@ -167,7 +167,9 @@ describe("a terms update file the operator chose", () => {
     expect(readTermsUpdateFile(root, "over-bound.csv")).toEqual({
       kind: "file-too-large",
     });
-    expect(resolveTermsUpdateFile(root, "over-bound.csv").kind).toBe("file");
+    expect(resolveWorkingFolderFileChoice(root, "over-bound.csv").kind).toBe(
+      "file",
+    );
     expect(MAX_TERMS_UPDATE_TEXT_LENGTH).toBe(
       2 * MAX_ENCODED_TERMS_UPDATE_LENGTH,
     );

@@ -16,6 +16,7 @@ import { isAdmissibleInputName } from "./workInputName";
 
 import type { PayloadColumnsChange, TermsDelta } from "@alcove/core";
 import type { ApplyDryRunOutput } from "@alcove/cli-contract";
+import type { WorkingFolderFileStatus } from "./mountBrowsePurpose";
 
 /** An encoded terms update: unpadded base64url body and MAC, joined by a dot. */
 const ENCODED_TERMS_UPDATE_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
@@ -164,8 +165,7 @@ export function termsApplyUpdateOf(
  * the name holds no file the console offers in the working folder, one the
  * console may not read, or one longer than
  * {@link MAX_TERMS_UPDATE_TEXT_LENGTH}, so nothing ran. */
-export type TermsUpdateFileStatus =
-  "file-unavailable" | "file-unreadable" | "file-too-large";
+export type TermsUpdateFileStatus = WorkingFolderFileStatus;
 
 /**
  * The `200` answer of `POST /api/jobs/config/apply-terms`:

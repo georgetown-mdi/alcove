@@ -121,6 +121,14 @@ function measureLayout(): Layout {
   };
 }
 
+/** The paste field, by its whole name: the console's invitation file chooser
+ * is named for an invitation too. */
+const pasteField = () =>
+  page.getByRole("textbox", {
+    name: "Have an invitation? Paste it here",
+    exact: true,
+  });
+
 const app = createAppMount();
 
 afterEach(() => {
@@ -147,11 +155,21 @@ describe.each([
   test("a pasted full-length invitation link leaves the field and page size unchanged", async () => {
     build.console = isConsole;
     app.render(createElement(Lobby));
-    const field = page.getByLabelText("Invitation");
+    const field = pasteField();
     await expect.element(field).toBeInTheDocument();
     // The hosted lobby adds its saved-exchanges pointer once its store read
-    // settles; measure after it, so only the paste can change the layout.
-    if (!isConsole)
+    // settles, and the console's file chooser its listing (this test server
+    // has no working folder); measure after it, so only the paste can change
+    // the layout.
+    if (isConsole)
+      await expect
+        .element(
+          page.getByText("This console was started without a folder", {
+            exact: true,
+          }),
+        )
+        .toBeInTheDocument();
+    else
       await expect
         .element(page.getByRole("link", { name: "Recurring exchanges" }))
         .toBeInTheDocument();
@@ -255,7 +273,7 @@ describe("lobby pointer to the other ways to use Alcove", () => {
     build.console = true;
     runtime.installed = false;
     app.render(createElement(Lobby));
-    await expect.element(page.getByLabelText("Invitation")).toBeInTheDocument();
+    await expect.element(pasteField()).toBeInTheDocument();
     await expect.element(pointer()).not.toBeInTheDocument();
   });
 
@@ -263,7 +281,7 @@ describe("lobby pointer to the other ways to use Alcove", () => {
     build.console = false;
     runtime.installed = true;
     app.render(createElement(Lobby));
-    await expect.element(page.getByLabelText("Invitation")).toBeInTheDocument();
+    await expect.element(pasteField()).toBeInTheDocument();
     await expect.element(pointer()).not.toBeInTheDocument();
   });
 });

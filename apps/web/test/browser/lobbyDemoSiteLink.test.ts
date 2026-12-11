@@ -8,8 +8,10 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import { DEMO_SITE_LINK_REFUSAL, Lobby } from "@exchange/Lobby";
-import { DEMO_SITE_ORIGIN, deepLinkFor } from "@psi/invitation";
+import { DEMO_SITE_LINK_REFUSAL } from "@exchange/invitationFile";
+import { DEMO_SITE_ORIGIN } from "@psi/demoSiteLink";
+import { Lobby } from "@exchange/Lobby";
+import { deepLinkFor } from "@psi/invitation";
 
 import { createAppMount } from "./renderApp";
 
