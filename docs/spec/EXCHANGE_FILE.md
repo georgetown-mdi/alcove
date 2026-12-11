@@ -316,16 +316,18 @@ it moves the version and takes a migration step, as the next section states.
 
 ### Reading what a shipped build wrote
 
-From `0.9.0-beta.1`, every build reads every `alcove.yaml` and key file that an
-earlier served build wrote. A served build is an image a release shipped, or a
-page production served ([RELEASES.md](../RELEASES.md#compatibility-policy)).
+Every build from `0.9.0-beta.1` on reads each `alcove.yaml` and key file as
+any served build from `0.9.0-beta.1` on wrote it. A served build is an image a
+release shipped, or a page production served
+([RELEASES.md](../RELEASES.md#compatibility-policy)).
 
 - **Backward.** A change to either file's schema or to a reader of it keeps
   every file a served build wrote readable, with the meaning it had there.
   `packages/core/test/config/shippedStoredFormats.test.ts` reads both files as
   each shipped image's CLI wrote them, from the release's directory under
-  `packages/core/test/config/fixtures/shipped/`, and each release adds its
-  own.
+  `packages/core/test/config/fixtures/shipped/`, and compares what it reads
+  with the expected value beside each file. Each release adds its own, and the
+  test fails for a release `CHANGELOG.md` names with no directory.
 - **Forward.** A change that a served build would refuse or misread in a file
   this build writes moves that file's version, `format_version` for
   `alcove.yaml` and `version` for the key file, with a migration step from each
@@ -345,6 +347,18 @@ A version move reaches a served build only where that build checks the
 version. At `0.9.0-beta.1`, `alcove exchange` refused a file stating
 `format_version: 2`, naming both versions, and an offline `alcove invite`,
 which reads the blocks it uses, read the same file and exited 0.
+
+Limits:
+
+- Only files a release image's CLI wrote are checked. The files a production
+  page writes, `alcove.yaml` and the key file of the web app's command-line
+  hand-off (`apps/web/src/psi/managed/managedCronExport.ts`), have no fixture.
+- A webrtc connection's `ice_provision` is refused at load from this build on.
+  No `0.9.0-beta.1` writer produced it, and that release refused to run a file
+  holding it.
+- An `allowed_relays` entry holding a comma is refused at load with the
+  `allowed_relays` form message. `0.9.0-beta.1` read it as one host, which
+  matched no relay.
 
 ## What a consumer does with a setting it cannot honor
 
