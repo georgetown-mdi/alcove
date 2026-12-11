@@ -14,6 +14,7 @@ import {
   PARTNER_REINVITE_COMPROMISE_REASON,
   PARTNER_REINVITE_EXPIRED,
   PARTNER_REINVITE_IN_USE,
+  PARTNER_REINVITE_RETAINED_FILES,
   PARTNER_REINVITE_TEXT,
   PARTNER_REINVITE_TITLE,
   PARTNER_REINVITE_UNREADABLE,
@@ -196,6 +197,16 @@ function OutcomeAlert({
       return (
         <Alert role="alert" color="error" title="The invitation has expired">
           {PARTNER_REINVITE_EXPIRED}
+        </Alert>
+      );
+    case "retained-files":
+      return (
+        <Alert
+          role="alert"
+          color="error"
+          title="This browser does not run this invitation"
+        >
+          {PARTNER_REINVITE_RETAINED_FILES}
         </Alert>
       );
     case "in-use":

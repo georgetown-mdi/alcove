@@ -23,7 +23,10 @@ import {
 import { readPartnerReinvite } from "@psi/managed/managedReinviteAccept";
 import { takePartnerReinvite } from "@psi/managed/managedReinviteAcceptDriver";
 
+import { BROWSER_SFTP_RETAINED_FILES_REFUSAL } from "@psi/acceptInvitation";
+
 import {
+  PARTNER_REINVITE_RETAINED_FILES,
   PARTNER_REINVITE_TITLE,
   partnerReinviteNewExchangeMessage,
   partnerReinviteTakenMessage,
@@ -109,6 +112,23 @@ function sftpRecord(
   );
 }
 
+/** An inviter-side record whose document names a directory pair, so its
+ * invitation states that the inviter keeps the exchange files. */
+function directoryPairInviterRecord(): RunnableManagedExchangeRecord {
+  const record = sftpRecord("inviter");
+  const { path: _path, ...withoutPath } = SERVER;
+  return runnableManagedExchangeOrRefuse({
+    ...record,
+    exchangeFile: {
+      ...record.exchangeFile,
+      connection: {
+        channel: "sftp",
+        server: { ...withoutPath, inboundPath: "/in", outboundPath: "/out" },
+      },
+    },
+  });
+}
+
 const seams = (secret: string) => ({
   generateSecret: () => secret,
   encode: encodeInvitation,
@@ -166,25 +186,7 @@ describe("the inviter's re-invite of an exchange that runs over SFTP", () => {
   });
 
   test("names a directory pair the record holds", async () => {
-    const record = sftpRecord("inviter", {
-      exchangeFile: composeManagedExchangeFile({
-        connection: { channel: "sftp", server: SERVER },
-        linkageTerms: INVITER_TERMS,
-      }),
-    });
-    const { path: _path, ...withoutPath } = SERVER;
-    const paired = runnableManagedExchangeOrRefuse({
-      ...record,
-      exchangeFile: {
-        ...record.exchangeFile,
-        connection: {
-          channel: "sftp",
-          server: { ...withoutPath, inboundPath: "/in", outboundPath: "/out" },
-        },
-      },
-    });
-
-    const { token } = await inviterReinvite(paired);
+    const { token } = await inviterReinvite(directoryPairInviterRecord());
 
     expect(token.connectionEndpoint).toMatchObject({
       inboundPath: "/in",
@@ -487,6 +489,55 @@ describe("the partner's saved exchange taking the fresh invitation", () => {
     ).toThrow(/already pins another partner signing fingerprint/);
   });
 
+  test("an invitation whose inviter keeps the exchange files is refused before its terms are read", async () => {
+    const { token } = await inviterReinvite(directoryPairInviterRecord());
+    expect(token.inviterRetainsFiles).toBe(true);
+
+    expect(readPartnerReinvite(sftpRecord("acceptor"), token, NOW)).toEqual({
+      kind: "retained-files",
+    });
+    expect(
+      readPartnerReinvite(
+        sftpRecord("acceptor"),
+        {
+          ...token,
+          linkageTerms: { ...INVITER_TERMS, algorithm: "psi-c" },
+        },
+        NOW,
+      ),
+    ).toEqual({ kind: "retained-files" });
+  });
+
+  test("an expired or webrtc invitation is read as such before its retained files", async () => {
+    const { token } = await inviterReinvite(directoryPairInviterRecord());
+    expect(
+      readPartnerReinvite(
+        sftpRecord("acceptor"),
+        token,
+        Date.parse(token.expires ?? "") + 1,
+      ),
+    ).toEqual({ kind: "expired" });
+    expect(
+      readPartnerReinvite(
+        sftpRecord("acceptor"),
+        {
+          ...token,
+          connectionEndpoint: {
+            channel: "webrtc",
+            host: "signaling.example.org",
+          },
+        },
+        NOW,
+      ),
+    ).toEqual({ kind: "new-exchange", reason: "channel" });
+  });
+
+  test("the page model states the accept page's own refusal for it", () => {
+    expect(PARTNER_REINVITE_RETAINED_FILES).toBe(
+      BROWSER_SFTP_RETAINED_FILES_REFUSAL,
+    );
+  });
+
   test("an expired invitation is refused before its terms are read", async () => {
     const { token } = await inviterReinvite();
     expect(
@@ -579,6 +630,17 @@ describe("the driver taking a pasted invitation", () => {
     expect(
       await takePartnerReinvite(stored.id, encoded, undefined, driver),
     ).toEqual({ kind: "new-exchange", reason: "terms", encoded });
+    expect(driver.persist).not.toHaveBeenCalled();
+  });
+
+  test("an invitation whose inviter keeps the exchange files is refused, writing nothing", async () => {
+    const stored = sftpRecord("acceptor");
+    const { encoded } = await inviterReinvite(directoryPairInviterRecord());
+    const driver = deps(stored);
+
+    expect(
+      await takePartnerReinvite(stored.id, encoded, undefined, driver),
+    ).toEqual({ kind: "retained-files" });
     expect(driver.persist).not.toHaveBeenCalled();
   });
 

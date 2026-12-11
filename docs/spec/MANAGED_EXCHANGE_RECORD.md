@@ -621,6 +621,7 @@ Otherwise `readPartnerReinvite`
 
 - an invitation past its `expires` is refused;
 - an endpoint on another channel is a new exchange;
+- an invitation whose `inviterRetainsFiles` is true is refused, writing nothing and offering no accept link, since a browser keeps no exchange file and the accept page refuses it with `BROWSER_SFTP_RETAINED_FILES_REFUSAL`;
 - linkage terms that `compareTerms` finds different from the record's, with
   the partner-deduplicate expectation the run derives from the record, are a
   new exchange. This is the run's own terms predicate, so an invitation the

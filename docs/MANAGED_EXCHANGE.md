@@ -1410,6 +1410,8 @@ relay, and connection, and the page says so where the invitation names a
 different server, folder, or relay. An invitation with different terms, a
 different signed-receipt key from the one the exchange holds for the partner,
 or another channel is a new exchange, and the page offers to accept it as one.
+An invitation whose inviter keeps the exchange files is refused with no link
+to accept it, since this browser does not run such an exchange.
 An invitation the exchange already uses changes nothing. One it used before,
 including the invitation the exchange was saved from, is refused: ask the
 partner for a fresh one. Where the exchange's maximum secret age is shorter

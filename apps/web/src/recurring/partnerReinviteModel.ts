@@ -9,6 +9,7 @@ import {
   ManagedReinviteTermsChangedError,
   ManagedReinviteWithheldError,
 } from "@psi/managed/managedExchangeStore";
+import { BROWSER_SFTP_RETAINED_FILES_REFUSAL } from "@psi/acceptInvitation";
 import { dateTimeLabel } from "@psi/formatting";
 
 import type {
@@ -101,6 +102,11 @@ export function partnerReinviteTakenMessage({
 /** What an expired invitation states. */
 export const PARTNER_REINVITE_EXPIRED =
   "This invitation has expired. Ask your partner to send a new one.";
+
+/** What an invitation whose inviter keeps the exchange files states: the
+ * accept page's own refusal of it. */
+export const PARTNER_REINVITE_RETAINED_FILES =
+  BROWSER_SFTP_RETAINED_FILES_REFUSAL;
 
 /** What an invitation whose secret this exchange already uses states. */
 export const PARTNER_REINVITE_IN_USE =

@@ -76,6 +76,7 @@ export type PartnerReinviteResult =
       encoded: string;
     }
   | { kind: "expired" }
+  | { kind: "retained-files" }
   | { kind: PartnerReinviteUsedSecret }
   | { kind: "unreadable"; detail: Displayable };
 
@@ -147,7 +148,8 @@ export async function takePartnerReinvite(
       const used = await usedSecret(record, token.sharedSecret);
       if (used !== undefined) return { kind: used };
       const reading = readPartnerReinvite(record, token, deps.now());
-      if (reading.kind === "expired") return reading;
+      if (reading.kind === "expired" || reading.kind === "retained-files")
+        return reading;
       if (reading.kind === "new-exchange")
         return { kind: "new-exchange", reason: reading.reason, encoded };
       const written = await deps.persist(

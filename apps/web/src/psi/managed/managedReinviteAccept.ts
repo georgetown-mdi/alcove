@@ -3,9 +3,11 @@
  * record it is meant for (docs/MANAGED_EXCHANGE.md, "Recovery: fast
  * re-invite"). The record takes the invitation's setup secret, and its
  * `expires`, only where the invitation is for this exchange: an sftp
- * endpoint, terms the record's runs would accept without a terms change, and
- * no inviter signing fingerprint other than the one the record pins. Any
- * other invitation is a new exchange, accepted on the accept page.
+ * endpoint, an inviter that does not keep the exchange files, terms the
+ * record's runs would accept without a terms change, and no inviter signing
+ * fingerprint other than the one the record pins. An invitation whose inviter
+ * keeps the files is refused, since the accept page refuses it too; any other
+ * invitation is a new exchange, accepted on the accept page.
  *
  * Its signing fingerprint becomes the record's partner signing pin where the
  * record pins none. Nothing else of the invitation reaches the record: the
@@ -56,6 +58,7 @@ export type PartnerReinviteReading =
       keptSettings: ReadonlyArray<PartnerReinviteKeptSetting>;
     }
   | { kind: "new-exchange"; reason: PartnerReinviteNewExchangeReason }
+  | { kind: "retained-files" }
   | { kind: "expired" };
 
 /**
@@ -110,8 +113,9 @@ function keptSettingsAgainst(
 /**
  * Read `token` against `record`, an acceptor-side record that runs over SFTP
  * here (`takesPartnerReinvite`, ./managedExchangeRecord.ts), at `now`: expired,
- * a new exchange, or taken, with the rotation the record writes. An expired
- * invitation is refused before anything else is read.
+ * a new exchange, refused for the files its inviter keeps, or taken, with the
+ * rotation the record writes. An expired invitation is refused before
+ * anything else is read.
  *
  * @throws {RangeError} if the record's max-age policy stamps an expiry
  *   outside the representable range.
@@ -126,6 +130,7 @@ export function readPartnerReinvite(
   const endpoint = token.connectionEndpoint;
   if (endpoint?.channel !== "sftp")
     return { kind: "new-exchange", reason: "channel" };
+  if (token.inviterRetainsFiles === true) return { kind: "retained-files" };
   const { linkageTerms, expectedPartnerDeduplicate } = record.exchangeFile;
   const checkedTerms: ManagedReinviteCheckedTerms = {
     linkageTerms,
