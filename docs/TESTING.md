@@ -761,6 +761,38 @@ What it does not reach:
 - **`alcove doctor probe`.** It needs an SMB server, which the cluster does not run, so what `smbclient` writes under a read-only root is not measured.
 - **The admission policy.** No admission controller runs in the cluster this check drives. The policy was applied by hand in throwaway runs ([the evidence](notes/cosign-keyless-signing.md#admission)); the policy's identity is held to the published `cosign verify` pair by `scripts/kubernetes-example-check.test.mjs`.
 
+## The Vault key store
+
+The CLI's Vault key store (`apps/cli/src/vaultKeyStore.ts`) is tested in `apps/cli/test/unit/vaultKeyStore.test.ts`.
+The tests under its `against` blocks run on two servers:
+
+- **The fake** (`apps/cli/test/fakeVault.ts`), in every unit run. It replays answers measured against an OpenBao dev server.
+- **A real OpenBao dev server**, when `ALCOVE_OPENBAO_ADDRESS` names one and `ALCOVE_OPENBAO_TOKEN` its root token. `apps/cli/test/openBaoVault.ts` enables and configures the server's Kubernetes auth method, writes one policy and one role, and gives each test a secret of its own, deleted at the end. Without the address these tests skip.
+
+They cover the read, the check-and-set write, the write conflicts, and the sign-in again after the server ends the run's token.
+The tests after the `against` blocks run on the fake alone, since each needs an answer or a failure a dev server cannot be made to give: a refused write, a denied read, Vault's error text repeating a sent value, an unreachable server, a certificate no trusted CA signed, and a timeout.
+
+`.github/workflows/openbao_key_store.yaml` runs the file against the OpenBao release it pins by version and checksum, with `ALCOVE_REQUIRE_OPENBAO=1`, which fails the file instead of skipping the OpenBao tests when the address is unset.
+It runs on a pull request touching the key store's source, the test file, either server module, or the workflow, and on manual dispatch.
+It is not a required check.
+
+A local run needs the `bao` binary on the same host, since the server must reach the loopback TokenReview endpoint the test serves, and `openssl` for that endpoint's certificate:
+
+```sh
+bao server -dev -dev-root-token-id=dev-root -dev-listen-address=127.0.0.1:8200
+# in another terminal
+ALCOVE_OPENBAO_ADDRESS=http://127.0.0.1:8200 ALCOVE_OPENBAO_TOKEN=dev-root \
+  npx vitest run --project unit apps/cli/test/unit/vaultKeyStore.test.ts
+```
+
+What it does not reach:
+
+- **Kubernetes service-account sign-in.** The server's Kubernetes auth method asks a TokenReview endpoint the test serves, which accepts the tokens the test signs. Whether a real cluster accepts a pod's token, and binds it to the role, is not measured.
+- **HashiCorp Vault.** Only OpenBao runs.
+- **TLS to the server.** The dev server listens on plain HTTP, so certificate trust and the `NODE_EXTRA_CA_CERTS` step are tested on the fake alone.
+- **A token that expires on its own.** The test revokes the run's token; a token that reaches the end of its TTL is not waited for.
+- **A policy that denies the secret.** The denied read and write are the fake's answers.
+
 ## Core stress tier
 
 `npm run test:stress -w packages/core` runs `packages/core/test/stress/`, the large-input cases kept out of `npm run test` and run on a schedule by `.github/workflows/nightly_core_stress.yaml`, which gives each file a job and a hosted runner of its own, except six short files that share one. The four engine files that take from 14 minutes to about three hours on a hosted runner (`psiRoundWalls`, `streamedMatchLarge`, `streamedMatchLargeNative`, `wasmMaskingGrowth`) run weekly, on Sunday, and every other file runs nightly; a manual dispatch runs either set or both, on the branch it is dispatched on. Stress files run one at a time, and a case that needs more memory than the machine has skips with a message naming the case, its need, and the memory it found: the free memory, or on macOS, whose free figure leaves out the cache it can reclaim, the available memory `memory_pressure` reports: free, inactive, and speculative pages.
@@ -879,10 +911,12 @@ or the workflow rather than a property of somebody's laptop. Set
 `ALCOVE_ALLOW_MISSING_TEST_PREREQUISITES=1` to skip those legs.
 
 A suite that needs a new prerequisite adds it to `webTestPrerequisites()` beside
-the certificate. The CLI states three of its own the same way but per leg, since
+the certificate. The CLI states four of its own the same way but per leg, since
 the legs that must have them are named individually:
 `ALCOVE_REQUIRE_WORKER_BUILD=1` on the leg that builds the CLI worker bundle,
-`ALCOVE_SFTP_CHROOT_REQUIRED=1` on the chroot profile, and the one-command
+`ALCOVE_SFTP_CHROOT_REQUIRED=1` on the chroot profile,
+`ALCOVE_REQUIRE_OPENBAO=1` on the OpenBao job
+([The Vault key store](#the-vault-key-store)), and the one-command
 acceptance leg's own `openssl`, which it creates its TLS front's certificate with.
 That leg reads `CI` and the same `ALCOVE_ALLOW_MISSING_TEST_PREREQUISITES`
 opt-out as the web gate, and so does the broker suite's certificate gate
