@@ -7,7 +7,9 @@
 // doc's hardened settings (hardeningGaps) and its emptyDir scratch volumes.
 // Then the same two identities install the Helm chart in charts/alcove, run
 // three exchanges through it, and upgrade, uninstall and reinstall it around
-// the key claim (runChartPass). Run by image_smoke.yaml against the image it
+// the key claim (runChartPass), and read the mode the CLI reports for a
+// signing identity mounted from a Secret, directly and as the chart mounts it
+// (measureSigningIdentityMode). Run by image_smoke.yaml against the image it
 // built, once per Kubernetes version its matrix names; a local run is
 // described in docs/TESTING.md.
 //
@@ -50,6 +52,8 @@ const CHART = join(REPOSITORY_ROOT, "charts", "alcove");
 const RELEASE = "alcove";
 // A header and the ten records the two test_data files share.
 const EXPECTED_RESULT_LINES = 11;
+const SIGNING_SECRET = "alcove-signing-identity";
+const IDENTITY_FILE = "alcove-signing-identity.json";
 
 /**
  * The YAML of every fenced `yaml` block in one `###` section of the doc, the
@@ -93,14 +97,17 @@ export function nodeImageVersion(reference) {
 
 /**
  * Each of the four hardened settings a pod spec lacks, by name: a read-only
- * root, no capabilities and no privilege escalation on every container, and
- * the runtime's default seccomp profile.
+ * root, no capabilities and no privilege escalation on every container and
+ * init container, and the runtime's default seccomp profile.
  */
 export function hardeningGaps(podSpec) {
   const gaps = [];
   if (podSpec.securityContext?.seccompProfile?.type !== "RuntimeDefault")
     gaps.push("pod seccompProfile RuntimeDefault");
-  for (const container of podSpec.containers) {
+  for (const container of [
+    ...(podSpec.initContainers ?? []),
+    ...podSpec.containers,
+  ]) {
     const context = container.securityContext ?? {};
     if (context.readOnlyRootFilesystem !== true)
       gaps.push(`${container.name} readOnlyRootFilesystem`);
@@ -263,6 +270,124 @@ function preparePartnership(image, scratch) {
       readFileSync(join(acceptor, "alcove.yaml"), "utf8"),
     ),
     operatorInput: readFileSync(join(acceptor, "input.csv"), "utf8"),
+  };
+}
+
+/** A signing identity file made by `alcove fingerprint`, run in the image through Docker. */
+function prepareSigningIdentity(image, scratch) {
+  const dir = join(scratch, "signing");
+  mkdirSync(dir);
+  run("docker", [
+    "run",
+    "--rm",
+    "--user",
+    `${process.getuid()}:${process.getgid()}`,
+    "-v",
+    `${dir}:/work`,
+    image,
+    "fingerprint",
+    "--identity-file",
+    `/work/${IDENTITY_FILE}`,
+    "--identity",
+    "Check Operator",
+  ]);
+  return readFileSync(join(dir, IDENTITY_FILE), "utf8");
+}
+
+/**
+ * The mode the CLI's permission warning states for the signing identity in a
+ * run's log, such as "0640", or undefined when the log holds no such warning:
+ * the file has no group or other permission bits.
+ */
+export function identityModeWarned(log) {
+  return new RegExp(
+    `${IDENTITY_FILE.replaceAll(".", "\\.")} has permissions (0[0-7]{3})`,
+  ).exec(log)?.[1];
+}
+
+/**
+ * The failures in what the CLI reported reading the signing identity: from a
+ * Secret mounted directly at defaultMode 0600, docs/DEPLOYMENT.md states the
+ * fsGroup ownership pass leaves it at 0640, which the CLI warns about; from
+ * the chart's owner-only copy it must not warn.
+ */
+export function signingIdentityFailures({ direct, chart }) {
+  const failures = [];
+  if (direct !== "0640") {
+    failures.push(
+      `the CLI reported a Secret mounted at defaultMode 0600 as ${direct ?? "giving no permission warning"}, where docs/DEPLOYMENT.md states 0640`,
+    );
+  }
+  if (chart !== undefined) {
+    failures.push(
+      `the CLI warned that the chart's copy of the signing identity has permissions ${chart}`,
+    );
+  }
+  return failures;
+}
+
+/**
+ * `alcove fingerprint` reading the signing identity under the chart's pod
+ * settings, twice: from its Secret mounted directly at defaultMode 0600, as a
+ * fixture Job, and as the chart mounts it, in the chart's own pod. Returns the
+ * mode each run's permission warning states.
+ */
+async function measureSigningIdentityMode(kubectl, namespace, pods, identity) {
+  applyList(kubectl, namespace, [
+    {
+      apiVersion: "v1",
+      kind: "Secret",
+      metadata: { name: SIGNING_SECRET },
+      stringData: { [IDENTITY_FILE]: identity },
+    },
+  ]);
+  const args = [
+    "fingerprint",
+    "--identity-file",
+    `/run/signing/${IDENTITY_FILE}`,
+  ];
+  const direct = fixtureJob("signing-direct", pods.image, pods.chart, {
+    args,
+    mounts: [{ name: "signing", mountPath: "/run/signing", readOnly: true }],
+    volumes: [
+      {
+        name: "signing",
+        secret: { secretName: SIGNING_SECRET, defaultMode: 0o600 },
+      },
+    ],
+  });
+  const viaChart = {
+    apiVersion: "batch/v1",
+    kind: "Job",
+    metadata: { name: "signing-chart" },
+    spec: {
+      backoffLimit: 0,
+      template: {
+        spec: {
+          ...pods.signing,
+          containers: [{ ...pods.signing.containers[0], args }],
+        },
+      },
+    },
+  };
+  expectAdmitted(kubectl, namespace, [viaChart]);
+  applyList(kubectl, namespace, [direct, viaChart]);
+  await expectJobsComplete(kubectl, namespace, [
+    "signing-direct",
+    "signing-chart",
+  ]);
+  // A log that could not be read holds no warning either, so each must hold
+  // the fingerprint, the command's one line of output, before it counts.
+  const modeWarned = (job) => {
+    const log = logsOf(kubectl, namespace, job);
+    if (!/^[A-Za-z0-9_-]{43}$/m.test(log)) {
+      throw new Error(`${namespace}/${job}'s log holds no fingerprint`);
+    }
+    return identityModeWarned(log);
+  };
+  return {
+    direct: modeWarned("signing-direct"),
+    chart: modeWarned("signing-chart"),
   };
 }
 
@@ -884,7 +1009,10 @@ async function runChartPass(kubectl, helm, image, pass) {
       (object) => object.kind === "Job",
     );
     const chartCronJob = rendered().find((object) => object.kind === "CronJob");
-    for (const object of [chartJob, chartCronJob]) {
+    const signingCronJob = rendered({
+      signing: { identitySecret: SIGNING_SECRET },
+    }).find((object) => object.kind === "CronJob");
+    for (const object of [chartJob, chartCronJob, signingCronJob]) {
       const gaps = hardeningGaps(podSpecOf(object));
       if (gaps.length > 0) {
         throw new Error(
@@ -1047,6 +1175,18 @@ async function runChartPass(kubectl, helm, image, pass) {
     console.log(
       `${namespace}: helm uninstall left the key claim and its key file, and a reinstall took it back`,
     );
+
+    const seen = await measureSigningIdentityMode(
+      kubectl,
+      namespace,
+      { image, chart: chartPod, signing: podSpecOf(signingCronJob) },
+      prepareSigningIdentity(image, scratch),
+    );
+    console.log(
+      `${namespace}: under fsGroup ${chartPod.securityContext.fsGroup}, the CLI reported the signing identity from a Secret mounted at defaultMode 0600 as ${seen.direct ?? "giving no permission warning"}, and from the chart's copy as ${seen.chart ?? "giving no permission warning"}`,
+    );
+    const signingFailures = signingIdentityFailures(seen);
+    if (signingFailures.length > 0) throw new Error(signingFailures.join("; "));
   } catch (error) {
     diagnose(kubectl, namespace);
     throw error;

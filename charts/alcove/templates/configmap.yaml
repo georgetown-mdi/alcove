@@ -6,5 +6,5 @@ metadata:
   labels:
     {{- include "alcove.labels" . | nindent 4 }}
 data:
-  {{- dict "alcove.yaml" .Values.config.alcoveYaml | toYaml | nindent 2 }}
+  {{- dict "alcove.yaml" (include "alcove.configYaml" .) | toYaml | nindent 2 }}
 {{- end }}

@@ -59,6 +59,37 @@
         "identitySecret": { "type": "string" }
       }
     },
+    "keyStore": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "backend": { "enum": ["", "vault"] },
+        "address": { "type": "string" },
+        "mount": { "type": "string" },
+        "path": { "type": "string" },
+        "auth": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "method": { "enum": ["kubernetes"] },
+            "role": { "type": "string" },
+            "mount": { "type": "string" },
+            "serviceAccountToken": {
+              "type": "string",
+              "pattern": "^(@.+)?$"
+            }
+          }
+        }
+      }
+    },
+    "serviceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "create": { "type": "boolean" },
+        "name": { "type": "string" }
+      }
+    },
     "keyVolume": { "$ref": "#/definitions/volume" },
     "dataVolume": { "$ref": "#/definitions/volume" },
     "podSecurityContext": { "type": "object" },
