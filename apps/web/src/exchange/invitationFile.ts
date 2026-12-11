@@ -20,6 +20,11 @@ export const INVITATION_FILE_NAME = "invitation.txt";
 /** The action that saves the invitation as {@link INVITATION_FILE_NAME}. */
 export const INVITATION_FILE_DOWNLOAD_LABEL = "Download invitation.txt";
 
+/** The line beside {@link INVITATION_FILE_DOWNLOAD_LABEL}. */
+export const INVITATION_FILE_SECRET_NOTE =
+  "The file holds the invitation's one-time secret. Send it only to your " +
+  "partner, and delete it once it is sent.";
+
 /** The text of an invitation file holding `invitation`, a link or the bare
  * invitation: one line, as `alcove invite` prints it. */
 export function invitationFileContent(invitation: string): string {

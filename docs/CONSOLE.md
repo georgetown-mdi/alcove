@@ -324,7 +324,7 @@ The consent and columns steps are those of an SFTP or shared-folder invitation, 
 The start page takes an invitation as a file as well as pasted. Save the file your partner sent, such as the `invitation.txt` that `alcove invite > invitation.txt` writes, at the top of your working folder, then choose it under **Or choose the invitation file your partner sent**.
 
 - **The list** holds the files at the top of your working folder, leaving out folders, dot-prefixed names and the console's own files. Refresh it after saving the file.
-- **Choosing a file** has the console read it once and hand its text to the page, which takes it as a paste: a link or the bare invitation, wrapped across lines or not. The page reviews the invitation as for a paste, and `alcove accept` decodes it again when the exchange starts. A file that is not an invitation, one the console cannot read, or one larger than a paste may be is refused with what to do, and its text stays in the console. Contract: [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#reading-an-invitation-file).
+- **Choosing a file** has the console read it once and hand the page only the invitation in it, which the page takes as a paste: a link or the bare invitation, wrapped across lines or not, or a link among other text, such as a saved email. No other text of the file reaches the page. The page reviews the invitation as for a paste, and `alcove accept` decodes it again when the exchange starts. A file that is not an invitation, one the console cannot read, or one larger than a paste may be is refused with what to do, and its text stays in the console. Contract: [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#reading-an-invitation-file).
 
 ## Accepting an SFTP or shared-folder invitation
 

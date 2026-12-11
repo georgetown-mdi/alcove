@@ -1235,6 +1235,13 @@
   margin-bottom: 0;
 }
 
+/* A card row holding a wide block, such as the console's no-folder notice
+   with its unwrapped start command, would otherwise widen the card's column
+   to that block's width and make the page scroll sideways. */
+.actionCardRow {
+  min-width: 0;
+}
+
 .actionCard h3 {
   margin: 0 0 6px 0;
   font-size: 1.1rem;

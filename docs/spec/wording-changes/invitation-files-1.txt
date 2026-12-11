@@ -1,17 +1,20 @@
 - `GET` | `/api/jobs/mounts/folder/entries` | `200` `{ "configured": true, "readable", "entries" }` | List the working folder (`JOB_DATA_ROOT`), which the credential picker browses on a console with no secrets directory (see [Browsing the working folder for a credential](#browsing-the-working-folder-for-a-credential)), and the verify page browses for the files it checks; with `purpose=terms-update`, the files a terms update may be chosen from (see [Browsing the working folder for a terms update](#browsing-the-working-folder-for-a-terms-update)). -> `GET` | `/api/jobs/mounts/folder/entries` | `200` `{ "configured": true, "readable", "entries" }` | List the working folder (`JOB_DATA_ROOT`), which the credential picker browses on a console with no secrets directory (see [Browsing the working folder for a credential](#browsing-the-working-folder-for-a-credential)), and the verify page browses for the files it checks; with `purpose=terms-update`, the files a terms update may be chosen from (see [Browsing the working folder for a terms update](#browsing-the-working-folder-for-a-terms-update)), and with `purpose=invitation` the same files, for an invitation file (see [Reading an invitation file](#reading-an-invitation-file)).
 - - -> `POST` | `/api/jobs/invitation/file` | `200` `{ "status" }` | Read the invitation file the operator chose at the top of the working folder, for the start page to take as a paste (see [Reading an invitation file](#reading-an-invitation-file)). Body `{ "file" }`. `400` (empty body) for any other body, `413` (empty body) above its cap.
 - - -> Reading an invitation file
-- - -> `POST /api/jobs/invitation/file` answers the text of an invitation file the partner sent, which the operator chose on the start page, so the page takes it as it takes a pasted invitation.
-- - -> The console reads the file once and answers its text only where the text is an invitation, so a file chosen by mistake, such as a private key, stays on the server.
-- - -> The page reviews the text as a paste, and [`alcove accept`](SERVER_JOB_SUBPROCESS.md#accept-invocation) decodes the invitation the page sends when the exchange starts.
+- - -> `POST /api/jobs/invitation/file` answers the invitation in an invitation file the partner sent, which the operator chose on the start page, so the page takes it as it takes a pasted invitation.
+- - -> The console reads the file once and answers only the invitation link or token in it, never any other text of the file, so a file chosen by mistake, such as a private key, and the rest of a file holding an invitation, such as a saved email, stay on the server.
+- - -> The page reviews the invitation as a paste, and [`alcove accept`](SERVER_JOB_SUBPROCESS.md#accept-invocation) decodes the invitation the page sends when the exchange starts.
 - - -> **The body** is `{ "file" }`, a name with no leading dot and one segment, read under a 4 KiB cap: `413` above it, `400` (empty body) for any other body.
 - - -> **The list** the start page offers is `GET /api/jobs/mounts/folder/entries?purpose=invitation`, which lists what [the browse for a terms update](#browsing-the-working-folder-for-a-terms-update) lists.
 - - -> **The file** is resolved and read as [a chosen terms update file](#previewing-a-pasted-terms-update) is, under `MAX_RAW_INVITATION_LENGTH` bytes, the bound core takes a pasted invitation under before it removes the whitespace a hard wrap leaves.
-- - -> **The check** takes the text as the page takes a paste, the token after any `#` with every whitespace character removed, and decodes it with core's `decodeInvitation`.
-- - -> The text is an invitation where the token passes the invitation's checksum and is JSON.
+- - -> **The token's text** runs from the first `#`, or the start of the text where it has none, past any whitespace, to the first blank line or line holding a character other than a letter, digit, `-`, `_` or `=`.
+- - -> **The check** takes that text as the page takes a paste, with every whitespace character removed, and decodes it with core's `decodeInvitation`.
+- - -> The file holds an invitation where the token passes the invitation's checksum and is JSON.
 - - -> A token past both that the schema refuses, as a newer build's is, is answered too, for the review to explain.
+- - -> **The link** is the text from the last `http://` or `https://` in the unbroken run of text just before the `#`, where that run holds one, so the page can refuse a demo-site link where its build refuses them.
 - - -> **What it answers.**
-- - -> `200 { "status": "read", "contents" }`, the file's bytes as UTF-8, where they are an invitation, and `200 { "status": "not-invitation" }`, with no text, where they are not.
+- - -> `200 { "status": "read", "contents" }`, where the file holds an invitation, with `contents` the link and `#` before the token where there is a link, and the token alone otherwise.
+- - -> `200 { "status": "not-invitation" }`, with no text, where it holds none.
 - - -> Otherwise `200 { "status" }` with `file-unavailable`, `file-unreadable` or `file-too-large`, each answered where a chosen terms update file's preview answers it.
 - - -> The browser reads the answer under six JSON bytes a byte of that bound, plus 1 KiB.
 - - -> **Nothing is held.**

@@ -217,7 +217,7 @@ export function Lobby() {
             />
             {/* One element: the card is a three-row subgrid, and a fourth
                 child would be laid over the third. */}
-            <div>
+            <div className={styles.actionCardRow}>
               <p>
                 <Button variant="outline" onClick={reviewInvitation}>
                   Review invitation

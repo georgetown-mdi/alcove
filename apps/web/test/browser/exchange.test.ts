@@ -2360,7 +2360,10 @@ describe("inviter screen", () => {
     expect(document.querySelectorAll(`.${styles.copyRow}`)).toHaveLength(3);
     await expect
       .element(page.getByRole("button", { name: "Download invitation.txt" }))
-      .toBeInTheDocument();
+      .toHaveAccessibleDescription(
+        "The file holds the invitation's one-time secret. Send it only to " +
+          "your partner, and delete it once it is sent.",
+      );
     await expect
       .element(page.getByText("A message to send", { exact: true }))
       .toBeInTheDocument();

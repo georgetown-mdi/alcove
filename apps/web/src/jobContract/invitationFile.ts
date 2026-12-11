@@ -46,9 +46,9 @@ export function invitationFileRequestOf(
 export type InvitationFileStatus = WorkingFolderFileStatus | "not-invitation";
 
 /**
- * The `200` answer of `POST /api/jobs/invitation/file`: `read`, with the
- * file's `contents` as UTF-8 where they are an invitation, or an
- * {@link InvitationFileStatus} with no contents.
+ * The `200` answer of `POST /api/jobs/invitation/file`: `read`, with
+ * `contents` the invitation link or token the file holds and no other text of
+ * it, or an {@link InvitationFileStatus} with no contents.
  */
 export type JobInvitationFileResponse =
   { status: "read"; contents: string } | { status: InvitationFileStatus };

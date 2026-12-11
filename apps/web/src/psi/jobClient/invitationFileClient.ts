@@ -29,9 +29,9 @@ function isInvitationFileStatus(value: unknown): value is InvitationFileStatus {
   return FILE_STATUSES.includes(value);
 }
 
-/** Ask the console for the text of the file `name` at the top of its working
- * folder (`POST /api/jobs/invitation/file`, docs/spec/SERVER_JOB_API.md,
- * Reading an invitation file). */
+/** Ask the console for the invitation in the file `name` at the top of its
+ * working folder (`POST /api/jobs/invitation/file`, docs/spec/
+ * SERVER_JOB_API.md, Reading an invitation file). */
 export async function readConsoleInvitationFile(
   name: string,
   fetchImpl: typeof fetch = fetch,

@@ -158,8 +158,18 @@ describe.each([
     const field = pasteField();
     await expect.element(field).toBeInTheDocument();
     // The hosted lobby adds its saved-exchanges pointer once its store read
-    // settles; measure after it, so only the paste can change the layout.
-    if (!isConsole)
+    // settles, and the console's file chooser its listing (this test server
+    // has no working folder); measure after it, so only the paste can change
+    // the layout.
+    if (isConsole)
+      await expect
+        .element(
+          page.getByText("This console was started without a folder", {
+            exact: true,
+          }),
+        )
+        .toBeInTheDocument();
+    else
       await expect
         .element(page.getByRole("link", { name: "Recurring exchanges" }))
         .toBeInTheDocument();
