@@ -16,7 +16,6 @@ import {
   MountedSigningPathsUnconvertedError,
   OpenedConfigurationChannelError,
   OpenedConfigurationNotRunnableError,
-  SftpConnectionChangedError,
   SftpUnavailableError,
   SignalingServerChangedError,
   SignalingServerUnavailableError,
@@ -175,12 +174,6 @@ describe("POST /api/jobs maps each create error to its answer", () => {
       reason("coordination-server-changed"),
     ],
     [
-      "sftp connection changed",
-      new SftpConnectionChangedError(),
-      400,
-      reason("sftp-connection-changed"),
-    ],
-    [
       "uncomposable intent",
       new JobIntentUncomposableError("connection.path: too long"),
       400,
@@ -221,11 +214,11 @@ describe("POST /api/jobs maps each create error to its answer", () => {
       "acceptance files left after a refusal with a token",
       new AcceptanceFilesLeftError(
         ["alcove.yaml", ".alcove.key"],
-        new SftpConnectionChangedError(),
+        new SignalingServerChangedError(),
       ),
       500,
       JSON.stringify({
-        reason: "sftp-connection-changed",
+        reason: "coordination-server-changed",
         filesLeft: ["alcove.yaml", ".alcove.key"],
       }),
     ],
