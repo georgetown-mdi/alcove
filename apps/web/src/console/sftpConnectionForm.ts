@@ -143,20 +143,51 @@ export function acceptorSftpLocator(endpoint: {
 // An input shows partner text unescaped, so text that could display as other
 // text starts its field blank. A real host is ASCII or punycode; a directory
 // may hold non-ASCII letters, so only control, line and paragraph separator,
-// and format characters (Cf: the
-// zero-width and bidirectional ones, the BOM) blank it. A lookalike letter in
-// a directory is not caught.
+// format (Cf: the zero-width and bidirectional ones, the BOM) and lone
+// surrogate characters blank it. A lookalike letter in a directory is not
+// caught. The save trims the host and directories, so the host is filled
+// trimmed and a directory that trimming would change starts blank: the field
+// shows what the save sends.
 const PREFILLABLE_HOST_PATTERN = /^[\x20-\x7e]*$/;
-const UNPREFILLABLE_DIRECTORY_PATTERN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+const UNPREFILLABLE_DIRECTORY_PATTERN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u;
 
 function prefillableHost(text: string): string {
-  return PREFILLABLE_HOST_PATTERN.test(text) ? text : "";
+  const trimmed = text.trim();
+  return PREFILLABLE_HOST_PATTERN.test(trimmed) ? trimmed : "";
 }
 
 function prefillableDirectory(text: string | undefined): string {
-  return text === undefined || UNPREFILLABLE_DIRECTORY_PATTERN.test(text)
+  return text === undefined ||
+    UNPREFILLABLE_DIRECTORY_PATTERN.test(text) ||
+    text !== text.trim()
     ? ""
     : text;
+}
+
+/** The form fields {@link sftpFormFromLocator} leaves blank where the
+ * locator names text for them: the server address and each directory. */
+export function sftpFieldsBlankedByPrefill(
+  locator: SftpEndpointLocator,
+): Array<"host" | "remoteDirectory" | "outboundDirectory"> {
+  const form = sftpFormFromLocator(locator);
+  const named: Array<
+    [
+      string | undefined,
+      string,
+      "host" | "remoteDirectory" | "outboundDirectory",
+    ]
+  > = [
+    [locator.host.trim(), form.host, "host"],
+    [
+      locator.inboundPath ?? locator.path,
+      form.remoteDirectory,
+      "remoteDirectory",
+    ],
+    [locator.outboundPath, form.outboundDirectory, "outboundDirectory"],
+  ];
+  return named.flatMap(([text, filled, field]) =>
+    text !== undefined && text !== "" && filled === "" ? [field] : [],
+  );
 }
 
 /** The form's directory fields as a locator names them: the pair's inbound

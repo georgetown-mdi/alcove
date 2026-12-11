@@ -15,6 +15,7 @@ import {
   hostPasted,
   hostTyped,
   sftpDirectoriesMismatch,
+  sftpFieldsBlankedByPrefill,
   sftpFormError,
   sftpFormFromLocator,
   withLocatorDirectories,
@@ -764,6 +765,135 @@ describe("sftpFormFromLocator (accept-side pre-fill)", () => {
     expect(seeded.remoteDirectory).toBe("");
     expect(seeded.outboundDirectory).toBe("");
   });
+
+  test.each([
+    ["a trailing space", "/data "],
+    ["a leading space", " /data"],
+    ["a trailing no-break space", "/data\u00a0"],
+    ["a leading tab", "\t/data"],
+    ["a lone high surrogate", "/dr\uD800op"],
+    ["a lone low surrogate", "/dr\uDC00op"],
+  ])("leaves a directory blank where it holds %s", (_label, directory) => {
+    const seeded = sftpFormFromLocator({
+      host: "sftp.partner.example",
+      inboundPath: directory,
+      outboundPath: directory,
+    });
+    expect(seeded.remoteDirectory).toBe("");
+    expect(seeded.outboundDirectory).toBe("");
+  });
+
+  test("pre-fills the host trimmed", () => {
+    expect(
+      sftpFormFromLocator({ host: "\u00a0sftp.partner.example " }).host,
+    ).toBe("sftp.partner.example");
+  });
+
+  const SAVE_CASES: Array<
+    [string, SftpEndpointLocator, string, string, string, Array<string>]
+  > = [
+    [
+      "a plain host and directory",
+      { host: "sftp.partner.example", path: "/drop" },
+      "sftp.partner.example",
+      "/drop",
+      "",
+      [],
+    ],
+    [
+      "a pair",
+      {
+        host: "sftp.partner.example",
+        inboundPath: "/exchange/to-b",
+        outboundPath: "/exchange/to-a",
+      },
+      "sftp.partner.example",
+      "/exchange/to-b",
+      "/exchange/to-a",
+      [],
+    ],
+    [
+      "a host with a trailing space",
+      { host: "sftp.partner.example ", path: "/drop" },
+      "sftp.partner.example",
+      "/drop",
+      "",
+      [],
+    ],
+    [
+      "a directory with a trailing space",
+      { host: "sftp.partner.example", path: "/data " },
+      "sftp.partner.example",
+      "",
+      "",
+      ["remoteDirectory"],
+    ],
+    [
+      "a directory with a trailing no-break space",
+      { host: "sftp.partner.example", path: "/data\u00a0" },
+      "sftp.partner.example",
+      "",
+      "",
+      ["remoteDirectory"],
+    ],
+    [
+      "a directory with a lone surrogate",
+      { host: "sftp.partner.example", path: "/dr\uD800op" },
+      "sftp.partner.example",
+      "",
+      "",
+      ["remoteDirectory"],
+    ],
+    [
+      "a pair whose outbound directory holds a zero-width space",
+      {
+        host: "sftp.partner.example",
+        inboundPath: "/in",
+        outboundPath: "/out\u200b",
+      },
+      "sftp.partner.example",
+      "/in",
+      "",
+      ["outboundDirectory"],
+    ],
+    [
+      "a host with a non-ASCII letter",
+      { host: "sftp.p\u0430rtner.example", path: "/drop" },
+      "",
+      "/drop",
+      "",
+      ["host"],
+    ],
+  ];
+
+  test.each(SAVE_CASES)(
+    "the form saves exactly what it pre-fills: %s",
+    (_label, locator, host, remoteDirectory, outboundDirectory, blanked) => {
+      const seeded = sftpFormFromLocator(locator);
+      expect(seeded.host).toBe(host);
+      expect(seeded.remoteDirectory).toBe(remoteDirectory);
+      expect(seeded.outboundDirectory).toBe(outboundDirectory);
+      expect(sftpFieldsBlankedByPrefill(locator)).toEqual(blanked);
+
+      const request = authoringRequest({
+        ...seeded,
+        username: "linkage",
+        hostKeyFingerprint: FINGERPRINT,
+        source: {
+          kind: "mount",
+          mount: "secrets",
+          subPath: ["partner-password"],
+        },
+      });
+      if (host === "") {
+        expect(request).toBeUndefined();
+        return;
+      }
+      expect(request?.host).toBe(host);
+      expect(request?.path ?? request?.inboundPath ?? "").toBe(remoteDirectory);
+      expect(request?.outboundPath ?? "").toBe(outboundDirectory);
+    },
+  );
 
   test("pre-fills a directory with an accented letter", () => {
     expect(
