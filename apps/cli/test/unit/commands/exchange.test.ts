@@ -1017,8 +1017,8 @@ test("warnAndStripInjectedAuthFields strips injected fields but keeps a policy f
   expect(rawAuth.token_max_age_days).toBe(30);
   expect(mockState.warnings).toEqual([
     `${configFile}: authentication.shared_secret is ignored; the shared ` +
-      "secret comes from the key file. The value in this file is still " +
-      "readable by anyone with a copy. Remove the line.",
+      "secret comes from the key file. Remove the line: a secret written " +
+      "here stays readable by anyone with a copy of this file.",
   ]);
   expect(mockState.infos).toEqual([
     `${configFile}: authentication.expires is set and will be ignored; ` +

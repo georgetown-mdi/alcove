@@ -86,8 +86,9 @@ const INJECTED_AUTH_FIELDS: Record<
     forms: ["shared_secret", "sharedSecret"],
     level: "warn",
     rest: (noun) =>
-      `is ignored; the shared secret comes from the ${noun}. The value in ` +
-      "this file is still readable by anyone with a copy. Remove the line.",
+      `is ignored; the shared secret comes from the ${noun}. Remove the ` +
+      "line: a secret written here stays readable by anyone with a copy of " +
+      "this file.",
   },
   expires: {
     forms: ["expires"],

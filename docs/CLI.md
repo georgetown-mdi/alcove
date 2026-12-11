@@ -954,7 +954,7 @@ A crashed or mismatched prior run can leave protocol files in an `sftp`/`filedro
 
 An `sftp` or `filedrop` exchange writes each file under a temporary name and renames it. Against a server that refuses renames, the run fails at its first write, quoting the server's answer and naming `--write-without-renaming` as a possible cause; the same answer can mean a missing file or a permissions problem.
 
-`--write-without-renaming` (or `write_without_renaming: true` under `connection.options`) writes every file directly under its final name. Use it only where the shared folder never passes a partly written file to your partner: Alcove cannot check that, and warns before it connects (a `warning` event with `source` `writeWithoutRenaming` on the [event stream](spec/CLI_EVENTS.md#warning-sources)); the pre-run display says so too. Your partner does not need the option. Limits: [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#setting-write_without_renaming).
+`--write-without-renaming` (or `write_without_renaming: true` under `connection.options`) writes every file directly under its final name. Use it only where the shared folder never passes a partly written file to your partner: Alcove cannot check that, and states it in a notice before it connects (a `warning` event with `source` `writeWithoutRenaming` on the [event stream](spec/CLI_EVENTS.md#warning-sources)); the pre-run display says so too. Your partner does not need the option. Limits: [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#setting-write_without_renaming).
 
 ## The result file
 
@@ -1470,7 +1470,7 @@ A party that holds its configuration can instead re-provision with [`alcove exch
 
 #### A key exchange that stopped partway
 
-Before its key exchange starts, `alcove exchange` records in the key file that a rotation is in flight; saving the rotated token, or a key exchange that fails authentication, removes the record. A run stopped between the two -- killed, out of power, or losing its connection -- leaves it, and the next run notes that an earlier key exchange began at the time it names and did not finish, so your partner may hold a token this key file does not. That run usually completes it. If it fails authentication or never meets your partner, re-invite as above. An authentication failure with no stopped run is unexplained: confirm with your partner over a channel you trust before re-inviting. The note stops once a key exchange completes.
+Before its key exchange starts, `alcove exchange` records in the key file that a rotation is in flight; saving the rotated token, or a key exchange that fails authentication, removes the record. A run stopped between the two -- killed, out of power, or losing its connection -- leaves it, and the next run notes that an earlier key exchange began at the time it names and did not finish, so your partner may hold a token this key file does not. The next run usually completes it. If it fails authentication or never meets your partner, re-invite as above. An authentication failure with no stopped run is unexplained: confirm with your partner over a channel you trust before re-inviting. The note stops once a key exchange completes.
 
 ### Token loss
 
