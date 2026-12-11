@@ -783,6 +783,31 @@ describe("sftpFormFromLocator (accept-side pre-fill)", () => {
     expect(seeded.outboundDirectory).toBe("");
   });
 
+  test.each([
+    ["a hangul filler", "/data\u3164"],
+    ["a combining grapheme joiner", "/da\u034fta"],
+    ["a variation selector", "/data\ufe0f"],
+  ])(
+    "leaves a directory blank and reports it where it holds %s",
+    (_label, directory) => {
+      const locator = { host: "sftp.partner.example", path: directory };
+      expect(sftpFormFromLocator(locator).remoteDirectory).toBe("");
+      expect(sftpFieldsBlankedByPrefill(locator)).toEqual(["remoteDirectory"]);
+    },
+  );
+
+  test("pre-fills a directory holding a symbol drawn as a blank (the stated limit)", () => {
+    const locator = { host: "sftp.partner.example", path: "/data\u2800" };
+    expect(sftpFormFromLocator(locator).remoteDirectory).toBe("/data\u2800");
+    expect(sftpFieldsBlankedByPrefill(locator)).toEqual([]);
+  });
+
+  test("pre-fills a directory with a composed accented letter and reports nothing blank", () => {
+    const locator = { host: "sftp.partner.example", path: "/donn\u00e9es" };
+    expect(sftpFormFromLocator(locator).remoteDirectory).toBe("/donn\u00e9es");
+    expect(sftpFieldsBlankedByPrefill(locator)).toEqual([]);
+  });
+
   test("pre-fills the host trimmed", () => {
     expect(
       sftpFormFromLocator({ host: "\u00a0sftp.partner.example " }).host,

@@ -187,7 +187,7 @@ export function SftpAuthoringForm({
           stored in the browser.
         </Text>
       )}
-      {invitation !== undefined && (
+      {invitation !== undefined && !isEdit && (
         <Text size="sm" c="dimmed">
           The server and directory start as your partner&apos;s invitation names
           them. Change any that differ for your account: the exchange uses what

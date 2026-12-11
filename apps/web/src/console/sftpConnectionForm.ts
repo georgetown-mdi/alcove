@@ -143,13 +143,15 @@ export function acceptorSftpLocator(endpoint: {
 // An input shows partner text unescaped, so text that could display as other
 // text starts its field blank. A real host is ASCII or punycode; a directory
 // may hold non-ASCII letters, so only control, line and paragraph separator,
-// format (Cf: the zero-width and bidirectional ones, the BOM) and lone
-// surrogate characters blank it. A lookalike letter in a directory is not
-// caught. The save trims the host and directories, so the host is filled
+// format (Cf: the zero-width and bidirectional ones, the BOM), lone
+// surrogate and default-ignorable characters (fillers, joiners and variation
+// selectors that render as nothing) blank it. A lookalike letter, or a symbol
+// drawn as a blank such as U+2800 BRAILLE BLANK, is not caught. The save trims the host and directories, so the host is filled
 // trimmed and a directory that trimming would change starts blank: the field
 // shows what the save sends.
 const PREFILLABLE_HOST_PATTERN = /^[\x20-\x7e]*$/;
-const UNPREFILLABLE_DIRECTORY_PATTERN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u;
+const UNPREFILLABLE_DIRECTORY_PATTERN =
+  /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Default_Ignorable_Code_Point}]/u;
 
 function prefillableHost(text: string): string {
   const trimmed = text.trim();
