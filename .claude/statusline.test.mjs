@@ -39,8 +39,27 @@ describe("statusline", () => {
     const { status, line } = render(full());
     expect(status).toBe(0);
     expect(line).toBe(
-      "Opus 5 | ctx 42% (424k/1000k) | last -- | $1.24 | 5h 12% 7d 34%",
+      "Opus 5 | ctx 42% (424k) | last -- | $1.24 | 5h 12% 7d 34%",
     );
+  });
+
+  it("shows no window size beside a captured payload's percentage", () => {
+    const { status, line } = render({
+      model: { display_name: "Opus 5" },
+      context_window: {
+        context_window_size: 1000000,
+        current_usage: {
+          input_tokens: 2,
+          output_tokens: 441,
+          cache_creation_input_tokens: 487,
+          cache_read_input_tokens: 113898,
+        },
+        used_percentage: 34,
+      },
+    });
+    expect(status).toBe(0);
+    expect(line).toContain("ctx 34% (115k)");
+    expect(line).not.toContain("1000k");
   });
 
   it("falls back to the percentage when a usage subfield is missing", () => {
