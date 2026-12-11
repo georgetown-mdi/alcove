@@ -43,11 +43,15 @@ export { keyFileSchemaFor } from "./config/keyFile.js";
 // suite runs them through the Node build. It stays out of the main entry point:
 // callers conduct a handshake with runKex, never by composing the schedule.
 export {
+  agreedHandshake,
   computeKexKeys,
+  deriveHybridInputs,
   deriveKeyAgreement,
+  detectMlKem1024,
   initiatorConfirmTag,
   keyAgreementFixedInfo,
   responderConfirmTag,
+  responderMessage2,
 } from "./kex.js";
 export { helloPrologue } from "./versionHello.js";
 export {

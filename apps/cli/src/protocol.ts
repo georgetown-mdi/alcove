@@ -17,7 +17,7 @@ import {
   describeResolvedMatching,
   describeResolvedRunShape,
   authenticateConnection,
-  supportedVersions,
+  detectSupportedVersions,
   deriveAbortToken,
   OperatorConfigError,
   PeerAbortError,
@@ -1372,7 +1372,8 @@ async function authenticateRun(params: {
   // default property, which getFips() reports (docs/notes/fips-provider-
   // surface.md); under it the hello offers approved key-exchange suites only.
   // A capability probe would not do: a FIPS provider build may still carry an
-  // unapproved primitive.
+  // unapproved primitive. Elsewhere suite 4 is offered where this process's
+  // crypto.subtle passes the ML-KEM-1024 detection.
   const authResult = await authenticateConnection(
     mc,
     authParams,
@@ -1387,7 +1388,7 @@ async function authenticateRun(params: {
       }),
       history: rotationHistory ?? [],
     },
-    supportedVersions({ approvedKexSuitesOnly: getFips() === 1 }),
+    await detectSupportedVersions({ approvedKexSuitesOnly: getFips() === 1 }),
   ).catch(async (err: unknown) => {
     if (isTrustBoundaryFailure(classifyFailure(err)))
       await clearRotationInFlightMarker(keyStore, auth.sharedSecret, log);

@@ -17,6 +17,10 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - `alcove config set` changes a party's own settings in an existing configuration in place, keeping the rest of the file and its comments, and `--terms-file` replaces whole terms blocks from a file; credentials, the shared secret, single terms settings, and folder paths stay hand edits. See `docs/CLI.md`.
 - An invitation `alcove invite` makes from a configuration that signs states the inviter's signing fingerprint, and `alcove accept` pins it, so the acceptor's signed exchanges refuse any other signing identity from the inviter from the first run on. Such an invitation is version 3, which 0.9.0-beta.1 refuses. See `docs/CLI.md` and `docs/spec/INVITATION_TOKEN.md`.
 
+### Security
+
+- The key exchange adds the post-quantum ML-KEM-1024 beside P-256 ECDH where both parties' runtimes provide it, as the CLI and Chromium-based browsers do, so a recorded exchange stays confidential against someone who later breaks P-256 with a quantum computer, even if they hold the shared secret; any other pair, and the FIPS image, uses P-256 alone. See `docs/spec/KEY_EXCHANGE.md`.
+
 ## [0.9.0-beta.1] - 2026-11-11
 
 ### Added

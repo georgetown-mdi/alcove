@@ -248,9 +248,11 @@ export function sharedSecretUnusableError(
  *                        offered; a history entry whose `expires` has passed
  *                        is not checked, and only the
  *                        {@link ROTATION_HISTORY_MAX_ENTRIES} newest are.
- * @param supported       The versions this side's hello offers. The FIPS
- *                        variant passes `supportedVersions({
- *                        approvedKexSuitesOnly: true })`.
+ * @param supported       The versions this side's hello offers. The CLI and
+ *                        the web app pass `detectSupportedVersions()`, which
+ *                        lists suite 4 where the runtime has ML-KEM-1024;
+ *                        the FIPS variant passes `detectSupportedVersions({
+ *                        approvedKexSuitesOnly: true })`, suite 3 alone.
  *
  * @throws {PartnerProtocolRefusalError} before the key exchange completes,
  *                 when the two hellos share no version in some layer.

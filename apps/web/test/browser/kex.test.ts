@@ -4,21 +4,25 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  agreedHandshake,
   behindNotice,
   computeKexKeys,
   createMessagePipe,
   deriveKeyAgreement,
   deriveNextSecret,
+  detectMlKem1024,
   historyProof,
   historyVerifierBytes,
   importRotationValue,
   initiatorConfirmTag,
   keyAgreementFixedInfo,
   responderConfirmTag,
+  responderMessage2,
   runKex,
   unwrapRotationValue,
   wrapRotationValue,
 } from "@alcove/core/testing";
+import { detectSupportedVersions } from "@alcove/core";
 
 import vectorsRaw from "../../../../packages/core/test/vectors/kex-vectors.json?raw";
 
@@ -82,7 +86,35 @@ interface KexVectors {
     initiatorNoticeHex: string;
     responderNoticeHex: string;
   };
+  suite4: {
+    inputs: { mlKemSeedHex: string; ciphertextHex: string };
+    derived: {
+      encapsulationKeyHex: string;
+      mlKemSharedSecretHex: string;
+      responderShareHex: string;
+      keyAgreementKaHex: string;
+      hybridKaHex: string;
+      hybridHistoryInputHex: string;
+      initiatorHelloHex: string;
+      responderHelloHex: string;
+      prologueHex: string;
+      nextSecret: string;
+    };
+    cases: Array<{
+      name: string;
+      initiatorRequestsEncryption: boolean;
+      responderRequestsEncryption: boolean;
+      sessionKeyHex: string;
+      wire: { msg2: Record<string, unknown> };
+    }>;
+  };
   externalAnchors: {
+    mlKem1024: {
+      seedHex: string;
+      encapsulationKeyHex: string;
+      ciphertextHex: string;
+      sharedSecretHex: string;
+    };
     p256ScalarMultiplicationAndEcdh: {
       generatorXHex: string;
       generatorYHex: string;
@@ -517,5 +549,244 @@ describe("key exchange in the browser", () => {
     const point = await generateEphemeralPoint();
     await initiatorRejectsMsg2Share(hybridPoint(point));
     await responderRejectsMsg1Share(hybridPoint(point));
+  });
+});
+
+// Suite 4 (docs/spec/KEY_EXCHANGE.md, "Suite 4: P-256 ECDH with ML-KEM-1024")
+// on Chromium's own ML-KEM-1024, the counterpart of
+// packages/core/test/kexSuite4.test.ts.
+
+const ML_KEM_1024 = { name: "ML-KEM-1024" } as const;
+
+// The KEM methods this build's DOM typings do not declare.
+interface KemSubtle {
+  generateKey: (
+    algorithm: typeof ML_KEM_1024,
+    extractable: boolean,
+    usages: Array<string>,
+  ) => Promise<CryptoKeyPair>;
+  exportKey: (
+    format: string,
+    key: CryptoKey,
+  ) => Promise<ArrayBuffer | JsonWebKey>;
+  importKey: (
+    format: string,
+    keyData: Uint8Array<ArrayBuffer>,
+    algorithm: typeof ML_KEM_1024 | "HKDF",
+    extractable: boolean,
+    usages: Array<string>,
+  ) => Promise<CryptoKey>;
+  decapsulateKey: (
+    algorithm: typeof ML_KEM_1024,
+    key: CryptoKey,
+    ciphertext: Uint8Array<ArrayBuffer>,
+    sharedKeyAlgorithm: "HKDF",
+    extractable: boolean,
+    usages: Array<string>,
+  ) => Promise<CryptoKey>;
+  decapsulateBits: (
+    algorithm: typeof ML_KEM_1024,
+    key: CryptoKey,
+    ciphertext: Uint8Array<ArrayBuffer>,
+  ) => Promise<ArrayBuffer>;
+}
+
+const kem = crypto.subtle as unknown as KemSubtle;
+
+function hkdfZero(key: CryptoKey): Promise<ArrayBuffer> {
+  return crypto.subtle.deriveBits(
+    {
+      name: "HKDF",
+      hash: "SHA-256",
+      salt: new Uint8Array(0),
+      info: new Uint8Array(0),
+    },
+    key,
+    256,
+  );
+}
+
+describe("key exchange suite 4 in the browser", () => {
+  test("Chromium passes the ML-KEM-1024 detection, so the browser build's hello lists 3 and 4", async () => {
+    expect(await detectMlKem1024()).toBe(true);
+    expect((await detectSupportedVersions()).kex).toEqual([3, 4]);
+    expect(
+      (await detectSupportedVersions({ approvedKexSuitesOnly: true })).kex,
+    ).toEqual([3]);
+  });
+
+  test("Chromium reproduces the published ML-KEM-1024 known answer", async () => {
+    const anchor = vectors.externalAnchors.mlKem1024;
+    const key = await kem.importKey(
+      "raw-seed",
+      fromHex(anchor.seedHex),
+      ML_KEM_1024,
+      true,
+      ["decapsulateBits"],
+    );
+    const jwk = (await kem.exportKey("jwk", key)) as { pub: string };
+    expect(jwk.pub).toBe(toBase64Url(fromHex(anchor.encapsulationKeyHex)));
+    expect(
+      toHex(
+        new Uint8Array(
+          await kem.decapsulateBits(
+            ML_KEM_1024,
+            key,
+            fromHex(anchor.ciphertextHex),
+          ),
+        ),
+      ),
+    ).toBe(anchor.sharedSecretHex);
+  });
+
+  test("the browser build reproduces the suite-4 vector's decapsulation, hybrid inputs and message 2", async () => {
+    const v4 = vectors.suite4;
+    const decapsulationKey = await kem.importKey(
+      "raw-seed",
+      fromHex(v4.inputs.mlKemSeedHex),
+      ML_KEM_1024,
+      false,
+      ["decapsulateKey"],
+    );
+    const decapsulated = await kem.decapsulateKey(
+      ML_KEM_1024,
+      decapsulationKey,
+      fromHex(v4.inputs.ciphertextHex),
+      "HKDF",
+      false,
+      ["deriveBits"],
+    );
+    const recorded = await kem.importKey(
+      "raw",
+      fromHex(v4.derived.mlKemSharedSecretHex),
+      "HKDF",
+      false,
+      ["deriveBits"],
+    );
+    expect(toHex(new Uint8Array(await hkdfZero(decapsulated)))).toBe(
+      toHex(new Uint8Array(await hkdfZero(recorded))),
+    );
+
+    const eInitPub = fromHex(vectors.derived.initiatorEphemeralPublicHex);
+    const eRespPub = fromHex(vectors.derived.responderEphemeralPublicHex);
+    const blocks = await deriveKeyAgreement(
+      await importVectorPrivateKey(
+        vectors.inputs.responderEphemeralPrivateHex,
+        vectors.derived.responderEphemeralPublicHex,
+      ),
+      await crypto.subtle.importKey("raw", eInitPub, ECDH_P256, false, []),
+      eInitPub,
+      eRespPub,
+      4,
+    );
+    if (blocks === undefined) throw new Error("key agreement failed");
+    expect(toHex(blocks.ka)).toBe(v4.derived.keyAgreementKaHex);
+    const agreed = await agreedHandshake(
+      { initiatorShare: eInitPub, responderShare: eRespPub },
+      blocks,
+      {
+        encapsulationKey: fromHex(v4.derived.encapsulationKeyHex),
+        ciphertext: fromHex(v4.inputs.ciphertextHex),
+        sharedSecret: decapsulated,
+      },
+    );
+    expect(toHex(agreed.keyAgreementOutput)).toBe(v4.derived.hybridKaHex);
+    expect(toHex(agreed.shares.historyInput)).toBe(
+      v4.derived.hybridHistoryInputHex,
+    );
+    for (const c of v4.cases) {
+      const { message, schedules } = await responderMessage2(
+        fromHex(vectors.inputs.pskHex),
+        { previous: fromHex(vectors.inputs.previousPskHex), history: [] },
+        fromHex(v4.derived.responderHelloHex),
+        fromHex(v4.derived.prologueHex),
+        agreed,
+        c.initiatorRequestsEncryption,
+        c.responderRequestsEncryption,
+      );
+      expect(message).toEqual(c.wire.msg2);
+      expect(toHex(schedules[0].sessionKey)).toBe(c.sessionKeyHex);
+    }
+    expect(
+      await deriveNextSecret(
+        agreed.keyAgreementOutput,
+        fromHex(vectors.inputs.initiatorValueHex),
+        fromHex(vectors.inputs.responderValueHex),
+      ),
+    ).toBe(v4.derived.nextSecret);
+  });
+
+  test("Chromium's import refuses an encapsulation key with a coefficient at or above q, and the responder aborts on it", async () => {
+    const pair = await kem.generateKey(ML_KEM_1024, false, ["decapsulateKey"]);
+    const encapsulationKey = new Uint8Array(
+      (await kem.exportKey("raw-public", pair.publicKey)) as ArrayBuffer,
+    );
+    expect(encapsulationKey).toHaveLength(1568);
+    const atQ = Uint8Array.from(encapsulationKey);
+    atQ[0] = 0x01;
+    atQ[1] = (atQ[1] & 0xf0) | 0x0d;
+    const aboveQ = Uint8Array.from(encapsulationKey);
+    aboveQ[0] = 0xff;
+    aboveQ[1] = aboveQ[1] | 0x0f;
+    for (const key of [atQ, aboveQ]) {
+      await expect(
+        kem.importKey("raw-public", key, ML_KEM_1024, false, [
+          "encapsulateKey",
+        ]),
+      ).rejects.toMatchObject({ name: "DataError" });
+    }
+
+    const point = await generateEphemeralPoint();
+    const share = new Uint8Array(65 + 1568);
+    share.set(await generateEphemeralPoint());
+    share.set(aboveQ, 65);
+    const [connA, connB] = createMessagePipe();
+    const responder = runKex(
+      connB,
+      "responder",
+      fromHex(vectors.inputs.pskHex),
+      false,
+      { history: [] },
+      await detectSupportedVersions(),
+    );
+    responder.catch(() => {});
+    await connA.send({
+      kexMsg: "1",
+      hello: toBase64Url(fromHex(vectors.suite4.derived.initiatorHelloHex)),
+      e: { "3": toBase64Url(point), "4": toBase64Url(share) },
+      reqEnc: false,
+    });
+    await expect(responder).rejects.toThrow(GENERIC_FAILURE);
+    expect(await connA.receive()).toEqual({ kexMsg: "abort" });
+  });
+
+  test("two browser-build parties listing 3 and 4 complete a handshake on suite 4", async () => {
+    const offer = await detectSupportedVersions();
+    const [connA, connB] = createMessagePipe();
+    const [initiator, responder] = await Promise.all([
+      runKex(
+        connA,
+        "initiator",
+        fromHex(vectors.inputs.pskHex),
+        true,
+        { history: [] },
+        offer,
+      ),
+      runKex(
+        connB,
+        "responder",
+        fromHex(vectors.inputs.pskHex),
+        false,
+        { history: [] },
+        offer,
+      ),
+    ]);
+    expect(initiator.negotiated.kex).toBe(4);
+    expect(responder.negotiated.kex).toBe(4);
+    expect(toHex(initiator.sessionKey)).toBe(toHex(responder.sessionKey));
+    expect(toHex(initiator.keyAgreementOutput)).toBe(
+      toHex(responder.keyAgreementOutput),
+    );
+    expect(initiator.applyEncryption).toBe(true);
   });
 });

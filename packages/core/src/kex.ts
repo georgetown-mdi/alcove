@@ -90,16 +90,45 @@ const HASH_LEN = 32;
 // mismatch does.
 const PROTOCOL_NAME = "alcove-kex-v3:NNpsk0_P256_SHA256";
 
+// Suite 4's tag, 42 bytes, so InitializeSymmetric hashes it
+// (docs/spec/KEY_EXCHANGE.md, "Suite 4: P-256 ECDH with ML-KEM-1024").
+const SUITE_4_PROTOCOL_NAME = "alcove-kex-v4:NNpsk0_P256+MLKEM1024_SHA256";
+
+const SUITE_3 = 3;
+const SUITE_4 = 4;
+
+/** The id of a suite this build implements. @internal */
+export type ImplementedKexSuite = typeof SUITE_3 | typeof SUITE_4;
+
+const PROTOCOL_NAMES: Readonly<Record<ImplementedKexSuite, string>> = {
+  [SUITE_3]: PROTOCOL_NAME,
+  [SUITE_4]: SUITE_4_PROTOCOL_NAME,
+};
+
+// A negotiated suite is one this side offered, and runKex offers only
+// implemented suites, so any other id is a fault in this module.
+function implementedSuite(id: number): ImplementedKexSuite {
+  if (id === SUITE_3 || id === SUITE_4) return id;
+  throw new InternalConsistencyError(
+    `runKex: negotiated key-exchange suite ${id} is not implemented`,
+  );
+}
+
 /** A key-exchange suite a hello can offer. @internal */
 export interface KexSuite {
   /** The integer the hello lists it by: its protocol-name tag's version. */
   id: number;
   /** Whether every primitive it uses is FIPS-approved. */
   approved: boolean;
+  /** Whether it needs the runtime's own ML-KEM-1024. */
+  needsMlKem1024?: boolean;
 }
 
 /** The suites this build implements. @internal */
-export const KEX_SUITES: readonly KexSuite[] = [{ id: 3, approved: true }];
+export const KEX_SUITES: readonly KexSuite[] = [
+  { id: SUITE_3, approved: true },
+  { id: SUITE_4, approved: false, needsMlKem1024: true },
+];
 
 /**
  * The most bytes a key-exchange message may hold as JSON. The largest is
@@ -113,31 +142,163 @@ export const KEX_MESSAGE_MAX_BYTES = 4096;
 
 /**
  * The ids of the suites in `suites` a party offers: the approved ones alone
- * when `approvedOnly` is set.
+ * when `approvedOnly` is set, and one needing ML-KEM-1024 only where
+ * `mlKem1024Available` is set.
  *
  * @internal exported for the suite-restriction test.
  */
 export function offeredKexSuites(
   suites: readonly KexSuite[],
   approvedOnly: boolean,
+  mlKem1024Available = false,
 ): number[] {
-  return suites.filter((s) => s.approved || !approvedOnly).map((s) => s.id);
+  return suites
+    .filter((s) => s.approved || !approvedOnly)
+    .filter((s) => !(s.needsMlKem1024 ?? false) || mlKem1024Available)
+    .map((s) => s.id);
 }
 
 /**
  * The versions this build offers in its hello, per layer. A caller running
  * on the FIPS variant passes `approvedKexSuitesOnly`, which drops every
  * key-exchange suite that is not FIPS-approved (docs/spec/KEY_EXCHANGE.md, "The
- * version hello").
+ * version hello"). Suite 4 is listed only with `mlKem1024Available`, which
+ * {@link detectSupportedVersions} sets from the runtime's detection.
  */
 export function supportedVersions(
-  options: { approvedKexSuitesOnly?: boolean } = {},
+  options: {
+    approvedKexSuitesOnly?: boolean;
+    mlKem1024Available?: boolean;
+  } = {},
 ): SupportedVersions {
   return {
-    kex: offeredKexSuites(KEX_SUITES, options.approvedKexSuitesOnly ?? false),
+    kex: offeredKexSuites(
+      KEX_SUITES,
+      options.approvedKexSuitesOnly ?? false,
+      options.mlKem1024Available ?? false,
+    ),
     protocol: [...OFFERED_PROTOCOL_VERSIONS],
     envelope: [...OFFERED_ENVELOPE_VERSIONS],
   };
+}
+
+// --- ML-KEM-1024 -------------------------------------------------------------
+//
+// Suite 4's ML-KEM half comes from the runtime's own crypto.subtle or suite 4
+// is not offered. The typings this build compiles against do not all declare
+// the KEM methods, so they are named here.
+
+const ML_KEM_1024 = { name: "ML-KEM-1024" } as const;
+
+// FIPS 203's ML-KEM-1024 encapsulation key and ciphertext are both 1,568
+// bytes, so a suite-4 share is one length whichever it follows the P-256
+// point with: the initiator's encapsulation key or the responder's ciphertext.
+const ML_KEM_1024_ENCAPSULATION_KEY_LEN = 1568;
+const SUITE_4_SHARE_LEN = PUBLIC_KEY_LEN + ML_KEM_1024_ENCAPSULATION_KEY_LEN;
+
+interface MlKemSubtle {
+  generateKey(
+    algorithm: typeof ML_KEM_1024,
+    extractable: boolean,
+    usages: string[],
+  ): Promise<CryptoKeyPair>;
+  exportKey(format: "raw-public", key: CryptoKey): Promise<ArrayBuffer>;
+  importKey(
+    format: "raw-public",
+    keyData: Uint8Array<ArrayBuffer>,
+    algorithm: typeof ML_KEM_1024,
+    extractable: boolean,
+    usages: string[],
+  ): Promise<CryptoKey>;
+  encapsulateKey(
+    algorithm: typeof ML_KEM_1024,
+    encapsulationKey: CryptoKey,
+    sharedKeyAlgorithm: "HKDF",
+    extractable: boolean,
+    usages: string[],
+  ): Promise<{ sharedKey: CryptoKey; ciphertext: ArrayBuffer }>;
+  decapsulateKey(
+    algorithm: typeof ML_KEM_1024,
+    decapsulationKey: CryptoKey,
+    ciphertext: Uint8Array<ArrayBuffer>,
+    sharedKeyAlgorithm: "HKDF",
+    extractable: boolean,
+    usages: string[],
+  ): Promise<CryptoKey>;
+}
+
+function kemSubtle(subtle: SubtleCrypto = crypto.subtle): MlKemSubtle {
+  return subtle as unknown as MlKemSubtle;
+}
+
+/**
+ * Whether `subtle` passes the ML-KEM-1024 detection of
+ * docs/spec/KEY_EXCHANGE.md (Suite 4, "Offered on feature detection"): a
+ * throw at any step, or unequal output, is `false`, never an error.
+ *
+ * @internal exported for the detection tests.
+ */
+export async function detectMlKem1024(
+  subtle: SubtleCrypto = crypto.subtle,
+): Promise<boolean> {
+  try {
+    const kem = kemSubtle(subtle);
+    const pair = await kem.generateKey(ML_KEM_1024, false, ["decapsulateKey"]);
+    const raw = new Uint8Array(
+      await kem.exportKey("raw-public", pair.publicKey),
+    );
+    if (raw.length !== ML_KEM_1024_ENCAPSULATION_KEY_LEN) return false;
+    const imported = await kem.importKey(
+      "raw-public",
+      raw,
+      ML_KEM_1024,
+      false,
+      ["encapsulateKey"],
+    );
+    const encapsulated = await kem.encapsulateKey(
+      ML_KEM_1024,
+      imported,
+      "HKDF",
+      false,
+      ["deriveBits"],
+    );
+    const decapsulated = await kem.decapsulateKey(
+      ML_KEM_1024,
+      pair.privateKey,
+      new Uint8Array(encapsulated.ciphertext),
+      "HKDF",
+      false,
+      ["deriveBits"],
+    );
+    const params = { name: "HKDF", hash: "SHA-256", salt: EMPTY, info: EMPTY };
+    const sent = new Uint8Array(
+      await subtle.deriveBits(params, encapsulated.sharedKey, 256),
+    );
+    const received = new Uint8Array(
+      await subtle.deriveBits(params, decapsulated, 256),
+    );
+    return sent.length === 32 && bytesEqual(sent, received);
+  } catch {
+    return false;
+  }
+}
+
+let mlKem1024Detection: Promise<boolean> | undefined;
+
+/**
+ * The versions this side's hello offers, as {@link supportedVersions} gives
+ * them, with suite 4 where this process or page passes the ML-KEM-1024
+ * detection, run once and kept. Under `approvedKexSuitesOnly` (the FIPS
+ * variant) suite 4 is never listed, so no detection runs.
+ */
+export async function detectSupportedVersions(
+  options: { approvedKexSuitesOnly?: boolean } = {},
+): Promise<SupportedVersions> {
+  const approvedKexSuitesOnly = options.approvedKexSuitesOnly ?? false;
+  const mlKem1024Available =
+    !approvedKexSuitesOnly &&
+    (await (mlKem1024Detection ??= detectMlKem1024()));
+  return supportedVersions({ approvedKexSuitesOnly, mlKem1024Available });
 }
 
 // Domain-separation labels for the derivations below, in the disjoint label
@@ -210,7 +371,8 @@ const KexMsg1Schema: z.ZodType<KexMsg1> = z
   })
   .strict();
 
-interface KexMsg2 {
+/** Message 2 of the key exchange. @internal */
+export interface KexMsg2 {
   kexMsg: "2";
   hello: string;
   e: string;
@@ -345,6 +507,16 @@ export async function noiseHkdf(
     false,
     ["deriveBits"],
   );
+  return noiseHkdfOverKey(ck, key, numOutputs);
+}
+
+// The Noise chaining HKDF over input keying material held as a
+// non-extractable HKDF key, as the ML-KEM shared secret is.
+async function noiseHkdfOverKey(
+  ck: Uint8Array<ArrayBuffer>,
+  key: CryptoKey,
+  numOutputs: 2 | 3,
+): Promise<Array<Uint8Array<ArrayBuffer>>> {
   const bits = new Uint8Array(
     await crypto.subtle.deriveBits(
       { name: "HKDF", hash: "SHA-256", salt: ck, info: EMPTY },
@@ -397,6 +569,11 @@ async function mixKey(
   s.ck = ck;
 }
 
+async function mixKeyOverKey(s: SymmetricState, key: CryptoKey): Promise<void> {
+  const [ck] = await noiseHkdfOverKey(s.ck, key, 2);
+  s.ck = ck;
+}
+
 async function mixKeyAndHash(
   s: SymmetricState,
   ikm: Uint8Array<ArrayBuffer>,
@@ -417,7 +594,10 @@ async function mixKeyAndHash(
  * call this with identical arguments after the ephemeral exchange and get
  * identical outputs. The mixing order, what each derivation is taken over,
  * and why that is the critical invariant: docs/spec/KEY_EXCHANGE.md ("Key
- * schedule"), which the steps below implement in the order it states.
+ * schedule"), which the steps below implement in the order it states. With
+ * `mlKem` it is suite 4's schedule (its "Key schedule"): suite 4's tag, the
+ * encapsulation key and ciphertext into `h`, and the shared secret into `ck`
+ * after `ee`.
  *
  * @internal exported only for the known-answer-vector and RFC cross-check
  *   tests.
@@ -430,13 +610,16 @@ export async function computeKexKeys(
   eeInput: Uint8Array<ArrayBuffer>,
   initiatorRequestsEncryption: boolean,
   responderRequestsEncryption: boolean,
+  mlKem?: MlKemTranscript,
 ): Promise<{
   sessionKey: Uint8Array<ArrayBuffer>;
   confirmKey: Uint8Array<ArrayBuffer>;
   handshakeHash: Uint8Array<ArrayBuffer>;
   chainingKey: Uint8Array<ArrayBuffer>;
 }> {
-  const s = await initializeSymmetric();
+  const s = await initializeSymmetric(
+    PROTOCOL_NAMES[mlKem === undefined ? SUITE_3 : SUITE_4],
+  );
   // The prologue is both hellos (helloPrologue). NNpsk0 token sequence:
   // -> psk, e ; <- e, ee. Each
   // message's request-encryption flag is mixed in as that message's
@@ -452,11 +635,14 @@ export async function computeKexKeys(
   await mixKeyAndHash(s, psk); // psk token at position 0
   await mixHash(s, initiatorEphemeralPublic); // initiator e: MixHash
   await mixKey(s, initiatorEphemeralPublic); //              and MixKey (PSK mode)
+  if (mlKem !== undefined) await mixHash(s, mlKem.encapsulationKey);
   await mixHash(s, flagByte(initiatorRequestsEncryption)); // msg1 payload: initiator flag
   await mixHash(s, responderEphemeralPublic); // responder e: MixHash
   await mixKey(s, responderEphemeralPublic); //              and MixKey (PSK mode)
+  if (mlKem !== undefined) await mixHash(s, mlKem.ciphertext);
   await mixHash(s, flagByte(responderRequestsEncryption)); // msg2 payload: responder flag
   await mixKey(s, eeInput); // ee: the derivation's first block, not Z
+  if (mlKem !== undefined) await mixKeyOverKey(s, mlKem.sharedSecret);
 
   const master = concatBytes(s.ck, s.h);
   const sessionKey = await hkdfDerive(master, SESSION_LABEL, 32);
@@ -587,10 +773,11 @@ export interface KeyAgreementBlocks {
 function partyInfo(
   role: HandshakeRole,
   share: Uint8Array<ArrayBuffer>,
+  suite: ImplementedKexSuite,
 ): Uint8Array<ArrayBuffer> {
   return concatBytes(
     enc.encode(KEY_AGREEMENT_LABEL),
-    enc.encode(PROTOCOL_NAME),
+    enc.encode(PROTOCOL_NAMES[suite]),
     enc.encode(role),
     share,
   );
@@ -598,18 +785,20 @@ function partyInfo(
 
 /**
  * The derivation's FixedInfo, `uPartyInfo || vPartyInfo` with U the initiator
- * and V the responder. Every item is fixed-length, so the concatenation parses
- * one way.
+ * and V the responder, each naming `suite`'s tag; the shares are the two P-256
+ * points on either suite. Every item is fixed-length, so the concatenation
+ * parses one way.
  *
  * @internal exported only for the FixedInfo layout test.
  */
 export function keyAgreementFixedInfo(
   initiatorShare: Uint8Array<ArrayBuffer>,
   responderShare: Uint8Array<ArrayBuffer>,
+  suite: ImplementedKexSuite = SUITE_3,
 ): Uint8Array<ArrayBuffer> {
   return concatBytes(
-    partyInfo("initiator", initiatorShare),
-    partyInfo("responder", responderShare),
+    partyInfo("initiator", initiatorShare, suite),
+    partyInfo("responder", responderShare, suite),
   );
 }
 
@@ -647,8 +836,13 @@ export async function deriveKeyAgreement(
   peerPublic: CryptoKey,
   initiatorShare: Uint8Array<ArrayBuffer>,
   responderShare: Uint8Array<ArrayBuffer>,
+  suite: ImplementedKexSuite = SUITE_3,
 ): Promise<KeyAgreementBlocks | undefined> {
-  const fixedInfo = keyAgreementFixedInfo(initiatorShare, responderShare);
+  const fixedInfo = keyAgreementFixedInfo(
+    initiatorShare,
+    responderShare,
+    suite,
+  );
   let sharedSecret: CryptoKey;
   try {
     sharedSecret = await crypto.subtle.deriveKey(
@@ -675,6 +869,131 @@ export async function deriveKeyAgreement(
     ee: blocks.slice(0, HASH_LEN),
     ka: blocks.slice(HASH_LEN, 2 * HASH_LEN),
     historyInput: blocks.slice(2 * HASH_LEN, 3 * HASH_LEN),
+  };
+}
+
+// --- Suite 4's ML-KEM half ---------------------------------------------------
+//
+// The ML-KEM-1024 shared secret is held as a non-extractable HKDF key with
+// deriveBits its only usage, never read as bytes, and reaches only its MixKey
+// in each schedule and the hybrid-inputs derivation
+// (docs/spec/KEY_EXCHANGE.md, Suite 4, "Keeping the ML-KEM secret in the
+// platform").
+
+/**
+ * Suite 4's ML-KEM half of a handshake, as both sides hold it once the
+ * responder has encapsulated or the initiator decapsulated.
+ *
+ * @internal exported only for the known-answer-vector tests.
+ */
+export interface MlKemTranscript {
+  /** `ek_I`, the initiator's encapsulation key as sent. */
+  encapsulationKey: Uint8Array<ArrayBuffer>;
+  /** `ct_R`, the responder's ciphertext as sent. */
+  ciphertext: Uint8Array<ArrayBuffer>;
+  /** `K_pq`, as a non-extractable HKDF key. */
+  sharedSecret: CryptoKey;
+}
+
+const HYBRID_INPUTS_LABEL = "alcove-kex-v2:hybrid-inputs";
+
+/**
+ * Suite 4's rotation input and history input: one HKDF over `K_pq` salted
+ * with the key-agreement derivation's second and third blocks
+ * (docs/spec/KEY_EXCHANGE.md, Suite 4, "Rotation and history").
+ *
+ * @internal exported only for the known-answer-vector tests.
+ */
+export async function deriveHybridInputs(
+  sharedSecret: CryptoKey,
+  blocks: KeyAgreementBlocks,
+): Promise<{
+  ka: Uint8Array<ArrayBuffer>;
+  historyInput: Uint8Array<ArrayBuffer>;
+}> {
+  const okm = new Uint8Array(
+    await crypto.subtle.deriveBits(
+      {
+        name: "HKDF",
+        hash: "SHA-256",
+        salt: concatBytes(blocks.ka, blocks.historyInput),
+        info: enc.encode(HYBRID_INPUTS_LABEL),
+      },
+      sharedSecret,
+      2 * HASH_LEN * 8,
+    ),
+  );
+  return {
+    ka: okm.slice(0, HASH_LEN),
+    historyInput: okm.slice(HASH_LEN, 2 * HASH_LEN),
+  };
+}
+
+// The responder's import of the initiator's encapsulation key, which refuses
+// a key failing FIPS 203's modulus check. Undefined on every refusal, so the
+// caller applies its uniform abort-and-fail handling.
+async function importPeerEncapsulationKey(
+  encapsulationKey: Uint8Array<ArrayBuffer>,
+): Promise<CryptoKey | undefined> {
+  try {
+    return await kemSubtle().importKey(
+      "raw-public",
+      encapsulationKey,
+      ML_KEM_1024,
+      false,
+      ["encapsulateKey"],
+    );
+  } catch {
+    return undefined;
+  }
+}
+
+/** One offered suite's ephemeral keys, as the initiator holds them. */
+interface InitiatorOffer {
+  p256: Awaited<ReturnType<typeof generateEphemeral>>;
+  /** Suite 4's: the decapsulation key, whose only usage is decapsulateKey,
+   * and the encapsulation key as sent. */
+  mlKem?: {
+    decapsulationKey: CryptoKey;
+    encapsulationKey: Uint8Array<ArrayBuffer>;
+  };
+}
+
+// A P-256 key pair of the offer's own for each suite, never one shared.
+async function generateOffer(suite: number): Promise<InitiatorOffer> {
+  const p256 = await generateEphemeral();
+  if (suite !== SUITE_4) return { p256 };
+  const pair = await kemSubtle().generateKey(ML_KEM_1024, false, [
+    "decapsulateKey",
+  ]);
+  const encapsulationKey = new Uint8Array(
+    await kemSubtle().exportKey("raw-public", pair.publicKey),
+  );
+  return {
+    p256,
+    mlKem: { decapsulationKey: pair.privateKey, encapsulationKey },
+  };
+}
+
+function offerShare(offer: InitiatorOffer): Uint8Array<ArrayBuffer> {
+  return offer.mlKem === undefined
+    ? offer.p256.publicKey
+    : concatBytes(offer.p256.publicKey, offer.mlKem.encapsulationKey);
+}
+
+// The P-256 point at the front of a decoded peer share for `suite`, and the
+// ML-KEM bytes after it on suite 4; undefined for a share of another length.
+function splitPeerShare(
+  share: Uint8Array<ArrayBuffer> | undefined,
+  suite: ImplementedKexSuite,
+):
+  | { point: Uint8Array<ArrayBuffer>; mlKem: Uint8Array<ArrayBuffer> }
+  | undefined {
+  const length = suite === SUITE_4 ? SUITE_4_SHARE_LEN : PUBLIC_KEY_LEN;
+  if (share === undefined || share.length !== length) return undefined;
+  return {
+    point: share.slice(0, PUBLIC_KEY_LEN),
+    mlKem: share.slice(PUBLIC_KEY_LEN),
   };
 }
 
@@ -731,7 +1050,7 @@ interface KexResult {
   /** 32-byte session key. */
   sessionKey: Uint8Array<ArrayBuffer>;
   /** The key-agreement output the next secret is derived over: the
-   * derivation's `ka` block. */
+   * derivation's `ka` block, or `ka_4` on suite 4. */
   keyAgreementOutput: Uint8Array<ArrayBuffer>;
   /** The initiator's 32-byte rotation value: drawn by the initiator, unwrapped
    * from message 3 by the responder. */
@@ -767,14 +1086,61 @@ export interface KexCandidates {
 
 type KexSchedule = Awaited<ReturnType<typeof computeKexKeys>>;
 
+/**
+ * What a side holds once the key agreement, and on suite 4 the ML-KEM
+ * encapsulation, is done: the inputs both schedules, the rotation and the
+ * history take.
+ *
+ * @internal exported only for the known-answer-vector tests.
+ */
+export interface AgreedHandshake {
+  /** The two P-256 points, and the history input: `k_his`, or `k_his_4` on
+   * suite 4. */
+  shares: HandshakeShares;
+  /** The Noise `ee` input. */
+  ee: Uint8Array<ArrayBuffer>;
+  /** The rotation input: `ka`, or `ka_4` on suite 4. */
+  keyAgreementOutput: Uint8Array<ArrayBuffer>;
+  mlKem?: MlKemTranscript;
+}
+
+/**
+ * Assembles the {@link AgreedHandshake}, taking the rotation and history
+ * inputs through the hybrid-inputs derivation where `mlKem` is given.
+ *
+ * @internal exported only for the known-answer-vector tests.
+ */
+export async function agreedHandshake(
+  points: {
+    initiatorShare: Uint8Array<ArrayBuffer>;
+    responderShare: Uint8Array<ArrayBuffer>;
+  },
+  blocks: KeyAgreementBlocks,
+  mlKem?: MlKemTranscript,
+): Promise<AgreedHandshake> {
+  const inputs =
+    mlKem === undefined
+      ? blocks
+      : await deriveHybridInputs(mlKem.sharedSecret, blocks);
+  return {
+    shares: {
+      initiatorShare: points.initiatorShare,
+      responderShare: points.responderShare,
+      historyInput: inputs.historyInput,
+    },
+    ee: blocks.ee,
+    keyAgreementOutput: inputs.ka,
+    ...(mlKem !== undefined && { mlKem }),
+  };
+}
+
 // Both schedules, the previous one under a value drawn on every run so the
 // work does not depend on whether a previous secret is held.
 async function computeBothSchedules(
   psk: Uint8Array<ArrayBuffer>,
   candidates: KexCandidates,
   prologue: Uint8Array<ArrayBuffer>,
-  shares: HandshakeShares,
-  eeInput: Uint8Array<ArrayBuffer>,
+  agreed: AgreedHandshake,
   initiatorRequestsEncryption: boolean,
   responderRequestsEncryption: boolean,
 ): Promise<[KexSchedule, KexSchedule]> {
@@ -783,16 +1149,77 @@ async function computeBothSchedules(
     computeKexKeys(
       secret,
       prologue,
-      shares.initiatorShare,
-      shares.responderShare,
-      eeInput,
+      agreed.shares.initiatorShare,
+      agreed.shares.responderShare,
+      agreed.ee,
       initiatorRequestsEncryption,
       responderRequestsEncryption,
+      agreed.mlKem,
     );
   return [
     await schedule(psk),
     await schedule(candidates.previous ?? placeholder),
   ];
+}
+
+/**
+ * The responder's message 2 over an {@link AgreedHandshake}: its share (its
+ * P-256 point, then the ciphertext on suite 4), both schedules' tags, and its
+ * history proof. Both schedules and the proof are computed on every run, so
+ * the work and message 2's shape do not depend on whether a previous secret
+ * is held.
+ *
+ * @internal exported only for the responder-role vector test.
+ */
+export async function responderMessage2(
+  psk: Uint8Array<ArrayBuffer>,
+  candidates: KexCandidates,
+  responderHello: Uint8Array<ArrayBuffer>,
+  prologue: Uint8Array<ArrayBuffer>,
+  agreed: AgreedHandshake,
+  initiatorRequestsEncryption: boolean,
+  responderRequestsEncryption: boolean,
+): Promise<{
+  message: KexMsg2;
+  schedules: [KexSchedule, KexSchedule];
+  verifier: Uint8Array<ArrayBuffer>;
+}> {
+  const schedules = await computeBothSchedules(
+    psk,
+    candidates,
+    prologue,
+    agreed,
+    initiatorRequestsEncryption,
+    responderRequestsEncryption,
+  );
+  const verifier = await historyVerifierBytes(psk);
+  const proof = await historyProof(verifier, "responder", agreed.shares);
+  const share =
+    agreed.mlKem === undefined
+      ? agreed.shares.responderShare
+      : concatBytes(agreed.shares.responderShare, agreed.mlKem.ciphertext);
+  const message: KexMsg2 = {
+    kexMsg: "2",
+    hello: helloWire(responderHello),
+    e: toBase64Url(share),
+    confirm: toBase64Url(
+      await responderConfirmTag(
+        schedules[0].confirmKey,
+        schedules[0].handshakeHash,
+        false,
+      ),
+    ),
+    previousConfirm: toBase64Url(
+      await responderConfirmTag(
+        schedules[1].confirmKey,
+        schedules[1].handshakeHash,
+        true,
+      ),
+    ),
+    historyProof: toBase64Url(proof),
+    reqEnc: responderRequestsEncryption,
+  };
+  return { message, schedules, verifier };
 }
 
 // Reads the reply a responder makes to an abort holding a proof, within the
@@ -988,8 +1415,10 @@ async function negotiateOrRefuse(
  *   from the peer that verifies fails this side as
  *   {@link LocalCopyBehindError}; both are {@link AuthenticationError}s.
  * @param supported  The versions this side's hello offers, per layer
- *   ({@link supportedVersions}); its key-exchange suites must be ones this
- *   build implements. With no version in common in some layer, the run ends
+ *   ({@link supportedVersions}, or {@link detectSupportedVersions} to offer
+ *   suite 4 where the runtime has ML-KEM-1024); its key-exchange suites must
+ *   be ones this build implements. With no version in common in some layer,
+ *   the run ends
  *   before the key exchange completes with a `PartnerProtocolRefusalError`
  *   holding `NO_COMMON_VERSION_MESSAGE` (versionHello.ts).
  */
@@ -1021,20 +1450,16 @@ export async function runKex(
   const myHello = encodeHello(supported);
 
   if (handshakeRole === "initiator") {
-    // Every offered suite is P-256 today, so each share is one P-256 key pair.
-    const myEphemerals = new Map<
-      number,
-      Awaited<ReturnType<typeof generateEphemeral>>
-    >();
+    const myOffers = new Map<number, InitiatorOffer>();
     for (const id of new Set(supported.kex))
-      myEphemerals.set(id, await generateEphemeral());
+      myOffers.set(id, await generateOffer(id));
     await conn.send({
       kexMsg: "1",
       hello: helloWire(myHello),
       e: Object.fromEntries(
-        [...myEphemerals].map(([id, pair]) => [
+        [...myOffers].map(([id, offer]) => [
           String(id),
-          toBase64Url(pair.publicKey),
+          toBase64Url(offerShare(offer)),
         ]),
       ),
       reqEnc: requestEncryption,
@@ -1066,32 +1491,54 @@ export async function runKex(
       throw new AuthenticationError(GENERIC_FAILURE);
     }
     const negotiated = await negotiateOrRefuse(conn, supported, peerHello);
-    const { privateKey: mySecret, publicKey: myPublic } = myEphemerals.get(
-      negotiated.kex,
-    )!;
+    const suite = implementedSuite(negotiated.kex);
+    const offer = myOffers.get(suite)!;
+    const { privateKey: mySecret, publicKey: myPublic } = offer.p256;
     const prologue = helloPrologue(myHello, peerHello.bytes);
-    const peerPublic = decodeBase64Url(msg2.data.e);
+    const peerShare = splitPeerShare(decodeBase64Url(msg2.data.e), suite);
     const peerKey =
-      peerPublic === undefined ? undefined : await importPeerShare(peerPublic);
-    if (peerPublic === undefined || peerKey === undefined) {
+      peerShare === undefined
+        ? undefined
+        : await importPeerShare(peerShare.point);
+    if (peerShare === undefined || peerKey === undefined) {
       await sendAbort(conn);
       throw new AuthenticationError(GENERIC_FAILURE);
     }
-    const agreed = await deriveKeyAgreement(
+    const peerPublic = peerShare.point;
+    const blocks = await deriveKeyAgreement(
       mySecret,
       peerKey,
       myPublic,
       peerPublic,
+      suite,
     );
-    if (agreed === undefined) {
+    if (blocks === undefined) {
       await sendAbort(conn);
       throw new AuthenticationError(GENERIC_FAILURE);
     }
-    const shares: HandshakeShares = {
-      initiatorShare: myPublic,
-      responderShare: peerPublic,
-      historyInput: agreed.historyInput,
-    };
+    // A ciphertext changed in transit decapsulates to an unrelated secret and
+    // fails the confirmation; no separate check is made.
+    const mlKem =
+      offer.mlKem === undefined
+        ? undefined
+        : {
+            encapsulationKey: offer.mlKem.encapsulationKey,
+            ciphertext: peerShare.mlKem,
+            sharedSecret: await kemSubtle().decapsulateKey(
+              ML_KEM_1024,
+              offer.mlKem.decapsulationKey,
+              peerShare.mlKem,
+              "HKDF",
+              false,
+              ["deriveBits"],
+            ),
+          };
+    const agreed = await agreedHandshake(
+      { initiatorShare: myPublic, responderShare: peerPublic },
+      blocks,
+      mlKem,
+    );
+    const { shares } = agreed;
     // We are the initiator, so our flag is the initiator flag and the
     // responder's (msg2.reqEnc) is the responder flag. Binding both into the
     // transcript means a tampered responder flag yields a responder tag we
@@ -1100,8 +1547,7 @@ export async function runKex(
       psk,
       candidates,
       prologue,
-      shares,
-      agreed.ee,
+      agreed,
       requestEncryption,
       msg2.data.reqEnc,
     );
@@ -1175,7 +1621,7 @@ export async function runKex(
 
     return {
       sessionKey,
-      keyAgreementOutput: agreed.ka,
+      keyAgreementOutput: agreed.keyAgreementOutput,
       initiatorValue: initiatorValue.bytes,
       applyEncryption: requestEncryption || msg2.data.reqEnc,
       localUsedPrevious: usedPrevious,
@@ -1208,70 +1654,79 @@ export async function runKex(
       await sendAbort(conn);
       throw new AuthenticationError(GENERIC_FAILURE);
     }
+    const suite = implementedSuite(negotiated.kex);
     const { privateKey: mySecret, publicKey: myPublic } =
       await generateEphemeral();
     const prologue = helloPrologue(peerHello.bytes, myHello);
-    const peerPublic = decodeBase64Url(msg1.data.e[String(negotiated.kex)]!);
+    // Only the selected suite's share is decoded; the others are not
+    // validated, derived from or bound. The order of the checks below is
+    // docs/spec/KEY_EXCHANGE.md, Suite 4, "Peer-share validation".
+    const peerShare = splitPeerShare(
+      decodeBase64Url(msg1.data.e[String(suite)]!),
+      suite,
+    );
     const peerKey =
-      peerPublic === undefined ? undefined : await importPeerShare(peerPublic);
-    if (peerPublic === undefined || peerKey === undefined) {
+      peerShare === undefined
+        ? undefined
+        : await importPeerShare(peerShare.point);
+    const peerEncapsulationKey =
+      peerKey === undefined || peerShare === undefined || suite !== SUITE_4
+        ? undefined
+        : await importPeerEncapsulationKey(peerShare.mlKem);
+    if (
+      peerShare === undefined ||
+      peerKey === undefined ||
+      (suite === SUITE_4 && peerEncapsulationKey === undefined)
+    ) {
       await sendAbort(conn);
       throw new AuthenticationError(GENERIC_FAILURE);
     }
-    const agreed = await deriveKeyAgreement(
+    const peerPublic = peerShare.point;
+    const blocks = await deriveKeyAgreement(
       mySecret,
       peerKey,
       peerPublic,
       myPublic,
+      suite,
     );
-    if (agreed === undefined) {
+    if (blocks === undefined) {
       await sendAbort(conn);
       throw new AuthenticationError(GENERIC_FAILURE);
     }
-    const shares: HandshakeShares = {
-      initiatorShare: peerPublic,
-      responderShare: myPublic,
-      historyInput: agreed.historyInput,
-    };
-    // peerPublic is the initiator's e; myPublic is the responder's e. The
-    // initiator's flag (msg1.reqEnc) is the initiator flag and ours is the
-    // responder flag; both are bound into the transcript before the tags are
-    // computed, so the confirms we send below already commit to both flags.
-    // Both schedules and the proof are computed on every run, so the work and
-    // message 2's shape do not depend on whether a previous secret is held.
-    const schedules = await computeBothSchedules(
+    let mlKem: MlKemTranscript | undefined;
+    if (peerEncapsulationKey !== undefined) {
+      const encapsulated = await kemSubtle().encapsulateKey(
+        ML_KEM_1024,
+        peerEncapsulationKey,
+        "HKDF",
+        false,
+        ["deriveBits"],
+      );
+      mlKem = {
+        encapsulationKey: peerShare.mlKem,
+        ciphertext: new Uint8Array(encapsulated.ciphertext),
+        sharedSecret: encapsulated.sharedKey,
+      };
+    }
+    const agreed = await agreedHandshake(
+      { initiatorShare: peerPublic, responderShare: myPublic },
+      blocks,
+      mlKem,
+    );
+    const { shares } = agreed;
+    // The initiator's flag (msg1.reqEnc) is the initiator flag and ours is
+    // the responder flag; both are bound into the transcript before the tags
+    // are computed, so the confirms sent below already commit to both flags.
+    const { message, schedules, verifier } = await responderMessage2(
       psk,
       candidates,
+      myHello,
       prologue,
-      shares,
-      agreed.ee,
+      agreed,
       msg1.data.reqEnc,
       requestEncryption,
     );
-    const verifier = await historyVerifierBytes(psk);
-    const proof = await historyProof(verifier, "responder", shares);
-
-    await conn.send({
-      kexMsg: "2",
-      hello: helloWire(myHello),
-      e: toBase64Url(myPublic),
-      confirm: toBase64Url(
-        await responderConfirmTag(
-          schedules[0].confirmKey,
-          schedules[0].handshakeHash,
-          false,
-        ),
-      ),
-      previousConfirm: toBase64Url(
-        await responderConfirmTag(
-          schedules[1].confirmKey,
-          schedules[1].handshakeHash,
-          true,
-        ),
-      ),
-      historyProof: toBase64Url(proof),
-      reqEnc: requestEncryption,
-    } satisfies KexMsg2);
+    await conn.send(message);
 
     // Message 3: receive and verify the initiator's confirmation (or abort).
     // An abort holding a proof is answered (responderFailsOnAbort); a plain
@@ -1345,7 +1800,7 @@ export async function runKex(
 
     return {
       sessionKey,
-      keyAgreementOutput: agreed.ka,
+      keyAgreementOutput: agreed.keyAgreementOutput,
       initiatorValue,
       applyEncryption: msg1.data.reqEnc || requestEncryption,
       localUsedPrevious: completedOwn === 1,
