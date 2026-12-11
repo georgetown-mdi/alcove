@@ -22,7 +22,7 @@ const full = () => ({
     context_window_size: 1000000,
     current_usage: {
       input_tokens: 1000,
-      cache_read_input_tokens: 400000,
+      cache_read_input_tokens: 117000,
       cache_creation_input_tokens: 20000,
       output_tokens: 3000,
     },
@@ -39,7 +39,7 @@ describe("statusline", () => {
     const { status, line } = render(full());
     expect(status).toBe(0);
     expect(line).toBe(
-      "Opus 5 | ctx 42% (424k) | last -- | $1.24 | 5h 12% 7d 34%",
+      "Opus 5 | ctx 42% (141k) | last -- | $1.24 | 5h 12% 7d 34%",
     );
   });
 

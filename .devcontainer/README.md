@@ -97,16 +97,15 @@ Four layers, so prompt-free operation inside is safe:
 `post-create.sh` applies `claude-settings.json`, the tracked template beside it,
 to the container's *user* settings: `permissions.defaultMode: bypassPermissions`
 so sessions inside start prompt-free, the session model (`opus`) and its
-per-model effort, the editor and TUI preferences, the
-statusline command pointing at `/workspace/.claude/statusline.mjs` on the
-bind-mounted workspace, and `cleanupPeriodDays: 60`, which keeps session
-transcripts past Claude Code's 30-day default so a retro that runs late still
-has its window. None of this touches the host's own Claude configuration. The
-auto-compact window in effect is the `autoCompactWindow` in
-`.claude/settings.json`, not a template setting. The
-template holds defaults, merged in by `scripts/merge-claude-settings.mjs`: a
-setting changed inside the container (`/model`, `/effort`, `/autocompact`,
-`/config`) persists when the container is re-created against the same
+per-model effort, the editor and TUI preferences, the statusline command
+pointing at `/workspace/.claude/statusline.mjs` on the bind-mounted workspace,
+and `cleanupPeriodDays: 60`, which keeps session transcripts past Claude Code's
+30-day default so a retro that runs late still has its window. None of this
+touches the host's own Claude configuration. The auto-compact window in effect
+is the `autoCompactWindow` in `.claude/settings.json`, not a template setting.
+The template holds defaults, merged in by `scripts/merge-claude-settings.mjs`: a
+setting changed inside the container (`/model`, `/effort`, `/config`) persists
+when the container is re-created against the same
 `~/.claude` volume, and a setting never changed follows the template. The
 template as last applied is stored on the volume as
 `.settings-template-applied.json`, which is how the two are told apart. A
