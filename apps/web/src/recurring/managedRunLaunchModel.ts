@@ -96,12 +96,15 @@ import {
   rotationInFlightUnansweredAtLaunch,
   storageReach,
 } from "@psi/managed/managedFailureTiers";
+import {
+  managedSigningFingerprint,
+  takesPartnerReinvite,
+} from "@psi/managed/managedExchangeRecord";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
 import { ManagedSigningIdentityMissingError } from "@psi/managed/managedSigningIdentity";
 import { ProviderTurnMintError } from "@psi/transport/providerTurn";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
-import { managedSigningFingerprint } from "@psi/managed/managedExchangeRecord";
 
 import {
   HandlePermissionError,
@@ -750,7 +753,10 @@ function refusedPartnerCertificateFailure(
       `The run stopped because ${REFUSED_PARTNER_CERTIFICATE_PROBLEM}. It ` +
       "stopped before any linkage key or data was sent. Running it again " +
       "stops the same way. " +
-      refusedPartnerCertificateRemedy(record.side ?? "inviter"),
+      refusedPartnerCertificateRemedy(
+        record.side ?? "inviter",
+        takesPartnerReinvite(record),
+      ),
     recovery: "reinvite",
   };
 }

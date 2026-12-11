@@ -32,8 +32,10 @@ import type {
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
 import type {
+  PartnerPinOutcome,
   PartnerReinviteKeptSetting,
   PartnerReinviteNewExchangeReason,
+  PartnerSigningChange,
 } from "./managedReinviteAccept";
 import type { Displayable } from "@alcove/core";
 import type { ManagedExchangeLockOptions } from "./managedExchangeLock";
@@ -63,18 +65,21 @@ const defaultDeps: PartnerReinviteDriverDeps = {
 /** What taking a pasted invitation came to. `taken` holds the stored record
  * after the write, whose `expires` is the bound its new secret is held to.
  * `new-exchange` holds the invitation as extracted, for the accept page to
- * open. */
+ * open, and `signing-change` holds it for the take once the operator
+ * confirms the change; neither wrote anything. */
 export type PartnerReinviteResult =
   | {
       kind: "taken";
       record: RunnableManagedExchangeRecord;
       keptSettings: ReadonlyArray<PartnerReinviteKeptSetting>;
+      partnerPin?: PartnerPinOutcome;
     }
   | {
       kind: "new-exchange";
       reason: PartnerReinviteNewExchangeReason;
       encoded: string;
     }
+  | ({ kind: "signing-change"; encoded: string } & PartnerSigningChange)
   | { kind: "expired" }
   | { kind: "retained-files" }
   | { kind: PartnerReinviteUsedSecret }
@@ -109,6 +114,9 @@ async function usedSecret(
  * and the write are over the secret the store holds while no run can replace
  * it. An invitation whose secret that record holds or retired
  * ({@link PartnerReinviteUsedSecret}) is checked first and writes nothing.
+ * An invitation stating another partner signing fingerprint than the record
+ * holds writes nothing until it is taken again with that change as
+ * `confirmedSigningChange`; the secret and the new pin are then one write.
  *
  * @throws {ManagedExchangeLockUnavailableError} if a run of the record holds
  *   the lock.
@@ -123,7 +131,13 @@ async function usedSecret(
 export async function takePartnerReinvite(
   id: string,
   input: string,
-  lock: ManagedExchangeLockOptions = { ifAvailable: true },
+  {
+    lock = { ifAvailable: true },
+    confirmedSigningChange,
+  }: {
+    lock?: ManagedExchangeLockOptions;
+    confirmedSigningChange?: PartnerSigningChange;
+  } = {},
   deps: PartnerReinviteDriverDeps = defaultDeps,
 ): Promise<PartnerReinviteResult> {
   const encoded = tokenFromInput(input);
@@ -147,11 +161,23 @@ export async function takePartnerReinvite(
         );
       const used = await usedSecret(record, token.sharedSecret);
       if (used !== undefined) return { kind: used };
-      const reading = readPartnerReinvite(record, token, deps.now());
+      const reading = readPartnerReinvite(
+        record,
+        token,
+        deps.now(),
+        confirmedSigningChange,
+      );
       if (reading.kind === "expired" || reading.kind === "retained-files")
         return reading;
       if (reading.kind === "new-exchange")
         return { kind: "new-exchange", reason: reading.reason, encoded };
+      if (reading.kind === "signing-change")
+        return {
+          kind: "signing-change",
+          held: reading.held,
+          stated: reading.stated,
+          encoded,
+        };
       const written = await deps.persist(
         record.id,
         record.sharedSecret,
@@ -162,6 +188,9 @@ export async function takePartnerReinvite(
         kind: "taken",
         record: written,
         keptSettings: reading.keptSettings,
+        ...(reading.partnerPin !== undefined
+          ? { partnerPin: reading.partnerPin }
+          : {}),
       };
     },
     lock,

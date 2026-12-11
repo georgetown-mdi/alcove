@@ -188,6 +188,47 @@ describe("this browser's refusal of the partner's certificate on a recurring run
     );
     expect(lastRunMayHaveSentPayload({ lastRun: refused })).toBe(false);
   });
+
+  test("an acceptor over SFTP is told to take the invitation on this page and confirm a new fingerprint there", () => {
+    const sftpAcceptor = signingRecord({
+      side: "acceptor",
+      exchangeFile: composeManagedExchangeFile({
+        connection: {
+          channel: "sftp",
+          server: {
+            host: "sftp.example.org",
+            port: 22,
+            path: "/exchange",
+            username: "riverbend",
+          },
+        },
+        linkageTerms: managedRecordFixture().exchangeFile.linkageTerms,
+        signing: { mode: "certificate", partnerFingerprint: PARTNER },
+      }),
+      sftpRelayUrl: "wss://relay.example.org/sftp",
+      lastRun: refused,
+    });
+    const remedy =
+      "ask your partner to re-invite you and paste their invitation under " +
+      "'Fresh invitation from your partner' on this exchange's page. Where " +
+      "it names their new signing fingerprint, confirm the change there; " +
+      "where it names none, the first run on it takes the certificate they " +
+      "present then.";
+
+    expect(
+      managedRunFailureFromRecord(sftpAcceptor, undefined, NOW)?.message,
+    ).toBe(`${REFUSED_MESSAGE}${remedy}`);
+    expect(
+      managedRunFailureFromRecord(
+        signingRecord({ side: "acceptor", lastRun: refused }),
+        undefined,
+        NOW,
+      )?.message,
+    ).toBe(
+      `${REFUSED_MESSAGE}ask your partner to re-invite you: the first run ` +
+        "on the new invitation takes the certificate they present then.",
+    );
+  });
 });
 
 const PINNED_OTHER_REMEDY =

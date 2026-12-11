@@ -10,16 +10,19 @@ import {
   ManagedReinviteWithheldError,
 } from "@psi/managed/managedExchangeStore";
 import { BROWSER_SFTP_RETAINED_FILES_REFUSAL } from "@psi/acceptInvitation";
+import { PARTNER_REINVITE_SECTION_TITLE } from "@psi/managed/managedFailureCopy";
 import { dateTimeLabel } from "@psi/formatting";
 
 import type {
+  PartnerPinOutcome,
   PartnerReinviteKeptSetting,
   PartnerReinviteNewExchangeReason,
+  PartnerSigningChange,
 } from "@psi/managed/managedReinviteAccept";
 import type { PartnerReinviteResult } from "@psi/managed/managedReinviteAcceptDriver";
 
 /** The section's heading, which the acceptor's recovery copy names. */
-export const PARTNER_REINVITE_TITLE = "Fresh invitation from your partner";
+export const PARTNER_REINVITE_TITLE = PARTNER_REINVITE_SECTION_TITLE;
 
 /** What the section is for. */
 export const PARTNER_REINVITE_TEXT =
@@ -41,9 +44,6 @@ const NEW_EXCHANGE_SENTENCE: Readonly<
   terms:
     "This invitation's terms differ from this exchange's, so it is a new " +
     "exchange.",
-  signing:
-    "This invitation names a signing identity other than the one this " +
-    "exchange holds for your partner, so it is a new exchange.",
 };
 
 /** The steps after an invitation that is a new exchange. */
@@ -58,6 +58,46 @@ export function partnerReinviteNewExchangeMessage(
   return `${NEW_EXCHANGE_SENTENCE[reason]} ${NEW_EXCHANGE_STEPS}`;
 }
 
+/** The title over an invitation naming another signing fingerprint for the
+ * partner than the one this exchange holds. */
+export const PARTNER_REINVITE_SIGNING_CHANGE_TITLE =
+  "Your partner's signing fingerprint changed";
+
+/** What such an invitation states before it is used: the change, and the
+ * step before confirming it. */
+export const PARTNER_REINVITE_SIGNING_CHANGE_TEXT =
+  "This invitation names a different signing fingerprint for your partner " +
+  "from the one this exchange has on file. Check with your partner that they " +
+  "changed how they sign before you use it. Using it replaces the " +
+  "fingerprint, and later runs accept only the new one.";
+
+/** The two fingerprints of the change, each with its label, in the order
+ * the confirmation lists them. */
+export function partnerReinviteSigningChangeRows({
+  held,
+  stated,
+}: PartnerSigningChange): ReadonlyArray<{ label: string; value: string }> {
+  return [
+    { label: "On file for your partner", value: held },
+    { label: "In the invitation", value: stated },
+  ];
+}
+
+/** The control that confirms the change and uses the invitation. */
+export const PARTNER_REINVITE_SIGNING_CHANGE_CONFIRM =
+  "Replace the fingerprint and use this invitation";
+
+/** What a taken invitation adds about the partner signing pin, by what the
+ * take did to it. */
+const PARTNER_PIN_SENTENCE: Readonly<Record<PartnerPinOutcome, string>> = {
+  replaced:
+    " This exchange now accepts only your partner's new signing fingerprint.",
+  dropped:
+    " The invitation names no signing fingerprint for your partner, so the " +
+    "next run takes the certificate they present, and says so if it differs " +
+    "from the one this exchange had on file.",
+};
+
 /** The label of each setting the exchange keeps where the invitation names
  * another. */
 const KEPT_SETTING_NOUN: Readonly<Record<PartnerReinviteKeptSetting, string>> =
@@ -70,16 +110,17 @@ const KEPT_SETTING_NOUN: Readonly<Record<PartnerReinviteKeptSetting, string>> =
 /**
  * What a taken invitation states: the exchange took the new secret, by when
  * to run it, which is the stored record's `expires` after the take (the
- * earlier of the invitation's and the max-age bound), and, where the
- * invitation named settings other than this exchange's, that this exchange
- * kept its own.
+ * earlier of the invitation's and the max-age bound), where the invitation
+ * named settings other than this exchange's, that this exchange kept its
+ * own, and what the take did to a partner signing pin it held.
  */
 export function partnerReinviteTakenMessage({
   record,
   keptSettings,
+  partnerPin,
 }: Pick<
   Extract<PartnerReinviteResult, { kind: "taken" }>,
-  "record" | "keptSettings"
+  "record" | "keptSettings" | "partnerPin"
 >): string {
   const runBy =
     record.expires === undefined
@@ -96,7 +137,8 @@ export function partnerReinviteTakenMessage({
     nouns.length === 0
       ? ""
       : ` The invitation names a different ${listed}; this exchange keeps its own.`;
-  return `This exchange now uses the secret from your partner's invitation. ${runBy}${kept}`;
+  const pin = partnerPin === undefined ? "" : PARTNER_PIN_SENTENCE[partnerPin];
+  return `This exchange now uses the secret from your partner's invitation. ${runBy}${kept}${pin}`;
 }
 
 /** What an expired invitation states. */

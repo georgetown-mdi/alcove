@@ -84,6 +84,7 @@ import {
   managedSigningFingerprint,
   parseStoredInstant,
   standingCompromiseResponse,
+  takesPartnerReinvite,
 } from "./managedExchangeRecord";
 
 import type {
@@ -475,7 +476,10 @@ function failureNotice(
       body:
         `${name} stopped because ${REFUSED_PARTNER_CERTIFICATE_PROBLEM}, and ` +
         "every later window stops the same way. " +
-        refusedPartnerCertificateRemedy(record.side ?? "inviter"),
+        refusedPartnerCertificateRemedy(
+          record.side ?? "inviter",
+          takesPartnerReinvite(record),
+        ),
       tag: noticeTag(record.id, "refused-partner-certificate"),
     };
   if (tier === "partner-stopped-signing")

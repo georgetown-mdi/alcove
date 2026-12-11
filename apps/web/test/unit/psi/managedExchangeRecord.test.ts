@@ -3611,6 +3611,10 @@ describe("the configuration-only record", () => {
       },
     ],
     [
+      "partnerFingerprintBeforeReinvite",
+      { partnerFingerprintBeforeReinvite: SIGNING_FINGERPRINT },
+    ],
+    [
       "workingDirectoryHandle",
       { workingDirectoryHandle: { name: "work" } as FileSystemDirectoryHandle },
     ],
@@ -3621,7 +3625,8 @@ describe("the configuration-only record", () => {
     "no expires, schedule, lastRun, recentRuns, rotationInFlightSince, " +
     "relayRegistrar, relayRegistrationPendingSince, ownRelay, " +
     "defaultRelayOn, rotationHistory, previousSharedSecret, held app " +
-    "update, default relay refusal, signing identity, or platform handle";
+    "update, default relay refusal, signing identity, " +
+    "partnerFingerprintBeforeReinvite, or platform handle";
 
   test.each(SECRET_BOUND_SAMPLES)(
     "refuses %s for the configuration-only rule, and admits it beside a secret",
@@ -4751,5 +4756,63 @@ describe("an exchange that signs its receipts", () => {
 
     expect(reinvited.exchangeFile.signing).toEqual({ mode: "certificate" });
     expect(reinvited.signingIdentity).toEqual(pinned.signingIdentity);
+    expect(reinvited.partnerFingerprintBeforeReinvite).toBe(
+      PARTNER_FINGERPRINT,
+    );
+  });
+
+  test("a second re-invite before any run keeps the pin the first one dropped, and the next adoption removes it", () => {
+    const rotation = {
+      sharedSecret: generateSharedSecret(),
+      expires: null,
+      signalingServer: { host: "signaling.example.org" },
+    };
+    const once = applyManagedExchangeReinviteRotation(
+      runnableManagedExchangeOrRefuse(
+        buildManagedExchangeRecord(signingFields()),
+      ),
+      rotation,
+      TEST_RETIRED,
+    );
+    const twice = applyManagedExchangeReinviteRotation(
+      once,
+      { ...rotation, sharedSecret: generateSharedSecret() },
+      TEST_RETIRED,
+    );
+    expect(twice.partnerFingerprintBeforeReinvite).toBe(PARTNER_FINGERPRINT);
+
+    const adopted = applyManagedExchangePartnerSigningPin(
+      twice,
+      `${"Q".repeat(42)}A`,
+    );
+    expect(adopted.exchangeFile.signing?.partnerFingerprint).toBe(
+      `${"Q".repeat(42)}A`,
+    );
+    expect(adopted.partnerFingerprintBeforeReinvite).toBeUndefined();
+    expect(parseManagedExchangeRecord(adopted)).toEqual(adopted);
+  });
+
+  test("a re-invite of an exchange holding no pin keeps none to compare", () => {
+    const reinvited = applyManagedExchangeReinviteRotation(
+      runnableManagedExchangeOrRefuse(
+        buildManagedExchangeRecord(signingFields(null)),
+      ),
+      {
+        sharedSecret: generateSharedSecret(),
+        expires: null,
+        signalingServer: { host: "signaling.example.org" },
+      },
+      TEST_RETIRED,
+    );
+    expect(reinvited.partnerFingerprintBeforeReinvite).toBeUndefined();
+  });
+
+  test("a record pinning a partner fingerprint holds no dropped one beside it", () => {
+    expect(() =>
+      parseManagedExchangeRecord({
+        ...buildManagedExchangeRecord(signingFields()),
+        partnerFingerprintBeforeReinvite: `${"Q".repeat(42)}A`,
+      }),
+    ).toThrow(/held only while the document pins no partner signing/);
   });
 });

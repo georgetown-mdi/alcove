@@ -303,15 +303,35 @@ export const REFUSED_PARTNER_CERTIFICATE_PROBLEM =
   "the signing certificate your partner presented is damaged, for another " +
   "name, or not the one this exchange holds for them";
 
-/** The remedy for such a run, live or recorded, for this party's side: a
- * re-invite drops the partner's pin, so the first run on the new invitation
- * takes the certificate the partner presents then. */
+/** The heading of the section where an acceptor's exchange that runs over
+ * SFTP takes its partner's fresh invitation, which its remedies name. */
+export const PARTNER_REINVITE_SECTION_TITLE =
+  "Fresh invitation from your partner";
+
+/** The remedy for such a run, live or recorded, for this party's side. An
+ * inviter's re-invite drops the partner's pin, so the first run on the new
+ * invitation takes the certificate the partner presents then. An acceptor
+ * whose exchange takes the partner's invitation in place (`takesInPlace`)
+ * takes the fingerprint the invitation names once the operator confirms the
+ * change, and drops the pin where it names none. */
 export function refusedPartnerCertificateRemedy(
   side: "inviter" | "acceptor",
+  takesInPlace = false,
 ): string {
-  return (
+  const opening =
     "Ask your partner whether they changed how they sign. If they now sign " +
-    "with another identity, " +
+    "with another identity, ";
+  if (side === "acceptor" && takesInPlace)
+    return (
+      opening +
+      "ask your partner to re-invite you and paste their invitation under " +
+      `'${PARTNER_REINVITE_SECTION_TITLE}' on this exchange's page. Where it ` +
+      "names their new signing fingerprint, confirm the change there; where " +
+      "it names none, the first run on it takes the certificate they present " +
+      "then."
+    );
+  return (
+    opening +
     (side === "inviter"
       ? "re-invite your partner"
       : "ask your partner to re-invite you") +
