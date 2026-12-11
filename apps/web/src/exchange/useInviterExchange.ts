@@ -813,8 +813,8 @@ function failureContentFor(
   // copy names both causes. Each recovery names the control the seat's alert
   // offers: the inviter's start-over reaches the file picker; the acceptor's
   // only recovery returns to its columns step (whose Back link re-selects the
-  // file). The accept guard admits no sftp endpoint, so the sftp branch is the
-  // inviter's alone.
+  // file). The sftp copy is the same for both seats, an SFTP acceptance
+  // included.
   if (
     category === "config" &&
     inputSource?.kind === "workFile" &&

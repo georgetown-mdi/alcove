@@ -26,6 +26,7 @@ import {
 import {
   cliEntry,
   expectCliSucceeded,
+  fillInConnection,
   fillInFileDropConnection,
   invitationFrom,
   pairsFromResultCsv,
@@ -40,7 +41,8 @@ import {
  * folder, links against a real Alcove partner running on that same folder;
  * and an invitation naming a shared folder, accepted onto the console's SFTP
  * connection, leaves an `alcove.yaml` naming that connection and its
- * host-key pin.
+ * host-key pin; one naming a directory pair on the console's own SFTP server
+ * leaves the console's one directory.
  */
 
 // Two rows in common at different offsets on each side, so a party reading
@@ -106,8 +108,12 @@ afterEach(async () => {
 });
 
 /** The partner's offline invitation from a configuration `alcove init`
- * wrote for `url`. */
-async function partnerInvitation(url: string): Promise<string> {
+ * wrote for `url`, its connection block replaced by `connection` where
+ * given. */
+async function partnerInvitation(
+  url: string,
+  connection?: string,
+): Promise<string> {
   expectCliSucceeded(
     await startCli({
       args: ["init", "--identity", PARTNER_IDENTITY, url, "input.csv"],
@@ -116,6 +122,11 @@ async function partnerInvitation(url: string): Promise<string> {
     }),
     "init",
   );
+  if (connection !== undefined)
+    fillInConnection(
+      path.join(workspace.partnerDir, JOB_FILE_NAMES.config),
+      connection,
+    );
   const invite = await startCli({
     args: ["invite", "input.csv"],
     cwd: workspace.partnerDir,
@@ -218,5 +229,58 @@ describe("a console acceptance on its own connection, through the real alcove", 
       path: "/exchange",
       host_key_fingerprint: TEST_HOST_KEY_FINGERPRINT,
     });
+  });
+
+  test("an invitation naming a directory pair on the console's own SFTP server, accepted onto one authored directory, writes that directory", async () => {
+    const invitation = await partnerInvitation(
+      "sftp://partner@127.0.0.1:1/partner",
+      [
+        "connection:",
+        "  channel: sftp",
+        "  server:",
+        "    host: 127.0.0.1",
+        "    port: 1",
+        "    username: partner",
+        "    inbound_path: /partner/in",
+        "    outbound_path: /partner/out",
+        "  options:",
+        "    retain_files: true",
+        "    lockless_rendezvous: true",
+        "    timestamp_in_filename: true",
+      ].join("\n"),
+    );
+    const credentialScratchDir = path.join(workspace.root, "credentials");
+    mkdirSync(credentialScratchDir, { mode: 0o700 });
+    const manager = new JobManager({
+      dataRoot: workspace.dataRoot,
+      binaryPath: cliEntry,
+      jobInputDir: workspace.inputs,
+      credentialScratchDir,
+    });
+    managers.push(manager);
+    manager.authorSftpServer({
+      host: "127.0.0.1",
+      port: 1,
+      username: "linkage",
+      path: "/exchange",
+      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+      credential: { kind: "raw", value: "s3cret", credType: "password" },
+    });
+
+    await manager.createJob(
+      validSftpAcceptanceIntent({
+        invitation,
+        inputFile: { name: "input.csv" },
+      }),
+    );
+    const connection = acceptedConnection();
+    expect(connection.server).toMatchObject({
+      host: "127.0.0.1",
+      port: 1,
+      path: "/exchange",
+    });
+    expect(connection.server).not.toHaveProperty("inbound_path");
+    expect(connection.server).not.toHaveProperty("outbound_path");
+    expect(connection.options).toMatchObject({ retain_files: true });
   });
 });

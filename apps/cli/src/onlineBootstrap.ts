@@ -523,13 +523,15 @@ function urlAdoptsEndpointPair(
  *
  * A no-op (no `endpointDirectories`) with no endpoint, a webrtc
  * endpoint, or a single shared `path` rather than a split pair, and, marked
- * `endpointPairNotAdopted`, with a split pair the URL does not adopt.
+ * `endpointPairNotAdopted`, with a split pair the URL does not adopt or that
+ * `keepUrlFolder` (`--keep-url-folder`) declines.
  *
  * @internal exported for testing
  */
 export function applyEndpointSplitDirectories(
   urlConnection: RunnableConnectionConfig,
   endpoint: ConnectionEndpoint | undefined,
+  keepUrlFolder = false,
 ): EndpointSplitMerge {
   // The undefined half is spelled out rather than left to the predicate (which
   // answers false for it too) so the endpoint stays narrowed for the delegation
@@ -551,7 +553,10 @@ export function applyEndpointSplitDirectories(
     throw new InternalConsistencyError(
       "split endpoint names only one of inbound_path and outbound_path",
     );
-  if (!urlAdoptsEndpointPair(urlConnection, endpoint, directories))
+  if (
+    keepUrlFolder ||
+    !urlAdoptsEndpointPair(urlConnection, endpoint, directories)
+  )
     return { connection: urlConnection, endpointPairNotAdopted: directories };
   const { inboundPath, outboundPath } = directories;
 

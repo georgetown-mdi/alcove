@@ -105,7 +105,9 @@ export function acceptArgv(args: AcceptChildArgs): Array<string> {
  * `@path` references, keyboard-interactive toggle and each host-key
  * fingerprint, then its `sftp://` URL (core's `formatSftpUrl`); on filedrop
  * the mounted folder's `file://` URL. A split pair's URL names its inbound
- * leg, and `--retain-files --outbound-path` its outbound one. A webrtc
+ * leg, and `--retain-files --outbound-path` its outbound one; one folder
+ * takes `--keep-url-folder`, so the written folders are always the held
+ * ones and never a pair the invitation names. A webrtc
  * acceptance takes the offline form, so none: what the console adds to that
  * connection is written by `alcove config set` ({@link acceptanceConfigSet}).
  *
@@ -127,7 +129,7 @@ export function acceptConnectionArgv(
         ...(urlPath !== undefined ? { path: urlPath } : {}),
       });
       return [
-        ...splitPairArgv(entry.outboundPath),
+        ...heldFoldersArgv(entry.outboundPath),
         ...(entry.username !== undefined
           ? [`--server-username=${entry.username}`]
           : []),
@@ -146,17 +148,18 @@ export function acceptConnectionArgv(
     }
     case "filedrop":
       return [
-        ...splitPairArgv(connection.outboundRendezvousPath),
+        ...heldFoldersArgv(connection.outboundRendezvousPath),
         pathToFileURL(connection.rendezvousPath).href,
       ];
   }
 }
 
-/** The flags naming a split pair's outbound leg, which the CLI takes only
- * in retain mode. */
-function splitPairArgv(outboundPath: string | undefined): Array<string> {
+/** The flags that make the held folders the ones written, whatever folders
+ * the invitation names: a split pair's outbound leg, which the CLI takes only
+ * in retain mode, or, for one folder, `--keep-url-folder`. */
+function heldFoldersArgv(outboundPath: string | undefined): Array<string> {
   return outboundPath === undefined
-    ? []
+    ? ["--keep-url-folder"]
     : ["--retain-files", `--outbound-path=${outboundPath}`];
 }
 

@@ -64,6 +64,7 @@ describe("the alcove accept connection argv", () => {
         },
       }),
     ).toEqual([
+      "--keep-url-folder",
       "--server-username=agency-b",
       "--server-private-key=@/secrets/id_alcove",
       "--server-private-key-passphrase=@/secrets/passphrase",
@@ -88,6 +89,7 @@ describe("the alcove accept connection argv", () => {
         },
       },
       [
+        "--keep-url-folder",
         "--server-password=@/secrets/sftp-password",
         `--server-host-key-fingerprint=${TEST_HOST_KEY_FINGERPRINT}`,
         "sftp://sftp.example.org:2222/drop",
@@ -124,6 +126,7 @@ describe("the alcove accept connection argv", () => {
         },
       },
       [
+        "--keep-url-folder",
         `--server-host-key-fingerprint=${TEST_HOST_KEY_FINGERPRINT}`,
         "sftp://sftp.example.org/~/exchange",
       ],
@@ -138,6 +141,7 @@ describe("the alcove accept connection argv", () => {
         },
       },
       [
+        "--keep-url-folder",
         `--server-host-key-fingerprint=${TEST_HOST_KEY_FINGERPRINT}`,
         "sftp://sftp.example.org",
       ],
@@ -145,7 +149,7 @@ describe("the alcove accept connection argv", () => {
     [
       "one shared folder",
       { channel: "filedrop", rendezvousPath: "/rendezvous" },
-      ["file:///rendezvous"],
+      ["--keep-url-folder", "file:///rendezvous"],
     ],
     [
       "a split pair of shared folders, its inbound leg in the URL",

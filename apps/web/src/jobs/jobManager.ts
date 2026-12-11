@@ -19,6 +19,7 @@ import {
   sanitizeErrorForDisplay,
   sanitizeForDisplay,
   serializeExchangeDocument,
+  sftpUrlDirectoryFault,
 } from "@alcove/core";
 import { INTERNAL_FAULT_EXIT_CODE } from "@alcove/cli-contract";
 
@@ -1358,7 +1359,7 @@ export class JobManager {
       inPlace = { source: mounted.source, document: undefined };
       inPlaceIdentityFile = mounted.certificateIdentityFile;
     } else if (isAcceptanceIntent(intent)) {
-      // `alcove accept` writes the acceptance's pair, whose connection is
+      // `alcove accept` writes the acceptance's pair, whose webrtc server is
       // held against the console's once it is written; a retry runs over the
       // pair its first create wrote.
       if (intent.channel === "webrtc") {
@@ -4531,13 +4532,28 @@ type WorkdirComposedExchangeIntent = Exclude<
   JobWebrtcExchangeIntent | JobAcceptanceIntent
 >;
 
+/** The refusal of an acceptance in an SFTP directory with no `sftp://` URL
+ * form. The inviter uses that directory, so another one would not meet. */
+const ACCEPT_SFTP_DIRECTORY_REFUSAL =
+  "connection.server: the console cannot accept an exchange in an SFTP " +
+  "directory of / or one with a . or .. segment, which has no sftp:// URL " +
+  "form. Ask your partner for an invitation that names another directory, " +
+  "or accept this one with the command line's offline form, alcove accept " +
+  "without a URL.";
+
 /**
- * The connection's argv for `alcove accept` ({@link acceptConnectionArgv}),
- * with core's refusal of an authored SFTP server that has no `sftp://` URL
- * form -- a directory of `/` or with a `.` or `..` segment -- as the
- * {@link JobIntentUncomposableError} naming that block.
+ * The connection's argv for `alcove accept` ({@link acceptConnectionArgv}).
+ * An authored SFTP directory with no `sftp://` URL form is refused as
+ * {@link ACCEPT_SFTP_DIRECTORY_REFUSAL}, and core's refusal of the host or
+ * port as the {@link JobIntentUncomposableError} naming that block.
  */
 function acceptedConnectionArgv(connection: AcceptedConnection): Array<string> {
+  if (connection.channel === "sftp") {
+    const entry = connection.serverEntry;
+    const urlPath = entry.inboundPath ?? entry.path;
+    if (urlPath !== undefined && sftpUrlDirectoryFault(urlPath) !== undefined)
+      throw new JobIntentUncomposableError(ACCEPT_SFTP_DIRECTORY_REFUSAL);
+  }
   try {
     return acceptConnectionArgv(connection);
   } catch (error) {

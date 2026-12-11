@@ -136,7 +136,11 @@ function heldConnectionArgv(kind: HeldKind, held: HeldConsole): Array<string> {
   ];
   switch (kind) {
     case "sftp":
-      return [...signIn, `sftp://${AUTHORED_HOST}/exchange`];
+      return [
+        "--keep-url-folder",
+        ...signIn,
+        `sftp://${AUTHORED_HOST}/exchange`,
+      ];
     case "sftp-split":
       return [
         "--retain-files",
@@ -145,7 +149,7 @@ function heldConnectionArgv(kind: HeldKind, held: HeldConsole): Array<string> {
         `sftp://${AUTHORED_HOST}/exchange/in`,
       ];
     case "filedrop":
-      return [pathToFileURL(held.rendezvous!).href];
+      return ["--keep-url-folder", pathToFileURL(held.rendezvous!).href];
     case "filedrop-split":
       return [
         "--retain-files",
@@ -158,9 +162,8 @@ function heldConnectionArgv(kind: HeldKind, held: HeldConsole): Array<string> {
 /**
  * The connection the CLI's online form writes for a console holding `kind`
  * accepting an invitation naming `endpoint`: the console's own connection,
- * in retain mode where either side splits its folders. An SFTP invitation's
- * pair on the console's own server replaces its one directory, so the file
- * names directories the console does not hold.
+ * in retain mode where either side splits its folders. One held folder
+ * serves both directions even against a pair on the console's own server.
  */
 function writtenConnection(
   kind: HeldKind,
@@ -183,20 +186,10 @@ function writtenConnection(
         : { path: folders.rendezvous }),
       ...retain,
     };
-  const adoptedPair =
-    kind === "sftp" &&
-    endpoint?.channel === "sftp" &&
-    endpoint.host === AUTHORED_HOST &&
-    endpoint.inboundPath !== undefined;
   const directories =
     kind === "sftp-split"
       ? { inboundPath: "/exchange/in", outboundPath: "/exchange/out" }
-      : adoptedPair
-        ? {
-            inboundPath: endpoint.outboundPath,
-            outboundPath: endpoint.inboundPath,
-          }
-        : { path: "/exchange" };
+      : { path: "/exchange" };
   return {
     channel: "sftp",
     server: {
@@ -389,6 +382,7 @@ describe("an SFTP acceptance", () => {
       `--key-file=${path.join(dataRoot, JOB_FILE_NAMES.key)}`,
       "--identity=Accepting Org",
       "--csv-delimiter=;",
+      "--keep-url-folder",
       "--server-username=linkage",
       `--server-password=@${pastedPath}`,
       `--server-host-key-fingerprint=${TEST_HOST_KEY_FINGERPRINT}`,
@@ -474,29 +468,43 @@ describe("an SFTP acceptance", () => {
     expect(fs.existsSync(record)).toBe(false);
   });
 
-  test("with a remote directory no sftp:// URL states is refused before alcove accept runs, naming the block", async () => {
-    const record = path.join(scratchDir("accept-record"), "accept.json");
-    const { manager, dataRoot } = sftpConsole({
-      STUB_ACCEPT_RECORD_FILE: record,
-    });
-    manager.authorSftpServer({
-      host: AUTHORED_HOST,
-      username: "linkage",
-      path: "/",
-      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
-      credential: { kind: "raw", value: "s3cret", credType: "password" },
-    });
-    const refusal = await manager
-      .createJob(validSftpAcceptanceIntent())
-      .catch((error: unknown) => error);
-    expect(refusal).toBeInstanceOf(JobIntentUncomposableError);
-    expect((refusal as JobIntentUncomposableError).detail).toMatch(
-      /^connection\.server: .*sftp URL/,
-    );
-    expect(fs.existsSync(record)).toBe(false);
-    expect(fs.readdirSync(dataRoot)).toEqual([]);
-    expect(manager.occupiedSlotId()).toBeNull();
-  });
+  test.each<[string, Record<string, string>]>([
+    ["/", { path: "/" }],
+    ["a dot segment", { path: "/drop/../etc" }],
+    [
+      "a dot segment in a pair's inbound directory",
+      { inboundPath: "/drop/./in", outboundPath: "/drop/out" },
+    ],
+  ])(
+    "with a remote directory of %s, which no sftp:// URL states, is refused before alcove accept runs, with the next steps",
+    async (_, directories) => {
+      const record = path.join(scratchDir("accept-record"), "accept.json");
+      const { manager, dataRoot } = sftpConsole({
+        STUB_ACCEPT_RECORD_FILE: record,
+      });
+      manager.authorSftpServer({
+        host: AUTHORED_HOST,
+        username: "linkage",
+        ...directories,
+        hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+        credential: { kind: "raw", value: "s3cret", credType: "password" },
+      });
+      const refusal = await manager
+        .createJob(validSftpAcceptanceIntent())
+        .catch((error: unknown) => error);
+      expect(refusal).toBeInstanceOf(JobIntentUncomposableError);
+      expect((refusal as JobIntentUncomposableError).detail).toBe(
+        "connection.server: the console cannot accept an exchange in an " +
+          "SFTP directory of / or one with a . or .. segment, which has no " +
+          "sftp:// URL form. Ask your partner for an invitation that names " +
+          "another directory, or accept this one with the command line's " +
+          "offline form, alcove accept without a URL.",
+      );
+      expect(fs.existsSync(record)).toBe(false);
+      expect(fs.readdirSync(dataRoot)).toEqual([]);
+      expect(manager.occupiedSlotId()).toBeNull();
+    },
+  );
 });
 
 describe("a shared-folder acceptance", () => {

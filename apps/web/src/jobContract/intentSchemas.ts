@@ -610,8 +610,8 @@ export interface JobWebrtcAcceptanceIntent extends JobAcceptanceIntentBase {
   signalingServer?: undefined;
 }
 
-/** An sftp acceptance: the connection is the operator-authored one, held
- * against the server the invitation names. */
+/** An sftp acceptance: the connection is the operator-authored one,
+ * whatever server the invitation names. */
 export interface JobSftpAcceptanceIntent extends JobAcceptanceIntentBase {
   channel: "sftp";
 }
