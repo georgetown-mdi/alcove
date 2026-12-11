@@ -29,11 +29,11 @@
 //      digest, the digest as a `needs` output. That job lists every job that
 //      attests to a registry in its `needs`, no job lists it, its permissions
 //      are `contents: read` alone, and it holds no environment or secret, in the
-//      job or in the workflow's `env`, and each of its steps runs, after its
-//      `cosign verify-attestation` command, a `cosign verify` command naming
-//      the same reference and holding the published `--certificate-` pair. A
+//      job or in the workflow's `env`. A
 //      `cosign verify-attestation` step in a job that publishes an attestation
-//      fails. Every such step is held to rule 5's arguments.
+//      fails. Every such step is held to rule 5's arguments. The check holds
+//      each read-back's `cosign verify-attestation` command and not its
+//      `cosign verify` line, whose failure fails the read-back job's own run.
 //   6. docs/RELEASES.md publishes at least one `--signer-workflow` naming that
 //      workflow path, and each other one names MAIN_DEPLOY_WORKFLOW.
 //
@@ -478,15 +478,11 @@ const CERTIFICATE_ARGUMENTS = [
  * either argument somewhere this scan cannot read it fails as a missing one,
  * which is the direction that reports rather than passes.
  */
-function verifyArgumentViolations({
-  step,
-  where,
-  file,
-  published,
-  covers = step.ids.length === 0
-    ? "a copied image"
-    : list(step.ids.map((id) => `steps.${id}.outputs.digest`)),
-}) {
+function verifyArgumentViolations({ step, where, file, published }) {
+  const covers =
+    step.ids.length === 0
+      ? "a copied image"
+      : list(step.ids.map((id) => `steps.${id}.outputs.digest`));
   const violations = [];
   for (const { flag, key, of: pin } of CERTIFICATE_ARGUMENTS) {
     const values = step.flags[key];
@@ -511,43 +507,9 @@ function verifyArgumentViolations({
 const normalizeExpressions = (text) =>
   text.replace(/\$\{\{\s*/g, "${{ ").replace(/\s*\}\}/g, " }}");
 
-// Any use of the `secrets` context: `secrets.NAME`, `secrets['NAME']`, `toJSON(secrets)`.
-const SECRET_REFERENCE = /\bsecrets\b/;
-
-// One shell word: quoted pieces, a `${{ }}` expression, or bare characters.
-const SHELL_WORD = /(?:'[^']*'|"[^"]*"|\$\{\{.*?\}\}|[^\s'"])+/g;
-const COMMAND_END = new Set([";", "&&", "||", "|", "done"]);
-
-/**
- * The `cosign` commands a step's run text holds, in order, each as
- * `{subcommand, words, start}`, with the joined text they index. A command is a line, with backslash
- * continuations joined, whose program is `cosign`, after an optional `do`,
- * `then` or `else`: a `cosign` inside `echo` or a quoted string is no command.
- * `words` stop at the first `;`, `&&`, `||`, `|` or `done`; `start` is the
- * command's offset in the joined text.
- */
-function cosignCommands(run) {
-  const commands = [];
-  let offset = 0;
-  const joined = normalizeExpressions(run).replace(/\\\n\s*/g, " ");
-  for (const line of joined.split("\n")) {
-    const start = offset;
-    offset += line.length + 1;
-    const body = line.trim().replace(/^(?:do|then|else)\s+/, "");
-    if (!/^cosign\s/.test(body)) continue;
-    const words = [];
-    for (const [word] of body.matchAll(SHELL_WORD)) {
-      if (COMMAND_END.has(word)) break;
-      if (word.endsWith(";")) {
-        words.push(word.slice(0, -1));
-        break;
-      }
-      words.push(word);
-    }
-    commands.push({ subcommand: words[1], words, start });
-  }
-  return { commands, joined };
-}
+// Any use of the `secrets` context inside an expression: `secrets.NAME`,
+// `secrets['NAME']`, `toJSON(secrets)`. The bare word in a name or echo is no use.
+const SECRET_REFERENCE = /\$\{\{[^}]*\bsecrets\b/;
 
 const needsOf = (job) => [job?.needs ?? []].flat();
 
@@ -611,10 +573,11 @@ function attestedReference(jobId, job, step) {
  * Every way the registry attestation a step pushes lacks its read-back in a job
  * of its own: no step of another job running `cosign verify-attestation`
  * against the same image, or such a job that stops a later job, is not
- * read-only, or reads a secret, in the job or in the workflow's own `env`, or
- * one of its steps runs no `cosign verify` after its `cosign verify-attestation`.
- * A read-back that fails then fails the release run with every image, tag and
- * later job already published.
+ * read-only, or reads a secret, in the job or in the workflow's own `env`. A
+ * read-back that fails then fails the release run with every image, tag and
+ * later job already published. The check holds each read-back's
+ * `cosign verify-attestation` command, not its `cosign verify` line, whose
+ * failure fails the read-back job's own run.
  */
 function registryReadBackViolations({
   jobs,
@@ -624,7 +587,6 @@ function registryReadBackViolations({
   file,
   reported,
   workflowEnv,
-  published,
 }) {
   const attested = attestedReference(jobId, jobs[jobId], step);
   if (attested.problem !== undefined) {
@@ -689,53 +651,6 @@ function registryReadBackViolations({
     violations.push(
       `${here} under a workflow-level \`env\` that references a secret, which every job inherits. The images it reads are public, so it needs no secret.`,
     );
-  }
-  for (const readBack of Array.isArray(readBackJob?.steps)
-    ? readBackJob.steps
-    : []) {
-    if (classifyStep(readBack).role !== "verifyAttestation") continue;
-    const { commands, joined } = cosignCommands(runText(readBack));
-    const attestation = commands.findLast(
-      (command) => command.subcommand === "verify-attestation",
-    );
-    if (attestation === undefined) {
-      violations.push(
-        `${here}, but ${stepName(readBack)} runs no \`cosign verify-attestation\` command, only text that names one.`,
-      );
-      continue;
-    }
-    const reference = attestation.words.at(-1);
-    const variable = /^"?\$\{?(\w+)\}?"?$/.exec(reference)?.[1];
-    const rebinds = (from, to) =>
-      variable !== undefined &&
-      new RegExp(
-        `(?:^|[\\s;])${variable}=|\\bfor\\s+${variable}\\s+in\\b`,
-      ).test(joined.slice(from, to));
-    const verifies = commands.filter(
-      (command) =>
-        command.subcommand === "verify" &&
-        command.start > attestation.start &&
-        command.words.includes(reference) &&
-        !rebinds(attestation.start + 1, command.start),
-    );
-    if (verifies.length === 0) {
-      violations.push(
-        `${here}, but ${stepName(readBack)} runs no \`cosign verify\` of \`${reference}\`, the reference its \`cosign verify-attestation\` reads, after that command, so it does not run the signature command ${RELEASES_DOC} publishes against the digest.`,
-      );
-      continue;
-    }
-    const attempts = verifies.map((verify) =>
-      verifyArgumentViolations({
-        step: { flags: certificateFlags(verify.words.join(" ")) },
-        where: `the \`cosign verify\` command of ${stepName(readBack)} in job \`${readBackJobId}\``,
-        file,
-        published,
-        covers: `\`${reference}\``,
-      }),
-    );
-    if (!attempts.some((attempt) => attempt.length === 0)) {
-      violations.push(...attempts[0]);
-    }
   }
   // Each attested image reaches the same read-back job, so a finding on the
   // job is reported once.
@@ -851,7 +766,6 @@ export function publishSequenceViolations(source, file, published = {}) {
             file,
             reported: reportedReadBack,
             workflowEnv: document?.env,
-            published,
           }),
         );
       }

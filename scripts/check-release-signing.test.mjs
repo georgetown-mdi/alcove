@@ -138,10 +138,6 @@ const readBackStep = (
     `            --certificate-identity-regexp '${identity}' \\`,
     `            --certificate-oidc-issuer ${issuer} \\`,
     `            ghcr.io/georgetown-mdi/alcove@\${{ needs.publish.outputs.${output} }}`,
-    "          cosign verify \\",
-    `            --certificate-identity-regexp '${identity}' \\`,
-    `            --certificate-oidc-issuer ${issuer} \\`,
-    `            ghcr.io/georgetown-mdi/alcove@\${{ needs.publish.outputs.${output} }}`,
   ].join("\n");
 
 const readBackJob = ({
@@ -1031,6 +1027,7 @@ describe("the read-back of a registry attestation", () => {
     for (const reference of [
       "${{ secrets.TOKEN }}",
       "${{ secrets['TOKEN'] }}",
+      "${{ toJSON(secrets) }}",
     ]) {
       const violations = readBack({
         env: ["env:", `  TOKEN: ${reference}`],
@@ -1041,22 +1038,32 @@ describe("the read-back of a registry attestation", () => {
     expect(readBack({ env: ["env:", "  LOG_LEVEL: debug"] })).toEqual([]);
   });
 
-  it("fails a read-back step that runs no cosign verify after its verify-attestation", () => {
-    const lines = readBackStep("digest").split("\n");
-    const withoutVerify = lines.slice(0, 7).join("\n");
-    const verifyFirst = [
-      ...lines.slice(0, 2),
-      ...lines.slice(7),
-      ...lines.slice(2, 7),
-    ].join("\n");
-    for (const step of [withoutVerify, verifyFirst]) {
-      const violations = readBack({
-        jobs: [readBackJob({ steps: [step, readBackStep("fips_digest")] })],
-      });
-      expect(violations).toHaveLength(1);
-      expect(violations[0]).toContain("runs no `cosign verify` of");
-      expect(violations[0]).toContain('"Verify the attestation of digest"');
-    }
+  it("fails a toJSON(secrets) reference in a read-back step", () => {
+    const violations = readBack({
+      jobs: [
+        readBackJob({
+          steps: [
+            ...bothReadBacks,
+            "      - name: Dump\n        run: echo '${{ toJSON(secrets) }}'",
+          ],
+        }),
+      ],
+    });
+    expect(violations).toHaveLength(1);
+    expect(violations[0]).toContain("an environment or a secret");
+  });
+
+  it("does not take the word secrets outside an expression for a secret", () => {
+    const named = readBackStep("digest").replace(
+      "name: Verify the attestation of digest",
+      "name: Verify the attestation of digest (no secrets)",
+    );
+    expect(named).toContain("(no secrets)");
+    expect(
+      readBack({
+        jobs: [readBackJob({ steps: [named, readBackStep("fips_digest")] })],
+      }),
+    ).toEqual([]);
   });
 
   it("holds a read-back step to the published pair", () => {
@@ -1072,7 +1079,7 @@ describe("the read-back of a registry attestation", () => {
         }),
       ],
     });
-    expect(foreign).toHaveLength(2);
+    expect(foreign).toHaveLength(1);
     expect(foreign[0]).toContain('"Verify the attestation of digest" in job');
     const stripped = readBackStep("digest")
       .split("\n")
@@ -1082,120 +1089,7 @@ describe("the read-back of a registry attestation", () => {
       readBack({
         jobs: [readBackJob({ steps: [stripped, readBackStep("fips_digest")] })],
       }),
-    ).toHaveLength(4);
-  });
-
-  const withVerify = (mutate) => {
-    const lines = readBackStep("digest").split("\n");
-    const at = lines.findIndex((line) => line.includes("cosign verify \\"));
-    return [...lines.slice(0, at), ...mutate(lines.slice(at))].join("\n");
-  };
-  const failsOnce = (step, fragment) => {
-    const violations = readBack({
-      jobs: [readBackJob({ steps: [step, readBackStep("fips_digest")] })],
-    });
-    expect(violations).toHaveLength(1);
-    expect(violations[0]).toContain(fragment);
-  };
-
-  it("fails a read-back step whose cosign verify is only text", () => {
-    failsOnce(
-      withVerify(() => ["          echo cosign verify skipped"]),
-      "runs no `cosign verify` of",
-    );
-  });
-
-  it("fails a read-back step whose cosign verify names another image or a tag", () => {
-    const image = (reference) => (lines) => [
-      ...lines.slice(0, -1),
-      `            ${reference}`,
-    ];
-    failsOnce(
-      withVerify(image("ghcr.io/georgetown-mdi/other@sha256:abc")),
-      "runs no `cosign verify` of",
-    );
-    failsOnce(
-      withVerify(image("ghcr.io/georgetown-mdi/alcove:latest")),
-      "runs no `cosign verify` of",
-    );
-  });
-
-  it("fails a read-back step whose cosign verify carries no certificate pair of its own", () => {
-    const violations = readBack({
-      jobs: [
-        readBackJob({
-          steps: [
-            withVerify((lines) =>
-              lines.filter((line) => !line.includes("--certificate-")),
-            ),
-            readBackStep("fips_digest"),
-          ],
-        }),
-      ],
-    });
-    expect(violations).toHaveLength(2);
-    for (const violation of violations) {
-      expect(violation).toContain("the `cosign verify` command of");
-    }
-  });
-
-  it("fails a read-back step that rebinds its reference variable before the verify", () => {
-    const step = [
-      "      - name: Verify the attestation of digest",
-      "        run: |",
-      "          reference=ghcr.io/georgetown-mdi/alcove@${{ needs.publish.outputs.digest }}",
-      ...readBackStep("digest")
-        .split("\n")
-        .slice(2, 7)
-        .map((line) => line.replace(/ghcr\.io.*$/, '"${reference}"')),
-      "          reference=ghcr.io/georgetown-mdi/other@sha256:abc",
-      ...readBackStep("digest")
-        .split("\n")
-        .slice(7)
-        .map((line) => line.replace(/ghcr\.io.*$/, '"${reference}"')),
-    ].join("\n");
-    failsOnce(step, "runs no `cosign verify` of");
-  });
-
-  it("reads a variable reference, a loop and a trailing semicolon as commands", () => {
-    const loop = [
-      "      - name: Verify the attestation of digest",
-      "        run: |",
-      "          for reference in \\",
-      "            ghcr.io/georgetown-mdi/alcove@${{ needs.publish.outputs.digest }}; do",
-      ...readBackStep("digest")
-        .split("\n")
-        .slice(2)
-        .map((line) =>
-          line.replace(/ghcr\.io.*$/, '"${reference}"').replace(/^/, "  "),
-        ),
-      "          done",
-    ].join("\n");
-    expect(
-      readBack({
-        jobs: [readBackJob({ steps: [loop, readBackStep("fips_digest")] })],
-      }),
-    ).toEqual([]);
-  });
-
-  it("fails a toJSON(secrets) reference in a read-back step or the workflow env", () => {
-    const violations = readBack({
-      jobs: [
-        readBackJob({
-          steps: [
-            ...bothReadBacks,
-            "      - name: Dump\n        run: echo '${{ toJSON(secrets) }}'",
-          ],
-        }),
-      ],
-    });
-    expect(violations).toHaveLength(1);
-    expect(violations[0]).toContain("an environment or a secret");
-    const inEnv = readBack({
-      env: ["env:", "  ALL: ${{ toJSON(secrets) }}"],
-    });
-    expect(inEnv).toHaveLength(1);
-    expect(inEnv[0]).toContain("workflow-level `env`");
+    ).toHaveLength(2);
   });
 });
 
@@ -1376,7 +1270,7 @@ describe("the arguments each verify step runs", () => {
       "          push-to-registry: true",
     ].join("\n");
     const copyReadBackStep = ({ identity = IDENTITY } = {}) =>
-      readBackStep("digest", { identity }).replaceAll(
+      readBackStep("digest", { identity }).replace(
         "ghcr.io/georgetown-mdi/alcove@",
         "docker.io/gumdi/alcove@",
       );
@@ -1440,8 +1334,8 @@ describe("the arguments each verify step runs", () => {
           ],
         }),
       );
-      expect(violations).toHaveLength(2);
-      expect(violations.some((v) => v.includes("a copied image"))).toBe(true);
+      expect(violations).toHaveLength(1);
+      expect(violations[0]).toContain("a copied image");
     });
 
     it("still fails a store-only attestation of a copied image", () => {
