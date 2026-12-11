@@ -140,6 +140,11 @@ export const UNCOVERED_VECTORS = [
       "the vendored lib/*.tgz it re-derives: a build-input manifest, not a wire artifact.",
   },
   {
+    vectors: "psi-p384-masking-vectors.json",
+    versionedBy:
+      "the `V02` of the domain separation tag it pins, `ALCOVE-PSI-V02-with-P384_XMD:SHA-384_SSWU_RO_`, whose change is a new protocol version (docs/notes/psi-p384-data-path.md, Domain separation tag). It is a reference for a masking suite no build uses yet: no frame at PROTOCOL_VERSION 1 contains these points.",
+  },
+  {
     vectors: "receipt-terms-derivation-vectors.json",
     versionedBy:
       "the `-v2` of the `alcove-signed-receipt-payload-v2:*` and `alcove-terms-update-v2:*` label families it pins (docs/spec/KEY_EXCHANGE.md, The domain-separation label space), with the signed receipt's own format version and the terms update body's `version`: values a party derives and checks against the same secret, not frames of the linkage exchange.",

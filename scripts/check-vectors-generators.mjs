@@ -95,6 +95,11 @@ export const GENERATED_VECTORS = [
     needsCoreDist: true,
   },
   {
+    vectors: "psi-p384-masking-vectors.json",
+    generator: "generate-psi-p384-masking-vectors.mjs",
+    writes: "stdout",
+  },
+  {
     vectors: "psi-set-part-vectors.json",
     generator: "generate-psi-set-part-vectors.mjs",
     writes: "stdout",
