@@ -4,7 +4,7 @@ title: "Managed Exchange Schedule"
 
 # Managed exchange schedule
 
-This document specifies the **schedule** of a managed exchange record: the `schedule` object's fields and bounds, what schedule entry writes, how the runner counts and catches up on elapsed windows, how it occupies a due window and what it does about a waiting app version and the operator's compromise response, how the window width absorbs clock skew, and the scheduled lines the command-line export writes, with that export's command rules: its mount paths and its quoting for PowerShell and pasted text.
+This document specifies the **schedule** of a managed exchange record: the `schedule` object's fields and bounds, what schedule entry writes, how the runner counts and catches up on elapsed windows, how it occupies a due window and what it does about a waiting app version and the operator's compromise response, how the window width absorbs clock skew, the offline reading that holds a run on the exchange's page, and the scheduled lines the command-line export writes, with that export's command rules: its mount paths and its quoting for PowerShell and pasted text.
 It does not cover the rest of the record or how the browser persists it (see [MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md)), the guide to running a recurring exchange (see [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md)), or the design rationale (see [managed-exchange-design.md](../notes/managed-exchange-design.md)).
 Intended readers are security auditors and implementors.
 
@@ -553,6 +553,31 @@ design adds no time-sync protocol; a persistently miss-producing clock is a
 local operational problem the miss reporting (see
 [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md#retry-and-repeated-misses)) points
 the operator at, resolved by fixing the machine's time source, not by the app.
+
+## The offline reading on an exchange's page
+
+An exchange's page holds **Run exchange** with the offline reason, and its
+readiness check reports this computer offline, from one status: the browser's
+`navigator.onLine`, and what the last request to this page's own server found
+(`isOnlineByRequests` in `apps/web/src/utils/networkStatus.ts`). Safari keeps
+`navigator.onLine` true with the network off, while that request fails with a
+network error.
+
+| Constant | Value | Meaning |
+| -------- | ----- | ------- |
+| `OWN_ORIGIN_PROBE_PATH` | `/robots.txt` | The file the request asks for, uncached (`cache: "no-store"`) and outside every path the service worker answers. The request sends no data. |
+| `OWN_ORIGIN_PROBE_TIMEOUT_MS` | 10 seconds | Past this the request counts as no answer and records nothing. |
+| `OWN_ORIGIN_WATCH_INTERVAL_MS` | 15 seconds | How often the page asks while it is visible. A working value, not a measured one. |
+
+A network error records offline; any HTTP answer records a reach and clears
+it. The page asks at once and then every `OWN_ORIGIN_WATCH_INTERVAL_MS` while
+it is visible, at once again when it becomes visible or the window regains
+focus, and on each press of **Run exchange**; never while the browser reports
+no network. A press's request goes out in the same click as the run's folder
+permission prompt, so the prompt stays inside the click's activation, and the
+run starts only once both have answered: a network error starts no run. A
+webrtc exchange's readiness check also asks where the coordination server does
+not answer; any other exchange's check reads the status as it stands.
 
 ## The command-line export's scheduled lines
 

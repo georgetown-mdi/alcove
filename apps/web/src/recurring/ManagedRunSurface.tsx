@@ -5,8 +5,11 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { describeResolvedMatching } from "@alcove/core";
 
+import {
+  useActionAfterNetworkCheck,
+  useOnlineStatusByRequests,
+} from "@components/useOnlineStatus";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
-import { useOnlineStatus } from "@components/useOnlineStatus";
 
 import {
   managedSftpRunTarget,
@@ -14,6 +17,7 @@ import {
   sftpDocumentNamesCredential,
 } from "@psi/managed/managedExchangeRecord";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
+import { requestRunInputPermission } from "@psi/managed/managedInputHandle";
 
 import {
   automaticBackupOnMarker,
@@ -136,11 +140,23 @@ export function ManagedRunSurface({ id }: { id: string }) {
   const failure = liveFailure?.alert;
   const { warnings: runWarnings, matching, termsChangeQuestion } = runState;
   // The record, its detail, and the backup affordances all read the browser's own
-  // store and render offline; a run is a live two-party session and cannot. Gating
-  // the action names that rather than letting the operator press it into an opaque
-  // connection failure. Only the offline direction is gated -- being online is no
-  // promise the partner is there (see @utils/networkStatus).
-  const online = useOnlineStatus();
+  // store and render offline; a run is a live two-party session and cannot. The
+  // gate is the browser's signal plus requests to this page's own server, made in
+  // the background and on each press, since Safari reports a network with none.
+  // Only the offline direction is gated (see @utils/networkStatus). The press's
+  // folder prompt goes out with its request, inside the click's activation.
+  const online = useOnlineStatusByRequests();
+  // What the press's own prompt did is carried to the run it starts, so the
+  // run's read does not ask a second time after a refusal.
+  const pressAsked = useRef(false);
+  const { start: startRun, checking: preparingRun } =
+    useActionAfterNetworkCheck(
+      () => run(pressAsked.current),
+      async () => {
+        pressAsked.current = false;
+        pressAsked.current = await requestRunInputPermission(runInputSource);
+      },
+    );
   // The Tier-2 confirmation gate: once the operator confirms a real partner-side
   // failure, the surface proceeds to re-invite; a "does not add up" reply routes to
   // the compromise-response copy instead.
@@ -456,8 +472,8 @@ export function ManagedRunSurface({ id }: { id: string }) {
             )}
             <p>
               <Button
-                onClick={run}
-                loading={running}
+                onClick={startRun}
+                loading={running || preparingRun}
                 disabled={runInputSource === undefined || !online}
               >
                 Run exchange

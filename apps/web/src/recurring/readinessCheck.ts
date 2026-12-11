@@ -5,12 +5,17 @@ import {
   inputFileHandleIn,
 } from "@psi/managed/managedInputHandle";
 import {
+  isOnline,
+  isOnlineByRequests,
+  recordNetworkReached,
+  requestOwnOrigin,
+} from "@utils/networkStatus";
+import {
   storedWorkingDirectoryUsable,
   workingDirectoryGrantSupported,
 } from "@psi/managed/managedWorkingDirectory";
 import { OWN_SIGNALING_PATH } from "@psi/transport/signalingAddress";
 import { isInstalledRuntime } from "@utils/installedRuntime";
-import { isOnline } from "@utils/networkStatus";
 import { managedSignalingEndpoint } from "@psi/managed/managedRendezvous";
 
 import type {
@@ -20,6 +25,7 @@ import type {
 } from "./keepRunningModel";
 import type { HandlePermissionQuery } from "@psi/managed/managedInputHandle";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
+import type { OwnOriginReach } from "@utils/networkStatus";
 import type { SignalingAddress } from "@psi/transport/signalingAddress";
 import type { WebRTCEndpoint } from "@alcove/core";
 
@@ -158,9 +164,16 @@ export async function checkWorkingFolder(
 export interface ReadinessCheckDependencies {
   isInstalledRuntime: () => boolean;
   isOnline: () => boolean;
+  /** The status that holds the page's Run button: the browser's signal and
+   * what requests to this page's own server found. */
+  isOnlineByRequests: () => boolean;
   /** This page's protocol, which decides the scheme and default port. */
   pageProtocol: () => string;
   probeSignalingServer: (address: SignalingAddress) => Promise<boolean>;
+  /** One uncached request to this page's own server. */
+  requestOwnOrigin: () => Promise<OwnOriginReach>;
+  /** Where the page's run hold learns what a request found. */
+  recordNetworkReached: (reached: boolean) => void;
   checkWorkingFolder: (
     handle: FileSystemDirectoryHandle | undefined,
   ) => Promise<FolderReadiness>;
@@ -170,34 +183,43 @@ export interface ReadinessCheckDependencies {
 export const browserReadinessCheck: ReadinessCheckDependencies = {
   isInstalledRuntime,
   isOnline,
+  isOnlineByRequests,
   pageProtocol: () => window.location.protocol,
   probeSignalingServer: (address) => probeSignalingServer(address),
+  requestOwnOrigin: () => requestOwnOrigin(),
+  recordNetworkReached,
   checkWorkingFolder: (handle) => checkWorkingFolder(handle),
 };
 
 /** The signaling result for `record`: the record's refusal where its runs
  * would refuse it, whether or not this browser is online, else the answer of
- * the server its runs reach ({@link recordSignalingAddress}). */
-function checkRecordSignaling(
+ * the server its runs reach ({@link recordSignalingAddress}). Where that server
+ * does not answer, one request to this page's own server tells an offline
+ * device that still reports a network apart from an unreachable server. */
+async function checkRecordSignaling(
   record: ReadinessRecord,
   dependencies: ReadinessCheckDependencies,
 ): Promise<SignalingReadiness> {
   const address = recordSignalingAddress(record, dependencies.pageProtocol());
   if (address === undefined)
-    return Promise.resolve(
-      record.side === "inviter"
-        ? "inviterAddressRefused"
-        : "acceptorAddressRefused",
-    );
-  if (!dependencies.isOnline()) return Promise.resolve("offline");
-  return dependencies
-    .probeSignalingServer(address)
-    .then((answered) => (answered ? "answered" : "noAnswer"));
+    return record.side === "inviter"
+      ? "inviterAddressRefused"
+      : "acceptorAddressRefused";
+  if (!dependencies.isOnline()) return "offline";
+  if (await dependencies.probeSignalingServer(address)) {
+    dependencies.recordNetworkReached(true);
+    return "answered";
+  }
+  const ownOrigin = await dependencies.requestOwnOrigin();
+  if (ownOrigin === "noAnswer") return "noAnswer";
+  dependencies.recordNetworkReached(ownOrigin === "reached");
+  return ownOrigin === "reached" ? "noAnswer" : "offline";
 }
 
 /** Run every readiness check for the saved exchange `record`. Only a webrtc
  * exchange's runs reach a coordination server, so only its check probes one;
- * any other exchange's check reports only an offline computer. */
+ * any other exchange's check reports only an offline computer, read from the
+ * status that holds the Run button so the two agree. */
 export async function runReadinessCheck(
   record: ReadinessRecord,
   dependencies: ReadinessCheckDependencies = browserReadinessCheck,
@@ -206,7 +228,7 @@ export async function runReadinessCheck(
     dependencies.checkWorkingFolder(record.workingDirectoryHandle),
     record.exchangeFile.connection.channel === "webrtc"
       ? checkRecordSignaling(record, dependencies)
-      : dependencies.isOnline()
+      : dependencies.isOnlineByRequests()
         ? undefined
         : ("offline" as const),
   ]);

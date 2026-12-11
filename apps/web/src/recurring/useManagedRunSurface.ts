@@ -138,8 +138,9 @@ export interface ManagedRunSurfaceHost {
   reinviting: boolean;
   /** The completion surface's backup affordance for a finished run. */
   completion: ReturnType<typeof managedRerunCompletion>;
-  /** Start a run. */
-  run: () => void;
+  /** Start a run. `pressAsked` is whether the Run press already asked for the
+   * working folder's permission, so the run only checks it. */
+  run: (pressAsked?: boolean) => void;
   /** Download a backup. */
   backUp: () => void;
   /** Download the backup a finished run made current. */
@@ -328,9 +329,13 @@ export function useManagedRunSurface(
     chosenFile: reselected,
   });
 
-  function run() {
-    const source = runInputSource;
-    if (record === undefined || source === undefined || running) return;
+  function run(pressAsked = false) {
+    const chosen = runInputSource;
+    if (record === undefined || chosen === undefined || running) return;
+    const source: ManagedInputSource =
+      pressAsked && chosen.kind === "folder"
+        ? { ...chosen, pressAsked: true }
+        : chosen;
     const controller = new AbortController();
     abortRef.current = controller;
     runsStarted.current += 1;

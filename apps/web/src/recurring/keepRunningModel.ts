@@ -115,9 +115,11 @@ export type FolderReadiness =
 
 /** What the readiness check found about the signaling server the exchange's
  * runs reach: `offline` where the browser reports no network at all, so no
- * answer was sought, and `inviterAddressRefused` or `acceptorAddressRefused`,
- * by the record's side, where the address the exchange saved is one a run
- * refuses, so it was not contacted. */
+ * answer was sought, or where a request to this page's own server failed with
+ * a network error (for a webrtc exchange, after the server did not answer),
+ * and `inviterAddressRefused` or `acceptorAddressRefused`, by the record's
+ * side, where the address the exchange saved is one a run refuses, so it was
+ * not contacted. */
 export type SignalingReadiness =
   | "answered"
   | "noAnswer"

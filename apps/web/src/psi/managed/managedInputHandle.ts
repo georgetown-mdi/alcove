@@ -230,18 +230,50 @@ export async function ensureHandlePermission(
  * by a `read` request (Chrome shows that second prompt only inside the Run
  * click's transient-activation window, so whether it appears at all is not
  * something the operator can see -- see docs/MANAGED_EXCHANGE.md, "The input file
- * each run"). An unattended run queries `read` and never prompts.
+ * each run"). An unattended run queries `read` and never prompts. A run whose
+ * Run press already asked (`pressAsked`) only queries `readwrite`: a dismissed
+ * or refused press-time prompt is the run's refusal, not a reason to ask again.
  */
 async function secureInputReadPermission(
   directory: FileSystemDirectoryHandle,
   attendance: ManagedRunAttendance,
   permission: HandlePermissionQuery,
+  pressAsked: boolean,
 ): Promise<void> {
   if (attendance === "unattended") {
     await ensureHandlePermission(directory, "unattended", "read", permission);
     return;
   }
-  await ensureHandlePermission(directory, "attended", "readwrite", permission);
+  await ensureHandlePermission(
+    directory,
+    pressAsked ? "unattended" : "attended",
+    "readwrite",
+    permission,
+  );
+}
+
+/**
+ * Ask now for the grant an attended run's input read from the working folder
+ * needs, ahead of the run itself: the Run click calls it before anything it
+ * waits on, since Chrome shows the prompt only inside that click's
+ * transient-activation window. Resolves whatever the answer: a refusal is the
+ * run's input failure to report. Resolves `true` when it asked, which the run
+ * then states on its source as `pressAsked`, so its own read only queries; any
+ * other source has no prompt to make and resolves `false`.
+ */
+export async function requestRunInputPermission(
+  source: ManagedInputSource | undefined,
+  permission: HandlePermissionQuery = browserHandlePermission,
+): Promise<boolean> {
+  if (source?.kind !== "folder" || source.attendance !== "attended")
+    return false;
+  await secureInputReadPermission(
+    source.directory,
+    "attended",
+    permission,
+    false,
+  ).catch(() => undefined);
+  return true;
 }
 
 /** A read input for one run: the `File` read at run start
@@ -278,6 +310,10 @@ export type ManagedInputSource =
       /** The run's attendance, gating whether a gone permission may be re-prompted
        * (attended) or must fail benignly (unattended). */
       attendance: ManagedRunAttendance;
+      /** Set where the Run press already asked for the permission (see
+       * {@link requestRunInputPermission}): an attended read then only queries
+       * it, so a refusal ends the run rather than prompting a second time. */
+      pressAsked?: boolean;
     }
   | {
       /** An operator-selected file on a browser that cannot grant a folder
@@ -315,6 +351,7 @@ export async function acquireManagedInput(
         source.directory,
         source.attendance,
         permission,
+        source.pressAsked === true,
       );
       file = await (await inputFileHandleIn(source.directory)).getFile();
     } else {

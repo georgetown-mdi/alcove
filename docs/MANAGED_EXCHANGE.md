@@ -282,6 +282,9 @@ A scheduled exchange's page has a **Keep it running** section:
   `input.csv`, and whether this browser can connect to the coordination server
   the exchange saved, the one its runs use. Where a run would refuse that
   address, it says so and contacts no server.
+  Where that server does not answer, the check asks this app's own server for
+  one small file. If that request also fails, it reports this computer offline
+  ([What works with no network](#what-works-with-no-network)).
   An exchange that runs over SFTP reaches no coordination server, so its check
   has no such line; it shows one only when this computer is offline.
   It starts no run, does not contact the partner or test the relay, and changes
@@ -297,6 +300,16 @@ whole length, to reach your partner's browser, an agreed server, or a shared
 folder, while your partner runs their side at the same time. The quick path's
 entries stay open, since reading an invitation and writing an exchange file for
 the command line reach no partner.
+
+Safari keeps reporting a network with the Wi-Fi off, so an exchange's page also
+asks this app's own server for one small file, sending no data:
+when **Run exchange** is pressed, regularly while the page is visible, and
+at once when the page comes back into view or the window regains focus. When
+that request fails, **Run exchange** is held with the offline reason, and the
+pressed run does not start.
+The next request that gets through releases the hold. The file and the
+interval: [The offline reading on an exchange's
+page](spec/MANAGED_EXCHANGE_SCHEDULE.md#the-offline-reading-on-an-exchanges-page).
 
 Every screen is cached each time the app loads with a connection, so all of them
 open offline afterwards. A screen whose code is still missing says so: open it
