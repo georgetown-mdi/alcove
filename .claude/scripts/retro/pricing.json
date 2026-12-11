@@ -1,6 +1,13 @@
 {
-  "_source": "List rates in USD per million tokens, as of 2026-10-09: the claude-api skill's model table as cached 2026-06-24, with Sonnet 5.5 and Haiku 5.5 from its 2026-10-06 cache. A 5m cache write is 1.25x input and a 1h write 2x input; Haiku 5.5's cache read (0.1x input) and writes are derived by those ratios rather than listed. claude-sonnet-5 is priced at the $3/$15 rate the 2026-09-25 retro used; the 2026-10-06 table lists Sonnet 5 at $2/$10, the claude-sonnet-5-intro row, which cost.mjs prices only for grandTotalSonnetIntroUSD.",
+  "_source": "List rates in USD per million tokens, as of 2026-10-09: the claude-api skill's model table as cached 2026-06-24, with Sonnet 5.5 and Haiku 5.5 from its 2026-10-06 cache. A 5m cache write is 1.25x input and a 1h write 2x input; Haiku 5.5's cache read (0.1x input) and writes are derived by those ratios rather than listed. claude-sonnet-5 is priced at the $3/$15 rate the 2026-09-25 retro used; the 2026-10-06 table lists Sonnet 5 at $2/$10, the claude-sonnet-5-intro row, which cost.mjs prices only for grandTotalSonnetIntroUSD. claude-fable-5-2, added 2026-12-11: input, output and cache read from the claude-api skill's model table as cached 2026-11-03, its cache writes by the ratios above.",
   "models": {
+    "claude-fable-5-2": {
+      "in": 8,
+      "out": 40,
+      "cacheRead": 0.2,
+      "cache5m": 10,
+      "cache1h": 16
+    },
     "claude-fable-5-1": {
       "in": 10,
       "out": 50,

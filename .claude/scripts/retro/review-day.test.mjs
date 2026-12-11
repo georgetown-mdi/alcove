@@ -17,6 +17,7 @@ import {
   spendInWindow,
   weeklyShare,
 } from "./review-day.mjs";
+import { implementingPrs } from "../lib/implementsLine.mjs";
 import { tempDir } from "./transcriptFixtures.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./review-day.mjs", import.meta.url));
@@ -204,6 +205,27 @@ describe("the value-unit join", () => {
     expect(out.notes.join("\n")).toContain("no --followups given");
   });
 
+  it("counts an item with no Delivered by line as delivered by the merged PR whose Implements line names it", () => {
+    const mergedPrs = [
+      {
+        number: 520,
+        body: "Implements [2](https://github.com/orgs/example/projects/10/views/1?pane=issue&itemId=2).",
+      },
+    ];
+    const before = report();
+    expect(before.notes.join("\n")).toContain("no --prs given");
+    const out = report({
+      mergedPrs,
+      prCost: [...PR_COST, { number: 520, costD: 10 }],
+    });
+    expect(out.itemsDelivered).toBe(2);
+    expect(out.landedUnitsByLens).toEqual({ 1: 0, 2: 1, 3: 2, 4: 0 });
+    expect(out.usdPerLandedUnitByLens[3]).toBe(35);
+    expect(out.notes).toContain(
+      "delivered by a merged PR's Implements line, with no Delivered by: line: 10/2",
+    );
+  });
+
   it("names a fix PR the kit has no cost for, and leaves its cost out", () => {
     const out = report({ prCost: [] });
     expect(out.usdPerLandedUnitByLens[2]).toBe(60);
@@ -308,12 +330,39 @@ describe("parsers", () => {
     expect(deliveredBy("x\nDelivered by: #12, #15 (2026-11-01)\n")).toEqual({
       delivered: true,
       prs: [12, 15],
+      from: "delivered-by",
     });
     expect(deliveredBy("x\nDelivered by: <host result> (2026-11-01)")).toEqual({
       delivered: true,
       prs: [],
+      from: "delivered-by",
     });
     expect(deliveredBy(undefined).delivered).toBe(false);
+  });
+
+  it("takes an item with no Delivered by line from a merged PR's Implements line naming it", () => {
+    const link = (board, id) =>
+      `https://github.com/orgs/example/projects/${board}/views/1?pane=issue&itemId=${id}`;
+    const implementers = implementingPrs([
+      { number: 601, body: `Summary.\n\nImplements [11](${link(10, 11)}).\n` },
+      { number: 602, body: `Part of [12](${link(10, 12)}).\n` },
+      { number: 603, body: `Implements [13](${link(9, 13)}).`, state: "OPEN" },
+      { number: 604, body: `Implements [11](${link(9, 11)}).` },
+      { number: 605, body: "Implements [14](?pane=issue&itemId=14)." },
+      { number: 606, body: `  Implements [11](${link(10, 11)}).` },
+    ]);
+    const of = (ref, body = "Summary.\n") =>
+      deliveredBy(body, ref, implementers);
+    expect(of("10/11")).toEqual({
+      delivered: true,
+      prs: [601, 606],
+      from: "implements",
+    });
+    expect(of("10/12").delivered).toBe(false);
+    expect(of("9/13").delivered).toBe(false);
+    expect(of("10/14").prs).toEqual([605]);
+    expect(of("10/11", "Delivered by: #700 (2026-11-01)").prs).toEqual([700]);
+    expect(deliveredBy("Summary.\n", "10/11", null).delivered).toBe(false);
   });
 
   it("maps drafts to items from filed.md", () => {

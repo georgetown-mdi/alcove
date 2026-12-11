@@ -10,6 +10,12 @@
 //   D  each subagent's or workflow agent's cost to the PR its own branch,
 //      target ref or mentions name; main cost and unmapped agent cost split
 //      evenly over the session's B set.
+// An agent whose own branches and target ref name no window PR -- Claude Code
+// from 2.1.333 records `main` even in a feature worktree -- takes the PR its
+// words name most often (namedRefs.mjs): a branch it names, or the branch a
+// worktree it names was checked out to by any file of the store. That PR
+// joins its session's A set (a subagent) or B set (a workflow agent) and is
+// the agent's own under D, ahead of its mentions; a tie splits evenly.
 // Writes pr-cost.json (one row per merged PR) and map-summary.json (the true
 // mean per merged PR, all and non-dependabot, and each method's median, mean
 // and p90) to --dir, and records each agent's PR in its agents.json row.
@@ -114,12 +120,55 @@ export function mapToPrs(sessions, agents, allPrs, prRange) {
     if (!agentsBySession.has(k)) agentsBySession.set(k, []);
     agentsBySession.get(k).push(a);
   }
+  const treeBranches = new Map();
+  for (const s of sessions) {
+    for (const [tree, branches] of Object.entries(s.worktreeBranches || {})) {
+      const k = s.store + "\0" + tree;
+      const t = treeBranches.get(k) || {};
+      for (const [b, n] of Object.entries(branches)) t[b] = (t[b] || 0) + n;
+      treeBranches.set(k, t);
+    }
+  }
+  const namedPrs = (a) => {
+    const weight = new Map();
+    const add = (b, n) => {
+      for (const pr of branchPrs({ [b]: 1 })) {
+        weight.set(pr, (weight.get(pr) || 0) + n);
+      }
+    };
+    for (const [b, n] of Object.entries(a.namedBranches || {})) add(b, n);
+    for (const [tree, n] of Object.entries(a.namedWorktrees || {})) {
+      const bound = treeBranches.get(a.store + "\0" + tree) || {};
+      for (const b of Object.keys(bound)) add(b, n);
+    }
+    const top = Math.max(0, ...weight.values());
+    return [...weight].filter(([, w]) => w === top).map(([pr]) => pr);
+  };
+  const ownPrs = new Map();
+  for (const a of agents) {
+    const own = branchPrs(Object.fromEntries(a.branches.map((b) => [b, 1])));
+    if (a.targetRef) {
+      for (const n of branchPrs({ [a.targetRef]: 1 })) own.add(n);
+    }
+    if (own.size) {
+      ownPrs.set(a, { prs: [...own], named: false });
+    } else {
+      const named = namedPrs(a);
+      if (named.length) ownPrs.set(a, { prs: named, named: true });
+    }
+  }
 
   for (const s of sessions) {
     const c = s.cost;
+    const sessionAgents = agentsBySession.get(s.store + "/" + s.id) || [];
+    const namedOf = (kind) =>
+      sessionAgents
+        .filter((a) => a.kind === kind && ownPrs.get(a)?.named)
+        .flatMap((a) => ownPrs.get(a).prs);
     const aSet = new Set([
       ...branchPrs(s.branches),
       ...branchPrs(s.subBranches),
+      ...namedOf("subagent"),
     ]);
     const aNums = aSet.size ? [...aSet] : mergedMentions(s.prMentions);
     attribute("A", aNums, c.main + c.subagents);
@@ -127,16 +176,13 @@ export function mapToPrs(sessions, agents, allPrs, prRange) {
       ...aSet,
       ...branchPrs(s.wfBranches),
       ...branchPrs(s.wfRefs),
+      ...namedOf("workflow-agent"),
     ]);
     const bNums = bSet.size ? [...bSet] : mergedMentions(s.prMentions);
     attribute("B", bNums, c.total);
     let rest = c.main;
-    for (const a of agentsBySession.get(s.store + "/" + s.id) || []) {
-      const own = branchPrs(Object.fromEntries(a.branches.map((b) => [b, 1])));
-      if (a.targetRef) {
-        for (const n of branchPrs({ [a.targetRef]: 1 })) own.add(n);
-      }
-      let nums = [...own];
+    for (const a of sessionAgents) {
+      let nums = ownPrs.get(a)?.prs ?? [];
       if (!nums.length) {
         nums = a.prMentions.filter((n) => prBy.get(n)?.state === "MERGED");
       }

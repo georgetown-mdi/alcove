@@ -40,7 +40,11 @@
 //     is also added to the duplicates bucket.
 //   - An owner turn is a main-session user entry that is not a tool result,
 //     sidechain or meta entry, classified by `ownerKind`; `userTurns` counts
-//     the typed, command and interrupt kinds.
+//     the typed, command and interrupt kinds. A message sent while the
+//     session is working is written instead as an `attachment` entry of type
+//     `queued_command` with its text in `prompt`, and is an owner turn on the
+//     same terms. Text starting `<cross-session-message` is another
+//     session's (`peer`), never the owner's.
 //   - A slash command typed with arguments is logged twice, as the command
 //     entry and as typed text starting with the command's name, in either
 //     order. The second of such a pair within 3 s is kind `command-twin`, so
@@ -50,14 +54,17 @@
 //     file's `ctxPeak` and counts toward `callsOver300k` and `callsOver500k`.
 //   - A `compact_boundary` system entry counts in `compactByDay` under its
 //     `compactMetadata.trigger` (`manual`, `auto`, else `unknown`). Its
-//     `ownerTurns` are the owner turns on compaction: each `/compact...`
-//     command, and the first owner turn after a boundary when it is a command
-//     (the resume).
+//     `ownerTurns` are the owner turns on compaction: each `/compact`
+//     command, and the first owner turn after a manual boundary when it is a
+//     command (the resume). A turn after an automatic boundary is not one.
 //   - A tool result's text is classified as a denial by `classifyDenial`.
-//   - A PR mention is `PR N`, `pull/N` or `#N`, four digits, in user text that
-//     is not a tool result.
+//   - A PR mention is `PR N`, `pull/N` or `#N`, four digits, in user or
+//     queued text that is not a tool result.
 //   - Tool calls, spawns, skills and workflow calls are tallied from the
 //     `tool_use` blocks of window assistant entries.
+//   - The branches and worktrees a file's Bash commands and, for an agent,
+//     its first prompt name are tallied by namedRefs.mjs over every entry,
+//     in the window or not, since a tree's branch may be set before the cut.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -69,6 +76,7 @@ import {
   runWhenMain,
   UsageError,
 } from "./args.mjs";
+import { newNamedRefs, noteCommand, notePrompt } from "./namedRefs.mjs";
 
 const USAGE =
   "Usage: node aggregate.mjs --store NAME --cut ISO --end ISO --pr-range LO-HI --out FILE\n" +
@@ -217,8 +225,8 @@ export function classifyDenial(txt, isErr) {
 }
 
 /**
- * The kind of an owner-side user entry: compact, notification, local-output,
- * interrupt, command, reminder, other-system, or typed.
+ * The kind of an owner-side user entry: compact, notification, peer,
+ * local-output, interrupt, command, reminder, other-system, or typed.
  */
 export function ownerKind(txt, e) {
   if (
@@ -229,6 +237,7 @@ export function ownerKind(txt, e) {
   }
   const t = txt.trimStart();
   if (t.startsWith("<task-notification>")) return "notification";
+  if (t.startsWith("<cross-session-message")) return "peer";
   if (
     t.startsWith("<local-command-stdout>") ||
     t.startsWith("<local-command-stderr>") ||
@@ -264,6 +273,7 @@ async function scanFile(file, rec, isSub, run) {
   for await (const lines of fileLineBatches(file)) {
     for (const line of lines) scanLine(line, state);
   }
+  if (isSub) notePrompt(rec, state.firstPrompt);
   return state.firstPrompt;
 }
 
@@ -299,7 +309,7 @@ function scanLine(line, state) {
     const trigger = e.compactMetadata?.trigger;
     const k = trigger === "manual" || trigger === "auto" ? trigger : "unknown";
     compactDay(rec, e.timestamp)[k]++;
-    state.afterCompact = true;
+    state.afterCompact = k === "manual";
   }
   if (e.isApiErrorMessage) rec.apiErrors++;
   const side = isSub ? false : !!e.isSidechain;
@@ -310,6 +320,15 @@ function scanLine(line, state) {
     scanAssistant(e, rec, side, inWin, seenMsg, run);
   } else if (e.type === "user" && e.message && inWin) {
     scanUser(e, state, side);
+  } else if (
+    e.type === "attachment" &&
+    e.attachment?.type === "queued_command" &&
+    inWin
+  ) {
+    const txt =
+      typeof e.attachment.prompt === "string" ? e.attachment.prompt : "";
+    if (!side && !isSub) scanOwner(txt, e, state);
+    noteMentions(txt, rec, run);
   }
 }
 
@@ -382,6 +401,13 @@ function scanAssistant(e, rec, side, inWin, seenMsg, run) {
       rec.streamRepeatsChanged++;
     }
   }
+  if (Array.isArray(e.message.content)) {
+    for (const b of e.message.content) {
+      if (b.type === "tool_use" && b.name === "Bash") {
+        noteCommand(rec, b.input?.command, e.cwd);
+      }
+    }
+  }
   if (inWin && Array.isArray(e.message.content)) {
     for (const b of e.message.content) {
       if (b.type !== "tool_use") continue;
@@ -433,51 +459,58 @@ function scanUser(e, state, side) {
       }
     }
   } else if (!side && !isSub && !e.isMeta) {
-    let k = ownerKind(txt, e);
-    const isCommand = k === "command";
-    const name = isCommand ? commandNameOf(txt) : null;
-    let twinOf = null;
-    if (isCommand || k === "typed") {
-      const cur = {
-        kind: k,
-        ms: Date.parse(e.timestamp),
-        txt,
-        name,
-        clearedCompact: false,
-      };
-      if (state.lastOwner && isCommandTwin(state.lastOwner, cur)) {
-        k = "command-twin";
-        twinOf = state.lastOwner;
-        state.lastOwner = null;
-      } else {
-        state.lastOwner = cur;
-      }
-    }
-    const day = e.timestamp.slice(0, 10);
-    const d = rec.ownerByDay[day] || (rec.ownerByDay[day] = {});
-    d[k] = (d[k] || 0) + 1;
-    if (k === "typed" || k === "command" || k === "interrupt") rec.userTurns++;
-    if (k === "interrupt") rec.interrupts++;
-    const cmd = txt.match(/<command-name>([^<]+)<\/command-name>/);
-    if (isCommand && cmd) {
-      const raw = cmd[1].trim();
-      rec.commands[raw] = (rec.commands[raw] || 0) + 1;
-    }
-    if (twinOf?.clearedCompact) state.afterCompact = true;
-    if (isCommand && name?.startsWith("/compact")) {
-      compactDay(rec, e.timestamp).ownerTurns++;
-    } else if (state.afterCompact && (k === "typed" || isCommand)) {
-      if (isCommand) compactDay(rec, e.timestamp).ownerTurns++;
-      state.afterCompact = false;
-      if (k === "typed") state.lastOwner.clearedCompact = true;
+    scanOwner(txt, e, state);
+  }
+  if (!isToolResult) noteMentions(txt, rec, run);
+}
+
+function scanOwner(txt, e, state) {
+  const { rec } = state;
+  let k = ownerKind(txt, e);
+  const isCommand = k === "command";
+  const name = isCommand ? commandNameOf(txt) : null;
+  let twinOf = null;
+  if (isCommand || k === "typed") {
+    const cur = {
+      kind: k,
+      ms: Date.parse(e.timestamp),
+      txt,
+      name,
+      clearedCompact: false,
+    };
+    if (state.lastOwner && isCommandTwin(state.lastOwner, cur)) {
+      k = "command-twin";
+      twinOf = state.lastOwner;
+      state.lastOwner = null;
+    } else {
+      state.lastOwner = cur;
     }
   }
-  if (!isToolResult) {
-    for (const m of txt.matchAll(/(?:PR |pull\/|#)(\d{4})\b/g)) {
-      const n = +m[1];
-      if (n >= run.prRange.lo && n <= run.prRange.hi) {
-        rec.prMentions[n] = (rec.prMentions[n] || 0) + 1;
-      }
+  const day = e.timestamp.slice(0, 10);
+  const d = rec.ownerByDay[day] || (rec.ownerByDay[day] = {});
+  d[k] = (d[k] || 0) + 1;
+  if (k === "typed" || k === "command" || k === "interrupt") rec.userTurns++;
+  if (k === "interrupt") rec.interrupts++;
+  const cmd = txt.match(/<command-name>([^<]+)<\/command-name>/);
+  if (isCommand && cmd) {
+    const raw = cmd[1].trim();
+    rec.commands[raw] = (rec.commands[raw] || 0) + 1;
+  }
+  if (twinOf?.clearedCompact) state.afterCompact = true;
+  if (isCommand && name === "/compact") {
+    compactDay(rec, e.timestamp).ownerTurns++;
+  } else if (state.afterCompact && (k === "typed" || isCommand)) {
+    if (isCommand) compactDay(rec, e.timestamp).ownerTurns++;
+    state.afterCompact = false;
+    if (k === "typed") state.lastOwner.clearedCompact = true;
+  }
+}
+
+function noteMentions(txt, rec, run) {
+  for (const m of txt.matchAll(/(?:PR |pull\/|#)(\d{4})\b/g)) {
+    const n = +m[1];
+    if (n >= run.prRange.lo && n <= run.prRange.hi) {
+      rec.prMentions[n] = (rec.prMentions[n] || 0) + 1;
     }
   }
 }
@@ -516,6 +549,7 @@ function newRec(id, kind, projectDir) {
     prMentions: {},
     spawns: [],
     workflowCalls: 0,
+    ...newNamedRefs(),
   };
 }
 

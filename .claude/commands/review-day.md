@@ -59,7 +59,7 @@ Below them, one line per slice the day does not run, in the line form the slice 
 The keep order, used to group the workflows and to choose what a stop leaves unrun: owed passes, census (lens 2), outward text (lens 3), hot files (lens 4), stale statements (lens 1), rotation.
 
 **Every other day.** A lens other than lens 2 that landed no value unit on each of the two previous days runs every other day: when the previous day ran it, cut its slices to `D/cut.md`.
-Judge it from the board at the start of the day: a lens landed a value unit on a day when an item that day's `FINAL/record.json` names as the outcome of one of its findings under that lens, mapped to its board item through that day's `FINAL/filed.md`, has a `Delivered by:` line (`.claude/pm/ruleset.md`, Task template).
+Judge it from the board at the start of the day: a lens landed a value unit on a day when an item that day's `FINAL/record.json` names as the outcome of one of its findings under that lens, mapped to its board item through that day's `FINAL/filed.md`, has a `Delivered by:` line (`.claude/pm/ruleset.md`, Task template) or, without one, is named by a merged pull request's Implements line.
 
 ## Step 3 -- Workflows
 
