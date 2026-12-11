@@ -744,19 +744,38 @@ docker run \
   --key-file /run/secrets/.alcove.key
 ```
 
+On Kubernetes, keep the identity in a Secret, but do not mount the Secret where the CLI reads it. Under the pod's `fsGroup` the kubelet adds group read to every file of a Secret volume, so a file mounted at `defaultMode: 0600` is mode `0640` in the pod, and the CLI warns that other users can read the signing private key. Copy it into a memory volume of its own, owner-only, with an init container, and mount that read-only. The init container takes the same security settings as the exchange's container ([The container's security settings](#the-containers-security-settings)). The [Helm chart](#installing-with-helm) does this for you.
+
 ```yaml
-# Kubernetes: the signing identity is a second Secret volume, mounted read-only
-volumes:
-  - name: signing
-    secret:
-      secretName: alcove-signing-identity
-      defaultMode: 0600
+# Kubernetes: the signing identity's Secret, copied owner-only into a memory volume
+initContainers:
+  - name: signing-identity
+    image: docker.io/gumdi/alcove:X.Y.Z
+    command:
+      - sh
+      - -c
+      - umask 077 && cp -L /run/signing-secret/* /run/signing/ && chmod 600 /run/signing/*
+    volumeMounts:
+      - name: signing-secret
+        mountPath: /run/signing-secret
+        readOnly: true
+      - name: signing
+        mountPath: /run/signing
 containers:
   - name: alcove
     volumeMounts:
       - name: signing
         mountPath: /run/signing
         readOnly: true
+volumes:
+  - name: signing-secret
+    secret:
+      secretName: alcove-signing-identity
+      defaultMode: 0440
+  - name: signing
+    emptyDir:
+      medium: Memory
+      sizeLimit: 1Mi
 ```
 
 On any platform:
@@ -1083,11 +1102,19 @@ In the manifests above:
 
 The chart in `charts/alcove` renders the manifests in [Kubernetes and OpenShift](#kubernetes-and-openshift) from a values file, and everything that section says about them applies to it. With only the image and your configuration set, it renders those manifests field for field, apart from the labels it adds and the invitation Secret, which you create; a test holds the two together. The kind cluster check installs it under the same two identities ([TESTING.md](TESTING.md#kubernetes-example-check)).
 
-The chart is not yet published to a registry. Install it from a checkout of the release you run:
+Each release publishes the chart as `alcove-chart`, at the release's version, to both registries the image is on. The two are the same package under the same digest, signed on each:
+
+- `oci://ghcr.io/georgetown-mdi/alcove-chart`
+- `oci://registry-1.docker.io/gumdi/alcove-chart`, the Docker Hub repository `docker.io/gumdi/alcove-chart`
+
+The commands below name the chart as `$CHART`, and `--version X.Y.Z` picks the release, whose image the chart runs by default:
 
 ```sh
-git clone --depth 1 --branch vX.Y.Z https://github.com/georgetown-mdi/alcove.git
+CHART=oci://ghcr.io/georgetown-mdi/alcove-chart
+helm show values "$CHART" --version X.Y.Z
 ```
+
+Verify the chart's signature before you install it ([Verifying a Release](RELEASES.md#helm-chart)). The chart is also `charts/alcove` in a checkout of the release tag; to install from there, use the checkout's path in place of `"$CHART" --version X.Y.Z`.
 
 #### A values file
 
@@ -1125,7 +1152,13 @@ resources:
 | `exchange.resultsFolder` | `/data/results` | The results folder, on the data volume. |
 | `provisioning.enabled` | `false` | `true` renders the provisioning Job in place of the CronJob. |
 | `provisioning.invitationSecret` | `alcove-invitation` | The Secret holding your partner's invitation. |
-| `signing.identitySecret` | none | A Secret holding the signing identity, mounted read-only at `/run/signing` ([Mounting the signing identity](#mounting-the-signing-identity)). |
+| `signing.identitySecret` | none | A Secret holding the signing identity, copied owner-only by an init container into a memory volume mounted read-only at `/run/signing` ([Mounting the signing identity](#mounting-the-signing-identity)). |
+| `keyStore.backend` | none | `vault` keeps the shared secret in Vault or OpenBao in place of the key volume ([The key in Vault](#the-key-in-vault)). |
+| `keyStore.address`, `keyStore.mount`, `keyStore.path` | none, `secret`, none | The server, the KV version 2 mount, and the secret's path under it. |
+| `keyStore.auth.role`, `keyStore.auth.mount` | none, `kubernetes` | The Vault role bound to the pod's service account, and where the Kubernetes auth method is mounted. |
+| `keyStore.auth.serviceAccountToken` | the pod's own token | The service account token's file, as `@path`. |
+| `serviceAccount.create` | `false` | `true` creates a service account and runs the pods as it. |
+| `serviceAccount.name` | none | The account's name. With `create` left `false`, an existing account the pods run as; with neither set, the namespace's default account. |
 | `keyVolume.existingClaim` | none | A claim you manage for the key file, used in place of the chart's. |
 | `keyVolume.storageClassName` | the cluster's default | The key claim's storage class. |
 | `keyVolume.accessModes` | `[ReadWriteOncePod]` | Use `[ReadWriteOnce]` where your storage class does not offer `ReadWriteOncePod`. |
@@ -1145,11 +1178,11 @@ No value sets `backoffLimit`, `concurrencyPolicy`, `podFailurePolicy`, or the co
 
 Name the release `alcove`, so the objects take the names the manifests use, such as `alcove-key`.
 
-1. **Install, suspended**: `helm install alcove ./alcove/charts/alcove -f values.yaml --set suspend=true`. This creates the configuration, the two volumes, and the CronJob, which starts no run.
+1. **Install, suspended**: `helm install alcove "$CHART" --version X.Y.Z -f values.yaml --set suspend=true`. This creates the configuration, the two volumes, and the CronJob, which starts no run.
 2. **Put your input file on the data volume** at `exchange.inputFile`. If your process already writes to a claim of its own, set `dataVolume.existingClaim` to it instead, and start at step 3.
 3. **Put the invitation in a Secret**: `kubectl create secret generic alcove-invitation --from-file=invitation=./invitation.txt`. The invitation is never a value, because Helm keeps every revision's values in the namespace.
-4. **Provision**, while your partner runs its side: `helm upgrade alcove ./alcove/charts/alcove -f values.yaml --set provisioning.enabled=true`. This replaces the CronJob with the provisioning Job, so no scheduled run overlaps it. Watch it with `kubectl get job alcove-provision --watch`. If it fails, read its log. If the run was refused before it connected, no key file was written: fix what the log names, then run it again by upgrading once with `provisioning.enabled=false` and once more with `true`. Otherwise the key file is already written, and the Job refuses to run when a key file is there ([the CLI's rule](CLI.md#provisioning-the-key-file-from-an-invitation)): upgrade with `provisioning.enabled=false`, which replaces the Job with the CronJob, and start one run from it with `kubectl create job --from=cronjob/alcove-exchange alcove-retry`, which runs without the invitation.
-5. **Schedule**: once the Job completes, `helm upgrade alcove ./alcove/charts/alcove -f values.yaml`. This removes the Job and creates the CronJob, running on schedule. Delete the Secret: `kubectl delete secret alcove-invitation`.
+4. **Provision**, while your partner runs its side: `helm upgrade alcove "$CHART" --version X.Y.Z -f values.yaml --set provisioning.enabled=true`. This replaces the CronJob with the provisioning Job, so no scheduled run overlaps it. Watch it with `kubectl get job alcove-provision --watch`. If it fails, read its log. If the run was refused before it connected, no key file was written: fix what the log names, then run it again by upgrading once with `provisioning.enabled=false` and once more with `true`. Otherwise the key file is already written, and the Job refuses to run when a key file is there ([the CLI's rule](CLI.md#provisioning-the-key-file-from-an-invitation)): upgrade with `provisioning.enabled=false`, which replaces the Job with the CronJob, and start one run from it with `kubectl create job --from=cronjob/alcove-exchange alcove-retry`, which runs without the invitation.
+5. **Schedule**: once the Job completes, `helm upgrade alcove "$CHART" --version X.Y.Z -f values.yaml`. This removes the Job and creates the CronJob, running on schedule. Delete the Secret: `kubectl delete secret alcove-invitation`.
 
 Later upgrades leave the key file as the last run left it.
 
@@ -1160,6 +1193,28 @@ The chart never writes the key file: the provisioning Job's `alcove exchange --i
 - **`helm uninstall` leaves it**, and deletes the CronJob, the configuration, and the data claim the chart created. Keep your results apart by setting `dataVolume.existingClaim`.
 - **A reinstall under the same release name takes it back.** Under another name the chart creates an empty claim, and the first run stops at the missing key file (exit 64); set `keyVolume.existingClaim` to the kept claim instead.
 - **The claim's volume still follows its reclaim policy** once the claim itself is deleted, so give it a storage class whose `reclaimPolicy` is `Retain`, as for the manifests ([Volumes](#volumes)).
+
+#### The key in Vault
+
+With `keyStore.backend: vault`, the chart writes the `keyStore` values as the [`key_store`](EXCHANGE_REFERENCE.md#key-store) block of your `alcove.yaml`, creates no key claim, and passes no `--key-file`. Set up the Vault side as [Keeping the key in Vault](#keeping-the-key-in-vault) describes, and bind the role to the service account the pods run as:
+
+```yaml
+keyStore:
+  backend: vault
+  address: https://vault.example.org:8200
+  path: alcove/agency-b
+  auth:
+    role: alcove-agency-b
+serviceAccount:
+  create: true
+  name: alcove-runner
+```
+
+- **Leave `key_store` out of `config.alcoveYaml`**: the chart refuses a configuration that already holds the block. With `config.existingConfigMap`, `keyStore` is refused. You can write `key_store` into that ConfigMap yourself, and the chart then still creates the key claim, which the run does not use.
+- **No Vault token or other secret is a value.** The run signs in with the pod's service account token, which Kubernetes mounts into every pod.
+- **Provisioning** is the same steps as above: the provisioning Job's `alcove exchange --invitation` writes the secret's first version, which needs the `create` capability in the Vault policy while it runs.
+- **Allow egress to Vault's address**, as for the manifests.
+- **A Vault certificate from a private CA** is not yet supported through the chart: it sets no environment variable, so it cannot name the CA's file in `NODE_EXTRA_CA_CERTS`.
 
 ### Admitting only the released image
 

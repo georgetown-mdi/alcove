@@ -43,9 +43,43 @@ provisioning:
   invitationSecret: alcove-invitation
 
 signing:
-  # An existing Secret holding the signing identity, mounted read-only at
-  # /run/signing. Name the file in alcove.yaml with signing.identity_file.
+  # An existing Secret holding the signing identity, copied owner-only into a
+  # memory volume mounted read-only at /run/signing. Name the file in
+  # alcove.yaml with signing.identity_file.
   identitySecret: ""
+
+# The shared secret kept in a Vault or OpenBao KV version 2 secret in place of
+# the key file (docs/DEPLOYMENT.md, Keeping the key in Vault). With backend set
+# to vault, the chart adds these as the key_store block of config.alcoveYaml,
+# creates no key claim, and passes no --key-file. No token or secret goes here:
+# the run signs in with the pod's service account token.
+keyStore:
+  # Empty: the key file on the key volume. vault: a Vault or OpenBao server.
+  backend: ""
+  # The server, such as https://vault.example.org:8200.
+  address: ""
+  # The KV version 2 mount. Empty: secret.
+  mount: ""
+  # The secret's path under that mount, such as alcove/agency-b.
+  path: ""
+  auth:
+    method: kubernetes
+    # The Vault role bound to the pod's service account.
+    role: ""
+    # Where the Kubernetes auth method is mounted. Empty: kubernetes.
+    mount: ""
+    # The service account token's file, as @path. Empty: the token Kubernetes
+    # mounts into every pod.
+    serviceAccountToken: ""
+
+# The service account the pods run as, which a Vault role's
+# bound_service_account_names names.
+serviceAccount:
+  # true creates it, named name or, with name empty, the release-derived prefix.
+  create: false
+  # With create false, an existing account to run as. Empty: the namespace's
+  # default account.
+  name: ""
 
 # The key file's own volume. The chart never writes the key file: the
 # provisioning Job's `alcove exchange --invitation` does, and every run after it

@@ -81,6 +81,7 @@ Each release produces:
 | Docker image   | GitHub Container Registry (`ghcr.io/georgetown-mdi/alcove`) and Docker Hub (`docker.io/gumdi/alcove`) | `ghcr.io/georgetown-mdi/alcove:X.Y.Z`, `ghcr.io/georgetown-mdi/alcove:X.Y`, `ghcr.io/georgetown-mdi/alcove:latest` (newest release line only, or a prerelease before the first final release), and the same tags at `docker.io/gumdi/alcove` |
 | FIPS variant image | GitHub Container Registry (`ghcr.io/georgetown-mdi/alcove`) and Docker Hub (`docker.io/gumdi/alcove`) | `ghcr.io/georgetown-mdi/alcove:X.Y.Z-fips`, `ghcr.io/georgetown-mdi/alcove:X.Y-fips`, `ghcr.io/georgetown-mdi/alcove:latest-fips` (newest release line only, or a prerelease before the first final release), and the same tags at `docker.io/gumdi/alcove` |
 | SFTP relay image | GitHub Container Registry (`ghcr.io/georgetown-mdi/alcove-sftp-relay`) and Docker Hub (`docker.io/gumdi/alcove-sftp-relay`) | `ghcr.io/georgetown-mdi/alcove-sftp-relay:X.Y.Z`, `ghcr.io/georgetown-mdi/alcove-sftp-relay:X.Y`, `ghcr.io/georgetown-mdi/alcove-sftp-relay:latest` (newest release line only, or a prerelease before the first final release), and the same tags at `docker.io/gumdi/alcove-sftp-relay` ([SFTP relay image](#sftp-relay-image)) |
+| Helm chart | GitHub Container Registry (`ghcr.io/georgetown-mdi/alcove-chart`) and Docker Hub (`docker.io/gumdi/alcove-chart`) | Chart `alcove-chart`, version `X.Y.Z`, at `oci://ghcr.io/georgetown-mdi/alcove-chart` and `oci://registry-1.docker.io/gumdi/alcove-chart` ([Helm chart](#helm-chart)) |
 | GitHub Release | GitHub Releases                | Tag `vX.Y.Z`                                                             |
 | Launchers      | GitHub Release assets          | `start-alcove.sh`, `Start-Alcove.ps1`, `Setup-AlcoveFileDrop.ps1`     |
 | Build provenance | GitHub attestation store, and each registry beside the image's signature | Subject `ghcr.io/georgetown-mdi/alcove` for the two Alcove images and `ghcr.io/georgetown-mdi/alcove-sftp-relay` for the SFTP relay image, one attestation per released manifest digest; the Docker Hub copies have their own, under their `docker.io` names ([Build provenance](#build-provenance)) |
@@ -234,7 +235,7 @@ Set the release version, following the policy in [Versioning](#versioning):
 
 - `apps/cli/package.json` -- to `X.Y.Z`, or `X.Y.Z-beta.N` or `X.Y.Z-rc.N` for a [prerelease](#prereleases); it is the product version, which the images, the console, and the hosted web application all report.
 - `package-lock.json`'s `packages["apps/cli"].version` -- to the same value. `npm ci` does not refuse an entry left behind, so no check catches one.
-- `charts/alcove/Chart.yaml`'s `version` and `appVersion` -- to the same value, without a `v`; `scripts/helm-chart.test.mjs` fails until they match.
+- `charts/alcove/Chart.yaml`'s `version` and `appVersion` -- to the same value, without a `v`; `scripts/helm-chart.test.mjs` fails until they match, and the release's `chart` job publishes nothing from a chart whose version is not the tag's.
 - The [Versioning](#versioning) paragraph of this document that names the canonical release version and says what has been published -- restate it for `X.Y.Z`.
 - Every other `package.json` -- leave unchanged. The root and `apps/web` manifests are workspace markers, and the private packages under `packages/` have no release version.
 
@@ -335,6 +336,17 @@ The `vX.Y.Z` tag push in step 7 triggers `.github/workflows/release.yaml`, which
 - It is copied to Docker Hub with them, as `docker.io/gumdi/alcove-sftp-relay` ([The Docker Hub copy](#the-docker-hub-copy)).
 - Its package on ghcr.io needs the same Write role for this repository under "Manage Actions access" as the `alcove` package.
 
+**The Helm chart.** Once the publish job has finished, the `chart` job publishes the chart in `charts/alcove`:
+
+1. It packages the chart with `helm package` as `alcove-chart-X.Y.Z.tgz`, and fails before anything is pushed when the chart's version is not the tag's.
+2. It pushes the package to `ghcr.io/georgetown-mdi/alcove-chart` with `helm push`, under the same `GITHUB_TOKEN` as the images.
+3. It signs the pushed chart by the digest `helm push` reports, keylessly under the same release identity as the images, and verifies the signature with the command under [Helm chart](#helm-chart).
+
+The `dockerhub` job then pushes the same package to `docker.io/gumdi/alcove-chart`, checks that Docker Hub reports the digest signed on ghcr.io, and signs and verifies it there ([The Docker Hub copy](#the-docker-hub-copy)). The chart has no build provenance attestation, and `helm install` does not check the signature: verify it before installing.
+
+- **Repository setup:** the chart's ghcr.io package, `alcove-chart`, is created by the first release that pushes it. Before publishing that release, check that the package is public and grants this repository the Write role under "Manage Actions access", as the `alcove` package does.
+- A failure in the `chart` job leaves the images published and signed, and the `dockerhub` job, which needs it, does not run. Re-run the failed jobs once the cause is fixed: the chart job pushes the same version again.
+
 The default image's base and the builder and QEMU images come from Docker Hub, which limits anonymous pulls per source IP. The release jobs, like every CI job that pulls from the Hub, log in first with a read-only Docker Hub access token held in the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets (in both the Actions and the Dependabot secret stores). Without the secrets the jobs pull anonymously and can fail with `429 Too Many Requests`. The token has an expiry: once it lapses, the "Log in to Docker Hub" step fails in every job that has it, a release included, until a new token replaces the `DOCKERHUB_TOKEN` value in both stores.
 
 **What has to pass before anything is pushed.** Each gate below runs before the workflow authenticates to the registry it publishes to, so a release that fails one publishes nothing at all:
@@ -356,9 +368,16 @@ Right before the upload, a step of the upload job asks GitHub how `main` compare
 
 Each site is built once, from a clean install of the lockfile rather than a restored cache, and the manifest is made from the same build artifacts the upload takes. The build reports each artifact's id and a SHA-256 over its files; the `hosted-manifest` job and the upload download each artifact by that id and stop on a tree whose digest differs. The `hosted-manifest` job lists every file of both builds with its SHA-256. The `hosted-manifest-sign` job then signs that list with Cosign, verifies the signature with the command under [Hosted web application](#hosted-web-application), and attests its build provenance. The upload waits for that job, so production never serves a release build without a signed manifest. The `hosted-manifest-publish` job attaches the manifest and its bundle to the draft release once the launchers are attached.
 
-**Dry run.** Dispatching the workflow from a branch (`gh workflow run release.yaml --ref <branch>`, or "Run workflow" on the Actions page) runs the test job, the hosted application's build and suites, its `hosted-manifest` job, and a separate dry-run job. It skips the publish, launchers, Docker Hub, manifest signing and attaching, and deploy jobs. The `hosted-manifest` job writes the manifest from the dry run's builds, naming the version `apps/cli/package.json` holds, checks both sites against it, and keeps it unsigned as the run artifact `hosted-manifest-unsigned`. The dry-run job holds read access to the repository and nothing else: it verifies the vendored tarball, then builds the three images for both platforms under fixed local tags without pushing them. Apart from the Docker Hub pull login above, it runs no scan, FIPS probe, launcher stamp, login, signature, or release step. Use it to prove a runner-image or action change to the build before a tag depends on it; `scripts/release-dry-run.test.mjs` checks that the publish, launchers, manifest signing and attaching, and deploy jobs run on a tag push only, that the hosted application's deploy needs the publish job and the manifest's signature and runs in the Production environment, that the Docker Hub copy runs in the `Release` environment, and that the dry-run job and the jobs a dispatch shares with a release hold no write permission or publishing step. It also checks that the `dockerhub` job signs each image on Docker Hub after copying it and verifies it there with the published command after that, that the job holds `packages: read`, `id-token: write`, and `attestations: write` alone, and that every Cosign installer step pins the same release, so a release whose Docker Hub copy would go unsigned fails the test rather than the partner's check. It checks that all six image attestations, three per registry, are pushed to the registry by the pinned attest action, and that the `verify-registry-attestations` job reads each back with the published commands, waits for the publish, Docker Hub, and release-line jobs, is waited for by none, and holds `contents: read` alone with no environment or secret.
+**Dry run.** Dispatching the workflow from a branch (`gh workflow run release.yaml --ref <branch>`, or "Run workflow" on the Actions page) runs the test job, the hosted application's build and suites, its `hosted-manifest` job, and a separate dry-run job. It skips the publish, launchers, Docker Hub, Helm chart, manifest signing and attaching, and deploy jobs. The `hosted-manifest` job writes the manifest from the dry run's builds, naming the version `apps/cli/package.json` holds, checks both sites against it, and keeps it unsigned as the run artifact `hosted-manifest-unsigned`. The dry-run job holds read access to the repository and nothing else: it verifies the vendored tarball, then builds the three images for both platforms under fixed local tags without pushing them. Apart from the Docker Hub pull login above, it runs no scan, FIPS probe, launcher stamp, login, signature, or release step. Use it to prove a runner-image or action change to the build before a tag depends on it; `scripts/release-dry-run.test.mjs` checks that the publish, launchers, chart, manifest signing and attaching, and deploy jobs run on a tag push only, that the hosted application's deploy needs the publish job and the manifest's signature and runs in the Production environment, that the Docker Hub copy runs in the `Release` environment, and that the dry-run job and the jobs a dispatch shares with a release hold no write permission or publishing step. It also checks that the `dockerhub` job signs each image on Docker Hub after copying it and verifies it there with the published command after that, that the job holds `packages: read`, `id-token: write`, and `attestations: write` alone, and that every Cosign installer step pins the same release, so a release whose Docker Hub copy would go unsigned fails the test rather than the partner's check. It checks that all six image attestations, three per registry, are pushed to the registry by the pinned attest action, and that the `verify-registry-attestations` job reads each back with the published commands, waits for the publish, Docker Hub, and release-line jobs, is waited for by none, and holds `contents: read` alone with no environment or secret.
 
-The same test checks the SFTP relay image's part of the publish job:
+A dry run packages and pushes no Helm chart. Two tests stand in for it before a tag:
+
+- `scripts/helm-chart.test.mjs`, in the static checks, packages the chart with the pinned Helm and pushes it to a registry it runs on loopback, checking the file name, the `Digest:` line the `chart` job reads, that the same file pushed twice gives one digest, and that a byte-identical copy gives another digest under another modification time and the same one once both are set to one time.
+- `scripts/release-helm-chart.test.mjs` runs the chart steps of the `chart` and `dockerhub` jobs with `helm`, `cosign` and `git` stubbed: a chart version other than the tag's, a push that reports no digest, a modification time that is not a number of seconds, and a Docker Hub digest other than ghcr.io's each fail, both jobs set the package's modification time, and each signature is made and verified by digest with the published command.
+
+What only a release shows: that ghcr.io and Docker Hub accept the push and the signature, and that Docker Hub reports the same digest.
+
+`scripts/release-dry-run.test.mjs` also checks the SFTP relay image's part of the publish job:
 
 - it is built from `packages/sftp-relay/Dockerfile`, whose every base is pinned by digest, for both platforms, and scanned before the login;
 - it is tagged in `ghcr.io/georgetown-mdi/alcove-sftp-relay` under the default image's tag rules;
@@ -379,15 +398,23 @@ Once the publish job has finished, the `dockerhub` job copies the two Alcove ima
 
 Between items 1 and 2, a Docker Hub tag names a manifest whose signature is not there yet, and until item 4 one with no attestation there. Verification fails closed in that window: the published command reports no signature or attestation rather than a wrong one.
 
+Once the images are verified and attested, the job pushes the Helm chart:
+
+- **The package.** It downloads the package the `chart` job pushed to ghcr.io and checks it against the SHA-256 that job reported.
+- **The push.** It installs the Helm release `.github/actions/setup-helm` pins, inline, since this job runs no repository action, and runs `helm push` to `registry-1.docker.io/gumdi`. The manifest `helm push` writes depends on the package's bytes and its modification time, so both jobs set the package's time to the release commit's before pushing, the `chart` job reporting that time to this one. Docker Hub must then report the digest the `chart` job signed on ghcr.io; any other digest fails the job.
+- **The signature.** It signs `docker.io/gumdi/alcove-chart@sha256:...` in place and verifies it with the command under [Helm chart](#helm-chart).
+
 The job logs in to Docker Hub with secrets of its own, `DOCKERHUB_PUBLISH_USERNAME` and `DOCKERHUB_PUBLISH_TOKEN`, in the `Release` environment's secrets, which only a `v*.*.*` tag can reach:
 
 - **Environment setup:** under Settings -> Environments, create an environment named `Release` with one deployment rule, tags matching `v*.*.*`, and set the two secrets on it. Keep no repository-level copy of either: a repository secret is readable from any workflow on any ref.
 - The token is a Docker Hub personal access token with Read & Write access, created on the `vdorie` account, because the free `gumdi` organization offers no organization tokens.
 - It expires on 2027-10-30. Replace the `DOCKERHUB_PUBLISH_TOKEN` value before then, or the "Log in to Docker Hub to publish" step fails every release.
 - The read-only `DOCKERHUB_TOKEN` pull token above is not used for the copy, and is not given write access.
-- **Repository setup:** the maintainer creates each Docker Hub repository the job copies to, `gumdi/alcove` and `gumdi/alcove-sftp-relay`, by hand in the `gumdi` organization, before the first release that copies to it.
+- **Repository setup:** the maintainer creates each Docker Hub repository the job copies to, `gumdi/alcove`, `gumdi/alcove-sftp-relay`, and `gumdi/alcove-chart`, by hand in the `gumdi` organization, before the first release that copies to it.
 
 The copy runs in its own job, so a failure there leaves the images published, signed, and attested on ghcr.io and the launchers attached. Once the cause is fixed, re-run the failed job (`gh run rerun <run-id> --failed`): it copies the same digests again without rebuilding and signs and attests them. If the signing step in item 2 fails, the Docker Hub tags name unsigned manifests until a re-run signs them: do not publish the release until a re-run passes the job. If the check in item 3 fails, the Docker Hub copy is not verifiable where it is pulled: do not publish the release until a re-run passes it. If an attest step in item 4 fails, an admission policy requiring the attestation refuses the Docker Hub copy: do not publish the release until a re-run passes the job. If the job reports a Docker Hub tag naming a different digest, that tag is not the signed image: do not publish the release in step 10 until a copy by digest from ghcr.io reads back the signed digest on every Docker Hub tag. If it reports the ghcr.io version tag naming a different digest, something pushed to that tag after the publish job signed it, and re-running the copy does not change that: find what pushed it, and do not publish the release until the tag names the signed digest again.
+
+If the job reports that Docker Hub received the Helm chart under a digest other than the one signed on ghcr.io, the chart on Docker Hub is not the signed one: do not publish the release until a re-run reports the same digest on both registries.
 
 #### The read-back of the registry attestations
 
@@ -617,6 +644,24 @@ gh attestation verify oci://ghcr.io/georgetown-mdi/alcove-sftp-relay@sha256:... 
 ```
 
 Its attestation's subject is `ghcr.io/georgetown-mdi/alcove-sftp-relay`. Whether `gh attestation verify` finds it on the Docker Hub reference is unconfirmed, as for the Alcove images ([On a Docker Hub reference](#build-provenance)): run it on the ghcr.io reference with the same digest. The release runs the `cosign verify` command on the digest it just signed, and the read-back job runs `cosign verify-attestation` and `cosign verify` on it on both registries, as for the other images.
+
+### Helm chart
+
+The Helm chart for the command line app on Kubernetes ([Installing with Helm](DEPLOYMENT.md#installing-with-helm)) is published as `alcove-chart` at `ghcr.io/georgetown-mdi/alcove-chart` and `docker.io/gumdi/alcove-chart`, the same package under the same digest, with its signature on each registry. Its one tag is the release's version, `X.Y.Z`. `helm install` does not check the signature, so verify it first, with either command:
+
+```sh
+cosign verify \
+  --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/georgetown-mdi/alcove-chart:X.Y.Z
+
+cosign verify \
+  --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  docker.io/gumdi/alcove-chart:X.Y.Z
+```
+
+`helm pull` and `helm install` print the digest of the chart they fetched, as `Digest: sha256:...`; check that it is the digest `cosign verify` reported. To install exactly that chart, name it by the digest in place of `--version`, as in `helm install alcove oci://ghcr.io/georgetown-mdi/alcove-chart@sha256:...`, which Helm 4.3.3 accepts. The chart has no build provenance attestation. The release runs the `cosign verify` command on the digest it just signed on each registry.
 
 ### Hosted web application
 

@@ -9,11 +9,13 @@ import {
   chartValues,
   exampleManifests,
   hardeningGaps,
+  identityModeWarned,
   imageValues,
   jsonDocuments,
   nodeImageVersion,
   readBackFailures,
   scratchOf,
+  signingIdentityFailures,
 } from "./kubernetes-example-check.mjs";
 import { workflowDocument } from "./lib/workflows.mjs";
 
@@ -101,6 +103,50 @@ describe("hardeningGaps", () => {
       "alcove allowPrivilegeEscalation false",
       "alcove capabilities drop [ALL]",
     ]);
+  });
+
+  it("names each setting an init container lacks", () => {
+    const pod = hardened();
+    pod.initContainers = [{ name: "signing-identity" }];
+    expect(hardeningGaps(pod)).toEqual([
+      "signing-identity readOnlyRootFilesystem",
+      "signing-identity allowPrivilegeEscalation false",
+      "signing-identity capabilities drop [ALL]",
+    ]);
+  });
+});
+
+describe("identityModeWarned", () => {
+  it("reads the mode from the CLI's permission warning, and nothing from a log without one", () => {
+    const warning =
+      "[WARN] /run/signing/alcove-signing-identity.json has permissions 0640; restrict to 0600 (owner-read-only) to prevent other users from reading the signing private key";
+    expect(identityModeWarned(`fingerprint\n${warning}\n`)).toBe("0640");
+    expect(
+      identityModeWarned("iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg\n"),
+    ).toBe(undefined);
+    expect(
+      identityModeWarned(
+        "/run/key/.alcove.key has permissions 0660; restrict to 0600",
+      ),
+    ).toBe(undefined);
+  });
+});
+
+describe("signingIdentityFailures", () => {
+  it("finds none when the direct mount warns at 0640 and the chart's copy does not warn", () => {
+    expect(
+      signingIdentityFailures({ direct: "0640", chart: undefined }),
+    ).toEqual([]);
+  });
+
+  it("names a direct mount the doc misstates, and a chart copy the CLI warns about", () => {
+    const failures = signingIdentityFailures({
+      direct: undefined,
+      chart: "0640",
+    });
+    expect(failures).toHaveLength(2);
+    expect(failures[0]).toMatch(/giving no permission warning/);
+    expect(failures[1]).toMatch(/chart's copy .* 0640/);
   });
 });
 

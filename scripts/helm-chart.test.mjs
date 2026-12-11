@@ -1,7 +1,19 @@
-import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { execFile, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+} from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { parse, parseAllDocuments } from "yaml";
 
@@ -198,30 +210,64 @@ describe(`the chart's values${HELM_NOTE}`, () => {
   });
 
   withHelm(
-    "mounts the signing identity read-only from the Secret it names",
+    "copies the signing identity owner-only out of the Secret it names, and mounts the copy read-only",
     () => {
       for (const values of [docValues, provisioningValues]) {
         const rendered = render({
           ...values,
+          resources: { limits: { memory: "2Gi" } },
           signing: { identitySecret: "alcove-signing-identity" },
         });
         const pod = podOf(
           find(rendered, values.provisioning ? "Job" : "CronJob"),
         );
-        expect(pod.volumes.find(({ name }) => name === "signing")).toEqual({
-          name: "signing",
-          secret: { secretName: "alcove-signing-identity", defaultMode: 0o600 },
+        const volume = (name) =>
+          pod.volumes.find((candidate) => candidate.name === name);
+        expect(volume("signing-secret")).toEqual({
+          name: "signing-secret",
+          secret: { secretName: "alcove-signing-identity", defaultMode: 0o440 },
         });
+        expect(volume("signing")).toEqual({
+          name: "signing",
+          emptyDir: { medium: "Memory", sizeLimit: "1Mi" },
+        });
+        expect(pod.initContainers).toEqual([
+          {
+            name: "signing-identity",
+            image: pod.containers[0].image,
+            command: [
+              "sh",
+              "-c",
+              "umask 077 && cp -L /run/signing-secret/* /run/signing/ && chmod 600 /run/signing/*",
+            ],
+            securityContext: pod.containers[0].securityContext,
+            resources: { limits: { memory: "2Gi" } },
+            volumeMounts: [
+              {
+                name: "signing-secret",
+                mountPath: "/run/signing-secret",
+                readOnly: true,
+              },
+              { name: "signing", mountPath: "/run/signing" },
+            ],
+          },
+        ]);
         expect(
-          pod.containers[0].volumeMounts.find(({ name }) => name === "signing"),
-        ).toEqual({
-          name: "signing",
-          mountPath: "/run/signing",
-          readOnly: true,
-        });
+          pod.containers[0].volumeMounts.filter(({ name }) =>
+            name.startsWith("signing"),
+          ),
+        ).toEqual([
+          { name: "signing", mountPath: "/run/signing", readOnly: true },
+        ]);
       }
     },
   );
+
+  withHelm("holds no init container without a signing identity", () => {
+    expect(podOf(find(render(docValues), "CronJob")).initContainers).toBe(
+      undefined,
+    );
+  });
 
   withHelm("uses existing claims without creating them", () => {
     const rendered = render({
@@ -285,6 +331,153 @@ describe(`the chart's values${HELM_NOTE}`, () => {
     },
   );
 
+  const keyStore = {
+    backend: "vault",
+    address: "https://vault.example.org:8200",
+    path: "alcove/agency-b",
+    auth: { method: "kubernetes", role: "alcove-agency-b" },
+  };
+  const keyStoreValues = { ...docValues, keyStore };
+
+  withHelm(
+    "writes keyStore as alcove.yaml's key_store block after the configuration",
+    () => {
+      const rendered = render({
+        ...keyStoreValues,
+        keyStore: {
+          ...keyStore,
+          mount: "kv",
+          auth: {
+            ...keyStore.auth,
+            mount: "k8s",
+            serviceAccountToken: "@/var/run/secrets/tokens/vault",
+          },
+        },
+      });
+      const alcoveYaml = find(rendered, "ConfigMap").data["alcove.yaml"];
+      expect(
+        alcoveYaml.startsWith(docValues.config.alcoveYaml.replace(/\n$/, "")),
+      ).toBe(true);
+      expect(parse(alcoveYaml).key_store).toEqual({
+        backend: "vault",
+        address: "https://vault.example.org:8200",
+        mount: "kv",
+        path: "alcove/agency-b",
+        auth: {
+          method: "kubernetes",
+          role: "alcove-agency-b",
+          mount: "k8s",
+          service_account_token: "@/var/run/secrets/tokens/vault",
+        },
+      });
+      const minimal = parse(
+        find(render(keyStoreValues), "ConfigMap").data["alcove.yaml"],
+      );
+      expect(minimal.key_store).toEqual({
+        backend: "vault",
+        address: "https://vault.example.org:8200",
+        path: "alcove/agency-b",
+        auth: { method: "kubernetes", role: "alcove-agency-b" },
+      });
+    },
+  );
+
+  withHelm(
+    "with keyStore, creates no key claim and passes no key file, while provisioning too",
+    () => {
+      for (const values of [
+        keyStoreValues,
+        { ...keyStoreValues, provisioning: { enabled: true } },
+      ]) {
+        const rendered = render(values);
+        expect(
+          find(rendered, "PersistentVolumeClaim", "alcove-key"),
+        ).toBeUndefined();
+        expect(rendered.map(({ kind }) => kind)).not.toContain("Secret");
+        const pod = podOf(
+          find(rendered, values.provisioning ? "Job" : "CronJob"),
+        );
+        expect(pod.containers[0].args).not.toContain("--key-file");
+        expect(pod.volumes.map(({ name }) => name)).not.toContain("key");
+        expect(
+          pod.containers[0].volumeMounts.map(({ name }) => name),
+        ).not.toContain("key");
+        expect(pod.containers[0].args.includes("--invitation")).toBe(
+          values.provisioning !== undefined,
+        );
+      }
+    },
+  );
+
+  withHelm("refuses an incomplete or conflicting keyStore", () => {
+    for (const [values, message] of [
+      [{ ...keyStore, address: "" }, /keyStore\.address/],
+      [{ ...keyStore, path: "" }, /keyStore\.path/],
+      [{ ...keyStore, auth: { method: "kubernetes" } }, /keyStore\.auth\.role/],
+      [{ ...keyStore, backend: "aws" }, /keyStore\/backend/],
+      [{ ...keyStore, auth: { ...keyStore.auth, method: "token" } }, /method/],
+      [
+        {
+          ...keyStore,
+          auth: { ...keyStore.auth, serviceAccountToken: "/token" },
+        },
+        /serviceAccountToken/,
+      ],
+      [{ ...keyStore, token: "s.abc" }, /token/],
+    ]) {
+      const result = helm(["template", "alcove"], {
+        ...docValues,
+        keyStore: values,
+      });
+      expect(result.status, JSON.stringify(values)).not.toBe(0);
+      expect(result.stderr).toMatch(message);
+    }
+    const inConfig = helm(["template", "alcove"], {
+      ...keyStoreValues,
+      config: { alcoveYaml: "key_store:\n  backend: vault\n" },
+    });
+    expect(inConfig.status).not.toBe(0);
+    expect(inConfig.stderr).toMatch(/holds a key_store block/);
+    const existing = helm(["template", "alcove"], {
+      keyStore,
+      config: { existingConfigMap: "mine" },
+    });
+    expect(existing.status).not.toBe(0);
+    expect(existing.stderr).toMatch(/config\.existingConfigMap/);
+  });
+
+  withHelm(
+    "creates a service account and runs the pods as it, or runs them as one named",
+    () => {
+      const created = render({
+        ...docValues,
+        serviceAccount: { create: true },
+      });
+      expect(find(created, "ServiceAccount").metadata.name).toBe("alcove");
+      expect(podOf(find(created, "CronJob")).serviceAccountName).toBe("alcove");
+      const createdNamed = render({
+        ...docValues,
+        serviceAccount: { create: true, name: "alcove-runner" },
+      });
+      expect(find(createdNamed, "ServiceAccount").metadata.name).toBe(
+        "alcove-runner",
+      );
+      const existing = render({
+        ...provisioningValues,
+        serviceAccount: { name: "alcove-runner" },
+      });
+      expect(find(existing, "ServiceAccount")).toBeUndefined();
+      expect(podOf(find(existing, "Job")).serviceAccountName).toBe(
+        "alcove-runner",
+      );
+      const byDefault = render(docValues);
+      expect(find(byDefault, "ServiceAccount")).toBeUndefined();
+      expect(podOf(find(byDefault, "CronJob")).serviceAccountName).toBe(
+        undefined,
+      );
+    },
+  );
+
   withHelm("refuses a value the chart does not have", () => {
     const result = helm(["template", "alcove"], {
       ...docValues,
@@ -293,4 +486,186 @@ describe(`the chart's values${HELM_NOTE}`, () => {
     expect(result.status).not.toBe(0);
     expect(result.stderr).toMatch(/backoffLimit/);
   });
+});
+
+/**
+ * An OCI registry endpoint holding what it is sent in memory, enough for
+ * `helm push`: blob uploads and manifest puts. Returns its port, the manifests
+ * it received by repository and reference, and a close function.
+ */
+async function startRegistry() {
+  const blobs = new Map();
+  const manifests = new Map();
+  let uploads = 0;
+  const server = createServer((request, response) => {
+    const chunks = [];
+    request.on("data", (chunk) => chunks.push(chunk));
+    request.on("end", () => {
+      const body = Buffer.concat(chunks);
+      const url = new URL(request.url, "http://registry");
+      const path = url.pathname;
+      const digestParam = url.searchParams.get("digest");
+      let match;
+      if (path === "/v2/") return response.writeHead(200).end();
+      if ((match = /^\/v2\/(.+)\/blobs\/(sha256:[0-9a-f]{64})$/.exec(path))) {
+        const blob = blobs.get(match[2]);
+        if (!blob) return response.writeHead(404).end();
+        response.writeHead(200, { "Content-Length": blob.length });
+        return response.end(request.method === "HEAD" ? undefined : blob);
+      }
+      if ((match = /^\/v2\/(.+)\/blobs\/uploads\/(\d*)$/.exec(path))) {
+        if (digestParam) {
+          blobs.set(digestParam, body);
+          return response
+            .writeHead(201, {
+              Location: `/v2/${match[1]}/blobs/${digestParam}`,
+            })
+            .end();
+        }
+        return response
+          .writeHead(202, {
+            Location: `/v2/${match[1]}/blobs/uploads/${++uploads}`,
+          })
+          .end();
+      }
+      if ((match = /^\/v2\/(.+)\/manifests\/(.+)$/.exec(path))) {
+        const reference = `${match[1]}:${match[2]}`;
+        if (request.method === "PUT") {
+          const digest = `sha256:${createHash("sha256").update(body).digest("hex")}`;
+          const manifest = {
+            digest,
+            body,
+            type: request.headers["content-type"],
+          };
+          manifests.set(reference, manifest);
+          manifests.set(`${match[1]}:${digest}`, manifest);
+          return response
+            .writeHead(201, { "Docker-Content-Digest": digest })
+            .end();
+        }
+        const manifest = manifests.get(reference);
+        if (!manifest) return response.writeHead(404).end();
+        response.writeHead(200, {
+          "Content-Type": manifest.type,
+          "Content-Length": manifest.body.length,
+          "Docker-Content-Digest": manifest.digest,
+        });
+        return response.end(
+          request.method === "HEAD" ? undefined : manifest.body,
+        );
+      }
+      response.writeHead(404).end();
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    port: server.address().port,
+    manifests,
+    close: () => new Promise((resolve) => server.close(resolve)),
+  };
+}
+
+// The release workflow's chart job runs `helm package` on charts/alcove, sets
+// the package's modification time to the release commit's, and takes the digest
+// of the manifest `helm push` wrote from the line it prints. Its dockerhub job
+// sets the downloaded package to the same time and requires its push to land
+// under the same digest (scripts/release-helm-chart.test.mjs holds the shell
+// around both). This holds those to the pinned Helm, against a local registry.
+describe(`the chart's package and push${HELM_NOTE}`, () => {
+  /**
+   * Packages the chart into a scratch directory and runs `body` with a
+   * registry on loopback, a `push(path)` that returns the digest `helm push`
+   * prints for that file, the package's path and the release version.
+   */
+  async function withPackagedChart(body) {
+    const scratch = mkdtempSync(join(tmpdir(), "helm-chart-push-"));
+    const registry = await startRegistry();
+    try {
+      const env = {
+        PATH: process.env.PATH,
+        HOME: scratch,
+        HELM_CACHE_HOME: join(scratch, "cache"),
+        HELM_CONFIG_HOME: join(scratch, "config"),
+        HELM_DATA_HOME: join(scratch, "data"),
+      };
+      const release = JSON.parse(read("apps/cli/package.json")).version;
+      const packaged = spawnSync(
+        "helm",
+        ["package", CHART, "--destination", join(scratch, "package")],
+        { env, encoding: "utf8" },
+      );
+      expect(packaged.status, packaged.stderr).toBe(0);
+      const file = `alcove-chart-${release}.tgz`;
+      expect(readdirSync(join(scratch, "package"))).toEqual([file]);
+
+      const push = async (path) => {
+        const { stdout } = await promisify(execFile)(
+          "helm",
+          [
+            "push",
+            path,
+            `oci://127.0.0.1:${registry.port}/georgetown-mdi`,
+            "--plain-http",
+          ],
+          { env, encoding: "utf8" },
+        );
+        const printed = stdout
+          .split("\n")
+          .filter((line) => line.startsWith("Digest: "));
+        expect(printed).toHaveLength(1);
+        const digest = printed[0].slice("Digest: ".length);
+        expect(digest).toMatch(/^sha256:[0-9a-f]{64}$/);
+        expect(
+          registry.manifests.get(`georgetown-mdi/alcove-chart:${release}`)
+            ?.digest,
+        ).toBe(digest);
+        return digest;
+      };
+      await body({
+        scratch,
+        packagePath: join(scratch, "package", file),
+        file,
+        push,
+      });
+    } finally {
+      await registry.close();
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  }
+
+  withHelm(
+    "packages as alcove-chart at the release version, and pushes the same file twice under one digest it prints",
+    async () => {
+      await withPackagedChart(async ({ packagePath, push }) => {
+        const first = await push(packagePath);
+        expect(await push(packagePath)).toBe(first);
+      });
+    },
+    60000,
+  );
+
+  withHelm(
+    "pushes a byte-identical copy under another modification time as another digest, and under the same digest once both are set to one time",
+    async () => {
+      await withPackagedChart(async ({ scratch, packagePath, file, push }) => {
+        const copyDirectory = join(scratch, "copy");
+        mkdirSync(copyDirectory);
+        const copyPath = join(copyDirectory, file);
+        copyFileSync(packagePath, copyPath);
+        expect(readFileSync(copyPath).equals(readFileSync(packagePath))).toBe(
+          true,
+        );
+
+        utimesSync(packagePath, 1_700_000_000, 1_700_000_000);
+        utimesSync(copyPath, 1_800_000_000, 1_800_000_000);
+        expect(await push(copyPath)).not.toBe(await push(packagePath));
+
+        const releaseTime = 1_750_000_000;
+        utimesSync(packagePath, releaseTime, releaseTime);
+        utimesSync(copyPath, releaseTime, releaseTime);
+        expect(await push(copyPath)).toBe(await push(packagePath));
+      });
+    },
+    60000,
+  );
 });

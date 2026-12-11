@@ -735,7 +735,11 @@ It runs one exchange from the provisioning Job and two from the CronJob, the sec
 It then runs `helm uninstall`, checks that the key claim is the same object with the same key file, and reinstalls, checking that the release takes the claim back.
 The digests are compared in the check and never printed.
 
+Last, in each chart namespace, it runs `alcove fingerprint` on a signing identity held in a Secret, twice, under the chart's pod settings: once with the Secret mounted directly at `defaultMode: 0600`, and once as the chart mounts it with `signing.identitySecret` set.
+It reads the mode from the CLI's permission warning in each log, and fails unless the direct mount is reported at `0640` and the chart's copy draws no warning ([Mounting the signing identity](DEPLOYMENT.md#mounting-the-signing-identity)).
+
 `scripts/helm-chart.test.mjs` renders the chart's defaults with `helm template` and holds them to the manifests in DEPLOYMENT.md, field for field apart from labels, along with `helm lint --strict` and each value's effect.
+It also packages the chart as the release workflow does and pushes it to a registry it runs on loopback, checking the file name, the `Digest:` line `helm push` prints, and the rule the release depends on: the same bytes and the same modification time give one digest, and a byte-identical copy with another time gives another.
 Without `helm` on the host its rendering legs skip and say so; `static_checks.yaml` installs the version `.github/actions/setup-helm` pins, so a change to the manifests alone is held to the chart there.
 
 The `kubernetes_example` job of `image_smoke.yaml` runs it against the default image the smoke job built, once per Kubernetes version in the job's matrix, each a kind node image pinned by digest.
@@ -757,7 +761,7 @@ What it does not reach:
 - **Other storage drivers.** How a CSI driver applies `fsGroup` is its own; only the `local` volume is measured.
 - **OpenShift's SCC admission.** The second namespace sets the identity `restricted-v2` would assign; it does not run the SCC.
 - **Other channels.** Every exchange is over a shared folder, and `alcove doctor relay` is not run.
-- **The chart's signing identity, existing claims, and ConfigMap.** The cluster passes leave `signing.identitySecret`, `keyVolume.existingClaim`, `dataVolume.existingClaim`, and `config.existingConfigMap` unset; `scripts/helm-chart.test.mjs` checks only what they render.
+- **The chart's existing claims, ConfigMap, key store, and service account.** The cluster passes leave `keyVolume.existingClaim`, `dataVolume.existingClaim`, `config.existingConfigMap`, `keyStore`, and `serviceAccount` unset, and no exchange runs with a signing identity; `scripts/helm-chart.test.mjs` checks only what they render. No Vault or OpenBao server runs in the cluster.
 - **`alcove doctor probe`.** It needs an SMB server, which the cluster does not run, so what `smbclient` writes under a read-only root is not measured.
 - **The admission policy.** No admission controller runs in the cluster this check drives. The policy was applied by hand in throwaway runs ([the evidence](notes/cosign-keyless-signing.md#admission)); the policy's identity is held to the published `cosign verify` pair by `scripts/kubernetes-example-check.test.mjs`.
 

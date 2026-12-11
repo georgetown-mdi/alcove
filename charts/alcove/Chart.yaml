@@ -1,5 +1,7 @@
 apiVersion: v2
-name: alcove
+# The OCI repository `helm push` publishes to, beside the image's own `alcove`
+# repository. The objects the chart creates keep the name alcove (_helpers.tpl).
+name: alcove-chart
 description: A scheduled Alcove exchange run by the command line app, as a Kubernetes CronJob.
 type: application
 # Both track the release one to one: apps/cli/package.json's version.

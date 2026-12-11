@@ -761,10 +761,12 @@ jobs:
   # ghcr.io received, by the digest the publish job signed and attested, never
   # rebuilt, and is then signed and attested in place on Docker Hub under the
   # same release identity. A job of its own, so a failed copy, signature or
-  # attestation is re-run without rebuilding or moving the ghcr.io tags.
+  # attestation is re-run without rebuilding or moving the ghcr.io tags. The
+  # Helm chart the chart job pushed to ghcr.io is pushed to Docker Hub here
+  # too, the one job holding the Docker Hub publish token.
   dockerhub:
     name: Copy, sign and attest the images on Docker Hub
-    needs: [publish, release-line]
+    needs: [publish, release-line, chart]
     if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-24.04
     # The publish credentials live in the Release environment, which only a
@@ -784,6 +786,7 @@ jobs:
       DOCKERHUB_REPOSITORY: docker.io/gumdi/alcove
       SFTP_RELAY_GHCR_REPOSITORY: ghcr.io/georgetown-mdi/alcove-sftp-relay
       SFTP_RELAY_DOCKERHUB_REPOSITORY: docker.io/gumdi/alcove-sftp-relay
+      CHART_DOCKERHUB_REPOSITORY: docker.io/gumdi/alcove-chart
     steps:
       # Ahead of the first write to Docker Hub, for the reason the publish job
       # installs it ahead of its first push.
@@ -791,6 +794,50 @@ jobs:
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: v3.1.4
+
+      # The release .github/actions/setup-helm pins, installed inline because
+      # this job runs no local action. scripts/release-helm-chart.test.mjs
+      # holds the two pins equal.
+      - name: Install Helm
+        env:
+          HELM_VERSION: v4.3.3
+          HELM_SHA256: 6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/helm"
+          mkdir -p "$dir"
+          archive="$dir/helm.tar.gz"
+          curl -fsSLo "$archive" "https://get.helm.sh/helm-$HELM_VERSION-linux-amd64.tar.gz"
+          echo "$HELM_SHA256  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$dir" --strip-components 1 linux-amd64/helm
+          echo "$dir" >> "$GITHUB_PATH"
+
+      - name: Fetch the chart package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: helm-chart
+          path: ${{ runner.temp }}/chart-package
+
+      - name: Check the package is the one the chart job pushed
+        env:
+          CHART_FILE: ${{ needs.chart.outputs.file }}
+          CHART_SHA256: ${{ needs.chart.outputs.sha256 }}
+          CHART_DIGEST: ${{ needs.chart.outputs.digest }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CHART_FILE}" ] || [ -z "${CHART_SHA256}" ]; then
+            echo "::error::the chart job reported no file name or digest" >&2
+            exit 1
+          fi
+          if ! [[ "${CHART_DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::the chart job's digest output is empty or not sha256: followed by 64 lowercase hex characters" >&2
+            exit 1
+          fi
+          digest="$(sha256sum "${RUNNER_TEMP}/chart-package/${CHART_FILE}")"
+          if [ "${digest%% *}" != "${CHART_SHA256}" ]; then
+            echo "::error::${CHART_FILE} does not match the digest the chart job reported" >&2
+            exit 1
+          fi
 
       - name: Log in to the GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -949,6 +996,60 @@ jobs:
           push-to-registry: true
           create-storage-record: false
 
+      # The token reaches helm only on standard input: the shell and env hold
+      # it, and env -u removes it from the environment helm starts with.
+      - name: Log in to Docker Hub for the chart
+        env:
+          REGISTRY_USERNAME: ${{ secrets.DOCKERHUB_PUBLISH_USERNAME }}
+          REGISTRY_TOKEN: ${{ secrets.DOCKERHUB_PUBLISH_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "${REGISTRY_TOKEN}" |
+            env -u REGISTRY_TOKEN helm registry login registry-1.docker.io --username "${REGISTRY_USERNAME}" --password-stdin
+
+      # The manifest helm push writes depends on the package's bytes and its
+      # modification time, so both jobs set the time to the release commit's
+      # before pushing, and Docker Hub must receive the chart under the digest
+      # ghcr.io did.
+      # registry-1.docker.io is the host Docker Hub serves OCI artifacts from.
+      - name: Push the chart and compare its digest with ghcr.io's
+        env:
+          CHART_FILE: ${{ needs.chart.outputs.file }}
+          CHART_DIGEST: ${{ needs.chart.outputs.digest }}
+          CHART_MTIME: ${{ needs.chart.outputs.mtime }}
+        run: |
+          set -euo pipefail
+          case "${CHART_MTIME}" in
+            '' | *[!0-9]*)
+              echo "::error::The chart job's modification time, '${CHART_MTIME}', is not a number of seconds: the chart cannot be pushed under the digest signed on ghcr.io." >&2
+              exit 1
+              ;;
+          esac
+          touch -d "@${CHART_MTIME}" "${RUNNER_TEMP}/chart-package/${CHART_FILE}"
+          helm push "${RUNNER_TEMP}/chart-package/${CHART_FILE}" oci://registry-1.docker.io/gumdi | tee "${RUNNER_TEMP}/chart-push.log"
+          digest="$(sed -n 's/^Digest: //p' "${RUNNER_TEMP}/chart-push.log")"
+          if [ "${digest}" != "${CHART_DIGEST}" ]; then
+            echo "::error::Docker Hub received the chart as ${digest:-no digest}, not ${CHART_DIGEST}, the digest signed on ghcr.io. Do not publish the release until the two agree: see docs/RELEASES.md, step 8." >&2
+            exit 1
+          fi
+
+      - name: Sign the chart on Docker Hub
+        env:
+          CHART_DIGEST: ${{ needs.chart.outputs.digest }}
+        run: |
+          set -euo pipefail
+          cosign sign --yes "${CHART_DOCKERHUB_REPOSITORY}@${CHART_DIGEST}"
+
+      - name: Verify the chart's signature on Docker Hub
+        env:
+          CHART_DIGEST: ${{ needs.chart.outputs.digest }}
+        run: |
+          set -euo pipefail
+          cosign verify \
+            --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "${CHART_DOCKERHUB_REPOSITORY}@${CHART_DIGEST}"
+
   # Every registry attestation and signature, read back with the commands
   # docs/RELEASES.md publishes, after the jobs that publish them. No job waits
   # for this one, so a read-back that fails turns the run red with every image,
@@ -1030,6 +1131,129 @@ jobs:
               --certificate-oidc-issuer https://token.actions.githubusercontent.com \
               "${reference}"
           done
+
+  # The Helm chart in charts/alcove, packaged at the release's version, pushed
+  # to ghcr.io as alcove-chart beside the image, and signed there by digest
+  # under the same release identity as the images. After the publish job, so a
+  # published chart never names an image the release has not published. The
+  # dockerhub job pushes the same package to Docker Hub.
+  chart:
+    name: Publish the Helm chart
+    needs: [publish]
+    if: ${{ github.event_name == 'push' }}
+    # Held on Ubuntu 24.04 with the publish job, whose cosign steps this repeats.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # The chart push to ghcr.io authenticates with this job's own token, as the
+    # image push does, and the OIDC token is what the keyless signature is
+    # made against.
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    outputs:
+      file: ${{ steps.package.outputs.file }}
+      sha256: ${{ steps.package.outputs.sha256 }}
+      mtime: ${{ steps.package.outputs.mtime }}
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup-helm
+
+      # Ahead of the push, for the reason the publish job installs it ahead of
+      # its first push.
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.4
+
+      # helm package names the file after Chart.yaml's name and version, so a
+      # chart not named alcove-chart at the tag's version writes no file under
+      # the expected name and fails here, before anything is pushed.
+      - name: Package the chart
+        id: package
+        env:
+          ALCOVE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          file="alcove-chart-${ALCOVE_TAG#v}.tgz"
+          helm package charts/alcove --destination chart-package
+          if [ ! -f "chart-package/${file}" ]; then
+            echo "::error::helm package did not write ${file}: set charts/alcove/Chart.yaml's version to ${ALCOVE_TAG#v}" >&2
+            exit 1
+          fi
+          epoch="$(git log -1 --format=%ct)"
+          touch -d "@${epoch}" "chart-package/${file}"
+          digest="$(sha256sum "chart-package/${file}")"
+          {
+            echo "file=${file}"
+            echo "sha256=${digest%% *}"
+            echo "mtime=${epoch}"
+          } >>"$GITHUB_OUTPUT"
+
+      - name: Upload the chart package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: helm-chart
+          path: chart-package/${{ steps.package.outputs.file }}
+          if-no-files-found: error
+          retention-days: 7
+
+      # Cosign reads this login; helm push reads its own, below.
+      - name: Log in to the GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # As the dockerhub job's chart login: the token reaches helm only on
+      # standard input.
+      - name: Log in to ghcr.io for helm
+        env:
+          REGISTRY_USERNAME: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "${REGISTRY_TOKEN}" |
+            env -u REGISTRY_TOKEN helm registry login ghcr.io --username "${REGISTRY_USERNAME}" --password-stdin
+
+      # helm push prints the digest of the manifest it pushed on a line of its
+      # own, `Digest: sha256:...`, which scripts/helm-chart.test.mjs holds for
+      # the Helm version .github/actions/setup-helm pins.
+      - name: Push the chart
+        id: push
+        env:
+          CHART_FILE: ${{ steps.package.outputs.file }}
+        run: |
+          set -euo pipefail
+          helm push "chart-package/${CHART_FILE}" oci://ghcr.io/georgetown-mdi | tee chart-push.log
+          digest="$(sed -n 's/^Digest: //p' chart-push.log)"
+          if ! [[ "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::helm push reported no digest of sha256: followed by 64 lowercase hex characters" >&2
+            exit 1
+          fi
+          echo "digest=${digest}" >>"$GITHUB_OUTPUT"
+
+      - name: Sign the chart
+        env:
+          CHART_DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          set -euo pipefail
+          cosign sign --yes "ghcr.io/georgetown-mdi/alcove-chart@${CHART_DIGEST}"
+
+      # The command docs/RELEASES.md publishes for the chart, with the images'
+      # --certificate- pair.
+      - name: Verify the chart's signature
+        env:
+          CHART_DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          set -euo pipefail
+          cosign verify \
+            --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "ghcr.io/georgetown-mdi/alcove-chart@${CHART_DIGEST}"
 
   # The hosted app's build and its suites, the same gate a push to staging
   # deploys through (pages_deploy.yaml). Built from the tag, the site names the

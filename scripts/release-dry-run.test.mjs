@@ -36,6 +36,7 @@ const PUBLISHING_JOBS = [
   "dockerhub",
   "hosted-manifest-sign",
   "hosted-manifest-publish",
+  "chart",
 ];
 const DRY_RUN_JOB = "dry-run";
 const HOSTED_APP_DEPLOY_JOB = "pages";
@@ -56,6 +57,8 @@ const PUBLISHING_COMMANDS = [
   /\bdocker\s+push\b/,
   /\bimagetools\s+create\b/,
   /\bgh\s+release\b/,
+  /\bhelm\s+push\b/,
+  /\bhelm\s+registry\s+login\b/,
   /\bgh\s+api\b.*(-X|--method)[\s=]*['"]?(POST|PUT|PATCH|DELETE)\b/i,
   /\bgh\s+api\b.*\s(-f|-F|--field|--raw-field|--input)\b/,
 ];
@@ -249,6 +252,7 @@ describe("the Docker Hub copy's signature", () => {
     DOCKERHUB_REPOSITORY: "docker.io/gumdi/alcove",
     SFTP_RELAY_GHCR_REPOSITORY: SFTP_RELAY_REPOSITORY,
     SFTP_RELAY_DOCKERHUB_REPOSITORY: "docker.io/gumdi/alcove-sftp-relay",
+    CHART_DOCKERHUB_REPOSITORY: "docker.io/gumdi/alcove-chart",
   };
   const DIGESTS = {
     DEFAULT_DIGEST: `sha256:${"a".repeat(64)}`,
@@ -362,7 +366,7 @@ describe("the Docker Hub copy's signature", () => {
       .flatMap((job) => job.steps ?? [])
       .filter(isCosignInstall);
     expect([...publishSteps, ...steps].filter(isCosignInstall)).toHaveLength(2);
-    expect(installers).toHaveLength(4);
+    expect(installers).toHaveLength(5);
     const releases = installers.map((step) => step.with?.["cosign-release"]);
     expect(releases[0]).toMatch(/^v\d+\.\d+\.\d+$/);
     expect(new Set(releases)).toEqual(new Set([releases[0]]));
