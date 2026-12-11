@@ -691,6 +691,132 @@ describe("compactions", () => {
   });
 });
 
+describe("wakes", () => {
+  const notification = (id, status) =>
+    `<task-notification>\n<task-id>t-${id}</task-id>\n<tool-use-id>${id}</tool-use-id>\n<status>${status}</status>\n</task-notification>`;
+  const bash = (id, command) => ({
+    type: "tool_use",
+    id,
+    name: "Bash",
+    input: { command, run_in_background: true },
+  });
+
+  it("counts each distinct notification once a day, and those of watch-prs.mjs apart", async () => {
+    const result = await aggregateSessions({
+      [S1]: {
+        main: [
+          assistant("2026-01-09T23:00:00Z", {
+            id: "msg_fixture_w0",
+            content: [
+              bash(
+                "toolu_watch1",
+                "node .claude/scripts/watch-prs.mjs 2901 2902",
+              ),
+            ],
+          }),
+          assistant("2026-01-11T09:00:00Z", {
+            id: "msg_fixture_w1",
+            content: [bash("toolu_tests", "npm test")],
+          }),
+          user("2026-01-11T09:10:00Z", notification("toolu_watch1", "done")),
+          queuedCommand(
+            "2026-01-11T09:20:00Z",
+            notification("toolu_tests", "done"),
+            {
+              commandMode: "task-notification",
+              origin: { kind: "task-notification" },
+            },
+          ),
+          user("2026-01-11T09:20:01Z", notification("toolu_tests", "done")),
+          user("2026-01-11T09:30:00Z", notification("toolu_agent", "done")),
+          user("2026-01-11T09:40:00Z", notification("toolu_watch1", "done"), {
+            isSidechain: true,
+          }),
+        ],
+        subagents: {
+          "agent-afixture30": {
+            entries: [
+              user("2026-01-11T09:50:00Z", notification("toolu_x", "done")),
+            ],
+          },
+        },
+      },
+    });
+    const session = sessionOf(result, S1);
+    expect(session.wakesByDay).toEqual({
+      "2026-01-11": { all: 3, watch: 1 },
+    });
+    expect(agentOf(session, "agent-afixture30")).not.toHaveProperty(
+      "wakesByDay",
+    );
+  });
+});
+
+describe("re-orientation after a compaction", () => {
+  const boundary = (ts) => ({
+    type: "system",
+    subtype: "compact_boundary",
+    timestamp: ts,
+    uuid: `boundary-${ts}`,
+    compactMetadata: { trigger: "auto", preTokens: 300000 },
+  });
+  const call = (ts, id, content, extra = {}) =>
+    assistant(ts, {
+      id,
+      u: usage({ input: 10, output: 1 }),
+      ...(content ? { content } : {}),
+      ...extra,
+    });
+  const spawn = [{ type: "tool_use", id: "toolu_s", name: "Agent", input: {} }];
+
+  it("books a main session's calls from a boundary through its first spawn under the boundary's day", async () => {
+    const result = await aggregateSessions({
+      [S1]: {
+        main: [
+          call("2026-01-10T23:00:00Z", "msg_fixture_r0"),
+          boundary("2026-01-10T23:59:00Z"),
+          call("2026-01-11T00:01:00Z", "msg_fixture_r1"),
+          call("2026-01-11T00:02:00Z", "msg_fixture_r2", undefined, {
+            isSidechain: true,
+          }),
+          call("2026-01-11T00:03:00Z", "msg_fixture_r3"),
+          call("2026-01-11T00:04:00Z", "msg_fixture_r3", spawn),
+          call("2026-01-11T00:05:00Z", "msg_fixture_r4"),
+        ],
+      },
+    });
+    expect(sessionOf(result, S1).reorientByDay).toEqual({
+      "2026-01-10": {
+        [MODEL]: { ...counted({ calls: 2, input: 20, output: 2 }), ctxMax: 10 },
+      },
+    });
+  });
+
+  it("stops at 40 calls with no spawn, and books nothing for an agent's boundary", async () => {
+    const calls = Array.from({ length: 45 }, (_, i) =>
+      call(
+        `2026-01-11T01:${String(i).padStart(2, "0")}:30Z`,
+        `msg_fixture_n${i}`,
+      ),
+    );
+    const result = await aggregateSessions({
+      [S1]: {
+        main: [boundary("2026-01-11T01:00:00Z"), ...calls],
+        subagents: {
+          "agent-afixture31": {
+            entries: [boundary("2026-01-11T02:00:00Z"), ...calls],
+          },
+        },
+      },
+    });
+    const session = sessionOf(result, S1);
+    expect(session.reorientByDay["2026-01-11"][MODEL].calls).toBe(40);
+    expect(agentOf(session, "agent-afixture31")).not.toHaveProperty(
+      "reorientByDay",
+    );
+  });
+});
+
 describe("denials", () => {
   it("classifies a tool result's text by its source", () => {
     expect(

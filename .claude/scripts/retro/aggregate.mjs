@@ -65,6 +65,14 @@
 //   - The branches and worktrees a file's Bash commands and, for an agent,
 //     its first prompt name are tallied by namedRefs.mjs over every entry,
 //     in the window or not, since a tree's branch may be set before the cut.
+//   - A wake is a main-session owner-side entry of kind `notification`,
+//     counted once per distinct text in its file, in `wakesByDay`. It is a
+//     `watch` wake when its `<tool-use-id>` is a Bash call, in the same file
+//     and in the window or not, whose command runs watch-prs.mjs.
+//   - A main session's re-orientation after a window `compact_boundary` is
+//     its non-sidechain window calls from the boundary up to and including
+//     the first that spawns (Agent, Task, Workflow or SendMessage), at most
+//     40, in `reorientByDay` under the boundary's day.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -85,6 +93,10 @@ const USAGE =
 const USAGE_FIELDS = ["in", "out", "cacheRead", "cache5m", "cache1h"];
 
 const TWIN_MS = 3000;
+
+const REORIENT_MAX_CALLS = 40;
+const SPAWN_TOOLS = new Set(["Agent", "Task", "Workflow", "SendMessage"]);
+const WATCH_PRS = /watch-prs\.mjs/;
 
 /**
  * Parse the aggregate step's arguments. Returns `{ ok: true, options }` or
@@ -269,6 +281,9 @@ async function scanFile(file, rec, isSub, run) {
     firstPrompt: null,
     lastOwner: null,
     afterCompact: false,
+    watchLaunches: new Set(),
+    wakeTexts: new Set(),
+    reorient: null,
   };
   for await (const lines of fileLineBatches(file)) {
     for (const line of lines) scanLine(line, state);
@@ -310,6 +325,9 @@ function scanLine(line, state) {
     const k = trigger === "manual" || trigger === "auto" ? trigger : "unknown";
     compactDay(rec, e.timestamp)[k]++;
     state.afterCompact = k === "manual";
+    if (!isSub && !e.isSidechain) {
+      state.reorient = { day: e.timestamp.slice(0, 10), calls: 0 };
+    }
   }
   if (e.isApiErrorMessage) rec.apiErrors++;
   const side = isSub ? false : !!e.isSidechain;
@@ -317,7 +335,7 @@ function scanLine(line, state) {
     state.firstPrompt = textOf(e.message.content).slice(0, 4000);
   }
   if (e.type === "assistant" && e.message) {
-    scanAssistant(e, rec, side, inWin, seenMsg, run);
+    scanAssistant(e, state, side, inWin, seenMsg, run);
   } else if (e.type === "user" && e.message && inWin) {
     scanUser(e, state, side);
   } else if (
@@ -362,12 +380,14 @@ function isCommandTwin(prev, cur) {
   return text.startsWith(cmd.name) && !/\S/.test(text.charAt(cmd.name.length));
 }
 
-function scanAssistant(e, rec, side, inWin, seenMsg, run) {
+function scanAssistant(e, state, side, inWin, seenMsg, run) {
+  const { rec } = state;
   const mid = e.message.id || e.uuid;
   const u = e.message.usage;
   const model = e.message.model || "unknown";
   const isCall = u && model !== "<synthetic>";
   const seen = isCall ? seenMsg.get(mid) : null;
+  const reorienting = state.reorient && !side;
   if (isCall && !seen) {
     const v = usageVector(u);
     const counted = { v, model, buckets: [] };
@@ -384,6 +404,13 @@ function scanAssistant(e, rec, side, inWin, seenMsg, run) {
       if (dup) counted.buckets.push(rec.dupWin);
       const day = e.timestamp.slice(0, 10);
       counted.buckets.push(rec.byDay[day] || (rec.byDay[day] = {}));
+      if (reorienting) {
+        const r = state.reorient;
+        r.calls++;
+        counted.buckets.push(
+          rec.reorientByDay[r.day] || (rec.reorientByDay[r.day] = {}),
+        );
+      }
     }
     for (const b of counted.buckets) addUsage(b, model, v, true);
   } else if (seen) {
@@ -401,12 +428,19 @@ function scanAssistant(e, rec, side, inWin, seenMsg, run) {
       rec.streamRepeatsChanged++;
     }
   }
-  if (Array.isArray(e.message.content)) {
-    for (const b of e.message.content) {
-      if (b.type === "tool_use" && b.name === "Bash") {
-        noteCommand(rec, b.input?.command, e.cwd);
-      }
+  const content = Array.isArray(e.message.content) ? e.message.content : [];
+  for (const b of content) {
+    if (b.type === "tool_use" && b.name === "Bash") {
+      noteCommand(rec, b.input?.command, e.cwd);
+      if (WATCH_PRS.test(b.input?.command || "")) state.watchLaunches.add(b.id);
     }
+  }
+  if (
+    reorienting &&
+    (state.reorient.calls >= REORIENT_MAX_CALLS ||
+      content.some((b) => b.type === "tool_use" && SPAWN_TOOLS.has(b.name)))
+  ) {
+    state.reorient = null;
   }
   if (inWin && Array.isArray(e.message.content)) {
     for (const b of e.message.content) {
@@ -489,6 +523,7 @@ function scanOwner(txt, e, state) {
   const day = e.timestamp.slice(0, 10);
   const d = rec.ownerByDay[day] || (rec.ownerByDay[day] = {});
   d[k] = (d[k] || 0) + 1;
+  if (k === "notification") noteWake(txt, day, state);
   if (k === "typed" || k === "command" || k === "interrupt") rec.userTurns++;
   if (k === "interrupt") rec.interrupts++;
   const cmd = txt.match(/<command-name>([^<]+)<\/command-name>/);
@@ -504,6 +539,18 @@ function scanOwner(txt, e, state) {
     state.afterCompact = false;
     if (k === "typed") state.lastOwner.clearedCompact = true;
   }
+}
+
+function noteWake(txt, day, state) {
+  const key = txt.trim();
+  if (state.wakeTexts.has(key)) return;
+  state.wakeTexts.add(key);
+  const w =
+    state.rec.wakesByDay[day] ||
+    (state.rec.wakesByDay[day] = { all: 0, watch: 0 });
+  w.all++;
+  const id = txt.match(/<tool-use-id>([^<]+)<\/tool-use-id>/)?.[1];
+  if (id && state.watchLaunches.has(id.trim())) w.watch++;
 }
 
 function noteMentions(txt, rec, run) {
@@ -533,6 +580,8 @@ function newRec(id, kind, projectDir) {
     streamRepeatsChanged: 0,
     compactions: 0,
     compactByDay: {},
+    wakesByDay: {},
+    reorientByDay: {},
     ctxPeak: 0,
     callsOver300k: 0,
     callsOver500k: 0,
@@ -554,7 +603,16 @@ function newRec(id, kind, projectDir) {
 }
 
 function subSummary(srec, extra) {
-  const { spawns, ownerByDay, userTurns, interrupts, commands, ...rest } = srec;
+  const {
+    spawns,
+    ownerByDay,
+    userTurns,
+    interrupts,
+    commands,
+    wakesByDay,
+    reorientByDay,
+    ...rest
+  } = srec;
   return {
     ...rest,
     spawnCount: spawns.length,
