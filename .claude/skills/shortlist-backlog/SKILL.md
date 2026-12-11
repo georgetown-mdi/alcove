@@ -86,7 +86,29 @@ Return ONLY this, as raw text (it is data for the caller, not a message):
    A candidate a "Part of" PR partly delivered says so: "partly delivered by
    #N". A candidate waiting on a host step ends "action: handoff -- <the
    step>", one waiting on the owner's call "action: decision -- <the
-   question>". Before emitting a decision tag, run
+   question>". A candidate whose body shows any of these is worked as a
+   whole orchestration session on the host, and ends "action: host-session
+   -- <the condition>" in place of a handoff tag:
+   - Work in the PSI fork, georgetown-mdi/OpenMinedPSI: its source, Bazel
+     build, CI or releases, or a stage the Repository column of the build
+     stages in docs/notes/psi-p384-data-path.md marks Fork. The fork builds
+     with Bazel (docs/spec/THIRD_PARTY_CODE.md), whose hosts the container's
+     egress allowlist omits. A change here to the vendored
+     lib/openmined-psi.js-<version>.tgz alone is not fork work:
+     .github/workflows/psi_revendor.yaml makes it in CI.
+   - A build-and-test loop needing what the container lacks
+     (.devcontainer/README.md): a browser other than its Playwright Chromium,
+     which runs the browser, interop and live WebRTC suites; a Docker daemon,
+     for an image build or run or the Kubernetes example check
+     (docs/TESTING.md); the bench box (docs/notes/psi-masking-curve-spike.md)
+     or a host with the memory for the CLI stress tier (docs/TESTING.md); or
+     the owner's accounts: a cloud account, the relay host, or a repository
+     ruleset, environment or secret, which the container's token cannot
+     change (CLAUDE.md).
+   - Two or more host steps, of the kinds above or any a handoff tag names.
+   A candidate needing exactly one host step keeps its handoff tag, whichever
+   condition that step meets.
+   Before emitting a decision tag, run
    node .claude/scripts/find-rulings.mjs <the question's 2-3 subject words>
    and when a ruling the owner gave in his own words, quoted verbatim, answers
    the question, emit "ruled -- <board>/<itemId>" instead; documented
@@ -117,7 +139,11 @@ final action items, where the owner confirms and closes each item on it: a
 close blocks no branch, and mid-work the owner is asked only what does
 (`.claude/orchestration/ruleset.md`, Decisions, briefs and reporting). Take every action line in this session: write the handoff brief or file
 the Decision item, as `.claude/orchestration/ruleset.md`, Decisions, briefs
-and reporting, sets out, then record it on the candidate item with
+and reporting, sets out, or, for a host-session line, take the candidate out
+of this session's work and seed its host session as
+`.claude/orchestration/host-handoff-brief.md`, Host orchestration sessions,
+sets out, giving the owner its launch line as soon as the seed is written,
+never behind container work. Then record it on the candidate item with
 `.claude/scripts/edit-issue.mjs` -- a dated line naming the brief's path or
 the Decision item's id, written under the whole-body rule in
 `.claude/pm/ruleset.md`, Filing and updating items; a "ruled --" line is no action, but record its board item id the same way. The next shortlist

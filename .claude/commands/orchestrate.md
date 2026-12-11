@@ -44,6 +44,8 @@ Add it to the continuation brief's owner notes, never replacing what is there, s
   Delegate the writing: implementation and every fix, /assess-review's triage edits included, go to `implementer` spawns with self-contained briefs, each passing the model the tier test in `.claude/orchestration/ruleset.md`, Models and spawns, sets, and you edit nothing on any branch.
   Delegate the reading: exploration of an issue's surface goes to a spawn that returns a compact digest, so your own context holds diff stats, `fetch-issues.mjs` output and agent reports, and stays free for planning, decisions and analysis.
 - The owner delegates the task and review budgets to you: raise one when the raise delivers value to users or the product, recorded as `.claude/commands/assess-review.md`, Step 2, sets out.
-- For anything that needs resources outside the container -- Docker, the open internet -- stop and ask:
+- In the dev container, a candidate the shortlist tags `action: host-session` leaves this session's work:
+  seed its host session in the same session and give the owner the launch line as soon as the seed is written, never behind container work (`.claude/orchestration/host-handoff-brief.md`, Host orchestration sessions).
+- For a single step that needs resources outside the container -- Docker, the open internet -- stop and ask:
   the owner runs it or hands it to a host session (`CLAUDE.md`, Spawns and reports).
 - The rest -- working on as pull requests merge and across compactions, parking decisions, and the docket and follow-ups only on the owner's trigger -- is `.claude/orchestration/ruleset.md`, Session lifecycle.

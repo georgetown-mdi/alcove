@@ -1,6 +1,6 @@
 # Host hand-off brief template
 
-A hand-off brief moves steps the dev container cannot take -- ones that need Docker, the open internet, a cloud account, another machine, or the owner's hands -- to a Claude Code session on the host. That session reads `CLAUDE.md` but not `.claude/orchestration/ruleset.md`, so everything it works under travels in the brief.
+A hand-off brief moves steps the dev container cannot take -- ones that need Docker, the open internet, a cloud account, another machine, or the owner's hands -- to a Claude Code session on the host. That session reads `CLAUDE.md` but not `.claude/orchestration/ruleset.md`, so everything it works under travels in the brief. Work that needs a whole host session rather than steps is seeded as Host orchestration sessions, below, sets out.
 
 A hand-off asks the owner for as little as it can. The owner's part is the launch and the few steps only his hands can take -- a sign-in, a password, a physical click -- and the host session or a script does everything else. A brief whose owner part is more than a few actions is redesigned before it goes out.
 
@@ -30,6 +30,16 @@ Filling it (the commands a step copies, and the traps of the host build, are und
 - Steps. Each step gives the exact command, then `Expected:` (what output means it worked) and `Record:` (the values the result file needs). A step the owner performs is one action from Owner actions, named by its number, with the exact names and values and what he sees when it worked.
 - UI labels. A step that names a label on a screen -- a button, a menu item, a field -- quotes it from the source at the commit the target serves (production: `origin/main`'s `apps/web`; a release: its tag), and the session checks each label against that source before handing the brief out.
 - Offline steps. A step that takes the host offline -- turning off its network, for example -- is handed out only in a quiet period, with nothing in flight in the container: the orchestrator keeps the brief until then rather than handing it out. The owner, 2026-12-03: "This may surprise you, but a handoff that requires turning off the internet is going to have to wait for a quiet period."
+
+## Host orchestration sessions
+
+A candidate the shortlist tags `action: host-session` (`.claude/skills/shortlist-backlog/SKILL.md`) is worked by a whole orchestration session on the host, under `.claude/orchestration/ruleset.md`, not by hand-off steps under the Contract: the Template below does not apply.
+
+- Seed. The container session writes the host session's continuation brief, `scratch/continuation-<date -I><letter>.md` with the next free letter (`.claude/commands/orchestrate.md`, First), in the shape that command gives a brief. It opens by naming itself the host session's brief for the scope below only, and names the container session's brief, log and pending file, which the host session never reads, writes or enters, and its own log and pending file, with its date and letter. The container session's own brief names the seed the same way, as another session's.
+- Scope. The board items by id, with the `fetch-issues.mjs` line for each; the deliverable and its final state (for a fork pull request: reviewed, CI green, marked ready for the owner); and that the session takes no other item and then winds down.
+- Why the host. The shortlist's condition, with the repository file or the container measurement behind it.
+- Context. The plan, any implementer brief to reuse and what changes for the host, the review tier, and the owner's notes in force on the scope, verbatim. Paths are relative to the checkout, as Filling it, Paths, says.
+- Launch. The owner runs `/orchestrate` in his checkout on the host with a day's note naming the seed as the session's own and stating its scope. The container session gives him that line in the turn's final message as soon as the seed is written, records the seed's path on the item, and keeps one line for it in its own brief.
 
 ## Recipes
 
