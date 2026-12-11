@@ -97,8 +97,10 @@ import { ledgerOutcomeOf } from "@psi/ledger";
 
 import {
   CONFIG_EXCHANGE_FILES,
+  SPLIT_PAIR_RETAIN_LOCKED_REASON,
   exchangeFilesOptions,
   exchangeFilesProblems,
+  withRequiredRetain,
 } from "@console/exchangeFilesModel";
 import {
   FILEDROP_CONNECTION_TUNING,
@@ -118,8 +120,6 @@ import { SharedFolderExposureNotice } from "@console/SharedFolderExposureNotice"
 import { acceptedSignalingServer } from "@console/signalingServerModel";
 import { acceptorSftpLocator } from "@console/sftpConnectionForm";
 import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
-import { splitDirectoryRetainProblem } from "@console/sftpConnectionChoice";
-import { splitRendezvousRetainProblem } from "@console/filedropRendezvousChoice";
 
 import styles from "@styles/app.module.css";
 
@@ -937,17 +937,18 @@ function AcceptorInvitationScreen({
         ? WEBRTC_CONNECTION_TUNING
         : FILEDROP_CONNECTION_TUNING;
   const fileSyncAccept = acceptChannel !== "webrtc";
-  // The split precondition belongs to the channel the accept runs on, so the
-  // accept's own channel decides it before the console's mounts are consulted:
-  // a filedrop accept rendezvouses through those mounts, and a split pair needs
-  // retain mode, while an SFTP accept needs it for a split connection it has
-  // saved, which the retain choice can outlive.
-  const splitDirectoryProblem =
-    acceptServerJob && decode.invitation.endpoint.channel === "filedrop"
-      ? splitRendezvousRetainProblem(rendezvous, exchangeFiles.retainFiles)
-      : acceptServerJob && decode.invitation.endpoint.channel === "sftp"
-        ? splitDirectoryRetainProblem(sftpConnection, exchangeFiles.retainFiles)
-        : undefined;
+  // The console passes a split pair to `alcove accept` with `--retain-files`
+  // (acceptConnectionArgv), so retain mode is on whatever the file-handling
+  // card holds. The accept's own channel decides which pair: a filedrop accept
+  // runs over the console's mounts, an SFTP accept over its saved connection.
+  const splitPairAccept =
+    acceptServerJob &&
+    (acceptChannel === "filedrop"
+      ? rendezvous?.split === true
+      : acceptChannel === "sftp" &&
+        sftpConnection?.inboundPath !== undefined &&
+        sftpConnection.outboundPath !== undefined);
+  const runExchangeFiles = withRequiredRetain(exchangeFiles, splitPairAccept);
   const linkageTerms = token?.linkageTerms;
   // The sanitized legal-agreement values the consent step displays beside the
   // attestation; undefined when the invitation attaches none (no fieldset then).
@@ -1011,7 +1012,7 @@ function AcceptorInvitationScreen({
     // cannot retune a run already going.
     const options = withConnectionTuning(
       fileSyncAccept
-        ? exchangeFilesOptions(exchangeFiles, CONFIG_EXCHANGE_FILES)
+        ? exchangeFilesOptions(runExchangeFiles, CONFIG_EXCHANGE_FILES)
         : undefined,
       connectionTuning,
       tuningCapabilities,
@@ -2028,7 +2029,6 @@ function AcceptorInvitationScreen({
                       decode.invitation.token.inviterRetainsFiles === true
                     }
                     connection={sftpConnection ?? null}
-                    retainFiles={exchangeFiles.retainFiles}
                     onAuthored={authorSftpConnection}
                     onCleared={clearSftpConnection}
                   />
@@ -2064,6 +2064,12 @@ function AcceptorInvitationScreen({
                       <ExchangeFilesCard
                         draft={exchangeFiles}
                         capabilities={CONFIG_EXCHANGE_FILES}
+                        {...(splitPairAccept
+                          ? {
+                              retainRequiredReason:
+                                SPLIT_PAIR_RETAIN_LOCKED_REASON,
+                            }
+                          : {})}
                         onChange={(draft) =>
                           dispatch({ type: "exchange-files-chosen", draft })
                         }
@@ -2108,7 +2114,7 @@ function AcceptorInvitationScreen({
               exchangeFilesBlocked={
                 acceptServerJob &&
                 fileSyncAccept &&
-                exchangeFilesProblems(exchangeFiles, CONFIG_EXCHANGE_FILES)
+                exchangeFilesProblems(runExchangeFiles, CONFIG_EXCHANGE_FILES)
                   .length > 0
               }
               connectionTuningBlocked={
@@ -2131,7 +2137,6 @@ function AcceptorInvitationScreen({
                     ? undefined
                     : browserSigningProblem(browserSigning, committedName)
               }
-              splitDirectoryProblem={splitDirectoryProblem}
               onMetadataChange={changeMetadata}
               onRemap={remapColumn}
               onReset={resetColumns}

@@ -1,0 +1,1 @@
+- - -> An accept does not ask it: the console accepts a split connection with `--retain-files` ([Accept invocation](SERVER_JOB_SUBPROCESS.md#accept-invocation)), so the accept's form saves a pair whatever the retain toggle holds, and while the saved connection is split the accept's file-handling card shows retain mode on and locked and the run's options state it.

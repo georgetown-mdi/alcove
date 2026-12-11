@@ -32,6 +32,10 @@ import {
   acceptUnsupported,
 } from "@exchange/acceptorModel";
 import {
+  RETAIN_MODE_BILATERAL_NOTICE,
+  SPLIT_PAIR_RETAIN_LOCKED_REASON,
+} from "@console/exchangeFilesModel";
+import {
   SERVER_JOB_KEEP_OPEN_BODY,
   UNDESCRIBABLE_RECORD_CONFIRM_BODY,
   UNTAKEN_RECORD_CONFIRM_BODY,
@@ -44,7 +48,6 @@ import {
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { CONSOLE_ACCEPT_CHECK_BODY } from "@exchange/AcceptorExchangeSection";
 import { COORDINATION_SERVER_CHANGED_REFUSAL } from "@jobContract/jobCreateRefusal";
-import { RETAIN_MODE_BILATERAL_NOTICE } from "@console/exchangeFilesModel";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
 
 import { CONTROLS_ONLY_HEADER_PROFILE } from "../utils/unnamedColumnProfiles";
@@ -1482,27 +1485,66 @@ describe("console acceptor file-handling gate", () => {
       .toBeEnabled();
   });
 
-  test("a split rendezvous blocks the launch until retain mode is on", async () => {
-    stubServerJobAccept({ rendezvous: splitRendezvousBody() });
+  test("a split rendezvous shows retain mode on and locked, and the run keeps every file", async () => {
+    const api = stubServerJobAccept({ rendezvous: splitRendezvousBody() });
     window.location.hash = await encodeToken(SPLIT_FILEDROP_ENDPOINT);
     app.render(createElement(AcceptorScreen));
     await reachAcceptColumns();
 
-    // Every filedrop exchange on a split console holds the inbound/outbound
-    // pair, which core refuses without retain mode: the operator meets the control
-    // to turn on here rather than a job the console refuses at composition.
+    // The console accepts over the split mounts with --retain-files, so the
+    // card states it rather than asking for it, and nothing holds the launch.
     await expect
-      .element(page.getByRole("button", { name: "Start the exchange" }))
-      .toBeDisabled();
-    await expect
-      .element(page.getByText(SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT))
+      .element(page.getByRole("button", { name: /Keeping every file/ }))
       .toBeInTheDocument();
-
     await page.getByRole("button", { name: /How files are handled/ }).click();
-    await page.getByLabelText("Keep every exchange file").click();
+    const retain = page.getByLabelText("Keep every exchange file");
+    await expect.element(retain).toBeChecked();
+    await expect.element(retain).toBeDisabled();
+    await expect
+      .element(page.getByText(SPLIT_PAIR_RETAIN_LOCKED_REASON))
+      .toBeInTheDocument();
+    expect(app.container.textContent).not.toContain(
+      SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT,
+    );
     await expect
       .element(page.getByRole("button", { name: "Start the exchange" }))
       .toBeEnabled();
+
+    await page.getByRole("button", { name: "Start the exchange" }).click();
+    await vi.waitFor(() =>
+      expect(
+        api.captured.some(
+          (request) => request.url === "/api/jobs" && request.method === "POST",
+        ),
+      ).toBe(true),
+    );
+    const create = api.captured.find(
+      (request) => request.url === "/api/jobs" && request.method === "POST",
+    );
+    const intent = JSON.parse(String(create?.body)) as {
+      options?: Record<string, unknown>;
+    };
+    expect(intent.options).toMatchObject({
+      retainFiles: true,
+      timestampInFilename: true,
+      locklessRendezvous: true,
+    });
+  });
+
+  test("a single-folder rendezvous keeps retain mode the operator's choice", async () => {
+    stubServerJobAccept();
+    window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
+    app.render(createElement(AcceptorScreen));
+    await openExchangeFiles();
+
+    const retain = page.getByLabelText("Keep every exchange file");
+    await expect.element(retain).not.toBeChecked();
+    await expect.element(retain).toBeEnabled();
+    expect(app.container.textContent).not.toContain(
+      SPLIT_PAIR_RETAIN_LOCKED_REASON,
+    );
+    await retain.click();
+    await expect.element(retain).toBeChecked();
   });
 });
 
