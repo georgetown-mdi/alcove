@@ -5,8 +5,10 @@
 // a check-and-set naming a version other than the current one is a 400 with
 // the engine's own error text, and a request made with an expired, revoked or
 // unknown token is a 403 "permission denied", as is one the policy denies.
+// The tests vaultKeyStore.test.ts runs on both hold it to a real server
+// (openBaoVault.ts).
 
-/** One request the fake server answered. */
+/** One request a server under test answered. */
 export interface FakeVaultRequest {
   method: string;
   path: string;
@@ -14,19 +16,38 @@ export interface FakeVaultRequest {
   body: unknown;
 }
 
-/** What a test sets on, and reads off, a {@link fakeVault}. */
-export interface FakeVault {
+/**
+ * A server holding one KV version 2 secret, signing in one role, that the
+ * key store's tests run against: {@link fakeVault}, or a real OpenBao server
+ * (openBaoVault.ts).
+ */
+export interface VaultServer {
+  /** The origin a key store config names. */
+  address: string;
+  /** The secret's path under the `secret` mount. */
+  path: string;
+  /** Two service account tokens the role accepts, the second a rotated one. */
+  serviceAccountTokens: readonly [string, string];
+  /** The fetch a key store reaches the server with, recording each request. */
   fetch: typeof fetch;
   requests: FakeVaultRequest[];
   /** The current `key_file` field, or `undefined` where none is stored. */
-  stored(): string | undefined;
+  stored(): Promise<string | undefined> | string | undefined;
   /** Store `keyFile` as a new version, as an operator seeding the secret. */
-  seed(keyFile: string): void;
+  seed(keyFile: string): Promise<void> | void;
   /** Delete the current version; the next write names its number. */
+  deleteCurrent(): Promise<void> | void;
+  /** End every token issued so far; the next sign-in issues a new one. */
+  expireTokens(): Promise<void> | void;
+}
+
+/** What a test sets on, and reads off, a {@link fakeVault}. */
+export interface FakeVault extends VaultServer {
+  stored(): string | undefined;
+  seed(keyFile: string): void;
   deleteCurrent(): void;
   /** Answer the next requests with these instead of the server's own. */
   failNext(...answers: Array<{ status: number; body: unknown }>): void;
-  /** Expire every token issued so far; the next sign-in issues a new one. */
   expireTokens(): void;
 }
 
@@ -36,15 +57,16 @@ const json = (status: number, body: unknown): Response =>
     headers: { "Content-Type": "application/json" },
   });
 
-/** A fake server holding one secret at `secretPath`, signing in `role`. */
+/** A fake server holding one secret at `path`, signing in `role`. */
 export function fakeVault(
   options: {
-    secretPath?: string;
+    path?: string;
     role?: string;
     clientToken?: string;
   } = {},
 ): FakeVault {
-  const secretPath = options.secretPath ?? "/v1/secret/data/alcove/agency-b";
+  const path = options.path ?? "alcove/agency-b";
+  const secretPath = `/v1/secret/data/${path}`;
   const role = options.role ?? "alcove-agency-b";
   const clientToken = options.clientToken ?? "fake-vault-client-token";
   const validTokens = new Set([clientToken]);
@@ -109,6 +131,12 @@ export function fakeVault(
   }
 
   return {
+    address: "https://vault.example.org:8200",
+    path,
+    serviceAccountTokens: [
+      "eyJfake-service-account-token-for-tests",
+      "eyJfake-rotated-service-account-token-for-tests",
+    ],
     fetch: answer as typeof fetch,
     requests,
     stored: current,

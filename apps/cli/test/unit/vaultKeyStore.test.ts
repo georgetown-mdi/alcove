@@ -1,5 +1,12 @@
+// The tests under "against" run on the fake server (fakeVault.ts) and, with
+// ALCOVE_OPENBAO_ADDRESS set, on a real OpenBao dev server (openBaoVault.ts);
+// ALCOVE_REQUIRE_OPENBAO=1 fails the file rather than skip them. The rest need
+// answers a dev server cannot be made to give, and run on the fake alone.
+// Limit: Kubernetes service-account sign-in is not exercised, since the server
+// asks a stand-in TokenReview endpoint (docs/TESTING.md, The Vault key store).
+
 import { serializeKeyFile, UsageError } from "@alcove/core";
-import { expect, test, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 
 import {
   KeyStoreWriteConflictError,
@@ -7,26 +14,41 @@ import {
 } from "../../src/keyStoreWords";
 import { exitCodeForError } from "../../src/util/exit";
 import { vaultKeyStore } from "../../src/vaultKeyStore";
-import { fakeVault, type FakeVault } from "../fakeVault";
+import { fakeVault, type VaultServer } from "../fakeVault";
+import { openBaoVault, type OpenBaoVault } from "../openBaoVault";
 
 const SECRET_A = "A".repeat(42) + "A";
 const SECRET_B = "B".repeat(42) + "A";
 const SECRET_C = "C".repeat(42) + "A";
-const SERVICE_ACCOUNT_TOKEN = "eyJfake-service-account-token-for-tests";
-const ADDRESS = "https://vault.example.org:8200";
-const LOCATION = `the Vault secret secret/alcove/agency-b at ${ADDRESS}`;
+const ROLE = "alcove-agency-b";
+
+const OPEN_BAO_ADDRESS = process.env.ALCOVE_OPENBAO_ADDRESS ?? "";
+const OPEN_BAO_TOKEN = process.env.ALCOVE_OPENBAO_TOKEN ?? "";
+if (process.env.ALCOVE_REQUIRE_OPENBAO === "1" && OPEN_BAO_ADDRESS === "")
+  throw new Error(
+    "ALCOVE_REQUIRE_OPENBAO=1 but ALCOVE_OPENBAO_ADDRESS is unset: the " +
+      "OpenBao tests would skip. Name the dev server's address.",
+  );
+if (OPEN_BAO_ADDRESS !== "" && OPEN_BAO_TOKEN === "")
+  throw new Error(
+    "ALCOVE_OPENBAO_ADDRESS is set but ALCOVE_OPENBAO_TOKEN is not. Name " +
+      "the dev server's root token.",
+  );
+
+const locationOf = (server: VaultServer) =>
+  `the Vault secret secret/${server.path} at ${server.address}`;
 
 function storeOn(
-  server: FakeVault,
-  role = "alcove-agency-b",
-  serviceAccountTokens: string[] = [SERVICE_ACCOUNT_TOKEN],
+  server: VaultServer,
+  role = ROLE,
+  serviceAccountTokens: readonly string[] = [server.serviceAccountTokens[0]],
 ) {
   const tokenReads: string[] = [];
   const store = vaultKeyStore(
     {
       backend: "vault",
-      address: ADDRESS,
-      path: "alcove/agency-b",
+      address: server.address,
+      path: server.path,
       auth: { method: "kubernetes", role },
     },
     {
@@ -52,174 +74,298 @@ async function failureOf(run: () => Promise<unknown>): Promise<Error> {
   throw new Error("expected a failure");
 }
 
-const logins = (server: FakeVault) =>
+const logins = (server: VaultServer) =>
   server.requests.filter((r) => r.path.includes("/login"));
 
-const writeVersions = (server: FakeVault) =>
+const writeVersions = (server: VaultServer) =>
   server.requests
     .filter((r) => r.method === "POST" && !r.path.includes("/login"))
     .map((w) => (w.body as { options: { cas: number } }).options.cas);
 
-test("read: signs in once with the service account token and reads the key file field", async () => {
-  const server = fakeVault();
-  server.seed(serializeKeyFile({ sharedSecret: SECRET_A }));
-  const { store, tokenReads } = storeOn(server);
+const clientTokensSent = (server: VaultServer) => [
+  ...new Set(
+    server.requests
+      .map((r) => r.headers["X-Vault-Token"])
+      .filter((token) => token !== undefined),
+  ),
+];
 
-  expect(await store.load()).toEqual({ sharedSecret: SECRET_A });
-  expect(await store.load()).toEqual({ sharedSecret: SECRET_A });
+function vaultServerTests(connect: () => VaultServer) {
+  test("read: signs in once with the service account token and reads the key file field", async () => {
+    const server = connect();
+    await server.seed(serializeKeyFile({ sharedSecret: SECRET_A }));
+    const { store, tokenReads } = storeOn(server);
 
-  expect(tokenReads).toEqual([
-    "@/var/run/secrets/kubernetes.io/serviceaccount/token",
-  ]);
-  expect(logins(server)).toHaveLength(1);
-  expect(logins(server)[0]?.body).toEqual({
-    role: "alcove-agency-b",
-    jwt: SERVICE_ACCOUNT_TOKEN,
+    expect(await store.load()).toEqual({ sharedSecret: SECRET_A });
+    expect(await store.load()).toEqual({ sharedSecret: SECRET_A });
+
+    expect(tokenReads).toEqual([
+      "@/var/run/secrets/kubernetes.io/serviceaccount/token",
+    ]);
+    expect(logins(server)).toHaveLength(1);
+    expect(logins(server)[0]?.body).toEqual({
+      role: ROLE,
+      jwt: server.serviceAccountTokens[0],
+    });
+    expect(store.location).toBe(locationOf(server));
   });
-  expect(store.location).toBe(LOCATION);
-});
 
-test("read: the starting contents are the opening read's, and are an internal fault before it", async () => {
-  const server = fakeVault();
-  server.seed(serializeKeyFile({ sharedSecret: SECRET_A }));
-  const { store } = storeOn(server);
-  expect(() => store.startingContents()).toThrow(
-    expect.objectContaining({ name: "InternalConsistencyError" }),
-  );
-  await store.open();
-  server.seed(serializeKeyFile({ sharedSecret: SECRET_B }));
-  expect(store.startingContents()).toEqual({ sharedSecret: SECRET_A });
-});
-
-test("read: a secret with no version, or a deleted one, holds no key", async () => {
-  const empty = fakeVault();
-  expect(await storeOn(empty).store.load()).toBeUndefined();
-
-  const deleted = fakeVault();
-  deleted.seed(serializeKeyFile({ sharedSecret: SECRET_A }));
-  deleted.deleteCurrent();
-  const { store } = storeOn(deleted);
-  await store.open();
-  expect(store.startingContents()).toBeUndefined();
-  expect(await store.holdsKey()).toBe(false);
-  // The exclusive write names the deleted version, as the server requires.
-  await store.saveInvited({ sharedSecret: SECRET_B });
-  expect(deleted.stored()).toBe(serializeKeyFile({ sharedSecret: SECRET_B }));
-});
-
-test("check-and-set write: each write names the version the opening read found or the last write made", async () => {
-  const server = fakeVault();
-  server.seed(serializeKeyFile({ sharedSecret: SECRET_A }));
-  const { store } = storeOn(server);
-  await store.open();
-  await store.save({ sharedSecret: SECRET_B, previousSharedSecret: SECRET_A });
-  await store.load();
-  await store.dropPreviousSecret(SECRET_B);
-
-  expect(writeVersions(server)).toEqual([1, 2]);
-  expect(server.stored()).toBe(serializeKeyFile({ sharedSecret: SECRET_B }));
-});
-
-test("check-and-set write: the update helpers write only over the secret the run holds", async () => {
-  const server = fakeVault();
-  server.seed(serializeKeyFile({ sharedSecret: SECRET_A }));
-  const { store } = storeOn(server);
-  await store.open();
-
-  await store.markRotationInFlight(SECRET_A, Date.UTC(2026, 0, 2));
-  expect(await store.load()).toEqual({
-    sharedSecret: SECRET_A,
-    rotationInFlightSince: "2026-01-02T00:00:00.000Z",
+  test("read: the starting contents are the opening read's, and are an internal fault before it", async () => {
+    const server = connect();
+    await server.seed(serializeKeyFile({ sharedSecret: SECRET_A }));
+    const { store } = storeOn(server);
+    expect(() => store.startingContents()).toThrow(
+      expect.objectContaining({ name: "InternalConsistencyError" }),
+    );
+    await store.open();
+    await server.seed(serializeKeyFile({ sharedSecret: SECRET_B }));
+    expect(store.startingContents()).toEqual({ sharedSecret: SECRET_A });
   });
-  await store.clearRotationInFlight(SECRET_A);
-  await store.clearRelayRegistrationPending(SECRET_A);
-  expect(await store.load()).toEqual({ sharedSecret: SECRET_A });
-  expect(writeVersions(server)).toEqual([1, 2]);
-});
 
-test("write conflict: an update against a stored secret other than the run's is refused", async () => {
-  const server = fakeVault();
-  server.seed(serializeKeyFile({ sharedSecret: SECRET_A }));
-  const { store } = storeOn(server);
-  await store.open();
+  test("read: a secret with no version, or a deleted one, holds no key", async () => {
+    const empty = connect();
+    expect(await storeOn(empty).store.load()).toBeUndefined();
 
-  const err = await failureOf(() =>
-    store.markRotationInFlight(SECRET_C, Date.now()),
-  );
-  expect(err).toBeInstanceOf(KeyStoreWriteConflictError);
-  expect(err.message).toBe(
-    `${LOCATION} no longer holds the shared secret this run read, so ` +
-      "another copy of this exchange may be running. Stop the other copy of " +
-      "this exchange.",
-  );
-  expect(keyStoreFailureOf(err)?.cause).toBe("conflict");
-  expect(server.stored()).toBe(serializeKeyFile({ sharedSecret: SECRET_A }));
-});
+    const deleted = connect();
+    await deleted.seed(serializeKeyFile({ sharedSecret: SECRET_A }));
+    await deleted.deleteCurrent();
+    const { store } = storeOn(deleted);
+    await store.open();
+    expect(store.startingContents()).toBeUndefined();
+    expect(await store.holdsKey()).toBe(false);
+    // The exclusive write names the deleted version, as the server requires.
+    await store.saveInvited({ sharedSecret: SECRET_B });
+    expect(await deleted.stored()).toBe(
+      serializeKeyFile({ sharedSecret: SECRET_B }),
+    );
+  });
 
-test("write conflict: a second copy that read the same version is refused rather than rotating too", async () => {
-  const server = fakeVault();
-  server.seed(serializeKeyFile({ sharedSecret: SECRET_A }));
-  const first = storeOn(server).store;
-  const second = storeOn(server).store;
-  await first.open();
-  await second.open();
-
-  await first.save({ sharedSecret: SECRET_B, previousSharedSecret: SECRET_A });
-  const err = await failureOf(() =>
-    second.save({ sharedSecret: SECRET_C, previousSharedSecret: SECRET_A }),
-  );
-
-  expect(err).toBeInstanceOf(KeyStoreWriteConflictError);
-  expect(err.message).toBe(
-    `${LOCATION} changed after this run read it (version 1), so another ` +
-      "copy of this exchange may be running. Stop the other copy of this " +
-      "exchange.",
-  );
-  expect(server.stored()).toBe(
-    serializeKeyFile({
+  test("check-and-set write: each write names the version the opening read found or the last write made", async () => {
+    const server = connect();
+    await server.seed(serializeKeyFile({ sharedSecret: SECRET_A }));
+    const { store } = storeOn(server);
+    await store.open();
+    await store.save({
       sharedSecret: SECRET_B,
       previousSharedSecret: SECRET_A,
-    }),
-  );
-});
+    });
+    await store.load();
+    await store.dropPreviousSecret(SECRET_B);
 
-test("write conflict: another copy's rotation between the run's read and its save is refused, though the run read again", async () => {
-  const server = fakeVault();
-  server.seed(serializeKeyFile({ sharedSecret: SECRET_A }));
-  const run = storeOn(server).store;
-  const otherCopy = storeOn(server).store;
-  await run.open();
-
-  await otherCopy.open();
-  await otherCopy.save({
-    sharedSecret: SECRET_B,
-    previousSharedSecret: SECRET_A,
+    expect(writeVersions(server)).toEqual([1, 2]);
+    expect(await server.stored()).toBe(
+      serializeKeyFile({ sharedSecret: SECRET_B }),
+    );
   });
-  // A read that writes nothing, as the pending-registration check makes.
-  expect((await run.load())?.sharedSecret).toBe(SECRET_B);
 
-  const err = await failureOf(() =>
-    run.save({ sharedSecret: SECRET_C, previousSharedSecret: SECRET_A }),
-  );
-  expect(err).toBeInstanceOf(KeyStoreWriteConflictError);
-  expect(err.message).toContain("changed after this run read it (version 1)");
-  expect(server.stored()).toBe(
-    serializeKeyFile({
+  test("check-and-set write: the update helpers write only over the secret the run holds", async () => {
+    const server = connect();
+    await server.seed(serializeKeyFile({ sharedSecret: SECRET_A }));
+    const { store } = storeOn(server);
+    await store.open();
+
+    await store.markRotationInFlight(SECRET_A, Date.UTC(2026, 0, 2));
+    expect(await store.load()).toEqual({
+      sharedSecret: SECRET_A,
+      rotationInFlightSince: "2026-01-02T00:00:00.000Z",
+    });
+    await store.clearRotationInFlight(SECRET_A);
+    await store.clearRelayRegistrationPending(SECRET_A);
+    expect(await store.load()).toEqual({ sharedSecret: SECRET_A });
+    expect(writeVersions(server)).toEqual([1, 2]);
+  });
+
+  test("write conflict: an update against a stored secret other than the run's is refused", async () => {
+    const server = connect();
+    await server.seed(serializeKeyFile({ sharedSecret: SECRET_A }));
+    const { store } = storeOn(server);
+    await store.open();
+
+    const err = await failureOf(() =>
+      store.markRotationInFlight(SECRET_C, Date.now()),
+    );
+    expect(err).toBeInstanceOf(KeyStoreWriteConflictError);
+    expect(err.message).toBe(
+      `${locationOf(server)} no longer holds the shared secret this run ` +
+        "read, so another copy of this exchange may be running. Stop the " +
+        "other copy of this exchange.",
+    );
+    expect(keyStoreFailureOf(err)?.cause).toBe("conflict");
+    expect(await server.stored()).toBe(
+      serializeKeyFile({ sharedSecret: SECRET_A }),
+    );
+  });
+
+  test("write conflict: a second copy that read the same version is refused rather than rotating too", async () => {
+    const server = connect();
+    await server.seed(serializeKeyFile({ sharedSecret: SECRET_A }));
+    const first = storeOn(server).store;
+    const second = storeOn(server).store;
+    await first.open();
+    await second.open();
+
+    await first.save({
       sharedSecret: SECRET_B,
       previousSharedSecret: SECRET_A,
-    }),
-  );
+    });
+    const err = await failureOf(() =>
+      second.save({ sharedSecret: SECRET_C, previousSharedSecret: SECRET_A }),
+    );
+
+    expect(err).toBeInstanceOf(KeyStoreWriteConflictError);
+    expect(err.message).toBe(
+      `${locationOf(server)} changed after this run read it (version 1), so ` +
+        "another copy of this exchange may be running. Stop the other copy " +
+        "of this exchange.",
+    );
+    expect(await server.stored()).toBe(
+      serializeKeyFile({
+        sharedSecret: SECRET_B,
+        previousSharedSecret: SECRET_A,
+      }),
+    );
+  });
+
+  test("write conflict: another copy's rotation between the run's read and its save is refused, though the run read again", async () => {
+    const server = connect();
+    await server.seed(serializeKeyFile({ sharedSecret: SECRET_A }));
+    const run = storeOn(server).store;
+    const otherCopy = storeOn(server).store;
+    await run.open();
+
+    await otherCopy.open();
+    await otherCopy.save({
+      sharedSecret: SECRET_B,
+      previousSharedSecret: SECRET_A,
+    });
+    // A read that writes nothing, as the pending-registration check makes.
+    expect((await run.load())?.sharedSecret).toBe(SECRET_B);
+
+    const err = await failureOf(() =>
+      run.save({ sharedSecret: SECRET_C, previousSharedSecret: SECRET_A }),
+    );
+    expect(err).toBeInstanceOf(KeyStoreWriteConflictError);
+    expect(err.message).toContain("changed after this run read it (version 1)");
+    expect(await server.stored()).toBe(
+      serializeKeyFile({
+        sharedSecret: SECRET_B,
+        previousSharedSecret: SECRET_A,
+      }),
+    );
+  });
+
+  test("write conflict: an exclusive write over a stored key is refused", async () => {
+    const server = connect();
+    await server.seed(serializeKeyFile({ sharedSecret: SECRET_A }));
+    const err = await failureOf(() =>
+      storeOn(server).store.save(
+        { sharedSecret: SECRET_B },
+        { exclusive: true },
+      ),
+    );
+    expect(err).toBeInstanceOf(KeyStoreWriteConflictError);
+    expect(err.message).toBe(`${locationOf(server)} already holds a key`);
+  });
+
+  test("write failure: the format check names no prefix and sends nothing", async () => {
+    const server = connect();
+    const { store } = storeOn(server);
+    await store.open();
+    const err = await failureOf(() =>
+      store.save({ sharedSecret: "not-a-secret-value" }),
+    );
+    expect(err).toBeInstanceOf(UsageError);
+    expect(err.message).not.toMatch(/^saveKeyFile/);
+    expect(err.message).not.toContain("not-a-secret-value");
+    expect(writeVersions(server)).toEqual([]);
+  });
+
+  test("token expiry: a write after the Vault token expired signs in again with the service account token read anew", async () => {
+    const server = connect();
+    await server.seed(serializeKeyFile({ sharedSecret: SECRET_A }));
+    const { store, tokenReads } = storeOn(
+      server,
+      ROLE,
+      server.serviceAccountTokens,
+    );
+    await store.open();
+
+    await server.expireTokens();
+    await store.save({
+      sharedSecret: SECRET_B,
+      previousSharedSecret: SECRET_A,
+    });
+
+    expect(await server.stored()).toBe(
+      serializeKeyFile({
+        sharedSecret: SECRET_B,
+        previousSharedSecret: SECRET_A,
+      }),
+    );
+    expect(tokenReads).toHaveLength(2);
+    expect(logins(server).map((r) => (r.body as { jwt: string }).jwt)).toEqual([
+      ...server.serviceAccountTokens,
+    ]);
+    // The refused write and its retry, both against the opening read's version.
+    expect(writeVersions(server)).toEqual([1, 1]);
+  });
+
+  test("read failure: a refused sign-in and a malformed field are usage errors that name no credential", async () => {
+    const server = connect();
+    await server.seed(serializeKeyFile({ sharedSecret: SECRET_A }));
+
+    const wrongRole = await failureOf(() =>
+      storeOn(server, "other").store.load(),
+    );
+    expect(wrongRole).toBeInstanceOf(UsageError);
+    expect(wrongRole.message).toContain("refused the sign-in for role other");
+    expect(wrongRole.message).toMatch(
+      /Check that the Vault role is bound to this pod's service account\.$/,
+    );
+    expect(keyStoreFailureOf(wrongRole)?.cause).toBe("sign-in");
+
+    const malformed = connect();
+    await malformed.seed('{"sharedSecret":"not-a-secret-value"}');
+    const bad = await failureOf(() => storeOn(malformed).store.load());
+    expect(bad).toBeInstanceOf(UsageError);
+    expect(bad.message).not.toContain("not-a-secret-value");
+
+    const sent = [
+      server.serviceAccountTokens[0],
+      malformed.serviceAccountTokens[0],
+      ...clientTokensSent(malformed),
+      SECRET_A,
+    ];
+    expect(clientTokensSent(malformed)).toHaveLength(1);
+    for (const err of [wrongRole, bad])
+      for (const value of sent) expect(err.message).not.toContain(value);
+  });
+}
+
+describe("against the fake server", () => {
+  vaultServerTests(() => fakeVault());
 });
 
-test("write conflict: an exclusive write over a stored key is refused", async () => {
-  const server = fakeVault();
-  server.seed(serializeKeyFile({ sharedSecret: SECRET_A }));
-  const err = await failureOf(() =>
-    storeOn(server).store.save({ sharedSecret: SECRET_B }, { exclusive: true }),
-  );
-  expect(err).toBeInstanceOf(KeyStoreWriteConflictError);
-  expect(err.message).toBe(`${LOCATION} already holds a key`);
-});
+describe.skipIf(OPEN_BAO_ADDRESS === "")(
+  "against an OpenBao dev server (ALCOVE_OPENBAO_ADDRESS)",
+  () => {
+    let openBao: OpenBaoVault | undefined;
+    beforeAll(async () => {
+      openBao = await openBaoVault(OPEN_BAO_ADDRESS, OPEN_BAO_TOKEN);
+    });
+    afterAll(async () => {
+      await openBao?.close();
+    });
+    vaultServerTests(() => {
+      if (openBao === undefined) throw new Error("OpenBao setup did not run");
+      return openBao.connect();
+    });
+  },
+);
+
+const ADDRESS = "https://vault.example.org:8200";
+const LOCATION = `the Vault secret secret/alcove/agency-b at ${ADDRESS}`;
+const SERVICE_ACCOUNT_TOKEN = "eyJfake-service-account-token-for-tests";
 
 test("write failure: a refused write is an error naming the status and its step, never the key", async () => {
   const server = fakeVault();
@@ -263,52 +409,11 @@ test("write failure: a refused write is an error naming the status and its step,
   expect(server.stored()).toBe(serializeKeyFile({ sharedSecret: SECRET_A }));
 });
 
-test("write failure: the format check names no prefix and sends nothing", async () => {
-  const server = fakeVault();
-  const { store } = storeOn(server);
-  await store.open();
-  const err = await failureOf(() =>
-    store.save({ sharedSecret: "not-a-secret-value" }),
-  );
-  expect(err).toBeInstanceOf(UsageError);
-  expect(err.message).not.toMatch(/^saveKeyFile/);
-  expect(err.message).not.toContain("not-a-secret-value");
-  expect(writeVersions(server)).toEqual([]);
-});
-
 test("write failure: a write before any read is an internal fault", async () => {
   const err = await failureOf(() =>
     storeOn(fakeVault()).store.save({ sharedSecret: SECRET_A }),
   );
   expect(err.name).toBe("InternalConsistencyError");
-});
-
-test("token expiry: a write after the Vault token expired signs in again with the service account token read anew", async () => {
-  const server = fakeVault();
-  server.seed(serializeKeyFile({ sharedSecret: SECRET_A }));
-  const rotated = "eyJfake-rotated-service-account-token-for-tests";
-  const { store, tokenReads } = storeOn(server, "alcove-agency-b", [
-    SERVICE_ACCOUNT_TOKEN,
-    rotated,
-  ]);
-  await store.open();
-
-  server.expireTokens();
-  await store.save({ sharedSecret: SECRET_B, previousSharedSecret: SECRET_A });
-
-  expect(server.stored()).toBe(
-    serializeKeyFile({
-      sharedSecret: SECRET_B,
-      previousSharedSecret: SECRET_A,
-    }),
-  );
-  expect(tokenReads).toHaveLength(2);
-  expect(logins(server).map((r) => (r.body as { jwt: string }).jwt)).toEqual([
-    SERVICE_ACCOUNT_TOKEN,
-    rotated,
-  ]);
-  // The refused write and its retry, both against the opening read's version.
-  expect(writeVersions(server)).toEqual([1, 1]);
 });
 
 test("token expiry: a 403 on a fresh sign-in's token is not retried", async () => {
@@ -327,20 +432,9 @@ test("token expiry: a 403 on a fresh sign-in's token is not retried", async () =
   expect(logins(server)).toHaveLength(1);
 });
 
-test("read failure: a refused sign-in, a denied read and a malformed field are usage errors that name no credential", async () => {
+test("read failure: a denied read is a usage error that names no credential", async () => {
   const server = fakeVault();
   server.seed(serializeKeyFile({ sharedSecret: SECRET_A }));
-
-  const wrongRole = await failureOf(() =>
-    storeOn(server, "other").store.load(),
-  );
-  expect(wrongRole).toBeInstanceOf(UsageError);
-  expect(wrongRole.message).toContain("refused the sign-in for role other");
-  expect(wrongRole.message).toMatch(
-    /Check that the Vault role is bound to this pod's service account\.$/,
-  );
-  expect(keyStoreFailureOf(wrongRole)?.cause).toBe("sign-in");
-
   server.failNext(
     {
       status: 200,
@@ -351,20 +445,12 @@ test("read failure: a refused sign-in, a denied read and a malformed field are u
   const denied = await failureOf(() => storeOn(server).store.load());
   expect(denied).toBeInstanceOf(UsageError);
   expect(denied.message).toContain("could not read the Vault secret");
-
-  const malformed = fakeVault();
-  malformed.seed('{"sharedSecret":"not-a-secret-value"}');
-  const bad = await failureOf(() => storeOn(malformed).store.load());
-  expect(bad).toBeInstanceOf(UsageError);
-  expect(bad.message).not.toContain("not-a-secret-value");
-
-  for (const err of [wrongRole, denied, bad])
-    for (const value of [
-      SERVICE_ACCOUNT_TOKEN,
-      "fake-vault-client-token",
-      SECRET_A,
-    ])
-      expect(err.message).not.toContain(value);
+  for (const value of [
+    SERVICE_ACCOUNT_TOKEN,
+    "fake-vault-client-token",
+    SECRET_A,
+  ])
+    expect(denied.message).not.toContain(value);
 });
 
 test("read failure: Vault's text is checked for a sent value before it is shortened", async () => {
@@ -377,7 +463,7 @@ test("read failure: Vault's text is checked for a sent value before it is shorte
     body: { errors: [`${"y".repeat(150)} invalid jwt ${longToken}`] },
   });
   const err = await failureOf(() =>
-    storeOn(server, "alcove-agency-b", [longToken]).store.load(),
+    storeOn(server, ROLE, [longToken]).store.load(),
   );
   expect(err.message).toContain("(Vault answered HTTP 400)");
   expect(err.message).not.toContain("eyJxxxx");
@@ -389,7 +475,7 @@ function storeFailingWith(fetchFn: typeof fetch) {
       backend: "vault",
       address: ADDRESS,
       path: "alcove/agency-b",
-      auth: { method: "kubernetes", role: "alcove-agency-b" },
+      auth: { method: "kubernetes", role: ROLE },
     },
     { fetch: fetchFn, readServiceAccountToken: () => SERVICE_ACCOUNT_TOKEN },
   );

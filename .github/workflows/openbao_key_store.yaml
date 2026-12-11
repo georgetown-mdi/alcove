@@ -1,0 +1,92 @@
+name: OpenBao Key Store
+
+# Runs the CLI's Vault key store tests against a real OpenBao dev server
+# (`bao server -dev`) as well as the fake server they run on in the unit suite
+# (apps/cli/test/fakeVault.ts), so an assumption the fake copies, or a change
+# in OpenBao's API, fails here rather than at an operator's first run. The
+# tests and what a dev server cannot reach are in docs/TESTING.md, The Vault
+# key store.
+#
+# Runs on a pull request touching the key store's source, the three modules the
+# Vault key store reads its token and the server's answers through, its tests,
+# their servers and the TLS certificate helper, or this file, and on manual
+# dispatch; a change deeper in their imports runs it only on dispatch. It is not
+# a required check, so the path filter leaves no other pull request waiting on
+# it. The job reads no secret: the root token names a throwaway server on the
+# runner's loopback.
+on:
+  pull_request:
+    branches: [main, staging]
+    paths:
+      - "apps/cli/src/vaultKeyStore.ts"
+      - "apps/cli/src/keyStore.ts"
+      - "apps/cli/src/keyStoreWords.ts"
+      - "apps/cli/src/keyFile.ts"
+      - "apps/cli/src/sensitiveFile.ts"
+      - "apps/cli/src/util/atSignRefs.ts"
+      - "packages/core/src/utils/boundedJsonBody.ts"
+      - "apps/cli/test/unit/vaultKeyStore.test.ts"
+      - "apps/cli/test/fakeVault.ts"
+      - "apps/cli/test/openBaoVault.ts"
+      - "packages/testkit/src/loopbackTlsCert.ts"
+      - ".github/workflows/openbao_key_store.yaml"
+  workflow_dispatch:
+
+# Cancel a superseded run when a newer commit lands on the same PR/branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  openbao:
+    name: Vault key store against OpenBao
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    env:
+      # Pinned with its checksum, which no update tool moves: bump both by hand,
+      # the checksum read from the release's own asset digest
+      # (gh api repos/openbao/openbao/releases/tags/<tag>). The fake's answers
+      # were measured against this version.
+      OPENBAO_VERSION: "2.7.3"
+      OPENBAO_SHA256: 131df9a21cf3dd2dff47107110b369c9974cbdaa482bcbc723b81b3403c68ecd
+      ALCOVE_OPENBAO_ADDRESS: http://127.0.0.1:8200
+      ALCOVE_OPENBAO_TOKEN: alcove-ci-dev-root
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup
+
+      - name: Install OpenBao
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/bin"
+          mkdir -p "$bin"
+          archive="$RUNNER_TEMP/openbao.tar.gz"
+          curl -fsSLo "$archive" "https://github.com/openbao/openbao/releases/download/v$OPENBAO_VERSION/openbao_${OPENBAO_VERSION}_linux_amd64.tar.gz"
+          echo "$OPENBAO_SHA256  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$bin" bao
+          echo "$bin" >> "$GITHUB_PATH"
+
+      - name: Start the OpenBao dev server
+        run: |
+          set -euo pipefail
+          bao version
+          nohup bao server -dev \
+            -dev-root-token-id="$ALCOVE_OPENBAO_TOKEN" \
+            -dev-listen-address=127.0.0.1:8200 \
+            > "$RUNNER_TEMP/openbao.log" 2>&1 &
+          timeout 30 sh -c 'until curl -sf "$ALCOVE_OPENBAO_ADDRESS/v1/sys/health" > /dev/null; do sleep 1; done'
+
+      - name: Run the Vault key store tests against the fake and OpenBao
+        # ALCOVE_REQUIRE_OPENBAO=1 fails the test file, rather than skip its
+        # OpenBao tests, when the address is unset.
+        run: npm run test:unit -w apps/cli -- test/unit/vaultKeyStore.test.ts
+        env:
+          ALCOVE_REQUIRE_OPENBAO: "1"
+
+      - name: Show the OpenBao server log
+        if: ${{ failure() }}
+        run: cat "$RUNNER_TEMP/openbao.log"
