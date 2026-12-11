@@ -151,7 +151,7 @@ export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
   });
 
 /**
- * The `artifactVersion` literal this build writes for the v4 export/import
+ * The `artifactVersion` literal this build writes for the v5 export/import
  * artifact (see {@link ./managedExchangeArtifact.ts}). Distinct from
  * {@link MANAGED_EXCHANGE_SCHEMA_VERSION}: the artifact is a separate on-disk
  * format (the embedded document plus the key pair plus the local block), so it
@@ -162,12 +162,11 @@ export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
  * it cannot name, so it would import a condition stripped of the operator's
  * answer and offer a fresh invitation over it. The whole file is refused on
  * the literal instead. It moves to v4 for the local block's signing identity,
- * which a restore needs to name a lost identity before the run. v4 also takes
- * the local block's SFTP relay without moving: a served v4 page refuses a file
- * holding it with the same newer-version refusal it gives a later literal.
+ * which a restore needs to name a lost identity before the run. It moves to
+ * v5 for the local block's SFTP relay, which production served v4 without.
  */
 export const MANAGED_EXCHANGE_ARTIFACT_VERSION =
-  "alcove-managed-exchange-backup/v4";
+  "alcove-managed-exchange-backup/v5";
 
 /**
  * Upper bound on the operator's {@link ManagedExchangeRecord.label}, in

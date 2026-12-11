@@ -1,0 +1,5 @@
+- The tag is its own literal -- `alcove-managed-exchange-backup/v4`, the one this build writes -- distinct from the record's `schemaVersion`: the on-disk artifact format versions independently of the stored record. -> The tag is its own literal -- `alcove-managed-exchange-backup/v5`, the one this build writes -- distinct from the record's `schemaVersion`: the on-disk artifact format versions independently of the stored record.
+- The file is never rewritten, and the next export writes v4. -> The file is never rewritten, and the next export writes v5.
+- The table has one step, from `alcove-managed-exchange-backup/v3`, which moves the tag alone, since a v3 backup's exchange signs nothing; every tag before v3 is a development one. -> The table has two steps, each moving the tag alone: from `alcove-managed-exchange-backup/v3`, whose exchange signs nothing, to v4, and from v4 to v5.
+- - -> v5 holds v4's fields and is versioned again because production served v4 without the local block's SFTP relay.
+- - -> Every tag before v3 is a development one.

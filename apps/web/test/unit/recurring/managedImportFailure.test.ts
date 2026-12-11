@@ -159,6 +159,15 @@ describe("a backup file the artifact schema rejects", () => {
     );
   });
 
+  test("says the same for an artifact version later than this build writes", () => {
+    const document = artifactDocument();
+    document.artifactVersion = "alcove-managed-exchange-backup/v6";
+
+    expect(reasonForImporting(serialize(document))).toBe(
+      UNRECOGNIZED_IMPORT_REASON,
+    );
+  });
+
   test("says the same for an embedded document this build does not know", () => {
     const document = artifactDocument();
     document.exchangeDocument = `${document.exchangeDocument as string}later_agreed_option: true\n`;
@@ -214,7 +223,7 @@ describe("a backup file at an earlier artifact version no migration leads from",
     expect(reason).toBe(
       "The backup file is format version alcove-managed-exchange-backup/v2, " +
         "and this version of Alcove could not move it to version " +
-        "alcove-managed-exchange-backup/v4: it has no migration from " +
+        "alcove-managed-exchange-backup/v5: it has no migration from " +
         "version alcove-managed-exchange-backup/v2. The file was not " +
         "changed. Export the backup again from the device that holds the " +
         "exchange, or set up a new exchange with your partner.",
