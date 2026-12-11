@@ -289,7 +289,7 @@ describe("prepareForExchange: date-of-birth format inference", () => {
       false,
     );
     expect(warn).toContain(
-      "could not infer the date of birth format: no candidate format parses most of the 4 sampled values, so they are parsed as MM/DD/YYYY. Set the parse_date input_format in a standardization to choose the format.",
+      "no date of birth format parses most of the 4 sampled values, so they are parsed as MM/DD/YYYY. Set input_format on the parse_date step of the standardization in your configuration.",
     );
   });
 });

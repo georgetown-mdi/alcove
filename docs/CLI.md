@@ -1470,7 +1470,7 @@ A party that holds its configuration can instead re-provision with [`alcove exch
 
 #### A key exchange that stopped partway
 
-Before its key exchange starts, `alcove exchange` records in the key file that a rotation is in flight; saving the rotated token, or a key exchange that fails authentication, removes the record. A run stopped between the two -- killed, out of power, or losing its connection -- leaves it, and the next run warns that an earlier key exchange began at the time it names and did not save its rotated token, so your partner may hold a token this key file does not. If the run after the warning fails authentication or never meets your partner, re-invite as above. An authentication failure with no stopped run is unexplained: confirm with your partner over a channel you trust before re-inviting. The warning stops once a key exchange completes.
+Before its key exchange starts, `alcove exchange` records in the key file that a rotation is in flight; saving the rotated token, or a key exchange that fails authentication, removes the record. A run stopped between the two -- killed, out of power, or losing its connection -- leaves it, and the next run notes that an earlier key exchange began at the time it names and did not finish, so your partner may hold a token this key file does not. That run usually completes it. If it fails authentication or never meets your partner, re-invite as above. An authentication failure with no stopped run is unexplained: confirm with your partner over a channel you trust before re-inviting. The note stops once a key exchange completes.
 
 ### Token loss
 

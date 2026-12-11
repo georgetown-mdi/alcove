@@ -82,7 +82,7 @@ export const captureAdapterLog = (adapter: SSH2SFTPClientAdapter) => {
 };
 
 // Replaces the adapter's logger with a swallowing stub. The deadline /
-// idle-window tests advance past SFTP_SLOW_OPERATION_WARNING_MS (30 s) on the
+// idle-window tests advance past SFTP_SLOW_OPERATION_NOTICE_MS (30 s) on the
 // way to the 60 s deadline, so the non-fatal slow-operation line fires
 // incidentally; this keeps it off the console. That line's content is
 // asserted by ssh2SftpAdapter.test.ts's slow-operation cases, so

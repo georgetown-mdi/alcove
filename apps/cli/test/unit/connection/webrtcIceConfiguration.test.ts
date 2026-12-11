@@ -6,7 +6,7 @@ import { UsageError, mintRunRelayCredential } from "@alcove/core";
 import {
   NO_ICE_SERVERS_WARNING,
   relaysLeftOutWarning,
-  PLAINTEXT_SIGNALING_WARNING,
+  PLAINTEXT_SIGNALING_NOTICE,
   WERIFT_BUILT_IN_STUN_URI,
   brokerLocationFromConnection,
   buildPeerConfiguration,
@@ -496,18 +496,14 @@ test("the warning names the default, what it discloses, and how to override", ()
   // content rather than merely that something was logged. The endpoint it names
   // is the measured one -- what werift actually falls back to is held by the
   // integration suite, and this holds the warning to that value.
-  expect(NO_ICE_SERVERS_WARNING).toContain(WERIFT_BUILT_IN_STUN_URI);
-  expect(NO_ICE_SERVERS_WARNING).toContain("public address");
-  expect(NO_ICE_SERVERS_WARNING).toContain("`stun`");
+  expect(NO_ICE_SERVERS_WARNING).toBe(
+    `No stun server is set, so the built-in default (${WERIFT_BUILT_IN_STUN_URI}) ` +
+      "learns this host's public address and that a session took place. " +
+      "Set stun to use your own.",
+  );
   // werift uses its default whenever the list holds no STUN url, so `turn`
   // alone is not a remedy.
-  expect(NO_ICE_SERVERS_WARNING).not.toContain("(or `turn`)");
-  expect(NO_ICE_SERVERS_WARNING).toContain(
-    "Setting `turn` alone still uses the built-in default.",
-  );
-  expect(NO_ICE_SERVERS_WARNING).toContain("unreachable");
-  // And it must not overstate the disclosure: connection metadata, not content.
-  expect(NO_ICE_SERVERS_WARNING).toContain("no exchange content is");
+  expect(NO_ICE_SERVERS_WARNING).not.toContain("turn");
 });
 
 test.each([
@@ -716,7 +712,7 @@ test("a plaintext broker is logged and still resolves to a dialable location", (
     key: "peerjs",
     secure: false,
   });
-  expect(warnings).toEqual([PLAINTEXT_SIGNALING_WARNING]);
+  expect(warnings).toEqual([PLAINTEXT_SIGNALING_NOTICE]);
 });
 
 test.each([
@@ -746,15 +742,15 @@ test("a connection refused for shape warns about nothing", () => {
 });
 
 test("the plaintext line names what is disclosed, the remedy, and the legitimate use", () => {
-  expect(PLAINTEXT_SIGNALING_WARNING).toContain("`secure: false`");
-  expect(PLAINTEXT_SIGNALING_WARNING).toContain("ws:");
-  expect(PLAINTEXT_SIGNALING_WARNING).toContain("rendezvous ids");
-  expect(PLAINTEXT_SIGNALING_WARNING).toContain("session descriptions");
-  expect(PLAINTEXT_SIGNALING_WARNING).toContain("candidate addresses");
-  expect(PLAINTEXT_SIGNALING_WARNING).toContain("TLS");
-  expect(PLAINTEXT_SIGNALING_WARNING).toContain("the default");
-  expect(PLAINTEXT_SIGNALING_WARNING).toContain("same machine");
+  expect(PLAINTEXT_SIGNALING_NOTICE).toContain("`secure: false`");
+  expect(PLAINTEXT_SIGNALING_NOTICE).toContain("ws:");
+  expect(PLAINTEXT_SIGNALING_NOTICE).toContain("rendezvous ids");
+  expect(PLAINTEXT_SIGNALING_NOTICE).toContain("session descriptions");
+  expect(PLAINTEXT_SIGNALING_NOTICE).toContain("candidate addresses");
+  expect(PLAINTEXT_SIGNALING_NOTICE).toContain("TLS");
+  expect(PLAINTEXT_SIGNALING_NOTICE).toContain("the default");
+  expect(PLAINTEXT_SIGNALING_NOTICE).toContain("same machine");
   // It states what is disclosed, not what is not.
-  expect(PLAINTEXT_SIGNALING_WARNING).not.toContain("No exchange content");
-  expect(PLAINTEXT_SIGNALING_WARNING).not.toContain("end to end");
+  expect(PLAINTEXT_SIGNALING_NOTICE).not.toContain("No exchange content");
+  expect(PLAINTEXT_SIGNALING_NOTICE).not.toContain("end to end");
 });

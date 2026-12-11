@@ -160,7 +160,7 @@ export function remainingMidExchangeRedials(
  *
  * @param sessionsLost - The ledger's live tally of sessions lost mid-exchange.
  */
-export function sessionRecoveredEphemeralWarning(sessionsLost: number): string {
+export function sessionRecoveredEphemeralNotice(sessionsLost: number): string {
   const count = sessionsLost;
   return (
     `The SFTP session dropped mid-exchange and was transparently ` +
@@ -329,12 +329,11 @@ export function missingSeamDebug(subject: string, member: string): string {
  * @param displayedError - The thrown error as the call site rendered it for
  * display, already escaped.
  */
-export function teardownCloseFailedWarning(displayedError: string): string {
+export function teardownCloseFailedNotice(displayedError: string): string {
   return (
     `Closing the SFTP connection from this side failed at teardown: ` +
-    `${displayedError}. The connection is left to the operating system, may ` +
-    `stay half-open, and a half-open connection can keep this process from ` +
-    `exiting.`
+    `${displayedError}. The connection is left to the operating system and ` +
+    `may stay half-open.`
   );
 }
 
@@ -342,12 +341,11 @@ export function teardownCloseFailedWarning(displayedError: string): string {
  * A teardown's close from this side whose destroyed socket did not report
  * itself destroyed, shared by the same two closes.
  */
-export function teardownDestroyDidNotCloseWarning(): string {
+export function teardownDestroyDidNotCloseNotice(): string {
   return (
     `The SFTP connection's transport did not close after this side ` +
-    `destroyed it at teardown, so the connection may stay half-open, and a ` +
-    `half-open connection can keep this process from exiting. This build of ` +
-    `Alcove may not be compatible with the installed SFTP library; ` +
+    `destroyed it at teardown, so the connection may stay half-open. This ` +
+    `build of Alcove may not be compatible with the installed SFTP library; ` +
     `${REPORT_LIBRARY_INCOMPATIBILITY}.`
   );
 }

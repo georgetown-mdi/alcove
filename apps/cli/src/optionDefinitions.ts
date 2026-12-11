@@ -1072,34 +1072,28 @@ export function warnUnsupportedFileSyncFlags(
 export type WebRTCConnectionSource = "url" | "configuration";
 
 /**
- * Warn that the `--server-*` overrides a webrtc connection cannot take have no
- * effect on it, naming whichever the caller actually set.
+ * Log, at info, that the `--server-*` overrides a webrtc connection cannot take
+ * have no effect on it, naming whichever the caller actually set.
  * {@link applyConnectionOverrides} merges the server sub-group on `sftp` alone,
  * so on webrtc every one of them is parsed and dropped; this is the ignored-flag
- * warning for that drop, the counterpart to the file-sync one
+ * notice for that drop, the counterpart to the file-sync one
  * {@link warnUnsupportedFileSyncFlags} emits. A no-op on every other channel,
  * where the wording below (which names a coordination server) would not apply.
- * Warn-not-block, per the trusted-operator posture.
  *
  * `--server-port` and `--server-username` have remedies of their own, so each
- * warns for itself: the coordination server's port is part of the location the
+ * has its own line: the coordination server's port is part of the location the
  * connection already has, while its `username` has no webrtc form at all --
  * the server is reached by location and its API key alone (the same remedy
  * {@link WEBRTC_URL_EXTRAS_REFUSED} gives for `server.key`). Where that location
- * came from is what `source` selects, so neither remedy points at a URL on the
+ * came from is what `source` selects, so no remedy points at a URL on the
  * caller that has none: `alcove invite` builds the connection from a
  * ws://wss:// URL, while `alcove exchange` runs one already written in the
  * configuration, where telling the operator to author a config and run exchange
  * would be circular.
  *
  * The rest are SSH authentication material with no counterpart on a signaling
- * socket at all, so they share one line -- and they are the ones that most need
- * it: a credential typed at a channel that discards it looks, from the terminal,
- * exactly like one that was used. That line states the one credential this
- * channel does send, because the flags' own silence is not the channel's: a
- * configured `server.key` goes to the coordination server as part of the
- * request it authorizes, so a blanket "no credential of any kind is sent" would
- * be false on any connection holding one.
+ * socket at all, so they share one line, which names where the one credential
+ * this channel has, the coordination server's API key, is set.
  */
 export function warnUnsupportedWebRTCServerFlags(
   channel: ConnectionConfig["channel"],
@@ -1112,7 +1106,7 @@ export function warnUnsupportedWebRTCServerFlags(
     serverKeyboardInteractive?: boolean;
     serverHostKeyFingerprint?: string | string[];
   },
-  log: { warn: (message: string) => void },
+  log: { info: (message: string) => void },
   source: WebRTCConnectionSource,
 ): void {
   if (channel !== "webrtc") return;
@@ -1121,15 +1115,21 @@ export function warnUnsupportedWebRTCServerFlags(
   // secrets; the messages reach the terminal and any --log-file, so each stays
   // static apart from the flag name.
   if (flags.serverPort !== undefined)
-    log.warn(
+    log.info(
       "--server-port has no effect on the webrtc channel and will be ignored; " +
         "the coordination server's port is part of " +
         (source === "url"
           ? "the ws:// or wss:// URL this invitation is built from."
           : "`connection.server` in the configuration this exchange runs."),
     );
+  const serverKeyRemedy =
+    source === "url"
+      ? "For a coordination server that needs a key, author `channel: " +
+        "webrtc` (with `server.key`) in alcove.yaml and run 'alcove exchange'."
+      : "A coordination server's API key is set as connection.server.key in " +
+        "the configuration.";
   if (flags.serverUsername !== undefined)
-    log.warn(
+    log.info(
       "--server-username has no effect on the webrtc channel and will be " +
         "ignored; a webrtc connection reaches its coordination server by " +
         "location and its API key alone. For a coordination server that " +
@@ -1138,8 +1138,7 @@ export function warnUnsupportedWebRTCServerFlags(
           ? "author `channel: webrtc` (with `server.key`) in alcove.yaml and " +
             "run 'alcove exchange'."
           : "set `connection.server.key` in the configuration this exchange " +
-            "runs.") +
-        " A username has no webrtc form and is never sent.",
+            "runs."),
     );
   const sshAuthenticationFlags: ReadonlyArray<readonly [string, boolean]> = [
     ["--server-password", flags.serverPassword !== undefined],
@@ -1156,13 +1155,9 @@ export function warnUnsupportedWebRTCServerFlags(
   ];
   for (const [flag, set] of sshAuthenticationFlags)
     if (set)
-      log.warn(
-        `${flag} has no effect on the webrtc channel and will be ignored; it ` +
-          "authenticates an SSH server, and no SSH credential applies to a " +
-          "webrtc coordination server. What you typed is neither used nor " +
-          "echoed. The one credential this channel has is the coordination " +
-          "server's own API key: a configured `server.key` is sent to that " +
-          "server as part of the request it authorizes.",
+      log.info(
+        `${flag} has no effect on the webrtc channel and is ignored. ` +
+          serverKeyRemedy,
       );
 }
 

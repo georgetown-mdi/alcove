@@ -302,7 +302,7 @@ describe("terminal close against a partner that withholds its close", () => {
     }
   });
 
-  test("a teardown whose destroyed socket does not close warns rather than throwing", async () => {
+  test("a teardown whose destroyed socket does not close logs rather than throwing", async () => {
     // The one assumption connect() cannot check, because nothing at connect time
     // destroys the socket: it is read back where it is driven. Nothing here may
     // throw -- core logs an end() rejection at debug, so a throw would be
@@ -322,21 +322,21 @@ describe("terminal close against a partner that withholds its close", () => {
       await expect(closing).resolves.toBeUndefined();
 
       expect(socket.destroyed).toBe(false);
-      expect(log.warn).toHaveBeenCalledTimes(1);
-      const message = log.warn.mock.calls[0][0] as string;
+      expect(log.warn).not.toHaveBeenCalled();
+      // The connection was not closed on this branch, so the operator is not
+      // told it was: this line is the only one, with no line reporting a close.
+      expect(log.info).toHaveBeenCalledTimes(1);
+      const message = log.info.mock.calls[0][0] as string;
       expect(message).toContain("did not close after this side destroyed it");
       expect(message).toContain(
         "may not be compatible with the installed SFTP library",
       );
-      // The connection was not closed on this branch, so the operator is not
-      // told it was: the informational line follows the close it reports.
-      expect(log.info).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }
   });
 
-  test("a teardown whose forced close throws warns rather than rejecting", async () => {
+  test("a teardown whose forced close throws logs rather than rejecting", async () => {
     // A throw out of net.Socket's destroy() must not become an end() rejection:
     // core logs one at debug, so it would tell the operator nothing while
     // suppressing the branch that does.
@@ -354,12 +354,12 @@ describe("terminal close against a partner that withholds its close", () => {
       await vi.advanceTimersByTimeAsync(TERMINAL_CLOSE_BOUND_MS + 2);
       await expect(closing).resolves.toBeUndefined();
 
-      expect(log.warn).toHaveBeenCalledTimes(1);
-      expect(log.warn.mock.calls[0][0] as string).toContain(
+      expect(log.warn).not.toHaveBeenCalled();
+      // Nothing closed here either, so this line is the only one.
+      expect(log.info).toHaveBeenCalledTimes(1);
+      expect(log.info.mock.calls[0][0] as string).toContain(
         "socket already destroyed",
       );
-      // Nothing closed here either, so nothing claims it did.
-      expect(log.info).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }

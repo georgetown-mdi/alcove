@@ -503,6 +503,7 @@ import {
   SIGNING_WITHOUT_RECORD_WARNING,
   TERMINATED_RECORD_UNBUILT_WARNING,
   UNNAMED_PARTNER_ACCOUNTING_NOTE,
+  WRITE_WITHOUT_RENAMING_NOTICE,
   entryHelloResidueGuidance,
   undeclaredColumnsNotice,
   payloadSendBeyondConfigurationNotice,
@@ -10169,31 +10170,42 @@ test("runProtocol leaves ephemeralSessions unset when connection_per_poll is abs
 // --- write_without_renaming is announced before the run connects -------------
 
 for (const writeWithoutRenaming of [true, false])
-  test(`runProtocol ${writeWithoutRenaming ? "warns once naming the assumption" : "raises no warning"} with write_without_renaming ${writeWithoutRenaming ? "on" : "off"}`, async () => {
+  test(`runProtocol ${writeWithoutRenaming ? "logs once at info, and emits the event, naming the assumption" : "says nothing"} with write_without_renaming ${writeWithoutRenaming ? "on" : "off"}`, async () => {
     mockState.warnings.length = 0;
-    await runProtocol({
-      connection: {
-        channel: "sftp",
-        server: {
-          host: "sftp.example.org",
-          hostKeyFingerprint: "SHA256:" + "A".repeat(43),
+    mockFd3Open();
+    try {
+      await runProtocol({
+        connection: {
+          channel: "sftp",
+          server: {
+            host: "sftp.example.org",
+            hostKeyFingerprint: "SHA256:" + "A".repeat(43),
+          },
+          options: { writeWithoutRenaming },
         },
-        options: { writeWithoutRenaming },
-      },
-      auth: null,
-      prepared: minimalPrepared,
-      output: undefined,
-      verbosity: -1,
-      loggerName: "test",
-    }).catch(() => undefined);
-    const notices = mockState.warnings.filter((m) =>
-      m.includes("Writing without renaming"),
+        auth: null,
+        prepared: minimalPrepared,
+        output: undefined,
+        verbosity: -1,
+        loggerName: "test",
+        fileSyncRuntime: { eventStream: true },
+      }).catch(() => undefined);
+    } finally {
+      vi.mocked(fs.fstatSync).mockRestore();
+    }
+    const isNotice = (m: string): boolean =>
+      m.includes("Writing without renaming");
+    expect(mockState.warnings.filter(isNotice)).toEqual([]);
+    const notices = mockState.infos.filter(isNotice);
+    expect(notices).toEqual(
+      writeWithoutRenaming ? [WRITE_WITHOUT_RENAMING_NOTICE] : [],
     );
-    expect(notices.length).toBe(writeWithoutRenaming ? 1 : 0);
-    if (writeWithoutRenaming)
-      expect(notices[0]).toContain(
-        "never passes a file to your partner while it is still being written",
-      );
+    const events = takeFd3Lines().filter(
+      (line) => line.source === "writeWithoutRenaming",
+    );
+    expect(events.map((line) => line.message)).toEqual(
+      writeWithoutRenaming ? [WRITE_WITHOUT_RENAMING_NOTICE] : [],
+    );
   });
 
 // --- Security classification, end to end ---------------------------------------

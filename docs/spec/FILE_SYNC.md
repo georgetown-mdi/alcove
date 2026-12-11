@@ -377,7 +377,7 @@ The server observed refusing renames answered each of these with `SSH_FX_NO_SUCH
 
 `write_without_renaming` (`--write-without-renaming`) replaces every temp-then-rename write in this model with a single `put` straight to the final name, for a party whose server refuses `rename`. It is one party's local setting: neither the hello envelope nor the invitation states it, the directory holds the same final names either way, and a partner running without it completes the same exchange. It applies to `sftp` and `filedrop` alike, since the switch is in the connection, not the transport.
 
-**The assumption.** A direct write is visible under its final name while it is still being written. The operator who turns the option on vouches that the shared folder never delivers a file to the partner in that state; for a service-synced share, that the sync does not carry a file across mid-write. Alcove cannot check this and does not police it; the run states it in a warning before it connects.
+**The assumption.** A direct write is visible under its final name while it is still being written. The operator who turns the option on vouches that the shared folder never delivers a file to the partner in that state; for a service-synced share, that the sync does not carry a file across mid-write. Alcove cannot check this and does not police it; the run states it in a notice before it connects.
 
 **What each reader relies on.** Every reader already has a completeness signal that does not depend on the rename, so the mode adds none:
 

@@ -49,7 +49,7 @@ import {
   createBoundedPutSource,
   transportOperationStalledError,
   withSftpOperationDeadline,
-  withSlowOperationWarning,
+  withSlowOperationNotice,
 } from "./sftpLivenessGuard";
 import { SFTP_TCP_KEEPALIVE_DELAY_MS } from "./sftpHeartbeat";
 import {
@@ -105,10 +105,10 @@ import {
   missingSeamDebug,
   partnerDropAtIdleBoundaryWarning,
   remainingMidExchangeRedials,
-  sessionRecoveredEphemeralWarning,
+  sessionRecoveredEphemeralNotice,
   sessionRecoveredHeldWarning,
-  teardownCloseFailedWarning,
-  teardownDestroyDidNotCloseWarning,
+  teardownCloseFailedNotice,
+  teardownDestroyDidNotCloseNotice,
   transitionWaitExpiredError,
   unboundedSubsystemOpenError,
   unclosableDialError,
@@ -1031,18 +1031,18 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     });
   }
 
-  // Layers the non-fatal slow-operation warning (observability) over an in-flight
+  // Layers the non-fatal slow-operation notice (observability) over an in-flight
   // operation. Strictly above the terminal bounds: the per-operation read
   // deadlines and the consumer-layer whole-exchange budget are what fail a stalled
   // op; this only reports "still working" to a watching operator, with cheap
-  // observed progress where one exists. See withSlowOperationWarning.
+  // observed progress where one exists. See withSlowOperationNotice.
   private warnIfSlow<T>(
     op: Promise<T>,
     operation: string,
     path: string,
     progress?: (elapsedMs: number) => string,
   ): Promise<T> {
-    return withSlowOperationWarning(op, {
+    return withSlowOperationNotice(op, {
       operation,
       path,
       log: this.log,
@@ -1322,7 +1322,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     const count = this.ledger.midExchangeReconnectCount;
     if (this.ephemeralSessions) {
       this.ledger.pacedInfo(count, () =>
-        sessionRecoveredEphemeralWarning(count),
+        sessionRecoveredEphemeralNotice(count),
       );
       return;
     }
@@ -1968,7 +1968,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       // Reported here rather than raised, because raising would replace the
       // dial's own rejection -- the reading the retry loop classifies this
       // failure as terminal by -- with this one.
-      this.log.warn(
+      this.log.info(
         `Closing the connection beneath a dial the SFTP server left at the ` +
           `subsystem request failed: ${sanitizeErrorForDisplay(error)}. The ` +
           `connection is left to the operating system to close, and the run ` +
@@ -2033,7 +2033,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     } catch (error: unknown) {
       // Reported rather than raised, so the dial's own rejection is the one the
       // retry loop and the cycle-start re-dial classify.
-      this.log.warn(
+      this.log.info(
         `Closing the connection beneath a failed SFTP dial failed: ` +
           `${sanitizeErrorForDisplay(error)}. The connection is left to the ` +
           `operating system to close, and the next dial may fail as well.`,
@@ -2231,9 +2231,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       this.log.info(
         `The SFTP connection was not closed by the partner's SFTP server at ` +
           `teardown, and this build could not close it from this side: the ` +
-          `connection is left to the operating system, may stay half-open, ` +
-          `and a half-open connection can keep this process from exiting. ` +
-          `This build of Alcove is not compatible with the installed SFTP ` +
+          `connection is left to the operating system and may stay ` +
+          `half-open. This build of Alcove is not compatible with the installed SFTP ` +
           `library; ${REPORT_LIBRARY_INCOMPATIBILITY}.`,
       );
       this.log.debug(missingSeamDebug("closing from this side", seam.missing));
@@ -2248,14 +2247,14 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
         true,
       );
     } catch (error: unknown) {
-      this.log.warn(teardownCloseFailedWarning(sanitizeErrorForDisplay(error)));
+      this.log.info(teardownCloseFailedNotice(sanitizeErrorForDisplay(error)));
       return;
     }
     // That the destroyed socket actually closed is the one assumption connect()
     // cannot check -- nothing at connect time destroys the socket -- so it is read
     // back where it is driven.
     if (seam.socket.destroyed !== true) {
-      this.log.warn(teardownDestroyDidNotCloseWarning());
+      this.log.info(teardownDestroyDidNotCloseNotice());
       this.log.debug(
         `the installed ssh2 may no longer expose the socket beneath its client`,
       );
@@ -2320,8 +2319,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
         `A step on this SFTP connection did not finish within the ` +
           `${TRANSITION_ACQUIRE_TIMEOUT_MS} ms allowed at shutdown, and this build ` +
           `could not close the connection from this side: the connection is ` +
-          `left to the operating system, may stay half-open, and a half-open ` +
-          `connection can keep this process from exiting. This build of ` +
+          `left to the operating system and may stay half-open. This build of ` +
           `Alcove is not compatible with the installed SFTP library; ` +
           `${REPORT_LIBRARY_INCOMPATIBILITY}.`,
       );
@@ -2335,11 +2333,11 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       // socket then reports about itself.
       this.session.recordAbandonedTeardownClose();
     } catch (error: unknown) {
-      this.log.warn(teardownCloseFailedWarning(sanitizeErrorForDisplay(error)));
+      this.log.info(teardownCloseFailedNotice(sanitizeErrorForDisplay(error)));
       return;
     }
     if (seam.socket.destroyed !== true) {
-      this.log.warn(teardownDestroyDidNotCloseWarning());
+      this.log.info(teardownDestroyDidNotCloseNotice());
       this.log.debug(
         `the installed ssh2 may no longer expose the socket beneath its client`,
       );
@@ -2840,7 +2838,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     // import because ssh2 does not expose its status-code table on its public
     // surface (the same reason createExclusive() uses numeric SFTP flags).
     const SSH_FX_EOF = 1;
-    // Hoisted out of the executor so the slow-operation warning can report
+    // Hoisted out of the executor so the slow-operation notice can report
     // entries-read-so-far as the listing's cheap observed-progress signal.
     const results: FileInfo[] = [];
     return this.tracked(

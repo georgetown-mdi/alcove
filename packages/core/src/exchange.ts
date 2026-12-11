@@ -737,10 +737,10 @@ export function prepareForExchange(
         );
       else if (inference.scanned > 0)
         log.warn(
-          `could not infer the date of birth format: no candidate format ` +
-            `parses most of the ${inference.scanned} sampled values, so they ` +
-            `are parsed as ${DEFAULT_DATE_INPUT_FORMAT}. Set the parse_date ` +
-            `input_format in a standardization to choose the format.`,
+          `no date of birth format parses most of the ${inference.scanned} ` +
+            `sampled values, so they are parsed as ` +
+            `${DEFAULT_DATE_INPUT_FORMAT}. Set input_format on the parse_date ` +
+            `step of the standardization in your configuration.`,
         );
     }
   }

@@ -228,7 +228,7 @@ describe("the connection beneath a failed dial", () => {
     expect(foundSocket.destroy).not.toHaveBeenCalled();
   });
 
-  test("warns when the destroy fails, and reports the dial's own failure", async () => {
+  test("logs when the destroy fails, and reports the dial's own failure", async () => {
     vi.useFakeTimers();
     try {
       const { client } = refusingClient({ destroyThrows: true });
@@ -238,8 +238,9 @@ describe("the connection beneath a failed dial", () => {
       const dial = trackedDial(adapter);
       await vi.advanceTimersByTimeAsync(FORCED_CLOSE_BOUND_MS);
       expect(dial.outcome).toBe(refusal);
-      expect(log.warn).toHaveBeenCalledTimes(1);
-      expect(log.warn.mock.calls[0]?.[0]).toContain(
+      expect(log.warn).not.toHaveBeenCalled();
+      expect(log.info).toHaveBeenCalledTimes(1);
+      expect(log.info.mock.calls[0]?.[0]).toContain(
         "Closing the connection beneath a failed SFTP dial failed",
       );
     } finally {

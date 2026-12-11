@@ -3642,7 +3642,13 @@ function summarizeKeyRoundDrops(
 // reason: the count that makes a row wide is a property of the partner-authored
 // terms, so terms that widen every row would otherwise put one line per row in
 // front of the operator. The row index and the count name no value; the key name
-// is escaped as it is at the drop sink.
+// is escaped as it is at the drop sink. The key is part of the agreed terms, so
+// the remedy names the command that changes them with the partner.
+const WIDE_ROW_PRIVACY_AND_REMEDY =
+  "When both parties receive output, a row this wide tells your partner " +
+  "more about it. To narrow it, change the key in the agreed terms with " +
+  "'alcove update', or the cleaning steps in your configuration.";
+
 function warnWideRowInKeyRound(
   tally: KeyRoundRowTally,
   key: LinkageKey,
@@ -3652,9 +3658,7 @@ function warnWideRowInKeyRound(
   if (!chargeKeyRoundRowLine(tally)) return;
   logger.warn(
     `row ${index}, key "${redactAndSanitizeForDisplay(key.name)}": ` +
-      `cross-product produced ${realized} key strings ` +
-      `(>${FAN_OUT_CANDIDATES_PER_ELEMENT}); a wide per-record expansion in ` +
-      "dual-party-output exchanges may degrade privacy guarantees",
+      `produced ${realized} key strings. ${WIDE_ROW_PRIVACY_AND_REMEDY}`,
   );
 }
 
@@ -3666,9 +3670,7 @@ function summarizeKeyRoundWideRows(
   const pending = takePendingKeyRoundRowSummary(tally);
   if (pending === undefined) return;
   const escapedName = redactAndSanitizeForDisplay(key.name);
-  const privacy =
-    "; a wide per-record expansion in dual-party-output exchanges may " +
-    "degrade privacy guarantees";
+  const privacy = `. ${WIDE_ROW_PRIVACY_AND_REMEDY}`;
   if (pending.sinceLastSummary === undefined)
     logger.warn(
       `key "${escapedName}": ${pending.total} rows produced more than ` +

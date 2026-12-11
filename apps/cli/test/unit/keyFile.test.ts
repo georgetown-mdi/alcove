@@ -475,18 +475,17 @@ test("loadKeyFile rejects a marker that is not an ISO 8601 datetime", () => {
   expect(() => loadKeyFile(keyPath)).toThrow();
 });
 
-test("rotationInFlightNotice names the instant, the new-invitation remedy, and the confirm-first step", () => {
+test("rotationInFlightNotice names the instant, both symptoms, and the recovery to read first", () => {
   const notice = rotationInFlightNotice(
     fileKeyStore("/srv/alcove/.alcove.key"),
     "2026-03-01T12:00:00.000Z",
   );
-  expect(notice).toContain("/srv/alcove/.alcove.key");
-  expect(notice).toContain("2026-03-01T12:00:00.000Z");
-  expect(notice).toContain("probably hold different secrets");
-  expect(notice).toContain("Ask your partner for a new invitation");
-  expect(notice).toContain(`See ${OUT_OF_SYNC_TOKENS_DOC_URL} for how.`);
-  expect(notice).toContain(
-    "confirm with your partner over a channel you trust before asking for a new invitation",
+  expect(notice).toBe(
+    "The key file at /srv/alcove/.alcove.key records a key exchange that " +
+      "began at 2026-03-01T12:00:00.000Z and did not finish. The next run " +
+      "usually completes it. If this run fails authentication or never " +
+      `meets your partner, see ${OUT_OF_SYNC_TOKENS_DOC_URL} before asking ` +
+      "for a new invitation.",
   );
 });
 

@@ -425,7 +425,7 @@ test("the first-round check reports no row, so each row's line comes once, from 
   const lines = rowLines();
   expect(lines).toHaveLength(2);
   expect(lines[0]).toMatch(/^row 0, key "names": .*contributes no value/);
-  expect(lines[1]).toMatch(/^row 1, key "names": cross-product produced 21 /);
+  expect(lines[1]).toMatch(/^row 1, key "names": produced 21 /);
 });
 
 test("the first-round check refuses, with the failure as its cause, when the receiver-role count throws", async () => {

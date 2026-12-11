@@ -358,9 +358,9 @@ test("a run whose rows are wide reports a few of them and one summary", async ()
   expect(responder.associationTable).toEqual([[], []]);
 
   const lines = warn.mock.calls.map((call) => call[0] as string);
-  expect(
-    lines.filter((line) => line.includes("cross-product produced 21")),
-  ).toHaveLength(MAX_ROW_LINES_PER_KEY_ROUND * 2);
+  expect(lines.filter((line) => line.includes("produced 21"))).toHaveLength(
+    MAX_ROW_LINES_PER_KEY_ROUND * 2,
+  );
   const summaries = lines.filter((line) =>
     line.includes("key strings in this key's round"),
   );

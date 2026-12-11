@@ -69,33 +69,41 @@ export type ExchangeConfigOptions = Omit<
 
 // The runtime-injected authentication fields: their values come only from
 // `.alcove.key`, so an operator who sets them in the top-level `authentication`
-// block of alcove.yaml is warned and the value is stripped. Each entry lists
+// block of alcove.yaml is told so and the value is stripped. Each entry lists
 // the user-input spellings (snake_case and camelCase) a field can appear as
-// before `camelizeKeys` runs, plus the hint shown when it is stripped.
+// before `camelizeKeys` runs, the level of its line, and the line's text after
+// the file and field. The stripped secret stays in the file on disk, so its
+// line is a warning; an ignored expiry discloses nothing, so its line is info.
 const INJECTED_AUTH_FIELDS: Record<
   string,
-  { forms: string[]; hint: (noun: string) => string }
+  {
+    forms: string[];
+    level: "warn" | "info";
+    rest: (noun: string) => string;
+  }
 > = {
   sharedSecret: {
     forms: ["shared_secret", "sharedSecret"],
-    hint: (noun) =>
-      `the shared secret is always loaded from the ${noun} (any @-file ` +
-      "reference in this field was also not resolved)",
+    level: "warn",
+    rest: (noun) =>
+      `is ignored; the shared secret comes from the ${noun}. The value in ` +
+      "this file is still readable by anyone with a copy. Remove the line.",
   },
   expires: {
     forms: ["expires"],
-    hint: (noun) =>
-      `expiration is always loaded from the ${noun} (any @-file reference ` +
-      "in this field was also not resolved)",
+    level: "info",
+    rest: (noun) =>
+      `is set and will be ignored; expiration is always loaded from the ${noun} ` +
+      "(any @-file reference in this field was also not resolved)",
   },
 };
 
 /**
- * Warn about and strip the runtime-injected authentication fields
+ * Report and strip the runtime-injected authentication fields
  * (`shared_secret`/`expires`) from a raw top-level `authentication` block, in
  * place. Their values come only from the key store of `keyStoreKind`, so a
- * value set in YAML is ignored; warning rather than silently dropping lets the
- * operator see why their setting did nothing. Operator-policy fields (e.g. `token_max_age_days`) are NOT
+ * value set in YAML is ignored; reporting rather than silently dropping lets
+ * the operator see why their setting did nothing. Operator-policy fields (e.g. `token_max_age_days`) are NOT
  * touched -- they pass through to schema validation, which is the authority on
  * which policy fields are valid (and, being strict, rejects an unrecognized one).
  * Runs on the raw config before `parseExchangeSpec` (which applies `camelizeKeys`
@@ -110,24 +118,27 @@ export function warnAndStripInjectedAuthFields(
   log: ReturnType<typeof getLogger>,
   keyStoreKind: KeyStoreKind = "file",
 ): void {
-  // Map every accepted spelling straight to its hint, so matching a key both
+  // Map every accepted spelling straight to its entry, so matching a key both
   // identifies it as injected and yields the message in one lookup (no second
   // indexed access that could interpolate `undefined` if the tables drifted).
   const { noun } = keyStoreWords(keyStoreKind);
-  const formToHint = new Map<string, string>();
-  for (const { forms, hint } of Object.values(INJECTED_AUTH_FIELDS))
-    for (const form of forms) formToHint.set(form, hint(noun));
+  const formToLine = new Map<
+    string,
+    { level: "warn" | "info"; rest: string }
+  >();
+  for (const { forms, level, rest } of Object.values(INJECTED_AUTH_FIELDS))
+    for (const form of forms) formToLine.set(form, { level, rest: rest(noun) });
 
   for (const key of Object.keys(rawAuth)) {
-    const hint = formToHint.get(key);
+    const line = formToLine.get(key);
     // An operator-policy field (or an unrecognized one): leave it for the schema
     // to accept or strip, the same treatment any other config key gets.
-    if (hint === undefined) continue;
-    log.warn(
-      `${redactAndRenderOperatorSuppliedText(
-        operatorSuppliedText(configFile),
-      )}: authentication.${key} is set and will be ignored; ` + hint,
-    );
+    if (line === undefined) continue;
+    const message = `${redactAndRenderOperatorSuppliedText(
+      operatorSuppliedText(configFile),
+    )}: authentication.${key} ${line.rest}`;
+    if (line.level === "warn") log.warn(message);
+    else log.info(message);
     delete rawAuth[key];
   }
 }
@@ -533,7 +544,7 @@ function readExchangeConfig(
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
   if (keyData.rotationInFlightSince !== undefined)
-    log.warn(rotationInFlightNotice(keyStore, keyData.rotationInFlightSince));
+    log.info(rotationInFlightNotice(keyStore, keyData.rotationInFlightSince));
   const authPersist: AuthPersist = {
     // Operator-policy fields parsed from the YAML `authentication` block (today,
     // token_max_age_days), passed through end to end -- protocol.ts reads

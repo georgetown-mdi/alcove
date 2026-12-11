@@ -613,7 +613,7 @@ test("an in-place config edit that cannot read the file names the path once, wit
 const LINES: readonly SinkCase<LineOutcome>[] = [
   {
     name: "exchange: an injected authentication field it ignores",
-    says: ["is set and will be ignored"],
+    says: ["is ignored; the shared secret comes from"],
     drive: async () => {
       const filePath = backslashedPath("alcove.yaml");
       const { log, lines } = stubLog();

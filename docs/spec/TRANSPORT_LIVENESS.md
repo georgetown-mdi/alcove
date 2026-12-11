@@ -4,7 +4,7 @@ title: "Transport Liveness Bounds"
 
 # Transport liveness bounds
 
-This document specifies the liveness bounds on Alcove's file-sync transport operations, with their constant values and enforcement points: the per-operation deadlines, the whole-exchange budget, the send-window guard, the connect-probe bound, the rule a consumer applies to a bound's refusal, the slow-operation warning, and the browser SFTP transport's counterparts of these bounds, together with the SFTP session heartbeat and TCP keepalive that keep a quiet session from being dropped.
+This document specifies the liveness bounds on Alcove's file-sync transport operations, with their constant values and enforcement points: the per-operation deadlines, the whole-exchange budget, the send-window guard, the connect-probe bound, the rule a consumer applies to a bound's refusal, the slow-operation notice, and the browser SFTP transport's counterparts of these bounds, together with the SFTP session heartbeat and TCP keepalive that keep a quiet session from being dropped.
 It is the implementation-level complement to the **Channel security** overview in [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#channel-security), which covers what each control protects against and why the design is sufficient.
 It does not cover the memory bounds on what a transport reads (see [TRANSPORT_BOUNDS.md](TRANSPORT_BOUNDS.md)), the authenticated abort marker (see [CHANNEL_SECURITY.md](CHANNEL_SECURITY.md)), or SFTP session recovery (see [SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md)).
 Intended readers are security auditors and implementors.
@@ -132,12 +132,12 @@ The consumers are pinned by behavioral tests in `packages/core/test/connection/f
 Each assertion checks that it is reported once and propagated (the exchange fails), never retried at the poll/gate cadence and never swallowed into a duplicate delivery.
 A new transport-call consumer must uphold the same rule; it is not enforced automatically, so adding one is a change to review against this rule.
 
-## Slow-operation warning
+## Slow-operation notice
 
-Distinct from both controls is a non-fatal **slow-operation warning**, which is observability, not a security control.
+Distinct from both controls is a non-fatal **slow-operation notice**, which is observability, not a security control.
 At a fixed, generous elapsed-time threshold (30 seconds, below the 60-second read fast-fail) the SFTP adapter logs one info line naming the operation, the elapsed time, and - where a cheap progress signal already exists - the observed progress (bytes-so-far and rate for a `get`, entries-so-far for a `list`, the payload size for a `put`; elapsed-only for the atomic operations).
 It then lets the operation continue unchanged.
-It needs no duration estimate: a slow-but-honest transfer and an intentionally slow or withholding server are observationally identical (intent is not on the wire), so a false warning is cheap and the line reports observed signal for a human to judge.
+It needs no duration estimate: a slow-but-honest transfer and an intentionally slow or withholding server are observationally identical (intent is not on the wire), so a false notice is cheap and the line reports observed signal for a human to judge.
 It does nothing on a headless run with no human watching - the whole-exchange budget defends that run - and it stays entirely outside the terminal-error paths, so it can never affect correctness or the liveness gate.
 It introduces no new required configuration.
 
@@ -170,7 +170,7 @@ It runs the CLI's [SFTP session heartbeat](#sftp-session-heartbeat-and-tcp-keepa
 - `end()` stops the beats, and so does the session's end by the server or a dropped connection.
 - How a browser delays the timers of a hidden tab, and so the beat, is unmeasured.
 
-It has no slow-operation warning and no TCP keepalive, which a page cannot set.
+It has no slow-operation notice and no TCP keepalive, which a page cannot set.
 
 ## SFTP session heartbeat and TCP keepalive
 

@@ -35,7 +35,6 @@ import type {
 import type { KeyStore } from "./keyStore";
 import {
   keyStoreWords,
-  newInvitationRemedy,
   sentenceStart,
   VAULT_RE_INVITE_CLAUSE,
   type KeyStoreKind,
@@ -406,30 +405,25 @@ export function withoutRelayRegistrationPending(
 
 /**
  * What a run states when its key file holds a rotation-in-flight marker: an
- * earlier key exchange began and did not save its rotated secret, so the partner
- * may hold a secret this file does not. The benign reading rests on the failures
- * it predicts, so it is stated as conditional on them, and an authentication
- * failure keeps the confirm-first step (docs/CLI.md, "Out-of-sync tokens").
+ * earlier key exchange began and did not save its rotated secret, so the
+ * partner may hold a secret this file does not. A new invitation needs both
+ * parties to remove their key material, so the step is stated as conditional
+ * on the failures it predicts and sends the operator to the documented
+ * recovery first (docs/CLI.md, "Out-of-sync tokens").
  */
 export function rotationInFlightNotice(
   store: StoreNamed,
   since: string,
 ): string {
-  const { noun, lead } = keyStoreWords(store.kind);
+  const { lead } = keyStoreWords(store.kind);
   const location = redactAndRenderOperatorSuppliedText(
     operatorSuppliedText(store.location),
   );
   return (
     `${sentenceStart(`${lead}${location}`)} records a key exchange that ` +
-    `began at ${since} and did not save its rotated shared secret: a run ` +
-    "stopped or failed partway through the key exchange, and your partner " +
-    `may have saved a secret this ${noun} does not hold. ` +
-    "If this run fails authentication or never meets your partner, " +
-    "the two of you probably hold different secrets. " +
-    `${newInvitationRemedy(store.kind)} See ${OUT_OF_SYNC_TOKENS_DOC_URL} for how. ` +
-    "If neither of you had a run stop partway, confirm with " +
-    "your partner over a channel you trust before asking for a new " +
-    "invitation."
+    `began at ${since} and did not finish. The next run usually completes ` +
+    "it. If this run fails authentication or never meets your partner, see " +
+    `${OUT_OF_SYNC_TOKENS_DOC_URL} before asking for a new invitation.`
   );
 }
 

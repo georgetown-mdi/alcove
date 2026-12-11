@@ -9,10 +9,10 @@ import {
 
 import {
   SFTP_PUT_PROGRESS_CHUNK_BYTES,
-  SFTP_SLOW_OPERATION_WARNING_MS,
+  SFTP_SLOW_OPERATION_NOTICE_MS,
   createBoundedPutSource,
   transportOperationStalledError,
-  withSlowOperationWarning,
+  withSlowOperationNotice,
 } from "../../../src/connection/sftpLivenessGuard";
 
 // The renderer's own cause-link separator, read back out of a two-link render
@@ -25,20 +25,20 @@ const CAUSE_SEPARATOR = sanitizeErrorForDisplay(
 const linksOf = (err: unknown): string[] =>
   sanitizeErrorForDisplay(err).split(CAUSE_SEPARATOR);
 
-// The slow-operation warning is observability, NOT a security control: it tells a
+// The slow-operation notice is observability, NOT a security control: it tells a
 // watching operator that an operation is taking a while, and must stay entirely
 // outside the terminal-error paths so it can never alter a result. These tests pin
 // that contract -- it fires once at the threshold, reports observed progress where
 // supplied, and forwards the underlying settlement (value or rejection) unchanged.
 
-describe("withSlowOperationWarning", () => {
+describe("withSlowOperationNotice", () => {
   test("logs one info line at the threshold naming the operation, path, and elapsed time", async () => {
     vi.useFakeTimers();
     try {
       const info = vi.fn();
       // An operation that never settles on its own within the test window.
       const op = new Promise<string>(() => {});
-      void withSlowOperationWarning(op, {
+      void withSlowOperationNotice(op, {
         operation: "file write",
         path: "/dir/temp-x.tmp",
         log: { info },
@@ -67,7 +67,7 @@ describe("withSlowOperationWarning", () => {
     try {
       const info = vi.fn();
       const op = new Promise<string>(() => {});
-      void withSlowOperationWarning(op, {
+      void withSlowOperationNotice(op, {
         operation: "file read",
         path: "/dir/msg.json",
         log: { info },
@@ -83,17 +83,17 @@ describe("withSlowOperationWarning", () => {
     }
   });
 
-  test("defaults to SFTP_SLOW_OPERATION_WARNING_MS when no threshold is given", async () => {
+  test("defaults to SFTP_SLOW_OPERATION_NOTICE_MS when no threshold is given", async () => {
     vi.useFakeTimers();
     try {
       const info = vi.fn();
       const op = new Promise<string>(() => {});
-      void withSlowOperationWarning(op, {
+      void withSlowOperationNotice(op, {
         operation: "rename",
         path: "/dir/a to /dir/b",
         log: { info },
       });
-      await vi.advanceTimersByTimeAsync(SFTP_SLOW_OPERATION_WARNING_MS - 1);
+      await vi.advanceTimersByTimeAsync(SFTP_SLOW_OPERATION_NOTICE_MS - 1);
       expect(info).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(2);
       expect(info).toHaveBeenCalledTimes(1);
@@ -106,7 +106,7 @@ describe("withSlowOperationWarning", () => {
     vi.useFakeTimers();
     try {
       const info = vi.fn();
-      const wrapped = withSlowOperationWarning(Promise.resolve("done"), {
+      const wrapped = withSlowOperationNotice(Promise.resolve("done"), {
         operation: "delete",
         path: "/dir/x.json",
         log: { info },
@@ -129,7 +129,7 @@ describe("withSlowOperationWarning", () => {
       const op = new Promise<string>((resolve) => {
         resolveOp = resolve;
       });
-      const wrapped = withSlowOperationWarning(op, {
+      const wrapped = withSlowOperationNotice(op, {
         operation: "file write",
         path: "/dir/x.tmp",
         log: { info },
@@ -149,7 +149,7 @@ describe("withSlowOperationWarning", () => {
     try {
       const info = vi.fn();
       const failure = new Error("transport failed");
-      const wrapped = withSlowOperationWarning(Promise.reject(failure), {
+      const wrapped = withSlowOperationNotice(Promise.reject(failure), {
         operation: "delete",
         path: "/dir/x.json",
         log: { info },
@@ -170,7 +170,7 @@ describe("withSlowOperationWarning", () => {
     try {
       const info = vi.fn();
       const op = new Promise<string>(() => {});
-      void withSlowOperationWarning(op, {
+      void withSlowOperationNotice(op, {
         operation: "file read",
         path: "/dir/\x1b[31mEVIL.json",
         log: { info },

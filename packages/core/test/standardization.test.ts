@@ -2544,7 +2544,7 @@ describe("buildKeyStrings", () => {
     expect(built?.size).toBe(FAN_OUT_CANDIDATES_PER_ELEMENT + 1);
     expect(built?.has("NAME2019750716")).toBe(true);
     expect(warn.mock.calls[0][0]).toMatch(
-      /cross-product produced 21 key strings/,
+      /^row 0, key "[^"]*": produced 21 key strings\. When both parties receive output, a row this wide tells your partner more about it\. To narrow it, change the key in the agreed terms with 'alcove update', or the cleaning steps in your configuration\.$/,
     );
   });
 
@@ -2592,9 +2592,7 @@ describe("buildKeyStrings", () => {
       return buildKeyStrings(splittingKey, dataset, 0);
     });
     expect(built?.size).toBe(FAN_OUT_CANDIDATES_PER_ELEMENT + 1);
-    expect(warn.mock.calls[0][0]).toMatch(
-      /cross-product produced 21 key strings/,
-    );
+    expect(warn.mock.calls[0][0]).toMatch(/produced 21 key strings/);
   });
 
   test("an unlisted producer too wide to assemble refuses the run", () => {
@@ -2979,9 +2977,7 @@ describe("buildKeyStrings", () => {
     // row assembled every one of its key strings.
     expect(info).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toMatch(
-      /cross-product produced 1024 key strings/,
-    );
+    expect(warn.mock.calls[0][0]).toMatch(/produced 1024 key strings/);
   });
 
   test("one code unit past the byte cap refuses, and drops for a declared fan-out", () => {

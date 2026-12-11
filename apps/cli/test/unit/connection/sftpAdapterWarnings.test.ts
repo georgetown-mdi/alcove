@@ -18,7 +18,7 @@ import {
   midExchangeReconnectBudgetExhaustedError,
   partnerDropAtIdleBoundaryWarning,
   remainingMidExchangeRedials,
-  sessionRecoveredEphemeralWarning,
+  sessionRecoveredEphemeralNotice,
   sessionRecoveredHeldWarning,
   transitionWaitExpiredError,
   unreadableTransportLifecycleWarning,
@@ -70,8 +70,8 @@ const WARNING_BUILDERS: ReadonlyArray<
   readonly [string, (n: number) => string]
 > = [
   [
-    "sessionRecoveredEphemeralWarning",
-    (n) => sessionRecoveredEphemeralWarning(n),
+    "sessionRecoveredEphemeralNotice",
+    (n) => sessionRecoveredEphemeralNotice(n),
   ],
   ["sessionRecoveredHeldWarning", (n) => sessionRecoveredHeldWarning(n, 3)],
   [
@@ -224,14 +224,14 @@ describe("the remaining-redials reading", () => {
 
 describe("the recovered-session line, connection-per-poll", () => {
   test("counts the sessions lost, singular at one", () => {
-    expect(sessionRecoveredEphemeralWarning(1)).toContain(
+    expect(sessionRecoveredEphemeralNotice(1)).toContain(
       "was transparently re-dialed (1 session lost to the partner so far this " +
         "exchange); the exchange continues.",
     );
   });
 
   test("pluralizes them past one", () => {
-    expect(sessionRecoveredEphemeralWarning(4)).toContain(
+    expect(sessionRecoveredEphemeralNotice(4)).toContain(
       "was transparently re-dialed (4 sessions lost to the partner so far this " +
         "exchange); the exchange continues.",
     );
@@ -240,7 +240,7 @@ describe("the recovered-session line, connection-per-poll", () => {
   test("treats the re-dial as this mode working, uncharged and unbudgeted", () => {
     // The split from the held-session line: same drop, different cause, remedy
     // and bound, so neither line's reading appears in the other.
-    const message = sessionRecoveredEphemeralWarning(1);
+    const message = sessionRecoveredEphemeralNotice(1);
     expect(message).toContain(
       "The rendezvous case needs nothing from you: the re-dial is this mode " +
         "working and the exchange survives the cap.",

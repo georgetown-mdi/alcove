@@ -1309,9 +1309,14 @@ describe("warnUnsupportedFileSyncFlags", () => {
 
 // --- warnUnsupportedWebRTCServerFlags ----------------------------------------
 
+function collectInfo(): { info: (m: string) => void; messages: string[] } {
+  const messages: string[] = [];
+  return { info: (m: string) => messages.push(m), messages };
+}
+
 describe("warnUnsupportedWebRTCServerFlags", () => {
-  test("webrtc warns once per flag set", () => {
-    const both = collectWarnings();
+  test("webrtc logs once per flag set", () => {
+    const both = collectInfo();
     warnUnsupportedWebRTCServerFlags(
       "webrtc",
       { serverPort: 9000, serverUsername: "alice" },
@@ -1326,7 +1331,7 @@ describe("warnUnsupportedWebRTCServerFlags", () => {
     expect(both.messages.join("")).not.toContain("alice");
     expect(both.messages.join("")).not.toContain("9000");
 
-    const onlyPort = collectWarnings();
+    const onlyPort = collectInfo();
     warnUnsupportedWebRTCServerFlags(
       "webrtc",
       { serverPort: 9000 },
@@ -1335,7 +1340,7 @@ describe("warnUnsupportedWebRTCServerFlags", () => {
     );
     expect(onlyPort.messages).toHaveLength(1);
 
-    const neither = collectWarnings();
+    const neither = collectInfo();
     warnUnsupportedWebRTCServerFlags("webrtc", {}, neither, "url");
     expect(neither.messages).toHaveLength(0);
   });
@@ -1345,7 +1350,7 @@ describe("warnUnsupportedWebRTCServerFlags", () => {
     // the wrong thing: a caller running a configuration has no URL to be told its
     // port comes from, and telling it to author a config and run 'alcove
     // exchange' is the command it already is.
-    const fromUrl = collectWarnings();
+    const fromUrl = collectInfo();
     warnUnsupportedWebRTCServerFlags(
       "webrtc",
       { serverPort: 9000, serverUsername: "alice" },
@@ -1355,7 +1360,7 @@ describe("warnUnsupportedWebRTCServerFlags", () => {
     expect(fromUrl.messages[0]).toContain("ws:// or wss:// URL");
     expect(fromUrl.messages[1]).toContain("alcove exchange");
 
-    const fromConfiguration = collectWarnings();
+    const fromConfiguration = collectInfo();
     warnUnsupportedWebRTCServerFlags(
       "webrtc",
       { serverPort: 9000, serverUsername: "alice" },
@@ -1383,7 +1388,7 @@ describe("warnUnsupportedWebRTCServerFlags", () => {
       serverKeyboardInteractive: true,
       serverHostKeyFingerprint: `SHA256:${"A".repeat(43)}`,
     } as const;
-    const log = collectWarnings();
+    const log = collectInfo();
     warnUnsupportedWebRTCServerFlags("webrtc", secrets, log, "url");
     expect(log.messages).toHaveLength(5);
     for (const flag of [
@@ -1399,7 +1404,7 @@ describe("warnUnsupportedWebRTCServerFlags", () => {
       if (typeof value === "string") expect(rendered).not.toContain(value);
 
     // The negated boolean form asks for the default, not for a dropped setting.
-    const negated = collectWarnings();
+    const negated = collectInfo();
     warnUnsupportedWebRTCServerFlags(
       "webrtc",
       { serverKeyboardInteractive: false },
@@ -1409,35 +1414,39 @@ describe("warnUnsupportedWebRTCServerFlags", () => {
     expect(negated.messages).toHaveLength(0);
   });
 
-  test("the credential line claims silence for the flags, not for the channel", () => {
-    // What the dropped flag values do is the claim this line can make: they are
-    // neither used nor echoed. What the channel does is not -- a connection
-    // holding a `server.key` sends it to the coordination server as part of the
-    // request it authorizes -- so the line states that rather than a blanket
-    // "no credential of any kind is sent", which is false on a keyed connection
-    // and is read by a caller running exactly one.
-    for (const source of ["url", "configuration"] as const) {
-      const log = collectWarnings();
-      warnUnsupportedWebRTCServerFlags(
-        "webrtc",
-        { serverPassword: "hunter2" },
-        log,
-        source,
-      );
-      expect(log.messages).toHaveLength(1);
-      const message = log.messages[0];
-      expect(message).toContain("neither used nor echoed");
-      expect(message).toContain("`server.key`");
-      expect(message).toContain("sent to that server");
-      expect(message).not.toContain("no credential of any kind");
-    }
+  test("the credential line names where the coordination server's key is set", () => {
+    const fromConfiguration = collectInfo();
+    warnUnsupportedWebRTCServerFlags(
+      "webrtc",
+      { serverPassword: "hunter2" },
+      fromConfiguration,
+      "configuration",
+    );
+    expect(fromConfiguration.messages).toEqual([
+      "--server-password has no effect on the webrtc channel and is ignored. " +
+        "A coordination server's API key is set as connection.server.key in " +
+        "the configuration.",
+    ]);
+
+    const fromUrl = collectInfo();
+    warnUnsupportedWebRTCServerFlags(
+      "webrtc",
+      { serverPassword: "hunter2" },
+      fromUrl,
+      "url",
+    );
+    expect(fromUrl.messages).toEqual([
+      "--server-password has no effect on the webrtc channel and is ignored. " +
+        "For a coordination server that needs a key, author `channel: " +
+        "webrtc` (with `server.key`) in alcove.yaml and run 'alcove exchange'.",
+    ]);
   });
 
-  test("the file-sync channels never warn", () => {
+  test("the file-sync channels log nothing", () => {
     // Every one of these is applied on sftp, and the messages' wording (a
     // coordination server and its API key) fits no other channel.
     for (const channel of ["sftp", "filedrop"] as const) {
-      const log = collectWarnings();
+      const log = collectInfo();
       warnUnsupportedWebRTCServerFlags(
         channel,
         {

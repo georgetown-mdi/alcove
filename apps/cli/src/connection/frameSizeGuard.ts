@@ -66,7 +66,7 @@ export interface CappedSink {
   /**
    * Total bytes received from the server so far (the running count the cap is
    * checked against, including any counted-but-not-retained over-cap tail). Read
-   * by the slow-operation warning as the cheap observed-progress signal for a
+   * by the slow-operation notice as the cheap observed-progress signal for a
    * `get` that is taking a long time; it is observability only and never gates
    * the size or liveness bounds.
    */

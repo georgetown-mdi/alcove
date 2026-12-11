@@ -217,24 +217,21 @@ export const DEFAULT_CHANNEL_OPEN_TIMEOUT_MS = 30_000;
  */
 export const WERIFT_BUILT_IN_STUN_URI = "stun:stun.l.google.com:19302";
 
-/** What a run with no `stun` url discloses, shared by both warnings that give it. */
-const BUILT_IN_STUN_USE =
-  `the built-in default (${WERIFT_BUILT_IN_STUN_URI}) will be used to ` +
-  "discover this host's public address. That address, and the fact of a " +
-  "session, are disclosed to that server; no exchange content is.";
-
 /** The warning line emitted when no ICE servers are configured (see below). */
 export const NO_ICE_SERVERS_WARNING =
-  `no ICE servers are configured for this webrtc connection, so ${BUILT_IN_STUN_USE} ` +
-  "Set `stun` on the connection to use your own server instead, or set a " +
-  "single unreachable `stun` entry to gather host candidates only, which " +
-  "costs about five seconds of gathering and works only where both parties " +
-  "share a network. Setting `turn` alone still uses the built-in default.";
+  `No stun server is set, so the built-in default (${WERIFT_BUILT_IN_STUN_URI}) ` +
+  "learns this host's public address and that a session took place. Set " +
+  "stun to use your own.";
 
-/** {@link NO_ICE_SERVERS_WARNING}'s disclosure and its advice to set `stun`. */
+/**
+ * The built-in default's disclosure and the advice to set `stun`, as
+ * {@link relaysLeftOutWarning} gives it.
+ */
 const BUILT_IN_STUN_DISCLOSURE =
-  `With no \`stun\` url listed, ${BUILT_IN_STUN_USE} ` +
-  "Set `stun` on the connection to use your own server instead.";
+  `With no \`stun\` url listed, the built-in default (${WERIFT_BUILT_IN_STUN_URI}) ` +
+  "will be used to discover this host's public address. That address, and " +
+  "the fact of a session, are disclosed to that server; no exchange content " +
+  "is. Set `stun` on the connection to use your own server instead.";
 
 /**
  * The warning line for a run whose every TURN url `allowed_relays` left out,
@@ -256,7 +253,7 @@ export function relaysLeftOutWarning(
 }
 
 /** The info line logged when the signaling socket is plaintext (see below). */
-export const PLAINTEXT_SIGNALING_WARNING =
+export const PLAINTEXT_SIGNALING_NOTICE =
   "this webrtc connection sets `secure: false`, so signaling runs over a " +
   "plain `ws:` socket: the rendezvous ids derived from the invitation " +
   "secret, both parties' session descriptions, and the candidate addresses " +
@@ -612,7 +609,7 @@ export function brokerLocationFromConnection(
   if (moved === "path") throw new UsageError(WEBRTC_BROKER_PATH_REFUSED);
   // Past the refusals, so a connection that fails to resolve at all gets its
   // refusal alone rather than a line about a socket nothing will dial.
-  if (!secure) inform(PLAINTEXT_SIGNALING_WARNING);
+  if (!secure) inform(PLAINTEXT_SIGNALING_NOTICE);
   return {
     host: server.host,
     port: server.port ?? (secure ? 443 : 80),
