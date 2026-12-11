@@ -4,6 +4,7 @@ import {
   MANAGED_INPUT_FILE_NAME,
   ManagedInputFileMissingError,
   acquireManagedInput,
+  requestRunInputPermission,
 } from "@psi/managed/managedInputHandle";
 import {
   writeResultsToWorkingDirectory,
@@ -277,6 +278,60 @@ describe("the permission an attended run's input read asks for", () => {
       permission.layer,
     );
     expect(permission.calls).toEqual(["query read"]);
+  });
+
+  test("can be asked at the press, ahead of the run, which then reads under that grant without asking again", async () => {
+    const entries = new Map([[MANAGED_INPUT_FILE_NAME, "ssn\n"]]);
+    const folder = fakeFolder("Riverbend exchange", entries);
+    const permission = statefulPermission("granted");
+    const source = {
+      kind: "folder" as const,
+      directory: folder.handle,
+      attendance: "attended" as const,
+    };
+
+    await requestRunInputPermission(source, permission.layer);
+    expect(permission.calls).toEqual(["query readwrite", "request readwrite"]);
+    expect(folder.lookups).toEqual([]);
+
+    await acquireManagedInput(source, permission.layer);
+    expect(permission.calls).toEqual([
+      "query readwrite",
+      "request readwrite",
+      "query readwrite",
+    ]);
+  });
+
+  test("asked at the press, resolves on a refusal, leaving the run to report it", async () => {
+    const folder = fakeFolder(
+      "Riverbend exchange",
+      new Map([[MANAGED_INPUT_FILE_NAME, "ssn\n"]]),
+    );
+    const permission = statefulPermission("denied");
+
+    await expect(
+      requestRunInputPermission(
+        { kind: "folder", directory: folder.handle, attendance: "attended" },
+        permission.layer,
+      ),
+    ).resolves.toBeUndefined();
+    expect(permission.calls).toEqual(["query readwrite", "request readwrite"]);
+  });
+
+  test("asked at the press, makes no request for a chosen file, an unattended run, or no source", async () => {
+    const folder = fakeFolder("Riverbend exchange", new Map());
+    const permission = statefulPermission("granted");
+
+    await requestRunInputPermission(
+      { kind: "file", file: new File(["ssn\n"], "input.csv") },
+      permission.layer,
+    );
+    await requestRunInputPermission(
+      { kind: "folder", directory: folder.handle, attendance: "unattended" },
+      permission.layer,
+    );
+    await requestRunInputPermission(undefined, permission.layer);
+    expect(permission.calls).toEqual([]);
   });
 });
 

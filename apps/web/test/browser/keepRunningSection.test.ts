@@ -89,6 +89,7 @@ function readings(
   return {
     isInstalledRuntime: () => installed,
     isOnline: () => signaling !== "offline",
+    isOnlineByRequests: () => signaling !== "offline",
     pageProtocol: () => window.location.protocol,
     probeSignalingServer: () => Promise.resolve(signaling === "answered"),
     requestOwnOrigin: () => Promise.resolve("reached"),

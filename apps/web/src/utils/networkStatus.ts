@@ -103,11 +103,20 @@ export function subscribeOnlineByRequests(listener: () => void): () => void {
 
 /** One {@link requestOwnOrigin}, recorded: whether a run may start. With the
  * browser reporting no network it makes no request; a timeout lets the run
- * start and report its own failure. */
-export async function ownOriginAllowsRun(): Promise<boolean> {
+ * start and report its own failure.
+ *
+ * `alongside` is the run's first step that needs the click's transient
+ * activation, such as a folder permission prompt: it starts at the same time
+ * as the request rather than after it, and the answer waits for both. Its
+ * failure is the run's own to report, so it does not refuse the run. */
+export async function ownOriginAllowsRun(
+  alongside: () => Promise<unknown> = () => Promise.resolve(),
+): Promise<boolean> {
   if (!isOnline()) return false;
+  const step = alongside().catch(() => undefined);
   const reach = await requestOwnOrigin();
   if (reach !== "noAnswer") recordNetworkReached(reach === "reached");
+  await step;
   return reach !== "networkError";
 }
 

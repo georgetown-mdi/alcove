@@ -244,6 +244,26 @@ async function secureInputReadPermission(
   await ensureHandlePermission(directory, "attended", "readwrite", permission);
 }
 
+/**
+ * Ask now for the grant an attended run's input read from the working folder
+ * needs, ahead of the run itself: the Run click calls it before anything it
+ * waits on, since Chrome shows the prompt only inside that click's
+ * transient-activation window. The run's own read then finds the grant in
+ * place. Resolves whatever the answer: a refusal is the run's input failure to
+ * report. Any other source has no prompt to make.
+ */
+export async function requestRunInputPermission(
+  source: ManagedInputSource | undefined,
+  permission: HandlePermissionQuery = browserHandlePermission,
+): Promise<void> {
+  if (source?.kind !== "folder" || source.attendance !== "attended") return;
+  await secureInputReadPermission(
+    source.directory,
+    "attended",
+    permission,
+  ).catch(() => undefined);
+}
+
 /** A read input for one run: the `File` read at run start
  * (never retained across runs), its parsed CSV rows, and its column names -- what
  * the column-shape guard and the exchange consume. The rows ride the same parse

@@ -6,6 +6,7 @@ import {
 } from "@psi/managed/managedInputHandle";
 import {
   isOnline,
+  isOnlineByRequests,
   recordNetworkReached,
   requestOwnOrigin,
 } from "@utils/networkStatus";
@@ -163,6 +164,9 @@ export async function checkWorkingFolder(
 export interface ReadinessCheckDependencies {
   isInstalledRuntime: () => boolean;
   isOnline: () => boolean;
+  /** The status that holds the page's Run button: the browser's signal and
+   * what requests to this page's own server found. */
+  isOnlineByRequests: () => boolean;
   /** This page's protocol, which decides the scheme and default port. */
   pageProtocol: () => string;
   probeSignalingServer: (address: SignalingAddress) => Promise<boolean>;
@@ -179,6 +183,7 @@ export interface ReadinessCheckDependencies {
 export const browserReadinessCheck: ReadinessCheckDependencies = {
   isInstalledRuntime,
   isOnline,
+  isOnlineByRequests,
   pageProtocol: () => window.location.protocol,
   probeSignalingServer: (address) => probeSignalingServer(address),
   requestOwnOrigin: () => requestOwnOrigin(),
@@ -213,7 +218,8 @@ async function checkRecordSignaling(
 
 /** Run every readiness check for the saved exchange `record`. Only a webrtc
  * exchange's runs reach a coordination server, so only its check probes one;
- * any other exchange's check reports only an offline computer. */
+ * any other exchange's check reports only an offline computer, read from the
+ * status that holds the Run button so the two agree. */
 export async function runReadinessCheck(
   record: ReadinessRecord,
   dependencies: ReadinessCheckDependencies = browserReadinessCheck,
@@ -222,7 +228,7 @@ export async function runReadinessCheck(
     dependencies.checkWorkingFolder(record.workingDirectoryHandle),
     record.exchangeFile.connection.channel === "webrtc"
       ? checkRecordSignaling(record, dependencies)
-      : dependencies.isOnline()
+      : dependencies.isOnlineByRequests()
         ? undefined
         : ("offline" as const),
   ]);

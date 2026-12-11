@@ -46,19 +46,25 @@ export function useOnlineStatusByRequests(): boolean {
 
 /**
  * `action`, started only once `ownOriginAllowsRun` in
- * `apps/web/src/utils/networkStatus.ts` lets it: `start` makes that request
- * and `checking` is true while it is out. Nothing starts after unmount.
+ * `apps/web/src/utils/networkStatus.ts` lets it: `start` makes that request,
+ * with `alongside` started in the same click, and `checking` is true until
+ * both have settled. Nothing starts after unmount.
  */
-export function useActionAfterNetworkCheck(action: () => void): {
+export function useActionAfterNetworkCheck(
+  action: () => void,
+  alongside?: () => Promise<unknown>,
+): {
   start: () => void;
   checking: boolean;
 } {
   const [checking, setChecking] = useState(false);
   const latestAction = useRef(action);
+  const latestAlongside = useRef(alongside);
   const checkingRef = useRef(false);
   const mounted = useRef(false);
   useEffect(() => {
     latestAction.current = action;
+    latestAlongside.current = alongside;
   });
   useEffect(() => {
     mounted.current = true;
@@ -70,7 +76,7 @@ export function useActionAfterNetworkCheck(action: () => void): {
     if (checkingRef.current) return;
     checkingRef.current = true;
     setChecking(true);
-    void ownOriginAllowsRun().then((allowed) => {
+    void ownOriginAllowsRun(latestAlongside.current).then((allowed) => {
       checkingRef.current = false;
       if (!mounted.current) return;
       setChecking(false);

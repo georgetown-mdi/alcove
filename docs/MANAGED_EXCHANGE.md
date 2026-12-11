@@ -279,11 +279,14 @@ entries stay open, since reading an invitation and writing an exchange file for
 the command line reach no partner.
 
 Safari keeps reporting a network with the Wi-Fi off, so an exchange's page also
-asks this app's own server for one small file, `/robots.txt`, sending no data:
-when **Run exchange** is pressed, every 15 seconds while the page is visible, and
-at once when the page comes back into view. When that request fails, **Run
-exchange** is held with the offline reason, and the pressed run does not start.
-The next request that gets through releases the hold.
+asks this app's own server for one small file, sending no data:
+when **Run exchange** is pressed, regularly while the page is visible, and
+at once when the page comes back into view or the window regains focus. When
+that request fails, **Run exchange** is held with the offline reason, and the
+pressed run does not start.
+The next request that gets through releases the hold. The file and the
+interval: [The offline reading on an exchange's
+page](spec/MANAGED_EXCHANGE_SCHEDULE.md#the-offline-reading-on-an-exchanges-page).
 
 Every screen is cached each time the app loads with a connection, so all of them
 open offline afterwards. A screen whose code is still missing says so: open it

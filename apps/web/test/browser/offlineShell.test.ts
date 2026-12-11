@@ -284,7 +284,15 @@ describe("the run action while the browser reports a network no request reaches"
     app.render(createElement(ManagedRunSurface, { id: created.id }));
     await expect.element(runButton()).toBeEnabled();
 
-    ownOrigin.reaches = false;
+    // The network goes at the press itself, so no background request made
+    // while the click is being delivered can disable the button first.
+    window.addEventListener(
+      "click",
+      () => {
+        ownOrigin.reaches = false;
+      },
+      { capture: true, once: true },
+    );
     await runButton().click();
 
     await expect.element(offlineSentence()).toBeInTheDocument();

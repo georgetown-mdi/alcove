@@ -137,6 +137,78 @@ describe("ownOriginAllowsRun", () => {
     await expect(ownOriginAllowsRun()).resolves.toBe(false);
     expect(fetchFile).not.toHaveBeenCalled();
   });
+
+  /** A `fetch` that stays out until the test settles it. */
+  function stubPendingFetch() {
+    const pending: { settle?: (reaches: boolean) => void } = {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve, reject) => {
+            pending.settle = (reaches) => {
+              if (reaches) resolve(new Response("User-agent: *"));
+              else reject(new TypeError("Load failed"));
+            };
+          }),
+      ),
+    );
+    return pending;
+  }
+
+  test("starts the step alongside before the request answers, so a request still out holds no prompt back", async () => {
+    const pending = stubPendingFetch();
+    const step = vi.fn(() => Promise.resolve());
+
+    const allowed = ownOriginAllowsRun(step);
+
+    expect(step).toHaveBeenCalledTimes(1);
+    expect(pending.settle).toBeDefined();
+    pending.settle?.(true);
+    await expect(allowed).resolves.toBe(true);
+  });
+
+  test("a network error after the step answers starts no run and records offline", async () => {
+    const pending = stubPendingFetch();
+    const order: Array<string> = [];
+    const allowed = ownOriginAllowsRun(() => {
+      order.push("permission asked");
+      return Promise.resolve().then(() => order.push("permission answered"));
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    order.push("request failed");
+    pending.settle?.(false);
+
+    await expect(allowed).resolves.toBe(false);
+    expect(order).toEqual([
+      "permission asked",
+      "permission answered",
+      "request failed",
+    ]);
+    expect(isOnlineByRequests()).toBe(false);
+  });
+
+  test("waits for the step before it answers, and a failed step does not refuse the run", async () => {
+    stubOwnOriginFetch().answer.reaches = true;
+    let answerStep: (() => void) | undefined;
+    let settled = false;
+    const allowed = ownOriginAllowsRun(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          answerStep = () => reject(new Error("permission refused"));
+        }),
+    );
+    void allowed.then(() => {
+      settled = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(settled).toBe(false);
+
+    answerStep?.();
+    await expect(allowed).resolves.toBe(true);
+    expect(isOnlineByRequests()).toBe(true);
+  });
 });
 
 describe("watchOwnOrigin", () => {

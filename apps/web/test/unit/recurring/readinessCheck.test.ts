@@ -183,6 +183,7 @@ describe("runReadinessCheck", () => {
   const readings = {
     isInstalledRuntime: () => true,
     isOnline: () => true,
+    isOnlineByRequests: () => true,
     pageProtocol: () => "https:",
     probeSignalingServer: () => Promise.resolve(true),
     requestOwnOrigin: () => Promise.resolve("reached" as const),
@@ -307,25 +308,27 @@ describe("runReadinessCheck", () => {
     },
   );
 
+  const sftpRecord = (side: "inviter" | "acceptor"): ReadinessRecord => ({
+    side,
+    label: "Riverbend quarterly",
+    exchangeFile: composeManagedExchangeFile({
+      connection: {
+        channel: "sftp",
+        server: {
+          host: "sftp.example.org",
+          path: "/exchange",
+          username: "exchange",
+        },
+      },
+      linkageTerms: getDefaultLinkageTerms("County Health Dept"),
+    }),
+  });
+
   test.each(["inviter", "acceptor"] as const)(
     "an %s record that runs over SFTP reports no coordination server, probes nothing, and reports an offline computer",
     async (side) => {
       const probe = vi.fn(() => Promise.resolve(true));
-      const record: ReadinessRecord = {
-        side,
-        label: "Riverbend quarterly",
-        exchangeFile: composeManagedExchangeFile({
-          connection: {
-            channel: "sftp",
-            server: {
-              host: "sftp.example.org",
-              path: "/exchange",
-              username: "exchange",
-            },
-          },
-          linkageTerms: getDefaultLinkageTerms("County Health Dept"),
-        }),
-      };
+      const record = sftpRecord(side);
       const report = await runReadinessCheck(record, {
         ...readings,
         probeSignalingServer: probe,
@@ -340,6 +343,7 @@ describe("runReadinessCheck", () => {
       const offline = await runReadinessCheck(record, {
         ...readings,
         isOnline: () => false,
+        isOnlineByRequests: () => false,
         probeSignalingServer: probe,
       });
       expect(offline.signaling).toBe("offline");
@@ -347,6 +351,22 @@ describe("runReadinessCheck", () => {
       expect(probe).not.toHaveBeenCalled();
     },
   );
+
+  test("an SFTP record reads offline from the status that holds Run exchange, while the browser reports a network", async () => {
+    const ownOrigin = vi.fn(() => Promise.resolve("reached" as const));
+    recordNetworkReached(false);
+    const report = await runReadinessCheck(sftpRecord("acceptor"), {
+      ...readings,
+      isOnline: () => true,
+      isOnlineByRequests,
+      requestOwnOrigin: ownOrigin,
+    });
+    expect(report.signaling).toBe("offline");
+    expect(readinessLines(report).at(-1)?.message).toBe(
+      "This computer is offline. Connect it to a network before the window opens.",
+    );
+    expect(ownOrigin).not.toHaveBeenCalled();
+  });
 });
 
 describe("the server the readiness check probes", () => {
