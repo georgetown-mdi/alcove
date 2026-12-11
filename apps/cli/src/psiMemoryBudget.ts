@@ -420,7 +420,7 @@ export function checkSinglePassPartnerMemory(params: {
   psiBackend: PsiBackend;
   allowShortfall: boolean;
   availableBytes: number;
-  log: { warn: (message: string) => void };
+  log: { info: (message: string) => void };
   onShortfallWarning: (message: string) => void;
 }): void {
   const { size, availableBytes, log } = params;
@@ -483,7 +483,7 @@ export function checkSinglePassPartnerMemory(params: {
   const minutes = Math.ceil(
     ((slots / 1_000_000) * SINGLE_PASS_WORST_SECONDS_PER_MILLION_SLOTS) / 60,
   );
-  log.warn(
+  log.info(
     `your partner declared ${formatCount(size.partnerValueSlots)} value slots, ` +
       `so it can test up to that many values against yours; at worst this run ` +
       `needs about ${gigabytes(slots * SINGLE_PASS_WORST_BYTES_PER_SLOT)} of ` +

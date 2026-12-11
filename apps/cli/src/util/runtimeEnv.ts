@@ -76,7 +76,6 @@ export function formatRuntimeEnv(snapshot: RuntimeEnvSnapshot): string {
 /** The subset of a logger {@link logRuntimeEnv} writes to. */
 interface BannerLogger {
   debug(message: string): void;
-  warn(message: string): void;
 }
 
 /**
@@ -84,7 +83,7 @@ interface BannerLogger {
  * at debug level; a run short of memory states its memory figures at info
  * level in its memory statement (`checkPsiMemoryBudget`). Reading the runtime
  * globals is best-effort: should it ever throw, the failure is reported at
- * warn level and swallowed rather than propagated, because this banner only
+ * debug level and swallowed rather than propagated, because this banner only
  * annotates the exchange log and must never be able to abort the exchange it
  * precedes. The reader is a parameter so the failure path can be exercised
  * from a test without mocking process/os/v8.
@@ -98,7 +97,7 @@ export function logRuntimeEnv(
     banner = formatRuntimeEnv(read());
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    log.warn(`runtime: environment probe failed (${reason})`);
+    log.debug(`runtime: environment probe failed (${reason})`);
     return;
   }
   log.debug(banner);

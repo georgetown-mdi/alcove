@@ -449,32 +449,46 @@ const VERIFIED_INCOMING_CHECKS = {
   dtls: { protocolVersions: ["1.2", "1.3"] },
 };
 
-test("a configured list is passed through verbatim, with no warning", () => {
+/** A notices sink for {@link buildPeerConfiguration} that keeps each level. */
+function recordedNotices() {
   const warnings: Array<string> = [];
+  const infos: Array<string> = [];
+  return {
+    warnings,
+    infos,
+    notices: {
+      warn: (m: string) => warnings.push(m),
+      info: (m: string) => infos.push(m),
+    },
+  };
+}
+
+test("a configured list is passed through verbatim, with nothing logged", () => {
+  const { warnings, infos, notices } = recordedNotices();
   const iceServers = [
     { urls: ["stun:stun.example:3478"] },
     { urls: "turn:relay.example:3478", username: "u", credential: "c" },
   ];
-  expect(buildPeerConfiguration(iceServers, (m) => warnings.push(m))).toEqual({
+  expect(buildPeerConfiguration(iceServers, notices)).toEqual({
     iceServers,
     ...VERIFIED_INCOMING_CHECKS,
   });
   expect(warnings).toEqual([]);
+  expect(infos).toEqual([]);
 });
 
 test.each([
   ["no list at all", undefined],
   ["an empty list", []],
 ])("%s warns and leaves the built-in default selected", (_label, servers) => {
-  const warnings: Array<string> = [];
-  const configuration = buildPeerConfiguration(servers, (m) =>
-    warnings.push(m),
-  );
+  const { warnings, infos, notices } = recordedNotices();
+  const configuration = buildPeerConfiguration(servers, notices);
   // An empty list is NOT passed through: to werift an empty `iceServers` and an
   // absent one both mean "use the built-in default", so omitting it keeps the
   // two from looking different when they are not.
   expect(configuration).toEqual(VERIFIED_INCOMING_CHECKS);
   expect(warnings).toEqual([NO_ICE_SERVERS_WARNING]);
+  expect(infos).toEqual([]);
 });
 
 test("the warning names the default, what it discloses, and how to override", () => {
@@ -502,18 +516,16 @@ test.each([
 ])(
   "%s after allowed_relays emptied the TURN list warns once, naming the setting",
   (_label, servers) => {
-    const warnings: Array<string> = [];
+    const { warnings, infos, notices } = recordedNotices();
     const leftOut = [
       "turn:relay-a.example.org",
       "turns:relay-b.example.org:443",
     ];
-    const configuration = buildPeerConfiguration(
-      servers,
-      (m) => warnings.push(m),
-      leftOut,
-    );
+    const configuration = buildPeerConfiguration(servers, notices, leftOut);
     expect(configuration).toEqual(VERIFIED_INCOMING_CHECKS);
+    // The line holds the built-in default's disclosure, so it stays a warning.
     expect(warnings).toEqual([relaysLeftOutWarning(leftOut, true)]);
+    expect(infos).toEqual([]);
     expect(warnings[0]).not.toBe(NO_ICE_SERVERS_WARNING);
     expect(warnings[0]).not.toContain(NO_ICE_SERVERS_WARNING);
     expect(warnings[0]).toContain(
@@ -538,31 +550,32 @@ test("the allowed_relays warning escapes the urls it lists", () => {
   );
 });
 
-test("an emptied TURN list beside a stun url warns once, without the built-in default's disclosure", () => {
-  const warnings: Array<string> = [];
+test("an emptied TURN list beside a stun url logs once at info, without the built-in default's disclosure", () => {
+  const { warnings, infos, notices } = recordedNotices();
   const iceServers = [{ urls: ["stun:stun.example:3478"] }];
   const leftOut = ["turn:relay.example.org"];
-  expect(
-    buildPeerConfiguration(iceServers, (m) => warnings.push(m), leftOut),
-  ).toEqual({ iceServers, ...VERIFIED_INCOMING_CHECKS });
-  expect(warnings).toEqual([relaysLeftOutWarning(leftOut)]);
-  expect(warnings[0]).toContain("connection.allowed_relays");
-  expect(warnings[0]).not.toContain(WERIFT_BUILT_IN_STUN_URI);
-  expect(warnings[0]).not.toContain("public address");
+  expect(buildPeerConfiguration(iceServers, notices, leftOut)).toEqual({
+    iceServers,
+    ...VERIFIED_INCOMING_CHECKS,
+  });
+  expect(warnings).toEqual([]);
+  expect(infos).toEqual([relaysLeftOutWarning(leftOut)]);
+  expect(infos[0]).toContain("connection.allowed_relays");
+  expect(infos[0]).not.toContain(WERIFT_BUILT_IN_STUN_URI);
+  expect(infos[0]).not.toContain("public address");
 });
 
-test("a list that keeps a TURN url warns nothing though allowed_relays left another out", () => {
-  const warnings: Array<string> = [];
+test("a list that keeps a TURN url logs nothing though allowed_relays left another out", () => {
+  const { warnings, infos, notices } = recordedNotices();
   const iceServers = [
     { urls: ["stun:stun.example:3478"] },
     { urls: "turn:relay.example:3478", username: "u", credential: "c" },
   ];
   expect(
-    buildPeerConfiguration(iceServers, (m) => warnings.push(m), [
-      "turn:relay.example.org",
-    ]),
+    buildPeerConfiguration(iceServers, notices, ["turn:relay.example.org"]),
   ).toEqual({ iceServers, ...VERIFIED_INCOMING_CHECKS });
   expect(warnings).toEqual([]);
+  expect(infos).toEqual([]);
 });
 
 // --- what the run hands werift ----------------------------------------------
@@ -688,14 +701,14 @@ test.each([
 
 // --- plaintext signaling ----------------------------------------------------
 
-test("a plaintext broker warns and still resolves to a dialable location", () => {
+test("a plaintext broker is logged and still resolves to a dialable location", () => {
   const warnings: Array<string> = [];
   const location = brokerLocationFromConnection(
     { host: "127.0.0.1", port: 9000, secure: false },
     (message) => warnings.push(message),
   );
-  // Warn and guide: plaintext is the operator's own choice, and a broker on the
-  // same machine is what it is for, so the location is still returned whole.
+  // Plaintext is the operator's own choice, and a broker on the same machine
+  // is what it is for, so the location is still returned whole.
   expect(location).toEqual({
     host: "127.0.0.1",
     port: 9000,
@@ -732,7 +745,7 @@ test("a connection refused for shape warns about nothing", () => {
   expect(warnings).toEqual([]);
 });
 
-test("the warning names what is disclosed, the remedy, and the legitimate use", () => {
+test("the plaintext line names what is disclosed, the remedy, and the legitimate use", () => {
   expect(PLAINTEXT_SIGNALING_WARNING).toContain("`secure: false`");
   expect(PLAINTEXT_SIGNALING_WARNING).toContain("ws:");
   expect(PLAINTEXT_SIGNALING_WARNING).toContain("rendezvous ids");
@@ -741,7 +754,7 @@ test("the warning names what is disclosed, the remedy, and the legitimate use", 
   expect(PLAINTEXT_SIGNALING_WARNING).toContain("TLS");
   expect(PLAINTEXT_SIGNALING_WARNING).toContain("the default");
   expect(PLAINTEXT_SIGNALING_WARNING).toContain("same machine");
-  // And it must not overstate the disclosure: the parties authenticate each
-  // other over the data channel, which a plaintext signaling path does not reach.
-  expect(PLAINTEXT_SIGNALING_WARNING).toContain("No exchange content");
+  // It states what is disclosed, not what is not.
+  expect(PLAINTEXT_SIGNALING_WARNING).not.toContain("No exchange content");
+  expect(PLAINTEXT_SIGNALING_WARNING).not.toContain("end to end");
 });

@@ -56,6 +56,9 @@ const debugLines = (adapter: SSH2SFTPClientAdapter): string[] =>
 const warnLines = (adapter: SSH2SFTPClientAdapter): string[] =>
   adapterLog(adapter).warn.mock.calls.map((call: unknown[]) => call[0]);
 
+const infoLines = (adapter: SSH2SFTPClientAdapter): string[] =>
+  adapterLog(adapter).info.mock.calls.map((call: unknown[]) => call[0]);
+
 function connectedAdapter(options: { ephemeralSessions?: boolean } = {}) {
   const built = ephemeralClient(wrapperMethods());
   const adapter = new SSH2SFTPClientAdapter(options);
@@ -150,7 +153,8 @@ describe("the debug line naming an ssh2 member this build cannot reach", () => {
     await expect(adapter.delete("/remote/x.json")).rejects.toBeInstanceOf(
       TransportOperationStalledError,
     );
-    expect(warnLines(adapter)).toHaveLength(1);
+    expect(warnLines(adapter)).toEqual([]);
+    expect(infoLines(adapter)).toHaveLength(1);
     expect(debugLines(adapter)).toContain(
       missingMemberDebug("re-dialing", "client._sock.destroy()"),
     );
@@ -166,6 +170,7 @@ describe("the teardown warnings the terminal and the abandoned close share", () 
       degrade: (socket: Socket) => {
         delete socket.destroy;
       },
+      level: "info" as const,
       debug: missingMemberDebug(
         "closing from this side",
         "client._sock.destroy()",
@@ -178,6 +183,7 @@ describe("the teardown warnings the terminal and the abandoned close share", () 
           throw new Error("socket already destroyed");
         };
       },
+      level: "warn" as const,
       warn: FORCED_CLOSE_FAILED,
     },
     {
@@ -185,14 +191,29 @@ describe("the teardown warnings the terminal and the abandoned close share", () 
       degrade: (socket: Socket) => {
         socket.destroy = () => {};
       },
+      level: "warn" as const,
       warn: DESTROYED_NOT_CLOSED,
       debug: SOCKET_NOT_EXPOSED_DEBUG,
     },
   ];
 
+  const expectOneLine = (
+    adapter: SSH2SFTPClientAdapter,
+    level: "info" | "warn",
+    warn: string | undefined,
+  ): void => {
+    const [logged, other] =
+      level === "warn"
+        ? [warnLines(adapter), infoLines(adapter)]
+        : [infoLines(adapter), warnLines(adapter)];
+    expect(logged).toHaveLength(1);
+    expect(other).toEqual([]);
+    if (warn !== undefined) expect(logged).toEqual([warn]);
+  };
+
   test.each(degraded)(
     "the terminal close over $branch",
-    async ({ degrade, warn, debug }) => {
+    async ({ degrade, level, warn, debug }) => {
       vi.useFakeTimers();
       try {
         const { adapter, client, rawClient } = connectedAdapter();
@@ -202,8 +223,7 @@ describe("the teardown warnings the terminal and the abandoned close share", () 
         const closing = adapter.end().catch((e: unknown) => e);
         await vi.advanceTimersByTimeAsync(10_000);
         await closing;
-        expect(warnLines(adapter)).toHaveLength(1);
-        if (warn !== undefined) expect(warnLines(adapter)).toEqual([warn]);
+        expectOneLine(adapter, level, warn);
         if (debug !== undefined) expect(debugLines(adapter)).toContain(debug);
       } finally {
         vi.useRealTimers();
@@ -213,7 +233,7 @@ describe("the teardown warnings the terminal and the abandoned close share", () 
 
   test.each(degraded)(
     "the abandoned teardown's close over $branch",
-    async ({ degrade, warn, debug }) => {
+    async ({ degrade, level, warn, debug }) => {
       const { adapter, rawClient } = connectedAdapter();
       await adapter.connect({ host: "h", maxReconnectAttempts: 0 });
       degrade(rawClient._sock as Socket);
@@ -221,8 +241,7 @@ describe("the teardown warnings the terminal and the abandoned close share", () 
       const internals = adapter as any;
       internals.session.beginClose();
       internals.forceCloseAbandonedTeardown();
-      expect(warnLines(adapter)).toHaveLength(1);
-      if (warn !== undefined) expect(warnLines(adapter)).toEqual([warn]);
+      expectOneLine(adapter, level, warn);
       if (debug !== undefined) expect(debugLines(adapter)).toContain(debug);
     },
   );
@@ -270,7 +289,7 @@ describe("the keepalive", () => {
       );
       expect(realPath).toHaveBeenCalledWith(".");
       expect(opStarted).not.toHaveBeenCalled();
-      expect(warnLines(adapter)).toEqual([]);
+      expect(infoLines(adapter)).toEqual([]);
     } finally {
       vi.useRealTimers();
     }
@@ -333,7 +352,7 @@ const roundTrips = [
 
 describe("a single-round-trip operation", () => {
   test.each(roundTrips)(
-    "$operation is tracked, warned on when slow, and bounded by the deadline",
+    "$operation is tracked, reported when slow, and bounded by the deadline",
     async ({ operation, response, path, client, run }) => {
       vi.useFakeTimers();
       try {
@@ -344,9 +363,9 @@ describe("a single-round-trip operation", () => {
         expect(call).toHaveBeenCalledOnce();
         expect(opStarted).toHaveBeenCalledOnce();
         await vi.advanceTimersByTimeAsync(SFTP_SLOW_OPERATION_WARNING_MS + 1);
-        expect(warnLines(adapter)).toHaveLength(1);
-        expect(warnLines(adapter)[0]).toContain(operation);
-        expect(warnLines(adapter)[0]).toContain(path);
+        expect(infoLines(adapter)).toHaveLength(1);
+        expect(infoLines(adapter)[0]).toContain(operation);
+        expect(infoLines(adapter)[0]).toContain(path);
         await vi.advanceTimersByTimeAsync(SFTP_STALL_DEADLINE_MS);
         const error = await pending;
         expect(error).toBeInstanceOf(TransportOperationStalledError);
@@ -436,8 +455,8 @@ describe("the data-operation retry budget", () => {
         })
         .catch((e: unknown) => e);
       await vi.advanceTimersByTimeAsync(SFTP_SLOW_OPERATION_WARNING_MS + 1);
-      expect(warnLines(adapter)).toHaveLength(1);
-      expect(warnLines(adapter)[0]).toContain("(7 byte payload)");
+      expect(infoLines(adapter)).toHaveLength(1);
+      expect(infoLines(adapter)[0]).toContain("(7 byte payload)");
       await vi.advanceTimersByTimeAsync(SFTP_STALL_DEADLINE_MS * 10);
       await pending;
     } finally {

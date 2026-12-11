@@ -17,6 +17,7 @@ import { startInProcessSftpServer } from "../sftpServer";
 import { serverAuth } from "../sftpServer/testContext";
 import { inProcessOnly } from "../sftpBackendGate";
 import { waitFor } from "../support";
+import { withInfoLevelLogs } from "../loggingTestSupport";
 
 // What the adapter does with a partner server that goes silent rather than
 // failing: nothing closes, nothing resets, and no further byte arrives, so the
@@ -386,29 +387,26 @@ inProcessOnly(
     );
     const census = watchForLostSession(adapter);
     try {
-      const [outcome, logs] = await withCapturedLogs(
-        async () => {
-          srv.sessionControls.vanishActiveSession();
-          const error = await adapter.list(remote).then(
-            () => undefined,
-            (err: unknown) => err,
-          );
-          // Read before the boundary: the release forces the socket closed from
-          // this side, which the census would record as a loss the server never
-          // sent.
-          const heardWhileVanished = [...census.heard];
-          const bytesWhileVanished = census.bytesFromServer();
-          census.stop();
+      const [outcome, logs] = await withInfoLevelLogs(async () => {
+        srv.sessionControls.vanishActiveSession();
+        const error = await adapter.list(remote).then(
+          () => undefined,
+          (err: unknown) => err,
+        );
+        // Read before the boundary: the release forces the socket closed from
+        // this side, which the census would record as a loss the server never
+        // sent.
+        const heardWhileVanished = [...census.heard];
+        const bytesWhileVanished = census.bytesFromServer();
+        census.stop();
 
-          // The idle boundary meets the session the stall could not end. Its own
-          // end() gets no answer either, so it spends its bound and forces the
-          // close; the next cycle dials a fresh session and the exchange goes on.
-          await adapter.releaseForIdle();
-          const exists = await adapter.exists(remote);
-          return { error, heardWhileVanished, bytesWhileVanished, exists };
-        },
-        (level) => level === "WARN" || level === "ERROR",
-      );
+        // The idle boundary meets the session the stall could not end. Its own
+        // end() gets no answer either, so it spends its bound and forces the
+        // close; the next cycle dials a fresh session and the exchange goes on.
+        await adapter.releaseForIdle();
+        const exists = await adapter.exists(remote);
+        return { error, heardWhileVanished, bytesWhileVanished, exists };
+      });
 
       // The mode makes no difference to the stranding itself: the same deadline
       // ends the same operation, with the same nothing on the wire.
@@ -428,7 +426,7 @@ inProcessOnly(
         entry.message.includes("did not close the connection"),
       );
       expect(forced).toHaveLength(1);
-      expect(forced[0].level).toBe("WARN");
+      expect(forced[0].level).toBe("INFO");
     } finally {
       census.stop();
       await cleanup();
@@ -449,27 +447,24 @@ inProcessOnly(
     try {
       expect(QUIET_OBSERVATION_MS).toBeLessThan(SFTP_HEARTBEAT_INTERVAL_MS);
 
-      const [outcome, logs] = await withCapturedLogs(
-        async () => {
-          srv.sessionControls.vanishActiveSession();
-          await delay(QUIET_OBSERVATION_MS);
-          const heardWhileVanished = [...census.heard];
-          const bytesWhileVanished = census.bytesFromServer();
-          const requestsWhileVanished =
-            srv.sessionControls.requests.read().received;
-          census.stop();
+      const [outcome, logs] = await withInfoLevelLogs(async () => {
+        srv.sessionControls.vanishActiveSession();
+        await delay(QUIET_OBSERVATION_MS);
+        const heardWhileVanished = [...census.heard];
+        const bytesWhileVanished = census.bytesFromServer();
+        const requestsWhileVanished =
+          srv.sessionControls.requests.read().received;
+        census.stop();
 
-          await adapter.releaseForIdle();
-          const exists = await adapter.exists(remote);
-          return {
-            heardWhileVanished,
-            bytesWhileVanished,
-            requestsWhileVanished,
-            exists,
-          };
-        },
-        (level) => level === "WARN" || level === "ERROR",
-      );
+        await adapter.releaseForIdle();
+        const exists = await adapter.exists(remote);
+        return {
+          heardWhileVanished,
+          bytesWhileVanished,
+          requestsWhileVanished,
+          exists,
+        };
+      });
 
       // Invisible right up to the boundary: no operation met it, so nothing paid
       // a deadline for it.
@@ -486,7 +481,7 @@ inProcessOnly(
         entry.message.includes("did not close the connection"),
       );
       expect(forced).toHaveLength(1);
-      expect(forced[0].level).toBe("WARN");
+      expect(forced[0].level).toBe("INFO");
     } finally {
       census.stop();
       await cleanup();

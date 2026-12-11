@@ -1482,7 +1482,7 @@ export class FileSyncMessageLoop {
         } else {
           deps
             .log()
-            .warn(
+            .info(
               `[${deps.role()}] message from ${redactAndSanitizeForDisplay(peerId)} ` +
                 "disappeared between list and get; " +
                 (deps.options().retainFiles

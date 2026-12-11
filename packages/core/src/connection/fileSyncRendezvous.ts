@@ -1208,17 +1208,17 @@ export class FileSyncRendezvous {
     ];
 
     // Nothing to delete (e.g. local retain mode is the only signal and the
-    // directory holds no peer protocol files): return before the warning so it
+    // directory holds no peer protocol files): return before the line so it
     // never claims to be deleting zero files.
     if (toDelete.length === 0) return;
 
     // Entry-time logs use the party id, not the role: the sweep runs before
     // rendezvous, so the role is still the "unknown role" sentinel. For the
-    // destructive-wipe warning especially, the party id is the useful identifier.
+    // destructive-wipe line especially, the party id is the useful identifier.
     if (deps.options().forceRetainSweep && signals.length > 0)
       deps
         .log()
-        .warn(
+        .info(
           `[${deps.id()}] --force-retain-sweep: permanently deleting a ` +
             `retain-mode audit transcript (${toDelete.length} protocol file(s)) ` +
             `in ${redactAndSanitizeForDisplay(dirsDisplay)}. This is destructive and ` +
@@ -1229,7 +1229,7 @@ export class FileSyncRendezvous {
     else if (deps.options().forceRetainSweep && unreadableHello !== undefined)
       deps
         .log()
-        .warn(
+        .info(
           `[${deps.id()}] --force-retain-sweep: permanently deleting ` +
             `${toDelete.length} protocol file(s) in ` +
             `${redactAndSanitizeForDisplay(dirsDisplay)}, which may be a ` +
@@ -1888,7 +1888,7 @@ export class FileSyncRendezvous {
       if (!deps.options().retainFiles) deps.responsibleFiles.add(joiningName);
       deps
         .log()
-        .warn(
+        .info(
           `[joiner] could not delete ${redactAndSanitizeForDisplay(joiningName)} ` +
             `after writing this party's hello ` +
             `(${redactAndSanitizeForDisplay(errorMessage(err))}); it is ` +

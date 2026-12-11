@@ -148,9 +148,9 @@ const asArray = (value: unknown): unknown[] =>
 const primitiveNames = (primitives: readonly KexPrimitive[]): string =>
   primitives.map((entry) => entry.primitive).join(", ");
 
-/** A warning sink, so this module has no dependency on the logger's type. */
-interface WarnSink {
-  warn(message: string): void;
+/** An info sink, so this module has no dependency on the logger's type. */
+interface InfoSink {
+  info(message: string): void;
 }
 
 /**
@@ -187,7 +187,7 @@ interface WarnSink {
 export function constrainKexToPlatformCapabilities(
   connectOptions: Record<string, unknown>,
   unavailable: readonly KexPrimitive[],
-  log: WarnSink,
+  log: InfoSink,
 ): Record<string, unknown> {
   if (unavailable.length === 0) return connectOptions;
 
@@ -205,7 +205,7 @@ export function constrainKexToPlatformCapabilities(
 function constrainKexValue(
   requested: unknown,
   unavailable: readonly KexPrimitive[],
-  log: WarnSink,
+  log: InfoSink,
 ): unknown {
   const unperformable = (name: unknown): boolean =>
     typeof name === "string" &&
@@ -217,7 +217,7 @@ function constrainKexValue(
     // untouched and ssh2 would read it as "unspecified" and restore its full
     // defaults (measured) -- the algorithms this module exists to withhold.
     if (requested.length === 0) {
-      log.warn(
+      log.info(
         `connection.provider_options.algorithms.kex is an empty list, which ` +
           `selects nothing rather than restricting the offer: the default ` +
           `key-exchange algorithms apply. Offering those minus the ones ` +
@@ -231,7 +231,7 @@ function constrainKexValue(
     if (dropped.length === 0) return requested;
     if (kept.length === 0)
       throw emptiedOperatorListError(requested, unavailable);
-    log.warn(
+    log.info(
       `dropping ${dropped.length} key-exchange algorithm(s) from ` +
         `connection.provider_options.algorithms.kex: this process's crypto ` +
         `provider does not offer ${primitiveNames(unavailable)}, so offering ` +
@@ -258,8 +258,8 @@ function constrainKexValue(
   // Neither a list nor a modifier: ssh2 ignores such a value and falls back to
   // its defaults (measured), so replacing it withholds nothing the operator was
   // getting, and leaving it would offer the algorithms this process cannot
-  // perform. The warning is what tells an operator their setting was inert.
-  log.warn(
+  // perform. The logged line is what tells an operator their setting was inert.
+  log.info(
     `ignoring connection.provider_options.algorithms.kex: expected a list of ` +
       `algorithm names or an append/prepend/remove object. Offering ssh2's ` +
       `default key-exchange algorithms minus those requiring ` +

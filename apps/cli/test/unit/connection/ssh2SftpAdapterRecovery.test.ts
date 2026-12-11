@@ -699,11 +699,11 @@ describe("session recovery", () => {
     expect(adapter.midExchangeReconnectCount).toBe(1);
   });
 
-  test("warns the operator on the first mid-exchange re-dial, naming cause and remedy", async () => {
+  test("warns the operator on the first mid-exchange re-dial, naming the remedy", async () => {
     // A silent recovery would hide a partner whose server caps session lifetime,
     // exactly the case this feature exists for. The first re-dial must WARN, and
-    // the line must name the drop, the likely (partner-side, unchangeable) cause,
-    // and the remedy so the operator can act.
+    // the line must name the drop, the re-dials left, and the remedy so the
+    // operator can act.
     const wrapper = sessionWrapper({
       opendir: (_p: string, cb: (e: Error | null, h: Buffer) => void) =>
         cb(null, Buffer.from("h")),
@@ -736,20 +736,16 @@ describe("session recovery", () => {
     expect(message).toContain("dropped mid-exchange");
     expect(message).toContain("transparently");
     expect(message).toContain("the exchange continues");
-    // (b) names the likely cause: a partner-side session-duration/idle cap the
-    //     operator cannot change
-    expect(message).toContain("session-duration or idle limit");
-    expect(message).toContain("cannot");
-    // (c) names the real remedy under the held-session model by the flag the
-    //     operator can actually type, and correctly states that a longer poll interval
-    //     helps only for a query-frequency reaction
-    expect(message).toContain("--polling-frequency");
-    expect(message).toContain("--connection-per-poll");
-    // (d) does NOT repeat the stale, inaccurate claim that raising the poll
+    // (b) names the remedy under the held-session model by the flag the
+    //     operator can actually type
+    expect(message).toContain(
+      "If the server limits session length, use --connection-per-poll.",
+    );
+    // (c) does NOT repeat the stale, inaccurate claim that raising the poll
     //     interval holds the session open less often (it does not: one session is
     //     held open for the whole exchange regardless of poll cadence)
     expect(message).not.toContain("held open less often");
-    // (e) states what is left of the cumulative budget, so "the exchange
+    // (d) states what is left of the cumulative budget, so "the exchange
     //     continues" is not read as an open-ended survival guarantee: one of the
     //     two re-dials is spent, and exhausting the budget is terminal.
     expect(message).toContain(
@@ -816,13 +812,10 @@ describe("session recovery", () => {
     expect(escalation).toContain(
       `${100 - SFTP_REDIAL_WARN_INTERVAL} further mid-exchange re-dials are allowed`,
     );
-    // The escalation hedges the cause exactly as the first-drop message does: the
-    // adapter cannot tell a session-duration cap from an idle cap, so it names
-    // both rather than asserting one, and never claims to know it is a duration cap.
-    expect(escalation).toContain("session-duration or idle limit");
-    expect(escalation).not.toContain("capping session lifetime");
-    expect(escalation).toContain("--polling-frequency");
-    expect(escalation).toContain("connection-per-poll");
+    // The escalation names the same conditional remedy as the first-drop message.
+    expect(escalation).toContain(
+      "If the server limits session length, use --connection-per-poll.",
+    );
     expect(escalation).not.toContain("held open less often");
   });
 
@@ -1600,13 +1593,12 @@ describe("mid-exchange drop against a partner that withholds its close", () => {
     expect(adapter.forcedReleaseCount).toBe(0);
     expect(adapter.declinedReleaseCount).toBe(0);
 
-    // The existing mid-exchange drop warning, default-mode arm: it names the
-    // partner's session cap and points at connection-per-poll, which is the right
-    // advice for a server that behaves this way.
+    // The existing mid-exchange drop warning, default-mode arm: it points at
+    // connection-per-poll, which is the right advice for a server that behaves
+    // this way.
     expect(log.warn).toHaveBeenCalledOnce();
     const message = log.warn.mock.calls[0][0] as string;
     expect(message).toContain("dropped mid-exchange and was transparently");
-    expect(message).toContain("session-duration or idle limit");
     expect(message).toContain("--connection-per-poll");
     expect(message).toContain("max_reconnect_attempts=3");
     // Not the idle release's line, which reports a boundary this mode never has.
@@ -1693,7 +1685,7 @@ describe("mid-exchange drop against a partner that withholds its close", () => {
     expect(adapter.midExchangeReconnectCount).toBe(1);
   });
 
-  test("warns and leaves the operation terminal when the socket destroy() call site has moved", async () => {
+  test("logs and leaves the operation terminal when the socket destroy() call site has moved", async () => {
     // The mechanism is checked where it is driven, not only at connect: with the
     // call site gone after the connect the recovery cannot clear the session, so
     // it says so -- naming the call site and the upgrade checklist -- and degrades
@@ -1714,8 +1706,9 @@ describe("mid-exchange drop against a partner that withholds its close", () => {
     expect(connect).toHaveBeenCalledTimes(1);
     // The operation was not re-issued onto the session that can send nothing.
     expect(del).toHaveBeenCalledOnce();
-    expect(log.warn).toHaveBeenCalledOnce();
-    const message = log.warn.mock.calls[0][0] as string;
+    expect(log.warn).not.toHaveBeenCalled();
+    expect(log.info).toHaveBeenCalledOnce();
+    const message = log.info.mock.calls[0][0] as string;
     expect(message).toContain("could not be re-opened");
     expect(message).toContain("not compatible with the installed SFTP library");
     // The ssh2 internal that moved is contributor-tier detail, so it is logged
@@ -1728,7 +1721,7 @@ describe("mid-exchange drop against a partner that withholds its close", () => {
     expect(adapter.midExchangeReconnectCount).toBe(1);
   });
 
-  test("warns and leaves the operation terminal when the forced close's destroy raises", async () => {
+  test("logs and leaves the operation terminal when the forced close's destroy raises", async () => {
     // net.Socket's destroy() is driven synchronously, so it can raise INTO the
     // recovery rather than rejecting a wait it can absorb. The recovery catches
     // that where the connection-per-poll release does not, by design: the
@@ -1753,11 +1746,12 @@ describe("mid-exchange drop against a partner that withholds its close", () => {
     // The session never cleared, so there is nothing to re-dial or re-issue onto.
     expect(connect).toHaveBeenCalledTimes(1);
     expect(del).toHaveBeenCalledOnce();
-    expect(log.warn).toHaveBeenCalledOnce();
-    const message = log.warn.mock.calls[0][0] as string;
+    expect(log.warn).not.toHaveBeenCalled();
+    expect(log.info).toHaveBeenCalledOnce();
+    const message = log.info.mock.calls[0][0] as string;
     expect(message).toContain("socket already destroyed");
     // A destroy that raises is the shape a change in ssh2's teardown semantics
-    // reaches the operator as, so this warning names the same suspect its two
+    // reaches the operator as, so this line names the same suspect its two
     // sibling failures do.
     expect(message).toContain(
       "may not be compatible with the installed SFTP library",
@@ -1766,10 +1760,10 @@ describe("mid-exchange drop against a partner that withholds its close", () => {
     expect(adapter.midExchangeReconnectCount).toBe(1);
   });
 
-  test("warns and leaves the operation terminal when the forced close does not clear the session", async () => {
+  test("logs and leaves the operation terminal when the forced close does not clear the session", async () => {
     // The one assumption no dial can check -- that destroying the transport takes the
     // session with it -- is read back where it is driven, on the mid-exchange
-    // path's own terms: a warning and the operation's own loss, not a raise of its
+    // path's own terms: a logged line and the operation's own loss, not a raise of its
     // own that would replace it.
     vi.useFakeTimers();
     try {
@@ -1790,8 +1784,9 @@ describe("mid-exchange drop against a partner that withholds its close", () => {
       expect(destroy).toHaveBeenCalledOnce();
       expect(connect).toHaveBeenCalledTimes(1);
       expect(del).toHaveBeenCalledOnce();
-      expect(log.warn).toHaveBeenCalledOnce();
-      const message = log.warn.mock.calls[0][0] as string;
+      expect(log.warn).not.toHaveBeenCalled();
+      expect(log.info).toHaveBeenCalledOnce();
+      const message = log.info.mock.calls[0][0] as string;
       expect(message).toContain("did not close within");
       expect(message).toContain(
         "may not be compatible with the installed SFTP library",

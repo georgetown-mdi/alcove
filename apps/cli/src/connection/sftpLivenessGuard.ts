@@ -210,7 +210,7 @@ export function createBoundedPutSource(
 export const SFTP_SLOW_OPERATION_WARNING_MS = 30_000;
 
 /**
- * If `promise` has not settled within `thresholdMs`, log one warning naming the
+ * If `promise` has not settled within `thresholdMs`, log one info line naming the
  * operation, the elapsed time and any `progress(elapsedMs)`. Never alters the
  * result; the stall bounds are what fail an operation.
  */
@@ -219,7 +219,7 @@ export function withSlowOperationWarning<T>(
   options: {
     operation: string;
     path: string;
-    log: { warn: (message: string) => void };
+    log: { info: (message: string) => void };
     thresholdMs?: number;
     progress?: (elapsedMs: number) => string;
   },
@@ -231,7 +231,7 @@ export function withSlowOperationWarning<T>(
     const elapsedMs = Date.now() - start;
     const observed = options.progress?.(elapsedMs);
     // `path` may be a peer-supplied filename.
-    options.log.warn(
+    options.log.info(
       `SFTP ${options.operation} of ${redactAndSanitizeForDisplay(options.path)} is ` +
         `still running after ` +
         `${elapsedMs} ms${observed ? ` (${observed})` : ""}; this may be a ` +

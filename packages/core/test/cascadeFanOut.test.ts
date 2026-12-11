@@ -472,6 +472,9 @@ test("a record whose candidates cross the accumulation charge contributes nothin
   const warn = vi
     .spyOn(getLogger("cleaning"), "warn")
     .mockImplementation(() => {});
+  const info = vi
+    .spyOn(getLogger("cleaning"), "info")
+    .mockImplementation(() => {});
   try {
     const splitting = [{ function: "split_on", params: { delimiter: "\\|" } }];
     const cell = (count: number) =>
@@ -490,6 +493,7 @@ test("a record whose candidates cross the accumulation charge contributes nothin
     expect(inside?.size).toBe(declaredKeyWidth(CHARGE_KEY) - 1);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0][0]).toMatch(/may degrade privacy guarantees/);
+    expect(info).not.toHaveBeenCalled();
     warn.mockClear();
     expect(
       roundCandidates(
@@ -502,12 +506,14 @@ test("a record whose candidates cross the accumulation charge contributes nothin
     // The charge's own line, not the count limb's: what dropped the row is the
     // characters its candidates accumulate rather than how many of them there
     // are.
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toMatch(
+    expect(warn).not.toHaveBeenCalled();
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(info.mock.calls[0][0]).toMatch(
       /accumulates \d+ characters of candidate values once this key's fuzzy comparisons expand them/,
     );
   } finally {
     warn.mockRestore();
+    info.mockRestore();
   }
 });
 

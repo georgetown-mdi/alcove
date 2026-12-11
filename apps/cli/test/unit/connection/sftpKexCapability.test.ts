@@ -39,7 +39,7 @@ const AVAILABLE: KexPrimitive = {
   perform: () => {},
 };
 
-const sink = () => ({ warn: vi.fn() });
+const sink = () => ({ info: vi.fn() });
 
 describe("detectUnavailableKexPrimitives", () => {
   test("reports a primitive this process can perform as available", () => {
@@ -113,7 +113,7 @@ describe("constrainKexToPlatformCapabilities with every primitive available", ()
     const log = sink();
     const options = { host: "sftp.example", algorithms: { cipher: ["aes"] } };
     expect(constrainKexToPlatformCapabilities(options, [], log)).toBe(options);
-    expect(log.warn).not.toHaveBeenCalled();
+    expect(log.info).not.toHaveBeenCalled();
   });
 
   test("leaves an operator's own kex list exactly as written", () => {
@@ -138,7 +138,7 @@ describe("constrainKexToPlatformCapabilities with X25519 unavailable", () => {
       host: "sftp.example",
       algorithms: { kex: { remove: [MISSING.matchesAlgorithm] } },
     });
-    expect(log.warn).not.toHaveBeenCalled();
+    expect(log.info).not.toHaveBeenCalled();
   });
 
   test("keeps the operator's other algorithm categories alongside the removal", () => {
@@ -156,7 +156,7 @@ describe("constrainKexToPlatformCapabilities with X25519 unavailable", () => {
     });
   });
 
-  test("filters an operator's kex list and warns about what it dropped", () => {
+  test("filters an operator's kex list and logs what it dropped", () => {
     const log = sink();
     const constrained = constrainKexToPlatformCapabilities(
       {
@@ -175,11 +175,11 @@ describe("constrainKexToPlatformCapabilities with X25519 unavailable", () => {
     expect(constrained["algorithms"]).toEqual({
       kex: ["ecdh-sha2-nistp256", "diffie-hellman-group14-sha256"],
     });
-    expect(log.warn).toHaveBeenCalledTimes(1);
-    expect(log.warn.mock.calls[0]?.[0]).toContain("X25519");
+    expect(log.info).toHaveBeenCalledTimes(1);
+    expect(log.info.mock.calls[0]?.[0]).toContain("X25519");
   });
 
-  test("leaves an operator list that needs no filtering alone and warns nothing", () => {
+  test("leaves an operator list that needs no filtering alone and logs nothing", () => {
     const log = sink();
     const constrained = constrainKexToPlatformCapabilities(
       { algorithms: { kex: ["ecdh-sha2-nistp256"] } },
@@ -189,7 +189,7 @@ describe("constrainKexToPlatformCapabilities with X25519 unavailable", () => {
     expect(constrained["algorithms"]).toEqual({
       kex: ["ecdh-sha2-nistp256"],
     });
-    expect(log.warn).not.toHaveBeenCalled();
+    expect(log.info).not.toHaveBeenCalled();
   });
 
   test("refuses rather than forwarding an operator list filtered to empty", () => {
@@ -237,8 +237,8 @@ describe("constrainKexToPlatformCapabilities with X25519 unavailable", () => {
     expect(constrained["algorithms"]).toEqual({
       kex: { remove: [MISSING.matchesAlgorithm] },
     });
-    expect(log.warn).toHaveBeenCalledTimes(1);
-    expect(log.warn.mock.calls[0]?.[0]).toContain(
+    expect(log.info).toHaveBeenCalledTimes(1);
+    expect(log.info.mock.calls[0]?.[0]).toContain(
       "connection.provider_options.algorithms.kex",
     );
   });
@@ -294,7 +294,7 @@ describe("constrainKexToPlatformCapabilities with X25519 unavailable", () => {
     });
   });
 
-  test("replaces an unrecognized kex value and warns that it was inert", () => {
+  test("replaces an unrecognized kex value and logs that it was inert", () => {
     const log = sink();
     const constrained = constrainKexToPlatformCapabilities(
       { algorithms: { kex: "ecdh-sha2-nistp256" } },
@@ -304,8 +304,8 @@ describe("constrainKexToPlatformCapabilities with X25519 unavailable", () => {
     expect(constrained["algorithms"]).toEqual({
       kex: { remove: [MISSING.matchesAlgorithm] },
     });
-    expect(log.warn).toHaveBeenCalledTimes(1);
-    expect(log.warn.mock.calls[0]?.[0]).toContain(
+    expect(log.info).toHaveBeenCalledTimes(1);
+    expect(log.info.mock.calls[0]?.[0]).toContain(
       "connection.provider_options.algorithms.kex",
     );
   });

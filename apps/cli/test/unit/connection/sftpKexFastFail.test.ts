@@ -285,8 +285,8 @@ async function redialAfterRelease(
 // the cycle was never skipped at all.
 const SKIPPED_CYCLE_WARNING = "skipping this poll cycle";
 
-const warnedAboutASkippedCycle = (fixture: CyclingAdapter): boolean =>
-  fixture.log.warn.mock.calls.some((call) =>
+const reportedASkippedCycle = (fixture: CyclingAdapter): boolean =>
+  fixture.log.info.mock.calls.some((call) =>
     (call[0] as string).includes(SKIPPED_CYCLE_WARNING),
   );
 
@@ -305,7 +305,7 @@ describe("a cycle-start re-dial into a key exchange this process cannot perform"
       // would be another skipped cycle, and another tick into the ceiling.
       expect(outcome).toBeInstanceOf(Error);
       expect(fixture.dials()).toBe(2);
-      expect(warnedAboutASkippedCycle(fixture)).toBe(false);
+      expect(reportedASkippedCycle(fixture)).toBe(false);
     } finally {
       forcedVerdict.unavailable = [];
     }
@@ -341,7 +341,7 @@ describe("a cycle-start re-dial into a key exchange this process cannot perform"
     const outcome = await redialAfterRelease(fixture, 0);
 
     expect(outcome).toBe(false);
-    expect(warnedAboutASkippedCycle(fixture)).toBe(true);
+    expect(reportedASkippedCycle(fixture)).toBe(true);
   });
 
   test("a host-key rejection stays fatal, and keeps its own message", async () => {
@@ -373,7 +373,7 @@ describe("a cycle-start re-dial into a key exchange this process cannot perform"
       const outcome = await redialAfterRelease(fixture, 0);
 
       expect(outcome).toBe(false);
-      expect(warnedAboutASkippedCycle(fixture)).toBe(true);
+      expect(reportedASkippedCycle(fixture)).toBe(true);
     } finally {
       forcedVerdict.unavailable = [];
     }
@@ -395,6 +395,7 @@ describe("a cycle-start re-dial into a key exchange this process cannot perform"
 
       expect(outcome).toBe(false);
       expect(fixture.log.warn).not.toHaveBeenCalled();
+      expect(fixture.log.info).not.toHaveBeenCalled();
     } finally {
       forcedVerdict.unavailable = [];
     }

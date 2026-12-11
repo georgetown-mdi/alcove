@@ -1158,9 +1158,9 @@ It is a local choice: the two parties may set it differently. The rendezvous wai
 Some SFTP servers accept the client's disconnect and then leave the connection half-open. In both session modes, past a short fixed teardown bound, Alcove closes the connection from this side and the command finishes normally. At the end of a run you may see, at most once:
 
 - An informational line naming what left the connection open and stating that this side closed it. It changes neither the results nor the exit code.
-- A warning in its place when this side could not close it either. The connection is then left to the operating system and the command may not exit on its own.
+- A warning in its place when this side could not close it either, or an informational line when this build has no way to close it. The connection is then left to the operating system and the command may not exit on its own.
 
-Neither is the mid-exchange release warning `connection_per_poll` can draw, which names an idle boundary in the middle of an exchange. Specified in [SFTP_SESSION_RECOVERY.md](spec/SFTP_SESSION_RECOVERY.md#sftp-mid-exchange-session-recovery).
+Neither is the mid-exchange release line `connection_per_poll` can draw, which names an idle boundary in the middle of an exchange. Specified in [SFTP_SESSION_RECOVERY.md](spec/SFTP_SESSION_RECOVERY.md#sftp-mid-exchange-session-recovery).
 
 #### Message filenames
 

@@ -25,6 +25,7 @@ import { startInProcessSftpServer } from "../sftpServer";
 import { serverAuth } from "../sftpServer/testContext";
 import { inProcessOnly } from "../sftpBackendGate";
 import { waitFor } from "../support";
+import { withInfoLevelLogs } from "../loggingTestSupport";
 
 // End-to-end proof for connection-per-poll (ephemeral-session) SFTP mode against
 // the partner servers it is hardest on: one that accepts the client's disconnect
@@ -220,30 +221,27 @@ inProcessOnly(
       // From here every handshake is a cycle-start re-dial the poll loop made.
       srv.sessionControls.resetHandshakeCount();
 
-      const [received, logs] = await withCapturedLogs(
-        async () => {
-          await Promise.all([sender.synchronize(), receiver.synchronize()]);
-          const message = new Promise((resolve) =>
-            receiver.once("data", resolve),
-          );
-          receiver.start();
-          // Let the loop cycle with nothing to read: each cycle releases its
-          // session at the idle boundary, the server withholds the close, and the
-          // release forces it. Two such boundaries have to be behind us before the
-          // message is sent, so what sends it is a session dialed after them.
-          // Two boundaries land in about eleven seconds (each costs the release's
-          // own close bound); the bound here is generous headroom over that, not a
-          // timing assertion.
-          await waitFor(() => srv.sessionControls.handshakeCount() >= 2, {
-            timeoutMs: 45_000,
-          });
-          await sender.send({ message: "across the idle boundaries" });
-          const delivered = await message;
-          receiver.stop();
-          return delivered;
-        },
-        (level) => level === "WARN" || level === "ERROR",
-      );
+      const [received, logs] = await withInfoLevelLogs(async () => {
+        await Promise.all([sender.synchronize(), receiver.synchronize()]);
+        const message = new Promise((resolve) =>
+          receiver.once("data", resolve),
+        );
+        receiver.start();
+        // Let the loop cycle with nothing to read: each cycle releases its
+        // session at the idle boundary, the server withholds the close, and the
+        // release forces it. Two such boundaries have to be behind us before the
+        // message is sent, so what sends it is a session dialed after them.
+        // Two boundaries land in about eleven seconds (each costs the release's
+        // own close bound); the bound here is generous headroom over that, not a
+        // timing assertion.
+        await waitFor(() => srv.sessionControls.handshakeCount() >= 2, {
+          timeoutMs: 45_000,
+        });
+        await sender.send({ message: "across the idle boundaries" });
+        const delivered = await message;
+        receiver.stop();
+        return delivered;
+      });
 
       expect(failures).toEqual([]);
       expect(received).toEqual({ message: "across the idle boundaries" });
@@ -265,13 +263,13 @@ inProcessOnly(
       expect(receiverAccounting.losses.deliberate).toBeGreaterThanOrEqual(2);
       expect(receiverAdapter.transportRetryCount).toBe(0);
       // The operator hears about the partner that never closes, once -- the
-      // warning is rate-escalated after the first, so a server that behaves this
+      // line is rate-escalated after the first, so a server that behaves this
       // way every cycle does not fill the log.
       const forced = logs.filter((entry) =>
         entry.message.includes("did not close the connection"),
       );
       expect(forced).toHaveLength(1);
-      expect(forced[0].level).toBe("WARN");
+      expect(forced[0].level).toBe("INFO");
       expect(forced[0].message).toContain("closed it from this side");
       expect(forced[0].message).toContain("dials a fresh session");
     } finally {
@@ -322,26 +320,23 @@ inProcessOnly(
         maxReconnectAttempts: 0,
       });
 
-      const [outcome, logs] = await withCapturedLogs(
-        async () => {
-          // The drop lands with the wire empty, so no operation is torn by it.
-          srv.sessionControls.dropActiveAfterMs(1);
-          await waitFor(() => sessionOverEndedTransport(adapter), {
-            what: "the partner's drop leaving a session over an ended transport",
-          });
-          await adapter.releaseForIdle();
-          const dialsAfterRelease = dials.issued();
-          // Issued after the boundary: the gate ahead of it re-establishes, and
-          // this operation is not one the drop could have torn.
-          const exists = await adapter.exists(remote);
-          return {
-            exists,
-            gateDials: dials.issued() - dialsAfterRelease,
-            outstanding: outstandingOperations(adapter),
-          };
-        },
-        (level) => level === "WARN" || level === "ERROR",
-      );
+      const [outcome, logs] = await withInfoLevelLogs(async () => {
+        // The drop lands with the wire empty, so no operation is torn by it.
+        srv.sessionControls.dropActiveAfterMs(1);
+        await waitFor(() => sessionOverEndedTransport(adapter), {
+          what: "the partner's drop leaving a session over an ended transport",
+        });
+        await adapter.releaseForIdle();
+        const dialsAfterRelease = dials.issued();
+        // Issued after the boundary: the gate ahead of it re-establishes, and
+        // this operation is not one the drop could have torn.
+        const exists = await adapter.exists(remote);
+        return {
+          exists,
+          gateDials: dials.issued() - dialsAfterRelease,
+          outstanding: outstandingOperations(adapter),
+        };
+      });
 
       // The operation ran on a session of its own, established by the one dial the
       // gate made: a boundary that recorded nothing would have let it be issued at
@@ -373,7 +368,7 @@ inProcessOnly(
         entry.message.includes("ended the SFTP session before this"),
       );
       expect(absorbed).toHaveLength(1);
-      expect(absorbed[0].level).toBe("WARN");
+      expect(absorbed[0].level).toBe("INFO");
       // What the release met was a transport its own end() could not close, so it
       // spent its bound and forced the close -- the one boundary this run reports.
       expect(adapter.forcedReleaseCount).toBe(1);
@@ -381,7 +376,7 @@ inProcessOnly(
         entry.message.includes("did not close the connection"),
       );
       expect(forced).toHaveLength(1);
-      expect(forced[0].level).toBe("WARN");
+      expect(forced[0].level).toBe("INFO");
     } finally {
       // Disarm before this party disconnects: end() awaits a close a silenced
       // server never sends.
@@ -622,49 +617,43 @@ inProcessOnly(
       // From here every handshake is a re-dial recovering a cap-forced drop.
       srv.sessionControls.resetHandshakeCount();
 
-      const [outcome, logs] = await withCapturedLogs(
-        async () => {
-          const waiting = waiter.synchronize();
-          // The entry scan runs once, at the head of the rendezvous: wait for it
-          // to sweep the orphan planted before it, then plant the second, which
-          // nothing from here on may touch.
-          await waitFor(() => !existsSync(path.join(dir, sweptOrphan)));
-          await fsp.writeFile(path.join(dir, plantedOrphan), "");
-          // Hold the joiner back until the cap has cut the waiting party's
-          // rendezvous session twice, so what the exchange survives is
-          // unmistakably a drop DURING synchronize() rather than one in the poll
-          // loop that follows it. Two cuts land in about seven seconds; the bound
-          // here is generous headroom over that, not a timing assertion.
-          await waitFor(() => srv.sessionControls.handshakeCount() >= 2, {
-            timeoutMs: 60_000,
-          });
-          // Snapshot while the directory is still this party's alone. The joiner's
-          // synchronize() below runs an entry scan of its own, which sweeps the
-          // planted orphan exactly as a first entry should.
-          const acrossTheCuts = await fsp.readdir(dir);
-          await Promise.all([waiting, joiner.synchronize()]);
-          const atRendezvous = {
-            waiterRole: waiter.role,
-            waiterPeerId: waiter.peerId,
-            waiterHandshakeRole: waiter.handshakeRole,
-            joinerRole: joiner.role,
-            joinerPeerId: joiner.peerId,
-            joinerHandshakeRole: joiner.handshakeRole,
-            waiterMidExchangeReconnects:
-              waiterAdapter.midExchangeReconnectCount,
-          };
-          const afterRendezvous = await fsp.readdir(dir);
-          const message = new Promise((resolve) =>
-            waiter.once("data", resolve),
-          );
-          waiter.start();
-          await joiner.send({ message: "across the rendezvous cap" });
-          const delivered = await message;
-          waiter.stop();
-          return { delivered, acrossTheCuts, atRendezvous, afterRendezvous };
-        },
-        (level) => level === "WARN" || level === "ERROR",
-      );
+      const [outcome, logs] = await withInfoLevelLogs(async () => {
+        const waiting = waiter.synchronize();
+        // The entry scan runs once, at the head of the rendezvous: wait for it
+        // to sweep the orphan planted before it, then plant the second, which
+        // nothing from here on may touch.
+        await waitFor(() => !existsSync(path.join(dir, sweptOrphan)));
+        await fsp.writeFile(path.join(dir, plantedOrphan), "");
+        // Hold the joiner back until the cap has cut the waiting party's
+        // rendezvous session twice, so what the exchange survives is
+        // unmistakably a drop DURING synchronize() rather than one in the poll
+        // loop that follows it. Two cuts land in about seven seconds; the bound
+        // here is generous headroom over that, not a timing assertion.
+        await waitFor(() => srv.sessionControls.handshakeCount() >= 2, {
+          timeoutMs: 60_000,
+        });
+        // Snapshot while the directory is still this party's alone. The joiner's
+        // synchronize() below runs an entry scan of its own, which sweeps the
+        // planted orphan exactly as a first entry should.
+        const acrossTheCuts = await fsp.readdir(dir);
+        await Promise.all([waiting, joiner.synchronize()]);
+        const atRendezvous = {
+          waiterRole: waiter.role,
+          waiterPeerId: waiter.peerId,
+          waiterHandshakeRole: waiter.handshakeRole,
+          joinerRole: joiner.role,
+          joinerPeerId: joiner.peerId,
+          joinerHandshakeRole: joiner.handshakeRole,
+          waiterMidExchangeReconnects: waiterAdapter.midExchangeReconnectCount,
+        };
+        const afterRendezvous = await fsp.readdir(dir);
+        const message = new Promise((resolve) => waiter.once("data", resolve));
+        waiter.start();
+        await joiner.send({ message: "across the rendezvous cap" });
+        const delivered = await message;
+        waiter.stop();
+        return { delivered, acrossTheCuts, atRendezvous, afterRendezvous };
+      });
 
       // The exchange completed: both rendezvous resolved, the message crossed, and
       // nothing showed up as an error.
@@ -682,7 +671,7 @@ inProcessOnly(
         entry.message.includes("transparently re-dialed"),
       );
       expect(redialWarnings).toHaveLength(1);
-      expect(redialWarnings[0].level).toBe("WARN");
+      expect(redialWarnings[0].level).toBe("INFO");
       expect(redialWarnings[0].message).toContain("within a poll cycle");
       expect(redialWarnings[0].message).toContain("rendezvous");
 
@@ -834,79 +823,76 @@ inProcessOnly(
         },
       });
 
-      const [, logs] = await withCapturedLogs(
-        async () => {
-          await Promise.all([sender.synchronize(), receiver.synchronize()]);
-          // Armed only now, so it governs the poll loop's sessions and not the
-          // rendezvous that preceded them (which the test above measures). The
-          // sender established its one session before this line and is exempt,
-          // the same ordering every case in this file keeps.
-          srv.sessionControls.maxLifetimeMs = RENDEZVOUS_SESSION_LIFETIME_MS;
-          srv.sessionControls.resetHandshakeCount();
-          receiver.start();
-          for (let sent = 0; sent < POLL_LOOP_DROPS; sent += 1) {
-            // Arm with the polling party's wire QUIET, so the drop is spent by
-            // the first request of its next operation. Every operation a cycle
-            // issues takes more than one request, so a drop landing on the first
-            // one cannot be completed around: the operation is torn, enters
-            // session recovery, and the loss is charged to the partner -- which
-            // is the counter this wait reads.
-            //
-            // Armed against a request already in flight, the drop can instead be
-            // spent by that operation's LAST request. The backend answers a
-            // READDIR and a directory CLOSE synchronously, ahead of the teardown
-            // the drop defers to the check phase, so the operation succeeds and
-            // the session is cut with nothing left on the wire. The
-            // connection-per-poll idle release then closes over that already-cut
-            // transport, and while the partner's FIN is still in flight it can
-            // only read the close as its own: the loss is charged as a deliberate
-            // release, no counter moves, and this wait runs out.
-            //
-            // Quiet needs both ends: neither count alone is it. The
-            // adapter's outstanding count misses the handle close a settled
-            // listing fires after it, which is issued outside the operation's
-            // span and answered synchronously -- exactly the request that can
-            // absorb a drop. So the server's own arrival count has to be
-            // unchanged across a full interval as well: a request already
-            // written when the count was first read has arrived by the time it
-            // is read again.
-            let requestsSeen = -1;
-            await waitFor(
-              () => {
-                const { received } = srv.sessionControls.requests.read();
-                const quiet =
-                  received === requestsSeen &&
-                  outstandingOperations(receiverAdapter) === 0;
-                requestsSeen = received;
-                return quiet;
-              },
-              {
-                what: `the polling party's wire to go quiet before drop ${sent + 1}`,
-              },
-            );
-            // The drop counter is server-wide, so the held session's own request
-            // would spend this arming instead. The sender issues one only from
-            // the send() below, which this loop has already awaited -- checked
-            // rather than assumed, since a drop spent there lands on the wrong
-            // party and shows up only as this wait timing out.
-            expect(outstandingOperations(senderAdapter)).toBe(0);
-            const before = receiverAdapter.midExchangeReconnectCount;
-            srv.sessionControls.dropActiveAfterOps(1);
-            await waitFor(
-              () => receiverAdapter.midExchangeReconnectCount > before,
-              {
-                what: `drop ${sent + 1} to be counted as a mid-exchange reconnect`,
-              },
-            );
-            await sender.send({ message: sent });
-            await waitFor(() => received.length === sent + 1, {
-              what: `message ${sent} to arrive after drop ${sent + 1}`,
-            });
-          }
-          receiver.stop();
-        },
-        (level) => level === "WARN" || level === "ERROR",
-      );
+      const [, logs] = await withInfoLevelLogs(async () => {
+        await Promise.all([sender.synchronize(), receiver.synchronize()]);
+        // Armed only now, so it governs the poll loop's sessions and not the
+        // rendezvous that preceded them (which the test above measures). The
+        // sender established its one session before this line and is exempt,
+        // the same ordering every case in this file keeps.
+        srv.sessionControls.maxLifetimeMs = RENDEZVOUS_SESSION_LIFETIME_MS;
+        srv.sessionControls.resetHandshakeCount();
+        receiver.start();
+        for (let sent = 0; sent < POLL_LOOP_DROPS; sent += 1) {
+          // Arm with the polling party's wire QUIET, so the drop is spent by
+          // the first request of its next operation. Every operation a cycle
+          // issues takes more than one request, so a drop landing on the first
+          // one cannot be completed around: the operation is torn, enters
+          // session recovery, and the loss is charged to the partner -- which
+          // is the counter this wait reads.
+          //
+          // Armed against a request already in flight, the drop can instead be
+          // spent by that operation's LAST request. The backend answers a
+          // READDIR and a directory CLOSE synchronously, ahead of the teardown
+          // the drop defers to the check phase, so the operation succeeds and
+          // the session is cut with nothing left on the wire. The
+          // connection-per-poll idle release then closes over that already-cut
+          // transport, and while the partner's FIN is still in flight it can
+          // only read the close as its own: the loss is charged as a deliberate
+          // release, no counter moves, and this wait runs out.
+          //
+          // Quiet needs both ends: neither count alone is it. The
+          // adapter's outstanding count misses the handle close a settled
+          // listing fires after it, which is issued outside the operation's
+          // span and answered synchronously -- exactly the request that can
+          // absorb a drop. So the server's own arrival count has to be
+          // unchanged across a full interval as well: a request already
+          // written when the count was first read has arrived by the time it
+          // is read again.
+          let requestsSeen = -1;
+          await waitFor(
+            () => {
+              const { received } = srv.sessionControls.requests.read();
+              const quiet =
+                received === requestsSeen &&
+                outstandingOperations(receiverAdapter) === 0;
+              requestsSeen = received;
+              return quiet;
+            },
+            {
+              what: `the polling party's wire to go quiet before drop ${sent + 1}`,
+            },
+          );
+          // The drop counter is server-wide, so the held session's own request
+          // would spend this arming instead. The sender issues one only from
+          // the send() below, which this loop has already awaited -- checked
+          // rather than assumed, since a drop spent there lands on the wrong
+          // party and shows up only as this wait timing out.
+          expect(outstandingOperations(senderAdapter)).toBe(0);
+          const before = receiverAdapter.midExchangeReconnectCount;
+          srv.sessionControls.dropActiveAfterOps(1);
+          await waitFor(
+            () => receiverAdapter.midExchangeReconnectCount > before,
+            {
+              what: `drop ${sent + 1} to be counted as a mid-exchange reconnect`,
+            },
+          );
+          await sender.send({ message: sent });
+          await waitFor(() => received.length === sent + 1, {
+            what: `message ${sent} to arrive after drop ${sent + 1}`,
+          });
+        }
+        receiver.stop();
+      });
 
       // Every message crossed, each on the far side of a drop, and nothing
       // showed up as an error.
@@ -931,13 +917,13 @@ inProcessOnly(
       expect(srv.sessionControls.handshakeCount()).toBeGreaterThan(
         POLL_LOOP_DROPS,
       );
-      // The operator hears about the drops once: the warning is rate-escalated,
+      // The operator hears about the drops once: the line is rate-escalated,
       // so a partner that drops a session every cycle does not fill the log.
       const dropWarnings = logs.filter((entry) =>
         entry.message.includes("dropped mid-exchange"),
       );
       expect(dropWarnings).toHaveLength(1);
-      expect(dropWarnings[0].level).toBe("WARN");
+      expect(dropWarnings[0].level).toBe("INFO");
       expect(dropWarnings[0].message).toContain("transparently re-dialed");
     } finally {
       receiver.stop();
@@ -1009,53 +995,50 @@ inProcessOnly(
         },
       });
 
-      const [outcome, logs] = await withCapturedLogs(
-        async () => {
-          await Promise.all([sender.synchronize(), receiver.synchronize()]);
-          receiver.start();
+      const [outcome, logs] = await withInfoLevelLogs(async () => {
+        await Promise.all([sender.synchronize(), receiver.synchronize()]);
+        receiver.start();
 
-          // A partner that accepts the TCP connection and never completes the SSH
-          // handshake: every cycle-start dial issued while this is armed is
-          // established and never ready, and spends its own connect deadline.
-          srv.sessionControls.resetHandshakeCount();
-          const failedBeforeStall = dials.failed();
-          srv.sessionControls.stallHandshakeOnConnect = true;
-          // Wait on dials that have actually FAILED, not on dials issued: the
-          // stall is installed when the server accepts the socket, so a dial
-          // counted the instant connect() is called may not have reached it yet,
-          // and disarming on that count lets the cycle establish after all.
-          await waitFor(() => dials.failed() - failedBeforeStall >= 2);
-          const failuresDuringStall = failures.length;
-          const handshakesDuringStall = srv.sessionControls.handshakeCount();
-          srv.sessionControls.stopStallingHandshakes();
+        // A partner that accepts the TCP connection and never completes the SSH
+        // handshake: every cycle-start dial issued while this is armed is
+        // established and never ready, and spends its own connect deadline.
+        srv.sessionControls.resetHandshakeCount();
+        const failedBeforeStall = dials.failed();
+        srv.sessionControls.stallHandshakeOnConnect = true;
+        // Wait on dials that have actually FAILED, not on dials issued: the
+        // stall is installed when the server accepts the socket, so a dial
+        // counted the instant connect() is called may not have reached it yet,
+        // and disarming on that count lets the cycle establish after all.
+        await waitFor(() => dials.failed() - failedBeforeStall >= 2);
+        const failuresDuringStall = failures.length;
+        const handshakesDuringStall = srv.sessionControls.handshakeCount();
+        srv.sessionControls.stopStallingHandshakes();
 
-          // The exchange was not aborted by those cycles: it is still polling, and
-          // the first message the partner sends after the server recovers arrives.
-          await sender.send({ message: "after the failed dials" });
-          await waitFor(() => received.length === 1);
+        // The exchange was not aborted by those cycles: it is still polling, and
+        // the first message the partner sends after the server recovers arrives.
+        await sender.send({ message: "after the failed dials" });
+        await waitFor(() => received.length === 1);
 
-          // The cycle-start dial re-runs the retained, enforcing host-key verifier
-          // rather than trusting the session it is replacing. Drive that verifier
-          // to the refusal a server presenting a different key would produce (the
-          // harness server cannot rotate its own host key) and let the real stack
-          // decide the rest: ssh2 raises its own fatal handshake error and the
-          // adapter classifies it. A cycle that re-dialed WITHOUT the verifier
-          // would sail past this and the exchange would never terminate.
-          const connectOptions = (
-            receiverAdapter as unknown as {
-              originalConnectOptions: Record<string, unknown>;
-            }
-          ).originalConnectOptions;
-          expect(connectOptions["hostVerifier"]).toBeTypeOf("function");
-          connectOptions["hostVerifier"] = (
-            _hostKey: unknown,
-            verify: (accepted: boolean) => void,
-          ): void => verify(false);
-          await waitFor(() => failures.length > failuresDuringStall);
-          return { failuresDuringStall, handshakesDuringStall };
-        },
-        (level) => level === "WARN" || level === "ERROR",
-      );
+        // The cycle-start dial re-runs the retained, enforcing host-key verifier
+        // rather than trusting the session it is replacing. Drive that verifier
+        // to the refusal a server presenting a different key would produce (the
+        // harness server cannot rotate its own host key) and let the real stack
+        // decide the rest: ssh2 raises its own fatal handshake error and the
+        // adapter classifies it. A cycle that re-dialed WITHOUT the verifier
+        // would sail past this and the exchange would never terminate.
+        const connectOptions = (
+          receiverAdapter as unknown as {
+            originalConnectOptions: Record<string, unknown>;
+          }
+        ).originalConnectOptions;
+        expect(connectOptions["hostVerifier"]).toBeTypeOf("function");
+        connectOptions["hostVerifier"] = (
+          _hostKey: unknown,
+          verify: (accepted: boolean) => void,
+        ): void => verify(false);
+        await waitFor(() => failures.length > failuresDuringStall);
+        return { failuresDuringStall, handshakesDuringStall };
+      });
 
       // No dial completed while the partner was stalling, so the cycles that ran
       // then failed to establish a session -- and none of them was shown as an
@@ -1068,7 +1051,7 @@ inProcessOnly(
         entry.message.includes("ephemeral SFTP re-dial failed"),
       );
       expect(skipWarnings.length).toBeGreaterThanOrEqual(2);
-      expect(skipWarnings[0].level).toBe("WARN");
+      expect(skipWarnings[0].level).toBe("INFO");
       expect(skipWarnings[0].message).toContain(
         "skipping this poll cycle and retrying on the next tick",
       );

@@ -563,7 +563,7 @@ describe("rename retry", () => {
         if (++calls < 3) throw sftpError("_rename: Failure", 4);
       });
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).log = { warn: vi.fn(), debug: vi.fn() };
+      (adapter as any).log = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
       // rename reads this.options!.retries; an empty object falls back to 5.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).options = {};
@@ -591,7 +591,7 @@ describe("rename retry", () => {
         if (++calls < 3) throw sftpError("_rename: Failure", 4);
       });
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).log = { warn: vi.fn(), debug: vi.fn() };
+      (adapter as any).log = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).options = {};
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -619,7 +619,7 @@ describe("rename retry", () => {
         throw sftpError("_rename: Failure", 4);
       });
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).log = { warn: vi.fn(), debug: vi.fn() };
+      (adapter as any).log = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
       // Bound the retries explicitly so the attempt count is asserted, not the
       // default: 2 retries == 3 total attempts.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -652,7 +652,7 @@ describe("rename retry", () => {
         throw sftpError("_rename: No such file or directory", 2);
       });
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).log = { warn: vi.fn(), debug: vi.fn() };
+      (adapter as any).log = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).options = {};
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -679,7 +679,7 @@ describe("rename retry", () => {
         throw sftpError("_rename: Failure", 4);
       });
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).log = { warn: vi.fn(), debug: vi.fn() };
+      (adapter as any).log = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
       // retries: 0 must disable the retry, not be coerced to the default of 5 --
       // the `?? 5` (not `|| 5`) guard. A status-4 failure that would otherwise be
       // retried is reported after the single attempt.
@@ -713,7 +713,7 @@ describe("rename retry", () => {
         throw sftpError("_rename: Failure", 4);
       });
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).log = { warn: vi.fn(), debug: vi.fn() };
+      (adapter as any).log = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).options = {};
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1031,7 +1031,7 @@ describe("bounded metadata write/stat/delete", () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).options = {};
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).log = { warn: vi.fn(), debug: vi.fn() };
+      (adapter as any).log = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).client = {
         // Accepts the call but never settles: the server withholds the rename ack.
@@ -1056,7 +1056,7 @@ describe("bounded metadata write/stat/delete", () => {
     try {
       const adapter = new SSH2SFTPClientAdapter();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).log = { warn: vi.fn(), debug: vi.fn() };
+      (adapter as any).log = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).client = {
         delete: vi.fn().mockImplementation(() => new Promise(() => {})),
@@ -1079,7 +1079,7 @@ describe("bounded metadata write/stat/delete", () => {
     try {
       const adapter = new SSH2SFTPClientAdapter();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).log = { warn: vi.fn(), debug: vi.fn() };
+      (adapter as any).log = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).client = {
         exists: vi.fn().mockImplementation(() => new Promise(() => {})),
@@ -1104,7 +1104,7 @@ describe("bounded metadata write/stat/delete", () => {
     try {
       const adapter = new SSH2SFTPClientAdapter();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).log = { warn: vi.fn(), debug: vi.fn() };
+      (adapter as any).log = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).client = {
         delete: vi.fn().mockResolvedValue(undefined),
@@ -1130,7 +1130,7 @@ describe("bounded safeDelete", () => {
     try {
       const adapter = new SSH2SFTPClientAdapter();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).log = { warn: vi.fn(), debug: vi.fn() };
+      (adapter as any).log = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).client = {
         // Withholds the delete callback: the inner promise never settles, so only
@@ -1153,7 +1153,7 @@ describe("bounded safeDelete", () => {
     // safeDelete swallows it and resolves promptly, never arming a lingering wait.
     const adapter = new SSH2SFTPClientAdapter();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (adapter as any).log = { warn: vi.fn(), debug: vi.fn() };
+    (adapter as any).log = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).client = {
       delete: vi.fn().mockRejectedValue(new Error("permission denied")),
@@ -1171,7 +1171,7 @@ describe("bounded safeDelete", () => {
     try {
       const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).log = { warn: vi.fn(), debug: vi.fn() };
+      (adapter as any).log = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).client = {
         delete: vi.fn().mockImplementation(() => new Promise(() => {})),
@@ -1199,7 +1199,7 @@ describe("bounded safeDelete", () => {
     // the record existed.
     const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (adapter as any).log = { warn: vi.fn(), debug: vi.fn() };
+    (adapter as any).log = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
     const del = vi.fn().mockRejectedValue(new Error("permission denied"));
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).client = { delete: del };
@@ -1235,7 +1235,7 @@ describe("bounded safeDelete", () => {
     // a gap with no session, and it keeps no state and issues no re-delete.
     const adapter = new SSH2SFTPClientAdapter();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (adapter as any).log = { warn: vi.fn(), debug: vi.fn() };
+    (adapter as any).log = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
     const del = vi.fn().mockRejectedValue(new Error("permission denied"));
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).client = { delete: del };
@@ -1406,7 +1406,7 @@ describe("bounded put (idle window)", () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).options = {};
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).log = { warn: vi.fn(), debug: vi.fn() };
+      (adapter as any).log = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).client = {
         put: vi.fn().mockImplementation((source: Readable) => {
@@ -1448,7 +1448,7 @@ describe("bounded put (idle window)", () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).options = {};
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).log = { warn: vi.fn(), debug: vi.fn() };
+      (adapter as any).log = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).client = {
         put: vi.fn().mockImplementation((source: Readable) => {
@@ -1482,7 +1482,7 @@ describe("bounded put (idle window)", () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).options = {};
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).log = { warn: vi.fn(), debug: vi.fn() };
+      (adapter as any).log = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
       // Consume one chunk per half-window: each gap stays under the 60 s window,
       // but the six-chunk total spans ~3 windows.
       const gap = SFTP_STALL_DEADLINE_MS / 2;
@@ -1529,7 +1529,7 @@ describe("bounded put (idle window)", () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).options = {};
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (adapter as any).log = { warn: vi.fn(), debug: vi.fn() };
+    (adapter as any).log = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).client = { put: vi.fn().mockImplementation(put) };
     return adapter;
@@ -1629,7 +1629,7 @@ describe("bounded put (idle window)", () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).options = {};
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (adapter as any).log = { warn: vi.fn(), debug: vi.fn() };
+    (adapter as any).log = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
     const received: Buffer[] = [];
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).client = {
@@ -1658,7 +1658,7 @@ describe("bounded put (idle window)", () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).options = {};
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (adapter as any).log = { warn: vi.fn(), debug: vi.fn() };
+    (adapter as any).log = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
     const received: Buffer[] = [];
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).client = {
@@ -1694,7 +1694,7 @@ describe("bounded put (idle window)", () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).options = {};
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).log = { warn: vi.fn(), debug: vi.fn() };
+      (adapter as any).log = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).client = {
         put: vi.fn().mockImplementation((source: Readable) => {
@@ -1731,7 +1731,7 @@ describe("bounded put (idle window)", () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).options = { retries: 2 };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).log = { warn: vi.fn(), debug: vi.fn() };
+      (adapter as any).log = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
       let calls = 0;
       let delivered: Buffer | undefined;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1779,7 +1779,7 @@ describe("bounded put (idle window)", () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).options = {};
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).log = { warn: vi.fn(), debug: vi.fn() };
+      (adapter as any).log = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
       let calls = 0;
       const put = vi.fn().mockImplementation(() => {
         calls += 1;
@@ -1815,7 +1815,7 @@ describe("bounded put (idle window)", () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).options = {}; // retries falls back to the default of 5
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (adapter as any).log = { warn: vi.fn(), debug: vi.fn() };
+    (adapter as any).log = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
     let calls = 0;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).client = {
@@ -1842,7 +1842,7 @@ describe("bounded put (idle window)", () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).options = {}; // retries falls back to the default of 5
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (adapter as any).log = { warn: vi.fn(), debug: vi.fn() };
+    (adapter as any).log = { warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
     const refusal = Object.assign(new Error(message), { code });
     const put = vi.fn().mockImplementation(() => Promise.reject(refusal));
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -2204,11 +2204,11 @@ describe("bounded list", () => {
 
 // --- slow-operation warning (observability) ----------------------------------
 //
-// The non-fatal warning fires at SFTP_SLOW_OPERATION_WARNING_MS (below the 60 s
+// The non-fatal info line fires at SFTP_SLOW_OPERATION_WARNING_MS (below the 60 s
 // read fast-fail) and reports observed progress where a cheap signal exists:
 // bytes-so-far for a capped get, entries-so-far for a list, the payload size for a
 // put, and elapsed-only for the atomic ops. It never alters the result. The
-// adapter's log is replaced with a spy so the warning line can be asserted without
+// adapter's log is replaced with a spy so the line can be asserted without
 // touching the console. (withSlowOperationWarning's own contract -- threshold,
 // non-fatal passthrough, no-warn-when-fast -- is covered in
 // sftpLivenessGuard.test.ts; these tests pin the per-operation wiring.)
@@ -2218,9 +2218,9 @@ describe("slow-operation warning", () => {
     vi.useFakeTimers();
     try {
       const adapter = new SSH2SFTPClientAdapter();
-      const warn = vi.fn();
+      const info = vi.fn();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).log = { warn, debug: vi.fn() };
+      (adapter as any).log = { info, debug: vi.fn() };
       let resolveGet!: (s: Writable) => void;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).client = {
@@ -2239,8 +2239,8 @@ describe("slow-operation warning", () => {
       };
       const reading = adapter.get("/remote/big.bin", { maxBytes: 1_000 });
       await vi.advanceTimersByTimeAsync(SFTP_SLOW_OPERATION_WARNING_MS + 1);
-      expect(warn).toHaveBeenCalledTimes(1);
-      const message = warn.mock.calls[0][0] as string;
+      expect(info).toHaveBeenCalledTimes(1);
+      const message = info.mock.calls[0][0] as string;
       expect(message).toContain("file read");
       expect(message).toContain("/remote/big.bin");
       expect(message).toContain("100 bytes received so far");
@@ -2256,10 +2256,10 @@ describe("slow-operation warning", () => {
     vi.useFakeTimers();
     try {
       const adapter = new SSH2SFTPClientAdapter();
-      const warn = vi.fn();
+      const info = vi.fn();
       let resolvePut!: () => void;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).log = { warn, debug: vi.fn() };
+      (adapter as any).log = { info, debug: vi.fn() };
       // put reads this.options!.retries; an empty object falls back to the default.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).options = {};
@@ -2274,8 +2274,8 @@ describe("slow-operation warning", () => {
       };
       const writing = adapter.put(Buffer.alloc(2048), "/remote/out.tmp");
       await vi.advanceTimersByTimeAsync(SFTP_SLOW_OPERATION_WARNING_MS + 1);
-      expect(warn).toHaveBeenCalledTimes(1);
-      const message = warn.mock.calls[0][0] as string;
+      expect(info).toHaveBeenCalledTimes(1);
+      const message = info.mock.calls[0][0] as string;
       expect(message).toContain("file write");
       expect(message).toContain("/remote/out.tmp");
       expect(message).toContain("2048 byte payload");
@@ -2290,9 +2290,9 @@ describe("slow-operation warning", () => {
     vi.useFakeTimers();
     try {
       const adapter = new SSH2SFTPClientAdapter();
-      const warn = vi.fn();
+      const info = vi.fn();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).log = { warn, debug: vi.fn() };
+      (adapter as any).log = { info, debug: vi.fn() };
       let readdirCalls = 0;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).client = {
@@ -2323,8 +2323,8 @@ describe("slow-operation warning", () => {
         TransportOperationStalledError,
       );
       await vi.advanceTimersByTimeAsync(SFTP_SLOW_OPERATION_WARNING_MS + 1);
-      expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn.mock.calls[0][0]).toContain("2 entries read so far");
+      expect(info).toHaveBeenCalledTimes(1);
+      expect(info.mock.calls[0][0]).toContain("2 entries read so far");
       // The terminal deadline still fires; the warning did not displace it.
       await vi.advanceTimersByTimeAsync(SFTP_STALL_DEADLINE_MS);
       await assertion;
@@ -2333,14 +2333,14 @@ describe("slow-operation warning", () => {
     }
   });
 
-  test("warns elapsed-only (no progress snippet) for a slow atomic exists and still resolves", async () => {
+  test("reports elapsed-only (no progress snippet) for a slow atomic exists and still resolves", async () => {
     vi.useFakeTimers();
     try {
       const adapter = new SSH2SFTPClientAdapter();
-      const warn = vi.fn();
+      const info = vi.fn();
       let resolveExists!: (value: boolean) => void;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adapter as any).log = { warn, debug: vi.fn() };
+      (adapter as any).log = { info, debug: vi.fn() };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).client = {
         exists: vi.fn().mockImplementation(
@@ -2352,8 +2352,8 @@ describe("slow-operation warning", () => {
       };
       const checking = adapter.exists("/remote/lock");
       await vi.advanceTimersByTimeAsync(SFTP_SLOW_OPERATION_WARNING_MS + 1);
-      expect(warn).toHaveBeenCalledTimes(1);
-      const message = warn.mock.calls[0][0] as string;
+      expect(info).toHaveBeenCalledTimes(1);
+      const message = info.mock.calls[0][0] as string;
       expect(message).toContain("existence check");
       expect(message).toContain("/remote/lock");
       // No payload, so elapsed-only: no parenthesized progress snippet.
@@ -2619,11 +2619,11 @@ describe("session heartbeat and TCP keepalive", () => {
     );
   });
 
-  test("connect warns (and continues) when the socket's setKeepAlive is unavailable", async () => {
+  test("connect logs (and continues) when the socket's setKeepAlive is unavailable", async () => {
     const adapter = new SSH2SFTPClientAdapter();
-    const warn = vi.fn();
+    const info = vi.fn();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (adapter as any).log = { warn, trace: vi.fn(), debug: vi.fn() };
+    (adapter as any).log = { info, trace: vi.fn(), debug: vi.fn() };
     const { client } = connectMock();
     // Model an ssh2 upgrade that dropped the socket's setKeepAlive. connect
     // must still succeed (keepalive is transport hygiene, not a correctness
@@ -2634,7 +2634,7 @@ describe("session heartbeat and TCP keepalive", () => {
     await expect(
       adapter.connect({ host: "h", maxReconnectAttempts: 0 }),
     ).resolves.toBeUndefined();
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("setKeepAlive"));
+    expect(info).toHaveBeenCalledWith(expect.stringContaining("setKeepAlive"));
   });
 
   test("arms a heartbeat that issues a realPath keepalive once the session goes idle", async () => {

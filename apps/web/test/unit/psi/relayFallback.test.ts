@@ -174,20 +174,31 @@ test("a security failure stays fatal after a path failure", async () => {
 });
 
 test("both paths failing together fail with the WebRTC failure and log each relay's refusal", async () => {
-  const a = new FakeRelay("wss://a.test/relay");
-  const b = new FakeRelay("wss://b.test/relay", true);
-  const { outcome, webRtc } = race("inviter", [a, b]);
-  webRtc.pathFails();
-  const webRtcFailure = new ConnectionError(
-    "channel did not open",
-    "transport",
-  );
-  webRtc.fails(webRtcFailure);
-  a.fail("relay a refused");
-  b.fail("relay b refused");
-  await expect(outcome).rejects.toBe(webRtcFailure);
-  expect(logLines.some((line) => line.includes("relay a refused"))).toBe(true);
-  expect(logLines.some((line) => line.includes("relay b refused"))).toBe(true);
+  const log = getLogger("relayFallback");
+  const priorLevel = log.getLevel();
+  log.setLevel("info", false);
+  try {
+    const a = new FakeRelay("wss://a.test/relay");
+    const b = new FakeRelay("wss://b.test/relay", true);
+    const { outcome, webRtc } = race("inviter", [a, b]);
+    webRtc.pathFails();
+    const webRtcFailure = new ConnectionError(
+      "channel did not open",
+      "transport",
+    );
+    webRtc.fails(webRtcFailure);
+    a.fail("relay a refused");
+    b.fail("relay b refused");
+    await expect(outcome).rejects.toBe(webRtcFailure);
+    expect(logLines.some((line) => line.includes("relay a refused"))).toBe(
+      true,
+    );
+    expect(logLines.some((line) => line.includes("relay b refused"))).toBe(
+      true,
+    );
+  } finally {
+    log.setLevel(priorLevel, false);
+  }
 });
 
 test("a relay is logged by its origin, and the WebRTC failure without its text", async () => {

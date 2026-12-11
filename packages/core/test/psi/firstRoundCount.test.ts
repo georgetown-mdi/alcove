@@ -350,7 +350,7 @@ test("the first-round check raises a refusal the count throws in both roles as i
 
 afterEach(() => vi.restoreAllMocks());
 
-test("the first-round check reports no row, so each row's warning comes once, from the round", async () => {
+test("the first-round check reports no row, so each row's line comes once, from the round", async () => {
   // Two split elements: a row realizing 21 x 20 candidates is dropped from the
   // round, one realizing 21 x 1 is kept and warned as wide.
   const split = [{ function: "split_on", params: { delimiter: " " } }];
@@ -391,11 +391,15 @@ test("the first-round check reports no row, so each row's warning comes once, fr
     ],
     ["last_name", "first_name"],
   );
+  // The drop is logged at info and the wide-row advisory at warn.
+  const info = vi
+    .spyOn(getLogger("cleaning"), "info")
+    .mockImplementation(() => {});
   const warn = vi
     .spyOn(getLogger("cleaning"), "warn")
     .mockImplementation(() => {});
   const rowLines = () =>
-    warn.mock.calls
+    [...info.mock.calls, ...warn.mock.calls]
       .map(([line]) => String(line))
       .filter((line) => /^row \d+, key "names"/.test(line));
 

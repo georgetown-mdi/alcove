@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, vi } from "vitest";
 import logLibrary from "loglevel";
 import type { Arguments } from "yargs";
+import { withCapturedLogs, type LogEntry } from "@alcove/core/testing";
 import {
   getDiagnosticSink,
   setDiagnosticSink,
+  setLogLevel,
   type DiagnosticSink,
 } from "@alcove/core";
 
@@ -91,4 +93,36 @@ export function captureStdio(): {
  */
 export function argv(extra: Record<string, unknown>): Arguments {
   return { _: [], $0: "alcove", ...extra } as unknown as Arguments;
+}
+
+/**
+ * Run `fn` with every logger at info, the CLI's default level, and return what
+ * it logged at info and above. A `getLoggerForVerbosity` logger is never more
+ * verbose than the root, which a suite leaves at loglevel's warn default, so
+ * `withCapturedLogs` alone never sees an info line. Each logger's own level is
+ * restored afterwards.
+ * @internal test-only
+ */
+export async function withInfoLevelLogs<T>(
+  fn: () => Promise<T>,
+): Promise<[T, LogEntry[]]> {
+  const previousLevel = logLibrary.getLevel();
+  const registry = logLibrary.getLoggers() as Record<
+    string | symbol,
+    logLibrary.Logger
+  >;
+  const previousLoggerLevels = Reflect.ownKeys(registry).map(
+    (name) => [name, registry[name].getLevel()] as const,
+  );
+  setLogLevel(logLibrary.levels.INFO);
+  try {
+    return await withCapturedLogs(
+      fn,
+      (level) => level === "INFO" || level === "WARN" || level === "ERROR",
+    );
+  } finally {
+    setLogLevel(previousLevel);
+    for (const [name, level] of previousLoggerLevels)
+      logLibrary.getLogger(name).setLevel(level, false);
+  }
 }

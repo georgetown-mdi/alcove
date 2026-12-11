@@ -18,6 +18,7 @@ import { startInProcessSftpServer } from "../sftpServer";
 import { serverAuth } from "../sftpServer/testContext";
 import type { InProcessSftpServer } from "../sftpServer/types";
 import { inProcessOnly } from "../sftpBackendGate";
+import { withInfoLevelLogs } from "../loggingTestSupport";
 
 // The two-party statement of what inflightDropRecovery.test.ts pins one adapter at
 // a time: a clean partner-side drop landing while a message is in flight between
@@ -194,19 +195,16 @@ inProcessOnly(
   async () => {
     const srv = await startInProcessSftpServer();
     try {
-      const [outcomes, logs] = await withCapturedLogs(
-        async () => {
-          const results: ExchangeOutcome[] = [];
-          for (const cutPoint of CUT_POINTS)
-            results.push(
-              await exchangeCutBy(srv, `in flight at ${cutPoint}`, () =>
-                srv.sessionControls.dropActiveAfterOps(cutPoint),
-              ),
-            );
-          return results;
-        },
-        (level) => level === "WARN" || level === "ERROR",
-      );
+      const [outcomes, logs] = await withInfoLevelLogs(async () => {
+        const results: ExchangeOutcome[] = [];
+        for (const cutPoint of CUT_POINTS)
+          results.push(
+            await exchangeCutBy(srv, `in flight at ${cutPoint}`, () =>
+              srv.sessionControls.dropActiveAfterOps(cutPoint),
+            ),
+          );
+        return results;
+      });
 
       // The contract. A send() that rejects has told its caller the message may not
       // be there; a send() that resolves has promised it is.

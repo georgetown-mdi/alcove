@@ -666,7 +666,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
       // would make the chain loop.
       const incoming = args[0];
       if (this.bufferedError !== undefined) {
-        this.log.warn(
+        this.log.debug(
           `[${this.role}] superseding earlier buffered error: ` +
             // A transport error's message can embed a partner-controlled path.
             redactAndSanitizeForDisplay(errorMessage(this.bufferedError)),

@@ -63,22 +63,20 @@ describe("readRuntimeEnv", () => {
 
 describe("logRuntimeEnv", () => {
   test("logs the banner at debug level on success", () => {
-    const log = { debug: vi.fn(), warn: vi.fn() };
+    const log = { debug: vi.fn() };
     logRuntimeEnv(log, () => base);
     expect(log.debug).toHaveBeenCalledOnce();
     expect(log.debug.mock.calls[0][0]).toContain("Node v26.3.0");
-    expect(log.warn).not.toHaveBeenCalled();
   });
 
-  test("warns and swallows when probing the runtime throws", () => {
-    const log = { debug: vi.fn(), warn: vi.fn() };
+  test("logs at debug level and swallows when probing the runtime throws", () => {
+    const log = { debug: vi.fn() };
     const boom = (): RuntimeEnvSnapshot => {
       throw new Error("no constrainedMemory here");
     };
     expect(() => logRuntimeEnv(log, boom)).not.toThrow();
-    expect(log.debug).not.toHaveBeenCalled();
-    expect(log.warn).toHaveBeenCalledOnce();
-    expect(log.warn.mock.calls[0][0]).toContain("environment probe failed");
-    expect(log.warn.mock.calls[0][0]).toContain("no constrainedMemory here");
+    expect(log.debug).toHaveBeenCalledOnce();
+    expect(log.debug.mock.calls[0][0]).toContain("environment probe failed");
+    expect(log.debug.mock.calls[0][0]).toContain("no constrainedMemory here");
   });
 });

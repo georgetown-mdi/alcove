@@ -212,14 +212,8 @@ export function sessionRecoveredHeldWarning(
         `${remaining === 1 ? " is" : "s are"} allowed by ` +
         `max_reconnect_attempts=${budget} before the exchange fails.`;
   return (
-    `${recovered} This is typically the partner's SFTP server enforcing a ` +
-    `session-duration or idle limit you cannot change. Because the default ` +
-    `mode holds one SFTP session open for the whole exchange, it will keep ` +
-    `recurring regardless of your settings; --connection-per-poll, which ` +
-    `dials a fresh session each poll cycle instead of holding one, is the ` +
-    `real fix for that case, and a longer poll interval ` +
-    `(--polling-frequency) helps only if the server is instead reacting to ` +
-    `how often this exchange queries it. ${budgetLeft}`
+    `${recovered} ${budgetLeft} If the server limits session length, use ` +
+    `--connection-per-poll.`
   );
 }
 
@@ -395,8 +389,7 @@ export function idleReleaseDidNotCloseWarning(): string {
     "The connection-per-poll idle release did not close the SFTP session " +
     "and its transport is still writable, which the ssh2 client's end() " +
     "should have ended: the session may still be live and held across " +
-    "this idle gap, which is the one thing this mode exists to prevent. " +
-    "Check the ssh2 changelog."
+    "this idle gap, which is the one thing this mode exists to prevent."
   );
 }
 

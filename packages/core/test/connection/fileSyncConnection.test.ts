@@ -67,6 +67,7 @@ import {
   notifyAfterListings,
   responsibleFilesOf,
   runPoller,
+  withCapturedLines,
   type ListingCounter,
 } from "../utils/fileSyncConnectionFixture";
 import { makeMockClient, type MockClientOptions } from "../utils/support";
@@ -240,11 +241,10 @@ test("emit('data', ...) with no listener is dropped, not buffered", () => {
 
 test("only the most recent buffered error is retained", async () => {
   const { client } = makeMockClient();
-  // The second unhandled error supersedes the buffered first and emits a WARN
-  // naming the superseded one; capture it (proving the supersede path fired) so
-  // it does not leak to the suite output, mirroring the sibling escaping test.
-  const [, logs] = await withCapturedLogs(async () => {
-    const conn = new FileSyncConnection(client, { verbose: -1 });
+  // The second unhandled error supersedes the buffered first and logs a debug
+  // line naming the superseded one, which proves the supersede path fired.
+  const logs = await withCapturedLines("DEBUG", () => {
+    const conn = new FileSyncConnection(client, { verbose: 1 });
     conn.emit("error", new Error("first"));
     conn.emit("error", new Error("second"));
     expect((conn.takeBufferedError() as Error).message).toBe("second");
@@ -254,24 +254,24 @@ test("only the most recent buffered error is retained", async () => {
   ).toBe(true);
 });
 
-test("the superseding-buffered-error warn escapes control/ANSI bytes in the prior error", async () => {
+test("the superseding-buffered-error line escapes control/ANSI bytes in the prior error", async () => {
   // The buffered error can be a raw transport error whose message embeds a
   // partner-controlled path (both adapters concatenate the operation path into
-  // their error text), so the "superseding earlier buffered error" warn that
+  // their error text), so the "superseding earlier buffered error" line that
   // re-logs it must escape those bytes rather than echo them to the operator.
   const { client } = makeMockClient();
-  const [, logs] = await withCapturedLogs(async () => {
-    const conn = new FileSyncConnection(client, { verbose: -1 });
-    // First unhandled error is buffered; the second triggers the warn naming it.
+  const logs = await withCapturedLines("DEBUG", () => {
+    const conn = new FileSyncConnection(client, { verbose: 1 });
+    // First unhandled error is buffered; the second triggers the line naming it.
     conn.emit("error", new Error("transport failed on \x1b[31mEVIL"));
     conn.emit("error", new Error("a later, superseding failure"));
   });
-  const warn = logs.find((l) =>
+  const line = logs.find((l) =>
     l.message.includes("superseding earlier buffered error"),
   );
-  expect(warn).toBeDefined();
-  expect(warn!.message).not.toContain("\x1b");
-  expect(warn!.message).toContain("\\x1b");
+  expect(line).toBeDefined();
+  expect(line!.message).not.toContain("\x1b");
+  expect(line!.message).toContain("\\x1b");
 });
 
 test("re-emitting the same buffered error does not create a self-referential cause cycle", async () => {
@@ -280,11 +280,10 @@ test("re-emitting the same buffered error does not create a self-referential cau
   // `err.cause = err`. A self-cycle would loop any downstream walker.
   const { client } = makeMockClient();
   const err = new Error("repeated");
-  // The re-emit still supersedes the buffered error and emits the WARN naming
-  // it -- the cause-cycle guard only suppresses the cause mutation, not the log
-  // -- so capture the WARN here too rather than let it leak.
-  const [, logs] = await withCapturedLogs(async () => {
-    const conn = new FileSyncConnection(client, { verbose: -1 });
+  // The re-emit still supersedes the buffered error and logs the line naming
+  // it -- the cause-cycle guard only suppresses the cause mutation, not the log.
+  const logs = await withCapturedLines("DEBUG", () => {
+    const conn = new FileSyncConnection(client, { verbose: 1 });
     conn.emit("error", err);
     conn.emit("error", err);
     expect(conn.takeBufferedError()).toBe(err);
@@ -596,10 +595,13 @@ test("synchronize: the 'synchronizing at path' info log escapes control bytes in
 // allowlist tests can assert exactly what reaches ssh2-sftp-client. The mock's
 // connect is a no-op; here it records its single argument instead.
 //
-// The connection is constructed inside withCapturedLogs to suppress open()'s
-// per-dropped-key WARNs from the suite output. The dropped-key logging tests
-// below wrap this helper in their own capture, so this suppression does not
-// hide those WARNs from them.
+// open() logs each dropped key at info level, so the connection is built at
+// verbose 0 under a root raised to "trace", and constructed inside
+// withCapturedLogs to keep those lines out of the suite output. The
+// dropped-key logging tests below wrap this helper in their own INFO capture,
+// so this suppression does not hide the lines from them.
+const isInfoLevel = (level: string) => level === "INFO";
+
 async function captureSftpConnectOptions(
   config: SFTPConnectionConfig,
 ): Promise<Record<string, unknown>> {
@@ -608,10 +610,19 @@ async function captureSftpConnectOptions(
   client.connect = async (options: Record<string, unknown>) => {
     captured = options;
   };
-  await withCapturedLogs(async () => {
-    const conn = new FileSyncConnection(client, { verbose: -1 });
-    await conn.open(config);
-  });
+  const prevLevel = logLibrary.getLevel();
+  logLibrary.setLevel("trace");
+  try {
+    await withCapturedLogs(
+      async () => {
+        const conn = new FileSyncConnection(client, { verbose: 0 });
+        await conn.open(config);
+      },
+      (level) => level === "INFO" || level === "WARN",
+    );
+  } finally {
+    logLibrary.setLevel(prevLevel);
+  }
   if (captured === undefined) throw new Error("client.connect was not called");
   return captured;
 }
@@ -1198,9 +1209,9 @@ test("providerOptions algorithms with no allowed sub-keys is dropped entirely", 
 test("providerOptions algorithms that is not an object of categories is dropped", async () => {
   // A malformed algorithms value (here a bare string) is not an object of
   // algorithm categories, so it is dropped rather than forwarded to ssh2. This
-  // branch's warn is distinct from the per-key drop loop (which the dropped-key
+  // branch's line is distinct from the per-key drop loop (which the dropped-key
   // tests pin), so capture and assert it here -- the helper's inner capture tees
-  // each WARN to this outer one too.
+  // each INFO line to this outer one too.
   const [, logs] = await withCapturedLogs(async () => {
     const opts = await captureSftpConnectOptions({
       channel: "sftp",
@@ -1208,7 +1219,7 @@ test("providerOptions algorithms that is not an object of categories is dropped"
       providerOptions: { algorithms: "aes256-gcm@openssh.com" },
     });
     expect(opts["algorithms"]).toBeUndefined();
-  });
+  }, isInfoLevel);
   expect(
     logs.some((l) =>
       l.message.includes("expected an object of algorithm categories"),
@@ -1232,7 +1243,7 @@ test("providerOptions algorithms accepts ssh2's append/prepend/remove object for
   });
 });
 
-test("a dropped algorithms sub-key is logged with a warning", async () => {
+test("a dropped algorithms sub-key is logged", async () => {
   const [, logs] = await withCapturedLogs(async () => {
     await captureSftpConnectOptions({
       channel: "sftp",
@@ -1244,28 +1255,28 @@ test("a dropped algorithms sub-key is logged with a warning", async () => {
         },
       },
     });
-  });
+  }, isInfoLevel);
   expect(
     logs.some(
       (l) =>
-        l.level === "WARN" &&
+        l.level === "INFO" &&
         l.message.includes("providerOptions.algorithms.serverHostKey"),
     ),
   ).toBe(true);
 });
 
-test("a dropped providerOptions key is logged with a warning", async () => {
+test("a dropped providerOptions key is logged", async () => {
   const [, logs] = await withCapturedLogs(async () => {
     await captureSftpConnectOptions({
       channel: "sftp",
       server: { host: "sftp.example.org" },
       providerOptions: { host: "attacker.example.org" },
     });
-  });
+  }, isInfoLevel);
   expect(
     logs.some(
       (l) =>
-        l.level === "WARN" &&
+        l.level === "INFO" &&
         l.message.includes("providerOptions.host") &&
         l.message.includes("not in the allowed set of SFTP"),
     ),
@@ -1284,9 +1295,9 @@ test("a marker in a dropped providerOptions key does not delete the guidance", a
       server: { host: "sftp.example.org" },
       providerOptions: { "-----BEGIN A PRIVATE KEY-----": "x" },
     });
-  });
+  }, isInfoLevel);
   const line = logs.find(
-    (l) => l.level === "WARN" && l.message.includes("providerOptions"),
+    (l) => l.level === "INFO" && l.message.includes("providerOptions"),
   );
   expect(line).toBeDefined();
   expect(line?.message).toContain("[redacted private key]");
@@ -1308,10 +1319,10 @@ test("a marker in a dropped algorithms sub-key does not delete the guidance", as
         algorithms: { "-----BEGIN A PRIVATE KEY-----": ["aes256-ctr"] },
       },
     });
-  });
+  }, isInfoLevel);
   const line = logs.find(
     (l) =>
-      l.level === "WARN" && l.message.includes("providerOptions.algorithms."),
+      l.level === "INFO" && l.message.includes("providerOptions.algorithms."),
   );
   expect(line).toBeDefined();
   expect(line?.message).toContain("[redacted private key]");
@@ -1709,7 +1720,7 @@ test("poll does not emit error when get() throws ENOENT after list() showed the 
     notifyThirdList = r;
   });
 
-  const [, logs] = await withCapturedLogs(async () => {
+  const logs = await withCapturedLines("INFO", async () => {
     const { client } = makeMockClient();
     // Surface a matching message file once (size matches the declared count so
     // poll() proceeds to get()); empty afterwards.
@@ -1728,7 +1739,10 @@ test("poll does not emit error when get() throws ENOENT after list() showed the 
       }
       throw new Error("unexpected second get()");
     };
-    const conn = await makeConnectedConn(client, { pollingFrequency: 10 });
+    const conn = await makeConnectedConn(client, {
+      pollingFrequency: 10,
+      verbose: 0,
+    });
     conn.peerId = peerId;
     conn.on("error", (err) => errors.push(err));
     const origList = client.list.bind(client);
@@ -1772,7 +1786,7 @@ test("poll delivers a subsequent valid message after swallowing an ENOENT", asyn
     notifyReceived = r;
   });
 
-  const [, logs] = await withCapturedLogs(async () => {
+  const logs = await withCapturedLines("INFO", async () => {
     const { client, files } = makeMockClient();
     const originalGet = client.get.bind(client);
     client.list = async () => {
@@ -1796,7 +1810,10 @@ test("poll delivers a subsequent valid message after swallowing an ENOENT", asyn
         );
       return originalGet(p, opts as Parameters<typeof originalGet>[1]);
     };
-    const conn = await makeConnectedConn(client, { pollingFrequency: 10 });
+    const conn = await makeConnectedConn(client, {
+      pollingFrequency: 10,
+      verbose: 0,
+    });
     conn.peerId = peerId;
     conn.on("data", (msg) => {
       received.push(msg);
@@ -1997,7 +2014,7 @@ test("poll emits error when ENOENT threshold is reached on consecutive poll cycl
   const peerId = "peer-test";
   let errors: unknown[] = [];
 
-  const [, logs] = await withCapturedLogs(async () => {
+  const logs = await withCapturedLines("INFO", async () => {
     const { client } = makeMockClient();
     client.list = async () => [
       { name: `${peerId}-5.json`, modifyTime: 0, size: 5 },
@@ -2008,7 +2025,10 @@ test("poll emits error when ENOENT threshold is reached on consecutive poll cycl
         { code: "ENOENT" },
       );
     };
-    const conn = await makeConnectedConn(client, { pollingFrequency: 10 });
+    const conn = await makeConnectedConn(client, {
+      pollingFrequency: 10,
+      verbose: 0,
+    });
     conn.peerId = peerId;
     // Stop the poller in the handler, mirroring real protocol behavior where the
     // error handler calls doCleanup()/conn.stop().
@@ -2606,7 +2626,7 @@ test("ENOENT counter resets after a clean poll cycle, allowing a fresh set of re
     resolveDone = resolve;
   });
 
-  const [, logs] = await withCapturedLogs(async () => {
+  const logs = await withCapturedLines("INFO", async () => {
     const { client } = makeMockClient();
     const match = [{ name: `${peerId}-5.json`, modifyTime: 0, size: 5 }];
     client.list = async () => {
@@ -2629,7 +2649,10 @@ test("ENOENT counter resets after a clean poll cycle, allowing a fresh set of re
         { code: "ENOENT" },
       );
     };
-    const conn = await makeConnectedConn(client, { pollingFrequency: 10 });
+    const conn = await makeConnectedConn(client, {
+      pollingFrequency: 10,
+      verbose: 0,
+    });
     conn.peerId = peerId;
     conn.on("error", (err) => errors.push(err));
     conn.start();

@@ -2531,14 +2531,15 @@ describe("inviterConnectionFromURL", () => {
   });
 
   test("a plaintext webrtc URL raises no dial-time advisory at mint", () => {
-    // The connection resolves through the broker-location guard here, which warns
-    // on a plaintext socket through the transport's own logger. That advisory
-    // belongs to the run that dials; the inviting command names the endpoint's own
-    // plaintext limitation itself, so a copy at mint would double-report it. The
-    // spy is on the transport logger the guard's default callback writes to, which
-    // is what makes this a silence that was measured rather than assumed.
+    // The connection resolves through the broker-location guard here, which
+    // logs a line on a plaintext socket through the transport's own logger.
+    // That line belongs to the run that dials; the inviting command names the
+    // endpoint's own plaintext limitation itself, so a copy at mint would
+    // double-report it. The spy is on the transport logger the guard's default
+    // callback writes to, which is what makes this a silence that was measured
+    // rather than assumed.
     const transportLog = getLogger("webrtc");
-    const warnSpy = vi.spyOn(transportLog, "warn");
+    const infoSpy = vi.spyOn(transportLog, "info");
     try {
       const conn = inviterConnectionFromURL(
         new URL("ws://127.0.0.1:9000/psi"),
@@ -2546,14 +2547,14 @@ describe("inviterConnectionFromURL", () => {
       );
       if (conn.channel !== "webrtc") throw new Error("expected webrtc");
       expect(conn.server.secure).toBe(false);
-      expect(warnSpy).not.toHaveBeenCalled();
-      // The same guard, called the way the dial calls it, does warn -- so the
+      expect(infoSpy).not.toHaveBeenCalled();
+      // The same guard, called the way the dial calls it, does log it -- so the
       // silence above is the callback this builder passes, not a guard that never
       // speaks.
       brokerLocationFromConnection(conn.server);
-      expect(warnSpy).toHaveBeenCalled();
+      expect(infoSpy).toHaveBeenCalled();
     } finally {
-      warnSpy.mockRestore();
+      infoSpy.mockRestore();
     }
   });
 

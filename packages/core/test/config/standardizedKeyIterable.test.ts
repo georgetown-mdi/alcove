@@ -303,19 +303,19 @@ describe("StandardizedKeyIterable — drop reporting over a whole round", () => 
   afterEach(() => vi.restoreAllMocks());
 
   test("reports the first few rows in full and the rest as one summary", () => {
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const iter = new StandardizedKeyIterable(key, wideDataset(), rowCount);
     expect([...iter].every((value) => value === undefined)).toBe(true);
     // Every row dropped, and only the allowance was reported one at a time.
-    expect(warn).toHaveBeenCalledTimes(MAX_ROW_LINES_PER_KEY_ROUND);
-    for (const [row, call] of warn.mock.calls.entries())
+    expect(info).toHaveBeenCalledTimes(MAX_ROW_LINES_PER_KEY_ROUND);
+    for (const [row, call] of info.mock.calls.entries())
       expect(call[0]).toMatch(
         new RegExp(`^row ${row}, key "SSN \\+ LN \\+ DOB": realizes 21 `),
       );
 
     iter.closeRowReporting();
-    expect(warn).toHaveBeenCalledTimes(MAX_ROW_LINES_PER_KEY_ROUND + 1);
-    const summary = warn.mock.calls[MAX_ROW_LINES_PER_KEY_ROUND][0] as string;
+    expect(info).toHaveBeenCalledTimes(MAX_ROW_LINES_PER_KEY_ROUND + 1);
+    const summary = info.mock.calls[MAX_ROW_LINES_PER_KEY_ROUND][0] as string;
     expect(summary).toContain(`key "${key.name}"`);
     expect(summary).toContain(`${rowCount} rows dropped`);
     expect(summary).toContain(
@@ -327,27 +327,27 @@ describe("StandardizedKeyIterable — drop reporting over a whole round", () => 
     expect(summary).not.toContain("55981130");
   });
 
-  test("the summary is a WARN, the level the individual lines use", () => {
+  test("the summary is at info, the level the individual lines use", () => {
     const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
     const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const iter = new StandardizedKeyIterable(key, wideDataset(), rowCount);
     for (const _value of iter);
     iter.closeRowReporting();
-    expect(warn.mock.calls.at(-1)?.[0]).toContain("rows dropped");
-    expect(info).not.toHaveBeenCalled();
+    expect(info.mock.calls.at(-1)?.[0]).toContain("rows dropped");
+    expect(warn).not.toHaveBeenCalled();
   });
 
   test("closing a round twice states the surplus once", () => {
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const iter = new StandardizedKeyIterable(key, wideDataset(), rowCount);
     for (const _value of iter);
     iter.closeRowReporting();
     iter.closeRowReporting();
-    expect(warn).toHaveBeenCalledTimes(MAX_ROW_LINES_PER_KEY_ROUND + 1);
+    expect(info).toHaveBeenCalledTimes(MAX_ROW_LINES_PER_KEY_ROUND + 1);
   });
 
   test("a round closed again after further drops counts them as a delta", () => {
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const iter = new StandardizedKeyIterable(key, wideDataset(), rowCount);
     const firstBatch = MAX_ROW_LINES_PER_KEY_ROUND * 2;
     for (let row = 0; row < firstBatch; row++) iter.at(row);
@@ -355,7 +355,7 @@ describe("StandardizedKeyIterable — drop reporting over a whole round", () => 
     for (let row = firstBatch; row < rowCount; row++) iter.at(row);
     iter.closeRowReporting();
 
-    const summaries = warn.mock.calls
+    const summaries = info.mock.calls
       .map((call) => call[0] as string)
       .filter((message) => message.includes("dropped from this key's round"));
     expect(summaries).toHaveLength(2);
@@ -373,25 +373,25 @@ describe("StandardizedKeyIterable — drop reporting over a whole round", () => 
   });
 
   test("a round under the allowance closes with no summary at all", () => {
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const iter = new StandardizedKeyIterable(key, wideDataset(), rowCount);
     for (let row = 0; row < MAX_ROW_LINES_PER_KEY_ROUND; row++) iter.at(row);
     iter.closeRowReporting();
-    expect(warn).toHaveBeenCalledTimes(MAX_ROW_LINES_PER_KEY_ROUND);
+    expect(info).toHaveBeenCalledTimes(MAX_ROW_LINES_PER_KEY_ROUND);
   });
 
   test("a round that dropped nothing closes silently", () => {
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const iter = new StandardizedKeyIterable(key, dataset, rawRows.length);
     for (const _value of iter);
     iter.closeRowReporting();
-    expect(warn).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
   });
 
   test("two rounds over one key object count their drops apart", () => {
     // The sender's round and the receiver's read the same key; a tally shared
     // between them would report one round's rows against the other's.
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const shared = wideDataset();
     const sender = new StandardizedKeyIterable(key, shared, rowCount, false);
     const receiver = new StandardizedKeyIterable(key, shared, rowCount, true);
@@ -399,7 +399,7 @@ describe("StandardizedKeyIterable — drop reporting over a whole round", () => 
     for (const _value of receiver);
     sender.closeRowReporting();
     receiver.closeRowReporting();
-    const summaries = warn.mock.calls
+    const summaries = info.mock.calls
       .map((call) => call[0] as string)
       .filter((message) => message.includes("rows dropped"));
     expect(summaries).toHaveLength(2);
@@ -415,7 +415,7 @@ describe("StandardizedKeyIterable — drop reporting over a whole round", () => 
     const escape = String.fromCharCode(0x1b);
     const hostileName = `SSN${bell}${escape}[31m\\LN`;
     const escapedName = "SSN\\x07\\x1b[31m\\\\LN";
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const iter = new StandardizedKeyIterable(
       { ...key, name: hostileName },
       wideDataset(),
@@ -424,7 +424,7 @@ describe("StandardizedKeyIterable — drop reporting over a whole round", () => 
     for (const _value of iter);
     iter.closeRowReporting();
 
-    const lines = warn.mock.calls.map((call) => call[0] as string);
+    const lines = info.mock.calls.map((call) => call[0] as string);
     expect(lines).toHaveLength(MAX_ROW_LINES_PER_KEY_ROUND + 1);
     for (const line of lines) {
       expect(line).toContain(`key "${escapedName}"`);
@@ -621,6 +621,7 @@ describe("StandardizedKeyIterable — wide-row advisory over a whole round", () 
   test("the drop and the advisory spend their allowances apart", () => {
     // A round can drop some rows and widen others, and neither total is a slice
     // of the other, so each sink reports its own allowance and its own summary.
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
     const rows = rowsRealizing(21).map((row, index) =>
       index % 2 === 0
@@ -640,22 +641,25 @@ describe("StandardizedKeyIterable — wide-row advisory over a whole round", () 
     for (const _value of iter);
     iter.closeRowReporting();
 
-    const lines = warn.mock.calls.map((call) => call[0] as string);
+    const dropLines = info.mock.calls.map((call) => call[0] as string);
+    const wideLines = warn.mock.calls.map((call) => call[0] as string);
     expect(
-      lines.filter((line) =>
+      dropLines.filter((line) =>
         /^row \d+, key "LN \+ FN": realizes 401/.test(line),
       ),
     ).toHaveLength(MAX_ROW_LINES_PER_KEY_ROUND);
     expect(
-      lines.filter((line) => line.includes("cross-product produced 21")),
+      wideLines.filter((line) => line.includes("cross-product produced 21")),
     ).toHaveLength(MAX_ROW_LINES_PER_KEY_ROUND);
     expect(
-      lines.filter((line) =>
+      dropLines.filter((line) =>
         line.includes("rows dropped from this key's round"),
       ),
     ).toHaveLength(1);
     expect(
-      lines.filter((line) => line.includes("key strings in this key's round")),
+      wideLines.filter((line) =>
+        line.includes("key strings in this key's round"),
+      ),
     ).toHaveLength(1);
   });
 
@@ -672,12 +676,13 @@ describe("StandardizedKeyIterable — wide-row advisory over a whole round", () 
     );
 
   test("a sink that refuses the drop summary still receives the wide-row summary", () => {
-    const warn = vi
-      .spyOn(logger, "warn")
+    const info = vi
+      .spyOn(logger, "info")
       .mockImplementation((...args: unknown[]) => {
         if ((args[0] as string).includes("rows dropped from this key's round"))
           throw new Error("the diagnostic sink refused the drop summary");
       });
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
     const iter = new StandardizedKeyIterable(
       wideAdvisoryKey,
       datasetOf(dropSomeWidenOthers()),
@@ -686,18 +691,20 @@ describe("StandardizedKeyIterable — wide-row advisory over a whole round", () 
     for (const _value of iter);
     expect(() => iter.closeRowReporting()).not.toThrow();
 
-    const lines = warn.mock.calls.map((call) => call[0] as string);
     expect(
-      lines.filter((line) =>
-        line.includes("rows dropped from this key's round"),
+      info.mock.calls.filter((call) =>
+        (call[0] as string).includes("rows dropped from this key's round"),
       ),
     ).toHaveLength(1);
     expect(
-      lines.filter((line) => line.includes("key strings in this key's round")),
+      warn.mock.calls.filter((call) =>
+        (call[0] as string).includes("key strings in this key's round"),
+      ),
     ).toHaveLength(1);
   });
 
   test("a sink that refuses the wide-row summary still receives the drop summary", () => {
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const warn = vi
       .spyOn(logger, "warn")
       .mockImplementation((...args: unknown[]) => {
@@ -712,14 +719,15 @@ describe("StandardizedKeyIterable — wide-row advisory over a whole round", () 
     for (const _value of iter);
     expect(() => iter.closeRowReporting()).not.toThrow();
 
-    const lines = warn.mock.calls.map((call) => call[0] as string);
     expect(
-      lines.filter((line) =>
-        line.includes("rows dropped from this key's round"),
+      info.mock.calls.filter((call) =>
+        (call[0] as string).includes("rows dropped from this key's round"),
       ),
     ).toHaveLength(1);
     expect(
-      lines.filter((line) => line.includes("key strings in this key's round")),
+      warn.mock.calls.filter((call) =>
+        (call[0] as string).includes("key strings in this key's round"),
+      ),
     ).toHaveLength(1);
   });
 });

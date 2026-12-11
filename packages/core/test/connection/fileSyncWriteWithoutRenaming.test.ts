@@ -18,7 +18,6 @@ import {
   statesItsOwnNextStep,
 } from "../../src/errors";
 import { exchangePayloads } from "../../src/payloadExchange";
-import { withCapturedLogs } from "../../src/testing";
 import { makeMockClient } from "../utils/support";
 import { abortMarkerName } from "../../src/connection/abortMarker";
 import {
@@ -27,6 +26,7 @@ import {
   helloName,
   joiningName,
   responsibleFilesOf,
+  withCapturedLines,
 } from "../utils/fileSyncConnectionFixture";
 
 const ID_A = "00000000-0000-4000-8000-000000000001";
@@ -288,17 +288,21 @@ describe("a lock joiner writing without renaming, against a peer without the mod
   });
 });
 
-test("a lock joiner whose sentinel delete fails after its hello is written completes, warns, and removes the sentinel at close", async () => {
+test("a lock joiner whose sentinel delete fails after its hello is written completes, logs it, and removes the sentinel at close", async () => {
   const files = new Map<string, Buffer>();
   const sentinel = joiningName(ID_B);
   const a = recordingClient(files);
   const b = recordingClient(files, { failDeleteOnce: sentinel });
   const errorsB: unknown[] = [];
 
-  // The parties are built inside the capture so their loggers bind to it.
-  const [, logs] = await withCapturedLogs(async () => {
+  // The parties are built inside the capture so their loggers bind to it, B
+  // at verbose 0 so its info line reaches the capture.
+  const logs = await withCapturedLines("INFO", async () => {
     const connA = party(ID_A, a.client, {});
-    const connB = party(ID_B, b.client, { writeWithoutRenaming: true });
+    const connB = party(ID_B, b.client, {
+      writeWithoutRenaming: true,
+      verbose: 0,
+    });
     connB.on("error", (err) => errorsB.push(err));
     const syncA = connA.synchronize();
     await expect.poll(() => files.has(`${DIR}/${helloName(ID_A)}`)).toBe(true);
@@ -322,11 +326,9 @@ test("a lock joiner whose sentinel delete fails after its hello is written compl
 
   expect(errorsB).toEqual([]);
   expect(files.has(`${DIR}/${sentinel}`)).toBe(false);
-  const warnings = logs.filter(
-    (entry) => entry.level === "WARN" && entry.message.includes(sentinel),
-  );
-  expect(warnings).toHaveLength(1);
-  expect(warnings[0].message).toContain("Permission denied");
+  const lines = logs.filter((entry) => entry.message.includes(sentinel));
+  expect(lines).toHaveLength(1);
+  expect(lines[0].message).toContain("Permission denied");
 });
 
 describe("a direct write that throws leaves its final name tracked for cleanup()", () => {

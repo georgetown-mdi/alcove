@@ -40,9 +40,9 @@ Only the in-process backend can cut a session or withhold its close, so none of 
 The session property alone does not determine the reading, because one partner class leaves it set over a session that is gone.
 A server that drops the SFTP session and then withholds its connection close leaves the transport half-open -- this side's write half ended, and no `'close'` for ssh2-sftp-client's global listener to clear the property from -- so the operation on the wire cannot complete and rides the per-operation deadline to a terminal stall.
 The trigger therefore reads the transport alongside the property: a session still set over a transport either half of which has ended is the loss it is, whatever the operation rejected with.
-It is recovered exactly as a clean loss is -- one re-dial, one re-issue, counted in `reconnects` and its mid-exchange sub-count, and warned and charged on the terms its own row in the trigger table below states.
+It is recovered exactly as a clean loss is -- one re-dial, one re-issue, counted in `reconnects` and its mid-exchange sub-count, and logged and charged on the terms its own row in the trigger table below states.
 Reaching that re-dial means clearing the dead session first, which the recovery does by forcing the ended transport closed -- the mechanism the `connection_per_poll` release uses, with its own call-site resolution and none of its accounting, so a drop is never reported as an idle release.
-Every way that forced close can fail (a relocated call site, a destroy that raises, a session that does not clear, a transport that does not close) warns naming what broke and pointing at the issues tracker to report the library incompatibility, then leaves the operation to fail with the loss it already had -- the outcome it had before recovery reached it at all.
+Every way that forced close can fail (a relocated call site, a destroy that raises, a session that does not clear, a transport that does not close) logs a line naming what broke and pointing at the issues tracker to report the library incompatibility, then leaves the operation to fail with the loss it already had -- the outcome it had before recovery reached it at all.
 The internals and the measurements are in [SFTP_STACK.md](SFTP_STACK.md#session-release-and-close).
 
 **The two operation routes are torn a full event apart, and at the pinned versions both read as the clean loss they are.**
@@ -58,9 +58,9 @@ A dial issued while the `'close'` is owed is failed by ssh2-sftp-client's own co
 So the re-dial retires the transport whether or not the session property is still set: the same forced close as above, then a wait for the `'close'` to land, and only then the dial.
 Nothing on the socket separates the two states -- a torn high-level operation rejects over a socket that already reads destroyed with both halves ended, which is what it reads once the whole sequence has run too -- so the reading comes from the `Client`'s own `'end'`/`'close'` pair, watched by one listener pair attached once per adapter.
 Where nothing is owed the retirement drives nothing and returns, so the raw-wrapper class pays no wait for it.
-A transport that cannot be retired refuses the dial and leaves the operation the loss it already had, warning for its own cause, on the same terms as the withheld-close paragraph above.
+A transport that cannot be retired refuses the dial and leaves the operation the loss it already had, logging its own cause, on the same terms as the withheld-close paragraph above.
 A `Client` that exposes no `on()` to watch leaves no reading to take at all, which the retirement treats as *cannot tell* rather than as *nothing owed* -- the flag's unwritten default is the same value a delivered sequence leaves, so the two are separated by whether the watch attached.
-It warns for the lost reading, naming the call site and pointing at the issues tracker to report the library incompatibility, and retires the transport rather than dialing into a window it cannot see: a drop that would have recovered still recovers, at the cost of the forced close's bound on a transport whose `'close'` had already landed.
+It logs a line for the lost reading, naming the call site and pointing at the issues tracker to report the library incompatibility, and retires the transport rather than dialing into a window it cannot see: a drop that would have recovered still recovers, at the cost of the forced close's bound on a transport whose `'close'` had already landed.
 Where the same relocation took the forced close's own call sites with it there is nothing left to retire, and the dial is refused on the terms above.
 The ordering assumption, the measurements behind it and their bound, and what a version bump must re-verify are in [SFTP_STACK.md](SFTP_STACK.md#session-release-and-close).
 
@@ -149,7 +149,7 @@ A new trigger appends a row.
 A release that raises records no outcome: the call-site resolution that cannot find the transport internals raises before classifying anything (no generation ends there), and a throw out of the driven close propagates after the entry classification but before the count, the transition's catch restoring the entry reading.
 The boundary totals therefore cover every release that ran to its count -- the raise paths are the stated limit.
 
-| trigger | ends a session | counted in `reconnects` | charged to the cumulative cap | warned | boundary recorded |
+| trigger | ends a session | counted in `reconnects` | charged to the cumulative cap | logged | boundary recorded |
 | --- | --- | --- | --- | --- | --- |
 | partner drop tearing an operation, held-session mode | yes | yes | yes | paced | `notReleased` |
 | partner drop tearing an operation, `connection_per_poll` | yes | yes | no (mode exemption) | paced | `notReleased` |
@@ -180,7 +180,7 @@ The boundary column answers a question the counting does not: whether the sessio
 An operation issued after a boundary reads it to decide between re-establishing through the cycle-start dial and being issued at a session that is gone; `deliberatelyReleased` and `releasedOverEndedTransport` both say a release took the session, and only the first says the release also ended it.
 No reading that a release took the session may stand over a session that is still live, and a transition that raises leaves the reading it found.
 So a release that ended nothing, and a dial that established a session and then failed its own post-connect verification (whose failure the cycle-start reconnect reports as a skipped cycle rather than a raise), both leave the next drop classifiable as the drop it is.
-A forced release leaves the entry classification standing, because the forcing says how the boundary concluded rather than who ended the transport beneath it: a boundary forced over a drop the partner had already delivered is counted and warned as that drop, one forced over an ordinary release is counted nowhere, and the forced total spans both.
+A forced release leaves the entry classification standing, because the forcing says how the boundary concluded rather than who ended the transport beneath it: a boundary forced over a drop the partner had already delivered is counted and logged as that drop, one forced over an ordinary release is counted nowhere, and the forced total spans both.
 Which release outcome each reading comes from, and what session each leaves behind, are in [FILE_SYNC.md](FILE_SYNC.md#session-lifetime-across-an-idle-boundary).
 
 ### Re-issuing an operation
@@ -438,7 +438,7 @@ Each abandons its own transition through the transient-failure path it already o
 | transition | what its expired acquire reports |
 | --- | --- |
 | cycle-start dial | a cycle to skip |
-| idle release | that it released nothing, under a warning paced like the forced release's |
+| idle release | that it released nothing, under an info line paced like the forced release's |
 | recovery re-dial | that no session is live for the re-issue |
 | the first dial | a rejection, there being no value that could mean "no session was established" |
 | teardown | nothing: it is the one kind whose expiry still closes something, below |
@@ -450,7 +450,7 @@ Every transition behind the teardown skips its body, so the holder ahead of it i
 Because destroying the socket cuts an in-flight handshake short, `connect()`'s retry loop reads the teardown latch between attempts as well: without that it re-dials on a fresh socket and keeps a torn-down connection, and a process that exits by drain, alive for the remainder of the dial budget.
 Both halves are measured against a real ssh2 server (see [SFTP_STACK.md](SFTP_STACK.md#dial-bounds-and-session-transition-serialization)).
 Cutting that handshake short also settles it with the exact error a genuine peer close produces, so nothing riding the settled dial may report this side's close as the partner's.
-The cycle-start re-dial reads the teardown latch before warning (a closing run has no next tick to retry on either), and an operation whose recovery re-dial was the dial destroyed reports the session loss it was recovering from rather than that rejection.
+The cycle-start re-dial reads the teardown latch before logging (a closing run has no next tick to retry on either), and an operation whose recovery re-dial was the dial destroyed reports the session loss it was recovering from rather than that rejection.
 Both read adapter state -- the latch, and whether an abandoned teardown closed the transport itself -- and neither matches on the error text, which cannot tell the two apart.
 
 ### The connection's terminal close
@@ -464,13 +464,13 @@ The forced path requires only the one member it drives, `_sock.destroy`, not the
 
 **Both of that close's operator-facing guarantees are conditional on the destroy landing.**
 The informational line, and the property that no caller -- including one sharing the memoized close -- sees a rejecting `end()` over a socket still alive, hold on the fully successful path alone.
-Three degraded branches stand in their place, each warning and returning:
+Three degraded branches stand in their place, each logging a line and returning:
 
 - the one member this path drives is not available after `connect()`, so nothing is destroyed at all;
 - the bounded destroy raises;
 - the socket does not report itself `destroyed` afterwards.
 
-Each warning names what broke and ends with where to report the library incompatibility (the issues tracker and the `alcove --version` output to include; the upgrade checklist in [SFTP_STACK.md](SFTP_STACK.md) is cited from code comments, not from the warning text), and each names the same operator consequence: the connection is left to the operating system, may stay half-open, and a half-open connection can keep this process from exiting.
+Each line names what broke and ends with where to report the library incompatibility (the issues tracker and the `alcove --version` output to include; the upgrade checklist in [SFTP_STACK.md](SFTP_STACK.md) is cited from code comments, not from the line's text), and each names the same operator consequence: the connection is left to the operating system, may stay half-open, and a half-open connection can keep this process from exiting.
 None of the three emits the informational line, which reports the close in the past tense and follows the close for exactly that reason.
 A rejecting `end()` is re-raised behind every one of them too, so on the member-unavailable branch it is re-raised over a socket this side never closed.
 Nothing on the forced path throws: core treats `end()` as best-effort and logs that rejection at debug, and the exit code is untouched either way.

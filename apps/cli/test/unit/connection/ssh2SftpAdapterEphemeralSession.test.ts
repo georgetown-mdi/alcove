@@ -235,8 +235,8 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     expect(adapter.midExchangeReconnectCount).toBe(3);
   });
 
-  test("the recovery warning describes the per-poll case, quoting no budget", async () => {
-    // The warn line must match the mode the operator is running. In per-poll the
+  test("the recovery line describes the per-poll case at info, quoting no budget", async () => {
+    // The line must match the mode the operator is running. In per-poll the
     // count is not charged against max_reconnect_attempts and the remedy the
     // default-mode line recommends is already in force, so quoting a remaining
     // budget would state a bound that does not apply and naming the flag would
@@ -257,9 +257,11 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     const { client, state } = ephemeralClient(wrapper);
     const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
     const warn = vi.fn();
+    const info = vi.fn();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).log = {
       warn,
+      info,
       trace: vi.fn(),
       error: vi.fn(),
       debug: vi.fn(),
@@ -270,8 +272,9 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     state.live = false;
     await adapter.list("/remote/dir");
 
-    expect(warn).toHaveBeenCalledTimes(1);
-    const message = warn.mock.calls[0][0] as string;
+    expect(warn).not.toHaveBeenCalled();
+    expect(info).toHaveBeenCalledTimes(1);
+    const message = info.mock.calls[0][0] as string;
     // A real drop, stated plainly, with both of the causes it can have.
     expect(message).toContain("dropped mid-exchange");
     expect(message).toContain("the exchange continues");
@@ -352,7 +355,7 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     await expect(adapter.ensureConnected()).resolves.toBe(false);
     expect(connect).toHaveBeenCalledTimes(2);
     // The transient failure is reported for observability, not thrown.
-    expect(adapterLog(adapter).warn).toHaveBeenCalledWith(
+    expect(adapterLog(adapter).info).toHaveBeenCalledWith(
       expect.stringContaining("retrying"),
     );
   });
@@ -461,10 +464,11 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     });
     const { client, connect } = ephemeralClient(wrapper);
     const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
-    const warn = vi.fn();
+    const info = vi.fn();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).log = {
-      warn,
+      warn: vi.fn(),
+      info,
       trace: vi.fn(),
       error: vi.fn(),
       debug: vi.fn(),
@@ -500,7 +504,7 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     // ... and the recovery WARN never fired: no message names a transparently
     // re-dialed mid-exchange drop. (connect() called once per cycle to re-dial,
     // never via the recovery path.)
-    const recoveryWarns = warn.mock.calls.filter((c) =>
+    const recoveryWarns = info.mock.calls.filter((c) =>
       (c[0] as string).includes("transparently"),
     );
     expect(recoveryWarns).toEqual([]);
@@ -542,6 +546,7 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     expect(adapter.reconnectCount).toBe(0);
     expect(adapter.midExchangeReconnectCount).toBe(0);
     expect(adapterLog(adapter).warn).not.toHaveBeenCalled();
+    expect(adapterLog(adapter).info).not.toHaveBeenCalled();
   });
 
   test("an op after the idle release issues no attempt against the released session", async () => {
@@ -585,10 +590,11 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     const wrapper = wrapperMethods();
     const { client, connect, rawClient } = slowClosingClient(wrapper);
     const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
-    const warn = vi.fn();
+    const info = vi.fn();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).log = {
-      warn,
+      warn: vi.fn(),
+      info,
       trace: vi.fn(),
       error: vi.fn(),
       debug: vi.fn(),
@@ -608,7 +614,7 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     // It rode the deliberate release, so it is neither counted nor warned.
     expect(adapter.reconnectCount).toBe(0);
     expect(adapter.midExchangeReconnectCount).toBe(0);
-    expect(warn).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
     // The initial dial plus the one re-establishment the op waited for.
     expect(connect).toHaveBeenCalledTimes(2);
   });
@@ -673,10 +679,11 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     });
     const { client, connect, state } = ephemeralClient(wrapper);
     const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
-    const warn = vi.fn();
+    const info = vi.fn();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).log = {
-      warn,
+      warn: vi.fn(),
+      info,
       trace: vi.fn(),
       error: vi.fn(),
       debug: vi.fn(),
@@ -695,7 +702,7 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     expect(connect).toHaveBeenCalledTimes(3);
     expect(adapter.reconnectCount).toBe(1);
     expect(adapter.midExchangeReconnectCount).toBe(1);
-    expect(warn).toHaveBeenCalledWith(
+    expect(info).toHaveBeenCalledWith(
       expect.stringContaining("dropped mid-exchange"),
     );
   });
@@ -718,10 +725,11 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     });
     const { client, connect, state, rawClient } = ephemeralClient(wrapper);
     const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
-    const warn = vi.fn();
+    const info = vi.fn();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).log = {
-      warn,
+      warn: vi.fn(),
+      info,
       trace: vi.fn(),
       error: vi.fn(),
       debug: vi.fn(),
@@ -738,7 +746,7 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     // session no operation was on the wire to report.
     expect(adapter.reconnectCount).toBe(1);
     expect(adapter.midExchangeReconnectCount).toBe(1);
-    expect(warn).toHaveBeenCalledWith(
+    expect(info).toHaveBeenCalledWith(
       expect.stringContaining("ended the SFTP session before this"),
     );
     // Not a boundary that RELEASED anything, so the release totals stay empty.
@@ -753,7 +761,7 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     expect(adapter.reconnectCount).toBe(1);
     expect(adapter.midExchangeReconnectCount).toBe(1);
     expect(
-      warn.mock.calls.filter(([message]) =>
+      info.mock.calls.filter(([message]) =>
         String(message).includes("dropped mid-exchange"),
       ),
     ).toHaveLength(0);
@@ -870,10 +878,11 @@ describe("ephemeral session mode (connection-per-poll)", () => {
       const { client, connect, state, rawClient, sock } =
         withheldCloseClient(wrapperMethods());
       const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
-      const warn = vi.fn();
+      const info = vi.fn();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).log = {
-        warn,
+        warn: vi.fn(),
+        info,
         trace: vi.fn(),
         error: vi.fn(),
         debug: vi.fn(),
@@ -911,13 +920,13 @@ describe("ephemeral session mode (connection-per-poll)", () => {
       // re-dial that follows it is neither counted nor reported as a drop.
       expect(adapter.reconnectCount).toBe(0);
       expect(adapter.midExchangeReconnectCount).toBe(0);
-      const dropWarns = warn.mock.calls.filter((c) =>
+      const dropWarns = info.mock.calls.filter((c) =>
         (c[0] as string).includes("dropped mid-exchange"),
       );
       expect(dropWarns).toEqual([]);
 
-      expect(warn).toHaveBeenCalledTimes(1);
-      const message = warn.mock.calls[0][0] as string;
+      expect(info).toHaveBeenCalledTimes(1);
+      const message = info.mock.calls[0][0] as string;
       expect(message).toContain("did not close the connection");
       expect(message).toContain("closed it from this side");
       expect(message).toContain("dials a fresh session");
@@ -948,10 +957,11 @@ describe("ephemeral session mode (connection-per-poll)", () => {
         }),
       );
       const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
-      const warn = vi.fn();
+      const info = vi.fn();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).log = {
-        warn,
+        warn: vi.fn(),
+        info,
         trace: vi.fn(),
         error: vi.fn(),
         debug: vi.fn(),
@@ -972,7 +982,7 @@ describe("ephemeral session mode (connection-per-poll)", () => {
       expect(connect).toHaveBeenCalledTimes(3);
       expect(adapter.reconnectCount).toBe(1);
       expect(adapter.midExchangeReconnectCount).toBe(1);
-      expect(warn).toHaveBeenCalledWith(
+      expect(info).toHaveBeenCalledWith(
         expect.stringContaining("dropped mid-exchange"),
       );
     } finally {
@@ -991,10 +1001,11 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     try {
       const { client, sock, rawClient } = withheldCloseClient(wrapperMethods());
       const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
-      const warn = vi.fn();
+      const info = vi.fn();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).log = {
-        warn,
+        warn: vi.fn(),
+        info,
         trace: vi.fn(),
         error: vi.fn(),
         debug: vi.fn(),
@@ -1019,18 +1030,18 @@ describe("ephemeral session mode (connection-per-poll)", () => {
       // as the whole of its denominator rather than as a total with none.
       expect(adapter.forcedReleaseCount).toBe(cycles);
       expect(adapter.releasedBoundaryCount).toBe(cycles);
-      expect(warn).toHaveBeenCalledTimes(3);
+      expect(info).toHaveBeenCalledTimes(3);
       // The number in each line is the number of boundaries the sentence
       // describes, which is the end-of-run summary's total: the first occurrence
       // and every interval-th after it, with the trailing occurrences past the
       // last one silent.
-      expect(warn.mock.calls[0][0]).toContain(
+      expect(info.mock.calls[0][0]).toContain(
         "1 idle boundary closed this way so far",
       );
-      expect(warn.mock.calls[1][0]).toContain(
+      expect(info.mock.calls[1][0]).toContain(
         `${SFTP_REDIAL_WARN_INTERVAL} idle boundaries closed this way so far`,
       );
-      expect(warn.mock.calls[2][0]).toContain(
+      expect(info.mock.calls[2][0]).toContain(
         `${SFTP_REDIAL_WARN_INTERVAL * 2} idle boundaries closed this way so far`,
       );
       // Each cycle's release installs and consumes its own close wait, so nothing
@@ -1139,11 +1150,11 @@ describe("ephemeral session mode (connection-per-poll)", () => {
   });
 
   test("a release that finds the transport still writable drops the latch", async () => {
-    // The warning above rests on an ssh2 assumption -- end() ends the socket -- so it
+    // The line above rests on an ssh2 assumption -- end() ends the socket -- so it
     // is checked, not asserted: an ssh2 whose end() stopped ending the socket would
     // leave a live session held across the idle gap, the one thing this
-    // mode exists to prevent, and the operator must be pointed at the changelog
-    // rather than told to expect a stall. It is also the one branch where the
+    // mode exists to prevent, and the operator must be told so rather than
+    // told to expect a stall. It is also the one branch where the
     // session may still be LIVE, so the check has to handle the latch as well as the
     // log line: a latch standing over a live session exempts its next genuine drop
     // from the count and the warning. Proven by dropping that session and requiring
@@ -1156,10 +1167,11 @@ describe("ephemeral session mode (connection-per-poll)", () => {
       // that reports the half-close flag a live net.Socket does.
       rawClient.end = vi.fn();
       const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
-      const warn = vi.fn();
+      const info = vi.fn();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).log = {
-        warn,
+        warn: vi.fn(),
+        info,
         trace: vi.fn(),
         error: vi.fn(),
         debug: vi.fn(),
@@ -1171,11 +1183,8 @@ describe("ephemeral session mode (connection-per-poll)", () => {
       await vi.advanceTimersByTimeAsync(5_000);
       await release;
 
-      expect(warn).toHaveBeenCalledWith(
+      expect(info).toHaveBeenCalledWith(
         expect.stringContaining("still writable"),
-      );
-      expect(warn).toHaveBeenCalledWith(
-        expect.stringContaining("ssh2 changelog"),
       );
       expect(boundarySaysReleaseTookTheSession(adapter)).toBe(false);
       expect(state.live).toBe(true);
@@ -1187,7 +1196,7 @@ describe("ephemeral session mode (connection-per-poll)", () => {
       expect(connect).toHaveBeenCalledTimes(2);
       expect(adapter.reconnectCount).toBe(1);
       expect(adapter.midExchangeReconnectCount).toBe(1);
-      expect(warn).toHaveBeenCalledWith(
+      expect(info).toHaveBeenCalledWith(
         expect.stringContaining("dropped mid-exchange"),
       );
     } finally {
@@ -1206,10 +1215,11 @@ describe("ephemeral session mode (connection-per-poll)", () => {
       const { client, rawClient } = ephemeralClient(wrapperMethods());
       rawClient.end = vi.fn();
       const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
-      const warn = vi.fn();
+      const info = vi.fn();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).log = {
-        warn,
+        warn: vi.fn(),
+        info,
         trace: vi.fn(),
         error: vi.fn(),
         debug: vi.fn(),
@@ -1224,7 +1234,7 @@ describe("ephemeral session mode (connection-per-poll)", () => {
       }
 
       expect(
-        warn.mock.calls
+        info.mock.calls
           .map((call) => String(call[0]))
           .filter((line) => line.includes("still writable")),
       ).toHaveLength(2);
@@ -1247,10 +1257,11 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     // The peer's FIN has been consumed: this teardown is the server's.
     sock.readableEnded = true;
     const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
-    const warn = vi.fn();
+    const info = vi.fn();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).log = {
-      warn,
+      warn: vi.fn(),
+      info,
       trace: vi.fn(),
       error: vi.fn(),
       debug: vi.fn(),
@@ -1266,7 +1277,7 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     // is not one this side released.
     expect(adapter.reconnectCount).toBe(1);
     expect(adapter.midExchangeReconnectCount).toBe(1);
-    expect(warn).toHaveBeenCalledWith(
+    expect(info).toHaveBeenCalledWith(
       expect.stringContaining("ended the SFTP session before this"),
     );
     expect(adapter.releasedBoundaryCount).toBe(0);
@@ -1404,10 +1415,11 @@ describe("ephemeral session mode (connection-per-poll)", () => {
       });
       const { client, connect, state } = ephemeralClient(wrapper);
       const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
-      const warn = vi.fn();
+      const info = vi.fn();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).log = {
-        warn,
+        warn: vi.fn(),
+        info,
         trace: vi.fn(),
         error: vi.fn(),
         debug: vi.fn(),
@@ -1424,7 +1436,7 @@ describe("ephemeral session mode (connection-per-poll)", () => {
       expect(connect, op).toHaveBeenCalledTimes(2);
       expect(adapter.reconnectCount, op).toBe(0);
       expect(adapter.midExchangeReconnectCount, op).toBe(0);
-      expect(warn, op).not.toHaveBeenCalled();
+      expect(info, op).not.toHaveBeenCalled();
     }
   });
 
@@ -1435,10 +1447,11 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     // order writeAck issues them.
     const { client, connect, state } = ephemeralClient(wrapperMethods());
     const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
-    const warn = vi.fn();
+    const info = vi.fn();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).log = {
-      warn,
+      warn: vi.fn(),
+      info,
       trace: vi.fn(),
       error: vi.fn(),
       debug: vi.fn(),
@@ -1455,7 +1468,7 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     expect(connect).toHaveBeenCalledTimes(2);
     expect(adapter.reconnectCount).toBe(0);
     expect(adapter.midExchangeReconnectCount).toBe(0);
-    expect(warn).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
   });
 
   test("a host-key rejection on the post-release re-establishment fails the op terminally", async () => {
@@ -1536,6 +1549,7 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).log = {
       warn,
+      info: vi.fn(),
       trace: vi.fn(),
       error: vi.fn(),
       debug: vi.fn(),
@@ -1635,10 +1649,11 @@ describe("ephemeral session mode (connection-per-poll)", () => {
       const { client, connect, state, rawClient, tearChannelWithholdingClose } =
         midWireTearClient(wrapperMethods());
       const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
-      const warn = vi.fn();
+      const info = vi.fn();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).log = {
-        warn,
+        warn: vi.fn(),
+        info,
         trace: vi.fn(),
         error: vi.fn(),
         debug: vi.fn(),
@@ -1674,7 +1689,7 @@ describe("ephemeral session mode (connection-per-poll)", () => {
       expect(adapter.midExchangeReconnectCount, `depth ${depth}`).toBe(1);
       expect(adapter.reconnectCount, `depth ${depth}`).toBe(1);
       expect(
-        warn.mock.calls.filter(([message]) =>
+        info.mock.calls.filter(([message]) =>
           String(message).includes("dropped mid-exchange"),
         ),
         `depth ${depth}`,
@@ -1696,10 +1711,11 @@ describe("ephemeral session mode (connection-per-poll)", () => {
       const { client, connect, state, tearChannelWithholdingClose } =
         midWireTearClient(wrapperMethods());
       const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
-      const warn = vi.fn();
+      const info = vi.fn();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (adapter as any).log = {
-        warn,
+        warn: vi.fn(),
+        info,
         trace: vi.fn(),
         error: vi.fn(),
         debug: vi.fn(),
@@ -1732,7 +1748,7 @@ describe("ephemeral session mode (connection-per-poll)", () => {
       expect(adapter.midExchangeReconnectCount).toBe(1);
       expect(adapter.reconnectCount).toBe(1);
       expect(
-        warn.mock.calls.filter(([message]) =>
+        info.mock.calls.filter(([message]) =>
           String(message).includes("dropped mid-exchange"),
         ),
       ).toHaveLength(1);
@@ -1749,10 +1765,11 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     const { client, connect, state, socket } =
       ephemeralClient(wrapperMethods());
     const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
-    const warn = vi.fn();
+    const info = vi.fn();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).log = {
-      warn,
+      warn: vi.fn(),
+      info,
       trace: vi.fn(),
       error: vi.fn(),
       debug: vi.fn(),
@@ -1778,7 +1795,7 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     expect(adapter.releasedBoundaryCount).toBe(1);
     expect(adapter.reconnectCount).toBe(1);
     expect(adapter.midExchangeReconnectCount).toBe(1);
-    expect(warn).toHaveBeenCalledWith(
+    expect(info).toHaveBeenCalledWith(
       expect.stringContaining("ended the SFTP session before this"),
     );
 
@@ -1797,7 +1814,7 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     // is driven against a real server in
     // test/integration/ephemeralSessionExchange.test.ts.
     expect(
-      warn.mock.calls.filter(([message]) =>
+      info.mock.calls.filter(([message]) =>
         String(message).includes("dropped mid-exchange"),
       ),
     ).toHaveLength(0);
@@ -1811,10 +1828,11 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     // interval, filling a long exchange's log and burying a chronic capper.
     const { client, connect } = ephemeralClient(wrapperMethods());
     const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
-    const warn = vi.fn();
+    const info = vi.fn();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).log = {
-      warn,
+      warn: vi.fn(),
+      info,
       trace: vi.fn(),
       error: vi.fn(),
       debug: vi.fn(),
@@ -1834,7 +1852,7 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     expect(adapter.reconnectCount).toBe(0);
     expect(adapter.forcedReleaseCount).toBe(0);
     expect(adapter.heldBoundaryCount).toBe(0);
-    expect(warn).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
   });
 
   test("the idle release waits an in-flight re-dial out instead of leaving its session held", async () => {
@@ -2096,10 +2114,11 @@ describe("ephemeral session mode (connection-per-poll)", () => {
       ),
     };
     const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
-    const warn = vi.fn();
+    const info = vi.fn();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (adapter as any).log = {
-      warn,
+      warn: vi.fn(),
+      info,
       trace: vi.fn(),
       error: vi.fn(),
       debug: vi.fn(),
@@ -2125,7 +2144,7 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     expect(peakDialsInFlight).toBe(1);
     expect(connect).toHaveBeenCalledTimes(2);
     expect(adapter.midExchangeReconnectCount).toBe(1);
-    expect(warn).toHaveBeenCalled();
+    expect(info).toHaveBeenCalled();
   });
 
   test("a cycle-start reconnect that was waiting when teardown began does not dial", async () => {

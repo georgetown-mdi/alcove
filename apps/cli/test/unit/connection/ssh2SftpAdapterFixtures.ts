@@ -81,15 +81,15 @@ export const captureAdapterLog = (adapter: SSH2SFTPClientAdapter) => {
   };
 };
 
-// Replaces the adapter's logger with a warn-swallowing stub. The deadline /
+// Replaces the adapter's logger with a swallowing stub. The deadline /
 // idle-window tests advance past SFTP_SLOW_OPERATION_WARNING_MS (30 s) on the
-// way to the 60 s deadline, so the non-fatal slow-operation warning fires
-// incidentally; this keeps it off the console. That warning's content is
-// asserted by ssh2SftpAdapter.test.ts's slow-operation warning cases, so
-// suppressing it here loses no coverage (this.log.warn is the only WARN sink).
+// way to the 60 s deadline, so the non-fatal slow-operation line fires
+// incidentally; this keeps it off the console. That line's content is
+// asserted by ssh2SftpAdapter.test.ts's slow-operation cases, so
+// suppressing it here loses no coverage.
 export function stubAdapterLog(adapter: SSH2SFTPClientAdapter): void {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  (adapter as any).log = { warn: mockFn(), debug: mockFn() };
+  (adapter as any).log = { warn: mockFn(), info: mockFn(), debug: mockFn() };
 }
 
 export const adapterLog = (adapter: SSH2SFTPClientAdapter) =>

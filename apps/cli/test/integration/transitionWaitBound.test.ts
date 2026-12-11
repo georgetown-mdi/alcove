@@ -11,6 +11,7 @@ import { startInProcessSftpServer } from "../sftpServer";
 import { serverAuth } from "../sftpServer/testContext";
 import { inProcessOnly } from "../sftpBackendGate";
 import { waitFor } from "../support";
+import { withInfoLevelLogs } from "../loggingTestSupport";
 
 // The unattended failures the bounded session-transition wait exists for, driven
 // against the real stack rather than a mock: a teardown, an idle release and a
@@ -78,28 +79,25 @@ inProcessOnly(
         },
       });
       const dialsAtOpen = dials();
-      const [outcome, logs] = await withCapturedLogs(
-        async () => {
-          // Release the session the way an idle boundary does, then arm the stall:
-          // the operation below re-establishes through the adapter's own gate, and
-          // that dial is the transition the teardown queues behind.
-          await adapter.releaseForIdle();
-          srv.sessionControls.stallHandshakeOnConnect = true;
-          const parked = adapter.list(remote).then(
-            () => "listed",
-            () => "torn",
-          );
-          await waitFor(() => dials() > dialsAtOpen, DIAL_POLL);
+      const [outcome, logs] = await withInfoLevelLogs(async () => {
+        // Release the session the way an idle boundary does, then arm the stall:
+        // the operation below re-establishes through the adapter's own gate, and
+        // that dial is the transition the teardown queues behind.
+        await adapter.releaseForIdle();
+        srv.sessionControls.stallHandshakeOnConnect = true;
+        const parked = adapter.list(remote).then(
+          () => "listed",
+          () => "torn",
+        );
+        await waitFor(() => dials() > dialsAtOpen, DIAL_POLL);
 
-          const started = Date.now();
-          await adapter.end();
-          const closeMs = Date.now() - started;
-          // The parked dial answers the destroy rather than running out its own
-          // budget, and the operation it was re-establishing for reports the loss.
-          return { closeMs, parked: await parked };
-        },
-        (level) => level === "WARN" || level === "ERROR",
-      );
+        const started = Date.now();
+        await adapter.end();
+        const closeMs = Date.now() - started;
+        // The parked dial answers the destroy rather than running out its own
+        // budget, and the operation it was re-establishing for reports the loss.
+        return { closeMs, parked: await parked };
+      });
 
       expect(outcome.closeMs).toBeGreaterThan(WAIT_FLOOR_MS);
       expect(outcome.closeMs).toBeLessThan(WAIT_CEILING_MS);
@@ -331,49 +329,46 @@ inProcessOnly(
       // already inside its bounded wait when stop() lands still warns when that wait
       // expires, so a capture that ended at stop() would leak that line to the
       // console sentinel.
-      const [, logs] = await withCapturedLogs(
-        async () => {
-          try {
-            // The sender holds one session for the whole exchange and connects while
-            // the server still handshakes, so the stall below never touches it.
-            await sender.open({
-              channel: "sftp",
-              server: {
-                host: srv.handle.host,
-                port: srv.handle.port,
-                ...serverAuth(srv.handle.usera),
-                path: remote,
-              },
-            });
-            await receiver.open({
-              channel: "sftp",
-              server: {
-                host: srv.handle.host,
-                port: srv.handle.port,
-                ...serverAuth(srv.handle.userb),
-                path: remote,
-              },
-            });
-            await Promise.all([sender.synchronize(), receiver.synchronize()]);
-            receiver.start();
-            // Two clean cycles arm the stall (above), then two more have to complete
-            // with the parked dial holding: each of those spends the bound twice --
-            // once on the cycle-start signal, once on the release -- so a loop that
-            // stalled instead of cycling never reaches four.
-            await waitFor(() => releases.length >= 4, DIAL_POLL);
-          } finally {
-            receiver.stop();
-            srv.sessionControls.stopStallingHandshakes();
-            // The teardown queues behind the still-parked dial, gives up its wait,
-            // and destroys the socket beneath it -- which is what settles that dial
-            // and lets the operation riding it report the loss.
-            await receiver.close().catch(() => {});
-            await parked;
-            await sender.close().catch(() => {});
-          }
-        },
-        (level) => level === "WARN" || level === "ERROR",
-      );
+      const [, logs] = await withInfoLevelLogs(async () => {
+        try {
+          // The sender holds one session for the whole exchange and connects while
+          // the server still handshakes, so the stall below never touches it.
+          await sender.open({
+            channel: "sftp",
+            server: {
+              host: srv.handle.host,
+              port: srv.handle.port,
+              ...serverAuth(srv.handle.usera),
+              path: remote,
+            },
+          });
+          await receiver.open({
+            channel: "sftp",
+            server: {
+              host: srv.handle.host,
+              port: srv.handle.port,
+              ...serverAuth(srv.handle.userb),
+              path: remote,
+            },
+          });
+          await Promise.all([sender.synchronize(), receiver.synchronize()]);
+          receiver.start();
+          // Two clean cycles arm the stall (above), then two more have to complete
+          // with the parked dial holding: each of those spends the bound twice --
+          // once on the cycle-start signal, once on the release -- so a loop that
+          // stalled instead of cycling never reaches four.
+          await waitFor(() => releases.length >= 4, DIAL_POLL);
+        } finally {
+          receiver.stop();
+          srv.sessionControls.stopStallingHandshakes();
+          // The teardown queues behind the still-parked dial, gives up its wait,
+          // and destroys the socket beneath it -- which is what settles that dial
+          // and lets the operation riding it report the loss.
+          await receiver.close().catch(() => {});
+          await parked;
+          await sender.close().catch(() => {});
+        }
+      });
 
       // The releases issued while the parked dial held the transition each returned
       // at the bound rather than riding that dial's whole budget.
@@ -405,12 +400,12 @@ inProcessOnly(
         ),
       );
       expect(declined).toHaveLength(1);
-      expect(declined[0].level).toBe("WARN");
+      expect(declined[0].level).toBe("INFO");
       const declinedRedials = logs.filter((entry) =>
         entry.message.includes("SFTP re-dial skipped:"),
       );
       expect(declinedRedials).toHaveLength(1);
-      expect(declinedRedials[0].level).toBe("WARN");
+      expect(declinedRedials[0].level).toBe("INFO");
       // The teardown's destroy settles the dial that held the transition all along,
       // with the error a genuine peer close produces: the re-dial riding it reports
       // no partner-side dial failure and promises no retry on a closing run.

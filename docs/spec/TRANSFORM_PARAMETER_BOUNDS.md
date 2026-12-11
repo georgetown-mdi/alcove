@@ -175,7 +175,7 @@ The `function` a partner may author there is a bounded string rather than one of
 
 The listed producer that reaches the expansion charge is one whose expansion retains more than it was handed: splitting itself never grows a total, since the parts hold no more than the value they came from, so the charge crosses on `split_on` keeping the original beside its parts (`include_original`) or on the NFC normalization it applies before splitting.
 A listed producer added without either property leaves that charge unreached rather than fails open - the crossing lands on the row's aggregate instead and takes the same key fate.
-A row dropped at any of the four limbs contributes no candidate for that key round, is warned to the operator, and stays eligible for later keys, exactly as an absent realization is; the expansion stops at the crossing either way, since finishing a row already known to be unassemblable is the allocation the bound exists to prevent.
+A row dropped at any of the four limbs contributes no candidate for that key round, is logged to the operator, and stays eligible for later keys, exactly as an absent realization is; the expansion stops at the crossing either way, since finishing a row already known to be unassemblable is the allocation the bound exists to prevent.
 
 The fifth member bounds the work the limbs above do not charge.
 They charge what a row RETAINS, so a step that expands its candidates and a later step that collapses them leave the row holding almost nothing while the engine allocated and read the whole expansion, once per step and once per element, on every row of the dataset.
@@ -189,7 +189,7 @@ The regex steps' searches charge the same meter from inside the engine, by what 
 Neither an operation count nor a wall-clock reading enters it: both would make a row's fate depend on the machine that read it, where two parties must reach the same one.
 
 A crossing takes the fate the key already has.
-`keyAccumulationFate` decides the (record, key) fate before the key's first element runs, and the work limb reads that one decision at each of its charges: the warned drop where every producer that can expand the key is a declared fan-out producer, the refusal otherwise.
+`keyAccumulationFate` decides the (record, key) fate before the key's first element runs, and the work limb reads that one decision at each of its charges: the logged drop where every producer that can expand the key is a declared fan-out producer, the refusal otherwise.
 There is no second fate rule, so a row's outcome does not turn on which limb, which element, or which step the crossing landed at, and both fates stop the row's work at the crossing rather than finishing a row that contributes nothing.
 The refusal and the drop have wording of their own -- what the row spent, the budget, and the remedy, which is to remove or narrow the expanding step or to declare fewer steps on the key's elements -- and echo no value, like the limbs beside them.
 No value is trimmed: a row inside the budget derives exactly the keys it derives without one.
@@ -219,8 +219,8 @@ What a refusal names depends on where it fired; none of them interpolates the va
 The two refusals that name only an element - the value-read refusal and the accumulation refusal - locate it by the issue path the terms-validation refusals use (`linkageKeys[i].elements[j]`, the key index taken from the exchange's own key list; a caller holding one key alone roots the path at the element) plus the row index.
 The accumulation refusal's path names the element the total was accumulating at when it crossed, and its total is the row's across the key's elements, so it states the key rather than attributing that total to the one element.
 The step refusal extends that path with `.transform[k]` and the step's function name, narrowed to a literal this build recognizes before it is interpolated, as the fan-out refusals narrow theirs.
-The two assembly refusals, count limb and byte limb, name the key alone (`linkageKeys[i]`) with no element, step, or row - the projection is the row's rather than any one element's - and the row index appears on that path only in the warning a dropped row logs.
-A row dropped at the accumulation limb logs that same warning shape rather than an issue path: the row index, the total, and the key's partner-authored `name` escaped at that sink, which is what every drop warning states.
+The two assembly refusals, count limb and byte limb, name the key alone (`linkageKeys[i]`) with no element, step, or row - the projection is the row's rather than any one element's - and the row index appears on that path only in the line a dropped row logs.
+A row dropped at the accumulation limb logs that same line shape rather than an issue path: the row index, the total, and the key's partner-authored `name` escaped at that sink, which is what every drop line states.
 A refusal on the value read names the position whose `field` is the offending column, so its remedy - bind the element to a shorter column - points where that column is written.
 A refusal on a step names the position the step is declared at.
 The accumulation refusal names the position whose candidates it was charging.
@@ -240,7 +240,7 @@ Third, the ceiling fires on the operator's own data, which the parameter control
 The refusal names the element, the row, and the remedy - bind the element to a shorter column, or shorten the field in this party's own standardization, which the ceiling does not reach.
 Fourth, on the paths that refuse a partner can still tune an amplifier so that a run aborts deterministically, and learns one coarse bit about the local data's magnitude per consented exchange from whether it does.
 That availability trade is accepted: an abort is visible and attributable, where an unannounced narrowing is neither.
-Where a declared fan-out producer accounts for the row's width the same tuning buys the warned drop rather than the abort, which is the width bound's own trade rather than a second one.
+Where a declared fan-out producer accounts for the row's width the same tuning buys the logged drop rather than the abort, which is the width bound's own trade rather than a second one.
 Fifth, the accumulation charge counts retained characters, so what it bounds is the bytes a row holds live and not the work that produced them - the second limit's "bounded constant-factor amplification" is a statement about a value's size and does not apply to CPU.
 Charging realized rather than retained candidates is not the closer, since it refuses legitimate collapsing transforms, which is why that limb charges what it does; the work limb above is the bound on the work instead, and two things remain inside it.
 The proxy is volume rather than cost, and the spread between the cheapest and the dearest charged unit is the four orders of magnitude the second measurement records, so a partner who makes each unit expensive spends that worst per-unit cost whatever the budget: what the budget removes is the REPLICATION of that work across a row's candidates, steps and elements, and the residual is the per-row ceiling stated with that measurement.

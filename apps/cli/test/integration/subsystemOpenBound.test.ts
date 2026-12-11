@@ -7,6 +7,7 @@ import { startInProcessSftpServer } from "../sftpServer";
 import type { InProcessSftpServer } from "../sftpServer";
 import { serverAuth } from "../sftpServer/testContext";
 import { inProcessOnly } from "../sftpBackendGate";
+import { withInfoLevelLogs } from "../loggingTestSupport";
 
 // The bound on the phase of a dial that ssh2's own connect deadline stops
 // covering: the `subsystem sftp` request issued once authentication has
@@ -198,9 +199,8 @@ inProcessOnly(
       srv.sessionControls.withholdSubsystemOpen = true;
       const withheldBefore = srv.sessionControls.withheldSubsystemOpenCount();
       const started = Date.now();
-      const [reconnected, logs] = await withCapturedLogs(
-        () => adapter.ensureConnected(),
-        (level) => level === "WARN" || level === "ERROR",
+      const [reconnected, logs] = await withInfoLevelLogs(() =>
+        adapter.ensureConnected(),
       );
       const elapsedMs = Date.now() - started;
 
