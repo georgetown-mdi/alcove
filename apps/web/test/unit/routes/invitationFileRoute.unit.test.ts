@@ -20,24 +20,31 @@ import {
 
 import {
   DEMO_SITE_LINK_REFUSAL,
+  INVITATION_FILE_EMPTY,
   invitationFileReview,
+  invitationReview,
 } from "@exchange/invitationFile";
-import { DEMO_SITE_ORIGIN, deepLinkFor } from "@psi/invitation";
 import {
   MAX_INVITATION_FILE_BYTES,
   MAX_INVITATION_FILE_RESPONSE_BYTES,
 } from "@jobContract/invitationFile";
+import { DEMO_SITE_ORIGIN } from "@psi/demoSiteLink";
 import { JobManager } from "@jobs/jobManager";
 import { MAX_INVITATION_FILE_BODY_BYTES } from "@jobs/routeSupport";
+import { deepLinkFor } from "@psi/invitation";
 
 import { route as InvitationFileRoute } from "../../../server/console/routes/invitation/file";
 
 import { STUB_CLI_PATH, trackScratchDirs } from "../../utils/jobFixtures";
 
-// POST /api/jobs/invitation/file answers only the invitation link or token in
-// a file the operator chose at the top of the working folder, for the start
-// page to take as a paste; every other text of a file stays on the server, and
-// it reads nothing outside the folder or the console's own.
+import type { InvitationFileRead } from "@psi/jobClient/invitationFileClient";
+import type { JobInvitationFileResponse } from "@jobContract/invitationFile";
+
+// POST /api/jobs/invitation/file reads a file the operator chose at the top of
+// the working folder as the start page reads a paste of its text, and answers
+// only the token and whether the text is a demo-site invitation link; every
+// other text of a file stays on the server, and it reads nothing outside the
+// folder or the console's own.
 
 type Handler = (ctx: {
   request: Request;
@@ -115,6 +122,43 @@ async function read(file: string): Promise<unknown> {
   return response.json();
 }
 
+/** The route's answer for a file it read `answered` from, its text no
+ * demo-site link. */
+function readToken(answered: string): JobInvitationFileResponse {
+  return { status: "read", token: answered, demoSiteLink: false };
+}
+
+/** `answer`, a `read`, as the start page's client takes it. */
+function fileRead(answer: unknown): InvitationFileRead {
+  const answered = answer as { token: string; demoSiteLink: boolean };
+  return {
+    kind: "token",
+    token: answered.token,
+    demoSiteLink: answered.demoSiteLink,
+  };
+}
+
+/** The route's answer for `contents` written to `name` in `root`; a `read`
+ * answer is checked to end on the start page as a paste of `contents` does,
+ * on a build that refuses demo-site links and on one that does not. */
+async function readAsPaste(
+  root: string,
+  name: string,
+  contents: string,
+): Promise<unknown> {
+  fs.writeFileSync(path.join(root, name), contents);
+  const answer = await read(name);
+  if ((answer as { status: string }).status === "read")
+    for (const refuseDemoSiteLinks of [true, false])
+      expect(
+        invitationFileReview(fileRead(answer), refuseDemoSiteLinks),
+        name,
+      ).toEqual(
+        invitationReview(contents, refuseDemoSiteLinks, INVITATION_FILE_EMPTY),
+      );
+  return answer;
+}
+
 /** `bytes` encoded as an invitation is, base64url with its 4-byte SHA-256
  * checksum, whatever they hold. */
 function checksummed(bytes: Buffer): string {
@@ -132,91 +176,109 @@ describe("POST /api/jobs/invitation/file", () => {
     expect((await post(JSON.stringify({ file: "a.txt" }))).status).toBe(404);
   });
 
-  test("answers the invitation of a bare-token or link file", async () => {
+  test("answers the token of a bare-token or link file", async () => {
     const root = seedFolder();
-    const link = `https://example.org/accept#${token}`;
-    fs.writeFileSync(path.join(root, "invitation.txt"), `${token}\n`);
-    fs.writeFileSync(path.join(root, "link.txt"), `${link}\n`);
-    expect(await read("invitation.txt")).toEqual({
-      status: "read",
-      contents: token,
-    });
-    expect(await read("link.txt")).toEqual({ status: "read", contents: link });
+    expect(await readAsPaste(root, "invitation.txt", `${token}\n`)).toEqual(
+      readToken(token),
+    );
+    expect(
+      await readAsPaste(
+        root,
+        "link.txt",
+        `https://example.org/accept#${token}\n`,
+      ),
+    ).toEqual(readToken(token));
   });
 
-  test("answers a hard-wrapped invitation joined", async () => {
+  test("answers a hard-wrapped invitation's token joined", async () => {
     const root = seedFolder();
-    fs.writeFileSync(path.join(root, "invitation.txt"), wrapped);
-    fs.writeFileSync(
-      path.join(root, "link.txt"),
-      `https://example.org/accept#\r\n  ${wrapped}`,
+    expect(await readAsPaste(root, "invitation.txt", wrapped)).toEqual(
+      readToken(token),
     );
-    expect(await read("invitation.txt")).toEqual({
-      status: "read",
-      contents: token,
-    });
-    expect(await read("link.txt")).toEqual({
-      status: "read",
-      contents: `https://example.org/accept#${token}`,
-    });
+    expect(
+      await readAsPaste(
+        root,
+        "link.txt",
+        `https://example.org/accept#\r\n  ${wrapped}`,
+      ),
+    ).toEqual(readToken(token));
   });
 
-  test("answers only the link of a file holding other text around it", async () => {
+  test("answers only the token of a file with a password line above the link", async () => {
     const root = seedFolder();
-    const link = `https://example.org/accept#${token}`;
-    fs.writeFileSync(
-      path.join(root, "password-above.txt"),
-      `sftp password: hunter2\ninvitation: ${link}\n`,
+    const answer = await readAsPaste(
+      root,
+      "password-above.txt",
+      `sftp password: hunter2\ninvitation: https://example.org/accept#${token}\n`,
     );
-    fs.writeFileSync(
-      path.join(root, "email.txt"),
-      "Subject: Our exchange\r\n\r\nHi Sam, here is the invitation " +
-        `(sftp password: hunter2):\r\n\r\nhttps://example.org/accept#${wrapped}` +
-        "Thanks,\r\nRobin\r\n",
+    expect(answer).toEqual(readToken(token));
+    expect(JSON.stringify(answer)).not.toMatch(
+      /hunter2|example\.org|invitation:/,
     );
-    expect(await read("password-above.txt")).toEqual({
-      status: "read",
-      contents: link,
-    });
-    expect(await read("email.txt")).toEqual({ status: "read", contents: link });
+  });
+
+  test("a file with an email's text after the link answers no text", async () => {
+    const root = seedFolder();
+    expect(
+      await readAsPaste(
+        root,
+        "email.txt",
+        "Subject: Our exchange\r\n\r\nHi Sam, here is the invitation " +
+          `(sftp password: hunter2):\r\n\r\nhttps://example.org/accept#${wrapped}` +
+          "Thanks,\r\nRobin\r\n",
+      ),
+    ).toEqual(NOT_INVITATION);
   });
 
   test("a bare token after other text answers no text", async () => {
     const root = seedFolder();
-    fs.writeFileSync(
-      path.join(root, "invitation.txt"),
-      `sftp password: hunter2\n${token}\n`,
-    );
-    expect(await read("invitation.txt")).toEqual(NOT_INVITATION);
+    expect(
+      await readAsPaste(
+        root,
+        "invitation.txt",
+        `sftp password: hunter2\n${token}\n`,
+      ),
+    ).toEqual(NOT_INVITATION);
   });
 
-  test("a demo-site link among other text still meets the start page's demo-site refusal", async () => {
+  test("a demo-site link file meets the start page's demo-site refusal, a line break before its '#' included", async () => {
     const root = seedFolder();
-    fs.writeFileSync(
-      path.join(root, "invitation.txt"),
-      `Hi,\n\nPlease accept: ${deepLinkFor(DEMO_SITE_ORIGIN, token)}\n\nThanks\n`,
+    const files = {
+      "demo.txt": `${deepLinkFor(DEMO_SITE_ORIGIN, token)}\n`,
+      "demo-broken-path.txt": `${DEMO_SITE_ORIGIN}/acc\nept#${token}\n`,
+      "demo-break-before-hash.txt": `${DEMO_SITE_ORIGIN}/accept\n#${token}\n`,
+    };
+    for (const [name, contents] of Object.entries(files)) {
+      const answer = await readAsPaste(root, name, contents);
+      expect(answer, name).toEqual({
+        status: "read",
+        token,
+        demoSiteLink: true,
+      });
+      expect(invitationFileReview(fileRead(answer), true), name).toEqual({
+        kind: "refused",
+        message: DEMO_SITE_LINK_REFUSAL,
+      });
+    }
+  });
+
+  test("a file of a long unbroken run, a space, then '#' and an invitation at the bound answers as a paste of it", async () => {
+    const root = seedFolder();
+    const suffix = ` x#${token}`;
+    const contents =
+      "A".repeat(MAX_INVITATION_FILE_BYTES - suffix.length) + suffix;
+    expect(contents).toHaveLength(MAX_INVITATION_FILE_BYTES);
+    expect(await readAsPaste(root, "long-run.txt", contents)).toEqual(
+      readToken(token),
     );
-    const answer = await read("invitation.txt");
-    expect(answer).toEqual({
-      status: "read",
-      contents: deepLinkFor(DEMO_SITE_ORIGIN, token),
-    });
-    expect(
-      invitationFileReview(
-        { kind: "text", contents: (answer as { contents: string }).contents },
-        true,
-      ),
-    ).toEqual({ kind: "refused", message: DEMO_SITE_LINK_REFUSAL });
   });
 
   test("an invitation the schema refuses past its checksum is still read, for the review to explain", async () => {
     const root = seedFolder();
     const newer = checksummed(Buffer.from(JSON.stringify({ version: "999" })));
-    fs.writeFileSync(path.join(root, "newer.txt"), newer);
-    expect(await read("newer.txt")).toEqual({
-      status: "read",
-      contents: newer,
-    });
+    expect(await readAsPaste(root, "newer.txt", newer)).toEqual(
+      readToken(newer),
+    );
   });
 
   test("a file that is not an invitation answers no text", async () => {
@@ -253,9 +315,7 @@ describe("POST /api/jobs/invitation/file", () => {
       readable = false;
     }
     expect(await read("invitation.txt")).toEqual(
-      readable
-        ? { status: "read", contents: token }
-        : { status: "file-unreadable" },
+      readable ? readToken(token) : { status: "file-unreadable" },
     );
     fs.chmodSync(file, 0o600);
   });
@@ -287,23 +347,9 @@ describe("POST /api/jobs/invitation/file", () => {
       path.join(root, "letters.txt"),
       "A".repeat(MAX_INVITATION_FILE_BYTES),
     );
-    expect(await read("at-bound.txt")).toEqual({
-      status: "read",
-      contents: token,
-    });
+    expect(await read("at-bound.txt")).toEqual(readToken(token));
     expect(await read("over-bound.txt")).toEqual({ status: "file-too-large" });
     expect(await read("letters.txt")).toEqual(NOT_INVITATION);
-  });
-
-  test("a file of many short token-shaped words at the bound is read in one pass", async () => {
-    const root = seedFolder();
-    fs.writeFileSync(
-      path.join(root, "words.txt"),
-      "AAA\n".repeat(MAX_INVITATION_FILE_BYTES / 4),
-    );
-    const started = performance.now();
-    expect(await read("words.txt")).toEqual(NOT_INVITATION);
-    expect(performance.now() - started).toBeLessThan(5000);
   });
 
   test("an invitation spread with control whitespace to the bound fits the client's answer cap", async () => {
@@ -317,10 +363,9 @@ describe("POST /api/jobs/invitation/file", () => {
     expect(body.byteLength).toBeLessThanOrEqual(
       MAX_INVITATION_FILE_RESPONSE_BYTES,
     );
-    expect(JSON.parse(Buffer.from(body).toString("utf8"))).toEqual({
-      status: "read",
-      contents: token,
-    });
+    expect(JSON.parse(Buffer.from(body).toString("utf8"))).toEqual(
+      readToken(token),
+    );
   });
 
   test("refuses any body but one admissible file name", async () => {

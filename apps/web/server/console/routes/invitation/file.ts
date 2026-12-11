@@ -22,13 +22,13 @@ import type { JobInvitationFileResponse } from "@jobContract/invitationFile";
 /**
  * `POST /api/jobs/invitation/file` -- the invitation in the file the operator
  * chose at the top of the working folder, read once under
- * {@link MAX_INVITATION_FILE_BYTES}, for the start page to take as it takes
- * a pasted invitation (docs/spec/SERVER_JOB_API.md, Reading an invitation
- * file). Only the invitation link or token is answered
- * ({@link invitationInFileText}), never any other text of the file, and
- * `not-invitation`, with no text, where the file holds none, so a file chosen
- * by mistake, or the rest of a file holding an invitation, does not reach the
- * browser.
+ * {@link MAX_INVITATION_FILE_BYTES} and read as the start page reads a paste
+ * of its text (docs/spec/SERVER_JOB_API.md, Reading an invitation file). Only
+ * the token, and whether the text is a demo-site invitation link, are
+ * answered ({@link invitationInFileText}), never a link or any other text of
+ * the file, and `not-invitation`, with no text, where the file holds none, so
+ * a file chosen by mistake, or the rest of a file holding an invitation, does
+ * not reach the browser.
  *
  * The body is `{ "file" }`, read under
  * {@link MAX_INVITATION_FILE_BODY_BYTES}: `413` above it, `400` for any other
@@ -66,7 +66,8 @@ export const route = defineJobRoute({
           ? { status: "not-invitation" }
           : {
               status: "read",
-              contents: invitation,
+              token: invitation.token,
+              demoSiteLink: invitation.demoSiteLink,
             }) satisfies JobInvitationFileResponse,
       );
     },

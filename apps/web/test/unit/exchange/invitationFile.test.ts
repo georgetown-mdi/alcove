@@ -21,9 +21,10 @@ import {
   invitationReview,
   readInvitationFile,
 } from "@exchange/invitationFile";
-import { DEMO_SITE_ORIGIN, deepLinkFor } from "@psi/invitation";
+import { DEMO_SITE_ORIGIN } from "@psi/demoSiteLink";
 import { INVITATION_FILE_ARGUMENT } from "@exchange/acceptKit";
 import { MAX_INVITATION_FILE_BYTES } from "@jobContract/invitationFile";
+import { deepLinkFor } from "@psi/invitation";
 import { triggerBlobDownload } from "@components/blobDownload";
 
 import type { InvitationReview } from "@exchange/invitationFile";
@@ -181,6 +182,31 @@ describe("taking an invitation from a file", () => {
       message: DEMO_SITE_LINK_REFUSAL,
     });
     expect(invitationFileReview(read, false).kind).toBe("review");
+  });
+
+  test("the console's read is refused or reviewed as a paste of the same text is", async () => {
+    const token = await validToken();
+    const demoLink = deepLinkFor(DEMO_SITE_ORIGIN, token);
+    for (const refuseDemoSiteLinks of [true, false]) {
+      expect(
+        invitationFileReview(
+          { kind: "token", token, demoSiteLink: true },
+          refuseDemoSiteLinks,
+        ),
+      ).toEqual(invitationReview(demoLink, refuseDemoSiteLinks));
+      expect(
+        invitationFileReview(
+          { kind: "token", token, demoSiteLink: false },
+          refuseDemoSiteLinks,
+        ),
+      ).toEqual(invitationReview(token, refuseDemoSiteLinks));
+    }
+    expect(
+      invitationFileReview(
+        { kind: "token", token: "", demoSiteLink: false },
+        false,
+      ),
+    ).toEqual({ kind: "refused", message: INVITATION_FILE_EMPTY });
   });
 
   test("every read that found no text has its own message", () => {

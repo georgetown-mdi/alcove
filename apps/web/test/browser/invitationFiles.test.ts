@@ -11,6 +11,7 @@ import "@mantine/core/styles.css";
 import { encodeInvitation, generateSharedSecret } from "@alcove/core";
 
 import {
+  DEMO_SITE_LINK_REFUSAL,
   INVITATION_FILE_DOWNLOAD_LABEL,
   INVITATION_FILE_NAME,
   INVITATION_FILE_NOT_READ_TEXT,
@@ -25,6 +26,7 @@ import { initialRun } from "@exchange/exchangeRun";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { captureDownloads } from "./captureDownloads";
 
+import type { DefaultRelayBuild } from "@utils/clientConfig";
 import type { GeneratedInvitation } from "@psi/invitation";
 import type { InvitationToken } from "@alcove/core";
 
@@ -48,9 +50,15 @@ vi.mock("@psi/exchangeLifecycle", async (importOriginal) =>
   (await import("./moduleMocks")).exchangeLifecycleMock(importOriginal),
 );
 
-// Each test picks the build: the start page reads isConsoleBuild() as it
+// Each test picks the build, and the default relay it offers where it sets
+// one: the start page reads isConsoleBuild() and defaultRelayBuild() as it
 // renders.
-const build = vi.hoisted(() => ({ console: false }));
+const build = vi.hoisted(
+  (): { console: boolean; relay: DefaultRelayBuild | undefined } => ({
+    console: false,
+    relay: undefined,
+  }),
+);
 vi.mock("@utils/clientConfig", async (importOriginal) => {
   const { clientConfigMock, consoleClientConfigMock } =
     await import("../utils/clientConfigMock");
@@ -60,12 +68,14 @@ vi.mock("@utils/clientConfig", async (importOriginal) => {
     Object.keys(hosted).map((name) => [
       name,
       (...args: Array<unknown>) =>
-        (
-          (build.console ? consoleBuild : hosted) as unknown as Record<
-            string,
-            (...a: Array<unknown>) => unknown
-          >
-        )[name](...args),
+        name === "defaultRelayBuild" && build.relay !== undefined
+          ? build.relay
+          : (
+              (build.console ? consoleBuild : hosted) as unknown as Record<
+                string,
+                (...a: Array<unknown>) => unknown
+              >
+            )[name](...args),
     ]),
   );
 });
@@ -96,14 +106,6 @@ async function mintInvitation(): Promise<string> {
     },
   };
   return encodeInvitation(token);
-}
-
-/** `text` broken into lines of 76 characters, as a mail client wraps it. */
-function hardWrapped(text: string): string {
-  const lines: Array<string> = [];
-  for (let start = 0; start < text.length; start += 76)
-    lines.push(text.slice(start, start + 76));
-  return `${lines.join("\r\n")}\r\n`;
 }
 
 /** The console's job API at the global fetch boundary: the working-folder
@@ -172,15 +174,16 @@ afterEach(async () => {
   window.location.hash = "";
   navigations.length = 0;
   build.console = false;
+  build.relay = undefined;
 });
 
 describe("the console start page's invitation file", () => {
-  test("lists the working folder and choosing a hard-wrapped invitation file reaches the review", async () => {
+  test("lists the working folder and choosing an invitation file reaches the review", async () => {
     build.console = true;
     const token = await mintInvitation();
     const { listings, reads } = stubConsoleFolder({
       "clients.csv": { status: "not-invitation" },
-      [INVITATION_FILE_NAME]: { status: "read", contents: hardWrapped(token) },
+      [INVITATION_FILE_NAME]: { status: "read", token, demoSiteLink: false },
     });
     app.render(createElement(Lobby));
 
@@ -223,6 +226,33 @@ describe("the console start page's invitation file", () => {
     await expect
       .element(page.getByText(INVITATION_FILE_NOT_READ_TEXT["not-invitation"]))
       .not.toBeInTheDocument();
+  });
+
+  test("a demo-site link file is refused as a pasted one is, where the site's relay is offered switched off", async () => {
+    build.console = true;
+    build.relay = {
+      kind: "opt-in",
+      relay: {
+        turnUrl: "turns:turn.example.org:443?transport=tcp",
+        registrarUrl: "https://registrar.example.org",
+      },
+    };
+    stubConsoleFolder({
+      [INVITATION_FILE_NAME]: {
+        status: "read",
+        token: await mintInvitation(),
+        demoSiteLink: true,
+      },
+    });
+    app.render(createElement(Lobby));
+
+    await page
+      .getByRole("button", { name: `Use ${INVITATION_FILE_NAME}` })
+      .click();
+    await expect
+      .element(page.getByRole("alert"))
+      .toHaveTextContent(DEMO_SITE_LINK_REFUSAL);
+    expect(navigations).toEqual([]);
   });
 });
 

@@ -6,7 +6,7 @@
  */
 
 import { MAX_INVITATION_FILE_BYTES } from "@jobContract/invitationFile";
-import { isDemoSiteInvitationLink } from "@psi/invitation";
+import { isDemoSiteInvitationLink } from "@psi/demoSiteLink";
 import { tokenFromInput } from "@psi/invitationToken";
 
 import { triggerBlobDownload } from "@components/blobDownload";
@@ -73,16 +73,31 @@ export function invitationReview(
   refuseDemoSiteLinks: boolean,
   emptyMessage: string = INVITATION_REQUIRED,
 ): InvitationReview {
-  if (refuseDemoSiteLinks && isDemoSiteInvitationLink(input))
+  return tokenReview(
+    tokenFromInput(input),
+    isDemoSiteInvitationLink(input),
+    refuseDemoSiteLinks,
+    emptyMessage,
+  );
+}
+
+/** The review of `token`, read from an input that is a demo-site invitation
+ * link where `demoSiteLink` is set, by {@link invitationReview}'s rules. */
+function tokenReview(
+  token: string,
+  demoSiteLink: boolean,
+  refuseDemoSiteLinks: boolean,
+  emptyMessage: string,
+): InvitationReview {
+  if (refuseDemoSiteLinks && demoSiteLink)
     return { kind: "refused", message: DEMO_SITE_LINK_REFUSAL };
-  const token = tokenFromInput(input);
   return token === ""
     ? { kind: "refused", message: emptyMessage }
     : { kind: "review", token };
 }
 
 /** What the start page says for each read of an invitation file that found
- * no text. */
+ * no invitation. */
 export const INVITATION_FILE_NOT_READ_TEXT = {
   "file-too-large":
     "This file is too large to be an invitation. Choose the file your " +
@@ -99,26 +114,34 @@ export const INVITATION_FILE_NOT_READ_TEXT = {
   error:
     "The console did not read that file. Try again, or paste the invitation.",
 } as const satisfies Record<
-  Exclude<InvitationFileRead["kind"], "text">,
+  Exclude<InvitationFileRead["kind"], "text" | "token">,
   string
 >;
 
-/** What the start page does with a read of an invitation file: its text is
- * taken as {@link invitationReview} takes a paste. */
+/** What the start page does with a read of an invitation file: its text, or
+ * the token and demo-site check the console read from it, is taken as
+ * {@link invitationReview} takes a paste. */
 export function invitationFileReview(
   read: InvitationFileRead,
   refuseDemoSiteLinks: boolean,
 ): InvitationReview {
-  if (read.kind !== "text")
-    return {
-      kind: "refused",
-      message: INVITATION_FILE_NOT_READ_TEXT[read.kind],
-    };
-  return invitationReview(
-    read.contents,
-    refuseDemoSiteLinks,
-    INVITATION_FILE_EMPTY,
-  );
+  if (read.kind === "text")
+    return invitationReview(
+      read.contents,
+      refuseDemoSiteLinks,
+      INVITATION_FILE_EMPTY,
+    );
+  if (read.kind === "token")
+    return tokenReview(
+      read.token,
+      read.demoSiteLink,
+      refuseDemoSiteLinks,
+      INVITATION_FILE_EMPTY,
+    );
+  return {
+    kind: "refused",
+    message: INVITATION_FILE_NOT_READ_TEXT[read.kind],
+  };
 }
 
 /**

@@ -8,13 +8,16 @@ import type {
 } from "@jobContract/invitationFile";
 
 /**
- * What reading an invitation file found: its `contents`, or why there is
- * none. An {@link InvitationFileStatus} is the console's answer about a file
- * in its working folder; `error` is a request that did not complete or an
- * answer this client cannot read.
+ * What reading an invitation file found: its `contents` where the browser
+ * read the file, the `token` and whether the file is a demo-site invitation
+ * link where the console read it, or why there is neither. An
+ * {@link InvitationFileStatus} is the console's answer about a file in its
+ * working folder; `error` is a request that did not complete or an answer
+ * this client cannot read.
  */
 export type InvitationFileRead =
   | { kind: "text"; contents: string }
+  | { kind: "token"; token: string; demoSiteLink: boolean }
   | { kind: InvitationFileStatus }
   | { kind: "error" };
 
@@ -52,8 +55,16 @@ export async function readConsoleInvitationFile(
     MAX_INVITATION_FILE_RESPONSE_BYTES,
   );
   if (!isRecord(body)) return { kind: "error" };
-  if (body.status === "read" && typeof body.contents === "string")
-    return { kind: "text", contents: body.contents };
+  if (
+    body.status === "read" &&
+    typeof body.token === "string" &&
+    typeof body.demoSiteLink === "boolean"
+  )
+    return {
+      kind: "token",
+      token: body.token,
+      demoSiteLink: body.demoSiteLink,
+    };
   if (isInvitationFileStatus(body.status)) return { kind: body.status };
   return { kind: "error" };
 }

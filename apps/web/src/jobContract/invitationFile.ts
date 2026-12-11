@@ -14,8 +14,8 @@ import type { WorkingFolderFileStatus } from "./mountBrowsePurpose";
  * invitation under before it strips the whitespace a hard wrap leaves. */
 export const MAX_INVITATION_FILE_BYTES = MAX_RAW_INVITATION_LENGTH;
 
-/** The cap on a `POST /api/jobs/invitation/file` answer: the file's text at
- * six JSON bytes a byte, and the object around it. */
+/** The cap on a `POST /api/jobs/invitation/file` answer: a token as long as
+ * the file at six JSON bytes a byte, and the object around it. */
 export const MAX_INVITATION_FILE_RESPONSE_BYTES =
   6 * MAX_INVITATION_FILE_BYTES + 1024;
 
@@ -46,9 +46,11 @@ export function invitationFileRequestOf(
 export type InvitationFileStatus = WorkingFolderFileStatus | "not-invitation";
 
 /**
- * The `200` answer of `POST /api/jobs/invitation/file`: `read`, with
- * `contents` the invitation link or token the file holds and no other text of
- * it, or an {@link InvitationFileStatus} with no contents.
+ * The `200` answer of `POST /api/jobs/invitation/file`: `read`, with the
+ * `token` read from the file as from a paste of its text and whether that
+ * text is a demo-site invitation link, never a link or any other text of the
+ * file, or an {@link InvitationFileStatus} with neither.
  */
 export type JobInvitationFileResponse =
-  { status: "read"; contents: string } | { status: InvitationFileStatus };
+  | { status: "read"; token: string; demoSiteLink: boolean }
+  | { status: InvitationFileStatus };

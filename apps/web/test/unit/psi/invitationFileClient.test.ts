@@ -30,9 +30,19 @@ describe("readConsoleInvitationFile", () => {
 
   test.each<[string, typeof fetch, unknown]>([
     [
-      "a read file, its contents as answered",
-      answering({ status: "read", contents: "abc\r\ndef\n" }),
-      { kind: "text", contents: "abc\r\ndef\n" },
+      "a read file, its token and demo-site check as answered",
+      answering({ status: "read", token: "abc", demoSiteLink: true }),
+      { kind: "token", token: "abc", demoSiteLink: true },
+    ],
+    [
+      "a read with contents in place of a token",
+      answering({ status: "read", contents: "abc" }),
+      { kind: "error" },
+    ],
+    [
+      "a read with no demo-site check",
+      answering({ status: "read", token: "abc" }),
+      { kind: "error" },
     ],
     [
       "a file no longer there",
