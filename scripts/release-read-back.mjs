@@ -390,7 +390,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   if (failed.length > 0) {
     console.error(
-      `\n${failed.length} of ${results.length} checks failed. Each FAIL line names the reference that failed, which a partner verifying it there fails on too. What to do: docs/RELEASES.md, The post-release checks.`,
+      `\n${failed.length} of ${results.length} checks failed. Each FAIL line names the reference that failed. What to do: docs/RELEASES.md, The read-back of the release.`,
     );
     process.exit(1);
   }
