@@ -11,7 +11,6 @@
 - - -> **The warning names what the CLI will refuse, and what the form cannot fill.**
 - - -> Where a pair of the operator's, or the console's two mounts, meet an invitation naming one directory without `inviterRetainsFiles`, the warning states that the acceptance will be refused and names what to use instead: one directory or folder for both, or on filedrop an invitation over separate folders.
 - - -> Where a directory the one click would fill is one the pre-fill leaves blank, the click is not offered, and the warning asks the operator to type that directory.
-- - -> Limit: the accept form's pre-fill does not detect a directory written with a letter that looks like another, such as a Cyrillic letter in place of a Latin one; that directory is pre-filled as written, for the operator to check.
+- - -> Limit: the accept form's pre-fill does not detect a directory written with a letter that looks like another, such as a Cyrillic letter in place of a Latin one, or with a symbol drawn as a blank, such as U+2800 BRAILLE BLANK; that directory is pre-filled as written, for the operator to check.
 - Limit: a console holding a split pair always writes a retain-mode connection. -> -
-- - -> Limit: the accept form's pre-fill does not detect a directory written with a symbol drawn as a blank, such as U+2800 BRAILLE BLANK; that directory is pre-filled as the invitation names it.
 - Against an invitation naming one directory without retain mode, the acceptance succeeds and the first run stops at its start, when the two parties' retain modes differ ([Offline acceptance](../CLI.md#offline-acceptance), Retain mode). -> -

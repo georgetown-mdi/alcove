@@ -120,9 +120,7 @@ Limit: the console's alert for a refused `alcove accept` adds no next step to th
 
 Limit: the console cannot accept an exchange in an SFTP directory of `/` or one with a dot segment, since the online form's URL cannot state it; the inviter uses that directory, so another one would not meet. Such an invitation is accepted with the CLI's offline form, which writes the directory as the invitation names it.
 
-Limit: the accept form's pre-fill does not detect a directory written with a letter that looks like another, such as a Cyrillic letter in place of a Latin one; that directory is pre-filled as written, for the operator to check.
-
-Limit: the accept form's pre-fill does not detect a directory written with a symbol drawn as a blank, such as U+2800 BRAILLE BLANK; that directory is pre-filled as the invitation names it.
+Limit: the accept form's pre-fill does not detect a directory written with a letter that looks like another, such as a Cyrillic letter in place of a Latin one, or with a symbol drawn as a blank, such as U+2800 BRAILLE BLANK; that directory is pre-filled as written, for the operator to check.
 
 ### Shared spawn discipline
 
