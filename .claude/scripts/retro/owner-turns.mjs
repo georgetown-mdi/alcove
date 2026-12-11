@@ -39,6 +39,9 @@
 //   - The like-for-like class table labels both windows by script from the
 //     same fields: when the baseline's rows have no `prev`, both windows are
 //     labelled without it, from their text cut to 300 characters.
+//   - A write into a docket directory is a Write or Edit of a file in it, or a
+//     Bash command with a `>` or `>>` redirect, a `tee` operand or a `mkdir`
+//     operand naming it; a command that only reads it is not one.
 //   - A docket span: each `scratch/docket-<date>/` directory written in the
 //     window and dated on or after the cut's day, in the session writing it
 //     most. It starts at that session's last /docket command or docket skill
@@ -46,7 +49,8 @@
 //     else its last owner turn naming the docket within 2 h before, else its
 //     last owner turn within 2 h before, else the first write. It ends 60 s
 //     after the last of the session's writes to the directory before its next
-//     /docket, /follow-ups or /wind-down, cut at the first gap over 60 min.
+//     /docket, /follow-ups or /wind-down, cut at the first gap over 60 min. A
+//     turn two spans cover belongs to the first (by directory name).
 //   - For judgment: every turn the correction cue fires on (is it a
 //     correction, and its tag); --sample of the turns that neither a template
 //     labels nor the cue fires on, those with the lowest sha1 of --end and id
@@ -84,7 +88,19 @@ const HOUR = 3600e3;
 const REMINDER = /<system-reminder>[\s\S]*?<\/system-reminder>/g;
 const DOCKET_DIR = /scratch\/(docket-\d{4}-\d{2}-\d{2}[a-z]?)\//;
 const LIFECYCLE = /docket|follow-ups|wind-down/;
-const BASH_WRITE = /(>|\btee |cat <<|mkdir)/;
+const DOCKET_PATH = `["']?[^\\s|;&<>"']*${DOCKET_DIR.source}`;
+const OPERANDS = "(?:[^\\s|;&<>]+\\s+)*?";
+// A write into a docket directory: a redirect (which a `cat <<` heredoc sent
+// there is), a `tee` operand or a `mkdir` operand.
+const BASH_WRITE = new RegExp(
+  `>>?\\s*${DOCKET_PATH}|\\b(?:tee|mkdir)\\s+${OPERANDS}${DOCKET_PATH}`,
+);
+
+/** The docket directory a Bash `command` writes into, or null. */
+export function bashDocketWrite(command) {
+  const m = BASH_WRITE.exec(command || "");
+  return m ? DOCKET_DIR.exec(m[0])[1] : null;
+}
 
 const ms = (ts) => Date.parse(ts);
 const iso = (t) => new Date(t).toISOString();
@@ -175,13 +191,10 @@ function noteTools(e, at, events) {
       events.push({ ...at, ts: e.timestamp, kind: "skill", name: input.skill });
     }
     const dir =
-      ((b.name === "Write" || b.name === "Edit") &&
-        DOCKET_DIR.exec(input.file_path || "")) ||
-      (b.name === "Bash" &&
-        BASH_WRITE.test(input.command || "") &&
-        DOCKET_DIR.exec(input.command));
-    if (dir)
-      events.push({ ...at, ts: e.timestamp, kind: "write", name: dir[1] });
+      (b.name === "Write" || b.name === "Edit"
+        ? DOCKET_DIR.exec(input.file_path || "")?.[1]
+        : null) || (b.name === "Bash" ? bashDocketWrite(input.command) : null);
+    if (dir) events.push({ ...at, ts: e.timestamp, kind: "write", name: dir });
   }
 }
 
@@ -492,7 +505,9 @@ export function ownerTurnReport({ turns, events, dropped }, kit, base, opts) {
   const inSpan = [];
   for (const s of spans) {
     for (const r of classed) {
-      if (r.sid !== s.sid || r.ts < s.from || r.ts > s.to) continue;
+      if (r.docket || r.sid !== s.sid || r.ts < s.from || r.ts > s.to) {
+        continue;
+      }
       if (r.slash === "/compact") continue;
       r.docket = s.dir;
       inSpan.push(r);

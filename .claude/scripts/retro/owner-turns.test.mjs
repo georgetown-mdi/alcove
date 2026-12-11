@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
 import {
+  bashDocketWrite,
   docketSpans,
   extract,
   ownerTurnReport,
@@ -486,6 +487,63 @@ describe("judgment", () => {
     const a = report(null, 2).judge;
     const b = report(null, 2).judge;
     expect(a).toBe(b);
+  });
+});
+
+describe("docket writes by Bash", () => {
+  it("counts a redirect, a tee operand and a mkdir operand into a docket directory, not a read", () => {
+    expect(bashDocketWrite("ls scratch/docket-2026-12-10/ 2>/dev/null")).toBe(
+      null,
+    );
+    expect(bashDocketWrite("cat scratch/docket-2026-12-10/rulings.md")).toBe(
+      null,
+    );
+    expect(bashDocketWrite("cat > scratch/docket-2026-12-10/rulings.md")).toBe(
+      "docket-2026-12-10",
+    );
+    expect(
+      bashDocketWrite(
+        "cat <<'EOF' >> /repo/scratch/docket-2026-12-10/rulings.md\nx\nEOF",
+      ),
+    ).toBe("docket-2026-12-10");
+    expect(
+      bashDocketWrite("echo x | tee -a scratch/docket-2026-12-10/rulings.md"),
+    ).toBe("docket-2026-12-10");
+    expect(bashDocketWrite("mkdir -p scratch/docket-2026-12-10/a")).toBe(
+      "docket-2026-12-10",
+    );
+  });
+});
+
+describe("overlapping docket spans", () => {
+  it("counts a turn once when two spans of a session cover it", () => {
+    const t = (id, ts, text) => row(id, "sess-a", ts, text);
+    const ev = (ts, kind, name) => ({
+      store: "host",
+      sid: "sess-a",
+      ts,
+      kind,
+      name,
+    });
+    const { classed, report: r } = ownerTurnReport(
+      {
+        turns: [t(1, "2026-01-11T10:10:00Z", "Go ahead.")],
+        events: [
+          ev("2026-01-11T10:00:00Z", "slash", "/docket"),
+          ev("2026-01-11T10:05:00Z", "write", "docket-2026-01-11"),
+          ev("2026-01-11T10:06:00Z", "write", "docket-2026-01-11b"),
+          ev("2026-01-11T10:20:00Z", "write", "docket-2026-01-11"),
+          ev("2026-01-11T10:21:00Z", "write", "docket-2026-01-11b"),
+        ],
+        dropped: {},
+      },
+      window().kit,
+      null,
+      OPTS,
+    );
+    expect(r.docket.spans).toHaveLength(2);
+    expect(r.docket.ownerTurns).toBe(1);
+    expect(classed[0].docket).toBe("docket-2026-01-11");
   });
 });
 

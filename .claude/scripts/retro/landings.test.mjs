@@ -7,6 +7,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { implementedItems } from "../lib/implementsLine.mjs";
 import {
   acceptanceCriteria,
+  formatLandings,
   itemRefs,
   landings,
   parseArgs,
@@ -101,10 +102,35 @@ describe("landings", () => {
 
   it("finds an item with no Delivered by: line through a merged PR's Part of line", () => {
     expect(byRef["9/100002"]).toMatchObject({
-      prs: [{ number: 2102 }],
-      from: "pr-body",
+      prs: [{ number: 2102, from: "part-of" }],
+      from: "part-of",
       criteria: ["Only one."],
     });
+  });
+
+  it("keeps each PR's verb when one item has an Implements PR and a Part of PR", () => {
+    const both = landings(
+      ["9/100002"],
+      new Map([["9/100002", BOARD["9/100002"]]]),
+      [
+        ...PRS,
+        {
+          number: 2105,
+          title: "Close the second",
+          state: "MERGED",
+          mergedAt: "2026-01-12T12:00:00Z",
+          body: `Implements ${link(9, 100002)}.`,
+        },
+      ],
+    );
+    expect(both.items[0]).toMatchObject({
+      prs: [
+        { number: 2102, from: "part-of" },
+        { number: 2105, from: "pr-body" },
+      ],
+      from: "pr-body",
+    });
+    expect(formatLandings(both)).toContain("#2102 (part-of) #2105 (pr-body)");
   });
 
   it("gives an item no PR when only an unmerged PR names it, and says when it has no criteria heading", () => {
@@ -121,7 +147,7 @@ describe("landings", () => {
     expect(out.counts).toEqual({
       items: 4,
       byStatus: { Done: 2, Todo: 1, "not on the board": 1 },
-      byPrSource: { "delivered-by": 1, "pr-body": 1, "no PR": 2 },
+      byPrSource: { "delivered-by": 1, "part-of": 1, "no PR": 2 },
       criteria: 3,
       noCriteriaHeading: 2,
     });

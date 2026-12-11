@@ -154,7 +154,8 @@ push:
   seeded 150-turn sample of the rest, and the docket rulings the script
   could not sort. `landings.mjs` lists each item a retro filed with its board
   status, its delivering PR (its `Delivered by:` line, else a merged PR's
-  Implements or Part of line, through `lib/implementsLine.mjs`) and its
+  Implements or Part of line, through `lib/implementsLine.mjs`, each PR
+  marked `pr-body` or `part-of` by its line's verb) and its
   acceptance criteria for grading:
 
   ```sh

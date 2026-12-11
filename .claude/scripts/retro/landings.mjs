@@ -19,8 +19,10 @@
 //   - An item is named once, however many lines or files name it.
 //   - An item's delivering PRs are those its body's `Delivered by:` line
 //     names; with none, the merged PRs whose Implements or Part of line names
-//     it (lib/implementsLine.mjs, through review-day.mjs's deliveredBy); else
-//     it has none.
+//     it (lib/implementsLine.mjs, through review-day.mjs's deliveredBy), each
+//     reported `pr-body` for an Implements line and `part-of` for a Part of
+//     line; else it has none. A row's `from` is `pr-body` when any of its PRs
+//     is, else `part-of`.
 //   - Its criteria are the top-level bullets under its body's
 //     `## Acceptance criteria` heading, each with its continuation lines.
 
@@ -29,7 +31,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { implementingPrs } from "../lib/implementsLine.mjs";
+import { implementersOf, implementingPrs } from "../lib/implementsLine.mjs";
 import { parseFlags, readJson, runWhenMain, UsageError } from "./args.mjs";
 import { deliveredBy } from "./review-day.mjs";
 
@@ -127,6 +129,7 @@ export function readItems(refs, run = execFileSync) {
  * as a string), `prs` is the merged PR list. Returns `{ items, counts }`.
  */
 export function landings(refs, items, prs) {
+  const closing = implementingPrs(prs);
   const implementers = implementingPrs(prs, { partOf: true });
   const prByNumber = new Map((prs ?? []).map((p) => [p.number, p]));
   const rows = refs.map((ref) => {
@@ -143,19 +146,33 @@ export function landings(refs, items, prs) {
     }
     const d = deliveredBy(item.body, ref, implementers);
     const criteria = acceptanceCriteria(item.body);
+    const closes = new Set(implementersOf(closing, ref));
+    const prFrom = (n) =>
+      d.from === "implements"
+        ? closes.has(n)
+          ? "pr-body"
+          : "part-of"
+        : d.from;
+    const prList = d.prs.map((n) => {
+      const p = prByNumber.get(n);
+      return {
+        number: n,
+        title: p?.title ?? null,
+        mergedAt: p?.mergedAt ?? null,
+        from: prFrom(n),
+      };
+    });
     return {
       ref,
       title: item.title ?? null,
       status: item.fields?.Status ?? null,
-      prs: d.prs.map((n) => {
-        const p = prByNumber.get(n);
-        return {
-          number: n,
-          title: p?.title ?? null,
-          mergedAt: p?.mergedAt ?? null,
-        };
-      }),
-      from: d.from === "implements" ? "pr-body" : d.from,
+      prs: prList,
+      from:
+        d.from !== "implements"
+          ? d.from
+          : prList.some((p) => p.from === "pr-body")
+            ? "pr-body"
+            : "part-of",
       criteria,
     };
   });
@@ -184,7 +201,12 @@ export function formatLandings(out) {
   ];
   for (const r of out.items) {
     const prs = r.prs.length
-      ? r.prs.map((p) => `#${p.number}`).join(" ")
+      ? r.prs
+          .map(
+            (p) =>
+              `#${p.number}${p.from === "part-of" && r.from !== "part-of" ? " (part-of)" : ""}`,
+          )
+          .join(" ")
       : "no PR";
     lines.push(
       `  ${r.ref} ${r.status ?? "no status"}; ${prs}${r.from ? ` (${r.from})` : ""}; ${r.criteria ? `${r.criteria.length} criteria` : "no criteria heading"}`,

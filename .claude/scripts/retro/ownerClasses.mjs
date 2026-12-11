@@ -198,16 +198,49 @@ export function sortRuling(row) {
   if (/^(your )?recommendation (is|sounds) fine\.?$/i.test(t)) {
     return "took-phrase";
   }
-  const rec = p.match(
-    /(?:recommendation|recommend|i'?d (?:go with|pick))[:*\s]*(?:is\s+)?(?:option\s+)?\(?([0-9]|[A-E])\b/i,
-  );
-  const pick = t.match(
-    /^(?:ok(?:ay)?,? |oh,? then |then |yes,? |let'?s (?:go with |do )?|go with |use )?(?:option\s+)?\(?([0-9]|[A-E])\)?(?:\.|,| is fine|$)/i,
-  );
+  const rec = recommendedOption(p);
+  const pick = pickedOption(t);
   if (rec && pick && !HEDGED.test(t)) {
-    return rec[1].toUpperCase() === pick[1].toUpperCase()
-      ? "took-option"
-      : "differed-option";
+    return rec === pick ? "took-option" : "differed-option";
   }
   return "unsorted";
+}
+
+// A token that names an option: a capital letter A to E or a digit, standing
+// alone. An English article or a list number is not one.
+const TOKEN = String.raw`\(?([A-E]|[0-9])\)?(?![\w'])`;
+const RECOMMEND = new RegExp(
+  String.raw`\b[Rr]ecommend(?:ation|s|ed)?\b[:*\s]*(?:is\s+)?(?:[Oo]ption\s+)?${TOKEN}`,
+  "g",
+);
+const OPTION_MENTION = new RegExp(String.raw`\b[Oo]ption\s+${TOKEN}`, "g");
+const PICK_LEAD =
+  /^(?:(?:ok(?:ay)?|yes|oh,? then|then),? )?(?:let'?s (?:go with |do )?|go with |use )?/i;
+const PICK_OPTION = /^option\s+\(?([0-9]|[A-Ea-e])\)?(?![\w'])/i;
+const PICK_BARE =
+  /^\(?([A-E])\)?(?:\.|,|:|\s+is fine\.?$|$)|^\(?([0-9])\)?(?:\.?$|,|:|\s+is fine\.?$)/;
+
+/**
+ * The option `prev` recommends, upper case, or null: the last
+ * `Recommendation: X` or `recommend X` (with or without the word option),
+ * else the one option the text names as `option X`.
+ */
+function recommendedOption(prev) {
+  const recs = [...prev.matchAll(RECOMMEND)];
+  if (recs.length) return recs.at(-1)[1].toUpperCase();
+  const named = new Set(
+    [...prev.matchAll(OPTION_MENTION)].map((m) => m[1].toUpperCase()),
+  );
+  return named.size === 1 ? [...named][0] : null;
+}
+
+/**
+ * The option a reply picks, upper case, or null: `B`, `Option 2, ...`. A
+ * reply that asks a question picks nothing.
+ */
+function pickedOption(text) {
+  if (text.includes("?")) return null;
+  const t = text.replace(PICK_LEAD, "");
+  const m = PICK_OPTION.exec(t) ?? PICK_BARE.exec(t);
+  return m ? (m[1] ?? m[2]).toUpperCase() : null;
 }

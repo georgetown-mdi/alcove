@@ -38,7 +38,7 @@ No judgment here; bare scripts, or one Sonnet spawn where a script is not yet a 
   The step prints a row it cannot measure as not measured with its reason; when the reason is that the baseline's output predates an input, re-run the kit's steps over the baseline window into its directory first.
 - The owner-turn step `owner-turns.mjs` over both stores into `D/R1/`, with `--baseline <the baseline's R1/>`: every owner turn labelled by script, the tallies (turns per active day and per PR with intervals, the like-for-like class table, merge relays, docket spans and their turn share, rulings that take the recommendation by phrase, the regex clusters), and `owner-judge.txt`, the turns that need judgment.
   Where the baseline's labels are elsewhere (the 2026-12-11 retro's are in its `B/classed.json`), name the file with `--baseline-classed`.
-- The landings step `landings.mjs --items <the baseline's filed.txt>` into `D/R1/landings.json`: each item the previous retro filed, its status, its delivering PR and its criteria for grading.
+- The landings step `landings.mjs --items <the baseline's filed.txt> --prs <the PR bodies file followups.mjs read as its --prs> --out D/R1/landings.json`: each item the previous retro filed, its status, its delivering PR and its criteria for grading.
   Where the baseline has no `filed.txt`, write it first from its STATE.md's filings, one `<board>/<itemId>` a line.
 - `node scripts/check-expiry-dates.mjs --expiring-before <the retro after this one>`: each entry it lists is a renewal or a deletion, per its header, filed below.
 - The ledger quartiles against the thresholds `review-round.md` quotes: a re-fit is filed only when a quartile moved more than 20%.
