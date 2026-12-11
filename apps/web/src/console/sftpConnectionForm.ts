@@ -142,11 +142,12 @@ export function acceptorSftpLocator(endpoint: {
 
 // An input shows partner text unescaped, so text that could display as other
 // text starts its field blank. A real host is ASCII or punycode; a directory
-// may hold non-ASCII letters, so only control and format characters (Cf: the
+// may hold non-ASCII letters, so only control, line and paragraph separator,
+// and format characters (Cf: the
 // zero-width and bidirectional ones, the BOM) blank it. A lookalike letter in
 // a directory is not caught.
 const PREFILLABLE_HOST_PATTERN = /^[\x20-\x7e]*$/;
-const UNPREFILLABLE_DIRECTORY_PATTERN = /[\p{Cc}\p{Cf}]/u;
+const UNPREFILLABLE_DIRECTORY_PATTERN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
 function prefillableHost(text: string): string {
   return PREFILLABLE_HOST_PATTERN.test(text) ? text : "";

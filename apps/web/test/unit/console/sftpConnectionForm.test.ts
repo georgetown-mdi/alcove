@@ -753,6 +753,8 @@ describe("sftpFormFromLocator (accept-side pre-fill)", () => {
     ["a zero-width space", "/drop\u200b"],
     ["a zero-width joiner", "/dr\u200dop"],
     ["a byte order mark", "\ufeff/drop"],
+    ["a line separator", "/dr\u2028op"],
+    ["a paragraph separator", "/drop\u2029"],
   ])("leaves a directory blank where it holds %s", (_label, directory) => {
     const seeded = sftpFormFromLocator({
       host: "sftp.partner.example",
