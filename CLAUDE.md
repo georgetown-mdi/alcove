@@ -4,7 +4,7 @@ Alcove does Privacy Preserving Record Linkage (PPRL) via Private Set Intersectio
 
 It is a npm workspaces monorepo (`packages/core`, `packages/peerjs-broker`, `apps/cli`, `apps/web`); apps consume packages, not the reverse.
 
-**Read `CONTRIBUTING.md` before your first edit or commit.** It holds the build/test/dev reference and every coding and commit convention (enforced by CI and review); this file holds only project operations and agent-specific rules.
+**Before your first edit or commit, read `CONTRIBUTING.md`'s section list (`grep -n '^## ' CONTRIBUTING.md`) and the sections your work touches.** It holds the build/test/dev reference and every coding and commit convention (enforced by CI and review); this file holds only project operations and agent rules.
 
 ## Applications
 

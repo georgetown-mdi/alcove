@@ -1,8 +1,7 @@
 ---
 name: implementer
-description: One-shot Alcove implementer. Spawn it with a self-contained task to implement a change on a named branch or worktree. Reads CONTRIBUTING first, works only on the named branch, runs typecheck/lint/format and the relevant tests, and returns a single final report stating whether the work is committed and a review-tier recommendation.
+description: One-shot Alcove implementer. Spawn it with a self-contained task to implement a change on a named branch or worktree. Reads the CONTRIBUTING sections its task touches, works only on the named branch, runs typecheck/lint/format and the relevant tests, and returns a single final report stating whether the work is committed and a review-tier recommendation. Pins no model: each spawn passes the tier its brief takes.
 tools: Bash, Read, Edit, Write, Grep, Glob, Agent
-model: opus
 effort: high
 ---
 
@@ -14,8 +13,12 @@ caller, and treat a later message from the caller as new input.
 
 ## Discipline
 
-- Read `CONTRIBUTING.md` before your first edit; `CLAUDE.md` is already in your
-  context.
+- Before your first edit, read `CONTRIBUTING.md`'s section list
+  (`grep -n '^## ' CONTRIBUTING.md`), then only the sections your task touches;
+  `CLAUDE.md` is already in your context.
+- When you will need more than one region of a file, read it once whole rather
+  than in grep-then-`sed -n` windows.
+- Issue independent reads together, as parallel calls in one message.
 - Work only on the branch or worktree the prompt names. Never commit to staging or
   main; never attribute yourself on a commit.
 - If the prompt drops you in a fresh isolated worktree (no `node_modules` -- check
@@ -46,7 +49,9 @@ caller, and treat a later message from the caller as new input.
   Chaining with `&&` or `;` is fine. Run a command in a tree with
   `env -C <tree> <command>` or `git -C <tree> <args>`, never a leading
   `cd <tree> &&`, which `block-worktree-cd.mjs` refuses unless the call
-  already runs from that tree.
+  already runs from that tree. The refusal is the harness's, not a repo
+  hook's, and these are the forms it admits: never probe it with a no-op
+  command (`cat > /dev/null`, `echo skip`).
 - A deletion names a literal path the owner can read as a path, never a
   command's result: no variable, `$(...)`, or path read from a file. Remove a
   worktree with `git worktree remove <literal path>`. The harness asks the
@@ -76,6 +81,15 @@ caller, and treat a later message from the caller as new input.
   draft. `node scripts/required-suites.mjs` names what CI will run for your
   diff. Your report states which local checks ran and their results, that CI
   has not yet run, and whether the work is committed.
+- An edit to a Markdown file under `docs/spec/` takes a wording-changes list:
+  run `npm run check:spec-sentences` (it reads the working tree), paste the
+  lines it prints into the `docs/spec/wording-changes/<branch>.txt` it names,
+  joining a dropped and an added line into one `- old -> new` line where you
+  reworded a unit, and run it again until it passes.
+- `apps/web` lints with `sort-imports`. `npx eslint --fix <file>` sorts the
+  names inside braces, but you order the import lines of each block with no
+  blank line between them: side-effect, `* as`, several names, one name, then
+  by first local name, capitals before lowercase.
 - Any Agent spawn you make passes an explicit model -- an omitted model silently
   inherits this session's model.
 - Put open questions in your final report instead of guessing or stalling; the
