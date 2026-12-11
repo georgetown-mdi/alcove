@@ -304,9 +304,10 @@ function ConfigSteps({
                 "which discarding the run deletes."}{" "}
             Copy that file into the same folder as alcove.yaml, readable only by
             you (chmod 600 on Linux/macOS). The secret rotates at each run's
-            handshake, before any data moves - even a run that later failed has
-            usually rotated it - so take your copy from the file as it stands
-            after your last run here, never from an earlier one.
+            terms exchange, before any data moves: a run that failed after that
+            point has usually rotated it, and a run refused at the terms
+            exchange leaves it unchanged. Take your copy from the file as it
+            stands after your last run here, never from an earlier one.
           </p>
         </li>
       )}
@@ -370,10 +371,11 @@ function WorkingFolderSteps({
           These two files are this exchange&apos;s configuration as your last
           run left it. alcove.yaml holds its settings, and your partner&apos;s
           fingerprint once a run has recorded it. .alcove.key holds the shared
-          secret, which each run replaces at its handshake, before any data
-          moves - even a run that later failed has usually replaced it. Copy
-          both as they stand after your last run here, never an earlier copy,
-          and keep .alcove.key readable only by you (chmod 600 on Linux/macOS).
+          secret, which each run replaces at its terms exchange, before any data
+          moves: a run that failed after that point has usually replaced it, and
+          a run refused at the terms exchange leaves it unchanged. Copy both as
+          they stand after your last run here, never an earlier copy, and keep
+          .alcove.key readable only by you (chmod 600 on Linux/macOS).
         </p>
       </li>
       <InputStep inputName={inputName} />
