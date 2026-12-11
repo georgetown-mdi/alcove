@@ -7,7 +7,6 @@ import {
   composedCredentialFields,
 } from "@jobContract/connectionPathFields";
 import {
-  SFTP_FINGERPRINT_LIST_REFUSAL,
   SFTP_URL_DIRECTORY_REFUSAL,
   zeroSetupSftpCheck,
 } from "@jobContract/jobCreateRefusal";
@@ -18,22 +17,6 @@ import { composeSftpConfigDocument } from "./intentConfig";
 import type { JobSftpServerEntry } from "@jobContract/sftpConnection";
 
 import type { JobExchangeOptions } from "@jobContract/intentSchemas";
-
-/**
- * Thrown by {@link zeroSetupSftpArgv} when the authored connection pins more
- * than one host-key fingerprint: the CLI flag a zero-setup run passes it on is
- * single-valued. The job create route maps it to a 400 naming the refusal, since
- * the connection is server-side state the browser's intent does not state.
- */
-export class ZeroSetupFingerprintListError extends Error {
-  constructor() {
-    super(
-      "a quick exchange cannot pin more than one host-key fingerprint; " +
-        "the CLI --server-host-key-fingerprint flag is single-valued",
-    );
-    this.name = "ZeroSetupFingerprintListError";
-  }
-}
 
 /**
  * Thrown by {@link zeroSetupSftpArgv} when the authored connection's remote
@@ -77,18 +60,14 @@ export class ZeroSetupRemoteDirectoryError extends Error {
  *
  * The host-key fingerprint is mandatory and always emitted: a zero-setup
  * run has no TTY, so trust-on-first-use is impossible and the pin is the
- * only host-key defense. The CLI flag is single-valued, so a
- * multi-fingerprint entry (an `Array`) is a compose-time
- * {@link ZeroSetupFingerprintListError} rather than a silently dropped pin.
+ * only host-key defense. An entry pinning several fingerprints repeats the
+ * flag once per fingerprint, and the CLI pins each of them.
  */
 export function zeroSetupSftpArgv(
   serverEntry: JobSftpServerEntry,
 ): Array<string> {
-  const check = zeroSetupSftpCheck(serverEntry);
-  if (check.refusal === SFTP_URL_DIRECTORY_REFUSAL)
+  if (zeroSetupSftpCheck(serverEntry).refusal === SFTP_URL_DIRECTORY_REFUSAL)
     throw new ZeroSetupRemoteDirectoryError();
-  if (check.refusal === SFTP_FINGERPRINT_LIST_REFUSAL)
-    throw new ZeroSetupFingerprintListError();
   const urlPath = serverEntry.inboundPath ?? serverEntry.path;
   const argv: Array<string> = [
     formatSftpUrl({
@@ -105,7 +84,8 @@ export function zeroSetupSftpArgv(
     argv.push(`${CREDENTIAL_FILE_FIELD_SPELLINGS[field].flag}=${value}`);
   if (serverEntry.keyboardInteractive === true)
     argv.push("--server-keyboard-interactive");
-  argv.push(`--server-host-key-fingerprint=${check.hostKeyFingerprint}`);
+  for (const fingerprint of [serverEntry.hostKeyFingerprint].flat())
+    argv.push(`--server-host-key-fingerprint=${fingerprint}`);
   return argv;
 }
 

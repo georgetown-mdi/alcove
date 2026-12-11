@@ -61,10 +61,7 @@ export function hostedSftpConnectionErrors(
   if (values.username.trim() === "")
     errors.username = "Enter the username for the SFTP account.";
   if (hostKeyFingerprintEntries(values.hostKeyFingerprint).length > 0) {
-    const fingerprintError = fingerprintErrorFor(
-      values.hostKeyFingerprint,
-      false,
-    );
+    const fingerprintError = fingerprintErrorFor(values.hostKeyFingerprint);
     if (fingerprintError !== undefined)
       errors.hostKeyFingerprint = fingerprintError;
   }

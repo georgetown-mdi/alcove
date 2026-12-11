@@ -25,7 +25,6 @@ import {
   MOUNTED_SIGNING_PATHS_UNCONVERTED_REFUSAL,
   OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
-  SFTP_FINGERPRINT_LIST_REFUSAL,
   SFTP_URL_DIRECTORY_REFUSAL,
   WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
   WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL,
@@ -557,28 +556,6 @@ describe("failureFor", () => {
     expect(failure.title).toBe("The console could not start this exchange");
     expect(failure.message).not.toContain("status 400");
     expect(failure.message).toContain("SFTP");
-  });
-
-  test("a direct sftp run refused over a fingerprint list names the saved connection", () => {
-    // Above the mounted-file copy: the refusal names the saved connection, which
-    // the file cannot fix, and says what to edit it down to.
-    const failure = failureFor(
-      "config",
-      new JobApiRequestError(
-        400,
-        "POST /api/jobs failed with status 400",
-        undefined,
-        SFTP_FINGERPRINT_LIST_REFUSAL,
-      ),
-      { inputSource: WORK_FILE, channel: "sftp" },
-    );
-    expect(failure.category).toBe("config");
-    expect(failure.title).toBe(
-      "The saved SFTP connection holds more than one fingerprint",
-    );
-    expect(failure.message).toContain("Edit connection");
-    expect(failure.message).toContain("keep only the fingerprint");
-    expect(failure.message).not.toContain("file");
   });
 
   test("a direct sftp run refused over its remote directory names the saved connection", () => {

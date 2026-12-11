@@ -20,7 +20,6 @@ import {
 } from "@alcove/core";
 
 import {
-  ZeroSetupFingerprintListError,
   ZeroSetupRemoteDirectoryError,
   zeroSetupFiledropArgv,
   zeroSetupOptionsArgv,
@@ -2327,17 +2326,30 @@ describe("zeroSetupSftpArgv maps the effective connection to argv", () => {
     }
   });
 
-  test("an array (multi) fingerprint fails compose with the classified refusal", () => {
-    expect(() =>
-      zeroSetupSftpArgv({
-        host: "sftp.example.org",
-        password: "@/etc/alcove/pw",
-        hostKeyFingerprint: [
-          TEST_HOST_KEY_FINGERPRINT,
-          `SHA256:${"B".repeat(43)}`,
-        ],
-      }),
-    ).toThrow(ZeroSetupFingerprintListError);
+  test("a list of fingerprints repeats the flag once for each", () => {
+    const second = `SHA256:${"B".repeat(43)}`;
+    const argv = zeroSetupSftpArgv({
+      host: "sftp.example.org",
+      password: "@/etc/alcove/pw",
+      hostKeyFingerprint: [TEST_HOST_KEY_FINGERPRINT, second],
+    });
+    expect(
+      argv.filter((token) => token.startsWith("--server-host-key-")),
+    ).toEqual([
+      `--server-host-key-fingerprint=${TEST_HOST_KEY_FINGERPRINT}`,
+      `--server-host-key-fingerprint=${second}`,
+    ]);
+  });
+
+  test("a single fingerprint is one flag", () => {
+    const argv = zeroSetupSftpArgv({
+      host: "sftp.example.org",
+      password: "@/etc/alcove/pw",
+      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+    });
+    expect(
+      argv.filter((token) => token.startsWith("--server-host-key-")),
+    ).toEqual([`--server-host-key-fingerprint=${TEST_HOST_KEY_FINGERPRINT}`]);
   });
 
   test("omits --server-username when the entry holds none", () => {

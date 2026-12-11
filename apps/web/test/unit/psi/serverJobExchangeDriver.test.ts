@@ -2472,7 +2472,7 @@ describe("fetchSftpConnection", () => {
     });
   });
 
-  test.each(["sftp-url-directory", "sftp-fingerprint-list"])(
+  test.each(["sftp-url-directory"])(
     "keeps the quick-exchange refusal %s",
     async (zeroSetupRefusal) => {
       await expect(

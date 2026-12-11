@@ -16,7 +16,6 @@ const TOKEN_CATEGORIES: Record<
   Record<ExchangeSeat, "config" | "exchange">
 > = {
   "signing-identity-in-rendezvous": { inviter: "config", acceptor: "config" },
-  "sftp-fingerprint-list": { inviter: "config", acceptor: "config" },
   "sftp-url-directory": { inviter: "config", acceptor: "config" },
   "mounted-key-file-absent": { inviter: "config", acceptor: "config" },
   "mounted-key-file-invalid": { inviter: "config", acceptor: "config" },

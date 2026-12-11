@@ -1736,12 +1736,6 @@ describe("direct exchange saved connection a quick exchange refuses", () => {
       "The saved SFTP connection's remote directory cannot be used",
       "A quick exchange's remote directory must be a directory under / with no . or .. parts. Choose Edit connection and enter a directory like /exchange/in.",
     ],
-    [
-      "two host-key fingerprints",
-      { path: "/exchange", zeroSetupRefusal: "sftp-fingerprint-list" },
-      "The saved SFTP connection holds more than one fingerprint",
-      "The saved SFTP connection holds more than one server identity fingerprint, and a quick exchange accepts only one. Choose Edit connection and keep only the fingerprint the server presents now.",
-    ],
   ])(
     "%s shows job create's refusal and withholds Continue",
     async (_label, saved, title, message) => {
@@ -1776,9 +1770,9 @@ describe("direct exchange saved connection a quick exchange refuses", () => {
     stubJobApi({
       sftp: {
         ...CONFIGURED_SFTP,
-        inboundPath: "/exchange/in",
+        inboundPath: "/exchange/../in",
         outboundPath: "/exchange/out",
-        zeroSetupRefusal: "sftp-fingerprint-list",
+        zeroSetupRefusal: "sftp-url-directory",
       },
     });
     app.render(createElement(DirectExchangeScreen));
@@ -1787,7 +1781,8 @@ describe("direct exchange saved connection a quick exchange refuses", () => {
     await expect
       .element(
         page.getByRole("alert").filter({
-          hasText: "The saved SFTP connection holds more than one fingerprint",
+          hasText:
+            "The saved SFTP connection's remote directory cannot be used",
         }),
       )
       .toBeInTheDocument();

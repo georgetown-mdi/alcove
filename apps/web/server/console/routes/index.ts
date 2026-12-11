@@ -31,7 +31,6 @@ import {
   OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL,
   RENDEZVOUS_RETAIN_REQUIRED_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
-  SFTP_FINGERPRINT_LIST_REFUSAL,
   SFTP_URL_DIRECTORY_REFUSAL,
   SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL,
   WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
@@ -44,16 +43,13 @@ import {
   gateJobRoute,
   readJobRequestBody,
 } from "@jobs/routeSupport";
-import {
-  ZeroSetupFingerprintListError,
-  ZeroSetupRemoteDirectoryError,
-} from "@jobs/intentArgv";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
 import { ACCEPTANCE_REFUSED_REASON } from "@jobContract/consoleInvitation";
 import { JobInputNotFoundError } from "@jobs/workInputs";
 import { MountedKeyFileRefusedError } from "@jobs/mountedKeyFile";
 import { SigningIdentityLocationError } from "@jobs/signingIdentity";
 import { WorkingFolderFilesRefusedError } from "@jobs/workingFolderExchangeFiles";
+import { ZeroSetupRemoteDirectoryError } from "@jobs/intentArgv";
 import { jobCreateIntentSchema } from "@jobContract/intentSchemas";
 
 import { defineJobRoute } from "../jobRoute";
@@ -150,12 +146,6 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   }),
   answering(JobSigningIdentityExposedError, () =>
     refusalAnswer(SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL),
-  ),
-  // A direct sftp run cannot pass on the saved connection's several host-key
-  // fingerprints; the fix is in the saved connection, which the intent does
-  // not state, so the body names the refusal.
-  answering(ZeroSetupFingerprintListError, () =>
-    refusalAnswer(SFTP_FINGERPRINT_LIST_REFUSAL),
   ),
   answering(ZeroSetupRemoteDirectoryError, () =>
     refusalAnswer(SFTP_URL_DIRECTORY_REFUSAL),

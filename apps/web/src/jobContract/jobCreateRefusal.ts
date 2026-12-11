@@ -19,11 +19,6 @@ export const SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL =
   "signing-identity-in-rendezvous";
 
 /** The token for a direct (zero-setup) sftp run refused because the saved
- * connection pins more than one host-key fingerprint, which the run cannot
- * pass on. */
-export const SFTP_FINGERPRINT_LIST_REFUSAL = "sftp-fingerprint-list";
-
-/** The token for a direct (zero-setup) sftp run refused because the saved
  * connection's remote directory is `/` or has a `.` or `..` segment, which
  * the run's `sftp://` URL cannot state. */
 export const SFTP_URL_DIRECTORY_REFUSAL = "sftp-url-directory";
@@ -106,7 +101,6 @@ export const RENDEZVOUS_RETAIN_REQUIRED_REFUSAL = "rendezvous-retain-required";
  * a token added here does not compile until that table gives it copy. */
 const JOB_CREATE_REFUSAL_REASONS = [
   SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL,
-  SFTP_FINGERPRINT_LIST_REFUSAL,
   SFTP_URL_DIRECTORY_REFUSAL,
   MOUNTED_KEY_FILE_ABSENT_REFUSAL,
   MOUNTED_KEY_FILE_INVALID_REFUSAL,
@@ -139,7 +133,6 @@ export function isJobCreateRefusalReason(
 
 const ZERO_SETUP_SFTP_REFUSAL_REASONS = [
   SFTP_URL_DIRECTORY_REFUSAL,
-  SFTP_FINGERPRINT_LIST_REFUSAL,
 ] as const satisfies ReadonlyArray<JobCreateRefusalReason>;
 
 /** The refusals a direct (zero-setup) sftp run raises over the saved
@@ -151,23 +144,20 @@ export type ZeroSetupSftpRefusalReason =
 export interface ZeroSetupSftpRefusalInput {
   path?: string;
   inboundPath?: string;
-  hostKeyFingerprint: string | ReadonlyArray<string>;
 }
 
 /** A direct (zero-setup) sftp run's verdict on a saved connection: the
- * refusal, or the single fingerprint the run pins when it runs. */
-export type ZeroSetupSftpCheck =
-  | { refusal: typeof SFTP_URL_DIRECTORY_REFUSAL }
-  | { refusal: typeof SFTP_FINGERPRINT_LIST_REFUSAL }
-  | { refusal: undefined; hostKeyFingerprint: string };
+ * refusal, or undefined when the run takes it. */
+export interface ZeroSetupSftpCheck {
+  refusal: ZeroSetupSftpRefusalReason | undefined;
+}
 
 /**
  * Whether a direct (zero-setup) sftp run takes this saved connection: refused
  * for a remote directory (the inbound half, for a split pair) with no
- * `sftp://` URL form, then for a fingerprint list, which the run's
- * single-valued fingerprint flag cannot pass on. Job create throws on the
- * refusal and the connection's projection states it, so the quick-exchange
- * step refuses exactly the connections a run would.
+ * `sftp://` URL form. Job create throws on the refusal and the connection's
+ * projection states it, so the quick-exchange step refuses exactly the
+ * connections a run would.
  */
 export function zeroSetupSftpCheck(
   connection: ZeroSetupSftpRefusalInput,
@@ -175,12 +165,7 @@ export function zeroSetupSftpCheck(
   const urlPath = connection.inboundPath ?? connection.path;
   if (urlPath !== undefined && sftpUrlDirectoryFault(urlPath) !== undefined)
     return { refusal: SFTP_URL_DIRECTORY_REFUSAL };
-  if (typeof connection.hostKeyFingerprint !== "string")
-    return { refusal: SFTP_FINGERPRINT_LIST_REFUSAL };
-  return {
-    refusal: undefined,
-    hostKeyFingerprint: connection.hostKeyFingerprint,
-  };
+  return { refusal: undefined };
 }
 
 /** Whether a value read off a connection projection is a direct-run refusal

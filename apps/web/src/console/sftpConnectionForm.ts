@@ -677,8 +677,8 @@ function credentialCoherenceError(
  * it is refused here rather than by the job the connection would later compose.
  *
  * `directExchange` holds the connection to what a direct exchange's command
- * line can state: one fingerprint, since the pin is a single-valued flag, and
- * a remote directory with an `sftp://` URL form ({@link directDirectoryError}).
+ * line can state: a remote directory with an `sftp://` URL form
+ * ({@link directDirectoryError}).
  */
 export function sftpFormError(
   values: SftpConnectionFormValues,
@@ -725,10 +725,7 @@ export function sftpFormError(
         message: "Enter a port number between 1 and 65535.",
       };
   }
-  const fingerprintError = fingerprintErrorFor(
-    values.hostKeyFingerprint,
-    directExchange,
-  );
+  const fingerprintError = fingerprintErrorFor(values.hostKeyFingerprint);
   if (fingerprintError !== undefined)
     return { field: "hostKeyFingerprint", message: fingerprintError };
 
@@ -785,17 +782,9 @@ export function sftpFormError(
 
 /** The fingerprint field's error message, or undefined when every entry it holds
  * is a valid literal OpenSSH SHA256 host-key fingerprint. */
-export function fingerprintErrorFor(
-  value: string,
-  singleFingerprint: boolean,
-): string | undefined {
+export function fingerprintErrorFor(value: string): string | undefined {
   const entries = hostKeyFingerprintEntries(value);
   if (entries.length === 0) return "Enter the server's identity fingerprint.";
-  if (singleFingerprint && entries.length > 1)
-    return (
-      "A quick exchange accepts one server identity fingerprint. Enter the " +
-      "one the server presents now."
-    );
   for (const [index, entry] of entries.entries()) {
     const error = fingerprintEntryError(entry);
     if (error === undefined) continue;

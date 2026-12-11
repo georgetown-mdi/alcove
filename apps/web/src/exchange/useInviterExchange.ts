@@ -50,7 +50,6 @@ import {
   OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL,
   RENDEZVOUS_RETAIN_REQUIRED_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
-  SFTP_FINGERPRINT_LIST_REFUSAL,
   SFTP_URL_DIRECTORY_REFUSAL,
   SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL,
   WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
@@ -182,10 +181,6 @@ import type {
 import type { AvailableRecordOffer, RunOutputs } from "@psi/runOutputs";
 import type { ExchangeRun, ExchangeSeat } from "./exchangeRun";
 import type {
-  JobCreateRefusalReason,
-  ZeroSetupSftpRefusalReason,
-} from "@jobContract/jobCreateRefusal";
-import type {
   JobInputSource,
   JobRunStatus,
   RelayedTermsChange,
@@ -205,6 +200,7 @@ import type {
   JobInvitationRequest,
 } from "@jobContract/intentSchemas";
 
+import type { JobCreateRefusalReason } from "@jobContract/jobCreateRefusal";
 import type { LoadedEnforcementRecords } from "@console/loadedConfig";
 import type { ReceiptsIntentFields } from "@psi/receiptsModel";
 import type { RunDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
@@ -368,10 +364,8 @@ function causeChainReport(error: RelayedTerminalError): string {
 /** The failure for a quick exchange job create refused over the saved SFTP
  * connection. Classified `config`: a retry refuses identically until the
  * connection is edited, which start-over reaches through the server step. */
-function quickExchangeSftpFailure(
-  reason: ZeroSetupSftpRefusalReason,
-): JobCreateRefusalFailure {
-  const copy = quickExchangeSftpRefusalCopy(reason);
+function quickExchangeSftpFailure(): JobCreateRefusalFailure {
+  const copy = quickExchangeSftpRefusalCopy();
   return {
     category: "config",
     title: copy.title,
@@ -558,12 +552,9 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
         "from the folder holding your key, input, and results, then run the " +
         "exchange again.",
   }),
-  // A direct sftp run refused over the saved connection: several host-key
-  // fingerprints, or a remote directory its sftp:// URL cannot state.
-  [SFTP_FINGERPRINT_LIST_REFUSAL]: () =>
-    quickExchangeSftpFailure(SFTP_FINGERPRINT_LIST_REFUSAL),
-  [SFTP_URL_DIRECTORY_REFUSAL]: () =>
-    quickExchangeSftpFailure(SFTP_URL_DIRECTORY_REFUSAL),
+  // A direct sftp run refused over a remote directory its sftp:// URL cannot
+  // state.
+  [SFTP_URL_DIRECTORY_REFUSAL]: () => quickExchangeSftpFailure(),
   // An sftp run refused because the saved connection's credential file is one
   // of the console's own.
   [SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL]: () => ({

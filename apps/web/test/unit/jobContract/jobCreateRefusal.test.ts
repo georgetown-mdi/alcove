@@ -21,7 +21,6 @@ import type { JobInputSource } from "@psi/jobClient/serverJobExchangeDriver";
 // module, so a token dropped from or renamed in the list fails here.
 const SENT_TOKENS = [
   "signing-identity-in-rendezvous",
-  "sftp-fingerprint-list",
   "sftp-url-directory",
   "mounted-key-file-absent",
   "mounted-key-file-invalid",
@@ -37,7 +36,7 @@ const SENT_TOKENS = [
   "coordination-server-changed",
 ] as const;
 
-const ZERO_SETUP_TOKENS = ["sftp-fingerprint-list", "sftp-url-directory"];
+const ZERO_SETUP_TOKENS = ["sftp-url-directory"];
 
 const UNLISTED_VALUES: ReadonlyArray<unknown> = [
   "who-knows",
@@ -72,7 +71,7 @@ describe("the job-create refusal allowlist", () => {
       expect(isJobCreateRefusalReason(value)).toBe(false);
   });
 
-  test("admits only the two direct-run tokens as zero-setup refusals", () => {
+  test("admits only the remote-directory token as a zero-setup refusal", () => {
     for (const token of SENT_TOKENS)
       expect(isZeroSetupSftpRefusalReason(token)).toBe(
         ZERO_SETUP_TOKENS.includes(token),
