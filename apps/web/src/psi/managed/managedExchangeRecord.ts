@@ -2412,12 +2412,12 @@ export function takesPartnerReinvite(
  * (`readPartnerReinvite`, ./managedReinviteAccept.ts): the secret and its
  * `expires` change, and every field a re-invite rotation resets is reset as
  * {@link applyManagedExchangeReinviteRotation} resets it. Where the document
- * holds no partner signing pin, the rotation's `partnerSigningFingerprint`
- * becomes it, in the signing block the document holds or a `none` block, as
- * an accept of that invitation pins it. The rest of the document, including
- * its connection and host-key pin, the relay, the label and the schedule are
- * kept as stored; nothing else of the invitation reaches the record. The
- * input record is not mutated.
+ * signs in certificate mode and holds no partner signing pin, the rotation's
+ * `partnerSigningFingerprint` becomes it; a document that signs nothing
+ * stores no pin, as a saved unsigned run does. The rest of the document,
+ * including its connection and host-key pin, the relay, the label and the
+ * schedule are kept as stored; nothing else of the invitation reaches the
+ * record. The input record is not mutated.
  *
  * @throws {Error} if the record does not take a partner's re-invite
  *   ({@link takesPartnerReinvite}), or the rotation states a partner signing
@@ -2444,10 +2444,14 @@ export function applyManagedExchangeAcceptedReinvite(
         "which taking an invitation never replaces",
     );
   const next: ManagedExchangeRecord = { ...record };
-  if (stated !== undefined && pinned === undefined)
+  if (
+    stated !== undefined &&
+    pinned === undefined &&
+    signing?.mode === "certificate"
+  )
     next.exchangeFile = {
       ...record.exchangeFile,
-      signing: { mode: "none", ...signing, partnerFingerprint: stated },
+      signing: { ...signing, partnerFingerprint: stated },
     };
   return withFreshSetupSecret(next, record, rotation, retired);
 }

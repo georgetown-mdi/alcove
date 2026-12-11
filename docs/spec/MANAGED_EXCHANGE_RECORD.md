@@ -634,11 +634,10 @@ invitation's `sharedSecret` and an `expires` that is the earlier of the
 invitation's and the record's `tokenMaxAgeDays` bound, and resets every field
 a re-invite resets: the previous secret, `lastRun`, the rotation-in-flight
 marker and the standing condition are cleared, and the retired secret's
-history verifier is added. Where the document holds no partner signing pin,
-the invitation's `inviterSigningFingerprint` becomes its
-`signing.partnerFingerprint`, in the signing block the document holds or a
-`none` block where it holds none, as an accept of the invitation pins it.
-Nothing else of the invitation reaches the record:
+history verifier is added. Where the document signs in certificate mode and
+holds no partner signing pin, the invitation's `inviterSigningFingerprint`
+becomes its `signing.partnerFingerprint`, as an accept of the invitation pins
+it; a document that signs nothing stores no pin. Nothing else of the invitation reaches the record:
 the document, including its server, path, host-key pin and any partner signing
 pin it holds, the relay, the label and the schedule are kept as stored. Where the
 invitation's server, folder or relay differ from the record's, the page names

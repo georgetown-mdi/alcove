@@ -423,17 +423,24 @@ describe("the partner's saved exchange taking the fresh invitation", () => {
       mode: "certificate",
       partnerFingerprint: PARTNER_PIN,
     });
+  });
 
+  test("an unsigned record stores no pin", async () => {
+    const { token } = await inviterReinvite();
+    const stated = { ...token, inviterSigningFingerprint: PARTNER_PIN };
     const unsigned = sftpRecord("acceptor");
-    const unsignedReading = readPartnerReinvite(unsigned, stated, NOW);
-    if (unsignedReading.kind !== "takes") throw new Error("not taken");
-    expect(
-      applyManagedExchangeAcceptedReinvite(
-        unsigned,
-        unsignedReading.rotation,
-        RETIRED,
-      ).exchangeFile.signing,
-    ).toEqual({ mode: "none", partnerFingerprint: PARTNER_PIN });
+    const noneMode: RunnableManagedExchangeRecord = {
+      ...unsigned,
+      exchangeFile: { ...unsigned.exchangeFile, signing: { mode: "none" } },
+    };
+    for (const record of [unsigned, noneMode]) {
+      const reading = readPartnerReinvite(record, stated, NOW);
+      if (reading.kind !== "takes") throw new Error("not taken");
+      expect(
+        applyManagedExchangeAcceptedReinvite(record, reading.rotation, RETIRED)
+          .exchangeFile.signing,
+      ).toEqual(record.exchangeFile.signing);
+    }
   });
 
   test("a stated fingerprint matching the pin on file leaves the document unchanged", async () => {
