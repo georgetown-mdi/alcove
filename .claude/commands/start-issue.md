@@ -198,7 +198,8 @@ steps above. When the instruction is to orchestrate:
 - **Open a draft at the implementation commit.** Once the implementer's
   commit lands, push the branch and open a draft PR against staging, so CI
   runs the full set while the review rounds run; read its CI when next
-  acting on the branch and send a real failure to a fix pass. The draft, a stack's drafts, and marking ready follow
+  acting on the branch and send a real failure to a fix pass. The draft, a
+  stack's drafts, and marking ready follow
   `.claude/orchestration/ruleset.md`, Review flow.
 - **Proceed to a ready PR, and stop there.** The terminal state is a pushed
   branch and a PR against staging marked ready -- review rounds done, any
