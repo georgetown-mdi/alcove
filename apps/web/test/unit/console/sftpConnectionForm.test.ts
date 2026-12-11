@@ -9,12 +9,15 @@ import {
   SPLIT_DIRECTORY_DISTINCT_REQUIREMENT,
   SPLIT_DIRECTORY_RETAIN_REQUIREMENT,
   UNREADABLE_HOST_PASTE,
+  acceptorSftpLocator,
   buildAuthoringRequest,
   directDirectoryRootRequirement,
   hostPasted,
   hostTyped,
+  sftpDirectoriesMismatch,
   sftpFormError,
   sftpFormFromLocator,
+  withLocatorDirectories,
 } from "@console/sftpConnectionForm";
 
 import type {
@@ -706,6 +709,113 @@ describe("sftpFormFromLocator (accept-side pre-fill)", () => {
     const seeded = sftpFormFromLocator({ host: "sftp.partner.example" });
     expect(seeded.port).toBe("");
     expect(seeded.remoteDirectory).toBe("");
+  });
+
+  test("pre-fills a pair as inbound and outbound directories", () => {
+    const seeded = sftpFormFromLocator({
+      host: "sftp.partner.example",
+      inboundPath: "/exchange/to-b",
+      outboundPath: "/exchange/to-a",
+    });
+    expect(seeded.remoteDirectory).toBe("/exchange/to-b");
+    expect(seeded.outboundDirectory).toBe("/exchange/to-a");
+  });
+
+  test.each(["/drop\u001b[2J", "/drop\u202e", "sftp\u0007.example"])(
+    "leaves a field blank whose invitation text holds a control or direction character (%j)",
+    (text) => {
+      const seeded = sftpFormFromLocator({ host: text, path: text });
+      expect(seeded.host).toBe("");
+      expect(seeded.remoteDirectory).toBe("");
+    },
+  );
+
+  test("keeps a directory written in non-ASCII letters", () => {
+    expect(
+      sftpFormFromLocator({
+        host: "sftp.partner.example",
+        path: "/donn\u00e9es",
+      }).remoteDirectory,
+    ).toBe("/donn\u00e9es");
+  });
+});
+
+describe("acceptorSftpLocator (the invitation's directories from this side)", () => {
+  test("mirrors a pair: the inviter's outbound directory is this party's inbound one", () => {
+    expect(
+      acceptorSftpLocator({
+        host: "sftp.partner.example",
+        port: 2022,
+        inboundPath: "/exchange/inviter-in",
+        outboundPath: "/exchange/inviter-out",
+      }),
+    ).toEqual({
+      host: "sftp.partner.example",
+      port: 2022,
+      inboundPath: "/exchange/inviter-out",
+      outboundPath: "/exchange/inviter-in",
+    });
+  });
+
+  test("keeps one directory, and names none where the invitation names none", () => {
+    expect(
+      acceptorSftpLocator({ host: "sftp.partner.example", path: "/drop" }),
+    ).toEqual({ host: "sftp.partner.example", path: "/drop" });
+    expect(acceptorSftpLocator({ host: "sftp.partner.example" })).toEqual({
+      host: "sftp.partner.example",
+    });
+  });
+});
+
+describe("sftpDirectoriesMismatch and withLocatorDirectories", () => {
+  const ONE = { host: "sftp.partner.example", path: "/drop" };
+  const PAIR = {
+    host: "sftp.partner.example",
+    inboundPath: "/exchange/to-b",
+    outboundPath: "/exchange/to-a",
+  };
+
+  test("compares the kind of directories, never their paths", () => {
+    expect(
+      sftpDirectoriesMismatch({ outboundDirectory: "" }, ONE),
+    ).toBeUndefined();
+    expect(
+      sftpDirectoriesMismatch({ outboundDirectory: "/mine-out" }, PAIR),
+    ).toBeUndefined();
+    expect(
+      sftpDirectoriesMismatch(
+        { outboundDirectory: "" },
+        { host: "sftp.partner.example" },
+      ),
+    ).toBeUndefined();
+    expect(sftpDirectoriesMismatch({ outboundDirectory: "  " }, PAIR)).toBe(
+      "one-against-pair",
+    );
+    expect(sftpDirectoriesMismatch({ outboundDirectory: "/out" }, ONE)).toBe(
+      "pair-against-one",
+    );
+  });
+
+  test("puts the invitation's directories in place and keeps every other field", () => {
+    const own = validForm({
+      host: "own.example",
+      port: "2200",
+      remoteDirectory: "/mine",
+      outboundDirectory: "",
+    });
+    const paired = withLocatorDirectories(own, PAIR);
+    expect(paired).toEqual({
+      ...own,
+      remoteDirectory: "/exchange/to-b",
+      outboundDirectory: "/exchange/to-a",
+    });
+    expect(sftpDirectoriesMismatch(paired, PAIR)).toBeUndefined();
+    const single = withLocatorDirectories(
+      { ...own, outboundDirectory: "/mine-out" },
+      ONE,
+    );
+    expect(single.remoteDirectory).toBe("/drop");
+    expect(single.outboundDirectory).toBe("");
   });
 
   test("a form built from the locator alone is unsubmittable", () => {

@@ -31,6 +31,28 @@ function urlFolderForBoth(readFrom: string, writeTo: string): string {
   );
 }
 
+const UNADOPTED_PAIR_REFUSED = "one folder for both cannot meet your partner's";
+
+/** The refusal of a pair the URL does not adopt: exit 64, both folders and
+ * the arguments named, and nothing written. */
+function expectUnadoptedPairRefused(
+  exit: string,
+  stderr: string,
+  readFrom: string,
+  writeTo: string,
+): void {
+  expect(exit).toBe("exit:64");
+  expect(stderr).toContain(
+    `the invitation names a folder for you to read from, "${readFrom}", ` +
+      `and one for you to write to, "${writeTo}"; ${UNADOPTED_PAIR_REFUSED}. ` +
+      `Run again naming your path to "${readFrom}" in the URL, with ` +
+      `--retain-files --outbound-path=<YOUR PATH TO "${writeTo}">.`,
+  );
+  expect(stderr).not.toContain(URL_FOLDER_FOR_BOTH);
+  expect(fs.existsSync(configFile)).toBe(false);
+  expect(fs.existsSync(keyFile)).toBe(false);
+}
+
 const RETAIN_OVERRIDE_TAIL =
   "no effect on this acceptance: the invitation keeps its exchange files, " +
   "so retain_files, lockless_rendezvous, and timestamp_in_filename are on.";
@@ -241,17 +263,14 @@ describe("an sftp invitation naming separate directories", () => {
   });
 
   test.each(["file", "sftp, another server"] as const)(
-    "on a %s URL, the URL's directory for both, in retain mode, and one line saying so",
+    "on a %s URL, refused naming both directories, and nothing written",
     async (url) => {
       const { exit, stderr } = await acceptOnline(token(), url);
-      expect(exit).toBe("");
-      expect(writtenLayout()).toEqual({
-        ...urlLayout(url),
-        options: RETAIN_TRIO,
-      });
-      expect(stderr.split(URL_FOLDER_FOR_BOTH)).toHaveLength(2);
-      expect(stderr).toContain(
-        urlFolderForBoth("/exchange/inviter-out", "/exchange/inviter-in"),
+      expectUnadoptedPairRefused(
+        exit,
+        stderr,
+        "/exchange/inviter-out",
+        "/exchange/inviter-in",
       );
     },
   );
@@ -293,21 +312,22 @@ describe("an sftp invitation naming separate directories", () => {
       },
       "file",
     );
-    expect(exit).toBe("");
+    expect(exit).toBe("exit:64");
     expect(stderr).not.toContain("\u001b");
     expect(stderr).toContain('write to, "/in\\x1b[2J"');
   });
 
-  test("on a URL on the same host but another port, the URL's directory", async () => {
-    const { exit } = await acceptOnline(
+  test("on a URL on the same host but another port, refused", async () => {
+    const { exit, stderr } = await acceptOnline(
       { ...token(), connectionEndpoint: { ...SPLIT_SFTP, port: 22 } },
       "sftp, the invitation's server",
     );
-    expect(exit).toBe("");
-    expect(writtenLayout()).toEqual({
-      server: { path: "/home/b" },
-      options: RETAIN_TRIO,
-    });
+    expectUnadoptedPairRefused(
+      exit,
+      stderr,
+      "/exchange/inviter-out",
+      "/exchange/inviter-in",
+    );
   });
 
   test.each(URL_KINDS)(
@@ -449,18 +469,16 @@ describe("a shared-folder invitation naming separate folders", () => {
     inviterRetainsFiles: true,
   });
 
-  test("by folder name, as alcove invite names them: the URL's folder for both", async () => {
+  test("by folder name, as alcove invite names them: refused", async () => {
     const { exit, stderr } = await acceptOnline(
       splitToken("to-agency-a", "to-agency-b"),
       "file",
     );
-    expect(exit).toBe("");
-    expect(writtenLayout()).toEqual({ path: share, options: RETAIN_TRIO });
-    expect(stderr).toContain(urlFolderForBoth("to-agency-b", "to-agency-a"));
+    expectUnadoptedPairRefused(exit, stderr, "to-agency-b", "to-agency-a");
   });
 
   test.skipIf(process.platform === "win32")(
-    "by network or drive paths, run from inside the URL's folder: the URL's folder for both",
+    "by network or drive paths, run from inside the URL's folder: refused",
     async () => {
       const previousCwd = process.cwd();
       process.chdir(share);
@@ -469,9 +487,9 @@ describe("a shared-folder invitation naming separate folders", () => {
           splitToken("\\\\host\\share\\in", "C:\\share\\out"),
           "file",
         );
-        expect(exit).toBe("");
-        expect(writtenLayout()).toEqual({ path: share, options: RETAIN_TRIO });
-        expect(stderr.split(URL_FOLDER_FOR_BOTH)).toHaveLength(2);
+        expect(exit).toBe("exit:64");
+        expect(stderr).toContain(UNADOPTED_PAIR_REFUSED);
+        expect(fs.existsSync(configFile)).toBe(false);
       } finally {
         process.chdir(previousCwd);
       }
@@ -503,33 +521,110 @@ describe("a shared-folder invitation naming separate folders", () => {
       "one leaving it by ..",
       () => [`${share}${path.sep}in`, `${share}${path.sep}..${path.sep}out`],
     ],
-  ] as const)(
-    "by paths %s: the URL's folder for both",
-    async (_label, folders) => {
-      const [inbound, outbound] = folders();
-      const { exit, stderr } = await acceptOnline(
-        splitToken(inbound, outbound),
-        "file",
-      );
-      expect(exit).toBe("");
-      expect(writtenLayout()).toEqual({ path: share, options: RETAIN_TRIO });
-      expect(stderr).toContain(
-        urlFolderForBoth(pathAsDisplayed(outbound), pathAsDisplayed(inbound)),
-      );
-    },
-  );
+  ] as const)("by paths %s: refused", async (_label, folders) => {
+    const [inbound, outbound] = folders();
+    const { exit, stderr } = await acceptOnline(
+      splitToken(inbound, outbound),
+      "file",
+    );
+    expectUnadoptedPairRefused(
+      exit,
+      stderr,
+      pathAsDisplayed(outbound),
+      pathAsDisplayed(inbound),
+    );
+  });
 
-  test("on an sftp URL: the URL's directory for both", async () => {
+  test("on an sftp URL: refused", async () => {
     const { exit, stderr } = await acceptOnline(
       splitToken("to-agency-a", "to-agency-b"),
       "sftp, the invitation's server",
     );
+    expectUnadoptedPairRefused(exit, stderr, "to-agency-b", "to-agency-a");
+  });
+
+  test("by folder name, with --keep-url-folder: the URL's folder for both and one line saying so", async () => {
+    const { exit, stderr } = await acceptOnline(
+      splitToken("to-agency-a", "to-agency-b"),
+      "file",
+      ["--keep-url-folder"],
+    );
+    expect(exit).toBe("");
+    expect(writtenLayout()).toEqual({ path: share, options: RETAIN_TRIO });
+    expect(stderr).toContain(urlFolderForBoth("to-agency-b", "to-agency-a"));
+  });
+});
+
+describe("--outbound-path against an invitation naming one folder", () => {
+  const SINGLE_FILEDROP: ConnectionEndpoint = {
+    channel: "filedrop",
+    path: "agency-exchange",
+  };
+
+  test.each([
+    ["an sftp invitation", "sftp, another server", SINGLE_SFTP, '"/drop"'],
+    [
+      "an sftp invitation naming no directory",
+      "sftp, the invitation's server",
+      { channel: "sftp", host: SERVER_HOST, port: SERVER_PORT },
+      "that folder",
+    ],
+    [
+      "a shared-folder invitation",
+      "file",
+      SINGLE_FILEDROP,
+      '"agency-exchange"',
+    ],
+  ] as const)(
+    "of %s without retain mode, on a %s URL: refused, and nothing written",
+    async (_label, url, endpoint, named) => {
+      const outbound =
+        url === "file" ? path.join(dir, "outbound") : "/home/b-out";
+      if (url === "file") fs.mkdirSync(outbound);
+      const { exit, stderr } = await acceptOnline(
+        sampleToken(FUTURE(), endpoint),
+        url,
+        ["--retain-files", `--outbound-path=${outbound}`],
+      );
+      expect(exit).toBe("exit:64");
+      expect(stderr).toContain(
+        "--outbound-path needs retain mode on both sides, and this " +
+          "invitation names one folder",
+      );
+      expect(stderr).toContain(`naming your path to ${named} in the URL`);
+      expect(fs.existsSync(configFile)).toBe(false);
+      expect(fs.existsSync(keyFile)).toBe(false);
+    },
+  );
+
+  test("of an invitation declaring retain mode: this party's own pair", async () => {
+    const outbound = path.join(dir, "outbound");
+    fs.mkdirSync(outbound);
+    const { exit } = await acceptOnline(
+      { ...sampleToken(FUTURE(), SINGLE_FILEDROP), inviterRetainsFiles: true },
+      "file",
+      ["--retain-files", `--outbound-path=${outbound}`],
+    );
     expect(exit).toBe("");
     expect(writtenLayout()).toEqual({
-      server: { path: "/home/b" },
+      inbound_path: share,
+      outbound_path: outbound,
       options: RETAIN_TRIO,
     });
-    expect(stderr).toContain(URL_FOLDER_FOR_BOTH);
+  });
+
+  test("of an invitation naming no connection: this party's own pair", async () => {
+    const outbound = path.join(dir, "outbound");
+    fs.mkdirSync(outbound);
+    const { exit } = await acceptOnline(sampleToken(FUTURE()), "file", [
+      "--retain-files",
+      `--outbound-path=${outbound}`,
+    ]);
+    expect(exit).toBe("");
+    expect(writtenLayout()).toMatchObject({
+      inbound_path: share,
+      outbound_path: outbound,
+    });
   });
 });
 

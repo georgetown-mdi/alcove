@@ -8,6 +8,8 @@ import {
   ACCEPTOR_NAME_PRIVATE_KEY_PROBLEM,
   ACCEPTOR_NAME_TEXT_DIRECTION_PROBLEM,
   ACCEPTOR_SEND_FORWARD_REFERENCE,
+  ACCEPT_FOLDERS_MISMATCH_TITLE,
+  acceptFoldersMismatch,
   acceptUnsupported,
   acceptorConsentName,
   acceptorConsentReady,
@@ -923,19 +925,17 @@ describe("acceptUnsupported (runnability by endpoint shape)", () => {
     },
   );
 
-  test("a split-directory filedrop endpoint runs on a split-provisioned console", () => {
-    expect(acceptUnsupported(SPLIT_FILEDROP, SPLIT_MOUNT)).toBeUndefined();
-  });
-
-  test("a split-directory filedrop on a single-mount console names the second mount", () => {
-    const unsupported = acceptUnsupported(SPLIT_FILEDROP, SHARED_MOUNT);
-    expect(unsupported?.message).toContain("JOB_RENDEZVOUS_OUTBOUND_DIR");
-  });
-
-  test("a single-directory filedrop on a split console says it has no single shared folder", () => {
-    const unsupported = acceptUnsupported(SINGLE_DIR_FILEDROP, SPLIT_MOUNT);
-    expect(unsupported?.message).toContain("no single");
-  });
+  test.each([
+    ["split", "split", SPLIT_FILEDROP, SPLIT_MOUNT],
+    ["split", "single-mount", SPLIT_FILEDROP, SHARED_MOUNT],
+    ["single-directory", "split", SINGLE_DIR_FILEDROP, SPLIT_MOUNT],
+    ["directory-less", "split", PATHLESS_FILEDROP, SPLIT_MOUNT],
+  ] as const)(
+    "a %s filedrop endpoint runs on a %s console",
+    (_endpoint, _console, endpoint, mount) => {
+      expect(acceptUnsupported(endpoint, mount)).toBeUndefined();
+    },
+  );
 
   test("a single-directory filedrop with no rendezvous names JOB_RENDEZVOUS_DIR", () => {
     const unsupported = acceptUnsupported(SINGLE_DIR_FILEDROP, NO_MOUNT);
@@ -962,53 +962,19 @@ describe("acceptUnsupported (runnability by endpoint shape)", () => {
   });
 
   test("a filedrop endpoint naming no directory runs against a single mount", () => {
-    // Decided, not incidental: a console filedrop accept runs over the console's
-    // own mounts and never over the locator the endpoint has, so the locator
-    // decides only which SHAPE the two sides agreed on -- and no named pair is the
-    // single shared folder. It matches a one-mount console and mismatches a split
-    // one, exactly as an endpoint that names a shared path does.
     expect(acceptUnsupported(PATHLESS_FILEDROP, SHARED_MOUNT)).toBeUndefined();
-    expect(
-      acceptUnsupported(PATHLESS_FILEDROP, SPLIT_MOUNT)?.message,
-    ).toContain("no single");
   });
 
-  test("a single-directory SFTP endpoint is runnable, needing no rendezvous mount", () => {
-    // The SFTP accept connects to the partner-named server, so it needs no
-    // JOB_RENDEZVOUS_DIR -- runnable whether or not a rendezvous mount is set.
-    expect(acceptUnsupported(SINGLE_DIR_SFTP, NO_MOUNT)).toBeUndefined();
-    expect(acceptUnsupported(SFTP_NO_PATH, NO_MOUNT)).toBeUndefined();
-  });
-
-  test("a split-directory SFTP endpoint points at the command-line tool", () => {
-    const unsupported = acceptUnsupported(SPLIT_SFTP, SHARED_MOUNT);
-    expect(unsupported?.message).toContain("command-line tool");
-  });
-
-  test("an SFTP host that is not a bare address is refused at review", () => {
-    // The partner authored the host and the accept form shows it read-only, so a
-    // host with a URL, a path, or whitespace could never be corrected there;
-    // it is refused up front rather than silently no-opping a Save later.
-    for (const host of [
-      "user@evil.example",
-      "sftp.evil.example/drop",
-      "sftp evil.example",
-    ]) {
-      const unsupported = acceptUnsupported(
-        { channel: "sftp", host },
-        NO_MOUNT,
-      );
-      expect(unsupported?.message).toContain("not a plain address");
-      expect(unsupported?.message).toContain("command-line tool");
-    }
-  });
-
-  test("a bare host, an IPv4, and a bracketed IPv6 literal are admitted", () => {
-    for (const host of ["sftp.partner.example", "10.0.0.5", "[2001:db8::1]"]) {
-      expect(
-        acceptUnsupported({ channel: "sftp", host }, NO_MOUNT),
-      ).toBeUndefined();
-    }
+  test("an SFTP endpoint of any shape runs on the operator's own connection, needing no rendezvous mount", () => {
+    // The invitation only pre-fills the connection form, so neither its
+    // directories nor a host the form would refuse stop the accept here.
+    for (const endpoint of [
+      SINGLE_DIR_SFTP,
+      SFTP_NO_PATH,
+      SPLIT_SFTP,
+      { channel: "sftp" as const, host: "sftp.evil.example/drop" },
+    ])
+      expect(acceptUnsupported(endpoint, NO_MOUNT)).toBeUndefined();
   });
 
   test("an SFTP endpoint naming its SFTP relay runs on the console, which connects over TCP", () => {
@@ -1018,6 +984,44 @@ describe("acceptUnsupported (runnability by endpoint shape)", () => {
         NO_MOUNT,
       ),
     ).toBeUndefined();
+  });
+});
+
+describe("acceptFoldersMismatch (a warning, not a refusal)", () => {
+  test("a split filedrop endpoint on a single-mount console names the second mount", () => {
+    const warning = acceptFoldersMismatch(SPLIT_FILEDROP, SHARED_MOUNT);
+    expect(warning?.title).toBe(ACCEPT_FOLDERS_MISMATCH_TITLE);
+    expect(warning?.message).toBe(
+      "Your partner reads from one folder and writes to another, and this " +
+        "console has one shared folder. Mount the second folder and set " +
+        "JOB_RENDEZVOUS_OUTBOUND_DIR to it, then reload, or ask your partner " +
+        "for an invitation over one shared folder.",
+    );
+  });
+
+  test.each([
+    ["a single-directory", SINGLE_DIR_FILEDROP],
+    ["a directory-less", PATHLESS_FILEDROP],
+  ] as const)(
+    "%s filedrop endpoint on a split console asks for a split invitation",
+    (_label, endpoint) => {
+      expect(acceptFoldersMismatch(endpoint, SPLIT_MOUNT)?.message).toBe(
+        "Your partner uses one folder for both directions, and this console " +
+          "has separate inbound and outbound folders. Ask your partner for an " +
+          "invitation over separate folders.",
+      );
+    },
+  );
+
+  test.each([
+    ["split endpoint, split console", SPLIT_FILEDROP, SPLIT_MOUNT],
+    ["single endpoint, single mount", SINGLE_DIR_FILEDROP, SHARED_MOUNT],
+    ["directory-less endpoint, single mount", PATHLESS_FILEDROP, SHARED_MOUNT],
+    ["no mount, which the review step refuses", SPLIT_FILEDROP, NO_MOUNT],
+    ["an SFTP endpoint", SPLIT_SFTP, SHARED_MOUNT],
+    ["a WebRTC endpoint", WEBRTC_ENDPOINT, SPLIT_MOUNT],
+  ] as const)("none for %s", (_label, endpoint, mount) => {
+    expect(acceptFoldersMismatch(endpoint, mount)).toBeUndefined();
   });
 });
 

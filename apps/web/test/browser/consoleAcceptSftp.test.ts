@@ -15,12 +15,9 @@ import {
   generateSharedSecret,
 } from "@alcove/core";
 
-import {
-  ACCEPT_UNSUPPORTED_TITLE,
-  acceptUnsupported,
-} from "@exchange/acceptorModel";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { SERVER_JOB_KEEP_OPEN_BODY } from "@exchange/RunSurface";
+import { SFTP_DIRECTORIES_MISMATCH_TITLE } from "@console/SftpAuthoringForm";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -102,8 +99,7 @@ const SFTP_ENDPOINT: ConnectionEndpoint = {
   port: 2022,
   path: "/drop",
 };
-// A split inbound/outbound SFTP endpoint the console does not run (the authored
-// connection composes a single remote directory).
+// A split inbound/outbound SFTP endpoint, named from the inviter's side.
 const SPLIT_SFTP_ENDPOINT: ConnectionEndpoint = {
   channel: "sftp",
   host: "sftp.partner.example",
@@ -278,31 +274,56 @@ async function reachColumnsStep() {
     .toBeInTheDocument();
 }
 
-describe("console SFTP accept unsupported-shape gate", () => {
-  test("a split-directory SFTP endpoint is refused at review, pointing at the CLI", async () => {
+describe("console SFTP accept: a split-directory invitation", () => {
+  test("pre-fills the pair from this party's side, and one click restores it", async () => {
     stubSftpAccept();
     window.location.hash = await encodeToken(SPLIT_SFTP_ENDPOINT);
     app.render(createElement(AcceptorScreen));
+    await reachColumnsStep();
 
-    await expect
-      .element(page.getByText("Invitation from County Health Department"))
-      .toBeInTheDocument();
-    await expect
-      .element(page.getByText(ACCEPT_UNSUPPORTED_TITLE))
-      .toBeInTheDocument();
+    // The partner writes to /out and reads from /in, so this party reads from
+    // /out and writes to /in.
     await expect
       .element(
-        page.getByText(
-          acceptUnsupported(SPLIT_SFTP_ENDPOINT, { configured: false })!
-            .message,
-        ),
+        page.getByText("sftp.partner.example in /out out /in", {
+          exact: false,
+        }),
       )
       .toBeInTheDocument();
-    expect(
-      page
-        .getByRole("button", { name: "Continue: consent & your file" })
-        .query(),
-    ).toBeNull();
+    await page.getByRole("button", { name: "Set up connection" }).click();
+    await expect
+      .element(page.getByLabelText("SFTP server address"))
+      .toHaveValue("sftp.partner.example");
+    await expect
+      .element(page.getByLabelText("Inbound directory"))
+      .toHaveValue("/out");
+    await expect
+      .element(page.getByLabelText("Outbound directory"))
+      .toHaveValue("/in");
+    expect(app.container.textContent).not.toContain(
+      SFTP_DIRECTORIES_MISMATCH_TITLE,
+    );
+
+    // One folder for both cannot meet the partner's pair: the form warns and
+    // changes nothing until the operator takes the invitation's directories.
+    await page
+      .getByRole("button", { name: "Use one shared folder instead" })
+      .click();
+    await expect
+      .element(page.getByText(SFTP_DIRECTORIES_MISMATCH_TITLE))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByLabelText("Remote directory"))
+      .toHaveValue("/out");
+    await page
+      .getByRole("button", { name: "Use the invitation's directories" })
+      .click();
+    await expect
+      .element(page.getByLabelText("Outbound directory"))
+      .toHaveValue("/in");
+    expect(app.container.textContent).not.toContain(
+      SFTP_DIRECTORIES_MISMATCH_TITLE,
+    );
   });
 });
 
@@ -341,14 +362,19 @@ describe("console SFTP accept: author-then-launch", () => {
       .element(page.getByText("sftp.partner.example:2022", { exact: false }))
       .toBeInTheDocument();
 
-    // Opening the form shows the locator as a read-only review block, never an
-    // editable server-address field: no invitation field can be retyped into a
-    // credential or the fingerprint.
+    // Opening the form pre-fills the locator into the editable server and
+    // directory fields; no invitation field reaches a credential or the
+    // fingerprint.
     await page.getByRole("button", { name: "Set up connection" }).click();
     await expect
-      .element(page.getByText("Your partner's SFTP server", { exact: true }))
-      .toBeInTheDocument();
-    expect(page.getByLabelText("SFTP server address").query()).toBeNull();
+      .element(page.getByLabelText("SFTP server address"))
+      .toHaveValue("sftp.partner.example");
+    await expect
+      .element(page.getByLabelText("Remote directory"))
+      .toHaveValue("/drop");
+    await expect
+      .element(page.getByLabelText("Server identity fingerprint"))
+      .toHaveValue("");
     await userEvent.fill(page.getByLabelText("Username"), "linkage");
     await userEvent.fill(
       page.getByLabelText("Server identity fingerprint"),
