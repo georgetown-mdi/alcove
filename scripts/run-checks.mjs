@@ -78,13 +78,6 @@ export const CHECKS = [
       "Every Markdown link target and heading anchor across the repository resolves.",
   },
   {
-    script: "check:no-legacy-names",
-    group: INDEPENDENT,
-    expiresOn: "2026-12-24",
-    description:
-      "No tracked file or path holds the product's earlier name outside the reasoned allowlist; past its expiry date the check fails until it is deleted.",
-  },
-  {
     script: "check:contributing",
     group: INDEPENDENT,
     expiresOn: "2027-03-31",

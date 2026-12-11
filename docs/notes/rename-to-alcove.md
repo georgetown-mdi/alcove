@@ -8,7 +8,7 @@ _Status: decided on the maintainer's rulings and built. This note records the
 mapping from each old name to its new one, why the wire and record constants
 moved one ordinal forward rather than resetting, the clean break on the names
 an operator or a browser holds, the image and repository moves, and the guard
-that holds the old names out. See [docs/notes/README.md](README.md)._
+that held the old names out until it was deleted. See [docs/notes/README.md](README.md)._
 
 This is design rationale. Nothing here binds an implementation: the constants'
 values are in the spec ([PROTOCOL.md](../spec/PROTOCOL.md),
@@ -113,13 +113,10 @@ Dockerfile's `org.opencontainers.image.source` label does not provide it:
 measured with a hand push, the label links and grants nothing for an
 organization package ([RELEASES.md](../RELEASES.md#8-build-and-publish-the-container-image-ci)).
 
-## The guard, and its expiry
+## The guard, and its deletion
 
-`scripts/check-no-legacy-names.mjs` fails on any tracked file or path holding
-`jspsi`, `psilink`, or `psi-link`, outside an allowlist of the files that name
-the old product on purpose. Its job is the weeks after the rename, while
-branches cut before it are merged: such a merge brings the old name back with
-no conflict to show. Once those branches are in, it has no job, so it carries
-an expiry date, after which it fails with an instruction to delete it rather
-than scanning on. The date, the allowlist, and what it cannot see are in its
-header.
+For the weeks after the rename, a check failed on any tracked file or path
+holding `jspsi`, `psilink`, or `psi-link`, outside an allowlist of the files
+that named the old product on purpose. Its job was the merge of a branch cut
+before the rename, which brings the old name back with no conflict to show.
+The check was deleted once those branches had merged.

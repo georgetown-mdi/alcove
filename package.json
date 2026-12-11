@@ -20,7 +20,6 @@
     "site:build": "vitepress build site",
     "site:dev": "vitepress dev site",
     "check:all": "node scripts/run-checks.mjs",
-    "check:no-legacy-names": "node scripts/check-no-legacy-names.mjs",
     "check:contributing": "node scripts/check-contributing-scope.mjs",
     "check:claudemd-budget": "node scripts/check-claudemd-budget.mjs",
     "check:comment-narration": "node scripts/check-comment-history-narration.mjs",
