@@ -74,6 +74,7 @@ import {
   KeyFileSchema,
   ROTATION_HISTORY_MAX_ENTRIES,
   isBareSftpHost,
+  isTurnProviderEntry,
   keyFileRefusedAsNewer,
   keyFileUnreadFieldNames,
   parseExchangeSpec,
@@ -114,7 +115,8 @@ import type {
   KeyFile,
   RelayRegistrar,
   SFTPConnectionConfig,
-  TurnEntry,
+  TurnProviderEntry,
+  WebRTCConnectionConfig,
 } from "@alcove/core";
 import type {
   ManagedExchangeKeyFields,
@@ -323,21 +325,40 @@ function importedConnection(
   return connection;
 }
 
-/** The urls of `turn` when every entry is a server whose credential is
- * minted from the shared secret, else `undefined`: a provider entry, like a
- * static credential, stays for the allowlist to refuse. */
+/** The urls of `servers` when every one is a server whose credential is
+ * minted from the shared secret, else `undefined`: a static credential stays
+ * for the allowlist to refuse. */
 function mintedTurnUrls(
-  turn: ReadonlyArray<TurnEntry>,
+  servers: ReturnType<typeof turnServerEntries>,
 ): Array<string> | undefined {
-  const servers = turnServerEntries(turn);
   if (
-    servers.length !== turn.length ||
     servers.some(
       (entry) => entry.username !== undefined || entry.credential !== undefined,
     )
   )
     return undefined;
   return servers.map(({ url }) => url);
+}
+
+/**
+ * The `turn` entries a pair import takes out of the document into the
+ * record's own relay, or `undefined` where it takes none and `turn` stays
+ * for the allowlist to refuse: at most one provider entry, whose key id is
+ * kept and whose API token is dropped, and servers whose credential is
+ * minted from the shared secret, which are taken only beside a relay
+ * registrar.
+ */
+function liftedTurn(
+  connection: WebRTCConnectionConfig,
+): { urls: Array<string>; provider?: TurnProviderEntry } | undefined {
+  const { turn, relayRegistrar } = connection;
+  if (turn === undefined) return undefined;
+  const providers = turn.filter(isTurnProviderEntry);
+  const urls = mintedTurnUrls(turnServerEntries(turn));
+  if (providers.length > 1 || urls === undefined) return undefined;
+  if (urls.length > 0 && relayRegistrar === undefined) return undefined;
+  if (providers.length === 0 && relayRegistrar === undefined) return undefined;
+  return { urls, ...(providers.length === 1 && { provider: providers[0] }) };
 }
 
 /** The connection without the webrtc `role`, which the allowlist measures
@@ -349,40 +370,45 @@ function withoutRole(connection: ConnectionConfig): ConnectionConfig {
   return rest;
 }
 
-/** A `turn` entry stating a credential stays, so the allowlist refuses it. */
+/** The connection without the relay registrar and the `turn` entries a pair
+ * import takes into the record ({@link liftedTurn}); `turn` stays where it
+ * takes none, so the allowlist refuses it. */
 function withoutLocalConnectionFields(
   connection: ConnectionConfig,
 ): ConnectionConfig {
   const rest = withoutRole(connection);
-  if (rest.channel !== "webrtc" || rest.relayRegistrar === undefined)
-    return rest;
+  if (rest.channel !== "webrtc") return rest;
   const { relayRegistrar: _relayRegistrar, turn, ...held } = rest;
-  return turn === undefined || mintedTurnUrls(turn) !== undefined
+  return turn === undefined || liftedTurn(rest) !== undefined
     ? held
     : { ...held, turn };
 }
 
 /**
- * The record's own relay: the `turn` urls a pair import takes out of the
- * document beside a relay registrar ({@link withoutLocalConnectionFields}),
- * which name the relay the registrar serves.
+ * The record's own relay: the `turn` entries a pair import takes out of the
+ * document ({@link liftedTurn}): the urls of the relay a registrar serves,
+ * and a provider's TURN key, named by its id alone.
  *
  * @throws {ManagedConfigurationRefusedError} if the urls are more, or longer,
  *   than a record's own relay holds.
  */
-function ownRelayBesideRegistrar(
-  connection: ConnectionConfig,
-): OwnRelay | undefined {
+function importedOwnRelay(connection: ConnectionConfig): OwnRelay | undefined {
+  if (connection.channel !== "webrtc") return undefined;
+  const lifted = liftedTurn(connection);
   if (
-    connection.channel !== "webrtc" ||
-    connection.relayRegistrar === undefined
+    lifted === undefined ||
+    (lifted.urls.length === 0 && lifted.provider === undefined)
   )
     return undefined;
-  const turn = mintedTurnUrls(connection.turn ?? []);
-  if (turn === undefined || turn.length === 0) return undefined;
   const ownRelay = OwnRelaySchema.safeParse({
-    turn,
+    turn: lifted.urls,
     stun: [],
+    ...(lifted.provider !== undefined && {
+      provider: {
+        provider: lifted.provider.provider,
+        keyId: lifted.provider.keyId,
+      },
+    }),
   });
   if (!ownRelay.success)
     throw new ManagedConfigurationRefusedError(
@@ -526,7 +552,7 @@ function commandLineExchange(source: string): { fields: NewManagedExchange } {
   const side = importedSide(connection);
   const tokenMaxAgeDays = importedTokenMaxAgeDays(document);
   const relayRegistrar = importedRelayRegistrar(connection);
-  const ownRelay = ownRelayBesideRegistrar(connection);
+  const ownRelay = importedOwnRelay(connection);
   const exchangeFile = storedDocument(document, connection);
   refuseFieldsOutsideComposableDocument(exchangeFile, "command line");
   return {

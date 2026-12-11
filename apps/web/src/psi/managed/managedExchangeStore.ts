@@ -146,6 +146,18 @@ export const MANAGED_EXCHANGE_RESULTS_STORE_NAME = "results";
 export const MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME = "sftpClientKeys";
 
 /**
+ * The object store holding the API token of the relay provider's TURN key a
+ * saved exchange's own relay names, as a plain string, keyed by the record's
+ * `id`. A separate store so the token is never a record field, and so never
+ * in the export artifact or the command-line export. It is written and
+ * deleted only in the record's own transactions
+ * ({@link updateManagedExchangeLocalFields}, {@link deleteManagedExchange},
+ * the import replace), and held only beside a record whose own relay names
+ * a provider.
+ */
+export const MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME = "turnProviderTokens";
+
+/**
  * The object store holding this browser's signing identities, each a
  * certificate and its non-extractable private key, keyed by the certificate's
  * fingerprint. No exchange owns one, so deleting or clearing exchanges leaves
@@ -157,7 +169,7 @@ export const SIGNING_IDENTITY_STORE_NAME = "signingIdentities";
  * structural migration (a new object store or index), never for a change to the
  * record's own `schemaVersion`, which the record schema governs.
  * @internal */
-export const IDB_VERSION = 3;
+export const IDB_VERSION = 4;
 
 /**
  * Open (creating or upgrading) the managed-exchange database. The records store is
@@ -186,6 +198,8 @@ export function openManagedExchangeDatabase(): Promise<IDBDatabase> {
         db.createObjectStore(MANAGED_EXCHANGE_RESULTS_STORE_NAME);
       if (!db.objectStoreNames.contains(MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME))
         db.createObjectStore(MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME);
+      if (!db.objectStoreNames.contains(MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME))
+        db.createObjectStore(MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME);
       if (!db.objectStoreNames.contains(SIGNING_IDENTITY_STORE_NAME))
         db.createObjectStore(SIGNING_IDENTITY_STORE_NAME);
     };
@@ -679,6 +693,36 @@ interface StoredRecordModification {
    * unexplained handshake failure (see {@link ./managedFailureTiers.ts}).
    */
   rotation?: boolean;
+  /** Span the TURN token store and keep its entry beside the record written
+   * ({@link keepTurnProviderTokenBeside}), setting `token` where given. */
+  turnProviderToken?: { token?: string };
+}
+
+/**
+ * Keep the TURN token store's entry for `id` beside the record a transaction
+ * writes: deleted where `after`'s own relay names no provider, or names
+ * another key than `before`'s and no `token` is given; set to `token` where
+ * one is given beside a provider; else left as it is.
+ */
+function keepTurnProviderTokenBeside(
+  tokens: IDBObjectStore,
+  id: string,
+  before: Pick<ManagedExchangeRecord, "ownRelay">,
+  after: Pick<ManagedExchangeRecord, "ownRelay">,
+  token: string | undefined,
+): void {
+  const named = after.ownRelay?.provider;
+  if (named === undefined) {
+    tokens.delete(id);
+    return;
+  }
+  if (token !== undefined) {
+    tokens.put(token, id);
+    return;
+  }
+  const held = before.ownRelay?.provider;
+  if (held?.provider !== named.provider || held.keyId !== named.keyId)
+    tokens.delete(id);
 }
 
 /** What a {@link modifyStoredRecord} `apply` returns to write nothing: the
@@ -723,10 +767,13 @@ function modifyStoredRecord<TRecord extends ManagedExchangeRecord>(
   ) => TRecord | UnwrittenRecord<TRecord>,
   options: StoredRecordModification = {},
 ): Promise<TRecord> {
-  const storeNames =
-    options.rotation === true
-      ? [MANAGED_EXCHANGE_STORE_NAME, MANAGED_EXCHANGE_LOCAL_STORE_NAME]
-      : [MANAGED_EXCHANGE_STORE_NAME];
+  const storeNames = [
+    MANAGED_EXCHANGE_STORE_NAME,
+    ...(options.rotation === true ? [MANAGED_EXCHANGE_LOCAL_STORE_NAME] : []),
+    ...(options.turnProviderToken !== undefined
+      ? [MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME]
+      : []),
+  ];
   return runTransaction(storeNames, "readwrite", ({ store, readEach }) => {
     const records = store(MANAGED_EXCHANGE_STORE_NAME);
     let written: TRecord;
@@ -754,6 +801,14 @@ function modifyStoredRecord<TRecord extends ManagedExchangeRecord>(
       // rotation the partner has already made.
       if (options.rotation === true)
         store(MANAGED_EXCHANGE_LOCAL_STORE_NAME).delete(id);
+      if (options.turnProviderToken !== undefined)
+        keepTurnProviderTokenBeside(
+          store(MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME),
+          id,
+          existing,
+          next,
+          options.turnProviderToken.token,
+        );
     });
     return () => written;
   });
@@ -944,6 +999,11 @@ function markBackupOnLocalStore(
  * {@link applyManagedExchangeLocalEdits}). The clock is captured once before the
  * transaction opens, since the field-scoped transform must be synchronous.
  *
+ * The same transaction keeps the API token of the relay provider's TURN key
+ * beside the record ({@link keepTurnProviderTokenBeside}): `turnProviderToken`
+ * is stored where the edited record's own relay names a provider, and the
+ * stored one is deleted where it names none or names another key.
+ *
  * @throws {Error} if no record with `id` exists.
  * @throws {ZodError} if the stored value is not a valid v4 record or the edit
  *   produces an invalid one; the transaction aborts and nothing is written.
@@ -951,10 +1011,16 @@ function markBackupOnLocalStore(
 export async function updateManagedExchangeLocalFields(
   id: string,
   edits: ManagedExchangeLocalEdits,
+  turnProviderToken?: string,
 ): Promise<ManagedExchangeRecord> {
   const now = Date.now();
-  return modifyStoredRecord(id, (existing) =>
-    applyManagedExchangeLocalEdits(existing, edits, now),
+  return modifyStoredRecord(
+    id,
+    (existing) => applyManagedExchangeLocalEdits(existing, edits, now),
+    {
+      turnProviderToken:
+        turnProviderToken !== undefined ? { token: turnProviderToken } : {},
+    },
   );
 }
 
@@ -1859,7 +1925,9 @@ export type ManagedReplaceOutcome =
  * -- the secret the reconciliation that chose it read, absent for a
  * configuration-only record -- and both writes are one transaction, so a
  * re-invite or a run landing between that reconciliation and the lock refuses
- * the replace.
+ * the replace. An import holds no TURN token, so the stored one stays only
+ * where the replaced record names the same provider key
+ * ({@link keepTurnProviderTokenBeside}).
  *
  * @throws {Error} if `imported` holds no secret; nothing is written.
  * @throws {ZodError} if the stored record or the result is invalid; the
@@ -1899,6 +1967,7 @@ async function replaceStoredCopy(
       MANAGED_EXCHANGE_STORE_NAME,
       MANAGED_EXCHANGE_LOCAL_STORE_NAME,
       MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME,
+      MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME,
     ],
     "readwrite",
     ({ store, readEach }) => {
@@ -1933,6 +2002,13 @@ async function replaceStoredCopy(
           managedSftpRunTarget(replaced) === undefined
         )
           store(MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME).delete(id);
+        keepTurnProviderTokenBeside(
+          store(MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME),
+          id,
+          stored,
+          replaced,
+          undefined,
+        );
         outcome = { kind: "replaced", record: replaced };
       });
       return () => outcome;
@@ -1940,13 +2016,14 @@ async function replaceStoredCopy(
   );
 }
 
-/** The five object stores a delete or a clear spans. */
+/** The six object stores a delete or a clear spans. */
 const EVERY_MANAGED_STORE = [
   MANAGED_EXCHANGE_STORE_NAME,
   MANAGED_EXCHANGE_LOCAL_STORE_NAME,
   MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME,
   MANAGED_EXCHANGE_RESULTS_STORE_NAME,
   MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME,
+  MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME,
 ];
 
 /**
@@ -1954,8 +2031,8 @@ const EVERY_MANAGED_STORE = [
  * for it -- the record, the secret, the working-folder grant, the schedule, the run bookkeeping, the local sibling state (the backup
  * and import markers and any terms proposal), its accounting of disclosures and the note of any
  * run that could not be filed into it, the results a scheduled run parked
- * for the operator, AND an SFTP exchange's client key -- so nothing is left behind. All of it is removed in one
- * transaction spanning the five stores, so a delete cannot leave a stranded
+ * for the operator, an SFTP exchange's client key, AND the API token of its relay provider's TURN key -- so nothing is left behind. All of it is removed in one
+ * transaction spanning the six stores, so a delete cannot leave a stranded
  * sibling entry. Idempotent: a delete of a missing id resolves without error.
  *
  * The accounting goes with the exchange: it is this exchange's own disclosure
@@ -1980,6 +2057,7 @@ export async function deleteManagedExchange(id: string): Promise<void> {
     disclosures.delete(unfiledDisclosureKey(id));
     store(MANAGED_EXCHANGE_RESULTS_STORE_NAME).delete(id);
     store(MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME).delete(id);
+    store(MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME).delete(id);
     return () => undefined;
   });
   await clearUnfiledExchangeFlag(id);
@@ -1988,7 +2066,7 @@ export async function deleteManagedExchange(id: string): Promise<void> {
 /**
  * Delete every managed exchange record, all local sibling state, every accounting
  * of disclosures with the unfiled-run notes beside them, every scheduled
- * run's parked results, and every SFTP client key. Used to reset the store; all five stores are cleared in
+ * run's parked results, every SFTP client key, and every TURN token. Used to reset the store; all six stores are cleared in
  * one transaction, so no sibling entry outlives the records it belonged to. The
  * notes' localStorage fallback flags go too, on the same terms the single delete
  * clears one: after the transaction, so nothing is dropped for a clear that did

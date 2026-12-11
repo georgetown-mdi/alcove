@@ -793,14 +793,19 @@ function turnProviderEntryKeysMessage(keys: ReadonlyArray<string>): string {
 // characters a path segment needs no escaping for.
 const TURN_PROVIDER_KEY_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 
+/** A provider `turn` entry's `key_id`: the provider's TURN key id. */
+export const TurnProviderKeyIdSchema = z
+  .string()
+  .regex(TURN_PROVIDER_KEY_ID_PATTERN, {
+    error:
+      "a turn entry's key_id is the provider's TURN key id: 1 to 128 " +
+      "letters, digits, hyphens or underscores",
+  });
+
 const TurnProviderEntrySchema = z.strictObject(
   {
     provider: z.enum(TURN_PROVIDERS),
-    keyId: z.string().regex(TURN_PROVIDER_KEY_ID_PATTERN, {
-      error:
-        "a turn entry's key_id is the provider's TURN key id: 1 to 128 " +
-        "letters, digits, hyphens or underscores",
-    }),
+    keyId: TurnProviderKeyIdSchema,
     apiToken: z.string().min(1),
   },
   {

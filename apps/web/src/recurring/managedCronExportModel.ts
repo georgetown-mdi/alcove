@@ -28,6 +28,7 @@ import {
   SFTP_PRIVATE_KEY_PLACEHOLDER,
   composeManagedCronExport,
   composeManagedCronExportConfig,
+  turnProviderTokenFileName,
 } from "@psi/managed/managedCronExport";
 import {
   managedSftpRunTarget,
@@ -175,6 +176,22 @@ export function sftpPlaceholderExportNote(
     "its private_key. Before you run it, replace that with @ and the path of " +
     "a private key file the SFTP account accepts. Alcove refuses to run it " +
     "until then."
+  );
+}
+
+/** What the export panel says of the API token file an exported
+ * `alcove.yaml` names for the record's Cloudflare TURN key, or undefined
+ * where its own relay names none. */
+export function turnProviderTokenExportNote(
+  record: Pick<ManagedExchangeRecord, "ownRelay">,
+): string | undefined {
+  const provider = record.ownRelay?.provider;
+  if (provider === undefined) return undefined;
+  return (
+    "The API token of this exchange's Cloudflare TURN key stays in this " +
+    "browser, so alcove.yaml reads it from the file " +
+    `${turnProviderTokenFileName(provider)} in the same folder. Save the ` +
+    "token there before you run it."
   );
 }
 

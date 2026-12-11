@@ -155,8 +155,12 @@ export interface ManagedRunSurfaceHost {
   clearStanding: (pastResponse: boolean) => void;
   /** Route the reply to the standing condition's confirmation gate. */
   resolveStanding: (outcome: ConfirmationReply) => void;
-  /** Persist an edit to the record's local fields; rejects when it did not save. */
-  saveLocalFields: (edits: ManagedExchangeLocalEdits) => Promise<void>;
+  /** Persist an edit to the record's local fields, and with it any API token
+   * of its provider TURN key; rejects when it did not save. */
+  saveLocalFields: (
+    edits: ManagedExchangeLocalEdits,
+    turnProviderToken?: string,
+  ) => Promise<void>;
   /** Ask for a working folder and persist the grant. MUST reach the picker
    * without an intervening await: the browser grants a folder only under the
    * operator's own gesture. Resolves unchanged where they dismissed the picker,
@@ -770,9 +774,14 @@ export function useManagedRunSurface(
   // rethrowing keeps its form and its "not saved" message accurate.
   async function saveLocalFields(
     edits: ManagedExchangeLocalEdits,
+    turnProviderToken?: string,
   ): Promise<void> {
     if (record === undefined) return;
-    const updated = await updateManagedExchangeLocalFields(record.id, edits);
+    const updated = await updateManagedExchangeLocalFields(
+      record.id,
+      edits,
+      turnProviderToken,
+    );
     adoptRecord(updated);
   }
 

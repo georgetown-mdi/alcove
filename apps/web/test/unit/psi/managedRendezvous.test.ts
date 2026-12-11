@@ -59,6 +59,7 @@ async function begin(
   local: Pick<ManagedRendezvousRecord, "ownRelay" | "defaultRelayOn"> = {},
 ) {
   const record = {
+    id: "rendezvous-record",
     side,
     sharedSecret,
     exchangeFile: file,

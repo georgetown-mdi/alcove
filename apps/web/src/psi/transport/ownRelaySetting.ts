@@ -4,13 +4,17 @@
  * Connection settings. The urls follow core's `connection.turn` /
  * `connection.stun` / `connection.websocket_relay` grammar. No credential is
  * kept: each run mints its own from the exchange's shared secret
- * (`buildIceServers` in `./rendezvous.ts`).
+ * (`buildIceServers` in `./rendezvous.ts`). A relay provider's TURN key is
+ * named by its id alone; its API token is kept apart from the relay
+ * (`../managed/managedTurnProviderToken.ts`).
  */
 
 import { z } from "zod";
 
 import {
   StunUrlSchema,
+  TURN_PROVIDERS,
+  TurnProviderKeyIdSchema,
   TurnUrlSchema,
   maxCodeUnits,
   turnUrlIsAllowed,
@@ -19,6 +23,7 @@ import {
 } from "@alcove/core";
 
 import type { RelayLocator } from "./rendezvous";
+import type { TurnProviderEntry } from "@alcove/core";
 
 /** How many urls each list holds at most. */
 export const MAX_RELAY_URLS = 8;
@@ -35,35 +40,53 @@ const StunListSchema = z
 
 const WebSocketUrlSchema = webSocketRelayUrlSchema("the WebSocket relay url");
 
+/** A relay provider's TURN key a run mints its servers and credential from:
+ * the provider and the key's id, and no API token. */
+export type OwnRelayProvider = Pick<TurnProviderEntry, "provider" | "keyId">;
+
+const OwnRelayProviderSchema: z.ZodType<OwnRelayProvider> = z.strictObject({
+  provider: z.enum(TURN_PROVIDERS),
+  keyId: TurnProviderKeyIdSchema,
+});
+
 const ownRelayFields = {
   turn: TurnListSchema,
   stun: StunListSchema,
   websocket: WebSocketUrlSchema.optional(),
+  provider: OwnRelayProviderSchema.optional(),
 };
 
-function namesAUrl(value: {
+function namesARelay(value: {
   turn: ReadonlyArray<string>;
   stun: ReadonlyArray<string>;
   websocket?: string;
+  provider?: OwnRelayProvider;
 }): boolean {
   return (
-    value.turn.length + value.stun.length > 0 || value.websocket !== undefined
+    value.turn.length + value.stun.length > 0 ||
+    value.websocket !== undefined ||
+    value.provider !== undefined
   );
 }
 
-/** A relay of one's own: its TURN and STUN urls and its WebSocket relay. */
+/** A relay of one's own: its TURN and STUN urls, its WebSocket relay, and a
+ * relay provider's TURN key. */
 export interface OwnRelay extends RelayLocator {
   /** The `wss://` url of a WebSocket relay; absent when none is set. */
   websocket?: string;
+  /** The relay provider's TURN key each run mints from; absent when none is
+   * set. */
+  provider?: OwnRelayProvider;
 }
 
 /**
  * The validator of an {@link OwnRelay} an exchange keeps: the url grammar
- * and list bounds of its Connection settings, and at least one url.
+ * and list bounds of its Connection settings, and at least one url or a
+ * provider's key.
  */
 export const OwnRelaySchema: z.ZodType<OwnRelay> = z
   .strictObject(ownRelayFields)
-  .refine(namesAUrl, { message: "a relay names no url" });
+  .refine(namesARelay, { message: "a relay names no url" });
 
 /** An exchange's own relay as a run reads it. */
 export type OwnRelayRead = { kind: "none" } | { kind: "set"; relay: OwnRelay };

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Alert, Button, Stack, Switch, TextInput } from "@mantine/core";
 
@@ -13,21 +13,31 @@ import { ExchangeRelayCheck } from "@exchange/ExchangeRelayCheck";
 import { SAVED_EXCHANGE_RELAY_CHECK_SCOPE } from "@exchange/exchangeRelayCheckModel";
 import { defaultRelayBuild } from "@utils/clientConfig";
 import { managedRelayCheckSubject } from "@psi/managed/managedRendezvous";
+import { managedTurnProviderTokenSaved } from "@psi/managed/managedTurnProviderToken";
 import { runnableManagedExchange } from "@psi/managed/managedExchangeRecord";
 import { runsRegisterAtOwnRelay } from "@psi/managed/managedRelayRegistration";
 import styles from "@styles/app.module.css";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
 import {
+  ManagedTurnProviderFields,
+  turnProviderTokenStatus,
+} from "./ManagedTurnProviderFields";
+import {
   connectionSettingsEdits,
   connectionSettingsTextFrom,
   signalingServerText,
+  turnProviderRead,
+  turnProviderTextFrom,
+  withTurnProvider,
 } from "./managedConnectionSettingsModel";
 import { relayRegistrationOffered } from "./managedDetailModel";
 
 import type {
   ConnectionSettingsErrors,
   ConnectionSettingsText,
+  TurnProviderErrors,
+  TurnProviderText,
 } from "./managedConnectionSettingsModel";
 import type {
   ManagedExchangeLocalEdits,
@@ -39,8 +49,9 @@ import type { DefaultRelayBuild } from "@utils/clientConfig";
  * A saved exchange's Connection settings: the coordination server its runs
  * and re-invites use, its own TURN, STUN and WebSocket relay urls, and,
  * where the build offers its relay server switched off, the switch that
- * turns it on for this exchange. One Save writes them all through the
- * store's local-fields edit.
+ * turns it on for this exchange, and a Cloudflare TURN key. One Save writes
+ * them all, the key's API token with them, through the store's local-fields
+ * edit.
  */
 export function ManagedConnectionSettings({
   record,
@@ -48,7 +59,10 @@ export function ManagedConnectionSettings({
   build = defaultRelayBuild,
 }: {
   record: ManagedExchangeRecord;
-  onSave: (edits: ManagedExchangeLocalEdits) => Promise<void>;
+  onSave: (
+    edits: ManagedExchangeLocalEdits,
+    turnProviderToken?: string,
+  ) => Promise<void>;
   /** The build's default relay and its mode; the build's own when unset. */
   build?: () => DefaultRelayBuild;
 }) {
@@ -58,6 +72,24 @@ export function ManagedConnectionSettings({
     connectionSettingsTextFrom(record, pageProtocol),
   );
   const [errors, setErrors] = useState<ConnectionSettingsErrors>({});
+  const [providerText, setProviderText] = useState<TurnProviderText>(() =>
+    turnProviderTextFrom(record),
+  );
+  const [providerErrors, setProviderErrors] = useState<TurnProviderErrors>({});
+  const savedProvider = record.ownRelay?.provider;
+  const [tokenSaved, setTokenSaved] = useState<boolean | undefined>();
+  useEffect(() => {
+    let live = true;
+    void managedTurnProviderTokenSaved(record.id).then(
+      (saved) => {
+        if (live) setTokenSaved(saved);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [record]);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -73,23 +105,32 @@ export function ManagedConnectionSettings({
     setSaved(false);
   }
 
+  function editProvider(fields: Partial<TurnProviderText>) {
+    setProviderText((current) => ({ ...current, ...fields }));
+    setEdited(true);
+    setSaved(false);
+  }
+
   function save() {
     const read = connectionSettingsEdits(
       text,
       signalingServerText(record, pageProtocol),
       pageProtocol,
     );
-    if (!read.ok) {
-      setErrors(read.errors);
-      return;
-    }
-    setErrors({});
+    const provider = turnProviderRead(providerText, savedProvider);
+    setErrors(read.ok ? {} : read.errors);
+    setProviderErrors(provider.ok ? {} : provider.errors);
+    if (!read.ok || !provider.ok) return;
     setSaving(true);
     setFailed(false);
-    onSave(read.edits).then(
+    onSave(
+      withTurnProvider(read.edits, provider.provider),
+      provider.token,
+    ).then(
       () => {
         setSaving(false);
         setSaved(true);
+        setProviderText((current) => ({ ...current, token: "" }));
       },
       () => {
         setSaving(false);
@@ -126,6 +167,12 @@ export function ManagedConnectionSettings({
           errors={errors}
           onChange={edit}
           errorsAnnounced
+        />
+        <ManagedTurnProviderFields
+          text={providerText}
+          errors={providerErrors}
+          status={turnProviderTokenStatus(savedProvider?.keyId, tokenSaved)}
+          onChange={editProvider}
         />
       </Stack>
       {failed && (

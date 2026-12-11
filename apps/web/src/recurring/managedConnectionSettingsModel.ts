@@ -20,12 +20,18 @@ import {
   parseRelayUrlLines,
   parseWebSocketRelayUrl,
 } from "@psi/transport/ownRelaySetting";
+import { TurnProviderKeyIdSchema } from "@alcove/core";
+import { turnProviderTokenProblem } from "@psi/transport/providerTurn";
 
 import type {
   ManagedExchangeLocalEdits,
   ManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
-import type { OwnRelay, RelayUrlLines } from "@psi/transport/ownRelaySetting";
+import type {
+  OwnRelay,
+  OwnRelayProvider,
+  RelayUrlLines,
+} from "@psi/transport/ownRelaySetting";
 import type { SignalingAddress } from "@psi/transport/signalingAddress";
 
 /** What the operator typed in the Connection settings fields. */
@@ -211,5 +217,75 @@ export function exchangeConnectionRead(
     }),
     ...(ownRelay !== undefined && ownRelay !== null && { ownRelay }),
     defaultRelayOn: text.defaultRelayOn,
+  };
+}
+
+/** What the operator typed for a saved exchange's Cloudflare TURN key. The
+ * token field starts blank: a saved token is never shown. */
+export interface TurnProviderText {
+  keyId: string;
+  token: string;
+}
+
+/** The field errors of {@link TurnProviderText}. */
+export interface TurnProviderErrors {
+  keyId?: string;
+  token?: string;
+}
+
+/** The fields' starting text: the key id `record` names, and no token. */
+export function turnProviderTextFrom(
+  record: Pick<ManagedExchangeRecord, "ownRelay">,
+): TurnProviderText {
+  return { keyId: record.ownRelay?.provider?.keyId ?? "", token: "" };
+}
+
+/** What {@link turnProviderRead} made of the typed text: the key to name,
+ * absent to name none, and the token to save, absent to keep the saved one. */
+export type TurnProviderRead =
+  | { ok: true; provider?: OwnRelayProvider; token?: string }
+  | { ok: false; errors: TurnProviderErrors };
+
+/**
+ * The Cloudflare TURN key `text` names, or the error of each field it cannot
+ * save. A blank key id names none. A token is needed where the key id
+ * differs from `saved`'s, since a token belongs to one key; with the same key
+ * id, a blank token keeps the one saved.
+ */
+export function turnProviderRead(
+  text: TurnProviderText,
+  saved: OwnRelayProvider | undefined,
+): TurnProviderRead {
+  const keyId = text.keyId.trim();
+  const token = text.token.trim();
+  const errors: TurnProviderErrors = {};
+  if (keyId === "") {
+    if (token !== "") errors.keyId = "Enter the id of the TURN key.";
+  } else if (!TurnProviderKeyIdSchema.safeParse(keyId).success)
+    errors.keyId =
+      "A TURN key id is 1 to 128 letters, digits, hyphens or underscores.";
+  if (token !== "" || (keyId !== "" && keyId !== saved?.keyId)) {
+    const problem = turnProviderTokenProblem(token);
+    if (problem !== undefined) errors.token = problem;
+  }
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  if (keyId === "") return { ok: true };
+  return {
+    ok: true,
+    provider: { provider: "cloudflare", keyId },
+    ...(token !== "" && { token }),
+  };
+}
+
+/** `edits`, whose own relay names no provider, with that relay naming
+ * `provider` where it is given. */
+export function withTurnProvider(
+  edits: ManagedExchangeLocalEdits,
+  provider: OwnRelayProvider | undefined,
+): ManagedExchangeLocalEdits {
+  if (provider === undefined) return edits;
+  return {
+    ...edits,
+    ownRelay: { ...(edits.ownRelay ?? { turn: [], stun: [] }), provider },
   };
 }

@@ -461,6 +461,7 @@ export {
   safeParseFileSyncOptions,
   statesServerHost,
   TURN_PROVIDERS,
+  TurnProviderKeyIdSchema,
   turnServerEntries,
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
