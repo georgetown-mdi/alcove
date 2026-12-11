@@ -1443,7 +1443,7 @@ async function negotiateOrRefuse(
  *   page passes the ML-KEM-1024 detection, or `runKex` throws an
  *   `InternalConsistencyError` before sending anything. With no version in
  *   common in some layer, the run ends before the key exchange completes
- *   with a `PartnerProtocolRefusalError` holding `NO_COMMON_VERSION_MESSAGE`
+ *   with a `PartnerProtocolRefusalError` holding `noCommonVersionMessage`
  *   (versionHello.ts).
  */
 export async function runKex(

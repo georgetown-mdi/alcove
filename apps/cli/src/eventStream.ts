@@ -9,6 +9,7 @@ import {
   FAILURE_CAUSE_PATH_MAX_LENGTH,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   failureCauseOf,
+  olderVersionOf,
   getLogger,
   redactAndSanitizeForDisplay,
   redactAndFitUnescaped,
@@ -363,6 +364,7 @@ export function buildErrorEvent(
     exitCode,
     ...termsChangeFieldOf(error),
     ...causeFieldOf(error),
+    ...olderVersionFieldOf(error),
   };
 }
 
@@ -372,6 +374,13 @@ function causeFieldOf(error: unknown): Pick<ErrorEvent, "cause"> {
   if (cause === undefined) return {};
   const field = failureCauseStreamField(cause);
   return field === undefined ? {} : { cause: field };
+}
+
+/** The {@link ErrorEvent.olderVersion} field for `error`, as the fields to
+ * spread. */
+function olderVersionFieldOf(error: unknown): Pick<ErrorEvent, "olderVersion"> {
+  const olderVersion = olderVersionOf(error);
+  return olderVersion === undefined ? {} : { olderVersion };
 }
 
 /**

@@ -1099,7 +1099,7 @@ export {
   detectSupportedVersions,
   supportedVersions,
 } from "./kex";
-export { NO_COMMON_VERSION_MESSAGE } from "./versionHello";
+export { noCommonVersionMessage } from "./versionHello";
 export type {
   NegotiatedVersions,
   SupportedVersions,

@@ -148,6 +148,7 @@ import {
   partnerStoppedRespondingCopy,
   shardStalledCopy,
   tooLargeFailureTitle,
+  versionMismatchCopy,
 } from "@psi/managed/managedFailureCopy";
 
 import {
@@ -1049,6 +1050,23 @@ function failureContentFor(
       : undefined;
   if (sweptHandshakeTimeout !== undefined)
     return { category, ...sweptHandshakeTimeout };
+  // A console run refused over a version mismatch, where the CLI states which
+  // party runs the older version: the copy names that party and its update in
+  // place of the partner refusal's below. The CLI's next step is left out,
+  // since this copy states the step.
+  if (
+    error instanceof RelayedTerminalError &&
+    error.olderVersion !== undefined
+  ) {
+    const copy = versionMismatchCopy(error.olderVersion);
+    return {
+      category: "config",
+      title: copy.title,
+      message: partnerProtocolRefusalMessage("The exchange", copy),
+      settingsCannotResolve: true,
+      ...reportedCauseFields(relayedReport(error)),
+    };
+  }
   // A console run the partner or the agreed terms refused (the CLI's exit 76):
   // the partner's refusal, which a retry and a change to this party's settings
   // both meet again, so it takes the config category and no retry. The CLI's

@@ -602,10 +602,20 @@ export const RECORDED_PARTNER_PROTOCOL_REFUSAL_REMEDY =
   "Check with your partner which version of Alcove each of you runs: " +
   "whoever runs the older one updates it.";
 
+/** How a party in a browser and a party on the command line or a console each
+ * update Alcove: nothing a run receives says which the partner runs. */
+const HOW_EACH_PARTY_UPDATES =
+  "In a browser, reloading the page updates it; on the command line or a " +
+  "console, pulling the latest Alcove image does.";
+
 const OLDER_VERSION_REMEDY: Record<OlderVersionSide, string> = {
-  partner: "Your partner runs the older version: ask them to update Alcove.",
+  partner:
+    "Your partner runs the older version: ask them to update Alcove. " +
+    HOW_EACH_PARTY_UPDATES,
   "this-party": "This page runs the older version: reload it to update Alcove.",
-  unknown: "Whichever of you runs the older version updates Alcove.",
+  unknown:
+    "Whichever of you runs the older version updates Alcove. " +
+    HOW_EACH_PARTY_UPDATES,
 };
 
 /** A console runs from a container image, so reloading its page does not
@@ -648,6 +658,18 @@ export function partnerProtocolRefusalCopy(error: unknown): {
       remedy:
         "Ask your partner to check that they run a current version of Alcove.",
     };
+  return versionMismatchCopy(olderVersion);
+}
+
+/** The copy for a run refused over a version mismatch, by which party runs
+ * the older version: read off this browser's own error, or off the field a
+ * console's CLI states. `problem` completes a sentence that ends "stopped
+ * because". */
+export function versionMismatchCopy(olderVersion: OlderVersionSide): {
+  title: string;
+  problem: string;
+  remedy: string;
+} {
   return {
     title: "You and your partner run different versions of Alcove",
     problem: "you and your partner run different versions of Alcove",

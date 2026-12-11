@@ -3,11 +3,11 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   ConnectionError,
   EncryptedMessageConnection,
-  NO_COMMON_VERSION_MESSAGE,
   PartnerCopyBehindError,
   causeChainSome,
   deriveHistoryVerifier,
   isPartnerProtocolRefusal,
+  noCommonVersionMessage,
   olderVersionOf,
 } from "@alcove/core";
 
@@ -319,7 +319,7 @@ describe("authenticateExchange", () => {
     ).catch((reason: unknown) => reason);
     expect(err).not.toBeInstanceOf(ConnectionError);
     expect(isPartnerProtocolRefusal(err)).toBe(true);
-    expect((err as Error).message).toBe(NO_COMMON_VERSION_MESSAGE);
+    expect((err as Error).message).toBe(noCommonVersionMessage("this-party"));
     expect(olderVersionOf(err)).toBe("this-party");
   });
 

@@ -177,6 +177,12 @@ describe("a pair sharing no version stops at the rendezvous on both sides", () =
     expect(refusalB.message).toContain(
       "this party supports protocol versions 2, 3 and the partner supports 1",
     );
+    expect(refusalA.message).toMatch(
+      /; this party runs the older version and must update$/,
+    );
+    expect(refusalB.message).toMatch(
+      /; the partner runs the older version and must update$/,
+    );
     expect(refusalA.olderVersion).toBe("this-party");
     expect(refusalB.olderVersion).toBe("partner");
     expect(refusalA).not.toBeInstanceOf(UsageError);

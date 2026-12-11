@@ -22,6 +22,7 @@ import {
   PERSISTENCE_LOSS_EXIT_CODE,
   failureCauseStreamField,
   isEventType,
+  isOlderVersionSide,
   isProgressPercent,
   unknownEventNotice,
 } from "@alcove/cli-contract";
@@ -595,7 +596,8 @@ function unknownCliEventNotice(value: unknown): string {
  * known fields only ({@link relayedFailureCause}, {@link relayedTermsChange}),
  * and dropped whole where they are not the shape the CLI emits -- a cause whose
  * kind has no row in the contract's `FAILURE_CAUSE_STREAM_FIELDS` among them --
- * so the event is still relayed and the seat reads its message instead.
+ * so the event is still relayed and the seat reads its message instead. Its
+ * `olderVersion` is kept only as one of the values the CLI emits.
  *
  * A `payloadReceiveTaken` warning's `columns` is the other field left unescaped
  * ({@link relayedTakenColumnNames}): the console composes its notice from those
@@ -625,6 +627,10 @@ export function validateAndSanitizeEvent(value: unknown): RelayEvent | null {
     if (type === "error" && key === "cause") {
       const cause = relayedFailureCause(field);
       if (cause !== undefined) sanitized[outKey] = cause;
+      continue;
+    }
+    if (type === "error" && key === "olderVersion") {
+      if (isOlderVersionSide(field)) sanitized[outKey] = field;
       continue;
     }
     if (

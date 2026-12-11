@@ -93,7 +93,7 @@ import {
   type HelloEnvelope,
   type HelloVersions,
 } from "./controlEnvelope";
-import { selectLayerVersion } from "../versionHello";
+import { OLDER_SIDE_MUST_UPDATE, selectLayerVersion } from "../versionHello";
 import type { FileInfo, FileTransportClient } from "./fileSyncConnection";
 
 // The path/display scope a synchronize() call computes once at entry (from
@@ -374,11 +374,11 @@ export function selectRendezvousVersions(
     const selection = selectLayerVersion(own[layer], offered[layer]);
     if (!selection.ok) {
       const refusal = new PartnerProtocolRefusalError(
-        "the partner is running an Alcove version this one cannot " +
-          `exchange with: this party supports ${VERSION_LAYER_LABELS[layer]} ` +
+        "the partner runs a version of Alcove this party cannot exchange " +
+          `with: this party supports ${VERSION_LAYER_LABELS[layer]} ` +
           `versions ${own[layer].join(", ")} and the partner supports ` +
-          `${offered[layer].join(", ")}; the party on the older version ` +
-          "must update",
+          `${offered[layer].join(", ")}; ` +
+          OLDER_SIDE_MUST_UPDATE[selection.olderVersion],
         { olderVersion: selection.olderVersion },
       );
       noCommonVersionRefusals.add(refusal);

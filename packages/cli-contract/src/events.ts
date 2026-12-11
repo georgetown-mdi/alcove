@@ -5,6 +5,7 @@ import type {
   EntityClusterSummary,
   FailureCause,
   HandshakeSecretKind,
+  OlderVersionSide,
   PartnerDeduplicateChange,
   PayloadColumnsChange,
   ResolvedMatching,
@@ -250,6 +251,23 @@ export interface ErrorEvent extends EventBase {
    * its own remedy. Absent when the catalog names none.
    */
   cause?: FailureCause;
+  /**
+   * On a refusal over a version mismatch, which party runs the older
+   * version, as this party sees it. Absent on every other failure.
+   */
+  olderVersion?: OlderVersionSide;
+}
+
+// Keyed by the type, so a side core adds fails to compile here.
+const OLDER_VERSION_SIDES: Readonly<Record<OlderVersionSide, true>> = {
+  "this-party": true,
+  partner: true,
+  unknown: true,
+};
+
+/** Whether `value` is an {@link ErrorEvent.olderVersion} value. */
+export function isOlderVersionSide(value: unknown): value is OlderVersionSide {
+  return typeof value === "string" && Object.hasOwn(OLDER_VERSION_SIDES, value);
 }
 
 /** One direction's changed payload columns, as the `error` event states them. */
