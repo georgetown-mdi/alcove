@@ -359,22 +359,46 @@ describe("events", () => {
     expect(warnings).toEqual([]);
   });
 
-  it("skips a PR for the poll when its workflow runs cannot be read", () => {
-    const { lines, warnings } = pollWith(
-      statePath(),
-      {
-        12: view({
-          statusCheckRollup: [checkRun("unit", "COMPLETED", "SUCCESS")],
-        }),
-      },
-      () => {
-        throw new Error("HTTP 502");
-      },
-    );
-    expect(lines).toEqual([]);
-    expect(warnings).toEqual([
-      "watch-prs: could not read 12 (HTTP 502); trying again next poll.\n",
+  it("holds only ci-green for the poll when its workflow runs cannot be read", () => {
+    const path = statePath();
+    const fixture = {
+      12: view({
+        mergeable: "CONFLICTING",
+        statusCheckRollup: [checkRun("unit", "COMPLETED", "SUCCESS")],
+      }),
+    };
+    const failing = () => {
+      throw new Error("HTTP 502");
+    };
+    const first = pollWith(path, fixture, failing);
+    expect(first.lines).toEqual(["conflict 12"]);
+    expect(first.warnings).toEqual([
+      "watch-prs: could not read the workflow runs of 12 (HTTP 502); holding its ci-green until the next poll.\n",
     ]);
+    expect(readFileSync(path, "utf8")).toBe(
+      `georgetown-mdi/alcove#12 conflict ${HEAD}\n`,
+    );
+    expect(pollWith(path, fixture).lines).toEqual([`ci-green 12 ${HEAD}`]);
+  });
+
+  it("does not read the workflow runs once its ci-green is recorded", () => {
+    const path = statePath();
+    const fixture = {
+      12: view({
+        statusCheckRollup: [checkRun("unit", "COMPLETED", "SUCCESS")],
+      }),
+    };
+    let reads = 0;
+    const counting = () => {
+      reads += 1;
+      return 0;
+    };
+    expect(pollWith(path, fixture, counting).lines).toEqual([
+      `ci-green 12 ${HEAD}`,
+    ]);
+    expect(reads).toBe(1);
+    expect(pollWith(path, fixture, counting).lines).toEqual([]);
+    expect(reads).toBe(1);
   });
 });
 

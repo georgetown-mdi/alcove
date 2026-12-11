@@ -10,7 +10,10 @@
 // all passed also through `gh api` for its workflow runs: for a few seconds
 // after `gh run rerun` the rollup lists none of the rerun workflow's checks,
 // while the run itself is unfinished. A PR whose read fails is skipped for
-// that poll with a note on stderr, and the watch goes on.
+// that poll with a note on stderr, and the watch goes on; a failed workflow-runs
+// read holds only that poll's ci-green, with a note, and the PR's other events
+// are still reported. A green PR whose ci-green is already recorded is not read
+// for its workflow runs again.
 //
 // Reported events are recorded in the state file, one key per line:
 // `<owner/repo>#<n> <event> <sha>`, the sha the head's (or, for `merged`, the
@@ -182,9 +185,16 @@ function repoOf(pr, view) {
  * What one PR's `gh pr view` shows: its candidate events, each with the line
  * to print and its state-file key, and whether it was seen mergeable. A green
  * rollup counts only once `unfinishedRuns` finds no unfinished workflow run on
- * the head.
+ * the head, and is not read at all when `recorded(key)` says its ci-green key
+ * is already recorded. When that read throws, `warn` is told and only the
+ * ci-green is held.
  */
-export function prEvents(pr, view, unfinishedRuns = ghUnfinishedRuns) {
+export function prEvents(
+  pr,
+  view,
+  unfinishedRuns = ghUnfinishedRuns,
+  { recorded = () => false, warn = () => {} } = {},
+) {
   const repo = repoOf(pr, view);
   const prKey = `${repo}#${pr.number}`;
   const head = view.headRefOid;
@@ -217,14 +227,11 @@ export function prEvents(pr, view, unfinishedRuns = ghUnfinishedRuns) {
     });
   }
   const ci = ciResult(view.statusCheckRollup);
-  if (
-    ci.result === "green" &&
-    unfinishedRuns({ repo: repo || undefined, sha: head }) === 0
-  ) {
-    events.push({
-      line: `ci-green ${pr.label} ${head}`,
-      key: `${prKey} ci-green ${head} ${ci.fingerprint}`,
-    });
+  if (ci.result === "green") {
+    const key = `${prKey} ci-green ${head} ${ci.fingerprint}`;
+    if (recorded(key) || runsFinished(pr, unfinishedRuns, repo, head, warn)) {
+      events.push({ line: `ci-green ${pr.label} ${head}`, key });
+    }
   } else if (ci.result === "red") {
     events.push({
       line: `ci-red ${pr.label} ${head} ${ci.failed.join(", ")}`,
@@ -232,6 +239,18 @@ export function prEvents(pr, view, unfinishedRuns = ghUnfinishedRuns) {
     });
   }
   return { prKey, mergeable: view.mergeable === "MERGEABLE", events };
+}
+
+function runsFinished(pr, unfinishedRuns, repo, head, warn) {
+  try {
+    return unfinishedRuns({ repo: repo || undefined, sha: head }) === 0;
+  } catch (error) {
+    const reason = String(error?.message ?? error).split("\n")[0];
+    warn(
+      `watch-prs: could not read the workflow runs of ${pr.label} (${reason}); holding its ci-green until the next poll.\n`,
+    );
+    return false;
+  }
 }
 
 /** The recorded keys in the state file; an absent file records none. */
@@ -319,7 +338,10 @@ export function poll({
   for (const pr of prs) {
     let shown;
     try {
-      shown = prEvents(pr, view(pr), unfinishedRuns);
+      shown = prEvents(pr, view(pr), unfinishedRuns, {
+        recorded: (key) => keys.includes(key),
+        warn,
+      });
     } catch (error) {
       const reason = String(error?.message ?? error).split("\n")[0];
       warn(
