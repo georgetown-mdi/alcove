@@ -28,6 +28,7 @@ import {
   managedRunReinvites,
 } from "./managedRunLaunchModel";
 import { ManagedRunHolderNote } from "./ManagedRunHolderNote";
+import { PARTNER_REINVITE_TITLE } from "./partnerReinviteModel";
 import { STANDING_CONDITION_CLEAR_LABEL } from "./managedStandingConditionModel";
 
 import type { Ref } from "react";
@@ -538,6 +539,8 @@ export function ReinvitePanel({
         {record.label === ""
           ? "The exchange keeps its terms."
           : `"${record.label}" keeps its terms.`}
+        {record.exchangeFile.connection.channel === "sftp" &&
+          ` A partner who saved this exchange in a browser pastes the invitation under ${PARTNER_REINVITE_TITLE} on its page.`}
       </p>
     </div>
   );

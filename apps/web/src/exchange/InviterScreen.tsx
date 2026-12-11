@@ -241,6 +241,7 @@ import {
 import { acceptKitFileName, buildAcceptKit } from "./acceptKit";
 import {
   buildManagedDeposit,
+  invitationHistoryEntry,
   webrtcLocatorFromEndpoint,
 } from "./manageOfferModel";
 import {
@@ -1480,6 +1481,7 @@ export function InviterScreen() {
           defaultRelayOn: minted.defaultRelayOn === true,
         };
       }
+      const retiredInvitationSecret = await invitationHistoryEntry(minted);
       const { authorizedKeysLine } = await depositManagedExchange(
         buildManagedDeposit(
           {
@@ -1502,6 +1504,7 @@ export function InviterScreen() {
             },
             ...carried,
             rotatedSecret,
+            retiredInvitationSecret,
             choices,
             ...(outputs?.receipt !== undefined
               ? {

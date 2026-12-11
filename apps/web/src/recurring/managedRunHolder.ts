@@ -82,3 +82,25 @@ export const RELAY_REGISTRATION_HELD_BY_RUN_TEXT: Readonly<
 
 /** The control that stops this window's waiting run and enrolls. */
 export const STOP_RUN_AND_ENROLL_LABEL = "Stop the waiting run and enroll";
+
+/** What the section taking a partner's fresh invitation says while a run
+ * holds the exchange. */
+export const PARTNER_REINVITE_HELD_BY_RUN_TEXT: Readonly<
+  Record<ManagedRunHolder, string>
+> = {
+  "here-waiting":
+    "A run of this exchange in this window is waiting for your partner. " +
+    "Stop it to use the invitation now, or use it once the run ends.",
+  "here-exchanging":
+    "A run of this exchange in this window is exchanging data with your " +
+    "partner. Use the invitation once it ends.",
+  elsewhere:
+    "A run of this exchange is in progress in another window or tab of " +
+    "this app, or in the installed app. Use the invitation once it ends. " +
+    ELSEWHERE_ENDS_SOONER,
+};
+
+/** The control that stops this window's waiting run and takes the partner's
+ * fresh invitation. */
+export const STOP_RUN_AND_TAKE_REINVITE_LABEL =
+  "Stop the waiting run and use the invitation";

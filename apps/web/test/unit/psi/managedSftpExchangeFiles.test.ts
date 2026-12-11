@@ -39,7 +39,7 @@ import type { SFTPConnectionConfig } from "@alcove/core";
 /**
  * The files an exchange that runs over SFTP from this browser moves through:
  * its backup, its command-line export, and the import of a command-line pair
- * on sftp, each keeping the relay; and the re-invite it still withholds.
+ * on sftp, each keeping the relay; and the recovery its re-invite offers.
  */
 
 const linkageTerms = getDefaultLinkageTerms("County Health Dept");
@@ -80,16 +80,22 @@ function exportedConnection(text: string): Record<string, unknown> {
 }
 
 describe("an exchange that runs over SFTP from this browser", () => {
-  test("offers no re-invite, and its recovery is a one-off exchange saved again", () => {
-    const record = sftpRecord();
+  test("offers the inviter a re-invite, and asks the acceptor to be re-invited, never a one-off exchange", () => {
+    const inviter = sftpRecord();
+    const acceptor = sftpRecord({}, { side: "acceptor" });
 
-    expect(canReinviteFromRecord(record)).toBe(false);
-    expect(managedReinviteRecoveryCopy(record).lead).toBe(
-      "Run a one-off exchange with your partner and save it again.",
+    expect(canReinviteFromRecord(inviter)).toBe(true);
+    expect(canReinviteFromRecord(acceptor)).toBe(false);
+    expect(managedReinviteRecoveryCopy(inviter).lead).toBe(
+      "Re-invite your partner.",
     );
-    expect(
-      managedReinviteRecoveryCopy(record, "if-runs-keep-failing").lead,
-    ).toMatch(/^If runs keep failing, run a one-off exchange/);
+    expect(managedReinviteRecoveryCopy(acceptor).lead).toBe(
+      "Ask your partner to re-invite.",
+    );
+    for (const record of [inviter, acceptor])
+      expect(JSON.stringify(managedReinviteRecoveryCopy(record))).not.toMatch(
+        /one-off/,
+      );
   });
 
   test("has a backup file that keeps its relay and holds no client key", () => {
@@ -240,6 +246,7 @@ describe("the save of a completed SFTP run", () => {
         sftpRelayUrl: RELAY,
         allowedRelays: undefined,
         rotatedSecret: generateSharedSecret(),
+        retiredInvitationSecret: { verifier: "A".repeat(43) },
         choices: { label: "Riverbend over SFTP" },
       },
       Date.now(),

@@ -71,6 +71,7 @@ describe("a managed exchange keeps the choice", () => {
           connection: webrtcLocatorFromEndpoint(endpoint),
           allowedRelays: undefined,
           rotatedSecret: generateSharedSecret(),
+          retiredInvitationSecret: { verifier: "A".repeat(43) },
           choices: { label: "Riverbend quarterly" },
         },
         Date.parse("2026-03-01T00:00:00.000Z"),

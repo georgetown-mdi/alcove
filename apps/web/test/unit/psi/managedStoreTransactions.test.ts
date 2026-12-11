@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { generateSharedSecret, getDefaultLinkageTerms } from "@alcove/core";
+import {
+  decodeInvitation,
+  deriveAcceptedLinkageTerms,
+  encodeInvitation,
+  generateSharedSecret,
+  getDefaultLinkageTerms,
+} from "@alcove/core";
 
 import {
   MANAGED_EXCHANGE_DB_NAME,
@@ -9,6 +15,7 @@ import {
   MANAGED_EXCHANGE_RESULTS_STORE_NAME,
   MANAGED_EXCHANGE_STORE_NAME,
   ManagedExchangeSecretChangedError,
+  ManagedReinviteTermsChangedError,
   ManagedReinviteWithheldError,
   clearManagedExchangeRelayRegistrationPending,
   clearManagedExchangeRotationInFlight,
@@ -23,6 +30,7 @@ import {
   listReadableManagedExchanges,
   markManagedBackupIfCurrent,
   markManagedExchangeRotationInFlight,
+  persistManagedExchangeAcceptedReinvite,
   persistManagedExchangeReinvite,
   persistManagedExchangeRelayRegistrar,
   persistManagedExchangeRotation,
@@ -53,6 +61,10 @@ import {
   resetDisclosureAccounting,
 } from "@psi/disclosureAccountingStore";
 import {
+  buildManagedDeposit,
+  invitationHistoryEntry,
+} from "@exchange/manageOfferModel";
+import {
   clearManagedExchangeTermsProposal,
   getManagedLocalState,
   listManagedLocalState,
@@ -71,7 +83,14 @@ import {
   noteUnfiledDisclosureRun,
   readUnfiledDisclosures,
 } from "@psi/unfiledDisclosureStore";
+import { dateTimeLabel } from "@psi/formatting";
+import { takePartnerReinvite } from "@psi/managed/managedReinviteAcceptDriver";
 
+import {
+  PARTNER_REINVITE_TERMS_CHANGED,
+  partnerReinviteFailedMessage,
+  partnerReinviteTakenMessage,
+} from "../../../src/recurring/partnerReinviteModel";
 import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
 import { disclosureRecord } from "../../utils/disclosureFixtures";
 
@@ -122,6 +141,28 @@ function newExchange(
 async function createRunnable(): Promise<RunnableManagedExchangeRecord> {
   return runnableManagedExchangeOrRefuse(
     await createManagedExchange(newExchange()),
+  );
+}
+
+async function createSftpAcceptor(): Promise<RunnableManagedExchangeRecord> {
+  return runnableManagedExchangeOrRefuse(
+    await createManagedExchange(
+      newExchange({
+        side: "acceptor",
+        exchangeFile: composeManagedExchangeFile({
+          connection: {
+            channel: "sftp",
+            server: {
+              host: "sftp.example.org",
+              path: "/exchange",
+              username: "riverbend",
+            },
+          },
+          linkageTerms,
+        }),
+        sftpRelayUrl: "wss://relay.example.org/sftp",
+      }),
+    ),
   );
 }
 
@@ -676,6 +717,224 @@ describe("the secret refusals are made inside the transaction, in their order", 
         reinvite(generateSharedSecret()),
       ),
     ).rejects.toThrow(/configuration only/);
+  });
+
+  test("taking a partner's invitation refuses a standing response, then a secret that moved, writing nothing", async () => {
+    const record = await createSftpAcceptor();
+    const before = storedRecord(record.id);
+
+    await expect(
+      persistManagedExchangeAcceptedReinvite(
+        record.id,
+        generateSharedSecret(),
+        record.exchangeFile,
+        { sharedSecret: generateSharedSecret(), expires: null },
+      ),
+    ).rejects.toBeInstanceOf(ManagedExchangeSecretChangedError);
+    expect(storedRecord(record.id)).toEqual(before);
+
+    await recordManagedExchangeCompromiseResponse(record.id, AT);
+    const responded = storedRecord(record.id);
+    await expect(
+      persistManagedExchangeAcceptedReinvite(
+        record.id,
+        generateSharedSecret(),
+        record.exchangeFile,
+        { sharedSecret: generateSharedSecret(), expires: null },
+      ),
+    ).rejects.toBeInstanceOf(ManagedReinviteWithheldError);
+    expect(storedRecord(record.id)).toEqual(responded);
+  });
+
+  test("taking a partner's invitation writes the secret and leaves the connection", async () => {
+    const record = await createSftpAcceptor();
+    const fresh = generateSharedSecret();
+
+    const taken = await persistManagedExchangeAcceptedReinvite(
+      record.id,
+      record.sharedSecret,
+      record.exchangeFile,
+      { sharedSecret: fresh, expires: null },
+    );
+
+    expect(taken.sharedSecret).toBe(fresh);
+    expect(taken.exchangeFile).toEqual(record.exchangeFile);
+    expect(taken.sftpRelayUrl).toBe(record.sftpRelayUrl);
+    expect(storedRecord(record.id)).toMatchObject({ sharedSecret: fresh });
+  });
+
+  const SFTP_CONNECTION = {
+    channel: "sftp",
+    server: {
+      host: "sftp.example.org",
+      path: "/exchange",
+      username: "riverbend",
+    },
+  } as const;
+  const SFTP_RELAY = "wss://relay.example.org/sftp";
+  const acceptedTerms = deriveAcceptedLinkageTerms(
+    linkageTerms,
+    "Riverbend Clinic",
+  );
+
+  async function createMatchingSftpAcceptor(
+    overrides: Partial<NewManagedExchange> = {},
+  ): Promise<RunnableManagedExchangeRecord> {
+    return runnableManagedExchangeOrRefuse(
+      await createManagedExchange(
+        newExchange({
+          side: "acceptor",
+          exchangeFile: composeManagedExchangeFile({
+            connection: SFTP_CONNECTION,
+            linkageTerms: acceptedTerms,
+          }),
+          sftpRelayUrl: SFTP_RELAY,
+          ...overrides,
+        }),
+      ),
+    );
+  }
+
+  const invitationToken = (
+    sharedSecret: string,
+    expires = new Date(Date.now() + 3_600_000).toISOString(),
+  ) => ({
+    version: "1" as const,
+    linkageTerms,
+    sharedSecret,
+    expires,
+    connectionEndpoint: {
+      channel: "sftp" as const,
+      host: "sftp.example.org",
+      path: "/exchange",
+      relayUrl: SFTP_RELAY,
+    },
+  });
+
+  const invitation = (sharedSecret: string, expires?: string) =>
+    encodeInvitation(invitationToken(sharedSecret, expires));
+
+  const take = (
+    id: string,
+    encoded: string,
+    readRecord: typeof getManagedExchange = getManagedExchange,
+  ) =>
+    takePartnerReinvite(id, encoded, undefined, {
+      withLock: <T>(_id: string, step: () => Promise<T>) => step(),
+      readRecord,
+      decode: decodeInvitation,
+      persist: persistManagedExchangeAcceptedReinvite,
+      now: () => Date.now(),
+    });
+
+  describe("a pasted invitation whose secret the record already used", () => {
+    test("is in use while it is the current secret, and used before once replaced, writing nothing either way", async () => {
+      const record = await createMatchingSftpAcceptor();
+      const first = await invitation(generateSharedSecret());
+
+      expect((await take(record.id, first)).kind).toBe("taken");
+      const holdingFirst = storedRecord(record.id);
+      expect(await take(record.id, first)).toEqual({ kind: "in-use" });
+      expect(storedRecord(record.id)).toEqual(holdingFirst);
+
+      expect(
+        (await take(record.id, await invitation(generateSharedSecret()))).kind,
+      ).toBe("taken");
+      const holdingSecond = storedRecord(record.id);
+      expect(await take(record.id, first)).toEqual({ kind: "used-before" });
+      expect(storedRecord(record.id)).toEqual(holdingSecond);
+    });
+
+    test("does not stop a fresh invitation from being taken after it", async () => {
+      const record = await createMatchingSftpAcceptor();
+      const first = await invitation(generateSharedSecret());
+      await take(record.id, first);
+      await take(record.id, await invitation(generateSharedSecret()));
+      expect(await take(record.id, first)).toEqual({ kind: "used-before" });
+
+      const fresh = generateSharedSecret();
+      expect((await take(record.id, await invitation(fresh))).kind).toBe(
+        "taken",
+      );
+      expect(storedRecord(record.id)).toMatchObject({ sharedSecret: fresh });
+    });
+
+    test("is used before where it is the invitation the exchange was saved from", async () => {
+      const token = invitationToken(generateSharedSecret());
+      const record = runnableManagedExchangeOrRefuse(
+        await createManagedExchange(
+          buildManagedDeposit(
+            {
+              documentParts: { side: "acceptor", linkageTerms: acceptedTerms },
+              connection: SFTP_CONNECTION,
+              sftpRelayUrl: SFTP_RELAY,
+              allowedRelays: undefined,
+              rotatedSecret: generateSharedSecret(),
+              retiredInvitationSecret: await invitationHistoryEntry(token),
+              choices: { label: "Riverbend quarterly" },
+            },
+            Date.now(),
+          ),
+        ),
+      );
+      const saved = storedRecord(record.id);
+
+      expect(await take(record.id, await encodeInvitation(token))).toEqual({
+        kind: "used-before",
+      });
+      expect(storedRecord(record.id)).toEqual(saved);
+    });
+  });
+
+  test("taking a partner's invitation refuses terms written between the read and the write, writing nothing", async () => {
+    const record = await createMatchingSftpAcceptor();
+    const before = storedRecord(record.id);
+    let afterTermsWrite: unknown;
+    const readThenWriteTerms = async (id: string) => {
+      const read = await getManagedExchange(id);
+      await persistManagedExchangeTermsChange(id, {
+        scope: "apply",
+        partnerTerms: { ...linkageTerms, algorithm: "psi-c" },
+      });
+      afterTermsWrite = storedRecord(id);
+      return read;
+    };
+
+    const error: unknown = await take(
+      record.id,
+      await invitation(generateSharedSecret()),
+      readThenWriteTerms,
+    ).catch((thrown: unknown) => thrown);
+
+    expect(error).toBeInstanceOf(ManagedReinviteTermsChangedError);
+    expect(afterTermsWrite).not.toEqual(before);
+    expect(storedRecord(record.id)).toEqual(afterTermsWrite);
+    expect(partnerReinviteFailedMessage(error)).toBe(
+      PARTNER_REINVITE_TERMS_CHANGED,
+    );
+  });
+
+  test("the taken message names the stored bound where the max-age policy stamps one before the invitation's expiry", async () => {
+    const record = await createMatchingSftpAcceptor({ tokenMaxAgeDays: 1 });
+    const invitationExpires = new Date(
+      Date.now() + 30 * 86_400_000,
+    ).toISOString();
+
+    const result = await take(
+      record.id,
+      await invitation(generateSharedSecret(), invitationExpires),
+    );
+
+    if (result.kind !== "taken") throw new Error(`not taken: ${result.kind}`);
+    const { expires } = result.record;
+    if (expires === undefined) throw new Error("no bound stored");
+    expect(Date.parse(expires)).toBeLessThan(Date.parse(invitationExpires));
+    expect(storedRecord(record.id)).toMatchObject({ expires });
+    const message = partnerReinviteTakenMessage(result);
+    expect(message).toContain(
+      `before ${dateTimeLabel(new Date(expires))}, when this exchange's new secret expires.`,
+    );
+    expect(message).not.toContain(dateTimeLabel(new Date(invitationExpires)));
   });
 
   test("a registrar confirmed under another secret is refused after the narrowing", async () => {

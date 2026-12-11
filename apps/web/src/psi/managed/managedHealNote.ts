@@ -33,12 +33,12 @@ const BEHIND_RUN_NOTE =
 
 /** The note of an exchange that runs over SFTP, live and recorded. The shared
  * directory assigns the roles each run, so it names neither party, and its
- * step is the recovery that replaces a re-invite there. */
+ * step is a re-invite from whichever side invited. */
 const SFTP_HEAL_NOTE =
   "This run recovered from an earlier run that stopped partway. If no run of " +
   "yours or your partner's did, this exchange may also run from another " +
-  "copy: run a one-off exchange over SFTP with your partner, save it again, " +
-  "and remove this one, so that only one copy runs.";
+  "copy: re-invite your partner, or ask them to re-invite you, so that only " +
+  "one copy runs.";
 
 /**
  * The note a run states once both sides saved the next secret: the ahead

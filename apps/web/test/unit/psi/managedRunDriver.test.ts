@@ -1631,7 +1631,7 @@ describe("a run of an exchange saved over SFTP", () => {
     ["initiator", { local: "previous", partner: "current" }],
     ["responder", { local: "current", partner: "previous" }],
   ] as const)(
-    "a heal in the %s role states the SFTP note, which names no party and no re-invite",
+    "a heal in the %s role states the SFTP note, which names no party",
     async (handshakeRole, secretUsed) => {
       const { mc } = sftpConnection(handshakeRole);
       mockedAuthenticate.mockResolvedValueOnce({
@@ -1652,9 +1652,11 @@ describe("a run of an exchange saved over SFTP", () => {
         .map(([message]) => String(message))
         .filter((message) => message.includes("another copy"));
       expect(notes).toEqual([
-        expect.stringContaining("run a one-off exchange over SFTP"),
+        expect.stringContaining(
+          "re-invite your partner, or ask them to re-invite you",
+        ),
       ]);
-      expect(notes[0]).not.toMatch(/re-invite|cut off before/);
+      expect(notes[0]).not.toMatch(/one-off|cut off before/);
     },
   );
 

@@ -19,6 +19,7 @@ import {
   MAX_RECENT_RUNS,
   managedOwnRelayRead,
   runnableManagedExchange,
+  takesPartnerReinvite,
 } from "@psi/managed/managedExchangeRecord";
 import {
   storedWorkingDirectoryUsable,
@@ -120,6 +121,8 @@ import { ManagedConnectionSettings } from "./ManagedConnectionSettings";
 import { ManagedReceiptSetting } from "./ManagedReceiptSetting";
 import { ManagedRelayRegistration } from "./ManagedRelayRegistration";
 import { ManagedTermsUpdate } from "./ManagedTermsUpdate";
+import { PARTNER_REINVITE_TITLE } from "./partnerReinviteModel";
+import { PartnerReinvite } from "./PartnerReinvite";
 import { showsReceiptSetting } from "./managedReceiptSettingModel";
 import { useInputFileModifiedAt } from "./useInputFileModifiedAt";
 import { useLocalFieldsDraft } from "./useLocalFieldsDraft";
@@ -298,6 +301,17 @@ export function ManagedExchangeDetail({
         reinviting={reinviting}
         reinviteFailure={reinviteFailure}
       />
+      {takesPartnerReinvite(record) && (
+        <PartnerReinvite
+          record={record}
+          compromiseResponse={compromiseResponse}
+          runInFlight={runInFlight}
+          runHolder={runHolder}
+          onRunLockRefused={runLockRefused}
+          onRecheckRunLock={onRecheckRunLock}
+          onChanged={recordChanged}
+        />
+      )}
       {runnableManagedExchange(record) && (
         <ManagedTermsUpdate record={record} onChanged={recordChanged} />
       )}
@@ -427,13 +441,11 @@ function ConfigurationView({
       {linkageTermsRows(record.exchangeFile).map((row) => (
         <ConfigRowItem key={row.label} row={row} />
       ))}
-      {record.exchangeFile.connection.channel !== "sftp" && (
-        <p className={`${styles.small} ${styles.sub}`}>
-          Re-inviting gives the exchange a new secret on the same terms. What
-          you can change is under {CHANGE_TERMS_TITLE} below; for anything else,
-          set up a <Link to="/exchange">new exchange</Link>.
-        </p>
-      )}
+      <p className={`${styles.small} ${styles.sub}`}>
+        Re-inviting gives the exchange a new secret on the same terms. What you
+        can change is under {CHANGE_TERMS_TITLE} below; for anything else, set
+        up a <Link to="/exchange">new exchange</Link>.
+      </p>
       {canReinvite ? (
         <>
           {reinviteFailure !== undefined && (
@@ -447,7 +459,9 @@ function ConfigurationView({
             </Alert>
           )}
           <p className={styles.small}>
-            The new invitation names this exchange&apos;s coordination server.
+            {record.exchangeFile.connection.channel === "sftp"
+              ? "The new invitation names this exchange's SFTP server and relay."
+              : "The new invitation names this exchange's coordination server."}
           </p>
           <Button
             variant="default"
@@ -469,11 +483,10 @@ function ConfigurationView({
             />
           )}
         </>
-      ) : record.exchangeFile.connection.channel === "sftp" ? (
+      ) : takesPartnerReinvite(record) ? (
         <p className={styles.small}>
-          An exchange that runs over SFTP cannot be re-invited from here. To
-          give it a new secret, run a one-off exchange over SFTP with your
-          partner and save it again, then remove this one.
+          Only your partner can re-invite, and only on the same terms. Paste
+          their invitation under {PARTNER_REINVITE_TITLE} below.
         </p>
       ) : (
         <p className={styles.small}>

@@ -26,6 +26,7 @@ import {
   withManagedExchangeLock,
 } from "./managedExchangeLock";
 import {
+  applyManagedExchangeAcceptedReinvite,
   applyManagedExchangeCommandLinePair,
   applyManagedExchangeCompromiseResponse,
   applyManagedExchangeHostKeyPin,
@@ -72,7 +73,7 @@ import {
 import { automaticBackupOnMarker } from "./managedBackupState";
 import { foldElapsedWindowsUnderResponse } from "./managedSchedule";
 
-import type { LinkageTerms, RelayRegistrar } from "@alcove/core";
+import type { ExchangeSpec, LinkageTerms, RelayRegistrar } from "@alcove/core";
 
 import type {
   ManagedBackupLocation,
@@ -80,6 +81,7 @@ import type {
   ManagedFolderBackupLocation,
 } from "./managedBackupState";
 import type {
+  ManagedExchangeAcceptedReinviteRotation,
   ManagedExchangeDiagnosticEssentials,
   ManagedExchangeLastRun,
   ManagedExchangeLocalEdits,
@@ -1213,9 +1215,9 @@ export class ManagedReinviteWithheldError extends Error {
  * re-invite consumes the failure `lastRun` recorded: leaving it in place, with the
  * import marker now cleared, would re-derive a stale `auth` failure as the attack
  * tier, resurrecting a framing the operator already recovered from (see
- * {@link ./managedFailureTiers.ts}). The same write stores the coordination server
- * the re-invite named as the document's webrtc `server`, where the inviter's later
- * runs register. The record write is field-scoped through
+ * {@link ./managedFailureTiers.ts}). On a webrtc exchange the same write stores
+ * the coordination server the re-invite named as the document's `server`, where
+ * the inviter's later runs register. The record write is field-scoped through
  * {@link applyManagedExchangeReinviteRotation} (which re-validates), so it cannot
  * include a stale secret or document.
  *
@@ -1287,6 +1289,85 @@ export async function persistManagedExchangeReinvite(
     reinviteLosesRegistrarKey(replaced)
     ? registerReinvitedKey(replaced, written)
     : written;
+}
+
+/** The parts of a record's document a partner's invitation is checked
+ * against before it is taken: the record's linkage terms and the partner
+ * deduplicate setting it expects. */
+export type ManagedReinviteCheckedTerms = Pick<
+  ExchangeSpec,
+  "linkageTerms" | "expectedPartnerDeduplicate"
+>;
+
+/**
+ * Raised when the stored record's terms are not the ones a partner's
+ * invitation was checked against: a terms write, which takes no lock, landed
+ * between the read and the take, so nothing is written.
+ */
+export class ManagedReinviteTermsChangedError extends Error {
+  constructor(id: string) {
+    super(
+      `the terms of managed exchange ${id} changed while the invitation was being taken, so nothing was written`,
+    );
+    this.name = "ManagedReinviteTermsChangedError";
+  }
+}
+
+/** Whether `stored`'s document holds the terms `checked` names. */
+function holdsCheckedTerms(
+  stored: ExchangeSpec,
+  checked: ManagedReinviteCheckedTerms,
+): boolean {
+  return (
+    JSON.stringify(stored.linkageTerms) ===
+      JSON.stringify(checked.linkageTerms) &&
+    stored.expectedPartnerDeduplicate === checked.expectedPartnerDeduplicate
+  );
+}
+
+/**
+ * Persist the setup secret of a fresh invitation the partner sent, taken into
+ * the acceptor-side SFTP record it was checked against, through
+ * {@link applyManagedExchangeAcceptedReinvite} in the cross-store transaction
+ * that also clears the backup and import markers, as
+ * {@link persistManagedExchangeReinvite} persists a re-invite. The same
+ * refusals hold, decided on the record read inside the transaction: a
+ * standing compromise response, and a secret other than
+ * `expectedSharedSecret`, the one the caller checked the invitation against
+ * under the record's run+rotate lock. Then terms other than `checkedTerms`,
+ * the ones the invitation was checked against, are refused, since a terms
+ * write takes no lock.
+ *
+ * @throws {Error} if no record with `id` exists, it holds a configuration
+ *   only, it does not take a partner's re-invite, or it pins a partner
+ *   signing fingerprint other than the rotation's; nothing is written.
+ * @throws {ManagedReinviteWithheldError} if a compromise response stands;
+ *   nothing is written.
+ * @throws {ManagedExchangeSecretChangedError} if the stored secret is not
+ *   `expectedSharedSecret`; nothing is written.
+ * @throws {ManagedReinviteTermsChangedError} if the stored terms are not
+ *   `checkedTerms`; nothing is written.
+ * @throws {ZodError} if the result is invalid; nothing is written.
+ */
+export async function persistManagedExchangeAcceptedReinvite(
+  id: string,
+  expectedSharedSecret: string,
+  checkedTerms: ManagedReinviteCheckedTerms,
+  rotation: ManagedExchangeAcceptedReinviteRotation,
+): Promise<RunnableManagedExchangeRecord> {
+  const retired = await retiredSecret(expectedSharedSecret);
+  return modifyStoredRecord(
+    id,
+    (existing) => {
+      if (standingCompromiseResponse(existing) !== undefined)
+        throw new ManagedReinviteWithheldError(id);
+      refuseChangedSecret(existing, expectedSharedSecret);
+      if (!holdsCheckedTerms(existing.exchangeFile, checkedTerms))
+        throw new ManagedReinviteTermsChangedError(id);
+      return applyManagedExchangeAcceptedReinvite(existing, rotation, retired);
+    },
+    { runnable: true, rotation: true },
+  );
 }
 
 /**

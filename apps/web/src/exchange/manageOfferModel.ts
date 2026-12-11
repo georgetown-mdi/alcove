@@ -10,7 +10,12 @@
  * composes.
  */
 
-import { MAX_TEXT_LENGTH, MAX_TOKEN_MAX_AGE_DAYS } from "@alcove/core";
+import {
+  MAX_TEXT_LENGTH,
+  MAX_TOKEN_MAX_AGE_DAYS,
+  deriveHistoryVerifier,
+  pruneRotationHistory,
+} from "@alcove/core";
 
 import {
   RETENTION_NOTE_PROBLEM,
@@ -22,12 +27,15 @@ import { maxAgeDaysError } from "@psi/tokenMaxAge";
 import {
   MAX_LABEL_LENGTH,
   composeManagedExchangeFile,
+  parseStoredInstant,
 } from "@psi/managed/managedExchangeRecord";
 import { rotationWriteBack } from "@psi/managed/managedRunRotate";
 
 import type {
   ExchangeSpec,
+  InvitationToken,
   Metadata,
+  RotationHistoryEntry,
   SFTPConnectionConfig,
   Standardization,
   WebRTCEndpoint,
@@ -206,6 +214,9 @@ export interface ManagedDepositInputs {
   /** The next shared secret the completed run's terms exchange derived, stored
    * as the record's live secret. */
   rotatedSecret: string;
+  /** The history entry of the invitation's secret, which the completed run
+   * retired ({@link invitationHistoryEntry}). */
+  retiredInvitationSecret: RotationHistoryEntry;
   /** The operator's label, opt-in max-age policy, and retention note. */
   choices: ManageOfferChoices;
   /** The two certificate fingerprints a signed run's receipt is signed under:
@@ -223,9 +234,13 @@ export interface ManagedDepositInputs {
  * {@link rotationWriteBack}; opting out leaves both fields absent
  * (docs/spec/MANAGED_EXCHANGE_RECORD.md, the `expires` row). A signed run's
  * deposit keeps its signing: a `certificate` signing block pinning the
- * partner's fingerprint, and the identity this browser signed with.
+ * partner's fingerprint, and the identity this browser signed with. The
+ * rotation history holds the invitation's secret, pruned at `now` as a run's
+ * rotation write prunes the secret it retires, so an invitation already past
+ * its `expires` leaves none.
  *
- * @param now The instant the max-age stamp counts from.
+ * @param now The instant the max-age stamp counts from, and the history is
+ *   pruned at.
  * @throws {RangeError} (from {@link rotationWriteBack}) if `tokenMaxAgeDays` is
  *   not a positive integer or stamps an expiry outside the representable range.
  * @throws {ZodError} (from {@link composeManagedDocument}) if the composed
@@ -237,6 +252,11 @@ export function buildManagedDeposit(
 ): NewManagedExchange {
   const { tokenMaxAgeDays } = inputs.choices;
   const stamp = rotationWriteBack(inputs.rotatedSecret, tokenMaxAgeDays, now);
+  const rotationHistory = pruneRotationHistory(
+    [inputs.retiredInvitationSecret],
+    now,
+    parseStoredInstant,
+  );
   return {
     label: inputs.choices.label,
     exchangeFile: composeManagedDocument(
@@ -259,6 +279,7 @@ export function buildManagedDeposit(
     ...(inputs.defaultRelayOn === true ? { defaultRelayOn: true } : {}),
     ...(tokenMaxAgeDays !== undefined ? { tokenMaxAgeDays } : {}),
     ...(stamp.expires !== null ? { expires: stamp.expires } : {}),
+    ...(rotationHistory.length > 0 ? { rotationHistory } : {}),
     ...(inputs.signing !== undefined
       ? {
           signingIdentity: {
@@ -266,6 +287,23 @@ export function buildManagedDeposit(
             fingerprint: inputs.signing.ownFingerprint,
           },
         }
+      : {}),
+  };
+}
+
+/**
+ * The rotation-history entry of an invitation's secret, which the run that
+ * used it retired: its {@link deriveHistoryVerifier} value and the
+ * invitation's own `expires`, the entry a run's rotation write records for
+ * the secret it replaces.
+ */
+export async function invitationHistoryEntry(
+  invitation: Pick<InvitationToken, "sharedSecret" | "expires">,
+): Promise<RotationHistoryEntry> {
+  return {
+    verifier: await deriveHistoryVerifier(invitation.sharedSecret),
+    ...(invitation.expires !== undefined
+      ? { expires: invitation.expires }
       : {}),
   };
 }
