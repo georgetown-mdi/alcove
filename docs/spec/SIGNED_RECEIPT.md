@@ -132,34 +132,36 @@ A self-signed certificate's third-party assurance is weaker than a CA-backed one
 
 > **Specified, not implemented:** every build writes and reads the v1 formats specified above, and nothing writes or reads the v2 formats below. Where this section and the sections above disagree, the sections above describe the builds that exist, and this section describes the build that follows it.
 
-The v2 signing certificate, signing identity and signed receipt add an ML-DSA-87 key and signature (FIPS 204) beside the ECDSA P-256 ones wherever the runtime offers ML-DSA-87, so that a receipt signed in v2 can still be told from a forgery after a break of P-256, classical or quantum. A party whose runtime does not offer ML-DSA-87 signs with ECDSA alone, in the same v2 formats.
+The v2 signing certificate, signing identity and signed receipt add an ML-DSA-87 key and signature (FIPS 204) beside the ECDSA P-256 ones wherever the runtime signs with ML-DSA-87, so that a receipt signed in v2 can still be told from a forgery after a break of P-256, classical or quantum. A party whose runtime cannot sign with ML-DSA-87 signs with ECDSA alone, in the same v2 formats.
 
-The trust model is unchanged: pinned self-signed, with no authority and no revocation. What changes is the certificate body, the identity file around it, the receipt's signer block, and one new artifact, the succession statement, by which a certificate without an ML-DSA-87 key vouches for its holder's new certificate that has one. The record-format migration that moves stored files to v2 is in [RELEASES.md](../RELEASES.md#moving-the-signing-formats-to-v2).
+The trust model is unchanged: pinned self-signed, with no authority and no revocation. What changes is the certificate body, the identity file around it, the receipt's signer block, and one new artifact, the succession statement, by which a certificate without an ML-DSA-87 key vouches for its holder's new certificate that has one. How a v1 certificate and identity are read is under [Earlier certificate and identity versions](#earlier-certificate-and-identity-versions), and a v1 receipt under [EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#the-v2-signed-receipt). The release that ships them is in [RELEASES.md](../RELEASES.md#moving-the-signing-formats-to-v2).
 
 Every v1 rule above applies in v2 unless this section replaces it.
 
-### Measured sizes
+### ML-DSA-87 sizes
 
-Measured 2026-12-11 in Node v26.15.0 (OpenSSL 3.5.10, default provider) through `crypto.subtle`, with a probe script not kept in the repository:
+FIPS 204 fixes ML-DSA-87's sizes, and every bound in this section is derived from them and the encoding:
 
-- `generateKey`, `sign` and `verify` pass for `ML-DSA-87`, and `verify` returns false for a changed message and for a signature with one bit flipped.
-- **The public key is 2,592 bytes:** the `raw-public` export, and the decoded `pub` member of the `jwk` export, whose `kty` is `AKP` and `alg` is `ML-DSA-87`. The `spki` export is 2,614 bytes.
-- **A signature is 4,627 bytes** on every call. Three signatures over one message under one key all differ, so signing is randomized, as ECDSA's is.
-- The private key's `jwk` export has a `priv` member of 32 bytes, the same bytes as its `raw-seed` export. A key imported from either, not extractable, signs for the same public key. A key generated not extractable refuses `exportKey`, and `structuredClone` keeps it not extractable.
-- A signature made with no `context` member verifies under an empty `context`, and the reverse; one made under a non-empty `context` does not verify without it.
-- `node:crypto`'s `ml-dsa-87` key pair has the same sizes, and its signature verifies through `crypto.subtle`.
+- **The public key is 2,592 bytes.**
+- **A signature is 4,627 bytes.**
+- **The private key seed is 32 bytes.**
 
-The 4,627-byte signature confirms the measurement of 2026-12-09 in Node v26.14.0 and Chromium 159 ([key-establishment-fips-boundary.md](../notes/key-establishment-fips-boundary.md#the-2026-12-09-pass-at-ml-kem-1024-and-ml-dsa-87)); Chromium was not measured again here. Every bound in this section is derived from these sizes and the encoding.
+`crypto.subtle` exports a public key as a `jwk` whose `kty` is `AKP`, whose `alg` is `ML-DSA-87`, and whose `pub` is the encoded public key, and a private key as a `jwk` that adds the seed as `priv`. Its signing is randomized, as ECDSA's is, and a signature made with no `context` member is the one with an empty context string. These behaviors, and the sizes above, were measured through `crypto.subtle` ([receipt-signing-fips-boundary.md](../notes/receipt-signing-fips-boundary.md#ml-dsa-87-through-cryptosubtle-measured-2026-12-11)).
 
 ### Where a runtime offers ML-DSA-87
 
-A runtime offers ML-DSA-87 when its `crypto.subtle` completes `generateKey`, `sign` and `verify` for `ML-DSA-87` on a throwaway key and a fixed message, and `verify` returns true. Any refusal, or a false result, means it does not. A process runs this probe once, before its first ML-DSA-87 operation, so a failure after a passing probe is a failed check, never an unavailable algorithm.
+A runtime is probed for ML-DSA-87 twice, once for verifying and once for signing, and each probe makes the calls that use makes:
 
-The runtimes measured so far: Node's default provider and Chromium offer ML-DSA-87 (above). Firefox 159.0 and Safari 26.6.2 refused ML-DSA-65 on 2026-10-28 and have not been measured at ML-DSA-87, and the validated module of the `-fips` image lists no ML-DSA ([key-establishment-fips-boundary.md](../notes/key-establishment-fips-boundary.md#ml-kem-and-ml-dsa-through-web-crypto-measured-2026-10-28)).
+- **Verifying.** `crypto.subtle` imports an AKP JWK public key for `ML-DSA-87`, and `verify` returns true for a fixed signature over a fixed message under it. The key, message and signature are a constant kept beside the probe, one of the verify-only ML-DSA-87 vectors.
+- **Signing.** `crypto.subtle` imports a private key from a fixed seed in the `priv` form of the identity file's `mlDsaPrivateKey`, `sign` makes a signature over a fixed message with it, and `verify` returns true for that signature.
 
-- **Making an identity.** A runtime that offers ML-DSA-87 makes a dual certificate, with both keys. One that does not makes an ECDSA-only v2 certificate.
-- **Signing.** A dual identity is refused for signing in a runtime that does not offer ML-DSA-87: a dual certificate's signatures are incomplete without the ML-DSA-87 half. The CLI refuses it as a usage error (exit 64), and the web app refuses to load it. The message says to sign where ML-DSA-87 is offered, or to make an ECDSA-only identity, which partners pin again.
-- **Verifying.** A verifier whose runtime does not offer ML-DSA-87 checks every ECDSA signature and every fingerprint, and reports each ML-DSA-87 signature as not checked ([Verification in each case](#verification-in-each-case)).
+Any refusal, or a false result, means the runtime does not perform that operation. A process runs each probe once, before its first ML-DSA-87 operation of that kind, so a failure after a passing probe is a failed check, never an unavailable algorithm. A runtime that verifies ML-DSA-87 but cannot sign with it checks dual certificates and receipts in full, and signs with ECDSA alone.
+
+The runtimes listed as signing, and so as verifying, are Node with its default provider and Chromium, each measured to sign and verify ML-DSA-87. Firefox, Safari, and the validated module of the `-fips` image are not known to do either. The measurements, taken before the two probes were set out, are in [receipt-signing-fips-boundary.md](../notes/receipt-signing-fips-boundary.md#ml-dsa-87-through-cryptosubtle-measured-2026-12-11).
+
+- **Making an identity.** A runtime that signs with ML-DSA-87 makes a dual certificate, with both keys. One that cannot makes an ECDSA-only v2 certificate.
+- **Signing.** A dual identity is refused for signing in a runtime that cannot sign with ML-DSA-87: a dual certificate's signatures are incomplete without the ML-DSA-87 half. The CLI refuses it as a usage error (exit 64), and the web app refuses to load it. The message says to sign where ML-DSA-87 signing is offered, or to make an ECDSA-only identity, which partners pin again.
+- **Verifying.** A verifier whose runtime cannot verify ML-DSA-87 checks every ECDSA signature and every fingerprint, and reports each ML-DSA-87 signature as not checked ([Verification in each case](#verification-in-each-case)).
 - **The `-fips` image.** Whether the `-fips` image signs with an ML-DSA-87 key taken from outside its validated module is not decided here. The v2 formats admit an ECDSA-only signer, so the image signs v2 certificates and receipts either way. No FIPS claim names an ML-DSA-87 operation the module does not perform ([receipt-signing-fips-boundary.md](../notes/receipt-signing-fips-boundary.md#what-a-scoped-fips-claim-may-and-may-not-say-about-receipt-signing)).
 
 ML-DSA-87 runs through `crypto.subtle`, as ECDSA does, so in Node it is the platform's OpenSSL and in a browser the browser's own implementation. No library outside `crypto.subtle` is used for it.
@@ -191,14 +193,29 @@ A v2 identity file has these members, and no others:
 - `version`: `alcove-signing-identity/v2`.
 - `privateKey`: the P-256 private JWK of v1.
 - `mlDsaPrivateKey`, exactly when the certificate is dual: `{ kty, alg, pub, priv }`, the members of `crypto.subtle`'s `jwk` export of the private key less `ext` and `key_ops`. `priv` is the 32-byte seed in 43 characters, and `pub` equals the certificate's `mlDsaPublicKey.pub`.
-- `certificate`: a v2 certificate, dual or ECDSA-only.
+- `certificate`: a v2 certificate, dual or ECDSA-only, or, in an identity migrated from v1 ([Earlier certificate and identity versions](#earlier-certificate-and-identity-versions)), the v1 certificate. That migration is the one place this section replaces the v1 rule that refuses an identity file of an earlier version. An identity with a v1 certificate has no `mlDsaPrivateKey` and no `succession`.
 - `succession`, optional: a [succession statement](#the-succession-statement) whose successor is this certificate.
 
-Loading a v2 identity runs every v1 check, and three more. `mlDsaPrivateKey.pub` must equal the certificate's, the key imported from `priv` must sign a probe that verifies under the certificate's ML-DSA-87 key, and a `succession` must pass checks 2 to 5 of those a verifier runs on it, with this certificate as the successor ([below](#the-succession-statement)). Each refusal is a usage error (exit 64), as v1's are.
+Loading a v2 identity runs every v1 check, and three more. `mlDsaPrivateKey.pub` must equal the certificate's, and the key imported from `priv` must sign a probe that verifies under the certificate's ML-DSA-87 key. A `succession` must pass, with this certificate as the successor, the checks a verifier runs on it ([below](#the-succession-statement)) that need neither a pin nor agreed terms: checks 2, 3 and 5, and the half of check 4 that compares the two certificates' `identity`. Check 1 and the other half of check 4, against `partnerTerms.identity`, have nothing to compare against at load. Each refusal is a usage error (exit 64), as v1's are.
 
 The signer's key handle for a dual identity has the ML-DSA-87 private key beside the P-256 one, both imported once per run, not extractable, and signs every certificate and receipt with both. A browser stores the ML-DSA-87 key the way it stores the P-256 key ([CREDENTIAL_STORAGE.md](CREDENTIAL_STORAGE.md#browser-signing-identities)).
 
-**The largest identity file.** A dual v2 identity with a succession, pretty-printed as the identity file is written, measured 14,592 bytes with an empty `identity`, most of it the two copies of the 3,456-character public key and the 6,170-character self-signature. The `identity` is stated twice, in the certificate and in the predecessor certificate. At the terms' 1,024-code-unit cap, each code unit written as a six-byte `\uXXXX` escape, the two add 12,288 bytes, for 26,880 bytes. A reader that caps an identity file's size takes that figure.
+**The largest identity file.** A dual v2 identity with a succession, pretty-printed as the identity file is written, measured 14,592 bytes with an empty `identity`, most of it the two copies of the 3,456-character public key and the 6,170-character self-signature. The `identity` is stated twice, in the certificate and in the predecessor certificate. At the terms' 1,024-code-unit cap, each code unit written as a six-byte `\uXXXX` escape, the two add 12,288 bytes, for 26,880 bytes. That figure is the file as the build writes it. A reader's cap on an identity file's size takes it and also the whitespace a re-indented or CRLF copy of the file adds, which the build measures.
+
+Two readers cap an identity file below that figure, and the dual-signing build raises both:
+
+- The web app's `MAX_SIGNING_IDENTITY_FILE_BYTES` (`apps/web/src/psi/signingIdentityStore.ts`), below every dual identity file.
+- The console's `MAX_IDENTITY_SHAPE_READ_BYTES` (`apps/web/src/jobs/consoleOwnedFiles.ts`), below a dual identity file with a succession and a long `identity`.
+
+### Earlier certificate and identity versions
+
+**A v1 certificate** has no migration step, and none is possible: its fingerprint covers its own `version`, so a step that moved `version` would change the fingerprint every pin and receipt names. A v1 certificate stays readable on the wire, in a receipt, and in an identity file.
+
+**A v1 identity file** is read through a migration step that moves `version` alone, in memory. The file is never rewritten. The identity keeps its v1 certificate, for the reason above, and has no `mlDsaPrivateKey` and no `succession`. This step replaces the v1 rule that refuses an identity file of an earlier version, for a v1 file only.
+
+A build signs with a migrated identity, presenting the v1 certificate. Where its runtime signs with ML-DSA-87, the build tells the operator that the identity has no ML-DSA-87 key and how to upgrade it. Where its runtime cannot, the build does not prompt, and the identity keeps working unchanged ([Where it is made](#the-succession-statement)). The file is written at v2 only by the upgrade or by making a new identity.
+
+**A browser's stored identity** has no version of its own and no step: an entry's certificate version says which members it has ([CREDENTIAL_STORAGE.md](CREDENTIAL_STORAGE.md#browser-signing-identities)).
 
 ### The succession statement
 
@@ -210,7 +227,9 @@ A partner pins a fingerprint, and a new certificate is a new fingerprint. So a p
 
 **The document.** `{ certificate, signature }`: the predecessor certificate, whole, so a verifier recomputes its fingerprint, and the statement's signature. The successor is the certificate beside it. A statement with a member outside these two is refused at parse.
 
-**Where it is made.** At the upgrade: the operator's act that replaces an identity with a dual one ([RELEASES.md](../RELEASES.md#moving-the-signing-formats-to-v2)). The upgrade makes both new keys, issues the successor, signs the statement with the predecessor's key, and writes the statement into the new identity's `succession`. The CLI and the console replace the identity file at its configured path, as `alcove fingerprint --force` does. A browser signs the statement with its stored P-256 key, which signs without being exported, and offers the new identity's file as it offers a newly made one. The predecessor's private key is needed for nothing after that one signature, and the new identity does not include it.
+**Where it is made.** At the upgrade: the operator's act that replaces a v1 or ECDSA-only identity with a dual one, and the only way an identity becomes dual. The CLI and the console run it as an explicit command, and the web app from its list of signing identities. The upgrade makes both new keys, issues the successor, signs the statement with the predecessor's key, and writes the statement into the new identity's `succession`. The CLI and the console replace the identity file at its configured path, as `alcove fingerprint --force` does. A browser signs the statement with its stored P-256 key, which signs without being exported, and offers the new identity's file as it offers a newly made one. The predecessor's private key is needed for nothing after that one signature, and the new identity does not include it.
+
+**Where the runtime cannot sign with ML-DSA-87**, by the signing probe under [Where a runtime offers ML-DSA-87](#where-a-runtime-offers-ml-dsa-87), the build does not prompt the operator to upgrade. The upgrade there answers that this runtime cannot make an ML-DSA-87 key, and names where it can be run: a runtime that section lists as signing. A migrated v1 identity keeps working there unchanged.
 
 **Where it travels.** A party whose identity has a `succession` sends it in a `succession` field of the terms exchange envelope, beside `certificate`, on every run. It is partner-controlled input, parsed with the bounded wire certificate schema for its certificate and the 256-character bound for its signature, before any fingerprint or signature work reads it. It is in no invitation and no receipt: an invitation already states the successor's fingerprint, and a receipt is anchored by the pin in force when it was signed.
 
@@ -218,15 +237,19 @@ A partner pins a fingerprint, and a new certificate is a new fingerprint. So a p
 
 1. The predecessor certificate's fingerprint matches the pin on file, compared in constant time over the decoded digest bytes.
 2. The predecessor is a v1 or an ECDSA-only v2 certificate, and its self-signature verifies.
-3. The presented certificate is a dual v2 certificate, and both its self-signatures verify; a verifier that does not offer ML-DSA-87 checks only the ECDSA one (a limit below).
+3. The presented certificate is a dual v2 certificate, and both its self-signatures verify; a verifier that cannot verify ML-DSA-87 checks only the ECDSA one (a limit below).
 4. The two certificates state the same `identity`, and the presented one authorizes the identity of the partner's agreed terms (`partnerTerms.identity`).
 5. The statement's signature verifies under the predecessor's public key, over the bytes above built from the two fingerprints the verifier computed.
 
 When all five hold, the successor's fingerprint replaces the pin on file. It is recorded where a pin adopted at first contact is recorded, and reported to the operator naming both fingerprints, so an operator who verifies stored receipts signed before the move keeps the predecessor's fingerprint for them. The run then continues with the successor's fingerprint as the value the terms exchange resolved, which the swap checks against. When any check fails, the run is refused as a divergent certificate, the condition a pin mismatch takes, and the pin on file is left as it was.
 
+**Where the moved pin cannot be recorded.** Some runs record no first-contact pin: a console run of an opened SFTP or shared-folder configuration ([Where each setting is edited](../EXCHANGE_REFERENCE.md#where-each-setting-is-edited)). Others cannot write the moved pin. Either way, when all five checks hold, the run proceeds on the successor for that run, and tells the operator that the partner's certificate moved, with the successor's fingerprint and how to record it. A run from a configuration file names `signing.partner_fingerprint` in that file ([EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#signingpartner_fingerprint)). A run with none, as in the web app, names a new invitation from the partner, which states the fingerprint. The run is not refused, since the statement has just authenticated the successor.
+
 This is a fourth pin provenance beside the three under [Signing identity and certificate pinning](#signing-identity-and-certificate-pinning): a pin moved by its own key. It needs no operator act, because only the holder of the pinned key can sign the statement, and that holder could already sign any receipt the pin would accept.
 
 **When it stops being needed.** A partner needs the statement once: on its first run after the upgrade, its pin moves, and from then on the pin matches and the statement is not read. A re-invite, which states the successor's fingerprint, or an edited pin, moves the pin without it. The party may remove the `succession` from its identity once every partner has run since the upgrade or been re-invited. Removing it changes no fingerprint, since it is outside the certificate. Until then the statement costs one predecessor certificate and one 86-character signature on each terms exchange.
+
+A partner that could not record the moved pin ([above](#the-succession-statement)) still has the predecessor's fingerprint as its pin. After the party removes its `succession`, that partner's next run is refused as a divergent certificate, and the remedy is the one named above: a re-invite or an edited pin.
 
 A verifier stops accepting statements from a predecessor version when that certificate version is retired from the live exchange, which the [compatibility policy](../RELEASES.md#compatibility-policy) admits only at a MAJOR release, announced one MINOR release ahead.
 
@@ -238,14 +261,14 @@ A v2 receipt is the v1 receipt with an ML-DSA-87 signature beside the ECDSA one 
 
 **Each block.** A block's `certificate` is a v1 certificate, an ECDSA-only v2 certificate, or a dual v2 certificate. Its `signature` is the ECDSA signature of v1. Beside a dual certificate it also has `mlDsaSignature`: a pure ML-DSA-87 signature with an empty context string, over the same signer-bound bytes, under the certificate's `mlDsaPublicKey`. The two blocks are independent, so a receipt between a dual party and an ECDSA-only party has one block of each kind.
 
-**The live step.** The terms exchange's `certificate` field and the receipt swap's frame admit all three certificate kinds, and the swap frame has `mlDsaSignature` beside a dual certificate. A party checks every signature the presented certificate calls for, in the order v1 sets: certificate before signature, and fail-closed. A dual certificate's ML-DSA-87 self-signature that does not verify is an unverified certificate, and a receipt signature either half of which does not verify fails as a v1 receipt signature fails. A party whose runtime does not offer ML-DSA-87 checks the ECDSA halves and the fingerprint, writes the receipt as received, and reports to its operator that the partner's ML-DSA-87 signatures were not checked on this side.
+**The live step.** The terms exchange's `certificate` field and the receipt swap's frame admit all three certificate kinds, and the swap frame has `mlDsaSignature` beside a dual certificate. A party checks every signature the presented certificate calls for, in the order v1 sets: certificate before signature, and fail-closed. A dual certificate's ML-DSA-87 self-signature that does not verify is an unverified certificate, and a receipt signature either half of which does not verify fails as a v1 receipt signature fails. A party whose runtime cannot verify ML-DSA-87 checks the ECDSA halves and the fingerprint, writes the receipt as received, and reports to its operator that the partner's ML-DSA-87 signatures were not checked on this side.
 
 ### Verification in each case
 
 A stored receipt is verified per party, as in v1, and each party's report names the signature algorithms its certificate has: ECDSA alone, or ECDSA and ML-DSA-87. The receipt signature check and the certificate identity binding check each cover every signature the block's certificate calls for. Anchoring compares fingerprints, a SHA-256, so it runs in full in every case.
 
-- **A dual block, verifier offering ML-DSA-87.** Both self-signatures and both receipt signatures are checked. Either half failing fails its check, and the verdict follows the v1 rules.
-- **A dual block, verifier not offering ML-DSA-87.** The ECDSA halves are checked, and both ML-DSA-87 signatures are reported as not checked. A check whose ECDSA half fails still fails. With no failure, the verdict is at most `incomplete`, even with both certificates anchored, since a check did not run. The report names the remedy: verify with a runtime that offers ML-DSA-87, such as Node with its default provider, or Chromium.
+- **A dual block, verifier verifying ML-DSA-87.** Both self-signatures and both receipt signatures are checked. Either half failing fails its check, and the verdict follows the v1 rules.
+- **A dual block, verifier not verifying ML-DSA-87.** The ECDSA halves are checked, and both ML-DSA-87 signatures are reported as not checked. A check whose ECDSA half fails still fails. With no failure, the verdict is at most `incomplete`, even with both certificates anchored, since a check did not run. The report names the remedy: verify with a runtime that verifies ML-DSA-87, such as Node with its default provider, or Chromium.
 - **An ECDSA-only v2 block.** Checked as a v1 block. The report states that the party signed with ECDSA alone; this is no failure and does not hold the verdict below `verified`, since the pinned certificate calls for nothing more.
 - **A v1 block, in a v1 or a v2 receipt.** Checked as v1 specifies, under P-256, by every verifier. A migration cannot change signed bytes, so this path is kept for as long as stored v1 receipts are read; retiring v1 certificates from the live exchange does not retire it.
 
@@ -259,15 +282,15 @@ A stored receipt is verified per party, as in v1, and each party's report names 
 | ML-DSA-87 signature (`mlDsaSignature`, certificate and receipt) | 4,627 bytes | 6,170 characters | 6,170 |
 | Every other base64url field, v1 and v2 | at most 64 bytes, the ECDSA signature | at most 86 characters | 256, unchanged |
 
-**Derivation.** Unpadded base64url writes each 3 bytes as 4 characters and a final 1 or 2 bytes as 2 or 3. So 2,592 bytes, which is 3 times 864, are 4 times 864, or 3,456 characters. 4,627 bytes are 3 times 1,542 plus 1, so 4 times 1,542 plus 2, or 6,170 characters. Both match the lengths measured above.
+**Derivation.** Unpadded base64url writes each 3 bytes as 4 characters and a final 1 or 2 bytes as 2 or 3. So 2,592 bytes, which is 3 times 864, are 4 times 864, or 3,456 characters. 4,627 bytes are 3 times 1,542 plus 1, so 4 times 1,542 plus 2, or 6,170 characters.
 
 Each ML-DSA-87 bound is the one length a real value has, since ML-DSA-87 has one public key size and one signature size; the decoded byte length is still checked exactly after decoding, as for every other field. Raising the one bound to 6,170 for every field instead would admit a string 24 times longer in each hash, MAC, salt, nonce and coordinate field of the record and the partner frames, for nothing. The bounds apply where `MAX_BASE64URL_LENGTH` applies: the partner frames and the stored receipt. The ML-DSA-87 seed in an identity file is 32 bytes in 43 characters, and the identity file stays unbounded per field, as the operator's own document.
 
 ### Limits
 
-- **A verifier without ML-DSA-87 facing a dual block** cannot check that block fully: its verdict rests on P-256 alone and is held at `incomplete`.
-- **A party without ML-DSA-87 at the live step** adopts at first contact, or accepts by a succession, a dual certificate whose ML-DSA-87 self-signature it did not check, and writes a receipt whose ML-DSA-87 signatures it did not check. A partner can present a dual certificate whose ML-DSA-87 half does not verify. That is found later, when the receipt is verified with ML-DSA-87, and fails there.
-- **After a break of P-256**, anyone holding a public key can make ECDSA signatures under it. A v1 receipt, an ECDSA-only v2 receipt, and the ECDSA half of a dual receipt then prove nothing against a party able to break P-256. Only the ML-DSA-87 half of a dual block keeps its evidence, and only for a verifier offering ML-DSA-87.
+- **A verifier that cannot verify ML-DSA-87, facing a dual block,** cannot check that block fully: its verdict rests on P-256 alone and is held at `incomplete`.
+- **A party that cannot verify ML-DSA-87 at the live step** adopts at first contact, or accepts by a succession, a dual certificate whose ML-DSA-87 self-signature it did not check, and writes a receipt whose ML-DSA-87 signatures it did not check. A partner can present a dual certificate whose ML-DSA-87 half does not verify. That is found later, when the receipt is verified with ML-DSA-87, and fails there.
+- **After a break of P-256**, anyone holding a public key can make ECDSA signatures under it. A v1 receipt, an ECDSA-only v2 receipt, and the ECDSA half of a dual receipt then prove nothing against a party able to break P-256. Only the ML-DSA-87 half of a dual block keeps its evidence, and only for a verifier that verifies ML-DSA-87.
 - **A succession statement is as strong as the predecessor's P-256 key.** After a break of P-256, or with the predecessor's key stolen, a statement can be made for any successor, and it moves the pin of every partner still holding the predecessor's fingerprint. That pin was already open to the same holder, who could sign any receipt it accepted. One harm is new: once moved, the pin refuses the legitimate party as divergent until a re-invite or an edit replaces it.
 - **A partner whose build reads only v1 certificates** refuses a v2 certificate at the terms exchange as one the wire format does not admit. Below 1.0.0 partners upgrade together ([RELEASES.md](../RELEASES.md#compatibility-policy)).
-- **The ML-DSA-87 signing form is pinned by this document, not yet by a vector made outside `crypto.subtle`.** The development container's `openssl` command is OpenSSL 3.0.22, which has no ML-DSA, so the build's verify-only ML-DSA-87 vectors need another producer outside this codebase.
+- **The ML-DSA-87 signing form is pinned by this document, not yet by a vector made outside `crypto.subtle`.** A vector made through `crypto.subtle` cannot confirm the pure, empty-context form, so the build's verify-only ML-DSA-87 vectors need a producer outside this codebase ([which producers were tried](../notes/receipt-signing-fips-boundary.md#ml-dsa-87-through-cryptosubtle-measured-2026-12-11)).

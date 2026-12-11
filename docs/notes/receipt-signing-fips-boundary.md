@@ -342,6 +342,49 @@ The cost of the `openssl` leg is that regenerating the vectors needs the CLI on
 `PATH`; the generators say so in their headers, and the checked-in vectors are
 what the suites read.
 
+## ML-DSA-87 through `crypto.subtle`, measured 2026-12-11
+
+The v2 signing formats add an ML-DSA-87 signature beside the ECDSA one
+([SIGNED_RECEIPT.md](../spec/SIGNED_RECEIPT.md#signing-formats-v2-ml-dsa-87-beside-ecdsa-over-p-256)),
+whose sizes the spec states as FIPS 204 fixes them. This is the measurement
+behind the `crypto.subtle` behaviors that section relies on, taken on
+2026-12-11 in Node v26.15.0 (OpenSSL 3.5.10, default provider) with a probe
+script not kept in the repository:
+
+- `generateKey`, `sign` and `verify` pass for `ML-DSA-87`, and `verify`
+  returns false for a changed message and for a signature with one bit flipped.
+- The public key is 2,592 bytes: the `raw-public` export, and the decoded `pub`
+  member of the `jwk` export, whose `kty` is `AKP` and `alg` is `ML-DSA-87`.
+  The `spki` export is 2,614 bytes.
+- A signature is 4,627 bytes on every call. Three signatures over one message
+  under one key all differ, so signing is randomized, as ECDSA's is.
+- The private key's `jwk` export has a `priv` member of 32 bytes, the same
+  bytes as its `raw-seed` export. A key imported from either, not extractable,
+  signs for the same public key. A key generated not extractable refuses
+  `exportKey`, and `structuredClone` keeps it not extractable.
+- A signature made with no `context` member verifies under an empty `context`,
+  and the reverse; one made under a non-empty `context` does not verify without
+  it.
+- `node:crypto`'s `ml-dsa-87` key pair has the same sizes, and its signature
+  verifies through `crypto.subtle`.
+
+Both sizes equal FIPS 204's for ML-DSA-87. The 4,627-byte signature confirms
+the measurement of 2026-12-09 in Node v26.14.0 and Chromium 159
+([key-establishment-fips-boundary.md](key-establishment-fips-boundary.md#the-2026-12-09-pass-at-ml-kem-1024-and-ml-dsa-87));
+Chromium was not measured again on 2026-12-11.
+
+The other runtimes: Firefox 159.0 and Safari 26.6.2 refused ML-DSA-65 on
+2026-10-28 and have not been measured at ML-DSA-87, and the validated module of
+the `-fips` image lists no ML-DSA
+([key-establishment-fips-boundary.md](key-establishment-fips-boundary.md#ml-kem-and-ml-dsa-through-web-crypto-measured-2026-10-28)).
+None of these runs separated verifying from signing, which the spec's two
+probes do.
+
+No producer outside `crypto.subtle` was at hand for an ML-DSA-87 vector: the
+development container's `openssl` command is OpenSSL 3.0.22, which has no
+ML-DSA. A vector from `crypto.subtle` cannot confirm the pure, empty-context
+signing form, so that confirmation waits on another producer.
+
 ## Where the evidence comes from
 
 The certificate readings are [fips-provider-surface.md](fips-provider-surface.md)'s,
