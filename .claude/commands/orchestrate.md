@@ -22,6 +22,7 @@ Add it to the continuation brief's owner notes, never replacing what is there, s
 2. When a continuation brief exists, read the newest:
    the line `ls -t scratch | grep -m1 '^continuation-.*\.md$'` prints in the primary checkout, newest by modification time.
    A brief whose first line begins `Closed out`, as the follow-ups pass leaves it, is history: start from the board, and keep this session's brief in a new file.
+   A brief whose `Session:` line names a host session belongs to that session alone: the host session takes it by the day's note that launches it, and any other session passes over it to the next newest.
    Any other brief is this session's own, resumed after a compaction or a `/clear`: keep it, and enter the state it records, as that state's command sets out; with none recorded, the state is Working.
    A new brief is `scratch/continuation-<date -I>.md`, with the next letter added (`b`, `c`) when that name is taken.
    The session keeps three files under `scratch/`, the two beside the brief taking its date and letter:
@@ -44,6 +45,8 @@ Add it to the continuation brief's owner notes, never replacing what is there, s
   Delegate the writing: implementation and every fix, /assess-review's triage edits included, go to `implementer` spawns with self-contained briefs, each passing the model the tier test in `.claude/orchestration/ruleset.md`, Models and spawns, sets, and you edit nothing on any branch.
   Delegate the reading: exploration of an issue's surface goes to a spawn that returns a compact digest, so your own context holds diff stats, `fetch-issues.mjs` output and agent reports, and stays free for planning, decisions and analysis.
 - The owner delegates the task and review budgets to you: raise one when the raise delivers value to users or the product, recorded as `.claude/commands/assess-review.md`, Step 2, sets out.
-- For anything that needs resources outside the container -- Docker, the open internet -- stop and ask:
+- In the dev container, a candidate the shortlist tags `action: host-session` leaves this session's work:
+  seed its host session in the same session and give the owner the launch line as soon as the seed is written, never behind container work (`.claude/orchestration/host-handoff-brief.md`, Host orchestration sessions).
+- For a single step that needs resources outside the container -- Docker, the open internet -- stop and ask:
   the owner runs it or hands it to a host session (`CLAUDE.md`, Spawns and reports).
 - The rest -- working on as pull requests merge and across compactions, parking decisions, and the docket and follow-ups only on the owner's trigger -- is `.claude/orchestration/ruleset.md`, Session lifecycle.
