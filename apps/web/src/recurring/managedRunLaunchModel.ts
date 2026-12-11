@@ -69,6 +69,7 @@ import {
   TERMS_SHORTFALL_FAILURE_TITLE,
   TOO_LARGE_REMEDY,
   TOO_LARGE_SET_SOURCE,
+  TURN_PROVIDER_CREDENTIAL_FAILURE_TITLE,
   UNEXPLAINED_FAILURE_TITLE,
   partnerProtocolRefusalCopy,
   partnerProtocolRefusalMessage,
@@ -842,7 +843,7 @@ function recordedTurnProviderFailure(
       : `this exchange's ${TURN_PROVIDER_NAMES[provider]} TURN key`;
   return {
     kind: "turn-provider-credential",
-    title: "The last run could not use this exchange's TURN key",
+    title: TURN_PROVIDER_CREDENTIAL_FAILURE_TITLE,
     message:
       "The last run stopped before connecting to your partner: this browser " +
       `had no API token saved for ${key}, or the provider refused its key ` +

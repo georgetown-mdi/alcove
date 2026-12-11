@@ -526,6 +526,10 @@ sooner. One fires for each of these:
   identity, your partner did not sign, your partner's certificate was refused,
   or your partner holds a different fingerprint for you (see [An exchange that
   signs receipts](#an-exchange-that-signs-receipts)).
+- **A run could not get a TURN credential from Cloudflare**, because this
+  browser has no API token saved for the exchange's TURN key or Cloudflare
+  refused the token or key id (see [A Cloudflare TURN
+  key](#a-cloudflare-turn-key)).
 - **Your partner could not save the new secret** that this device saved. While
   this device keeps the earlier secret your partner still holds, the next run
   can still reach them; a fresh invitation is the step if runs keep missing
@@ -541,7 +545,7 @@ sooner. One fires for each of these:
   confirmation (see [Telling a desync from an
   attack](#telling-a-desync-from-an-attack)).
 
-The nine conditions from your partner's terms change to the protocol failure recur
+The ten conditions from your partner's terms change to the protocol failure recur
 at every window until you act, or, for your partner's failed save, leave every
 window unable to reach your partner, so none is offered as retryable. Nor is
 your partner's run stopping as matching started: you both make sure you run the

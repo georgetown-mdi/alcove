@@ -379,6 +379,11 @@ export function signingIdentityMissingMessage(
 export const RECORDED_SIGNING_IDENTITY_MISSING_TITLE =
   "This browser did not hold the signing identity";
 
+/** The title of a recorded run that could not mint from the exchange's
+ * provider TURN key: no token saved, or the token or key id refused. */
+export const TURN_PROVIDER_CREDENTIAL_FAILURE_TITLE =
+  "The last run could not use this exchange's TURN key";
+
 /**
  * Why such a run stopped, read back from the record, which keeps no
  * fingerprint from the run: the setting may have changed since, so the copy

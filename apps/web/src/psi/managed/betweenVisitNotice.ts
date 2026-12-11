@@ -2,8 +2,9 @@
  * What the installed app runtime tells the operator between visits, derived from
  * the run bookkeeping the next visit's surfaces read: the window's disposition,
  * the record's `lastRun` and `consecutiveMisses`, the local backup marker, and the
- * failure tier those resolve to. Seven moments earn a notification and everything
- * else stays quiet (docs/MANAGED_EXCHANGE.md, "The between-visit notification").
+ * failure tier those resolve to. The moments docs/MANAGED_EXCHANGE.md lists
+ * under "The between-visit notification" earn a notification and everything
+ * else stays quiet.
  *
  * Pure, and a reader only: it writes nothing, keeps no status of its own, and can
  * report no state the next visit cannot. A moment with nothing to say returns
@@ -13,13 +14,16 @@
  * fires. A tag naming one occurrence -- a run that just finished, a window that
  * just passed -- differs at every occurrence, so each fires once; a tag naming a
  * STANDING state -- repeated misses, an input the runs cannot use, a refused
- * disclosure, a set too large to send, an unverified partner, an answer that
- * holds the schedule -- is the same string while that state stands, so the
+ * disclosure, a set too large to send, a missing or refused TURN key token, an
+ * unverified partner, an answer that holds the schedule -- is the same string while that state stands, so the
  * second window that meets it says nothing further
  * ({@link ./managedScheduleRuntime.ts} holds the comparison).
  */
 
-import { PARTNER_STOPPED_AT_MATCHING_REMEDY } from "@alcove/core";
+import {
+  PARTNER_STOPPED_AT_MATCHING_REMEDY,
+  TURN_PROVIDER_NAMES,
+} from "@alcove/core";
 
 import { dateTimeLabel } from "../formatting";
 
@@ -69,6 +73,7 @@ import {
   TERMS_SHORTFALL_FAILURE_TITLE,
   TOO_LARGE_REMEDY,
   TOO_LARGE_SET_SOURCE,
+  TURN_PROVIDER_CREDENTIAL_FAILURE_TITLE,
   UNEXPLAINED_FAILURE_TITLE,
   refusedPartnerCertificateRemedy,
   repeatedMissCoordination,
@@ -108,6 +113,7 @@ export type BetweenVisitNoticeKind =
   | "refused-partner-certificate"
   | "partner-stopped-signing"
   | "signing-identity-missing"
+  | "turn-provider-credential"
   | "partner-protocol-refusal"
   | "partner-stop-at-matching-start"
   | "terms-change"
@@ -172,6 +178,7 @@ const NOTICE_TITLES: Record<
   "refused-partner-certificate": REFUSED_PARTNER_CERTIFICATE_TITLE,
   "partner-stopped-signing": PARTNER_STOPPED_SIGNING_TITLE,
   "signing-identity-missing": RECORDED_SIGNING_IDENTITY_MISSING_TITLE,
+  "turn-provider-credential": TURN_PROVIDER_CREDENTIAL_FAILURE_TITLE,
   "partner-protocol-refusal": PARTNER_PROTOCOL_REFUSAL_TITLE,
   "partner-stop-at-matching-start": PARTNER_STOP_AT_MATCHING_START_TITLE,
   unexplained: UNEXPLAINED_FAILURE_TITLE,
@@ -192,6 +199,7 @@ const NOTIFIED_FAILURE_TIERS: ReadonlySet<ManagedFailureTier> = new Set([
   "refused-partner-certificate",
   "partner-stopped-signing",
   "signing-identity-missing",
+  "turn-provider-credential",
   "partner-protocol-refusal",
   "partner-stop-at-matching-start",
   "unexplained",
@@ -491,6 +499,25 @@ function failureNotice(
         "identities' on the home page.",
       tag: noticeTag(record.id, "signing-identity-missing"),
     };
+  if (tier === "turn-provider-credential") {
+    const provider = record.ownRelay?.provider?.provider;
+    const from =
+      provider === undefined
+        ? "the relay provider"
+        : TURN_PROVIDER_NAMES[provider];
+    return {
+      kind: "turn-provider-credential",
+      title: NOTICE_TITLES["turn-provider-credential"],
+      body:
+        `${name} stopped before connecting: it could not get a TURN ` +
+        `credential from ${from}, because this browser has no API token ` +
+        `saved for the exchange's TURN key or ${from} refused the token or ` +
+        "key id. Later windows stop the same way. Open this app and set or " +
+        "check the key id and API token under Connection settings on the " +
+        "exchange's page.",
+      tag: noticeTag(record.id, "turn-provider-credential"),
+    };
+  }
   if (tier === "partner-protocol-refusal")
     return {
       kind: "partner-protocol-refusal",

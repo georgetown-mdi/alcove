@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { getLogger } from "@alcove/core";
 
+import { providerTurnMintError } from "../../../src/psi/transport/providerTurn.js";
 import { raiseBetweenVisitNotices } from "../../../src/psi/managed/managedScheduleRuntime.js";
+import { rerunFailureLastRun } from "../../../src/psi/managed/managedRun.js";
 
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
@@ -13,6 +15,11 @@ import type { BetweenVisitNotice } from "../../../src/psi/managed/betweenVisitNo
 import type { BetweenVisitNoticeSeams } from "../../../src/psi/managed/managedScheduleRuntime.js";
 import type { ManagedLocalState } from "../../../src/psi/managed/managedLocalStateShape.js";
 import type { ManagedScheduleTickEntry } from "../../../src/psi/managed/managedScheduleRunner.js";
+
+/** A mint outcome that fails the run. */
+type TurnProviderMintFailedOutcome = Parameters<
+  typeof providerTurnMintError
+>[1];
 
 /**
  * What the runtime raises across its wakes: one notification per occurrence, one
@@ -192,6 +199,72 @@ describe("raiseBetweenVisitNotices: one notification per occurrence", () => {
       "input",
       "input",
     ]);
+  });
+});
+
+describe("raiseBetweenVisitNotices: a Cloudflare TURN key the runs cannot mint from", () => {
+  const ownRelay = {
+    turn: [],
+    stun: [],
+    provider: {
+      provider: "cloudflare" as const,
+      keyId: "0123456789abcdef0123456789abcdef",
+    },
+  };
+
+  /** The record as a window's bookkeeping leaves it after a mint failure
+   * at `at`, stamped by the run's own classifier. */
+  function afterMint(outcome: TurnProviderMintFailedOutcome, at: string) {
+    const lastRun = rerunFailureLastRun(
+      providerTurnMintError("cloudflare", outcome),
+      Date.parse(at),
+      false,
+      false,
+    );
+    return record({ ownRelay, ...(lastRun !== undefined && { lastRun }) });
+  }
+
+  test("a missing token is announced at the first window and not again while it stands", async () => {
+    const boundary = notifier();
+    const failed = [entry({ disposition: "failed" })];
+
+    boundary.store(afterMint({ kind: "no-token" }, RUN_AT));
+    await raiseBetweenVisitNotices(failed, announced, boundary.seams);
+    boundary.store(afterMint({ kind: "no-token" }, "2026-07-15T09:00:00.000Z"));
+    await raiseBetweenVisitNotices(failed, announced, boundary.seams);
+
+    expect(boundary.shown.map((notice) => notice.kind)).toEqual([
+      "turn-provider-credential",
+    ]);
+  });
+
+  test("a refused token is announced once too", async () => {
+    const boundary = notifier();
+    const failed = [entry({ disposition: "failed" })];
+
+    boundary.store(afterMint({ kind: "refused", status: 401 }, RUN_AT));
+    await raiseBetweenVisitNotices(failed, announced, boundary.seams);
+    boundary.store(
+      afterMint({ kind: "refused", status: 403 }, "2026-07-15T09:00:00.000Z"),
+    );
+    await raiseBetweenVisitNotices(failed, announced, boundary.seams);
+
+    expect(boundary.shown.map((notice) => notice.kind)).toEqual([
+      "turn-provider-credential",
+    ]);
+  });
+
+  test("a provider answering 503 is a transport failure and raises nothing", async () => {
+    const boundary = notifier();
+
+    boundary.store(afterMint({ kind: "refused", status: 503 }, RUN_AT));
+    await raiseBetweenVisitNotices(
+      [entry({ disposition: "failed" })],
+      announced,
+      boundary.seams,
+    );
+
+    expect(boundary.shown).toEqual([]);
   });
 });
 
