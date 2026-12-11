@@ -3181,9 +3181,9 @@ export class JobManager {
    * Write the steps' edits into an opened webrtc configuration's file by
    * running `alcove config set` on it, as
    * {@link saveOpenedConfigurationSettings} does for sftp and filedrop, with
-   * its refusals: the terms, metadata, and cleaning through `--terms-file`, and
-   * each own setting the hand-back states otherwise than the file
-   * ({@link handBackSettings}). A signed save of a file that names no
+   * its refusals: the terms, metadata, and cleaning through `--terms-file`
+   * where the hand-back states terms, and each own setting the hand-back
+   * states otherwise than the file ({@link handBackSettings}). A signed save of a file that names no
    * identity file, or the hand-off's placeholder, also writes the path
    * `signing.identityLocation` resolves to, which the command refuses over
    * the placeholder. The partner's pin is never written.
@@ -3202,11 +3202,15 @@ export class JobManager {
       return {
         kind: "run",
         settings: handBackSettings(handBack, document),
-        terms: {
-          linkageTerms,
-          metadata: metadata ?? null,
-          standardization: standardization ?? null,
-        },
+        ...(linkageTerms !== undefined
+          ? {
+              terms: {
+                linkageTerms,
+                metadata: metadata ?? null,
+                standardization: standardization ?? null,
+              },
+            }
+          : {}),
         ...(handBack.signing.mode === "certificate" &&
         inPlaceSigningIdentityFile(document) === undefined
           ? {

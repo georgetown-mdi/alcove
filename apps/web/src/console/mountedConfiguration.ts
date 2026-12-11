@@ -1,6 +1,9 @@
 import { sanitizeForDisplay } from "@alcove/core";
 
-import { SAVE_AND_MAKE_TERMS_UPDATE_STEP } from "@psi/termsUpdateLabels";
+import {
+  SAVE_AND_MAKE_TERMS_UPDATE_LABEL,
+  SAVE_AND_MAKE_TERMS_UPDATE_STEP,
+} from "@psi/termsUpdateLabels";
 import { runsInPlace } from "@jobContract/intentSchemas";
 
 import {
@@ -784,6 +787,14 @@ export const CONFIGURATION_SAVED =
 export const CONFIGURATION_ALREADY_SAVED =
   "The alcove.yaml in your working folder already holds these settings, so " +
   "nothing was written. Run it with Alcove on the command line.";
+
+/** What the review step adds after the saved line where a plain Save of a
+ * configuration whose run is withheld left the steps' edited terms out of the
+ * file. */
+export const CONFIGURATION_TERMS_NOT_SAVED =
+  "Your changes to the terms were not saved. To change them, fix the " +
+  `.alcove.key problem shown on this step, open alcove.yaml again and choose ${SAVE_AND_MAKE_TERMS_UPDATE_LABEL}, ` +
+  "or edit alcove.yaml.";
 
 /** What the review step says once an sftp or shared-folder configuration's
  * settings are written. */

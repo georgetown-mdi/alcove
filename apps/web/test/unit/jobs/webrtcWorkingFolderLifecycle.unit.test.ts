@@ -1407,6 +1407,34 @@ describe("a run of the webrtc configuration the operator opened", () => {
     });
   });
 
+  test("a save that states no terms writes the own settings and gives alcove config set no terms file", async () => {
+    const record = configSetRecordFile();
+    const { manager, dataRoot } = await opened({
+      STUB_CONFIG_SET_RECORD_FILE: record,
+    });
+    await manager.handBackOpenedConfiguration({
+      csvDelimiter: ";",
+      signing: { mode: "none" },
+    });
+    const { argv, terms } = configSetRecord(record);
+    expect(argv).toEqual([
+      "config",
+      "set",
+      `--config-file=${configPathIn(dataRoot)}`,
+      "--csv-delimiter=;",
+    ]);
+    expect(terms).toBeUndefined();
+  });
+
+  test("a save that states no terms and changes no setting runs nothing", async () => {
+    const record = configSetRecordFile();
+    const { manager } = await opened({ STUB_CONFIG_SET_RECORD_FILE: record });
+    expect(
+      await manager.handBackOpenedConfiguration({ signing: { mode: "none" } }),
+    ).toEqual({ kind: "unchanged" });
+    expect(fs.existsSync(record)).toBe(false);
+  });
+
   test("a save over a filedrop configuration is refused, running nothing", async () => {
     const record = configSetRecordFile();
     const { manager, dataRoot } = await managerFor({

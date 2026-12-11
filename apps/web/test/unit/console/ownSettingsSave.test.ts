@@ -11,6 +11,7 @@ import {
 import {
   changedOwnSettings,
   openedOwnSettings,
+  ownChoiceFields,
   ownSettings,
   ownSettingsHeld,
 } from "@console/configurationHandBack";
@@ -331,6 +332,69 @@ describe("choices the file states under terms that narrow them away", () => {
     const written = withSettings(document, sent);
     expect(written.includeOwnColumns).toBe("all");
     expect(written.includeMatchingKey).toBe(true);
+  });
+});
+
+describe("a save narrows the choices to the terms the file holds after it", () => {
+  const actionable = getDefaultLinkageTerms("County Health");
+  const countOnly = { ...actionable, algorithm: "psi-c" as const };
+
+  /** What a save sends for the choices the steps hold over `stepsTerms`,
+   * against the file `document` opened. */
+  function sentBy(
+    document: DisclosedExchangeDocument,
+    stepsTerms: typeof actionable,
+    sendsTerms: boolean,
+    choices: { includeOwnColumns: "all"; includeMatchingKey: true },
+  ): JobConfigurationSettings {
+    const opened = authoringStateFromDocument(document);
+    const fields = ownChoiceFields({
+      draft: choices,
+      sendsTerms,
+      stepsTerms,
+      fileTerms: opened.linkageTerms,
+    });
+    return changedOwnSettings(
+      openedOwnSettings(opened)!,
+      ownSettings({
+        ...draftsOf(opened),
+        includeOwnColumns: fields?.includeOwnColumns,
+        includeMatchingKey: fields?.includeMatchingKey,
+      }),
+    );
+  }
+
+  const held = filedropDocument({
+    includeOwnColumns: "all",
+    includeMatchingKey: true,
+  });
+  const choices = {
+    includeOwnColumns: "all",
+    includeMatchingKey: true,
+  } as const;
+
+  test("a plain save after the steps remove what the file's terms hold keeps both choices", () => {
+    expect(sentBy(held, countOnly, false, choices)).toEqual({});
+  });
+
+  test("a save that sends the terms drops them with the steps' terms", () => {
+    expect(sentBy(held, countOnly, true, choices)).toEqual({
+      includeOwnColumns: null,
+      includeMatchingKey: null,
+    });
+  });
+
+  test("a plain save after the steps add what the file's terms do not hold sends no choice", () => {
+    const narrowed = filedropDocument({ linkageTerms: countOnly });
+    expect(sentBy(narrowed, actionable, false, choices)).toEqual({});
+  });
+
+  test("a save that sends the terms sends the choice the steps' terms admit", () => {
+    const narrowed = filedropDocument({ linkageTerms: countOnly });
+    expect(sentBy(narrowed, actionable, true, choices)).toEqual({
+      includeOwnColumns: "all",
+      includeMatchingKey: true,
+    });
   });
 });
 

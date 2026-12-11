@@ -36,10 +36,7 @@ import { cliMessageSentence } from "@console/consoleInvitationModel";
 import { runDiagnosticsProblems } from "@psi/runDiagnosticsModel";
 
 import {
-  CONFIG_EXCHANGE_FILES,
-  exchangeFilesProblems,
-} from "@console/exchangeFilesModel";
-import {
+  CONFIGURATION_TERMS_NOT_SAVED,
   CONVERT_CONFIGURATION_LABEL,
   OPENED_ALLOWED_RELAYS_ONLY,
   OPENED_EXCHANGE_CONTINUES,
@@ -51,6 +48,10 @@ import {
   START_OPENED_EXCHANGE_LABEL,
   configurationSavedLine,
 } from "@console/mountedConfiguration";
+import {
+  CONFIG_EXCHANGE_FILES,
+  exchangeFilesProblems,
+} from "@console/exchangeFilesModel";
 import {
   COORDINATION_SERVER_LOADING,
   COORDINATION_SERVER_MISSING,
@@ -184,6 +185,7 @@ export function ReviewCreateSection({
   configurationSave,
   onSaveConfiguration,
   savesOwnSettings = false,
+  termsNotSaved = false,
   configurationSaveHeld = false,
   onReopenConfiguration,
   conversion,
@@ -321,6 +323,9 @@ export function ReviewCreateSection({
   /** The save writes an sftp or filedrop configuration's own settings through
    * `alcove config set`, which its saved copy states. */
   savesOwnSettings?: boolean;
+  /** The steps hold terms the opened file does not, and the save leaves them
+   * out: a written save says so after its saved line. */
+  termsNotSaved?: boolean;
   /** The save cannot be sent yet: the steps hold a setting it cannot write,
    * which its card reports as a problem, or the edited-terms warning's own
    * save is running. */
@@ -918,7 +923,8 @@ export function ReviewCreateSection({
             }
           >
             {configurationSave?.status === "saved"
-              ? configurationSavedLine(configurationSave, savesOwnSettings)
+              ? configurationSavedLine(configurationSave, savesOwnSettings) +
+                (termsNotSaved ? ` ${CONFIGURATION_TERMS_NOT_SAVED}` : "")
               : configurationSave?.status === "failed"
                 ? sanitizeForDisplay(configurationSave.message) +
                   (configurationSave.cliMessage !== undefined

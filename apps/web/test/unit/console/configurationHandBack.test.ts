@@ -1,11 +1,15 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  configurationHandBack,
+  handBackWithoutTerms,
+  ownChoiceFields,
+} from "@console/configurationHandBack";
+import {
   editorFromCsv,
   editorWithIncludeMatchingKey,
   editorWithIncludeOwnColumns,
 } from "@psi/inviterEditor";
-import { configurationHandBack } from "@console/configurationHandBack";
 import { jobConfigurationHandBackSchema } from "@jobContract/intentSchemas";
 import { reviewValidation } from "@psi/inviterModel";
 
@@ -62,6 +66,124 @@ describe("the hand-back the review step sends", () => {
     expect(jobConfigurationHandBackSchema.safeParse(handBack).success).toBe(
       true,
     );
+  });
+
+  test("a plain Save sends no terms, metadata or cleaning, and keeps every own setting", () => {
+    const editor = editorWithIncludeOwnColumns(
+      editorFromCsv("County Health", acquired()),
+      "all",
+    );
+    const full = configurationHandBack({
+      editor,
+      terms: reviewed(editor),
+      csvDelimiter: "|",
+      receipts: { ...RECEIPTS_DEFAULT, retentionDisposition: "Keep a year" },
+    });
+    expect(full.linkageTerms).toBeDefined();
+    const plain = handBackWithoutTerms(full);
+    expect(plain).not.toHaveProperty("linkageTerms");
+    expect(plain).not.toHaveProperty("metadata");
+    expect(plain).not.toHaveProperty("standardization");
+    expect(plain.includeOwnColumns).toBe(full.includeOwnColumns);
+    expect(plain.csvDelimiter).toBe("|");
+    expect(plain.retentionDisposition).toBe("Keep a year");
+    expect(plain.signing).toEqual({ mode: "none" });
+    expect(jobConfigurationHandBackSchema.safeParse(plain).success).toBe(true);
+  });
+
+  describe("own choices narrowed to the terms the file holds after the save", () => {
+    const base = editorFromCsv("County Health", acquired());
+    const fileTerms = reviewed(base);
+    const countOnly = { ...fileTerms, algorithm: "psi-c" as const };
+    const chosen = editorWithIncludeMatchingKey(
+      editorWithIncludeOwnColumns(base, "all"),
+      true,
+    );
+
+    function plainSave(stepsTerms: typeof fileTerms, held: typeof fileTerms) {
+      const full = configurationHandBack({
+        editor: chosen,
+        terms: stepsTerms,
+        csvDelimiter: undefined,
+        receipts: RECEIPTS_DEFAULT,
+      });
+      return handBackWithoutTerms(
+        full,
+        ownChoiceFields({
+          draft: chosen.draft,
+          sendsTerms: false,
+          stepsTerms,
+          fileTerms: held,
+        }),
+      );
+    }
+
+    test("a plain Save after the steps remove what the file's terms hold keeps both choices", () => {
+      const plain = plainSave(countOnly, fileTerms);
+      expect(plain.includeOwnColumns).toBe("all");
+      expect(plain.includeMatchingKey).toBe(true);
+      expect(jobConfigurationHandBackSchema.safeParse(plain).success).toBe(
+        true,
+      );
+    });
+
+    test("a plain Save after the steps add what the file's terms do not hold sends no choice", () => {
+      const plain = plainSave(fileTerms, countOnly);
+      expect(plain).not.toHaveProperty("includeOwnColumns");
+      expect(plain).not.toHaveProperty("includeMatchingKey");
+    });
+
+    test("a save that sends the terms narrows against the steps' terms", () => {
+      expect(
+        ownChoiceFields({
+          draft: chosen.draft,
+          sendsTerms: true,
+          stepsTerms: countOnly,
+          fileTerms,
+        }),
+      ).toEqual({});
+      expect(
+        ownChoiceFields({
+          draft: chosen.draft,
+          sendsTerms: true,
+          stepsTerms: fileTerms,
+          fileTerms: countOnly,
+        }),
+      ).toEqual({ includeOwnColumns: "all", includeMatchingKey: true });
+    });
+
+    test("states no choices where the terms to narrow against are unknown", () => {
+      expect(
+        ownChoiceFields({
+          draft: chosen.draft,
+          sendsTerms: false,
+          stepsTerms: fileTerms,
+          fileTerms: undefined,
+        }),
+      ).toBeUndefined();
+    });
+  });
+
+  test("the body admits metadata or cleaning only beside terms", () => {
+    const editor = editorFromCsv("County Health", acquired());
+    const full = configurationHandBack({
+      editor,
+      terms: reviewed(editor),
+      csvDelimiter: undefined,
+      receipts: RECEIPTS_DEFAULT,
+    });
+    expect(
+      jobConfigurationHandBackSchema.safeParse({
+        ...handBackWithoutTerms(full),
+        metadata: [],
+      }).success,
+    ).toBe(false);
+    expect(
+      jobConfigurationHandBackSchema.safeParse({
+        ...handBackWithoutTerms(full),
+        standardization: [],
+      }).success,
+    ).toBe(false);
   });
 
   test("narrows the own-column choice to the terms, as a mint does", () => {
