@@ -6,7 +6,7 @@
 // asks a stand-in TokenReview endpoint (docs/TESTING.md, The Vault key store).
 
 import { serializeKeyFile, UsageError } from "@alcove/core";
-import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import {
   KeyStoreWriteConflictError,
@@ -15,25 +15,12 @@ import {
 import { exitCodeForError } from "../../src/util/exit";
 import { vaultKeyStore } from "../../src/vaultKeyStore";
 import { fakeVault, type VaultServer } from "../fakeVault";
-import { openBaoVault, type OpenBaoVault } from "../openBaoVault";
+import { describeAgainstOpenBao } from "../openBaoVault";
 
 const SECRET_A = "A".repeat(42) + "A";
 const SECRET_B = "B".repeat(42) + "A";
 const SECRET_C = "C".repeat(42) + "A";
 const ROLE = "alcove-agency-b";
-
-const OPEN_BAO_ADDRESS = process.env.ALCOVE_OPENBAO_ADDRESS ?? "";
-const OPEN_BAO_TOKEN = process.env.ALCOVE_OPENBAO_TOKEN ?? "";
-if (process.env.ALCOVE_REQUIRE_OPENBAO === "1" && OPEN_BAO_ADDRESS === "")
-  throw new Error(
-    "ALCOVE_REQUIRE_OPENBAO=1 but ALCOVE_OPENBAO_ADDRESS is unset: the " +
-      "OpenBao tests would skip. Name the dev server's address.",
-  );
-if (OPEN_BAO_ADDRESS !== "" && OPEN_BAO_TOKEN === "")
-  throw new Error(
-    "ALCOVE_OPENBAO_ADDRESS is set but ALCOVE_OPENBAO_TOKEN is not. Name " +
-      "the dev server's root token.",
-  );
 
 const locationOf = (server: VaultServer) =>
   `the Vault secret secret/${server.path} at ${server.address}`;
@@ -346,22 +333,7 @@ describe("against the fake server", () => {
   vaultServerTests(() => fakeVault());
 });
 
-describe.skipIf(OPEN_BAO_ADDRESS === "")(
-  "against an OpenBao dev server (ALCOVE_OPENBAO_ADDRESS)",
-  () => {
-    let openBao: OpenBaoVault | undefined;
-    beforeAll(async () => {
-      openBao = await openBaoVault(OPEN_BAO_ADDRESS, OPEN_BAO_TOKEN);
-    });
-    afterAll(async () => {
-      await openBao?.close();
-    });
-    vaultServerTests(() => {
-      if (openBao === undefined) throw new Error("OpenBao setup did not run");
-      return openBao.connect();
-    });
-  },
-);
+describeAgainstOpenBao(vaultServerTests);
 
 const ADDRESS = "https://vault.example.org:8200";
 const LOCATION = `the Vault secret secret/alcove/agency-b at ${ADDRESS}`;

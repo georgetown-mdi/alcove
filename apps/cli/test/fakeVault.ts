@@ -5,11 +5,11 @@
 // a check-and-set naming a version other than the current one is a 400 with
 // the engine's own error text, and a request made with an expired, revoked or
 // unknown token is a 403 "permission denied", as is one the policy denies.
-// The tests vaultKeyStore.test.ts runs on both hold it to a real server
-// (openBaoVault.ts).
-// Its answer to `sys/capabilities-self` is not measured against a real
-// server: the capabilities of each path asked, under `data`, as Vault's API
-// documentation describes it.
+// The tests vaultKeyStore.test.ts and doctorKeyStore.test.ts run on both hold
+// it to a real server (openBaoVault.ts), including its answer to
+// `sys/capabilities-self`: the capabilities of each path asked, under `data`.
+// Not measured: a HashiCorp Vault server, and the capability a write to a
+// deleted secret needs, which the fake does not check.
 
 /** One request a server under test answered. */
 export interface FakeVaultRequest {
@@ -29,6 +29,8 @@ export interface VaultServer {
   address: string;
   /** The secret's path under the `secret` mount. */
   path: string;
+  /** The Kubernetes auth role a key store config names. */
+  readonly role: string;
   /** Two service account tokens the role accepts, the second a rotated one. */
   serviceAccountTokens: readonly [string, string];
   /** The fetch a key store reaches the server with, recording each request. */
@@ -42,6 +44,11 @@ export interface VaultServer {
   deleteCurrent(): Promise<void> | void;
   /** End every token issued so far; the next sign-in issues a new one. */
   expireTokens(): Promise<void> | void;
+  /**
+   * Grant exactly `capabilities` on the secret's path to the sign-ins
+   * {@link role} makes after this call.
+   */
+  setCapabilities(capabilities: string[]): Promise<void> | void;
 }
 
 /** What a test sets on, and reads off, a {@link fakeVault}. */
@@ -158,6 +165,7 @@ export function fakeVault(
   return {
     address: "https://vault.example.org:8200",
     path,
+    role,
     serviceAccountTokens: [
       "eyJfake-service-account-token-for-tests",
       "eyJfake-rotated-service-account-token-for-tests",

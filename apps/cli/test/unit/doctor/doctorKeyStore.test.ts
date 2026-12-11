@@ -1,9 +1,14 @@
+// The tests under "against" run on the fake server (fakeVault.ts) and, with
+// ALCOVE_OPENBAO_ADDRESS set, on a real OpenBao dev server (openBaoVault.ts);
+// ALCOVE_REQUIRE_OPENBAO=1 fails the file rather than skip them. The rest need
+// answers a dev server cannot be made to give, and run on the fake alone.
+
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
 import { serializeKeyFile, UsageError } from "@alcove/core";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
 
 import {
@@ -19,34 +24,36 @@ import {
   type DoctorReport,
 } from "../../../src/doctor/verdict";
 import { vaultKeyStore } from "../../../src/vaultKeyStore";
-import { fakeVault, type FakeVault } from "../../fakeVault";
+import { fakeVault, type VaultServer } from "../../fakeVault";
 import {
   argv,
   captureStdio,
   snapshotDiagnosticSinkAndLevel,
 } from "../../loggingTestSupport";
+import { describeAgainstOpenBao } from "../../openBaoVault";
 
 snapshotDiagnosticSinkAndLevel();
 
 const SECRET = "A".repeat(42) + "A";
 const SERVICE_ACCOUNT_TOKEN = "eyJfake-service-account-token-for-doctor";
-const CLIENT_TOKEN = "fake-vault-client-token";
 const ADDRESS = "https://vault.example.org:8200";
-const LOCATION = `the Vault secret secret/alcove/agency-b at ${ADDRESS}`;
-const POLICY_PATH = "secret/data/alcove/agency-b";
-const SECRET_PATH = `/v1/${POLICY_PATH}`;
 
-function storeOn(server: FakeVault, role = "alcove-agency-b") {
+const locationOf = (server: VaultServer) =>
+  `the Vault secret secret/${server.path} at ${server.address}`;
+
+const policyPathOf = (server: VaultServer) => `secret/data/${server.path}`;
+
+function storeOn(server: VaultServer, role = server.role) {
   return vaultKeyStore(
     {
       backend: "vault",
-      address: ADDRESS,
-      path: "alcove/agency-b",
+      address: server.address,
+      path: server.path,
       auth: { method: "kubernetes", role },
     },
     {
       fetch: server.fetch,
-      readServiceAccountToken: () => SERVICE_ACCOUNT_TOKEN,
+      readServiceAccountToken: () => server.serviceAccountTokens[0],
     },
   );
 }
@@ -57,47 +64,140 @@ const statuses = (report: DoctorReport) =>
 const checkOf = (report: DoctorReport, id: string) =>
   report.checks.find((check) => check.id === id);
 
-const writesToSecret = (server: FakeVault) =>
+const writesToSecret = (server: VaultServer) =>
   server.requests.filter(
-    (request) => request.method === "POST" && request.path === SECRET_PATH,
+    (request) =>
+      request.method === "POST" &&
+      request.path === `/v1/${policyPathOf(server)}`,
   );
 
-function expectNoCredentialShown(report: DoctorReport): void {
+function expectNoCredentialShown(
+  report: DoctorReport,
+  server: VaultServer,
+): void {
   const rendered = [verdictJson(report), ...verdictLines(report)].join("\n");
-  for (const value of [SERVICE_ACCOUNT_TOKEN, CLIENT_TOKEN, SECRET])
+  const clientTokens = server.requests
+    .map((request) => request.headers["X-Vault-Token"])
+    .filter((token) => token !== undefined);
+  for (const value of [server.serviceAccountTokens[0], ...clientTokens, SECRET])
     expect(rendered).not.toContain(value);
 }
 
-test("a pass signs in, reads the secret and asks Vault about the update a rotation makes, writing nothing", async () => {
-  const server = fakeVault();
-  const stored = serializeKeyFile({ sharedSecret: SECRET });
-  server.seed(stored);
+async function deletedSecret(server: VaultServer): Promise<VaultServer> {
+  await server.seed(serializeKeyFile({ sharedSecret: SECRET }));
+  await server.deleteCurrent();
+  return server;
+}
 
-  const report = await runKeyStoreChecks(storeOn(server));
+function keyStoreServerTests(connect: () => VaultServer) {
+  test("a pass signs in, reads the secret and asks Vault about the update a rotation makes, writing nothing", async () => {
+    const server = connect();
+    await server.setCapabilities(["read", "update"]);
+    const stored = serializeKeyFile({ sharedSecret: SECRET });
+    await server.seed(stored);
 
-  expect(report.mode).toBe("key-store");
-  expect(statuses(report)).toEqual([
-    ["sign_in", "ok"],
-    ["read", "ok"],
-    ["write_permission", "ok"],
-  ]);
-  expect(overallOf(report)).toBe("ok");
-  expect(checkOf(report, "read")?.summary).toBe(`read the key in ${LOCATION}.`);
-  expect(checkOf(report, "write_permission")?.summary).toBe(
-    `Vault grants update on ${POLICY_PATH}; nothing was written.`,
-  );
-  expect(
-    server.requests.map((request) => [request.method, request.path]),
-  ).toEqual([
-    ["POST", "/v1/auth/kubernetes/login"],
-    ["GET", SECRET_PATH],
-    ["POST", "/v1/sys/capabilities-self"],
-  ]);
-  expect(server.requests[2]?.body).toEqual({ paths: [POLICY_PATH] });
-  expect(writesToSecret(server)).toEqual([]);
-  expect(server.stored()).toBe(stored);
-  expectNoCredentialShown(report);
+    const report = await runKeyStoreChecks(storeOn(server));
+
+    expect(report.mode).toBe("key-store");
+    expect(statuses(report)).toEqual([
+      ["sign_in", "ok"],
+      ["read", "ok"],
+      ["write_permission", "ok"],
+    ]);
+    expect(overallOf(report)).toBe("ok");
+    expect(checkOf(report, "read")?.summary).toBe(
+      `read the key in ${locationOf(server)}.`,
+    );
+    expect(checkOf(report, "write_permission")?.summary).toBe(
+      `Vault grants update on ${policyPathOf(server)}; nothing was written.`,
+    );
+    expect(
+      server.requests.map((request) => [request.method, request.path]),
+    ).toEqual([
+      ["POST", "/v1/auth/kubernetes/login"],
+      ["GET", `/v1/${policyPathOf(server)}`],
+      ["POST", "/v1/sys/capabilities-self"],
+    ]);
+    expect(server.requests[2]?.body).toEqual({
+      paths: [policyPathOf(server)],
+    });
+    expect(writesToSecret(server)).toEqual([]);
+    expect(await server.stored()).toBe(stored);
+    expectNoCredentialShown(report, server);
+  });
+
+  test("a policy that does not allow the update fails the write permission and names the path to grant it on", async () => {
+    const server = connect();
+    await server.setCapabilities(["read"]);
+    await server.seed(serializeKeyFile({ sharedSecret: SECRET }));
+
+    const report = await runKeyStoreChecks(storeOn(server));
+
+    expect(statuses(report)).toEqual([
+      ["sign_in", "ok"],
+      ["read", "ok"],
+      ["write_permission", "fail"],
+    ]);
+    const write = checkOf(report, "write_permission");
+    expect(write?.summary).toBe(
+      `Vault does not grant update on ${policyPathOf(server)}.`,
+    );
+    expect(write?.meaning).toBe(
+      "the Vault policy does not allow the update a run makes when it " +
+        "stores the rotated key.",
+    );
+    expect(write?.action).toBe(
+      `Add update to the policy's capabilities on ${policyPathOf(server)}, ` +
+        "then run this check again.",
+    );
+    expect(writesToSecret(server)).toEqual([]);
+    expect(verdictJson(report)).toContain('"mode":"key-store"');
+  });
+
+  test("a missing secret, never written or deleted, fails the read as holding no key, and the write permission asks for the create that stores the first key", async () => {
+    for (const server of [connect(), await deletedSecret(connect())]) {
+      await server.setCapabilities(["create", "read", "update"]);
+
+      const report = await runKeyStoreChecks(storeOn(server));
+
+      expect(statuses(report)).toEqual([
+        ["sign_in", "ok"],
+        ["read", "fail"],
+        ["write_permission", "ok"],
+      ]);
+      const read = checkOf(report, "read");
+      expect(read?.summary).toBe(`${locationOf(server)} holds no key.`);
+      expect(read?.meaning).toBe("a run has no key to start from.");
+      expect(read?.action).toContain("alcove exchange --invitation INVITATION");
+      expect(checkOf(report, "write_permission")?.summary).toBe(
+        `Vault grants create on ${policyPathOf(server)}; nothing was written.`,
+      );
+      expect(writesToSecret(server)).toEqual([]);
+      expect(await server.stored()).toBeUndefined();
+    }
+  });
+
+  test("a missing secret, never written or deleted, under a policy with no create fails the write permission on create", async () => {
+    for (const server of [connect(), await deletedSecret(connect())]) {
+      await server.setCapabilities(["read", "update"]);
+
+      const report = await runKeyStoreChecks(storeOn(server));
+
+      const write = checkOf(report, "write_permission");
+      expect(write?.status).toBe("fail");
+      expect(write?.meaning).toBe(
+        "the Vault policy does not allow the create that stores the secret's " +
+          "first key.",
+      );
+    }
+  });
+}
+
+describe("against the fake server", () => {
+  keyStoreServerTests(() => fakeVault());
 });
+
+describeAgainstOpenBao(keyStoreServerTests);
 
 test("a refused sign-in fails the sign-in with its cause and skips the read and the write permission", async () => {
   const server = fakeVault();
@@ -126,7 +226,7 @@ test("a refused sign-in fails the sign-in with its cause and skips the read and 
   expect(server.requests.map((request) => request.path)).toEqual([
     "/v1/auth/kubernetes/login",
   ]);
-  expectNoCredentialShown(report);
+  expectNoCredentialShown(report, server);
 });
 
 test("a Vault this host does not reach fails the sign-in as not reached", async () => {
@@ -158,67 +258,6 @@ test("a Vault this host does not reach fails the sign-in as not reached", async 
   );
 });
 
-test("a missing secret fails the read as holding no key, and the write permission asks for the create that stores the first key", async () => {
-  const server = fakeVault();
-  server.setCapabilities(["create", "read", "update"]);
-
-  const report = await runKeyStoreChecks(storeOn(server));
-
-  expect(statuses(report)).toEqual([
-    ["sign_in", "ok"],
-    ["read", "fail"],
-    ["write_permission", "ok"],
-  ]);
-  const read = checkOf(report, "read");
-  expect(read?.summary).toBe(`${LOCATION} holds no key.`);
-  expect(read?.meaning).toBe("a run has no key to start from.");
-  expect(read?.action).toContain("alcove exchange --invitation INVITATION");
-  expect(checkOf(report, "write_permission")?.summary).toBe(
-    `Vault grants create on ${POLICY_PATH}; nothing was written.`,
-  );
-  expect(writesToSecret(server)).toEqual([]);
-  expect(server.stored()).toBeUndefined();
-});
-
-test("a missing secret under a policy with no create fails the write permission on create", async () => {
-  const server = fakeVault();
-
-  const report = await runKeyStoreChecks(storeOn(server));
-
-  const write = checkOf(report, "write_permission");
-  expect(write?.status).toBe("fail");
-  expect(write?.meaning).toBe(
-    "the Vault policy does not allow the create that stores the secret's " +
-      "first key.",
-  );
-});
-
-test("a policy that does not allow the update fails the write permission and names the path to grant it on", async () => {
-  const server = fakeVault();
-  server.seed(serializeKeyFile({ sharedSecret: SECRET }));
-  server.setCapabilities(["read"]);
-
-  const report = await runKeyStoreChecks(storeOn(server));
-
-  expect(statuses(report)).toEqual([
-    ["sign_in", "ok"],
-    ["read", "ok"],
-    ["write_permission", "fail"],
-  ]);
-  const write = checkOf(report, "write_permission");
-  expect(write?.summary).toBe(`Vault does not grant update on ${POLICY_PATH}.`);
-  expect(write?.meaning).toBe(
-    "the Vault policy does not allow the update a run makes when it stores " +
-      "the rotated key.",
-  );
-  expect(write?.action).toBe(
-    `Add update to the policy's capabilities on ${POLICY_PATH}, then run ` +
-      "this check again.",
-  );
-  expect(writesToSecret(server)).toEqual([]);
-  expect(verdictJson(report)).toContain('"mode":"key-store"');
-});
-
 test("a token that may not ask for its capabilities fails the write permission as not known", async () => {
   const server = fakeVault();
   server.seed(serializeKeyFile({ sharedSecret: SECRET }));
@@ -236,6 +275,24 @@ test("a token that may not ask for its capabilities fails the write permission a
 test("a secret whose key is malformed fails the read with the step to store the key file's contents", async () => {
   const server = fakeVault();
   server.seed('{"sharedSecret":"not-a-secret-value"}');
+
+  const report = await runKeyStoreChecks(storeOn(server));
+
+  const read = checkOf(report, "read");
+  expect(read?.status).toBe("fail");
+  expect(read?.meaning).toBe(
+    "the secret does not hold a key file a run can read.",
+  );
+  expect(read?.action).toBe(
+    "Store the key file's contents in the secret's key_file field, as " +
+      "key_file=@.alcove.key, then run this check again.",
+  );
+  expect(checkOf(report, "write_permission")?.status).toBe("ok");
+});
+
+test("a secret whose key_file is not JSON fails the read with the step to store the key file's contents", async () => {
+  const server = fakeVault();
+  server.seed(".alcove.key");
 
   const report = await runKeyStoreChecks(storeOn(server));
 

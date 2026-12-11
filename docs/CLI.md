@@ -1251,8 +1251,6 @@ alcove doctor key-store --config-file alcove.yaml
 
 The check writes nothing to the secret. A configuration with no `key_store` block is refused, exit 64, with nothing contacted.
 
-The check is tested against a stand-in for Vault, not yet against a real Vault or OpenBao server, so how a real server answers `sys/capabilities-self` has not been measured.
-
 The output and exit codes are those of the other checks ([Output](#output)): a `FAIL:` exits 78. Vault's own error text appears on the `FAIL:` line and not in `--json`. The `--json` fields: [docs/spec/CLI_DOCTOR.md](spec/CLI_DOCTOR.md#the-key-store-check).
 
 ## Signing identity fingerprint

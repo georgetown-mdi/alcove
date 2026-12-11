@@ -322,10 +322,20 @@ export function vaultKeyStore(
         happened,
       );
     }
-    const raw = parseSensitiveJson(
-      document,
-      messageWithOperatorText`key stored in ${operatorSuppliedText(location)}`,
-    );
+    let raw: unknown;
+    try {
+      raw = parseSensitiveJson(
+        document,
+        messageWithOperatorText`key stored in ${operatorSuppliedText(location)}`,
+      );
+    } catch (err) {
+      if (!(err instanceof UsageError)) throw err;
+      throw markKeyStoreFailure(
+        err,
+        "stored-contents",
+        `the key stored in ${location} could not be parsed as JSON`,
+      );
+    }
     const parsed = KeyFileSchema.safeParse(raw);
     // Zod's issue text names the field and its rule, never the value.
     if (!parsed.success) {

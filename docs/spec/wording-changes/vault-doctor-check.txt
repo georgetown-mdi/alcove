@@ -32,6 +32,6 @@
 - - -> Every `fail` makes `overall` `fix_and_retry`.
 - - -> The check reports no `fatal`.
 - - -> **The stated limit.**
-- - -> The check is tested against a stand-in for Vault (`apps/cli/test/fakeVault.ts`), not against a real Vault or OpenBao server.
-- - -> How a real server answers `sys/capabilities-self`, and which capability its KV version 2 engine checks for a write to a secret that was deleted, are not measured.
+- - -> The `sys/capabilities-self` answer the check reads is checked against OpenBao 2.7.3 in the OpenBao Key Store job (`.github/workflows/openbao_key_store.yaml`), for a secret that holds a key, one never written, and one deleted, as well as against the stand-in for Vault (`apps/cli/test/fakeVault.ts`) in every unit run.
+- - -> A HashiCorp Vault server is not measured, and neither is which capability the KV version 2 engine checks for a write to a deleted secret.
 - - -> The check reads the capabilities from the answer's `data` member, keyed by the path, or from the same key at the top level.
