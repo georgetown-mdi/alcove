@@ -46,12 +46,14 @@ vi.mock("@psi/transport/rendezvous", async () =>
   (await import("./moduleMocks")).rendezvousMock(),
 );
 
-// A run that starts stays live and dials no partner; the count is what a press
-// test reads.
-const runDriver = vi.hoisted(() => ({ starts: 0 }));
+// A run that starts stays live and dials no partner; the records it was started
+// for are what a press test reads.
+const runDriver = vi.hoisted(() => ({
+  startedRecordIds: [] as Array<string>,
+}));
 vi.mock("@psi/managed/managedRunDriver", () => ({
-  runManagedExchangeInBrowser: () => {
-    runDriver.starts += 1;
+  runManagedExchangeInBrowser: (config: { record: { id: string } }) => {
+    runDriver.startedRecordIds.push(config.record.id);
     return new Promise(() => undefined);
   },
 }));
@@ -207,17 +209,19 @@ describe("the run action with no network", () => {
 // Safari's condition: `navigator.onLine` stays true with the network off, and a
 // request to the page's own server fails with a network error.
 describe("the run action while the browser reports a network no request reaches", () => {
-  const ownOrigin = { reaches: false };
+  const ownOrigin = { reaches: false, requests: 0 };
   const realFetch = window.fetch.bind(window);
 
   beforeEach(() => {
     ownOrigin.reaches = false;
-    runDriver.starts = 0;
+    ownOrigin.requests = 0;
+    runDriver.startedRecordIds = [];
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     vi.stubGlobal(
       "fetch",
       (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
         if (input !== OWN_ORIGIN_PROBE_PATH) return realFetch(input, init);
+        ownOrigin.requests += 1;
         return ownOrigin.reaches
           ? Promise.resolve(new Response("User-agent: *"))
           : Promise.reject(new TypeError("Load failed"));
@@ -234,7 +238,10 @@ describe("the run action while the browser reports a network no request reaches"
   const runButton = () => page.getByRole("button", { name: "Run exchange" });
   const offlineSentence = () => page.getByText(/This device is offline/);
 
-  test.each([
+  const SAVED_EXCHANGES: Array<{
+    channel: string;
+    exchange: () => NewManagedExchange;
+  }> = [
     {
       channel: "sftp",
       exchange: () =>
@@ -255,7 +262,44 @@ describe("the run action while the browser reports a network no request reaches"
         }),
     },
     { channel: "webrtc", exchange: () => newExchange() },
-  ])(
+  ];
+
+  /** Render a saved exchange's page with this page's server answering, and wait
+   * until its Run exchange button can be pressed, the mount's own request
+   * having reached. */
+  async function openAnsweringExchange(
+    exchange: () => NewManagedExchange,
+  ): Promise<string> {
+    ownOrigin.reaches = true;
+    const created = await createManagedExchange({
+      ...exchange(),
+      workingDirectoryHandle: await workingFolder(),
+    });
+    app.render(createElement(ManagedRunSurface, { id: created.id }));
+    await expect.element(runButton()).toBeEnabled();
+    await vi.waitFor(() => expect(ownOrigin.requests).toBeGreaterThan(0));
+    return created.id;
+  }
+
+  /** Press Run exchange, setting whether this page's server answers at the
+   * moment the click is delivered, so no request made before the press sees
+   * that state. Returns the request count at the press. */
+  async function pressRunExchange(reaches: boolean): Promise<number> {
+    let requestsAtPress = -1;
+    window.addEventListener(
+      "click",
+      () => {
+        ownOrigin.reaches = reaches;
+        requestsAtPress = ownOrigin.requests;
+      },
+      { capture: true, once: true },
+    );
+    await runButton().click();
+    expect(requestsAtPress).toBeGreaterThanOrEqual(0);
+    return requestsAtPress;
+  }
+
+  test.each(SAVED_EXCHANGES)(
     "on a $channel exchange, with no readiness check, is held by the background request until one reaches",
     async ({ exchange }) => {
       const created = await createManagedExchange({
@@ -276,40 +320,40 @@ describe("the run action while the browser reports a network no request reaches"
     },
   );
 
-  test("a press whose request fails starts no run and says why; a press whose request reaches starts it", async () => {
-    ownOrigin.reaches = true;
-    const created = await createManagedExchange(
-      newExchange({ workingDirectoryHandle: await workingFolder() }),
-    );
-    app.render(createElement(ManagedRunSurface, { id: created.id }));
-    await expect.element(runButton()).toBeEnabled();
+  const runningLine = () => page.getByText(/Connecting to your partner/);
 
-    // The network goes at the press itself, so no background request made
-    // while the click is being delivered can disable the button first.
-    window.addEventListener(
-      "click",
-      () => {
-        ownOrigin.reaches = false;
-      },
-      { capture: true, once: true },
-    );
-    await runButton().click();
+  test.each(SAVED_EXCHANGES)(
+    "on a $channel exchange, a press whose request fails starts no run and says why",
+    async ({ exchange }) => {
+      await openAnsweringExchange(exchange);
 
-    await expect.element(offlineSentence()).toBeInTheDocument();
-    await expect.element(runButton()).toBeDisabled();
-    expect(runDriver.starts).toBe(0);
-    await expect
-      .element(page.getByText(/Connecting to your partner/))
-      .not.toBeInTheDocument();
+      const requestsAtPress = await pressRunExchange(false);
 
-    ownOrigin.reaches = true;
-    window.dispatchEvent(new Event("focus"));
-    await expect.element(runButton()).toBeEnabled();
-    await runButton().click();
+      await expect.element(offlineSentence()).toBeInTheDocument();
+      await expect.element(runButton()).toBeDisabled();
+      expect(ownOrigin.requests).toBeGreaterThan(requestsAtPress);
 
-    await expect
-      .element(page.getByText(/Connecting to your partner/))
-      .toBeInTheDocument();
-    await vi.waitFor(() => expect(runDriver.starts).toBe(1));
-  });
+      // The button stays disabled while the press is still being decided, so
+      // it coming back enabled means the press was refused, not still pending.
+      ownOrigin.reaches = true;
+      window.dispatchEvent(new Event("focus"));
+      await expect.element(runButton()).toBeEnabled();
+      expect(runDriver.startedRecordIds).toEqual([]);
+      expect(runningLine().query()).toBeNull();
+    },
+  );
+
+  test.each(SAVED_EXCHANGES)(
+    "on a $channel exchange, a press whose request reaches starts the run",
+    async ({ exchange }) => {
+      const id = await openAnsweringExchange(exchange);
+
+      const requestsAtPress = await pressRunExchange(true);
+
+      await expect.element(runningLine()).toBeInTheDocument();
+      await vi.waitFor(() => expect(runDriver.startedRecordIds).toEqual([id]));
+      expect(ownOrigin.requests).toBeGreaterThan(requestsAtPress);
+      expect(offlineSentence().query()).toBeNull();
+    },
+  );
 });
