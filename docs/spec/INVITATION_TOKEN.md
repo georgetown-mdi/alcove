@@ -163,7 +163,7 @@ The canonical-form rule catches every other rewrite the parser makes, such as an
   `--sftp-relay` does not check that a browser can run the connection it names: a browser partner refuses, at decode, separate inbound and outbound directories, a server not named by a plain host, and a declared `inviterRetainsFiles`.
   The hosted web app's acceptor dials it unless that browser sets its own url (owner ruling, 2026-12-01); a token whose url breaks the rule is refused at decode, before any connection, as an invitation that could not be read (`invitationDecodeRefusal`, `apps/web/src/exchange/invitationDecodeRefusal.ts`).
   The CLI and the console connect to the server over TCP and do not read it.
-- **The browser party.** The hosted web app's SFTP run keeps the party's own SFTP relay url in that browser's local storage for the origin (`apps/web/src/psi/transport/sftpRelaySetting.ts`), set from the SFTP card on Review & create, and judges it at entry and again each time it is read.
+- **The browser party.** The hosted web app's SFTP run keeps the party's own SFTP relay url in that browser's local storage for the origin (`apps/web/src/psi/transport/sftpRelaySetting.ts`), set from the SFTP card on Review & create or on the accept page, and judges it at entry and again each time it is read.
   An inviter's run dials that url, and the invitation it writes names it in `relayUrl`, so the token is version 2; where the stored value cannot be read, no url is set and the invitation is not created.
   `sftpRelayForExchange` chooses the party's own url over an invitation's, and where the stored value cannot be read, neither, so an acceptor's run then does not start.
 

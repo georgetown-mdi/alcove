@@ -481,7 +481,7 @@ That safety check bounds core's wait for a transport it does not own; it cannot 
 ## The browser SFTP transport
 
 The web app's SFTP file transport (`apps/web/src/psi/transport/browserSsh/browserSftpTransport.ts`) does not recover a dropped session, a stated limit.
-No page loads it yet ([TRANSPORT_BOUNDS.md, Browser SFTP transport bounds](TRANSPORT_BOUNDS.md#browser-sftp-transport-bounds)).
+Every SFTP run of the hosted web app uses it, one-off and recurring ([TRANSPORT_BOUNDS.md, Browser SFTP transport bounds](TRANSPORT_BOUNDS.md#browser-sftp-transport-bounds)).
 
 - **A drop ends the exchange.**
   Once the channel or the relay socket closes, the operation in flight and every later one reject with an `SftpSessionClosedError`, and none is re-dialed or re-issued.

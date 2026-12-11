@@ -216,7 +216,7 @@ Each is the receiving engine's own call pattern:
 
 ## Browser SFTP packet bound
 
-The web app's SFTP client (`apps/web/src/psi/transport/browserSsh/sftp/sftpClient.ts`) reassembles SFTP version 3 packets from the SSH channel's data itself; no page loads it yet.
+The web app's SFTP client (`apps/web/src/psi/transport/browserSsh/sftp/sftpClient.ts`) reassembles SFTP version 3 packets from the SSH channel's data itself, on every SFTP run of the hosted web app.
 Each packet declares its own length in its first four bytes, up to 4 GiB, so without a cap a hostile SFTP server admin -- an adversary under the threat model (see [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#threat-model)) -- would choose the allocation.
 The client refuses a packet whose declared length exceeds **262,144 bytes** (`SFTP_MAX_INBOUND_PACKET_LENGTH`).
 It checks the four length bytes before it allocates any of the packet, and ends the session with an `SftpPacketTooLargeError`: every outstanding request rejects with it, and the channel is closed.
@@ -245,7 +245,7 @@ It sends no packet declaring more than **262,144 bytes** (`SFTP_MAX_OUTBOUND_PAC
 ## Browser SFTP transport bounds
 
 The web app's SFTP file transport (`apps/web/src/psi/transport/browserSsh/browserSftpTransport.ts`) runs a file-sync connection over the SFTP client above.
-No page loads it yet: `selectExchangeDriver` (`apps/web/src/psi/exchangeDriverSelection.ts`) selects no driver that builds it, so the shipped bundles do not change.
+The hosted web app's SFTP runs load it on demand through the run connection (`apps/web/src/psi/transport/sftpRunConnection.ts`): a one-off run as inviter or acceptor (`apps/web/src/exchange/hostedSftpRun.ts`) and a recurring exchange's run (`apps/web/src/psi/managed/managedSftpRun.ts`). On a console build `selectExchangeDriver` (`apps/web/src/psi/exchangeDriverSelection.ts`) selects the server job for `sftp`, so no console run builds it.
 It holds the CLI SFTP adapter's memory bounds at the same figures, read from core (`packages/core/src/connection/transportOperationBounds.ts`) rather than restated, and fails each with the same terminal error type.
 
 - **Inbound frame size.**
