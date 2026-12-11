@@ -49,9 +49,9 @@ caller, and treat a later message from the caller as new input.
   Chaining with `&&` or `;` is fine. Run a command in a tree with
   `env -C <tree> <command>` or `git -C <tree> <args>`, never a leading
   `cd <tree> &&`, which `block-worktree-cd.mjs` refuses unless the call
-  already runs from that tree. The refusal is the harness's, not a repo
-  hook's, and these are the forms it admits: never probe it with a no-op
-  command (`cat > /dev/null`, `echo skip`).
+  already runs from that tree. The worktree-isolation refusal is the harness's,
+  not a repo hook's, and these are the forms it admits: never probe it with a
+  no-op command (`cat > /dev/null`, `echo skip`).
 - A deletion names a literal path the owner can read as a path, never a
   command's result: no variable, `$(...)`, or path read from a file. Remove a
   worktree with `git worktree remove <literal path>`. The harness asks the
