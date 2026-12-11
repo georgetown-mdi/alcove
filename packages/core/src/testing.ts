@@ -317,6 +317,7 @@ export type { SignedReceiptPartyReport } from "./records/signedReceiptVerificati
 export { preparePayload, toCommittedPayload } from "./payloadExchange.js";
 export type { PartnerPayload } from "./payloadExchange.js";
 export { runKex } from "./kex.js";
+export { selectRendezvousVersions } from "./connection/fileSyncRendezvous.js";
 export { RENDEZVOUS_ROLES } from "./rendezvous.js";
 export { relayRegistrarAuthorization } from "./relayRegistrarProof.js";
 

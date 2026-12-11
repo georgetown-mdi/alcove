@@ -1,10 +1,15 @@
-import { ConnectionError, TermsChangeRefusedError } from "@alcove/core";
+import {
+  ConnectionError,
+  TermsChangeRefusedError,
+  supportedVersions,
+} from "@alcove/core";
 
 import {
   PROTOCOL_VERSION,
   PartnerProtocolRefusalError,
   createMessagePipe,
   exchangeTerms,
+  runKex,
 } from "@alcove/core/testing";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
@@ -137,10 +142,22 @@ const RECORDED_MESSAGE =
 const VERSION_MISMATCH_TITLE =
   "You and your partner run different versions of Alcove";
 
+// The partner may run Alcove in a browser, on the command line, or in a
+// console, and nothing the run receives says which, so the copy names how each
+// updates.
+const HOW_EACH_PARTY_UPDATES =
+  "In a browser, reloading the page updates it; on the command line, " +
+  "updating to the latest Alcove image does, and a console also needs a " +
+  "restart.";
+
 const VERSION_MISMATCH_REMEDY: Record<OlderVersionSide, string> = {
-  partner: "Your partner runs the older version: ask them to update Alcove.",
+  partner:
+    "Your partner runs the older version: ask them to update Alcove. " +
+    HOW_EACH_PARTY_UPDATES,
   "this-party": "This page runs the older version: reload it to update Alcove.",
-  unknown: "Whichever of you runs the older version updates Alcove.",
+  unknown:
+    "Whichever of you runs the older version updates Alcove. " +
+    HOW_EACH_PARTY_UPDATES,
 };
 
 /** The responder's refusal of an initiator advertising `advertised`. */
@@ -208,12 +225,42 @@ describe("a one-shot exchange that refused its partner's data", () => {
     }
   });
 
+  test("at the key exchange, the newer party is told how a partner on either kind of build updates, and the older to reload", async () => {
+    const [a, b] = createMessagePipe();
+    const offer = (protocol: Array<number>) => ({
+      kex: supportedVersions().kex,
+      protocol,
+      envelope: [1],
+    });
+    const psk = new Uint8Array(32).fill(0x42);
+    const [older, newer] = await Promise.all([
+      runKex(a, "initiator", psk, true, { history: [] }, offer([1])).catch(
+        (error: unknown) => error,
+      ),
+      runKex(b, "responder", psk, true, { history: [] }, offer([2])).catch(
+        (error: unknown) => error,
+      ),
+    ]);
+    for (const [refusal, side] of [
+      [older, "this-party"],
+      [newer, "partner"],
+    ] as const)
+      expect(failureFor("exchange", refusal).message).toBe(
+        "The exchange stopped because you and your partner run different " +
+          "versions of Alcove, and running it again stops the same way. " +
+          VERSION_MISMATCH_REMEDY[side],
+      );
+    expect(failureFor("exchange", newer).message).toContain(
+      "updating to the latest Alcove image",
+    );
+  });
+
   test("a console that runs the older version is told to update its image, not reload", async () => {
     build.console = true;
     const mismatch = await versionMismatch(PROTOCOL_VERSION + 1);
     const remedy =
-      "This console runs the older version: pull the latest Alcove image " +
-      "and restart the console.";
+      "This console runs the older version: update to the latest Alcove " +
+      "image and restart the console.";
     expect(failureFor("exchange", mismatch).message).toBe(
       "The exchange stopped because you and your partner run different " +
         "versions of Alcove, and running it again stops the same way. " +

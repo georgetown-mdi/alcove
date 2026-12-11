@@ -24,10 +24,11 @@ import {
   getLogger,
   ISSUES_URL,
   LocalCopyBehindError,
+  olderVersionOf,
   sanitizeErrorForDisplay,
   statesItsOwnNextStep,
 } from "@alcove/core";
-import type { FailureClass } from "@alcove/core";
+import type { FailureClass, OlderVersionSide } from "@alcove/core";
 
 import {
   failureRemedy,
@@ -67,11 +68,40 @@ export const PARTNER_REFUSED_NEXT_STEP =
   "Contact your partner before running again: the partner or the agreed " +
   "terms refused this exchange, and retrying unchanged will fail the same way.";
 
+/** How a party in a browser and a party on the command line or a console each
+ * update Alcove: this party cannot tell which its partner runs. */
+const HOW_EACH_PARTY_UPDATES =
+  "In a browser, reloading the page updates it; on the command line, " +
+  "updating to the latest Alcove image does, and a console also needs a " +
+  "restart.";
+
+/**
+ * The next step beneath a refusal over a version mismatch, in place of
+ * {@link PARTNER_REFUSED_NEXT_STEP}, by which party runs the older version.
+ */
+export const VERSION_MISMATCH_NEXT_STEP: Readonly<
+  Record<OlderVersionSide, string>
+> = {
+  "this-party":
+    "You run the older version of Alcove: update to the latest Alcove " +
+    "image (pull it, or move a pinned version to it), then run the exchange " +
+    "again.",
+  partner:
+    "Your partner runs the older version of Alcove: ask them to update it, " +
+    `then run the exchange again. ${HOW_EACH_PARTY_UPDATES}`,
+  unknown:
+    "Check with your partner which version of Alcove each of you runs: " +
+    "whoever runs the older one updates it, then run the exchange again. " +
+    HOW_EACH_PARTY_UPDATES,
+};
+
 /**
  * {@link PARTNER_REFUSED_NEXT_STEP} when core's class for `err`
  * ({@link classifyFailure}) is `partner-refused` or `receipt-not-verified`
- * and nothing in its cause chain states its own next step;
- * otherwise `undefined`, for the reason {@link internalFaultNextStep} gives.
+ * and nothing in its cause chain states its own next step, or for a refusal
+ * over a version mismatch ({@link olderVersionOf}) its
+ * {@link VERSION_MISMATCH_NEXT_STEP}; otherwise `undefined`, for the reason
+ * {@link internalFaultNextStep} gives.
  */
 function partnerRefusalNextStep(err: unknown): string | undefined {
   const failureClass = classifyFailure(err);
@@ -80,7 +110,11 @@ function partnerRefusalNextStep(err: unknown): string | undefined {
     failureClass !== "receipt-not-verified"
   )
     return undefined;
-  return statesItsOwnNextStep(err) ? undefined : PARTNER_REFUSED_NEXT_STEP;
+  if (statesItsOwnNextStep(err)) return undefined;
+  const olderVersion = olderVersionOf(err);
+  return olderVersion === undefined
+    ? PARTNER_REFUSED_NEXT_STEP
+    : VERSION_MISMATCH_NEXT_STEP[olderVersion];
 }
 
 /**

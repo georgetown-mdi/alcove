@@ -11,7 +11,7 @@ import {
 } from "../src/kex";
 import {
   ENVELOPE_VERSION,
-  NO_COMMON_VERSION_MESSAGE,
+  noCommonVersionMessage,
   PROTOCOL_VERSION,
   encodeHello,
   helloPrologue,
@@ -288,11 +288,25 @@ describe("the hello over a handshake", () => {
       expect(result.status).toBe("rejected");
       const reason = (result as PromiseRejectedResult).reason as unknown;
       expect(reason).toBeInstanceOf(PartnerProtocolRefusalError);
-      expect((reason as Error).message).toBe(NO_COMMON_VERSION_MESSAGE);
+      expect((reason as Error).message).toBe(
+        noCommonVersionMessage(olderVersion),
+      );
       expect((reason as PartnerProtocolRefusalError).olderVersion).toBe(
         olderVersion,
       );
     }
+    expect(
+      ((results[0] as PromiseRejectedResult).reason as Error).message,
+    ).toBe(
+      "the partner runs a version of Alcove this party cannot exchange with; " +
+        "this party runs the older version and must update",
+    );
+    expect(
+      ((results[1] as PromiseRejectedResult).reason as Error).message,
+    ).toBe(
+      "the partner runs a version of Alcove this party cannot exchange with; " +
+        "the partner runs the older version and must update",
+    );
     // The responder sends its hello on an abort in place of message 2, and
     // the initiator sends nothing after message 1: no tag, no wrapped value.
     expect(responderSent).toEqual([
@@ -303,7 +317,8 @@ describe("the hello over a handshake", () => {
   });
 
   test("the refusal holds nothing the partner authored", () => {
-    expect(NO_COMMON_VERSION_MESSAGE).not.toMatch(/\d/);
+    for (const side of ["this-party", "partner", "unknown"] as const)
+      expect(noCommonVersionMessage(side)).not.toMatch(/\d/);
   });
 
   test.each([

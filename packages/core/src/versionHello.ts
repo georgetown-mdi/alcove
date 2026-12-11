@@ -199,19 +199,32 @@ function olderSide(
   return "unknown";
 }
 
-/**
- * The refusal both parties report when a layer has no version in common. It
- * must stay a fixed literal holding nothing the partner authored.
- */
-export const NO_COMMON_VERSION_MESSAGE =
-  "the partner is running an Alcove version this one cannot exchange with; " +
-  "the party on the older version must update";
+/** The clause ending a no-common-version refusal, naming the side to update. */
+export const OLDER_SIDE_MUST_UPDATE: Readonly<
+  Record<OlderVersionSide, string>
+> = {
+  "this-party": "this party runs the older version and must update",
+  partner: "the partner runs the older version and must update",
+  unknown: "the party on the older version must update",
+};
 
-/** The error {@link NO_COMMON_VERSION_MESSAGE} is thrown as. @internal */
+/**
+ * The refusal a party reports when a layer has no version in common, naming
+ * the older side where `olderVersion` does. It must stay one of a fixed set of
+ * literals holding nothing the partner authored.
+ */
+export function noCommonVersionMessage(olderVersion: OlderVersionSide): string {
+  return (
+    "the partner runs a version of Alcove this party cannot exchange with; " +
+    OLDER_SIDE_MUST_UPDATE[olderVersion]
+  );
+}
+
+/** The error {@link noCommonVersionMessage} is thrown as. @internal */
 export function noCommonVersionError(
   olderVersion: OlderVersionSide,
 ): PartnerProtocolRefusalError {
-  return new PartnerProtocolRefusalError(NO_COMMON_VERSION_MESSAGE, {
+  return new PartnerProtocolRefusalError(noCommonVersionMessage(olderVersion), {
     olderVersion,
   });
 }

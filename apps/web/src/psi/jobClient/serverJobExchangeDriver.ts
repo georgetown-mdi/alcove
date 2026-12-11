@@ -12,6 +12,7 @@ import {
 import {
   UNREADABLE_EVENT,
   isEventType,
+  isOlderVersionSide,
   isProgressPercent,
   unknownEventNotice,
 } from "@alcove/cli-contract";
@@ -52,6 +53,7 @@ import type {
   FailureCause,
   LinkageTerms,
   Metadata,
+  OlderVersionSide,
   OwnColumnSelection,
   PayloadColumnsChange,
   Standardization,
@@ -427,6 +429,9 @@ export class RelayedTerminalError extends Error {
    * ({@link ERROR_NEXT_STEP_FIELD}): escaped by the relay, and escaped again
    * where the seat shows it. */
   nextStep: string | undefined = undefined;
+  /** On a refusal over a version mismatch, which party the CLI found runs the
+   * older version, where the event states one of the values it emits. */
+  olderVersion: OlderVersionSide | undefined = undefined;
 
   constructor(
     message: string,
@@ -1413,6 +1418,8 @@ export function relayedTerminalErrorOf(
   error.nextStep = errorNextStepOf(event, fromChain);
   error.termsChange = relayedTermsChangeOf(event);
   error.failureCause = failureCauseFromUntrusted(event.cause);
+  if (isOlderVersionSide(event.olderVersion))
+    error.olderVersion = event.olderVersion;
   if (Number.isSafeInteger(event.exitCode))
     error.exitCode = event.exitCode as number;
   return error;
