@@ -1134,7 +1134,7 @@ Give one side a `peer_id` with different text, not only different fields. Removi
 
 **When to set it.** Each exchange file is normally written under a temporary name and renamed to its final name, so your partner never sees an incomplete file. Some servers do not allow renames, such as an SFTP server in front of a service-synced network share; there every run fails at the start with an error that the file just written could not be renamed. Turn this option on (or pass `--write-without-renaming`) for that server.
 
-**What you are vouching for.** A file is visible under its final name while it is still being written. Turn it on only where the shared folder never passes a file to your partner in that state, such as a synced share whose sync service does not copy a file while it is being written. Alcove cannot check this. A run with the option on warns before it connects, and its pre-run display states it.
+**What you are vouching for.** A file is visible under its final name while it is still being written. Turn it on only where the shared folder never passes a file to your partner in that state, such as a synced share whose sync service does not copy a file while it is being written. Alcove cannot check this. A run with the option on states it in a notice before it connects, and in its pre-run display.
 
 **It is your setting alone.** Your partner need not set it, and nothing you send states it.
 

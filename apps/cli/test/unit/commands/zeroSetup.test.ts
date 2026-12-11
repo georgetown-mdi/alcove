@@ -38,6 +38,7 @@ import {
   channelFromURL,
   createConnection,
   handler,
+  existingFilesIgnoredWarning,
   QUICK_EXCHANGE_TRUST_NOTICE,
   resolvePositionals,
 } from "../../../src/commands/zeroSetup";
@@ -332,6 +333,18 @@ test("a word naming an existing file is not taken for a mistyped command", () =>
   existsSyncSpy.mockReturnValue(true);
   expect(() => resolvePositionals(["exchnage"])).toThrow(
     "did you mean 'alcove exchange INPUT_FILE'?",
+  );
+});
+
+test("a quick exchange beside saved files names what it uses and the command that reads them", () => {
+  expect(existingFilesIgnoredWarning(["alcove.yaml"])).toBe(
+    "Not using the existing file alcove.yaml: this quick exchange takes its " +
+      "terms from the input file and sends every column it does not " +
+      "recognize as a key or id. To run with your saved configuration, use " +
+      "'alcove exchange'.",
+  );
+  expect(existingFilesIgnoredWarning(["alcove.yaml", "alcove.key"])).toMatch(
+    /^Not using the existing files alcove\.yaml, alcove\.key: /,
   );
 });
 

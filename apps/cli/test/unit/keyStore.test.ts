@@ -174,7 +174,6 @@ describe("a key store other than the key file", () => {
     expect(notice).toMatch(
       /^The Vault secret secret\/alcove\/agency-b at https:\/\/vault\.example\.org:8200 records a key exchange that began at 2026-01-02T00:00:00\.000Z/,
     );
-    expect(notice).toContain("this Vault secret does not hold");
     expect(notice).not.toMatch(/key file/);
   });
 });

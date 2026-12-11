@@ -95,13 +95,11 @@ describe("a Vault run's remedies", () => {
     );
   });
 
-  test("an earlier run's rotation marker names the Vault step", () => {
-    expectsVaultStep(
-      rotationInFlightNotice(vaultStore, "2026-01-02T00:00:00.000Z"),
-    );
-    expect(
-      rotationInFlightNotice(fileStore, "2026-01-02T00:00:00.000Z"),
-    ).toContain(NEW_INVITATION_REMEDY);
+  test("an earlier run's rotation marker names no invite step for either store", () => {
+    for (const store of [vaultStore, fileStore])
+      expect(
+        rotationInFlightNotice(store, "2026-01-02T00:00:00.000Z"),
+      ).not.toContain("alcove invite");
   });
 
   test("the already-provisioned refusal names the Vault step once", () => {

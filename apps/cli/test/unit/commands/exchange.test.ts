@@ -85,6 +85,7 @@ const TEST_CONNECTION: ProtocolConnectionConfig = {
 
 const mockState = vi.hoisted(() => ({
   warnings: [] as string[],
+  infos: [] as string[],
   errors: [] as string[],
 }));
 
@@ -95,7 +96,8 @@ vi.mock("@alcove/core", async (importActual) => {
     ...actual,
     getLogger: (_name: string) => ({
       getLevel: () => actual.getLogger("exchange-test").getLevel(),
-      info: () => {},
+      info: (msg: string, ...args: unknown[]) =>
+        mockState.infos.push([msg, ...args.map(String)].join(" ")),
       debug: () => {},
       trace: () => {},
       error: (msg: string, ...args: unknown[]) =>
@@ -251,6 +253,7 @@ beforeEach(() => {
   keyFile = path.join(dir, ".alcove.key");
   mockState.warnings.length = 0;
   mockState.errors.length = 0;
+  mockState.infos.length = 0;
 });
 
 afterEach(() => {
@@ -553,9 +556,10 @@ test("a key file still marked from an interrupted key exchange is reported at th
   });
   const result = loadConfig(baseOptions());
   expect(result.authentication.sharedSecret).toBe(TOKEN_A);
-  const notices = mockState.warnings.filter((w) =>
-    w.includes("did not save its rotated shared secret"),
-  );
+  const isNotice = (line: string): boolean =>
+    line.includes("records a key exchange that began at");
+  expect(mockState.warnings.filter(isNotice)).toEqual([]);
+  const notices = mockState.infos.filter(isNotice);
   expect(notices).toHaveLength(1);
   expect(notices[0]).toContain("2026-03-01T12:00:00.000Z");
   expect(notices[0]).toContain("new invitation");
@@ -566,8 +570,8 @@ test("a key file with no marker loads without the interrupted-rotation notice", 
   saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
   loadConfig(baseOptions());
   expect(
-    mockState.warnings.some((w) =>
-      w.includes("did not save its rotated shared secret"),
+    [...mockState.warnings, ...mockState.infos].some((line) =>
+      line.includes("records a key exchange that began at"),
     ),
   ).toBe(false);
 });
@@ -913,11 +917,11 @@ test("a persisted connection_per_poll: true in an sftp config does not warn it i
 
 // --- config warnings ---------------------------------------------------------
 // These tests exercise the warn-and-strip on the top-level authentication block:
-// a warning when an injected field (shared_secret/sharedSecret, expires) appears
+// a line when an injected field (shared_secret/sharedSecret, expires) appears
 // in alcove.yaml, the invariant that the key-file value always wins, and that an
 // operator-policy (non-injected) field is admitted through. The check runs before
-// schema parsing so any token format (valid or not) triggers the warning rather
-// than a ZodError.
+// schema parsing so any token format (valid or not) triggers the line rather
+// than a ZodError. The secret is a warning, since its value stays in the file.
 
 test("shared_secret set in the top-level authentication block does not override the key file token", () => {
   const configWithToken = {
@@ -930,7 +934,7 @@ test("shared_secret set in the top-level authentication block does not override 
   expect(result.authentication.sharedSecret).toBe(TOKEN_B);
   expect(
     mockState.warnings.some((m) =>
-      m.includes("authentication.shared_secret is set"),
+      m.includes("authentication.shared_secret is ignored"),
     ),
   ).toBe(true);
 });
@@ -948,7 +952,7 @@ test("camelCase sharedSecret in the top-level authentication block does not over
   expect(result.authentication.sharedSecret).toBe(TOKEN_B);
   expect(
     mockState.warnings.some((m) =>
-      m.includes("authentication.sharedSecret is set"),
+      m.includes("authentication.sharedSecret is ignored"),
     ),
   ).toBe(true);
 });
@@ -966,7 +970,7 @@ test("expires set in the top-level authentication block does not override the ke
   const result = loadConfig(baseOptions());
   expect(result.authentication.expires).toBe("2030-01-01T00:00:00.000Z");
   expect(
-    mockState.warnings.some((m) => m.includes("authentication.expires is set")),
+    mockState.infos.some((m) => m.includes("authentication.expires is set")),
   ).toBe(true);
 });
 
@@ -1011,7 +1015,16 @@ test("warnAndStripInjectedAuthFields strips injected fields but keeps a policy f
   expect(rawAuth.shared_secret).toBeUndefined();
   expect(rawAuth.expires).toBeUndefined();
   expect(rawAuth.token_max_age_days).toBe(30);
-  expect(mockState.warnings).toHaveLength(2);
+  expect(mockState.warnings).toEqual([
+    `${configFile}: authentication.shared_secret is ignored; the shared ` +
+      "secret comes from the key file. Remove the line: a secret written " +
+      "here stays readable by anyone with a copy of this file.",
+  ]);
+  expect(mockState.infos).toEqual([
+    `${configFile}: authentication.expires is set and will be ignored; ` +
+      "expiration is always loaded from the key file (any @-file reference " +
+      "in this field was also not resolved)",
+  ]);
 });
 
 test("a setting nested under a block, which nothing reads, is refused by name", () => {
@@ -1148,9 +1161,9 @@ const minimalWebRTCConfig = {
   linkageTerms: minimalLinkageTerms,
 };
 
-/** The flags reported ignored, read out of the collected warnings by name. */
+/** The flags reported ignored, read out of the collected lines by name. */
 function reportedIgnoredFlags(): string[] {
-  return mockState.warnings
+  return [...mockState.warnings, ...mockState.infos]
     .filter((m) => m.includes("has no effect on the webrtc channel"))
     .map((m) => m.slice(0, m.indexOf(" has no effect")));
 }
@@ -1207,15 +1220,19 @@ test("a webrtc config reports every --server-* flag the operator set", () => {
   // credential typed at a channel that discards it is not echoed to the terminal
   // or a --log-file on its way out.
   for (const secret of ["s3cret", "KEYDATA", "unlock-me", "someone"])
-    expect(mockState.warnings.some((m) => m.includes(secret))).toBe(false);
+    expect(
+      [...mockState.warnings, ...mockState.infos].some((m) =>
+        m.includes(secret),
+      ),
+    ).toBe(false);
+  expect(mockState.warnings.filter((m) => m.startsWith("--server-"))).toEqual(
+    [],
+  );
 });
 
 test("the webrtc drops are reported in wording that fits a configured exchange", () => {
   // This caller has no URL and is already the command an invite-flavored remedy
   // would send it to, so each report points at the connection block it loaded.
-  // The credential line is measured here too, because this is the caller that
-  // can hold a `server.key`: claiming the channel sends no credential of any
-  // kind would be false on exactly the configuration being run.
   fs.writeFileSync(
     configFile,
     YAML.stringify({
@@ -1233,7 +1250,7 @@ test("the webrtc drops are reported in wording that fits a configured exchange",
     serverUsername: "someone",
     serverPassword: "s3cret",
   });
-  const reports = mockState.warnings.filter((m) =>
+  const reports = mockState.infos.filter((m) =>
     m.includes("has no effect on the webrtc channel"),
   );
   const port = reports.find((m) => m.startsWith("--server-port "));
@@ -1241,14 +1258,12 @@ test("the webrtc drops are reported in wording that fits a configured exchange",
   const password = reports.find((m) => m.startsWith("--server-password "));
   expect(port).toContain("`connection.server`");
   expect(username).toContain("`connection.server.key`");
-  expect(password).toContain("neither used nor echoed");
-  expect(password).toContain("a configured `server.key` is sent");
+  expect(password).toContain("connection.server.key in the configuration");
   const rendered = reports.join("");
-  // No remedy sends this operator to a URL they were never given, back to the
-  // command they are running, or away with a promise the channel does not keep.
+  // No remedy sends this operator to a URL they were never given, or back to
+  // the command they are running.
   expect(rendered).not.toContain("ws://");
   expect(rendered).not.toContain("run 'alcove exchange'");
-  expect(rendered).not.toContain("no credential of any kind");
   // The configured key is named as a field, never echoed as a value.
   expect(rendered).not.toContain("deployment-key");
 });
@@ -1274,9 +1289,11 @@ test("a file-sync config reports none of the webrtc drops", () => {
     peerId: "acceptor-1",
     timestampInFilename: true,
   });
-  expect(mockState.warnings.filter((m) => m.includes("has no effect"))).toEqual(
-    [],
-  );
+  expect(
+    [...mockState.warnings, ...mockState.infos].filter((m) =>
+      m.includes("has no effect"),
+    ),
+  ).toEqual([]);
 });
 
 // --- token_max_age_days and load-time expiry ---------------------------------

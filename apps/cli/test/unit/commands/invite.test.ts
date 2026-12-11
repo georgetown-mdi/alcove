@@ -743,7 +743,7 @@ test("validateInvite: a webrtc invite reports every dropped --server-* flag", as
   const { input, options } = onlineFixture();
   const log = getLogger("invite-ws-credential-flags-test");
   log.setLevel("silent");
-  const warnSpy = vi.spyOn(log, "warn");
+  const infoSpy = vi.spyOn(log, "info");
   const secrets = {
     serverPassword: "hunter2",
     serverPrivateKey: "/keys/id_ed25519",
@@ -761,7 +761,7 @@ test("validateInvite: a webrtc invite reports every dropped --server-* flag", as
     acceptTimeout: 900,
     log,
   });
-  const warnings = warnSpy.mock.calls.map((c) => String(c[0]));
+  const notices = infoSpy.mock.calls.map((c) => String(c[0]));
   for (const flag of [
     "--server-password",
     "--server-private-key",
@@ -769,9 +769,9 @@ test("validateInvite: a webrtc invite reports every dropped --server-* flag", as
     "--server-keyboard-interactive",
     "--server-host-key-fingerprint",
   ])
-    expect(warnings.some((m) => m.startsWith(`${flag} `))).toBe(true);
+    expect(notices.some((m) => m.startsWith(`${flag} `))).toBe(true);
   // Reported by name: none of the values reaches the terminal or a --log-file.
-  const rendered = warnings.join("");
+  const rendered = notices.join("");
   for (const value of Object.values(secrets))
     if (typeof value === "string") expect(rendered).not.toContain(value);
   // Nor does any of them reach the connection this party runs, the endpoint the
@@ -787,7 +787,7 @@ test("validateInvite: a webrtc invite reports every dropped --server-* flag", as
   const decodedToken = JSON.stringify(token);
   for (const value of Object.values(secrets))
     if (typeof value === "string") expect(decodedToken).not.toContain(value);
-  warnSpy.mockRestore();
+  infoSpy.mockRestore();
 });
 
 test("validateInvite: a webrtc invite reports the dropped filename toggles", async () => {
@@ -826,7 +826,7 @@ test("validateInvite: a webrtc invite reports --server-port/--server-username ig
   const { input, options } = onlineFixture();
   const log = getLogger("invite-ws-server-flags-test");
   log.setLevel("silent");
-  const warnSpy = vi.spyOn(log, "warn");
+  const infoSpy = vi.spyOn(log, "info");
   const ready = await validateInvite({
     resolved: {
       mode: "online",
@@ -837,12 +837,12 @@ test("validateInvite: a webrtc invite reports --server-port/--server-username ig
     acceptTimeout: 900,
     log,
   });
-  const warnings = warnSpy.mock.calls.map((c) => String(c[0]));
-  expect(warnings.some((m) => m.includes("--server-port"))).toBe(true);
-  expect(warnings.some((m) => m.includes("--server-username"))).toBe(true);
+  const notices = infoSpy.mock.calls.map((c) => String(c[0]));
+  expect(notices.some((m) => m.includes("--server-port"))).toBe(true);
+  expect(notices.some((m) => m.includes("--server-username"))).toBe(true);
   // Flag names only: these lines reach the terminal and any --log-file, so no
   // override value rides along on one.
-  expect(warnings.some((m) => m.includes("alice"))).toBe(false);
+  expect(notices.some((m) => m.includes("alice"))).toBe(false);
   if (ready.mode !== "online") throw new Error("expected online mode");
   if (ready.connection.channel !== "webrtc") throw new Error("expected webrtc");
   expect(ready.connection.server.port).toBe(8443);
@@ -855,41 +855,45 @@ test("validateInvite: a webrtc invite reports --server-port/--server-username ig
     port: 8443,
     path: "/psi",
   });
-  warnSpy.mockRestore();
+  infoSpy.mockRestore();
 });
 
 // --- --peer-timeout on the online path ---------------------------------------
 
 // --accept-timeout is this run's peer budget on this path unconditionally, so a
 // --peer-timeout typed alongside it does not bound this invitation's wait. It is
-// not discarded: it is what the saved configuration keeps for the runs that
-// follow. Reported rather than silent, since the two timeouts bound different
-// lifetimes and neither is guessable from the other's silence.
+// not discarded: the saved configuration keeps it for the runs that follow, and
+// persistedPeerBudgetNotice states that once the file is written.
 
-test("validateInvite: online reports which lifetime each timeout bounds", async () => {
+test("validateInvite: online states which timeout bounds this wait", async () => {
   const { input, options } = onlineFixture();
   const log = getLogger("invite-peer-timeout-superseded-test");
   log.setLevel("silent");
   const warnSpy = vi.spyOn(log, "warn");
+  const infoSpy = vi.spyOn(log, "info");
   const ready = await validateInvite({
     resolved: { mode: "online", url: new URL("sftp://host/drop"), input },
     options: { ...options, peerTimeout: 60 },
     acceptTimeout: 900,
     log,
   });
-  const warnings = warnSpy.mock.calls.map((c) => String(c[0]));
-  const superseded = warnings.filter((m) => m.startsWith("--peer-timeout "));
-  expect(superseded).toHaveLength(1);
-  // The flag that does not bound this wait, the one that does, and where the
-  // typed value lands instead.
-  expect(superseded[0]).toContain("does not bound this online invitation");
-  expect(superseded[0]).toContain("--accept-timeout (900s)");
-  expect(superseded[0]).toContain("connection.options.peer_timeout_ms");
-  // The claim the warning makes, asserted against the connection this invite
-  // persists: the operator's own 60s, never the 900s accept window.
+  const isSuperseded = (m: string): boolean => m.startsWith("--peer-timeout ");
+  expect(
+    warnSpy.mock.calls.map((c) => String(c[0])).filter(isSuperseded),
+  ).toEqual([]);
+  expect(
+    infoSpy.mock.calls.map((c) => String(c[0])).filter(isSuperseded),
+  ).toEqual([
+    "--peer-timeout does not bound this online invitation: " +
+      "--accept-timeout (900s) is how long this run waits for your partner " +
+      "to accept.",
+  ]);
+  // The value is still what this invite persists: the operator's own 60s,
+  // never the 900s accept window.
   if (ready.mode !== "online") throw new Error("expected online mode");
   expect(ready.connection.options?.peerTimeoutMs).toBe(60_000);
   warnSpy.mockRestore();
+  infoSpy.mockRestore();
 });
 
 test("validateInvite: online without --peer-timeout says nothing about it", async () => {
@@ -897,15 +901,19 @@ test("validateInvite: online without --peer-timeout says nothing about it", asyn
   const log = getLogger("invite-peer-timeout-quiet-test");
   log.setLevel("silent");
   const warnSpy = vi.spyOn(log, "warn");
+  const infoSpy = vi.spyOn(log, "info");
   await validateInvite({
     resolved: { mode: "online", url: new URL("sftp://host/drop"), input },
     options,
     acceptTimeout: 900,
     log,
   });
-  const warnings = warnSpy.mock.calls.map((c) => String(c[0]));
-  expect(warnings.some((m) => m.includes("--peer-timeout"))).toBe(false);
+  const lines = [...warnSpy.mock.calls, ...infoSpy.mock.calls].map((c) =>
+    String(c[0]),
+  );
+  expect(lines.some((m) => m.includes("--peer-timeout"))).toBe(false);
   warnSpy.mockRestore();
+  infoSpy.mockRestore();
 });
 
 test("validateInvite: offline --peer-timeout keeps its own ignored-offline warning", async () => {
@@ -4457,12 +4465,10 @@ test("handler: a failed config write reports no saved peer budget", async () => 
   }
 });
 
-test("handler: a failed config write leaves --peer-timeout's warning unfalsified", async () => {
-  // The one combination where the flag's warning could become a lie: it is
-  // raised while the invitation is printed, long before the write it names can
-  // fail. Non-promissory, it survives the failure -- and the summary that would
-  // assert the file holds the value does not run, so nothing claims a write
-  // that never happened.
+test("handler: a failed config write with --peer-timeout claims no saved budget", async () => {
+  // The --peer-timeout line prints long before the write can fail, so it names
+  // no saved field, and the summary that would assert the file holds the value
+  // does not run: nothing claims a write that never happened.
   const { input, options } = onlineFixture();
   const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
   runOnlineBootstrapMock.mockImplementation(async () => ({
@@ -4485,10 +4491,8 @@ test("handler: a failed config write leaves --peer-timeout's warning unfalsified
     } as unknown as Arguments);
     const stderr = stdio.stderrWrites.join("");
     expect(exit).not.toHaveBeenCalled();
-    // The warning names the field conditionally on the save, so the run's own
-    // mention of peer_timeout_ms is that warning and nothing else.
-    expect(stderr).toContain("When the configuration is saved");
-    expect(stderr).not.toContain("the saved configuration records");
+    expect(stderr).toContain("--peer-timeout does not bound this online");
+    expect(stderr).not.toContain("peer_timeout_ms");
     expect(fs.existsSync(options.configFile)).toBe(false);
   } finally {
     stdio.restore();

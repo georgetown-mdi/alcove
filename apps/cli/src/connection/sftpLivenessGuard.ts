@@ -12,9 +12,9 @@ import {
  * Per-operation liveness bounds for the SFTP adapter's server-driven
  * operations, each failing with a terminal
  * {@link TransportOperationStalledError}, and the non-fatal slow-operation
- * warning
+ * notice
  * (docs/spec/TRANSPORT_LIVENESS.md#per-operation-liveness-bounds,
- * docs/spec/TRANSPORT_LIVENESS.md#slow-operation-warning).
+ * docs/spec/TRANSPORT_LIVENESS.md#slow-operation-notice).
  */
 
 // The stall deadline and the upload chunk size are core's, shared with the
@@ -203,18 +203,18 @@ export function createBoundedPutSource(
 }
 
 /**
- * Elapsed time, in milliseconds, after which {@link withSlowOperationWarning}
- * warns; below {@link SFTP_STALL_DEADLINE_MS} so a stalled read warns once
+ * Elapsed time, in milliseconds, after which {@link withSlowOperationNotice}
+ * logs; below {@link SFTP_STALL_DEADLINE_MS} so a stalled read is reported once
  * before it fails.
  */
-export const SFTP_SLOW_OPERATION_WARNING_MS = 30_000;
+export const SFTP_SLOW_OPERATION_NOTICE_MS = 30_000;
 
 /**
  * If `promise` has not settled within `thresholdMs`, log one info line naming the
  * operation, the elapsed time and any `progress(elapsedMs)`. Never alters the
  * result; the stall bounds are what fail an operation.
  */
-export function withSlowOperationWarning<T>(
+export function withSlowOperationNotice<T>(
   promise: Promise<T>,
   options: {
     operation: string;
@@ -224,7 +224,7 @@ export function withSlowOperationWarning<T>(
     progress?: (elapsedMs: number) => string;
   },
 ): Promise<T> {
-  const thresholdMs = options.thresholdMs ?? SFTP_SLOW_OPERATION_WARNING_MS;
+  const thresholdMs = options.thresholdMs ?? SFTP_SLOW_OPERATION_NOTICE_MS;
   const start = Date.now();
   const timer = setTimeout(() => {
     // Measured, not thresholdMs: a late timer would inflate get()'s rate.

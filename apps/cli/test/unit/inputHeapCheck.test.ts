@@ -10,7 +10,7 @@ import {
   checkInputFitsMainThreadHeap,
   countCsvRecords,
   inputHeapShortfallMessage,
-  inputHeapShortfallOverrideWarning,
+  inputHeapShortfallOverrideNotice,
   MAIN_THREAD_HEAP_BYTES_PER_RECORD,
   mainThreadHeapNeedBytes,
 } from "../../src/inputHeapCheck";
@@ -147,9 +147,9 @@ describe("the main thread's heap check", () => {
     ).resolves.toBeUndefined();
   });
 
-  it("warns and admits an input one record over under --allow-memory-shortfall", async () => {
+  it("logs and admits an input one record over under --allow-memory-shortfall", async () => {
     const file = writeCsv(rows(11));
-    const warn = vi.spyOn(getLogger("input"), "warn");
+    const info = vi.spyOn(getLogger("input"), "info");
     try {
       await expect(
         checkInputFitsMainThreadHeap(file, {
@@ -157,15 +157,15 @@ describe("the main thread's heap check", () => {
           allowShortfall: true,
         }),
       ).resolves.toBeUndefined();
-      expect(warn).toHaveBeenCalledWith(
-        inputHeapShortfallOverrideWarning({
+      expect(info).toHaveBeenCalledWith(
+        inputHeapShortfallOverrideNotice({
           records: 11,
           fileBytes: fs.statSync(file).size,
           heapLimitBytes: tenRecordHeap,
         }),
       );
     } finally {
-      warn.mockRestore();
+      info.mockRestore();
     }
   });
 
@@ -245,18 +245,18 @@ describe("the CLI's input read", () => {
 
   it("reads an input the heap cannot hold under --allow-memory-shortfall", async () => {
     heapLimit.bytes = mainThreadHeapNeedBytes(2);
-    const warn = vi.spyOn(getLogger("input"), "warn");
+    const info = vi.spyOn(getLogger("input"), "info");
     try {
       await expect(
         loadInputRows(writeCsv(rows(3)), { allowMemoryShortfall: true }),
       ).resolves.toMatchObject({ columns: ["id", "ssn"] });
-      expect(warn).toHaveBeenCalledWith(
+      expect(info).toHaveBeenCalledWith(
         expect.stringMatching(
           /^running with --allow-memory-shortfall: the CSV input holds 3 records/,
         ),
       );
     } finally {
-      warn.mockRestore();
+      info.mockRestore();
       heapLimit.bytes = undefined;
     }
   });

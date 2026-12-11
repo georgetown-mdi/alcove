@@ -564,9 +564,7 @@ describe("StandardizedKeyIterable — wide-row advisory over a whole round", () 
     expect(warn).toHaveBeenCalledTimes(MAX_ROW_LINES_PER_KEY_ROUND);
     for (const [row, call] of warn.mock.calls.entries())
       expect(call[0]).toMatch(
-        new RegExp(
-          `^row ${row}, key "LN \\+ FN": cross-product produced 21 key strings`,
-        ),
+        new RegExp(`^row ${row}, key "LN \\+ FN": produced 21 key strings`),
       );
 
     iter.closeRowReporting();
@@ -649,7 +647,7 @@ describe("StandardizedKeyIterable — wide-row advisory over a whole round", () 
       ),
     ).toHaveLength(MAX_ROW_LINES_PER_KEY_ROUND);
     expect(
-      wideLines.filter((line) => line.includes("cross-product produced 21")),
+      wideLines.filter((line) => line.includes("produced 21")),
     ).toHaveLength(MAX_ROW_LINES_PER_KEY_ROUND);
     expect(
       dropLines.filter((line) =>

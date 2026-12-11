@@ -118,8 +118,8 @@ export function inputHeapShortfallMessage(
   );
 }
 
-/** The warning for an input {@link inputHeapShortfallMessage} would refuse, read under the override. */
-export function inputHeapShortfallOverrideWarning(
+/** The notice for an input {@link inputHeapShortfallMessage} would refuse, read under the override. */
+export function inputHeapShortfallOverrideNotice(
   params: InputHeapShortfall,
 ): string {
   return (
@@ -130,7 +130,7 @@ export function inputHeapShortfallOverrideWarning(
 
 /**
  * Refuse, with a {@link UsageError}, CSV input files the main thread's heap
- * cannot read and prepare, or with `allowShortfall` warn and return. Several
+ * cannot read and prepare, or with `allowShortfall` log it and return. Several
  * files are checked against the heap together, for a command that holds them
  * at once. `offerOverride: false` is for a command with no override flag.
  * Reads nothing for stdin (`-`), and leaves a path it cannot stat or read to
@@ -176,7 +176,7 @@ export async function checkInputFitsMainThreadHeap(
     heapLimitBytes,
   };
   if (allowShortfall) {
-    getLogger("input").warn(inputHeapShortfallOverrideWarning(shortfall));
+    getLogger("input").info(inputHeapShortfallOverrideNotice(shortfall));
     return;
   }
   throw new UsageError(inputHeapShortfallMessage(shortfall, { offerOverride }));

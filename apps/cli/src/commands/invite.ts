@@ -1159,19 +1159,14 @@ async function validateOnlineInvite(
 
   // --accept-timeout is this run's arrival budget unconditionally, since it
   // is always set (by the flag or its default), so a --peer-timeout typed
-  // here does not bound this wait. It is not discarded either: when the
-  // configuration is written, it becomes the budget of the runs that follow.
-  // This warning fires before the partner has accepted, so it states that
-  // destination conditionally, naming both budgets rather than leaving the
-  // operator to read silence as the one they asked for.
+  // here does not bound this wait. This line prints before the partner has
+  // accepted and the configuration exists, so it states only this run's wait;
+  // persistedPeerBudgetNotice states the saved budget once it is written.
   if (options.peerTimeout !== undefined)
-    log.warn(
+    log.info(
       "--peer-timeout does not bound this online invitation: " +
         `--accept-timeout (${acceptTimeout}s) is how long this run waits ` +
-        "for the partner to accept. When the configuration is saved, " +
-        `--peer-timeout (${options.peerTimeout}s) is recorded in it as ` +
-        "connection.options.peer_timeout_ms, how long a later " +
-        "'alcove exchange' waits for the partner to arrive.",
+        "for your partner to accept.",
     );
 
   // An accept-timeout longer than the token's lifetime would keep waiting at

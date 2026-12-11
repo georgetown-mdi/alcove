@@ -859,9 +859,9 @@ that began and has not saved its rotated secret.
   that stopped, as the responder, between the start of its key exchange and its
   save: the partner, which stores first, may have saved a secret this file does
   not hold.
-  `alcove exchange` states that at load, as a warning naming the instant, the
-  re-invite remedy, and the confirm-first step for an authentication failure
-  neither party's interruption explains. It is evidence for the benign desync
+  `alcove exchange` states that at load, as information naming the instant,
+  the authentication failure and no-show it predicts, and the recovery to
+  read before asking for a new invitation. It is evidence for the benign desync
   reading only beside the authentication failure or no-show it predicts, and
   it changes no exit code and refuses nothing.
 - **What it does not change.** The marker holds an instant only, and the

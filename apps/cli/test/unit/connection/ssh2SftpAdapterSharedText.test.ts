@@ -1,6 +1,6 @@
 // The exact text, deadline and retry budget at every adapter call site that
 // shares one builder or helper with another: the debug line naming a missing
-// ssh2 member, the two teardown warnings the terminal and abandoned closes
+// ssh2 member, the two teardown lines the terminal and abandoned closes
 // share, the keepalive deadline, the single-round-trip operations, and the
 // data-operation retry budget. Each case pins the whole rendered string, so a
 // site drifting from its siblings fails here.
@@ -16,7 +16,7 @@ import { REPORT_LIBRARY_INCOMPATIBILITY } from "../../../src/connection/libraryI
 import { SSH2SFTPClientAdapter } from "../../../src/connection/ssh2SftpAdapter";
 import { deadSessionOperationError } from "../../../src/connection/sftpAdapterWarnings";
 import {
-  SFTP_SLOW_OPERATION_WARNING_MS,
+  SFTP_SLOW_OPERATION_NOTICE_MS,
   SFTP_STALL_DEADLINE_MS,
   transportOperationStalledError,
 } from "../../../src/connection/sftpLivenessGuard";
@@ -36,15 +36,13 @@ const missingMemberDebug = (subject: string, member: string): string =>
 
 const FORCED_CLOSE_FAILED =
   "Closing the SFTP connection from this side failed at teardown: socket " +
-  "already destroyed. The connection is left to the operating system, may " +
-  "stay half-open, and a half-open connection can keep this process from " +
-  "exiting.";
+  "already destroyed. The connection is left to the operating system and may " +
+  "stay half-open.";
 
 const DESTROYED_NOT_CLOSED =
   "The SFTP connection's transport did not close after this side destroyed " +
-  "it at teardown, so the connection may stay half-open, and a half-open " +
-  "connection can keep this process from exiting. This build of Alcove may " +
-  "not be compatible with the installed SFTP library; " +
+  "it at teardown, so the connection may stay half-open. This build of " +
+  "Alcove may not be compatible with the installed SFTP library; " +
   `${REPORT_LIBRARY_INCOMPATIBILITY}.`;
 
 const SOCKET_NOT_EXPOSED_DEBUG =
@@ -161,7 +159,7 @@ describe("the debug line naming an ssh2 member this build cannot reach", () => {
   });
 });
 
-describe("the teardown warnings the terminal and the abandoned close share", () => {
+describe("the teardown lines the terminal and the abandoned close share", () => {
   type Socket = { destroy?: () => void; destroyed: boolean };
 
   const degraded = [
@@ -170,7 +168,6 @@ describe("the teardown warnings the terminal and the abandoned close share", () 
       degrade: (socket: Socket) => {
         delete socket.destroy;
       },
-      level: "info" as const,
       debug: missingMemberDebug(
         "closing from this side",
         "client._sock.destroy()",
@@ -183,37 +180,31 @@ describe("the teardown warnings the terminal and the abandoned close share", () 
           throw new Error("socket already destroyed");
         };
       },
-      level: "warn" as const,
-      warn: FORCED_CLOSE_FAILED,
+      line: FORCED_CLOSE_FAILED,
     },
     {
       branch: "a destroy() that closes nothing",
       degrade: (socket: Socket) => {
         socket.destroy = () => {};
       },
-      level: "warn" as const,
-      warn: DESTROYED_NOT_CLOSED,
+      line: DESTROYED_NOT_CLOSED,
       debug: SOCKET_NOT_EXPOSED_DEBUG,
     },
   ];
 
   const expectOneLine = (
     adapter: SSH2SFTPClientAdapter,
-    level: "info" | "warn",
-    warn: string | undefined,
+    line: string | undefined,
   ): void => {
-    const [logged, other] =
-      level === "warn"
-        ? [warnLines(adapter), infoLines(adapter)]
-        : [infoLines(adapter), warnLines(adapter)];
+    const logged = infoLines(adapter);
     expect(logged).toHaveLength(1);
-    expect(other).toEqual([]);
-    if (warn !== undefined) expect(logged).toEqual([warn]);
+    expect(warnLines(adapter)).toEqual([]);
+    if (line !== undefined) expect(logged).toEqual([line]);
   };
 
   test.each(degraded)(
     "the terminal close over $branch",
-    async ({ degrade, level, warn, debug }) => {
+    async ({ degrade, line, debug }) => {
       vi.useFakeTimers();
       try {
         const { adapter, client, rawClient } = connectedAdapter();
@@ -223,7 +214,7 @@ describe("the teardown warnings the terminal and the abandoned close share", () 
         const closing = adapter.end().catch((e: unknown) => e);
         await vi.advanceTimersByTimeAsync(10_000);
         await closing;
-        expectOneLine(adapter, level, warn);
+        expectOneLine(adapter, line);
         if (debug !== undefined) expect(debugLines(adapter)).toContain(debug);
       } finally {
         vi.useRealTimers();
@@ -233,7 +224,7 @@ describe("the teardown warnings the terminal and the abandoned close share", () 
 
   test.each(degraded)(
     "the abandoned teardown's close over $branch",
-    async ({ degrade, level, warn, debug }) => {
+    async ({ degrade, line, debug }) => {
       const { adapter, rawClient } = connectedAdapter();
       await adapter.connect({ host: "h", maxReconnectAttempts: 0 });
       degrade(rawClient._sock as Socket);
@@ -241,7 +232,7 @@ describe("the teardown warnings the terminal and the abandoned close share", () 
       const internals = adapter as any;
       internals.session.beginClose();
       internals.forceCloseAbandonedTeardown();
-      expectOneLine(adapter, level, warn);
+      expectOneLine(adapter, line);
       if (debug !== undefined) expect(debugLines(adapter)).toContain(debug);
     },
   );
@@ -362,7 +353,7 @@ describe("a single-round-trip operation", () => {
         await vi.advanceTimersByTimeAsync(0);
         expect(call).toHaveBeenCalledOnce();
         expect(opStarted).toHaveBeenCalledOnce();
-        await vi.advanceTimersByTimeAsync(SFTP_SLOW_OPERATION_WARNING_MS + 1);
+        await vi.advanceTimersByTimeAsync(SFTP_SLOW_OPERATION_NOTICE_MS + 1);
         expect(infoLines(adapter)).toHaveLength(1);
         expect(infoLines(adapter)[0]).toContain(operation);
         expect(infoLines(adapter)[0]).toContain(path);
@@ -454,7 +445,7 @@ describe("the data-operation retry budget", () => {
           flags: "w",
         })
         .catch((e: unknown) => e);
-      await vi.advanceTimersByTimeAsync(SFTP_SLOW_OPERATION_WARNING_MS + 1);
+      await vi.advanceTimersByTimeAsync(SFTP_SLOW_OPERATION_NOTICE_MS + 1);
       expect(infoLines(adapter)).toHaveLength(1);
       expect(infoLines(adapter)[0]).toContain("(7 byte payload)");
       await vi.advanceTimersByTimeAsync(SFTP_STALL_DEADLINE_MS * 10);

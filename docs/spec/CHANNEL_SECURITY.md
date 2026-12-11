@@ -29,7 +29,7 @@ security review required by
 The channel-security controls are specified in this file and in these files:
 
 - [TRANSPORT_BOUNDS.md](TRANSPORT_BOUNDS.md) - the transport memory bounds: the inbound frame size, the directory listing, the rendezvous symlink refusal, and the WebRTC data-channel inbound bound
-- [TRANSPORT_LIVENESS.md](TRANSPORT_LIVENESS.md) - the transport liveness bounds: per-operation liveness, the slow-operation warning, and the SFTP heartbeat and TCP keepalive
+- [TRANSPORT_LIVENESS.md](TRANSPORT_LIVENESS.md) - the transport liveness bounds: per-operation liveness, the slow-operation notice, and the SFTP heartbeat and TCP keepalive
 - [SFTP_CONNECTION.md](SFTP_CONNECTION.md) - the SFTP connection controls: the server-provisioning endpoint call, fatal-packet crash safety, and host-key verification
 - [SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md) - the SFTP adapter's recovery of a session the server drops mid-exchange
 - [SIGNALING_SERVER_BOUNDS.md](SIGNALING_SERVER_BOUNDS.md) - the bounds the signaling broker holds against an unauthenticated internet client: the inbound frame bound, the upgrade-handshake timeouts, the liveness reaper, and the relay queue bounds

@@ -20,7 +20,7 @@ import {
 } from "../../../src/connection/listingGuard";
 import {
   SFTP_PUT_PROGRESS_CHUNK_BYTES,
-  SFTP_SLOW_OPERATION_WARNING_MS,
+  SFTP_SLOW_OPERATION_NOTICE_MS,
   SFTP_STALL_DEADLINE_MS,
 } from "../../../src/connection/sftpLivenessGuard";
 import {
@@ -2202,18 +2202,18 @@ describe("bounded list", () => {
   });
 });
 
-// --- slow-operation warning (observability) ----------------------------------
+// --- slow-operation notice (observability) ----------------------------------
 //
-// The non-fatal info line fires at SFTP_SLOW_OPERATION_WARNING_MS (below the 60 s
+// The non-fatal info line fires at SFTP_SLOW_OPERATION_NOTICE_MS (below the 60 s
 // read fast-fail) and reports observed progress where a cheap signal exists:
 // bytes-so-far for a capped get, entries-so-far for a list, the payload size for a
 // put, and elapsed-only for the atomic ops. It never alters the result. The
 // adapter's log is replaced with a spy so the line can be asserted without
-// touching the console. (withSlowOperationWarning's own contract -- threshold,
+// touching the console. (withSlowOperationNotice's own contract -- threshold,
 // non-fatal passthrough, no-warn-when-fast -- is covered in
 // sftpLivenessGuard.test.ts; these tests pin the per-operation wiring.)
 
-describe("slow-operation warning", () => {
+describe("slow-operation notice", () => {
   test("reports bytes-so-far for a slow capped get and still resolves (non-fatal)", async () => {
     vi.useFakeTimers();
     try {
@@ -2230,7 +2230,7 @@ describe("slow-operation warning", () => {
           sink.write(Buffer.alloc(100));
           setTimeout(
             () => resolveGet(sink),
-            SFTP_SLOW_OPERATION_WARNING_MS + 5_000,
+            SFTP_SLOW_OPERATION_NOTICE_MS + 5_000,
           );
           return new Promise<Writable>((res) => {
             resolveGet = res;
@@ -2238,7 +2238,7 @@ describe("slow-operation warning", () => {
         }),
       };
       const reading = adapter.get("/remote/big.bin", { maxBytes: 1_000 });
-      await vi.advanceTimersByTimeAsync(SFTP_SLOW_OPERATION_WARNING_MS + 1);
+      await vi.advanceTimersByTimeAsync(SFTP_SLOW_OPERATION_NOTICE_MS + 1);
       expect(info).toHaveBeenCalledTimes(1);
       const message = info.mock.calls[0][0] as string;
       expect(message).toContain("file read");
@@ -2273,7 +2273,7 @@ describe("slow-operation warning", () => {
         ),
       };
       const writing = adapter.put(Buffer.alloc(2048), "/remote/out.tmp");
-      await vi.advanceTimersByTimeAsync(SFTP_SLOW_OPERATION_WARNING_MS + 1);
+      await vi.advanceTimersByTimeAsync(SFTP_SLOW_OPERATION_NOTICE_MS + 1);
       expect(info).toHaveBeenCalledTimes(1);
       const message = info.mock.calls[0][0] as string;
       expect(message).toContain("file write");
@@ -2322,7 +2322,7 @@ describe("slow-operation warning", () => {
       const assertion = expect(listing).rejects.toBeInstanceOf(
         TransportOperationStalledError,
       );
-      await vi.advanceTimersByTimeAsync(SFTP_SLOW_OPERATION_WARNING_MS + 1);
+      await vi.advanceTimersByTimeAsync(SFTP_SLOW_OPERATION_NOTICE_MS + 1);
       expect(info).toHaveBeenCalledTimes(1);
       expect(info.mock.calls[0][0]).toContain("2 entries read so far");
       // The terminal deadline still fires; the warning did not displace it.
@@ -2351,7 +2351,7 @@ describe("slow-operation warning", () => {
         ),
       };
       const checking = adapter.exists("/remote/lock");
-      await vi.advanceTimersByTimeAsync(SFTP_SLOW_OPERATION_WARNING_MS + 1);
+      await vi.advanceTimersByTimeAsync(SFTP_SLOW_OPERATION_NOTICE_MS + 1);
       expect(info).toHaveBeenCalledTimes(1);
       const message = info.mock.calls[0][0] as string;
       expect(message).toContain("existence check");

@@ -298,14 +298,15 @@ describe("the dial's subsystem-open bound", () => {
       // replacing it: the dial's rejection is the reading the retry loop
       // classifies this failure as terminal by.
       expect(dial.outcome).toBeInstanceOf(SubsystemOpenTimeoutError);
-      expect(log.warn).toHaveBeenCalledTimes(1);
-      expect(log.warn.mock.calls[0][0]).toContain(
-        "the socket was already gone",
-      );
-      expect(log.warn.mock.calls[0][0]).toContain(
+      expect(log.warn).not.toHaveBeenCalled();
+      const closeLines = log.info.mock.calls
+        .map((call: unknown[]) => String(call[0]))
+        .filter((line: string) => line.includes("the socket was already gone"));
+      expect(closeLines).toHaveLength(1);
+      expect(closeLines[0]).toContain(
         "the run ends with the dial's own failure without dialing again",
       );
-      expect(log.warn.mock.calls[0][0]).not.toMatch(/interrupt/i);
+      expect(closeLines[0]).not.toMatch(/interrupt/i);
     } finally {
       vi.useRealTimers();
     }

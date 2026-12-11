@@ -470,7 +470,7 @@ Three degraded branches stand in their place, each logging a line and returning:
 - the bounded destroy raises;
 - the socket does not report itself `destroyed` afterwards.
 
-Each line names what broke and ends with where to report the library incompatibility (the issues tracker and the `alcove --version` output to include; the upgrade checklist in [SFTP_STACK.md](SFTP_STACK.md) is cited from code comments, not from the line's text), and each names the same operator consequence: the connection is left to the operating system, may stay half-open, and a half-open connection can keep this process from exiting.
+Each line names what broke and ends with where to report the library incompatibility (the issues tracker and the `alcove --version` output to include; the upgrade checklist in [SFTP_STACK.md](SFTP_STACK.md) is cited from code comments, not from the line's text), and each names the same operator consequence: the connection is left to the operating system and may stay half-open.
 None of the three emits the informational line, which reports the close in the past tense and follows the close for exactly that reason.
 A rejecting `end()` is re-raised behind every one of them too, so on the member-unavailable branch it is re-raised over a socket this side never closed.
 Nothing on the forced path throws: core treats `end()` as best-effort and logs that rejection at debug, and the exit code is untouched either way.

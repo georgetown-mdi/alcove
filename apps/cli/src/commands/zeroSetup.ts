@@ -134,6 +134,20 @@ export const QUICK_EXCHANGE_TRUST_NOTICE =
   "protected by a shared secret, set one up with 'alcove invite' and " +
   "'alcove accept'.";
 
+/**
+ * Logged when a quick exchange runs beside a configuration or key file it
+ * does not read, naming what it uses instead and the command that reads them.
+ */
+export function existingFilesIgnoredWarning(paths: readonly string[]): string {
+  const noun = paths.length === 1 ? "file" : "files";
+  return (
+    `Not using the existing ${noun} ${paths.join(", ")}: this quick exchange ` +
+    "takes its terms from the input file and sends every column it does not " +
+    "recognize as a key or id. To run with your saved configuration, use " +
+    "'alcove exchange'."
+  );
+}
+
 // channelFromURL is used by the handler's pre-connection flag-warning path (and
 // by zeroSetup.test.ts); re-export it so both keep importing it from this module.
 export { channelFromURL };
@@ -845,14 +859,8 @@ export async function handler(argv: Arguments): Promise<void> {
           options.configFile,
           options.keyFile,
         ]);
-        if (existing.length > 0) {
-          const noun = existing.length === 1 ? "file" : "files";
-          log.warn(
-            `existing ${noun} ${existing.join(", ")} will be ignored by this ` +
-              "quick exchange; to use saved configuration and key material, " +
-              "run 'alcove exchange' instead",
-          );
-        }
+        if (existing.length > 0)
+          log.warn(existingFilesIgnoredWarning(existing));
       }
 
       const connection: ConnectionConfig = createConnection(server, options);

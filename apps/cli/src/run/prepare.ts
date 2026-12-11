@@ -72,7 +72,7 @@ import {
   entryHelloResidueGuidance,
   payloadSendBeyondConfigurationNotice,
   peerSilenceGuidance,
-  WRITE_WITHOUT_RENAMING_WARNING,
+  WRITE_WITHOUT_RENAMING_NOTICE,
   RENAME_REFUSED_GUIDANCE,
   SIGNING_WITHOUT_RECORD_WARNING,
   undeclaredColumnsNotice,
@@ -830,9 +830,9 @@ export async function prepareTransport(
     const writeWithoutRenaming =
       connection.options?.writeWithoutRenaming === true;
     if (writeWithoutRenaming) {
-      log.warn(WRITE_WITHOUT_RENAMING_WARNING);
+      log.info(WRITE_WITHOUT_RENAMING_NOTICE);
       emit((e) =>
-        e.warning("writeWithoutRenaming", WRITE_WITHOUT_RENAMING_WARNING),
+        e.warning("writeWithoutRenaming", WRITE_WITHOUT_RENAMING_NOTICE),
       );
     }
     const client =

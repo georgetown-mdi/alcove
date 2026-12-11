@@ -492,7 +492,7 @@ test("a record whose candidates cross the accumulation charge contributes nothin
     // the wide-expansion advisory, which leaves every candidate in the round.
     expect(inside?.size).toBe(declaredKeyWidth(CHARGE_KEY) - 1);
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toMatch(/may degrade privacy guarantees/);
+    expect(warn.mock.calls[0][0]).toMatch(/tells your partner more about it/);
     expect(info).not.toHaveBeenCalled();
     warn.mockClear();
     expect(

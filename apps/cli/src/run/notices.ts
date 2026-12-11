@@ -46,14 +46,13 @@ export const RENAME_REFUSED_GUIDANCE =
   `${WRITE_WITHOUT_RENAMING_KEY}: true in the connection options).`;
 
 /**
- * The warning a run writing without renaming raises before it connects,
- * naming the assumption the operator vouches for:
+ * The notice a run writing without renaming logs before it connects, naming
+ * the assumption the operator vouches for:
  * docs/EXCHANGE_REFERENCE.md, write_without_renaming.
  */
-export const WRITE_WITHOUT_RENAMING_WARNING =
-  "Writing without renaming: each exchange file is written directly under " +
-  "its final name. This is only safe if the shared folder never passes a " +
-  "file to your partner while it is still being written; Alcove cannot " +
+export const WRITE_WITHOUT_RENAMING_NOTICE =
+  "Writing without renaming is only safe if the shared folder never passes " +
+  "a file to your partner while it is still being written. Alcove cannot " +
   "check this.";
 
 /**
@@ -63,12 +62,9 @@ export const WRITE_WITHOUT_RENAMING_WARNING =
  * legitimate use: docs/CLI.md#signing-without-an-exchange-record.
  */
 export const SIGNING_WITHOUT_RECORD_WARNING =
-  "A signing identity is configured but record writing is off (--no-record). " +
-  "This run still writes its signed receipt, and that receipt can never " +
-  "verify above INCOMPLETE on any verifier: pairing it to this run needs the " +
-  "exchange record, and the record cannot be reconstructed after the " +
-  "exchange. Keep the record (drop --no-record) if you retain receipts as " +
-  "evidence, or drop the signing block if you do not.";
+  "Record writing is off (--no-record), so this run's signed receipt can " +
+  "never verify above INCOMPLETE, and the record cannot be made afterward. " +
+  "Drop --no-record to keep the record, or remove the signing block.";
 
 /**
  * The remedy {@link undeclaredColumnsNotice} ends with on a run that read a
