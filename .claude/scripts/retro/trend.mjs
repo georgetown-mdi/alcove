@@ -34,9 +34,9 @@
 //     whose header defines them.
 //   - A ledger row of kind `light` or `fix-review` is one lens round, in the
 //     window when its `date` is on or after the cut's UTC date and before the
-//     end's. Its majors are clusters of severity `major` with verification
-//     `confirmed`; the verifier's refuted share is clusters with verification
-//     `refuted` over clusters with any verification.
+//     end's. Its majors are clusters of severity `major` or `critical` with
+//     verification `confirmed`; the verifier's refuted share is clusters with
+//     verification `refuted` over clusters with any verification.
 //   - An instruction file's size is its bytes at the last first-parent commit
 //     of --ref before each window's cut and end.
 //   - Size bands are the fixed cuts 65 / 451 / 1,203 changed lines.
@@ -220,7 +220,9 @@ export function readLedgers(dir) {
       rows.push({
         date: r.date.slice(0, 10),
         majors: verified.filter(
-          (c) => c.severity === "major" && c.verification === "confirmed",
+          (c) =>
+            (c.severity === "major" || c.severity === "critical") &&
+            c.verification === "confirmed",
         ).length,
         checked: verified.length,
         refuted: verified.filter((c) => c.verification === "refuted").length,

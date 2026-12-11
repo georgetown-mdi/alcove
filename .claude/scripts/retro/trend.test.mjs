@@ -626,7 +626,7 @@ describe("readLedgers", () => {
     fs.writeFileSync(path.join(dir, "notes.md"), "not a ledger");
     expect(readLedgers(dir)).toEqual({
       rows: [
-        { date: "2026-11-10", majors: 1, checked: 4, refuted: 1 },
+        { date: "2026-11-10", majors: 2, checked: 4, refuted: 1 },
         { date: "2026-11-11", majors: 0, checked: 0, refuted: 0 },
       ],
     });

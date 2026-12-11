@@ -383,7 +383,7 @@ describe("the project share", () => {
     ];
     expect(parseArgs([...retro, "--project", "-workspace"])).toEqual({
       ok: false,
-      message: "--all-projects and --project are given together",
+      message: "--all-projects and --project must be given together",
     });
     expect(parseArgs([...retro, "--all-projects", "d"]).ok).toBe(false);
     const ok = parseArgs([

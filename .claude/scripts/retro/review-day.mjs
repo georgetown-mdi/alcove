@@ -141,7 +141,7 @@ export function parseArgs(argv) {
   if ("--all-projects" in v !== projects.length > 0) {
     return {
       ok: false,
-      message: "--all-projects and --project are given together",
+      message: "--all-projects and --project must be given together",
     };
   }
   for (const flag of ["--cut", "--end"]) {
