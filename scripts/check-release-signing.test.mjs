@@ -138,6 +138,10 @@ const readBackStep = (
     `            --certificate-identity-regexp '${identity}' \\`,
     `            --certificate-oidc-issuer ${issuer} \\`,
     `            ghcr.io/georgetown-mdi/alcove@\${{ needs.publish.outputs.${output} }}`,
+    "          cosign verify \\",
+    `            --certificate-identity-regexp '${identity}' \\`,
+    `            --certificate-oidc-issuer ${issuer} \\`,
+    `            ghcr.io/georgetown-mdi/alcove@\${{ needs.publish.outputs.${output} }}`,
   ].join("\n");
 
 const readBackJob = ({
@@ -156,13 +160,20 @@ const readBackJob = ({
     ...steps,
   ].join("\n");
 
-const workflow = ({ tags = TAG_FILTERS, steps, outputs = [], jobs = [] }) =>
+const workflow = ({
+  tags = TAG_FILTERS,
+  steps,
+  outputs = [],
+  jobs = [],
+  env = [],
+}) =>
   [
     "name: Release",
     "on:",
     "  push:",
     "    tags:",
     ...tags.map((tag) => `      - "${tag}"`),
+    ...env,
     "jobs:",
     "  publish:",
     ...outputs,
@@ -897,9 +908,10 @@ describe("the read-back of a registry attestation", () => {
     steps = registrySteps,
     outputs = PUBLISH_OUTPUTS,
     jobs = [readBackJob({ steps: bothReadBacks })],
+    env = [],
   } = {}) =>
     publishSequenceViolations(
-      workflow({ steps, outputs, jobs }),
+      workflow({ steps, outputs, jobs, env }),
       "fixture.yaml",
       PUBLISHED,
     );
@@ -997,6 +1009,53 @@ describe("the read-back of a registry attestation", () => {
       }),
     ]) {
       expect(readBack({ jobs: [job] })).toHaveLength(1);
+    }
+  });
+
+  it("fails a read-back job reading a secret in the bracket form", () => {
+    const violations = readBack({
+      jobs: [
+        readBackJob({
+          steps: [
+            ...bothReadBacks,
+            "      - name: Log in\n        run: echo ${{ secrets['DOCKERHUB_PUBLISH_TOKEN'] }}",
+          ],
+        }),
+      ],
+    });
+    expect(violations).toHaveLength(1);
+    expect(violations[0]).toContain("an environment or a secret");
+  });
+
+  it("fails a read-back job under a workflow-level env that references a secret", () => {
+    for (const reference of [
+      "${{ secrets.TOKEN }}",
+      "${{ secrets['TOKEN'] }}",
+    ]) {
+      const violations = readBack({
+        env: ["env:", `  TOKEN: ${reference}`],
+      });
+      expect(violations).toHaveLength(1);
+      expect(violations[0]).toContain("workflow-level `env`");
+    }
+    expect(readBack({ env: ["env:", "  LOG_LEVEL: debug"] })).toEqual([]);
+  });
+
+  it("fails a read-back step that runs no cosign verify after its verify-attestation", () => {
+    const lines = readBackStep("digest").split("\n");
+    const withoutVerify = lines.slice(0, 7).join("\n");
+    const verifyFirst = [
+      ...lines.slice(0, 2),
+      ...lines.slice(7),
+      ...lines.slice(2, 7),
+    ].join("\n");
+    for (const step of [withoutVerify, verifyFirst]) {
+      const violations = readBack({
+        jobs: [readBackJob({ steps: [step, readBackStep("fips_digest")] })],
+      });
+      expect(violations).toHaveLength(1);
+      expect(violations[0]).toContain("runs no `cosign verify` after");
+      expect(violations[0]).toContain('"Verify the attestation of digest"');
     }
   });
 

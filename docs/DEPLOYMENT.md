@@ -1121,12 +1121,12 @@ The chart never writes the key file: the provisioning Job's `alcove exchange --i
 
 ### Admitting only the released image
 
-A cluster can refuse to run any Alcove image this project's release workflow did not sign and attest, by checking the signature and the build provenance attestation when the pod is admitted.
+A cluster can refuse to run an Alcove image that has no build provenance attestation from this project's release workflow, and an image signed by any other identity, by checking the signature and the attestation when the pod is admitted.
 
 The example is a [Kyverno](https://kyverno.io/) `ImageValidatingPolicy`. What has been run on a cluster, and what has not:
 
 - **The signature check** has been run. In a kind cluster running Kyverno 1.19.2 and again 1.20.0, the policy's signature check alone admitted release v0.9.0-beta.1's image from Docker Hub and from ghcr.io, and refused both once its identity named a branch instead of a release tag ([the evidence](notes/cosign-keyless-signing.md#admission)).
-- **The attestation check** has not been run on a cluster, so whether Kyverno reads the registry attestation with the policy as written is unconfirmed.
+- **The attestation check** has not been run on a cluster, so whether Kyverno reads the registry attestation with the policy as written is unconfirmed, and so is whether the policy's signature rule is met by the attestation's bundle alone, with no Cosign signature on the image.
 - On Kyverno 1.19, the older `ClusterPolicy` admits the release image only with `type: SigstoreBundle` on its `verifyImages` rule; Kyverno 1.20 no longer accepts a `ClusterPolicy`.
 
 The release signs with Cosign 3, which stores the signature as a Sigstore bundle. The Sigstore policy-controller does not yet verify that format: version 0.13.1 refuses the release image. Whether OpenShift's own `ClusterImagePolicy` verifies it has not been tried.

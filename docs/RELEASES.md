@@ -372,7 +372,7 @@ The copy runs in its own job, so a failure there leaves the images published, si
 
 The `verify-registry-attestations` job runs after the publish and Docker Hub jobs, and no job waits for it:
 
-- **What it reads.** The `cosign verify-attestation` command published under [Build provenance](#build-provenance), and then `cosign verify` again, since the attestation is written beside the signature. It runs on each of the six references, three images on ghcr.io and the same three on Docker Hub, by the digests the publish job exposes as outputs.
+- **What it reads.** The `cosign verify-attestation` command published under [Build provenance](#build-provenance), and then the `cosign verify` command published under [Verifying a Release](#verifying-a-release), each against the image's digest. It runs on each of the six references, three images on ghcr.io and the same three on Docker Hub, by the digests the publish job exposes as outputs. Whether `cosign verify` tells the Cosign signature from the provenance attestation's bundle has not been measured, so a pass shows that a release-identity signature or attestation is on the digest, not that the Cosign signature is.
 - **What it holds.** Read access to the repository alone: the images are public, so it has no registry login, secret, or environment.
 - **If it fails.** The run is red, and every image, tag, launcher, and later job is already published. The failed read-back means the registry attestation or signature a partner's command checks is not verifiable where it was read: do not publish the release until the cause is fixed and a re-run (`gh run rerun <run-id> --failed`) passes the job.
 
@@ -515,7 +515,7 @@ cosign verify-attestation \
 - The Docker Hub copy has an attestation of its own, made in place under the same identity, rather than a copy of the one on ghcr.io.
 - **Earlier releases.** Releases up to and including v0.9.0-beta.1 have only GitHub's copy, so this command reports no attestation for them. Check those in GitHub's store, below.
 
-The release runs this command on itself, on both registries after every image is published, with the signature checked again after it. A failure there turns the run red and leaves the release published ([The read-back of the registry attestations](#the-read-back-of-the-registry-attestations)). No release has run it yet: the first release after v0.9.0-beta.1 is the first to push the attestation to the registries.
+The release runs this command on itself, on both registries after every image is published, followed by the `cosign verify` command on the same digest. A failure there turns the run red and leaves the release published ([The read-back of the registry attestations](#the-read-back-of-the-registry-attestations)). No release has run it yet: the first release after v0.9.0-beta.1 is the first to push the attestation to the registries.
 
 **In GitHub's attestation store.** Verify by digest:
 

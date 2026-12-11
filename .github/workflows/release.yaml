@@ -952,8 +952,10 @@ jobs:
   # Every registry attestation and signature, read back with the commands
   # docs/RELEASES.md publishes, after the jobs that publish them. No job waits
   # for this one, so a read-back that fails turns the run red with every image,
-  # tag and later job already published, and stops no push. The signature is
-  # read again after the attestation, which is written beside it. The images
+  # tag and later job already published, and stops no push. Each reference
+  # runs `cosign verify-attestation`, then `cosign verify`, against its digest.
+  # Whether `cosign verify` tells the Cosign signature from the provenance
+  # attestation's bundle has not been measured. The images
   # are public: no registry login, secret or environment, and no write access.
   # `npm run check:release-signing` holds this shape.
   verify-registry-attestations:

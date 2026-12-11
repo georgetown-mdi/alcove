@@ -28,7 +28,9 @@
 //      `cosign verify-attestation` step naming the attested subject name and
 //      digest, the digest as a `needs` output. That job lists every job that
 //      attests to a registry in its `needs`, no job lists it, its permissions
-//      are `contents: read` alone, and it holds no environment or secret. A
+//      are `contents: read` alone, and it holds no environment or secret, in the
+//      job or in the workflow's `env`, and each of its steps runs `cosign verify`
+//      after `cosign verify-attestation`. A
 //      `cosign verify-attestation` step in a job that publishes an attestation
 //      fails. Every such step is held to rule 5's arguments.
 //   6. docs/RELEASES.md publishes at least one `--signer-workflow` naming that
@@ -504,6 +506,9 @@ function verifyArgumentViolations({ step, where, file, published }) {
 const normalizeExpressions = (text) =>
   text.replace(/\$\{\{\s*/g, "${{ ").replace(/\s*\}\}/g, " }}");
 
+// `secrets.` and the bracket form `secrets['NAME']`.
+const SECRET_REFERENCE = /secrets[.[]/;
+
 const needsOf = (job) => [job?.needs ?? []].flat();
 
 const SUBJECT_DIGEST =
@@ -566,8 +571,10 @@ function attestedReference(jobId, job, step) {
  * Every way the registry attestation a step pushes lacks its read-back in a job
  * of its own: no step of another job running `cosign verify-attestation`
  * against the same image, or such a job that stops a later job, is not
- * read-only, or reads a secret. A read-back that fails then fails the release
- * run with every image, tag and later job already published.
+ * read-only, or reads a secret, in the job or in the workflow's own `env`, or
+ * one of its steps runs no `cosign verify` after its `cosign verify-attestation`.
+ * A read-back that fails then fails the release run with every image, tag and
+ * later job already published.
  */
 function registryReadBackViolations({
   jobs,
@@ -576,6 +583,7 @@ function registryReadBackViolations({
   where,
   file,
   reported,
+  workflowEnv,
 }) {
   const attested = attestedReference(jobId, jobs[jobId], step);
   if (attested.problem !== undefined) {
@@ -630,11 +638,35 @@ function registryReadBackViolations({
   }
   if (
     readBackJob?.environment !== undefined ||
-    JSON.stringify(readBackJob).includes("secrets.")
+    SECRET_REFERENCE.test(JSON.stringify(readBackJob))
   ) {
     violations.push(
       `${here} with an environment or a secret. The images it reads are public, so it needs neither.`,
     );
+  }
+  if (SECRET_REFERENCE.test(JSON.stringify(workflowEnv ?? null))) {
+    violations.push(
+      `${here} under a workflow-level \`env\` that references a secret, which every job inherits. The images it reads are public, so it needs no secret.`,
+    );
+  }
+  for (const readBack of Array.isArray(readBackJob?.steps)
+    ? readBackJob.steps
+    : []) {
+    if (classifyStep(readBack).role !== "verifyAttestation") continue;
+    const run = runText(readBack);
+    const lastAttestation = Math.max(
+      ...[...run.matchAll(new RegExp(COSIGN_VERIFY_ATTESTATION, "g"))].map(
+        (match) => match.index,
+      ),
+    );
+    const verifiedAfter = [
+      ...run.matchAll(new RegExp(COSIGN_VERIFY, "g")),
+    ].some((match) => match.index > lastAttestation);
+    if (!verifiedAfter) {
+      violations.push(
+        `${here}, but ${stepName(readBack)} runs no \`cosign verify\` after its \`cosign verify-attestation\`, so it does not run the signature command ${RELEASES_DOC} publishes against the digest.`,
+      );
+    }
   }
   // Each attested image reaches the same read-back job, so a finding on the
   // job is reported once.
@@ -655,7 +687,8 @@ function registryReadBackViolations({
  * not publish, so a step is held only to holding the argument at all.
  */
 export function publishSequenceViolations(source, file, published = {}) {
-  const jobs = parseWorkflow(file, source)?.jobs;
+  const document = parseWorkflow(file, source);
+  const jobs = document?.jobs;
   const violations = [];
   const reportedReadBack = new Set();
   let pushed = 0;
@@ -748,6 +781,7 @@ export function publishSequenceViolations(source, file, published = {}) {
             where: where(step),
             file,
             reported: reportedReadBack,
+            workflowEnv: document?.env,
           }),
         );
       }
