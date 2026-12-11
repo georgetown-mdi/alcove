@@ -18,6 +18,8 @@
 // `${NAME}`, and `cd /abs/path` moves the directory of the parts after it.
 // Quoting is stripped, not parsed.
 
+import { posix } from "node:path";
+
 const SPLIT = /&&|\|\||[;|\n]/;
 const ASSIGN = /^([A-Za-z_][A-Za-z0-9_]*)=(\S*)$/;
 const BRANCH = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
@@ -31,6 +33,7 @@ export function newNamedRefs() {
 
 const unquote = (t) => t.replace(/^["']+|["']+$/g, "");
 const normPath = (p) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
+const treePath = (p) => (p.includes("$") ? null : normPath(p));
 const bump = (o, k) => {
   o[k] = (o[k] || 0) + 1;
 };
@@ -71,8 +74,12 @@ function noteGit(refs, args, tree) {
     const opts = rest.slice(1);
     const c = opts.findIndex((a) => a === "-b" || a === "-B");
     const [wt, commitish] = positionalsOf(opts, ["-b", "-B", "--reason"]);
-    if (!wt) return;
-    const path = normPath(wt);
+    if (!wt || wt.includes("$")) return;
+    const path = normPath(
+      wt.startsWith("/") || !tree?.startsWith("/")
+        ? wt
+        : posix.resolve(tree, wt),
+    );
     bump(refs.namedWorktrees, path);
     const b = c !== -1 ? opts[c + 1] : commitish;
     if (b) bind(refs, path, nameBranch(refs, b));
@@ -106,14 +113,14 @@ export function noteCommand(refs, command, cwd) {
       tokens = tokens.slice(1);
     }
     if (tokens[0] === "cd" && tokens[1]?.startsWith("/")) {
-      dir = normPath(tokens[1]);
+      dir = treePath(tokens[1]);
       continue;
     }
     let tree = dir;
     let named = false;
     if (tokens[0] === "env" && tokens[1] === "-C" && tokens[2]) {
-      tree = normPath(tokens[2]);
-      bump(refs.namedWorktrees, tree);
+      tree = treePath(tokens[2]);
+      if (tree) bump(refs.namedWorktrees, tree);
       named = true;
       tokens = tokens.slice(3);
     }
@@ -121,8 +128,8 @@ export function noteCommand(refs, command, cwd) {
       let i = 1;
       while (i < tokens.length && tokens[i].startsWith("-")) {
         if (tokens[i] === "-C" && tokens[i + 1]) {
-          tree = normPath(tokens[i + 1]);
-          bump(refs.namedWorktrees, tree);
+          tree = treePath(tokens[i + 1]);
+          if (tree) bump(refs.namedWorktrees, tree);
           named = true;
           i += 2;
         } else if (tokens[i] === "-c") i += 2;

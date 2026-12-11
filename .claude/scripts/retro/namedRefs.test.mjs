@@ -45,6 +45,32 @@ describe("noteCommand", () => {
     expect(refs.namedWorktrees).toEqual({ "/tmp/t5": 2, "/workspace": 1 });
     expect(refs.worktreeBranches).toEqual({ "/tmp/t5": { "fix-parser": 1 } });
   });
+
+  it("resolves a relative worktree path against the command's directory", () => {
+    const refs = refsOf([
+      "git worktree add -b feat-x .claude/worktrees/feat-x origin/staging",
+      "git worktree add -b feat-y /tmp/t6/feat-y origin/staging",
+    ]);
+    expect(refs.worktreeBranches).toEqual({
+      "/workspace/.claude/worktrees/feat-x": { "feat-x": 1 },
+      "/tmp/t6/feat-y": { "feat-y": 1 },
+    });
+  });
+
+  it("names no tree for a path built from a shell substitution", () => {
+    const refs = refsOf([
+      'T=$(mktemp -d) && git worktree add --detach "$T/wt" origin/staging',
+      'git -C "$T/wt" switch -c foo',
+      'env -C "$T" git log -1',
+    ]);
+    const keys = [
+      ...Object.keys(refs.namedWorktrees),
+      ...Object.keys(refs.worktreeBranches),
+    ];
+    expect(keys.filter((k) => k.includes("mktemp") || k.includes("$"))).toEqual(
+      [],
+    );
+  });
 });
 
 describe("notePrompt", () => {
