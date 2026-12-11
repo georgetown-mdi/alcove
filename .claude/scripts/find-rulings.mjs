@@ -7,6 +7,7 @@
 //
 // Usage:
 //   node find-rulings.mjs <word> [word ...]
+//   node find-rulings.mjs --section <name> <word> [word ...]
 //
 // A hit holds every given word, case-insensitively, each starting at a word
 // start: `poll` matches `polling`, and `sent` does not match `consent`. Pass the decision's 2-3 most specific subject words. Sections, in
@@ -31,8 +32,29 @@
 //   - scratch/ session records (gitignored, host-local), when the directory
 //     exists: the paths of the markdown files holding every word.
 //
-// Output is capped at 20 board items per section, 8 ruling lines per item, 40
-// repo hits per section, and 30 scratch paths; a cut prints "... and N more".
+// The section names `--section` takes, one per section above in order: board,
+// cited, docs, records, commits, scratch.
+//
+// Default output stays under 29,000 characters, so a Bash call shows all of it
+// and no caller needs `| head`. It is, in order:
+//
+//   - a first line giving, per section, the matches and the number cut from the
+//     default view, and the flag that prints each cut section;
+//   - every owner-quoted line across all sections: a ruling line with "owner"
+//     followed on the line by a quotation mark, or an owner marker line saying
+//     "verbatim", and the quotation lines such a marker brings with it. A board
+//     item's owner-quoted line counts only when its marker line and the lines it
+//     brings hold every search word together (an item matches on its whole
+//     body, so a quotation about another subject is not the ruling asked for).
+//     These fill the output first; when they alone pass the limit, those that
+//     fit in order are printed and the first line counts the rest;
+//   - the other lines, each section in order, filled one entry at a time across
+//     the sections until the limit, so a large board section does not push out
+//     the commits and the docs. A board item shows up to 8 of its other ruling
+//     lines.
+//
+// `--section <name>` prints that one section in full, with no limit and no cut.
+// An unknown name is a usage error that lists the names.
 //
 // origin/staging is fetched first; when the fetch fails the local ref is
 // searched and a note says so. Exits 0 whether or not anything matched, and 1
@@ -59,22 +81,34 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fetchAllItems } from "./lib/projectItems.mjs";
 
+/** The section names `--section` takes, in output order. */
+export const SECTION_NAMES = [
+  "board",
+  "cited",
+  "docs",
+  "records",
+  "commits",
+  "scratch",
+];
+
 const USAGE =
-  "Usage: node find-rulings.mjs <word> [word ...]\n" +
-  "       (searches both boards in every status, docs, rules, the staging log, and scratch/)\n";
+  "Usage: node find-rulings.mjs [--section <name>] <word> [word ...]\n" +
+  "       (searches both boards in every status, docs, rules, the staging log, and scratch/;\n" +
+  "       --section prints one section in full, uncut)\n" +
+  `       section names: ${SECTION_NAMES.join(", ")}\n`;
 
 const BOARDS = [9, 10];
 const STAGING_REF = "origin/staging";
 const LINE_LIMIT = 240;
 const COMMIT_LIMIT = 10;
-const ITEM_CAP = 20;
 const ITEM_LINE_CAP = 8;
-const REPO_HIT_CAP = 40;
-const SCRATCH_PATH_CAP = 30;
+
+/** The most characters the default output prints, `notes` aside. */
+export const OUTPUT_LIMIT = 29000;
+const SECTION_RESERVE = 100;
 
 /**
- * The first `limit` entries of `list` and the number cut off, so a section
- * prints a bounded list and one "... and N more" line for the rest.
+ * The first `limit` entries of `list` and the number cut off.
  */
 export function capList(list, limit) {
   return {
@@ -83,9 +117,9 @@ export function capList(list, limit) {
   };
 }
 
-function moreLine(more, indent = "") {
-  return more > 0 ? `${indent}... and ${more} more\n` : "";
-}
+const OWNER_MARKER = /\bowner\b(?!-).*?(?:\d{4}-\d{2}-\d{2}|["\u201c])/i;
+const OWNER_THEN_QUOTE = /\bowner\b(?!-)[^"\u201c]*["\u201c]/i;
+const QUOTE_MARK = /["\u201c]/;
 
 const RULING_MARKERS = [
   /\brul(?:ing|ings|ed)\b/i,
@@ -93,8 +127,28 @@ const RULING_MARKERS = [
   /\bsettled\b/i,
   /\bratified\b/i,
   /not to be re-?raised/i,
-  /\bowner\b.*?(?:\d{4}-\d{2}-\d{2}|["\u201c])/i,
+  OWNER_MARKER,
 ];
+
+/**
+ * Whether `line` introduces the owner's words: "owner" followed on the line by
+ * a date or a quotation mark ("owner-only" is not the owner). The lines a
+ * marker heading or a marker line ending in a colon brings in follow it.
+ */
+function introducesOwner(line) {
+  return OWNER_MARKER.test(line);
+}
+
+/**
+ * Whether `line` holds the owner's own words: "owner" followed on the line by a
+ * quotation mark, or an owner marker line that says "verbatim".
+ */
+export function isOwnerQuoted(line) {
+  return (
+    OWNER_THEN_QUOTE.test(line) ||
+    (introducesOwner(line) && /\bverbatim\b/i.test(line))
+  );
+}
 
 /**
  * A case-insensitive pattern for `word` starting at a word start, so a suffix
@@ -159,31 +213,46 @@ const SECTION_LINE_LIMIT = 8;
 const HEADING = /^\s*#{1,6}\s/;
 
 /**
- * The body lines holding a ruling marker, each as an excerpt around it. A
- * marker heading also brings the first lines of its section, and a marker line
- * ending in a colon the line after it, since a hard-wrapped body puts the
- * ruling's own words there.
+ * The body lines holding a ruling marker, each as an excerpt around it with
+ * whether it is owner-quoted and its group (a marker line and the lines it
+ * brings in share one), as { text, owner, group }. A marker heading also brings
+ * the first lines of its section, and a marker line ending in a colon the line
+ * after it, since a hard-wrapped body puts the ruling's own words there. A line
+ * brought in is owner-quoted when it holds a quotation mark under an owner
+ * marker heading or after an owner marker line ending in a colon, or when it is
+ * itself owner-quoted; the line after an owner marker line ending in a colon is
+ * owner-quoted.
  */
-export function rulingLines(body) {
+export function rulingEntries(body) {
   if (typeof body !== "string") return [];
   const lines = body.split(/\r?\n/);
   const out = [];
+  let group = -1;
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
     const index = rulingMarkerIndex(line);
     i += 1;
     if (index === -1) continue;
-    out.push(excerpt(line, index));
+    group += 1;
+    const introduces = introducesOwner(line);
+    out.push({ text: excerpt(line, index), owner: isOwnerQuoted(line), group });
     if (HEADING.test(line)) {
       let taken = 0;
+      let afterIntroduction = false;
       while (
         i < lines.length &&
         !HEADING.test(lines[i]) &&
         taken < SECTION_LINE_LIMIT
       ) {
-        if (lines[i].trim() !== "") {
-          out.push(excerpt(lines[i]));
+        const pulled = lines[i];
+        if (pulled.trim() !== "") {
+          const owner =
+            isOwnerQuoted(pulled) ||
+            ((introduces || afterIntroduction) && QUOTE_MARK.test(pulled));
+          out.push({ text: excerpt(pulled), owner, group });
+          afterIntroduction =
+            introducesOwner(pulled) && pulled.trimEnd().endsWith(":");
           taken += 1;
         }
         i += 1;
@@ -191,12 +260,17 @@ export function rulingLines(body) {
     } else if (line.trimEnd().endsWith(":")) {
       while (i < lines.length && lines[i].trim() === "") i += 1;
       if (i < lines.length && !HEADING.test(lines[i])) {
-        out.push(excerpt(lines[i]));
+        out.push({ text: excerpt(lines[i]), owner: introduces, group });
         i += 1;
       }
     }
   }
   return out;
+}
+
+/** The text of each ruling line in `body`; see `rulingEntries`. */
+export function rulingLines(body) {
+  return rulingEntries(body).map((entry) => entry.text);
 }
 
 /** The index of the first of `words` in `line`, for centering its excerpt. */
@@ -313,13 +387,15 @@ async function boardHits(words) {
       return;
     }
     for (const item of result.value) {
+      const ruling = rulingEntries(item.body);
       items.push({
         board: BOARDS[i],
         id: item.id,
         status: item.fields.Status ?? "-",
         title: item.title,
         body: item.body,
-        lines: rulingLines(item.body),
+        ruling,
+        lines: ruling.map((entry) => entry.text),
       });
     }
   });
@@ -367,8 +443,272 @@ export function citedRulings(hits, items) {
   return [...cited.values()];
 }
 
-function heading(text) {
-  process.stdout.write(`\n== ${text} ==\n`);
+/**
+ * A board item as a printable entry: its header line and its ruling lines.
+ * `suffix` is appended to the header. An owner-quoted line is filled into the
+ * default view first only when its group (a marker line and the lines it
+ * brings in) holds every one of `words`, or always when `words` is null, as for a cited item, worded without the search words: an item matches on its whole body, and
+ * an owner quotation about another subject is not the ruling asked for.
+ */
+export function itemEntry(item, words, suffix = "") {
+  const groupText = new Map();
+  for (const line of item.ruling) {
+    const previous = groupText.get(line.group) ?? "";
+    groupText.set(line.group, `${previous}\n${line.text}`);
+  }
+  const relevantGroups = new Set(
+    [...groupText]
+      .filter(([, text]) => words === null || holdsAllWords(text, words))
+      .map(([group]) => group),
+  );
+  return {
+    header: `${item.board}/${item.id} [${item.status}] ${item.title}${suffix}`,
+    lines: item.ruling.map((line) => ({
+      text: line.text,
+      owner: line.owner && relevantGroups.has(line.group),
+    })),
+  };
+}
+
+/** A one-line entry with no header, owner-quoted or not. */
+export function flatEntry(text, owner = false) {
+  return { header: null, lines: [{ text, owner }] };
+}
+
+function entryLines(entry, lines) {
+  const indent = entry.header === null ? "" : "    ";
+  return lines.map((line) => `${indent}${line.text}\n`).join("");
+}
+
+function entryHeader(entry) {
+  return entry.header === null ? "" : `${entry.header}\n`;
+}
+
+function sectionHeading(section) {
+  return `\n== ${section.title} ==\n`;
+}
+
+/**
+ * What the default view prints of `entry` outside the owner-quoted block: its
+ * header and ruling lines that are not owner-quoted, at most ITEM_LINE_CAP of
+ * them. The text is empty when the entry has only owner-quoted lines, all
+ * printed in that block. `linesCut` counts the ruling lines the cap left out.
+ */
+function restOf(entry) {
+  const others = entry.lines.filter((line) => !line.owner);
+  if (entry.lines.length > 0 && others.length === 0) {
+    return { text: "", linesCut: 0 };
+  }
+  const capped = capList(others, ITEM_LINE_CAP);
+  const more =
+    capped.more > 0 ? `    ... and ${capped.more} more ruling lines\n` : "";
+  return {
+    text: entryHeader(entry) + entryLines(entry, capped.shown) + more,
+    linesCut: capped.more,
+  };
+}
+
+/**
+ * The owner-quoted block: each entry's header once, then its owner-quoted
+ * lines, in section order, until `budget` characters. A line that does not fit
+ * ends the block, so the lines before it are the ones kept. `printed[i][j]` is
+ * the number of owner lines printed for entry j of section i.
+ */
+function ownerBlockOf(sections, budget) {
+  const heading = "\n== Owner-quoted lines, every section ==\n";
+  let shown = 0;
+  let text = "";
+  let used = heading.length;
+  let full = false;
+  const printed = sections.map((section) => section.entries.map(() => 0));
+  sections.forEach((section, i) => {
+    section.entries.forEach((entry, j) => {
+      let header = entryHeader(entry);
+      for (const line of entry.lines.filter((candidate) => candidate.owner)) {
+        const piece = header + entryLines(entry, [line]);
+        if (full || used + piece.length > budget) {
+          full = true;
+          continue;
+        }
+        text += piece;
+        used += piece.length;
+        header = "";
+        shown += 1;
+        printed[i][j] += 1;
+      }
+    });
+  });
+  return { shown, printed, text: shown === 0 ? "" : heading + text };
+}
+
+function ownerLineCount(sections) {
+  return sections.reduce(
+    (sum, section) =>
+      sum +
+      section.entries.reduce(
+        (inner, entry) =>
+          inner + entry.lines.filter((line) => line.owner).length,
+        0,
+      ),
+    0,
+  );
+}
+
+function summaryLine(sections, cuts, ownerCount, ownerShown) {
+  const parts = sections.map((section, i) => {
+    const matches = section.entries.length;
+    const { entries, lines } = cuts[i];
+    const cut =
+      entries === 0 && lines === 0
+        ? "0 cut"
+        : `${entries} cut${lines > 0 ? ` + ${lines} ruling lines` : ""} (--section ${section.name})`;
+    return `${section.name} ${matches} ${matches === 1 ? "match" : "matches"}, ${cut}`;
+  });
+  const owner =
+    ownerShown === ownerCount
+      ? `Owner-quoted lines: ${ownerCount}, all printed.`
+      : `Owner-quoted lines: ${ownerCount}, ${ownerShown} printed: they alone pass the limit, so the rest are cut; --section <name> prints them.`;
+  return `find-rulings: ${parts.join("; ")}. ${owner}\n`;
+}
+
+/**
+ * The default output for `sections` (each { name, title, entries }), never
+ * longer than `limit` characters unless `notes` alone are: a first line of
+ * per-section match and cut counts, the owner-quoted lines, then the other
+ * entries filled one at a time across the sections. Owner-quoted lines fill
+ * first; when they alone pass `limit`, those that fit in order are printed and
+ * the first line counts the rest. `notes` are printed after the first line.
+ */
+export function renderDefault(
+  sections,
+  { notes = [], limit = OUTPUT_LIMIT } = {},
+) {
+  const notesText = notes.map((note) => `${note}\n`).join("");
+  const candidates = sections.map((section) =>
+    section.entries.map(restOf).filter((rest) => rest.text !== ""),
+  );
+  const maxCuts = sections.map((section, i) => ({
+    entries: section.entries.length,
+    lines: candidates[i].reduce((sum, rest) => sum + rest.linesCut, 0),
+  }));
+  const ownerCount = ownerLineCount(sections);
+  const summaryReserve = summaryLine(
+    sections,
+    maxCuts,
+    ownerCount,
+    ownerCount + 1,
+  ).length;
+  const owner = ownerBlockOf(
+    sections,
+    limit - summaryReserve - notesText.length,
+  );
+  const budget = limit - summaryReserve - notesText.length - owner.text.length;
+
+  const taken = sections.map(() => 0);
+  const stopped = sections.map(() => false);
+  let used = 0;
+  let progress = true;
+  while (progress) {
+    progress = false;
+    candidates.forEach((list, i) => {
+      if (stopped[i] || taken[i] >= list.length) return;
+      const next = list[taken[i]];
+      const extra =
+        taken[i] === 0
+          ? sectionHeading(sections[i]).length + SECTION_RESERVE
+          : 0;
+      if (used + extra + next.text.length > budget) {
+        stopped[i] = true;
+        return;
+      }
+      used += extra + next.text.length;
+      taken[i] += 1;
+      progress = true;
+    });
+  }
+
+  const cuts = sections.map((section, i) => {
+    const ownerOnlyUnprinted = section.entries.filter(
+      (entry, j) =>
+        entry.lines.length > 0 &&
+        entry.lines.every((line) => line.owner) &&
+        owner.printed[i][j] === 0,
+    ).length;
+    return {
+      entries: candidates[i].length - taken[i] + ownerOnlyUnprinted,
+      lines: candidates[i]
+        .slice(0, taken[i])
+        .reduce((sum, rest) => sum + rest.linesCut, 0),
+    };
+  });
+  let rest = "";
+  sections.forEach((section, i) => {
+    if (taken[i] === 0) return;
+    rest += sectionHeading(section);
+    rest += candidates[i]
+      .slice(0, taken[i])
+      .map((entry) => entry.text)
+      .join("");
+    const notShown = candidates[i].length - taken[i];
+    if (notShown > 0) {
+      rest += `... ${notShown} more not shown: --section ${section.name}\n`;
+    }
+  });
+  return (
+    summaryLine(sections, cuts, ownerCount, owner.shown) +
+    notesText +
+    owner.text +
+    rest
+  );
+}
+
+/**
+ * `section` printed in full, with every entry and every line and no limit,
+ * after a first line giving its match count and `notes`.
+ */
+export function renderSection(section, { notes = [] } = {}) {
+  const matches = section.entries.length;
+  const first = `find-rulings: ${section.name} ${matches} ${matches === 1 ? "match" : "matches"}, printed in full.\n`;
+  const notesText = notes.map((note) => `${note}\n`).join("");
+  const body =
+    matches === 0
+      ? "none\n"
+      : section.entries
+          .map((entry) => entryHeader(entry) + entryLines(entry, entry.lines))
+          .join("");
+  return first + notesText + sectionHeading(section) + body;
+}
+
+/**
+ * The words and the `--section` name in `argv`, or an `error` message. A
+ * `--section` value must be one of SECTION_NAMES, and at least one word is
+ * required.
+ */
+export function parseArgs(argv) {
+  const words = [];
+  let section = null;
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--section" || arg.startsWith("--section=")) {
+      const value =
+        arg === "--section" ? argv[(i += 1)] : arg.slice("--section=".length);
+      if (value === undefined || !SECTION_NAMES.includes(value)) {
+        return {
+          words,
+          section,
+          error: `unknown section ${value === undefined ? "(none given)" : JSON.stringify(value)}; the section names are ${SECTION_NAMES.join(", ")}`,
+        };
+      }
+      section = value;
+    } else if (arg.trim() !== "") {
+      words.push(arg);
+    }
+  }
+  return {
+    words,
+    section,
+    error: words.length === 0 ? "no words given" : null,
+  };
 }
 
 async function main() {
@@ -377,110 +717,104 @@ async function main() {
     throw err;
   });
 
-  const words = process.argv.slice(2).filter((word) => word.trim() !== "");
-  if (words.length === 0) {
-    process.stderr.write(USAGE);
+  const {
+    words,
+    section: onlySection,
+    error,
+  } = parseArgs(process.argv.slice(2));
+  if (error !== null) {
+    process.stderr.write(`${error}\n${USAGE}`);
     process.exit(2);
   }
   const root = git(["rev-parse", "--show-toplevel"]).trim();
+  const notes = [];
   let incomplete = false;
 
   const boards = boardHits(words);
   try {
     git(["fetch", "--quiet", "origin", "staging"], root);
   } catch {
-    process.stdout.write(
-      `note: could not fetch ${STAGING_REF}; searching the local ref\n`,
-    );
+    notes.push(`note: could not fetch ${STAGING_REF}; searching the local ref`);
   }
 
   const { hits, cited, failures } = await boards;
-  const printItem = (item, suffix = "") => {
-    process.stdout.write(
-      `${item.board}/${item.id} [${item.status}] ${item.title}${suffix}\n`,
-    );
-    const lines = capList(item.lines, ITEM_LINE_CAP);
-    for (const line of lines.shown) process.stdout.write(`    ${line}\n`);
-    process.stdout.write(moreLine(lines.more, "    "));
-  };
-  const printItems = (list) => {
-    const items = capList(list, ITEM_CAP);
-    for (const item of items.shown) {
-      printItem(
-        item,
-        item.citedBy ? ` (cited by ${item.citedBy.join(", ")})` : "",
-      );
-    }
-    process.stdout.write(moreLine(items.more));
-  };
-  heading(
-    `Board items holding every word (boards ${BOARDS.join(", ")}, every status)`,
-  );
   for (const failure of failures) {
-    process.stdout.write(`could not search ${failure}\n`);
+    notes.push(`could not search ${failure}`);
     incomplete = true;
-  }
-  if (hits.length === 0 && failures.length === 0)
-    process.stdout.write("none\n");
-  printItems(hits);
-  if (cited.length > 0) {
-    heading("Rulings those items' ruling lines cite");
-    printItems(cited);
   }
 
   let repoHits = [];
   try {
     repoHits = grepStaging(words, root);
   } catch (err) {
-    process.stdout.write(`could not search ${STAGING_REF}: ${err.message}\n`);
+    notes.push(`could not search ${STAGING_REF}: ${err.message}`);
     incomplete = true;
   }
   const isRecord = (hit) =>
     !hit.path.startsWith("docs/") || hit.path.startsWith("docs/notes/");
-  const printRepo = (list) => {
-    if (list.length === 0) process.stdout.write("none\n");
-    const hits = capList(list, REPO_HIT_CAP);
-    for (const hit of hits.shown) {
-      process.stdout.write(
-        `${hit.path}:${hit.line}: ${excerpt(hit.text, firstWordIndex(hit.text, words))}\n`,
-      );
-    }
-    process.stdout.write(moreLine(hits.more));
-  };
-  heading(
-    `Documented behavior in docs/ and docs/spec/ at ${STAGING_REF}: agent-written context, not a ruling`,
-  );
-  printRepo(repoHits.filter((hit) => !isRecord(hit)));
-  heading(
-    "Design records and agent rules (docs/notes/, CONTRIBUTING.md, CLAUDE.md, .claude/)",
-  );
-  printRepo(repoHits.filter(isRecord));
-
-  heading(`Commits on ${STAGING_REF} (${COMMIT_LIMIT} most recent)`);
-  try {
-    const commits = stagingCommits(words, root);
-    process.stdout.write(
-      commits.length === 0 ? "none\n" : `${commits.join("\n")}\n`,
+  const repoEntry = (hit) =>
+    flatEntry(
+      `${hit.path}:${hit.line}: ${excerpt(hit.text, firstWordIndex(hit.text, words))}`,
+      isOwnerQuoted(hit.text),
     );
+
+  let commits = [];
+  try {
+    commits = stagingCommits(words, root);
   } catch (err) {
-    process.stdout.write(`could not search the log: ${err.message}\n`);
+    notes.push(`could not search the log: ${err.message}`);
     incomplete = true;
   }
 
-  const dirs = scratchDirs(root);
-  if (dirs.length > 0) {
-    heading("scratch/ session records (paths only)");
-    const paths = dirs
-      .flatMap((dir) => markdownFiles(dir))
-      .filter((path) => holdsAllWords(readFileSync(path, "utf8"), words))
-      .map((path) => relative(process.cwd(), path) || path);
-    const capped = capList(paths, SCRATCH_PATH_CAP);
-    process.stdout.write(
-      paths.length === 0 ? "none\n" : `${capped.shown.join("\n")}\n`,
-    );
-    process.stdout.write(moreLine(capped.more));
-  }
+  const paths = scratchDirs(root)
+    .flatMap((dir) => markdownFiles(dir))
+    .filter((path) => holdsAllWords(readFileSync(path, "utf8"), words))
+    .map((path) => relative(process.cwd(), path) || path);
 
+  const sections = [
+    {
+      name: "board",
+      title: `Board items holding every word (boards ${BOARDS.join(", ")}, every status)`,
+      entries: hits.map((item) => itemEntry(item, words)),
+    },
+    {
+      name: "cited",
+      title: "Rulings those items' ruling lines cite",
+      entries: cited.map((item) =>
+        itemEntry(item, null, ` (cited by ${item.citedBy.join(", ")})`),
+      ),
+    },
+    {
+      name: "docs",
+      title: `Documented behavior in docs/ and docs/spec/ at ${STAGING_REF}: agent-written context, not a ruling`,
+      entries: repoHits.filter((hit) => !isRecord(hit)).map(repoEntry),
+    },
+    {
+      name: "records",
+      title:
+        "Design records and agent rules (docs/notes/, CONTRIBUTING.md, CLAUDE.md, .claude/)",
+      entries: repoHits.filter(isRecord).map(repoEntry),
+    },
+    {
+      name: "commits",
+      title: `Commits on ${STAGING_REF} (${COMMIT_LIMIT} most recent)`,
+      entries: commits.map((commit) => flatEntry(commit)),
+    },
+    {
+      name: "scratch",
+      title: "scratch/ session records (paths only)",
+      entries: paths.map((path) => flatEntry(path)),
+    },
+  ];
+
+  const output =
+    onlySection === null
+      ? renderDefault(sections, { notes })
+      : renderSection(
+          sections.find((section) => section.name === onlySection),
+          { notes },
+        );
+  process.stdout.write(output);
   process.exit(incomplete ? 1 : 0);
 }
 
