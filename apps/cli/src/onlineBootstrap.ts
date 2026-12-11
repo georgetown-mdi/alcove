@@ -70,7 +70,7 @@ import {
   markConfigAppearedLate,
 } from "./failureRemedy";
 import { detectFileConflicts, FileExistsError } from "./fileUtils";
-import { fileKeyStore } from "./keyStore";
+import { fileKeyStore, type KeyStore } from "./keyStore";
 import {
   acceptedPinNotice,
   writeAcceptanceRecordReportingLoss,
@@ -1163,21 +1163,40 @@ export interface OnlineBootstrapResult {
 // run states which step it needs.
 function partnerEndedAfterConfigurationNote(params: {
   config: string;
-  key: string;
+  key: RotatedKeyWords;
   accepting: boolean;
 }): string {
   const { config, key, accepting } = params;
   const startOver = accepting
-    ? `delete ${key}, then run 'alcove accept' on the new invitation your ` +
-      `partner sends`
-    : `delete ${key}, then run 'alcove invite' without a URL to make a new ` +
-      `invitation from ${config}`;
+    ? `delete ${key.location}, then run 'alcove accept' on the new ` +
+      `invitation your partner sends`
+    : `delete ${key.location}, then run 'alcove invite' without a URL to ` +
+      `make a new invitation from ${config}`;
   return (
     `Your partner ended the exchange after the terms were exchanged. The ` +
-    `configuration at ${config} and the rotated key at ${key} are on disk. ` +
+    `configuration at ${config} and the rotated key ${key.place} ${key.kept}. ` +
     `If your partner's run says to start again from a new invitation, ` +
     `${startOver}. Otherwise, retry with 'alcove exchange'.`
   );
+}
+
+/** How the recovery notes name where the run saved its rotated key. */
+interface RotatedKeyWords {
+  /** The store's location, rendered for display. */
+  location: string;
+  /** "at" or "in" the location. */
+  place: string;
+  /** What the configuration and the key are, together. */
+  kept: string;
+}
+
+function rotatedKeyWords(keyStore: KeyStore): RotatedKeyWords {
+  const location = redactAndRenderOperatorSuppliedText(
+    operatorSuppliedText(keyStore.location),
+  );
+  return keyStore.kind === "file"
+    ? { location, place: `at ${location}`, kept: "are on disk" }
+    : { location, place: `in ${location}`, kept: "are saved" };
 }
 
 /**
@@ -1241,6 +1260,12 @@ export async function runOnlineBootstrap(params: {
   sharedSecret: string;
   expires: string | undefined;
   keyPath: string;
+  /**
+   * The store the rotated secret is saved in, holding nothing before the run:
+   * the Vault secret a kept configuration's `key_store` names, opened. Absent,
+   * the key file at `keyPath`.
+   */
+  keyStore?: KeyStore;
   configPath: string;
   output: string | undefined;
   /**
@@ -1347,10 +1372,11 @@ export async function runOnlineBootstrap(params: {
   // `connection` is already narrowed to the channels runProtocol supports
   // (ProtocolConnectionConfig); authentication is passed to runProtocol on its
   // own parameter rather than embedded in the connection config.
+  const keyStore = params.keyStore ?? fileKeyStore(params.keyPath);
   const auth: AuthPersist = {
     sharedSecret: params.sharedSecret,
     expires: params.expires,
-    keyStore: fileKeyStore(params.keyPath),
+    keyStore,
     saveKeyFileExclusively: true,
   };
 
@@ -1447,9 +1473,7 @@ export async function runOnlineBootstrap(params: {
     const config = redactAndRenderOperatorSuppliedText(
       operatorSuppliedText(params.configPath),
     );
-    const key = redactAndRenderOperatorSuppliedText(
-      operatorSuppliedText(params.keyPath),
-    );
+    const key = rotatedKeyWords(keyStore);
     getLogger(params.loggerName).error(
       firstLinkBehindTransportWraps(err) instanceof PeerAbortError
         ? partnerEndedAfterConfigurationNote({
@@ -1457,8 +1481,8 @@ export async function runOnlineBootstrap(params: {
             key,
             accepting: params.expectedPartnerDeduplicate !== undefined,
           })
-        : `the configuration at ${config} and the rotated key at ${key} ` +
-            `are on disk; retry with 'alcove exchange' to recover without ` +
+        : `the configuration at ${config} and the rotated key ${key.place} ` +
+            `${key.kept}; retry with 'alcove exchange' to recover without ` +
             `re-inviting.`,
     );
   };
@@ -1686,6 +1710,8 @@ export function logOnlineBootstrapOutcome(
     outcome: OnlineBootstrapResult["outcome"];
     configFile: string;
     keyFile: string;
+    /** The store the run saved its key in, where it is not the key file. */
+    keyStore?: KeyStore;
     configWriteError?: unknown;
     reuseExistingConfig?: boolean;
   },
@@ -1697,14 +1723,17 @@ export function logOnlineBootstrapOutcome(
     // `configWriteError === undefined` guard makes that invariant explicit: a
     // contradictory error here is not swallowed as success but falls through to
     // the error branch below.
+    const reused = `exchange complete; reused the existing configuration at ${redactAndRenderOperatorSuppliedText(
+      operatorSuppliedText(params.configFile),
+    )} and saved the rotated key`;
     log.info(
-      `exchange complete; reused the existing configuration at ` +
-        `${redactAndRenderOperatorSuppliedText(
-          operatorSuppliedText(params.configFile),
-        )} and saved the rotated key to ${redactAndRenderOperatorSuppliedText(
-          operatorSuppliedText(params.keyFile),
-        )}. ` +
-        `Keep the key file private.`,
+      params.keyStore !== undefined && params.keyStore.kind !== "file"
+        ? `${reused} in ${redactAndRenderOperatorSuppliedText(
+            operatorSuppliedText(params.keyStore.location),
+          )}.`
+        : `${reused} to ${redactAndRenderOperatorSuppliedText(
+            operatorSuppliedText(params.keyFile),
+          )}. Keep the key file private.`,
     );
     return;
   }

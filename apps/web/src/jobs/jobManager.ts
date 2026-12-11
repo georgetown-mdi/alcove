@@ -149,9 +149,9 @@ import { relayCheckOffer, runRelayCheck } from "./relayCheck";
 import { resolveVerifyFiles, runVerifyChild } from "./verifyChild";
 import { runTermsProposalApply, termsProposalDigest } from "./termsProposal";
 import { buildJobHandoff } from "./handoff";
-import { checkedMountedKeyFilePath } from "./mountedKeyFile";
 import { formatFirstIssue } from "./schemaIssueMessage";
 import { isPathWithin } from "./pathContainment";
+import { mountedRunKeyFilePath } from "./mountedKeyFile";
 import { probeSftpHostKey } from "./sftpProbe";
 import { referencedCredentialPaths } from "./referencedCredentialFiles";
 import { removeSftpCredentialFile } from "./sftpScratch";
@@ -200,6 +200,7 @@ import type {
 import type {
   ExchangeRecordOutcome,
   ExchangeSpec,
+  KeyStoreConfig,
   PartnerOriginText,
 } from "@alcove/core";
 import type {
@@ -1348,6 +1349,7 @@ export class JobManager {
     let pairToRunOver: WorkingFolderPair | undefined;
     let inPlace: OpenedMountedConfiguration | undefined;
     let inPlaceIdentityFile: string | undefined;
+    let inPlaceNamesKeyStore = false;
     // A run of the opened configuration runs the working folder's own files in
     // place, dialing the coordination server the file names, so it reads
     // neither the console's server nor a pair of the console's: it is refused
@@ -1358,6 +1360,7 @@ export class JobManager {
         throw new OpenedConfigurationNotRunnableError();
       inPlace = { source: mounted.source, document: undefined };
       inPlaceIdentityFile = mounted.certificateIdentityFile;
+      inPlaceNamesKeyStore = mounted.namesKeyStore;
     } else if (isAcceptanceIntent(intent)) {
       // `alcove accept` writes the acceptance's pair, whose webrtc server is
       // held against the console's once it is written; a retry runs over the
@@ -1421,20 +1424,26 @@ export class JobManager {
         throw new JobRendezvousRetainRequiredError();
     }
 
-    // A run of the opened configuration continues the exchange under the key
-    // file beside it. Checked after the busy check, so a create posted to
-    // recover a lost attachment meets the rejection that re-attaches it, and
-    // before the slot is claimed, so a refusal leaves the console free.
-    const runsOpenedConfiguration =
-      intent.mode !== "zeroSetup" && intent.mountedConfigurationOpened === true;
-    const mountedKeyPath = runsOpenedConfiguration
-      ? checkedMountedKeyFilePath(this.dataRoot)
-      : undefined;
     // Captured before any await, so an open landing while the run writes its
     // documents affects only a later run. A run in place is of the file as
     // it stands, which its terms proposal is applied to.
+    const runsOpenedConfiguration =
+      intent.mode !== "zeroSetup" && intent.mountedConfigurationOpened === true;
     const opened = runsOpenedConfiguration
       ? (inPlace ?? this.openedConfiguration)
+      : undefined;
+    const openedKeyStore = opened?.document?.keyStore;
+    // A run of the opened configuration continues the exchange under the key
+    // file beside it, or the key_store it names. Checked after the busy check,
+    // so a create posted to recover a lost attachment meets the rejection that
+    // re-attaches it, and before the slot is claimed, so a refusal leaves the
+    // console free.
+    const namesKeyStore =
+      inPlace !== undefined
+        ? inPlaceNamesKeyStore
+        : openedKeyStore !== undefined;
+    const mountedKeyPath = runsOpenedConfiguration
+      ? mountedRunKeyFilePath(this.dataRoot, namesKeyStore)
       : undefined;
     // The open keeps no document of a file the console runs in place, so an
     // opened webrtc file is refused here as another channel too.
@@ -1541,6 +1550,7 @@ export class JobManager {
         mountedInputPath,
         identityPath,
         mountedKeyPath,
+        namesKeyStore,
         opened,
         workingFolderPair,
       );
@@ -2830,6 +2840,7 @@ export class JobManager {
     mountedInputPath: string | undefined,
     identityPath: string,
     mountedKeyPath: string | undefined,
+    namesKeyStore: boolean,
     opened: OpenedMountedConfiguration | undefined,
     workingFolderPair: WorkingFolderPair | undefined,
   ): Promise<string> {
@@ -2854,6 +2865,7 @@ export class JobManager {
         serverEntry,
         identityPath,
         mountedKeyPath,
+        opened?.document?.keyStore,
       );
 
     const inputPath = await this.writeJobInput(
@@ -2890,6 +2902,7 @@ export class JobManager {
           : {}),
         keyFileBesideConfiguration:
           mountedKeyPath !== undefined || workingFolderPair !== undefined,
+        keyStoreNamed: namesKeyStore,
         ...(mountedDocument !== undefined
           ? {
               mountedDocument,
@@ -3007,7 +3020,9 @@ export class JobManager {
    * resources ({@link composeDocumentByChannel}); the key file holds the shared
    * secret. Given `mountedKeyPath`, no key file is written: the run reads the one
    * beside the opened configuration, and the CLI writes its rotated secret back
-   * there. Not reached on the zero-setup path, which writes neither.
+   * there. Given the opened configuration's `keyStore`, the composed document
+   * names it too, and the CLI reads and writes the key there instead. Not
+   * reached on the zero-setup path, which writes neither.
    */
   private async writeExchangeDocuments(
     intent: WorkdirComposedExchangeIntent,
@@ -3015,6 +3030,7 @@ export class JobManager {
     serverEntry: JobSftpServerEntry | undefined,
     identityPath: string,
     mountedKeyPath: string | undefined,
+    keyStore: KeyStoreConfig | undefined,
   ): Promise<ExchangeFilePaths> {
     const configDocument = composedFromIntent(() =>
       composeDocumentByChannel(
@@ -3023,6 +3039,7 @@ export class JobManager {
         this.jobRendezvousOutboundDir,
         serverEntry,
         identityPath,
+        keyStore,
       ),
     );
     const configPath = await writeJobFile(
@@ -4571,7 +4588,8 @@ function acceptedConnectionArgv(connection: AcceptedConnection): Array<string> {
  * rendezvous in the operator-configured rendezvous mount; sftp rendezvous at
  * the operator-authored connection. Each arm requires the resource `createJob`
  * already resolved, so a missing one here is a caller bug reported as a hard
- * error, not a silent fallback.
+ * error, not a silent fallback. A `keyStore` the opened configuration names
+ * is written as it was read.
  */
 function composeDocumentByChannel(
   intent: WorkdirComposedExchangeIntent,
@@ -4579,11 +4597,17 @@ function composeDocumentByChannel(
   outboundRendezvousDir: string | undefined,
   serverEntry: JobSftpServerEntry | undefined,
   identityFile: string,
+  keyStore: KeyStoreConfig | undefined,
 ): string {
   if (intent.channel === "sftp") {
     if (serverEntry === undefined)
       throw new Error("sftp job reached compose without a resolved server");
-    return composeSftpConfigDocument(intent, serverEntry, identityFile);
+    return composeSftpConfigDocument(
+      intent,
+      serverEntry,
+      identityFile,
+      keyStore,
+    );
   }
   if (rendezvousDir === undefined)
     throw new Error("filedrop job reached compose without a shared folder");
@@ -4592,5 +4616,6 @@ function composeDocumentByChannel(
     rendezvousDir,
     outboundRendezvousDir,
     identityFile,
+    keyStore,
   );
 }

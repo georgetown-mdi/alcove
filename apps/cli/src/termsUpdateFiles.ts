@@ -1,7 +1,7 @@
 /**
- * The two files `alcove update` and `alcove apply` read: the established
- * partnership's configuration and the key file holding the shared secret a
- * terms update is authenticated under. Neither command writes the key file.
+ * What `alcove update` and `alcove apply` read: the established
+ * partnership's configuration and the key store holding the shared secret a
+ * terms update is authenticated under. Neither command writes the key.
  * Also the file `alcove update` saves a made update to.
  */
 
@@ -23,7 +23,7 @@ import {
   type ConfigLinkageSource,
 } from "./config";
 import { writeFileOwnerOnly } from "./fileUtils";
-import { checkKeyFileExpiry, loadKeyFile, type KeyFile } from "./keyFile";
+import { checkKeyFileExpiry, type KeyFile } from "./keyFile";
 import type { KeyStore } from "./keyStore";
 import { keyStoreFailureOf, type KeyStoreKind } from "./keyStoreWords";
 import { parseSensitiveYaml } from "./sensitiveFile";
@@ -171,26 +171,12 @@ function partnershipSecretIn(
 }
 
 /**
- * The shared secret in the key file at `keyPath`, the one both parties hold
- * and a terms update is authenticated under.
+ * The shared secret in `keyStore`, the one both parties hold and a terms
+ * update is authenticated under. A store's own failure to read passes
+ * through.
  *
- * @throws {UsageError} where no key file is there, it is malformed, or its
+ * @throws {UsageError} where the store holds no key, it is malformed, or its
  *   secret has expired.
- */
-export function readPartnershipSecret(keyPath: string): string {
-  let keyFile;
-  try {
-    keyFile = loadKeyFile(keyPath);
-  } catch (err) {
-    if (err instanceof UsageError) throw err;
-    throw malformedKeyRefusal(keyPath, err);
-  }
-  return partnershipSecretIn(keyFile, "file", keyPath);
-}
-
-/**
- * The shared secret in `keyStore`, as {@link readPartnershipSecret} reads it
- * from a key file. A store's own failure to read passes through.
  */
 export async function readStoredPartnershipSecret(
   keyStore: KeyStore,

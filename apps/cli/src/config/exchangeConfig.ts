@@ -244,7 +244,7 @@ type LoadedExchangeConfig = {
  * With `invitedKeyFile`, the key decoded from `--invitation` and not yet
  * written, that key stands in for the stored one and nothing is read from the
  * store. A configuration naming a `key_store` read through the key file is
- * refused.
+ * an internal fault.
  *
  * @throws {UsageError} for any failure to load them (exit 64), since nothing
  *   here touches a transport: a failure raised as some other class is wrapped
@@ -287,6 +287,19 @@ export function exchangeKeyStore(
   return config === undefined
     ? fileKeyStore(options.keyFile)
     : vaultKeyStore(config);
+}
+
+/**
+ * {@link exchangeKeyStore}, opened: a Vault store has signed in and read its
+ * secret, so {@link loadConfig} can start from it and a later write is
+ * checked against that read.
+ */
+export async function openExchangeKeyStore(
+  options: Pick<ExchangeConfigOptions, "configFile" | "keyFile">,
+): Promise<KeyStore> {
+  const keyStore = exchangeKeyStore(options);
+  await keyStore.open();
+  return keyStore;
 }
 
 function readExchangeConfig(
@@ -342,12 +355,11 @@ function readExchangeConfig(
     keyStore: keyStoreConfig,
     ...exchangeDataSpec
   } = resolvedSpec;
-  if (keyStoreConfig !== undefined && keyStore.kind === "file") {
-    const message = messageWithOperatorText`config file ${operatorSuppliedText(
-      options.configFile,
-    )} keeps the shared secret in Vault (key_store), which only 'alcove exchange' reads. Run this command with a configuration that names no key_store and the key file beside it.`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
-  }
+  if (keyStoreConfig !== undefined && keyStore.kind === "file")
+    throw new InternalConsistencyError(
+      "loadConfig: a configuration naming a key_store was read through the " +
+        "key file; build its store with openExchangeKeyStore",
+    );
   log.info(
     "loaded exchange spec from",
     redactAndRenderOperatorSuppliedText(

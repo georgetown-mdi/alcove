@@ -312,7 +312,7 @@ export const EXCHANGE_CONFIG_FILE_DESCRIPTION = `exchange configuration file (de
 export const SHARED_KEY_FILE_DESCRIPTION = `key file holding the shared secret (default: ${DEFAULT_KEY_PATH})`;
 
 /** `--key-file` for a terms-update command, which never writes the key file. */
-export const UNCHANGED_KEY_FILE_DESCRIPTION = `this partnership's key file, read and not changed (default: ${DEFAULT_KEY_PATH})`;
+export const UNCHANGED_KEY_FILE_DESCRIPTION = `this partnership's key file, read and not changed, and not read where the configuration names a key_store (default: ${DEFAULT_KEY_PATH})`;
 
 /**
  * Add `--sweep-exchange-files` and `--force-retain-sweep`, the CLI-only

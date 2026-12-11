@@ -1,0 +1,4 @@
+- - -> **Not where the configuration names a `key_store`.**
+- - -> The CLI then keeps the key in the store and reads no key file, so the server checks none.
+- - -> The child's `--key-file` is `<dataRoot>/.alcove.key`, which the CLI does not read, and an sftp or filedrop run's composed configuration states the opened file's `key_store` block unchanged.
+- - -> The open names no `keyFileFault` for such a document, the relay check does not answer `key-file` for it, and the hand-off names no key file to copy.

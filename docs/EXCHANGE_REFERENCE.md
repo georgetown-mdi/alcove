@@ -1413,9 +1413,9 @@ A receipt is accepted only if the identity the partner used in its agreed terms 
 
 *Type:* object  
 *Required:* no  
-*Applies to:* `alcove exchange`, on all channels
+*Applies to:* the commands listed at the end of this section, on all channels
 
-Optional. Names where `alcove exchange` keeps the shared secret in place of the key file: one secret in a Vault or OpenBao KV version 2 engine. It is for a scheduled job with no writable volume, such as a Kubernetes CronJob ([Keeping the key in Vault](DEPLOYMENT.md#keeping-the-key-in-vault)). Without the block, the key file stays where the shared secret lives.
+Optional. Names where the CLI keeps the shared secret in place of the key file: one secret in a Vault or OpenBao KV version 2 engine. It is for a scheduled job with no writable volume, such as a Kubernetes CronJob ([Keeping the key in Vault](DEPLOYMENT.md#keeping-the-key-in-vault)). Without the block, the key file stays where the shared secret lives.
 
 The secret holds the key file's contents as its one field, `key_file`. A run reads it before it connects and writes each change back to it: the rotated secret, and the markers a key file records ([A key exchange that stopped partway](CLI.md#a-key-exchange-that-stopped-partway)). The key file at `--key-file` is neither read nor written. The block holds no credential: the run signs in with a token file its platform supplies.
 
@@ -1451,7 +1451,12 @@ The block is validated strictly, as `authentication` and `signing` are. What a r
 - **A sign-in or read the server refuses** stops the run before it connects, exit 64, naming the server, the secret or the role. A server that cannot be reached exits 69. A Vault token that expires during the run is replaced: the run signs in again and repeats the refused request once.
 - **Nothing of the shared secret or of either token** reaches a log or an error message. An error message quotes Vault's own error text only where that text repeats nothing the run sent.
 
-Only `alcove exchange` reads the block. `alcove doctor relay` and `alcove enroll-relay` refuse a configuration that holds one, exit 64, and `alcove invite` and `alcove accept` write a key file whatever it says.
+Which commands use the block:
+
+- **`alcove exchange`, `alcove update`, `alcove apply`, `alcove doctor relay` and `alcove enroll-relay`** read the shared secret from the secret and never the key file at `--key-file`, and those that write the key write it to the secret.
+- **An online `alcove accept` that keeps a configuration holding the block** saves the invitation's key as the secret's first version. It is refused before it connects while the secret holds a key, as it is over an existing key file.
+- **`alcove invite`, and an `alcove accept` that writes a new configuration or runs no exchange,** write a key file whatever an existing configuration says.
+- **The console** runs an opened configuration holding the block with no key file beside it, and leaves the secret to the CLI.
 
 ---
 

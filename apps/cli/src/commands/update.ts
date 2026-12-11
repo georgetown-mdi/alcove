@@ -20,6 +20,8 @@ import {
   replacedPayloadSendWarning,
   TERMS_UPDATE_PAYLOAD_SEND_ANCHOR_REFUSAL,
 } from "../config";
+import { exchangeKeyStore } from "../config/exchangeConfig";
+import { keyStoreWords } from "../keyStoreWords";
 import {
   addLoggingOptions,
   configFileFlag,
@@ -29,8 +31,8 @@ import {
 import { declarePositionals } from "../util/positionals";
 import { resolveTermsUpdateIdentity } from "../partyIdentity";
 import {
-  readPartnershipSecret,
   readPartnershipTermsSource,
+  readStoredPartnershipSecret,
   saveTermsUpdateFile,
 } from "../termsUpdateFiles";
 import { runOrExit } from "../util/exit";
@@ -128,7 +130,11 @@ export async function handler(argv: Arguments): Promise<void> {
       const terms = source.linkageTerms;
       resolveTermsUpdateIdentity(terms.identity, configPath);
       assertTermsRunnable(terms, source);
-      const sharedSecret = readPartnershipSecret(keyPath);
+      const keyStore = exchangeKeyStore({
+        configFile: configPath,
+        keyFile: keyPath,
+      });
+      const sharedSecret = await readStoredPartnershipSecret(keyStore);
 
       // Without metadata the columns are known only from the input file, which
       // this command does not read, and the partner fills its receive list at
@@ -175,7 +181,7 @@ export async function handler(argv: Arguments): Promise<void> {
           "Until they have applied it, an exchange between you shows them " +
           "where your terms and theirs differ and asks them to accept the " +
           "change, or refuses it where no one is at a terminal to answer. " +
-          `The key file and the connection block in ${shownConfig} were not changed.`,
+          `The ${keyStoreWords(keyStore.kind).noun} and the connection block in ${shownConfig} were not changed.`,
       );
       if (wroteUnsetPayloadSend)
         log.warn(

@@ -29,6 +29,7 @@ import {
   redactPrivateKeyMaterial,
   sanitizeErrorForDisplay,
   sanitizeForDisplay,
+  serializeKeyFile,
   setDiagnosticSink,
   UNALLOCATED_SERVER_HOST_MESSAGE,
   UsageError,
@@ -108,6 +109,7 @@ import {
   promptFreeText,
 } from "../../../src/util/prompt";
 import { captureProcessExit } from "../../exitCapture";
+import { fakeVault, type FakeVault } from "../../fakeVault";
 import {
   FUTURE,
   LINKAGE_COLUMNS,
@@ -2290,6 +2292,12 @@ async function acceptOverKeptConfig(params: {
   logLevel?: "silent" | "error" | "warn";
   logFile?: string;
   consentToTerms?: boolean;
+  /** Runs once the kept configuration is written, before the acceptance. */
+  prepare?: (files: {
+    dir: string;
+    configFile: string;
+    keyFile: string;
+  }) => void;
 }): Promise<{
   ready: Awaited<ReturnType<typeof validateAccept>>;
   warnings: string[];
@@ -2317,6 +2325,7 @@ async function acceptOverKeptConfig(params: {
     connection: { channel: "sftp", server: { host: "host" } },
     linkageTerms: terms,
   });
+  params.prepare?.({ dir, configFile, keyFile });
   const log = getLogger(loggerName);
   log.setLevel(logLevel);
   const warnSpy = vi.spyOn(log, "warn");
@@ -7082,5 +7091,96 @@ describe("--server-provision on an acceptance", () => {
       runOnlineBootstrapMock.mockReset();
       fs.rmSync(fixture.dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("an online acceptance over a kept configuration naming a key_store", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** Name a fake Vault in the kept configuration, and leave a key file from
+   *  some earlier partnership at --key-file. */
+  function keyInVault(vault: FakeVault) {
+    return (files: { dir: string; configFile: string; keyFile: string }) => {
+      const tokenFile = path.join(files.dir, "sa-token");
+      fs.writeFileSync(tokenFile, "eyJfake-service-account-token\n");
+      const doc = YAML.parse(
+        fs.readFileSync(files.configFile, "utf8"),
+      ) as Record<string, unknown>;
+      fs.writeFileSync(
+        files.configFile,
+        YAML.stringify({
+          ...doc,
+          key_store: {
+            backend: "vault",
+            address: "https://vault.example.org:8200",
+            path: "alcove/agency-b",
+            auth: {
+              method: "kubernetes",
+              role: "alcove-agency-b",
+              service_account_token: `@${tokenFile}`,
+            },
+          },
+        }),
+      );
+      fs.writeFileSync(files.keyFile, "stale key file\n");
+      vi.stubGlobal("fetch", vault.fetch);
+    };
+  }
+
+  test("validateAccept: an empty Vault secret is the store the run saves its key in", async () => {
+    const vault = fakeVault();
+    const { ready } = await acceptOverKeptConfig({
+      terms: sampleTerms("Acceptor Org"),
+      identity: undefined,
+      loggerName: "accept-kept-key-store-empty",
+      mode: "online",
+      prepare: keyInVault(vault),
+    });
+    expect(ready.reuseExistingConfig).toBe(true);
+    expect(ready.mode).toBe("online");
+    if (ready.mode !== "online") return;
+    expect(ready.keyStore?.kind).toBe("vault");
+    expect(ready.keyStore?.location).toBe(
+      "the Vault secret secret/alcove/agency-b at https://vault.example.org:8200",
+    );
+    expect(vault.stored()).toBeUndefined();
+  });
+
+  test("validateAccept: a Vault secret already holding a key refuses before anything runs", async () => {
+    const vault = fakeVault();
+    vault.seed(serializeKeyFile({ sharedSecret: generateSharedSecret() }));
+    const before = vault.stored();
+    await expect(
+      acceptOverKeptConfig({
+        terms: sampleTerms("Acceptor Org"),
+        identity: undefined,
+        loggerName: "accept-kept-key-store-held",
+        mode: "online",
+        prepare: keyInVault(vault),
+      }),
+    ).rejects.toThrow(
+      "the Vault secret secret/alcove/agency-b at https://vault.example.org:8200 already holds a key",
+    );
+    expect(vault.stored()).toBe(before);
+    expect(vault.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      "POST /v1/auth/kubernetes/login",
+      "GET /v1/secret/data/alcove/agency-b",
+    ]);
+  });
+
+  test("validateAccept: an offline acceptance does not open the store", async () => {
+    const vault = fakeVault();
+    await acceptOverKeptConfig({
+      terms: sampleTerms("Acceptor Org"),
+      identity: undefined,
+      loggerName: "accept-kept-key-store-offline",
+      prepare: (files) => {
+        keyInVault(vault)(files);
+        fs.rmSync(files.keyFile);
+      },
+    });
+    expect(vault.requests).toEqual([]);
   });
 });

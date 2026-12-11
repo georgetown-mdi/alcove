@@ -177,7 +177,10 @@ export function relayCheckOffer(dataRoot: string): RelayCheckOffer {
           ? "no-relay"
           : "relays-left-out",
     };
-  if (mountedKeyFileFault(dataRoot) !== undefined)
+  if (
+    mountedKeyFileFault(dataRoot, read.document.keyStore !== undefined) !==
+    undefined
+  )
     return { kind: "unavailable", reason: "key-file" };
   return {
     kind: "available",

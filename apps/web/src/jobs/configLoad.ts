@@ -964,7 +964,7 @@ export function openMountedConfiguration(
   const { channel } = document.connection;
   const keyFileFault =
     isJobChannel(channel) || runsInPlace(channel)
-      ? mountedKeyFileFault(dataRoot)
+      ? mountedKeyFileFault(dataRoot, document.keyStore !== undefined)
       : undefined;
   const identityFile = runsInPlaceHere(document)
     ? inPlaceSigningIdentityFile(document)
@@ -1096,12 +1096,17 @@ export function inPlaceSigningIdentityFile(
 /**
  * The mounted configuration a run here runs in place, read as it is now: the
  * bytes of a webrtc document, and the `signing.identity_file` it names where
- * it signs in `certificate` mode, as the file spells it. Undefined for any
- * other mount -- no file, one the console cannot open, or another channel.
+ * it signs in `certificate` mode, as the file spells it, and whether it names
+ * a `key_store`. Undefined for any other mount -- no file, one the console
+ * cannot open, or another channel.
  */
-export function mountedInPlaceConfiguration(
-  dataRoot: string,
-): { source: string; certificateIdentityFile?: string } | undefined {
+export function mountedInPlaceConfiguration(dataRoot: string):
+  | {
+      source: string;
+      certificateIdentityFile?: string;
+      namesKeyStore: boolean;
+    }
+  | undefined {
   let source: string | null;
   let document: ExchangeSpec;
   try {
@@ -1114,9 +1119,10 @@ export function mountedInPlaceConfiguration(
   }
   if (!runsInPlaceHere(document)) return undefined;
   const { signing } = document;
+  const namesKeyStore = document.keyStore !== undefined;
   return signing?.mode === "certificate" && signing.identityFile !== undefined
-    ? { source, certificateIdentityFile: signing.identityFile }
-    : { source };
+    ? { source, certificateIdentityFile: signing.identityFile, namesKeyStore }
+    : { source, namesKeyStore };
 }
 
 /**

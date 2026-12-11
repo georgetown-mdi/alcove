@@ -26,7 +26,7 @@ import {
   exchangeRunConfigWrites,
   persistFilledPayloadReceive,
 } from "../config";
-import { exchangeKeyStore, loadConfig } from "../config/exchangeConfig";
+import { loadConfig, openExchangeKeyStore } from "../config/exchangeConfig";
 import { outcomeLineWriter } from "../exchangeOutcome";
 import { expandTilde } from "../fileUtils";
 import {
@@ -689,8 +689,7 @@ export async function handler(argv: Arguments): Promise<void> {
       // written only once every local refusal below has passed. A
       // configuration naming a key_store keeps the key there, and the key file
       // at --key-file is not read.
-      const keyStore = exchangeKeyStore(options);
-      await keyStore.open();
+      const keyStore = await openExchangeKeyStore(options);
       let invitedKeyFile: KeyFile | undefined;
       if (invitation !== undefined) {
         invitedKeyFile = await keyFileFromInvitation(invitation, keyStore);

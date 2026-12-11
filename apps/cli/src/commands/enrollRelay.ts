@@ -26,7 +26,7 @@ import { runOrExit, withExitCode } from "../util/exit";
 import { parseOrExit, singleValue } from "../util/flags";
 import { configureLogging, logLevelFlag } from "../util/logging";
 import { promptHiddenText } from "../util/prompt";
-import { loadConfig } from "../config/exchangeConfig";
+import { loadConfig, openExchangeKeyStore } from "../config/exchangeConfig";
 
 export function builder(cmd: Argv): Argv {
   const beforeLogging = declarePositionals(cmd, {
@@ -140,12 +140,12 @@ export interface EnrollRelayOptions {
 }
 
 /**
- * Enroll the exchange a configuration and key file describe at the registrar
- * its connection names: register the relay key derived from the key file's
- * current shared secret, with the configuration's `token_max_age_days` as the
- * row's lapse, under the relay-owner token `readOwnerToken` supplies. The
- * token is read after every local check, sent once, and written nowhere; a
- * confirmed enrollment drops any registration the key file records as
+ * Enroll the exchange a configuration and its key store describe at the
+ * registrar its connection names: register the relay key derived from the
+ * stored current shared secret, with the configuration's `token_max_age_days`
+ * as the row's lapse, under the relay-owner token `readOwnerToken` supplies.
+ * The token is read after every local check, sent once, and written nowhere;
+ * a confirmed enrollment drops any registration the store records as
  * pending, since the registrar then holds the current key.
  *
  * @internal exported for testing
@@ -153,10 +153,12 @@ export interface EnrollRelayOptions {
 export async function enrollRelay(
   options: EnrollRelayOptions,
 ): Promise<string> {
-  const { connection, authentication } = loadConfig({
-    configFile: options.configFile,
-    keyFile: options.keyFile,
-  });
+  const files = { configFile: options.configFile, keyFile: options.keyFile };
+  const { connection, authentication } = loadConfig(
+    files,
+    undefined,
+    await openExchangeKeyStore(files),
+  );
   const registrar = relayRegistrarForRun(connection);
   if (registrar === undefined)
     throw new UsageError(

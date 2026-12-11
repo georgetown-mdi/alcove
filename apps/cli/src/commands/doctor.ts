@@ -49,7 +49,7 @@ import { runOrExit } from "../util/exit";
 import { declarePositionals } from "../util/positionals";
 import { parseOrExit, singleValue } from "../util/flags";
 import { configureLogging, logLevelFlag } from "../util/logging";
-import { loadConfig } from "../config/exchangeConfig";
+import { loadConfig, openExchangeKeyStore } from "../config/exchangeConfig";
 
 // `alcove doctor` answers "why did the file drop not work" before an exchange
 // is attempted: `doctor probe` checks over the network as smbclient sees it,
@@ -109,22 +109,25 @@ export interface RelayCheckOptions {
 }
 
 /**
- * Run `doctor relay` against the exchange a configuration and key file
+ * Run `doctor relay` against the exchange a configuration and its key store
  * describe: refuse a configuration the check does not apply to, state the
  * hosts it contacts and those it does not, then contact what a run of the
  * configuration contacts -- the invitation's registrar where the run enrolls
  * there, the first TURN url the run lists and every WebSocket relay it
- * dials, each presented what the run presents -- and nothing else.
+ * dials, each presented what the run presents -- and nothing else. A Vault
+ * key store is read first, as a run reads it before it connects.
  *
  * @internal exported for testing
  */
 export async function checkRelay(
   options: RelayCheckOptions,
 ): Promise<DoctorReport> {
-  const { connection: loaded, authentication } = loadConfig({
-    configFile: options.configFile,
-    keyFile: options.keyFile,
-  });
+  const files = { configFile: options.configFile, keyFile: options.keyFile };
+  const { connection: loaded, authentication } = loadConfig(
+    files,
+    undefined,
+    await openExchangeKeyStore(files),
+  );
   // Every refusal the configuration alone decides comes before the mint, the
   // first request; a minted url never takes the run's derived credential and
   // the mint leaves the WebSocket relays as they are.

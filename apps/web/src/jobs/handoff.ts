@@ -173,10 +173,12 @@ function workingFolderHandoff(
     credentialPasted,
     filedropSplit,
     credentials,
+    keyStoreNamed,
   }: {
     credentialPasted: boolean;
     filedropSplit: boolean;
     credentials: Partial<Record<CredentialFileField, string>>;
+    keyStoreNamed: boolean;
   },
 ): JobHandoff {
   const usedSigningIdentity = intent.signing?.mode === "certificate";
@@ -195,8 +197,8 @@ function workingFolderHandoff(
   return {
     mode: "exchange",
     channel: intent.channel,
-    usedKeyFile: true,
-    keyFileBesideConfiguration: true,
+    usedKeyFile: !keyStoreNamed,
+    keyFileBesideConfiguration: !keyStoreNamed,
     credentialPasted: intent.channel === "sftp" && credentialPasted,
     usedSigningIdentity,
     pathsAsRead: NO_PATHS_AS_READ,
@@ -646,6 +648,11 @@ interface JobHandoffRunFacts {
    */
   keyFileBesideConfiguration?: boolean;
   /**
+   * Whether the run's configuration names a `key_store`, which holds the key
+   * in place of any key file, so there is none to copy. Absent is false.
+   */
+  keyStoreNamed?: boolean;
+  /**
    * Present where the run's configuration is the working folder's
    * `alcove.yaml`, as every webrtc run's and an inviter's run over its minted
    * pair's are: the credential fields its server block states.
@@ -685,6 +692,7 @@ export function buildJobHandoff(
     credentialPasted,
     filedropSplit,
     keyFileBesideConfiguration = false,
+    keyStoreNamed = false,
     workingFolder,
     mountedDocument,
     mountedDocumentConverted = false,
@@ -708,6 +716,7 @@ export function buildJobHandoff(
       credentialPasted,
       filedropSplit,
       credentials: workingFolder?.credentials ?? {},
+      keyStoreNamed,
     });
   if (isAcceptanceIntent(intent))
     throw new Error(
@@ -728,8 +737,8 @@ export function buildJobHandoff(
   return {
     mode: "exchange",
     channel: intent.channel,
-    usedKeyFile: true,
-    keyFileBesideConfiguration,
+    usedKeyFile: !keyStoreNamed,
+    keyFileBesideConfiguration: keyFileBesideConfiguration && !keyStoreNamed,
     credentialPasted: credentialPastedOnSftp,
     usedSigningIdentity: intent.signing?.mode === "certificate",
     ...(signingSettingsToSet.length > 0 ? { signingSettingsToSet } : {}),

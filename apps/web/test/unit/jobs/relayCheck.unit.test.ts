@@ -255,6 +255,25 @@ describe("the hosts stated before a check", () => {
       reason: "configuration-refused",
     });
   });
+
+  test("offer the check over a configuration naming a key_store, with no key file beside it", () => {
+    const root = workingFolder();
+    fs.rmSync(path.join(root, ".alcove.key"));
+    const configPath = path.join(root, "alcove.yaml");
+    fs.writeFileSync(
+      configPath,
+      fs.readFileSync(configPath, "utf8") +
+        stringifyYaml({
+          key_store: {
+            backend: "vault",
+            address: "https://vault.example.org:8200",
+            path: "alcove/county",
+            auth: { method: "kubernetes", role: "alcove-county" },
+          },
+        }),
+    );
+    expect(relayCheckOffer(root).kind).toBe("available");
+  });
 });
 
 describe("a started check", () => {

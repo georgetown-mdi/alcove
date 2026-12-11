@@ -8,6 +8,7 @@ import {
   deriveRelayExchangeId,
   getLogger,
   redactAndSanitizeForDisplay,
+  serializeKeyFile,
   UsageError,
 } from "@alcove/core";
 
@@ -49,6 +50,7 @@ import {
 } from "../../../src/invitationRelayEnrollment";
 import { saveKeyFile } from "../../../src/keyFile";
 import { captureProcessExit, runToExit } from "../../exitCapture";
+import { fakeVault } from "../../fakeVault";
 import {
   argv,
   captureStdio,
@@ -1205,6 +1207,51 @@ test("a configuration that is not webrtc is refused before anything is contacted
   await expect(checked).rejects.toThrow(RELAY_CHECK_WEBRTC_ONLY);
   expect(lines).toEqual([]);
   expect(requests).toEqual([]);
+});
+
+test("a key_store configuration is checked with the secret Vault holds, with no key file beside it", async () => {
+  const tokenFile = path.join(dir, "sa-token");
+  fs.writeFileSync(tokenFile, "eyJfake-service-account-token\n");
+  fs.rmSync(keyFile);
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      connection: webrtcConnection({ turn: [{ url: OWN_TURN }] }),
+      linkage_terms: linkageTerms,
+      key_store: {
+        backend: "vault",
+        address: "https://vault.example.org:8200",
+        path: "alcove/agency-b",
+        auth: {
+          method: "kubernetes",
+          role: "alcove-agency-b",
+          service_account_token: `@${tokenFile}`,
+        },
+      },
+    }),
+  );
+  const vault = fakeVault();
+  vault.seed(serializeKeyFile({ sharedSecret: SECRET }));
+  fetchSpy.mockImplementation(vault.fetch);
+  const requests: Array<RTCIceServer> = [];
+
+  const report = await checkRelay({
+    configFile,
+    keyFile,
+    writeStatementLine: () => {},
+    gather: scriptedGathering({ [OWN_TURN]: true }, requests),
+    now: new Date("2026-01-01T00:00:00Z"),
+  });
+
+  expect(vault.requests.map((request) => request.method)).toEqual([
+    "POST",
+    "GET",
+  ]);
+  expect(requests[0]?.username).toMatch(/^\d+:alcove$/);
+  expect(report.checks.map((check) => [check.id, check.status])).toEqual([
+    ["turn_1", "ok"],
+  ]);
+  expect(fs.existsSync(keyFile)).toBe(false);
 });
 
 test("a webrtc configuration listing no TURN url and no WebSocket relay is refused as having no relay to check", async () => {

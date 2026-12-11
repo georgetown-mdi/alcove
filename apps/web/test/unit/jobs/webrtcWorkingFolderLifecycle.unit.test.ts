@@ -981,6 +981,35 @@ describe("a run of the webrtc configuration the operator opened", () => {
     expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(before);
   });
 
+  test("runs a file naming a key_store with no key file beside it, leaving the store to the CLI", async () => {
+    const argvFile = path.join(scratchDir("webrtc-argv"), "argv.json");
+    const { manager, dataRoot } = await opened(
+      {
+        STUB_ARGV_FILE: argvFile,
+        STUB_FD3_EVENTS: JSON.stringify([DROPPED]),
+        STUB_EXIT_CODE: "69",
+      },
+      {},
+      {
+        key_store: {
+          backend: "vault",
+          address: "https://vault.example.org:8200",
+          path: "alcove/county",
+          auth: { method: "kubernetes", role: "alcove-county" },
+        },
+      },
+    );
+    fs.rmSync(keyPathIn(dataRoot));
+    const id = await manager.createJob(openedRun);
+    await exited(manager, id);
+    expect(argvFlag(argvFile, "--config-file")).toBe(configPathIn(dataRoot));
+    expect(fs.existsSync(keyPathIn(dataRoot))).toBe(false);
+    expect(manager.getJobHandoff(id)).toMatchObject({
+      usedKeyFile: false,
+      keyFileBesideConfiguration: false,
+    });
+  });
+
   test("is refused once the file is gone", async () => {
     const { manager, dataRoot } = await opened({});
     fs.rmSync(configPathIn(dataRoot));

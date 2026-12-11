@@ -3984,6 +3984,43 @@ test("a key store other than the key file keeps the rotated secret, written with
   );
 }, 40_000);
 
+test("an online setup responding from an empty Vault store marks nothing and creates the secret with one check-and-set write", async () => {
+  const keyFileA = path.join(tmpDir, "a.key");
+  const server = fakeVault();
+  const store = vaultStoreOn(server);
+  await store.open();
+  const run = (keyStore: KeyStore, loggerName: string) =>
+    runProtocol({
+      connection: {
+        channel: "filedrop",
+        path: dropDir,
+        options: TWO_PARTY_OPTIONS,
+      },
+      auth: { sharedSecret: TOKEN_A, keyStore, saveKeyFileExclusively: true },
+      prepared: minimalPrepared,
+      output: undefined,
+      verbosity: -1,
+      loggerName,
+    });
+  const b = run(store, "test-b");
+  await waitForFirstPartyHello(dropDir);
+  const results = await Promise.allSettled([
+    run(fileKeyStore(keyFileA), "test-a"),
+    b,
+  ]);
+  for (const result of results) expect(result.status).toBe("fulfilled");
+
+  const writes = server.requests.filter(
+    (request) => request.method === "POST" && !request.path.includes("login"),
+  );
+  expect(writes).toHaveLength(1);
+  expect(writes[0].body).toHaveProperty("options.cas", 0);
+  const stored = await vaultStoreOn(server).load();
+  expect(stored?.sharedSecret).toBe(loadKeyFile(keyFileA)?.sharedSecret);
+  expect(stored?.sharedSecret).not.toBe(TOKEN_A);
+  expect(stored?.rotationInFlightSince).toBeUndefined();
+}, 20_000);
+
 test("a second copy's write to the key store first: the initiator's rotated save is refused and reported as a failed save, exiting 69", async () => {
   const keyFileB = path.join(tmpDir, "b.key");
   saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });

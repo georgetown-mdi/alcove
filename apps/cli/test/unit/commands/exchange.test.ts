@@ -4292,11 +4292,11 @@ test("handler: a key_store holding no key exits 64 and names the store, not the 
   }
 });
 
-test("loadConfig: a key_store config read without its stored key is refused", () => {
+test("loadConfig: a key_store config read through the key file is an internal fault", () => {
   keyStoreRun();
   vi.unstubAllGlobals();
   saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
   expect(() => loadConfig({ configFile, keyFile })).toThrow(
-    /keeps the shared secret in Vault \(key_store\), which only .alcove exchange. reads/,
+    InternalConsistencyError,
   );
 });
