@@ -9,7 +9,7 @@ The relay is first-party and fixed-target, by the maintainer's ruling of 2026-10
 Spike S8 drove three browser SSH clients: `@microsoft/dev-tunnels-ssh` passed with three additions in the spike's own code, `ssh2` bundled for the browser passed only against a server that also offers an ECDSA host key, and `@verdigris/libssh2.js` failed.
 The browser SSH client is `@microsoft/dev-tunnels-ssh`, chosen by the maintainer on 2026-10-29 and conditional on a dependency check and a sizing, measured on 2026-10-30: the licence check passes, the maintenance check does not, and the client is sized ([The chosen client](#the-chosen-client-dependency-check-and-sizing)).
 Its session layer is built (`apps/web/src/psi/transport/browserSsh/`), with `diffie-hellman` stubbed and ECDH the only key exchange offered, and completes a session through the relay against OpenSSH's sshd, measured on 2026-11-11 ([What it adds to the browser bundle](#what-it-adds-to-the-browser-bundle)).
-The SFTP client over it is built, and so is the file transport over that, which completes a file-sync exchange through the relay against sshd ([TRANSPORT_BOUNDS.md, Browser SFTP transport bounds](../spec/TRANSPORT_BOUNDS.md#browser-sftp-transport-bounds)); no shipped page loads any of the three.
+The SFTP client over it is built, and so is the file transport over that, which completes a file-sync exchange through the relay against sshd ([TRANSPORT_BOUNDS.md, Browser SFTP transport bounds](../spec/TRANSPORT_BOUNDS.md#browser-sftp-transport-bounds)); the hosted web app's SFTP runs load all three.
 The transport does not recover a dropped session, a stated limit ([SFTP_SESSION_RECOVERY.md, The browser SFTP transport](../spec/SFTP_SESSION_RECOVERY.md#the-browser-sftp-transport)); recovery is a separate stage.
 The note frames what a browser SFTP path would need, recommends where it can, and lists the choices left open for the maintainer.
 Nothing here is normative: the channel-security rules are in
@@ -24,10 +24,10 @@ See [docs/notes/README.md](README.md)._
 
 A browser cannot open a raw TCP connection, so a browser party that wants to reach an SFTP server needs a WebSocket-to-TCP proxy between them
 ([COMMUNICATION.md](../COMMUNICATION.md#websocket-to-tcp-proxy)).
-The browser SFTP client is built, and the hosted inviter's page loads it on its first SFTP run.
+The browser SFTP client is built, and the hosted web app loads it on its first SFTP run, on either seat.
 The proxy is, as the first-party SFTP relay ([SFTP_RELAY.md](../spec/SFTP_RELAY.md)):
 
-- The public web application runs WebRTC exchanges, and an SFTP exchange as the inviter, through the party's own relay
+- The public web application runs WebRTC exchanges, and SFTP exchanges as either party, one-off or recurring, through an SFTP relay
   (`selectExchangeDriver` in `apps/web/src/psi/exchangeDriverSelection.ts` returns `browser` for `sftp` on a hosted build).
   For a shared-folder exchange, or an SFTP one the operator chooses to run in the command line application, it writes an exchange file.
 - The console runs an SFTP exchange as a server job: its server spawns the CLI, which opens the socket itself
@@ -281,7 +281,7 @@ Each `FileTransportClient` member (`packages/core/src/connection/fileSyncConnect
 In total: 11 request types (INIT, OPEN, CLOSE, READ, WRITE, OPENDIR, READDIR, REMOVE, RENAME, STAT, REALPATH) and 6 replies (VERSION, STATUS, HANDLE, DATA, NAME, ATTRS).
 S8's client sent five of them: INIT, OPEN, WRITE, READ and CLOSE.
 The CLI adapter sets no SFTP packet-length bound of its own; the listing bound leans on the SSH transport's maximum packet size for one READDIR reply ([TRANSPORT_BOUNDS.md](../spec/TRANSPORT_BOUNDS.md#directory-listing-bound)).
-The browser's SFTP client (`apps/web/src/psi/transport/browserSsh/sftp/`) sends these requests and reads these replies over the channel the SSH client opens; no page loads it yet.
+The browser's SFTP client (`apps/web/src/psi/transport/browserSsh/sftp/`) sends these requests and reads these replies over the channel the SSH client opens, on every SFTP run of the hosted web app.
 It reassembles SFTP packets from channel data itself, and each packet declares its own length, so it caps that length at the DATA reply to its largest READ ([TRANSPORT_BOUNDS.md, Browser SFTP packet bound](../spec/TRANSPORT_BOUNDS.md#browser-sftp-packet-bound)).
 That cap is a frame-size control, which puts the SFTP client under security review in its own right.
 The bounds in the table above are the file transport's, not the SFTP client's.

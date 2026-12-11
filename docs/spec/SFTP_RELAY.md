@@ -136,7 +136,7 @@ The weekly scan of published images reads its `latest` tag beside the Alcove ima
 
 ## Compatibility
 
-The project does not run an SFTP relay: the operator of an SFTP server does ([What it is](#what-it-is)), and the hosted web app's SFTP inviter dials it. The rule of [RELEASES.md, Project-run services](../RELEASES.md#compatibility-policy) binds a relay the project runs, so it would bind this one if the project ran it. The relay reads no version and has none to read: its contract with a browser is the path, the `Origin` check, binary messages only and the per-message cap, and the SSH it forwards negotiates its own version and algorithms between the browser and the SFTP server.
+The project does not run an SFTP relay: the operator of an SFTP server does ([What it is](#what-it-is)), and the hosted web app's SFTP runs dial it. The rule of [RELEASES.md, Project-run services](../RELEASES.md#compatibility-policy) binds a relay the project runs, so it would bind this one if the project ran it. The relay reads no version and has none to read: its contract with a browser is the path, the `Origin` check, binary messages only and the per-message cap, and the SSH it forwards negotiates its own version and algorithms between the browser and the SFTP server.
 
 ## Tests
 

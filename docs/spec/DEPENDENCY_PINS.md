@@ -505,7 +505,7 @@ The internal assumptions the CLI's WebRTC transport makes about `werift`, and th
 
 ## Upgrading the browser SSH client (@microsoft/dev-tunnels-ssh)
 
-The web app's SSH client (`apps/web/src/psi/transport/browserSsh/`) runs its session on `@microsoft/dev-tunnels-ssh`, through the SFTP relay ([SFTP_RELAY.md](SFTP_RELAY.md)). No shipped page loads it yet. The library is a cryptographic dependency, and the client reaches it past its main entry, so this checklist covers the internals it rests on. Why the library was chosen is in [browser-sftp-proxy.md](../notes/browser-sftp-proxy.md#the-chosen-client-dependency-check-and-sizing).
+The web app's SSH client (`apps/web/src/psi/transport/browserSsh/`) runs its session on `@microsoft/dev-tunnels-ssh`, through the SFTP relay ([SFTP_RELAY.md](SFTP_RELAY.md)), on every SFTP run of the hosted web app. The library is a cryptographic dependency, and the client reaches it past its main entry, so this checklist covers the internals it rests on. Why the library was chosen is in [browser-sftp-proxy.md](../notes/browser-sftp-proxy.md#the-chosen-client-dependency-check-and-sizing).
 
 ### The exact pin
 

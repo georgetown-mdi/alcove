@@ -138,7 +138,7 @@ The relay forwards the exchange's messages and stores none of them. All of them 
 
 ### WebSocket-to-TCP proxy
 
-The SFTP relay (`packages/sftp-relay`) is a WebSocket-to-TCP proxy an SFTP server's operator runs in front of that server ([DEPLOYMENT.md](DEPLOYMENT.md#websocket-to-tcp-proxy)). The hosted web app's SFTP inviter dials it, at the address the browser party sets on the exchange's SFTP card, which the invitation names in `relayUrl` ([INVITATION_TOKEN.md](spec/INVITATION_TOKEN.md#the-sftp-relay-url)). A CLI party, including one the console runs, opens its SFTP socket itself and does not read that address.
+The SFTP relay (`packages/sftp-relay`) is a WebSocket-to-TCP proxy an SFTP server's operator runs in front of that server ([DEPLOYMENT.md](DEPLOYMENT.md#websocket-to-tcp-proxy)). The hosted web app's SFTP runs dial it, as inviter or acceptor, one-off or saved: at the address the browser party sets on the exchange's SFTP card, else the one the invitation names in `relayUrl` ([INVITATION_TOKEN.md](spec/INVITATION_TOKEN.md#the-sftp-relay-url)), and for a saved exchange the one it keeps. A CLI party, including one the console runs, opens its SFTP socket itself and does not read that address.
 
 ### Coordination server
 

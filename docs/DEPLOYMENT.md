@@ -63,8 +63,9 @@ Given a web app's address, the console reads that app's `/alcove.json` once, as 
 | STUN server | Default `stun:stun.l.google.com:19302`, only where neither the exchange's Connection settings nor the invitation names one | Out | A query for the browser's public address | [Connection settings](WEB_APP.md#connection-settings) |
 | TURN relay, WebSocket relay, registrar | As for the CLI | Out | As for the CLI | [Connection settings](WEB_APP.md#connection-settings), [The default relay](#the-default-relay), the invitation |
 | Partner's computer | WebRTC data channel; ports not documented | Both, by ICE | The exchange, under application-layer encryption | -- |
+| SFTP relay, for an SFTP exchange | `wss:`, 443 unless the url names a port | Out, as each SFTP run starts | The SSH session to the SFTP server, and inside it the sign-in and the exchange's files | The browser's own SFTP relay setting, the invitation, or the saved exchange ([WebSocket-to-TCP proxy](#websocket-to-tcp-proxy)) |
 
-A browser that cannot reach its relay reports it as in [A relay that could not be reached](#a-relay-that-could-not-be-reached).
+A browser that cannot reach its TURN relay reports it as in [A relay that could not be reached](#a-relay-that-could-not-be-reached). A browser opens no connection to an SFTP server itself: it reaches the server through the SFTP relay.
 
 ### Coordination-server operator
 
@@ -84,6 +85,13 @@ The project's own broker is reached on TCP 443 through its relay host's front an
 | WebSocket relay clients | `wss:`, 443, behind the 443 front | In | Paired parties' messages | [infra/relay/README.md](../infra/relay/README.md#the-websocket-relay) |
 
 The reference relay opens no TURN listener on UDP and no port 3478: clients reach it only over TLS on the 443 front, and its relay range carries peer traffic whatever transport the client arrived on.
+
+### SFTP relay operator
+
+| Endpoint | Protocol and default port | Direction | What crosses it | Where configured |
+| -------- | ------------------------- | --------- | --------------- | ---------------- |
+| Browser parties | `wss:` through a TLS reverse proxy on 443; the relay's image listens on 8080 | In; an upgrade from any other origin is refused | The SSH session, forwarded unread | `--allowed-origin` ([The relay's reference configuration](#the-relays-reference-configuration)) |
+| The SFTP server | SSH, the port `--target` names | Out, one connection for each browser party | The same SSH session | `--target` |
 
 ## How large an exchange can be
 
@@ -136,7 +144,15 @@ A relay forwards the encrypted WebRTC channel without terminating it. The same r
 
 A WebSocket-to-TCP proxy is required only when a browser-based party needs to reach an SFTP server, because browser runtimes cannot open raw TCP connections (see [COMMUNICATION.md#websocket-to-tcp-proxy](COMMUNICATION.md#websocket-to-tcp-proxy)). The CLI does not need this proxy.
 
-The SFTP relay (`packages/sftp-relay`) is that proxy. The operator of an SFTP server runs it in front of that one server: it forwards each WebSocket from an allowed web application to the server, and SSH runs end to end through it. The hosted web app's SFTP inviter uses it: the browser party sets the relay's `wss://` url on the exchange's SFTP card, and the invitation names it. Its wire, close codes and bounds are in [SFTP_RELAY.md](spec/SFTP_RELAY.md).
+The SFTP relay (`packages/sftp-relay`) is that proxy. The operator of an SFTP server runs it in front of that one server: it forwards each WebSocket from an allowed web application to the server, and SSH runs end to end through it. Its wire, close codes and bounds are in [SFTP_RELAY.md](spec/SFTP_RELAY.md).
+
+The hosted web app runs every SFTP exchange through it, as inviter or acceptor, one-off or saved. The browser dials the relay's `wss://` url from one of three places:
+
+- **Its own setting.** A user sets the url once on the exchange's SFTP card, and that browser keeps it. An invitation the browser creates names it.
+- **The invitation.** An accepting browser with no setting of its own dials the relay the invitation names. A command-line inviter names it from [`connection.sftp_relay`](EXCHANGE_REFERENCE.md#connectionsftp_relay) or `alcove invite --sftp-relay`.
+- **The saved exchange.** A saved exchange keeps the relay its runs dial ([MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md#an-exchange-run-over-sftp)).
+
+What the relay's operator can observe is in [PRIVACY.md](../PRIVACY.md#what-supporting-services-can-observe).
 
 The relay opens its own TCP connection to the server for each browser party, so the server sees every relayed party, and every client that passes the `Origin` check, as coming from the relay host's address. A source-based control on the server, such as an auto-ban, a per-source penalty, or a firewall rule admitting only partners, then acts on the relay as a whole: a ban of that address stops every browser party, and allow-listing it ([checklist item 5](#shared-folder-checklist)) exempts every client that reaches the relay.
 
@@ -145,7 +161,7 @@ The relay opens its own TCP connection to the server for each browser party, so 
 Three settings make a deployment:
 
 - **The target.** `--target host:port` names the SFTP server as the relay's host reaches it. Every connection goes there, and nothing a browser sends changes it. A second SFTP server needs a second relay.
-- **The allowlist.** `--allowed-origin` names the origin of a web application whose pages may use the relay, once for each, such as `https://alcove.example.org`. An upgrade from any other origin, or with none, is refused before the relay opens a connection to the server. The relay refuses to start on an entry not written as a browser sends it, and names the form it expects.
+- **The allowlist.** `--allowed-origin` names the origin of a web application whose pages may use the relay, once for each, such as `https://alcove.example.org`; for a browser party on the project's hosted web app, `https://psi.data-bridge.org`. An upgrade from any other origin, or with none, is refused before the relay opens a connection to the server. The relay refuses to start on an entry not written as a browser sends it, and names the form it expects.
 - **TLS in front.** The relay terminates no TLS. Put it behind a reverse proxy that does, on 443, so a browser dials `wss://`.
 
 Each release publishes the image at `docker.io/gumdi/alcove-sftp-relay` and `ghcr.io/georgetown-mdi/alcove-sftp-relay`, the same image under the same digest, signed and attested like the Alcove images. The command below names the Docker Hub copy; if your network cannot reach Docker Hub, use the ghcr.io name instead. Verify the version you pull with the commands in [RELEASES.md](RELEASES.md#sftp-relay-image), then run it with the two settings:
@@ -182,6 +198,28 @@ What the `Origin` check does and does not do:
 - **Per-address limits are the front's.** Behind the reverse proxy the relay sees only the proxy's address, so a limit on connections from one address belongs at the proxy, as for the [coordination server](#hardening-the-coordination-server).
 
 The relay's container needs to reach the SFTP server and nothing else; [Restricting the container's outbound network access](#restricting-the-containers-outbound-network-access) shows how to hold a container to one endpoint.
+
+### What the SFTP server must accept from a browser
+
+The browser's SSH client offers fewer algorithms than the command line app. The server must offer at least one of each:
+
+- **Key exchange:** `ecdh-sha2-nistp256`, `ecdh-sha2-nistp384`, or `ecdh-sha2-nistp521`. A server offering only `curve25519-sha256` or a Diffie-Hellman group cannot take a browser party.
+- **Host key:** `ssh-ed25519`; `ecdsa-sha2-nistp256`, `-nistp384`, or `-nistp521`; or an RSA key signing with `rsa-sha2-512` or `rsa-sha2-256`.
+- **Cipher:** `aes256-gcm@openssh.com` or `aes256-ctr`.
+- **Message authentication:** HMAC-SHA-512 or HMAC-SHA-256, in either the plain or the `-etm@openssh.com` form.
+
+A server that offers none in one of these lists ends the run before sign-in. The lists and how each was verified are in [COMPLIANCE.md](COMPLIANCE.md#cryptographic-algorithm-inventory).
+
+The browser signs in one of two ways, so the account must accept the one each run uses:
+
+- **A one-off run** signs in with the account's password, typed for that run. A server that accepts only keys refuses it.
+- **A saved exchange** signs in with an ECDSA P-256 key the browser makes for it. The server's administrator adds the `authorized_keys` line the web app shows ([MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md#an-exchange-run-over-sftp)).
+
+### Limits of the browser path
+
+- **A dropped session ends the exchange.** A browser party opens one SSH session for the whole exchange and does not re-dial it. [`max_reconnect_attempts`](EXCHANGE_REFERENCE.md#setting-max_reconnect_attempts) and [`connection_per_poll`](EXCHANGE_REFERENCE.md#sftp-only-options) have no effect on it, so a server that caps a session's total lifetime below the exchange's length, or a relay restart, ends that party's run. The browser does send the idle heartbeat ([An idle timeout is already handled](#an-idle-timeout-is-already-handled)).
+- **The server sees the relay's address.** Source-based controls act on the relay host as a whole, as described above.
+- **One shared directory, files deleted as read.** A browser party runs the default file handling only: one directory, no `retain_files`. An object-store front-end that needs retain mode ([Object-store and managed SFTP front-ends](#object-store-and-managed-sftp-front-ends)) cannot take a browser party.
 
 ## Coordination server
 
@@ -400,6 +438,8 @@ The remedy is `connection_per_poll` (`--connection-per-poll` on the command line
 - **It replaces the heartbeat.** No heartbeat is armed in this mode, so the two are alternatives, not layers.
 
 Setting neither leaves the default held-session mode, where a clean mid-exchange drop is re-dialed and the interrupted operation re-issued, up to the `max_reconnect_attempts` budget over the whole exchange, after which the next drop ends it (see [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#shared-options)). That budget does not answer a server that caps every session.
+
+A browser party has neither the re-dial nor `connection_per_poll`: its first dropped session ends the exchange ([Limits of the browser path](#limits-of-the-browser-path)).
 
 ### Object-store and managed SFTP front-ends
 
