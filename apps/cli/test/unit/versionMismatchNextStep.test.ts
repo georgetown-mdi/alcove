@@ -78,16 +78,17 @@ describe("a refusal over a version mismatch", () => {
     expect(renderFailureForOperator(older)).toBe(
       "the partner runs a version of Alcove this party cannot exchange " +
         "with; this party runs the older version and must update\n" +
-        "You run the older version of Alcove: pull the latest Alcove image, " +
-        "then run the exchange again.",
+        "You run the older version of Alcove: update to the latest Alcove " +
+        "image (pull it, or move a pinned version to it), then run the " +
+        "exchange again.",
     );
     expect(renderFailureForOperator(newer)).toBe(
       "the partner runs a version of Alcove this party cannot exchange " +
         "with; the partner runs the older version and must update\n" +
         "Your partner runs the older version of Alcove: ask them to update " +
         "it, then run the exchange again. In a browser, reloading the page " +
-        "updates it; on the command line or a console, pulling the latest " +
-        "Alcove image does.",
+        "updates it; on the command line, updating to the latest Alcove " +
+        "image does, and a console also needs a restart.",
     );
   });
 

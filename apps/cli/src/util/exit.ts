@@ -71,8 +71,9 @@ export const PARTNER_REFUSED_NEXT_STEP =
 /** How a party in a browser and a party on the command line or a console each
  * update Alcove: this party cannot tell which its partner runs. */
 const HOW_EACH_PARTY_UPDATES =
-  "In a browser, reloading the page updates it; on the command line or a " +
-  "console, pulling the latest Alcove image does.";
+  "In a browser, reloading the page updates it; on the command line, " +
+  "updating to the latest Alcove image does, and a console also needs a " +
+  "restart.";
 
 /**
  * The next step beneath a refusal over a version mismatch, in place of
@@ -82,8 +83,9 @@ export const VERSION_MISMATCH_NEXT_STEP: Readonly<
   Record<OlderVersionSide, string>
 > = {
   "this-party":
-    "You run the older version of Alcove: pull the latest Alcove image, " +
-    "then run the exchange again.",
+    "You run the older version of Alcove: update to the latest Alcove " +
+    "image (pull it, or move a pinned version to it), then run the exchange " +
+    "again.",
   partner:
     "Your partner runs the older version of Alcove: ask them to update it, " +
     `then run the exchange again. ${HOW_EACH_PARTY_UPDATES}`,

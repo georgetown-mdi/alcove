@@ -146,8 +146,9 @@ const VERSION_MISMATCH_TITLE =
 // console, and nothing the run receives says which, so the copy names how each
 // updates.
 const HOW_EACH_PARTY_UPDATES =
-  "In a browser, reloading the page updates it; on the command line or a " +
-  "console, pulling the latest Alcove image does.";
+  "In a browser, reloading the page updates it; on the command line, " +
+  "updating to the latest Alcove image does, and a console also needs a " +
+  "restart.";
 
 const VERSION_MISMATCH_REMEDY: Record<OlderVersionSide, string> = {
   partner:
@@ -250,7 +251,7 @@ describe("a one-shot exchange that refused its partner's data", () => {
           VERSION_MISMATCH_REMEDY[side],
       );
     expect(failureFor("exchange", newer).message).toContain(
-      "pulling the latest Alcove image",
+      "updating to the latest Alcove image",
     );
   });
 
@@ -258,8 +259,8 @@ describe("a one-shot exchange that refused its partner's data", () => {
     build.console = true;
     const mismatch = await versionMismatch(PROTOCOL_VERSION + 1);
     const remedy =
-      "This console runs the older version: pull the latest Alcove image " +
-      "and restart the console.";
+      "This console runs the older version: update to the latest Alcove " +
+      "image and restart the console.";
     expect(failureFor("exchange", mismatch).message).toBe(
       "The exchange stopped because you and your partner run different " +
         "versions of Alcove, and running it again stops the same way. " +
