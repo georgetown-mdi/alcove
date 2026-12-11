@@ -345,6 +345,13 @@ export const CHECKS = [
       "The cosign verify command docs/RELEASES.md publishes, the release workflow's self-verify step, and the publish sequence name one release identity; the identity it publishes for a main deploy's manifest is the one pages_deploy.yaml signs and verifies under.",
   },
   {
+    script: "check:workflow-permissions",
+    group: INDEPENDENT,
+    expiresOn: "2027-06-30",
+    description:
+      "Every workflow job's effective token scopes match .github/workflow-permissions.json, so a scope a branch adds or widens shows in its CI, with the record updated in the same pull request.",
+  },
+  {
     script: "check:deploy-trigger-graph",
     group: SHARED,
     usesBuild: true,

@@ -1,0 +1,136 @@
+{
+  "broker_core_build.yaml": {
+    "build": "contents: read",
+    "publish": "contents: write",
+    "sign": "contents: read, id-token: write"
+  },
+  "broker_front_logs.yaml": {
+    "check": "contents: read"
+  },
+  "cli_build_and_test.yaml": {
+    "chroot-native": "contents: read",
+    "hardened-native": "contents: read",
+    "scope": "contents: read",
+    "smb-doctor": "contents: read",
+    "suite": "contents: read",
+    "test": "contents: read"
+  },
+  "codeql.yaml": {
+    "analyze": "contents: read, security-events: write"
+  },
+  "dependency_audit.yaml": {
+    "audit": "contents: read"
+  },
+  "dependency_review.yaml": {
+    "dependency-review": "contents: read"
+  },
+  "fips_provider_probe.yaml": {
+    "probe": "contents: write",
+    "resolve": "contents: read"
+  },
+  "image_smoke.yaml": {
+    "kubernetes_example": "contents: read",
+    "published_image": "contents: read",
+    "published_sftp_relay_image": "contents: read",
+    "restricted_egress": "contents: read",
+    "sftp_relay": "contents: read",
+    "smoke": "contents: read, security-events: write"
+  },
+  "main_target_guard.yaml": {
+    "promotion-only": "contents: read"
+  },
+  "native_alpine.yaml": {
+    "verify": "contents: read"
+  },
+  "nightly_core_stress.yaml": {
+    "files": "contents: read",
+    "stress": "contents: read"
+  },
+  "nightly_live_webrtc.yaml": {
+    "live-webrtc": "contents: read"
+  },
+  "nightly_mutation.yaml": {
+    "mutation": "contents: read",
+    "mutation-cli": "contents: read"
+  },
+  "nightly_platform.yaml": {
+    "macos": "contents: read",
+    "windows": "contents: read"
+  },
+  "nightly_relay_deployment.yaml": {
+    "relay-deployment": "contents: read"
+  },
+  "openbao_key_store.yaml": {
+    "openbao": "contents: read"
+  },
+  "pages_deploy.yaml": {
+    "build-and-test": "contents: read",
+    "check-security-txt": "contents: read",
+    "deploy": "contents: read",
+    "hosted-manifest": "contents: read",
+    "hosted-manifest-publish": "contents: write",
+    "hosted-manifest-sign": "attestations: write, contents: read, id-token: write"
+  },
+  "pr_checklist.yaml": {
+    "pr-checklist": "contents: read, pull-requests: read"
+  },
+  "psi_engine_rebuild.yaml": {
+    "locate": "contents: read",
+    "native": "contents: read",
+    "wasm": "contents: read"
+  },
+  "psi_revendor.yaml": {
+    "check": "contents: read",
+    "prepare": "contents: read",
+    "publish": "contents: read"
+  },
+  "re2js_reference.yaml": {
+    "compare": "contents: read",
+    "gate": "contents: read"
+  },
+  "release.yaml": {
+    "chart": "contents: read, id-token: write, packages: write",
+    "check-security-txt": "contents: read",
+    "dockerhub": "attestations: write, id-token: write, packages: read",
+    "dry-run": "contents: read",
+    "hosted-manifest": "contents: read",
+    "hosted-manifest-publish": "contents: write",
+    "hosted-manifest-sign": "attestations: write, contents: read, id-token: write",
+    "launchers": "contents: write",
+    "pages": "contents: read",
+    "publish": "attestations: write, contents: read, id-token: write, packages: write",
+    "read-back-release": "contents: read",
+    "release-line": "contents: read",
+    "test": "contents: read",
+    "verify-registry-attestations": "contents: read",
+    "verify-tag": "contents: read",
+    "web": "contents: read"
+  },
+  "site_deploy.yaml": {
+    "build": "contents: read",
+    "check-security-txt": "contents: read",
+    "deploy": "contents: read"
+  },
+  "site_publish.yaml": {
+    "build": "contents: read",
+    "check-security-txt": "contents: read",
+    "deploy": "contents: read",
+    "tag": "contents: write"
+  },
+  "static_checks.yaml": {
+    "repo-guards": "contents: read",
+    "static-checks": "contents: read"
+  },
+  "web_build_and_test.yaml": {
+    "build-and-test": "contents: read",
+    "package": "contents: read",
+    "scope": "contents: read",
+    "suite": "contents: read"
+  },
+  "windows_resolution.yaml": {
+    "clm": "contents: read",
+    "measure": "contents: read",
+    "schedule": "contents: read",
+    "test": "contents: read"
+  }
+}

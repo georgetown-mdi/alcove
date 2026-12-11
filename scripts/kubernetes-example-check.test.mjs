@@ -18,6 +18,7 @@ import {
   signingIdentityFailures,
 } from "./kubernetes-example-check.mjs";
 import { workflowDocument } from "./lib/workflows.mjs";
+import { PROVENANCE_PREDICATE_TYPE } from "./release-read-back.mjs";
 
 const REPOSITORY_ROOT = join(
   fileURLToPath(new URL(".", import.meta.url)),
@@ -480,13 +481,8 @@ describe("the admission policies in docs/DEPLOYMENT.md", () => {
     ).toEqual([
       `images.containers.map(image, verifyAttestationSignatures(image, attestations.provenance, [attestors.${attestor.name}])).all(e, e > 0)`,
     ]);
-    const readBack = (
-      workflowDocument(REPOSITORY_ROOT, ".github/workflows/release.yaml").jobs[
-        "verify-registry-attestations"
-      ]?.steps ?? []
-    ).find((step) => /\bcosign\s+verify-attestation\b/.test(step.run ?? ""));
-    expect(readBack?.run).toContain(
-      `--type ${attestation.spec.attestations[0].intoto.type}`,
+    expect(attestation.spec.attestations[0].intoto.type).toBe(
+      PROVENANCE_PREDICATE_TYPE,
     );
   });
 });

@@ -45,6 +45,9 @@ check off it. Beside them:
   runs, which `broker_core_build.yaml` archives, signs, and publishes;
 - `release-line.mjs`, the newest-release-line decision `release.yaml` reads
   before it deploys production or moves the `latest` image tags;
+- `release-read-back.mjs`, the read-back of a published release's version
+  tags, signatures and attestations on both registries, which `release.yaml`
+  runs after every release and on demand;
 - `release-publishes-image.mjs`, the decision `image_smoke.yaml`'s weekly scan
   of the published SFTP relay image makes, from the release tags' workflows,
   on whether a release has published it yet;

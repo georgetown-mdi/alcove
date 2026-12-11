@@ -1091,6 +1091,100 @@ describe("the read-back of a registry attestation", () => {
       }),
     ).toHaveLength(2);
   });
+
+  describe("by the read-back script", () => {
+    const scriptStep = (digests) =>
+      [
+        "      - name: Read back",
+        "        run: |",
+        "          node scripts/release-read-back.mjs --version 1.2.3 \\",
+        ...digests.map(
+          ([artifact, output]) =>
+            `            --digest ${artifact}=\${{ needs.publish.outputs.${output} }} \\`,
+        ),
+        "            --checks tag,attestation,signature",
+      ].join("\n");
+    const bothDigests = [
+      ["image", "digest"],
+      ["fips", "fips_digest"],
+    ];
+
+    it("passes each attested digest given to the artifact the script reads back under that name", () => {
+      expect(
+        readBack({ jobs: [readBackJob({ steps: [scriptStep(bothDigests)] })] }),
+      ).toEqual([]);
+    });
+
+    it("fails a digest the script is not given, or given for another repository's artifact", () => {
+      const missing = readBack({
+        jobs: [readBackJob({ steps: [scriptStep([["image", "digest"]])] })],
+      });
+      expect(missing).toHaveLength(1);
+      expect(missing[0]).toContain('"Attest build_fips" in job `publish`');
+
+      const misnamed = readBack({
+        jobs: [
+          readBackJob({
+            steps: [
+              scriptStep([
+                ["image", "digest"],
+                ["sftp-relay", "fips_digest"],
+              ]),
+            ],
+          }),
+        ],
+      });
+      expect(misnamed).toHaveLength(1);
+      expect(misnamed[0]).toContain("scripts/release-read-back.mjs");
+    });
+
+    it("fails a digest given to the chart, which the script reads no attestation of", () => {
+      const violations = readBack({
+        jobs: [
+          readBackJob({
+            steps: [
+              scriptStep([
+                ["image", "digest"],
+                ["chart", "fips_digest"],
+              ]),
+            ],
+          }),
+        ],
+      });
+      expect(violations).toHaveLength(1);
+      expect(violations[0]).toContain('"Attest build_fips" in job `publish`');
+    });
+
+    it("fails the script run in the job that publishes", () => {
+      const violations = readBack({
+        steps: [...registrySteps, scriptStep(bothDigests)],
+        jobs: [readBackJob({ steps: [scriptStep(bothDigests)] })],
+      });
+      expect(violations).toHaveLength(1);
+      expect(violations[0]).toContain(
+        "runs the read-back script in job `publish`",
+      );
+    });
+
+    it("holds the script's own pin to the published pair", () => {
+      const foreign = publishSequenceViolations(
+        workflow({
+          steps: registrySteps,
+          outputs: PUBLISH_OUTPUTS,
+          jobs: [readBackJob({ steps: [scriptStep(bothDigests)] })],
+        }),
+        "fixture.yaml",
+        { ...PUBLISHED, identity: IDENTITY.replace("alcove", "other-repo") },
+      );
+      expect(
+        foreign.some((violation) =>
+          violation.includes(
+            "runs scripts/release-read-back.mjs, which verifies with `--certificate-identity-regexp",
+          ),
+        ),
+      ).toBe(true);
+    });
+  });
 });
 
 describe("the arguments each verify step runs", () => {

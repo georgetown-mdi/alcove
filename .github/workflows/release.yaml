@@ -1,5 +1,5 @@
 name: Release
-run-name: ${{ github.event_name == 'push' && format('Release {0}', github.ref_name) || format('Release dry run on {0}', github.ref_name) }}
+run-name: ${{ github.event_name == 'push' && format('Release {0}', github.ref_name) || inputs.read_back_version != '' && format('Release read-back of {0}', inputs.read_back_version) || format('Release dry run on {0}', github.ref_name) }}
 
 on:
   push:
@@ -10,11 +10,32 @@ on:
       - "v[0-9]+.[0-9]+.[0-9]+"
       - "v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+"
       - "v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+"
+  # A dispatch is a dry run, or with read_back_version set, the post-release
+  # read-back of that published release and nothing else
+  # (docs/RELEASES.md, The post-release checks).
   workflow_dispatch:
+    inputs:
+      read_back_version:
+        description: "Read back this published release (X.Y.Z or X.Y.Z-beta.N) instead of a dry run"
+        required: false
+        default: ""
+      read_back_artifacts:
+        description: "Artifacts to read back: image, fips, sftp-relay, chart"
+        required: false
+        default: "image,fips,sftp-relay,chart"
+      read_back_checks:
+        description: "Checks to run: tag, attestation, signature"
+        required: false
+        default: "tag,attestation,signature"
+      read_back_digests:
+        description: "Digests to check in place of the ghcr.io version tags', as artifact=sha256:..., comma-separated"
+        required: false
+        default: ""
 
 jobs:
   test:
     name: Test
+    if: ${{ github.event_name == 'push' || inputs.read_back_version == '' }}
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -1050,87 +1071,92 @@ jobs:
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             "${CHART_DOCKERHUB_REPOSITORY}@${CHART_DIGEST}"
 
-  # Every registry attestation and signature, read back with the commands
-  # docs/RELEASES.md publishes, after the jobs that publish them. No job waits
-  # for this one, so a read-back that fails turns the run red with every image,
-  # tag and later job already published, and stops no push. Each reference
-  # runs `cosign verify-attestation`, then `cosign verify`, against its digest.
-  # Whether `cosign verify` tells the Cosign signature from the provenance
-  # attestation's bundle has not been measured. The images
-  # are public: no registry login, secret or environment, and no write access.
+  # Every registry signature, attestation and version tag of the release, read
+  # back by scripts/release-read-back.mjs with the commands docs/RELEASES.md
+  # publishes, after the jobs that publish them: each image's and the chart's,
+  # on ghcr.io and on Docker Hub, by the digests the publish and chart jobs
+  # expose. No job waits for this one, so a read-back that fails turns the run
+  # red with every image, tag and later job already published, and stops no
+  # push. Whether `cosign verify` tells the Cosign signature from the
+  # provenance attestation's bundle has not been measured. Every artifact is
+  # public: no registry login, secret or environment, and no write access.
   # `npm run check:release-signing` holds this shape.
   verify-registry-attestations:
-    name: Read back the registry attestations and signatures
-    needs: [publish, dockerhub, release-line]
+    name: Read back the release's signatures, attestations and tags
+    needs: [publish, dockerhub, chart, release-line]
     if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The script is dependency-free, so a plain pinned Node suffices.
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+
       - name: Install Cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: v3.1.4
 
-      - name: Verify the attestation and signature on ghcr.io
+      - name: Read back each signature, attestation and version tag
+        env:
+          ALCOVE_TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          reference=ghcr.io/georgetown-mdi/alcove@${{ needs.publish.outputs.digest }}
-          cosign verify-attestation \
-            --type https://slsa.dev/provenance/v1 \
-            --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            "${reference}"
-          cosign verify \
-            --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            "${reference}"
+          node scripts/release-read-back.mjs --version "${ALCOVE_TAG}" \
+            --digest image=${{ needs.publish.outputs.digest }} \
+            --digest fips=${{ needs.publish.outputs.fips_digest }} \
+            --digest sftp-relay=${{ needs.publish.outputs.sftp_relay_digest }} \
+            --digest chart=${{ needs.chart.outputs.digest }}
 
-      - name: Verify the FIPS variant's attestation and signature on ghcr.io
-        run: |
-          set -euo pipefail
-          reference=ghcr.io/georgetown-mdi/alcove@${{ needs.publish.outputs.fips_digest }}
-          cosign verify-attestation \
-            --type https://slsa.dev/provenance/v1 \
-            --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            "${reference}"
-          cosign verify \
-            --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            "${reference}"
+  # The same read-back on demand, against a release already published:
+  # dispatched with read_back_version set, it reads each artifact by the digest
+  # its ghcr.io version tag names, or by one read_back_digests gives. It needs
+  # no other job, and the dispatch runs nothing else.
+  read-back-release:
+    name: Read back a published release
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.read_back_version != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Verify the SFTP relay image's attestation and signature on ghcr.io
-        run: |
-          set -euo pipefail
-          reference=ghcr.io/georgetown-mdi/alcove-sftp-relay@${{ needs.publish.outputs.sftp_relay_digest }}
-          cosign verify-attestation \
-            --type https://slsa.dev/provenance/v1 \
-            --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            "${reference}"
-          cosign verify \
-            --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            "${reference}"
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
 
-      - name: Verify each attestation and signature on Docker Hub
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.4
+
+      # The inputs reach the script as arguments through the environment, and
+      # the script refuses any value outside the forms it names.
+      - name: Read back the release's signatures, attestations and version tags
+        env:
+          READ_BACK_VERSION: ${{ inputs.read_back_version }}
+          READ_BACK_ARTIFACTS: ${{ inputs.read_back_artifacts }}
+          READ_BACK_CHECKS: ${{ inputs.read_back_checks }}
+          READ_BACK_DIGESTS: ${{ inputs.read_back_digests }}
         run: |
           set -euo pipefail
-          for reference in \
-            docker.io/gumdi/alcove@${{ needs.publish.outputs.digest }} \
-            docker.io/gumdi/alcove@${{ needs.publish.outputs.fips_digest }} \
-            docker.io/gumdi/alcove-sftp-relay@${{ needs.publish.outputs.sftp_relay_digest }}; do
-            cosign verify-attestation \
-              --type https://slsa.dev/provenance/v1 \
-              --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-              "${reference}"
-            cosign verify \
-              --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-              "${reference}"
-          done
+          arguments=(--version "${READ_BACK_VERSION}" --artifacts "${READ_BACK_ARTIFACTS}" --checks "${READ_BACK_CHECKS}")
+          if [ -n "${READ_BACK_DIGESTS}" ]; then
+            arguments+=(--digest "${READ_BACK_DIGESTS}")
+          fi
+          node scripts/release-read-back.mjs "${arguments[@]}"
 
   # The Helm chart in charts/alcove, packaged at the release's version, pushed
   # to ghcr.io as alcove-chart beside the image, and signed there by digest
@@ -1263,6 +1289,7 @@ jobs:
   # manifest without deploying.
   web:
     name: Build and test the hosted app
+    if: ${{ github.event_name == 'push' || inputs.read_back_version == '' }}
     permissions:
       contents: read
     uses: ./.github/workflows/web_build_and_test.yaml
@@ -1641,7 +1668,7 @@ jobs:
   # by design.
   dry-run:
     name: Build the release images without publishing
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.read_back_version == '' }}
     runs-on: ubuntu-26.04
     permissions:
       contents: read

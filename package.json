@@ -62,6 +62,7 @@
     "check:spec-sentences": "node scripts/check-spec-sentence-moves.mjs",
     "check:release-version": "node scripts/check-release-version.mjs",
     "check:release-signing": "node scripts/check-release-signing.mjs",
+    "check:workflow-permissions": "node scripts/check-workflow-permissions.mjs",
     "check:prebuild-provenance": "node scripts/verify-prebuild-provenance.mjs",
     "audit:production": "node scripts/npm-audit-retry.mjs",
     "typecheck": "tsc -p packages/core/tsconfig.json --noEmit && tsc -p packages/peerjs-broker/tsconfig.json && tsc -p packages/websocket-relay/tsconfig.json && tsc -p packages/sftp-relay/tsconfig.json && tsc -p packages/cli-contract/tsconfig.json && tsc -p apps/cli/tsconfig.test.json && tsc -p apps/web/tsconfig.json",

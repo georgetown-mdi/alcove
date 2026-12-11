@@ -26,14 +26,19 @@
 //   5a. An attest step that pushes its attestation to the registry
 //      (`push-to-registry: true`) has its read-back in another job: a
 //      `cosign verify-attestation` step naming the attested subject name and
-//      digest, the digest as a `needs` output. That job lists every job that
-//      attests to a registry in its `needs`, no job lists it, its permissions
-//      are `contents: read` alone, and it holds no environment or secret, in the
-//      job or in the workflow's `env`. A
-//      `cosign verify-attestation` step in a job that publishes an attestation
-//      fails. Every such step is held to rule 5's arguments. The check holds
-//      each read-back's `cosign verify-attestation` command and not its
-//      `cosign verify` line, whose failure fails the read-back job's own run.
+//      digest, the digest as a `needs` output, or a step running
+//      scripts/release-read-back.mjs with that digest as the `--digest` of an
+//      artifact the script attests under that subject name. That job lists
+//      every job that attests to a registry in its `needs`, no job lists it,
+//      its permissions are `contents: read` alone, and it holds no environment
+//      or secret, in the job or in the workflow's `env`. A
+//      `cosign verify-attestation` step, or a read-back script step, in a job
+//      that publishes an image or an attestation fails. Every such cosign step
+//      is held to rule 5's arguments, and so are the script's own
+//      `--certificate-` values. The check holds each read-back's
+//      `cosign verify-attestation` command and not its `cosign verify` line,
+//      whose failure fails the read-back job's own run; what the script runs
+//      for each artifact is held by its own test.
 //   6. docs/RELEASES.md publishes at least one `--signer-workflow` naming that
 //      workflow path, and each other one names MAIN_DEPLOY_WORKFLOW.
 //
@@ -67,6 +72,11 @@ import {
   parseWorkflow,
   readWorkflows,
 } from "./lib/workflows.mjs";
+import {
+  CERTIFICATE_IDENTITY_REGEXP,
+  CERTIFICATE_OIDC_ISSUER,
+  READ_BACK_ARTIFACTS,
+} from "./release-read-back.mjs";
 
 /** The document publishing the verification commands a partner runs. */
 export const RELEASES_DOC = "docs/RELEASES.md";
@@ -97,6 +107,10 @@ const ATTEST_ACTION = "actions/attest-build-provenance@";
 const COSIGN_SIGN = /\bcosign\s+sign(?![-\w])/;
 const COSIGN_VERIFY = /\bcosign\s+verify(?![-\w])/;
 const COSIGN_VERIFY_ATTESTATION = /\bcosign\s+verify-attestation(?![-\w])/;
+
+// The post-release read-back script, which runs `cosign verify-attestation`
+// and `cosign verify` on each artifact a `--digest` names.
+const READ_BACK_SCRIPT = /\bscripts\/release-read-back\.mjs\b/;
 
 const DIGEST_REFERENCE = /steps\.([A-Za-z_][\w-]*)\.outputs\.digest/g;
 
@@ -424,6 +438,9 @@ export function classifyStep(step) {
   }
   if (COSIGN_SIGN.test(run))
     return { role: "sign", ids: digestReferences(run) };
+  if (READ_BACK_SCRIPT.test(run)) {
+    return { role: "readBack", ids: digestReferences(run) };
+  }
   // Ahead of the plain verify: a read-back step runs both, and is credited as
   // the attestation's check.
   if (COSIGN_VERIFY_ATTESTATION.test(run)) {
@@ -564,9 +581,27 @@ function attestedReference(jobId, job, step) {
     };
   }
   return {
+    name,
+    digest: `\${{ ${expression} }}`,
     reference: `${name}@\${{ ${expression} }}`,
     producers: [...new Set([jobId, producer])],
   };
+}
+
+/**
+ * Whether a step runs the read-back script on the attested image: a
+ * `--digest <artifact>=<digest>` argument naming the attested digest, for an
+ * artifact the script attests and reads back under the attested subject name.
+ */
+function readsBackWithScript(step, attested) {
+  if (classifyStep(step).role !== "readBack") return false;
+  const run = normalizeExpressions(runText(step));
+  return READ_BACK_ARTIFACTS.some(
+    (artifact) =>
+      artifact.attested &&
+      artifact.repositories.includes(attested.name) &&
+      run.includes(`--digest ${artifact.name}=${attested.digest}`),
+  );
 }
 
 /**
@@ -599,13 +634,16 @@ function registryReadBackViolations({
       otherId !== jobId &&
       (Array.isArray(jobs[otherId]?.steps) ? jobs[otherId].steps : []).some(
         (candidate) =>
-          classifyStep(candidate).role === "verifyAttestation" &&
-          normalizeExpressions(runText(candidate)).includes(attested.reference),
+          (classifyStep(candidate).role === "verifyAttestation" &&
+            normalizeExpressions(runText(candidate)).includes(
+              attested.reference,
+            )) ||
+          readsBackWithScript(candidate, attested),
       ),
   );
   if (readBackJobId === undefined) {
     return [
-      `${file}: ${where} pushes an attestation to the registry, but no step in another job runs \`cosign verify-attestation\` against \`${attested.reference}\`, so an attestation the published command cannot verify there reaches a partner unchecked.`,
+      `${file}: ${where} pushes an attestation to the registry, but no step in another job runs \`cosign verify-attestation\` against \`${attested.reference}\`, or runs scripts/release-read-back.mjs with that digest as the \`--digest\` of an artifact it reads back under that name, so an attestation the published command cannot verify there reaches a partner unchecked.`,
     ];
   }
   const readBackJob = jobs[readBackJobId];
@@ -676,6 +714,7 @@ export function publishSequenceViolations(source, file, published = {}) {
   const violations = [];
   const reportedReadBack = new Set();
   let pushed = 0;
+  let runsReadBackScript = false;
 
   for (const [jobId, job] of Object.entries(jobs ?? {})) {
     const steps = Array.isArray(job?.steps) ? job.steps : [];
@@ -746,6 +785,15 @@ export function publishSequenceViolations(source, file, published = {}) {
       (step) => step.role === "attest" && step.toRegistry,
     );
     for (const step of classified) {
+      if (step.role === "readBack") {
+        runsReadBackScript = true;
+        if (jobPushes || attestsToRegistry) {
+          violations.push(
+            `${file}: ${where(step)} runs the read-back script in job \`${jobId}\`, which also publishes, so a read-back that fails stops the pushes and jobs that come after it. Read it back in a job that no other job waits for.`,
+          );
+        }
+        continue;
+      }
       if (!CHECKED_ROLES.includes(step.role)) continue;
       if (
         step.role === "verifyAttestation" &&
@@ -809,6 +857,22 @@ export function publishSequenceViolations(source, file, published = {}) {
           file,
           published,
         }),
+      );
+    }
+  }
+
+  if (runsReadBackScript) {
+    for (const [pin, flag, value] of [
+      [
+        "identity",
+        "--certificate-identity-regexp",
+        CERTIFICATE_IDENTITY_REGEXP,
+      ],
+      ["issuer", "--certificate-oidc-issuer", CERTIFICATE_OIDC_ISSUER],
+    ]) {
+      if (published[pin] === undefined || published[pin] === value) continue;
+      violations.push(
+        `${file} runs scripts/release-read-back.mjs, which verifies with \`${flag} ${value}\`, but ${RELEASES_DOC} publishes \`${published[pin]}\`. The read-back would check the release against a pin no partner runs.`,
       );
     }
   }
