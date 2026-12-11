@@ -1,11 +1,14 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  configurationHandBack,
+  handBackWithoutTerms,
+} from "@console/configurationHandBack";
+import {
   editorFromCsv,
   editorWithIncludeMatchingKey,
   editorWithIncludeOwnColumns,
 } from "@psi/inviterEditor";
-import { configurationHandBack } from "@console/configurationHandBack";
 import { jobConfigurationHandBackSchema } from "@jobContract/intentSchemas";
 import { reviewValidation } from "@psi/inviterModel";
 
@@ -62,6 +65,51 @@ describe("the hand-back the review step sends", () => {
     expect(jobConfigurationHandBackSchema.safeParse(handBack).success).toBe(
       true,
     );
+  });
+
+  test("a plain Save sends no terms, metadata or cleaning, and keeps every own setting", () => {
+    const editor = editorWithIncludeOwnColumns(
+      editorFromCsv("County Health", acquired()),
+      "all",
+    );
+    const full = configurationHandBack({
+      editor,
+      terms: reviewed(editor),
+      csvDelimiter: "|",
+      receipts: { ...RECEIPTS_DEFAULT, retentionDisposition: "Keep a year" },
+    });
+    expect(full.linkageTerms).toBeDefined();
+    const plain = handBackWithoutTerms(full);
+    expect(plain).not.toHaveProperty("linkageTerms");
+    expect(plain).not.toHaveProperty("metadata");
+    expect(plain).not.toHaveProperty("standardization");
+    expect(plain.includeOwnColumns).toBe(full.includeOwnColumns);
+    expect(plain.csvDelimiter).toBe("|");
+    expect(plain.retentionDisposition).toBe("Keep a year");
+    expect(plain.signing).toEqual({ mode: "none" });
+    expect(jobConfigurationHandBackSchema.safeParse(plain).success).toBe(true);
+  });
+
+  test("the body admits metadata or cleaning only beside terms", () => {
+    const editor = editorFromCsv("County Health", acquired());
+    const full = configurationHandBack({
+      editor,
+      terms: reviewed(editor),
+      csvDelimiter: undefined,
+      receipts: RECEIPTS_DEFAULT,
+    });
+    expect(
+      jobConfigurationHandBackSchema.safeParse({
+        ...handBackWithoutTerms(full),
+        metadata: [],
+      }).success,
+    ).toBe(false);
+    expect(
+      jobConfigurationHandBackSchema.safeParse({
+        ...handBackWithoutTerms(full),
+        standardization: [],
+      }).success,
+    ).toBe(false);
   });
 
   test("narrows the own-column choice to the terms, as a mint does", () => {

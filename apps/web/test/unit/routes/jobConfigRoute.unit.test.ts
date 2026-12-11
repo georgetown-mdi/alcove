@@ -310,6 +310,33 @@ describe("PUT /api/jobs/config", () => {
     expect(body.cliMessage).toContain("identity_file");
   });
 
+  test("admits a save that states no terms, and passes it on without any", async () => {
+    enable();
+    const save = vi
+      .spyOn(JobManager.prototype, "handBackOpenedConfiguration")
+      .mockResolvedValue({ kind: "saved" });
+    const response = await handBack({
+      csvDelimiter: ";",
+      signing: { mode: "none" },
+    });
+    expect(response.status).toBe(200);
+    expect(save).toHaveBeenCalledWith({
+      csvDelimiter: ";",
+      signing: { mode: "none" },
+    });
+  });
+
+  test("refuses metadata or cleaning without terms, running nothing", async () => {
+    enable();
+    const save = vi.spyOn(JobManager.prototype, "handBackOpenedConfiguration");
+    for (const extra of [{ metadata: [] }, { standardization: [] }]) {
+      expect(
+        (await handBack({ signing: { mode: "none" }, ...extra })).status,
+      ).toBe(400);
+    }
+    expect(save).not.toHaveBeenCalled();
+  });
+
   test("an identity location naming nothing in the secrets mount is a 400", async () => {
     const dataRoot = enable();
     vi.stubEnv("JOB_SECRETS_DIR", scratchDir("secrets"));

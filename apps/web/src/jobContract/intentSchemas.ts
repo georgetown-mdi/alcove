@@ -1418,6 +1418,22 @@ export const jobCreateIntentSchema: z.ZodType<JobCreateIntent> = z
     UNNAMED_CERTIFICATE_PARTY_ISSUE,
   );
 
+const TERMS_BLOCKS_NEED_TERMS_ISSUE = {
+  message: "metadata and standardization are only admissible with linkageTerms",
+  path: ["linkageTerms"],
+};
+
+function termsBlocksNeedLinkageTerms(save: {
+  linkageTerms?: LinkageTerms;
+  metadata?: Metadata;
+  standardization?: Standardization;
+}): boolean {
+  return (
+    save.linkageTerms !== undefined ||
+    (save.metadata === undefined && save.standardization === undefined)
+  );
+}
+
 /** The signing choice a hand-back states: any mode the file may hold
  * (`session-derived` included), and under `certificate` the console's
  * identity location. A file naming an identity path keeps it; the location is
@@ -1431,11 +1447,14 @@ export interface JobHandBackSigning {
 /**
  * The settings the console's steps edit, written into an opened webrtc
  * configuration by `alcove config set` (`PUT /api/jobs/config`). Every other
- * setting comes from the mounted file. Contract: docs/spec/SERVER_JOB_API.md,
- * "Saving an opened configuration back".
+ * setting comes from the mounted file. The terms blocks are present only
+ * where the save is made to send them to the partner; an absent `metadata` or
+ * `standardization` beside `linkageTerms` removes the file's, and neither is
+ * admissible without it. Contract: docs/spec/SERVER_JOB_API.md, "Saving an
+ * opened configuration back".
  */
 export interface JobConfigurationHandBack {
-  linkageTerms: LinkageTerms;
+  linkageTerms?: LinkageTerms;
   metadata?: Metadata;
   standardization?: Standardization;
   includeOwnColumns?: OwnColumnSelection;
@@ -1465,7 +1484,7 @@ const jobHandBackSigningSchema: z.ZodType<JobHandBackSigning> = z
 export const jobConfigurationHandBackSchema: z.ZodType<JobConfigurationHandBack> =
   z
     .strictObject({
-      linkageTerms: jobExchangeIntentCommonFields.linkageTerms,
+      linkageTerms: jobExchangeIntentCommonFields.linkageTerms.optional(),
       metadata: jobExchangeIntentCommonFields.metadata,
       standardization: jobExchangeIntentCommonFields.standardization,
       includeOwnColumns: jobExchangeIntentCommonFields.includeOwnColumns,
@@ -1474,7 +1493,8 @@ export const jobConfigurationHandBackSchema: z.ZodType<JobConfigurationHandBack>
       signing: jobHandBackSigningSchema,
       retentionDisposition: jobExchangeIntentCommonFields.retentionDisposition,
     })
-    .refine(certificateModeNamesThisParty, UNNAMED_CERTIFICATE_PARTY_ISSUE);
+    .refine(certificateModeNamesThisParty, UNNAMED_CERTIFICATE_PARTY_ISSUE)
+    .refine(termsBlocksNeedLinkageTerms, TERMS_BLOCKS_NEED_TERMS_ISSUE);
 
 /**
  * This party's own settings the console's steps changed on an opened sftp or
@@ -1570,16 +1590,7 @@ export const jobConfigurationSettingsSaveSchema: z.ZodType<JobConfigurationSetti
       metadata: jobExchangeIntentCommonFields.metadata,
       standardization: jobExchangeIntentCommonFields.standardization,
     })
-    .refine(
-      (save) =>
-        save.linkageTerms !== undefined ||
-        (save.metadata === undefined && save.standardization === undefined),
-      {
-        message:
-          "metadata and standardization are only admissible with linkageTerms",
-        path: ["linkageTerms"],
-      },
-    );
+    .refine(termsBlocksNeedLinkageTerms, TERMS_BLOCKS_NEED_TERMS_ISSUE);
 
 /** The signing identity file's name in the mounted data root. The leading dot
  * keeps it out of the input picker ({@link isAdmissibleInputName}). */

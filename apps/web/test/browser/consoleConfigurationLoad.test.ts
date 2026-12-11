@@ -641,6 +641,21 @@ describe("the load offer on the file step", () => {
   });
 });
 
+/** Change who receives the matched results, a term the partner holds, and
+ * return to the review step. */
+async function changeTerms(): Promise<void> {
+  const direction = page.getByLabelText("Who receives the matched results");
+  await page.getByRole("button", { name: "Change results go to" }).click();
+  const opened = (direction.element() as HTMLSelectElement).value;
+  await userEvent.selectOptions(
+    direction,
+    opened === "inviter" ? "partner" : "inviter",
+  );
+  await page
+    .getByRole("button", { name: "Continue to review & create" })
+    .click();
+}
+
 // The open configuration is an input to the file step for as long as it is open,
 // and the draft is derived from it at every commit -- the screen's own effect,
 // driven here rather than transcribed by a unit test.
@@ -732,6 +747,7 @@ describe("the open configuration over the files it is derived across", () => {
     await expect
       .element(disclosureToggle(/Connection tuning/))
       .not.toBeInTheDocument();
+    await changeTerms();
     await page
       .getByRole("button", { name: "Save changes to alcove.yaml" })
       .click();
@@ -739,10 +755,10 @@ describe("the open configuration over the files it is derived across", () => {
       .element(page.getByText(CONFIGURATION_SAVED).first())
       .toBeInTheDocument();
     expect(savedBodies).toHaveLength(1);
-    expect(savedBodies[0]).toMatchObject({
-      linkageTerms: { identity: "County Health" },
-      signing: { mode: "none" },
-    });
+    expect(savedBodies[0]).toMatchObject({ signing: { mode: "none" } });
+    expect(savedBodies[0]).not.toHaveProperty("linkageTerms");
+    expect(savedBodies[0]).not.toHaveProperty("metadata");
+    expect(savedBodies[0]).not.toHaveProperty("standardization");
     expect(savedBodies[0]).not.toHaveProperty("connection");
 
     await openDisclosure(/Receipts and record keeping/);
@@ -753,6 +769,25 @@ describe("the open configuration over the files it is derived across", () => {
     await expect
       .element(page.getByText(CONFIGURATION_SAVED).first())
       .not.toBeInTheDocument();
+  });
+
+  test("a webrtc configuration's save and make a terms update sends the changed terms, which its plain save never does", async () => {
+    await reviewInPlaceRun();
+    await changeTerms();
+    await expect
+      .element(page.getByText(EDITED_TERMS_TITLE).first())
+      .toBeInTheDocument();
+    await page
+      .getByRole("button", { name: SAVE_AND_MAKE_TERMS_UPDATE_LABEL })
+      .click();
+    await expect
+      .element(page.getByRole("button", { name: "Show full update" }))
+      .toBeInTheDocument();
+    expect(savedBodies).toHaveLength(1);
+    expect(savedBodies[0]).toMatchObject({
+      linkageTerms: { identity: "County Health" },
+    });
+    expect(termsUpdateAnswer.requests).toBe(1);
   });
 
   test("a refused save of a held run shows the refusal escaped", async () => {
@@ -1808,19 +1843,9 @@ describe("the review step of an opened configuration's run", () => {
     await expectSaveKeepsPreview(SETTINGS_ALREADY_SAVED);
   });
 
-  /** Change who receives the matched results, a term the partner holds, and
-   * return to the review step, which warns of it. */
+  /** Change the terms and return to the review step, which warns of it. */
   async function editTerms(): Promise<void> {
-    const direction = page.getByLabelText("Who receives the matched results");
-    await page.getByRole("button", { name: "Change results go to" }).click();
-    const opened = (direction.element() as HTMLSelectElement).value;
-    await userEvent.selectOptions(
-      direction,
-      opened === "inviter" ? "partner" : "inviter",
-    );
-    await page
-      .getByRole("button", { name: "Continue to review & create" })
-      .click();
+    await changeTerms();
     await expect
       .element(page.getByText(EDITED_TERMS_TITLE).first())
       .toBeInTheDocument();

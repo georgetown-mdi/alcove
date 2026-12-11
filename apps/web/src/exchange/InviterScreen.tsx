@@ -196,6 +196,7 @@ import {
 import {
   configurationHandBack,
   configurationTerms,
+  handBackWithoutTerms,
   ownSettings,
   ownSettingsHeld,
   ownSettingsSave,
@@ -729,15 +730,27 @@ export function InviterScreen() {
   // connection itself, so the save sends only what the steps hold.
   async function saveConfiguration(): Promise<void> {
     setConfigurationSave({ status: "saving" });
-    const written = await writeHandBack();
+    const written = await writeHandBack({ savesTerms: false });
     setConfigurationSave(written?.save ?? { status: "idle" });
   }
-  async function writeHandBack(): Promise<WrittenSave | undefined> {
+  // The steps' own settings, with their terms only where the save is made to
+  // send them to the partner (`savesTerms`) and they changed them.
+  async function writeHandBack({
+    savesTerms,
+  }: {
+    savesTerms: boolean;
+  }): Promise<WrittenSave | undefined> {
     if (currentHandBack === undefined || editor === undefined) return undefined;
     const sent = currentHandBack;
-    const savedTerms = openedTermsSaved(editor, sent);
+    const { linkageTerms, metadata, standardization } = sent;
+    const sendsTerms = savesTerms && openedTermsEdited;
+    const savedTerms = sendsTerms
+      ? openedTermsSaved(editor, { linkageTerms, metadata, standardization })
+      : undefined;
     const generation = configurationGeneration.current;
-    const answer = await saveOpenedConfiguration(sent);
+    const answer = await saveOpenedConfiguration(
+      sendsTerms ? sent : handBackWithoutTerms(sent),
+    );
     return {
       save: configurationSaveState(answer, sent),
       termsTaken: afterTermsSave(answer, savedTerms, generation),
@@ -980,7 +993,7 @@ export function InviterScreen() {
     const written =
       ownSettingsDrafts !== undefined
         ? await writeOwnSettings({ savesTerms: true })
-        : await writeHandBack();
+        : await writeHandBack({ savesTerms: true });
     if (written === undefined) {
       setTermsSaveAndMake(TERMS_SAVE_AND_MAKE_IDLE);
       return;

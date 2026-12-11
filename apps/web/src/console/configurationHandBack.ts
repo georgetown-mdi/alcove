@@ -211,6 +211,27 @@ export function ownSettingsSave(
   return { ...changedOwnSettings(baseline, current), ...terms };
 }
 
+/** A hand-back as the steps build it, holding the terms they state. */
+export type HandBackWithTerms = JobConfigurationHandBack & {
+  linkageTerms: LinkageTerms;
+};
+
+/**
+ * `handBack` without its terms blocks: the save a plain Save of an opened
+ * webrtc configuration sends, which leaves the file's terms as they are.
+ */
+export function handBackWithoutTerms(
+  handBack: JobConfigurationHandBack,
+): JobConfigurationHandBack {
+  const {
+    linkageTerms: _linkageTerms,
+    metadata: _metadata,
+    standardization: _standardization,
+    ...own
+  } = handBack;
+  return own;
+}
+
 /**
  * The settings the authoring steps edit, as the hand-back of an opened
  * configuration states them (`PUT /api/jobs/config`): the same values an
@@ -235,7 +256,7 @@ export function configurationHandBack({
   terms: LinkageTerms;
   csvDelimiter: string | undefined;
   receipts: ReceiptsDraft;
-}): JobConfigurationHandBack {
+}): HandBackWithTerms {
   const { includeOwnColumns, includeMatchingKey } = editor.draft;
   const note = receipts.retentionDisposition.trim();
   return {
