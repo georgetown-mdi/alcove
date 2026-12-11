@@ -400,8 +400,9 @@ describe("the admission policy in docs/DEPLOYMENT.md", () => {
       ],
     );
     const readBack = (
-      workflowDocument(REPOSITORY_ROOT, ".github/workflows/release.yaml").jobs
-        .publish?.steps ?? []
+      workflowDocument(REPOSITORY_ROOT, ".github/workflows/release.yaml").jobs[
+        "verify-registry-attestations"
+      ]?.steps ?? []
     ).find((step) => /\bcosign\s+verify-attestation\b/.test(step.run ?? ""));
     expect(readBack?.run).toContain(
       `--type ${policy.spec.attestations[0].intoto.type}`,

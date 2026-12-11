@@ -1126,7 +1126,7 @@ A cluster can refuse to run any Alcove image this project's release workflow did
 The example is a [Kyverno](https://kyverno.io/) `ImageValidatingPolicy`. What has been run on a cluster, and what has not:
 
 - **The signature check** has been run. In a kind cluster running Kyverno 1.19.2 and again 1.20.0, the policy's signature check alone admitted release v0.9.0-beta.1's image from Docker Hub and from ghcr.io, and refused both once its identity named a branch instead of a release tag ([the evidence](notes/cosign-keyless-signing.md#admission)).
-- **The attestation check** has not been run on a cluster, so whether Kyverno reads the registry attestation with the policy as written is unconfirmed. The release workflow pushes the attestation to the registries from the first release after v0.9.0-beta.1, and that release is the first one it can admit.
+- **The attestation check** has not been run on a cluster, so whether Kyverno reads the registry attestation with the policy as written is unconfirmed.
 - On Kyverno 1.19, the older `ClusterPolicy` admits the release image only with `type: SigstoreBundle` on its `verifyImages` rule; Kyverno 1.20 no longer accepts a `ClusterPolicy`.
 
 The release signs with Cosign 3, which stores the signature as a Sigstore bundle. The Sigstore policy-controller does not yet verify that format: version 0.13.1 refuses the release image. Whether OpenShift's own `ClusterImagePolicy` verifies it has not been tried.
@@ -1136,9 +1136,7 @@ What the release workflow publishes for each image:
 - **A signature, in the registry beside the image**, made by the release workflow at a release tag ([Verifying a Release](RELEASES.md#container-image)). The policy admits a release tag and nothing else, as the published `cosign verify` command does.
 - **A build provenance attestation**, of predicate type `https://slsa.dev/provenance/v1` and from the same identity, in the registry beside the signature ([Build provenance](RELEASES.md#build-provenance)). The policy requires it, under the same identity.
 
-Releases up to and including v0.9.0-beta.1 have the attestation only in GitHub's attestation store, where Kyverno does not read, so the policy refuses their images. To run one of those images, delete the policy's second validation, check the attestation with `gh attestation verify`, and name the image by the digest you checked, `docker.io/gumdi/alcove:X.Y.Z@sha256:...`, so the pods run that manifest.
-
-The policy:
+The policy below refuses releases up to and including v0.9.0-beta.1, which have the attestation only in GitHub's attestation store, where Kyverno does not read. To run one of those images, delete the policy's second validation, check the attestation with `gh attestation verify`, and name the image by the digest you checked, `docker.io/gumdi/alcove:X.Y.Z@sha256:...`, so the pods run that manifest.
 
 ```yaml
 apiVersion: policies.kyverno.io/v1beta1
