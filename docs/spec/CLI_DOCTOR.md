@@ -4,7 +4,7 @@ title: "CLI Doctor Verdict"
 
 # CLI doctor verdict
 
-This document specifies the machine-readable verdict the `alcove doctor` subcommands emit under `--json`. It covers the document's fields, the byte encoding of the line holding them, the schema version and the compatibility rule a consumer applies before reading anything else, the `overall` and per-check status vocabularies, the ordered check list each mode reports, the relay check's bound and outcomes, what the verdict withholds, and the exit code each verdict maps to. It is the spec-tier complement to the operator-facing [Checking a network shared folder](../CLI.md#checking-a-network-shared-folder) and [Checking the relay of a WebRTC exchange](../CLI.md#checking-the-relay-of-a-webrtc-exchange) sections in [CLI.md](../CLI.md), which say what the three modes check and how an operator runs them; this document says what a caller may rely on. It does not cover the `SMB_*` inputs the checks read (see [CLI.md](../CLI.md#inputs)), the CLI-wide exit-code table these codes sit within (see [CLI.md](../CLI.md#exit-codes)), or the rendezvous semantics the checks are chosen to exercise (see [FILE_SYNC.md](FILE_SYNC.md)). Intended readers are implementors of a setup launcher or supervising process, and security auditors.
+This document specifies the machine-readable verdict the `alcove doctor` subcommands emit under `--json`. It covers the document's fields, the byte encoding of the line holding them, the schema version and the compatibility rule a consumer applies before reading anything else, the `overall` and per-check status vocabularies, the ordered check list each mode reports, the relay check's bound and outcomes, what the verdict withholds, and the exit code each verdict maps to. It is the spec-tier complement to the operator-facing [Checking a network shared folder](../CLI.md#checking-a-network-shared-folder), [Checking the relay of a WebRTC exchange](../CLI.md#checking-the-relay-of-a-webrtc-exchange), and [Checking the Vault key store](../CLI.md#checking-the-vault-key-store) sections in [CLI.md](../CLI.md), which say what the four modes check and how an operator runs them; this document says what a caller may rely on. It does not cover the `SMB_*` inputs the checks read (see [CLI.md](../CLI.md#inputs)), the CLI-wide exit-code table these codes sit within (see [CLI.md](../CLI.md#exit-codes)), or the rendezvous semantics the checks are chosen to exercise (see [FILE_SYNC.md](FILE_SYNC.md)). Intended readers are implementors of a setup launcher or supervising process, and security auditors.
 
 The verdict is a contract, not a formatted log: a launcher keys on the check ids and the `overall` value rather than parsing check lines, so a check keeps its id and a consumer reads `version` before anything else.
 
@@ -19,7 +19,7 @@ The verdict is a contract, not a formatted log: a launcher keys on the check ids
 | Field | Type | Value | Meaning |
 | ----- | ---- | ----- | ------- |
 | `version` | integer | `1` | Verdict schema version (see [Schema version](#schema-version-and-compatibility)). |
-| `mode` | string | `probe`, `mount` or `relay` | Which checks produced the verdict, matching the subcommand that ran. |
+| `mode` | string | `probe`, `mount`, `relay` or `key-store` | Which checks produced the verdict, matching the subcommand that ran. |
 | `overall` | string | one of `ok`, `fix_and_retry`, `fatal` | The roll-up a caller branches on (see [Overall verdict](#overall-verdict)). |
 | `checks` | array of check objects | | The mode's full ordered check list (see [The check list](#the-check-list)). |
 
@@ -80,7 +80,7 @@ The two failure classes are distinguished by `overall` alone; which check was th
 
 ## The check list
 
-The id sets of `probe` and `mount` are fixed and ordered. Every id below appears in every verdict that mode produces, in the order given, whatever stopped the run: a check that did not run is reported as `skipped`, never omitted, so a consumer can index the verdict by id without first discovering how far the run got.
+The id sets of `probe`, `mount` and `key-store` are fixed and ordered. Every id below appears in every verdict that mode produces, in the order given, whatever stopped the run: a check that did not run is reported as `skipped`, never omitted, so a consumer can index the verdict by id without first discovering how far the run got.
 
 `probe` -- the userspace checks, run over `smbclient` with nothing mounted:
 
@@ -119,6 +119,14 @@ The `fail`s of `exclusive_create` and `rename_onto_existing` are the occupied-wo
 | `turn_2`, `turn_3`, ... | Always `skipped`: a run lists the relay at the check's `url` but does not contact it, so the check does not either. The number is the url's 1-based position in the run's list, so the id set is as long as that list, and a consumer reads `url` for which relay a check is about. |
 | `websocket_1`, `websocket_2` | The WebSocket relay at the check's `url`, which a run dials, admitted the proof a run presents there. A run dials every WebSocket relay it lists, so each is contacted. The number is the relay's 1-based position in the run's list, and a run lists two at most. Present only where a run lists a WebSocket relay. |
 
+`key-store` -- the checks of the Vault secret the configuration's `key_store` block names (see [The key store check](#the-key-store-check)):
+
+| Id | What a passing check establishes |
+| -- | -------------------------------- |
+| `sign_in` | Vault issued a token for the sign-in a run makes. Its failure stops the run, leaving the two checks after it `skipped`. |
+| `read` | The secret holds a key file a run can read. A secret with no key is a `fail`. |
+| `write_permission` | Vault states that the token has the capability the write a run makes needs on the secret's path. Nothing is written. |
+
 ## The relay check
 
 `doctor relay` runs only when it is named: `doctor probe` and `doctor mount` contact no relay and no registrar.
@@ -156,6 +164,18 @@ The check contacts no host a run of the configuration does not contact, and of a
   - `not_reached`, for anything else: a socket that closed before the relay answered the proof, a certificate that verified or could not be checked, or no answer within the bound. Where Node's environment proxying is on, the certificate is not checked, and the `meaning` and `action` say so.
 - **Rollup.** As [Overall verdict](#overall-verdict) states, a `fail` makes `overall` `fix_and_retry`, and a `warn` or `skipped` leaves it `ok`. Only `turn_1` and the WebSocket relay checks can fail, so they alone decide `overall`. When any relay the check asks is not reached, not admitted, or does not answer as an Alcove WebSocket relay, `overall` is `fix_and_retry`, even though a run may still succeed over another relay the configuration lists. A failed enrollment is a `warn` and leaves `overall` `ok`: the enrollment serves the relays a run uses, and their own checks have the consequence. The check reports no `fatal`.
 
+## The key store check
+
+`doctor key-store` reads the configuration's `key_store` block alone. A configuration with no such block is a usage error (exit 64), refused before anything is contacted.
+
+- **The requests.** The check makes the requests a run makes, through the run's own Vault client (`vaultKeyStore`): the Kubernetes sign-in, then the read of the secret. It then asks `sys/capabilities-self` for the capabilities of the token on `<mount>/data/<path>`, the path a run writes. No request writes the secret. As on a run, a request refused with HTTP 403 on a token signed in earlier signs in again once ([CREDENTIAL_STORAGE.md](CREDENTIAL_STORAGE.md#vault-key-store)).
+- **The order.** A failed sign-in stops the run, and `read` and `write_permission` are `skipped`. A failed read does not stop it, since the capabilities are asked of Vault apart from the secret.
+- **The write a run makes.** Where the read found a key, the write is the `update` each rotation makes; where the read found none, it is the `create` that stores the first key; where the read failed, it is `update`. `write_permission` is `ok` where the stated capabilities include that one or `root`, and `fail` otherwise, with an `action` naming the capability and the policy path.
+- **The outcomes.** A `fail` has a `meaning` and an `action` fixed for its cause: a refused sign-in, Vault not reached, a Vault certificate this host does not trust, a policy that does not allow the read, a secret with no key, a `key_file` field that holds no key file, a refused `sys/capabilities-self` request (the write permission is then not known), or any other answer. A failure the Vault client does not classify, such as a service account token file it cannot read, ends the check with that error and no verdict.
+- **What the summary holds.** The `summary` names the secret's location and, on a failure, Vault's own error text where the run's message would quote it. The JSON withholds it. The `meaning` holds no text from Vault or the configuration; an `action` names the policy path, which is configuration text.
+- **Rollup.** Every `fail` makes `overall` `fix_and_retry`. The check reports no `fatal`.
+- **The stated limit.** The `sys/capabilities-self` answer the check reads is checked against OpenBao 2.7.3 in the OpenBao Key Store job (`.github/workflows/openbao_key_store.yaml`), for a secret that holds a key, one never written, and one deleted, as well as against the stand-in for Vault (`apps/cli/test/fakeVault.ts`) in every unit run. A HashiCorp Vault server is not measured, and neither is which capability the KV version 2 engine checks for a write to a deleted secret. The check reads the capabilities from the answer's `data` member, keyed by the path, or from the same key at the top level.
+
 ## What the verdict withholds
 
 The record set behind both renderings has three fields the JSON document does not: the check's `summary` headline, a `detail` excerpt of the tool's own output behind a failure, and the marker for a failure that stopped the run.
@@ -178,7 +198,7 @@ The two nonzero values follow BSD `sysexits`, as the rest of the CLI does: `fix_
 
 Every code above is below 125, which Docker reserves for its own failure to start a container, so a caller running the doctor in a container can tell "Docker could not run it" from any verdict the command reaches.
 
-A usage error -- a missing or malformed input, a bad flag, or a configuration `doctor relay` refuses -- is not in that set: it exits 64 (`EX_USAGE`) and prints no verdict on either stream, because the checks never ran. A caller that sees 64 has established nothing about the share.
+A usage error -- a missing or malformed input, a bad flag, or a configuration `doctor relay` or `doctor key-store` refuses -- is not in that set: it exits 64 (`EX_USAGE`) and prints no verdict on either stream, because the checks never ran. A caller that sees 64 has established nothing about the share.
 
 A local fault that stops `doctor probe` before it can compose a verdict -- the temporary directory or the credentials file in it cannot be created or restricted to its owner, or a working file cannot be written locally -- also prints no verdict on either stream, and exits 69: something the checks depend on was not available, the same class a `fatal` verdict reports. A caller that sees 69 with nothing on stdout treats it as `fatal`.
 

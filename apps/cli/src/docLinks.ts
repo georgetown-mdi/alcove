@@ -35,6 +35,12 @@ export const RELAY_CHECK_DOC_URL = docsSectionUrl(
   "checking-the-relay-of-a-webrtc-exchange",
 );
 
+/** The CLI guide's section on `alcove doctor key-store`. */
+export const KEY_STORE_CHECK_DOC_URL = docsSectionUrl(
+  "CLI",
+  "checking-the-vault-key-store",
+);
+
 /**
  * The Windows file-drop troubleshooting page. It lives under `support/`, which
  * the project site does not publish, so it is linked in the repository.

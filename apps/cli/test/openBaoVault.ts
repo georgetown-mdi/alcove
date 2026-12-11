@@ -1,5 +1,6 @@
 // A real OpenBao dev server (`bao server -dev`) as a VaultServer, each
-// connect() on a secret path of its own. Its Kubernetes auth method asks a
+// connect() on a secret path of its own, and each setCapabilities() on a
+// policy and role of that path's own. Its Kubernetes auth method asks a
 // TokenReview endpoint this module serves on loopback in place of a Kubernetes
 // API server, accepting only the tokens this module signs, so the server must
 // reach 127.0.0.1 on this host. Requests made with the root token, for setup
@@ -8,6 +9,8 @@
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { createServer, type Server } from "node:https";
 import type { AddressInfo } from "node:net";
+
+import { afterAll, beforeAll, describe } from "vitest";
 
 import type { FakeVaultRequest, VaultServer } from "./fakeVault";
 
@@ -156,17 +159,26 @@ export async function openBaoVault(
       `path "secret/data/${PATH_PREFIX}*" ` +
       '{ capabilities = ["read", "create", "update"] }',
   });
-  await adminOk("POST", `auth/kubernetes/role/${ROLE}`, {
+  const roleBinding = {
     bound_service_account_names: [SERVICE_ACCOUNT_NAME],
     bound_service_account_namespaces: [SERVICE_ACCOUNT_NAMESPACE],
+  };
+  await adminOk("POST", `auth/kubernetes/role/${ROLE}`, {
+    ...roleBinding,
     token_policies: [POLICY],
   });
 
   const used: string[] = [];
+  // The policy and role names setCapabilities() wrote, one pair per secret:
+  // every file's setup rewrites the shared pair, and test files run in
+  // parallel.
+  const granted: string[] = [];
 
   function connect(): VaultServer {
-    const path = `${PATH_PREFIX}${randomUUID()}`;
+    const id = randomUUID();
+    const path = `${PATH_PREFIX}${id}`;
     used.push(path);
+    let role = ROLE;
     const tokens = [serviceAccountToken(), serviceAccountToken()] as const;
     for (const token of tokens) issued.add(token);
     const requests: FakeVaultRequest[] = [];
@@ -188,6 +200,9 @@ export async function openBaoVault(
     return {
       address: origin,
       path,
+      get role() {
+        return role;
+      },
       serviceAccountTokens: tokens,
       fetch: recordingFetch,
       requests,
@@ -221,6 +236,20 @@ export async function openBaoVault(
         for (const token of clientTokens)
           await adminOk("POST", "auth/token/revoke", { token });
       },
+      setCapabilities: async (capabilities) => {
+        const name = `${ROLE}-${id}`;
+        await adminOk("PUT", `sys/policies/acl/${name}`, {
+          policy:
+            `path "secret/data/${path}" ` +
+            `{ capabilities = ${JSON.stringify(capabilities)} }`,
+        });
+        await adminOk("POST", `auth/kubernetes/role/${name}`, {
+          ...roleBinding,
+          token_policies: [name],
+        });
+        if (!granted.includes(name)) granted.push(name);
+        role = name;
+      },
     };
   }
 
@@ -228,9 +257,52 @@ export async function openBaoVault(
     connect,
     close: async () => {
       for (const path of used) await admin("DELETE", `secret/metadata/${path}`);
+      for (const name of granted) {
+        await admin("DELETE", `auth/kubernetes/role/${name}`);
+        await admin("DELETE", `sys/policies/acl/${name}`);
+      }
       await new Promise<void>((resolve) =>
         tokenReview.server.close(() => resolve()),
       );
     },
   };
+}
+
+/**
+ * Registers `tests` in a block run against the OpenBao dev server
+ * ALCOVE_OPENBAO_ADDRESS names, ALCOVE_OPENBAO_TOKEN being its root token,
+ * and skipped where the address is unset. ALCOVE_REQUIRE_OPENBAO=1 fails the
+ * file instead of skipping the block.
+ */
+export function describeAgainstOpenBao(
+  tests: (connect: () => VaultServer) => void,
+): void {
+  const address = process.env.ALCOVE_OPENBAO_ADDRESS ?? "";
+  const rootToken = process.env.ALCOVE_OPENBAO_TOKEN ?? "";
+  if (process.env.ALCOVE_REQUIRE_OPENBAO === "1" && address === "")
+    throw new Error(
+      "ALCOVE_REQUIRE_OPENBAO=1 but ALCOVE_OPENBAO_ADDRESS is unset: the " +
+        "OpenBao tests would skip. Name the dev server's address.",
+    );
+  if (address !== "" && rootToken === "")
+    throw new Error(
+      "ALCOVE_OPENBAO_ADDRESS is set but ALCOVE_OPENBAO_TOKEN is not. Name " +
+        "the dev server's root token.",
+    );
+  describe.skipIf(address === "")(
+    "against an OpenBao dev server (ALCOVE_OPENBAO_ADDRESS)",
+    () => {
+      let openBao: OpenBaoVault | undefined;
+      beforeAll(async () => {
+        openBao = await openBaoVault(address, rootToken);
+      });
+      afterAll(async () => {
+        await openBao?.close();
+      });
+      tests(() => {
+        if (openBao === undefined) throw new Error("OpenBao setup did not run");
+        return openBao.connect();
+      });
+    },
+  );
 }

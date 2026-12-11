@@ -61,6 +61,26 @@ export interface VaultKeyStoreDependencies {
   readServiceAccountToken?: (reference: string) => string;
 }
 
+/**
+ * A {@link KeyStore} kept in Vault, with the steps `alcove doctor key-store`
+ * takes one at a time. {@link KeyStore.load} is its read.
+ */
+export interface VaultKeyStore extends KeyStore {
+  readonly kind: "vault";
+  /**
+   * The path a Vault policy names to grant access to the secret, such as
+   * `secret/data/alcove/agency-b`.
+   */
+  readonly policyPath: string;
+  /** Sign in as a run signs in. */
+  signIn(): Promise<void>;
+  /**
+   * The capabilities Vault's `sys/capabilities-self` states this store's
+   * token has on {@link policyPath}, such as `read` and `update`.
+   */
+  secretCapabilities(): Promise<readonly string[]>;
+}
+
 type VaultAnswer = { status: number; body: unknown };
 
 /** What one read of the secret found, and the version it found it at. */
@@ -142,13 +162,14 @@ function vaultFailure<E extends Error>(
 export function vaultKeyStore(
   config: VaultKeyStoreConfig,
   dependencies: VaultKeyStoreDependencies = {},
-): KeyStore {
+): VaultKeyStore {
   const fetchFn = dependencies.fetch ?? fetch;
   const readToken = dependencies.readServiceAccountToken ?? resolveAtSignRef;
   const mount = config.mount ?? DEFAULT_VAULT_KV_MOUNT;
   const authMount = config.auth.mount ?? DEFAULT_VAULT_KUBERNETES_AUTH_MOUNT;
   const base = new URL(config.address).origin;
-  const secretUrl = `${base}/v1/${mount}/data/${config.path}`;
+  const policyPath = `${mount}/data/${config.path}`;
+  const secretUrl = `${base}/v1/${policyPath}`;
   const location = `the Vault secret ${mount}/${config.path} at ${base}`;
   // Values a request sent that no message may repeat.
   const sent: string[] = [];
@@ -235,16 +256,44 @@ export function vaultKeyStore(
     return token;
   }
 
-  async function signedRequest(init: {
-    method: "GET" | "POST";
-    body?: unknown;
-  }): Promise<VaultAnswer> {
+  async function signedRequest(
+    init: { method: "GET" | "POST"; body?: unknown },
+    url = secretUrl,
+  ): Promise<VaultAnswer> {
     const signedInEarlier = clientToken !== undefined;
-    const answer = await request(secretUrl, { ...init, token: await signIn() });
+    const answer = await request(url, { ...init, token: await signIn() });
     if (answer.status !== TOKEN_REFUSED_STATUS || !signedInEarlier)
       return answer;
     clientToken = undefined;
-    return request(secretUrl, { ...init, token: await signIn() });
+    return request(url, { ...init, token: await signIn() });
+  }
+
+  // Asks Vault what the token may do on the path a write goes to; writes
+  // nothing.
+  async function secretCapabilities(): Promise<readonly string[]> {
+    const answer = await signedRequest(
+      { method: "POST", body: { paths: [policyPath] } },
+      `${base}/v1/sys/capabilities-self`,
+    );
+    if (answer.status !== 200)
+      throw vaultFailure(
+        UsageError,
+        answer.status === 403 ? "policy" : "other",
+        `Vault at ${base} did not state what this run may do on ` +
+          `${policyPath} (${reasonOf(answer)})`,
+      );
+    const listed =
+      field(answer.body, "data", policyPath) ?? field(answer.body, policyPath);
+    if (
+      !Array.isArray(listed) ||
+      !listed.every((entry): entry is string => typeof entry === "string")
+    )
+      throw vaultFailure(
+        UsageError,
+        "other",
+        `Vault at ${base} answered with no capabilities for ${policyPath}`,
+      );
+    return listed;
   }
 
   async function read(): Promise<SecretRead> {
@@ -262,22 +311,43 @@ export function vaultKeyStore(
         `could not read ${location} (${reasonOf(answer)})`,
       );
     const document = field(answer.body, "data", "data", VAULT_KEY_FILE_FIELD);
-    if (typeof document !== "string" || typeof storedVersion !== "number")
-      throw new UsageError(
-        `${location} holds no ${VAULT_KEY_FILE_FIELD} field. Store the key ` +
-          `file's contents in it, as ${VAULT_KEY_FILE_FIELD}=@.alcove.key.`,
+    if (typeof document !== "string" || typeof storedVersion !== "number") {
+      const happened = `${location} holds no ${VAULT_KEY_FILE_FIELD} field`;
+      throw markKeyStoreFailure(
+        new UsageError(
+          `${happened}. Store the key file's contents in it, as ` +
+            `${VAULT_KEY_FILE_FIELD}=@.alcove.key.`,
+        ),
+        "stored-contents",
+        happened,
       );
-    const raw = parseSensitiveJson(
-      document,
-      messageWithOperatorText`key stored in ${operatorSuppliedText(location)}`,
-    );
+    }
+    let raw: unknown;
+    try {
+      raw = parseSensitiveJson(
+        document,
+        messageWithOperatorText`key stored in ${operatorSuppliedText(location)}`,
+      );
+    } catch (err) {
+      if (!(err instanceof UsageError)) throw err;
+      throw markKeyStoreFailure(
+        err,
+        "stored-contents",
+        `the key stored in ${location} could not be parsed as JSON`,
+      );
+    }
     const parsed = KeyFileSchema.safeParse(raw);
     // Zod's issue text names the field and its rule, never the value.
-    if (!parsed.success)
-      throw new UsageError(
+    if (!parsed.success) {
+      const happened =
         `the key stored in ${location} is malformed: ` +
-          parsed.error.issues.map((issue) => issue.message).join("; "),
+        parsed.error.issues.map((issue) => issue.message).join("; ");
+      throw markKeyStoreFailure(
+        new UsageError(happened),
+        "stored-contents",
+        happened,
       );
+    }
     return { keyFile: parsed.data, version: storedVersion };
   }
 
@@ -340,9 +410,12 @@ export function vaultKeyStore(
     if (next !== undefined) await save(next);
   }
 
-  const store: KeyStore = {
+  const store: VaultKeyStore = {
     kind: "vault",
     location,
+    policyPath,
+    signIn: async () => void (await signIn()),
+    secretCapabilities,
     open: async () => {
       const found = await read();
       version = found.version;

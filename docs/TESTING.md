@@ -763,17 +763,17 @@ What it does not reach:
 
 ## The Vault key store
 
-The CLI's Vault key store (`apps/cli/src/vaultKeyStore.ts`) is tested in `apps/cli/test/unit/vaultKeyStore.test.ts`.
-The tests under its `against` blocks run on two servers:
+The CLI's Vault key store (`apps/cli/src/vaultKeyStore.ts`) is tested in `apps/cli/test/unit/vaultKeyStore.test.ts`, and `alcove doctor key-store` (`apps/cli/src/doctor/keyStore.ts`) in `apps/cli/test/unit/doctor/doctorKeyStore.test.ts`.
+The tests under their `against` blocks run on two servers:
 
 - **The fake** (`apps/cli/test/fakeVault.ts`), in every unit run. It replays answers measured against an OpenBao dev server.
-- **A real OpenBao dev server**, when `ALCOVE_OPENBAO_ADDRESS` names one and `ALCOVE_OPENBAO_TOKEN` its root token. `apps/cli/test/openBaoVault.ts` enables and configures the server's Kubernetes auth method, writes one policy and one role, and gives each test a secret of its own, deleted at the end. Without the address these tests skip.
+- **A real OpenBao dev server**, when `ALCOVE_OPENBAO_ADDRESS` names one and `ALCOVE_OPENBAO_TOKEN` its root token. `apps/cli/test/openBaoVault.ts` enables and configures the server's Kubernetes auth method, writes one policy and one role, and gives each test a secret of its own, deleted at the end. A test that states the capabilities its policy grants gets a policy and role of its own. Without the address these tests skip.
 
-They cover the read, the check-and-set write, the write conflicts, and the sign-in again after the server ends the run's token.
+They cover the read, the check-and-set write, the write conflicts, the sign-in again after the server ends the run's token, and the doctor's sign-in, read, and `sys/capabilities-self` request under a policy that does or does not grant the write.
 The tests after the `against` blocks run on the fake alone, since each needs an answer or a failure a dev server cannot be made to give: a refused write, a denied read, Vault's error text repeating a sent value, an unreachable server, a certificate no trusted CA signed, and a timeout.
 
-`.github/workflows/openbao_key_store.yaml` runs the file against the OpenBao release it pins by version and checksum, with `ALCOVE_REQUIRE_OPENBAO=1`, which fails the file instead of skipping the OpenBao tests when the address is unset.
-It runs on a pull request touching the key store's source, the three modules the Vault key store reads its token and the server's answers through (`apps/cli/src/sensitiveFile.ts`, `apps/cli/src/util/atSignRefs.ts`, `packages/core/src/utils/boundedJsonBody.ts`), the test file, either server module, the TLS certificate helper the OpenBao one loads, or the workflow, and on manual dispatch.
+`.github/workflows/openbao_key_store.yaml` runs both files against the OpenBao release it pins by version and checksum, with `ALCOVE_REQUIRE_OPENBAO=1`, which fails a file instead of skipping its OpenBao tests when the address is unset.
+It runs on a pull request touching the key store's source, the doctor's key store check, the three modules the Vault key store reads its token and the server's answers through (`apps/cli/src/sensitiveFile.ts`, `apps/cli/src/util/atSignRefs.ts`, `packages/core/src/utils/boundedJsonBody.ts`), either test file, either server module, the TLS certificate helper the OpenBao one loads, or the workflow, and on manual dispatch.
 A change deeper in their imports runs it only on manual dispatch.
 It is not a required check.
 
@@ -783,7 +783,8 @@ A local run needs the `bao` binary on the same host, since the server must reach
 bao server -dev -dev-root-token-id=dev-root -dev-listen-address=127.0.0.1:8200
 # in another terminal
 ALCOVE_OPENBAO_ADDRESS=http://127.0.0.1:8200 ALCOVE_OPENBAO_TOKEN=dev-root \
-  npx vitest run --project unit apps/cli/test/unit/vaultKeyStore.test.ts
+  npx vitest run --project unit apps/cli/test/unit/vaultKeyStore.test.ts \
+  apps/cli/test/unit/doctor/doctorKeyStore.test.ts
 ```
 
 What it does not reach:
@@ -793,6 +794,7 @@ What it does not reach:
 - **TLS to the server.** The dev server listens on plain HTTP, so certificate trust and the `NODE_EXTRA_CA_CERTS` step are tested on the fake alone.
 - **A token that expires on its own.** The test revokes the run's token; a token that reaches the end of its TTL is not waited for.
 - **A policy that denies the secret.** The denied read and write are the fake's answers.
+- **The write to a deleted secret.** The doctor's tests check what `sys/capabilities-self` states on a deleted secret, not which capability the KV version 2 engine checks when a run writes it.
 
 ## Core stress tier
 

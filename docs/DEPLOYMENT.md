@@ -1068,6 +1068,8 @@ On the Vault side, with the Kubernetes auth method enabled and configured for yo
    vault kv put -mount=secret alcove/agency-b key_file=@.alcove.key
    ```
 
+4. **Check it before the first scheduled run** with [`alcove doctor key-store`](CLI.md#checking-the-vault-key-store): run a one-off Job with the CronJob's pod template, changed as the list below describes, and its `args` replaced by `["doctor", "key-store", "--config-file", "/config/alcove.yaml"]`, so it signs in as the run's service account. It reports the sign-in, the read, and whether the policy grants the write a run makes, each with what to do, and writes nothing to the secret. Asking Vault about the write needs `update` on `sys/capabilities-self`.
+
 In the manifests above:
 
 - **Remove the key volume** and its claim, and the `--key-file` argument; the run does not read the key file when `key_store` is set.

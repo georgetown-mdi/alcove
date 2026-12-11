@@ -1456,6 +1456,7 @@ Which commands use the block:
 
 - **`alcove exchange`, `alcove update`, `alcove apply`, `alcove doctor relay` and `alcove enroll-relay`** read the shared secret from the secret and never the key file at `--key-file`, and those that write the key write it to the secret.
 - **An online `alcove accept` that keeps a configuration holding the block** writes the secret's first version: the key its exchange rotates from the invitation's, not the invitation's key itself. It is refused before it connects while the secret holds a key, as it is over an existing key file.
+- **`alcove doctor key-store`** checks the sign-in, the read, and the write permission, and writes nothing ([Checking the Vault key store](CLI.md#checking-the-vault-key-store)).
 - **`alcove invite`, and an `alcove accept` that writes a new configuration or runs no exchange,** write a key file whatever an existing configuration says.
 - **The console** runs an opened configuration holding the block with no key file beside it, and leaves the secret to the CLI.
 
