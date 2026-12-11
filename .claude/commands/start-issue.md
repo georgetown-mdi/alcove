@@ -86,11 +86,12 @@ tree is byte-identical.
 
 ## Step 4 -- Plan, implement, verify
 
-Before editing, read CONTRIBUTING.md and the files the issue's **Affected areas**
-and **Implementation notes** point to, then resolve the issue's **Open
-questions**. When recent merges touched the issue's surface, reconcile its
-assumption against the merged code first: an obviated or reduced assumption is a
-scope finding to raise, not a stale design to build. Explore with the Read and Grep tools, not shell `sed`/`cat`/`grep`:
+Before editing, read the CONTRIBUTING.md sections the change touches and the
+files the issue's **Affected areas** and **Implementation notes** point to,
+then resolve the issue's **Open questions**. When recent merges touched the
+issue's surface, reconcile its assumption against the merged code first: an
+obviated or reduced assumption is a scope finding to raise, not a stale design
+to build. Explore with the Read and Grep tools, not shell `sed`/`cat`/`grep`:
 they read and search without a permission prompt and keep large file dumps out of
 context. Settle a purely local open question yourself and note your choice.
 Routing a question the issue itself left open belongs to
@@ -179,7 +180,9 @@ steps above. When the instruction is to orchestrate:
 
 - **Delegate the writing.** Implementation goes to an `implementer` spawn with a
   self-contained brief; a fix round goes to an `implementer` too, either a fresh
-  spawn sized to its brief or the branch's own implementer continued. That includes
+  spawn sized to its brief or the branch's own implementer continued. Each
+  spawn passes the model the tier test in `.claude/orchestration/ruleset.md`,
+  Models and spawns, sets for its brief. That includes
   /assess-review's own triage pass: you run the triage and make the calls, but
   the edits go to one implementer per branch, a small fix included as its exact
   text in the brief. The orchestrating session edits nothing on any branch.

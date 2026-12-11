@@ -256,9 +256,10 @@ there is the one the brief describes.
   it rather than making it inline buys something else on a security surface: the
   fresh hands keep reviewer independence intact.
 - **A larger fix travels as a task.** Above that, the brief states the findings,
-  the constraint, and the verification, and the spawn is a full `opus`
-  implementer. A branch mixing both sizes takes one `opus` spawn with the small
-  edits written out inside the same brief.
+  the constraint, and the verification, and the spawn is an implementer on the
+  tier `.claude/orchestration/ruleset.md`, Models and spawns, sets for that
+  brief. A branch mixing both sizes takes one spawn, tiered by its larger fix,
+  with the small edits written out inside the same brief.
 - The brief ends by ordering the verification and the commit: build core
   (`npm run build -w packages/core`) if the fix touched it, then the tests
   covering what the fix changed, then the pre-push checks `CLAUDE.md`,

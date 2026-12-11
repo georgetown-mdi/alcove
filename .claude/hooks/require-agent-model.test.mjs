@@ -9,10 +9,12 @@ const HOOK = fileURLToPath(
   new URL("./require-agent-model.mjs", import.meta.url),
 );
 
+const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
+
 // Run the hook as a real subprocess with a synthesized PreToolUse payload on
 // stdin. Exit 0 allows the spawn, exit 2 blocks it and feeds stderr back to
-// Claude. CLAUDE_PROJECT_DIR is always pinned at a fixture so the bare-spawn
-// path reads a controlled agents dir, never this repo's real definitions.
+// Claude. CLAUDE_PROJECT_DIR is pinned at a fixture so the bare-spawn path
+// reads a controlled agents dir; only the implementer case reads this repo's.
 function runHook(payload, projectDir, nodeArgs = []) {
   const { status, stderr } = spawnSync("node", [...nodeArgs, HOOK], {
     input: JSON.stringify(payload),
@@ -114,6 +116,31 @@ describe("require-agent-model hook", () => {
     expect(status).toBe(2);
     expect(stderr).toContain("spawn of 'drifter'");
     expect(stderr).toContain("{worker}");
+  });
+
+  // The implementer definition pins no model, so each spawn sizes its tier.
+  it("blocks a bare implementer spawn and allows one naming its model", () => {
+    const bare = runHook(
+      {
+        tool_name: "Agent",
+        tool_input: { subagent_type: "implementer", prompt: "x" },
+      },
+      REPO_ROOT,
+    );
+    expect(bare.status).toBe(2);
+    expect(bare.stderr).toContain("spawn of 'implementer'");
+    const named = runHook(
+      {
+        tool_name: "Agent",
+        tool_input: {
+          subagent_type: "implementer",
+          model: "sonnet",
+          prompt: "x",
+        },
+      },
+      REPO_ROOT,
+    );
+    expect(named.status).toBe(0);
   });
 
   it("does not treat a mistyped tier in frontmatter as a pin", () => {
