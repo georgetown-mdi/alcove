@@ -3143,7 +3143,7 @@ describe("POST /api/jobs and the identity a configuration run in place signs wit
 });
 
 describe("POST /api/jobs and a saved fingerprint list", () => {
-  test("a direct sftp run is a 400 naming the refusal, and frees the slot", async () => {
+  test("a direct sftp run over a saved list of two fingerprints starts", async () => {
     const { manager, credentialRef } = enableJobApiWithSftpServer();
     manager.authorSftpServer({
       host: "sftp.example.org",
@@ -3158,21 +3158,7 @@ describe("POST /api/jobs and a saved fingerprint list", () => {
       request: createRequest(validZeroSetupSftpIntent()),
       params: {},
     })) as Response;
-    expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ reason: "sftp-fingerprint-list" });
-
-    // Edited down to one fingerprint, the same intent starts.
-    manager.authorSftpServer({
-      host: "sftp.example.org",
-      path: "/exchange",
-      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
-      credential: { kind: "ref", ref: credentialRef, credType: "password" },
-    });
-    const retried = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validZeroSetupSftpIntent()),
-      params: {},
-    })) as Response;
-    expect(retried.status).toBe(201);
+    expect(response.status).toBe(201);
   });
 });
 

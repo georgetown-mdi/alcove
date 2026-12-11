@@ -257,14 +257,14 @@ describe("sftpFormError", () => {
       );
     });
 
-    test("a direct exchange takes one fingerprint only", () => {
+    test("a direct exchange takes every fingerprint listed", () => {
       const values = validForm({
         hostKeyFingerprint: `${FINGERPRINT}, ${next}`,
       });
-      const error = sftpFormError(values, true, true);
-      expect(error?.field).toBe("hostKeyFingerprint");
-      expect(error?.message).toContain("one server identity fingerprint");
-      expect(buildAuthoringRequest(values, true, true)).toBeUndefined();
+      expect(sftpFormError(values, true, true)).toBeUndefined();
+      expect(
+        buildAuthoringRequest(values, true, true)?.hostKeyFingerprint,
+      ).toEqual([FINGERPRINT, next]);
     });
   });
 

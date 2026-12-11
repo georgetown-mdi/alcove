@@ -47,17 +47,13 @@ import {
   MountedKeyFileRefusedError,
 } from "@jobs/mountedKeyFile";
 import {
-  SFTP_FINGERPRINT_LIST_REFUSAL,
   SFTP_URL_DIRECTORY_REFUSAL,
   SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL,
 } from "@jobContract/jobCreateRefusal";
-import {
-  ZeroSetupFingerprintListError,
-  ZeroSetupRemoteDirectoryError,
-} from "@jobs/intentArgv";
 import { generateJobId, writeJobFile } from "@jobs/workdir";
 import { JobInputNotFoundError } from "@jobs/workInputs";
 import { SIGNING_IDENTITY_FILE_NAME } from "@jobContract/intentSchemas";
+import { ZeroSetupRemoteDirectoryError } from "@jobs/intentArgv";
 import { failureFor } from "@exchange/useInviterExchange";
 import { runArtifactNames } from "@jobContract/runArtifactNames";
 
@@ -1237,17 +1233,6 @@ describe("the in-app authored sftp connection", () => {
       SFTP_URL_DIRECTORY_REFUSAL,
       ZeroSetupRemoteDirectoryError,
     ],
-    [
-      "two host-key fingerprints",
-      {
-        hostKeyFingerprint: [
-          TEST_HOST_KEY_FINGERPRINT,
-          `SHA256:${"B".repeat(42)}A`,
-        ],
-      },
-      SFTP_FINGERPRINT_LIST_REFUSAL,
-      ZeroSetupFingerprintListError,
-    ],
   ])(
     "%s: the projection names the refusal quick-exchange job create raises",
     async (_label, overrides, reason, refusalError) => {
@@ -1983,6 +1968,39 @@ describe("zero-setup mode end-to-end via the stub CLI", () => {
 
     zsSpy.mockRestore();
     exSpy.mockRestore();
+  });
+
+  test("a connection pinning two fingerprints starts, with one flag for each", async () => {
+    const second = `SHA256:${"B".repeat(42)}A`;
+    const captured: Array<Parameters<typeof cliDriver.spawnZeroSetupJob>[0]> =
+      [];
+    const zsSpy = vi
+      .spyOn(cliDriver, "spawnZeroSetupJob")
+      .mockImplementation((args) => {
+        captured.push(args);
+        return { signal: () => true, isRunning: () => true };
+      });
+
+    const manager = makeManager({});
+    const { credentialRef } = armSftpConnection(manager);
+    manager.authorSftpServer({
+      host: "sftp.example.org",
+      path: "/exchange",
+      hostKeyFingerprint: [TEST_HOST_KEY_FINGERPRINT, second],
+      credential: { kind: "ref", ref: credentialRef, credType: "password" },
+    });
+    expect(manager.sftpProjection()?.zeroSetupRefusal).toBeUndefined();
+    await manager.createJob(validZeroSetupSftpIntent());
+
+    expect(
+      captured[0].connectionArgs.filter((token) =>
+        token.startsWith("--server-host-key-fingerprint="),
+      ),
+    ).toEqual([
+      `--server-host-key-fingerprint=${TEST_HOST_KEY_FINGERPRINT}`,
+      `--server-host-key-fingerprint=${second}`,
+    ]);
+    zsSpy.mockRestore();
   });
 
   test("a terms mismatch shows up as a failed job with the CLI error", async () => {

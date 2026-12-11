@@ -21,14 +21,11 @@ import {
   SignalingServerUnavailableError,
   TermsApplyBusyError,
 } from "@jobs/jobManager";
-import {
-  ZeroSetupFingerprintListError,
-  ZeroSetupRemoteDirectoryError,
-} from "@jobs/intentArgv";
 import { JobInputNotFoundError } from "@jobs/workInputs";
 import { MountedKeyFileRefusedError } from "@jobs/mountedKeyFile";
 import { SigningIdentityLocationError } from "@jobs/signingIdentity";
 import { WorkingFolderFilesRefusedError } from "@jobs/workingFolderExchangeFiles";
+import { ZeroSetupRemoteDirectoryError } from "@jobs/intentArgv";
 
 import { route as CreateRoute } from "../../../server/console/routes/index";
 import { route as InvitationRoute } from "../../../server/console/routes/invitation";
@@ -88,12 +85,6 @@ describe("POST /api/jobs maps each create error to its answer", () => {
       new JobSigningIdentityExposedError(),
       400,
       reason("signing-identity-in-rendezvous"),
-    ],
-    [
-      "fingerprint list",
-      new ZeroSetupFingerprintListError(),
-      400,
-      reason("sftp-fingerprint-list"),
     ],
     [
       "remote directory",

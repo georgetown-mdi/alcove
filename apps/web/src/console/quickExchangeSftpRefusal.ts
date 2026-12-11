@@ -1,8 +1,5 @@
-import { SFTP_URL_DIRECTORY_REFUSAL } from "@jobContract/jobCreateRefusal";
-
 import type { AlertContent } from "@components/csvIntake";
 import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
-import type { ZeroSetupSftpRefusalReason } from "@jobContract/jobCreateRefusal";
 
 /**
  * The copy for a quick exchange refused over its saved SFTP connection, in the
@@ -18,25 +15,16 @@ interface QuickExchangeSftpRefusalCopy {
   change: string;
 }
 
-/** The copy for the refusal `reason` names. */
-export function quickExchangeSftpRefusalCopy(
-  reason: ZeroSetupSftpRefusalReason,
-): QuickExchangeSftpRefusalCopy {
-  return reason === SFTP_URL_DIRECTORY_REFUSAL
-    ? {
-        title: "The saved SFTP connection's remote directory cannot be used",
-        problem:
-          "A quick exchange's remote directory must be a directory under / " +
-          "with no . or .. parts.",
-        change: "enter a directory like /exchange/in.",
-      }
-    : {
-        title: "The saved SFTP connection holds more than one fingerprint",
-        problem:
-          "The saved SFTP connection holds more than one server identity " +
-          "fingerprint, and a quick exchange accepts only one.",
-        change: "keep only the fingerprint the server presents now.",
-      };
+/** The copy for a saved connection whose remote directory the quick
+ * exchange's `sftp://` URL cannot state. */
+export function quickExchangeSftpRefusalCopy(): QuickExchangeSftpRefusalCopy {
+  return {
+    title: "The saved SFTP connection's remote directory cannot be used",
+    problem:
+      "A quick exchange's remote directory must be a directory under / " +
+      "with no . or .. parts.",
+    change: "enter a directory like /exchange/in.",
+  };
 }
 
 /**
@@ -47,9 +35,8 @@ export function quickExchangeSftpRefusalCopy(
 export function quickExchangeSftpRefusal(
   connection: SftpConnectionProjection | null | undefined,
 ): AlertContent | undefined {
-  const reason = connection?.zeroSetupRefusal;
-  if (reason === undefined) return undefined;
-  const copy = quickExchangeSftpRefusalCopy(reason);
+  if (connection?.zeroSetupRefusal === undefined) return undefined;
+  const copy = quickExchangeSftpRefusalCopy();
   return {
     title: copy.title,
     message: `${copy.problem} Choose Edit connection and ${copy.change}`,
