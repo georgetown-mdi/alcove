@@ -482,7 +482,7 @@ The decision to sign keylessly, and the probe runs behind the issuer and identit
   because an attestation the registry did not keep is otherwise first seen by a partner's check or an admission policy.
   The read-back is in its own job because a fatal read-back inside the publishing job stops the pushes and jobs behind it, with the first image's tags already moved.
   That job lists the attesting jobs and the producer of each digest in its `needs`, no job lists it, its permissions are `contents: read` alone, and it holds no environment or secret, in the job or in the workflow's `env`, whether written `secrets.NAME` or `secrets['NAME']`.
-  Each of its read-back steps runs `cosign verify` after its `cosign verify-attestation`, so a step that has lost the signature command fails here rather than only in `scripts/release-dry-run.test.mjs`.
+  Each of its read-back steps runs, after its `cosign verify-attestation` command, a `cosign verify` command that names the same reference and carries the published `--certificate-` pair, so a step that has lost the signature command, or runs it against another image or only echoes it, fails here rather than only in `scripts/release-dry-run.test.mjs`.
   The digest is matched as the `needs` output the publishing job exposes, so a read-back naming another image's digest is found.
   An attest step that leaves the attestation in GitHub's store alone needs no read-back step, and whether every image attestation is pushed to its registry is `scripts/release-dry-run.test.mjs`'s to hold, not this check's.
 - The document publishes at least one `--signer-workflow`, since without it the attestation command's `--repo` is satisfied by an attestation any workflow in this repository produced.
