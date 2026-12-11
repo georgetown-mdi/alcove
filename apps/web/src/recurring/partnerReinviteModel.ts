@@ -17,6 +17,7 @@ import { dateTimeLabel } from "@psi/formatting";
 import {
   STOP_RUN_AND_REPLACE_FINGERPRINT_LABEL,
   STOP_RUN_AND_TAKE_REINVITE_LABEL,
+  STOP_RUN_AND_UPDATE_FINGERPRINT_LABEL,
 } from "./managedRunHolder";
 
 import type {
@@ -80,14 +81,14 @@ export const PARTNER_REINVITE_SIGNING_CHANGE_TEXT =
   "fingerprint, and later runs accept only the new one.";
 
 /** What such an invitation states where the exchange signs nothing, so using
- * it stores no pin and only updates the fingerprint kept to compare. */
+ * it stores no pin and only updates the fingerprint kept to check the
+ * partner's next invitation against. */
 export const PARTNER_REINVITE_SIGNING_CHANGE_UNSIGNED_TEXT =
   "This invitation names a different signing fingerprint for your partner " +
   "from the one this exchange has on file. Check with your partner that they " +
   "changed how they sign before you use it. Signing is off for this " +
-  "exchange, so using it only updates the fingerprint on file: if you turn " +
-  "signing on, the next run takes the certificate your partner presents and " +
-  "says so if it differs from that fingerprint.";
+  "exchange, so using it only updates the fingerprint on file, which your " +
+  "partner's next invitation is checked against.";
 
 /** The confirmation text for a change whose take stores a pin or does not. */
 export function partnerReinviteSigningChangeText(storesPin: boolean): string {
@@ -112,6 +113,20 @@ export function partnerReinviteSigningChangeRows({
 export const PARTNER_REINVITE_SIGNING_CHANGE_CONFIRM =
   "Replace the fingerprint and use this invitation";
 
+/** The same control where the take stores no pin and only updates the
+ * fingerprint on file. */
+export const PARTNER_REINVITE_SIGNING_CHANGE_UNSIGNED_CONFIRM =
+  "Update the fingerprint on file and use this invitation";
+
+/** The confirm control for a change whose take stores a pin or does not. */
+export function partnerReinviteSigningChangeConfirmLabel(
+  storesPin: boolean,
+): string {
+  return storesPin
+    ? PARTNER_REINVITE_SIGNING_CHANGE_CONFIRM
+    : PARTNER_REINVITE_SIGNING_CHANGE_UNSIGNED_CONFIRM;
+}
+
 /** What a taken invitation adds about the partner signing pin, by what the
  * take did to it. */
 const PARTNER_PIN_SENTENCE: Readonly<Record<PartnerPinOutcome, string>> = {
@@ -123,9 +138,8 @@ const PARTNER_PIN_SENTENCE: Readonly<Record<PartnerPinOutcome, string>> = {
     "from the one this exchange had on file.",
   compared:
     " Signing is off for this exchange, so your partner's new signing " +
-    "fingerprint is kept on file only to compare: if you turn signing on, " +
-    "the next run says so if the certificate your partner presents differs " +
-    "from it.",
+    "fingerprint is kept on file only to check their next invitation " +
+    "against.",
 };
 
 /** The label of each setting the exchange keeps where the invitation names
@@ -235,8 +249,9 @@ export type PartnerReinviteNotice =
   | { kind: "failed"; message: string };
 
 /** What the section shows: the signing change awaiting confirmation, which
- * stays until it is taken, another invitation gives another result, or the
- * operator cancels, and the notice of the last take beside it. */
+ * stays until it is taken, another invitation gives another result, the
+ * operator cancels, or the invitation field is edited, and the notice of the
+ * last take beside it. */
 export interface PartnerReinviteView {
   pending: PendingSigningChange | undefined;
   notice: PartnerReinviteNotice | undefined;
@@ -265,11 +280,13 @@ export function partnerReinviteViewAfterEdit(
 }
 
 /** The label of the control that stops the waiting run and takes the
- * invitation, which names the replacement while one is pending. */
+ * invitation, which names the replacement or update while a change is
+ * pending. */
 export function partnerReinviteStopLabel(view: PartnerReinviteView): string {
-  return view.pending === undefined
-    ? STOP_RUN_AND_TAKE_REINVITE_LABEL
-    : STOP_RUN_AND_REPLACE_FINGERPRINT_LABEL;
+  if (view.pending === undefined) return STOP_RUN_AND_TAKE_REINVITE_LABEL;
+  return view.pending.storesPin
+    ? STOP_RUN_AND_REPLACE_FINGERPRINT_LABEL
+    : STOP_RUN_AND_UPDATE_FINGERPRINT_LABEL;
 }
 
 /** The view once the operator cancels. */

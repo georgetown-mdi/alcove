@@ -15,13 +15,13 @@ import {
   PARTNER_REINVITE_EXPIRED,
   PARTNER_REINVITE_IN_USE,
   PARTNER_REINVITE_RETAINED_FILES,
-  PARTNER_REINVITE_SIGNING_CHANGE_CONFIRM,
   PARTNER_REINVITE_SIGNING_CHANGE_TITLE,
   PARTNER_REINVITE_TEXT,
   PARTNER_REINVITE_TITLE,
   PARTNER_REINVITE_UNREADABLE,
   PARTNER_REINVITE_USED_BEFORE,
   partnerReinviteNewExchangeMessage,
+  partnerReinviteSigningChangeConfirmLabel,
   partnerReinviteSigningChangeRows,
   partnerReinviteSigningChangeText,
   partnerReinviteStopLabel,
@@ -47,8 +47,8 @@ import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchange
  * to name another signing fingerprint for the partner, then cleared; after
  * a new exchange the extracted invitation stays in the view for its accept
  * link, and after a signing change it stays as the pending signing change
- * until the operator confirms it, cancels, or another invitation gives
- * another result, so a take that fails, or a stop of the run that holds the
+ * until the operator confirms it, cancels, edits the invitation field, or
+ * another invitation gives another result, so a take that fails, or a stop of the run that holds the
  * lock, leaves it to confirm again. Only its secret, and a confirmed
  * fingerprint, reach the store, through the driver's write. The write
  * takes the exchange's run lock, so the control waits out a run, and a run of
@@ -195,7 +195,7 @@ function SigningChangeAlert({
           disabled={confirmBlocked}
           onClick={() => onConfirm(pending)}
         >
-          {PARTNER_REINVITE_SIGNING_CHANGE_CONFIRM}
+          {partnerReinviteSigningChangeConfirmLabel(pending.storesPin)}
         </Button>
         <Button variant="subtle" disabled={busy} onClick={onCancel}>
           Cancel

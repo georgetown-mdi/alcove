@@ -650,7 +650,7 @@ describe("the partner's saved exchange taking the fresh invitation", () => {
           partnerPin: reading.partnerPin,
         }),
       ).toMatch(
-        / Signing is off for this exchange, so your partner's new signing fingerprint is kept on file only to compare: if you turn signing on, the next run says so if the certificate your partner presents differs from it\.$/,
+        / Signing is off for this exchange, so your partner's new signing fingerprint is kept on file only to check their next invitation against\.$/,
       );
     }
   });

@@ -109,3 +109,8 @@ export const STOP_RUN_AND_TAKE_REINVITE_LABEL =
  * fingerprint for the partner, which using it replaces. */
 export const STOP_RUN_AND_REPLACE_FINGERPRINT_LABEL =
   "Stop the waiting run and replace the fingerprint";
+
+/** The same control while the change awaiting use stores no pin and only
+ * updates the fingerprint on file. */
+export const STOP_RUN_AND_UPDATE_FINGERPRINT_LABEL =
+  "Stop the waiting run and update the fingerprint on file";
