@@ -317,10 +317,13 @@ change for the balance to shift.
 
 ## Post-quantum horizon
 
-None of the three public-key uses in Alcove's own protocol is post-quantum: the key agreement
+Of the three public-key uses in Alcove's own protocol, only the key agreement
+has a post-quantum form: key-exchange suite 4 adds ML-KEM-1024 to P-256 ECDH
+where both parties' runtimes pass its detection. The key agreement on suite 3
 (P-256 ECDH), the certificate and receipt signatures (ECDSA over P-256), and
-the private set intersection's group (P-256). This section records what the
-publications date, a position for each use, and what stays open.
+the private set intersection's group (P-256) are not post-quantum. This
+section records what the publications date, a position for each use, and what
+stays open.
 
 ### What the publications state
 
@@ -391,7 +394,7 @@ bound has two limits, both read from the spec:
 
 ML-KEM is the only approved post-quantum key-establishment scheme based on
 public-key cryptography, with ML-KEM-768 the recommended default parameter set
-(IR 8547 section 4.1.2, p. 17). Alcove's plan targets ML-KEM-1024, the
+(IR 8547 section 4.1.2, p. 17). Alcove uses ML-KEM-1024, the
 maintainer's direction of 2026-12-03 ([The open decision](#the-open-decision)).
 IR 8547 defines a hybrid key-establishment
 mode as a combination of two or more key-establishment schemes, and a shared
@@ -405,6 +408,12 @@ that can. Reasons 1 and 5 above bind its ML-KEM half to `crypto.subtle`, so
 which parties take it follows ML-KEM-1024 support in each runtime's
 `crypto.subtle`; its FIPS position is in
 [Suite 4 and the FIPS variant](#suite-4-and-the-fips-variant).
+
+This build implements suite 4 and offers it where the runtime passes the
+ML-KEM-1024 detection
+([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#suite-4-p-256-ecdh-with-ml-kem-1024),
+Offered on feature detection). Node and Chromium passed it as measured on
+2026-12-10; Firefox, Safari and the FIPS variant stay on suite 3.
 
 ### Signatures: certificate and receipt, ECDSA over P-256
 
@@ -625,8 +634,10 @@ What this rests on:
 Dual signing waits on the three runtimes that failed at ML-KEM-768 and
 ML-DSA-65 on 2026-10-28. The hybrid key exchange waited on them too until the
 maintainer's decision of 2026-12-09
-([The open decision](#the-open-decision)), and is now taken for the pairs
-whose runtimes both offer it. Each wait ends on its own trigger:
+([The open decision](#the-open-decision)), and is built as suite 4 for the
+pairs whose runtimes both pass its detection
+([Key agreement](#key-agreement-nnpsk0-over-p-256-ecdh)). Each wait ends on
+its own trigger:
 
 - **The `-fips` image's validated module.** The trigger is a FIPS provider the
   image can ship whose validation covers ML-KEM-1024 and ML-DSA-87. Whether the
@@ -665,13 +676,13 @@ Chromium were measured that way and pass
 ([the pass](#the-2026-12-09-pass-at-ml-kem-1024-and-ml-dsa-87)). Neither
 runtime offers a single-call hybrid for ML-KEM-1024 with P-256: Node refuses
 `MLKEM1024-P256`, and Chromium refuses both NIST-curve hybrids. So suite 4 is
-specified with separate ECDH and ML-KEM calls
+built from separate ECDH and ML-KEM calls
 ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#suite-4-p-256-ecdh-with-ml-kem-1024)).
 Firefox and Safari were not measured in that pass, so the triggers above are
 unchanged. The key exchange takes the hybrid wherever both parties'
-runtimes offer it, the maintainer's decision of 2026-12-09
-([The open decision](#the-open-decision)), so a trigger that fires moves that
-runtime's parties onto suite 4. Dual signing is reconsidered once every
+runtimes pass its detection, the maintainer's decision of 2026-12-09
+([The open decision](#the-open-decision)), so a runtime that starts passing
+it moves its parties onto suite 4 with no change to the build. Dual signing is reconsidered once every
 runtime passes.
 
 The signal to watch, as of 2026-10-29, is the
@@ -721,7 +732,9 @@ before the measurement, was:
   2026-12-09 the maintainer decided to build the hybrid now for the pairs
   whose runtimes both offer it, negotiated, in place of waiting until every
   runtime passes. It is key-exchange suite 4
-  ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#suite-4-p-256-ecdh-with-ml-kem-1024)).
+  ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#suite-4-p-256-ecdh-with-ml-kem-1024)),
+  built and offered where the runtime passes its detection
+  ([Key agreement](#key-agreement-nnpsk0-over-p-256-ecdh)).
   Parties that cannot offer it stay on suite 3, and their triggers under
   [The dated wait](#the-dated-wait) stay on the quarterly check.
 - **Signatures.** Dual-sign with ECDSA and ML-DSA before release if ML-DSA

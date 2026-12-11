@@ -33,7 +33,7 @@ Targeting is aspirational; the maintainers do not commit to a release date for a
 Captured in [DESIGN.md#possible-extensions](DESIGN.md#possible-extensions). These are research directions rather than committed work:
 
 - Threshold and weighted scoring via secure multi-party computation
-- Post-quantum hybrid key establishment and dual signing, an open decision recorded only in [key-establishment-fips-boundary.md](notes/key-establishment-fips-boundary.md#post-quantum-horizon), not in DESIGN.md
+- Post-quantum dual signing, which waits until every runtime supports ML-DSA-87 and is recorded only in [key-establishment-fips-boundary.md](notes/key-establishment-fips-boundary.md#the-dated-wait), not in DESIGN.md
 - Electron desktop distribution of the web application. The progressive-web-app half is built: the hosted application is installable and its shell renders offline (see [MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md#installing-the-app))
 
 ## See also

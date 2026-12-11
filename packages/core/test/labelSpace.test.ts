@@ -39,6 +39,7 @@ const LABEL_FAMILIES: ReadonlyMap<string, readonly string[]> = new Map<
       "initiator-confirm",
       "responder-confirm",
       "key-agreement",
+      "hybrid-inputs",
     ],
   ],
   ["alcove-aead-v2:", AEAD_CONTEXTS],
@@ -63,6 +64,7 @@ const LABEL_FAMILIES: ReadonlyMap<string, readonly string[]> = new Map<
 const OTHER_ALCOVE_STRINGS: readonly string[] = [
   "alcove-verify-",
   "alcove-kex-v3:NNpsk0_P256_SHA256",
+  "alcove-kex-v4:NNpsk0_P256+MLKEM1024_SHA256",
   "alcove-signed-receipt/v1",
   "alcove-signing-cert/v1",
   "alcove-signing-identity/v1",

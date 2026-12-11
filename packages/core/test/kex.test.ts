@@ -904,6 +904,49 @@ describe("crypto.subtle.importKey peer-share validation", () => {
   });
 });
 
+describe("crypto.subtle.importKey ML-KEM-1024 encapsulation-key validation", () => {
+  const ML_KEM_1024 = { name: "ML-KEM-1024" } as const;
+  // Typed loosely: this build's DOM typings do not declare ML-KEM.
+  const kem = crypto.subtle as unknown as {
+    generateKey(a: object, x: boolean, u: string[]): Promise<CryptoKeyPair>;
+    exportKey(f: string, k: CryptoKey): Promise<ArrayBuffer>;
+    importKey(
+      f: string,
+      d: Uint8Array<ArrayBuffer>,
+      a: object,
+      x: boolean,
+      u: string[],
+    ): Promise<CryptoKey>;
+  };
+  const encapsulationKey = async () => {
+    const pair = await kem.generateKey(ML_KEM_1024, false, ["decapsulateKey"]);
+    return new Uint8Array(await kem.exportKey("raw-public", pair.publicKey));
+  };
+  const importEncapsulationKey = (bytes: Uint8Array<ArrayBuffer>) =>
+    kem.importKey("raw-public", bytes, ML_KEM_1024, false, ["encapsulateKey"]);
+
+  test("accepts a generated 1568-byte key", async () => {
+    const key = await encapsulationKey();
+    expect(key).toHaveLength(1568);
+    await expect(importEncapsulationKey(key)).resolves.toBeDefined();
+  });
+
+  test("rejects a key with a 12-bit coefficient at or above q", async () => {
+    const key = await encapsulationKey();
+    for (const [first, second] of [
+      [0x01, 0x0d], // 3329, q itself
+      [0xff, 0x0f], // 4095
+    ] as const) {
+      const aboveQ = Uint8Array.from(key);
+      aboveQ[0] = first;
+      aboveQ[1] = ((aboveQ[1] as number) & 0xf0) | second;
+      await expect(importEncapsulationKey(aboveQ)).rejects.toMatchObject({
+        name: "DataError",
+      });
+    }
+  });
+});
+
 // --- Handshake over a MessageConnection --------------------------------------
 
 async function runPair(
@@ -947,32 +990,43 @@ test("the ephemeral public key on the wire is the pinned 65-byte uncompressed po
   expect(e[0]).toBe(0x04);
 });
 
-test("each handshake message, with its hello at the hello's limit, fits KEX_MESSAGE_MAX_BYTES", async () => {
-  const [connA, connB] = createMessagePipe();
-  const sent: Array<Record<string, unknown>> = [];
-  for (const conn of [connA, connB]) {
-    const send = conn.send.bind(conn);
-    conn.send = (message) => {
-      sent.push(message as Record<string, unknown>);
-      return send(message);
-    };
-  }
-  const results = await Promise.allSettled([
-    runKex(connA, "initiator", PSK_A, false),
-    runKex(connB, "responder", PSK_A, false),
-  ]);
-  expect(results.map((r) => r.status)).toEqual(["fulfilled", "fulfilled"]);
-  expect(sent.map((m) => m.kexMsg)).toEqual(["1", "2", "3"]);
+test.each([
+  ["suite 3", supportedVersions(), [1508, 1683]],
+  [
+    "suites 3 and 4",
+    supportedVersions({ mlKem1024Available: true }),
+    [3693, 3774],
+  ],
+])(
+  "each handshake message offering %s, with its hello at the hello's limit, fits KEX_MESSAGE_MAX_BYTES",
+  async (_name, offer, [message1, message2]) => {
+    const [connA, connB] = createMessagePipe();
+    const sent: Array<Record<string, unknown>> = [];
+    for (const conn of [connA, connB]) {
+      const send = conn.send.bind(conn);
+      conn.send = (message) => {
+        sent.push(message as Record<string, unknown>);
+        return send(message);
+      };
+    }
+    const results = await Promise.allSettled([
+      runKex(connA, "initiator", PSK_A, false, { history: [] }, offer),
+      runKex(connB, "responder", PSK_A, false, { history: [] }, offer),
+    ]);
+    expect(results.map((r) => r.status)).toEqual(["fulfilled", "fulfilled"]);
+    expect(sent.map((m) => m.kexMsg)).toEqual(["1", "2", "3"]);
 
-  const helloAtLimit = "A".repeat(Math.ceil(1024 / 3) * 4);
-  const sizes = sent.map((m) =>
-    Buffer.byteLength(
-      JSON.stringify("hello" in m ? { ...m, hello: helloAtLimit } : m),
-    ),
-  );
-  expect(Math.max(...sizes)).toBe(1683);
-  expect(Math.max(...sizes)).toBeLessThanOrEqual(KEX_MESSAGE_MAX_BYTES);
-});
+    const helloAtLimit = "A".repeat(Math.ceil(1024 / 3) * 4);
+    const sizes = sent.map((m) =>
+      Buffer.byteLength(
+        JSON.stringify("hello" in m ? { ...m, hello: helloAtLimit } : m),
+      ),
+    );
+    expect(sizes.slice(0, 2)).toEqual([message1, message2]);
+    expect(Math.max(...sizes)).toBe(message2);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(KEX_MESSAGE_MAX_BYTES);
+  },
+);
 
 test("a mismatched secret fails closed on both sides with the generic error", async () => {
   const [a, b] = await runPair(PSK_A, PSK_B);

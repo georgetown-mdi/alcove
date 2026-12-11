@@ -3,6 +3,7 @@ import {
   EncryptedMessageConnection,
   authenticateConnection,
   causeChainSome,
+  detectSupportedVersions,
   errorMessage,
   isPartnerProtocolRefusal,
   markStatesItsOwnNextStep,
@@ -39,7 +40,8 @@ export interface AuthenticatedExchange extends AuthResult {
 /**
  * Run core's P-256 (NNpsk0) authenticated key exchange
  * ({@link authenticateConnection}, shared with the CLI) over the data channel
- * before any PSI frame, requesting application-layer encryption, and wrap the
+ * before any PSI frame, offering suite 4 where this page's Web Crypto has
+ * ML-KEM-1024, requesting application-layer encryption, and wrap the
  * connection in core's {@link EncryptedMessageConnection} keyed from the
  * session key (docs/spec/CHANNEL_SECURITY.md, "Which channels request it"). It
  * neither derives nor stores the next secret: core's terms exchange does both,
@@ -93,6 +95,7 @@ export async function authenticateExchange(
         history: rotationHistory,
         ...(previous !== undefined && { previous }),
       },
+      await detectSupportedVersions(),
     );
   } catch (error) {
     // An unrecognized failure is treated as a trust failure: fail closed.

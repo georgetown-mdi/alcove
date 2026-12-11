@@ -129,11 +129,17 @@ describe("the selection rule", () => {
   });
 
   test("this build offers its one protocol version and both envelope versions", () => {
-    expect(supportedVersions()).toEqual({
+    expect(supportedVersions({ mlKem1024Available: true })).toEqual({
       kex: KEX_SUITES.map((s) => s.id),
       protocol: [PROTOCOL_VERSION],
       envelope: [1, ENVELOPE_VERSION],
     });
+  });
+
+  test("suite 4 is offered only with ML-KEM-1024, and suite 3 always", () => {
+    expect(supportedVersions().kex).toEqual([3]);
+    expect(supportedVersions({ mlKem1024Available: false }).kex).toEqual([3]);
+    expect(supportedVersions({ mlKem1024Available: true }).kex).toEqual([3, 4]);
   });
 });
 
@@ -149,7 +155,22 @@ describe("the FIPS variant offers only approved key-exchange suites", () => {
     expect(offeredKexSuites(suites, false)).toEqual([3, 4, 5]);
   });
 
-  test("the build's offer under approvedKexSuitesOnly is its approved suites", () => {
+  test("a suite needing ML-KEM-1024 is offered only where the runtime has it", () => {
+    const withKem = [
+      ...suites,
+      { id: 6, approved: true, needsMlKem1024: true },
+    ];
+    expect(offeredKexSuites(withKem, false)).toEqual([3, 4, 5]);
+    expect(offeredKexSuites(withKem, false, true)).toEqual([3, 4, 5, 6]);
+    expect(offeredKexSuites(withKem, true, true)).toEqual([3, 5, 6]);
+  });
+
+  test("the build's offer under approvedKexSuitesOnly is its approved suites, suite 3 alone", () => {
+    for (const mlKem1024Available of [false, true])
+      expect(
+        supportedVersions({ approvedKexSuitesOnly: true, mlKem1024Available })
+          .kex,
+      ).toEqual([3]);
     expect(supportedVersions({ approvedKexSuitesOnly: true }).kex).toEqual(
       KEX_SUITES.filter((s) => s.approved).map((s) => s.id),
     );

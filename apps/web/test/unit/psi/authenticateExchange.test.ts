@@ -400,15 +400,20 @@ describe("authenticateExchange", () => {
   test("a secret that expires during the round-trip completes the handshake and is handed to the terms exchange", async () => {
     // Faking only Date: start the clock just before `expires`, run both ends
     // over an in-memory pipe (real timers, so the handshake still completes),
-    // then advance past `expires` while the round-trip is in flight. Core
-    // checks it again at the terms exchange, before either store, so the
-    // handshake passes it on.
+    // then advance past `expires` once message 1 is on the wire, while the
+    // round-trip is in flight. Core checks it again at the terms exchange,
+    // before either store, so the handshake passes it on.
     const expires = "2030-01-01T00:00:00.000Z";
     vi.useFakeTimers({
       toFake: ["Date"],
       now: new Date("2029-12-31T23:59:59.000Z"),
     });
     const [connA, connB] = createMessagePipe();
+    const send = connA.send.bind(connA);
+    connA.send = (message) => {
+      vi.setSystemTime(new Date("2030-01-01T00:00:01.000Z"));
+      return send(message);
+    };
     const pInitiator = authenticateExchange(
       connA,
       "initiator",
@@ -421,7 +426,6 @@ describe("authenticateExchange", () => {
       SECRET_A,
       expires,
     );
-    vi.setSystemTime(new Date("2030-01-01T00:00:01.000Z"));
     const [initiator, responder] = await Promise.all([pInitiator, pResponder]);
 
     expect(initiator.nextSecretInputs.expires).toBe(expires);
