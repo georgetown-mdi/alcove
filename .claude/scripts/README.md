@@ -117,7 +117,9 @@ push:
   states) into spend by model, store, component and day; `map.mjs` attributes
   that spend to the window's pull requests; `analyze.mjs` measures the review
   apparatus, implementers and session length over it; `followups.mjs` finds
-  the window's follow-up PRs from git blame; `review-day.mjs` joins the
+  the window's follow-up PRs from git blame; `escapes.mjs` prepares each
+  unplanned follow-up for a Sonnet labeler and joins its labels to the
+  source PRs' review ledgers; `review-day.mjs` joins the
   review days' records to the PRs that delivered each item (its board
   `Delivered by:` line, else a merged PR's Implements line) and those PR
   costs, with each day's share of the weekly allowance by account and, given
@@ -145,9 +147,44 @@ push:
     --cut <date> --end <date> --pr-cost <dir>/pr-cost.json \
     --followups <dir>/followups.json --prs <bodies.json> \
     --out <dir>/review-day.json
+  node .claude/scripts/retro/escapes.mjs prepare --dir <dir> --prs <bodies.json> \
+    [--ledgers <review-rounds dir>]
+  # the Sonnet labeler: <dir>/escape-input.json -> <dir>/escape-labels.json
+  node .claude/scripts/retro/escapes.mjs join --dir <dir> \
+    [--ledgers <review-rounds dir>]
   node .claude/scripts/retro/trend.mjs --baseline <baseline dir> --current <dir> \
     --review-day <dir>/review-day.json [--ledgers <review-rounds dir>]
   ```
+
+  The escaped-defect step labels each unplanned follow-up a defect fix or a
+  continuation. `escapes.mjs prepare` writes `escape-input.json`: each
+  follow-up's sha, day and changed files, and each source PR's sha, head
+  branch (from `<bodies.json>`, written with `headRefName`) and the clusters
+  and findings its review ledgers list, `{ name, file, severity }`, or a note
+  that it has none. The labeler, whose brief is `.claude/commands/retro.md`,
+  Step 2, reads both diffs and writes `escape-labels.json`, a JSON array with
+  one entry per follow-up:
+
+  ```json
+  [
+    {
+      "pr": 1234,
+      "label": "defect",
+      "reason": "one line",
+      "raisedBy": "the listed cluster name, or null"
+    }
+  ]
+  ```
+
+  `label` is `defect` or `continuation`; `raisedBy` is read only for a
+  defect. `escapes.mjs join` refuses a labels file that misses a follow-up,
+  labels one twice or names one the input does not list, and writes
+  `escapes.json`: each follow-up with its label, reason and `raised`, which
+  for a defect is `raised` when `raisedBy` names a cluster in a source
+  branch's ledger on a file the follow-up changed, `no ledger` when no source
+  has a ledger, and `not raised` otherwise, with a `check` saying why a named
+  cluster did not count. `trend.mjs` reads `escapes.json` for its two
+  escaped-defect rows.
 
   For the project share, aggregate every project of a store
   (`aggregate.mjs --root <projects dir>`) into a second directory, price it

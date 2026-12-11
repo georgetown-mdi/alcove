@@ -41,6 +41,7 @@ function kit({
   prsPerDay = () => [[50, 10]],
   mainCalls = () => 50,
   followups = null,
+  escapes = null,
   ledgerRows = [],
 } = {}) {
   const byDay = {};
@@ -112,6 +113,7 @@ function kit({
     ],
     prCost,
     followups,
+    escapes,
     ledgers: { rows: ledgerRows },
   };
 }
@@ -307,6 +309,8 @@ describe("windowDays", () => {
     ]);
     expect(w.missing).toEqual({
       followups: "followups.json is missing; run followups.mjs",
+      escapes:
+        "escapes.json is missing; run escapes.mjs prepare, the labeler and escapes.mjs join",
     });
   });
 
@@ -319,6 +323,7 @@ describe("windowDays", () => {
     for (const a of old.agents) delete a.peakCtx;
     const { missing } = windowDays(old);
     expect(Object.keys(missing).sort()).toEqual([
+      "escapes",
       "followups",
       "ledgers",
       "mainByDay",
@@ -399,6 +404,156 @@ describe("windowDays", () => {
       sum("planned"),
       sum("unplanned"),
     ]).toEqual([3, 2, 1, 1]);
+  });
+});
+
+// followups.json with ten series PRs a day over `days` days from `first`, and
+// escapes.json with the labelled follow-ups `labelsOn(i)` returns for day i,
+// each as [label, raised].
+function escapeInputs(first, labelsOn, days = 10) {
+  const prs = [];
+  const labelled = [];
+  for (let i = 0; i < days; i++) {
+    for (let k = 0; k < 10; k++) {
+      prs.push({
+        pr: prs.length + 1,
+        day: day(first + i),
+        bump: false,
+        follows: [],
+      });
+    }
+    for (const [label, raised] of labelsOn(i)) {
+      labelled.push({
+        pr: 1000 + labelled.length,
+        day: day(first + i),
+        label,
+        raised,
+      });
+    }
+  }
+  return { followups: { prs }, escapes: { followups: labelled } };
+}
+
+describe("escaped-defect rows", () => {
+  const opts = { draws: 300, seed: 4 };
+  const row = (out, name) => out.rows.find((r) => r.row === name);
+  const PER_100 = "escaped defects per 100 merged PRs";
+  const SHARE = "share of escaped defects a review round raised";
+  // Baseline: one defect a day, raised on even days and not on odd ones, a
+  // continuation a day, and one more defect with no ledger on the first day.
+  const baselineLabels = (i) => [
+    ["defect", i % 2 === 0 ? "raised" : "not raised"],
+    ["continuation", null],
+    ...(i === 0 ? [["defect", "no ledger"]] : []),
+  ];
+
+  it("counts each window's defects by the join's verdict on their day", () => {
+    const days = windowDays(kit(escapeInputs(1, baselineLabels))).days;
+    const sum = (k) => days.reduce((t, d) => t + d[k], 0);
+    expect([
+      sum("defects"),
+      sum("defectsRaised"),
+      sum("defectsNotRaised"),
+      sum("defectsNoLedger"),
+      sum("seriesPRs"),
+    ]).toEqual([11, 5, 5, 1, 100]);
+  });
+
+  it("prints both rows with intervals when both windows have labels, leaving no-ledger defects out of the share", () => {
+    const out = trend(
+      windowDays(kit(escapeInputs(1, baselineLabels))),
+      windowDays(
+        kit({
+          first: 11,
+          ...escapeInputs(11, () => [
+            ["defect", "raised"],
+            ["defect", "raised"],
+          ]),
+        }),
+      ),
+      null,
+      opts,
+    );
+    const per100 = row(out, PER_100);
+    expect(per100).toMatchObject({ baseline: 11, current: 20 });
+    expect(per100.ratio).toBeCloseTo(20 / 11, 10);
+    expect(per100.lo).toBeLessThanOrEqual(per100.ratio);
+    expect(per100.hi).toBeGreaterThanOrEqual(per100.ratio);
+    const share = row(out, SHARE);
+    expect(share).toMatchObject({ baseline: 0.5, current: 1, ratio: 2 });
+    expect(share.lo).toBeGreaterThan(1);
+    expect(share.moved).toBe(true);
+    expect(share.note).toBe(
+      "left out, no ledger: baseline 1 of 11 defects, current 0 of 20 defects",
+    );
+    expect(formatTable([share])).toMatch(
+      /^share of escaped defects a review round raised: 0\.5 -> 1, ratio 2 \[[\d.]+, [\d.]+\], smallest detectable change \d+%  MOVED \(left out, no ledger: baseline 1 of 11 defects, current 0 of 20 defects\)$/,
+    );
+  });
+
+  it("prints the current window's value and interval, the baseline not measured, when only the baseline lacks labels", () => {
+    const { followups } = escapeInputs(1, () => []);
+    const out = trend(
+      windowDays(kit({ followups })),
+      windowDays(kit({ first: 11, ...escapeInputs(11, baselineLabels) })),
+      null,
+      opts,
+    );
+    const per100 = row(out, PER_100);
+    expect(per100).toMatchObject({
+      baselineNotMeasured:
+        "escapes.json is missing; run escapes.mjs prepare, the labeler and escapes.mjs join",
+      current: 11,
+    });
+    expect(per100.lo).toBeLessThan(11);
+    expect(per100.hi).toBeGreaterThan(11);
+    expect(per100.halfWidth).toBeCloseTo((per100.hi - per100.lo) / 2, 10);
+    expect("ratio" in per100).toBe(false);
+    const share = row(out, SHARE);
+    expect(share).toMatchObject({
+      current: 0.5,
+      note: "left out, no ledger: 1 of 11 defects",
+    });
+    const shown = (x) => Number(x.toFixed(x < 10 ? 3 : 1));
+    expect(formatTable([per100])).toBe(
+      `escaped defects per 100 merged PRs: baseline not measured (escapes.json is missing; run escapes.mjs prepare, the labeler and escapes.mjs join), current 11 [${shown(per100.lo)}, ${shown(per100.hi)}]`,
+    );
+  });
+
+  it("prints both rows as not measured, never as zero, when the current window has no labels", () => {
+    const out = trend(
+      windowDays(kit(escapeInputs(1, baselineLabels))),
+      windowDays(
+        kit({ first: 11, followups: escapeInputs(11, () => []).followups }),
+      ),
+      null,
+      opts,
+    );
+    for (const name of [PER_100, SHARE]) {
+      expect(row(out, name)).toEqual({
+        row: name,
+        notMeasured:
+          "current: escapes.json is missing; run escapes.mjs prepare, the labeler and escapes.mjs join",
+      });
+    }
+  });
+
+  it("prints the share as not measured when every current defect has no ledger", () => {
+    const out = trend(
+      windowDays(kit({ followups: escapeInputs(1, () => []).followups })),
+      windowDays(
+        kit({
+          first: 11,
+          ...escapeInputs(11, () => [["defect", "no ledger"]]),
+        }),
+      ),
+      null,
+      opts,
+    );
+    expect(row(out, SHARE).notMeasured).toBe(
+      "baseline: escapes.json is missing; run escapes.mjs prepare, the labeler and escapes.mjs join; current: left out, no ledger: 10 of 10 defects",
+    );
+    expect(row(out, PER_100).current).toBe(10);
   });
 });
 
@@ -717,12 +872,20 @@ describe("command line", () => {
     write("sessions-enriched.json", k.sessions);
     write("agents.json", k.agents);
     write("pr-cost.json", k.prCost);
+    if (k.followups) write("followups.json", k.followups);
+    if (k.escapes) write("escapes.json", k.escapes);
     return dir;
   }
 
   it("writes trend.json to the current window's directory and the table to stdout", () => {
     const baseline = writeKit(kit());
-    const current = writeKit(kit({ first: 11, spend: (i) => 200 + i }));
+    const current = writeKit(
+      kit({
+        first: 11,
+        spend: (i) => 200 + i,
+        ...escapeInputs(11, () => [["defect", "raised"]]),
+      }),
+    );
     const ledgers = tempDir();
     dirs.push(ledgers);
     fs.writeFileSync(
@@ -760,6 +923,9 @@ describe("command line", () => {
       /^spend per day: 100 -> 204\.5, ratio 2\.045 \[.*\], smallest detectable change \d+%  MOVED$/m,
     );
     expect(run.stdout).toMatch(/^majors per lens round: 1 -> 1, ratio 1 /m);
+    expect(run.stdout).toMatch(
+      /^escaped defects per 100 merged PRs: baseline not measured \(followups\.json is missing; run followups\.mjs; escapes\.json is missing; .*\), current 10 \[/m,
+    );
     expect(run.stdout).toMatch(
       /^instruction bytes, CLAUDE\.md: not measured \(git could not read origin\/staging/m,
     );
