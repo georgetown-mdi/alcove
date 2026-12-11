@@ -998,8 +998,11 @@ describe("console acceptor shared-folder confirmation", () => {
       await expect
         .element(
           page.getByText(
-            acceptFoldersMismatch(endpoint, { configured: true, split })!
-              .message,
+            acceptFoldersMismatch(
+              endpoint,
+              { configured: true, split },
+              endpointRequiresRetainedFiles(endpoint),
+            )!.message,
           ),
         )
         .toBeInTheDocument();

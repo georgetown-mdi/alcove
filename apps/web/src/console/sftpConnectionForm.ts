@@ -1,8 +1,6 @@
 import {
-  BIDI_CONTROL_PATTERN,
   ConnectionConfigSchema,
   HOST_KEY_FINGERPRINT_REGEX,
-  TEXT_CONTROL_CHAR_PATTERN,
   isBareSftpHost,
   isSftpPort,
   parseSftpUrl,
@@ -142,13 +140,20 @@ export function acceptorSftpLocator(endpoint: {
   };
 }
 
-/** Partner text a form field may start with: an input shows it unescaped, so
- * text holding a control or bidirectional formatting character leaves the
- * field blank for the operator to fill. */
-function prefillable(text: string | undefined): string {
-  return text === undefined ||
-    TEXT_CONTROL_CHAR_PATTERN.test(text) ||
-    BIDI_CONTROL_PATTERN.test(text)
+// An input shows partner text unescaped, so text that could display as other
+// text starts its field blank. A real host is ASCII or punycode; a directory
+// may hold non-ASCII letters, so only control and format characters (Cf: the
+// zero-width and bidirectional ones, the BOM) blank it. A lookalike letter in
+// a directory is not caught.
+const PREFILLABLE_HOST_PATTERN = /^[\x20-\x7e]*$/;
+const UNPREFILLABLE_DIRECTORY_PATTERN = /[\p{Cc}\p{Cf}]/u;
+
+function prefillableHost(text: string): string {
+  return PREFILLABLE_HOST_PATTERN.test(text) ? text : "";
+}
+
+function prefillableDirectory(text: string | undefined): string {
+  return text === undefined || UNPREFILLABLE_DIRECTORY_PATTERN.test(text)
     ? ""
     : text;
 }
@@ -159,9 +164,19 @@ function locatorDirectories(
   locator: SftpEndpointLocator,
 ): Pick<SftpConnectionFormValues, "remoteDirectory" | "outboundDirectory"> {
   return {
-    remoteDirectory: prefillable(locator.inboundPath ?? locator.path),
-    outboundDirectory: prefillable(locator.outboundPath),
+    remoteDirectory: prefillableDirectory(locator.inboundPath ?? locator.path),
+    outboundDirectory: prefillableDirectory(locator.outboundPath),
   };
+}
+
+/** Whether a directory the locator names starts its field blank. */
+function locatorHasUnprefillableDirectory(
+  locator: SftpEndpointLocator,
+): boolean {
+  return [locator.inboundPath ?? locator.path, locator.outboundPath].some(
+    (directory) =>
+      directory !== undefined && prefillableDirectory(directory) === "",
+  );
 }
 
 /**
@@ -179,30 +194,50 @@ export function sftpFormFromLocator(
 ): SftpConnectionFormValues {
   return {
     ...EMPTY_SFTP_FORM,
-    host: prefillable(locator.host),
+    host: prefillableHost(locator.host),
     port: locator.port !== undefined ? String(locator.port) : "",
     ...locatorDirectories(locator),
   };
 }
 
-/**
- * How this party's directories cannot meet the ones an invitation names:
- * `one-against-pair` where it uses one directory and the invitation a pair,
- * `pair-against-one` the other way round, undefined where both use the same
- * kind. Only the kind is compared: the same directory can have another path
- * on this party's account.
- */
-export type SftpDirectoriesMismatch = "one-against-pair" | "pair-against-one";
+/** The accepted invitation as the accept side's form compares with it: its
+ * locator, and whether it keeps its exchange files (`inviterRetainsFiles`). */
+export interface SftpAcceptInvitation {
+  locator: SftpEndpointLocator;
+  keepsFiles: boolean;
+}
 
-/** {@link SftpDirectoriesMismatch} for the form's directory fields. */
+/**
+ * How this party's directories cannot meet the ones an invitation names. Only
+ * the kind is compared: the same directory can have another path on this
+ * party's account.
+ */
+export interface SftpDirectoriesMismatch {
+  /** `one-against-pair` where this party uses one directory and the
+   * invitation a pair, `pair-against-one` the other way round. */
+  kind: "one-against-pair" | "pair-against-one";
+  /** `alcove accept` refuses this party's pair against the invitation's one
+   * directory, the invitation not keeping its exchange files. */
+  refused: boolean;
+  /** A directory the invitation names starts its field blank under the
+   * pre-fill rule, so {@link withLocatorDirectories} cannot put it back. */
+  unfillable: boolean;
+}
+
+/** {@link SftpDirectoriesMismatch} for the form's directory fields, or
+ * undefined where both sides use the same kind. */
 export function sftpDirectoriesMismatch(
   values: Pick<SftpConnectionFormValues, "outboundDirectory">,
-  locator: SftpEndpointLocator,
+  invitation: SftpAcceptInvitation,
 ): SftpDirectoriesMismatch | undefined {
   const ownPair = values.outboundDirectory.trim() !== "";
-  const invitationPair = locator.inboundPath !== undefined;
+  const invitationPair = invitation.locator.inboundPath !== undefined;
   if (ownPair === invitationPair) return undefined;
-  return ownPair ? "pair-against-one" : "one-against-pair";
+  return {
+    kind: ownPair ? "pair-against-one" : "one-against-pair",
+    refused: ownPair && !invitation.keepsFiles,
+    unfillable: locatorHasUnprefillableDirectory(invitation.locator),
+  };
 }
 
 /** `values` with the directory fields set to the ones the invitation names,

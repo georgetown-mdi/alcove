@@ -989,7 +989,7 @@ describe("acceptUnsupported (runnability by endpoint shape)", () => {
 
 describe("acceptFoldersMismatch (a warning, not a refusal)", () => {
   test("a split filedrop endpoint on a single-mount console names the second mount", () => {
-    const warning = acceptFoldersMismatch(SPLIT_FILEDROP, SHARED_MOUNT);
+    const warning = acceptFoldersMismatch(SPLIT_FILEDROP, SHARED_MOUNT, true);
     expect(warning?.title).toBe(ACCEPT_FOLDERS_MISMATCH_TITLE);
     expect(warning?.message).toBe(
       "Your partner reads from one folder and writes to another, and this " +
@@ -1003,15 +1003,39 @@ describe("acceptFoldersMismatch (a warning, not a refusal)", () => {
     ["a single-directory", SINGLE_DIR_FILEDROP],
     ["a directory-less", PATHLESS_FILEDROP],
   ] as const)(
-    "%s filedrop endpoint on a split console asks for a split invitation",
+    "%s filedrop endpoint keeping its files, on a split console, asks for a split invitation",
     (_label, endpoint) => {
-      expect(acceptFoldersMismatch(endpoint, SPLIT_MOUNT)?.message).toBe(
+      expect(acceptFoldersMismatch(endpoint, SPLIT_MOUNT, true)?.message).toBe(
         "Your partner uses one folder for both directions, and this console " +
           "has separate inbound and outbound folders. Ask your partner for an " +
           "invitation over separate folders.",
       );
     },
   );
+
+  test.each([
+    ["a single-directory", SINGLE_DIR_FILEDROP],
+    ["a directory-less", PATHLESS_FILEDROP],
+  ] as const)(
+    "%s filedrop endpoint not keeping its files, on a split console, says the accept will be refused",
+    (_label, endpoint) => {
+      const warning = acceptFoldersMismatch(endpoint, SPLIT_MOUNT, false);
+      expect(warning?.title).toBe(ACCEPT_FOLDERS_MISMATCH_TITLE);
+      expect(warning?.message).toBe(
+        "Your partner uses one folder for both directions and does not keep " +
+          "its exchange files, so starting on this console's separate inbound " +
+          "and outbound folders will be refused. Unset " +
+          "JOB_RENDEZVOUS_OUTBOUND_DIR and reload to use one shared folder, or " +
+          "ask your partner for an invitation over separate folders.",
+      );
+    },
+  );
+
+  test("a split filedrop endpoint on a single-mount console is warned of the same way whatever the retain declaration", () => {
+    expect(
+      acceptFoldersMismatch(SPLIT_FILEDROP, SHARED_MOUNT, false)?.message,
+    ).toBe(acceptFoldersMismatch(SPLIT_FILEDROP, SHARED_MOUNT, true)?.message);
+  });
 
   test.each([
     ["split endpoint, split console", SPLIT_FILEDROP, SPLIT_MOUNT],
@@ -1021,7 +1045,10 @@ describe("acceptFoldersMismatch (a warning, not a refusal)", () => {
     ["an SFTP endpoint", SPLIT_SFTP, SHARED_MOUNT],
     ["a WebRTC endpoint", WEBRTC_ENDPOINT, SPLIT_MOUNT],
   ] as const)("none for %s", (_label, endpoint, mount) => {
-    expect(acceptFoldersMismatch(endpoint, mount)).toBeUndefined();
+    for (const inviterRetainsFiles of [true, false])
+      expect(
+        acceptFoldersMismatch(endpoint, mount, inviterRetainsFiles),
+      ).toBeUndefined();
   });
 });
 

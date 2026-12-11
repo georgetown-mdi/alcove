@@ -118,6 +118,7 @@ import { SharedFolderExposureNotice } from "@console/SharedFolderExposureNotice"
 import { acceptedSignalingServer } from "@console/signalingServerModel";
 import { acceptorSftpLocator } from "@console/sftpConnectionForm";
 import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
+import { splitDirectoryRetainProblem } from "@console/sftpConnectionChoice";
 import { splitRendezvousRetainProblem } from "@console/filedropRendezvousChoice";
 
 import styles from "@styles/app.module.css";
@@ -488,6 +489,7 @@ function AcceptorInvitationScreen({
       ? acceptFoldersMismatch(
           decode.invitation.endpoint,
           rendezvous ?? { configured: false },
+          decode.invitation.token.inviterRetainsFiles === true,
         )
       : undefined;
 
@@ -938,12 +940,14 @@ function AcceptorInvitationScreen({
   // The split precondition belongs to the channel the accept runs on, so the
   // accept's own channel decides it before the console's mounts are consulted:
   // a filedrop accept rendezvouses through those mounts, and a split pair needs
-  // retain mode, while an SFTP accept's connection form holds that rule for the
-  // directories it saves.
+  // retain mode, while an SFTP accept needs it for a split connection it has
+  // saved, which the retain choice can outlive.
   const splitDirectoryProblem =
     acceptServerJob && decode.invitation.endpoint.channel === "filedrop"
       ? splitRendezvousRetainProblem(rendezvous, exchangeFiles.retainFiles)
-      : undefined;
+      : acceptServerJob && decode.invitation.endpoint.channel === "sftp"
+        ? splitDirectoryRetainProblem(sftpConnection, exchangeFiles.retainFiles)
+        : undefined;
   const linkageTerms = token?.linkageTerms;
   // The sanitized legal-agreement values the consent step displays beside the
   // attestation; undefined when the invitation attaches none (no fieldset then).
@@ -2020,6 +2024,9 @@ function AcceptorInvitationScreen({
                 acceptSftpLocator !== undefined ? (
                   <AcceptorSftpConnectionCard
                     locator={acceptSftpLocator}
+                    invitationKeepsFiles={
+                      decode.invitation.token.inviterRetainsFiles === true
+                    }
                     connection={sftpConnection ?? null}
                     retainFiles={exchangeFiles.retainFiles}
                     onAuthored={authorSftpConnection}

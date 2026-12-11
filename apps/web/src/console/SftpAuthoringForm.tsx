@@ -44,9 +44,9 @@ import type {
   ProbeSftpHostKeyResult,
 } from "@psi/jobClient/sftpAuthoringClient";
 import type {
+  SftpAcceptInvitation,
   SftpConnectionFormValues,
   SftpDirectoriesMismatch,
-  SftpEndpointLocator,
   SftpFormField,
 } from "./sftpConnectionForm";
 import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
@@ -67,7 +67,7 @@ export type ProbeCeremony = "exchange" | "direct";
  * ({@link AcceptorSftpConnectionCard}). It drives `PUT /api/jobs/sftp` from a
  * credential source.
  *
- * When `invitationLocator` is supplied (the accept side), the host, port, and
+ * When `invitation` is supplied (the accept side), the host, port, and
  * directories start from the partner's invitation and stay editable: what the
  * form saves is the connection the exchange uses. Where its directories cannot
  * meet the invitation's, a warning offers the invitation's directories in one
@@ -78,7 +78,7 @@ export function SftpAuthoringForm({
   initial,
   isEdit,
   retainFiles,
-  invitationLocator,
+  invitation,
   probeCeremony = "exchange",
   directExchange = false,
   onAuthored,
@@ -93,9 +93,9 @@ export function SftpAuthoringForm({
    * precondition: a separate outbound directory requires retain mode, and the
    * operator can flip that toggle without leaving this form. */
   retainFiles: boolean;
-  /** The partner-supplied locator (accept side), which the directory warning
-   * compares against and its one-click restores. Undefined on the invite side. */
-  invitationLocator?: SftpEndpointLocator;
+  /** The accepted invitation (accept side), whose directories the warning
+   * compares against and its one click restores. Undefined on the invite side. */
+  invitation?: SftpAcceptInvitation;
   /** The host-key confirmation ceremony the probe presents (default `exchange`). */
   probeCeremony?: ProbeCeremony;
   /** Hold the connection to what a direct exchange's command line can state:
@@ -119,8 +119,7 @@ export function SftpAuthoringForm({
   // matching the console's heading-focus discipline. On the accept side a
   // pre-filled server leaves the username first.
   const firstFieldRef = useRef<HTMLInputElement>(null);
-  const usernameFirst =
-    invitationLocator !== undefined && initial.host.trim() !== "";
+  const usernameFirst = invitation !== undefined && initial.host.trim() !== "";
   useEffect(() => {
     firstFieldRef.current?.focus();
   }, []);
@@ -134,9 +133,9 @@ export function SftpAuthoringForm({
   // the probe clears a presented result when this changes.
   const probeTarget = probeTargetOf(values);
   const directoriesMismatch =
-    invitationLocator === undefined
+    invitation === undefined
       ? undefined
-      : sftpDirectoriesMismatch(values, invitationLocator);
+      : sftpDirectoriesMismatch(values, invitation);
 
   const error = sftpFormError(values, retainFiles, directExchange);
   // A cleared paste is reported at once: the operator just watched the field
@@ -187,7 +186,7 @@ export function SftpAuthoringForm({
           stored in the browser.
         </Text>
       )}
-      {invitationLocator !== undefined && (
+      {invitation !== undefined && (
         <Text size="sm" c="dimmed">
           The server and directory start as your partner&apos;s invitation names
           them. Change any that differ for your account: the exchange uses what
@@ -251,12 +250,12 @@ export function SftpAuthoringForm({
         error={fieldError("outboundDirectory")}
         onChange={(outboundDirectory) => update({ outboundDirectory })}
       />
-      {invitationLocator !== undefined && directoriesMismatch !== undefined && (
+      {invitation !== undefined && directoriesMismatch !== undefined && (
         <DirectoriesMismatchWarning
           mismatch={directoriesMismatch}
           onUseInvitation={() => {
             setValues((current) =>
-              withLocatorDirectories(current, invitationLocator),
+              withLocatorDirectories(current, invitation.locator),
             );
             setSubmitError(undefined);
             setDirectoriesSet((count) => count + 1);
@@ -353,23 +352,43 @@ export function SftpAuthoringForm({
 export const SFTP_DIRECTORIES_MISMATCH_TITLE =
   "Your directories cannot meet your partner's";
 
-/** What {@link DirectoriesMismatchWarning} says for each kind of mismatch. */
-export const SFTP_DIRECTORIES_MISMATCH_MESSAGE: Record<
-  SftpDirectoriesMismatch,
-  string
-> = {
-  "one-against-pair":
-    "Your partner reads from one directory and writes to another, so one " +
-    "directory for both cannot meet theirs.",
-  "pair-against-one":
-    "Your partner uses one directory for both directions, so separate " +
-    "inbound and outbound directories cannot meet theirs.",
-};
+/** What {@link DirectoriesMismatchWarning} says for a mismatch. */
+export function sftpDirectoriesMismatchMessage(
+  mismatch: SftpDirectoriesMismatch,
+): string {
+  if (mismatch.kind === "one-against-pair")
+    return mismatch.unfillable
+      ? "Your partner reads from one directory and writes to another, so one " +
+          "directory for both cannot meet theirs. A directory in the " +
+          "invitation has a character this form does not fill in, so type " +
+          "your inbound and outbound directories yourself."
+      : "Your partner reads from one directory and writes to another, so one " +
+          "directory for both cannot meet theirs.";
+  if (mismatch.refused)
+    return mismatch.unfillable
+      ? "Your partner uses one directory for both directions and does not " +
+          "keep its exchange files, so starting with separate inbound and " +
+          "outbound directories will be refused. Use one directory for both. " +
+          "The invitation's directory has a character this form does not " +
+          "fill in, so type it yourself."
+      : "Your partner uses one directory for both directions and does not " +
+          "keep its exchange files, so starting with separate inbound and " +
+          "outbound directories will be refused. Use the invitation's " +
+          "directory, or one directory of yours for both.";
+  return mismatch.unfillable
+    ? "Your partner uses one directory for both directions, so separate " +
+        "inbound and outbound directories cannot meet theirs. The " +
+        "invitation's directory has a character this form does not fill in, " +
+        "so type it yourself."
+    : "Your partner uses one directory for both directions, so separate " +
+        "inbound and outbound directories cannot meet theirs.";
+}
 
 /**
  * The accept side's warning where this party's SFTP directories are not the
  * kind the invitation names, with the one click that puts the invitation's
- * directories in their place. It warns and changes nothing until pressed.
+ * directories in their place where the form can fill them. It warns and
+ * changes nothing until pressed.
  */
 export function DirectoriesMismatchWarning({
   mismatch,
@@ -384,12 +403,14 @@ export function DirectoriesMismatchWarning({
       icon={<IconAlertCircle aria-hidden />}
       title={SFTP_DIRECTORIES_MISMATCH_TITLE}
     >
-      <Text size="sm">{SFTP_DIRECTORIES_MISMATCH_MESSAGE[mismatch]}</Text>
-      <Button size="xs" variant="default" mt="xs" onClick={onUseInvitation}>
-        {mismatch === "one-against-pair"
-          ? "Use the invitation's directories"
-          : "Use the invitation's directory"}
-      </Button>
+      <Text size="sm">{sftpDirectoriesMismatchMessage(mismatch)}</Text>
+      {!mismatch.unfillable && (
+        <Button size="xs" variant="default" mt="xs" onClick={onUseInvitation}>
+          {mismatch.kind === "one-against-pair"
+            ? "Use the invitation's directories"
+            : "Use the invitation's directory"}
+        </Button>
+      )}
     </Alert>
   );
 }

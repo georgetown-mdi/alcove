@@ -619,11 +619,14 @@ export const ACCEPT_FOLDERS_MISMATCH_TITLE =
  * kind the invitation names, or undefined where they are: one shared folder
  * cannot meet a partner who reads from one folder and writes to another, nor
  * two folders a partner using one. The accept still runs on the console's own
- * folders; the warning names the mount or the invitation that would meet.
+ * folders; the warning names the mount or the invitation that would meet. Two
+ * folders against one are refused by `alcove accept` unless the invitation
+ * keeps its exchange files (`inviterRetainsFiles`), and the warning says so.
  */
 export function acceptFoldersMismatch(
   endpoint: AcceptEndpoint,
   rendezvous: AcceptRendezvous,
+  inviterRetainsFiles: boolean,
 ): AcceptUnsupported | undefined {
   if (endpoint.channel !== "filedrop" || !rendezvous.configured)
     return undefined;
@@ -640,10 +643,15 @@ export function acceptFoldersMismatch(
   if (!split && rendezvous.split === true)
     return {
       title: ACCEPT_FOLDERS_MISMATCH_TITLE,
-      message:
-        "Your partner uses one folder for both directions, and this console " +
-        "has separate inbound and outbound folders. Ask your partner for an " +
-        "invitation over separate folders.",
+      message: inviterRetainsFiles
+        ? "Your partner uses one folder for both directions, and this " +
+          "console has separate inbound and outbound folders. Ask your " +
+          "partner for an invitation over separate folders."
+        : "Your partner uses one folder for both directions and does not " +
+          "keep its exchange files, so starting on this console's separate " +
+          "inbound and outbound folders will be refused. Unset " +
+          "JOB_RENDEZVOUS_OUTBOUND_DIR and reload to use one shared folder, " +
+          "or ask your partner for an invitation over separate folders.",
     };
   return undefined;
 }

@@ -63,6 +63,7 @@ function formFromConnection(
  */
 export function AcceptorSftpConnectionCard({
   locator,
+  invitationKeepsFiles,
   connection,
   retainFiles,
   onAuthored,
@@ -71,6 +72,9 @@ export function AcceptorSftpConnectionCard({
   /** The partner-supplied SFTP locator from the accepted invitation's endpoint,
    * its pair seen from this party's side: where to connect, and nothing more. */
   locator: SftpEndpointLocator;
+  /** Whether the invitation keeps its exchange files, without which
+   * `alcove accept` refuses a pair of directories against its one. */
+  invitationKeepsFiles: boolean;
   /** The exchange's retain-mode choice, forwarded to the authoring form for the
    * rule that a separate outbound directory needs retain mode. */
   retainFiles: boolean;
@@ -87,7 +91,7 @@ export function AcceptorSftpConnectionCard({
   if (connection !== null && form === undefined) {
     const mismatch = sftpDirectoriesMismatch(
       { outboundDirectory: connection.outboundPath ?? "" },
-      locator,
+      { locator, keepsFiles: invitationKeepsFiles },
     );
     return (
       <Stack gap="xs" mt="xs">
@@ -163,7 +167,7 @@ export function AcceptorSftpConnectionCard({
       initial={form}
       isEdit={connection !== null}
       retainFiles={retainFiles}
-      invitationLocator={locator}
+      invitation={{ locator, keepsFiles: invitationKeepsFiles }}
       probeCeremony="exchange"
       onAuthored={(authored) => {
         setForm(undefined);
