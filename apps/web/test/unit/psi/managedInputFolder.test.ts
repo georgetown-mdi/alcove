@@ -290,11 +290,16 @@ describe("the permission an attended run's input read asks for", () => {
       attendance: "attended" as const,
     };
 
-    await requestRunInputPermission(source, permission.layer);
+    await expect(
+      requestRunInputPermission(source, permission.layer),
+    ).resolves.toBe(true);
     expect(permission.calls).toEqual(["query readwrite", "request readwrite"]);
     expect(folder.lookups).toEqual([]);
 
-    await acquireManagedInput(source, permission.layer);
+    await acquireManagedInput(
+      { ...source, pressAsked: true },
+      permission.layer,
+    );
     expect(permission.calls).toEqual([
       "query readwrite",
       "request readwrite",
@@ -314,7 +319,58 @@ describe("the permission an attended run's input read asks for", () => {
         { kind: "folder", directory: folder.handle, attendance: "attended" },
         permission.layer,
       ),
-    ).resolves.toBeUndefined();
+    ).resolves.toBe(true);
+    expect(permission.calls).toEqual(["query readwrite", "request readwrite"]);
+  });
+
+  test("a prompt dismissed at the press is not asked again: the run's read only queries and is refused", async () => {
+    const folder = fakeFolder(
+      "Riverbend exchange",
+      new Map([[MANAGED_INPUT_FILE_NAME, "ssn\n"]]),
+    );
+    const permission = statefulPermission("prompt");
+    const source = {
+      kind: "folder" as const,
+      directory: folder.handle,
+      attendance: "attended" as const,
+    };
+
+    await requestRunInputPermission(source, permission.layer);
+    const error = await acquireManagedInput(
+      { ...source, pressAsked: true },
+      permission.layer,
+    ).catch((caught: unknown) => caught);
+
+    expect(acquireCause(error)).toMatchObject({
+      name: "HandlePermissionError",
+      mode: "readwrite",
+      state: "prompt",
+    });
+    expect(permission.calls).toEqual([
+      "query readwrite",
+      "request readwrite",
+      "query readwrite",
+    ]);
+    expect(folder.lookups).toEqual([]);
+  });
+
+  test("a run started with no request at the press still asks, once", async () => {
+    const folder = fakeFolder(
+      "Riverbend exchange",
+      new Map([[MANAGED_INPUT_FILE_NAME, "ssn\n"]]),
+    );
+    const permission = statefulPermission("prompt");
+
+    const error = await acquireManagedInput(
+      { kind: "folder", directory: folder.handle, attendance: "attended" },
+      permission.layer,
+    ).catch((caught: unknown) => caught);
+
+    expect(acquireCause(error)).toMatchObject({
+      name: "HandlePermissionError",
+      mode: "readwrite",
+      state: "prompt",
+    });
     expect(permission.calls).toEqual(["query readwrite", "request readwrite"]);
   });
 
@@ -322,15 +378,18 @@ describe("the permission an attended run's input read asks for", () => {
     const folder = fakeFolder("Riverbend exchange", new Map());
     const permission = statefulPermission("granted");
 
-    await requestRunInputPermission(
-      { kind: "file", file: new File(["ssn\n"], "input.csv") },
-      permission.layer,
-    );
-    await requestRunInputPermission(
-      { kind: "folder", directory: folder.handle, attendance: "unattended" },
-      permission.layer,
-    );
-    await requestRunInputPermission(undefined, permission.layer);
+    const answers = [
+      await requestRunInputPermission(
+        { kind: "file", file: new File(["ssn\n"], "input.csv") },
+        permission.layer,
+      ),
+      await requestRunInputPermission(
+        { kind: "folder", directory: folder.handle, attendance: "unattended" },
+        permission.layer,
+      ),
+      await requestRunInputPermission(undefined, permission.layer),
+    ];
+    expect(answers).toEqual([false, false, false]);
     expect(permission.calls).toEqual([]);
   });
 });

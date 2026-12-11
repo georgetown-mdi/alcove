@@ -146,9 +146,16 @@ export function ManagedRunSurface({ id }: { id: string }) {
   // Only the offline direction is gated (see @utils/networkStatus). The press's
   // folder prompt goes out with its request, inside the click's activation.
   const online = useOnlineStatusByRequests();
-  const { start: startRun, checking: checkingNetwork } =
-    useActionAfterNetworkCheck(run, () =>
-      requestRunInputPermission(runInputSource),
+  // What the press's own prompt did is carried to the run it starts, so the
+  // run's read does not ask a second time after a refusal.
+  const pressAsked = useRef(false);
+  const { start: startRun, checking: preparingRun } =
+    useActionAfterNetworkCheck(
+      () => run(pressAsked.current),
+      async () => {
+        pressAsked.current = false;
+        pressAsked.current = await requestRunInputPermission(runInputSource);
+      },
     );
   // The Tier-2 confirmation gate: once the operator confirms a real partner-side
   // failure, the surface proceeds to re-invite; a "does not add up" reply routes to
@@ -466,7 +473,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
             <p>
               <Button
                 onClick={startRun}
-                loading={running || checkingNetwork}
+                loading={running || preparingRun}
                 disabled={runInputSource === undefined || !online}
               >
                 Run exchange
