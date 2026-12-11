@@ -116,7 +116,9 @@ import { RunDiagnosticsCard } from "@console/RunDiagnosticsCard";
 import { ServerFilePicker } from "@console/ServerFilePicker";
 import { SharedFolderExposureNotice } from "@console/SharedFolderExposureNotice";
 import { acceptedSignalingServer } from "@console/signalingServerModel";
+import { acceptorSftpLocator } from "@console/sftpConnectionForm";
 import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
+import { splitDirectoryRetainProblem } from "@console/sftpConnectionChoice";
 import { splitRendezvousRetainProblem } from "@console/filedropRendezvousChoice";
 
 import styles from "@styles/app.module.css";
@@ -142,6 +144,7 @@ import { PRE_RUN_TRUST_FOOTER, settledTrustFooter } from "./trustFooter";
 
 import {
   ACCEPTOR_COLUMNS_LEDGER_FOOTER,
+  acceptFoldersMismatch,
   acceptUnsupported,
   acceptorConsentName,
   acceptorConsentReady,
@@ -465,19 +468,28 @@ function AcceptorInvitationScreen({
     return () => controller.abort();
   }, [encoded, consoleBuild]);
 
-  // A console accept whose endpoint this console cannot run, decided by the endpoint
-  // SHAPE against this console's own provisioning ({@link acceptUnsupported}): a
-  // WebRTC accept needs a coordination server address the console can hold, a
-  // split-directory SFTP accept needs the command-line tool, and a file-drop
-  // accept needs mounts of the shape the invitation names. Shown at the review
-  // step BEFORE consent or intake, so the operator meets a block naming where it
-  // CAN run rather than a doomed run. Off the console every admitted endpoint
-  // runs in the browser, so this is undefined there.
+  // A console accept whose endpoint this console cannot run
+  // ({@link acceptUnsupported}): a WebRTC accept needs a coordination server
+  // address the console can hold, and a file-drop accept a mounted shared
+  // folder. Shown at the review step BEFORE consent or intake, so the operator
+  // meets a block naming where it CAN run rather than a doomed run. Off the
+  // console every admitted endpoint runs in the browser, so this is undefined
+  // there.
   const unsupported =
     consoleBuild && decode.status === "ready"
       ? acceptUnsupported(
           decode.invitation.endpoint,
           rendezvous ?? { configured: false },
+        )
+      : undefined;
+  // A console file-drop accept whose mounted folders are not the kind the
+  // invitation names: warned of beside the folders it runs on, not refused.
+  const foldersMismatch =
+    consoleBuild && decode.status === "ready"
+      ? acceptFoldersMismatch(
+          decode.invitation.endpoint,
+          rendezvous ?? { configured: false },
+          decode.invitation.token.inviterRetainsFiles === true,
         )
       : undefined;
 
@@ -538,10 +550,8 @@ function AcceptorInvitationScreen({
 
   // The accepted SFTP endpoint (stable across renders once decode is ready), or
   // undefined for every other accept. The partner-supplied locator narrows to ONLY
-  // the credential-free host/port/path, so nothing but the locator reaches the
-  // connection surface. Built regardless of `unsupported` (a split-directory SFTP
-  // endpoint never advances past the review-step block, so the columns step never
-  // renders its connection surface).
+  // the credential-free host, port, and directories, so nothing but the locator
+  // reaches the connection surface.
   const acceptSftpEndpoint =
     consoleBuild &&
     decode.status === "ready" &&
@@ -551,15 +561,7 @@ function AcceptorInvitationScreen({
   const acceptSftpLocator: SftpEndpointLocator | undefined =
     acceptSftpEndpoint === undefined
       ? undefined
-      : {
-          host: acceptSftpEndpoint.host,
-          ...(acceptSftpEndpoint.port !== undefined
-            ? { port: acceptSftpEndpoint.port }
-            : {}),
-          ...(acceptSftpEndpoint.path !== undefined
-            ? { path: acceptSftpEndpoint.path }
-            : {}),
-        };
+      : acceptorSftpLocator(acceptSftpEndpoint);
 
   // Start unauthored for a console SFTP accept: a prior in-app connection is NOT
   // assumed valid for this partner, so the operator authors fresh, pre-filled from
@@ -938,14 +940,14 @@ function AcceptorInvitationScreen({
   // The split precondition belongs to the channel the accept runs on, so the
   // accept's own channel decides it before the console's mounts are consulted:
   // a filedrop accept rendezvouses through those mounts, and a split pair needs
-  // retain mode, while an SFTP accept connects to the partner-named server and
-  // reaches no such rule -- it authors no outbound directory of its own, and a
-  // split-directory SFTP endpoint is refused at review (see acceptUnsupported),
-  // so it never reaches this step at all.
+  // retain mode, while an SFTP accept needs it for a split connection it has
+  // saved, which the retain choice can outlive.
   const splitDirectoryProblem =
     acceptServerJob && decode.invitation.endpoint.channel === "filedrop"
       ? splitRendezvousRetainProblem(rendezvous, exchangeFiles.retainFiles)
-      : undefined;
+      : acceptServerJob && decode.invitation.endpoint.channel === "sftp"
+        ? splitDirectoryRetainProblem(sftpConnection, exchangeFiles.retainFiles)
+        : undefined;
   const linkageTerms = token?.linkageTerms;
   // The sanitized legal-agreement values the consent step displays beside the
   // attestation; undefined when the invitation attaches none (no fieldset then).
@@ -1337,7 +1339,7 @@ function AcceptorInvitationScreen({
     if (verdict === undefined || editorState === undefined) return;
     // Defense in depth behind the disabled launch button: an accepted SFTP
     // exchange must not start until the operator has authored a connection (with
-    // the required host-key fingerprint) to the partner-named server.
+    // the required host-key fingerprint).
     if (sftpConnectionMissing) return;
     // The same for a hosted SFTP accept, whose connection and relay are fixed
     // here for the run.
@@ -1924,6 +1926,16 @@ function AcceptorInvitationScreen({
                 )}
               </Alert>
             )}
+            {confirmSharedFolder && foldersMismatch !== undefined && (
+              <Alert
+                color="warn"
+                icon={<IconAlertCircle aria-hidden />}
+                title={foldersMismatch.title}
+                mt="md"
+              >
+                {foldersMismatch.message}
+              </Alert>
+            )}
             {confirmSharedFolder && (
               <SharedFolderExposureNotice
                 rendezvous={rendezvous}
@@ -2012,6 +2024,9 @@ function AcceptorInvitationScreen({
                 acceptSftpLocator !== undefined ? (
                   <AcceptorSftpConnectionCard
                     locator={acceptSftpLocator}
+                    invitationKeepsFiles={
+                      decode.invitation.token.inviterRetainsFiles === true
+                    }
                     connection={sftpConnection ?? null}
                     retainFiles={exchangeFiles.retainFiles}
                     onAuthored={authorSftpConnection}

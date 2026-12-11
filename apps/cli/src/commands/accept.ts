@@ -137,6 +137,7 @@ import {
   connectionFromEndpoint,
   endpointDirectoriesOf,
   endpointFoldersRefusal,
+  invitationRequiresRetainedFiles,
   isFiledropFolderName,
   loadInputRows,
   logOnlineBootstrapOutcome,
@@ -290,8 +291,8 @@ export function builder(cmd: Argv): Argv {
         "online: use the folder your URL names for both directions, in the " +
         "retain mode the invitation requires, and take no folder pair from " +
         "the invitation. Without it, a pair the invitation names on your " +
-        "URL's server, or inside your URL's folder, replaces that folder. " +
-        "Not with --outbound-path",
+        "URL's server, or inside your URL's folder, replaces that folder, " +
+        "and any other pair is refused. Not with --outbound-path",
     })
     .option("run", {
       type: "boolean",
@@ -645,6 +646,46 @@ function urlFolderForBothLine(directories: EndpointDirectories): string {
 }
 
 /**
+ * The refusal of an online acceptance where the invitation names a folder pair
+ * its URL does not adopt, and neither `--outbound-path` nor `--keep-url-folder`
+ * says which folders to use: one folder for both directions cannot meet a
+ * partner who reads from one and writes to the other. The pair is the
+ * invitation's own text, composed raw for the display sink to escape.
+ */
+function unadoptedPairRefusal(directories: EndpointDirectories): UsageError {
+  const { inboundPath: readFrom, outboundPath: writeTo } = directories;
+  return new UsageError(
+    `the invitation names a folder for you to read from, "${readFrom}", ` +
+      `and one for you to write to, "${writeTo}"; one folder for both ` +
+      "cannot meet your partner's. Run again naming your path to " +
+      `"${readFrom}" in the URL, with --retain-files ` +
+      `--outbound-path=<YOUR PATH TO "${writeTo}">.`,
+  );
+}
+
+/**
+ * The refusal of an online acceptance that names its own folder pair with
+ * `--outbound-path` against an invitation naming one folder and no retain
+ * mode: a pair runs only in retain mode, so the first run would stop where the
+ * two sides' retain modes differ. `folder` is the invitation's own text, or
+ * undefined for an SFTP invitation naming no directory.
+ */
+function ownPairAgainstOneFolderRefusal(
+  folder: string | undefined,
+): UsageError {
+  const named =
+    folder === undefined ? "one folder" : `one folder, "${folder}",`;
+  return new UsageError(
+    "--outbound-path needs retain mode on both sides, and this invitation " +
+      `names ${named} for both directions without it. Run again without ` +
+      "--outbound-path and --retain-files, naming your path to " +
+      // eslint-disable-next-line no-restricted-syntax -- the invitation's folder, partner-chosen, keeps the display escape
+      `${folder === undefined ? "that folder" : `"${folder}"`} in the URL, ` +
+      "or ask your partner for an invitation that keeps its exchange files.",
+  );
+}
+
+/**
  * The line naming each `--no-` retain-mode flag the operator passed that the
  * invitation's retain mode turns back on; undefined where there is none.
  */
@@ -741,7 +782,9 @@ function withOwnFolders(
  * validated before the input file is read, with a split pair the invitation's
  * endpoint names grafted on where neither `--outbound-path` nor
  * `--keep-url-folder` (`keepUrlFolder`) overrides it. Host, port, and
- * credentials stay the URL's.
+ * credentials stay the URL's. A pair the URL does not adopt is refused unless
+ * one of the two is given, and `--outbound-path` is refused against an
+ * invitation naming one folder without retain mode.
  *
  * A filedrop pair taken from the invitation is checked on this computer under
  * the run's connect deadline ({@link endpointFoldersRefusal}). An acceptance
@@ -763,16 +806,23 @@ async function onlineAcceptConnection(params: {
     url,
     connectionOverridesFrom(options),
   );
+  const endpoint = token.connectionEndpoint;
+  if (
+    options.outboundPath !== undefined &&
+    endpoint !== undefined &&
+    endpoint.channel !== "webrtc" &&
+    !invitationRequiresRetainedFiles(token)
+  )
+    throw ownPairAgainstOneFolderRefusal(endpoint.path);
   const split =
     options.outboundPath === undefined
-      ? applyEndpointSplitDirectories(
-          urlConnection,
-          token.connectionEndpoint,
-          keepUrlFolder,
-        )
+      ? applyEndpointSplitDirectories(urlConnection, endpoint, keepUrlFolder)
       : { connection: urlConnection };
-  if (split.endpointPairNotAdopted !== undefined)
+  if (split.endpointPairNotAdopted !== undefined) {
+    if (!keepUrlFolder)
+      throw unadoptedPairRefusal(split.endpointPairNotAdopted);
     log.info(urlFolderForBothLine(split.endpointPairNotAdopted));
+  }
   const overridden = retainModeOverrideLine(
     retainModeFlagsOverridden(split.connection, token, options),
   );

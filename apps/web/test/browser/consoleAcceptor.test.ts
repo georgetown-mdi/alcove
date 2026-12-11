@@ -26,7 +26,9 @@ import {
   allowedRelaysSummary,
 } from "@psi/transport/relayRestriction";
 import {
+  ACCEPT_FOLDERS_MISMATCH_TITLE,
   ACCEPT_UNSUPPORTED_TITLE,
+  acceptFoldersMismatch,
   acceptUnsupported,
 } from "@exchange/acceptorModel";
 import {
@@ -965,6 +967,48 @@ describe("console acceptor shared-folder confirmation", () => {
     expect(alertText).not.toContain("inbound-mount");
     expect(alertText).not.toContain("outbound-mount");
   });
+
+  test.each([
+    {
+      shape: "a two-folder invitation against one mounted folder",
+      endpoint: SPLIT_FILEDROP_ENDPOINT,
+      body: { configured: true, locator: "rendezvous-folder" },
+      split: false,
+    },
+    {
+      shape: "a one-folder invitation against two mounted folders",
+      endpoint: FILEDROP_ENDPOINT,
+      body: splitRendezvousBody(),
+      split: true,
+    },
+  ])(
+    "$shape warns beside the confirmation and still goes on",
+    async ({ endpoint, body, split }) => {
+      stubRendezvousReport(body);
+      window.location.hash = await encodeToken(endpoint);
+      app.render(createElement(AcceptorScreen));
+
+      await page
+        .getByRole("button", { name: "Continue: consent & your file" })
+        .click();
+
+      await expect
+        .element(page.getByText(ACCEPT_FOLDERS_MISMATCH_TITLE))
+        .toBeInTheDocument();
+      await expect
+        .element(
+          page.getByText(
+            acceptFoldersMismatch(
+              endpoint,
+              { configured: true, split },
+              endpointRequiresRetainedFiles(endpoint),
+            )!.message,
+          ),
+        )
+        .toBeInTheDocument();
+      expect(page.getByText(ACCEPT_UNSUPPORTED_TITLE).query()).toBeNull();
+    },
+  );
 });
 
 // A profiled mounted file whose columns satisfy the invitation's linkage fields

@@ -9,17 +9,23 @@ import {
   SPLIT_DIRECTORY_DISTINCT_REQUIREMENT,
   SPLIT_DIRECTORY_RETAIN_REQUIREMENT,
   UNREADABLE_HOST_PASTE,
+  acceptorSftpLocator,
   buildAuthoringRequest,
   directDirectoryRootRequirement,
   hostPasted,
   hostTyped,
+  sftpDirectoriesMismatch,
+  sftpFieldsBlankedByPrefill,
   sftpFormError,
   sftpFormFromLocator,
+  withLocatorDirectories,
 } from "@console/sftpConnectionForm";
+import { sftpDirectoriesMismatchMessage } from "@console/SftpAuthoringForm";
 
 import type {
   SftpConnectionFormValues,
   SftpCredentialMethod,
+  SftpEndpointLocator,
   SftpFormField,
 } from "@console/sftpConnectionForm";
 
@@ -708,6 +714,353 @@ describe("sftpFormFromLocator (accept-side pre-fill)", () => {
     expect(seeded.remoteDirectory).toBe("");
   });
 
+  test("pre-fills a pair as inbound and outbound directories", () => {
+    const seeded = sftpFormFromLocator({
+      host: "sftp.partner.example",
+      inboundPath: "/exchange/to-b",
+      outboundPath: "/exchange/to-a",
+    });
+    expect(seeded.remoteDirectory).toBe("/exchange/to-b");
+    expect(seeded.outboundDirectory).toBe("/exchange/to-a");
+  });
+
+  test.each(["/drop\u001b[2J", "/drop\u202e", "sftp\u0007.example"])(
+    "leaves a field blank whose invitation text holds a control or direction character (%j)",
+    (text) => {
+      const seeded = sftpFormFromLocator({ host: text, path: text });
+      expect(seeded.host).toBe("");
+      expect(seeded.remoteDirectory).toBe("");
+    },
+  );
+
+  test("keeps a directory written in non-ASCII letters", () => {
+    expect(
+      sftpFormFromLocator({
+        host: "sftp.partner.example",
+        path: "/donn\u00e9es",
+      }).remoteDirectory,
+    ).toBe("/donn\u00e9es");
+  });
+
+  test.each([
+    ["a zero-width space", "sftp\u200b.partner.example"],
+    ["a left-to-right mark", "sftp.partner.example\u200e"],
+    ["a non-ASCII letter", "sftp.p\u0430rtner.example"],
+  ])("leaves the host blank where it holds %s", (_label, host) => {
+    expect(sftpFormFromLocator({ host }).host).toBe("");
+  });
+
+  test.each([
+    ["a zero-width space", "/drop\u200b"],
+    ["a zero-width joiner", "/dr\u200dop"],
+    ["a byte order mark", "\ufeff/drop"],
+    ["a line separator", "/dr\u2028op"],
+    ["a paragraph separator", "/drop\u2029"],
+  ])("leaves a directory blank where it holds %s", (_label, directory) => {
+    const seeded = sftpFormFromLocator({
+      host: "sftp.partner.example",
+      inboundPath: directory,
+      outboundPath: directory,
+    });
+    expect(seeded.remoteDirectory).toBe("");
+    expect(seeded.outboundDirectory).toBe("");
+  });
+
+  test.each([
+    ["a trailing space", "/data "],
+    ["a leading space", " /data"],
+    ["a trailing no-break space", "/data\u00a0"],
+    ["a leading tab", "\t/data"],
+    ["a lone high surrogate", "/dr\uD800op"],
+    ["a lone low surrogate", "/dr\uDC00op"],
+  ])("leaves a directory blank where it holds %s", (_label, directory) => {
+    const seeded = sftpFormFromLocator({
+      host: "sftp.partner.example",
+      inboundPath: directory,
+      outboundPath: directory,
+    });
+    expect(seeded.remoteDirectory).toBe("");
+    expect(seeded.outboundDirectory).toBe("");
+  });
+
+  test.each([
+    ["a hangul filler", "/data\u3164"],
+    ["a combining grapheme joiner", "/da\u034fta"],
+    ["a variation selector", "/data\ufe0f"],
+  ])(
+    "leaves a directory blank and reports it where it holds %s",
+    (_label, directory) => {
+      const locator = { host: "sftp.partner.example", path: directory };
+      expect(sftpFormFromLocator(locator).remoteDirectory).toBe("");
+      expect(sftpFieldsBlankedByPrefill(locator)).toEqual(["remoteDirectory"]);
+    },
+  );
+
+  test("pre-fills a directory holding a symbol drawn as a blank (the stated limit)", () => {
+    const locator = { host: "sftp.partner.example", path: "/data\u2800" };
+    expect(sftpFormFromLocator(locator).remoteDirectory).toBe("/data\u2800");
+    expect(sftpFieldsBlankedByPrefill(locator)).toEqual([]);
+  });
+
+  test("pre-fills a directory with a composed accented letter and reports nothing blank", () => {
+    const locator = { host: "sftp.partner.example", path: "/donn\u00e9es" };
+    expect(sftpFormFromLocator(locator).remoteDirectory).toBe("/donn\u00e9es");
+    expect(sftpFieldsBlankedByPrefill(locator)).toEqual([]);
+  });
+
+  test("pre-fills the host trimmed", () => {
+    expect(
+      sftpFormFromLocator({ host: "\u00a0sftp.partner.example " }).host,
+    ).toBe("sftp.partner.example");
+  });
+
+  const SAVE_CASES: Array<
+    [string, SftpEndpointLocator, string, string, string, Array<string>]
+  > = [
+    [
+      "a plain host and directory",
+      { host: "sftp.partner.example", path: "/drop" },
+      "sftp.partner.example",
+      "/drop",
+      "",
+      [],
+    ],
+    [
+      "a pair",
+      {
+        host: "sftp.partner.example",
+        inboundPath: "/exchange/to-b",
+        outboundPath: "/exchange/to-a",
+      },
+      "sftp.partner.example",
+      "/exchange/to-b",
+      "/exchange/to-a",
+      [],
+    ],
+    [
+      "a host with a trailing space",
+      { host: "sftp.partner.example ", path: "/drop" },
+      "sftp.partner.example",
+      "/drop",
+      "",
+      [],
+    ],
+    [
+      "a directory with a trailing space",
+      { host: "sftp.partner.example", path: "/data " },
+      "sftp.partner.example",
+      "",
+      "",
+      ["remoteDirectory"],
+    ],
+    [
+      "a directory with a trailing no-break space",
+      { host: "sftp.partner.example", path: "/data\u00a0" },
+      "sftp.partner.example",
+      "",
+      "",
+      ["remoteDirectory"],
+    ],
+    [
+      "a directory with a lone surrogate",
+      { host: "sftp.partner.example", path: "/dr\uD800op" },
+      "sftp.partner.example",
+      "",
+      "",
+      ["remoteDirectory"],
+    ],
+    [
+      "a pair whose outbound directory holds a zero-width space",
+      {
+        host: "sftp.partner.example",
+        inboundPath: "/in",
+        outboundPath: "/out\u200b",
+      },
+      "sftp.partner.example",
+      "/in",
+      "",
+      ["outboundDirectory"],
+    ],
+    [
+      "a host with a non-ASCII letter",
+      { host: "sftp.p\u0430rtner.example", path: "/drop" },
+      "",
+      "/drop",
+      "",
+      ["host"],
+    ],
+  ];
+
+  test.each(SAVE_CASES)(
+    "the form saves exactly what it pre-fills: %s",
+    (_label, locator, host, remoteDirectory, outboundDirectory, blanked) => {
+      const seeded = sftpFormFromLocator(locator);
+      expect(seeded.host).toBe(host);
+      expect(seeded.remoteDirectory).toBe(remoteDirectory);
+      expect(seeded.outboundDirectory).toBe(outboundDirectory);
+      expect(sftpFieldsBlankedByPrefill(locator)).toEqual(blanked);
+
+      const request = authoringRequest({
+        ...seeded,
+        username: "linkage",
+        hostKeyFingerprint: FINGERPRINT,
+        source: {
+          kind: "mount",
+          mount: "secrets",
+          subPath: ["partner-password"],
+        },
+      });
+      if (host === "") {
+        expect(request).toBeUndefined();
+        return;
+      }
+      expect(request?.host).toBe(host);
+      expect(request?.path ?? request?.inboundPath ?? "").toBe(remoteDirectory);
+      expect(request?.outboundPath ?? "").toBe(outboundDirectory);
+    },
+  );
+
+  test("pre-fills a directory with an accented letter", () => {
+    expect(
+      sftpFormFromLocator({
+        host: "sftp.partner.example",
+        inboundPath: "/\u00e9change/entr\u00e9e",
+        outboundPath: "/\u00e9change/sortie",
+      }),
+    ).toMatchObject({
+      remoteDirectory: "/\u00e9change/entr\u00e9e",
+      outboundDirectory: "/\u00e9change/sortie",
+    });
+  });
+});
+
+describe("acceptorSftpLocator (the invitation's directories from this side)", () => {
+  test("mirrors a pair: the inviter's outbound directory is this party's inbound one", () => {
+    expect(
+      acceptorSftpLocator({
+        host: "sftp.partner.example",
+        port: 2022,
+        inboundPath: "/exchange/inviter-in",
+        outboundPath: "/exchange/inviter-out",
+      }),
+    ).toEqual({
+      host: "sftp.partner.example",
+      port: 2022,
+      inboundPath: "/exchange/inviter-out",
+      outboundPath: "/exchange/inviter-in",
+    });
+  });
+
+  test("keeps one directory, and names none where the invitation names none", () => {
+    expect(
+      acceptorSftpLocator({ host: "sftp.partner.example", path: "/drop" }),
+    ).toEqual({ host: "sftp.partner.example", path: "/drop" });
+    expect(acceptorSftpLocator({ host: "sftp.partner.example" })).toEqual({
+      host: "sftp.partner.example",
+    });
+  });
+});
+
+describe("sftpDirectoriesMismatch and withLocatorDirectories", () => {
+  const ONE = { host: "sftp.partner.example", path: "/drop" };
+  const PAIR = {
+    host: "sftp.partner.example",
+    inboundPath: "/exchange/to-b",
+    outboundPath: "/exchange/to-a",
+  };
+
+  const keeping = (locator: SftpEndpointLocator) => ({
+    locator,
+    keepsFiles: true,
+  });
+
+  test("compares the kind of directories, never their paths", () => {
+    expect(
+      sftpDirectoriesMismatch({ outboundDirectory: "" }, keeping(ONE)),
+    ).toBeUndefined();
+    expect(
+      sftpDirectoriesMismatch(
+        { outboundDirectory: "/mine-out" },
+        keeping(PAIR),
+      ),
+    ).toBeUndefined();
+    expect(
+      sftpDirectoriesMismatch(
+        { outboundDirectory: "" },
+        keeping({ host: "sftp.partner.example" }),
+      ),
+    ).toBeUndefined();
+    expect(
+      sftpDirectoriesMismatch({ outboundDirectory: "  " }, keeping(PAIR)),
+    ).toEqual({ kind: "one-against-pair", refused: false, unfillable: false });
+    expect(
+      sftpDirectoriesMismatch({ outboundDirectory: "/out" }, keeping(ONE)),
+    ).toEqual({ kind: "pair-against-one", refused: false, unfillable: false });
+  });
+
+  test("a pair against one directory is refused where the invitation does not keep its files", () => {
+    expect(
+      sftpDirectoriesMismatch(
+        { outboundDirectory: "/out" },
+        { locator: ONE, keepsFiles: false },
+      ),
+    ).toEqual({ kind: "pair-against-one", refused: true, unfillable: false });
+    expect(
+      sftpDirectoriesMismatch(
+        { outboundDirectory: "" },
+        { locator: PAIR, keepsFiles: false },
+      )?.refused,
+    ).toBe(false);
+  });
+
+  test("a directory the pre-fill leaves blank cannot be filled in one click", () => {
+    const blanked = { ...PAIR, outboundPath: "/exchange/to\u200b-a" };
+    const mismatch = sftpDirectoriesMismatch(
+      { outboundDirectory: "" },
+      keeping(blanked),
+    );
+    expect(mismatch).toEqual({
+      kind: "one-against-pair",
+      refused: false,
+      unfillable: true,
+    });
+    // The fill would leave the outbound field blank, so the warning stays.
+    expect(
+      sftpDirectoriesMismatch(
+        withLocatorDirectories(validForm({ outboundDirectory: "" }), blanked),
+        keeping(blanked),
+      ),
+    ).toEqual(mismatch);
+    expect(
+      sftpDirectoriesMismatch(
+        { outboundDirectory: "/out" },
+        { locator: { ...ONE, path: "/dr\u200dop" }, keepsFiles: false },
+      ),
+    ).toEqual({ kind: "pair-against-one", refused: true, unfillable: true });
+  });
+
+  test("puts the invitation's directories in place and keeps every other field", () => {
+    const own = validForm({
+      host: "own.example",
+      port: "2200",
+      remoteDirectory: "/mine",
+      outboundDirectory: "",
+    });
+    const paired = withLocatorDirectories(own, PAIR);
+    expect(paired).toEqual({
+      ...own,
+      remoteDirectory: "/exchange/to-b",
+      outboundDirectory: "/exchange/to-a",
+    });
+    expect(sftpDirectoriesMismatch(paired, keeping(PAIR))).toBeUndefined();
+    const single = withLocatorDirectories(
+      { ...own, outboundDirectory: "/mine-out" },
+      ONE,
+    );
+    expect(single.remoteDirectory).toBe("/drop");
+    expect(single.outboundDirectory).toBe("");
+  });
+
   test("a form built from the locator alone is unsubmittable", () => {
     // The partner locator has no credential or fingerprint, so an authoring
     // request cannot be built from it: the accept guard rejects a launch until the
@@ -759,5 +1112,70 @@ describe("sftpFormFromLocator (accept-side pre-fill)", () => {
         credType: "password",
       },
     });
+  });
+});
+
+describe("sftpDirectoriesMismatchMessage", () => {
+  test("a pair against one directory kept by the invitation cannot meet it", () => {
+    expect(
+      sftpDirectoriesMismatchMessage({
+        kind: "pair-against-one",
+        refused: false,
+        unfillable: false,
+      }),
+    ).toBe(
+      "Your partner uses one directory for both directions, so separate " +
+        "inbound and outbound directories cannot meet theirs.",
+    );
+  });
+
+  test("a pair against one directory the invitation does not keep says the start will be refused, and what to use", () => {
+    expect(
+      sftpDirectoriesMismatchMessage({
+        kind: "pair-against-one",
+        refused: true,
+        unfillable: false,
+      }),
+    ).toBe(
+      "Your partner uses one directory for both directions and does not keep " +
+        "its exchange files, so starting with separate inbound and outbound " +
+        "directories will be refused. Use the invitation's directory, or one " +
+        "directory of yours for both.",
+    );
+  });
+
+  test("a directory the form does not fill is to be typed", () => {
+    expect(
+      sftpDirectoriesMismatchMessage({
+        kind: "one-against-pair",
+        refused: false,
+        unfillable: true,
+      }),
+    ).toBe(
+      "Your partner reads from one directory and writes to another, so one " +
+        "directory for both cannot meet theirs. A directory in the invitation " +
+        "has a character this form does not fill in, so type your inbound and " +
+        "outbound directories yourself.",
+    );
+    expect(
+      sftpDirectoriesMismatchMessage({
+        kind: "pair-against-one",
+        refused: true,
+        unfillable: true,
+      }),
+    ).toBe(
+      "Your partner uses one directory for both directions and does not keep " +
+        "its exchange files, so starting with separate inbound and outbound " +
+        "directories will be refused. Use one directory for both. The " +
+        "invitation's directory has a character this form does not fill in, " +
+        "so type it yourself.",
+    );
+    expect(
+      sftpDirectoriesMismatchMessage({
+        kind: "pair-against-one",
+        refused: false,
+        unfillable: true,
+      }),
+    ).toContain("so type it yourself.");
   });
 });

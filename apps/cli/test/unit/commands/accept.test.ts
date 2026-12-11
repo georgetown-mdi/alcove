@@ -3157,7 +3157,36 @@ describe("online accept: invitation-endpoint split directories", () => {
     }
   });
 
-  test("validateAccept: online uses its URL's folder for a filedrop endpoint naming its folders, and says so", async () => {
+  test("validateAccept: online refuses a filedrop endpoint naming its folders, naming both and the arguments", async () => {
+    const { dir, input, configFile, keyFile } = onlineSplitFixture();
+    try {
+      const encoded = await encodeInvitation(
+        splitEndpointToken(FUTURE(), FOLDER_NAME_SPLIT_ENDPOINT),
+      );
+      const refused = validateAccept({
+        resolved: {
+          mode: "online",
+          url: platformFileUrl("/mnt/my-share"),
+          invitation: encoded,
+          input,
+        },
+        options: testOptions({ configFile, keyFile }),
+        log: silentLog,
+      });
+      await expect(refused).rejects.toBeInstanceOf(UsageError);
+      await expect(refused).rejects.toThrow(
+        'the invitation names a folder for you to read from, "to-agency-b", ' +
+          'and one for you to write to, "to-agency-a"; one folder for both ' +
+          "cannot meet your partner's. Run again naming your path to " +
+          '"to-agency-b" in the URL, with --retain-files ' +
+          '--outbound-path=<YOUR PATH TO "to-agency-a">.',
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("validateAccept: online --keep-url-folder uses its URL's folder for a filedrop endpoint naming its folders, and says so", async () => {
     const { dir, input, configFile, keyFile } = onlineSplitFixture();
     const messages: string[] = [];
     try {
@@ -3173,6 +3202,7 @@ describe("online accept: invitation-endpoint split directories", () => {
         },
         options: testOptions({ configFile, keyFile }),
         log: recordingLog(messages),
+        keepUrlFolder: true,
       });
       expect(ready.mode).toBe("online");
       if (ready.mode !== "online") return;
@@ -3259,10 +3289,15 @@ describe("online accept: invitation-endpoint split directories", () => {
         keyFile: acceptor.keyFile,
       });
 
+      await expect(
+        validateAccept({ resolved, options, log: silentLog }),
+      ).rejects.toBeInstanceOf(UsageError);
+
       const urlFolderOnly = await validateAccept({
         resolved,
         options,
         log: silentLog,
+        keepUrlFolder: true,
       });
       expect(urlFolderOnly.mode).toBe("online");
       if (urlFolderOnly.mode !== "online") return;
@@ -5129,41 +5164,46 @@ describe("handler: an online acceptance stops before its terms when the invitati
     }
   });
 
-  test("handler: a pair written as network paths is not opened before the terms", async () => {
-    const fixture = offlineAcceptFixture();
-    const inviterIn = "//partner.example/share/inviter-in";
-    const inviterOut = "\\\\partner.example\\share\\inviter-out";
-    const networkPaths = [inviterIn, inviterOut];
-    const access = vi.spyOn(fs.promises, "access");
-    const stat = vi.spyOn(fs.promises, "stat");
-    try {
-      const encoded = await encodeInvitation(
-        splitEndpointToken(FUTURE(), {
-          channel: "filedrop",
-          inboundPath: inviterIn,
-          outboundPath: inviterOut,
-        }),
-      );
-      const { stderrWrites } = await runOfflineAcceptCapturingStdio({
-        encoded,
-        fixture,
-        url: platformFileUrl("/mnt/share").href,
-        onPrompt: () => false,
-      });
-      expect(promptConfirmMock).toHaveBeenCalledTimes(1);
-      expect(stderrWrites.join("")).toContain(DECLINE_LINE);
-      const opened = [...access.mock.calls, ...stat.mock.calls].map(
-        ([target]) => String(target),
-      );
-      for (const networkPath of networkPaths)
-        expect(opened).not.toContain(networkPath);
-    } finally {
-      access.mockRestore();
-      stat.mockRestore();
-      promptConfirmMock.mockReset();
-      fs.rmSync(fixture.dir, { recursive: true, force: true });
-    }
-  });
+  // The root folder holds both network paths on POSIX, so the pair is taken
+  // and reaches the folder check; on Windows they name another host.
+  test.skipIf(process.platform === "win32")(
+    "handler: a pair written as network paths is not opened before the terms",
+    async () => {
+      const fixture = offlineAcceptFixture();
+      const inviterIn = "//partner.example/share/inviter-in";
+      const inviterOut = "\\\\partner.example\\share\\inviter-out";
+      const networkPaths = [inviterIn, inviterOut];
+      const access = vi.spyOn(fs.promises, "access");
+      const stat = vi.spyOn(fs.promises, "stat");
+      try {
+        const encoded = await encodeInvitation(
+          splitEndpointToken(FUTURE(), {
+            channel: "filedrop",
+            inboundPath: inviterIn,
+            outboundPath: inviterOut,
+          }),
+        );
+        const { stderrWrites } = await runOfflineAcceptCapturingStdio({
+          encoded,
+          fixture,
+          url: platformFileUrl("/").href,
+          onPrompt: () => false,
+        });
+        expect(promptConfirmMock).toHaveBeenCalledTimes(1);
+        expect(stderrWrites.join("")).toContain(DECLINE_LINE);
+        const opened = [...access.mock.calls, ...stat.mock.calls].map(
+          ([target]) => String(target),
+        );
+        for (const networkPath of networkPaths)
+          expect(opened).not.toContain(networkPath);
+      } finally {
+        access.mockRestore();
+        stat.mockRestore();
+        promptConfirmMock.mockReset();
+        fs.rmSync(fixture.dir, { recursive: true, force: true });
+      }
+    },
+  );
 });
 
 describe("handler: the consent surface reaches wherever the prompt asks", () => {

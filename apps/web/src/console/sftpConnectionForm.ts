@@ -95,35 +95,192 @@ export const EMPTY_SFTP_FORM: SftpConnectionFormValues = {
   keyboardInteractive: false,
 };
 
-/** A partner-supplied SFTP locator: the credential-free host/port/path an accepted
- * invitation's endpoint holds. It names WHERE to connect and nothing else -- an
- * {@link SFTPEndpoint} structurally cannot hold a credential or a host-key
- * fingerprint. */
+/** A partner-supplied SFTP locator: the credential-free host, port, and
+ * directories an accepted invitation's endpoint holds, its directory pair seen
+ * from this party's side ({@link acceptorSftpLocator}). It names WHERE to
+ * connect and nothing else -- an {@link SFTPEndpoint} structurally cannot hold
+ * a credential or a host-key fingerprint. */
 export interface SftpEndpointLocator {
   host: string;
   port?: number;
   path?: string;
+  /** The directory this party reads from, where the invitation names a pair:
+   * the inviter's outbound one. Present with {@link outboundPath}, never with
+   * {@link path}. */
+  inboundPath?: string;
+  /** The directory this party writes to: the inviter's inbound one. */
+  outboundPath?: string;
+}
+
+/**
+ * The locator an accepted SFTP invitation's endpoint pre-fills, its pair
+ * mirrored so the directory the inviter writes to is the one this party reads
+ * from. The form saves what the operator leaves in it, which the console
+ * passes to `alcove accept` as this party's own connection.
+ */
+export function acceptorSftpLocator(endpoint: {
+  host: string;
+  port?: number;
+  path?: string;
+  inboundPath?: string;
+  outboundPath?: string;
+}): SftpEndpointLocator {
+  return {
+    host: endpoint.host,
+    ...(endpoint.port !== undefined ? { port: endpoint.port } : {}),
+    ...(endpoint.inboundPath !== undefined &&
+    endpoint.outboundPath !== undefined
+      ? {
+          inboundPath: endpoint.outboundPath,
+          outboundPath: endpoint.inboundPath,
+        }
+      : endpoint.path !== undefined
+        ? { path: endpoint.path }
+        : {}),
+  };
+}
+
+// An input shows partner text unescaped, so text that could display as other
+// text starts its field blank. A real host is ASCII or punycode; a directory
+// may hold non-ASCII letters, so only control, line and paragraph separator,
+// format (Cf: the zero-width and bidirectional ones, the BOM), lone
+// surrogate and default-ignorable characters (fillers, joiners and variation
+// selectors that render as nothing) blank it. A lookalike letter, or a symbol
+// drawn as a blank such as U+2800 BRAILLE BLANK, is not caught. The save trims the host and directories, so the host is filled
+// trimmed and a directory that trimming would change starts blank: the field
+// shows what the save sends.
+const PREFILLABLE_HOST_PATTERN = /^[\x20-\x7e]*$/;
+const UNPREFILLABLE_DIRECTORY_PATTERN =
+  /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Default_Ignorable_Code_Point}]/u;
+
+function prefillableHost(text: string): string {
+  const trimmed = text.trim();
+  return PREFILLABLE_HOST_PATTERN.test(trimmed) ? trimmed : "";
+}
+
+function prefillableDirectory(text: string | undefined): string {
+  return text === undefined ||
+    UNPREFILLABLE_DIRECTORY_PATTERN.test(text) ||
+    text !== text.trim()
+    ? ""
+    : text;
+}
+
+/** The form fields {@link sftpFormFromLocator} leaves blank where the
+ * locator names text for them: the server address and each directory. */
+export function sftpFieldsBlankedByPrefill(
+  locator: SftpEndpointLocator,
+): Array<"host" | "remoteDirectory" | "outboundDirectory"> {
+  const form = sftpFormFromLocator(locator);
+  const named: Array<
+    [
+      string | undefined,
+      string,
+      "host" | "remoteDirectory" | "outboundDirectory",
+    ]
+  > = [
+    [locator.host.trim(), form.host, "host"],
+    [
+      locator.inboundPath ?? locator.path,
+      form.remoteDirectory,
+      "remoteDirectory",
+    ],
+    [locator.outboundPath, form.outboundDirectory, "outboundDirectory"],
+  ];
+  return named.flatMap(([text, filled, field]) =>
+    text !== undefined && text !== "" && filled === "" ? [field] : [],
+  );
+}
+
+/** The form's directory fields as a locator names them: the pair's inbound
+ * half in the remote-directory field, its outbound half beside it. */
+function locatorDirectories(
+  locator: SftpEndpointLocator,
+): Pick<SftpConnectionFormValues, "remoteDirectory" | "outboundDirectory"> {
+  return {
+    remoteDirectory: prefillableDirectory(locator.inboundPath ?? locator.path),
+    outboundDirectory: prefillableDirectory(locator.outboundPath),
+  };
+}
+
+/** Whether a directory the locator names starts its field blank. */
+function locatorHasUnprefillableDirectory(
+  locator: SftpEndpointLocator,
+): boolean {
+  return [locator.inboundPath ?? locator.path, locator.outboundPath].some(
+    (directory) =>
+      directory !== undefined && prefillableDirectory(directory) === "",
+  );
 }
 
 /**
  * Seed the authoring form from a partner-supplied SFTP locator (an accepted
- * invitation's endpoint). ONLY the host, port, and remote directory pre-fill; the
+ * invitation's endpoint). ONLY the host, port, and directories pre-fill; the
  * fingerprint, credential, method, and passphrase stay EMPTY -- the operator
  * supplies every one of those. This is the accept-side pre-fill boundary: no
  * invitation field can populate a credential or the host-key fingerprint, because
- * the locator holds neither and this reads only its host/port/path. A form built
- * from this alone is unsubmittable ({@link buildAuthoringRequest} returns undefined)
- * until the operator adds the fingerprint and a credential.
+ * the locator holds neither and this reads only its host, port, and directories.
+ * A form built from this alone is unsubmittable ({@link buildAuthoringRequest}
+ * returns undefined) until the operator adds the fingerprint and a credential.
  */
 export function sftpFormFromLocator(
   locator: SftpEndpointLocator,
 ): SftpConnectionFormValues {
   return {
     ...EMPTY_SFTP_FORM,
-    host: locator.host,
+    host: prefillableHost(locator.host),
     port: locator.port !== undefined ? String(locator.port) : "",
-    remoteDirectory: locator.path ?? "",
+    ...locatorDirectories(locator),
   };
+}
+
+/** The accepted invitation as the accept side's form compares with it: its
+ * locator, and whether it keeps its exchange files (`inviterRetainsFiles`). */
+export interface SftpAcceptInvitation {
+  locator: SftpEndpointLocator;
+  keepsFiles: boolean;
+}
+
+/**
+ * How this party's directories cannot meet the ones an invitation names. Only
+ * the kind is compared: the same directory can have another path on this
+ * party's account.
+ */
+export interface SftpDirectoriesMismatch {
+  /** `one-against-pair` where this party uses one directory and the
+   * invitation a pair, `pair-against-one` the other way round. */
+  kind: "one-against-pair" | "pair-against-one";
+  /** `alcove accept` refuses this party's pair against the invitation's one
+   * directory, the invitation not keeping its exchange files. */
+  refused: boolean;
+  /** A directory the invitation names starts its field blank under the
+   * pre-fill rule, so {@link withLocatorDirectories} cannot put it back. */
+  unfillable: boolean;
+}
+
+/** {@link SftpDirectoriesMismatch} for the form's directory fields, or
+ * undefined where both sides use the same kind. */
+export function sftpDirectoriesMismatch(
+  values: Pick<SftpConnectionFormValues, "outboundDirectory">,
+  invitation: SftpAcceptInvitation,
+): SftpDirectoriesMismatch | undefined {
+  const ownPair = values.outboundDirectory.trim() !== "";
+  const invitationPair = invitation.locator.inboundPath !== undefined;
+  if (ownPair === invitationPair) return undefined;
+  return {
+    kind: ownPair ? "pair-against-one" : "one-against-pair",
+    refused: ownPair && !invitation.keepsFiles,
+    unfillable: locatorHasUnprefillableDirectory(invitation.locator),
+  };
+}
+
+/** `values` with the directory fields set to the ones the invitation names,
+ * every other field kept. */
+export function withLocatorDirectories(
+  values: SftpConnectionFormValues,
+  locator: SftpEndpointLocator,
+): SftpConnectionFormValues {
+  return { ...values, ...locatorDirectories(locator) };
 }
 
 /** The form fields an error can attach to. */

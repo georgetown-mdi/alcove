@@ -6,48 +6,77 @@ import { sanitizeForDisplay } from "@alcove/core";
 
 import styles from "@styles/app.module.css";
 
-import { SftpAuthoringForm } from "./SftpAuthoringForm";
+import {
+  DirectoriesMismatchWarning,
+  SftpAuthoringForm,
+} from "./SftpAuthoringForm";
+import {
+  EMPTY_SFTP_FORM,
+  sftpDirectoriesMismatch,
+  sftpFormFromLocator,
+  withLocatorDirectories,
+} from "./sftpConnectionForm";
 import { SftpCredentialWarnings } from "./SftpCredentialWarnings";
 import { sftpConnectionLabel } from "./sftpConnectionChoice";
-import { sftpFormFromLocator } from "./sftpConnectionForm";
 
+import type {
+  SftpConnectionFormValues,
+  SftpEndpointLocator,
+} from "./sftpConnectionForm";
 import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
-import type { SftpEndpointLocator } from "./sftpConnectionForm";
+
+/** The form's locator fields as an authored connection holds them; its
+ * credential is not readable, so an edit re-enters it. */
+function formFromConnection(
+  connection: SftpConnectionProjection,
+): SftpConnectionFormValues {
+  return {
+    ...EMPTY_SFTP_FORM,
+    host: connection.host,
+    port: connection.port !== undefined ? String(connection.port) : "",
+    remoteDirectory: connection.inboundPath ?? connection.path ?? "",
+    outboundDirectory: connection.outboundPath ?? "",
+  };
+}
 
 /**
- * The accept-side SFTP connection surface: the operator authors the connection to
- * the SFTP server the PARTNER named in the invitation, before the console can run
- * the accept. The partner-supplied locator (host/port/path) is shown read-only
- * and pre-fills the authoring request; the operator supplies the username, the
+ * The accept-side SFTP connection surface: the operator sets up their own
+ * connection, starting from the server and directories the PARTNER named in the
+ * invitation, before the console can run the accept. The host, port, and
+ * directories pre-fill an editable form, and what it saves is the connection the
+ * console passes to `alcove accept`; the operator supplies the username, the
  * required host-key fingerprint, and the credential -- none of which an
  * invitation can supply or override (an {@link SFTPEndpoint} is credential- and
  * fingerprint-free by construction, and {@link sftpFormFromLocator} reads only the
  * locator).
  *
  * Required control: the fingerprint is pinned BEFORE any credentialed connect,
- * so a partner who redirects to a host they control is refused before the
- * credential is sent. It is operator-supplied and required (the form and
- * `PUT /api/jobs/sftp` both reject a missing or malformed one), never sourced from
- * the invitation.
+ * so a server the operator did not expect is refused before the credential is
+ * sent. It is operator-supplied and required (the form and `PUT /api/jobs/sftp`
+ * both reject a missing or malformed one), never sourced from the invitation.
  *
- * States mirror the invite card minus the save-a-file alternative (the accept
- * transport is fixed by the invitation): an authored connection with edit and
- * clear controls, and the authoring prompt when none is set up yet.
+ * States mirror the invite card minus the save-a-file alternative: an authored
+ * connection with edit and clear controls, and the authoring prompt when none is
+ * set up yet. Where the authored directories cannot meet the invitation's, the
+ * authored state warns too, and its one click opens the form with the
+ * invitation's directories in place.
  */
 export function AcceptorSftpConnectionCard({
   locator,
+  invitationKeepsFiles,
   connection,
   retainFiles,
   onAuthored,
   onCleared,
 }: {
-  /** The partner-supplied SFTP locator from the accepted invitation's endpoint:
-   * where to connect, and nothing more. */
+  /** The partner-supplied SFTP locator from the accepted invitation's endpoint,
+   * its pair seen from this party's side: where to connect, and nothing more. */
   locator: SftpEndpointLocator;
-  /** The exchange's retain-mode choice, forwarded to the authoring form. An
-   * accept authors no outbound directory of its own -- the partner names the
-   * locator, and a split-directory endpoint is refused at review -- so it reaches
-   * no split-directory rule here. */
+  /** Whether the invitation keeps its exchange files, without which
+   * `alcove accept` refuses a pair of directories against its one. */
+  invitationKeepsFiles: boolean;
+  /** The exchange's retain-mode choice, forwarded to the authoring form for the
+   * rule that a separate outbound directory needs retain mode. */
   retainFiles: boolean;
   /** The effective connection: the operator-authored credential-free locator, or
    * null until the operator authors one. */
@@ -57,9 +86,13 @@ export function AcceptorSftpConnectionCard({
   /** The operator cleared the authored connection. */
   onCleared: () => void;
 }) {
-  const [formOpen, setFormOpen] = useState(false);
+  const [form, setForm] = useState<SftpConnectionFormValues>();
 
-  if (connection !== null && !formOpen)
+  if (connection !== null && form === undefined) {
+    const mismatch = sftpDirectoriesMismatch(
+      { outboundDirectory: connection.outboundPath ?? "" },
+      { locator, keepsFiles: invitationKeepsFiles },
+    );
     return (
       <Stack gap="xs" mt="xs">
         <Group gap="xs" align="center">
@@ -79,11 +112,25 @@ export function AcceptorSftpConnectionCard({
           the server against the fingerprint you gave and signs in then.
           Credentials stay on this machine.
         </Text>
+        {mismatch !== undefined && (
+          <DirectoriesMismatchWarning
+            mismatch={mismatch}
+            onUseInvitation={() =>
+              setForm(
+                withLocatorDirectories(formFromConnection(connection), locator),
+              )
+            }
+          />
+        )}
         <SftpCredentialWarnings
           warnings={connection.credentialWarnings ?? []}
         />
         <Group gap="sm">
-          <Button size="xs" variant="default" onClick={() => setFormOpen(true)}>
+          <Button
+            size="xs"
+            variant="default"
+            onClick={() => setForm(formFromConnection(connection))}
+          >
             Edit connection
           </Button>
           <Button size="xs" variant="subtle" color="error" onClick={onCleared}>
@@ -92,8 +139,9 @@ export function AcceptorSftpConnectionCard({
         </Group>
       </Stack>
     );
+  }
 
-  if (!formOpen)
+  if (form === undefined)
     return (
       <Stack gap="xs" mt="xs">
         <Text size="sm">
@@ -107,7 +155,7 @@ export function AcceptorSftpConnectionCard({
         <Button
           size="xs"
           style={{ alignSelf: "flex-start" }}
-          onClick={() => setFormOpen(true)}
+          onClick={() => setForm(sftpFormFromLocator(locator))}
         >
           Set up connection
         </Button>
@@ -116,16 +164,16 @@ export function AcceptorSftpConnectionCard({
 
   return (
     <SftpAuthoringForm
-      initial={sftpFormFromLocator(locator)}
+      initial={form}
       isEdit={connection !== null}
       retainFiles={retainFiles}
-      reviewLocator={locator}
+      invitation={{ locator, keepsFiles: invitationKeepsFiles }}
       probeCeremony="exchange"
       onAuthored={(authored) => {
-        setFormOpen(false);
+        setForm(undefined);
         onAuthored(authored);
       }}
-      onCancel={() => setFormOpen(false)}
+      onCancel={() => setForm(undefined)}
     />
   );
 }

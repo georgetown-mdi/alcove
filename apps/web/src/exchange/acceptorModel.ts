@@ -4,7 +4,6 @@ import {
   disclosedColumnNames,
   displayPartyIdentity,
   holdsPrivateKeyMaterial,
-  isBareSftpHost,
   summarizeInvitation,
 } from "@alcove/core";
 
@@ -526,25 +525,23 @@ type AcceptEndpoint = AcceptableInvitation["endpoint"];
  * pointing the operator at where it CAN run. */
 export const ACCEPT_UNSUPPORTED_TITLE = "This console cannot run this exchange";
 
-/** The accurate unsupported-accept copy for a console build, deciding runnability by
- * the endpoint's SHAPE rather than a channel kill-switch: a WebRTC accept needs a
- * coordination server address the console can hold; a split-directory SFTP
- * accept needs the command-line tool; and a file-drop accept needs the console's
- * own mounts to be the shape the invitation names. */
+/** The accurate unsupported-accept copy for a console build: a WebRTC accept
+ * needs a coordination server address the console can hold, and a file-drop
+ * accept needs a shared folder mounted on the console. */
 interface AcceptUnsupported {
   title: string;
   message: string;
 }
 
 /** Whether a file-drop endpoint holds the split inbound/outbound pair rather than
- * a single shared directory, matched against the console's own provisioning. A
+ * a single shared directory, compared with the console's own provisioning. A
  * file-drop accept takes its directories from the console's mounts, already
  * oriented from THIS party's side, never from the partner's endpoint locator --
  * so a split accept needs no mirror swap, only two mounts to run over.
  *
  * An endpoint naming no directory at all is treated as the single-shared-folder
- * shape and is admitted against a one-mount console: the locator only decides
- * which SHAPE the two sides agreed on, and no named pair is a shared folder. */
+ * shape: the locator only decides which SHAPE the two sides agreed on, and no
+ * named pair is a shared folder. */
 function isSplitDirectoryFiledrop(endpoint: AcceptEndpoint): boolean {
   return endpoint.channel === "filedrop" && endpoint.inboundPath !== undefined;
 }
@@ -561,30 +558,16 @@ interface AcceptRendezvous {
   problem?: string;
 }
 
-/** Whether an SFTP endpoint holds the inbound/outbound split the console does not
- * ACCEPT. The console authors a split of its own -- the operator names both
- * directories -- but an accept takes its directories from the partner's endpoint,
- * which states the pair from the INVITER's side and so has to be mirror-swapped;
- * that swap lives with the command-line tool, so a split-directory SFTP accept
- * belongs there. A single-directory SFTP endpoint (host plus an optional shared
- * `path`) is runnable here. */
-function isSplitDirectorySftp(endpoint: AcceptEndpoint): boolean {
-  return endpoint.channel === "sftp" && endpoint.inboundPath !== undefined;
-}
-
 /**
  * The unsupported-accept state for a console build, or undefined when the console
- * can run the accepted endpoint. Determined by the endpoint SHAPE and the
- * console's own rendezvous provisioning, not a static kill-switch: a runnable
- * console accept is a file-drop whose shape MATCHES the mounts (a single shared
- * directory against one mount, the inbound/outbound pair against a split pair),
- * or a single-directory SFTP endpoint. The caller consults this only on a
- * console build; off the console every admitted endpoint runs in the browser.
+ * can run the accepted endpoint: a WebRTC endpoint whose coordination server the
+ * console can reach, any SFTP endpoint, which the operator's own connection
+ * runs, and a file-drop endpoint on a console with a shared folder mounted. The
+ * caller consults this only on a console build; off the console every admitted
+ * endpoint runs in the browser.
  *
- * The shapes have to match in both directions: a split console cannot run a
- * single shared directory (no one folder to meet in), and a single-mount console
- * cannot run a split rendezvous (no second folder to write into). Either
- * mismatch names the mount to add or the invitation to ask for instead.
+ * A file-drop accept whose folders are not the kind the invitation names is not
+ * refused here: {@link acceptFoldersMismatch} warns of it.
  */
 export function acceptUnsupported(
   endpoint: AcceptEndpoint,
@@ -601,33 +584,10 @@ export function acceptUnsupported(
             "the Alcove web app's.",
         }
       : undefined;
-  // An SFTP accept connects to the partner-named server (no rendezvous mount), so
-  // it needs no `JOB_RENDEZVOUS_DIR`; only the split-directory shape and a
-  // non-bare host are refused, the file-sync siblings of the file-drop split gate
-  // below.
-  if (endpoint.channel === "sftp") {
-    if (isSplitDirectorySftp(endpoint))
-      return {
-        title: ACCEPT_UNSUPPORTED_TITLE,
-        message:
-          "This invitation uses separate inbound and outbound directories, which " +
-          "this console does not run. Accept it with the Alcove command-line " +
-          "tool instead.",
-      };
-    // The partner authored the host; the accept form shows it read-only, so a host
-    // that is not a bare address (a URL, a path, or whitespace) could never be
-    // corrected here and would silently fail the Save-time host check. Refuse it at
-    // review, where the operator meets a clear block, rather than at a dead Save.
-    if (!isBareSftpHost(endpoint.host))
-      return {
-        title: ACCEPT_UNSUPPORTED_TITLE,
-        message:
-          "This invitation names an SFTP host that is not a plain address (it " +
-          "contains a URL, path, or whitespace). Accept it with the Alcove " +
-          "command-line tool instead.",
-      };
-    return undefined;
-  }
+  // An SFTP accept runs on the connection the operator sets up, which the
+  // invitation only pre-fills, so it needs no `JOB_RENDEZVOUS_DIR` and no
+  // shape of the invitation's.
+  if (endpoint.channel === "sftp") return undefined;
   const split = isSplitDirectoryFiledrop(endpoint);
   if (!rendezvous.configured)
     return {
@@ -647,23 +607,51 @@ export function acceptUnsupported(
             "shared folder configured. Set JOB_RENDEZVOUS_DIR to a folder both " +
             "parties can reach and reload."),
     };
+  return undefined;
+}
+
+/** The title of {@link acceptFoldersMismatch}'s warning. */
+export const ACCEPT_FOLDERS_MISMATCH_TITLE =
+  "This console's folders cannot meet your partner's";
+
+/**
+ * The warning for a console file-drop accept whose mounted folders are not the
+ * kind the invitation names, or undefined where they are: one shared folder
+ * cannot meet a partner who reads from one folder and writes to another, nor
+ * two folders a partner using one. The accept still runs on the console's own
+ * folders; the warning names the mount or the invitation that would meet. Two
+ * folders against one are refused by `alcove accept` unless the invitation
+ * keeps its exchange files (`inviterRetainsFiles`), and the warning says so.
+ */
+export function acceptFoldersMismatch(
+  endpoint: AcceptEndpoint,
+  rendezvous: AcceptRendezvous,
+  inviterRetainsFiles: boolean,
+): AcceptUnsupported | undefined {
+  if (endpoint.channel !== "filedrop" || !rendezvous.configured)
+    return undefined;
+  const split = isSplitDirectoryFiledrop(endpoint);
   if (split && rendezvous.split !== true)
     return {
-      title: ACCEPT_UNSUPPORTED_TITLE,
+      title: ACCEPT_FOLDERS_MISMATCH_TITLE,
       message:
-        "This invitation runs over separate inbound and outbound folders, but this " +
-        "console is mounted with a single shared folder. Mount the second " +
-        "folder and set JOB_RENDEZVOUS_OUTBOUND_DIR to it, then reload, or ask " +
-        "your partner for an invitation over one shared folder instead.",
+        "Your partner reads from one folder and writes to another, and this " +
+        "console has one shared folder. Mount the second folder and set " +
+        "JOB_RENDEZVOUS_OUTBOUND_DIR to it, then reload, or ask your partner " +
+        "for an invitation over one shared folder.",
     };
   if (!split && rendezvous.split === true)
     return {
-      title: ACCEPT_UNSUPPORTED_TITLE,
-      message:
-        "This invitation runs over one shared folder, but this console is " +
-        "mounted with separate inbound and outbound folders and has no single " +
-        "shared folder to use. Ask your partner for an invitation over separate " +
-        "inbound and outbound folders instead.",
+      title: ACCEPT_FOLDERS_MISMATCH_TITLE,
+      message: inviterRetainsFiles
+        ? "Your partner uses one folder for both directions, and this " +
+          "console has separate inbound and outbound folders. Ask your " +
+          "partner for an invitation over separate folders."
+        : "Your partner uses one folder for both directions and does not " +
+          "keep its exchange files, so starting on this console's separate " +
+          "inbound and outbound folders will be refused. Unset " +
+          "JOB_RENDEZVOUS_OUTBOUND_DIR and reload to use one shared folder, " +
+          "or ask your partner for an invitation over separate folders.",
     };
   return undefined;
 }

@@ -32,7 +32,10 @@ import {
   buildAuthoringRequest,
   hostPasted,
   hostTyped,
+  sftpDirectoriesMismatch,
+  sftpFieldsBlankedByPrefill,
   sftpFormError,
+  withLocatorDirectories,
 } from "./sftpConnectionForm";
 import { SecretsFilePicker } from "./SecretsFilePicker";
 
@@ -42,8 +45,9 @@ import type {
   ProbeSftpHostKeyResult,
 } from "@psi/jobClient/sftpAuthoringClient";
 import type {
+  SftpAcceptInvitation,
   SftpConnectionFormValues,
-  SftpEndpointLocator,
+  SftpDirectoriesMismatch,
   SftpFormField,
 } from "./sftpConnectionForm";
 import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
@@ -64,16 +68,18 @@ export type ProbeCeremony = "exchange" | "direct";
  * ({@link AcceptorSftpConnectionCard}). It drives `PUT /api/jobs/sftp` from a
  * credential source.
  *
- * When `reviewLocator` is supplied (the accept side), the host, port, and remote
- * directory are PARTNER-SUPPLIED: they render as a read-only review block, and
- * no invitation field can ever flow into the username, credential, or
+ * When `invitation` is supplied (the accept side), the host, port, and
+ * directories start from the partner's invitation and stay editable: what the
+ * form saves is the connection the exchange uses. Where its directories cannot
+ * meet the invitation's, a warning offers the invitation's directories in one
+ * click. No invitation field can ever flow into the username, credential, or
  * fingerprint -- the operator's fields start empty regardless.
  */
 export function SftpAuthoringForm({
   initial,
   isEdit,
   retainFiles,
-  reviewLocator,
+  invitation,
   probeCeremony = "exchange",
   directExchange = false,
   onAuthored,
@@ -88,10 +94,9 @@ export function SftpAuthoringForm({
    * precondition: a separate outbound directory requires retain mode, and the
    * operator can flip that toggle without leaving this form. */
   retainFiles: boolean;
-  /** The partner-supplied locator (accept side): when present, host/port/path are
-   * shown read-only and the operator authors only username, fingerprint, and
-   * credential. Undefined on the invite side, where every field is editable. */
-  reviewLocator?: SftpEndpointLocator;
+  /** The accepted invitation (accept side), whose directories the warning
+   * compares against and its one click restores. Undefined on the invite side. */
+  invitation?: SftpAcceptInvitation;
   /** The host-key confirmation ceremony the probe presents (default `exchange`). */
   probeCeremony?: ProbeCeremony;
   /** Hold the connection to what a direct exchange's command line can state:
@@ -106,12 +111,16 @@ export function SftpAuthoringForm({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string>();
+  // Bumped when the invitation's directories replace the operator's, so the
+  // outbound field's disclosure opens or closes to match its new value.
+  const [directoriesSet, setDirectoriesSet] = useState(0);
 
   // Revealing the form leaves keyboard focus on document.body; send it to the
-  // first editable field so a keyboard or screen-reader user lands in the form,
-  // matching the console's heading-focus discipline. On the accept side the host
-  // is read-only, so the username field is first.
+  // first field to fill so a keyboard or screen-reader user lands in the form,
+  // matching the console's heading-focus discipline. On the accept side a
+  // pre-filled server leaves the username first.
   const firstFieldRef = useRef<HTMLInputElement>(null);
+  const usernameFirst = invitation !== undefined && initial.host.trim() !== "";
   useEffect(() => {
     firstFieldRef.current?.focus();
   }, []);
@@ -120,11 +129,14 @@ export function SftpAuthoringForm({
   // or screen-reader user lands back on the pin they just set.
   const fingerprintRef = useRef<HTMLInputElement>(null);
 
-  // Where the probe reads from: the partner-named locator on the accept side (so
-  // the probe is enabled immediately), otherwise the operator's own host/port
-  // fields once they are a bare host and a valid port. A stale target must never
-  // fill a pin, so the probe clears a presented result when this changes.
-  const probeTarget = probeTargetOf(values, reviewLocator);
+  // Where the probe reads from: the operator's own host/port fields once they
+  // are a bare host and a valid port. A stale target must never fill a pin, so
+  // the probe clears a presented result when this changes.
+  const probeTarget = probeTargetOf(values);
+  const directoriesMismatch =
+    invitation === undefined
+      ? undefined
+      : sftpDirectoriesMismatch(values, invitation);
 
   const error = sftpFormError(values, retainFiles, directExchange);
   // A cleared paste is reported at once: the operator just watched the field
@@ -175,32 +187,39 @@ export function SftpAuthoringForm({
           stored in the browser.
         </Text>
       )}
-      {reviewLocator !== undefined ? (
-        <PartnerLocatorReview locator={reviewLocator} />
-      ) : (
-        <TextInput
-          ref={firstFieldRef}
-          label="SFTP server address"
-          description="The host you connect to. You can paste an sftp://user@host/path address and it will be split for you."
-          required
-          classNames={{ input: styles.mono }}
-          value={values.host}
-          error={fieldError("host")}
-          errorProps={{ role: "alert" }}
-          onChange={(event) => {
-            const typed = event.currentTarget.value;
-            setValues((current) => hostTyped(current, typed));
-          }}
-          onPaste={(event) => {
-            const pasted = event.clipboardData.getData("text");
-            if (hostPasted(values, pasted) === undefined) return;
-            event.preventDefault();
-            setValues((current) => hostPasted(current, pasted) ?? current);
-          }}
-        />
+      {invitation !== undefined && !isEdit && (
+        <Text size="sm" c="dimmed">
+          The server and directory start as your partner&apos;s invitation names
+          them. Change any that differ for your account: the exchange uses what
+          you save.
+          {sftpFieldsBlankedByPrefill(invitation.locator).some(
+            (field) => initial[field].trim() === "",
+          ) &&
+            " A field left blank holds a character this form does not fill in; type it from the invitation your partner sent."}
+        </Text>
       )}
       <TextInput
-        ref={reviewLocator !== undefined ? firstFieldRef : undefined}
+        ref={usernameFirst ? undefined : firstFieldRef}
+        label="SFTP server address"
+        description="The host you connect to. You can paste an sftp://user@host/path address and it will be split for you."
+        required
+        classNames={{ input: styles.mono }}
+        value={values.host}
+        error={fieldError("host")}
+        errorProps={{ role: "alert" }}
+        onChange={(event) => {
+          const typed = event.currentTarget.value;
+          setValues((current) => hostTyped(current, typed));
+        }}
+        onPaste={(event) => {
+          const pasted = event.clipboardData.getData("text");
+          if (hostPasted(values, pasted) === undefined) return;
+          event.preventDefault();
+          setValues((current) => hostPasted(current, pasted) ?? current);
+        }}
+      />
+      <TextInput
+        ref={usernameFirst ? firstFieldRef : undefined}
         label="Username"
         description="The account you sign in as on the SFTP server."
         required
@@ -211,33 +230,42 @@ export function SftpAuthoringForm({
         errorProps={{ role: "alert" }}
         onChange={(event) => update({ username: event.currentTarget.value })}
       />
-      {reviewLocator === undefined && (
-        <>
-          <TextInput
-            label={
-              values.outboundDirectory.trim() === ""
-                ? "Remote directory"
-                : "Inbound directory"
-            }
-            description={
-              values.outboundDirectory.trim() === ""
-                ? "Optional. The directory on the server both parties exchange through."
-                : "The directory on the server your partner writes to and you read from."
-            }
-            classNames={{ input: styles.mono }}
-            value={values.remoteDirectory}
-            error={fieldError("remoteDirectory")}
-            errorProps={{ role: "alert" }}
-            onChange={(event) =>
-              update({ remoteDirectory: event.currentTarget.value })
-            }
-          />
-          <SplitDirectoryField
-            value={values.outboundDirectory}
-            error={fieldError("outboundDirectory")}
-            onChange={(outboundDirectory) => update({ outboundDirectory })}
-          />
-        </>
+      <TextInput
+        label={
+          values.outboundDirectory.trim() === ""
+            ? "Remote directory"
+            : "Inbound directory"
+        }
+        description={
+          values.outboundDirectory.trim() === ""
+            ? "Optional. The directory on the server both parties exchange through."
+            : "The directory on the server your partner writes to and you read from."
+        }
+        classNames={{ input: styles.mono }}
+        value={values.remoteDirectory}
+        error={fieldError("remoteDirectory")}
+        errorProps={{ role: "alert" }}
+        onChange={(event) =>
+          update({ remoteDirectory: event.currentTarget.value })
+        }
+      />
+      <SplitDirectoryField
+        key={directoriesSet}
+        value={values.outboundDirectory}
+        error={fieldError("outboundDirectory")}
+        onChange={(outboundDirectory) => update({ outboundDirectory })}
+      />
+      {invitation !== undefined && directoriesMismatch !== undefined && (
+        <DirectoriesMismatchWarning
+          mismatch={directoriesMismatch}
+          onUseInvitation={() => {
+            setValues((current) =>
+              withLocatorDirectories(current, invitation.locator),
+            );
+            setSubmitError(undefined);
+            setDirectoriesSet((count) => count + 1);
+          }}
+        />
       )}
       <TextInput
         ref={fingerprintRef}
@@ -279,30 +307,28 @@ export function SftpAuthoringForm({
         onChange={update}
       />
 
-      {reviewLocator === undefined && (
-        <div>
-          <Button
-            variant="subtle"
-            size="compact-sm"
-            onClick={() => setAdvancedOpen((open) => !open)}
-            aria-expanded={advancedOpen}
-          >
-            {advancedOpen ? "Hide advanced" : "Advanced"}
-          </Button>
-          <Collapse expanded={advancedOpen}>
-            <TextInput
-              label="Port"
-              description="Optional. Defaults to 22."
-              classNames={{ input: styles.mono }}
-              value={values.port}
-              error={fieldError("port")}
-              errorProps={{ role: "alert" }}
-              onChange={(event) => update({ port: event.currentTarget.value })}
-              mt="xs"
-            />
-          </Collapse>
-        </div>
-      )}
+      <div>
+        <Button
+          variant="subtle"
+          size="compact-sm"
+          onClick={() => setAdvancedOpen((open) => !open)}
+          aria-expanded={advancedOpen}
+        >
+          {advancedOpen ? "Hide advanced" : "Advanced"}
+        </Button>
+        <Collapse expanded={advancedOpen}>
+          <TextInput
+            label="Port"
+            description="Optional. Defaults to 22."
+            classNames={{ input: styles.mono }}
+            value={values.port}
+            error={fieldError("port")}
+            errorProps={{ role: "alert" }}
+            onChange={(event) => update({ port: event.currentTarget.value })}
+            mt="xs"
+          />
+        </Collapse>
+      </div>
 
       {submitError !== undefined && (
         <Alert
@@ -327,34 +353,68 @@ export function SftpAuthoringForm({
   );
 }
 
-/** The partner-supplied locator, shown read-only on the accept side so the
- * operator confirms WHERE the exchange connects without being able to retype it
- * into a credential or fingerprint. Every partner-controlled part is sanitized for
- * display, like every other partner-string surface in the accept flow. */
-function PartnerLocatorReview({ locator }: { locator: SftpEndpointLocator }) {
-  const port = locator.port !== undefined ? `:${locator.port}` : "";
-  const address = sanitizeForDisplay(`${locator.host}${port}`);
+/** The title of {@link DirectoriesMismatchWarning}. */
+export const SFTP_DIRECTORIES_MISMATCH_TITLE =
+  "Your directories cannot meet your partner's";
+
+/** What {@link DirectoriesMismatchWarning} says for a mismatch. */
+export function sftpDirectoriesMismatchMessage(
+  mismatch: SftpDirectoriesMismatch,
+): string {
+  if (mismatch.kind === "one-against-pair")
+    return mismatch.unfillable
+      ? "Your partner reads from one directory and writes to another, so one " +
+          "directory for both cannot meet theirs. A directory in the " +
+          "invitation has a character this form does not fill in, so type " +
+          "your inbound and outbound directories yourself."
+      : "Your partner reads from one directory and writes to another, so one " +
+          "directory for both cannot meet theirs.";
+  if (mismatch.refused)
+    return mismatch.unfillable
+      ? "Your partner uses one directory for both directions and does not " +
+          "keep its exchange files, so starting with separate inbound and " +
+          "outbound directories will be refused. Use one directory for both. " +
+          "The invitation's directory has a character this form does not " +
+          "fill in, so type it yourself."
+      : "Your partner uses one directory for both directions and does not " +
+          "keep its exchange files, so starting with separate inbound and " +
+          "outbound directories will be refused. Use the invitation's " +
+          "directory, or one directory of yours for both.";
+  return mismatch.unfillable
+    ? "Your partner uses one directory for both directions, so separate " +
+        "inbound and outbound directories cannot meet theirs. The " +
+        "invitation's directory has a character this form does not fill in, " +
+        "so type it yourself."
+    : "Your partner uses one directory for both directions, so separate " +
+        "inbound and outbound directories cannot meet theirs.";
+}
+
+/**
+ * The accept side's warning where this party's SFTP directories are not the
+ * kind the invitation names, with the one click that puts the invitation's
+ * directories in their place where the form can fill them. It warns and
+ * changes nothing until pressed.
+ */
+export function DirectoriesMismatchWarning({
+  mismatch,
+  onUseInvitation,
+}: {
+  mismatch: SftpDirectoriesMismatch;
+  onUseInvitation: () => void;
+}) {
   return (
     <Alert
-      color="info"
-      classNames={{ body: styles.wrapLongText }}
+      color="warn"
       icon={<IconAlertCircle aria-hidden />}
-      title="Your partner's SFTP server"
+      title={SFTP_DIRECTORIES_MISMATCH_TITLE}
     >
-      <Text size="sm">
-        Your partner named this server in the invitation. Confirm it is where
-        you expect to connect; sign in with your own account below.
-      </Text>
-      <Text size="sm" mt={4}>
-        Address: <span className={styles.mono}>{address}</span>
-      </Text>
-      {locator.path !== undefined && (
-        <Text size="sm">
-          Remote directory:{" "}
-          <span className={styles.mono}>
-            {sanitizeForDisplay(locator.path)}
-          </span>
-        </Text>
+      <Text size="sm">{sftpDirectoriesMismatchMessage(mismatch)}</Text>
+      {!mismatch.unfillable && (
+        <Button size="xs" variant="default" mt="xs" onClick={onUseInvitation}>
+          {mismatch.kind === "one-against-pair"
+            ? "Use the invitation's directories"
+            : "Use the invitation's directory"}
+        </Button>
       )}
     </Alert>
   );
@@ -656,20 +716,16 @@ function CredentialField({
 }
 
 /**
- * Where the host-key probe reads from, and whether it is ready. On the accept side
- * the partner-named locator is used verbatim (always ready). On the invite/direct
- * side the operator's own fields are used, enabled only once the host is a bare
- * address and the port (if any) parses -- with a reason otherwise, so the operator
- * knows what to fill first.
+ * Where the host-key probe reads from, and whether it is ready: the operator's
+ * own fields, enabled only once the host is a bare address and the port (if
+ * any) parses -- with a reason otherwise, so the operator knows what to fill
+ * first.
  */
-function probeTargetOf(
-  values: SftpConnectionFormValues,
-  reviewLocator: SftpEndpointLocator | undefined,
-): { host?: string; port?: number; disabledReason?: string } {
-  if (reviewLocator !== undefined)
-    return reviewLocator.port !== undefined
-      ? { host: reviewLocator.host, port: reviewLocator.port }
-      : { host: reviewLocator.host };
+function probeTargetOf(values: SftpConnectionFormValues): {
+  host?: string;
+  port?: number;
+  disabledReason?: string;
+} {
   const host = values.host.trim();
   if (host === "") return { disabledReason: "Enter the server address first." };
   if (!isBareSftpHost(host))

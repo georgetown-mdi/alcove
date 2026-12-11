@@ -44,6 +44,8 @@ import {
   SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT,
   splitRendezvousRetainProblem,
 } from "@console/filedropRendezvousChoice";
+import { SPLIT_DIRECTORY_RETAIN_REQUIREMENT } from "@console/sftpConnectionForm";
+import { splitDirectoryRetainProblem } from "@console/sftpConnectionChoice";
 
 import {
   RECEIPTS_DEFAULT,
@@ -894,6 +896,36 @@ describe("acceptor launch gates", () => {
         },
       ),
     ).toBe(SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT);
+  });
+
+  test("a saved split SFTP connection with retain turned off afterwards disables launch", () => {
+    // The accept's connection card saves a pair under retain mode, and the
+    // file-handling card stays editable after, so the launch gate re-checks it.
+    expect(
+      acceptorLaunchBlockedReason(
+        satisfiableVerdict,
+        satisfiable.editorState,
+        nameTerms,
+        {
+          offline: false,
+          deduplicatePairRefused: false,
+          deduplicateChangedAfterConsent: false,
+          connectionBlocked: false,
+          exchangeFilesBlocked: false,
+          connectionTuningBlocked: false,
+          runDiagnosticsBlocked: false,
+          receiptsBlocked: false,
+          splitDirectoryProblem: splitDirectoryRetainProblem(
+            {
+              host: "sftp.example.gov",
+              inboundPath: "/exchange/from-partner",
+              outboundPath: "/exchange/to-partner",
+            },
+            false,
+          ),
+        },
+      ),
+    ).toBe(SPLIT_DIRECTORY_RETAIN_REQUIREMENT);
   });
 
   test("a refused file-handling combination disables launch and names those settings", () => {
