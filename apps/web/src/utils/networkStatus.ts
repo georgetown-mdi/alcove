@@ -1,12 +1,16 @@
 /**
- * The browser's own connectivity signal, as a subscribable store.
+ * The browser's own connectivity signal, and a second store that also counts
+ * what requests to this page's own server found.
  *
- * Only ONE direction of `navigator.onLine` is trustworthy. `false` means the
- * browser has no network interface it could reach anything through, so a request
- * cannot succeed; `true` means only that an interface exists, not that the
- * origin, the peer-coordination server, or the partner is reachable. Everything
- * built on this store therefore states the offline case and stays silent
- * otherwise -- it is never used to claim an exchange will work.
+ * Only the `false` direction of `navigator.onLine` is trustworthy. `false` means
+ * the browser has no network interface it could reach anything through, so a
+ * request cannot succeed; `true` means only that an interface exists, not that
+ * the origin, the peer-coordination server, or the partner is reachable. Safari
+ * keeps it `true` with the network off and fires no `offline` event, so a
+ * request that fails with a network error is the offline signal there
+ * ({@link isOnlineByRequests}). Everything built on either store states the
+ * offline case and stays silent otherwise -- it is never used to claim an
+ * exchange will work.
  */
 
 /** Whether the browser reports a usable network interface. `true` outside a
@@ -94,5 +98,77 @@ export function subscribeOnlineByRequests(listener: () => void): () => void {
   return () => {
     requestReachListeners.delete(listener);
     unsubscribeBrowser();
+  };
+}
+
+/** One {@link requestOwnOrigin}, recorded: whether a run may start. With the
+ * browser reporting no network it makes no request; a timeout lets the run
+ * start and report its own failure. */
+export async function ownOriginAllowsRun(): Promise<boolean> {
+  if (!isOnline()) return false;
+  const reach = await requestOwnOrigin();
+  if (reach !== "noAnswer") recordNetworkReached(reach === "reached");
+  return reach !== "networkError";
+}
+
+/** How often {@link watchOwnOrigin} asks while the page is visible: a working
+ * value, not a measured one, and open to change. */
+export const OWN_ORIGIN_WATCH_INTERVAL_MS = 15_000;
+
+let ownOriginWatchers = 0;
+let stopOwnOriginWatch: (() => void) | undefined;
+
+/**
+ * Keep {@link isOnlineByRequests} current while the page is visible: one
+ * {@link requestOwnOrigin} at once, then every
+ * {@link OWN_ORIGIN_WATCH_INTERVAL_MS}, and at once again when the page becomes
+ * visible or the window regains focus. Callers share one timer; returns the
+ * release, and the last release stops it.
+ */
+export function watchOwnOrigin(): () => void {
+  if (ownOriginWatchers === 0) stopOwnOriginWatch = startOwnOriginWatch();
+  ownOriginWatchers += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    ownOriginWatchers -= 1;
+    if (ownOriginWatchers > 0) return;
+    stopOwnOriginWatch?.();
+    stopOwnOriginWatch = undefined;
+  };
+}
+
+function startOwnOriginWatch(): () => void {
+  let stopped = false;
+  let inFlight = false;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const requestNow = () => {
+    if (stopped || inFlight || !isOnline()) return;
+    inFlight = true;
+    void requestOwnOrigin().then((reach) => {
+      inFlight = false;
+      if (!stopped && reach !== "noAnswer")
+        recordNetworkReached(reach === "reached");
+    });
+  };
+  const followVisibility = () => {
+    clearInterval(timer);
+    timer = undefined;
+    if (document.visibilityState !== "visible") return;
+    requestNow();
+    timer = setInterval(requestNow, OWN_ORIGIN_WATCH_INTERVAL_MS);
+  };
+  const clearOnOnline = () => recordNetworkReached(true);
+  document.addEventListener("visibilitychange", followVisibility);
+  window.addEventListener("focus", followVisibility);
+  window.addEventListener("online", clearOnOnline);
+  followVisibility();
+  return () => {
+    stopped = true;
+    clearInterval(timer);
+    document.removeEventListener("visibilitychange", followVisibility);
+    window.removeEventListener("focus", followVisibility);
+    window.removeEventListener("online", clearOnOnline);
   };
 }

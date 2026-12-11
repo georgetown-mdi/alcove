@@ -10,6 +10,11 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import {
+  OWN_ORIGIN_PROBE_PATH,
+  OWN_ORIGIN_WATCH_INTERVAL_MS,
+  recordNetworkReached,
+} from "@utils/networkStatus";
+import {
   clearManagedExchanges,
   createManagedExchange,
 } from "@psi/managed/managedExchangeStore";
@@ -17,7 +22,6 @@ import { AppShellStatus } from "@components/AppShellStatus";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { SavedExchanges } from "@recurring/SavedExchanges";
 import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
-import { recordNetworkReached } from "@utils/networkStatus";
 
 import { restoreConnectivity, setConnectivity } from "./connectivity";
 import { createAppMount } from "./renderApp";
@@ -41,6 +45,16 @@ vi.mock("@tanstack/react-router", async () =>
 vi.mock("@psi/transport/rendezvous", async () =>
   (await import("./moduleMocks")).rendezvousMock(),
 );
+
+// A run that starts stays live and dials no partner; the count is what a press
+// test reads.
+const runDriver = vi.hoisted(() => ({ starts: 0 }));
+vi.mock("@psi/managed/managedRunDriver", () => ({
+  runManagedExchangeInBrowser: () => {
+    runDriver.starts += 1;
+    return new Promise(() => undefined);
+  },
+}));
 
 const linkageTerms = getDefaultLinkageTerms("County Health Dept");
 
@@ -188,30 +202,106 @@ describe("the run action with no network", () => {
       .element(page.getByText(/This device is offline/))
       .not.toBeInTheDocument();
   });
+});
 
-  test("is held back and says why when a request fails while the browser reports a network, and comes back when one reaches it", async () => {
+// Safari's condition: `navigator.onLine` stays true with the network off, and a
+// request to the page's own server fails with a network error.
+describe("the run action while the browser reports a network no request reaches", () => {
+  const ownOrigin = { reaches: false };
+  const realFetch = window.fetch.bind(window);
+
+  beforeEach(() => {
+    ownOrigin.reaches = false;
+    runDriver.starts = 0;
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    vi.stubGlobal(
+      "fetch",
+      (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        if (input !== OWN_ORIGIN_PROBE_PATH) return realFetch(input, init);
+        return ownOrigin.reaches
+          ? Promise.resolve(new Response("User-agent: *"))
+          : Promise.reject(new TypeError("Load failed"));
+      },
+    );
+    setConnectivity(true);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  const runButton = () => page.getByRole("button", { name: "Run exchange" });
+  const offlineSentence = () => page.getByText(/This device is offline/);
+
+  test.each([
+    {
+      channel: "sftp",
+      exchange: () =>
+        newExchange({
+          exchangeFile: composeManagedExchangeFile({
+            connection: {
+              channel: "sftp",
+              server: {
+                host: "sftp.example.org",
+                path: "/exchange",
+                username: "riverbend",
+              },
+            },
+            linkageTerms,
+          }),
+          side: "acceptor",
+          sftpRelayUrl: "wss://relay.example.org/sftp",
+        }),
+    },
+    { channel: "webrtc", exchange: () => newExchange() },
+  ])(
+    "on a $channel exchange, with no readiness check, is held by the background request until one reaches",
+    async ({ exchange }) => {
+      const created = await createManagedExchange({
+        ...exchange(),
+        workingDirectoryHandle: await workingFolder(),
+      });
+
+      app.render(createElement(ManagedRunSurface, { id: created.id }));
+
+      await expect.element(runButton()).toBeDisabled();
+      await expect.element(offlineSentence()).toBeInTheDocument();
+
+      ownOrigin.reaches = true;
+      await vi.advanceTimersByTimeAsync(OWN_ORIGIN_WATCH_INTERVAL_MS);
+
+      await expect.element(runButton()).toBeEnabled();
+      await expect.element(offlineSentence()).not.toBeInTheDocument();
+    },
+  );
+
+  test("a press whose request fails starts no run and says why; a press whose request reaches starts it", async () => {
+    ownOrigin.reaches = true;
     const created = await createManagedExchange(
       newExchange({ workingDirectoryHandle: await workingFolder() }),
     );
-    setConnectivity(true);
-
     app.render(createElement(ManagedRunSurface, { id: created.id }));
+    await expect.element(runButton()).toBeEnabled();
 
-    const runButton = page.getByRole("button", { name: "Run exchange" });
-    await expect.element(runButton).toBeEnabled();
+    ownOrigin.reaches = false;
+    await runButton().click();
 
-    recordNetworkReached(false);
-
-    await expect.element(runButton).toBeDisabled();
+    await expect.element(offlineSentence()).toBeInTheDocument();
+    await expect.element(runButton()).toBeDisabled();
+    expect(runDriver.starts).toBe(0);
     await expect
-      .element(page.getByText(/This device is offline/))
-      .toBeInTheDocument();
-
-    recordNetworkReached(true);
-
-    await expect.element(runButton).toBeEnabled();
-    await expect
-      .element(page.getByText(/This device is offline/))
+      .element(page.getByText(/Connecting to your partner/))
       .not.toBeInTheDocument();
+
+    ownOrigin.reaches = true;
+    window.dispatchEvent(new Event("focus"));
+    await expect.element(runButton()).toBeEnabled();
+    await runButton().click();
+
+    await expect
+      .element(page.getByText(/Connecting to your partner/))
+      .toBeInTheDocument();
+    await vi.waitFor(() => expect(runDriver.starts).toBe(1));
   });
 });

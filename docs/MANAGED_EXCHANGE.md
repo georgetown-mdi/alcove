@@ -260,10 +260,8 @@ A scheduled exchange's page has a **Keep it running** section:
   the exchange saved, the one its runs use. Where a run would refuse that
   address, it says so and contacts no server.
   Where that server does not answer, the check asks this app's own server for
-  one small file. If that request also fails, it reports this computer offline,
-  and **Run exchange** is held with the offline reason until a later check
-  reaches the network: Safari keeps reporting a network with the Wi-Fi off, so
-  this is how the page learns it is offline there.
+  one small file. If that request also fails, it reports this computer offline
+  ([What works with no network](#what-works-with-no-network)).
   An exchange that runs over SFTP reaches no coordination server, so its check
   has no such line; it shows one only when this computer is offline.
   It starts no run, does not contact the partner or test the relay, and changes
@@ -279,6 +277,13 @@ whole length, to reach your partner's browser, an agreed server, or a shared
 folder, while your partner runs their side at the same time. The quick path's
 entries stay open, since reading an invitation and writing an exchange file for
 the command line reach no partner.
+
+Safari keeps reporting a network with the Wi-Fi off, so an exchange's page also
+asks this app's own server for one small file, `/robots.txt`, sending no data:
+when **Run exchange** is pressed, every 15 seconds while the page is visible, and
+at once when the page comes back into view. When that request fails, **Run
+exchange** is held with the offline reason, and the pressed run does not start.
+The next request that gets through releases the hold.
 
 Every screen is cached each time the app loads with a connection, so all of them
 open offline afterwards. A screen whose code is still missing says so: open it
