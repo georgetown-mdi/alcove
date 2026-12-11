@@ -161,7 +161,7 @@ The relay opens its own TCP connection to the server for each browser party, so 
 Three settings make a deployment:
 
 - **The target.** `--target host:port` names the SFTP server as the relay's host reaches it. Every connection goes there, and nothing a browser sends changes it. A second SFTP server needs a second relay.
-- **The allowlist.** `--allowed-origin` names the origin of a web application whose pages may use the relay, once for each, such as `https://alcove.example.org`; for a browser party on the project's hosted web app, `https://psi.data-bridge.org`. An upgrade from any other origin, or with none, is refused before the relay opens a connection to the server. The relay refuses to start on an entry not written as a browser sends it, and names the form it expects.
+- **The allowlist.** `--allowed-origin` names the origin of a web application whose pages may use the relay, once for each, such as `https://alcove.example.org`; for a browser party on the project's hosted web app, the origin that party opens it at: `https://psi.data-bridge.org` for the public deployment. An upgrade from any other origin, or with none, is refused before the relay opens a connection to the server. The relay refuses to start on an entry not written as a browser sends it, and names the form it expects.
 - **TLS in front.** The relay terminates no TLS. Put it behind a reverse proxy that does, on 443, so a browser dials `wss://`.
 
 Each release publishes the image at `docker.io/gumdi/alcove-sftp-relay` and `ghcr.io/georgetown-mdi/alcove-sftp-relay`, the same image under the same digest, signed and attested like the Alcove images. The command below names the Docker Hub copy; if your network cannot reach Docker Hub, use the ghcr.io name instead. Verify the version you pull with the commands in [RELEASES.md](RELEASES.md#sftp-relay-image), then run it with the two settings:
@@ -201,14 +201,14 @@ The relay's container needs to reach the SFTP server and nothing else; [Restrict
 
 ### What the SFTP server must accept from a browser
 
-The browser's SSH client offers fewer algorithms than the command line app. The server must offer at least one of each:
+The browser's SSH client offers fewer algorithms than the command line app. It offers these:
 
 - **Key exchange:** `ecdh-sha2-nistp256`, `ecdh-sha2-nistp384`, or `ecdh-sha2-nistp521`. A server offering only `curve25519-sha256` or a Diffie-Hellman group cannot take a browser party.
 - **Host key:** `ssh-ed25519`; `ecdsa-sha2-nistp256`, `-nistp384`, or `-nistp521`; or an RSA key signing with `rsa-sha2-512` or `rsa-sha2-256`.
 - **Cipher:** `aes256-gcm@openssh.com` or `aes256-ctr`.
 - **Message authentication:** HMAC-SHA-512 or HMAC-SHA-256, in either the plain or the `-etm@openssh.com` form.
 
-A server that offers none in one of these lists ends the run before sign-in. The lists and how each was verified are in [COMPLIANCE.md](COMPLIANCE.md#cryptographic-algorithm-inventory).
+A server that offers none of these key exchanges, or none of these ciphers, ends the run before sign-in. The lists and how each was verified are in [COMPLIANCE.md](COMPLIANCE.md#cryptographic-algorithm-inventory).
 
 The browser signs in one of two ways, so the account must accept the one each run uses:
 

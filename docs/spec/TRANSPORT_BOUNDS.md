@@ -245,7 +245,7 @@ It sends no packet declaring more than **262,144 bytes** (`SFTP_MAX_OUTBOUND_PAC
 ## Browser SFTP transport bounds
 
 The web app's SFTP file transport (`apps/web/src/psi/transport/browserSsh/browserSftpTransport.ts`) runs a file-sync connection over the SFTP client above.
-The hosted web app's SFTP runs load it on demand through the run connection (`apps/web/src/psi/transport/sftpRunConnection.ts`): a one-off run on either seat (`apps/web/src/exchange/hostedSftpRun.ts`) and a recurring exchange's run (`apps/web/src/psi/managed/managedSftpRun.ts`). On a console build `selectExchangeDriver` (`apps/web/src/psi/exchangeDriverSelection.ts`) selects the server job for `sftp`, so no console run builds it.
+The hosted web app's SFTP runs load it on demand through the run connection (`apps/web/src/psi/transport/sftpRunConnection.ts`): a one-off run as inviter or acceptor (`apps/web/src/exchange/hostedSftpRun.ts`) and a recurring exchange's run (`apps/web/src/psi/managed/managedSftpRun.ts`). On a console build `selectExchangeDriver` (`apps/web/src/psi/exchangeDriverSelection.ts`) selects the server job for `sftp`, so no console run builds it.
 It holds the CLI SFTP adapter's memory bounds at the same figures, read from core (`packages/core/src/connection/transportOperationBounds.ts`) rather than restated, and fails each with the same terminal error type.
 
 - **Inbound frame size.**

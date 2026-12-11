@@ -58,7 +58,7 @@ The wrap is applied when the key exchange's transcript-bound decision says so, a
 
 The CLI (`apps/cli/src/protocol.ts`) and the web application (`apps/web/src/psi/authenticateExchange.ts`) request the wrap on every `webrtc` exchange, so every `webrtc` exchange is wrapped. Each applies it on whichever connection its run opened, the WebRTC data channel or the WebSocket relay's connection ([WEBSOCKET_RELAY.md](WEBSOCKET_RELAY.md); [WEBRTC_TRANSPORT.md](WEBRTC_TRANSPORT.md#falling-back-to-the-websocket-relay)). The limit is a stated one: a web application build from before the web application requested the wrap cannot complete a `webrtc` exchange with a current web application or CLI build, and a recurring exchange run across such a pair is set up again from a new invitation.
 
-The hosted web application also runs an `sftp` exchange in the browser, on either seat, one-off or recurring, reaching the server through an SFTP relay ([SFTP_RELAY.md](SFTP_RELAY.md)), and requests the wrap there through the same `authenticateExchange`. The server's administrator holds only wrapped frames, as with the CLI.
+The hosted web application also runs an `sftp` exchange in the browser, as inviter or acceptor, one-off or recurring, reaching the server through an SFTP relay ([SFTP_RELAY.md](SFTP_RELAY.md)), and requests the wrap there through the same `authenticateExchange`. The server's administrator holds only wrapped frames, as with the CLI.
 
 The relay forwards each WebSocket's bytes to its one fixed target and back unread (`packages/sftp-relay/src/relay.ts`), and SSH runs end to end between the browser and the server (`apps/web/src/psi/transport/browserSsh/browserSshClient.ts`). Its operator therefore sees:
 

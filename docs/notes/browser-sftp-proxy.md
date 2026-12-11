@@ -24,7 +24,7 @@ See [docs/notes/README.md](README.md)._
 
 A browser cannot open a raw TCP connection, so a browser party that wants to reach an SFTP server needs a WebSocket-to-TCP proxy between them
 ([COMMUNICATION.md](../COMMUNICATION.md#websocket-to-tcp-proxy)).
-The browser SFTP client is built, and the hosted web app loads it on its first SFTP run, on either seat.
+The browser SFTP client is built, and the hosted web app loads it on its first SFTP run, as inviter or acceptor.
 The proxy is, as the first-party SFTP relay ([SFTP_RELAY.md](../spec/SFTP_RELAY.md)):
 
 - The public web application runs WebRTC exchanges, and SFTP exchanges as either party, one-off or recurring, through an SFTP relay
