@@ -996,17 +996,27 @@ jobs:
           push-to-registry: true
           create-storage-record: false
 
-      # The manifest helm push writes depends on the package alone, so Docker
-      # Hub must receive the chart under the digest ghcr.io did.
+      # The manifest helm push writes depends on the package's bytes and its
+      # modification time, so both jobs set the time to the release commit's
+      # before pushing, and Docker Hub must receive the chart under the digest
+      # ghcr.io did.
       # registry-1.docker.io is the host Docker Hub serves OCI artifacts from.
       - name: Push the chart and compare its digest with ghcr.io's
         env:
           CHART_FILE: ${{ needs.chart.outputs.file }}
           CHART_DIGEST: ${{ needs.chart.outputs.digest }}
+          CHART_MTIME: ${{ needs.chart.outputs.mtime }}
           REGISTRY_USERNAME: ${{ secrets.DOCKERHUB_PUBLISH_USERNAME }}
           REGISTRY_TOKEN: ${{ secrets.DOCKERHUB_PUBLISH_TOKEN }}
         run: |
           set -euo pipefail
+          case "${CHART_MTIME}" in
+            '' | *[!0-9]*)
+              echo "::error::The chart job's modification time, '${CHART_MTIME}', is not a number of seconds: the chart cannot be pushed under the digest signed on ghcr.io." >&2
+              exit 1
+              ;;
+          esac
+          touch -d "@${CHART_MTIME}" "${RUNNER_TEMP}/chart-package/${CHART_FILE}"
           printf '%s' "${REGISTRY_TOKEN}" |
             helm registry login registry-1.docker.io --username "${REGISTRY_USERNAME}" --password-stdin
           helm push "${RUNNER_TEMP}/chart-package/${CHART_FILE}" oci://registry-1.docker.io/gumdi | tee "${RUNNER_TEMP}/chart-push.log"
@@ -1137,6 +1147,7 @@ jobs:
     outputs:
       file: ${{ steps.package.outputs.file }}
       sha256: ${{ steps.package.outputs.sha256 }}
+      mtime: ${{ steps.package.outputs.mtime }}
       digest: ${{ steps.push.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1165,10 +1176,13 @@ jobs:
             echo "::error::helm package did not write ${file}: set charts/alcove/Chart.yaml's version to ${ALCOVE_TAG#v}" >&2
             exit 1
           fi
+          epoch="$(git log -1 --format=%ct)"
+          touch -d "@${epoch}" "chart-package/${file}"
           digest="$(sha256sum "chart-package/${file}")"
           {
             echo "file=${file}"
             echo "sha256=${digest%% *}"
+            echo "mtime=${epoch}"
           } >>"$GITHUB_OUTPUT"
 
       - name: Upload the chart package

@@ -1,6 +1,14 @@
 import { execFile, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -557,66 +565,106 @@ async function startRegistry() {
   };
 }
 
-// The release workflow's chart job runs `helm package` on charts/alcove and
-// takes the digest of the manifest `helm push` wrote from the line it prints,
-// and its dockerhub job requires the second push of the same package to land
+// The release workflow's chart job runs `helm package` on charts/alcove, sets
+// the package's modification time to the release commit's, and takes the digest
+// of the manifest `helm push` wrote from the line it prints. Its dockerhub job
+// sets the downloaded package to the same time and requires its push to land
 // under the same digest (scripts/release-helm-chart.test.mjs holds the shell
 // around both). This holds those to the pinned Helm, against a local registry.
 describe(`the chart's package and push${HELM_NOTE}`, () => {
-  withHelm(
-    "packages as alcove-chart at the release version, and pushes it under the digest it prints, the same each time",
-    async () => {
-      const scratch = mkdtempSync(join(tmpdir(), "helm-chart-push-"));
-      const registry = await startRegistry();
-      try {
-        const env = {
-          PATH: process.env.PATH,
-          HOME: scratch,
-          HELM_CACHE_HOME: join(scratch, "cache"),
-          HELM_CONFIG_HOME: join(scratch, "config"),
-          HELM_DATA_HOME: join(scratch, "data"),
-        };
-        const release = JSON.parse(read("apps/cli/package.json")).version;
-        const packaged = spawnSync(
+  /**
+   * Packages the chart into a scratch directory and runs `body` with a
+   * registry on loopback, a `push(path)` that returns the digest `helm push`
+   * prints for that file, the package's path and the release version.
+   */
+  async function withPackagedChart(body) {
+    const scratch = mkdtempSync(join(tmpdir(), "helm-chart-push-"));
+    const registry = await startRegistry();
+    try {
+      const env = {
+        PATH: process.env.PATH,
+        HOME: scratch,
+        HELM_CACHE_HOME: join(scratch, "cache"),
+        HELM_CONFIG_HOME: join(scratch, "config"),
+        HELM_DATA_HOME: join(scratch, "data"),
+      };
+      const release = JSON.parse(read("apps/cli/package.json")).version;
+      const packaged = spawnSync(
+        "helm",
+        ["package", CHART, "--destination", join(scratch, "package")],
+        { env, encoding: "utf8" },
+      );
+      expect(packaged.status, packaged.stderr).toBe(0);
+      const file = `alcove-chart-${release}.tgz`;
+      expect(readdirSync(join(scratch, "package"))).toEqual([file]);
+
+      const push = async (path) => {
+        const { stdout } = await promisify(execFile)(
           "helm",
-          ["package", CHART, "--destination", join(scratch, "package")],
+          [
+            "push",
+            path,
+            `oci://127.0.0.1:${registry.port}/georgetown-mdi`,
+            "--plain-http",
+          ],
           { env, encoding: "utf8" },
         );
-        expect(packaged.status, packaged.stderr).toBe(0);
-        const file = `alcove-chart-${release}.tgz`;
-        expect(readdirSync(join(scratch, "package"))).toEqual([file]);
+        const printed = stdout
+          .split("\n")
+          .filter((line) => line.startsWith("Digest: "));
+        expect(printed).toHaveLength(1);
+        const digest = printed[0].slice("Digest: ".length);
+        expect(digest).toMatch(/^sha256:[0-9a-f]{64}$/);
+        expect(
+          registry.manifests.get(`georgetown-mdi/alcove-chart:${release}`)
+            ?.digest,
+        ).toBe(digest);
+        return digest;
+      };
+      await body({
+        scratch,
+        packagePath: join(scratch, "package", file),
+        file,
+        push,
+      });
+    } finally {
+      await registry.close();
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  }
 
-        const push = () =>
-          promisify(execFile)(
-            "helm",
-            [
-              "push",
-              join(scratch, "package", file),
-              `oci://127.0.0.1:${registry.port}/georgetown-mdi`,
-              "--plain-http",
-            ],
-            { env, encoding: "utf8" },
-          );
-        const digests = [];
-        for (const attempt of [1, 2]) {
-          const { stdout } = await push();
-          const printed = stdout
-            .split("\n")
-            .filter((line) => line.startsWith("Digest: "));
-          expect(printed, `push ${attempt}`).toHaveLength(1);
-          const digest = printed[0].slice("Digest: ".length);
-          expect(digest).toMatch(/^sha256:[0-9a-f]{64}$/);
-          expect(
-            registry.manifests.get(`georgetown-mdi/alcove-chart:${release}`)
-              ?.digest,
-          ).toBe(digest);
-          digests.push(digest);
-        }
-        expect(digests[1]).toBe(digests[0]);
-      } finally {
-        await registry.close();
-        rmSync(scratch, { recursive: true, force: true });
-      }
+  withHelm(
+    "packages as alcove-chart at the release version, and pushes the same file twice under one digest it prints",
+    async () => {
+      await withPackagedChart(async ({ packagePath, push }) => {
+        const first = await push(packagePath);
+        expect(await push(packagePath)).toBe(first);
+      });
+    },
+    60000,
+  );
+
+  withHelm(
+    "pushes a byte-identical copy under another modification time as another digest, and under the same digest once both are set to one time",
+    async () => {
+      await withPackagedChart(async ({ scratch, packagePath, file, push }) => {
+        const copyDirectory = join(scratch, "copy");
+        mkdirSync(copyDirectory);
+        const copyPath = join(copyDirectory, file);
+        copyFileSync(packagePath, copyPath);
+        expect(readFileSync(copyPath).equals(readFileSync(packagePath))).toBe(
+          true,
+        );
+
+        utimesSync(packagePath, 1_700_000_000, 1_700_000_000);
+        utimesSync(copyPath, 1_800_000_000, 1_800_000_000);
+        expect(await push(copyPath)).not.toBe(await push(packagePath));
+
+        const releaseTime = 1_750_000_000;
+        utimesSync(packagePath, releaseTime, releaseTime);
+        utimesSync(copyPath, releaseTime, releaseTime);
+        expect(await push(copyPath)).toBe(await push(packagePath));
+      });
     },
     60000,
   );

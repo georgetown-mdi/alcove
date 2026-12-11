@@ -1,5 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -53,8 +59,8 @@ afterEach(() => {
 });
 
 /**
- * Runs a step's `run` under bash in a scratch directory, with `helm` and
- * `cosign` replaced by shell functions given as `stubs`. Each stub call is
+ * Runs a step's `run` under bash in a scratch directory, with `helm`, `cosign`
+ * and `git` replaced by shell functions given as `stubs`. Each stub call is
  * logged as one line, "<tool> <args>". Returns the exit status, the log,
  * stderr and what the step wrote to GITHUB_OUTPUT.
  */
@@ -64,7 +70,7 @@ function runStep(step, { env = {}, stubs = {} } = {}) {
   const output = join(scratch, "output");
   writeFileSync(calls, "");
   writeFileSync(output, "");
-  const functions = ["helm", "cosign"]
+  const functions = ["helm", "cosign", "git"]
     .map(
       (tool) =>
         `${tool}() { echo "${tool} $*" >>"$STUB_CALLS"; ${stubs[tool] ?? ":"}; }`,
@@ -128,24 +134,31 @@ describe("the release workflow's chart job", () => {
     expect(cosign).toBeLessThan(order[2]);
   });
 
-  it("packages the chart under the tag's version and reports the file and its digest", () => {
+  it("packages the chart under the tag's version, sets its modification time to the release commit's, and reports the file, its digest and the time", () => {
     const step = named(chartSteps, "Package the chart");
     const result = runStep(step, {
       env: { ALCOVE_TAG: "v1.2.3-rc.1" },
       stubs: {
         helm: 'mkdir -p "$4" && printf chart >"$4/alcove-chart-1.2.3-rc.1.tgz"',
+        git: "echo 1700000000",
       },
     });
     expect(result.status, result.stderr).toBe(0);
     expect(result.calls).toEqual([
       "helm package charts/alcove --destination chart-package",
+      "git log -1 --format=%ct",
     ]);
     expect(result.output).toEqual({
       file: "alcove-chart-1.2.3-rc.1.tgz",
       // sha256 of "chart"
       sha256:
         "cc57fc1903e444cf6a726490b43b27ee9f87facc037f86872201847c565b45fb",
+      mtime: "1700000000",
     });
+    expect(
+      statSync(join(scratch, "chart-package", "alcove-chart-1.2.3-rc.1.tgz"))
+        .mtimeMs,
+    ).toBe(1700000000 * 1000);
   });
 
   it("refuses a package whose version is not the tag's", () => {
@@ -290,26 +303,55 @@ describe("the dockerhub job's chart steps", () => {
     const env = {
       CHART_FILE: "alcove-chart-1.2.3.tgz",
       CHART_DIGEST: DIGEST,
+      CHART_MTIME: "1700000000",
       REGISTRY_USERNAME: "publisher",
       REGISTRY_TOKEN: "token",
     };
-    const same = runStep(step, {
-      env,
-      stubs: { helm: `if [ "$1" = push ]; then ${pushPrints(DIGEST)}; fi` },
-    });
+    const withPackage = (pushed, overrides = {}) =>
+      runStep(
+        {
+          run: `mkdir -p "$RUNNER_TEMP/chart-package" && : >"$RUNNER_TEMP/chart-package/$CHART_FILE"\n${step.run}`,
+        },
+        {
+          env: { ...env, ...overrides },
+          stubs: { helm: `if [ "$1" = push ]; then ${pushPrints(pushed)}; fi` },
+        },
+      );
+    const same = withPackage(DIGEST);
     expect(same.status, same.stderr).toBe(0);
     expect(same.calls).toEqual([
       "helm registry login registry-1.docker.io --username publisher --password-stdin",
       `helm push ${scratch}/chart-package/alcove-chart-1.2.3.tgz oci://registry-1.docker.io/gumdi`,
     ]);
-    const other = runStep(step, {
-      env,
-      stubs: {
-        helm: `if [ "$1" = push ]; then ${pushPrints(OTHER_DIGEST)}; fi`,
-      },
-    });
+    expect(
+      statSync(join(scratch, "chart-package", "alcove-chart-1.2.3.tgz"))
+        .mtimeMs,
+    ).toBe(1700000000 * 1000);
+    const other = withPackage(OTHER_DIGEST);
     expect(other.status).not.toBe(0);
     expect(other.stderr).toContain(`not ${DIGEST}`);
+  });
+
+  it("refuses a modification time that is not a number of seconds, before pushing", () => {
+    const step = named(
+      dockerhubSteps,
+      "Push the chart and compare its digest with ghcr.io's",
+    );
+    for (const mtime of ["", "-1", "17e8", "$(id)", "1700000000 "]) {
+      const result = runStep(step, {
+        env: {
+          CHART_FILE: "alcove-chart-1.2.3.tgz",
+          CHART_DIGEST: DIGEST,
+          CHART_MTIME: mtime,
+          REGISTRY_USERNAME: "publisher",
+          REGISTRY_TOKEN: "token",
+        },
+        stubs: { helm: `if [ "$1" = push ]; then ${pushPrints(DIGEST)}; fi` },
+      });
+      expect(result.status, `mtime '${mtime}'`).not.toBe(0);
+      expect(result.stderr).toContain("::error::");
+      expect(result.calls).toEqual([]);
+    }
   });
 
   it("signs and verifies the Docker Hub chart by the ghcr.io digest, with the published certificate pair", () => {
