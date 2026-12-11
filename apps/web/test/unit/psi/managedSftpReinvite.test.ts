@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import {
   decodeInvitation,
   deriveAcceptedLinkageTerms,
+  deriveHistoryVerifier,
   encodeInvitation,
   generateSharedSecret,
   getDefaultLinkageTerms,
@@ -405,22 +406,75 @@ describe("the partner's saved exchange taking the fresh invitation", () => {
     ).toBe("takes");
   });
 
-  test("a stated fingerprint with no pin on file is taken, and pins nothing", async () => {
+  test("a stated fingerprint with no pin on file is taken and pinned", async () => {
     const { token } = await inviterReinvite();
+    const stated = { ...token, inviterSigningFingerprint: PARTNER_PIN };
     const record = sftpRecord("acceptor", {}, { mode: "certificate" });
-    const reading = readPartnerReinvite(
-      record,
-      { ...token, inviterSigningFingerprint: PARTNER_PIN },
-      NOW,
-    );
+    const reading = readPartnerReinvite(record, stated, NOW);
     if (reading.kind !== "takes") throw new Error("not taken");
+    expect(reading.rotation.partnerSigningFingerprint).toBe(PARTNER_PIN);
 
     const taken = applyManagedExchangeAcceptedReinvite(
       record,
       reading.rotation,
       RETIRED,
     );
-    expect(taken.exchangeFile.signing).toEqual({ mode: "certificate" });
+    expect(taken.exchangeFile.signing).toEqual({
+      mode: "certificate",
+      partnerFingerprint: PARTNER_PIN,
+    });
+
+    const unsigned = sftpRecord("acceptor");
+    const unsignedReading = readPartnerReinvite(unsigned, stated, NOW);
+    if (unsignedReading.kind !== "takes") throw new Error("not taken");
+    expect(
+      applyManagedExchangeAcceptedReinvite(
+        unsigned,
+        unsignedReading.rotation,
+        RETIRED,
+      ).exchangeFile.signing,
+    ).toEqual({ mode: "none", partnerFingerprint: PARTNER_PIN });
+  });
+
+  test("a stated fingerprint matching the pin on file leaves the document unchanged", async () => {
+    const { token } = await inviterReinvite();
+    const record = sftpRecord(
+      "acceptor",
+      {},
+      { mode: "certificate", partnerFingerprint: PARTNER_PIN },
+    );
+    const reading = readPartnerReinvite(
+      record,
+      { ...token, inviterSigningFingerprint: PARTNER_PIN },
+      NOW,
+    );
+    if (reading.kind !== "takes") throw new Error("not taken");
+    expect(reading.rotation.partnerSigningFingerprint).toBeUndefined();
+
+    const taken = applyManagedExchangeAcceptedReinvite(
+      record,
+      reading.rotation,
+      RETIRED,
+    );
+    expect(taken.exchangeFile).toEqual(record.exchangeFile);
+  });
+
+  test("the write never replaces a pin on file", () => {
+    expect(() =>
+      applyManagedExchangeAcceptedReinvite(
+        sftpRecord(
+          "acceptor",
+          {},
+          { mode: "certificate", partnerFingerprint: PARTNER_PIN },
+        ),
+        {
+          sharedSecret: generateSharedSecret(),
+          expires: null,
+          partnerSigningFingerprint: `${"Q".repeat(42)}A`,
+        },
+        RETIRED,
+      ),
+    ).toThrow(/already pins another partner signing fingerprint/);
   });
 
   test("an expired invitation is refused before its terms are read", async () => {
@@ -514,6 +568,33 @@ describe("the driver taking a pasted invitation", () => {
     expect(
       await takePartnerReinvite(stored.id, encoded, undefined, driver),
     ).toEqual({ kind: "new-exchange", reason: "terms", encoded });
+    expect(driver.persist).not.toHaveBeenCalled();
+  });
+
+  test("an invitation whose secret the record holds is in use, writing nothing", async () => {
+    const { encoded, token } = await inviterReinvite();
+    const stored = sftpRecord("acceptor", { sharedSecret: token.sharedSecret });
+    const driver = deps(stored);
+
+    expect(
+      await takePartnerReinvite(stored.id, encoded, undefined, driver),
+    ).toEqual({ kind: "in-use" });
+    expect(driver.persist).not.toHaveBeenCalled();
+  });
+
+  test("an invitation whose secret the record retired was used before, writing nothing", async () => {
+    const { encoded, token } = await inviterReinvite();
+    const stored = sftpRecord("acceptor", {
+      rotationHistory: [
+        { verifier: await deriveHistoryVerifier(generateSharedSecret()) },
+        { verifier: await deriveHistoryVerifier(token.sharedSecret) },
+      ],
+    });
+    const driver = deps(stored);
+
+    expect(
+      await takePartnerReinvite(stored.id, encoded, undefined, driver),
+    ).toEqual({ kind: "used-before" });
     expect(driver.persist).not.toHaveBeenCalled();
   });
 

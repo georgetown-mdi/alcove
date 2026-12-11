@@ -7,12 +7,14 @@
  * no inviter signing fingerprint other than the one the record pins. Any
  * other invitation is a new exchange, accepted on the accept page.
  *
- * Nothing else of the invitation reaches the record: the record's own
- * connection, host-key pin, SFTP relay, client key and schedule are kept, and
- * where the invitation names another server, directory or relay the reading
- * says so for the page to show.
+ * Its signing fingerprint becomes the record's partner signing pin where the
+ * record pins none. Nothing else of the invitation reaches the record: the
+ * record's own connection, host-key pin, SFTP relay, client key and schedule
+ * are kept, and where the invitation names another server, directory or
+ * relay the reading says so for the page to show.
  *
- * Pure: the decode, the lock, and the store write are the driver's
+ * Pure: the decode, the lock, the check that the invitation's secret is not
+ * one the record holds or retired, and the store write are the driver's
  * (./managedReinviteAcceptDriver.ts).
  */
 
@@ -23,7 +25,7 @@ import { managedSftpRunTarget } from "./managedExchangeRecord";
 
 import type { InvitationToken, SFTPEndpoint } from "@alcove/core";
 import type {
-  ManagedExchangeRotation,
+  ManagedExchangeAcceptedReinviteRotation,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
 
@@ -42,8 +44,9 @@ export type PartnerReinviteKeptSetting = "server" | "folder" | "relay";
 export type PartnerReinviteReading =
   | {
       kind: "takes";
-      /** The record write: the invitation's secret and the record's bound. */
-      rotation: ManagedExchangeRotation;
+      /** The record write: the invitation's secret, the record's bound, and
+       * the invitation's signing fingerprint where the record pins none. */
+      rotation: ManagedExchangeAcceptedReinviteRotation;
       /** The invitation's own expiry, where it states one. */
       tokenExpires: string | undefined;
       /** The settings the invitation names differently, which the record
@@ -129,12 +132,17 @@ export function readPartnerReinvite(
     return { kind: "new-exchange", reason: "signing" };
   return {
     kind: "takes",
-    rotation: freshSetupSecretRotation(
-      token.sharedSecret,
-      token.expires,
-      record.tokenMaxAgeDays,
-      now,
-    ),
+    rotation: {
+      ...freshSetupSecretRotation(
+        token.sharedSecret,
+        token.expires,
+        record.tokenMaxAgeDays,
+        now,
+      ),
+      ...(pinned === undefined && stated !== undefined
+        ? { partnerSigningFingerprint: stated }
+        : {}),
+    },
     tokenExpires: token.expires,
     keptSettings: keptSettingsAgainst(record, endpoint),
   };

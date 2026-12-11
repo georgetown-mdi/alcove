@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { generateSharedSecret, getDefaultLinkageTerms } from "@alcove/core";
+import {
+  decodeInvitation,
+  deriveAcceptedLinkageTerms,
+  encodeInvitation,
+  generateSharedSecret,
+  getDefaultLinkageTerms,
+} from "@alcove/core";
 
 import {
   MANAGED_EXCHANGE_DB_NAME,
@@ -72,6 +78,7 @@ import {
   noteUnfiledDisclosureRun,
   readUnfiledDisclosures,
 } from "@psi/unfiledDisclosureStore";
+import { takePartnerReinvite } from "@psi/managed/managedReinviteAcceptDriver";
 
 import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
 import { disclosureRecord } from "../../utils/disclosureFixtures";
@@ -740,6 +747,87 @@ describe("the secret refusals are made inside the transaction, in their order", 
     expect(taken.exchangeFile).toEqual(record.exchangeFile);
     expect(taken.sftpRelayUrl).toBe(record.sftpRelayUrl);
     expect(storedRecord(record.id)).toMatchObject({ sharedSecret: fresh });
+  });
+
+  describe("a pasted invitation whose secret the record already used", () => {
+    async function createMatchingSftpAcceptor(): Promise<RunnableManagedExchangeRecord> {
+      return runnableManagedExchangeOrRefuse(
+        await createManagedExchange(
+          newExchange({
+            side: "acceptor",
+            exchangeFile: composeManagedExchangeFile({
+              connection: {
+                channel: "sftp",
+                server: {
+                  host: "sftp.example.org",
+                  path: "/exchange",
+                  username: "riverbend",
+                },
+              },
+              linkageTerms: deriveAcceptedLinkageTerms(
+                linkageTerms,
+                "Riverbend Clinic",
+              ),
+            }),
+            sftpRelayUrl: "wss://relay.example.org/sftp",
+          }),
+        ),
+      );
+    }
+
+    const invitation = (sharedSecret: string) =>
+      encodeInvitation({
+        version: "1",
+        linkageTerms,
+        sharedSecret,
+        expires: new Date(Date.now() + 3_600_000).toISOString(),
+        connectionEndpoint: {
+          channel: "sftp",
+          host: "sftp.example.org",
+          path: "/exchange",
+          relayUrl: "wss://relay.example.org/sftp",
+        },
+      });
+
+    const take = (id: string, encoded: string) =>
+      takePartnerReinvite(id, encoded, undefined, {
+        withLock: <T>(_id: string, step: () => Promise<T>) => step(),
+        readRecord: getManagedExchange,
+        decode: decodeInvitation,
+        persist: persistManagedExchangeAcceptedReinvite,
+        now: () => Date.now(),
+      });
+
+    test("is in use while it is the current secret, and used before once replaced, writing nothing either way", async () => {
+      const record = await createMatchingSftpAcceptor();
+      const first = await invitation(generateSharedSecret());
+
+      expect((await take(record.id, first)).kind).toBe("taken");
+      const holdingFirst = storedRecord(record.id);
+      expect(await take(record.id, first)).toEqual({ kind: "in-use" });
+      expect(storedRecord(record.id)).toEqual(holdingFirst);
+
+      expect(
+        (await take(record.id, await invitation(generateSharedSecret()))).kind,
+      ).toBe("taken");
+      const holdingSecond = storedRecord(record.id);
+      expect(await take(record.id, first)).toEqual({ kind: "used-before" });
+      expect(storedRecord(record.id)).toEqual(holdingSecond);
+    });
+
+    test("does not stop a fresh invitation from being taken after it", async () => {
+      const record = await createMatchingSftpAcceptor();
+      const first = await invitation(generateSharedSecret());
+      await take(record.id, first);
+      await take(record.id, await invitation(generateSharedSecret()));
+      expect(await take(record.id, first)).toEqual({ kind: "used-before" });
+
+      const fresh = generateSharedSecret();
+      expect((await take(record.id, await invitation(fresh))).kind).toBe(
+        "taken",
+      );
+      expect(storedRecord(record.id)).toMatchObject({ sharedSecret: fresh });
+    });
   });
 
   test("a registrar confirmed under another secret is refused after the narrowing", async () => {

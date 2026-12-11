@@ -17,9 +17,8 @@ export const PARTNER_REINVITE_TITLE = "Fresh invitation from your partner";
 /** What the section is for. */
 export const PARTNER_REINVITE_TEXT =
   "When your partner re-invites you, paste their invitation here. If its " +
-  "terms match this exchange's, this exchange takes its new secret and keeps " +
-  "its sign-in key, schedule, and connection. An invitation with other terms " +
-  "is a new exchange.";
+  "terms match this exchange's, this exchange takes its new secret. An " +
+  "invitation with other terms is a new exchange.";
 
 /** Why the section takes no invitation while a compromise response stands. */
 export const PARTNER_REINVITE_COMPROMISE_REASON =
@@ -90,6 +89,16 @@ export function partnerReinviteTakenMessage(
 /** What an expired invitation states. */
 export const PARTNER_REINVITE_EXPIRED =
   "This invitation has expired. Ask your partner to send a new one.";
+
+/** What an invitation whose secret this exchange already uses states. */
+export const PARTNER_REINVITE_IN_USE =
+  "This exchange already uses the secret from this invitation, so nothing " +
+  "changed.";
+
+/** What an invitation whose secret this exchange already replaced states. */
+export const PARTNER_REINVITE_USED_BEFORE =
+  "This invitation was used here before, and its secret has since been " +
+  "replaced, so nothing changed. Ask your partner to send a new one.";
 
 /** What an invitation that could not be read states, before the decoder's
  * own description. */

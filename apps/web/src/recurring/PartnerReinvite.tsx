@@ -18,10 +18,12 @@ import {
   PARTNER_REINVITE_COMPROMISE_REASON,
   PARTNER_REINVITE_EXPIRED,
   PARTNER_REINVITE_FAILED,
+  PARTNER_REINVITE_IN_USE,
   PARTNER_REINVITE_SECRET_CHANGED,
   PARTNER_REINVITE_TEXT,
   PARTNER_REINVITE_TITLE,
   PARTNER_REINVITE_UNREADABLE,
+  PARTNER_REINVITE_USED_BEFORE,
   partnerReinviteNewExchangeMessage,
   partnerReinviteTakenMessage,
 } from "./partnerReinviteModel";
@@ -190,7 +192,7 @@ function OutcomeAlert({
       );
     case "new-exchange":
       return (
-        <Alert role="alert" color="warn" title="This is a new exchange">
+        <Alert color="warn" title="This is a new exchange">
           <p>{partnerReinviteNewExchangeMessage(outcome.reason)}</p>
           <Button
             mt="xs"
@@ -205,6 +207,22 @@ function OutcomeAlert({
       return (
         <Alert role="alert" color="error" title="The invitation has expired">
           {PARTNER_REINVITE_EXPIRED}
+        </Alert>
+      );
+    case "in-use":
+      return (
+        <Alert color="info" title="This invitation is already in use">
+          {PARTNER_REINVITE_IN_USE}
+        </Alert>
+      );
+    case "used-before":
+      return (
+        <Alert
+          role="alert"
+          color="error"
+          title="The invitation was used before"
+        >
+          {PARTNER_REINVITE_USED_BEFORE}
         </Alert>
       );
     case "unreadable":

@@ -1,13 +1,18 @@
 /**
  * The platform wiring for taking a fresh invitation from the partner into an
  * acceptor-side SFTP record: it decodes the pasted invitation with core's
- * decoder, reads it against the record under the record's run+rotate lock
- * ({@link readPartnerReinvite}), and persists the invitation's secret onto the
- * record ({@link persistManagedExchangeAcceptedReinvite}). Split from the pure
- * reading so the .tsx stays thin and the reading is testable in Node.
+ * decoder and, under the record's run+rotate lock, refuses a secret the
+ * record already used, reads the invitation against the record
+ * ({@link readPartnerReinvite}), and persists the invitation's secret onto
+ * the record ({@link persistManagedExchangeAcceptedReinvite}). Split from the
+ * pure reading so the .tsx stays thin and the reading is testable in Node.
  */
 
-import { decodeInvitation, describeDecodeError } from "@alcove/core";
+import {
+  decodeInvitation,
+  deriveHistoryVerifier,
+  describeDecodeError,
+} from "@alcove/core";
 
 import { tokenFromInput } from "../invitation";
 
@@ -70,14 +75,38 @@ export type PartnerReinviteResult =
       encoded: string;
     }
   | { kind: "expired" }
+  | { kind: PartnerReinviteUsedSecret }
   | { kind: "unreadable"; detail: Displayable };
+
+/** An invitation whose secret the record already used: `in-use` where it is
+ * the record's current secret, `used-before` where the record retired it. */
+export type PartnerReinviteUsedSecret = "in-use" | "used-before";
+
+/**
+ * Whether `sharedSecret` is one `record` already used: its current secret,
+ * or one whose history verifier its rotation history holds. Taking either
+ * would replace the working secret with one the partner no longer holds.
+ */
+async function usedSecret(
+  record: RunnableManagedExchangeRecord,
+  sharedSecret: string,
+): Promise<PartnerReinviteUsedSecret | undefined> {
+  if (sharedSecret === record.sharedSecret) return "in-use";
+  const verifier = await deriveHistoryVerifier(sharedSecret);
+  return (record.rotationHistory ?? []).some(
+    (entry) => entry.verifier === verifier,
+  )
+    ? "used-before"
+    : undefined;
+}
 
 /**
  * Take the invitation pasted as `input`, a link or a bare code, into the
  * stored acceptor-side SFTP record `id`. The invitation is decoded before
  * the lock is asked for; the record is read under the lock, so the reading
  * and the write are over the secret the store holds while no run can replace
- * it.
+ * it. An invitation whose secret that record holds or retired
+ * ({@link PartnerReinviteUsedSecret}) is checked first and writes nothing.
  *
  * @throws {ManagedExchangeLockUnavailableError} if a run of the record holds
  *   the lock.
@@ -112,6 +141,8 @@ export async function takePartnerReinvite(
           "only an acceptor-side exchange that runs over SFTP here takes its " +
             "partner's fresh invitation in place",
         );
+      const used = await usedSecret(record, token.sharedSecret);
+      if (used !== undefined) return { kind: used };
       const reading = readPartnerReinvite(record, token, deps.now());
       if (reading.kind === "expired") return reading;
       if (reading.kind === "new-exchange")

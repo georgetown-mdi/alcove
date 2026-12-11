@@ -81,13 +81,13 @@ import type {
   ManagedFolderBackupLocation,
 } from "./managedBackupState";
 import type {
+  ManagedExchangeAcceptedReinviteRotation,
   ManagedExchangeDiagnosticEssentials,
   ManagedExchangeLastRun,
   ManagedExchangeLocalEdits,
   ManagedExchangeReadableRecords,
   ManagedExchangeRecord,
   ManagedExchangeReinviteRotation,
-  ManagedExchangeRotation,
   ManagedExchangeRunRotation,
   ManagedExchangeScheduleAdvance,
   ManagedImportSource,
@@ -1303,7 +1303,8 @@ export async function persistManagedExchangeReinvite(
  * under the record's run+rotate lock.
  *
  * @throws {Error} if no record with `id` exists, it holds a configuration
- *   only, or it does not take a partner's re-invite.
+ *   only, it does not take a partner's re-invite, or it pins a partner
+ *   signing fingerprint other than the rotation's; nothing is written.
  * @throws {ManagedReinviteWithheldError} if a compromise response stands;
  *   nothing is written.
  * @throws {ManagedExchangeSecretChangedError} if the stored secret is not
@@ -1313,7 +1314,7 @@ export async function persistManagedExchangeReinvite(
 export async function persistManagedExchangeAcceptedReinvite(
   id: string,
   expectedSharedSecret: string,
-  rotation: ManagedExchangeRotation,
+  rotation: ManagedExchangeAcceptedReinviteRotation,
 ): Promise<RunnableManagedExchangeRecord> {
   const retired = await retiredSecret(expectedSharedSecret);
   return modifyStoredRecord(

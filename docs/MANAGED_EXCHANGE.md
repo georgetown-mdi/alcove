@@ -1403,14 +1403,18 @@ it for them.
 
 Over SFTP, the acceptor pastes the fresh invitation under **Fresh invitation
 from your partner** on the saved exchange's page. Where its terms match the
-exchange's, as a run checks them, the exchange takes only the new secret and
-its expiry. It keeps its terms, sign-in key, server key, schedule, relay, and
-connection, and the page says so where the invitation names a different
-server, folder, or relay. An invitation with different terms, a different
-signed-receipt key from the one the exchange holds for the partner, or another
-channel is a new exchange, and the page offers to accept it as one. An expired
+exchange's, as a run checks them, the exchange takes the new secret and its
+expiry, and the partner's signed-receipt key the invitation names where the
+exchange holds none. It keeps its terms, sign-in key, server key, schedule,
+relay, and connection, and the page says so where the invitation names a
+different server, folder, or relay. An invitation with different terms, a
+different signed-receipt key from the one the exchange holds for the partner,
+or another channel is a new exchange, and the page offers to accept it as one.
+An invitation the exchange already uses changes nothing. One it used before,
+whose secret has since been replaced, is refused: ask the partner for a fresh
+one. An expired
 invitation is refused, and so is one pasted while the exchange is answering a
-possible compromise, which ends first.
+possible compromise. Resolve the possible compromise first.
 
 The inviter's fresh secret expires when the invitation does, an hour after it
 was created, until a run with the partner succeeds. Run the exchange together

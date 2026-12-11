@@ -1822,6 +1822,14 @@ export interface ManagedExchangeRotation {
   relayRegistrationPendingReason?: ManagedRelayRegistrationPendingReason;
 }
 
+/** A partner's fresh invitation taken in place: the
+ * {@link ManagedExchangeRotation} fields plus the inviter signing fingerprint
+ * the invitation states, where the document holds no partner signing pin. */
+export interface ManagedExchangeAcceptedReinviteRotation extends ManagedExchangeRotation {
+  /** The fingerprint to store as the document's partner signing pin. */
+  partnerSigningFingerprint?: string;
+}
+
 /** A run's rotation: the {@link ManagedExchangeRotation} fields plus what the
  * run's key exchange decides about the previous secret
  * ({@link runRotationPrevious}). */
@@ -2403,18 +2411,23 @@ export function takesPartnerReinvite(
  * acceptor-side SFTP record it was checked against
  * (`readPartnerReinvite`, ./managedReinviteAccept.ts): the secret and its
  * `expires` change, and every field a re-invite rotation resets is reset as
- * {@link applyManagedExchangeReinviteRotation} resets it. The document,
- * including its connection, host-key pin and partner signing pin, the
- * relay, the label and the schedule are kept as stored; nothing else of the
- * invitation reaches the record. The input record is not mutated.
+ * {@link applyManagedExchangeReinviteRotation} resets it. Where the document
+ * holds no partner signing pin, the rotation's `partnerSigningFingerprint`
+ * becomes it, in the signing block the document holds or a `none` block, as
+ * an accept of that invitation pins it. The rest of the document, including
+ * its connection and host-key pin, the relay, the label and the schedule are
+ * kept as stored; nothing else of the invitation reaches the record. The
+ * input record is not mutated.
  *
  * @throws {Error} if the record does not take a partner's re-invite
- *   ({@link takesPartnerReinvite}).
- * @throws {ZodError} if the result is invalid (a malformed secret).
+ *   ({@link takesPartnerReinvite}), or the rotation states a partner signing
+ *   fingerprint other than the one the document pins.
+ * @throws {ZodError} if the result is invalid (a malformed secret or
+ *   fingerprint).
  */
 export function applyManagedExchangeAcceptedReinvite(
   record: RunnableManagedExchangeRecord,
-  rotation: ManagedExchangeRotation,
+  rotation: ManagedExchangeAcceptedReinviteRotation,
   retired: RetiredSecret,
 ): RunnableManagedExchangeRecord {
   if (!takesPartnerReinvite(record))
@@ -2422,7 +2435,21 @@ export function applyManagedExchangeAcceptedReinvite(
       "only an acceptor-side exchange that runs over SFTP here takes its " +
         "partner's fresh invitation in place",
     );
-  return withFreshSetupSecret({ ...record }, record, rotation, retired);
+  const { signing } = record.exchangeFile;
+  const stated = rotation.partnerSigningFingerprint;
+  const pinned = signing?.partnerFingerprint;
+  if (stated !== undefined && pinned !== undefined && stated !== pinned)
+    throw new Error(
+      "this exchange already pins another partner signing fingerprint, " +
+        "which taking an invitation never replaces",
+    );
+  const next: ManagedExchangeRecord = { ...record };
+  if (stated !== undefined && pinned === undefined)
+    next.exchangeFile = {
+      ...record.exchangeFile,
+      signing: { mode: "none", ...signing, partnerFingerprint: stated },
+    };
+  return withFreshSetupSecret(next, record, rotation, retired);
 }
 
 /**

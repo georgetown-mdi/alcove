@@ -609,9 +609,14 @@ run+rotate lock.
 **The partner's take.** An acceptor-side record that runs over SFTP here
 (`takesPartnerReinvite`) takes a fresh invitation from its partner in place.
 The pasted text is decoded as an invitation; under the run+rotate lock, taken
-with `ifAvailable`, the stored record is read and narrowed, and
-`readPartnerReinvite` (`apps/web/src/psi/managed/managedReinviteAccept.ts`)
-decides, in this order:
+with `ifAvailable`, the stored record is read and narrowed.
+The driver (`apps/web/src/psi/managed/managedReinviteAcceptDriver.ts`) then
+compares the invitation's `sharedSecret` with that record: the record's
+current secret is reported as already in use, and a secret whose
+`deriveHistoryVerifier` value the record's `rotationHistory` holds is
+reported as used before, and neither writes anything.
+Otherwise `readPartnerReinvite`
+(`apps/web/src/psi/managed/managedReinviteAccept.ts`) decides, in this order:
 
 - an invitation past its `expires` is refused;
 - an endpoint on another channel is a new exchange;
@@ -629,13 +634,15 @@ invitation's `sharedSecret` and an `expires` that is the earlier of the
 invitation's and the record's `tokenMaxAgeDays` bound, and resets every field
 a re-invite resets: the previous secret, `lastRun`, the rotation-in-flight
 marker and the standing condition are cleared, and the retired secret's
-history verifier is added. Nothing else of the invitation reaches the record:
-the document, including its server, path, host-key pin and partner signing
-pin, the relay, the label and the schedule are kept as stored. Where the
+history verifier is added. Where the document holds no partner signing pin,
+the invitation's `inviterSigningFingerprint` becomes its
+`signing.partnerFingerprint`, in the signing block the document holds or a
+`none` block where it holds none, as an accept of the invitation pins it.
+Nothing else of the invitation reaches the record:
+the document, including its server, path, host-key pin and any partner signing
+pin it holds, the relay, the label and the schedule are kept as stored. Where the
 invitation's server, folder or relay differ from the record's, the page names
-which and says the exchange keeps its own. A fingerprint the invitation states
-beside a document holding no pin is not stored; the first signed run pins it,
-as for any record. The write refuses while a compromise response stands, then
+which and says the exchange keeps its own. The write refuses while a compromise response stands, then
 refuses a secret other than the one the read held, writing nothing either way.
 A new exchange is not written: the page offers the invitation to the accept
 flow, which saves it as a new record.

@@ -1581,9 +1581,7 @@ const SFTP_ACCEPTOR_REINVITE_RECOVERY: ManagedReinviteRecoveryCopy = {
   lead: ACCEPTOR_REINVITE_RECOVERY.lead,
   body: [
     "Ask your partner for a fresh invitation over your usual trusted " +
-      `channel, then paste it under ${PARTNER_REINVITE_TITLE} on this page. ` +
-      "This exchange keeps its terms, sign-in key, schedule, and connection, " +
-      "and takes the new secret.",
+      `channel, then paste it under ${PARTNER_REINVITE_TITLE} on this page.`,
   ],
 };
 
