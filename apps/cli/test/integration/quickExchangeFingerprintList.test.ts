@@ -3,21 +3,30 @@ import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { afterAll, afterEach, beforeAll, beforeEach, expect, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  test,
+  vi,
+} from "vitest";
 
 import { describeCliRun, startCli } from "../cliProcess";
 import type { FinishedCli } from "../cliProcess";
-import { inProcessOnly } from "../sftpBackendGate";
-import { localPath, remotePath, sftpServer } from "../sftpServer/testContext";
+import {
+  localPath,
+  remotePath,
+  serverAuth,
+  sftpServer,
+} from "../sftpServer/testContext";
 
 /**
  * The quick exchange's `--server-host-key-fingerprint`, given more than once:
  * each value is a pin, the server's key must match one of them, and a key
  * matching none ends the run before any credential is sent. Two `alcove`
  * processes against the test SFTP server, as an operator types them.
- *
- * In-process backend only: the URL carries a password, and the native sshd
- * backend authenticates by public key.
  */
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -71,17 +80,26 @@ function runParty(
   pins: string[],
 ): Promise<FinishedCli> {
   const user = side === "a" ? srv.usera : srv.userb;
+  const { hostKeyFingerprint: _unusedPin, ...auth } = serverAuth(user);
   const cwd = path.join(work, side);
   fs.mkdirSync(cwd);
   fs.writeFileSync(path.join(cwd, "in.csv"), side === "a" ? INPUT_A : INPUT_B);
+  const credentialFlag =
+    auth.password !== undefined ? "--server-password" : "--server-private-key";
+  const credentialFile = path.join(work, `${side}-credential`);
+  fs.writeFileSync(credentialFile, auth.password ?? auth.privateKey ?? "", {
+    mode: 0o600,
+  });
   return startCli({
     args: [
       "--identity",
       `party ${side}`,
       ...pins.flatMap((pin) => ["--server-host-key-fingerprint", pin]),
+      credentialFlag,
+      `@${credentialFile}`,
       "--polling-frequency",
       "200ms",
-      `sftp://${user.username}:${user.password}@${srv.host}:${srv.port}${REMOTE_ROOT}/${tag}`,
+      `sftp://${auth.username}@${srv.host}:${srv.port}${REMOTE_ROOT}/${tag}`,
       "in.csv",
       "out",
     ],
@@ -90,34 +108,26 @@ function runParty(
   }).finished;
 }
 
-inProcessOnly(
-  "a key matching either of two pinned fingerprints is accepted, whichever is listed first",
-  async () => {
-    const tag = "either";
-    await fsp.mkdir(path.join(LOCAL_ROOT, tag), { recursive: true });
-    const other = otherFingerprint(srv.hostKeyFingerprint);
-    const [a, b] = await Promise.all([
-      runParty(tag, "a", [srv.hostKeyFingerprint, other]),
-      runParty(tag, "b", [other, srv.hostKeyFingerprint]),
-    ]);
-    expect(a.exitCode, describeCliRun("party a", a)).toBe(0);
-    expect(b.exitCode, describeCliRun("party b", b)).toBe(0);
-  },
-);
+test("a key matching either of two pinned fingerprints is accepted, whichever is listed first", async () => {
+  const tag = "either";
+  await fsp.mkdir(path.join(LOCAL_ROOT, tag), { recursive: true });
+  const other = otherFingerprint(srv.hostKeyFingerprint);
+  const [a, b] = await Promise.all([
+    runParty(tag, "a", [srv.hostKeyFingerprint, other]),
+    runParty(tag, "b", [other, srv.hostKeyFingerprint]),
+  ]);
+  expect(a.exitCode, describeCliRun("party a", a)).toBe(0);
+  expect(b.exitCode, describeCliRun("party b", b)).toBe(0);
+});
 
-inProcessOnly(
-  "a key matching neither of two pinned fingerprints is refused",
-  async () => {
-    const tag = "neither";
-    await fsp.mkdir(path.join(LOCAL_ROOT, tag), { recursive: true });
-    const first = otherFingerprint(srv.hostKeyFingerprint);
-    const second = "SHA256:" + "A".repeat(43);
-    expect(second).not.toBe(srv.hostKeyFingerprint);
-    const run = await runParty(tag, "a", [first, second]);
-    expect(run.exitCode, describeCliRun("party a", run)).not.toBe(0);
-    expect(run.stderr).toMatch(/SFTP host-key verification failed/);
-    expect(run.stderr).toMatch(
-      /does not match any of the 2 pinned fingerprints/,
-    );
-  },
-);
+test("a key matching neither of two pinned fingerprints is refused", async () => {
+  const tag = "neither";
+  await fsp.mkdir(path.join(LOCAL_ROOT, tag), { recursive: true });
+  const first = otherFingerprint(srv.hostKeyFingerprint);
+  const second = "SHA256:" + "A".repeat(43);
+  expect(second).not.toBe(srv.hostKeyFingerprint);
+  const run = await runParty(tag, "a", [first, second]);
+  expect(run.exitCode, describeCliRun("party a", run)).not.toBe(0);
+  expect(run.stderr).toMatch(/SFTP host-key verification failed/);
+  expect(run.stderr).toMatch(/does not match any of the 2 pinned fingerprints/);
+});
