@@ -773,7 +773,8 @@ They cover the read, the check-and-set write, the write conflicts, and the sign-
 The tests after the `against` blocks run on the fake alone, since each needs an answer or a failure a dev server cannot be made to give: a refused write, a denied read, Vault's error text repeating a sent value, an unreachable server, a certificate no trusted CA signed, and a timeout.
 
 `.github/workflows/openbao_key_store.yaml` runs the file against the OpenBao release it pins by version and checksum, with `ALCOVE_REQUIRE_OPENBAO=1`, which fails the file instead of skipping the OpenBao tests when the address is unset.
-It runs on a pull request touching the key store's source, the test file, either server module, or the workflow, and on manual dispatch.
+It runs on a pull request touching the key store's source, the three modules the Vault key store reads its token and the server's answers through (`apps/cli/src/sensitiveFile.ts`, `apps/cli/src/util/atSignRefs.ts`, `packages/core/src/utils/boundedJsonBody.ts`), the test file, either server module, the TLS certificate helper the OpenBao one loads, or the workflow, and on manual dispatch.
+A change deeper in their imports runs it only on manual dispatch.
 It is not a required check.
 
 A local run needs the `bao` binary on the same host, since the server must reach the loopback TokenReview endpoint the test serves, and `openssl` for that endpoint's certificate:

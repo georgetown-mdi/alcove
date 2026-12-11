@@ -7,10 +7,13 @@ name: OpenBao Key Store
 # tests and what a dev server cannot reach are in docs/TESTING.md, The Vault
 # key store.
 #
-# Runs on a pull request touching the key store's source, its tests and their
-# servers, or this file, and on manual dispatch. It is not a required check, so
-# the path filter leaves no other pull request waiting on it. The job reads no
-# secret: the root token names a throwaway server on the runner's loopback.
+# Runs on a pull request touching the key store's source, the three modules the
+# Vault key store reads its token and the server's answers through, its tests,
+# their servers and the TLS certificate helper, or this file, and on manual
+# dispatch; a change deeper in their imports runs it only on dispatch. It is not
+# a required check, so the path filter leaves no other pull request waiting on
+# it. The job reads no secret: the root token names a throwaway server on the
+# runner's loopback.
 on:
   pull_request:
     branches: [main, staging]
@@ -19,9 +22,13 @@ on:
       - "apps/cli/src/keyStore.ts"
       - "apps/cli/src/keyStoreWords.ts"
       - "apps/cli/src/keyFile.ts"
+      - "apps/cli/src/sensitiveFile.ts"
+      - "apps/cli/src/util/atSignRefs.ts"
+      - "packages/core/src/utils/boundedJsonBody.ts"
       - "apps/cli/test/unit/vaultKeyStore.test.ts"
       - "apps/cli/test/fakeVault.ts"
       - "apps/cli/test/openBaoVault.ts"
+      - "packages/testkit/src/loopbackTlsCert.ts"
       - ".github/workflows/openbao_key_store.yaml"
   workflow_dispatch:
 
