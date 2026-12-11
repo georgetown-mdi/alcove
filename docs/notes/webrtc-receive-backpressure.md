@@ -4,10 +4,24 @@ title: "Receive-side backpressure on WebRTC data channels"
 
 # Receive-side backpressure on WebRTC data channels
 
-_Status: measured on 2026-11-11 on one host; nothing is decided.
-This note records how established projects bound a receiver's memory on a data channel and a probe of whether holding the SCTP receive window pauses a sender, set beside the alternative that changes the wire, a credit window in Alcove's framing.
-The research and the probe were done by an agent and are not yet ratified.
+_Status: decided on 2026-11-11, not built: the inbound bound stays as built, and a credit window in Alcove's framing is the path if a slow-reader failure is reported ([Decision](#decision)).
+This note records how established projects bound a receiver's memory on a data channel and a probe, measured on one host, of whether holding the SCTP receive window pauses a sender, set beside the alternative that changes the wire, a credit window in Alcove's framing.
+The research and the probe were done by an agent and are not ratified; the decision is the owner's.
 See [docs/notes/README.md](README.md)._
+
+## Decision
+
+The inbound queue's bound stays as built ([TRANSPORT_BOUNDS.md, WebRTC data-channel inbound bound](../spec/TRANSPORT_BOUNDS.md#webrtc-data-channel-inbound-bound), "The inbound queue"): a reader that falls that far behind fails the run.
+No werift patch, local or upstream, is Alcove's answer.
+The probe ([The probe](#the-probe)) showed that holding the receive window pauses a werift sender only, while Chromium and Firefox senders keep sending into it.
+If a slow-reader failure is reported, before 1.0.0, the path to take is a credit window in Alcove's framing ([The alternative that changes the wire](#the-alternative-that-changes-the-wire)).
+
+Two things would bring the decision back:
+
+- A reported slow-reader failure.
+- A browser tab running out of memory before its queue bound fires.
+  That bound is 1,610,612,736 bytes (about 1.6 GB, `BROWSER_QUEUE_BYTE_CAPACITY` in TRANSPORT_BOUNDS.md).
+  A panel raised the risk; it is not measured.
 
 ## The question
 
