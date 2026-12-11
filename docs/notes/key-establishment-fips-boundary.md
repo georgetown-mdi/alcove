@@ -710,12 +710,15 @@ its own trigger:
   which no longer waits on them, could use it now for its ML-KEM half
   ([Suite 4 and the FIPS variant](#suite-4-and-the-fips-variant)).
 - **Firefox.** The trigger is a Firefox release whose Web Crypto supports
-  ML-KEM-1024 and ML-DSA-87.
+  ML-KEM-1024 and ML-DSA-87. Firefox 159.0 and 162.0 were measured at
+  ML-KEM-1024 on 2026-12-11 and fail
+  ([the run](#the-2026-12-11-run-of-suite-4-in-firefox-safari-and-the-fips-image)),
+  so the next check starts at the first release after 162.0.
 - **Safari.** The trigger is a Safari release whose Web Crypto supports
   ML-KEM-1024 and ML-DSA-87. Safari 27.2 was measured at ML-KEM-1024 on
   2026-12-11 and fails
   ([the run](#the-2026-12-11-run-of-suite-4-in-firefox-safari-and-the-fips-image)),
-  so the next check starts there.
+  so the next check starts at the first Safari release after 27.2.
 
 When a trigger fires, that runtime is measured again with the calls above,
 driven with ML-KEM-1024 and ML-DSA-87. On 2026-12-09 Node and
@@ -851,9 +854,9 @@ The reasons, and what stays open:
   for suite 3 either
   ([What a scoped FIPS claim may and may not say](#what-a-scoped-fips-claim-may-and-may-not-say-about-key-establishment)).
 - **Measured.** On 2026-12-11 the FIPS image's CLI (Node v26.15.0, OpenSSL
-  3.5.10, provider active) offered suite 3 alone and completed on suite 3 with
-  the regular CLI as the key-exchange responder in both runs. Its initiator
-  role is unmeasured
+  3.5.10, provider active) offered suite 3 alone and completed on suite 3
+  against the regular CLI. It was the key-exchange responder in both runs, so
+  its initiator role is unmeasured
   ([the run](#the-2026-12-11-run-of-suite-4-in-firefox-safari-and-the-fips-image)).
 - **Open: whether the `-fips` image may offer suite 4 with an ML-KEM half from
   outside its validated module.** That half would come from the default
