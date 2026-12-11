@@ -728,9 +728,9 @@ On any platform:
 
 The CLI role runs on Kubernetes as a Job: one pod conducts one exchange and exits, and its exit code is the outcome. The manifests below provision the key file once with a Job, then run the exchange on a schedule with a CronJob. The same manifests install as a Helm chart ([Installing with Helm](#installing-with-helm)). The console role is not covered.
 
-**Run on kind and on MicroShift, not on OpenShift Local or a managed cluster.** The manifests are applied on every image change to a local kind cluster under the Pod Security `restricted` profile, once as the image's own user and once as an arbitrary uid with gid 0, on each Kubernetes version below ([TESTING.md](TESTING.md#kubernetes-example-check)).
+**Run on kind and on MicroShift.** The manifests are applied on every image change to a local kind cluster under the Pod Security `restricted` profile, once as the image's own user and once as an arbitrary uid with gid 0, on each Kubernetes version below ([TESTING.md](TESTING.md#kubernetes-example-check)).
 
-They were also run once by hand on MicroShift 4.19 (the OKD build, Kubernetes v1.32.8, CRI-O) under `restricted-v2` with no SCC grant. The SFTP and WebRTC exchanges each completed the provisioning Job and a scheduled run, and the chart with `podSecurityContext.fsGroup: null` was admitted and ran.
+They were also run once by hand on MicroShift 4.19 (the OKD build, Kubernetes 1.32.8, CRI-O, arm64) under `restricted-v2` with no SCC grant, with an image built from staging after v0.9.0-beta.1: that release does not yet have the numeric `USER` and group-0 ownership these steps rely on. The SFTP and WebRTC exchanges each completed the provisioning Job and a scheduled run, and the chart with `podSecurityContext.fsGroup: null` was admitted and ran.
 
 Not exercised: OpenShift Local itself, a managed cluster, `ClusterImagePolicy` (MicroShift does not serve it), and SELinux labeling (the node's kernel had none). Confirm the key file's mode on your cluster, as below.
 
@@ -742,14 +742,14 @@ CI tests the oldest and the newest Kubernetes minor version the Kubernetes proje
 | --- | --- | --- | --- |
 | Kubernetes | 1.35.8 | 2026-12-10 | [run history](https://github.com/georgetown-mdi/alcove/actions/workflows/image_smoke.yaml) |
 | Kubernetes | 1.37.0 | 2026-12-10 | [run history](https://github.com/georgetown-mdi/alcove/actions/workflows/image_smoke.yaml) |
-| MicroShift (OKD) | 4.19, Kubernetes v1.32.8 | 2026-12-10 | one run by hand, not in CI |
+| MicroShift (OKD) | 4.19, Kubernetes 1.32.8 | - | 2026-12-10, one run by hand, not in CI |
 | OpenShift Local | not yet chosen | - | not yet run |
 
 #### The user the pod runs as
 
 - **Set no `runAsUser`.** The image's `USER` is numeric, `1000:1000`, so a pod with `runAsNonRoot: true` and no `runAsUser` is admitted under the `restricted` profile and runs as uid 1000. A named user would be refused at container start, since the kubelet cannot tell whether a name is root.
 - **OpenShift picks the uid.** Its default `restricted-v2` SCC runs the pod as a uid from the namespace's range, with gid 0. The image's `/work` and home directory belong to group 0 with the owner's permissions, so that uid can write them. An explicit `runAsUser` works the same way; give it `runAsGroup: 0`.
-- **`fsGroup` makes the volumes writable.** Most storage presents a new volume owned by root, and `fsGroup` hands it to that group. The example sets `fsGroup: 1000`, the image's gid. On OpenShift, delete the line: the SCC assigns one from the namespace's range, and refuses a value outside it. On MicroShift, `restricted-v2` refused `fsGroup: 1000` as not an allowed group and assigned one once the line was gone. With the line deleted, the pod writes its volumes only where the storage applies the assigned `fsGroup` or creates writable directories: on a CSI driver with `fsGroupPolicy: None`, the volume stayed root-owned with mode 755 and the pod could not write it.
+- **`fsGroup` makes the volumes writable.** Most storage presents a new volume owned by root, and `fsGroup` hands it to that group. The example sets `fsGroup: 1000`, the image's gid. On OpenShift, delete the line: the SCC assigns one from the namespace's range, and refuses a value outside it, as MicroShift's `restricted-v2` refused `fsGroup: 1000`. With the line deleted, the pod writes its volumes only where the storage applies the assigned `fsGroup` or creates writable directories: on a CSI driver with `fsGroupPolicy: None`, the volume stayed root-owned with mode `0755` and the pod could not write it. Set the claims' `storageClassName` to a class whose CSI driver applies `fsGroup`, as one with `fsGroupPolicy: File` did on MicroShift.
 - **`fsGroupChangePolicy: OnRootMismatch`** applies that ownership only while the volume's top directory does not already have it. With the default, `Always`, the kubelet re-applies group ownership at every pod start, and on a kind `local` volume that left `.alcove.key` at mode `0660` for the next run, which the CLI only warns about ([Key file security](SECURITY_DESIGN.md#key-file-security)); under `OnRootMismatch` it stayed `0600`. A CSI driver with `fsGroupPolicy: File` on MicroShift gave the same two results, `0660` under `Always` and `0600` under `OnRootMismatch`. Storage drivers apply `fsGroup` differently, so check yours after the second run: its log must not hold the warning `/run/key/.alcove.key has permissions 0660`.
 
 #### The container's security settings
@@ -1125,7 +1125,7 @@ A cluster can refuse to run any Alcove image this project's release workflow did
 
 The example is a [Kyverno](https://kyverno.io/) `ImageValidatingPolicy`. In a kind cluster running Kyverno 1.19.2 and again 1.20.0, it admitted release v0.9.0-beta.1's image from Docker Hub and from ghcr.io, and refused both once its identity named a branch instead of a release tag ([the evidence](notes/cosign-keyless-signing.md#admission)). On Kyverno 1.19, the older `ClusterPolicy` admits the release image only with `type: SigstoreBundle` on its `verifyImages` rule; Kyverno 1.20 no longer accepts a `ClusterPolicy`.
 
-The release signs with Cosign 3, which stores the signature as a Sigstore bundle. The Sigstore policy-controller does not yet verify that format: version 0.13.1 refuses the release image. Whether OpenShift's own `ClusterImagePolicy` verifies it has not been tried: MicroShift does not serve that resource.
+The release signs with Cosign 3, which stores the signature as a Sigstore bundle. The Sigstore policy-controller does not yet verify that format: version 0.13.1 refuses the release image. Whether OpenShift's own `ClusterImagePolicy` verifies it has not been tried.
 
 What the release workflow publishes for each image:
 
