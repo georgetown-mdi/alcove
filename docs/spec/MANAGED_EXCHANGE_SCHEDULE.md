@@ -566,7 +566,7 @@ network error.
 | Constant | Value | Meaning |
 | -------- | ----- | ------- |
 | `OWN_ORIGIN_PROBE_PATH` | `/robots.txt` | The file the request asks for, uncached (`cache: "no-store"`) and outside every path the service worker answers. The request sends no data. |
-| `OWN_ORIGIN_PROBE_TIMEOUT_MS` | 10 seconds | Past this the request counts as no answer and records nothing. |
+| `OWN_ORIGIN_PROBE_TIMEOUT_MS` | 10 seconds | Past this the request counts as no answer and records nothing. A working value, not a measured one. |
 | `OWN_ORIGIN_WATCH_INTERVAL_MS` | 15 seconds | How often the page asks while it is visible. A working value, not a measured one. |
 
 A network error records offline; any HTTP answer records a reach and clears
