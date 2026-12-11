@@ -26,7 +26,7 @@ import {
   VAULT_RE_INVITE_CLAUSE,
   type KeyStoreKind,
 } from "../keyStoreWords";
-import { vaultKeyStore } from "../vaultKeyStore";
+import { vaultKeyStore, type VaultKeyStore } from "../vaultKeyStore";
 import {
   connectionOverridesFrom,
   warnConnectionPerPollShortInterval,
@@ -281,12 +281,23 @@ export function loadConfig(
 export function exchangeKeyStore(
   options: Pick<ExchangeConfigOptions, "configFile" | "keyFile">,
 ): KeyStore {
-  const config = loadConfigKeyStore(options.configFile, (failure) =>
-    configReadRefusal(options.configFile, failure),
+  return (
+    configuredVaultKeyStore(options.configFile) ?? fileKeyStore(options.keyFile)
   );
-  return config === undefined
-    ? fileKeyStore(options.keyFile)
-    : vaultKeyStore(config);
+}
+
+/**
+ * The Vault secret the `key_store` block of the configuration at
+ * `configFile` names, unopened, or `undefined` where it names none. A file
+ * that cannot be read or parsed is refused as {@link loadConfig} refuses it.
+ */
+export function configuredVaultKeyStore(
+  configFile: string,
+): VaultKeyStore | undefined {
+  const config = loadConfigKeyStore(configFile, (failure) =>
+    configReadRefusal(configFile, failure),
+  );
+  return config === undefined ? undefined : vaultKeyStore(config);
 }
 
 /**

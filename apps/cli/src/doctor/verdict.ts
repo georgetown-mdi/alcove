@@ -22,7 +22,7 @@ export type { RelayTransport };
 export const DOCTOR_VERDICT_VERSION = 1;
 
 /** Which check set produced a verdict. */
-export type DoctorMode = "probe" | "mount" | "relay";
+export type DoctorMode = "probe" | "mount" | "relay" | "key-store";
 
 /**
  * The outcome of a single check. `warn` is a check that ran and does not block

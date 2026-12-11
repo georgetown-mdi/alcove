@@ -7,6 +7,9 @@
 // unknown token is a 403 "permission denied", as is one the policy denies.
 // The tests vaultKeyStore.test.ts runs on both hold it to a real server
 // (openBaoVault.ts).
+// Its answer to `sys/capabilities-self` is not measured against a real
+// server: the capabilities of each path asked, under `data`, as Vault's API
+// documentation describes it.
 
 /** One request a server under test answered. */
 export interface FakeVaultRequest {
@@ -49,6 +52,12 @@ export interface FakeVault extends VaultServer {
   /** Answer the next requests with these instead of the server's own. */
   failNext(...answers: Array<{ status: number; body: unknown }>): void;
   expireTokens(): void;
+  /**
+   * What `sys/capabilities-self` states a token has on the secret, or
+   * `"refused"` for a policy that does not allow asking. Every other path
+   * is `deny`.
+   */
+  setCapabilities(capabilities: string[] | "refused"): void;
 }
 
 const json = (status: number, body: unknown): Response =>
@@ -74,6 +83,8 @@ export function fakeVault(
   const versions: Array<string | undefined> = [];
   const requests: FakeVaultRequest[] = [];
   const injected: Array<{ status: number; body: unknown }> = [];
+  const secretPolicyPath = secretPath.replace(/^\/v1\//, "");
+  let capabilities: string[] | "refused" = ["read", "update"];
 
   const current = () => versions.at(-1);
 
@@ -102,6 +113,20 @@ export function fakeVault(
     }
     if (!validTokens.has(headers["X-Vault-Token"] ?? ""))
       return json(403, { errors: ["permission denied"] });
+    if (url.pathname === "/v1/sys/capabilities-self" && method === "POST") {
+      if (capabilities === "refused")
+        return json(403, { errors: ["permission denied"] });
+      const granted = capabilities;
+      const paths: unknown[] = Array.isArray(body?.paths) ? body.paths : [];
+      return json(200, {
+        data: Object.fromEntries(
+          paths.map((asked) => [
+            String(asked),
+            asked === secretPolicyPath ? granted : ["deny"],
+          ]),
+        ),
+      });
+    }
     if (url.pathname !== secretPath)
       return json(403, {
         errors: ["1 error occurred:\n\t* permission denied\n\n"],
@@ -146,5 +171,8 @@ export function fakeVault(
     },
     failNext: (...answers) => void injected.push(...answers),
     expireTokens: () => validTokens.clear(),
+    setCapabilities: (next) => {
+      capabilities = next;
+    },
   };
 }

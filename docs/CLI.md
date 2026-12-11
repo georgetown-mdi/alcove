@@ -24,6 +24,7 @@ Before a first SFTP exchange against a server you do not administer, work throug
 | Read an SFTP server's host key before a scheduled run | `alcove probe-host-key` | [Reading a host key](#reading-a-host-key-with-probe-host-key) |
 | Check a network folder before the first exchange over it | `alcove doctor` | [Checking a network shared folder](#checking-a-network-shared-folder) |
 | Check that this host reaches a WebRTC exchange's relay | `alcove doctor relay` | [Checking the relay of a WebRTC exchange](#checking-the-relay-of-a-webrtc-exchange) |
+| Check the Vault sign-in and policy before a scheduled run that keeps its key there | `alcove doctor key-store` | [Checking the Vault key store](#checking-the-vault-key-store) |
 | Change the agreed terms with an existing partner | `alcove update`, then `alcove apply` | [Changing the terms](#changing-the-terms-of-an-established-partnership) |
 | Check an exchange record or receipt | `alcove verify-receipt` | [Verifying a receipt](#verifying-a-receipt) |
 | Recover from a lost or out-of-sync key file | re-invite | [Recovery](#recovery) |
@@ -1098,7 +1099,7 @@ Give the results an `OUTPUT_FOLDER` (`./` above) rather than redirecting `stdout
 
 `.alcove.key` authenticates every run of this exchange. On the scheduling machine it belongs to the account the scheduler runs the job as, readable by nobody else: mode `0600` on Unix, an owner-only ACL on Windows. The CLI writes it that way and warns on load about an over-permissive file, but at `warn` level, so a job at `--log-level error` or `silent` does not see the warning. Required permissions and corrections: [Key file security](SECURITY_DESIGN.md#key-file-security).
 
-A scheduled job with no writable volume, such as a Kubernetes CronJob, can keep the token in Vault or OpenBao instead, through the configuration's [`key_store`](EXCHANGE_REFERENCE.md#key-store) block ([Keeping the key in Vault](DEPLOYMENT.md#keeping-the-key-in-vault)). `alcove exchange`, `alcove update`, `alcove apply`, `alcove doctor relay` and `alcove enroll-relay` then read the token from Vault and not the key file, and an online `alcove accept` that keeps such a configuration saves the invitation's token there ([Key store](EXCHANGE_REFERENCE.md#key-store)).
+A scheduled job with no writable volume, such as a Kubernetes CronJob, can keep the token in Vault or OpenBao instead, through the configuration's [`key_store`](EXCHANGE_REFERENCE.md#key-store) block ([Keeping the key in Vault](DEPLOYMENT.md#keeping-the-key-in-vault)). `alcove exchange`, `alcove update`, `alcove apply`, `alcove doctor relay` and `alcove enroll-relay` then read the token from Vault and not the key file, and an online `alcove accept` that keeps such a configuration saves the invitation's token there ([Key store](EXCHANGE_REFERENCE.md#key-store)). [`alcove doctor key-store`](#checking-the-vault-key-store) checks the Vault sign-in, read, and write permission before the first scheduled run.
 
 From the time an exchange moves onto a scheduling machine -- from another host, or from the [console](CONSOLE.md)'s hand-off -- exactly one machine may run it. Move the key file over an encrypted transfer, take it as it stands after the last run on the old machine, and stop running the exchange there. The secret rotates on each run whose terms are agreed on, so a second copy still running holds a secret the partner has replaced; its next key exchange fails, and both parties must re-invite ([Out-of-sync tokens](#out-of-sync-tokens)).
 
@@ -1235,6 +1236,24 @@ alcove doctor relay
 - **Each WebSocket relay is asked whether it admits the run.** The check opens two connections to the relay through the client a run uses, each presenting the proof a run presents, and closes both once the relay answers. It does not wait for your partner, so it shows that the relay accepts this exchange, not that the exchange would pass through it. Its line is `OK:` where the relay admitted the proof, or `FAIL:` with one of four answers: not admitted, with what the relay's refusal means and what to do; its TLS certificate did not verify, which on a network that intercepts TLS means this machine does not trust that network's certificate authority (add it to the trust store, or name a file holding it in `NODE_EXTRA_CA_CERTS`); not reached; or not an Alcove WebSocket relay. Where your partner is already waiting at the relay, the check takes their place in the pairing for a moment, and their run dials the relay again.
 
 The output and exit codes are those of the other checks ([Output](#output)): a `FAIL:` exits 78, and a `WARN:` or `SKIP:` alone exits 0. `--json` gives each WebSocket relay's answer and refusal code on its own check. The `--json` fields: [docs/spec/CLI_DOCTOR.md](spec/CLI_DOCTOR.md#the-relay-check).
+
+## Checking the Vault key store
+
+```sh
+alcove doctor key-store --config-file alcove.yaml
+```
+
+`doctor key-store` checks the Vault or OpenBao secret a configuration's [`key_store`](EXCHANGE_REFERENCE.md#key-store) block names, so a wrong role, secret, or policy is found at setup rather than by a scheduled run. Run it in the pod a run uses, as the same service account ([Keeping the key in Vault](DEPLOYMENT.md#keeping-the-key-in-vault)). It prints one line per check:
+
+- **Sign-in.** It signs in to Vault with the pod's service account token, as a run does. A refused sign-in, a Vault this host does not reach, and a Vault certificate this host does not trust each print `FAIL:` with what to do, and the two checks below print `SKIP:`.
+- **Read.** It reads the secret, as a run does before it connects. A policy that does not allow the read, a secret with no key in it, and a `key_file` field that does not hold a key file each print `FAIL:` with what to do.
+- **Write permission.** It asks Vault, through `sys/capabilities-self`, whether this run's token may write the secret, and writes nothing. Where the secret holds a key, the run's write is the `update` each rotation makes; where it holds none, it is the `create` that stores the first key. A policy that does not grant it prints `FAIL:` naming the capability and the path to grant it on. Where Vault refuses to answer, the line prints `FAIL:` saying the permission is not known, and the role's policies need `update` on `sys/capabilities-self`.
+
+The check writes nothing to the secret. A configuration with no `key_store` block is refused, exit 64, with nothing contacted.
+
+The check is tested against a stand-in for Vault, not yet against a real Vault or OpenBao server, so how a real server answers `sys/capabilities-self` has not been measured.
+
+The output and exit codes are those of the other checks ([Output](#output)): a `FAIL:` exits 78. Vault's own error text appears on the `FAIL:` line and not in `--json`. The `--json` fields: [docs/spec/CLI_DOCTOR.md](spec/CLI_DOCTOR.md#the-key-store-check).
 
 ## Signing identity fingerprint
 

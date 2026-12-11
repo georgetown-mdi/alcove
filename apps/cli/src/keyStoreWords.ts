@@ -30,6 +30,7 @@ export type KeyStoreFailureCause =
   | "policy"
   | "untrusted-certificate"
   | "unreachable"
+  | "stored-contents"
   | "other";
 
 const KEY_STORE_FAILURE = annotationKey<{
@@ -64,6 +65,9 @@ const VAULT_STEPS: { readonly [C in KeyStoreFailureCause]: string } = {
     "Trust the CA that signed Vault's certificate: name its certificate " +
     "file in the NODE_EXTRA_CA_CERTS environment variable",
   unreachable: "Check the Vault address, and that this pod can reach it",
+  "stored-contents":
+    "Store the key file's contents in the secret's key_file field, as " +
+    "key_file=@.alcove.key",
   other: "Check the key_store address, mount and path",
 };
 

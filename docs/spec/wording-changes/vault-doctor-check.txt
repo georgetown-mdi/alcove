@@ -1,0 +1,37 @@
+- It is the spec-tier complement to the operator-facing [Checking a network shared folder](../CLI.md#checking-a-network-shared-folder) and [Checking the relay of a WebRTC exchange](../CLI.md#checking-the-relay-of-a-webrtc-exchange) sections in [CLI.md](../CLI.md), which say what the three modes check and how an operator runs them; this document says what a caller may rely on. -> It is the spec-tier complement to the operator-facing [Checking a network shared folder](../CLI.md#checking-a-network-shared-folder), [Checking the relay of a WebRTC exchange](../CLI.md#checking-the-relay-of-a-webrtc-exchange), and [Checking the Vault key store](../CLI.md#checking-the-vault-key-store) sections in [CLI.md](../CLI.md), which say what the four modes check and how an operator runs them; this document says what a caller may rely on.
+- `mode` | string | `probe`, `mount` or `relay` | Which checks produced the verdict, matching the subcommand that ran. -> `mode` | string | `probe`, `mount`, `relay` or `key-store` | Which checks produced the verdict, matching the subcommand that ran.
+- The id sets of `probe` and `mount` are fixed and ordered. -> The id sets of `probe`, `mount` and `key-store` are fixed and ordered.
+- A usage error -- a missing or malformed input, a bad flag, or a configuration `doctor relay` refuses -- is not in that set: it exits 64 (`EX_USAGE`) and prints no verdict on either stream, because the checks never ran. -> A usage error -- a missing or malformed input, a bad flag, or a configuration `doctor relay` or `doctor key-store` refuses -- is not in that set: it exits 64 (`EX_USAGE`) and prints no verdict on either stream, because the checks never ran.
+- - -> `key-store` -- the checks of the Vault secret the configuration's `key_store` block names (see [The key store check](#the-key-store-check)):
+- - -> Id | What a passing check establishes
+- - -> `sign_in` | Vault issued a token for the sign-in a run makes. Its failure stops the run, leaving the two checks after it `skipped`.
+- - -> `read` | The secret holds a key file a run can read. A secret with no key is a `fail`.
+- - -> `write_permission` | Vault states that the token has the capability the write a run makes needs on the secret's path. Nothing is written.
+- - -> The key store check
+- - -> `doctor key-store` reads the configuration's `key_store` block alone.
+- - -> A configuration with no such block is a usage error (exit 64), refused before anything is contacted.
+- - -> **The requests.**
+- - -> The check makes the requests a run makes, through the run's own Vault client (`vaultKeyStore`): the Kubernetes sign-in, then the read of the secret.
+- - -> It then asks `sys/capabilities-self` for the capabilities of the token on `<mount>/data/<path>`, the path a run writes.
+- - -> No request writes the secret.
+- - -> As on a run, a request refused with HTTP 403 on a token signed in earlier signs in again once ([CREDENTIAL_STORAGE.md](CREDENTIAL_STORAGE.md#vault-key-store)).
+- - -> **The order.**
+- - -> A failed sign-in stops the run, and `read` and `write_permission` are `skipped`.
+- - -> A failed read does not stop it, since the capabilities are asked of Vault apart from the secret.
+- - -> **The write a run makes.**
+- - -> Where the read found a key, the write is the `update` each rotation makes; where the read found none, it is the `create` that stores the first key; where the read failed, it is `update`.
+- - -> `write_permission` is `ok` where the stated capabilities include that one or `root`, and `fail` otherwise, with an `action` naming the capability and the policy path.
+- - -> **The outcomes.**
+- - -> A `fail` has a `meaning` and an `action` fixed for its cause: a refused sign-in, Vault not reached, a Vault certificate this host does not trust, a policy that does not allow the read, a secret with no key, a `key_file` field that holds no key file, a refused `sys/capabilities-self` request (the write permission is then not known), or any other answer.
+- - -> A failure the Vault client does not classify, such as a service account token file it cannot read, ends the check with that error and no verdict.
+- - -> **What the summary holds.**
+- - -> The `summary` names the secret's location and, on a failure, Vault's own error text where the run's message would quote it.
+- - -> The JSON withholds it.
+- - -> The `meaning` holds no text from Vault or the configuration; an `action` names the policy path, which is configuration text.
+- - -> **Rollup.**
+- - -> Every `fail` makes `overall` `fix_and_retry`.
+- - -> The check reports no `fatal`.
+- - -> **The stated limit.**
+- - -> The check is tested against a stand-in for Vault (`apps/cli/test/fakeVault.ts`), not against a real Vault or OpenBao server.
+- - -> How a real server answers `sys/capabilities-self`, and which capability its KV version 2 engine checks for a write to a secret that was deleted, are not measured.
+- - -> The check reads the capabilities from the answer's `data` member, keyed by the path, or from the same key at the top level.

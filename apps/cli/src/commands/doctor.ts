@@ -6,6 +6,7 @@ import {
   redactAndSanitizeForDisplay,
   relayHostStatement,
   relayHostStatementLines,
+  UsageError,
 } from "@alcove/core";
 import type { WebRTCConnectionConfig } from "@alcove/core";
 
@@ -19,7 +20,12 @@ import {
   relayCredentialForRun,
 } from "../connection/webrtc/weriftPeer";
 import { webSocketRelayDialsFor } from "../connection/webrtc/websocketRelayDial";
-import { RELAY_CHECK_DOC_URL, SHARED_FOLDER_CHECK_DOC_URL } from "../docLinks";
+import {
+  KEY_STORE_CHECK_DOC_URL,
+  RELAY_CHECK_DOC_URL,
+  SHARED_FOLDER_CHECK_DOC_URL,
+} from "../docLinks";
+import { runKeyStoreChecks } from "../doctor/keyStore";
 import { runMountChecks } from "../doctor/mount";
 import { runProbe } from "../doctor/probe";
 import type { RelayCandidateGathering } from "../doctor/relay";
@@ -49,14 +55,19 @@ import { runOrExit } from "../util/exit";
 import { declarePositionals } from "../util/positionals";
 import { parseOrExit, singleValue } from "../util/flags";
 import { configureLogging, logLevelFlag } from "../util/logging";
-import { loadConfig, openExchangeKeyStore } from "../config/exchangeConfig";
+import {
+  configuredVaultKeyStore,
+  loadConfig,
+  openExchangeKeyStore,
+} from "../config/exchangeConfig";
 
 // `alcove doctor` answers "why did the file drop not work" before an exchange
 // is attempted: `doctor probe` checks over the network as smbclient sees it,
 // `doctor mount` through the kernel as a mounted folder. Connection inputs come
 // from the SMB_* environment, never flags, so a password never becomes an argv
 // value. `doctor relay` asks the relays a webrtc run uses, and only when the
-// operator names it. Full behavior and the `--json` verdict
+// operator names it; `doctor key-store` checks the Vault secret a `key_store`
+// block names. Full behavior and the `--json` verdict
 // contract: docs/CLI.md, "Checking a network shared folder", and
 // docs/spec/CLI_DOCTOR.md.
 
@@ -85,6 +96,30 @@ export function mountHandler(argv: Arguments): Promise<void> {
 /** Handler for `alcove doctor relay`. */
 export function relayHandler(argv: Arguments): Promise<void> {
   return runDoctor(argv, "relay");
+}
+
+/** Handler for `alcove doctor key-store`. */
+export function keyStoreHandler(argv: Arguments): Promise<void> {
+  return runDoctor(argv, "key-store");
+}
+
+/** The refusal of `doctor key-store` for a configuration with no `key_store`. */
+export const KEY_STORE_CHECK_NO_BLOCK =
+  "doctor key-store checks the Vault secret a key_store block names, and " +
+  "this configuration has none. Nothing was contacted. Name the " +
+  "configuration that has one with --config-file.";
+
+/**
+ * Run `doctor key-store` against the Vault secret the `key_store` block of
+ * the configuration at `configFile` names. Nothing is written to it.
+ *
+ * @internal exported for testing
+ * @throws {UsageError} where the configuration has no `key_store` block.
+ */
+export async function checkKeyStore(configFile: string): Promise<DoctorReport> {
+  const store = configuredVaultKeyStore(configFile);
+  if (store === undefined) throw new UsageError(KEY_STORE_CHECK_NO_BLOCK);
+  return runKeyStoreChecks(store);
 }
 
 /** What {@link checkRelay} is handed. */
@@ -199,10 +234,12 @@ async function mintProviderTurnStated(
 export function builder(cmd: Argv): Argv {
   return cmd
     .usage(
-      "Usage: $0 doctor <probe | mount DIRECTORY | relay> [options]\n\n" +
+      "Usage: $0 doctor <probe | mount DIRECTORY | relay | key-store> " +
+        "[options]\n\n" +
         "Check a network shared folder before an exchange: doctor probe over\n" +
         "the network, doctor mount through the mount. Run both. Check that\n" +
-        "this host reaches a WebRTC exchange's relay: doctor relay.",
+        "this host reaches a WebRTC exchange's relay: doctor relay. Check\n" +
+        "the Vault secret a key_store block names: doctor key-store.",
     )
     .command(
       "probe",
@@ -273,10 +310,32 @@ export function builder(cmd: Argv): Argv {
           ),
       relayHandler,
     )
+    .command(
+      "key-store",
+      "Check the Vault secret the configuration's key_store block names",
+      (keyStore) =>
+        commonOptions(
+          declarePositionals(keyStore, {
+            command: "doctor key-store",
+            usage: "",
+          }).option("config-file", {
+            type: "string",
+            describe: EXCHANGE_CONFIG_FILE_DESCRIPTION,
+          }),
+        )
+          .usage("Usage: $0 doctor key-store [options]")
+          .epilog(
+            "Signs in to Vault as a run does, reads the secret, and asks " +
+              "Vault whether this run's token may make the write a run " +
+              "makes. Writes nothing to the secret. " +
+              `See ${KEY_STORE_CHECK_DOC_URL}`,
+          ),
+      keyStoreHandler,
+    )
     .demandCommand(
       1,
       "specify which checks to run: `doctor probe`, `doctor mount DIRECTORY`, " +
-        "or `doctor relay`",
+        "`doctor relay`, or `doctor key-store`",
     );
 }
 
@@ -302,7 +361,7 @@ async function runDoctor(argv: Arguments, mode: DoctorMode): Promise<void> {
     writePlainLine(redactAndSanitizeForDisplay(line));
   // Reached by the operator-input faults readSmbProbeInput and
   // readSmbMountInput raise (doctor/smbEnvironment), by a configuration
-  // checkRelay cannot load or refuses (doctor/relay), and by anything the
+  // checkRelay or checkKeyStore cannot load or refuses, and by anything the
   // checks did not turn into a verdict -- a failing tool becomes a verdict
   // rather than a throw. exitCodeForError classifies whichever arrives.
   try {
@@ -317,11 +376,13 @@ async function runDoctor(argv: Arguments, mode: DoctorMode): Promise<void> {
                 (singleValue(argv, "directory") as string).replace(/\\/g, "/"),
                 readSmbMountInput(process.env),
               )
-            : await checkRelay({
-                configFile: configFileFlag(argv),
-                keyFile: keyFileFlag(argv),
-                writeStatementLine,
-              });
+            : mode === "relay"
+              ? await checkRelay({
+                  configFile: configFileFlag(argv),
+                  keyFile: keyFileFlag(argv),
+                  writeStatementLine,
+                })
+              : await checkKeyStore(configFileFlag(argv));
       emit(report, argv["json"] === true, writeLine);
       // Not process.exit: the verdict may still be draining to a pipe, and the
       // exit code is the caller's whole machine-readable answer when --json is
