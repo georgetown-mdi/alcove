@@ -45,8 +45,10 @@ describe("installOffer", () => {
 });
 
 describe("separateStorageNote", () => {
-  test("follows the browser's own install route", () => {
-    expect(separateStorageNote("instructions")).toContain("Import a file");
+  test("follows the browser's own install route and names the SFTP key step", () => {
+    expect(separateStorageNote("instructions")).toBe(
+      "An app added from Safari does not have the exchanges saved in Safari. Choose Download a backup here, then Import a file on the app's Recurring exchanges page. An SFTP exchange then signs in with a new key, which the SFTP server's administrator must add.",
+    );
   });
 
   test("is absent in the installed app, beside the install button, and after an install from this page", () => {

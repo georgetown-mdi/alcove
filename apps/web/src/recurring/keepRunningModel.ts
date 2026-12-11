@@ -47,7 +47,7 @@ export const INSTALL_OFFER_COPY: Record<InstallOffer, string> = {
  */
 export function separateStorageNote(offer: InstallOffer): string | undefined {
   if (offer !== "instructions") return undefined;
-  return "An app added from Safari starts without the exchanges saved in Safari: choose Download a backup on this page, then choose Import a file on Recurring exchanges in the app.";
+  return "An app added from Safari does not have the exchanges saved in Safari. Choose Download a backup here, then Import a file on the app's Recurring exchanges page. An SFTP exchange then signs in with a new key, which the SFTP server's administrator must add.";
 }
 
 /** One line of the keep-running checklist. `done` is present only for an item
