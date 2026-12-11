@@ -10,16 +10,28 @@ import {
   ManagedReinviteWithheldError,
 } from "@psi/managed/managedExchangeStore";
 import { BROWSER_SFTP_RETAINED_FILES_REFUSAL } from "@psi/acceptInvitation";
+import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
+import { PARTNER_REINVITE_SECTION_TITLE } from "@psi/managed/managedFailureCopy";
 import { dateTimeLabel } from "@psi/formatting";
 
+import {
+  STOP_RUN_AND_REPLACE_FINGERPRINT_LABEL,
+  STOP_RUN_AND_TAKE_REINVITE_LABEL,
+  STOP_RUN_AND_UPDATE_FINGERPRINT_LABEL,
+} from "./managedRunHolder";
+
 import type {
+  PartnerPinOutcome,
   PartnerReinviteKeptSetting,
   PartnerReinviteNewExchangeReason,
+  PartnerSigningChange,
+  PartnerSigningChangeToConfirm,
 } from "@psi/managed/managedReinviteAccept";
+import type { ManagedExchangeLockOptions } from "@psi/managed/managedExchangeLock";
 import type { PartnerReinviteResult } from "@psi/managed/managedReinviteAcceptDriver";
 
 /** The section's heading, which the acceptor's recovery copy names. */
-export const PARTNER_REINVITE_TITLE = "Fresh invitation from your partner";
+export const PARTNER_REINVITE_TITLE = PARTNER_REINVITE_SECTION_TITLE;
 
 /** What the section is for. */
 export const PARTNER_REINVITE_TEXT =
@@ -41,9 +53,6 @@ const NEW_EXCHANGE_SENTENCE: Readonly<
   terms:
     "This invitation's terms differ from this exchange's, so it is a new " +
     "exchange.",
-  signing:
-    "This invitation names a signing identity other than the one this " +
-    "exchange holds for your partner, so it is a new exchange.",
 };
 
 /** The steps after an invitation that is a new exchange. */
@@ -58,6 +67,81 @@ export function partnerReinviteNewExchangeMessage(
   return `${NEW_EXCHANGE_SENTENCE[reason]} ${NEW_EXCHANGE_STEPS}`;
 }
 
+/** The title over an invitation naming another signing fingerprint for the
+ * partner than the one this exchange holds. */
+export const PARTNER_REINVITE_SIGNING_CHANGE_TITLE =
+  "Your partner's signing fingerprint changed";
+
+/** What such an invitation states before it is used: the change, and the
+ * step before confirming it. */
+export const PARTNER_REINVITE_SIGNING_CHANGE_TEXT =
+  "This invitation names a different signing fingerprint for your partner " +
+  "from the one this exchange has on file. Check with your partner that they " +
+  "changed how they sign before you use it. Using it replaces the " +
+  "fingerprint, and later runs accept only the new one.";
+
+/** What such an invitation states where the exchange signs nothing, so using
+ * it stores no pin and only updates the fingerprint kept to check the
+ * partner's next invitation against. */
+export const PARTNER_REINVITE_SIGNING_CHANGE_UNSIGNED_TEXT =
+  "This invitation names a different signing fingerprint for your partner " +
+  "from the one this exchange has on file. Check with your partner that they " +
+  "changed how they sign before you use it. Signing is off for this " +
+  "exchange, so using it only updates the fingerprint on file, which your " +
+  "partner's next invitation is checked against.";
+
+/** The confirmation text for a change whose take stores a pin or does not. */
+export function partnerReinviteSigningChangeText(storesPin: boolean): string {
+  return storesPin
+    ? PARTNER_REINVITE_SIGNING_CHANGE_TEXT
+    : PARTNER_REINVITE_SIGNING_CHANGE_UNSIGNED_TEXT;
+}
+
+/** The two fingerprints of the change, each with its label, in the order
+ * the confirmation lists them. */
+export function partnerReinviteSigningChangeRows({
+  held,
+  stated,
+}: PartnerSigningChange): ReadonlyArray<{ label: string; value: string }> {
+  return [
+    { label: "On file for your partner", value: held },
+    { label: "In the invitation", value: stated },
+  ];
+}
+
+/** The control that confirms the change and uses the invitation. */
+export const PARTNER_REINVITE_SIGNING_CHANGE_CONFIRM =
+  "Replace the fingerprint and use this invitation";
+
+/** The same control where the take stores no pin and only updates the
+ * fingerprint on file. */
+export const PARTNER_REINVITE_SIGNING_CHANGE_UNSIGNED_CONFIRM =
+  "Update the fingerprint on file and use this invitation";
+
+/** The confirm control for a change whose take stores a pin or does not. */
+export function partnerReinviteSigningChangeConfirmLabel(
+  storesPin: boolean,
+): string {
+  return storesPin
+    ? PARTNER_REINVITE_SIGNING_CHANGE_CONFIRM
+    : PARTNER_REINVITE_SIGNING_CHANGE_UNSIGNED_CONFIRM;
+}
+
+/** What a taken invitation adds about the partner signing pin, by what the
+ * take did to it. */
+const PARTNER_PIN_SENTENCE: Readonly<Record<PartnerPinOutcome, string>> = {
+  replaced:
+    " This exchange now accepts only your partner's new signing fingerprint.",
+  dropped:
+    " The invitation names no signing fingerprint for your partner, so the " +
+    "next run takes the certificate they present, and says so if it differs " +
+    "from the one this exchange had on file.",
+  compared:
+    " Signing is off for this exchange, so your partner's new signing " +
+    "fingerprint is kept on file only to check their next invitation " +
+    "against.",
+};
+
 /** The label of each setting the exchange keeps where the invitation names
  * another. */
 const KEPT_SETTING_NOUN: Readonly<Record<PartnerReinviteKeptSetting, string>> =
@@ -70,16 +154,17 @@ const KEPT_SETTING_NOUN: Readonly<Record<PartnerReinviteKeptSetting, string>> =
 /**
  * What a taken invitation states: the exchange took the new secret, by when
  * to run it, which is the stored record's `expires` after the take (the
- * earlier of the invitation's and the max-age bound), and, where the
- * invitation named settings other than this exchange's, that this exchange
- * kept its own.
+ * earlier of the invitation's and the max-age bound), where the invitation
+ * named settings other than this exchange's, that this exchange kept its
+ * own, and what the take did to a partner signing pin it held.
  */
 export function partnerReinviteTakenMessage({
   record,
   keptSettings,
+  partnerPin,
 }: Pick<
   Extract<PartnerReinviteResult, { kind: "taken" }>,
-  "record" | "keptSettings"
+  "record" | "keptSettings" | "partnerPin"
 >): string {
   const runBy =
     record.expires === undefined
@@ -96,7 +181,8 @@ export function partnerReinviteTakenMessage({
     nouns.length === 0
       ? ""
       : ` The invitation names a different ${listed}; this exchange keeps its own.`;
-  return `This exchange now uses the secret from your partner's invitation. ${runBy}${kept}`;
+  const pin = partnerPin === undefined ? "" : PARTNER_PIN_SENTENCE[partnerPin];
+  return `This exchange now uses the secret from your partner's invitation. ${runBy}${kept}${pin}`;
 }
 
 /** What an expired invitation states. */
@@ -147,4 +233,162 @@ export function partnerReinviteFailedMessage(error: unknown): string {
   if (error instanceof ManagedReinviteTermsChangedError)
     return PARTNER_REINVITE_TERMS_CHANGED;
   return PARTNER_REINVITE_FAILED;
+}
+
+/** An invitation naming another signing fingerprint, held for the take once
+ * the operator confirms the change. */
+export type PendingSigningChange = PartnerSigningChangeToConfirm & {
+  encoded: string;
+};
+
+/** What the last use of an invitation, other than a signing change awaiting
+ * confirmation, came to. */
+export type PartnerReinviteNotice =
+  | Exclude<PartnerReinviteResult, { kind: "taken" | "signing-change" }>
+  | { kind: "taken"; message: string }
+  | { kind: "failed"; message: string };
+
+/** What the section shows: the signing change awaiting confirmation, which
+ * stays until it is taken, another invitation gives another result, the
+ * operator cancels, or the invitation field is edited, and the notice of the
+ * last take beside it. */
+export interface PartnerReinviteView {
+  pending: PendingSigningChange | undefined;
+  notice: PartnerReinviteNotice | undefined;
+}
+
+export const NO_PARTNER_REINVITE_VIEW: PartnerReinviteView = {
+  pending: undefined,
+  notice: undefined,
+};
+
+/** The view once a take starts: the last notice goes, the pending signing
+ * change stays. */
+export function partnerReinviteViewAtTakeStart(
+  view: PartnerReinviteView,
+): PartnerReinviteView {
+  return { pending: view.pending, notice: undefined };
+}
+
+/** The view once the invitation field is edited: a pending signing change
+ * goes, so whatever is pasted next is taken on its own and never dropped
+ * unread by a take of the earlier invitation. */
+export function partnerReinviteViewAfterEdit(
+  view: PartnerReinviteView,
+): PartnerReinviteView {
+  return view.pending === undefined ? view : { ...view, pending: undefined };
+}
+
+/** The label of the control that stops the waiting run and takes the
+ * invitation, which names the replacement or update while a change is
+ * pending. */
+export function partnerReinviteStopLabel(view: PartnerReinviteView): string {
+  if (view.pending === undefined) return STOP_RUN_AND_TAKE_REINVITE_LABEL;
+  return view.pending.storesPin
+    ? STOP_RUN_AND_REPLACE_FINGERPRINT_LABEL
+    : STOP_RUN_AND_UPDATE_FINGERPRINT_LABEL;
+}
+
+/** The view once the operator cancels. */
+export function partnerReinviteViewAfterCancel(): PartnerReinviteView {
+  return NO_PARTNER_REINVITE_VIEW;
+}
+
+/** What one take came to, for the section to show and act on. */
+export interface PartnerReinviteTakeEnd {
+  view: PartnerReinviteView;
+  /** The pasted text is spent: taken, a new exchange, or a signing change. */
+  clearInput: boolean;
+  /** The stored exchange changed. */
+  changed: boolean;
+  /** The run lock was refused, so the section's lock reading is stale. */
+  lockRefused: boolean;
+}
+
+/**
+ * Takes an invitation and states what became of the view. `confirmed` is the
+ * pending signing change the operator confirms, whose invitation is taken in
+ * place of `input`. A take that throws leaves a pending signing change in
+ * place with the failure beside it, so the operator can confirm again; any
+ * other take for another invitation replaces it.
+ */
+export async function takePartnerReinviteInView({
+  take,
+  view,
+  input,
+  afterStop,
+  confirmed,
+}: {
+  take: (
+    input: string,
+    options: {
+      lock: ManagedExchangeLockOptions;
+      confirmedSigningChange?: PartnerSigningChange;
+    },
+  ) => Promise<PartnerReinviteResult>;
+  view: PartnerReinviteView;
+  input: string;
+  /** The lock is requested queued, so a stopped run's next scheduled attempt,
+   * which asks ifAvailable, cannot take it first. */
+  afterStop: boolean;
+  confirmed?: PendingSigningChange;
+}): Promise<PartnerReinviteTakeEnd> {
+  try {
+    const result = await take(confirmed?.encoded ?? input, {
+      lock: afterStop ? {} : { ifAvailable: true },
+      ...(confirmed !== undefined && {
+        confirmedSigningChange: {
+          held: confirmed.held,
+          stated: confirmed.stated,
+        },
+      }),
+    });
+    if (result.kind === "taken")
+      return {
+        view: {
+          pending: undefined,
+          notice: {
+            kind: "taken",
+            message: partnerReinviteTakenMessage(result),
+          },
+        },
+        clearInput: true,
+        changed: true,
+        lockRefused: false,
+      };
+    if (result.kind === "signing-change")
+      return {
+        view: {
+          pending: {
+            encoded: result.encoded,
+            held: result.held,
+            stated: result.stated,
+            storesPin: result.storesPin,
+          },
+          notice: undefined,
+        },
+        clearInput: true,
+        changed: false,
+        lockRefused: false,
+      };
+    return {
+      view: { pending: undefined, notice: result },
+      clearInput: result.kind === "new-exchange",
+      changed: false,
+      lockRefused: false,
+    };
+  } catch (error) {
+    return {
+      view: {
+        pending: view.pending,
+        notice: {
+          kind: "failed",
+          message: partnerReinviteFailedMessage(error),
+        },
+      },
+      clearInput: false,
+      changed: false,
+      lockRefused: error instanceof ManagedExchangeLockUnavailableError,
+    };
+  }
 }

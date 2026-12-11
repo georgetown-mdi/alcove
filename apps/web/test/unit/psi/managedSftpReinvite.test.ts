@@ -27,8 +27,10 @@ import { BROWSER_SFTP_RETAINED_FILES_REFUSAL } from "@psi/acceptInvitation";
 
 import {
   PARTNER_REINVITE_RETAINED_FILES,
+  PARTNER_REINVITE_SIGNING_CHANGE_TEXT,
   PARTNER_REINVITE_TITLE,
   partnerReinviteNewExchangeMessage,
+  partnerReinviteSigningChangeRows,
   partnerReinviteTakenMessage,
 } from "../../../src/recurring/partnerReinviteModel";
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
@@ -66,6 +68,7 @@ const INVITER_TERMS: LinkageTerms =
 const RELAY = "wss://relay.example.org/sftp";
 const HOST_KEY = `SHA256:${"k".repeat(43)}`;
 const PARTNER_PIN = `${"P".repeat(42)}A`;
+const NEW_PIN = `${"Q".repeat(42)}A`;
 const SERVER: SFTPConnectionConfig["server"] = {
   host: "sftp.example.org",
   port: 2222,
@@ -374,41 +377,165 @@ describe("the partner's saved exchange taking the fresh invitation", () => {
     });
   });
 
-  test("a signing fingerprint other than the one the record pins goes to the new-exchange path", async () => {
+  test("a signing fingerprint other than the one the record pins asks for the change to be confirmed, writing nothing", async () => {
     const { token } = await inviterReinvite();
-    const signed = {
-      ...token,
-      inviterSigningFingerprint: `${"Q".repeat(42)}A`,
-    };
+    const record = sftpRecord(
+      "acceptor",
+      {},
+      { mode: "certificate", partnerFingerprint: PARTNER_PIN },
+    );
+    const signed = { ...token, inviterSigningFingerprint: NEW_PIN };
 
+    expect(readPartnerReinvite(record, signed, NOW)).toEqual({
+      kind: "signing-change",
+      held: PARTNER_PIN,
+      stated: NEW_PIN,
+      storesPin: true,
+    });
+    expect(
+      readPartnerReinvite(record, signed, NOW, {
+        held: PARTNER_PIN,
+        stated: `${"R".repeat(42)}A`,
+      }).kind,
+    ).toBe("signing-change");
+    expect(
+      readPartnerReinvite(record, signed, NOW, {
+        held: `${"R".repeat(42)}A`,
+        stated: NEW_PIN,
+      }).kind,
+    ).toBe("signing-change");
     expect(
       readPartnerReinvite(
-        sftpRecord(
-          "acceptor",
-          {},
-          {
-            mode: "certificate",
-            partnerFingerprint: PARTNER_PIN,
-          },
-        ),
-        signed,
-        NOW,
-      ),
-    ).toEqual({ kind: "new-exchange", reason: "signing" });
-    expect(
-      readPartnerReinvite(
-        sftpRecord(
-          "acceptor",
-          {},
-          {
-            mode: "certificate",
-            partnerFingerprint: PARTNER_PIN,
-          },
-        ),
+        record,
         { ...token, inviterSigningFingerprint: PARTNER_PIN },
         NOW,
       ).kind,
     ).toBe("takes");
+  });
+
+  test("the confirmed change replaces the pin in the write that takes the secret", async () => {
+    const secret = generateSharedSecret();
+    const { token } = await inviterReinvite(sftpRecord("inviter"), secret);
+    const record = sftpRecord(
+      "acceptor",
+      {},
+      { mode: "certificate", partnerFingerprint: PARTNER_PIN },
+    );
+    const reading = readPartnerReinvite(
+      record,
+      { ...token, inviterSigningFingerprint: NEW_PIN },
+      NOW,
+      { held: PARTNER_PIN, stated: NEW_PIN },
+    );
+    if (reading.kind !== "takes") throw new Error("not taken");
+    expect(reading.partnerPin).toBe("replaced");
+    expect(reading.rotation).toMatchObject({
+      sharedSecret: secret,
+      partnerSigningFingerprint: NEW_PIN,
+      replacesPartnerSigningFingerprint: PARTNER_PIN,
+    });
+
+    const taken = applyManagedExchangeAcceptedReinvite(
+      record,
+      reading.rotation,
+      RETIRED,
+    );
+    expect(taken.sharedSecret).toBe(secret);
+    expect(taken.exchangeFile.signing).toEqual({
+      mode: "certificate",
+      partnerFingerprint: NEW_PIN,
+    });
+    expect(
+      partnerReinviteTakenMessage({
+        record: taken,
+        keptSettings: [],
+        partnerPin: "replaced",
+      }),
+    ).toMatch(
+      / This exchange now accepts only your partner's new signing fingerprint\.$/,
+    );
+  });
+
+  test("the confirmation names both fingerprints and asks the user to check the change with their partner", () => {
+    expect(PARTNER_REINVITE_SIGNING_CHANGE_TEXT).toContain(
+      "Check with your partner that they changed how they sign",
+    );
+    expect(
+      partnerReinviteSigningChangeRows({ held: PARTNER_PIN, stated: NEW_PIN }),
+    ).toEqual([
+      { label: "On file for your partner", value: PARTNER_PIN },
+      { label: "In the invitation", value: NEW_PIN },
+    ]);
+  });
+
+  test("an invitation stating no fingerprint drops the pin and keeps it for the next run to compare", async () => {
+    const { token } = await inviterReinvite();
+    expect(token.inviterSigningFingerprint).toBeUndefined();
+    const record = sftpRecord(
+      "acceptor",
+      {},
+      { mode: "certificate", partnerFingerprint: PARTNER_PIN },
+    );
+    const reading = readPartnerReinvite(record, token, NOW);
+    if (reading.kind !== "takes") throw new Error("not taken");
+    expect(reading.partnerPin).toBe("dropped");
+
+    const taken = applyManagedExchangeAcceptedReinvite(
+      record,
+      reading.rotation,
+      RETIRED,
+    );
+    expect(taken.exchangeFile.signing).toEqual({ mode: "certificate" });
+    expect(taken.partnerFingerprintBeforeReinvite).toBe(PARTNER_PIN);
+    expect(
+      partnerReinviteTakenMessage({
+        record: taken,
+        keptSettings: [],
+        partnerPin: "dropped",
+      }),
+    ).toContain(
+      "The invitation names no signing fingerprint for your partner, so the " +
+        "next run takes the certificate they present",
+    );
+  });
+
+  test("after a drop, another fingerprint is confirmed against the dropped one, and the same one pins it", async () => {
+    const { token } = await inviterReinvite();
+    const dropped = sftpRecord(
+      "acceptor",
+      { partnerFingerprintBeforeReinvite: PARTNER_PIN },
+      { mode: "certificate" },
+    );
+
+    expect(
+      readPartnerReinvite(
+        dropped,
+        { ...token, inviterSigningFingerprint: NEW_PIN },
+        NOW,
+      ),
+    ).toEqual({
+      kind: "signing-change",
+      held: PARTNER_PIN,
+      stated: NEW_PIN,
+      storesPin: true,
+    });
+
+    const same = readPartnerReinvite(
+      dropped,
+      { ...token, inviterSigningFingerprint: PARTNER_PIN },
+      NOW,
+    );
+    if (same.kind !== "takes") throw new Error("not taken");
+    const taken = applyManagedExchangeAcceptedReinvite(
+      dropped,
+      same.rotation,
+      RETIRED,
+    );
+    expect(taken.exchangeFile.signing).toEqual({
+      mode: "certificate",
+      partnerFingerprint: PARTNER_PIN,
+    });
+    expect(taken.partnerFingerprintBeforeReinvite).toBeUndefined();
   });
 
   test("a stated fingerprint with no pin on file is taken and pinned", async () => {
@@ -471,22 +598,100 @@ describe("the partner's saved exchange taking the fresh invitation", () => {
     expect(taken.exchangeFile).toEqual(record.exchangeFile);
   });
 
-  test("the write never replaces a pin on file", () => {
+  test("a confirmed change on an exchange that signs nothing and holds no pin becomes the fingerprint kept for comparison", () => {
+    const taken = applyManagedExchangeAcceptedReinvite(
+      sftpRecord("acceptor", { partnerFingerprintBeforeReinvite: PARTNER_PIN }),
+      {
+        sharedSecret: generateSharedSecret(),
+        expires: null,
+        partnerSigningFingerprint: NEW_PIN,
+        replacesPartnerSigningFingerprint: PARTNER_PIN,
+      },
+      RETIRED,
+    );
+    expect(taken.exchangeFile.signing).toBeUndefined();
+    expect(taken.partnerFingerprintBeforeReinvite).toBe(NEW_PIN);
+  });
+
+  test("a confirmed change on an unsigned document is its own outcome, stores no pin, and the confirmation carries the flag", async () => {
+    const { token } = await inviterReinvite();
+    const signed = { ...token, inviterSigningFingerprint: NEW_PIN };
+    const unsigned = sftpRecord("acceptor", {
+      partnerFingerprintBeforeReinvite: PARTNER_PIN,
+    });
+    const noneMode: RunnableManagedExchangeRecord = {
+      ...unsigned,
+      exchangeFile: { ...unsigned.exchangeFile, signing: { mode: "none" } },
+    };
+    for (const record of [unsigned, noneMode]) {
+      expect(readPartnerReinvite(record, signed, NOW)).toEqual({
+        kind: "signing-change",
+        held: PARTNER_PIN,
+        stated: NEW_PIN,
+        storesPin: false,
+      });
+      const reading = readPartnerReinvite(record, signed, NOW, {
+        held: PARTNER_PIN,
+        stated: NEW_PIN,
+      });
+      if (reading.kind !== "takes") throw new Error("not taken");
+      expect(reading.partnerPin).toBe("compared");
+      const taken = applyManagedExchangeAcceptedReinvite(
+        record,
+        reading.rotation,
+        RETIRED,
+      );
+      expect(taken.exchangeFile.signing).toEqual(record.exchangeFile.signing);
+      expect(taken.partnerFingerprintBeforeReinvite).toBe(NEW_PIN);
+      expect(
+        partnerReinviteTakenMessage({
+          record: taken,
+          keptSettings: [],
+          partnerPin: reading.partnerPin,
+        }),
+      ).toMatch(
+        / Signing is off for this exchange, so your partner's new signing fingerprint is kept on file only to check their next invitation against\.$/,
+      );
+    }
+  });
+
+  test("the write replaces a pin only as a confirmed change from the fingerprint the record holds", () => {
+    const record = sftpRecord(
+      "acceptor",
+      {},
+      { mode: "certificate", partnerFingerprint: PARTNER_PIN },
+    );
+    const rotation = { sharedSecret: generateSharedSecret(), expires: null };
+    expect(() =>
+      applyManagedExchangeAcceptedReinvite(
+        record,
+        { ...rotation, partnerSigningFingerprint: NEW_PIN },
+        RETIRED,
+      ),
+    ).toThrow(/replaces only once the change is confirmed/);
+    const confirmed = {
+      ...rotation,
+      partnerSigningFingerprint: NEW_PIN,
+      replacesPartnerSigningFingerprint: PARTNER_PIN,
+    };
     expect(() =>
       applyManagedExchangeAcceptedReinvite(
         sftpRecord(
           "acceptor",
           {},
-          { mode: "certificate", partnerFingerprint: PARTNER_PIN },
+          { mode: "certificate", partnerFingerprint: `${"R".repeat(42)}A` },
         ),
-        {
-          sharedSecret: generateSharedSecret(),
-          expires: null,
-          partnerSigningFingerprint: `${"Q".repeat(42)}A`,
-        },
+        confirmed,
         RETIRED,
       ),
-    ).toThrow(/already pins another partner signing fingerprint/);
+    ).toThrow(/no longer holds the partner signing fingerprint/);
+    expect(() =>
+      applyManagedExchangeAcceptedReinvite(
+        sftpRecord("acceptor", {}, { mode: "certificate" }),
+        confirmed,
+        RETIRED,
+      ),
+    ).toThrow(/no longer holds the partner signing fingerprint/);
   });
 
   test("an invitation whose inviter keeps the exchange files is refused before its terms are read", async () => {
@@ -631,6 +836,53 @@ describe("the driver taking a pasted invitation", () => {
       await takePartnerReinvite(stored.id, encoded, undefined, driver),
     ).toEqual({ kind: "new-exchange", reason: "terms", encoded });
     expect(driver.persist).not.toHaveBeenCalled();
+  });
+
+  test("an invitation naming another signing fingerprint writes nothing until that change is confirmed, then writes it with the secret", async () => {
+    const stored = sftpRecord(
+      "acceptor",
+      {},
+      { mode: "certificate", partnerFingerprint: PARTNER_PIN },
+    );
+    const { encoded, token } = await inviterReinvite(
+      sftpRecord(
+        "inviter",
+        { signingIdentity: { kind: "browser", fingerprint: NEW_PIN } },
+        { mode: "certificate" },
+      ),
+    );
+    expect(token.inviterSigningFingerprint).toBe(NEW_PIN);
+    const driver = deps(stored);
+
+    expect(
+      await takePartnerReinvite(stored.id, encoded, undefined, driver),
+    ).toEqual({
+      kind: "signing-change",
+      held: PARTNER_PIN,
+      stated: NEW_PIN,
+      storesPin: true,
+      encoded,
+    });
+    expect(driver.persist).not.toHaveBeenCalled();
+
+    const result = await takePartnerReinvite(
+      stored.id,
+      encoded,
+      { confirmedSigningChange: { held: PARTNER_PIN, stated: NEW_PIN } },
+      driver,
+    );
+    expect(result).toMatchObject({ kind: "taken", partnerPin: "replaced" });
+    expect(driver.persist).toHaveBeenCalledTimes(1);
+    expect(driver.persist).toHaveBeenCalledWith(
+      stored.id,
+      stored.sharedSecret,
+      { linkageTerms: stored.exchangeFile.linkageTerms },
+      expect.objectContaining({
+        sharedSecret: token.sharedSecret,
+        partnerSigningFingerprint: NEW_PIN,
+        replacesPartnerSigningFingerprint: PARTNER_PIN,
+      }),
+    );
   });
 
   test("an invitation whose inviter keeps the exchange files is refused, writing nothing", async () => {

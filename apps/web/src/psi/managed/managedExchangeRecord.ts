@@ -820,6 +820,11 @@ export interface ManagedExchangeRecord {
    * mode; {@link NO_SIGNING_IDENTITY} where it signs nothing. The partner pin
    * is the document's own `signing.partnerFingerprint`. */
   signingIdentity: ManagedSigningIdentityField;
+  /** The partner signing pin a re-invite dropped, held while the document
+   * pins none, so the run that next adopts the partner's certificate can say
+   * whether it differs. Removed by that adoption and by any write that pins
+   * again. No run verifies against it. Never in an export. */
+  partnerFingerprintBeforeReinvite?: string;
 }
 
 /**
@@ -1052,6 +1057,10 @@ const SECRET_BOUND_FIELDS = [
   { field: "heldAppUpdate", named: "held app update" },
   { field: "defaultRelayRefusal", named: "default relay refusal" },
   { field: "signingIdentity", named: "signing identity" },
+  {
+    field: "partnerFingerprintBeforeReinvite",
+    named: "partnerFingerprintBeforeReinvite",
+  },
   { field: "workingDirectoryHandle", named: "platform handle" },
 ] as const satisfies ReadonlyArray<{
   field: keyof ManagedExchangeRecord;
@@ -1190,7 +1199,21 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
       ...NO_DEFAULT_RELAY_REFUSAL,
     })),
     signingIdentity: signingIdentityFieldSchema,
+    partnerFingerprintBeforeReinvite: z
+      .string()
+      .regex(FINGERPRINT_REGEX)
+      .optional(),
   })
+  .refine(
+    (record) =>
+      record.partnerFingerprintBeforeReinvite === undefined ||
+      record.exchangeFile.signing?.partnerFingerprint === undefined,
+    {
+      message:
+        "partnerFingerprintBeforeReinvite is held only while the document " +
+        "pins no partner signing fingerprint",
+    },
+  )
   .refine(
     (record) =>
       record.previousExpires === undefined ||
@@ -1826,11 +1849,16 @@ export interface ManagedExchangeRotation {
 }
 
 /** A partner's fresh invitation taken in place: the
- * {@link ManagedExchangeRotation} fields plus the inviter signing fingerprint
- * the invitation states, where the document holds no partner signing pin. */
+ * {@link ManagedExchangeRotation} fields plus what becomes of the partner
+ * signing pin. */
 export interface ManagedExchangeAcceptedReinviteRotation extends ManagedExchangeRotation {
-  /** The fingerprint to store as the document's partner signing pin. */
+  /** The inviter signing fingerprint the invitation states, to store as the
+   * document's partner signing pin. */
   partnerSigningFingerprint?: string;
+  /** The fingerprint the record holds ({@link heldPartnerFingerprint}) that
+   * the write replaces with {@link partnerSigningFingerprint}, or drops where
+   * that is absent. Absent, the write replaces no fingerprint. */
+  replacesPartnerSigningFingerprint?: string;
 }
 
 /** A run's rotation: the {@link ManagedExchangeRotation} fields plus what the
@@ -2390,7 +2418,40 @@ export function applyManagedExchangeReinviteRotation(
       ...signingWithoutPartnerPin(record.exchangeFile.signing),
     },
   };
+  setOrDelete(
+    next,
+    "partnerFingerprintBeforeReinvite",
+    heldPartnerFingerprint(record) ?? null,
+  );
   return withFreshSetupSecret(next, record, rotation, retired);
+}
+
+/**
+ * The partner signing fingerprint `record` holds: the document's pin, or,
+ * where a re-invite dropped it and no run has adopted one since, the pin it
+ * dropped. Only a comparison reads the second; a run verifies against the
+ * pin alone.
+ */
+export function heldPartnerFingerprint(
+  record: ManagedExchangeRecord,
+): string | undefined {
+  return (
+    record.exchangeFile.signing?.partnerFingerprint ??
+    record.partnerFingerprintBeforeReinvite
+  );
+}
+
+/**
+ * Whether a document with `signing` stores a partner signing fingerprint an
+ * accepted re-invite states as its pin: it signs in certificate mode, or
+ * already holds a pin. Any other document signs nothing, and the fingerprint
+ * is kept only in `partnerFingerprintBeforeReinvite`, for comparison.
+ */
+export function storesPartnerPin(signing: ExchangeSpec["signing"]): boolean {
+  return (
+    signing !== undefined &&
+    (signing.mode === "certificate" || signing.partnerFingerprint !== undefined)
+  );
 }
 
 /**
@@ -2414,17 +2475,26 @@ export function takesPartnerReinvite(
  * acceptor-side SFTP record it was checked against
  * (`readPartnerReinvite`, ./managedReinviteAccept.ts): the secret and its
  * `expires` change, and every field a re-invite rotation resets is reset as
- * {@link applyManagedExchangeReinviteRotation} resets it. Where the document
- * signs in certificate mode and holds no partner signing pin, the rotation's
- * `partnerSigningFingerprint` becomes it; a document that signs nothing
- * stores no pin, as a saved unsigned run does. The rest of the document,
- * including its connection and host-key pin, the relay, the label and the
- * schedule are kept as stored; nothing else of the invitation reaches the
- * record. The input record is not mutated.
+ * {@link applyManagedExchangeReinviteRotation} resets it, in the one record
+ * the write stores.
+ *
+ * The partner signing pin: a rotation that replaces nothing stores its
+ * `partnerSigningFingerprint` where the document signs in certificate mode
+ * and holds no pin, and a document that signs nothing stores none, as a saved
+ * unsigned run does. A rotation naming `replacesPartnerSigningFingerprint`,
+ * which must be the fingerprint the record holds
+ * ({@link heldPartnerFingerprint}), stores its `partnerSigningFingerprint` in
+ * the pin's place, or, with none, drops the pin and keeps it as
+ * `partnerFingerprintBeforeReinvite`, as an inviter's re-invite does. Storing
+ * a pin removes that field. The rest of the document, including its
+ * connection and host-key pin, the relay, the label and the schedule are kept
+ * as stored; nothing else of the invitation reaches the record. The input
+ * record is not mutated.
  *
  * @throws {Error} if the record does not take a partner's re-invite
- *   ({@link takesPartnerReinvite}), or the rotation states a partner signing
- *   fingerprint other than the one the document pins.
+ *   ({@link takesPartnerReinvite}), the rotation states a partner signing
+ *   fingerprint other than the one the record holds without naming that one
+ *   as replaced, or names as replaced a fingerprint the record does not hold.
  * @throws {ZodError} if the result is invalid (a malformed secret or
  *   fingerprint).
  */
@@ -2440,22 +2510,42 @@ export function applyManagedExchangeAcceptedReinvite(
     );
   const { signing } = record.exchangeFile;
   const stated = rotation.partnerSigningFingerprint;
-  const pinned = signing?.partnerFingerprint;
-  if (stated !== undefined && pinned !== undefined && stated !== pinned)
+  const replaced = rotation.replacesPartnerSigningFingerprint;
+  const held = heldPartnerFingerprint(record);
+  if (replaced !== undefined && replaced !== held)
     throw new Error(
-      "this exchange already pins another partner signing fingerprint, " +
-        "which taking an invitation never replaces",
+      "this exchange no longer holds the partner signing fingerprint the " +
+        "invitation was confirmed against",
+    );
+  if (
+    replaced === undefined &&
+    stated !== undefined &&
+    held !== undefined &&
+    stated !== held
+  )
+    throw new Error(
+      "this exchange holds another partner signing fingerprint, which " +
+        "taking an invitation replaces only once the change is confirmed",
     );
   const next: ManagedExchangeRecord = { ...record };
-  if (
-    stated !== undefined &&
-    pinned === undefined &&
-    signing?.mode === "certificate"
-  )
-    next.exchangeFile = {
-      ...record.exchangeFile,
-      signing: { ...signing, partnerFingerprint: stated },
-    };
+  if (stated === undefined) {
+    if (replaced !== undefined) {
+      next.exchangeFile = {
+        ...record.exchangeFile,
+        ...signingWithoutPartnerPin(signing),
+      };
+      next.partnerFingerprintBeforeReinvite = replaced;
+    }
+  } else if (stated !== signing?.partnerFingerprint) {
+    if (signing !== undefined && storesPartnerPin(signing)) {
+      next.exchangeFile = {
+        ...record.exchangeFile,
+        signing: { ...signing, partnerFingerprint: stated },
+      };
+      delete next.partnerFingerprintBeforeReinvite;
+    } else if (record.partnerFingerprintBeforeReinvite !== undefined)
+      next.partnerFingerprintBeforeReinvite = stated;
+  }
   return withFreshSetupSecret(next, record, rotation, retired);
 }
 
@@ -2498,8 +2588,9 @@ function signingWithoutPartnerPin(
 /**
  * Record the partner certificate fingerprint a run adopted at its first
  * authenticated contact as the signing block's partner pin, producing a
- * validated new record. A pin equal to it leaves the record as it is. Nothing
- * else changes; the input record is not mutated.
+ * validated new record, and remove `partnerFingerprintBeforeReinvite`, which
+ * the run compared it with. A pin equal to it leaves the record as it is.
+ * Nothing else changes; the input record is not mutated.
  *
  * @throws {Error} if the document does not sign in `certificate` mode, or
  *   already pins another fingerprint: core adopts only where none is on file,
@@ -2522,9 +2613,10 @@ export function applyManagedExchangePartnerSigningPin(
       "this exchange already pins another partner signing fingerprint, " +
         "which a run never replaces",
     );
+  const { partnerFingerprintBeforeReinvite: _compared, ...rest } = record;
   return runnableManagedExchangeOrRefuse(
     parseManagedExchangeRecord({
-      ...record,
+      ...rest,
       exchangeFile: {
         ...record.exchangeFile,
         signing: { ...signing, partnerFingerprint: fingerprint },

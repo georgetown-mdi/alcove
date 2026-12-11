@@ -1339,8 +1339,9 @@ function holdsCheckedTerms(
  * write takes no lock.
  *
  * @throws {Error} if no record with `id` exists, it holds a configuration
- *   only, it does not take a partner's re-invite, or it pins a partner
- *   signing fingerprint other than the rotation's; nothing is written.
+ *   only, it does not take a partner's re-invite, or it holds a partner
+ *   signing fingerprint other than the one the rotation replaces or keeps;
+ *   nothing is written.
  * @throws {ManagedReinviteWithheldError} if a compromise response stands;
  *   nothing is written.
  * @throws {ManagedExchangeSecretChangedError} if the stored secret is not
@@ -1585,8 +1586,9 @@ export async function persistManagedRunPayloadReceiveFill(
 
 /**
  * Record the partner certificate fingerprint a run adopted at its first
- * authenticated contact as the stored exchange's partner pin
- * ({@link applyManagedExchangePartnerSigningPin}), inside one
+ * authenticated contact as the stored exchange's partner pin, removing the
+ * pin a re-invite dropped ({@link applyManagedExchangePartnerSigningPin}),
+ * inside one
  * strict-durability readwrite transaction, so every later run checks the
  * partner's certificate against it. Awaited at the terms exchange, before any
  * key or payload moves: a rejection stops the run, so a run never goes on

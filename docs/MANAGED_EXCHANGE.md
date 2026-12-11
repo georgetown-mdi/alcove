@@ -784,7 +784,10 @@ offers a retry:
   The run screen, the next visit, the list, and the notification say to ask
   your partner whether they changed how they sign. If they now sign with another identity, a
   re-invite drops the fingerprint the exchange holds for them, and the first
-  run on the new invitation takes the certificate they present then.
+  run on the new invitation takes the certificate they present then and says
+  if it differs from the one held before. Over SFTP, an acceptor pastes the
+  partner's invitation on the exchange's page instead, and confirms there a
+  new fingerprint it names ([Recovery: fast re-invite](#recovery-fast-re-invite)).
 - **Your partner has a different fingerprint for you.** Their run stops yours
   after the terms exchange, which can be after this party's first set was
   sent. The run screen, the next visit, the list, and the notification say to
@@ -1404,12 +1407,10 @@ it for them.
 Over SFTP, the acceptor pastes the fresh invitation under **Fresh invitation
 from your partner** on the saved exchange's page. Where its terms match the
 exchange's, as a run checks them, the exchange takes the new secret and its
-expiry, and the partner's signed-receipt key the invitation names where the
-exchange holds none. It keeps its terms, sign-in key, server key, schedule,
-relay, and connection, and the page says so where the invitation names a
-different server, folder, or relay. An invitation with different terms, a
-different signed-receipt key from the one the exchange holds for the partner,
-or another channel is a new exchange, and the page offers to accept it as one.
+expiry. It keeps its terms, sign-in key, server key, schedule, relay, and
+connection, and the page says so where the invitation names a different
+server, folder, or relay. An invitation with different terms or another
+channel is a new exchange, and the page offers to accept it as one.
 An invitation whose inviter keeps the exchange files is refused with no link
 to accept it, since this browser does not run such an exchange.
 An invitation the exchange already uses changes nothing. One it used before,
@@ -1421,6 +1422,15 @@ takes it, replacing the exchange's secret with one the partner no longer
 holds, so the next run fails and the recovery is another re-invite. An expired
 invitation is refused, and so is one pasted while the exchange is answering a
 possible compromise. Resolve the possible compromise first.
+
+The exchange also takes the partner's signed-receipt key the invitation
+names. Where that key differs from the one the exchange holds for the
+partner, the page shows both and asks you to confirm the change: check with
+your partner that they changed how they sign first. Nothing is saved until
+you confirm, and the new secret and key are then saved together. An
+invitation that names no key drops the one the exchange holds, so the next
+run takes the key your partner presents and says if it differs from the one
+held before, as the first run after an inviter's re-invite does.
 
 The inviter's fresh secret expires when the invitation does, an hour after it
 was created, until a run with the partner succeeds. Run the exchange together
