@@ -390,6 +390,7 @@ describe("the partner's saved exchange taking the fresh invitation", () => {
       kind: "signing-change",
       held: PARTNER_PIN,
       stated: NEW_PIN,
+      storesPin: true,
     });
     expect(
       readPartnerReinvite(record, signed, NOW, {
@@ -512,7 +513,12 @@ describe("the partner's saved exchange taking the fresh invitation", () => {
         { ...token, inviterSigningFingerprint: NEW_PIN },
         NOW,
       ),
-    ).toEqual({ kind: "signing-change", held: PARTNER_PIN, stated: NEW_PIN });
+    ).toEqual({
+      kind: "signing-change",
+      held: PARTNER_PIN,
+      stated: NEW_PIN,
+      storesPin: true,
+    });
 
     const same = readPartnerReinvite(
       dropped,
@@ -605,6 +611,48 @@ describe("the partner's saved exchange taking the fresh invitation", () => {
     );
     expect(taken.exchangeFile.signing).toBeUndefined();
     expect(taken.partnerFingerprintBeforeReinvite).toBe(NEW_PIN);
+  });
+
+  test("a confirmed change on an unsigned document is its own outcome, stores no pin, and the confirmation carries the flag", async () => {
+    const { token } = await inviterReinvite();
+    const signed = { ...token, inviterSigningFingerprint: NEW_PIN };
+    const unsigned = sftpRecord("acceptor", {
+      partnerFingerprintBeforeReinvite: PARTNER_PIN,
+    });
+    const noneMode: RunnableManagedExchangeRecord = {
+      ...unsigned,
+      exchangeFile: { ...unsigned.exchangeFile, signing: { mode: "none" } },
+    };
+    for (const record of [unsigned, noneMode]) {
+      expect(readPartnerReinvite(record, signed, NOW)).toEqual({
+        kind: "signing-change",
+        held: PARTNER_PIN,
+        stated: NEW_PIN,
+        storesPin: false,
+      });
+      const reading = readPartnerReinvite(record, signed, NOW, {
+        held: PARTNER_PIN,
+        stated: NEW_PIN,
+      });
+      if (reading.kind !== "takes") throw new Error("not taken");
+      expect(reading.partnerPin).toBe("compared");
+      const taken = applyManagedExchangeAcceptedReinvite(
+        record,
+        reading.rotation,
+        RETIRED,
+      );
+      expect(taken.exchangeFile.signing).toEqual(record.exchangeFile.signing);
+      expect(taken.partnerFingerprintBeforeReinvite).toBe(NEW_PIN);
+      expect(
+        partnerReinviteTakenMessage({
+          record: taken,
+          keptSettings: [],
+          partnerPin: reading.partnerPin,
+        }),
+      ).toMatch(
+        / Signing is off for this exchange, so your partner's new signing fingerprint is kept on file only to compare: if you turn signing on, the next run says so if the certificate your partner presents differs from it\.$/,
+      );
+    }
   });
 
   test("the write replaces a pin only as a confirmed change from the fingerprint the record holds", () => {
@@ -812,6 +860,7 @@ describe("the driver taking a pasted invitation", () => {
       kind: "signing-change",
       held: PARTNER_PIN,
       stated: NEW_PIN,
+      storesPin: true,
       encoded,
     });
     expect(driver.persist).not.toHaveBeenCalled();

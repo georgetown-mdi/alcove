@@ -3,10 +3,19 @@ import { describe, expect, test, vi } from "vitest";
 import {
   NO_PARTNER_REINVITE_VIEW,
   PARTNER_REINVITE_FAILED,
+  PARTNER_REINVITE_SIGNING_CHANGE_TEXT,
+  PARTNER_REINVITE_SIGNING_CHANGE_UNSIGNED_TEXT,
+  partnerReinviteSigningChangeText,
+  partnerReinviteStopLabel,
   partnerReinviteViewAfterCancel,
+  partnerReinviteViewAfterEdit,
   partnerReinviteViewAtTakeStart,
   takePartnerReinviteInView,
 } from "@recurring/partnerReinviteModel";
+import {
+  STOP_RUN_AND_REPLACE_FINGERPRINT_LABEL,
+  STOP_RUN_AND_TAKE_REINVITE_LABEL,
+} from "@recurring/managedRunHolder";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
 
 import type {
@@ -19,6 +28,7 @@ const CHANGE: PendingSigningChange = {
   encoded: "the-invitation",
   held: "held-fingerprint",
   stated: "stated-fingerprint",
+  storesPin: true,
 };
 
 const SIGNING_CHANGE: PartnerReinviteResult = {
@@ -160,5 +170,69 @@ describe("a pending signing change", () => {
 
   test("cancel clears the pending change", () => {
     expect(partnerReinviteViewAfterCancel()).toEqual(NO_PARTNER_REINVITE_VIEW);
+  });
+
+  test("an edit of the invitation field clears the pending change and keeps the notice", () => {
+    expect(partnerReinviteViewAfterEdit(PENDING_VIEW)).toEqual(
+      NO_PARTNER_REINVITE_VIEW,
+    );
+    const notice = { kind: "failed", message: "x" } as const;
+    expect(partnerReinviteViewAfterEdit({ pending: CHANGE, notice })).toEqual({
+      pending: undefined,
+      notice,
+    });
+  });
+
+  test("an edit with nothing pending leaves the view as it is", () => {
+    const view: PartnerReinviteView = {
+      pending: undefined,
+      notice: { kind: "expired" },
+    };
+    expect(partnerReinviteViewAfterEdit(view)).toBe(view);
+  });
+
+  test("the stop control names the fingerprint replacement while a change is pending", () => {
+    expect(partnerReinviteStopLabel(PENDING_VIEW)).toBe(
+      STOP_RUN_AND_REPLACE_FINGERPRINT_LABEL,
+    );
+    expect(STOP_RUN_AND_REPLACE_FINGERPRINT_LABEL).toBe(
+      "Stop the waiting run and replace the fingerprint",
+    );
+    expect(partnerReinviteStopLabel(NO_PARTNER_REINVITE_VIEW)).toBe(
+      STOP_RUN_AND_TAKE_REINVITE_LABEL,
+    );
+  });
+
+  test("the confirmation text says only a pin is replaced where the take stores one", () => {
+    expect(partnerReinviteSigningChangeText(true)).toBe(
+      PARTNER_REINVITE_SIGNING_CHANGE_TEXT,
+    );
+    expect(partnerReinviteSigningChangeText(false)).toBe(
+      PARTNER_REINVITE_SIGNING_CHANGE_UNSIGNED_TEXT,
+    );
+    expect(PARTNER_REINVITE_SIGNING_CHANGE_TEXT).toContain(
+      "later runs accept only the new one",
+    );
+    expect(PARTNER_REINVITE_SIGNING_CHANGE_UNSIGNED_TEXT).toContain(
+      "Signing is off for this exchange, so using it only updates the " +
+        "fingerprint on file",
+    );
+    expect(PARTNER_REINVITE_SIGNING_CHANGE_UNSIGNED_TEXT).not.toContain(
+      "accept only",
+    );
+  });
+
+  test("a signing change on an unsigned exchange is held as pending with the flag", async () => {
+    const take = vi.fn().mockResolvedValue({
+      ...SIGNING_CHANGE,
+      storesPin: false,
+    });
+    const end = await takePartnerReinviteInView({
+      take,
+      view: NO_PARTNER_REINVITE_VIEW,
+      input: "pasted",
+      afterStop: false,
+    });
+    expect(end.view.pending).toEqual({ ...CHANGE, storesPin: false });
   });
 });

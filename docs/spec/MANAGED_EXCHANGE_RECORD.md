@@ -674,6 +674,7 @@ with the secret, so neither is stored without the other:
   the remedy.
 
 The page states the replaced or dropped pin with the taken invitation.
+Where the confirmed fingerprint stored no pin, the page states that it is kept only to compare, and the confirmation says so before the change is used.
 
 A limit: the used-before check reads the history as stored, and a write prunes an entry once its `expires` has passed.
 A taken invitation's entry holds the bound the record held for its secret, the earlier of the invitation's `expires` and the `tokenMaxAgeDays` stamp.

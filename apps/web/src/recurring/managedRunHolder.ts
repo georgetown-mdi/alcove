@@ -104,3 +104,8 @@ export const PARTNER_REINVITE_HELD_BY_RUN_TEXT: Readonly<
  * fresh invitation. */
 export const STOP_RUN_AND_TAKE_REINVITE_LABEL =
   "Stop the waiting run and use the invitation";
+
+/** The same control while the invitation awaiting use names another signing
+ * fingerprint for the partner, which using it replaces. */
+export const STOP_RUN_AND_REPLACE_FINGERPRINT_LABEL =
+  "Stop the waiting run and replace the fingerprint";

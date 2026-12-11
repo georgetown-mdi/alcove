@@ -36,6 +36,7 @@ import type {
   PartnerReinviteKeptSetting,
   PartnerReinviteNewExchangeReason,
   PartnerSigningChange,
+  PartnerSigningChangeToConfirm,
 } from "./managedReinviteAccept";
 import type { Displayable } from "@alcove/core";
 import type { ManagedExchangeLockOptions } from "./managedExchangeLock";
@@ -79,7 +80,10 @@ export type PartnerReinviteResult =
       reason: PartnerReinviteNewExchangeReason;
       encoded: string;
     }
-  | ({ kind: "signing-change"; encoded: string } & PartnerSigningChange)
+  | ({
+      kind: "signing-change";
+      encoded: string;
+    } & PartnerSigningChangeToConfirm)
   | { kind: "expired" }
   | { kind: "retained-files" }
   | { kind: PartnerReinviteUsedSecret }
@@ -176,6 +180,7 @@ export async function takePartnerReinvite(
           kind: "signing-change",
           held: reading.held,
           stated: reading.stated,
+          storesPin: reading.storesPin,
           encoded,
         };
       const written = await deps.persist(

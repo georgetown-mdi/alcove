@@ -2442,6 +2442,19 @@ export function heldPartnerFingerprint(
 }
 
 /**
+ * Whether a document with `signing` stores a partner signing fingerprint an
+ * accepted re-invite states as its pin: it signs in certificate mode, or
+ * already holds a pin. Any other document signs nothing, and the fingerprint
+ * is kept only in `partnerFingerprintBeforeReinvite`, for comparison.
+ */
+export function storesPartnerPin(signing: ExchangeSpec["signing"]): boolean {
+  return (
+    signing !== undefined &&
+    (signing.mode === "certificate" || signing.partnerFingerprint !== undefined)
+  );
+}
+
+/**
  * Whether `record` can take a fresh invitation from its partner in place
  * ({@link applyManagedExchangeAcceptedReinvite}): an acceptor-side record
  * that runs over SFTP here. The inviter side re-invites instead, and an
@@ -2524,11 +2537,7 @@ export function applyManagedExchangeAcceptedReinvite(
       next.partnerFingerprintBeforeReinvite = replaced;
     }
   } else if (stated !== signing?.partnerFingerprint) {
-    if (
-      signing !== undefined &&
-      (signing.mode === "certificate" ||
-        signing.partnerFingerprint !== undefined)
-    ) {
+    if (signing !== undefined && storesPartnerPin(signing)) {
       next.exchangeFile = {
         ...record.exchangeFile,
         signing: { ...signing, partnerFingerprint: stated },

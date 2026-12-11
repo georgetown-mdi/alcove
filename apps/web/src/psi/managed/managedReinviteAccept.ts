@@ -29,6 +29,7 @@ import { compareTerms, isInvitationExpired } from "@alcove/core";
 import {
   heldPartnerFingerprint,
   managedSftpRunTarget,
+  storesPartnerPin,
 } from "./managedExchangeRecord";
 import { freshSetupSecretRotation } from "./managedReinvite";
 
@@ -52,10 +53,19 @@ export interface PartnerSigningChange {
   stated: string;
 }
 
+/** A change of the partner's signing fingerprint to confirm, with whether
+ * taking it stores a pin: `false` where the document signs nothing, so the
+ * stated fingerprint is only kept for comparison. */
+export type PartnerSigningChangeToConfirm = PartnerSigningChange & {
+  storesPin: boolean;
+};
+
 /** What becomes of the partner signing pin when an invitation is taken:
- * replaced by the invitation's after a confirmed change, or dropped because
- * the invitation states none. Absent, it is kept or first set. */
-export type PartnerPinOutcome = "replaced" | "dropped";
+ * replaced by the invitation's after a confirmed change, dropped because
+ * the invitation states none, or, after a confirmed change on a document
+ * that signs nothing, compared: no pin is stored and the stated fingerprint
+ * is only kept to compare. Absent, it is kept or first set. */
+export type PartnerPinOutcome = "replaced" | "dropped" | "compared";
 
 /** A connection setting the invitation names differently from the record,
  * which the record keeps. */
@@ -78,7 +88,7 @@ export type PartnerReinviteReading =
        * keeps. */
       keptSettings: ReadonlyArray<PartnerReinviteKeptSetting>;
     }
-  | ({ kind: "signing-change" } & PartnerSigningChange)
+  | ({ kind: "signing-change" } & PartnerSigningChangeToConfirm)
   | { kind: "new-exchange"; reason: PartnerReinviteNewExchangeReason }
   | { kind: "retained-files" }
   | { kind: "expired" };
@@ -149,7 +159,7 @@ function partnerPinRotation(
       >;
       outcome?: PartnerPinOutcome;
     }
-  | { change: PartnerSigningChange } {
+  | { change: PartnerSigningChangeToConfirm } {
   const pinned = record.exchangeFile.signing?.partnerFingerprint;
   const held = heldPartnerFingerprint(record);
   if (stated === undefined)
@@ -163,14 +173,15 @@ function partnerPinRotation(
     return {
       fields: stated === pinned ? {} : { partnerSigningFingerprint: stated },
     };
+  const storesPin = storesPartnerPin(record.exchangeFile.signing);
   if (confirmed?.held !== held || confirmed.stated !== stated)
-    return { change: { held, stated } };
+    return { change: { held, stated, storesPin } };
   return {
     fields: {
       partnerSigningFingerprint: stated,
       replacesPartnerSigningFingerprint: held,
     },
-    outcome: "replaced",
+    outcome: storesPin ? "replaced" : "compared",
   };
 }
 
