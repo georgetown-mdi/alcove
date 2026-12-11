@@ -203,8 +203,8 @@ version-2 file by its version, naming both versions, rather than by the key.
 This build reads either field in a version-1 or unversioned file too, so an
 operator who adds `key_store` to a file `alcove init` wrote, or
 `connection.sftp_relay` to a connection block, need not change its version.
-The version therefore does not tell a reader which of the two fields a
-version-1 file holds.
+So a version-1 file may hold either field, both or neither, and its
+version does not tell a reader which.
 
 `parseExchangeSpec` and `safeParseExchangeSpec` check the version in two places:
 
@@ -308,7 +308,7 @@ run on a file whose sftp connection holds it:
   invitation naming the server and no SFTP relay, so a partner using the web
   app reaches the server only through a relay of their own.
 
-That file stated no format version above 1. A file Alcove writes with the field states
+That file declared version 1 or no version. A file Alcove writes with the field states
 `format_version: 2` ([The format version](#the-format-version)), which the
 same CLI's `alcove exchange` refuses by its version instead, and its
 `alcove invite` reads as above.
