@@ -1,0 +1,742 @@
+format_version: 1
+# How to reach your exchange partner. channel is one of sftp, filedrop (a
+# shared mounted directory), or webrtc; the block each one takes is at
+# https://github.com/georgetown-mdi/alcove/blob/main/docs/EXCHANGE_REFERENCE.md#connection-blocks-by-channel
+connection:
+  channel: sftp
+  server:
+    host: REPLACE_WITH_SFTP_HOST
+    username: REPLACE_WITH_SSH_USERNAME
+  # Connection tuning, all optional; the defaults are shown below. Uncomment
+  # and edit to change one.
+  # Every wait for the partner's next file costs up to one poll_interval_ms, and
+  # an exchange makes many, so the interval adds up across a run. Lower it on a
+  # directory or a server you control.
+  # options:
+  #   poll_interval_ms: 5000
+  #   server_connect_timeout_ms: 30000
+  #   peer_timeout_ms: 3600000
+  #   inactivity_timeout_ms: 3600000
+  #   max_reconnect_attempts: 3
+linkage_terms:
+  identity: Agency B
+  date: 2026-12-10
+  algorithm: psi
+  linkage_strategy: cascade
+  output:
+    expects_output: true
+    share_with_partner: true
+  deduplicate: false
+  linkage_fields:
+    - type: ssn
+      name: ssn
+      constraints:
+        valid_only: true
+        exclude:
+          - "111111111"
+          - "123456789"
+    - type: ssn4
+      name: ssn4
+      constraints:
+        valid_only: true
+    - type: first_name
+      name: first_name
+      constraints:
+        allowed_characters: "A-Z "
+        affixes_allowed: false
+    - type: last_name
+      name: last_name
+      constraints:
+        allowed_characters: "A-Z "
+        affixes_allowed: false
+    - type: date_of_birth
+      name: date_of_birth
+    - type: zip_code
+      name: zip_code
+  linkage_keys:
+    - name: SSN + LN + DOB
+      elements:
+        - field: ssn
+        - field: last_name
+        - field: date_of_birth
+    - name: SSN + LN4 + DOB
+      elements:
+        - field: ssn
+        - field: last_name
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 4
+        - field: date_of_birth
+    - name: SSN + LN3 + DOB
+      elements:
+        - field: ssn
+        - field: last_name
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 3
+        - field: date_of_birth
+    - name: SSN + DOB + FN
+      elements:
+        - field: ssn
+        - field: date_of_birth
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+    - name: SSN + FN3 + DOB
+      elements:
+        - field: ssn
+        - field: first_name
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 3
+        - field: date_of_birth
+    - name: SSN + DOB
+      elements:
+        - field: ssn
+        - field: date_of_birth
+    - name: SSN + FN + LN
+      elements:
+        - field: ssn
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: last_name
+    - name: SSN + soundex(FN) + soundex(LN)
+      elements:
+        - field: ssn
+        - field: first_name
+          transform:
+            - function: phonetic
+              params:
+                algorithm: soundex
+        - field: last_name
+          transform:
+            - function: phonetic
+              params:
+                algorithm: soundex
+    - name: SSN + LN + FN1
+      elements:
+        - field: ssn
+        - field: last_name
+        - field: first_name
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 1
+    - name: SSN + LN3 + FN1
+      elements:
+        - field: ssn
+        - field: last_name
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 3
+        - field: first_name
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 1
+    - name: SSN + FN + YOB + MOB
+      elements:
+        - field: ssn
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 6
+    - name: SSN + FN3 + YOB + MOB
+      elements:
+        - field: ssn
+        - field: first_name
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 3
+        - field: date_of_birth
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 6
+    - name: SSN + LN4 + YOB + MOB
+      elements:
+        - field: ssn
+        - field: last_name
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 4
+        - field: date_of_birth
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 6
+    - name: SSN4 + LN + DOB
+      elements:
+        - field: ssn4
+        - field: last_name
+        - field: date_of_birth
+    - name: SSN4 + split(LN) + FN + DOB
+      elements:
+        - field: ssn4
+        - field: last_name
+          transform:
+            - function: split_on
+              params:
+                delimiter: " "
+                include_original: true
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+    - name: SSN4 + FN + DOB
+      elements:
+        - field: ssn4
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+    - name: SSN4 + LN + FN + DOB +/-1 year
+      elements:
+        - field: ssn4
+        - field: last_name
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+          generate_fuzzy_comparisons: adjacent_years
+    - name: SSN4 + LN + FN + DOB +/-1 day
+      elements:
+        - field: ssn4
+        - field: last_name
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+          generate_fuzzy_comparisons: adjacent_days
+    - name: SSN4 + LN + FN + DOB day/month exchanged
+      elements:
+        - field: ssn4
+        - field: last_name
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+          generate_fuzzy_comparisons: day_month_swaps
+    - name: SSN4 + swap(LN, FN) + DOB
+      elements:
+        - field: ssn4
+        - field: last_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+      swap:
+        - last_name
+        - first_name
+    - name: LN + FN + DOB + ZIP5
+      elements:
+        - field: last_name
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+        - field: zip_code
+    - name: SSN + FN
+      elements:
+        - field: ssn
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+    - name: SSN4 + LN4 + YOB + MOB
+      elements:
+        - field: ssn4
+        - field: last_name
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 4
+        - field: date_of_birth
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 6
+    - name: LN + FN + DOB + ZIP3
+      elements:
+        - field: last_name
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+        - field: zip_code
+          transform:
+            - function: zip3
+    - name: ZIP5 + soundex(LN) + FN + DOB
+      elements:
+        - field: zip_code
+        - field: last_name
+          transform:
+            - function: phonetic
+              params:
+                algorithm: soundex
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+    - name: ZIP5 + LN + FN + DOB +/-1 year
+      elements:
+        - field: zip_code
+        - field: last_name
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+          generate_fuzzy_comparisons: adjacent_years
+    - name: LN + FN + DOB
+      elements:
+        - field: last_name
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+    - name: swap(LN, FN) + DOB
+      elements:
+        - field: last_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+      swap:
+        - last_name
+        - first_name
+    - name: split(LN) + FN + DOB
+      elements:
+        - field: last_name
+          transform:
+            - function: split_on
+              params:
+                delimiter: " "
+                include_original: true
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+    - name: LN + FN + YOB + MOB + ZIP5
+      elements:
+        - field: last_name
+        - field: first_name
+          transform:
+            - function: filter_regex
+              params:
+                pattern: ^.{2,}$
+        - field: date_of_birth
+          transform:
+            - function: substring
+              params:
+                start: 1
+                length: 6
+        - field: zip_code
+  payload:
+    receive: []
+metadata:
+  - name: Client_ID
+    type: identifier
+    role: identifier
+    is_payload: false
+  - name: FirstName
+    type: first_name
+    role: linkage
+    is_payload: false
+  - name: LastName
+    type: last_name
+    role: linkage
+    is_payload: false
+  - name: SSN
+    type: ssn
+    role: linkage
+    is_payload: false
+  - name: DOB
+    type: date_of_birth
+    role: linkage
+    is_payload: false
+  - name: Zip
+    type: zip_code
+    role: linkage
+    is_payload: false
+standardization:
+  - output: ssn
+    input: SSN
+    steps:
+      - function: trim_whitespace
+      - function: filter_regex
+        params:
+          pattern: ^[0-9 \-\x{2010}-\x{2014}\x{2212}]*$
+      - function: replace_regex
+        params:
+          pattern: "[^0-9]"
+          replacement: ""
+      - function: null_if
+        params:
+          value: ""
+      - function: pad_left
+        params:
+          length: 9
+      - function: filter_regex
+        params:
+          pattern: ^\d{9}$
+      - function: filter_regex
+        params:
+          pattern: ^0{0,2}[1-9]
+      - function: filter_regex
+        params:
+          pattern: ^(?:[0-578]|6[0-57-9]|66[0-57-9])
+      - function: filter_regex
+        params:
+          pattern: ^\d{3}(?:[1-9]\d|\d[1-9])
+      - function: filter_regex
+        params:
+          pattern: "[1-9]\\d{0,3}$"
+      - function: null_if
+        params:
+          values:
+            - "000000000"
+            - "111111111"
+            - "222222222"
+            - "333333333"
+            - "444444444"
+            - "555555555"
+            - "666666666"
+            - "777777777"
+            - "888888888"
+            - "999999999"
+            - "012345678"
+            - "123456789"
+            - "234567890"
+            - "345678901"
+            - "456789012"
+            - "567890123"
+            - "678901234"
+            - "789012345"
+            - "890123456"
+            - "901234567"
+            - "876543210"
+            - "987654321"
+            - "098765432"
+            - "109876543"
+            - "210987654"
+            - "321098765"
+            - "432109876"
+            - "543210987"
+            - "654321098"
+            - "765432109"
+            - "078051120"
+            - "219099999"
+            - "111223333"
+      - function: replace_regex
+        params:
+          pattern: ^(?:\d*9{7}|0{0,2}[1-9]\d*0{7})\d*$
+          replacement: ""
+      - function: null_if
+        params:
+          value: ""
+    max_people_per_value: 1
+  - output: ssn4
+    input: SSN
+    steps:
+      - function: trim_whitespace
+      - function: filter_regex
+        params:
+          pattern: ^[0-9 \-\x{2010}-\x{2014}\x{2212}]*$|(?:[0-9][
+            \-\x{2010}-\x{2014}\x{2212}]*){4}$
+      - function: replace_regex
+        params:
+          pattern: "[^0-9]"
+          replacement: ""
+      - function: null_if
+        params:
+          value: ""
+      - function: pad_left
+        params:
+          length: 9
+      - function: null_if
+        params:
+          values:
+            - "000000000"
+            - "111111111"
+            - "222222222"
+            - "333333333"
+            - "444444444"
+            - "555555555"
+            - "666666666"
+            - "777777777"
+            - "888888888"
+            - "999999999"
+            - "012345678"
+            - "123456789"
+            - "234567890"
+            - "345678901"
+            - "456789012"
+            - "567890123"
+            - "678901234"
+            - "789012345"
+            - "890123456"
+            - "901234567"
+            - "876543210"
+            - "987654321"
+            - "098765432"
+            - "109876543"
+            - "210987654"
+            - "321098765"
+            - "432109876"
+            - "543210987"
+            - "654321098"
+            - "765432109"
+            - "078051120"
+            - "219099999"
+            - "111223333"
+      - function: replace_regex
+        params:
+          pattern: ^(?:\d*9{7}|0{0,2}[1-9]\d*0{7})\d*$
+          replacement: ""
+      - function: null_if
+        params:
+          value: ""
+      - function: pad_left
+        params:
+          length: 4
+      - function: extract_regex
+        params:
+          pattern: (\d{4})$
+      - function: filter_regex
+        params:
+          pattern: ^\d{4}$
+      - function: null_if
+        params:
+          values:
+            - "0000"
+            - "1111"
+            - "2222"
+            - "3333"
+            - "4444"
+            - "5555"
+            - "6666"
+            - "7777"
+            - "8888"
+            - "9999"
+  - output: first_name
+    input: FirstName
+    steps:
+      - function: trim_whitespace
+      - function: squash_spaces
+      - function: remove_accents
+      - function: replace_separators_with_spaces
+      - function: remove_non_ascii
+      - function: to_upper_case
+      - function: remove_affixes
+      - function: remove_punctuation
+      - function: squash_spaces
+      - function: trim_whitespace
+      - function: filter_regex
+        params:
+          pattern: "[A-Z]"
+      - function: null_if
+        params:
+          values:
+            - DR
+            - MISS
+            - MR
+            - MRS
+            - MS
+            - MX
+            - PROF
+            - PROFESSOR
+            - SIR
+            - FRAU
+            - HR
+            - MONSIEUR
+            - IND
+            - MISC
+      - function: null_if
+        params:
+          values:
+            - UNKNOWN
+            - UNK
+            - GIRL
+            - TWIN
+            - FEMALE
+            - TRAUMA
+            - REFUSED
+            - ANONYMOUS
+            - NONE
+            - TEST
+            - BABY
+            - BOY
+            - MALE
+            - BABY BOY
+            - BABY GIRL
+            - BB
+            - BG
+            - FNU
+            - UNKNOWN MALE
+            - UNKNOWN FEMALE
+            - TWIN A
+            - TWIN B
+    null_if_last_name:
+      values:
+        - JOHN
+        - JANE
+      last_names:
+        - DOE
+  - output: last_name
+    input: LastName
+    steps:
+      - function: trim_whitespace
+      - function: squash_spaces
+      - function: remove_accents
+      - function: replace_separators_with_spaces
+      - function: remove_non_ascii
+      - function: to_upper_case
+      - function: remove_affixes
+      - function: remove_punctuation
+      - function: squash_spaces
+      - function: trim_whitespace
+      - function: filter_regex
+        params:
+          pattern: "[A-Z]"
+      - function: null_if
+        params:
+          values:
+            - DR
+            - MISS
+            - MR
+            - MRS
+            - MS
+            - MX
+            - PROF
+            - PROFESSOR
+            - SIR
+            - FRAU
+            - HR
+            - MONSIEUR
+            - IND
+            - MISC
+      - function: filter_regex
+        params:
+          pattern: ^.{2,}$
+      - function: null_if
+        params:
+          values:
+            - UNKNOWN
+            - UNK
+            - GIRL
+            - TWIN
+            - FEMALE
+            - TRAUMA
+            - REFUSED
+            - ANONYMOUS
+            - NONE
+            - TEST
+  - output: date_of_birth
+    input: DOB
+    steps:
+      - function: trim_whitespace
+      - function: remove_non_ascii
+      - function: parse_date
+        params:
+          input_format: MM/DD/YYYY
+          output_format: YYYYMMDD
+      - function: filter_regex
+        params:
+          pattern: ^(?:19|[2-9])
+      - function: null_if
+        params:
+          values:
+            - "19000101"
+            - "19010101"
+  - output: zip_code
+    input: Zip
+    steps:
+      - function: replace_regex
+        params:
+          pattern: "[^0-9]"
+          replacement: ""
+      - function: substring
+        params:
+          start: 1
+          length: 5
+      - function: null_if
+        params:
+          value: ""
+      - function: pad_left
+        params:
+          length: 5
+      - function: filter_regex
+        params:
+          pattern: ^0{0,2}[1-9]
+      - function: null_if
+        params:
+          values:
+            - "00000"
+            - "99999"
+            - "88888"
+expected_partner_deduplicate: false

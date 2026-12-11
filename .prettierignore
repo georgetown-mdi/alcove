@@ -12,3 +12,5 @@ dist
 docs
 # Go templates, which are not YAML until helm renders them.
 charts/*/templates
+# Files as a shipped release wrote them, read byte for byte.
+packages/core/test/config/fixtures/shipped
