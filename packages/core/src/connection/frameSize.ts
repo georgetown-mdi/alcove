@@ -25,7 +25,7 @@ export const MAX_DERIVED_FRAME_BYTES = Number.MAX_SAFE_INTEGER;
  * The most encrypted elements one PSI set may contain. A sender refuses its own
  * set over it before sending any part; a receiver checks an inbound set's declared
  * length and element scan against it before deserialization. Fixed, not configurable
- * (docs/spec/PROTOCOL.md, A PSI set is sent in parts).
+ * (docs/spec/LINKAGE_MESSAGES.md, A PSI set is sent in parts).
  */
 export const MAX_PSI_DECODE_ELEMENTS = 2 ** 24;
 

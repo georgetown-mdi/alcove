@@ -21,7 +21,7 @@ import type { RefusingStunServer } from "./refusingStunServer";
  * werift peers: each side's data channel states a receive bound low enough
  * that the round's association table and original-index list each take
  * several parts, so a table of a few hundred records crosses the channel the
- * way one past `MAX_WEBRTC_FRAME_BYTES` would (docs/spec/PROTOCOL.md, A list
+ * way one past `MAX_WEBRTC_FRAME_BYTES` would (docs/spec/LINKAGE_MESSAGES.md, A list
  * of matched records is sent in parts).
  */
 
@@ -82,7 +82,7 @@ function recording(conn: EncryptedMessageConnection): {
 /**
  * The header of each first part of a list of positions alone among `sent`:
  * a matched-record list part whose body is a word list of layout tag 1, a
- * round's index list (docs/spec/PROTOCOL.md, The part body).
+ * round's index list (docs/spec/LINKAGE_MESSAGES.md, The part body).
  */
 function indexListHeaders(
   sent: Array<unknown>,

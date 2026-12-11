@@ -361,7 +361,7 @@ export async function runOverQueue(
 /**
  * The part counts of the runs of parts among `sent`'s binary frames, in
  * order: each run opens at a part of index 0 and holds the count its header
- * states (docs/spec/PROTOCOL.md, The part header). Only for a sender whose
+ * states (docs/spec/LINKAGE_MESSAGES.md, The part header). Only for a sender whose
  * every binary frame is a part.
  */
 export function partRuns(sent: Array<unknown>): Array<number> {

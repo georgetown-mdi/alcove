@@ -7,7 +7,7 @@
 //
 // Each part is a 16-byte header -- the part's index and the set's part count,
 // each a big-endian uint32, then the set's byte length, a big-endian uint64 --
-// followed by the next slice of the set (docs/spec/PROTOCOL.md, "A PSI set is
+// followed by the next slice of the set (docs/spec/LINKAGE_MESSAGES.md, "A PSI set is
 // sent in parts"). The headers are written here with Buffer's own integer
 // writers rather than by the module under test, and
 // packages/core/test/psi/psiSetPartVectors.test.ts replays the file against

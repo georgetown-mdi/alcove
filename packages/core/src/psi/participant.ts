@@ -816,7 +816,7 @@ export class PSIParticipant {
   }
 
   /**
-   * Receives single-pass message 2 sent in parts (docs/spec/PROTOCOL.md,
+   * Receives single-pass message 2 sent in parts (docs/spec/LINKAGE_MESSAGES.md,
    * Single-pass messages in parts): the setup, whose parts go to the engine
    * as they arrive, as a cascade round's do, then the response and the
    * reply's tail, each joined. Each set's declared length is held at its first

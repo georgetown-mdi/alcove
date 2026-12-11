@@ -37,7 +37,7 @@ import type { RoundGroupingSizeBounds } from "../../src/psi/roundTableParts";
 
 // A cascade round's association table and original-index list, sent as
 // matched-record lists in parts on a WebRTC connection, and every part
-// sequence a receiver refuses (docs/spec/PROTOCOL.md, A list of matched
+// sequence a receiver refuses (docs/spec/LINKAGE_MESSAGES.md, A list of matched
 // records is sent in parts).
 
 const WEBRTC_BOUND = 256;

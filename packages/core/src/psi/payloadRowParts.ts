@@ -7,7 +7,7 @@
 // every value is well-formed UTF-8, so nothing is allocated for rows the part
 // does not hold. The rows read are kept as their bytes and the offset each row
 // starts at, and a value becomes a string only when a row is read
-// (docs/spec/PROTOCOL.md, "The payload part body").
+// (docs/spec/LINKAGE_MESSAGES.md, "The payload part body").
 import {
   MAX_NAME_LENGTH,
   MAX_PAYLOAD_ENTRIES,

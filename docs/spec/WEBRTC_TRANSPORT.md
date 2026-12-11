@@ -546,11 +546,11 @@ parts on WebRTC as on file-sync, each part its own frame inside the
 application-layer AEAD envelope (see
 [Application-layer encryption](#application-layer-encryption)) and sized to the
 partner's data-channel bound
-([PROTOCOL.md, A list of matched records is sent in parts](PROTOCOL.md#a-list-of-matched-records-is-sent-in-parts)).
+([LINKAGE_MESSAGES.md, A list of matched records is sent in parts](LINKAGE_MESSAGES.md#a-list-of-matched-records-is-sent-in-parts)).
 No list is bounded by one frame. One part's body holds at most 267,532,399
 bytes under envelope version 2 and 267,532,635 under version 1, what one part
 of a PSI set holds at `MAX_WEBRTC_FRAME_BYTES` with the application envelope
-([PROTOCOL.md, The part size](PROTOCOL.md#a-psi-set-is-sent-in-parts)). A part
+([LINKAGE_MESSAGES.md, The part size](LINKAGE_MESSAGES.md#a-psi-set-is-sent-in-parts)). A part
 of any list but the payload rows is refused past the byte bound PROTOCOL.md
 derives from the agreed terms and this party's own round, before its body is
 read; the
@@ -632,7 +632,7 @@ On 2026-10-03 two `alcove exchange` parties, one on each of two hosts on one
 LAN, ran a cascade over `channel: webrtc` at 7,700,000 records a side through
 the repository's broker, on commit 85704c19c. Both exited 0 with the expected
 result. Each first-round set was past one frame, so it went in
-[parts](PROTOCOL.md#a-psi-set-is-sent-in-parts); the logs do not state how
+[parts](LINKAGE_MESSAGES.md#a-psi-set-is-sent-in-parts); the logs do not state how
 many. The same round with both parties on one host is in
 [PROTOCOL.md](PROTOCOL.md#the-receive-ceiling).
 
@@ -1184,7 +1184,7 @@ own ICE agent.
 A partner computing a PSI step sends no PSI frame until the step ends. So that
 a step of any length is waited through, and a partner that stops is found
 within minutes, each party sends still-working frames through its PSI phase
-([PROTOCOL.md](PROTOCOL.md#the-still-working-frame)), and the waiting party
+([LINKAGE_MESSAGES.md](LINKAGE_MESSAGES.md#the-still-working-frame)), and the waiting party
 ends the run when they stop.
 
 - **Where it applies.** The web and CLI WebRTC transports and both WebSocket
@@ -1198,7 +1198,7 @@ ends the run when they stop.
   settles, when the phase ends, on success, failure or cancellation, or when
   the party sends an abort. Each frame after the first states the party's
   progress through its crypto operation in flight, read when the frame is sent
-  ([PROTOCOL.md](PROTOCOL.md#the-still-working-frame)).
+  ([LINKAGE_MESSAGES.md](LINKAGE_MESSAGES.md#the-still-working-frame)).
 - **Showing the partner's figure.** The partner's figure reaches the
   application only while the party waits in a receive, and at most once per
   15 s, whatever rate the partner sends at. A frame with no figure, a data

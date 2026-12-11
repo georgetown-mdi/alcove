@@ -28,7 +28,7 @@ import { partFrame, readPartFrame } from "../utils/matchedListPartFrames";
 
 // The parts a matched-record list is sent in, and every part sequence a
 // receiver refuses, each at the part that draws the refusal
-// (docs/spec/PROTOCOL.md, A list of matched records is sent in parts).
+// (docs/spec/LINKAGE_MESSAGES.md, A list of matched records is sent in parts).
 
 const entries = Array.from({ length: 40 }, (_, i) => i * 7);
 

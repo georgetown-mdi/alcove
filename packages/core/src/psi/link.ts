@@ -1873,7 +1873,7 @@ async function refuseSinglePassFrameOverCeiling(
  * and the cap passes the largest frame its per-frame bound admits after the
  * envelope. Both parties derive it from the same cap and the same stated
  * bound, so a message within that bound stays one frame
- * (docs/spec/PROTOCOL.md, Single-pass messages in parts).
+ * (docs/spec/LINKAGE_MESSAGES.md, Single-pass messages in parts).
  */
 export function singlePassMessageInParts(
   conn: MessageConnection,
@@ -3723,7 +3723,7 @@ export function decodeSinglePassReplyTail(bytes: Uint8Array): {
 /**
  * The frames of single-pass message 2 in parts, in order: the setup, the
  * response, and the tail, each sent as a PSI set is, in parts of at most
- * `payloadBytes` set bytes under the part header (docs/spec/PROTOCOL.md,
+ * `payloadBytes` set bytes under the part header (docs/spec/LINKAGE_MESSAGES.md,
  * Single-pass messages in parts).
  */
 export function* singlePassReplyParts(

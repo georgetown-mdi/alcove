@@ -1,7 +1,7 @@
 // Builders and readers for the frames a matched-record list is sent in, so a
 // test that hand-crafts or rewrites one of those lists works on the plain
 // value it means rather than on the part header and the body's words
-// (docs/spec/PROTOCOL.md, "A list of matched records is sent in parts"). A
+// (docs/spec/LINKAGE_MESSAGES.md, "A list of matched records is sent in parts"). A
 // word list reads as JSON would: an index list or run lengths as an array of
 // numbers, owner lists as an array of arrays, an omitted grouping as `null`, a
 // mapped-element list as `{theirIndex, iteration}` entries whose one position

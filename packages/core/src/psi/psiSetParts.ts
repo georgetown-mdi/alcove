@@ -6,7 +6,7 @@
 // the same fixed header, so a missing, repeated, or inconsistent part is
 // refused from the header alone, and the set's declared length is held to a
 // bound derived from the authenticated record counts before any buffer for it
-// is allocated or any of it reaches the engine (docs/spec/PROTOCOL.md, "A PSI
+// is allocated or any of it reaches the engine (docs/spec/LINKAGE_MESSAGES.md, "A PSI
 // set is sent in parts").
 import {
   MAX_FRAME_SIZE_BYTES,

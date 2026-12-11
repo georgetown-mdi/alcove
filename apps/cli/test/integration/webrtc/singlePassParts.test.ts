@@ -23,7 +23,7 @@ import type { RefusingStunServer } from "./refusingStunServer";
 
 /**
  * Single-pass messages 1 and 2 sent in parts between two CLI parties over
- * real werift peers (docs/spec/PROTOCOL.md, Single-pass messages in parts):
+ * real werift peers (docs/spec/LINKAGE_MESSAGES.md, Single-pass messages in parts):
  * a whole exchange at a receive bound low enough that both messages take
  * several parts, and a reply past `MAX_WEBRTC_FRAME_BYTES` in total at the
  * shipped bound.

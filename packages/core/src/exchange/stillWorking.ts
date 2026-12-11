@@ -1,7 +1,7 @@
 // The still-working frames two parties exchange through the PSI phase on a
 // WebRTC data channel or a WebSocket relay, and the bound on a partner whose
 // frames stop. docs/spec/WEBRTC_TRANSPORT.md, "The wait through a partner's
-// PSI step"; docs/spec/PROTOCOL.md, "The still-working frame".
+// PSI step"; docs/spec/LINKAGE_MESSAGES.md, "The still-working frame".
 import {
   ConnectionError,
   markStatesItsOwnNextStep,

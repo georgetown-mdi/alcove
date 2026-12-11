@@ -62,7 +62,7 @@ The bound is a fixed constant rather than a configurable option: a configurable 
 
 The single-pass reply (message 2 of the single-pass strategy) holds both parties' encrypted value sets and the sender's index table in one message, whose legitimate size grows with the dataset.
 The request (message 1) holds the receiver's encrypted value set in one message, which grows with it too.
-Over file-sync each message is one frame; over WebRTC one past the per-frame bound is sent in parts ([PROTOCOL.md, Single-pass messages in parts](PROTOCOL.md#single-pass-messages-in-parts)).
+Over file-sync each message is one frame; over WebRTC one past the per-frame bound is sent in parts ([LINKAGE_MESSAGES.md, Single-pass messages in parts](LINKAGE_MESSAGES.md#single-pass-messages-in-parts)).
 Rather than bound them by the static ~512 MiB cap above, single-pass derives a **per-exchange cap for each from the exchanged record counts and the agreed key count** -- authenticated session state both parties hold after the terms exchange, never a name or transport-listed size of the inbound file.
 The sender's send-time reply cap uses the size of the request it received, and the receiver's tightened gate the size of its own request; each is at most the cap derived from the agreed counts.
 So a small exchange's frames are held to a small bound (a hostile transport admin cannot pad them up to the static ceiling) while a large legitimate one is admitted past it.
@@ -97,7 +97,7 @@ The security-relevant properties here:
   On a quick exchange (no encryption) no AEAD limit applies: a single-pass frame is bounded by the count-derived caps, the set maximum and the memory check, which `--allow-memory-shortfall` turns into a warning.
 - **Transport-aware via per-transport clamps.**
   The derived caps apply to single-pass over every file-sync transport, SFTP included.
-  File-sync gets the derived bound, held to the AEAD's limit on an encrypted connection under envelope version 1; the WebRTC data channel keeps its fixed per-frame bound [`MAX_WEBRTC_FRAME_BYTES`](#webrtc-data-channel-inbound-bound) at its reassembly read gate, and a message whose derived cap passes it is sent in parts, each a frame within it ([PROTOCOL.md, Single-pass messages in parts](PROTOCOL.md#single-pass-messages-in-parts)).
+  File-sync gets the derived bound, held to the AEAD's limit on an encrypted connection under envelope version 1; the WebRTC data channel keeps its fixed per-frame bound [`MAX_WEBRTC_FRAME_BYTES`](#webrtc-data-channel-inbound-bound) at its reassembly read gate, and a message whose derived cap passes it is sent in parts, each a frame within it ([LINKAGE_MESSAGES.md, Single-pass messages in parts](LINKAGE_MESSAGES.md#single-pass-messages-in-parts)).
   The receiver holds each part to the per-frame bound and the whole message to its derived cap, so a legitimate single-pass message is never rejected by the WebRTC bound.
   An over-ceiling exchange fails closed with actionable guidance that does not recommend cascade.
 - **Decoded counts are validated against authenticated state before allocation.**
@@ -111,7 +111,7 @@ The security-relevant properties here:
   The enforcement point is here: the participant scans the protobuf wire format and counts the declared elements without materializing them (`countDeclaredPsiElements`, `packages/core/src/connection/psiElementScan.ts`), rejecting an over-declared frame at the call site in `participant.ts` **before `deserializeBinary` is called**; the scan stops as soon as the count exceeds the ceiling, so an over-declared frame costs O(ceiling), not O(frame).
   The ceiling is the smallest of up to three bounds.
   The first, on a setup or a request, is the value slot count `effectiveKeyCount * recordCount` for the relevant party (the sender's set for a setup, the receiver's for a request -- `psiElementBounds`, `singlePassSizing.ts`), read from the agreed terms and the exchanged record counts alone so both parties compute it identically and it never rejects a legitimate frame; on a response, which re-encrypts this party's own request, it is that request's element count (below).
-  The second is the absolute `MAX_PSI_DECODE_ELEMENTS`, the protocol's per-set maximum of 2^24 elements ([PROTOCOL.md, A PSI set is sent in parts](PROTOCOL.md#a-psi-set-is-sent-in-parts)), which is what binds a cascade frame whose partner over-declares its record count (the authenticated bound alone is inflatable there, up to `MAX_RECORD_COUNT`).
+  The second is the absolute `MAX_PSI_DECODE_ELEMENTS`, the protocol's per-set maximum of 2^24 elements ([LINKAGE_MESSAGES.md, A PSI set is sent in parts](LINKAGE_MESSAGES.md#a-psi-set-is-sent-in-parts)), which is what binds a cascade frame whose partner over-declares its record count (the authenticated bound alone is inflatable there, up to `MAX_RECORD_COUNT`).
   A single-pass setup or request is held instead to `MAX_SINGLE_PASS_SET_ELEMENTS`, 122,713,351 elements, the most whose setup length the reply's `uint32` field states ([PROTOCOL.md, The limits over file-sync](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)).
   The third, on a cascade or count-only setup or request, which hold the partner's own set, is this party's receive ceiling, the figure it stated on the terms exchange ([PROTOCOL.md, The receive ceiling](PROTOCOL.md#the-receive-ceiling)).
   On every path the scan also refuses an element that is not 33 bytes long, so a frame's decode holds at most what an honest frame of its size holds ([PROTOCOL.md](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute), "Every element is 33 bytes").
@@ -124,7 +124,7 @@ As net-new security behavior modifying the channel-hardening frame-size control,
 ### PSI set parts: the combined bound
 
 A cascade or count-only round sends each PSI set in parts, each its own frame.
-The receiver joins a request's or a response's parts before the element scan above, and scans a setup's part by part as it hands each to the engine's streamed match, never joining it ([PROTOCOL.md, A PSI set is sent in parts](PROTOCOL.md#a-psi-set-is-sent-in-parts), where the header, the part size, and the refusals are specified).
+The receiver joins a request's or a response's parts before the element scan above, and scans a setup's part by part as it hands each to the engine's streamed match, never joining it ([LINKAGE_MESSAGES.md, A PSI set is sent in parts](LINKAGE_MESSAGES.md#a-psi-set-is-sent-in-parts), where the header, the part size, and the refusals are specified).
 The bounds that hold over partner content:
 
 - **Each part is held to the per-frame bound.**
@@ -166,18 +166,18 @@ A declared length over the combined bound stays a `ProtocolRefusalError`; one wi
 
 ### Matched-record lists in parts: the aggregate bound
 
-A cascade sends each list naming matched records -- a round's association table, original-index list and groupings, a mapped-element list, the returned list, and the payload rows -- in parts, each its own frame, and single-pass sends message 3, the resolved association table, the same way ([PROTOCOL.md, A list of matched records is sent in parts](PROTOCOL.md#a-list-of-matched-records-is-sent-in-parts), where the header, the body, the part size, and the refusals are specified).
+A cascade sends each list naming matched records -- a round's association table, original-index list and groupings, a mapped-element list, the returned list, and the payload rows -- in parts, each its own frame, and single-pass sends message 3, the resolved association table, the same way ([LINKAGE_MESSAGES.md, A list of matched records is sent in parts](LINKAGE_MESSAGES.md#a-list-of-matched-records-is-sent-in-parts), where the header, the body, the part size, and the refusals are specified).
 The bounds that hold over partner content across the whole list:
 
 - **Each part is held to the per-frame bound.**
   A part is an ordinary frame at the transport read gate -- `MAX_FRAME_SIZE_BYTES` (536,870,888 bytes) on file-sync, [`MAX_WEBRTC_FRAME_BYTES`](#webrtc-data-channel-inbound-bound) (268,435,456 bytes) on the WebRTC data channel.
 - **A word-list part is held to its entries' bytes.**
-  A part of any of these lists but the payload is refused, before its body is read, past the bytes the entries it can still hold take at their longest, a bound PROTOCOL.md derives from the agreed terms, the record counts and the round's own sets ([The bytes a receiver admits](PROTOCOL.md#a-list-of-matched-records-is-sent-in-parts)).
+  A part of any of these lists but the payload is refused, before its body is read, past the bytes the entries it can still hold take at their longest, a bound PROTOCOL.md derives from the agreed terms, the record counts and the round's own sets ([The bytes a receiver admits](LINKAGE_MESSAGES.md#a-list-of-matched-records-is-sent-in-parts)).
   The transport has read the part whole by then, so this bounds what is made from the part, not what the transport reads; a payload part has no such bound.
 - **A word-list body is checked against its own length first.**
-  Its tag, entry count and count words are checked against the words the body holds before any array is made from it, so no array read from a part is longer than the part's own words ([What the receiver refuses, reading the parts](PROTOCOL.md#a-list-of-matched-records-is-sent-in-parts)).
+  Its tag, entry count and count words are checked against the words the body holds before any array is made from it, so no array read from a part is longer than the part's own words ([What the receiver refuses, reading the parts](LINKAGE_MESSAGES.md#a-list-of-matched-records-is-sent-in-parts)).
 - **A payload body is checked against its own length first.**
-  Its row and column counts and every byte length are checked against the bytes the body holds, and every name and value checked as UTF-8, before any array or string is made from it; the values are then kept as one copy of their bytes ([What the receiver refuses, reading the parts](PROTOCOL.md#a-list-of-matched-records-is-sent-in-parts)).
+  Its row and column counts and every byte length are checked against the bytes the body holds, and every name and value checked as UTF-8, before any array or string is made from it; the values are then kept as one copy of their bytes ([What the receiver refuses, reading the parts](LINKAGE_MESSAGES.md#a-list-of-matched-records-is-sent-in-parts)).
 - **The receiver holds one unread part at a time.**
   Each part's header is checked and its body read as the part arrives, before the next part is read (`receiveListParts`, `packages/core/src/psi/matchedListParts.ts`).
   The unread bytes a list holds at any moment are therefore at most one per-frame bound, whatever its part count, and a part refused on its header or its body ends the receive at that part.
@@ -383,7 +383,7 @@ Under the application encryption the refusal reaches the caller of the encrypted
 This counts *wire* bytes; what those bytes unpack to is a multiple of them, stated next.
 
 **Sender-side sizing.**
-Each WebRTC transport also states this bound for its own sends (`outboundWebRtcFrameBound`: the web app's `openPeerMessageConnection` and the CLI's `webRtcMessageConnection`, each returning the bound its receive path applies), and a party weighs its PSI set frames against it before they go on the wire: at every round, the first included, it sends each set in parts each within the bound ([PROTOCOL.md, A PSI set is sent in parts](PROTOCOL.md#a-psi-set-is-sent-in-parts)).
+Each WebRTC transport also states this bound for its own sends (`outboundWebRtcFrameBound`: the web app's `openPeerMessageConnection` and the CLI's `webRtcMessageConnection`, each returning the bound its receive path applies), and a party weighs its PSI set frames against it before they go on the wire: at every round, the first included, it sends each set in parts each within the bound ([LINKAGE_MESSAGES.md, A PSI set is sent in parts](LINKAGE_MESSAGES.md#a-psi-set-is-sent-in-parts)).
 What the count of its first round at the start of the exchange refuses is a set over `MAX_PSI_DECODE_ELEMENTS` and, once the terms are exchanged, a set over the partner's stated receive ceiling, not a set over one frame ([PROTOCOL.md, The first round is counted at the start](PROTOCOL.md#the-memory-ceiling-and-the-csv-intake-cap)).
 A connection wrapped by the channel-encryption layer (`EncryptedMessageConnection`) states the same bound and adds its envelope's bytes (`outboundFrameOverheadBytes`) to each frame's length before the check, since the envelope is on the wire too.
 What each check weighs, and the charge that makes a frame the sender admits one no receiver refuses, are specified in [PROTOCOL.md](PROTOCOL.md#the-memory-ceiling-and-the-csv-intake-cap).
@@ -543,12 +543,12 @@ The other runs the set maximum bounds are shorter: a single PSI set is three fra
 
 **Still-working frames.**
 Through the PSI phase the partner sends a still-working frame at least every 30 s ([WEBRTC_TRANSPORT.md, The wait through a partner's PSI step](WEBRTC_TRANSPORT.md#the-wait-through-a-partners-psi-step)), and a party running its own operation does not receive them.
-At each interval of its own the party reads and drops the frames at the head of the queue whose received length is one of a still-working frame's four lengths ([PROTOCOL.md, The still-working frame](PROTOCOL.md#the-still-working-frame)), and stops at the first frame of another length; a frame of one of those lengths that is not a still-working frame is held and read next, in order.
+At each interval of its own the party reads and drops the frames at the head of the queue whose received length is one of a still-working frame's four lengths ([LINKAGE_MESSAGES.md, The still-working frame](LINKAGE_MESSAGES.md#the-still-working-frame)), and stops at the first frame of another length; a frame of one of those lengths that is not a still-working frame is held and read next, in order.
 Still-working frames queued behind a data frame are not drained: they wait until the consumer reads that frame.
 No bound is added or raised for them: each is charged against the count bound, 1024 messages, and the byte bound above like any frame, and a frame past either fails the connection with the unread-messages failure below.
 
 **The single-pass reply in parts.**
-Single-pass message 2 in parts is its setup, response and tail sent back to back, with no receive between ([PROTOCOL.md, Single-pass messages in parts](PROTOCOL.md#single-pass-messages-in-parts)).
+Single-pass message 2 in parts is its setup, response and tail sent back to back, with no receive between ([LINKAGE_MESSAGES.md, Single-pass messages in parts](LINKAGE_MESSAGES.md#single-pass-messages-in-parts)).
 Between two command-line parties no value-slot ceiling bounds it, so it can be longer than the crossing; the reply cap the agreed counts derive bounds it instead.
 Once the receiver of the reply has sent the request's last part, it holds the queue's byte bound to at least the frames that cap takes, and restores the bound the queue was built with once the reply is read (`holdInboundQueueBytes`, `packages/core/src/connection/messageConnection.ts`).
 The sender reads the whole request before it sends any part of the reply, so no part of the reply arrives before the bound is raised.
@@ -592,7 +592,7 @@ On a `peerjs` bump, re-verify both assumptions.
 
 ### Memory a message in parts takes
 
-A command-line party weighs a single-pass message it reads or sends over WebRTC in parts ([PROTOCOL.md, Single-pass messages in parts](PROTOCOL.md#single-pass-messages-in-parts)) at the message and a measured multiple of one part, the part being the smaller of the message and the most set bytes one part holds, 267,532,399 under envelope version 2 (`WEBRTC_PART_MEMORY_MULTIPLES`, `webRtcMessageReadBytes` and `webRtcMessageSendBytes`, `packages/core/src/connection/inboundFrameMemory.ts`). The terms-exchange check of [FILE_SYNC_MEMORY.md, Memory an inbound frame takes](FILE_SYNC_MEMORY.md#memory-an-inbound-frame-takes) weighs both. A unit test holds the multiples to this table:
+A command-line party weighs a single-pass message it reads or sends over WebRTC in parts ([LINKAGE_MESSAGES.md, Single-pass messages in parts](LINKAGE_MESSAGES.md#single-pass-messages-in-parts)) at the message and a measured multiple of one part, the part being the smaller of the message and the most set bytes one part holds, 267,532,399 under envelope version 2 (`WEBRTC_PART_MEMORY_MULTIPLES`, `webRtcMessageReadBytes` and `webRtcMessageSendBytes`, `packages/core/src/connection/inboundFrameMemory.ts`). The terms-exchange check of [FILE_SYNC_MEMORY.md, Memory an inbound frame takes](FILE_SYNC_MEMORY.md#memory-an-inbound-frame-takes) weighs both. A unit test holds the multiples to this table:
 
 | Step | Multiple | Measured |
 | --- | --- | --- |
