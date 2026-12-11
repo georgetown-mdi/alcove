@@ -221,15 +221,16 @@ export function decodeIndexTable(
 // the length of a compressed curve point.
 const RESPONSE_ELEMENT_TAG = 0x0a;
 const ELEMENT_BYTES = PSI_ELEMENT_BYTES;
+const ELEMENT_HEADER_BYTES = PSI_ENCODED_ELEMENT_BYTES - PSI_ELEMENT_BYTES;
 const LITTLE_ENDIAN = new Uint8Array(Uint32Array.of(1).buffer)[0] === 1;
 
 /**
  * Refuses, as a protocol error naming `engineId`, a serialized PSI response
- * that is not a list of 33-byte elements or that holds one element twice. A
- * conforming response is such a list, every element distinct. Only the
- * framing is read: a 33-byte element that is not a valid point, one whose
- * x-coordinate is not reduced below the field prime included, passes, and
- * the library refuses it during the match.
+ * that is not a list of {@link PSI_ELEMENT_BYTES}-byte elements or that holds
+ * one element twice. A conforming response is such a list, every element
+ * distinct. Only the framing is read: an element of that length that is not a
+ * valid point, one whose x-coordinate is not reduced below the field prime
+ * included, passes, and the library refuses it during the match.
  *
  * @internal
  */
@@ -261,7 +262,8 @@ export function assertResponseElementsDistinct(
         throw refusal(
           `is not a list of ${String(ELEMENT_BYTES)}-byte elements`,
         );
-      const x = header + 3;
+      // Past the header and the point's leading parity byte.
+      const x = header + ELEMENT_HEADER_BYTES + 1;
       words[2 * index + high] =
         ((response[x]! << 24) |
           (response[x + 1]! << 16) |
@@ -284,7 +286,7 @@ export function assertResponseElementsDistinct(
           starts[member] =
             words[2 * (groupStart + member) + low]! *
               PSI_ENCODED_ELEMENT_BYTES +
-            2;
+            ELEMENT_HEADER_BYTES;
         starts.sort((a, b) => compareElementsAt(response, a, b));
         for (let member = 1; member < starts.length; member += 1)
           if (

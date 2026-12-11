@@ -37,8 +37,9 @@
  *
  * Value: 268,435,456 bytes (256 MiB), a chosen browser-tab memory envelope
  * above the realistic largest legitimate PSI set frame (one party's set as
- * raw EC points, 35 bytes/element, so a few-million-element set is tens to
- * low-hundreds of MiB; `MAX_CSV_FILE_BYTES`, 200 MiB, bounds it upstream) and
+ * raw EC points, `PSI_ENCODED_ELEMENT_BYTES` an element, so a few-million-
+ * element set is tens to low-hundreds of MiB; `MAX_CSV_FILE_BYTES`, 200 MiB,
+ * bounds it upstream) and
  * below an allocation that would crash the tab. This counts the wire
  * (reassembled) bytes. BinaryPack `unpack` retains a multiple of them, so this
  * is the quantity the retained structure is bounded against: the measured

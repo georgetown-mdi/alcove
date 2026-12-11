@@ -7,7 +7,7 @@ import {
   MAX_WEBRTC_FRAME_BYTES,
   MIN_CHUNK_RESIDENT_BYTES,
 } from "./binaryPackBounds";
-import { PSI_ELEMENT_BYTES } from "./psiElementScan";
+import { PSI_MASKING_SUITE } from "./psiMaskingSuite";
 
 /**
  * Byte length past which PeerJS splits a packed message into chunks: the
@@ -25,28 +25,26 @@ export const PEERJS_CHUNK_MTU = 16_300;
 const MAX_PEERJS_CHUNK_ENVELOPE_BYTES = 1 + 11 + 2 + 5 + 6 + 3 * 9 + 3;
 
 /**
- * Bytes one encrypted PSI element takes in a serialized set: a 33-byte
- * compressed curve point plus its protobuf tag and length byte. A set of `n`
- * elements serializes to at least `n` times this (docs/spec/PROTOCOL.md, "The
- * memory ceiling, and the CSV intake cap").
+ * Bytes one encrypted PSI element takes in a serialized set, the masking
+ * suite's encoded element. A set of `n` elements serializes to at least `n`
+ * times this (docs/spec/PROTOCOL.md, "The memory ceiling, and the CSV intake
+ * cap").
  */
-export const PSI_ENCODED_ELEMENT_BYTES = PSI_ELEMENT_BYTES + 2;
+export const PSI_ENCODED_ELEMENT_BYTES = PSI_MASKING_SUITE.encodedElementBytes;
 
 /**
- * The most bytes a serialized PSI set adds to {@link PSI_ENCODED_ELEMENT_BYTES}
- * per element, reached by a server setup: the tag and length of its element
- * list, a varint of at most 5 bytes under any bound below 2^35 bytes. Measured
- * on the vendored library: a setup of 10^6 values adds 5 and one of 7,669,585
- * or more adds 6, a request adds 2, a response none.
+ * The most bytes a serialized PSI set adds to its elements at
+ * {@link PSI_ENCODED_ELEMENT_BYTES} each: the masking suite's set framing,
+ * reached by a server setup.
  */
-export const PSI_SET_MAX_FRAMING_BYTES = 6;
+export const PSI_SET_MAX_FRAMING_BYTES = PSI_MASKING_SUITE.setMaxFramingBytes;
 
 /**
- * The bytes a serialized PSI request adds to {@link PSI_ENCODED_ELEMENT_BYTES}
- * per element, whatever its element count: its reveal-intersection field.
- * Its response adds none, so a response is 2 bytes shorter than its request.
+ * The bytes a serialized PSI request adds to its elements at
+ * {@link PSI_ENCODED_ELEMENT_BYTES} each, whatever its element count. Its
+ * response adds none, so a response is this much shorter than its request.
  */
-export const PSI_REQUEST_FRAMING_BYTES = 2;
+export const PSI_REQUEST_FRAMING_BYTES = PSI_MASKING_SUITE.requestFramingBytes;
 
 /**
  * Length of the BinaryPack frame a byte array of `payloadBytes` bytes packs
