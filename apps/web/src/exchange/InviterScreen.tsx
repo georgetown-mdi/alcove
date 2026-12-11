@@ -112,12 +112,9 @@ import {
   spineProblems,
 } from "@psi/inviterModel";
 import { inviterLedgerRows, ledgerOutcomeOf } from "@psi/ledger";
-import {
-  matchingKeyField,
-  matchingKeyWithheldReason,
-} from "@psi/matchingKeyModel";
-import { ownColumnsActionable, ownColumnsField } from "@psi/ownColumnsModel";
+import { matchingKeyWithheldReason } from "@psi/matchingKeyModel";
 import { outputForDirection } from "@psi/authoring/advancedInvite";
+import { ownColumnsActionable } from "@psi/ownColumnsModel";
 
 import {
   allowedRelayLinesError,
@@ -197,6 +194,7 @@ import {
   configurationHandBack,
   configurationTerms,
   handBackWithoutTerms,
+  ownChoiceFields,
   ownSettings,
   ownSettingsHeld,
   ownSettingsSave,
@@ -749,7 +747,17 @@ export function InviterScreen() {
       : undefined;
     const generation = configurationGeneration.current;
     const answer = await saveOpenedConfiguration(
-      sendsTerms ? sent : handBackWithoutTerms(sent),
+      sendsTerms
+        ? sent
+        : handBackWithoutTerms(
+            sent,
+            ownChoiceFields({
+              draft: editor.draft,
+              sendsTerms,
+              stepsTerms: linkageTerms,
+              fileTerms: loadedConfiguration?.linkageTerms,
+            }),
+          ),
     );
     return {
       save: configurationSaveState(answer, sent),
@@ -1135,6 +1143,15 @@ export function InviterScreen() {
   // build, which the two choices narrowed to the terms are read against.
   const settingsTerms =
     editor === undefined ? undefined : reviewValidation(editor).terms;
+  const stepsOwnChoices =
+    editor === undefined
+      ? undefined
+      : ownChoiceFields({
+          draft: editor.draft,
+          sendsTerms: true,
+          stepsTerms: settingsTerms,
+          fileTerms: undefined,
+        });
   const ownSettingsDrafts =
     openedOwnSettings !== undefined &&
     editor !== undefined &&
@@ -1144,18 +1161,8 @@ export function InviterScreen() {
           connectionTuning,
           exchangeFiles,
           csvDelimiter,
-          includeOwnColumns:
-            settingsTerms === undefined
-              ? undefined
-              : ownColumnsField(
-                  editor.draft.includeOwnColumns ?? "none",
-                  settingsTerms,
-                ).includeOwnColumns,
-          includeMatchingKey:
-            settingsTerms === undefined
-              ? undefined
-              : matchingKeyField(editor.draft.includeMatchingKey, settingsTerms)
-                  .includeMatchingKey,
+          includeOwnColumns: stepsOwnChoices?.includeOwnColumns,
+          includeMatchingKey: stepsOwnChoices?.includeMatchingKey,
           receipts,
         }
       : undefined;
@@ -1181,16 +1188,27 @@ export function InviterScreen() {
   }): Promise<WrittenSave | undefined> {
     if (
       openedOwnSettings === undefined ||
-      currentOwnSettings === undefined ||
+      ownSettingsDrafts === undefined ||
       editor === undefined ||
       settingsTerms === undefined
     )
       return undefined;
-    const sent = currentOwnSettings;
-    const terms =
-      savesTerms && openedTermsEdited
-        ? configurationTerms({ editor, terms: settingsTerms })
-        : undefined;
+    const sendsTerms = savesTerms && openedTermsEdited;
+    const terms = sendsTerms
+      ? configurationTerms({ editor, terms: settingsTerms })
+      : undefined;
+    const choices = ownChoiceFields({
+      draft: editor.draft,
+      sendsTerms,
+      stepsTerms: settingsTerms,
+      fileTerms: loadedConfiguration?.linkageTerms,
+    });
+    if (choices === undefined) return undefined;
+    const sent = ownSettings({
+      ...ownSettingsDrafts,
+      includeOwnColumns: choices.includeOwnColumns,
+      includeMatchingKey: choices.includeMatchingKey,
+    });
     const savedTerms =
       terms === undefined ? undefined : openedTermsSaved(editor, terms);
     const generation = configurationGeneration.current;
@@ -1200,7 +1218,7 @@ export function InviterScreen() {
     if (answer.kind === "written")
       dispatch({ type: "opened-settings-saved", settings: sent });
     return {
-      save: configurationSaveState(answer, sent),
+      save: configurationSaveState(answer, ownSettings(ownSettingsDrafts)),
       termsTaken: afterTermsSave(answer, savedTerms, generation),
     };
   }
@@ -2788,6 +2806,7 @@ export function InviterScreen() {
                 )}
                 {...(saveBackOffered
                   ? {
+                      termsNotSaved: openedTermsEdited,
                       onSaveConfiguration: () => void saveConfiguration(),
                       onReopenConfiguration: () =>
                         void openMountedConfiguration(),

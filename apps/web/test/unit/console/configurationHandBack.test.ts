@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   configurationHandBack,
   handBackWithoutTerms,
+  ownChoiceFields,
 } from "@console/configurationHandBack";
 import {
   editorFromCsv,
@@ -88,6 +89,79 @@ describe("the hand-back the review step sends", () => {
     expect(plain.retentionDisposition).toBe("Keep a year");
     expect(plain.signing).toEqual({ mode: "none" });
     expect(jobConfigurationHandBackSchema.safeParse(plain).success).toBe(true);
+  });
+
+  describe("own choices narrowed to the terms the file holds after the save", () => {
+    const base = editorFromCsv("County Health", acquired());
+    const fileTerms = reviewed(base);
+    const countOnly = { ...fileTerms, algorithm: "psi-c" as const };
+    const chosen = editorWithIncludeMatchingKey(
+      editorWithIncludeOwnColumns(base, "all"),
+      true,
+    );
+
+    function plainSave(stepsTerms: typeof fileTerms, held: typeof fileTerms) {
+      const full = configurationHandBack({
+        editor: chosen,
+        terms: stepsTerms,
+        csvDelimiter: undefined,
+        receipts: RECEIPTS_DEFAULT,
+      });
+      return handBackWithoutTerms(
+        full,
+        ownChoiceFields({
+          draft: chosen.draft,
+          sendsTerms: false,
+          stepsTerms,
+          fileTerms: held,
+        }),
+      );
+    }
+
+    test("a plain Save after the steps remove what the file's terms hold keeps both choices", () => {
+      const plain = plainSave(countOnly, fileTerms);
+      expect(plain.includeOwnColumns).toBe("all");
+      expect(plain.includeMatchingKey).toBe(true);
+      expect(jobConfigurationHandBackSchema.safeParse(plain).success).toBe(
+        true,
+      );
+    });
+
+    test("a plain Save after the steps add what the file's terms do not hold sends no choice", () => {
+      const plain = plainSave(fileTerms, countOnly);
+      expect(plain).not.toHaveProperty("includeOwnColumns");
+      expect(plain).not.toHaveProperty("includeMatchingKey");
+    });
+
+    test("a save that sends the terms narrows against the steps' terms", () => {
+      expect(
+        ownChoiceFields({
+          draft: chosen.draft,
+          sendsTerms: true,
+          stepsTerms: countOnly,
+          fileTerms,
+        }),
+      ).toEqual({});
+      expect(
+        ownChoiceFields({
+          draft: chosen.draft,
+          sendsTerms: true,
+          stepsTerms: fileTerms,
+          fileTerms: countOnly,
+        }),
+      ).toEqual({ includeOwnColumns: "all", includeMatchingKey: true });
+    });
+
+    test("states no choices where the terms to narrow against are unknown", () => {
+      expect(
+        ownChoiceFields({
+          draft: chosen.draft,
+          sendsTerms: false,
+          stepsTerms: fileTerms,
+          fileTerms: undefined,
+        }),
+      ).toBeUndefined();
+    });
   });
 
   test("the body admits metadata or cleaning only beside terms", () => {

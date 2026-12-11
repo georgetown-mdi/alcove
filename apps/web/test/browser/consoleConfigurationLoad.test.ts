@@ -19,6 +19,7 @@ import { USE_BUILT_IN_RULES_LABEL } from "@psi/authoring/advancedInvite";
 import {
   CLOSE_CONFIGURATION_LABEL,
   CONFIGURATION_SAVED,
+  CONFIGURATION_TERMS_NOT_SAVED,
   CONVERT_CONFIGURATION_LABEL,
   EDITED_TERMS_TITLE,
   IN_PLACE_IDENTITY_FILE_NOTICE,
@@ -641,6 +642,59 @@ describe("the load offer on the file step", () => {
   });
 });
 
+async function reviewKeylessWebrtcRun(): Promise<void> {
+  stubConfigRoute(
+    {
+      status: 200,
+      body: {
+        ...(openedBody({
+          channel: "webrtc",
+          signalingServer: "wss://signal.example.org/api/",
+          linkageTerms: CONFIG_DOCUMENT.linkageTerms,
+          metadata: STATED_COLUMNS,
+        }) as Record<string, unknown>),
+        keyFileFault: "absent",
+      },
+    },
+    {
+      files: [CLIENTS_FILE],
+      sftp: {
+        configured: true,
+        host: "sftp.partner.example",
+        port: 22,
+        path: "/exchange",
+      },
+    },
+  );
+  app.render(createElement(InviterScreen));
+  await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
+  await openConfiguration();
+  await expect
+    .element(
+      page
+        .getByText(/Your folder has no \.alcove\.key for this configuration/)
+        .first(),
+    )
+    .toBeInTheDocument();
+  await commitFile();
+  await page
+    .getByRole("button", { name: "Continue to matching & sharing" })
+    .click();
+  await page
+    .getByRole("button", { name: "Continue to review & create" })
+    .click();
+  await expect
+    .element(page.getByText(/without a usable \.alcove\.key beside it/).first())
+    .toBeInTheDocument();
+  expect(serverAddresses).toEqual([]);
+  await expect
+    .element(page.getByText(/WebRTC connection, its tuning included/))
+    .toBeInTheDocument();
+  await expect
+    .element(disclosureToggle(/Connection tuning/))
+    .not.toBeInTheDocument();
+}
+
 /** Change who receives the matched results, a term the partner holds, and
  * return to the review step. */
 async function changeTerms(): Promise<void> {
@@ -695,64 +749,16 @@ describe("the open configuration over the files it is derived across", () => {
   });
 
   test("a webrtc configuration with no usable key file beside it is saved back and its run held", async () => {
-    stubConfigRoute(
-      {
-        status: 200,
-        body: {
-          ...(openedBody({
-            channel: "webrtc",
-            signalingServer: "wss://signal.example.org/api/",
-            linkageTerms: CONFIG_DOCUMENT.linkageTerms,
-            metadata: STATED_COLUMNS,
-          }) as Record<string, unknown>),
-          keyFileFault: "absent",
-        },
-      },
-      {
-        files: [CLIENTS_FILE],
-        sftp: {
-          configured: true,
-          host: "sftp.partner.example",
-          port: 22,
-          path: "/exchange",
-        },
-      },
-    );
-    app.render(createElement(InviterScreen));
-    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
-    await openConfiguration();
-    await expect
-      .element(
-        page
-          .getByText(/Your folder has no \.alcove\.key for this configuration/)
-          .first(),
-      )
-      .toBeInTheDocument();
-    await commitFile();
-    await page
-      .getByRole("button", { name: "Continue to matching & sharing" })
-      .click();
-    await page
-      .getByRole("button", { name: "Continue to review & create" })
-      .click();
-    await expect
-      .element(
-        page.getByText(/without a usable \.alcove\.key beside it/).first(),
-      )
-      .toBeInTheDocument();
-    expect(serverAddresses).toEqual([]);
-    await expect
-      .element(page.getByText(/WebRTC connection, its tuning included/))
-      .toBeInTheDocument();
-    await expect
-      .element(disclosureToggle(/Connection tuning/))
-      .not.toBeInTheDocument();
+    await reviewKeylessWebrtcRun();
     await changeTerms();
     await page
       .getByRole("button", { name: "Save changes to alcove.yaml" })
       .click();
     await expect
       .element(page.getByText(CONFIGURATION_SAVED).first())
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText(CONFIGURATION_TERMS_NOT_SAVED))
       .toBeInTheDocument();
     expect(savedBodies).toHaveLength(1);
     expect(savedBodies[0]).toMatchObject({ signing: { mode: "none" } });
@@ -769,6 +775,19 @@ describe("the open configuration over the files it is derived across", () => {
     await expect
       .element(page.getByText(CONFIGURATION_SAVED).first())
       .not.toBeInTheDocument();
+  });
+
+  test("a plain save with no terms edit says nothing of the terms", async () => {
+    await reviewKeylessWebrtcRun();
+    await page
+      .getByRole("button", { name: "Save changes to alcove.yaml" })
+      .click();
+    await expect
+      .element(page.getByText(CONFIGURATION_SAVED).first())
+      .toBeInTheDocument();
+    expect(document.body.textContent).not.toContain(
+      CONFIGURATION_TERMS_NOT_SAVED,
+    );
   });
 
   test("a webrtc configuration's save and make a terms update sends the changed terms, which its plain save never does", async () => {

@@ -216,12 +216,51 @@ export type HandBackWithTerms = JobConfigurationHandBack & {
   linkageTerms: LinkageTerms;
 };
 
+/** The own-column and matched-key fields a save states, each absent where the
+ * choice is none, off, or not one the terms admit. */
+export interface OwnChoiceFields {
+  includeOwnColumns?: OwnColumnSelection;
+  includeMatchingKey?: true;
+}
+
+/**
+ * The own-column and matched-key choices a save states, narrowed to the terms
+ * the file holds once the save is written: the steps' terms where the save
+ * sends them (`sendsTerms`), otherwise the opened file's, which a save that
+ * sends none leaves as they are. Undefined where those terms are unknown.
+ * Shared by the webrtc and the sftp and filedrop saves.
+ */
+export function ownChoiceFields({
+  draft,
+  sendsTerms,
+  stepsTerms,
+  fileTerms,
+}: {
+  draft: Pick<
+    InviterEditor["draft"],
+    "includeOwnColumns" | "includeMatchingKey"
+  >;
+  sendsTerms: boolean;
+  stepsTerms: LinkageTerms | undefined;
+  fileTerms: LinkageTerms | undefined;
+}): OwnChoiceFields | undefined {
+  const terms = sendsTerms ? stepsTerms : fileTerms;
+  if (terms === undefined) return undefined;
+  return {
+    ...ownColumnsField(draft.includeOwnColumns ?? "none", terms),
+    ...matchingKeyField(draft.includeMatchingKey, terms),
+  };
+}
+
 /**
  * `handBack` without its terms blocks: the save a plain Save of an opened
- * webrtc configuration sends, which leaves the file's terms as they are.
+ * webrtc configuration sends, which leaves the file's terms as they are. The
+ * two own choices are `ownChoices` where given, narrowed to the terms the file
+ * keeps ({@link ownChoiceFields}), and as `handBack` states them otherwise.
  */
 export function handBackWithoutTerms(
   handBack: JobConfigurationHandBack,
+  ownChoices?: OwnChoiceFields,
 ): JobConfigurationHandBack {
   const {
     linkageTerms: _linkageTerms,
@@ -229,7 +268,13 @@ export function handBackWithoutTerms(
     standardization: _standardization,
     ...own
   } = handBack;
-  return own;
+  if (ownChoices === undefined) return own;
+  const {
+    includeOwnColumns: _includeOwnColumns,
+    includeMatchingKey: _includeMatchingKey,
+    ...rest
+  } = own;
+  return { ...rest, ...ownChoices };
 }
 
 /**
@@ -257,12 +302,15 @@ export function configurationHandBack({
   csvDelimiter: string | undefined;
   receipts: ReceiptsDraft;
 }): HandBackWithTerms {
-  const { includeOwnColumns, includeMatchingKey } = editor.draft;
   const note = receipts.retentionDisposition.trim();
   return {
     ...configurationTerms({ editor, terms }),
-    ...ownColumnsField(includeOwnColumns ?? "none", terms),
-    ...matchingKeyField(includeMatchingKey, terms),
+    ...ownChoiceFields({
+      draft: editor.draft,
+      sendsTerms: true,
+      stepsTerms: terms,
+      fileTerms: undefined,
+    }),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
     signing: {
       mode: receipts.mode,
