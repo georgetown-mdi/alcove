@@ -37,8 +37,9 @@ caller, and treat a later message from the caller as new input.
 - Never set work aside with `git stash` in a worktree: every worktree of the
   clone shares one stash, so a pop can restore another session's work. Use a
   WIP commit.
-- Never stop a process yourself (`CLAUDE.md`, Spawns and reports): start any
-  background or load process under `timeout <N>` so it ends on its own. Never
+- Never stop a process yourself (`CLAUDE.md`, Spawns and reports). Run what
+  you start in the foreground where you can; one you must background runs
+  under `timeout <N>`, and you wait for its exit before you report. Never
   wait on a process by a `pgrep -f` pattern your own wait command also matches.
 - Worktree isolation refuses a Bash command it cannot read as written.
   Write and change files with the Write and Edit tools, never a heredoc,
