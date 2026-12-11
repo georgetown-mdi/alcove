@@ -10,7 +10,7 @@
 //     scripts/run-checks.mjs, by its `expiresOn` field;
 //   - every hook file .claude/settings.json registers, by an
 //     `export const EXPIRES_ON = "YYYY-MM-DD";` line in the file itself, the
-//     shape scripts/check-no-legacy-names.mjs set;
+//     shape .claude/hooks/block-sleep-poll.mjs sets;
 //   - every check CHECKS_DATED_IN_FILE below names, run by neither list, by
 //     the date line it names in that check's file: capRaiseCheck and
 //     fixReviewCheck in .claude/scripts/check-review-ledger-dispositions.mjs.
