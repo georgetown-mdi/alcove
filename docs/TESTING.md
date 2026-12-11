@@ -739,7 +739,7 @@ Last, in each chart namespace, it runs `alcove fingerprint` on a signing identit
 It reads the mode from the CLI's permission warning in each log, and fails unless the direct mount is reported at `0640` and the chart's copy draws no warning ([Mounting the signing identity](DEPLOYMENT.md#mounting-the-signing-identity)).
 
 `scripts/helm-chart.test.mjs` renders the chart's defaults with `helm template` and holds them to the manifests in DEPLOYMENT.md, field for field apart from labels, along with `helm lint --strict` and each value's effect.
-It also packages the chart as the release workflow does and pushes it to a registry it runs on loopback, checking the file name, the `Digest:` line `helm push` prints, and the rule the release depends on: the same bytes and the same modification time give one digest, a byte-identical copy with another time gives another, and the release workflow's two jobs set the time to the release commit's before pushing.
+It also packages the chart as the release workflow does and pushes it to a registry it runs on loopback, checking the file name, the `Digest:` line `helm push` prints, and the rule the release depends on: the same bytes and the same modification time give one digest, and a byte-identical copy with another time gives another.
 Without `helm` on the host its rendering legs skip and say so; `static_checks.yaml` installs the version `.github/actions/setup-helm` pins, so a change to the manifests alone is held to the chart there.
 
 The `kubernetes_example` job of `image_smoke.yaml` runs it against the default image the smoke job built, once per Kubernetes version in the job's matrix, each a kind node image pinned by digest.

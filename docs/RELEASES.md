@@ -380,7 +380,7 @@ Between items 1 and 2, a Docker Hub tag names a manifest whose signature is not 
 Once the images are verified and attested, the job pushes the Helm chart:
 
 - **The package.** It downloads the package the `chart` job pushed to ghcr.io and checks it against the SHA-256 that job reported.
-- **The push.** It installs the Helm release `.github/actions/setup-helm` pins, inline, since this job runs no repository action, and runs `helm push` to `registry-1.docker.io/gumdi`. The manifest `helm push` writes depends on the package's bytes and its modification time (measured: the same bytes and the same time give one digest, and a byte-identical copy with another time gives another), so both jobs set the package's time to the release commit's before pushing, the `chart` job reporting that time to this one. Docker Hub must then report the digest the `chart` job signed on ghcr.io; any other digest fails the job.
+- **The push.** It installs the Helm release `.github/actions/setup-helm` pins, inline, since this job runs no repository action, and runs `helm push` to `registry-1.docker.io/gumdi`. The manifest `helm push` writes depends on the package's bytes and its modification time, so both jobs set the package's time to the release commit's before pushing, the `chart` job reporting that time to this one. Docker Hub must then report the digest the `chart` job signed on ghcr.io; any other digest fails the job.
 - **The signature.** It signs `docker.io/gumdi/alcove-chart@sha256:...` in place and verifies it with the command under [Helm chart](#helm-chart).
 
 The job logs in to Docker Hub with secrets of its own, `DOCKERHUB_PUBLISH_USERNAME` and `DOCKERHUB_PUBLISH_TOKEN`, in the `Release` environment's secrets, which only a `v*.*.*` tag can reach:
