@@ -147,7 +147,7 @@ Its claims to verify:
 - **Nothing partner-written reaches a display or a log.**
   The frame has one shape, `working: true` and an optional integer `percent` from 0 to 100; any other is refused, and only the figure is shown, as a number the display composes into its own text ([WEBRTC_TRANSPORT.md](../spec/WEBRTC_TRANSPORT.md#the-wait-through-a-partners-psi-step), "Showing the partner's figure").
 - **The frame discloses little new.**
-  A relay sees a small frame every 30 s, which shows the PSI phase's bounds that the frame sizes already show ([PROTOCOL.md](../spec/PROTOCOL.md), "What a relay sees").
+  A relay sees a small frame every 30 s, which shows the PSI phase's bounds that the frame sizes already show ([LINKAGE_MESSAGES.md](../spec/LINKAGE_MESSAGES.md#the-still-working-frame), "What a relay sees").
   The frame is not padded, so it is one of four lengths: from a sender that states a progress figure, the length shows whether its crypto operation is in flight and when the figure reaches 10 and 100 ([LINKAGE_MESSAGES.md](../spec/LINKAGE_MESSAGES.md#the-still-working-frame), "The still-working frame").
 - **The resource bounds hold.**
   Queued still-working frames are drained each interval, every existing receive bound stands, and the partner cannot choose the interval or the bound.

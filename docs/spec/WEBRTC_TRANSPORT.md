@@ -551,7 +551,7 @@ No list is bounded by one frame. One part's body holds at most 267,532,399
 bytes under envelope version 2 and 267,532,635 under version 1, what one part
 of a PSI set holds at `MAX_WEBRTC_FRAME_BYTES` with the application envelope
 ([LINKAGE_MESSAGES.md, The part size](LINKAGE_MESSAGES.md#a-psi-set-is-sent-in-parts)). A part
-of any list but the payload rows is refused past the byte bound PROTOCOL.md
+of any list but the payload rows is refused past the byte bound LINKAGE_MESSAGES.md
 derives from the agreed terms and this party's own round, before its body is
 read; the
 data channel has reassembled the part by then, up to `MAX_WEBRTC_FRAME_BYTES`,

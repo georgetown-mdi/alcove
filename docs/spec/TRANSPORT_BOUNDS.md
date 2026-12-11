@@ -172,7 +172,7 @@ The bounds that hold over partner content across the whole list:
 - **Each part is held to the per-frame bound.**
   A part is an ordinary frame at the transport read gate -- `MAX_FRAME_SIZE_BYTES` (536,870,888 bytes) on file-sync, [`MAX_WEBRTC_FRAME_BYTES`](#webrtc-data-channel-inbound-bound) (268,435,456 bytes) on the WebRTC data channel.
 - **A word-list part is held to its entries' bytes.**
-  A part of any of these lists but the payload is refused, before its body is read, past the bytes the entries it can still hold take at their longest, a bound PROTOCOL.md derives from the agreed terms, the record counts and the round's own sets ([The bytes a receiver admits](LINKAGE_MESSAGES.md#a-list-of-matched-records-is-sent-in-parts)).
+  A part of any of these lists but the payload is refused, before its body is read, past the bytes the entries it can still hold take at their longest, a bound LINKAGE_MESSAGES.md derives from the agreed terms, the record counts and the round's own sets ([The bytes a receiver admits](LINKAGE_MESSAGES.md#a-list-of-matched-records-is-sent-in-parts)).
   The transport has read the part whole by then, so this bounds what is made from the part, not what the transport reads; a payload part has no such bound.
 - **A word-list body is checked against its own length first.**
   Its tag, entry count and count words are checked against the words the body holds before any array is made from it, so no array read from a part is longer than the part's own words ([What the receiver refuses, reading the parts](LINKAGE_MESSAGES.md#a-list-of-matched-records-is-sent-in-parts)).
@@ -182,7 +182,7 @@ The bounds that hold over partner content across the whole list:
   Each part's header is checked and its body read as the part arrives, before the next part is read (`receiveListParts`, `packages/core/src/psi/matchedListParts.ts`).
   The unread bytes a list holds at any moment are therefore at most one per-frame bound, whatever its part count, and a part refused on its header or its body ends the receive at that part.
 - **The read list is held to the declared entry count.**
-  The first part's declared entry count is held to the bound PROTOCOL.md derives from the agreed terms and this party's own result, and the part count to at most that entry count (1 for an empty list).
+  The first part's declared entry count is held to the bound LINKAGE_MESSAGES.md derives from the agreed terms and this party's own result, and the part count to at most that entry count (1 for an empty list).
   Every part of a non-empty list holds at least one entry and no part runs past the declared count, so the read parts hold at most that many entries between them.
 - **A stated limit: a payload's total is bounded only by its rows.**
   A payload part has no bound but the per-frame bound, and the receiver keeps a copy of each part's values until the run ends, so the partner's payload can total its declared row count times the per-frame bound, the row count at most the pairs in this party's matched table: 1,000 rows over WebRTC admit up to 268,435,456,000 bytes.
