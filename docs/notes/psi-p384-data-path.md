@@ -250,7 +250,7 @@ Every build already lists its protocol versions in the version hello of the key 
 - A build released before the change already refuses a partner offering only version 2, at the first key-exchange message, with "the partner is running an Alcove version this one cannot exchange with; the party on the older version must update", and records that it is the older side.
   Its web application names the older side; its CLI and console do not, which stage A3 fixes on the new build.
 - Nothing new is added to any message.
-- The bump comes before 1.0.0, so the rule that the wire format takes no version bump until 1.0.0 changes with it: in `.claude/product-principles.md`, Nothing served breaks, and in [PROTOCOL.md, Protocol-version reconcile at the terms exchange](../spec/PROTOCOL.md#protocol-version-reconcile-at-the-terms-exchange) (stage A4).
+- The bump comes before 1.0.0, so the rule that the wire format takes no version bump until 1.0.0 changes with it: in `.claude/product-principles.md`, Nothing served breaks, in [FAN_OUT_MATCHING.md, Wire-format deltas](../spec/FAN_OUT_MATCHING.md#wire-format-deltas-existing-frames-only-and-no-version-bump), in [RELEASES.md](../RELEASES.md) (the wire format's pre-release footing), and in [PROTOCOL.md, Protocol-version reconcile at the terms exchange](../spec/PROTOCOL.md#protocol-version-reconcile-at-the-terms-exchange) (stage A4).
 - The protocol version is a counter separate from the product version: post-quantum PSI at Alcove 2.0.0 would be a later protocol version, and each connection, so each arm of a future multiparty exchange, negotiates its own.
 
 **What the sets contain at version 2.**
@@ -299,17 +299,19 @@ v is the average UTF-8 length of an input value, about 8 in the bench data.
 **Memory, P-384, bytes an element a call adds at its peak.**
 The floor is the packed input and output, with 49-byte points in place of 51 serialized.
 The allowance is named buffers only: 4 bytes an element of offsets for the values, 4 for a setup's permutation, one working copy of the points for a setup's sort, and a fixed per-thread batch that does not scale with N.
-A measured figure passes within 5 percent of the arithmetic, the bound the memory attribution was held to.
+A measured figure passes at or below its target plus 5 percent, the bound the memory attribution was held to.
 
 | Operation | Target | At v = 8 | WebAssembly today, P-256 / P-384 | Native today, P-256 / P-384 |
 | --- | --- | --- | --- | --- |
-| Mask a request | v + 4 + 49 | 61 | 367.5 / 443.2 | 235.7 / 275.6 |
-| Mask and sort a setup | v + 4 + 49 + 4 + 49 | 114 | 364.6 / 440.9 | 285.3 / 323.4 |
+| Mask a request, WebAssembly (values written into module memory) | v + 4 + 49 | 61 | 367.5 / 443.2 | - |
+| Mask a request, native (values read in place) | 4 + 49 | 53 | - | 235.7 / 275.6 |
+| Mask and sort a setup, WebAssembly | v + 4 + 49 + 4 + 49 | 114 | 364.6 / 440.9 | - |
+| Mask and sort a setup, native | 4 + 49 + 4 + 49 | 106 | - | 285.3 / 323.4 |
 | Re-mask, WebAssembly (input copied into module memory) | 49 + 49 | 98 | 474.8 / 583.5 | - |
 | Re-mask, native (input read in place) | 49 | 49 | - | 363.3 / 426.8 |
 | Match | 49 a setup element kept, 8 a matched pair | - | not measured (streamed) | not measured (streamed) |
 
-So P-384 after the rebuild is to use less than half the memory P-256 uses today on every operation measured: 13 to 40 percent at v = 8.
+So P-384 after the rebuild is to use less than half the memory P-256 uses today on every operation measured: 13 to 37 percent at v = 8.
 The 49-byte output the caller keeps in JavaScript is beside these figures, as today's 35 is.
 
 **Speed, P-384 on BoringSSL, one thread, microseconds an element.**
@@ -349,7 +351,7 @@ Every stage lands before 0.9.0 final.
 | F7 | Remove the old data path and release the engine | Fork | Deletes the protobuf messages and runtime, the old bindings and wrapper classes, and the vendored cipher files; reports the WebAssembly module size; publishes the attested tarball | F5, F6 |
 | A2 | Make element size and set framing properties of the masking suite | Alcove | A refactor with no wire change: the 33- and 35-byte constants, the set bounds and the element scan read from one suite description. Vectors byte-identical | none |
 | A3 | Name the older side in the version-mismatch copy | Alcove | No wire change. The CLI names which side is older and, on the older side, says to pull the latest image, in place of "contact your partner" (`apps/cli/src/util/exit.ts`). The console passes on the older-side field from the CLI and shows its existing pull-image copy, in place of "Your partner refused this exchange". A newer web party is told that a CLI or console partner updates by pulling the image. The core message reads plainly on a terminal and names the side. The file-sync refusal reaches the same CLI and console copy | none |
-| A4 | Switch the masking to P-384 on the rebuilt engine | Alcove | Vendors F7's tarball; moves the engine call sites, the chunk and shard joins and the count-only path to packed buffers; version 2 and its framing, with the no-bump rule's text changed to admit it; the engine checked against A1 on both backends; the released image run against the new build in both hello orders and on a run with no key exchange, with A3's copy checked on the new side; PROTOCOL.md, COMPLIANCE.md and the changelog for the suite | F7, A1, A2, A3 |
+| A4 | Switch the masking to P-384 on the rebuilt engine | Alcove | Vendors F7's tarball; moves the engine call sites, the chunk and shard joins and the count-only path to packed buffers; version 2 and its framing, with the no-bump rule's text changed to admit it in the product principles, `docs/spec/FAN_OUT_MATCHING.md`, `docs/RELEASES.md` and `docs/spec/PROTOCOL.md`; the engine checked against A1 on both backends; the released image run against the new build in both hello orders and on a run with no key exchange, with A3's copy checked on the new side; PROTOCOL.md, COMPLIANCE.md and the changelog for the suite | F7, A1, A2, A3 |
 | A5 | Measure the rebuilt engine and size the limits again | Alcove | The targets above measured on the bench box in the quiet window; the WebAssembly memory budget, the browser set ceiling, the worker progress timeout and the worst-case memory and time figures measured again; native arm64 timed; a results note | A4 |
 | A6 | Bring the remaining documents to the P-384 figures | Alcove | The 33- and 35-byte figures and the P-256 masking text in the transport, memory and security documents; the security documents state that no outside cryptographer has reviewed the masking | A4 |
 
