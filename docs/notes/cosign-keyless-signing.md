@@ -138,7 +138,8 @@ both registries. Five runs, read from their logs:
   signatures is not yet implemented". `cosign verify` v3.1.4 with the published
   pair verifies both digests.
 - Run 48643928602, Kyverno chart 3.10.0 (app v1.20.0): the
-  `ImageValidatingPolicy` in `docs/DEPLOYMENT.md` admits a pod for each
+  `ImageValidatingPolicy` holding the signature check alone, the signature
+  policy in `docs/DEPLOYMENT.md`, admits a pod for each
   registry's image. The same policy with the subject regexp
   `...release\.yaml@refs/heads/main$` refuses both. Kyverno reports the
   certificate's identity as the release workflow at `refs/tags/v0.9.0-beta.1`.

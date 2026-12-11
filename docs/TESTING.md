@@ -763,7 +763,7 @@ What it does not reach:
 - **Other channels.** Every exchange is over a shared folder, and `alcove doctor relay` is not run.
 - **The chart's existing claims, ConfigMap, key store, and service account.** The cluster passes leave `keyVolume.existingClaim`, `dataVolume.existingClaim`, `config.existingConfigMap`, `keyStore`, and `serviceAccount` unset, and no exchange runs with a signing identity; `scripts/helm-chart.test.mjs` checks only what they render. No Vault or OpenBao server runs in the cluster.
 - **`alcove doctor probe`.** It needs an SMB server, which the cluster does not run, so what `smbclient` writes under a read-only root is not measured.
-- **The admission policy.** No admission controller runs in the cluster this check drives. The policy was applied by hand in throwaway runs ([the evidence](notes/cosign-keyless-signing.md#admission)); the policy's identity is held to the published `cosign verify` pair by `scripts/kubernetes-example-check.test.mjs`.
+- **The admission policies.** No admission controller runs in the cluster this check drives. The signature policy was applied by hand in throwaway runs ([the evidence](notes/cosign-keyless-signing.md#admission)); the attestation policy has not been applied. Each policy's identity is held to the published `cosign verify` pair by `scripts/kubernetes-example-check.test.mjs`.
 
 ## The Vault key store
 

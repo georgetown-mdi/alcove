@@ -1218,30 +1218,65 @@ serviceAccount:
 
 ### Admitting only the released image
 
-A cluster can refuse to run an Alcove image that has no build provenance attestation from this project's release workflow, and an image signed by any other identity, by checking the signature and the attestation when the pod is admitted.
+A cluster can refuse to run an Alcove image that this project's release workflow did not sign, by checking the signature when the pod is admitted, and can report an image that has no build provenance attestation from that workflow, by checking the attestation.
 
-The example is a [Kyverno](https://kyverno.io/) `ImageValidatingPolicy`. What has been run on a cluster, and what has not:
+The example is two [Kyverno](https://kyverno.io/) `ImageValidatingPolicy` objects, one for each check. What has been run on a cluster, and what has not:
 
-- **The signature check** has been run. In a kind cluster running Kyverno 1.19.2 and again 1.20.0, the policy's signature check alone admitted release v0.9.0-beta.1's image from Docker Hub and from ghcr.io, and refused both once its identity named a branch instead of a release tag ([the evidence](notes/cosign-keyless-signing.md#admission)).
-- **The attestation check** has not been run on a cluster, so whether Kyverno reads the registry attestation with the policy as written is unconfirmed, and so is whether the policy's signature rule is met by the attestation's bundle alone, with no Cosign signature on the image.
+- **The signature policy** has been run, and it denies. In a kind cluster running Kyverno 1.19.2 and again 1.20.0, a policy holding the signature check alone admitted release v0.9.0-beta.1's image from Docker Hub and from ghcr.io, and refused both once its identity named a branch instead of a release tag ([the evidence](notes/cosign-keyless-signing.md#admission)).
+- **The attestation policy** has not been run on a cluster, so it audits: it reports an image whose attestation it cannot verify and admits the pod. Whether Kyverno reads the registry attestation with the policy as written is unconfirmed, and so is whether the signature policy's rule is met by the attestation's bundle alone, with no Cosign signature on the image. This guide's example changes to `validationActions: [Deny]` once a run after a release confirms that Kyverno reads the registry attestation.
 - On Kyverno 1.19, the older `ClusterPolicy` admits the release image only with `type: SigstoreBundle` on its `verifyImages` rule; Kyverno 1.20 no longer accepts a `ClusterPolicy`.
 
 The release signs with Cosign 3, which stores the signature as a Sigstore bundle. The Sigstore policy-controller does not yet verify that format: version 0.13.1 refuses the release image. Whether OpenShift's own `ClusterImagePolicy` verifies it has not been tried.
 
 What the release workflow publishes for each image:
 
-- **A signature, in the registry beside the image**, made by the release workflow at a release tag ([Verifying a Release](RELEASES.md#container-image)). The policy admits a release tag and nothing else, as the published `cosign verify` command does.
-- **A build provenance attestation**, of predicate type `https://slsa.dev/provenance/v1` and from the same identity, in the registry beside the signature ([Build provenance](RELEASES.md#build-provenance)). The policy requires it, under the same identity.
+- **A signature, in the registry beside the image**, made by the release workflow at a release tag ([Verifying a Release](RELEASES.md#container-image)). The signature policy admits a release tag and nothing else, as the published `cosign verify` command does.
+- **A build provenance attestation**, of predicate type `https://slsa.dev/provenance/v1` and from the same identity, in the registry beside the signature ([Build provenance](RELEASES.md#build-provenance)). The attestation policy checks it under the same identity.
 
-The policy below refuses releases up to and including v0.9.0-beta.1, which have the attestation only in GitHub's attestation store, where Kyverno does not read. To run one of those images, delete the policy's second validation, check the attestation with `gh attestation verify`, and name the image by the digest you checked, `docker.io/gumdi/alcove:X.Y.Z@sha256:...`, so the pods run that manifest.
+Releases up to and including v0.9.0-beta.1 have the attestation only in GitHub's attestation store, where Kyverno does not read. The attestation policy reports those images, and would refuse them once it denies. To run one of those images under a denying attestation policy, leave that policy out, check the attestation with `gh attestation verify`, and name the image by the digest you checked, `docker.io/gumdi/alcove:X.Y.Z@sha256:...`, so the pods run that manifest.
+
+The signature policy:
 
 ```yaml
 apiVersion: policies.kyverno.io/v1beta1
 kind: ImageValidatingPolicy
 metadata:
-  name: alcove-release
+  name: alcove-release-signature
 spec:
   validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+  matchImageReferences:
+    - glob: "docker.io/gumdi/alcove*"
+    - glob: "index.docker.io/gumdi/alcove*"
+    - glob: "ghcr.io/georgetown-mdi/alcove*"
+  attestors:
+    - name: cosign
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subjectRegExp: '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$'
+        ctlog:
+          url: https://rekor.sigstore.dev
+  validations:
+    - expression: "images.containers.map(image, verifyImageSignatures(image, [attestors.cosign])).all(e, e > 0)"
+      message: the image has no verified release signature
+```
+
+The attestation policy:
+
+```yaml
+apiVersion: policies.kyverno.io/v1beta1
+kind: ImageValidatingPolicy
+metadata:
+  name: alcove-release-attestation
+spec:
+  validationActions: [Audit]
   matchConstraints:
     resourceRules:
       - apiGroups: [""]
@@ -1266,8 +1301,6 @@ spec:
       intoto:
         type: https://slsa.dev/provenance/v1
   validations:
-    - expression: "images.containers.map(image, verifyImageSignatures(image, [attestors.cosign])).all(e, e > 0)"
-      message: the image has no verified release signature
     - expression: "images.containers.map(image, verifyAttestationSignatures(image, attestations.provenance, [attestors.cosign])).all(e, e > 0)"
       message: the image has no verified release build provenance attestation
 ```

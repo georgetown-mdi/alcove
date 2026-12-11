@@ -407,51 +407,86 @@ describe("the Kubernetes example in docs/DEPLOYMENT.md", () => {
   });
 });
 
-// The admission policy's pin, held to the `cosign verify` pair RELEASES.md
+// The admission policies' pin, held to the `cosign verify` pair RELEASES.md
 // publishes, which check:release-signing holds to release.yaml.
-describe("the admission policy in docs/DEPLOYMENT.md", () => {
-  const [policy] = parseAllDocuments(
+describe("the admission policies in docs/DEPLOYMENT.md", () => {
+  const policies = parseAllDocuments(
     exampleManifests(
       read("docs/DEPLOYMENT.md"),
       "### Admitting only the released image",
     ),
   ).map((document) => document.toJS());
+  const signature = policies.find(
+    ({ metadata }) => metadata.name === "alcove-release-signature",
+  );
+  const attestation = policies.find(
+    ({ metadata }) => metadata.name === "alcove-release-attestation",
+  );
 
-  it("pins the release workflow's signing identity", () => {
+  it("holds one signature policy and one attestation policy", () => {
+    expect(policies).toHaveLength(2);
+    expect(signature).toBeDefined();
+    expect(attestation).toBeDefined();
+    for (const policy of policies)
+      expect(policy.kind).toBe("ImageValidatingPolicy");
+  });
+
+  it("pins the release workflow's signing identity in each policy", () => {
     const published = publishedCertificatePair(read("docs/RELEASES.md"));
     expect(published.identity).toBeDefined();
-    expect(policy.kind).toBe("ImageValidatingPolicy");
-    const identities = policy.spec.attestors.flatMap(
-      ({ cosign }) => cosign.keyless.identities,
+    for (const policy of [signature, attestation]) {
+      const identities = policy.spec.attestors.flatMap(
+        ({ cosign }) => cosign.keyless.identities,
+      );
+      expect(identities).toEqual([
+        { issuer: published.issuer, subjectRegExp: published.identity },
+      ]);
+    }
+  });
+
+  it("denies on the signature check and audits the attestation check", () => {
+    expect(signature.spec.validationActions).toEqual(["Deny"]);
+    expect(attestation.spec.validationActions).toEqual(["Audit"]);
+  });
+
+  it("matches the same pods and images in both policies", () => {
+    expect(attestation.spec.matchConstraints).toEqual(
+      signature.spec.matchConstraints,
     );
-    expect(identities).toEqual([
-      { issuer: published.issuer, subjectRegExp: published.identity },
-    ]);
+    expect(attestation.spec.matchImageReferences).toEqual(
+      signature.spec.matchImageReferences,
+    );
   });
 
   // The predicate type the release's attest action writes, which the release
   // reads back with `cosign verify-attestation --type`.
-  it("requires the signature and the build provenance attestation, each from the attestor", () => {
-    const [attestor] = policy.spec.attestors;
-    expect(policy.spec.attestations).toEqual([
+  it("checks the signature in one policy and the build provenance attestation in the other, each from the attestor", () => {
+    const [signer] = signature.spec.attestors;
+    const [attestor] = attestation.spec.attestors;
+    expect(signature.spec.attestations).toBeUndefined();
+    expect(
+      signature.spec.validations.map(({ expression }) => expression),
+    ).toEqual([
+      `images.containers.map(image, verifyImageSignatures(image, [attestors.${signer.name}])).all(e, e > 0)`,
+    ]);
+    expect(attestation.spec.attestations).toEqual([
       {
         name: "provenance",
         intoto: { type: "https://slsa.dev/provenance/v1" },
       },
     ]);
-    expect(policy.spec.validations.map(({ expression }) => expression)).toEqual(
-      [
-        `images.containers.map(image, verifyImageSignatures(image, [attestors.${attestor.name}])).all(e, e > 0)`,
-        `images.containers.map(image, verifyAttestationSignatures(image, attestations.provenance, [attestors.${attestor.name}])).all(e, e > 0)`,
-      ],
-    );
+    expect(
+      attestation.spec.validations.map(({ expression }) => expression),
+    ).toEqual([
+      `images.containers.map(image, verifyAttestationSignatures(image, attestations.provenance, [attestors.${attestor.name}])).all(e, e > 0)`,
+    ]);
     const readBack = (
       workflowDocument(REPOSITORY_ROOT, ".github/workflows/release.yaml").jobs[
         "verify-registry-attestations"
       ]?.steps ?? []
     ).find((step) => /\bcosign\s+verify-attestation\b/.test(step.run ?? ""));
     expect(readBack?.run).toContain(
-      `--type ${policy.spec.attestations[0].intoto.type}`,
+      `--type ${attestation.spec.attestations[0].intoto.type}`,
     );
   });
 });
