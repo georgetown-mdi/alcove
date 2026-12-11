@@ -364,6 +364,12 @@ describe("the dockerhub job's chart steps", () => {
     expect(step.env.REGISTRY_TOKEN).toBe(
       "${{ secrets.DOCKERHUB_PUBLISH_TOKEN }}",
     );
+    expect(
+      indexNamed(
+        dockerhubSteps,
+        "Check the package is the one the chart job pushed",
+      ),
+    ).toBeLessThan(indexNamed(dockerhubSteps, name));
     expect(indexNamed(dockerhubSteps, name)).toBeLessThan(
       indexNamed(
         dockerhubSteps,

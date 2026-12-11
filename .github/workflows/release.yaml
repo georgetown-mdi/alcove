@@ -996,9 +996,8 @@ jobs:
           push-to-registry: true
           create-storage-record: false
 
-      # The token reaches helm only on standard input: the login is the one
-      # process the step starts with it, and env -u keeps it out of that
-      # process's environment.
+      # The token reaches helm only on standard input: the shell and env hold
+      # it, and env -u removes it from the environment helm starts with.
       - name: Log in to Docker Hub for the chart
         env:
           REGISTRY_USERNAME: ${{ secrets.DOCKERHUB_PUBLISH_USERNAME }}
