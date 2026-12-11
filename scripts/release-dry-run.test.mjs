@@ -366,7 +366,7 @@ describe("the Docker Hub copy's signature", () => {
       .flatMap((job) => job.steps ?? [])
       .filter(isCosignInstall);
     expect([...publishSteps, ...steps].filter(isCosignInstall)).toHaveLength(2);
-    expect(installers).toHaveLength(4);
+    expect(installers).toHaveLength(5);
     const releases = installers.map((step) => step.with?.["cosign-release"]);
     expect(releases[0]).toMatch(/^v\d+\.\d+\.\d+$/);
     expect(new Set(releases)).toEqual(new Set([releases[0]]));
