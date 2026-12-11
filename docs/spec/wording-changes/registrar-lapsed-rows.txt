@@ -1,0 +1,3 @@
+- A row the registrar revokes is dropped at once, and a lapsed row stays held until the registrar next adds a row enrolled without a token. -> A row the registrar revokes is dropped at once, and a lapsed row stays held until an enrollment without a token next reaches the registrar's write, which drops every lapsed row before it counts the address's rows.
+- - -> That enrollment need not add a row: one that repeats the key an id already holds, or is refused for the cap on each client, the ceiling, or another key for a held id, drops them too.
+- - -> `scripts/relay-exchange-keys.test.mjs` pins the drop at an enrollment that adds a row.
