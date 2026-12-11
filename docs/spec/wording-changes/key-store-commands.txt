@@ -4,3 +4,5 @@
 - - -> The open names no `keyFileFault` for such a document, the relay check does not answer `key-file` for it, and the hand-off names no key file to copy.
 - With a [`key_store`](../EXCHANGE_REFERENCE.md#key-store) block, `alcove exchange` keeps the shared secret in a Vault KV version 2 secret instead of the key file. -> With a [`key_store`](../EXCHANGE_REFERENCE.md#key-store) block, the CLI keeps the shared secret in a Vault KV version 2 secret instead of the key file, in each command that [the reference lists](../EXCHANGE_REFERENCE.md#key-store).
 - Stated limits: -> Stated limits, which apply to all of them:
+- - -> To learn whether a kept configuration names the block, an online `alcove accept` reads that configuration before it checks for a key file, with or without the block.
+- - -> When the configuration is refused and a key file is also present, the configuration's refusal is the one reported.
