@@ -231,10 +231,31 @@ function kemSubtle(subtle: SubtleCrypto = crypto.subtle): MlKemSubtle {
   return subtle as unknown as MlKemSubtle;
 }
 
+// Whether the import refuses `encapsulationKey` with its first 12-bit
+// coefficient set to q (3,329), the FIPS 203 section 7.2 modulus check that
+// suite 4's peer-share validation relies on the platform for.
+async function refusesCoefficientOfQ(
+  kem: MlKemSubtle,
+  encapsulationKey: Uint8Array<ArrayBuffer>,
+): Promise<boolean> {
+  const coefficientOfQ = Uint8Array.from(encapsulationKey);
+  coefficientOfQ[0] = 0x01;
+  coefficientOfQ[1] = ((coefficientOfQ[1] as number) & 0xf0) | 0x0d;
+  try {
+    await kem.importKey("raw-public", coefficientOfQ, ML_KEM_1024, false, [
+      "encapsulateKey",
+    ]);
+  } catch {
+    return true;
+  }
+  return false;
+}
+
 /**
  * Whether `subtle` passes the ML-KEM-1024 detection of
  * docs/spec/KEY_EXCHANGE.md (Suite 4, "Offered on feature detection"): a
- * throw at any step, or unequal output, is `false`, never an error.
+ * throw at any step, an accepted import of a key with a coefficient of q, or
+ * unequal output, is `false`, never an error.
  *
  * @internal exported for the detection tests.
  */
@@ -255,6 +276,7 @@ export async function detectMlKem1024(
       false,
       ["encapsulateKey"],
     );
+    if (!(await refusesCoefficientOfQ(kem, raw))) return false;
     const encapsulated = await kem.encapsulateKey(
       ML_KEM_1024,
       imported,

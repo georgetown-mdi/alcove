@@ -595,6 +595,23 @@ describe("ML-KEM-1024 feature detection", () => {
     );
   });
 
+  test("a runtime whose import accepts a key with a coefficient of q fails the detection", async () => {
+    const subtle = crypto.subtle;
+    const acceptsAnyKey = new Proxy(subtle, {
+      get(target, property) {
+        const value = Reflect.get(target, property) as unknown;
+        if (typeof value !== "function") return value;
+        const bound = (value as (...a: unknown[]) => Promise<unknown>).bind(
+          target,
+        );
+        if (property !== "importKey") return bound;
+        return (...args: unknown[]) =>
+          bound(...args).catch(() => ({ type: "public" }) as CryptoKey);
+      },
+    });
+    expect(await detectMlKem1024(acceptsAnyKey)).toBe(false);
+  });
+
   test("a failed detection gives a hello listing 3 alone, and is not an error", async () => {
     vi.resetModules();
     const generateKey = crypto.subtle.generateKey.bind(crypto.subtle);
