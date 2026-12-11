@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   declaredFormatVersion,
+  formatVersionBelowNeededIssues,
   formatVersionNeeded,
   newerFormatMemberMessage,
   withoutOldDefaults,
@@ -81,5 +82,51 @@ describe("newerFormatMemberMessage", () => {
     expect(
       newerFormatMemberMessage("The file", ["z".repeat(5000)], "").length,
     ).toBeLessThan(1000);
+  });
+});
+
+describe("formatVersionBelowNeededIssues", () => {
+  const LENIENT: FormatVersionPolicy = {
+    current: 3,
+    features: [
+      {
+        path: ["read"],
+        name: "read",
+        version: 2,
+        readUnderEarlierVersions: true,
+      },
+      { path: ["refused"], name: "refused", version: 2 },
+      {
+        path: ["later"],
+        name: "later",
+        version: 3,
+        readUnderEarlierVersions: true,
+      },
+    ],
+  };
+
+  test("raises none for a field read under earlier versions", () => {
+    const stated = { read: 1, later: 1 };
+    expect(
+      formatVersionBelowNeededIssues("The file", "v", stated, 1, LENIENT),
+    ).toEqual([]);
+  });
+
+  test("still counts that field toward the version a writer states", () => {
+    expect(formatVersionNeeded({ read: 1 }, LENIENT).version).toBe(2);
+    expect(formatVersionNeeded({ later: 1 }, LENIENT).version).toBe(3);
+  });
+
+  test("refuses another field beside it, naming that field", () => {
+    const stated = { read: 1, refused: 1, later: 1 };
+    const issues = formatVersionBelowNeededIssues(
+      "The file",
+      "v",
+      stated,
+      1,
+      LENIENT,
+    );
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ path: ["refused"] });
   });
 });

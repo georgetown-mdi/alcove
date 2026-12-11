@@ -2,7 +2,6 @@ import { z } from "zod";
 import { maxCodeUnits } from "../utils/maxCodeUnits.js";
 import { camelizeKey, type WidthBounds } from "../utils/camelizeKeys.js";
 import {
-  FIRST_FORMAT_VERSION_POLICY,
   FormatInfoBlockSchema,
   formatVersionBelowNeededIssues,
   formatVersionNeeded,
@@ -248,9 +247,29 @@ export function safeParseExchangeSpec(
   return failure(withNewerFileHint(result.error.issues));
 }
 
-/** The format version table of the exchange file. */
-export const EXCHANGE_FILE_VERSION_POLICY: FormatVersionPolicy =
-  FIRST_FORMAT_VERSION_POLICY;
+/**
+ * The format version table of the exchange file. Version 2 adds the two
+ * fields `0.9.0-beta.1` refuses. A version-1 file holding either is read too,
+ * so an operator who adds one to a file by hand need not change its version
+ * (docs/spec/EXCHANGE_FILE.md, "The format version").
+ */
+export const EXCHANGE_FILE_VERSION_POLICY: FormatVersionPolicy = Object.freeze({
+  current: 2,
+  features: Object.freeze([
+    Object.freeze({
+      path: Object.freeze(["connection", "sftpRelay"]),
+      name: "connection.sftp_relay",
+      version: 2,
+      readUnderEarlierVersions: true,
+    }),
+    Object.freeze({
+      path: Object.freeze(["keyStore"]),
+      name: "key_store",
+      version: 2,
+      readUnderEarlierVersions: true,
+    }),
+  ]),
+});
 
 /**
  * `spec` as every writer of an exchange file writes it: stating, first, the

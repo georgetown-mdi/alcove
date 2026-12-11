@@ -182,14 +182,29 @@ The top-level `format_version` is a positive integer. It is distinct from
 kept as written and never compared
 ([`linkage_terms.version`](../EXCHANGE_REFERENCE.md#linkage_termsversion)).
 It is optional in a hand-authored file, where its
-absence means 1, and every file Alcove writes states it. This build reads version
-1 (`EXCHANGE_FILE_VERSION_POLICY`, `packages/core/src/config/exchangeSpec.ts`).
+absence means 1, and every file Alcove writes states it. This build reads
+versions 1 and 2 (`EXCHANGE_FILE_VERSION_POLICY`,
+`packages/core/src/config/exchangeSpec.ts`).
 
 The format's version table (`FormatVersionPolicy`,
 `packages/core/src/config/formatVersion.ts`) lists each field a version after
-the first adds: its path, the version that adds it, and the value an older
-reader takes its absence to mean, where it has one. Version 1 holds every field
-the schema holds, so the table is empty.
+the first adds: its path, the version that adds it, the value an older
+reader takes its absence to mean, where it has one, and whether a file
+declaring an earlier version may hold it.
+
+| Field | Added in | Read in an earlier version |
+| --- | --- | --- |
+| `connection.sftp_relay` | 2 | yes |
+| `key_store` | 2 | yes |
+
+Version 2 is the version a file holding either field is written at.
+`0.9.0-beta.1` refuses both fields, and its `alcove exchange` refuses a
+version-2 file by its version, naming both versions, rather than by the key.
+This build reads either field in a version-1 or unversioned file too, so an
+operator who adds `key_store` to a file `alcove init` wrote, or
+`connection.sftp_relay` to a connection block, need not change its version.
+The version therefore does not tell a reader which of the two fields a
+version-1 file holds.
 
 `parseExchangeSpec` and `safeParseExchangeSpec` check the version in two places:
 
@@ -197,8 +212,9 @@ the schema holds, so the table is empty.
   other check, naming both versions, so the fields of a newer file are never
   reported one by one.
 - After the schema parse, the reader derives the version the present fields
-  need from the table. A declared version below it is refused at the field,
-  naming the field and the version it needs.
+  need from the table, leaving out each field read in an earlier version. A
+  declared version below it is refused at the field, naming the field and the
+  version it needs.
 
 ### What a written file targets
 
@@ -292,6 +308,11 @@ run on a file whose sftp connection holds it:
   invitation naming the server and no SFTP relay, so a partner using the web
   app reaches the server only through a relay of their own.
 
+That file stated no format version above 1. A file Alcove writes with the field states
+`format_version: 2` ([The format version](#the-format-version)), which the
+same CLI's `alcove exchange` refuses by its version instead, and its
+`alcove invite` reads as above.
+
 An unknown-key refusal worded by the schema ("Unrecognized key") ends with a
 fixed sentence: if the spelling is intended, the file was made by a newer
 version of Alcove, so use that version or a newer one
@@ -327,7 +348,11 @@ release shipped, or a page production served
   each shipped image's CLI wrote them, from the release's directory under
   `packages/core/test/config/fixtures/shipped/`, and compares what it reads
   with the expected value beside each file. Each release adds its own, and the
-  test fails for a release `CHANGELOG.md` names with no directory.
+  test fails for a release `CHANGELOG.md` names with no directory. It reads
+  the files a production page wrote the same way, from a directory named for
+  the page's commit: the exchange file the inviter's page downloads, and the
+  `alcove.yaml` and key file of the web app's command-line export
+  (`apps/web/src/psi/managed/managedCronExport.ts`).
 - **Forward.** A change that a served build would refuse or misread in a file
   this build writes moves that file's version, `format_version` for
   `alcove.yaml` and `version` for the key file, with a migration step from each
@@ -350,9 +375,12 @@ which reads the blocks it uses, read the same file and exited 0.
 
 Limits:
 
-- Only files a release image's CLI wrote are checked. The files a production
-  page writes, `alcove.yaml` and the key file of the web app's command-line
-  hand-off (`apps/web/src/psi/managed/managedCronExport.ts`), have no fixture.
+- A page's files are added by hand, for each promotion of `main` that changes
+  what the page writes, and no check fails for a production build without a
+  directory. The directories present cover every page production served from
+  `0.9.0-beta.1` to `b88e017e1`.
+- A page's fixtures cover the shapes the fixtures' README lists, not every
+  combination of settings the page writes.
 - A webrtc connection's `ice_provision` is refused at load from this build on.
   No `0.9.0-beta.1` writer produced it, and that release refused to run a file
   holding it.

@@ -16,7 +16,7 @@ const CHANGELOG = new URL("../../../../CHANGELOG.md", import.meta.url);
 /** The first release whose files every later build reads. */
 const FIRST_KEPT_RELEASE = "0.9.0-beta.1";
 
-const releases = readdirSync(SHIPPED, { withFileTypes: true })
+const builds = readdirSync(SHIPPED, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name);
 
@@ -80,7 +80,7 @@ function expectedPathOf(release: string, name: string): string {
   return new URL(`${release}/${name}.expected`, SHIPPED).pathname;
 }
 
-describe("files a shipped release wrote", () => {
+describe("files a served build wrote", () => {
   test("the version comparison orders prereleases before their release", () => {
     const ordered = ["0.1.0", "0.9.0-beta.1", "0.9.0-beta.2", "0.9.0-beta.10"];
     ordered.push("0.9.0-rc.1", "0.9.0", "0.9.1", "0.10.0", "1.0.0");
@@ -98,14 +98,14 @@ describe("files a shipped release wrote", () => {
   test("every release from the first kept one has its files", () => {
     const missing = releasedVersions()
       .filter((version) => compareVersions(version, FIRST_KEPT_RELEASE) >= 0)
-      .filter((version) => !releases.includes(`v${version}`));
+      .filter((version) => !builds.includes(`v${version}`));
     expect(
       missing,
       "a release in CHANGELOG.md has no directory under fixtures/shipped/: add the files its CLI wrote, as fixtures/shipped/README.md states",
     ).toEqual([]);
   });
 
-  describe.each(releases)("%s", (release) => {
+  describe.each(builds)("%s", (release) => {
     const configs = filesOf(release, ".alcove.yaml");
     const keyFiles = filesOf(release, ".alcove.key");
 

@@ -23,6 +23,12 @@ export interface FormatFeature {
    * a field holding it, so the file stays readable by that reader.
    */
   readonly oldDefault?: unknown;
+  /**
+   * Read in a file declaring an earlier version too, rather than refused, so
+   * a hand edit adding the field need not change the file's version. A writer
+   * still states {@link version} for a file holding it.
+   */
+  readonly readUnderEarlierVersions?: true;
 }
 
 /** One format's versions: the newest this build reads, and what each added. */
@@ -184,7 +190,8 @@ export function formatVersionBelowNeededMessage(
 
 /**
  * The issue a document whose declared version is below what its fields need
- * raises, at the field's path; empty where the declaration covers them.
+ * raises, at the field's path; empty where the declaration covers them. A
+ * field {@link FormatFeature.readUnderEarlierVersions} raises none.
  * `stated` is the document as the file holds it, before a schema fills its
  * defaults, so a default counts as no field stated.
  */
@@ -195,7 +202,12 @@ export function formatVersionBelowNeededIssues(
   declared: number,
   policy: FormatVersionPolicy,
 ): Array<z.core.$ZodIssue> {
-  const needed = formatVersionNeeded(stated, policy);
+  const needed = formatVersionNeeded(stated, {
+    ...policy,
+    features: policy.features.filter(
+      (feature) => feature.readUnderEarlierVersions !== true,
+    ),
+  });
   if (needed.feature === undefined || needed.version <= declared) return [];
   return [
     {

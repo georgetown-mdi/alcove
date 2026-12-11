@@ -1,6 +1,6 @@
 import { ZodError } from "zod";
 import type { z } from "zod";
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { parse as parseYaml } from "yaml";
 
 import {
@@ -18,6 +18,7 @@ import {
   parseExchangeSpec,
   safeParseExchangeSpec,
   ExchangeSpecSchema,
+  type ExchangeSpec,
 } from "../../src/config/exchangeSpec";
 import { serializeExchangeDocument } from "../../src/config/exchangeDocument";
 import type { FormatVersionPolicy } from "../../src/config/formatVersion";
@@ -534,6 +535,16 @@ test("a file using no newer field is minted at version 1 and read by this build"
 });
 
 test("a file using a newer field is minted at that version, refused by this build by version", () => {
+  const fieldsAtVersion3: FormatVersionPolicy = {
+    current: 3,
+    features: [
+      {
+        path: ["retentionDisposition"],
+        name: "retention_disposition",
+        version: 3,
+      },
+    ],
+  };
   const minted = snakeizeKeys(
     mintExchangeSpec(
       {
@@ -541,19 +552,80 @@ test("a file using a newer field is minted at that version, refused by this buil
         linkageTerms: baseTerms,
         retentionDisposition: "kept seven years",
       },
-      FIELDS_AT_VERSION_2,
+      fieldsAtVersion3,
     ),
   ) as Record<string, unknown>;
-  expect(minted["format_version"]).toBe(2);
-  expect(() => parseExchangeSpec(minted, FIELDS_AT_VERSION_2)).not.toThrow();
+  expect(minted["format_version"]).toBe(3);
+  expect(() => parseExchangeSpec(minted, fieldsAtVersion3)).not.toThrow();
   expect(firstIssue(() => parseExchangeSpec(minted))).toEqual({
     code: "custom",
     path: ["format_version"],
     message:
-      "The exchange file is format version 2, made by a newer version of " +
-      "Alcove than this one, which reads up to version 1. Use the version " +
+      "The exchange file is format version 3, made by a newer version of " +
+      "Alcove than this one, which reads up to version 2. Use the version " +
       "of Alcove that made the file, or a newer one.",
   });
+});
+
+describe("format version 2: connection.sftp_relay and key_store", () => {
+  const keyStore = {
+    backend: "vault",
+    address: "https://vault.example.org:8200",
+    path: "alcove/agency-b",
+    auth: { method: "kubernetes", role: "alcove" },
+  } as const;
+  const relayUrl = "wss://sftp-relay.example.org/sftp";
+  const withRelay = {
+    connection: { ...connectionFromLocator(sftpLocator), sftpRelay: relayUrl },
+    linkageTerms: baseTerms,
+  } as ExchangeSpec;
+  const withKeyStore = {
+    connection: connectionFromLocator(sftpLocator),
+    linkageTerms: baseTerms,
+    keyStore,
+  } as ExchangeSpec;
+
+  test.each([
+    ["connection.sftp_relay", withRelay],
+    ["key_store", withKeyStore],
+  ])("a written file holding %s states version 2", (_name, spec) => {
+    expect(atLowestExchangeFileVersion(spec).formatVersion).toBe(2);
+    const yaml = serializeExchangeDocument({ ...spec, formatVersion: 1 });
+    expect(yaml.startsWith("format_version: 2\n")).toBe(true);
+    expect(parseExchangeSpec(parseYaml(yaml)).formatVersion).toBe(2);
+  });
+
+  test("a written file holding neither states version 1", () => {
+    const spec = parseExchangeSpec(
+      snakeizeKeys({
+        formatVersion: 2,
+        connection: connectionFromLocator(sftpLocator),
+        linkageTerms: baseTerms,
+      }),
+    );
+    expect(spec.formatVersion).toBe(2);
+    expect(
+      serializeExchangeDocument(spec).startsWith("format_version: 1\n"),
+    ).toBe(true);
+  });
+
+  test.each([
+    ["connection.sftp_relay", withRelay, 1],
+    ["connection.sftp_relay", withRelay, undefined],
+    ["key_store", withKeyStore, 1],
+    ["key_store", withKeyStore, undefined],
+  ])(
+    "a file holding %s at version %s is read with it",
+    (_name, spec, declared) => {
+      const raw = snakeizeKeys(
+        declared === undefined ? spec : { formatVersion: declared, ...spec },
+      );
+      const parsed = parseExchangeSpec(raw);
+      expect(parsed.formatVersion).toBe(declared);
+      expect(parsed.keyStore).toEqual(spec.keyStore);
+      expect(parsed.connection).toEqual(spec.connection);
+    },
+  );
 });
 
 test("a declared format_version below what the fields need is refused naming the field and the version", () => {

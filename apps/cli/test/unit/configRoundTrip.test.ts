@@ -234,15 +234,17 @@ function documentSettings(variant: Variant) {
   };
 }
 
+// An sftp connection here holds connection.sftp_relay, which format version 2
+// adds.
 test.each([
-  ["sftp with a private key and a directory pair", sftpKeyConnection],
-  ["sftp with a password and one directory", sftpPasswordConnection],
-  ["filedrop with one folder", filedropConnection],
-  ["filedrop with a folder pair", filedropPairConnection],
-  ["webrtc with relay settings", webrtcRelayConnection],
+  ["sftp with a private key and a directory pair", sftpKeyConnection, 2],
+  ["sftp with a password and one directory", sftpPasswordConnection, 2],
+  ["filedrop with one folder", filedropConnection, 1],
+  ["filedrop with a folder pair", filedropPairConnection, 1],
+  ["webrtc with relay settings", webrtcRelayConnection, 1],
 ] as const)(
   "a %s configuration comes back from a load, an edit of every setting, and a save as edited",
-  (_label, connection) => {
+  (_label, connection, savedVersion) => {
     const configPath = path.join(dir, "alcove.yaml");
     const document = (variant: Variant) =>
       parseExchangeSpec({
@@ -258,7 +260,7 @@ test.each([
     expect(load()).toEqual(document(0));
     saveConfig(configPath, document(1));
 
-    expect(load()).toEqual({ formatVersion: 1, ...document(1) });
+    expect(load()).toEqual({ formatVersion: savedVersion, ...document(1) });
     expect(load()).not.toEqual(document(0));
   },
 );
