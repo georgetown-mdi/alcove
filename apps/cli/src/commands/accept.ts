@@ -913,12 +913,11 @@ export async function validateAccept(params: {
     reconciliationSources(resolved.mode === "online"),
   );
   // A run from a kept configuration naming a key_store saves its key there,
-  // and the key file at --key-file is neither read nor written.
-  const keptKeyStore =
-    runsOnline && keptConfig?.keyStore !== undefined
-      ? await emptyKeptKeyStore(keptConfig.keyStore)
-      : undefined;
-  if (runsOnline && keptKeyStore === undefined)
+  // and the key file at --key-file is neither read nor written. Whether the
+  // acceptance runs is known only once its columns are, so the key file check
+  // for that case waits for the stop decision below.
+  const keptKeyStoreConfig = runsOnline ? keptConfig?.keyStore : undefined;
+  if (keptKeyStoreConfig === undefined)
     assertNoProvisionConflicts(keyFileConflicts, ["key"]);
   const keptAllowedRelays =
     keptConfig?.connection.channel === "webrtc" &&
@@ -1091,6 +1090,14 @@ export async function validateAccept(params: {
       dataSpec.metadata,
     );
     const stop = acceptStop(run, unsentRequestedColumns);
+    // A stop writes the key file and contacts no store, so it keeps the key
+    // file check a kept key_store deferred; only a run opens the store.
+    if (keptKeyStoreConfig !== undefined && stop !== undefined)
+      assertNoProvisionConflicts(keyFileConflicts, ["key"]);
+    const keptKeyStore =
+      keptKeyStoreConfig !== undefined && stop === undefined
+        ? await emptyKeptKeyStore(keptKeyStoreConfig)
+        : undefined;
     // Fail closed on a count-only invitation this party's own columns would
     // transmit a column under: the algorithm has no payload in either
     // direction, so the marked columns are not dropped to bring the run into

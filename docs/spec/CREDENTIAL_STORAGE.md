@@ -897,7 +897,7 @@ from the connection, the URL, cookies, and both storages).
 
 ## Vault key store
 
-With a [`key_store`](../EXCHANGE_REFERENCE.md#key-store) block, `alcove exchange` keeps the shared secret in a Vault KV version 2 secret instead of the key file. Stated limits:
+With a [`key_store`](../EXCHANGE_REFERENCE.md#key-store) block, the CLI keeps the shared secret in a Vault KV version 2 secret instead of the key file, in each command that [the reference lists](../EXCHANGE_REFERENCE.md#key-store). Stated limits, which apply to all of them:
 
 - An `http` address is accepted and nothing warns. Over it, the pod's service account token, the Vault token and the shared secret cross the network unencrypted.
 - When Vault refuses a request's token, that request signs in again at most once. A request refused after that fails with the step to check the Vault policy, even where the token was the cause.

@@ -417,7 +417,7 @@ export function keyFileNotSavedRemedy(
   const saved =
     kind === "file"
       ? "saved its key file"
-      : "saved its key in the Vault secret";
+      : `saved its key in the ${keyStoreWords(kind).noun}`;
   const happened = `The run ${stopped} before this side ${saved}, and your partner may already have saved the next shared secret.`;
   return ending.kind === "failed" && ending.errorStatesItsStep
     ? `${happened} The next run needs a new invitation.`
