@@ -96,7 +96,7 @@ import {
 } from "./invitationRelayEnrollment";
 import { describeExchangeOutcome, zeroMatchWarning } from "./exchangeOutcome";
 import { rotationWriteContents, type KeyFile } from "./keyFile";
-import { keyFilePathOf, type KeyStore } from "./keyStore";
+import type { KeyStore } from "./keyStore";
 import { keyStoreWords } from "./keyStoreWords";
 import { loadCliPsiBackend } from "./psiBackend";
 import {
@@ -1090,22 +1090,23 @@ function rotationStanding(run: RunLifecycle): RotationStanding {
 
 /**
  * The {@link KeyFileSavedConfigNotWritten} state of an online setup's run that
- * saved its rotated key file at `keyPath` and has not started its
- * configuration step, or whose step failed, else `undefined`.
+ * saved its rotated key in `keyStore` and has not started its configuration
+ * step, or whose step failed, else `undefined`.
  */
 function keyFileSavedConfigNotWritten(
   run: RunLifecycle,
-  keyPath: string | undefined,
+  keyStore: KeyStore | undefined,
   onlineSetup: OnlineSetup | undefined,
 ): KeyFileSavedConfigNotWritten | undefined {
-  if (onlineSetup === undefined || keyPath === undefined || !run.tokenRotated)
+  if (onlineSetup === undefined || keyStore === undefined || !run.tokenRotated)
     return undefined;
   const stepFailed = run.configWriteError !== undefined;
   if (run.configWriteStarted && !stepFailed) return undefined;
   return {
     configPath: onlineSetup.configPath,
     kept: onlineSetup.kept,
-    keyPath,
+    keyPath: keyStore.location,
+    keyStoreKind: keyStore.kind,
     configWriteFailed: stepFailed && !onlineSetup.kept,
     ...(isConfigAppearedLate(run.configWriteError) && {
       configAppearedLate: true,
@@ -1143,6 +1144,15 @@ export function isNoHealSaveFailure(err: unknown): boolean {
  */
 function nextRunCanHeal(auth: AuthPersist | null): boolean {
   return auth?.saveKeyFileExclusively !== true;
+}
+
+/**
+ * Whether the run records its key exchange as in flight in its store. An
+ * online invite or accept starts from a store holding no key, so there is no
+ * stored secret to mark.
+ */
+function marksRotation(auth: AuthPersist): boolean {
+  return auth.saveKeyFileExclusively !== true;
 }
 
 /**
@@ -1345,7 +1355,7 @@ async function authenticateRun(params: {
   // recorded outcome supersedes it. A failed write stops the run here, with
   // the secret unchanged.
   try {
-    if (role === "responder")
+    if (role === "responder" && marksRotation(auth))
       await keyStore.markRotationInFlight(auth.sharedSecret, Date.now());
   } catch (err) {
     throw keyFileWriteFailure("rotation-mark", keyStore, err);
@@ -1389,7 +1399,7 @@ async function authenticateRun(params: {
     },
     supportedVersions({ approvedKexSuitesOnly: getFips() === 1 }),
   ).catch(async (err: unknown) => {
-    if (isTrustBoundaryFailure(classifyFailure(err)))
+    if (isTrustBoundaryFailure(classifyFailure(err)) && marksRotation(auth))
       await clearRotationInFlightMarker(keyStore, auth.sharedSecret, log);
     throw err;
   });
@@ -2279,7 +2289,7 @@ export async function runProtocol(
         keyStoreKind: auth?.keyStore.kind ?? "file",
         keyFileSavedConfigNotWritten: keyFileSavedConfigNotWritten(
           run,
-          keyFilePathOf(build.keyStore),
+          build.keyStore,
           onlineSetup,
         ),
       },
@@ -2727,6 +2737,7 @@ export async function runProtocol(
       run.handshakeRole === "responder" &&
       run.rotation !== undefined &&
       auth !== null &&
+      marksRotation(auth) &&
       build.keyStore !== undefined
     )
       await clearRotationInFlightMarker(build.keyStore, auth.sharedSecret, log);
@@ -2736,7 +2747,7 @@ export async function runProtocol(
     // handler has already stated it.
     const setup = keyFileSavedConfigNotWritten(
       run,
-      keyFilePathOf(build.keyStore),
+      build.keyStore,
       onlineSetup,
     );
     if (setup !== undefined) markKeyFileSavedConfigNotWritten(reported, setup);

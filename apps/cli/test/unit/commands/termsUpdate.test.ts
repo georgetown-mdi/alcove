@@ -14,6 +14,7 @@ import {
   getDefaultLinkageTerms,
   inferMetadata,
   parseExchangeSpec,
+  serializeKeyFile,
   termsUpdateFor,
 } from "@alcove/core";
 import type { ExchangeSpec, LinkageTerms, Metadata } from "@alcove/core";
@@ -36,6 +37,7 @@ import { saveKeyFile } from "../../../src/keyFile";
 import { termsProposalPath } from "../../../src/termsChange";
 import { promptConfirmOrClosed } from "../../../src/util/prompt";
 import { captureProcessExit } from "../../exitCapture";
+import { fakeVault, type FakeVault } from "../../fakeVault";
 import { captureStdio } from "../../loggingTestSupport";
 
 const promptConfirmMock = vi.mocked(promptConfirmOrClosed);
@@ -1360,5 +1362,100 @@ describe("a configuration holding an unrecognized top-level key", () => {
     expect(stderr).toContain(`Unrecognized key: "${key}"`);
     expect(promptConfirmMock).not.toHaveBeenCalled();
     expect(fs.readFileSync(partnership.b.config, "utf8")).toBe(before);
+  });
+});
+
+describe("a configuration naming a key_store", () => {
+  const VAULT_LOCATION =
+    "the Vault secret secret/alcove/agency-b at https://vault.example.org:8200";
+
+  /** Move `party`'s key into a fake Vault its configuration names, leaving
+   *  no key file. */
+  function keepKeyInVault(party: Party, secret: string): FakeVault {
+    const tokenFile = path.join(partnership.dir, "sa-token");
+    fs.writeFileSync(tokenFile, "eyJfake-service-account-token\n");
+    const doc = YAML.parse(fs.readFileSync(party.config, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    fs.writeFileSync(
+      party.config,
+      YAML.stringify({
+        ...doc,
+        key_store: {
+          backend: "vault",
+          address: "https://vault.example.org:8200",
+          path: "alcove/agency-b",
+          auth: {
+            method: "kubernetes",
+            role: "alcove-agency-b",
+            service_account_token: `@${tokenFile}`,
+          },
+        },
+      }),
+    );
+    fs.rmSync(party.key);
+    const vault = fakeVault();
+    vault.seed(serializeKeyFile({ sharedSecret: secret }));
+    vi.stubGlobal("fetch", vault.fetch);
+    return vault;
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test("alcove update authenticates the update under the secret Vault holds", async () => {
+    editAgencyA();
+    keepKeyInVault(partnership.a, partnership.secret);
+
+    const { printed, stderr } = await runUpdateWithStderr();
+    await expect(
+      decodeTermsUpdate(printed, partnership.secret),
+    ).resolves.toBeDefined();
+    expect(stderr).toContain("The Vault secret and the connection block");
+    expect(fs.existsSync(partnership.a.key)).toBe(false);
+  });
+
+  test("alcove apply verifies the update under the secret Vault holds and applies it", async () => {
+    editAgencyA();
+    const update = await runUpdate();
+    const vault = keepKeyInVault(partnership.b, partnership.secret);
+    const storedBefore = vault.stored();
+    promptConfirmMock.mockResolvedValue("yes");
+
+    const { exit, stderr } = await runApply(update);
+    expect(exit).toBeUndefined();
+    expect(stderr).toContain("its connection block and the Vault secret were");
+    expect(
+      readSpec(partnership.b.config).linkageTerms.payload?.receive,
+    ).toEqual([{ name: "notes" }, { name: "county" }]);
+    expect(vault.stored()).toBe(storedBefore);
+    expect(fs.existsSync(partnership.b.key)).toBe(false);
+  });
+
+  test("alcove apply refuses an update made under another secret, naming the Vault secret", async () => {
+    editAgencyA();
+    const update = await runUpdate();
+    keepKeyInVault(partnership.b, generateSharedSecret());
+
+    const { exit, stderr } = await runApply(update);
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain(
+      `a shared secret other than the one in ${VAULT_LOCATION}`,
+    );
+  });
+
+  test("alcove apply names the Vault secret where it holds no key", async () => {
+    editAgencyA();
+    const update = await runUpdate();
+    const vault = keepKeyInVault(partnership.b, partnership.secret);
+    vault.deleteCurrent();
+
+    const { exit, stderr } = await runApply(update);
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain(
+      `${VAULT_LOCATION} holds no key to authenticate a terms update`,
+    );
   });
 });

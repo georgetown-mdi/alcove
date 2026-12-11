@@ -574,6 +574,7 @@ describe("a webrtc configuration", () => {
     const relayed = mountHolding(webrtcDocument());
     expect(mountedInPlaceConfiguration(relayed)).toEqual({
       source: fs.readFileSync(path.join(relayed, "alcove.yaml"), "utf8"),
+      namesKeyStore: false,
     });
     const direct = mountHolding(
       webrtcDocument({
@@ -586,6 +587,7 @@ describe("a webrtc configuration", () => {
     );
     expect(mountedInPlaceConfiguration(direct)).toStrictEqual({
       source: fs.readFileSync(path.join(direct, "alcove.yaml"), "utf8"),
+      namesKeyStore: false,
     });
     expect(
       mountedInPlaceConfiguration(mountHolding(savedSftpDocument())),

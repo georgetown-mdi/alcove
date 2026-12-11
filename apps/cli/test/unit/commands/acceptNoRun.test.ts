@@ -92,6 +92,7 @@ import { readConnectionCredentials } from "../../../src/util/atSignRefs";
 import { exitCodeForError } from "../../../src/util/exit";
 import { promptConfirmOrClosed } from "../../../src/util/prompt";
 import { captureProcessExit, runToExit } from "../../exitCapture";
+import { fakeVault, type FakeVault } from "../../fakeVault";
 import {
   FUTURE,
   LINKAGE_COLUMNS,
@@ -602,6 +603,90 @@ describe("validateAccept: a kept configuration on the URL form", () => {
     if (ready.mode !== "offline") return;
     expect(ready.stop).toBe("requestedColumns");
     expect(ready.unsentRequestedColumns).toEqual([REQUESTED]);
+  });
+});
+
+describe("validateAccept: a kept configuration naming a key_store", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** Name a fake Vault in the kept configuration at `options` and leave a key
+   *  file from some earlier partnership at its key path. */
+  function keyInVault(options: CommonBootstrapOptions, vault: FakeVault) {
+    const tokenFile = path.join(dir, `sa-token-${counter++}`);
+    fs.writeFileSync(tokenFile, "eyJfake-service-account-token\n");
+    const doc = YAML.parse(
+      fs.readFileSync(options.configFile, "utf8"),
+    ) as Record<string, unknown>;
+    fs.writeFileSync(
+      options.configFile,
+      YAML.stringify({
+        ...doc,
+        key_store: {
+          backend: "vault",
+          address: "https://vault.example.org:8200",
+          path: "alcove/agency-b",
+          auth: {
+            method: "kubernetes",
+            role: "alcove-agency-b",
+            service_account_token: `@${tokenFile}`,
+          },
+        },
+      }),
+    );
+    fs.writeFileSync(options.keyFile, "stale key file\n");
+    vi.stubGlobal("fetch", vault.fetch);
+  }
+
+  test("stops for an unsent requested column without contacting the store, keeping the key file check", async () => {
+    const input = writeInput();
+    const options = await keptConfiguration(false, input);
+    const vault = fakeVault();
+    keyInVault(options, vault);
+    const attempt = accept({
+      token: requestingToken([REQUESTED], undefined),
+      form: { mode: "online", url: sftpUrl(), input },
+      options,
+    });
+    await expect(attempt).rejects.toThrow(/refusing to overwrite/);
+    await expect(attempt).rejects.toThrow(options.keyFile);
+    expect(vault.requests).toEqual([]);
+  });
+
+  test("stops for --no-run without contacting the store, keeping the key file check", async () => {
+    const input = writeInput();
+    const options = await keptConfiguration(true, input);
+    const vault = fakeVault();
+    keyInVault(options, vault);
+    await expect(
+      accept({
+        token: requestingToken([REQUESTED], undefined),
+        form: { mode: "online", url: sftpUrl(), input },
+        run: false,
+        options,
+      }),
+    ).rejects.toThrow(/refusing to overwrite/);
+    expect(vault.requests).toEqual([]);
+  });
+
+  test("runs by opening the store, whatever key file sits at the path", async () => {
+    const input = writeInput();
+    const options = await keptConfiguration(true, input);
+    const vault = fakeVault();
+    keyInVault(options, vault);
+    const ready = await accept({
+      token: requestingToken([REQUESTED], undefined),
+      form: { mode: "online", url: sftpUrl(), input },
+      options,
+    });
+    expect(ready.mode).toBe("online");
+    if (ready.mode !== "online") return;
+    expect(ready.keyStore?.kind).toBe("vault");
+    expect(vault.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      "POST /v1/auth/kubernetes/login",
+      "GET /v1/secret/data/alcove/agency-b",
+    ]);
   });
 });
 

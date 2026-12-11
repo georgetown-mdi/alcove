@@ -3041,6 +3041,49 @@ describe("the key file beside the opened configuration", () => {
     expect(manager.getJobHandoff(id)?.keyFileBesideConfiguration).toBe(true);
   });
 
+  test("an opened configuration naming a key_store runs with no key file, its composed configuration naming the same store", async () => {
+    const keyStore = {
+      backend: "vault",
+      address: "https://vault.example.org:8200",
+      path: "alcove/county",
+      auth: {
+        method: "kubernetes",
+        role: "alcove-county",
+        serviceAccountToken: "@/var/run/secrets/token",
+      },
+    };
+    const root = mountWith(undefined);
+    fs.writeFileSync(
+      path.join(root, "alcove.yaml"),
+      stringifyYaml(
+        snakeizeKeys({
+          connection: { channel: "filedrop", path: "/srv/exchange" },
+          linkageTerms: validLinkageTerms(),
+          keyStore,
+        }),
+      ),
+    );
+    const { manager, spawned } = capturingManager(root);
+    expect(manager.openMountedConfiguration().keyFileFault).toBeUndefined();
+    const id = await manager.createJob(openedIntent());
+    expect(spawned).toHaveLength(1);
+    expect(spawned[0].keyPath).toBe(path.join(root, ".alcove.key"));
+    const composed = parseExchangeSpec(
+      parseSensitiveYaml(
+        fs.readFileSync(spawned[0].configPath, "utf8"),
+        "composed configuration",
+      ),
+    );
+    expect(composed.keyStore).toEqual(keyStore);
+    const record = manager.getJob(id)!;
+    expect(fs.existsSync(path.join(record.workdir, ".alcove.key"))).toBe(false);
+    expect(fs.existsSync(path.join(root, ".alcove.key"))).toBe(false);
+    expect(manager.getJobHandoff(id)).toMatchObject({
+      usedKeyFile: false,
+      keyFileBesideConfiguration: false,
+    });
+  });
+
   test("a signed run of an opened configuration holds the partner pin that file states", async () => {
     // The browser sends no partner pin, so the file's own is the one the run
     // composed into its folder checks the partner against.

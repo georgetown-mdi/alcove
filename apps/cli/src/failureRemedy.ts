@@ -14,7 +14,6 @@ import {
   markStatesItsOwnNextStep,
   MATCHES_OVER_LIMIT_REMEDY,
   messageWithOperatorText,
-  NEW_INVITATION_REMEDY,
   operatorSuppliedText,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
@@ -316,12 +315,15 @@ export function isConfigAppearedLate(err: unknown): boolean {
 }
 
 /**
- * An online invite or accept that saved its rotated key file at `keyPath` and
+ * An online invite or accept that saved its rotated key at `keyPath` and
  * then ended without writing a configuration, so the configuration is the one
  * it kept, or none.
  */
 export interface KeyFileSavedConfigNotWritten extends OnlineSetupConfiguration {
+  /** The key file's path, or the location of a store of another kind. */
   readonly keyPath: string;
+  /** The store the key was saved in; the key file when absent. */
+  readonly keyStoreKind?: KeyStoreKind;
   /**
    * The configuration step ran and failed to write the configuration, which
    * only a setup that keeps none writes; false where the run ended before that
@@ -370,23 +372,28 @@ export function keyFileSavedConfigNotWrittenRemedy(
   );
   const stopped = ending.kind === "interrupted" ? "was interrupted" : "stopped";
   const errorStep = ending.kind === "failed" && ending.errorStatesItsStep;
+  const kind = state.keyStoreKind ?? "file";
+  const saved =
+    kind === "file"
+      ? `The key file ${key} was saved`
+      : `The rotated key was saved in ${key}`;
   if (!state.kept && state.configAppearedLate === true)
     return (
-      `The key file ${key} was saved, but a file appeared at ${config} ` +
+      `${saved}, but a file appeared at ${config} ` +
       `after the initial conflict check, so the configuration was not ` +
       `written, and then the run ${stopped}. ` +
       configAppearedLateStepShown(state.configPath)
     );
   if (!state.kept) {
     const happened = state.configWriteFailed
-      ? `The key file ${key} was saved, but writing the configuration ${config} failed (logged above), and then the run ${stopped}.`
-      : `The key file ${key} was saved, but the run ${stopped} before it wrote the configuration ${config}.`;
+      ? `${saved}, but writing the configuration ${config} failed (logged above), and then the run ${stopped}.`
+      : `${saved}, but the run ${stopped} before it wrote the configuration ${config}.`;
     const deleteKey = `Delete ${key} before you start again.`;
     return errorStep
       ? `${happened} ${deleteKey}`
-      : `${happened} ${deleteKey} ${NEW_INVITATION_REMEDY}`;
+      : `${happened} ${deleteKey} ${newInvitationRemedy(kind)}`;
   }
-  const happened = `The key file ${key} was saved and the configuration ${config} kept before the run ${stopped}.`;
+  const happened = `${saved} and the configuration ${config} kept before the run ${stopped}.`;
   return errorStep
     ? `${happened} If you accept a new invitation, delete ${key} first.`
     : `${happened} Run 'alcove exchange' again. If it stops because your ` +
@@ -402,12 +409,19 @@ export function keyFileSavedConfigNotWrittenRemedy(
  * commands refuse a key file already there, a setup keeping its configuration
  * included, so the run left none to retry with.
  */
-export function keyFileNotSavedRemedy(ending: RunEnding): string {
+export function keyFileNotSavedRemedy(
+  ending: RunEnding,
+  kind: KeyStoreKind = "file",
+): string {
   const stopped = ending.kind === "interrupted" ? "was interrupted" : "stopped";
-  const happened = `The run ${stopped} before this side saved its key file, and your partner may already have saved the next shared secret.`;
+  const saved =
+    kind === "file"
+      ? "saved its key file"
+      : `saved its key in the ${keyStoreWords(kind).noun}`;
+  const happened = `The run ${stopped} before this side ${saved}, and your partner may already have saved the next shared secret.`;
   return ending.kind === "failed" && ending.errorStatesItsStep
     ? `${happened} The next run needs a new invitation.`
-    : `${happened} ${NEW_INVITATION_REMEDY}`;
+    : `${happened} ${newInvitationRemedy(kind)}`;
 }
 
 /**
@@ -477,7 +491,8 @@ export function keyFileStateStep(
         ? authenticationFailedStep(state.keyStoreKind)
         : undefined;
     case "partner-may-lead":
-      if (state.onlineSetup) return keyFileNotSavedRemedy(ending);
+      if (state.onlineSetup)
+        return keyFileNotSavedRemedy(ending, state.keyStoreKind);
       return retryRuledOut
         ? `${behind}, so the next run may need a new invitation from your ` +
             "partner."

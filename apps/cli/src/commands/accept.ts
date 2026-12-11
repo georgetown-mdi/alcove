@@ -23,6 +23,7 @@ import type {
   ExchangeSpec,
   FileDropConnectionConfig,
   InvitationToken,
+  KeyStoreConfig,
   LinkageTerms,
   Metadata,
   PreparedExchange,
@@ -58,6 +59,8 @@ import {
   type AcceptedInvitationTerms,
 } from "../acceptedTermsRecords";
 import { detectFileConflicts } from "../fileUtils";
+import type { KeyStore } from "../keyStore";
+import { vaultKeyStore } from "../vaultKeyStore";
 import {
   ACCEPT_IDENTITY_QUESTION,
   askIdentityAtPrompt,
@@ -418,6 +421,11 @@ type AcceptReady = {
       prepared: PreparedExchange;
       /** The values behind `connection`'s `@path` credential references. */
       credentials: ResolvedConnectionCredentials;
+      /**
+       * The opened, empty store the kept configuration's `key_store` names,
+       * which the run saves its key in; absent, the key file at --key-file.
+       */
+      keyStore?: KeyStore;
     }
   | {
       /**
@@ -886,10 +894,12 @@ export async function validateAccept(params: {
   // silently reused. A pre-existing config, by contrast, is reconciled against
   // the invitation below (reconcileAcceptConfig) rather than aborting.
   const token = await decodeAndValidateInvitation(resolved.invitation);
-  assertNoProvisionConflicts(
-    { configPath: options.configFile, keyPath: options.keyFile },
-    ["key"],
-  );
+  const runsOnline = resolved.mode === "online" && run;
+  const keyFileConflicts = {
+    configPath: options.configFile,
+    keyPath: options.keyFile,
+  };
+  if (!runsOnline) assertNoProvisionConflicts(keyFileConflicts, ["key"]);
 
   // A configuration already at the path either aborts the acceptance below or
   // is kept and reused (consent record refreshed in place, docs/CLI.md under
@@ -902,6 +912,13 @@ export async function validateAccept(params: {
     options.configFile,
     reconciliationSources(resolved.mode === "online"),
   );
+  // A run from a kept configuration naming a key_store saves its key there,
+  // and the key file at --key-file is neither read nor written. Whether the
+  // acceptance runs is known only once its columns are, so the key file check
+  // for that case waits for the stop decision below.
+  const keptKeyStoreConfig = runsOnline ? keptConfig?.keyStore : undefined;
+  if (keptKeyStoreConfig === undefined)
+    assertNoProvisionConflicts(keyFileConflicts, ["key"]);
   const keptAllowedRelays =
     keptConfig?.connection.channel === "webrtc" &&
     keptConfig.connection.allowedRelays !== undefined
@@ -1073,6 +1090,14 @@ export async function validateAccept(params: {
       dataSpec.metadata,
     );
     const stop = acceptStop(run, unsentRequestedColumns);
+    // A stop writes the key file and contacts no store, so it keeps the key
+    // file check a kept key_store deferred; only a run opens the store.
+    if (keptKeyStoreConfig !== undefined && stop !== undefined)
+      assertNoProvisionConflicts(keyFileConflicts, ["key"]);
+    const keptKeyStore =
+      keptKeyStoreConfig !== undefined && stop === undefined
+        ? await emptyKeptKeyStore(keptKeyStoreConfig)
+        : undefined;
     // Fail closed on a count-only invitation this party's own columns would
     // transmit a column under: the algorithm has no payload in either
     // direction, so the marked columns are not dropped to bring the run into
@@ -1136,6 +1161,9 @@ export async function validateAccept(params: {
       prepared,
       credentials,
       reuseExistingConfig,
+      ...(reuseExistingConfig && keptKeyStore !== undefined
+        ? { keyStore: keptKeyStore }
+        : {}),
       ...keptAllowedRelays,
       ...keptPinReplacement,
     };
@@ -1449,6 +1477,23 @@ const EXISTING_CONFIG_PREAMBLE = "a configuration file already exists at ";
 const RECONCILE_RETRY_REMEDY =
   " Fix or remove it, or pass --config-file to write elsewhere, then retry " +
   "with";
+
+/**
+ * The store a kept configuration's `key_store` names, opened, for an online
+ * run to save the invitation's key in.
+ *
+ * @throws {UsageError} where it already holds a key: like a key file already
+ *   at the path, it belongs to a partnership set up before.
+ */
+async function emptyKeptKeyStore(config: KeyStoreConfig): Promise<KeyStore> {
+  const keyStore = vaultKeyStore(config);
+  await keyStore.open();
+  if (keyStore.startingContents() === undefined) return keyStore;
+  const message = messageWithOperatorText`${operatorSuppliedText(
+    keyStore.location,
+  )} already holds a key, so this acceptance cannot store the invitation's key there. Run 'alcove exchange' to use the stored key, or, to start over with this invitation, delete the secret and run this command again.`;
+  throw keepOperatorSuppliedText(new UsageError(message.text), message);
+}
 
 /**
  * The configuration already at `configPath`, parsed, or `undefined` where no
@@ -1949,6 +1994,8 @@ export async function handler(argv: Arguments): Promise<void> {
           );
           if (keptPinNotice !== undefined) log.info(keptPinNotice);
         }
+        const keptKeyStore =
+          ready.mode === "online" ? ready.keyStore : undefined;
         const { outcome, configWriteError } = await runOnlineBootstrap({
           connection: ready.connection,
           dataSpec: ready.dataSpec,
@@ -1975,6 +2022,7 @@ export async function handler(argv: Arguments): Promise<void> {
           ...(ready.mode === "online"
             ? { credentials: ready.credentials }
             : {}),
+          ...(keptKeyStore !== undefined ? { keyStore: keptKeyStore } : {}),
           // Asked where the acceptance was: at a terminal, and not under
           // --consent-to-terms, which declares the run unattended.
           interactive: process.stdin.isTTY === true && !consentToTerms,
@@ -1995,6 +2043,7 @@ export async function handler(argv: Arguments): Promise<void> {
           outcome,
           configFile: options.configFile,
           keyFile: options.keyFile,
+          ...(keptKeyStore !== undefined ? { keyStore: keptKeyStore } : {}),
           configWriteError,
           reuseExistingConfig: ready.reuseExistingConfig,
         });

@@ -18,10 +18,12 @@ import {
 import { createMessagePipe } from "@alcove/core/testing";
 
 import { buildErrorEvent } from "../../src/eventStream";
+import { VAULT_RE_INVITE_CLAUSE } from "../../src/keyStoreWords";
 import {
   CLI_FAILURE_REMEDIES,
   configAppearedLateStepShown,
   failureRemedy,
+  keyFileNotSavedRemedy,
   keyFileSavedConfigNotWrittenRemedy,
   markArrivalWait,
   markKeyFileSavedConfigNotWritten,
@@ -670,4 +672,32 @@ test("the step for a key file saved before its configuration takes a catalog rem
         "partner accept it.",
     ),
   ).toBe(true);
+});
+
+const VAULT_SECRET =
+  "the Vault secret secret/alcove/agency-b at https://vault.example.org:8200";
+
+test("the step for a rotated key saved in Vault names the secret, not a key file", () => {
+  const step = keyFileSavedConfigNotWrittenRemedy(
+    {
+      keyPath: VAULT_SECRET,
+      keyStoreKind: "vault",
+      configPath: "/k/alcove.yaml",
+      kept: true,
+      configWriteFailed: false,
+    },
+    { kind: "interrupted" },
+  );
+  expect(step).toContain(`The rotated key was saved in ${VAULT_SECRET}`);
+  expect(step).not.toContain("key file");
+});
+
+test("the step for an online setup that stopped before saving in Vault re-invites through the secret", () => {
+  const step = keyFileNotSavedRemedy({ kind: "interrupted" }, "vault");
+  expect(step).toContain("before this side saved its key in the Vault secret");
+  expect(step).toContain(VAULT_RE_INVITE_CLAUSE.slice(1));
+  expect(step).not.toContain("key file");
+  expect(keyFileNotSavedRemedy({ kind: "interrupted" })).toContain(
+    "before this side saved its key file",
+  );
 });

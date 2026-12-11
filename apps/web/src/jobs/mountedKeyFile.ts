@@ -81,14 +81,36 @@ export function checkedMountedKeyFilePath(dataRoot: string): string {
 }
 
 /**
+ * The `--key-file` a run of the mounted configuration is given: the checked
+ * key file beside it, or, where the configuration names a `key_store`, the
+ * name beside it unchecked. The CLI reads such a run's key from the store and
+ * never the key file, so the console checks nothing of either.
+ *
+ * @throws {MountedKeyFileRefusedError} as {@link checkedMountedKeyFilePath},
+ *   for a configuration naming no `key_store`.
+ */
+export function mountedRunKeyFilePath(
+  dataRoot: string,
+  namesKeyStore: boolean,
+): string {
+  if (!namesKeyStore) return checkedMountedKeyFilePath(dataRoot);
+  const filePath = resolveWorkdirFile(dataRoot, JOB_FILE_NAMES.key);
+  if (filePath === null) throw new MountedKeyFileRefusedError("absent");
+  return filePath;
+}
+
+/**
  * Which fault {@link checkedMountedKeyFilePath} would refuse a run
  * of the mounted configuration with, or undefined where the key file beside it
- * is usable: read when the configuration is opened, so the operator learns of
- * it then rather than when the run starts.
+ * is usable or the configuration names a `key_store`, whose run reads no key
+ * file: read when the configuration is opened, so the operator learns of it
+ * then rather than when the run starts.
  */
 export function mountedKeyFileFault(
   dataRoot: string,
+  namesKeyStore: boolean,
 ): MountedKeyFileFault | undefined {
+  if (namesKeyStore) return undefined;
   try {
     checkedMountedKeyFilePath(dataRoot);
     return undefined;

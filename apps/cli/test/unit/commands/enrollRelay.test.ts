@@ -4,7 +4,11 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import YAML from "yaml";
-import { deriveRelayKey, REMOVED_CREDENTIAL_TEXT } from "@alcove/core";
+import {
+  deriveRelayKey,
+  REMOVED_CREDENTIAL_TEXT,
+  serializeKeyFile,
+} from "@alcove/core";
 
 import { enrollRelay, readFirstLine } from "../../../src/commands/enrollRelay";
 import { loadKeyFile, saveKeyFile } from "../../../src/keyFile";
@@ -19,6 +23,7 @@ import {
   registrationAnswer,
 } from "../relayRegistrarFake";
 import { captureProcessExit } from "../../exitCapture";
+import { fakeVault } from "../../fakeVault";
 
 const SECRET = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM";
 const OWNER_TOKEN = "0123456789abcdef-owner-token";
@@ -330,4 +335,53 @@ test("a piped input with no newline in its first 4096 bytes is refused", async (
   await expect(readFirstLine(pipe)).rejects.toThrow(
     "standard input holds no relay-owner token on its first line",
   );
+});
+
+test("a key_store config enrolls the secret Vault holds and clears the pending registration there", async () => {
+  const tokenFile = path.join(dir, "sa-token");
+  fs.writeFileSync(tokenFile, "eyJfake-service-account-token\n");
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      ...webrtcConfig(),
+      key_store: {
+        backend: "vault",
+        address: "https://vault.example.org:8200",
+        path: "alcove/agency-b",
+        auth: {
+          method: "kubernetes",
+          role: "alcove-agency-b",
+          service_account_token: `@${tokenFile}`,
+        },
+      },
+    }),
+  );
+  const vault = fakeVault();
+  vault.seed(
+    serializeKeyFile({
+      sharedSecret: SECRET,
+      relayRegistrationPendingSince: "2026-01-01T00:00:00.000Z",
+    }),
+  );
+  vi.stubGlobal("fetch", vault.fetch);
+  const registrar = fakeRegistrar([registrationAnswer()]);
+  try {
+    await enrollRelay({
+      configFile,
+      keyFile,
+      replace: false,
+      readOwnerToken: async () => OWNER_TOKEN,
+      transport: { fetch: registrar.fetch },
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+
+  expect(JSON.parse(registrar.requests[0]!.body).key).toBe(
+    await deriveRelayKey(SECRET),
+  );
+  const stored = JSON.parse(vault.stored() ?? "{}");
+  expect(stored.sharedSecret).toBe(SECRET);
+  expect(stored).not.toHaveProperty("relayRegistrationPendingSince");
+  expect(fs.existsSync(keyFile)).toBe(false);
 });

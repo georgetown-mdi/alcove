@@ -87,6 +87,7 @@ import {
   withInvitationRetainMode,
 } from "../../src/onlineBootstrap";
 import { markNoHealSaveFailure } from "../../src/protocol";
+import type { KeyStore } from "../../src/keyStore";
 import { openInputSource } from "../../src/util/dataIo";
 import { promptConfirm } from "../../src/util/prompt";
 import {
@@ -110,6 +111,19 @@ import type { RunProtocolOptions } from "../../src/protocol";
 import { captureFd3 } from "../eventStreamTestSupport";
 import { streamOf, ttyStream, withStdin } from "../stdinStream";
 import { captureProcessExit, recordProcessExit } from "../exitCapture";
+
+const VAULT_SECRET =
+  "the Vault secret secret/alcove/agency-b at https://vault.example.org:8200";
+
+/** A Vault store as far as the bootstrap reads one before runProtocol. */
+function vaultStoreStub(): KeyStore {
+  const store = {
+    kind: "vault",
+    location: VAULT_SECRET,
+    preflight: () => store,
+  } as unknown as KeyStore;
+  return store;
+}
 
 // runOnlineBootstrap's config-persistence tests below drive its wiring without
 // opening a connection: runProtocol is mocked so each test chooses whether the
@@ -3053,6 +3067,23 @@ describe("runOnlineBootstrap", () => {
     }
   });
 
+  test("saves into the store it is given rather than the key file", async () => {
+    vi.mocked(runProtocol).mockImplementation((async () => ({})) as never);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
+    const keyStore = vaultStoreStub();
+    try {
+      await runOnlineBootstrap({
+        ...onlineBootstrapParams(path.join(dir, "alcove.yaml")),
+        keyStore,
+      }).catch(() => undefined);
+      const auth = vi.mocked(runProtocol).mock.lastCall?.[0].auth;
+      expect(auth?.keyStore).toBe(keyStore);
+      expect(auth?.saveKeyFileExclusively).toBe(true);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("writes the config from the hook even when the exchange then fails", async () => {
     // Handshake succeeds (runProtocol invokes writeConfig -> saveConfig), then
     // the data exchange fails. The config must already be on disk so the
@@ -4474,6 +4505,7 @@ describe("runOnlineBootstrap", () => {
     failure: Error;
     reachHook: boolean;
     reuseExistingConfig: boolean;
+    keyStore?: KeyStore;
   }): Promise<{
     lines: string[];
     configPath: string;
@@ -4502,6 +4534,7 @@ describe("runOnlineBootstrap", () => {
       ...onlineBootstrapParams(configPath),
       loggerName: "bootstrap-recovery-test",
       reuseExistingConfig: params.reuseExistingConfig,
+      ...(params.keyStore !== undefined ? { keyStore: params.keyStore } : {}),
     };
     try {
       if (params.reuseExistingConfig)
@@ -4552,6 +4585,20 @@ describe("runOnlineBootstrap", () => {
       `the configuration at ${configPath} and the rotated key at ${keyPath} ` +
         `are on disk; retry with 'alcove exchange' to recover without ` +
         `re-inviting.`,
+    ]);
+  });
+
+  test("a run that reached the hook with its key in Vault names the secret in the retry note", async () => {
+    const { lines, configPath } = await errorLinesAfterFailure({
+      failure: new Error("data exchange failed"),
+      reachHook: true,
+      reuseExistingConfig: true,
+      keyStore: vaultStoreStub(),
+    });
+    expect(lines).toEqual([
+      `the configuration at ${configPath} and the rotated key in ` +
+        `${VAULT_SECRET} are saved; retry with 'alcove exchange' to recover ` +
+        `without re-inviting.`,
     ]);
   });
 
@@ -4673,6 +4720,25 @@ describe("logOnlineBootstrapOutcome", () => {
     const msg = vi.mocked(log.info).mock.calls[0][0] as string;
     expect(msg).toContain("reused the existing configuration");
     expect(msg).toContain("rotated key");
+  });
+
+  test("a reused config whose key went to Vault names the secret, not the key file", () => {
+    const log = {
+      info: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn(),
+    } as unknown as ReturnType<typeof getLogger>;
+    logOnlineBootstrapOutcome(log, {
+      outcome: "completed",
+      configFile: "alcove.yaml",
+      keyFile: ".alcove.key",
+      keyStore: vaultStoreStub(),
+      reuseExistingConfig: true,
+    });
+    const msg = vi.mocked(log.info).mock.calls[0][0] as string;
+    expect(msg).toContain(`saved the rotated key in ${VAULT_SECRET}.`);
+    expect(msg).not.toContain(".alcove.key");
+    expect(msg).not.toContain("key file");
   });
 });
 

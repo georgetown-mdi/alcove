@@ -50,10 +50,13 @@ import {
   keyFileFlag,
   UNCHANGED_KEY_FILE_DESCRIPTION,
 } from "../optionDefinitions";
+import { exchangeKeyStore } from "../config/exchangeConfig";
+import { keyFilePathOf, type KeyStore } from "../keyStore";
+import { keyStoreWords } from "../keyStoreWords";
 import { resolveTermsUpdateIdentity } from "../partyIdentity";
 import {
   readPartnershipConfig,
-  readPartnershipSecret,
+  readStoredPartnershipSecret,
 } from "../termsUpdateFiles";
 import {
   applyCommand,
@@ -183,7 +186,7 @@ function namesFile(updateArgument: string, filePath: string): boolean {
  */
 function refusalOf(
   err: TermsUpdateRefusedError,
-  paths: { configPath: string; keyPath: string; updateArgument: string },
+  paths: { configPath: string; keyStore: KeyStore; updateArgument: string },
 ): UsageError {
   const unchanged = " Nothing was changed.";
   switch (err.check) {
@@ -197,7 +200,7 @@ function refusalOf(
       );
     case "partnership": {
       const refused = messageWithOperatorText`the terms update was refused by the partnership check: it was made under a shared secret other than the one in ${operatorSuppliedText(
-        paths.keyPath,
+        paths.keyStore.location,
       )}, so it is for a different partnership, or an exchange between you has replaced the secret since it was made.${unchanged}`;
       const askAgain =
         "your partner to run 'alcove update' again from the configuration " +
@@ -213,7 +216,11 @@ function refusalOf(
             proposalPath,
           )}:`,
           messageWithOperatorText`  ${operatorSuppliedText(
-            applyCommand({ ...paths, proposalPath }),
+            applyCommand({
+              configPath: paths.configPath,
+              keyPath: keyFilePathOf(paths.keyStore),
+              proposalPath,
+            }),
           )}`,
           messageWithOperatorText`If those are not the terms you expect, ask ${askAgain}`,
         ];
@@ -488,7 +495,11 @@ export async function handler(argv: Arguments): Promise<void> {
         existing.linkageTerms.identity,
         configPath,
       );
-      const sharedSecret = readPartnershipSecret(keyPath);
+      const keyStore = exchangeKeyStore({
+        configFile: configPath,
+        keyFile: keyPath,
+      });
+      const sharedSecret = await readStoredPartnershipSecret(keyStore);
       const encoded = readUpdateArgument(positionals[0] as string);
 
       // Verified before anything the update holds is shown or acted on.
@@ -499,7 +510,7 @@ export async function handler(argv: Arguments): Promise<void> {
         if (err instanceof TermsUpdateRefusedError)
           throw refusalOf(err, {
             configPath,
-            keyPath,
+            keyStore,
             updateArgument: positionals[0] as string,
           });
         throw err;
@@ -588,8 +599,9 @@ export async function handler(argv: Arguments): Promise<void> {
         `applied the terms update to ${redactAndRenderOperatorSuppliedText(
           operatorSuppliedText(configPath),
         )}: its linkage terms and the records that follow from them were ` +
-          "rewritten, and its connection block and the key file were not " +
-          "changed. Your next 'alcove exchange' with this partner runs on " +
+          "rewritten, and its connection block and the " +
+          `${keyStoreWords(keyStore.kind).noun} were not changed. Your ` +
+          "next 'alcove exchange' with this partner runs on " +
           "the new terms.",
       );
     });
