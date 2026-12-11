@@ -21,7 +21,7 @@ The SSH handshake negotiates four things. Three are yours to set:
 | Message authentication | `algorithms.hmac` | Yes |
 | Host-key type | `algorithms.serverHostKey` | **No** -- see [Host-key types cannot be constrained](#host-key-types-cannot-be-constrained) |
 
-The three settable lists are sub-keys of the `algorithms` object inside [`connection.provider_options`](EXCHANGE_REFERENCE.md#connectionprovider_options), which documents the passthrough: which sub-categories survive its filter, what a partially-surviving or empty list does, and the warnings each emits. This page gives the values.
+The three settable lists are sub-keys of the `algorithms` object inside [`connection.provider_options`](EXCHANGE_REFERENCE.md#connectionprovider_options), which documents the passthrough: which sub-categories survive its filter, what a partially-surviving or empty list does, and the lines each logs. This page gives the values.
 
 ## The settings
 
@@ -80,7 +80,7 @@ An algorithm name the SSH library does not know is refused when the connection i
 
 ## Host-key types cannot be constrained
 
-`serverHostKey` is dropped from the `algorithms` passthrough: which host-key types a client accepts is a host-key-trust decision, and Alcove does not let a configuration file weaken it ([EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#connectionprovider_options)). Setting it produces a warning naming the dropped sub-key and changes nothing.
+`serverHostKey` is dropped from the `algorithms` passthrough: which host-key types a client accepts is a host-key-trust decision, and Alcove does not let a configuration file weaken it ([EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#connectionprovider_options)). Setting it logs an informational line naming the dropped sub-key and changes nothing.
 
 **`ssh-rsa`, which signs with SHA-1, stays in the host-key offer and cannot be excluded from negotiation.** On an ordinary runtime a dial made with the profile above offers, in order, `ssh-ed25519`, `ecdsa-sha2-nistp256`, `ecdsa-sha2-nistp384`, `ecdsa-sha2-nistp521`, `rsa-sha2-512`, `rsa-sha2-256`, `ssh-rsa`, and the server picks from that list; from inside a FIPS-configured image the same dial offers that list without `ssh-ed25519` ([The default offer measured inside the image](#the-default-offer-measured-inside-the-image)). A server that offers only `ssh-rsa` is negotiated with, and no client-side setting refuses it.
 
@@ -162,7 +162,7 @@ A partner who applies none of this is still reachable: the exchange either meets
 ## See also
 
 - [COMPLIANCE.md](COMPLIANCE.md#fips-140) - what Alcove does and does not claim about FIPS 140 validation
-- [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#connectionprovider_options) - the `algorithms` passthrough, its filter, and its warnings
+- [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#connectionprovider_options) - the `algorithms` passthrough, its filter, and the lines it logs
 - [CLI.md](CLI.md#sftp-host-key-trust) - host-key pinning, first-use trust, and rotation
 - [DEPLOYMENT.md](DEPLOYMENT.md#sftp-server) - operating the SFTP server the exchange runs over
 - [fips-provider-surface.md](notes/fips-provider-surface.md) - the provider measurements this profile's runtime guidance rests on
