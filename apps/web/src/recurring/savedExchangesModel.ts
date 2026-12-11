@@ -223,6 +223,8 @@ function tierStatus(
       return `Last run stopped: your partner's run did not sign (${at}); ask your partner to sign again, or turn off this exchange's receipt`;
     case "signing-identity-missing":
       return `Last run stopped: this browser could not sign with the exchange's signing identity (${at}); load its file under Signing identities`;
+    case "turn-provider-credential":
+      return `Last run stopped: the exchange's TURN key could not be used (${at}); check its key id and API token under Connection settings`;
     case "partner-protocol-refusal":
       return `Last run stopped: your partner's data did not follow the exchange protocol (${at}); check your Alcove versions with your partner`;
     case "partner-stop-at-matching-start":

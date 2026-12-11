@@ -76,6 +76,7 @@ import { prepareManagedRerunExchange } from "./managedPreparedExchange";
 import { runManagedRerun } from "./managedRun";
 
 import {
+  assertManagedProviderTurnTokenSaved,
   assertManagedRendezvousPossible,
   beginManagedRendezvous,
   managedRendezvousPreviousSecret,
@@ -685,12 +686,14 @@ export function runManagedExchangeInBrowser(
 
   /** A webrtc run's steps before it dials, returning the secret it also looks
    * for the partner under. A registration the registrar did not confirm is
-   * retried after every local refusal and before any contact with the
-   * partner, so a relay holding a key this run cannot mint under stops the
-   * run while the shared secret is still unchanged. */
+   * retried after every local refusal, the missing provider TURN token
+   * included, and before any contact with the partner, so a relay holding a
+   * key this run cannot mint under stops the run while the shared secret is
+   * still unchanged. */
   async function prepareWebRtcRun(
     current: RunnableManagedExchangeRecord,
   ): Promise<string | undefined> {
+    await assertManagedProviderTurnTokenSaved(current);
     runRegistrar = managedRelayRegistrarForRun(current);
     if (runRegistrar !== undefined)
       await retryPendingManagedRelayRegistration(current, runRegistrar, {

@@ -9,6 +9,7 @@
  */
 
 import {
+  CLOUDFLARE_TURN_HOST,
   TURN_PROVIDER_NAMES,
   TURN_PROVIDER_REQUEST_TIMEOUT_MS,
   mintProviderTurnCredential,
@@ -46,26 +47,41 @@ export function turnProviderTokenProblem(text: string): string | undefined {
 }
 
 /**
- * A run's mint that did not yield servers: which provider, the status it
- * answered where it answered one, and whether running again can change the
- * outcome. Built from the provider and the outcome alone, so it holds no
- * token.
+ * Why a run's mint yielded no servers:
+ *
+ * - `"no-token"` -- this browser holds no API token for the key.
+ * - `"key-refused"` -- the provider answered 401, 403 or 404, refusing the
+ *   token or the key id.
+ * - `"not-issued"` -- any other answer, no answer, or one listing no usable
+ *   server.
+ *
+ * The first two fail the same way until the setting changes.
+ */
+export type ProviderTurnMintFailure = "no-token" | "key-refused" | "not-issued";
+
+/**
+ * A run's mint that did not yield servers: which provider, why, and the
+ * status it answered where it answered one. Built from the provider and the
+ * outcome alone, so it holds no token.
  */
 export class ProviderTurnMintError extends Error {
   /** The provider of the TURN key the run minted from. */
   readonly provider: OwnRelayProvider["provider"];
-  /** False where the token or key id is what the provider refused, or no
-   * token is saved: the same run fails until the setting changes. */
-  readonly retryable: boolean;
+  readonly failure: ProviderTurnMintFailure;
   constructor(
     provider: OwnRelayProvider["provider"],
     message: string,
-    retryable: boolean,
+    failure: ProviderTurnMintFailure,
   ) {
     super(message);
     this.name = "ProviderTurnMintError";
     this.provider = provider;
-    this.retryable = retryable;
+    this.failure = failure;
+  }
+  /** False where no token is saved or the provider refused the token or key
+   * id: running again fails the same way. */
+  get retryable(): boolean {
+    return this.failure === "not-issued";
   }
 }
 
@@ -87,27 +103,25 @@ export function providerTurnMintError(
         provider,
         `This browser has no API token saved for this exchange's ${name} ` +
           `TURN key. Enter it ${PROVIDER_SETTING}.`,
-        false,
+        "no-token",
       );
     case "refused": {
       const answered = `${notMinted}: it answered HTTP ${outcome.status}.`;
-      if (outcome.status === 401 || outcome.status === 403)
+      if (
+        outcome.status === 401 ||
+        outcome.status === 403 ||
+        outcome.status === 404
+      )
         return new ProviderTurnMintError(
           provider,
-          `${answered} Check the TURN key's API token ${PROVIDER_SETTING}.`,
-          false,
-        );
-      if (outcome.status === 404)
-        return new ProviderTurnMintError(
-          provider,
-          `${answered} Check that the TURN key id names a key in your ` +
-            `${name} account ${PROVIDER_SETTING}.`,
-          false,
+          `${answered} It refused the TURN key id or its API token. Check ` +
+            `both ${PROVIDER_SETTING}.`,
+          "key-refused",
         );
       return new ProviderTurnMintError(
         provider,
         `${answered} Run the exchange again later.`,
-        true,
+        "not-issued",
       );
     }
     case "unreachable":
@@ -119,14 +133,14 @@ export function providerTurnMintError(
               "this computer's network connection, then run it again."
           : `${notMinted}: it could not be reached. Check this computer's ` +
               "network connection, then run it again.",
-        true,
+        "not-issued",
       );
     case "malformed":
       return new ProviderTurnMintError(
         provider,
         `${notMinted}: its answer listed no TURN server this app can use. ` +
           "Run the exchange again later.",
-        true,
+        "not-issued",
       );
   }
 }
@@ -138,10 +152,47 @@ export interface MintedProviderTurn {
   expiresAt: Date;
 }
 
+function providerEntryToMint(
+  provider: OwnRelayProvider,
+  apiToken: string,
+  allowedRelays: ReadonlyArray<string> | undefined,
+) {
+  return providerTurnEntryToMint({
+    turn: [{ ...provider, apiToken }],
+    ...(allowedRelays !== undefined && { allowedRelays: [...allowedRelays] }),
+  });
+}
+
+/** Whether a run mints from `provider`'s TURN key: false where
+ * `allowedRelays` leave the provider's TURN host out, as core's
+ * `providerTurnEntryToMint` judges it. */
+export function providerTurnMintsUnder(
+  provider: OwnRelayProvider,
+  allowedRelays: ReadonlyArray<string> | undefined,
+): boolean {
+  return providerEntryToMint(provider, "", allowedRelays) !== undefined;
+}
+
+/**
+ * Refuse a run that would mint from `provider`'s TURN key with no API token
+ * saved, before it contacts anything.
+ *
+ * @throws {ProviderTurnMintError} where `allowedRelays` keep the provider's
+ *   TURN host and `apiToken` is undefined.
+ */
+export function assertProviderTurnTokenSaved(
+  provider: OwnRelayProvider,
+  apiToken: string | undefined,
+  allowedRelays: ReadonlyArray<string> | undefined,
+): void {
+  if (apiToken === undefined && providerTurnMintsUnder(provider, allowedRelays))
+    throw providerTurnMintError(provider.provider, { kind: "no-token" });
+}
+
 /**
  * Mint the servers of `provider`'s TURN key with `apiToken`, or return
- * `undefined` where `allowedRelays` leave the provider's TURN host out, as
- * core's `providerTurnEntryToMint` judges it; nothing is then contacted.
+ * `undefined` where `allowedRelays` leave the provider's TURN host out
+ * ({@link providerTurnMintsUnder}); nothing is then contacted.
  *
  * @throws {ProviderTurnMintError} where no token is given, or the mint does
  *   not yield servers.
@@ -152,13 +203,9 @@ export async function mintOwnRelayProviderTurn(
   allowedRelays: ReadonlyArray<string> | undefined,
   transport: TurnProviderTransport = {},
 ): Promise<MintedProviderTurn | undefined> {
-  const entry = providerTurnEntryToMint({
-    turn: [{ ...provider, apiToken: apiToken ?? "" }],
-    ...(allowedRelays !== undefined && { allowedRelays: [...allowedRelays] }),
-  });
+  assertProviderTurnTokenSaved(provider, apiToken, allowedRelays);
+  const entry = providerEntryToMint(provider, apiToken ?? "", allowedRelays);
   if (entry === undefined) return undefined;
-  if (apiToken === undefined)
-    throw providerTurnMintError(provider.provider, { kind: "no-token" });
   const outcome = await mintProviderTurnCredential(entry, transport);
   if (outcome.kind !== "minted")
     throw providerTurnMintError(provider.provider, outcome);
@@ -169,12 +216,25 @@ export async function mintOwnRelayProviderTurn(
   };
 }
 
-/** The run notice of a mint: the provider and the expiry, never the
- * credential. */
+/** The run notice of a mint: the provider and the expiry in local time,
+ * never the credential. */
 export function providerTurnNotice(minted: MintedProviderTurn): string {
+  const expires = minted.expiresAt.toLocaleString(undefined, {
+    timeZoneName: "short",
+  });
   return (
     `the ${TURN_PROVIDER_NAMES[minted.provider]} TURN credential was ` +
-    `issued for this run and expires at ${minted.expiresAt.toISOString()}`
+    `issued for this run and expires at ${expires}`
+  );
+}
+
+/** What the allowed-relays notice of a run adds where the allowed relays
+ * leave out the host of the exchange's provider TURN key, so the run does
+ * not mint from it. */
+export function providerTurnLeftOutNotice(provider: OwnRelayProvider): string {
+  return (
+    `This exchange's ${TURN_PROVIDER_NAMES[provider.provider]} TURN key is ` +
+    `not used, because they leave out ${CLOUDFLARE_TURN_HOST}.`
   );
 }
 

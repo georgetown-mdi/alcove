@@ -80,6 +80,7 @@ import {
   parseExchangeSpec,
   parseSensitiveJson,
   parseSensitiveYaml,
+  providerTurnEntryToMint,
   turnServerEntries,
 } from "@alcove/core";
 
@@ -346,7 +347,9 @@ function mintedTurnUrls(
  * for the allowlist to refuse: at most one provider entry, whose key id is
  * kept and whose API token is dropped, and servers whose credential is
  * minted from the shared secret, which are taken only beside a relay
- * registrar.
+ * registrar. A provider entry the command line would not mint from, as
+ * core's `providerTurnEntryToMint` judges it for the same configuration, is
+ * dropped rather than kept.
  */
 function liftedTurn(
   connection: WebRTCConnectionConfig,
@@ -358,7 +361,8 @@ function liftedTurn(
   if (providers.length > 1 || urls === undefined) return undefined;
   if (urls.length > 0 && relayRegistrar === undefined) return undefined;
   if (providers.length === 0 && relayRegistrar === undefined) return undefined;
-  return { urls, ...(providers.length === 1 && { provider: providers[0] }) };
+  const provider = providerTurnEntryToMint(connection);
+  return { urls, ...(provider !== undefined && { provider }) };
 }
 
 /** The connection without the webrtc `role`, which the allowlist measures

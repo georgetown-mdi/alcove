@@ -3962,6 +3962,7 @@ describe("the rotation-in-flight marker", () => {
     "refused-partner-certificate": false,
     "partner-stopped-signing": false,
     "signing-identity-missing": false,
+    "turn-provider-credential": false,
     "partner-protocol-refusal": false,
     "partner-stop-at-matching-start": false,
     "partner-stopped-responding": false,

@@ -192,15 +192,19 @@ function urlList(urls: ReadonlyArray<string>): string {
 
 /**
  * The run notice a run shows when the setting is set: the relay urls it keeps
- * and the ones it leaves out, escaped, since an invitation's are partner text.
+ * and the ones it leaves out, escaped, since an invitation's are partner text,
+ * then `leftOutNote`, a fixed sentence naming a relay left out that is not a
+ * url.
  */
 export function allowedRelaysRunNotice(
   kept: ReadonlyArray<string>,
   leftOut: ReadonlyArray<string>,
+  leftOutNote?: string,
 ): string {
   const keeps =
     kept.length === 0 ? "keep no relay url" : `keep ${urlList(kept)}`;
   const leaves =
     leftOut.length === 0 ? "leave out none" : `leave out ${urlList(leftOut)}`;
-  return `Your allowed relays ${keeps} and ${leaves} for this run.`;
+  const notice = `Your allowed relays ${keeps} and ${leaves} for this run.`;
+  return leftOutNote === undefined ? notice : `${notice} ${leftOutNote}`;
 }

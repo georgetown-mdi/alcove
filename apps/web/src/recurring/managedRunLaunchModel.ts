@@ -11,6 +11,7 @@
 
 import {
   RoundCapacityError,
+  TURN_PROVIDER_NAMES,
   failureCauseOf,
   failureCauseSentence,
   isPartnerStopAtMatchingStart,
@@ -96,6 +97,7 @@ import {
 } from "@psi/managed/managedFailureTiers";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
 import { ManagedSigningIdentityMissingError } from "@psi/managed/managedSigningIdentity";
+import { ProviderTurnMintError } from "@psi/transport/providerTurn";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
 import { managedSigningFingerprint } from "@psi/managed/managedExchangeRecord";
@@ -804,6 +806,52 @@ function recordedSigningIdentityMissingFailure(
   };
 }
 
+/** The state of a run that stopped before connecting because it could not
+ * mint from its own relay's provider TURN key, as a live launch reads it off
+ * the error, whose message names the provider, any HTTP status it answered,
+ * and what to do. Retried in place only where running again can change the
+ * outcome; a missing token or a refused token or key id fails the same way
+ * until the setting changes. */
+function turnProviderFailure(error: ProviderTurnMintError): ManagedRunFailure {
+  const name = TURN_PROVIDER_NAMES[error.provider];
+  const titles: Record<ProviderTurnMintError["failure"], string> = {
+    "no-token": `No API token is saved for this exchange's ${name} TURN key`,
+    "key-refused": `${name} refused this exchange's TURN key`,
+    "not-issued": `${name} did not issue a TURN credential for this run`,
+  };
+  return {
+    kind: "turn-provider-credential",
+    title: titles[error.failure],
+    message:
+      "The run stopped before connecting to your partner. " +
+      sanitizeErrorForDisplay(error),
+    recovery: error.retryable ? "retry" : "none",
+  };
+}
+
+/** {@link turnProviderFailure} read back from the record, which holds only
+ * that the token was missing or refused: the copy names both, and the
+ * provider where the exchange still names one. */
+function recordedTurnProviderFailure(
+  record: ManagedExchangeRecord,
+): ManagedRunFailure {
+  const provider = record.ownRelay?.provider?.provider;
+  const key =
+    provider === undefined
+      ? "this exchange's relay provider TURN key"
+      : `this exchange's ${TURN_PROVIDER_NAMES[provider]} TURN key`;
+  return {
+    kind: "turn-provider-credential",
+    title: "The last run could not use this exchange's TURN key",
+    message:
+      "The last run stopped before connecting to your partner: this browser " +
+      `had no API token saved for ${key}, or the provider refused its key ` +
+      "id or API token. Running it again stops the same way. Check both " +
+      "under Connection settings on this exchange's page, then run it again.",
+    recovery: "none",
+  };
+}
+
 /** {@link partnerProtocolRefusalFailure} read back from the record. */
 const RECORDED_PARTNER_PROTOCOL_REFUSAL_FAILURE = partnerProtocolRefusalFailure(
   {
@@ -1020,6 +1068,8 @@ export function managedRunTierFailure(
       return partnerStoppedSigningFailure("The last run");
     case "signing-identity-missing":
       return recordedSigningIdentityMissingFailure(record);
+    case "turn-provider-credential":
+      return recordedTurnProviderFailure(record);
     case "partner-protocol-refusal":
       return RECORDED_PARTNER_PROTOCOL_REFUSAL_FAILURE;
     case "partner-stop-at-matching-start":
@@ -1147,6 +1197,7 @@ export const MANAGED_RUN_NON_DISCLOSURE_ATTESTATION: Readonly<
   "refused-partner-certificate": "alert-copy",
   "partner-stopped-signing": "alert-copy",
   "signing-identity-missing": "alert-copy",
+  "turn-provider-credential": "alert-copy",
   "partner-protocol-refusal": "none",
   "partner-stop-at-matching-start": "none",
   "partner-stopped-responding": "none",
@@ -1227,6 +1278,7 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   "refused-partner-certificate": "withheld",
   "partner-stopped-signing": "withheld",
   "signing-identity-missing": "withheld",
+  "turn-provider-credential": "withheld",
   "partner-storage": "withheld",
   "terms-change": "withheld",
   "already-running": "withheld",
@@ -1413,6 +1465,8 @@ function classifyLaunchState(
     !dataExchangeStarted
   )
     return savedAddressRefusedFailure(error);
+  if (error instanceof ProviderTurnMintError && !dataExchangeStarted)
+    return turnProviderFailure(error);
   const { afterRun } = records;
   const tier = deriveManagedFailureTier(afterRun, local, now);
   if (

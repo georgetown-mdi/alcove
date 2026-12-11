@@ -454,6 +454,10 @@ export type ManagedExchangeRunOutcome =
  * usable identity under the fingerprint the exchange signs with) is met
  * before connecting, with nothing sent, and refuses identically until the
  * identity is loaded or the exchange's signing changes. A
+ * `"turn-provider-credential"` stop (this browser holds no API token for the
+ * own relay's provider TURN key, or the provider refused the token or key id)
+ * is met before connecting and refuses identically until the key id or token
+ * changes under Connection settings. A
  * `"partner-stop-at-matching-start"` stop (the partner's first message of
  * matching was its local-fault abort) is met at the start of matching, after
  * sets of this party's may have moved; its remedy is the two parties running
@@ -480,6 +484,7 @@ export type ManagedExchangeFailureKind =
   | "refused-partner-certificate"
   | "partner-stopped-signing"
   | "signing-identity-missing"
+  | "turn-provider-credential"
   | "partner-stop-at-matching-start"
   | "partner-stopped-responding"
   | "shard-stalled"
@@ -878,6 +883,7 @@ export const lastRunSchema: ZodType<ManagedExchangeLastRun> = z.object({
       "refused-partner-certificate",
       "partner-stopped-signing",
       "signing-identity-missing",
+      "turn-provider-credential",
       "partner-stop-at-matching-start",
       "partner-stopped-responding",
       "shard-stalled",
