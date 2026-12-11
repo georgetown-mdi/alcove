@@ -1,15 +1,19 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
+import { createGitFixtures } from "../lib/gitFixture.mjs";
 import { tempDir } from "./transcriptFixtures.mjs";
 import {
   bootstrapRatio,
+  defaultLedgerDir,
   formatTable,
+  instructionSizes,
   parseArgs,
   perDay,
+  readLedgers,
   seededRandom,
   sharedBands,
   standardizedCost,
@@ -20,8 +24,10 @@ import {
 const SCRIPT = fileURLToPath(new URL("./trend.mjs", import.meta.url));
 
 const dirs = [];
+const gitFixtures = createGitFixtures();
 afterAll(() => {
   for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
+  gitFixtures.cleanup();
 });
 
 const day = (n) => `2026-01-${String(n).padStart(2, "0")}`;
@@ -33,15 +39,19 @@ function kit({
   days = 10,
   spend = () => 100,
   prsPerDay = () => [[50, 10]],
+  mainCalls = () => 50,
   followups = null,
+  ledgerRows = [],
 } = {}) {
   const byDay = {};
   const mainByDay = {};
+  const mainCallsByDay = {};
   const prCost = [];
   for (let i = 0; i < days; i++) {
     const d = day(first + i);
     byDay[d] = spend(i);
     mainByDay[d] = spend(i) / 4;
+    mainCallsByDay[d] = mainCalls(i);
     for (const [size, costD] of prsPerDay(i)) {
       prCost.push({
         number: prCost.length + 1,
@@ -52,7 +62,16 @@ function kit({
     }
   }
   return {
-    rollups: { byDay, mainByDay },
+    rollups: {
+      byDay,
+      mainByDay,
+      mainCallsByDay,
+      reorientByDay: { [day(first)]: 3 },
+      window: {
+        cut: `${day(first)}T06:00:00Z`,
+        end: `${day(first + days)}T06:00:00Z`,
+      },
+    },
     sessions: [
       {
         ownerByDay: {
@@ -66,6 +85,7 @@ function kit({
         compactByDay: {
           [day(first)]: { manual: 1, auto: 2, unknown: 0, ownerTurns: 2 },
         },
+        wakesByDay: { [day(first)]: { all: 4, watch: 3 } },
       },
     ],
     agents: [
@@ -92,6 +112,7 @@ function kit({
     ],
     prCost,
     followups,
+    ledgers: { rows: ledgerRows },
   };
 }
 
@@ -292,14 +313,63 @@ describe("windowDays", () => {
   it("names each input an older kit output lacks", () => {
     const old = kit();
     delete old.rollups.mainByDay;
+    delete old.rollups.mainCallsByDay;
+    delete old.rollups.window;
     delete old.sessions[0].compactByDay;
     for (const a of old.agents) delete a.peakCtx;
-    expect(Object.keys(windowDays(old).missing).sort()).toEqual([
+    const { missing } = windowDays(old);
+    expect(Object.keys(missing).sort()).toEqual([
       "followups",
+      "ledgers",
       "mainByDay",
+      "orchestration",
       "peakCtx",
       "sessionFields",
     ]);
+    expect(missing.ledgers).toBe("rollups.json has no window");
+    const noWakes = kit();
+    delete noWakes.sessions[0].wakesByDay;
+    expect(windowDays(noWakes).missing.orchestration).toContain(
+      "re-run aggregate.mjs and cost.mjs",
+    );
+    expect(
+      windowDays({ ...kit(), ledgers: { missing: "no review ledgers at x" } })
+        .missing.ledgers,
+    ).toBe("no review ledgers at x");
+  });
+
+  it("counts main-session calls, wakes, and re-orientation dollars over compaction boundaries", () => {
+    const days = windowDays(kit()).days;
+    const sum = (k) => days.reduce((t, d) => t + d[k], 0);
+    expect([
+      sum("mainCalls"),
+      sum("wakes"),
+      sum("watchWakes"),
+      sum("reorientUSD"),
+      sum("boundaries"),
+    ]).toEqual([500, 4, 3, 3, 3]);
+  });
+
+  it("puts a ledger row in the window from the cut's date up to but not including the end's", () => {
+    const row = (date) => ({ date, majors: 1, checked: 4, refuted: 1 });
+    const w = windowDays(
+      kit({
+        ledgerRows: [
+          row("2025-12-31"),
+          row(day(1)),
+          row(day(5)),
+          row(day(10)),
+          row(day(11)),
+        ],
+      }),
+    );
+    const sum = (k) => w.days.reduce((t, d) => t + d[k], 0);
+    expect([
+      sum("lensRounds"),
+      sum("lensMajors"),
+      sum("verChecked"),
+      sum("verRefuted"),
+    ]).toEqual([3, 3, 12, 3]);
   });
 
   it("counts follow-ups per series PR, leaving out Bump PRs", () => {
@@ -338,6 +408,7 @@ describe("trend", () => {
   it("prints every row it cannot measure as not measured with its reason, never as zero", () => {
     const old = kit();
     delete old.rollups.mainByDay;
+    old.ledgers = null;
     const out = trend(
       windowDays(old),
       windowDays(kit({ first: 11 })),
@@ -355,11 +426,11 @@ describe("trend", () => {
     expect(row("review day escape count").notMeasured).toContain(
       "--review-day",
     );
-    expect(row("majors per lens round").notMeasured).toContain(
-      "review ledgers",
+    expect(row("majors per lens round").notMeasured).toBe(
+      "baseline: no review ledgers read",
     );
-    expect(row("verifier's refuted share").notMeasured).toContain(
-      "review ledgers",
+    expect(row("verifier's refuted share").notMeasured).toBe(
+      "baseline: no review ledgers read",
     );
     expect(row("spend per day")).toMatchObject({
       baseline: 100,
@@ -434,6 +505,72 @@ describe("trend", () => {
     });
   });
 
+  it("prints the orchestration and ledger rows with intervals and the smallest change each detects", () => {
+    // Current: twice the main calls a PR; majors in one lens round of two
+    // against one of four; a third of the verified clusters refuted against
+    // a quarter.
+    const ledger = (first, majors, refuted) =>
+      Array.from({ length: 10 }, (_, i) => [
+        { date: day(first + i), majors, checked: 12, refuted },
+        { date: day(first + i), majors: 0, checked: 0, refuted: 0 },
+      ]).flat();
+    const out = trend(
+      windowDays(kit({ ledgerRows: ledger(1, 1, 3) })),
+      windowDays(
+        kit({
+          first: 11,
+          mainCalls: (i) => 90 + 2 * i,
+          ledgerRows: ledger(11, 2, 4),
+        }),
+      ),
+      null,
+      opts,
+    );
+    const row = (name) => out.rows.find((r) => r.row === name);
+    const calls = row("main-session calls per merged PR");
+    expect(calls).toMatchObject({ baseline: 50, current: 99, moved: true });
+    expect(calls.halfWidth).toBeCloseTo((calls.hi - calls.lo) / 2, 10);
+    expect(row("wakes per merged PR")).toMatchObject({
+      baseline: 0.4,
+      current: 0.4,
+    });
+    expect(row("watch-prs wakes per merged PR")).toMatchObject({
+      baseline: 0.3,
+      current: 0.3,
+    });
+    expect(row("re-orientation dollars per compaction boundary")).toMatchObject(
+      { baseline: 1, current: 1, ratio: 1 },
+    );
+    const majors = row("majors per lens round");
+    expect(majors).toMatchObject({ baseline: 0.5, current: 1, ratio: 2 });
+    expect(majors.halfWidth).toBe(0);
+    expect(row("verifier's refuted share").ratio).toBeCloseTo(4 / 3, 10);
+    const text = formatTable([calls]);
+    expect(text).toBe(
+      `main-session calls per merged PR: 50 -> 99, ratio 1.98 [${Number(calls.lo.toFixed(3))}, ${Number(calls.hi.toFixed(3))}], smallest detectable change ${Math.round(calls.halfWidth * 100)}%  MOVED`,
+    );
+    expect(out.rows.some((r) => r.notMeasured?.includes("ledgers"))).toBe(
+      false,
+    );
+  });
+
+  it("appends the instruction size rows it is given", () => {
+    const sizes = [
+      {
+        row: "instruction bytes, CLAUDE.md",
+        sizes: { baseline: [100, 120], current: [120, null] },
+      },
+    ];
+    const out = trend(windowDays(kit()), windowDays(kit()), null, {
+      ...opts,
+      sizes,
+    });
+    expect(out.rows.at(-1)).toEqual(sizes[0]);
+    expect(formatTable(sizes)).toBe(
+      "instruction bytes, CLAUDE.md: baseline 100 -> 120, current 120 -> absent",
+    );
+  });
+
   it("keeps the review-day rows not measured when the reader found no record", () => {
     const reviewDay = {
       records: 0,
@@ -454,6 +591,122 @@ describe("trend", () => {
   });
 });
 
+describe("readLedgers", () => {
+  it("reads the lens rounds, confirmed majors, and the verifier's checked and refuted clusters", () => {
+    const dir = tempDir();
+    dirs.push(dir);
+    const cluster = (severity, verification) => ({
+      name: "x",
+      severity,
+      ...(verification ? { verification } : {}),
+    });
+    fs.writeFileSync(
+      path.join(dir, "a-branch.jsonl"),
+      [
+        JSON.stringify({
+          kind: "light",
+          date: "2026-11-10",
+          clusters: [
+            cluster("major", "confirmed"),
+            cluster("major", "refuted"),
+            cluster("critical", "confirmed"),
+            cluster("minor", "unverifiable"),
+            cluster("nit"),
+          ],
+        }),
+        JSON.stringify({ kind: "fix-review", date: "2026-11-11" }),
+        JSON.stringify({
+          kind: "security-reviewer",
+          date: "2026-11-11",
+          clusters: [cluster("major", "confirmed")],
+        }),
+        "{ not json",
+      ].join("\n"),
+    );
+    fs.writeFileSync(path.join(dir, "notes.md"), "not a ledger");
+    expect(readLedgers(dir)).toEqual({
+      rows: [
+        { date: "2026-11-10", majors: 1, checked: 4, refuted: 1 },
+        { date: "2026-11-11", majors: 0, checked: 0, refuted: 0 },
+      ],
+    });
+  });
+
+  it("says where it looked when the directory is missing", () => {
+    expect(readLedgers("/nonexistent/review-rounds")).toEqual({
+      missing: "no review ledgers at /nonexistent/review-rounds",
+    });
+  });
+
+  it("defaults to the primary checkout's scratch/review-rounds", () => {
+    const repo = gitFixtures.makeFixture("retro-trend-primary-");
+    repo.write("a.txt", "a\n");
+    repo.commit("Start");
+    const linked = gitFixtures.makeTempDir("retro-trend-linked-");
+    fs.rmSync(linked, { recursive: true });
+    repo.git(["worktree", "add", "-q", "--detach", linked]);
+    expect(defaultLedgerDir(linked)).toBe(
+      path.join(fs.realpathSync(repo.dir), "scratch", "review-rounds"),
+    );
+  });
+});
+
+describe("instructionSizes", () => {
+  it("reads each file's bytes at the last commit before each window's cut and end", () => {
+    const repo = gitFixtures.makeFixture("retro-trend-sizes-");
+    const commitAt = (iso, message) => {
+      repo.git(["add", "-A"]);
+      execFileSync("git", ["commit", "-q", "-m", message], {
+        cwd: repo.dir,
+        env: { ...process.env, GIT_AUTHOR_DATE: iso, GIT_COMMITTER_DATE: iso },
+      });
+    };
+    repo.write("CLAUDE.md", "x".repeat(100));
+    repo.write(".claude/pm/ruleset.md", "p".repeat(10));
+    commitAt("2026-10-01T00:00:00Z", "One");
+    repo.write("CLAUDE.md", "x".repeat(150));
+    repo.write(".claude/orchestration/ruleset.md", "r".repeat(40));
+    commitAt("2026-11-01T00:00:00Z", "Two");
+    repo.write("CLAUDE.md", "x".repeat(170));
+    commitAt("2026-12-01T00:00:00Z", "Three");
+    const rows = instructionSizes(repo.dir, "HEAD", {
+      baseline: { cut: "2026-10-15T00:00:00Z", end: "2026-11-15T00:00:00Z" },
+      current: { cut: "2026-11-15T00:00:00Z", end: "2026-12-15T00:00:00Z" },
+    });
+    expect(rows).toEqual([
+      {
+        row: "instruction bytes, CLAUDE.md",
+        sizes: { baseline: [100, 150], current: [150, 170] },
+      },
+      {
+        row: "instruction bytes, .claude/orchestration/ruleset.md",
+        sizes: { baseline: [null, 40], current: [40, 40] },
+      },
+      {
+        row: "instruction bytes, .claude/pm/ruleset.md",
+        sizes: { baseline: [10, 10], current: [10, 10] },
+      },
+    ]);
+  });
+
+  it("is not measured, with the reason, without a window or a readable ref", () => {
+    const window = { cut: "2026-11-15T00:00:00Z", end: "2026-12-15T00:00:00Z" };
+    expect(
+      instructionSizes(".", "HEAD", { baseline: null, current: window })[0],
+    ).toEqual({
+      row: "instruction bytes, CLAUDE.md",
+      notMeasured: "baseline: rollups.json has no window",
+    });
+    const empty = gitFixtures.makeTempDir("retro-trend-norepo-");
+    const rows = instructionSizes(empty, "origin/staging", {
+      baseline: window,
+      current: window,
+    });
+    expect(rows).toHaveLength(3);
+    expect(rows[0].notMeasured).toMatch(/^git could not read origin\/staging/);
+  });
+});
+
 describe("command line", () => {
   function writeKit(k) {
     const dir = tempDir();
@@ -470,14 +723,45 @@ describe("command line", () => {
   it("writes trend.json to the current window's directory and the table to stdout", () => {
     const baseline = writeKit(kit());
     const current = writeKit(kit({ first: 11, spend: (i) => 200 + i }));
+    const ledgers = tempDir();
+    dirs.push(ledgers);
+    fs.writeFileSync(
+      path.join(ledgers, "b.jsonl"),
+      [day(2), day(12)]
+        .map((date) =>
+          JSON.stringify({
+            kind: "light",
+            date,
+            clusters: [{ severity: "major", verification: "confirmed" }],
+          }),
+        )
+        .join("\n"),
+    );
+    const noRepo = gitFixtures.makeTempDir("retro-trend-cli-");
     const run = spawnSync(
       process.execPath,
-      [SCRIPT, "--baseline", baseline, "--current", current, "--draws", "100"],
+      [
+        SCRIPT,
+        "--baseline",
+        baseline,
+        "--current",
+        current,
+        "--draws",
+        "100",
+        "--ledgers",
+        ledgers,
+        "--repo",
+        noRepo,
+      ],
       { encoding: "utf8" },
     );
     expect(run.status).toBe(0);
     expect(run.stdout).toMatch(
-      /^spend per day: 100 -> 204\.5, ratio 2\.045 \[.*\]  MOVED$/m,
+      /^spend per day: 100 -> 204\.5, ratio 2\.045 \[.*\], smallest detectable change \d+%  MOVED$/m,
+    );
+    expect(run.stdout).toMatch(/^majors per lens round: 1 -> 1, ratio 1 /m);
+    expect(run.stdout).toMatch(
+      /^instruction bytes, CLAUDE\.md: not measured \(git could not read origin\/staging/m,
     );
     expect(run.stdout).toContain("implementer over 500k: s1234567 agent-a1");
     const written = JSON.parse(

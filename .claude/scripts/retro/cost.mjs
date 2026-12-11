@@ -6,13 +6,15 @@
 //   rollups.json            totals, window days and spend per day, and spend by
 //                           model (with its equivalent tokens, `eqTok`),
 //                           store (`bySeat`), component, UTC day (all, and main
-//                           sessions alone as `mainByDay`), cost anatomy,
+//                           sessions alone as `mainByDay`, with their calls as
+//                           `mainCallsByDay` and their re-orientation after a
+//                           compaction as `reorientByDay`), cost anatomy,
 //                           context per call, workflow name and denial;
 //                           `streamFix` compares each model and component's
 //                           output with its first-entry count
 //   sessions-enriched.json  one row per session with spend or owner turns,
-//                           with the branches its files checked out in each
-//                           worktree
+//                           with its wakes by day and the branches its files
+//                           checked out in each worktree
 //   agents.json             one row per subagent or workflow agent with calls,
 //                           with its peak context, calls over 300k and 500k,
 //                           and the branches and worktrees its words name
@@ -172,6 +174,8 @@ export function cost(aggregates, pricing, { firstEntryOutput = false } = {}) {
   const bySeat = {};
   const byDay = {};
   const mainByDay = {};
+  const mainCallsByDay = {};
+  const reorientByDay = {};
   const anatomy = {};
   const ctx = {};
   const denials = {};
@@ -250,7 +254,10 @@ export function cost(aggregates, pricing, { firstEntryOutput = false } = {}) {
     grandAlt += costOf(usage, true);
     for (const [day, du] of Object.entries(dayUsage || {})) {
       byDay[day] = (byDay[day] || 0) + costOf(du);
-      if (comp === "main") mainByDay[day] = (mainByDay[day] || 0) + costOf(du);
+      if (comp === "main") {
+        mainByDay[day] = (mainByDay[day] || 0) + costOf(du);
+        mainCallsByDay[day] = (mainCallsByDay[day] || 0) + callsOf(du);
+      }
     }
   };
   const addDenials = (comp, d) => {
@@ -298,6 +305,9 @@ export function cost(aggregates, pricing, { firstEntryOutput = false } = {}) {
         }
       }
       roll(store, "main", mainUsage, s.byDay);
+      for (const [day, du] of Object.entries(s.reorientByDay || {})) {
+        reorientByDay[day] = (reorientByDay[day] || 0) + costOf(du);
+      }
       addDenials("main", s.denials);
       dupCost += costOf(s.dupWin);
       const mainCost = costOf(mainUsage);
@@ -411,6 +421,7 @@ export function cost(aggregates, pricing, { firstEntryOutput = false } = {}) {
         ownerByDay: s.ownerByDay,
         compactions: s.compactions,
         compactByDay: s.compactByDay,
+        wakesByDay: s.wakesByDay,
         toolErrors: s.toolErrors,
         denials: s.denials,
         branches: s.branches,
@@ -497,6 +508,12 @@ export function cost(aggregates, pricing, { firstEntryOutput = false } = {}) {
     ),
     mainByDay: Object.fromEntries(
       Object.entries(mainByDay)
+        .sort()
+        .map(([d, c]) => [d, r2(c)]),
+    ),
+    mainCallsByDay: Object.fromEntries(Object.entries(mainCallsByDay).sort()),
+    reorientByDay: Object.fromEntries(
+      Object.entries(reorientByDay)
         .sort()
         .map(([d, c]) => [d, r2(c)]),
     ),

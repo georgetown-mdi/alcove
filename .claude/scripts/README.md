@@ -115,8 +115,12 @@ push:
   the window's follow-up PRs from git blame; `review-day.mjs` joins the
   review days' records to the PRs that delivered each item (its board
   `Delivered by:` line, else a merged PR's Implements line) and those PR
-  costs, with each day's share of the weekly allowance; `trend.mjs` compares
-  the window with a baseline window's output, row by row. Every input -- store
+  costs, with each day's share of the weekly allowance by account and, given
+  a cost run over every project, the window's share of all projects' spend;
+  `trend.mjs` compares the window with a baseline window's output, row by
+  row, each ratio with the smallest change one window can detect, and adds
+  rows from the review-round ledgers and the instruction files' sizes in
+  git. Every input -- store
   paths, window bounds, PR range, output directory -- is an argument, and
   each script states its own in its header. The transcript parsing rules are
   in `aggregate.mjs`'s header, each with a synthetic fixture in
@@ -137,8 +141,13 @@ push:
     --followups <dir>/followups.json --prs <bodies.json> \
     --out <dir>/review-day.json
   node .claude/scripts/retro/trend.mjs --baseline <baseline dir> --current <dir> \
-    --review-day <dir>/review-day.json
+    --review-day <dir>/review-day.json [--ledgers <review-rounds dir>]
   ```
+
+  For the project share, aggregate every project of a store
+  (`aggregate.mjs --root <projects dir>`) into a second directory, price it
+  with `cost.mjs`, and pass it to `review-day.mjs` as
+  `--all-projects <dir> --project <the alcove project dir>`.
 
   `analyze.mjs --call-index` reads a per-store table whose shape its header
   gives.

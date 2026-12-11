@@ -6,23 +6,39 @@
 //
 // Usage:
 //   node trend.mjs --baseline DIR --current DIR [--review-day FILE]
-//     [--out FILE] [--draws N] [--seed N]
+//     [--ledgers DIR] [--repo DIR] [--ref REF] [--out FILE] [--draws N]
+//     [--seed N]
 //
 // Each DIR is one window's kit output: rollups.json, sessions-enriched.json
 // and agents.json from cost.mjs, pr-cost.json from map.mjs, and followups.json
 // when followups.mjs has run over it. --out defaults to trend.json in the
 // current DIR. --review-day is review-day.mjs's output: its rows print as not
 // measured when it read no day's record, and a lens with no landed unit
-// (`null`) prints as not measured.
+// (`null`) prints as not measured. --ledgers is the review-round ledger
+// directory, default scratch/review-rounds in the primary checkout. --repo
+// and --ref (default this checkout and origin/staging) give the instruction
+// files' sizes.
 //
 // Rules:
-//   - A day is a UTC day with spend, a merge or an owner turn. A merged PR
-//     counts on its merge day, an agent's cost on its first call's day.
+//   - A day is a UTC day with spend, a merge, an owner turn or a ledger row.
+//     A merged PR counts on its merge day, an agent's cost on its first
+//     call's day.
 //   - Each ratio is current over baseline. Its interval is the 2.5% and 97.5%
 //     quantiles over --draws (default 2000) draws, each resampling both
 //     windows' days with replacement (seeded by --seed); a draw with no finite
 //     ratio is dropped and the row's note counts the dropped draws. A row is
-//     moved only when 1.0 lies outside its interval.
+//     moved only when 1.0 lies outside its interval. The interval's
+//     half-width is printed as the smallest change one window can detect.
+//   - Main-session calls, wakes (all, and those of watch-prs.mjs) and
+//     re-orientation dollars per compaction boundary are aggregate.mjs's,
+//     whose header defines them.
+//   - A ledger row of kind `light` or `fix-review` is one lens round, in the
+//     window when its `date` is on or after the cut's UTC date and before the
+//     end's. Its majors are clusters of severity `major` with verification
+//     `confirmed`; the verifier's refuted share is clusters with verification
+//     `refuted` over clusters with any verification.
+//   - An instruction file's size is its bytes at the last first-parent commit
+//     of --ref before each window's cut and end.
 //   - Size bands are the fixed cuts 65 / 451 / 1,203 changed lines.
 //   - Cost per merged PR is method D (`costD`), each window's band means
 //     weighted by the baseline's band shares. The bands both windows hold are
@@ -30,28 +46,37 @@
 //   - A row whose input a window lacks, and every row no kit output measures,
 //     prints as not measured with its reason, never as zero.
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { isApparatusOrFix, PEAK_CTX_REPORTED } from "./analyze.mjs";
 import { parseFlags, readJson, runWhenMain, UsageError } from "./args.mjs";
 
 const USAGE =
   "Usage: node trend.mjs --baseline DIR --current DIR [--review-day FILE]\n" +
-  "         [--out FILE] [--draws N] [--seed N]\n";
+  "         [--ledgers DIR] [--repo DIR] [--ref REF] [--out FILE]\n" +
+  "         [--draws N] [--seed N]\n";
 
 /** The fixed size cuts, in changed lines (additions plus deletions). */
 export const SIZE_CUTS = [65, 451, 1203];
 
+/** The instruction files whose sizes the trend prints. */
+export const INSTRUCTION_FILES = [
+  "CLAUDE.md",
+  ".claude/orchestration/ruleset.md",
+  ".claude/pm/ruleset.md",
+];
+
+const LENS_KINDS = new Set(["light", "fix-review"]);
+
+const CHECKOUT = fileURLToPath(new URL("../../..", import.meta.url));
+
+const ORCHESTRATION_MISSING =
+  "the kit output predates the main-session call, wake and re-orientation counts; re-run aggregate.mjs and cost.mjs";
+
 const NOT_IN_KIT = [
-  [
-    "majors per lens round",
-    "read from the review ledgers, which no kit step reads",
-  ],
-  [
-    "verifier's refuted share",
-    "read from the review ledgers, which no kit step reads",
-  ],
   [
     "docket count, owner turns and share",
     "needs the owner-turn labels scout B writes",
@@ -81,6 +106,9 @@ export function parseArgs(argv) {
       "--baseline",
       "--current",
       "--review-day",
+      "--ledgers",
+      "--repo",
+      "--ref",
       "--out",
       "--draws",
       "--seed",
@@ -106,6 +134,9 @@ export function parseArgs(argv) {
       baseline: v["--baseline"],
       current: v["--current"],
       reviewDay: v["--review-day"] ?? null,
+      ledgers: v["--ledgers"] ?? null,
+      repo: v["--repo"] ?? CHECKOUT,
+      ref: v["--ref"] ?? "origin/staging",
       out: v["--out"] ?? path.join(v["--current"], "trend.json"),
       draws,
       seed,
@@ -147,6 +178,15 @@ function newDay() {
     compactManual: 0,
     compactAuto: 0,
     compactTurns: 0,
+    boundaries: 0,
+    mainCalls: 0,
+    wakes: 0,
+    watchWakes: 0,
+    reorientUSD: 0,
+    lensRounds: 0,
+    lensMajors: 0,
+    verChecked: 0,
+    verRefuted: 0,
     implOver500k: 0,
     followups: 0,
     planned: 0,
@@ -157,10 +197,45 @@ function newDay() {
 }
 
 /**
+ * The lens rounds of the ledgers in `dir` (`*.jsonl`), each `{ date, majors,
+ * checked, refuted }` by the rule in the header. Returns `{ rows }`, or
+ * `{ missing }` saying why there are none. A malformed line is skipped.
+ */
+export function readLedgers(dir) {
+  if (!fs.existsSync(dir)) return { missing: `no review ledgers at ${dir}` };
+  const rows = [];
+  for (const f of fs.readdirSync(dir).sort()) {
+    if (!f.endsWith(".jsonl")) continue;
+    for (const line of fs.readFileSync(path.join(dir, f), "utf8").split("\n")) {
+      if (!line.trim()) continue;
+      let r;
+      try {
+        r = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (!LENS_KINDS.has(r?.kind) || typeof r.date !== "string") continue;
+      const clusters = Array.isArray(r.clusters) ? r.clusters : [];
+      const verified = clusters.filter((c) => c?.verification);
+      rows.push({
+        date: r.date.slice(0, 10),
+        majors: verified.filter(
+          (c) => c.severity === "major" && c.verification === "confirmed",
+        ).length,
+        checked: verified.length,
+        refuted: verified.filter((c) => c.verification === "refuted").length,
+      });
+    }
+  }
+  return { rows };
+}
+
+/**
  * One window's kit output as per-day records, with the inputs it lacks.
- * `kit` has `rollups`, `sessions`, `agents`, `prCost` and `followups` (or null).
- * Returns `{ days, missing, over500k }`: `missing` maps an input name to why
- * it is absent.
+ * `kit` has `rollups`, `sessions`, `agents`, `prCost`, `followups` (or null)
+ * and `ledgers` (readLedgers's result, or null). Returns `{ days, missing,
+ * over500k, window }`: `missing` maps an input name to why it is absent, and
+ * `window` is rollups.json's `{ cut, end }` or null.
  */
 export function windowDays(kit) {
   const byDay = new Map();
@@ -190,11 +265,45 @@ export function windowDays(kit) {
         r.compactManual += c.manual;
         r.compactAuto += c.auto;
         r.compactTurns += c.ownerTurns;
+        r.boundaries += c.manual + c.auto + (c.unknown || 0);
       }
     }
   } else {
     missing.sessionFields =
       "sessions-enriched.json predates the command-twin and compaction counts";
+  }
+  const { mainCallsByDay, reorientByDay } = kit.rollups;
+  if (
+    mainCallsByDay &&
+    reorientByDay &&
+    kit.sessions.every((s) => s.wakesByDay)
+  ) {
+    for (const [d, n] of Object.entries(mainCallsByDay)) day(d).mainCalls += n;
+    for (const [d, usd] of Object.entries(reorientByDay)) {
+      day(d).reorientUSD += usd;
+    }
+    for (const s of kit.sessions) {
+      for (const [d, w] of Object.entries(s.wakesByDay)) {
+        day(d).wakes += w.all;
+        day(d).watchWakes += w.watch;
+      }
+    }
+  } else missing.orchestration = ORCHESTRATION_MISSING;
+  const window = kit.rollups.window?.cut ? kit.rollups.window : null;
+  if (!kit.ledgers) missing.ledgers = "no review ledgers read";
+  else if (kit.ledgers.missing) missing.ledgers = kit.ledgers.missing;
+  else if (!window) missing.ledgers = "rollups.json has no window";
+  else {
+    const from = window.cut.slice(0, 10);
+    const to = new Date(Date.parse(window.end)).toISOString().slice(0, 10);
+    for (const l of kit.ledgers.rows) {
+      if (l.date < from || l.date >= to) continue;
+      const r = day(l.date);
+      r.lensRounds++;
+      r.lensMajors += l.majors;
+      r.verChecked += l.checked;
+      r.verRefuted += l.refuted;
+    }
   }
   for (const a of kit.agents) {
     if (isApparatusOrFix(a)) day(a.firstTs.slice(0, 10)).apparatusUSD += a.cost;
@@ -225,7 +334,7 @@ export function windowDays(kit) {
       else r.unplanned++;
     }
   } else missing.followups = "followups.json is missing; run followups.mjs";
-  return { days: [...byDay.values()], missing, over500k };
+  return { days: [...byDay.values()], missing, over500k, window };
 }
 
 const total = (days, f) => days.reduce((t, d) => t + f(d), 0);
@@ -297,8 +406,9 @@ const quantile = (sorted, p) =>
  * `[baseline, current]` or `[baseline, current, note]`. A pair with a `fix`
  * function has `fix(baseDays, curDays)` computed once on the full windows and
  * passed to every draw as its third argument. Returns the point values, their
- * ratio, its bootstrap interval over days, whether the row moved and the pair's
- * note on the full windows with the count of dropped draws, if any. When a
+ * ratio, its bootstrap interval over days and that interval's half-width,
+ * whether the row moved and the pair's note on the full windows with the
+ * count of dropped draws, if any. When a
  * point value is not finite, returns `{ notMeasured }` with the pair's note.
  */
 export function bootstrapRatio(
@@ -343,6 +453,7 @@ export function bootstrapRatio(
     ratio: current / baseline,
     lo,
     hi,
+    halfWidth: lo === null ? null : (hi - lo) / 2,
     moved: lo !== null && (lo > 1 || hi < 1),
     ...(note ? { note } : {}),
   };
@@ -392,6 +503,51 @@ function rowSpecs() {
       "main-session cost per merged PR",
       ["mainByDay"],
       both(ratioOfSums((d) => d.mainUSD, merged)),
+    ],
+    [
+      "main-session calls per merged PR",
+      ["orchestration"],
+      both(ratioOfSums((d) => d.mainCalls, merged)),
+    ],
+    [
+      "wakes per merged PR",
+      ["orchestration"],
+      both(ratioOfSums((d) => d.wakes, merged)),
+    ],
+    [
+      "watch-prs wakes per merged PR",
+      ["orchestration"],
+      both(ratioOfSums((d) => d.watchWakes, merged)),
+    ],
+    [
+      "re-orientation dollars per compaction boundary",
+      ["sessionFields", "orchestration"],
+      both(
+        ratioOfSums(
+          (d) => d.reorientUSD,
+          (d) => d.boundaries,
+        ),
+      ),
+    ],
+    [
+      "majors per lens round",
+      ["ledgers"],
+      both(
+        ratioOfSums(
+          (d) => d.lensMajors,
+          (d) => d.lensRounds,
+        ),
+      ),
+    ],
+    [
+      "verifier's refuted share",
+      ["ledgers"],
+      both(
+        ratioOfSums(
+          (d) => d.verRefuted,
+          (d) => d.verChecked,
+        ),
+      ),
     ],
     [
       "review apparatus plus fix implementers per day",
@@ -461,11 +617,67 @@ function rowSpecs() {
 }
 
 /**
- * The trend table. `baseline` and `current` are windows as windowDays returns
- * them; `reviewDay` is the review-day reader's output or null. Returns
- * `{ rows, over500k }`.
+ * The instruction files' size rows: each file's bytes at the start and end of
+ * each window (`{ cut, end }` or null), read from `ref` in `repo` by the rule
+ * in the header; a file absent at a commit is null. Every row is not
+ * measured, with the reason, when a window or git gives none.
  */
-export function trend(baseline, current, reviewDay, { draws, seed }) {
+export function instructionSizes(repo, ref, windows) {
+  const rowOf = (file) => `instruction bytes, ${file}`;
+  const notMeasured = (why) =>
+    INSTRUCTION_FILES.map((f) => ({ row: rowOf(f), notMeasured: why }));
+  for (const [name, w] of Object.entries(windows)) {
+    if (!w) return notMeasured(`${name}: rollups.json has no window`);
+  }
+  const git = (args) =>
+    execFileSync("git", args, {
+      cwd: repo,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
+  const sizeAt = (commit, file) => {
+    if (!commit) return null;
+    try {
+      return Number(git(["cat-file", "-s", `${commit}:${file}`]));
+    } catch {
+      return null;
+    }
+  };
+  let commits;
+  try {
+    commits = Object.fromEntries(
+      Object.entries(windows).map(([name, w]) => [
+        name,
+        [w.cut, w.end].map(
+          (at) =>
+            git(["rev-list", "-1", "--first-parent", `--before=${at}`, ref]) ||
+            null,
+        ),
+      ]),
+    );
+  } catch (err) {
+    const cause = String(err?.stderr || err?.message || err)
+      .trim()
+      .split("\n")[0];
+    return notMeasured(`git could not read ${ref} in ${repo} (${cause})`);
+  }
+  return INSTRUCTION_FILES.map((file) => ({
+    row: rowOf(file),
+    sizes: Object.fromEntries(
+      Object.entries(commits).map(([name, cs]) => [
+        name,
+        cs.map((c) => sizeAt(c, file)),
+      ]),
+    ),
+  }));
+}
+
+/**
+ * The trend table. `baseline` and `current` are windows as windowDays returns
+ * them; `reviewDay` is the review-day reader's output or null; `sizes` is
+ * instructionSizes's rows, or omitted. Returns `{ rows, over500k }`.
+ */
+export function trend(baseline, current, reviewDay, { draws, seed, sizes }) {
   const random = seededRandom(seed);
   const rows = [];
   for (const [row, needs, pair] of rowSpecs()) {
@@ -519,6 +731,7 @@ export function trend(baseline, current, reviewDay, { draws, seed }) {
     }
   }
   for (const [row, why] of NOT_IN_KIT) rows.push({ row, notMeasured: why });
+  if (sizes) rows.push(...sizes);
   return { rows, over500k: current.over500k };
 }
 
@@ -527,20 +740,55 @@ const fmt = (x) =>
     ? "-"
     : Number(x.toFixed(x < 10 ? 3 : 1)).toString();
 
+const fmtBytes = (n) => (n === null ? "absent" : String(n));
+
 /** The trend table as text, one row per line. */
 export function formatTable(rows) {
   return rows
     .map((r) => {
       if (r.notMeasured) return `${r.row}: not measured (${r.notMeasured})`;
       if ("value" in r) return `${r.row}: ${fmt(r.value)}`;
+      if (r.sizes) {
+        return `${r.row}: ${Object.entries(r.sizes)
+          .map(([w, [a, b]]) => `${w} ${fmtBytes(a)} -> ${fmtBytes(b)}`)
+          .join(", ")}`;
+      }
+      const detect =
+        r.halfWidth === null || r.halfWidth === undefined
+          ? ""
+          : `, smallest detectable change ${Math.round(r.halfWidth * 100)}%`;
       const moved = r.moved ? "  MOVED" : "";
       const note = r.note ? ` (${r.note})` : "";
-      return `${r.row}: ${fmt(r.baseline)} -> ${fmt(r.current)}, ratio ${fmt(r.ratio)} [${fmt(r.lo)}, ${fmt(r.hi)}]${moved}${note}`;
+      return `${r.row}: ${fmt(r.baseline)} -> ${fmt(r.current)}, ratio ${fmt(r.ratio)} [${fmt(r.lo)}, ${fmt(r.hi)}]${detect}${moved}${note}`;
     })
     .join("\n");
 }
 
-function readKit(dir) {
+/**
+ * The primary checkout's review-round ledger directory: scratch/review-rounds
+ * beside the git common directory of `checkout`, else inside `checkout`.
+ */
+export function defaultLedgerDir(checkout) {
+  let primary = checkout;
+  try {
+    primary = path.dirname(
+      execFileSync(
+        "git",
+        ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+        {
+          cwd: checkout,
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "ignore"],
+        },
+      ).trim(),
+    );
+  } catch {
+    primary = checkout;
+  }
+  return path.join(primary, "scratch", "review-rounds");
+}
+
+function readKit(dir, ledgers) {
   const read = (f) => readJson(path.join(dir, f));
   const followupsFile = path.join(dir, "followups.json");
   return {
@@ -549,6 +797,7 @@ function readKit(dir) {
     agents: read("agents.json"),
     prCost: read("pr-cost.json"),
     followups: fs.existsSync(followupsFile) ? readJson(followupsFile) : null,
+    ledgers,
   };
 }
 
@@ -556,11 +805,22 @@ async function main(argv) {
   const parsed = parseArgs(argv);
   if (!parsed.ok) throw new UsageError(parsed.message);
   const { options } = parsed;
+  const ledgers = readLedgers(
+    options.ledgers ?? defaultLedgerDir(options.repo),
+  );
+  const baseline = windowDays(readKit(options.baseline, ledgers));
+  const current = windowDays(readKit(options.current, ledgers));
   const out = trend(
-    windowDays(readKit(options.baseline)),
-    windowDays(readKit(options.current)),
+    baseline,
+    current,
     options.reviewDay ? readJson(options.reviewDay) : null,
-    options,
+    {
+      ...options,
+      sizes: instructionSizes(options.repo, options.ref, {
+        baseline: baseline.window,
+        current: current.window,
+      }),
+    },
   );
   fs.writeFileSync(options.out, JSON.stringify(out, null, 1));
   console.log(formatTable(out.rows));

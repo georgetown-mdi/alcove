@@ -6,14 +6,18 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import {
   ACCOUNT_WIDE,
+  accountOf,
   BoardReadError,
   daySpend,
   deliveredBy,
+  formatProjectShare,
   parseArgs,
   parseFiled,
+  projectShare,
   readBoard,
   readDays,
   reviewDayReport,
+  sharesByAccount,
   spendInWindow,
   weeklyShare,
 } from "./review-day.mjs";
@@ -274,12 +278,127 @@ describe("weeklyShare", () => {
     expect(spendInWindow(9, readings, "log", START, END)).toEqual({
       usd: 9,
       weeklySharePct: null,
+      byAccount: null,
       shareNote:
         "no weekly-allowance reading covers the window's start; dollars alone",
     });
     expect(
       spendInWindow(9, [at(-1, 40, reset1)], "log", START, END).shareNote,
     ).toBe("no weekly-allowance reading in the window; dollars alone");
+  });
+});
+
+describe("the allowance split by account", () => {
+  const friday = Date.parse("2026-12-11T16:00:00Z") / 1000;
+  const monday = Date.parse("2026-12-14T06:00:00Z") / 1000;
+
+  it("names an account by the weekday and hour its allowance resets at", () => {
+    expect(accountOf(friday)).toBe("Fri 16:00Z");
+    expect(accountOf(monday)).toBe("Mon 06:00Z");
+    expect(accountOf(friday + 7 * 86400)).toBe("Fri 16:00Z");
+    expect(accountOf(monday + 12)).toBe("Mon 06:00Z");
+  });
+
+  it("keeps two interleaved accounts' readings apart", () => {
+    // One account near its cap, the other early in its week, read in turn.
+    const at = (h, pct, resetsAt) => ({
+      t: START + h * HOUR,
+      weeklyUsedPercent: pct,
+      resetsAt,
+    });
+    const readings = [
+      at(-2, 97, friday),
+      at(-1, 3, monday),
+      at(1, 98, friday),
+      at(2, 7, monday),
+      at(3, 99, friday),
+      at(4, 12, monday),
+    ];
+    expect(sharesByAccount(readings, START, END)).toEqual([
+      { account: "Fri 16:00Z", sharePct: 2 },
+      { account: "Mon 06:00Z", sharePct: 9 },
+    ]);
+    expect(spendInWindow(30, readings, "log", START, END)).toEqual({
+      usd: 30,
+      weeklySharePct: null,
+      byAccount: [
+        { account: "Fri 16:00Z", sharePct: 2 },
+        { account: "Mon 06:00Z", sharePct: 9 },
+      ],
+      shareNote: ACCOUNT_WIDE,
+    });
+  });
+
+  it("leaves out an account with no reading at or before the window's start", () => {
+    const readings = [
+      { t: START - HOUR, weeklyUsedPercent: 40, resetsAt: friday },
+      { t: START + HOUR, weeklyUsedPercent: 45, resetsAt: friday },
+      { t: START + HOUR, weeklyUsedPercent: 5, resetsAt: monday },
+    ];
+    expect(spendInWindow(30, readings, "log", START, END)).toMatchObject({
+      weeklySharePct: 5,
+      byAccount: [{ account: "Fri 16:00Z", sharePct: 5 }],
+    });
+  });
+});
+
+describe("the project share", () => {
+  const window = { cut: "2026-11-28T00:00:00Z", end: "2026-12-11T17:52:57Z" };
+  const sessions = [
+    { projectDir: "-workspace", cost: { total: 60 } },
+    {
+      projectDir: "-workspace--claude-worktrees-agent-a1",
+      cost: { total: 15 },
+    },
+    { projectDir: "-workspaces", cost: { total: 5 } },
+    { projectDir: "-Users-x-dbarts", cost: { total: 20 } },
+  ];
+
+  it("is the named projects' spend over every project's", () => {
+    expect(projectShare(sessions, ["-workspace"], window)).toEqual({
+      projects: ["-workspace"],
+      usd: 75,
+      allUsd: 100,
+      pct: 75,
+      from: window.cut,
+      to: window.end,
+    });
+    expect(
+      formatProjectShare(projectShare(sessions, ["-workspace"], window)),
+    ).toBe(
+      "spend in -workspace: $75 of $100 in every project (75%), 2026-11-28T00:00:00Z to 2026-12-11T17:52:57Z",
+    );
+  });
+
+  it("has no percentage when nothing was spent", () => {
+    expect(projectShare([], ["-workspace"], window).pct).toBeNull();
+  });
+
+  it("takes --all-projects and --project together", () => {
+    const retro = [
+      "--retro-start",
+      "2026-12-11T17:00:00Z",
+      "--retro-end",
+      "2026-12-11T18:00:00Z",
+    ];
+    expect(parseArgs([...retro, "--project", "-workspace"])).toEqual({
+      ok: false,
+      message: "--all-projects and --project are given together",
+    });
+    expect(parseArgs([...retro, "--all-projects", "d"]).ok).toBe(false);
+    const ok = parseArgs([
+      ...retro,
+      "--all-projects",
+      "d",
+      "--project",
+      "-workspace",
+      "--project",
+      "-Users-x-alcove",
+    ]);
+    expect(ok.options).toMatchObject({
+      allProjects: "d",
+      projects: ["-workspace", "-Users-x-alcove"],
+    });
   });
 });
 
@@ -296,6 +415,7 @@ describe("a day's share", () => {
     expect(daySpend(120, rec, readings, "log", ...win)).toEqual({
       usd: 120,
       weeklySharePct: 4,
+      byAccount: null,
       shareNote: `from the record; ${ACCOUNT_WIDE}`,
       shareFrom: "the record",
     });
@@ -525,7 +645,7 @@ describe("command line", () => {
     const { stdout, written } = run(log);
     expect(written.days[0].spend.weeklySharePct).toBe(10);
     expect(stdout).toContain(
-      `spend $120, 10% of the weekly allowance (from the usage log over the day's window; ${ACCOUNT_WIDE})`,
+      `spend $120, 10% of the weekly allowance resetting Fri 12:00Z (from the usage log over the day's window; ${ACCOUNT_WIDE})`,
     );
     expect(written.days[0].spend.shareFrom).toBe(
       "the usage log over the day's window",
@@ -556,6 +676,67 @@ describe("command line", () => {
       /^retro spend \$15 \(no usage log at .*; dollars alone\)\n$/,
     );
     expect(fs.readdirSync(logDir)).toEqual([]);
+  });
+
+  it("prints each account's share and the project share on the retro's spend line", () => {
+    const dir = tempDir();
+    dirs.push(dir);
+    const log = path.join(dir, "usage-readings.jsonl");
+    const friday = Date.parse("2026-11-20T16:00:00Z") / 1000;
+    const monday = Date.parse("2026-11-23T06:00:00Z") / 1000;
+    const line = (h, pct, resetsAt) =>
+      JSON.stringify({
+        t: new Date(START + h * HOUR).toISOString(),
+        weeklyUsedPercent: pct,
+        resetsAt,
+        session: "s",
+      });
+    fs.writeFileSync(
+      log,
+      [
+        line(-2, 97, friday),
+        line(-1, 3, monday),
+        line(1, 99, friday),
+        line(2, 12, monday),
+      ].join("\n"),
+    );
+    const all = path.join(dir, "all");
+    fs.mkdirSync(all);
+    fs.writeFileSync(
+      path.join(all, "sessions-enriched.json"),
+      JSON.stringify([
+        { projectDir: "-workspace", cost: { total: 30 } },
+        { projectDir: "-other", cost: { total: 10 } },
+      ]),
+    );
+    fs.writeFileSync(
+      path.join(all, "rollups.json"),
+      JSON.stringify({ window: { cut: "C", end: "E" } }),
+    );
+    const result = spawnSync(
+      process.execPath,
+      [
+        SCRIPT,
+        "--retro-start",
+        new Date(START).toISOString(),
+        "--retro-end",
+        new Date(END).toISOString(),
+        "--retro-usd",
+        "15",
+        "--usage",
+        log,
+        "--all-projects",
+        all,
+        "--project",
+        "-workspace",
+      ],
+      { encoding: "utf8" },
+    );
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe(
+      `retro spend $15, 2% of the weekly allowance resetting Fri 16:00Z, 9% of the weekly allowance resetting Mon 06:00Z (${ACCOUNT_WIDE})\n` +
+        "spend in -workspace: $30 of $40 in every project (75%), C to E\n",
+    );
   });
 
   it("stops with one line naming --board when the board cannot be read", () => {

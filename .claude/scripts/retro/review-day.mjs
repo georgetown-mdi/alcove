@@ -9,8 +9,9 @@
 //   node review-day.mjs --days DIR --out FILE [--cut DATE] [--end DATE]
 //     [--board FILE] [--pr-cost FILE] [--followups FILE] [--prs FILE]
 //     [--usage FILE] [--retro-start ISO --retro-end ISO [--retro-usd N]]
+//     [--all-projects DIR --project NAME...]
 //   node review-day.mjs --retro-start ISO --retro-end ISO [--retro-usd N]
-//     [--usage FILE]
+//     [--usage FILE] [--all-projects DIR --project NAME...]
 //
 // --days holds one directory per day, `<date>/FINAL/` as
 // .claude/commands/review-day.md writes it; --cut and --end keep the days
@@ -25,7 +26,10 @@
 // `{t, weeklyUsedPercent, resetsAt, session}`. --retro-start and --retro-end
 // bound the retro's own session, priced at --retro-usd. Given with neither
 // --days nor --out, they print only the retro's spend line: no board is read
-// and no file is written.
+// and no file is written. --all-projects is a cost.mjs output directory over
+// every project directory of the stores (aggregate.mjs --root); with it the
+// output states the share of that run's spend in the project directories
+// --project names.
 //
 // Rules:
 //   - A finding's item is its `outcome` when that is `<board>/<itemId>`, else
@@ -47,13 +51,19 @@
 //   - Escapes are findings in code a per-branch round reviewed (`window`
 //     reviewed); the fix pipeline's lag is findings with `raisedBefore`.
 //   - A day's spend as a share of the weekly allowance is the record's
-//     `spend.weeklyAllowanceShare` when that is a number. Otherwise the
-//     share is the sum of the changes between the last reading at or
-//     before the window's start and each reading inside it; with no reading
-//     at or before the start there is no share. A reading at or after the
-//     previous reading's reset time follows a reset, and adds its whole
-//     share. The output says which source a day's share came from. The share
-//     is account-wide: other use in those hours counts too.
+//     `spend.weeklyAllowanceShare` when that is a number. Otherwise the log
+//     gives one share per account, an account being the weekday and hour of
+//     its readings' `resetsAt`. An account's share is the sum of the changes
+//     between its last reading at or before the window's start and each of
+//     its readings inside it; with no reading at or before the start it has
+//     no share. A reading at or after the previous reading's reset time
+//     follows a reset, and adds its whole share. The output says which
+//     source a day's share came from. The share is account-wide: other use
+//     in those hours, other projects' included, counts too.
+//   - The project share is the total spend of the sessions in a --project
+//     directory, or one whose name starts with it and `-` (a directory
+//     under it), over every session's in --all-projects, over that run's
+//     window.
 //   - A day's window is the record's `startedAt` to `endedAt` (UTC ISO 8601;
 //     the consolidator writes the first and the session the second, at the
 //     day's summary, .claude/commands/review-day.md) when both are valid instants
@@ -94,7 +104,10 @@ const FETCH_ISSUES = fileURLToPath(
 
 /** The share's scope, printed beside every share. */
 export const ACCOUNT_WIDE =
-  "the weekly share is account-wide: other use in those hours counts too";
+  "the weekly share is account-wide: other use in those hours, other projects' included, counts too";
+
+const WEEK_S = 7 * 86400;
+const WEEKDAYS = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
 
 /**
  * Parse the review-day step's arguments. Returns `{ ok: true, options }` or
@@ -115,13 +128,22 @@ export function parseArgs(argv) {
       "--retro-start",
       "--retro-end",
       "--retro-usd",
+      "--all-projects",
     ],
+    lists: ["--project"],
   });
   if (!parsed.ok) return parsed;
   if (parsed.positionals.length) {
     return { ok: false, message: `unexpected ${parsed.positionals[0]}` };
   }
   const v = parsed.values;
+  const projects = parsed.lists["--project"];
+  if ("--all-projects" in v !== projects.length > 0) {
+    return {
+      ok: false,
+      message: "--all-projects and --project are given together",
+    };
+  }
   for (const flag of ["--cut", "--end"]) {
     if (v[flag] !== undefined && !DATE.test(v[flag])) {
       return { ok: false, message: `${flag} is not YYYY-MM-DD` };
@@ -190,6 +212,8 @@ export function parseArgs(argv) {
         v["--usage"] ??
         path.join(os.homedir(), ".claude", "usage-readings.jsonl"),
       retro,
+      allProjects: v["--all-projects"] ?? null,
+      projects,
     },
   };
 }
@@ -249,29 +273,98 @@ export function weeklyShare(readings, from, to) {
 }
 
 /**
- * The spend of a window: `{ usd, weeklySharePct, shareNote }`, the share null
- * and `shareNote` saying why when the log is missing, has no reading inside, or
- * has none at or before the window's start.
+ * The account a reading's `resetsAt` (epoch seconds) belongs to: the weekday
+ * and hour, UTC, its allowance resets at, as `Fri 16:00Z`.
+ */
+export function accountOf(resetsAt) {
+  const hour = Math.round((((resetsAt % WEEK_S) + WEEK_S) % WEEK_S) / 3600);
+  const h = hour % (7 * 24);
+  return `${WEEKDAYS[Math.floor(h / 24)]} ${String(h % 24).padStart(2, "0")}:00Z`;
+}
+
+/**
+ * Each account's weekly-allowance share between `from` and `to`, in
+ * percentage points, as `[{ account, sharePct }]` sorted by account; an
+ * account with no share (weeklyShare's null) is left out.
+ */
+export function sharesByAccount(readings, from, to) {
+  const byAccount = new Map();
+  for (const r of readings) {
+    const a = accountOf(r.resetsAt);
+    if (!byAccount.has(a)) byAccount.set(a, []);
+    byAccount.get(a).push(r);
+  }
+  return [...byAccount.keys()]
+    .sort()
+    .map((account) => ({
+      account,
+      sharePct: weeklyShare(byAccount.get(account), from, to),
+    }))
+    .filter((s) => s.sharePct !== null);
+}
+
+/**
+ * The spend of a window: `{ usd, weeklySharePct, byAccount, shareNote }`.
+ * `byAccount` is sharesByAccount's list and `weeklySharePct` its one share
+ * when there is one account, else null. With no account's share, both are
+ * null and `shareNote` says why: the log is missing, has no reading inside,
+ * or has none at or before the window's start.
  */
 export function spendInWindow(usd, readings, usagePath, from, to) {
   if (readings === null) {
     return {
       usd,
       weeklySharePct: null,
+      byAccount: null,
       shareNote: `no usage log at ${usagePath}; dollars alone`,
     };
   }
-  const share = weeklyShare(readings, from, to);
-  if (share !== null) {
-    return { usd, weeklySharePct: share, shareNote: ACCOUNT_WIDE };
+  const byAccount = sharesByAccount(readings, from, to);
+  if (byAccount.length) {
+    return {
+      usd,
+      weeklySharePct: byAccount.length === 1 ? byAccount[0].sharePct : null,
+      byAccount,
+      shareNote: ACCOUNT_WIDE,
+    };
   }
   const covered = readings.some((r) => r.t <= from);
   return {
     usd,
     weeklySharePct: null,
+    byAccount: null,
     shareNote: covered
       ? "no weekly-allowance reading in the window; dollars alone"
       : "no weekly-allowance reading covers the window's start; dollars alone",
+  };
+}
+
+/**
+ * The share of the spend in `sessions` (cost.mjs's sessions-enriched rows)
+ * that is in the project directories `projects` names, each with the
+ * directories under it: `{ projects, usd, allUsd, pct, from, to }`, `pct`
+ * null when nothing was spent. `window` is the run's rollups.json `window`.
+ */
+export function projectShare(sessions, projects, window) {
+  // Claude Code names a project directory by its path with `/` and `.` as
+  // `-`, so a worktree under /workspace is `-workspace--claude-worktrees-...`.
+  const inProject = (dir) =>
+    typeof dir === "string" &&
+    projects.some((p) => dir === p || dir.startsWith(`${p}-`));
+  let usd = 0;
+  let allUsd = 0;
+  for (const s of sessions) {
+    const c = Number(s.cost?.total) || 0;
+    allUsd += c;
+    if (inProject(s.projectDir)) usd += c;
+  }
+  return {
+    projects: [...new Set(projects)],
+    usd: r2(usd),
+    allUsd: r2(allUsd),
+    pct: allUsd > 0 ? r2((100 * usd) / allUsd) : null,
+    from: window?.cut ?? null,
+    to: window?.end ?? null,
   };
 }
 
@@ -291,12 +384,13 @@ export function daySpend(usd, record, readings, usagePath, from, to) {
     return {
       usd,
       weeklySharePct: recorded,
+      byAccount: null,
       shareNote: `from ${SHARE_FROM_RECORD}; ${ACCOUNT_WIDE}`,
       shareFrom: SHARE_FROM_RECORD,
     };
   }
   const s = spendInWindow(usd, readings, usagePath, from, to);
-  return s.weeklySharePct === null
+  return s.byAccount === null
     ? { ...s, shareFrom: null }
     : {
         ...s,
@@ -434,7 +528,7 @@ const ratio = (num, den) => (den > 0 ? r2(num / den) : null);
  * `bodies` maps `<board>/<itemId>` to its body (undefined when not found);
  * `prCost` is pr-cost.json's rows or null; `followups` followups.json or null;
  * `mergedPrs` the --prs rows or null; `readings` readUsageLog's result;
- * `retro` `{ from, to, usd }` or null.
+ * `retro` `{ from, to, usd }` or null; `share` projectShare's result or null.
  */
 export function reviewDayReport({
   days,
@@ -446,6 +540,7 @@ export function reviewDayReport({
   readings,
   usagePath,
   retro,
+  share = null,
 }) {
   const notes = [];
   const costOf = new Map((prCost ?? []).map((p) => [p.number, p.costD]));
@@ -630,6 +725,7 @@ export function reviewDayReport({
           to: new Date(retro.to).toISOString(),
         }
       : null,
+    projectShare: share,
     notes,
   };
 }
@@ -674,10 +770,27 @@ export function readBoard(refs, run = execFileSync) {
   return bodies;
 }
 
+const fmtShares = (s) =>
+  s.byAccount
+    ? s.byAccount
+        .map(
+          (a) =>
+            `${a.sharePct}% of the weekly allowance resetting ${a.account}`,
+        )
+        .join(", ")
+    : `${s.weeklySharePct}% of the weekly allowance`;
+
 const fmtSpend = (s) =>
-  s.weeklySharePct === null
-    ? `${s.usd === null ? "dollars not given" : `$${s.usd}`} (${s.shareNote})`
-    : `${s.usd === null ? "dollars not given" : `$${s.usd}`}, ${s.weeklySharePct}% of the weekly allowance (${s.shareNote})`;
+  `${s.usd === null ? "dollars not given" : `$${s.usd}`}` +
+  (s.weeklySharePct === null && !s.byAccount ? "" : `, ${fmtShares(s)}`) +
+  ` (${s.shareNote})`;
+
+/** The project share line, or null without one. */
+export function formatProjectShare(p) {
+  if (!p) return null;
+  const pct = p.pct === null ? "no spend in any project" : `${p.pct}%`;
+  return `spend in ${p.projects.join(", ")}: $${p.usd} of $${p.allUsd} in every project (${pct}), ${p.from} to ${p.to}`;
+}
 
 const fmtLenses = (m) =>
   LENSES.map(
@@ -710,6 +823,8 @@ export function formatReport(out) {
   }
   lines.push(line(`window, ${out.records} days`, out));
   if (out.retro) lines.push(`retro spend ${fmtSpend(out.retro)}`);
+  const share = formatProjectShare(out.projectShare);
+  if (share) lines.push(share);
   for (const n of out.notes) lines.push(`note: ${n}`);
   return lines.join("\n");
 }
@@ -718,6 +833,13 @@ async function main(argv) {
   const parsed = parseArgs(argv);
   if (!parsed.ok) throw new UsageError(parsed.message);
   const { options } = parsed;
+  const share = options.allProjects
+    ? projectShare(
+        readJson(path.join(options.allProjects, "sessions-enriched.json")),
+        options.projects,
+        readJson(path.join(options.allProjects, "rollups.json")).window,
+      )
+    : null;
   if (options.days === null) {
     const spend = spendInWindow(
       options.retro.usd,
@@ -727,6 +849,7 @@ async function main(argv) {
       options.retro.to,
     );
     console.log(`retro spend ${fmtSpend(spend)}`);
+    if (share) console.log(formatProjectShare(share));
     return;
   }
   const { days, skipped } = readDays(options.days, options.cut, options.end);
@@ -750,6 +873,7 @@ async function main(argv) {
     readings: readUsageLog(options.usage),
     usagePath: options.usage,
     retro: options.retro,
+    share,
   });
   fs.writeFileSync(options.out, JSON.stringify(out, null, 1));
   console.log(formatReport(out));

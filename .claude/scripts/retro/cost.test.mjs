@@ -259,6 +259,44 @@ describe("components and seats", () => {
     });
   });
 
+  it("writes main-session calls and re-orientation dollars per day, and each session's wakes", async () => {
+    const a = await aggregateStore("a", {
+      [S1]: {
+        main: [
+          call("2026-01-10T10:00:00Z", "msg_fixture_o1", usage({ output: M })),
+          {
+            type: "system",
+            subtype: "compact_boundary",
+            timestamp: "2026-01-11T09:00:00Z",
+            uuid: "boundary-o",
+            compactMetadata: { trigger: "auto" },
+          },
+          call("2026-01-11T10:00:00Z", "msg_fixture_o2", usage({ input: M })),
+          user(
+            "2026-01-11T10:05:00Z",
+            "<task-notification><tool-use-id>toolu_o</tool-use-id></task-notification>",
+          ),
+        ],
+        subagents: {
+          "agent-afixture04": {
+            entries: [
+              call("2026-01-11T10:00:00Z", "msg_fixture_o3", usage({})),
+            ],
+          },
+        },
+      },
+    });
+    const { rollups, enriched } = cost([a], PRICING);
+    expect(rollups.mainCallsByDay).toEqual({
+      "2026-01-10": 1,
+      "2026-01-11": 1,
+    });
+    expect(rollups.reorientByDay).toEqual({ "2026-01-11": 1 });
+    expect(enriched[0].wakesByDay).toEqual({
+      "2026-01-11": { all: 1, watch: 0 },
+    });
+  });
+
   it("leaves an agent with no window entry out of the session's counts and the workflow names", async () => {
     const late = "2026-01-12T01:00:00Z";
     const agg = await aggregateStore("a", {
