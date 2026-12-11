@@ -175,6 +175,7 @@ import {
 } from "./acceptorColumnsModel";
 import {
   buildManagedDeposit,
+  invitationHistoryEntry,
   webrtcLocatorFromEndpoint,
 } from "./manageOfferModel";
 import { useBeforeUnloadPrompt, useUnloadGuard } from "./useUnloadGuard";
@@ -1453,6 +1454,8 @@ function AcceptorInvitationScreen({
     else return;
     dispatch({ type: "manage-offer-started" });
     try {
+      const retiredInvitationSecret =
+        await invitationHistoryEntry(invitationToken);
       const { authorizedKeysLine } = await depositManagedExchange(
         buildManagedDeposit(
           {
@@ -1473,6 +1476,7 @@ function AcceptorInvitationScreen({
             },
             ...carried,
             rotatedSecret,
+            retiredInvitationSecret,
             choices,
             ...(outputs?.receipt !== undefined
               ? {

@@ -2,6 +2,7 @@ import {
   MAX_TEXT_LENGTH,
   connectionFromLocator,
   deriveAcceptedLinkageTerms,
+  deriveHistoryVerifier,
   generateSharedSecret,
   getDefaultLinkageTerms,
   inferMetadata,
@@ -15,6 +16,7 @@ import {
   RETENTION_NOTE_CONTROL_CHARACTER_PROBLEM,
   buildManagedDeposit,
   composeManagedDocument,
+  invitationHistoryEntry,
   labelWithinCap,
   maxAgeCadenceNote,
   maxAgeDaysError,
@@ -24,9 +26,13 @@ import {
 } from "@exchange/manageOfferModel";
 import {
   buildManagedExchangeRecord,
+  rotationHistoryAfterRetiring,
   runnableManagedExchange,
+  runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
 import { RETENTION_NOTE_PROBLEM } from "@psi/receiptsModel";
+
+import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
 import type { ColumnMetadata, WebRTCEndpoint } from "@alcove/core";
 
@@ -83,6 +89,7 @@ function depositInputs(
     connection: webrtcLocatorFromEndpoint(inviterEndpoint),
     allowedRelays: undefined,
     rotatedSecret: generateSharedSecret(),
+    retiredInvitationSecret: { verifier: "A".repeat(43) },
     choices: { label: "Riverbend quarterly" },
     ...overrides,
   };
@@ -205,6 +212,40 @@ describe("buildManagedDeposit (inviter)", () => {
     expect(deposit.label).toBe("Riverbend quarterly");
   });
 
+  test("records the invitation's secret as the history a run retiring it records, and none once the invitation has expired", async () => {
+    const invitationSecret = generateSharedSecret();
+    const now = Date.UTC(2026, 6, 15, 12, 0, 0);
+    const expires = new Date(now + 3_600_000).toISOString();
+    const entry = await invitationHistoryEntry({
+      sharedSecret: invitationSecret,
+      expires,
+    });
+    expect(entry).toEqual({
+      verifier: await deriveHistoryVerifier(invitationSecret),
+      expires,
+    });
+
+    const deposit = buildManagedDeposit(
+      depositInputs({ retiredInvitationSecret: entry }),
+      now,
+    );
+    const runRetiring = rotationHistoryAfterRetiring(
+      runnableManagedExchangeOrRefuse(
+        managedRecordFixture({ sharedSecret: invitationSecret, expires }),
+      ),
+      { verifier: entry.verifier, at: now },
+    );
+    expect(deposit.rotationHistory).toEqual(runRetiring);
+    expect(deposit.rotationHistory).toEqual([entry]);
+
+    expect(
+      buildManagedDeposit(
+        depositInputs({ retiredInvitationSecret: entry }),
+        Date.parse(expires),
+      ),
+    ).not.toHaveProperty("rotationHistory");
+  });
+
   test("keeps the own relays and the switch the run used, and holds neither where it used none", () => {
     const ownRelay = {
       turn: ["turns:relay.example.org:443?transport=tcp"],
@@ -305,6 +346,7 @@ describe("buildManagedDeposit (acceptor)", () => {
         connection: webrtcLocatorFromEndpoint(invitationEndpoint),
         allowedRelays: undefined,
         rotatedSecret: generateSharedSecret(),
+        retiredInvitationSecret: { verifier: "A".repeat(43) },
         choices: { label: "Clinic A partnership" },
       },
       Date.now(),
@@ -346,6 +388,7 @@ describe("the deposit's side and its document", () => {
         connection,
         allowedRelays: undefined,
         rotatedSecret: generateSharedSecret(),
+        retiredInvitationSecret: { verifier: "A".repeat(43) },
         choices: { label: "Clinic A partnership" },
       },
       Date.now(),

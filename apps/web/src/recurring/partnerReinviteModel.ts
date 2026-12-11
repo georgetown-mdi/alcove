@@ -4,12 +4,18 @@
  * each outcome of the take states. No rendering and no I/O.
  */
 
+import {
+  ManagedExchangeSecretChangedError,
+  ManagedReinviteTermsChangedError,
+  ManagedReinviteWithheldError,
+} from "@psi/managed/managedExchangeStore";
 import { dateTimeLabel } from "@psi/formatting";
 
 import type {
   PartnerReinviteKeptSetting,
   PartnerReinviteNewExchangeReason,
 } from "@psi/managed/managedReinviteAccept";
+import type { PartnerReinviteResult } from "@psi/managed/managedReinviteAcceptDriver";
 
 /** The section's heading, which the acceptor's recovery copy names. */
 export const PARTNER_REINVITE_TITLE = "Fresh invitation from your partner";
@@ -62,18 +68,24 @@ const KEPT_SETTING_NOUN: Readonly<Record<PartnerReinviteKeptSetting, string>> =
 
 /**
  * What a taken invitation states: the exchange took the new secret, by when
- * to run it, and, where the invitation named settings other than this
- * exchange's, that this exchange kept its own.
+ * to run it, which is the stored record's `expires` after the take (the
+ * earlier of the invitation's and the max-age bound), and, where the
+ * invitation named settings other than this exchange's, that this exchange
+ * kept its own.
  */
-export function partnerReinviteTakenMessage(
-  tokenExpires: string | undefined,
-  keptSettings: ReadonlyArray<PartnerReinviteKeptSetting>,
-): string {
+export function partnerReinviteTakenMessage({
+  record,
+  keptSettings,
+}: Pick<
+  Extract<PartnerReinviteResult, { kind: "taken" }>,
+  "record" | "keptSettings"
+>): string {
   const runBy =
-    tokenExpires === undefined
+    record.expires === undefined
       ? "Run it with your partner once by hand."
-      : "Run it with your partner once by hand before the invitation " +
-        `expires, ${dateTimeLabel(new Date(tokenExpires))}.`;
+      : "Run it with your partner once by hand before " +
+        `${dateTimeLabel(new Date(record.expires))}, when this exchange's ` +
+        "new secret expires.";
   const nouns = keptSettings.map((setting) => KEPT_SETTING_NOUN[setting]);
   const listed =
     nouns.length < 3
@@ -113,3 +125,20 @@ export const PARTNER_REINVITE_FAILED = "Nothing changed here; try again.";
 export const PARTNER_REINVITE_SECRET_CHANGED =
   "This exchange's shared secret changed while the invitation was being " +
   "taken, so nothing was saved. Try again.";
+
+/** What a take that found the terms changed under it states. */
+export const PARTNER_REINVITE_TERMS_CHANGED =
+  "This exchange's terms changed while the invitation was being taken, so " +
+  "nothing was saved. Use the invitation again to check it against the new " +
+  "terms.";
+
+/** What a take that threw `error` states. */
+export function partnerReinviteFailedMessage(error: unknown): string {
+  if (error instanceof ManagedReinviteWithheldError)
+    return PARTNER_REINVITE_COMPROMISE_REASON;
+  if (error instanceof ManagedExchangeSecretChangedError)
+    return PARTNER_REINVITE_SECRET_CHANGED;
+  if (error instanceof ManagedReinviteTermsChangedError)
+    return PARTNER_REINVITE_TERMS_CHANGED;
+  return PARTNER_REINVITE_FAILED;
+}

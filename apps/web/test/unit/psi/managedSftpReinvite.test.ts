@@ -330,7 +330,10 @@ describe("the partner's saved exchange taking the fresh invitation", () => {
     expect(taken.sftpRelayUrl).toBe(RELAY);
     expect(taken.schedule).toEqual(SCHEDULE);
     expect(
-      partnerReinviteTakenMessage(token.expires, reading.keptSettings),
+      partnerReinviteTakenMessage({
+        record: taken,
+        keptSettings: reading.keptSettings,
+      }),
     ).toContain(
       "The invitation names a different SFTP server, folder, and SFTP relay; this exchange keeps its own.",
     );
@@ -555,6 +558,7 @@ describe("the driver taking a pasted invitation", () => {
     expect(driver.persist).toHaveBeenCalledWith(
       stored.id,
       stored.sharedSecret,
+      { linkageTerms: stored.exchangeFile.linkageTerms },
       expect.objectContaining({ sharedSecret: token.sharedSecret }),
     );
     expect(result.kind).toBe("taken");

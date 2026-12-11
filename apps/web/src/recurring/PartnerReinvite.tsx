@@ -3,10 +3,6 @@ import { useState } from "react";
 import { Alert, Button, Stack, Textarea } from "@mantine/core";
 import { useNavigate } from "@tanstack/react-router";
 
-import {
-  ManagedExchangeSecretChangedError,
-  ManagedReinviteWithheldError,
-} from "@psi/managed/managedExchangeStore";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
 import { stopWaitingManagedWindowRun } from "@psi/managed/managedWindowRuns";
 import { takePartnerReinvite } from "@psi/managed/managedReinviteAcceptDriver";
@@ -17,13 +13,12 @@ import styles from "@styles/app.module.css";
 import {
   PARTNER_REINVITE_COMPROMISE_REASON,
   PARTNER_REINVITE_EXPIRED,
-  PARTNER_REINVITE_FAILED,
   PARTNER_REINVITE_IN_USE,
-  PARTNER_REINVITE_SECRET_CHANGED,
   PARTNER_REINVITE_TEXT,
   PARTNER_REINVITE_TITLE,
   PARTNER_REINVITE_UNREADABLE,
   PARTNER_REINVITE_USED_BEFORE,
+  partnerReinviteFailedMessage,
   partnerReinviteNewExchangeMessage,
   partnerReinviteTakenMessage,
 } from "./partnerReinviteModel";
@@ -48,13 +43,15 @@ type Outcome =
 
 /**
  * Where an acceptor-side exchange that runs over SFTP takes its partner's
- * fresh invitation in place ({@link takePartnerReinvite}). The pasted
- * invitation is component state until it is taken or found to be a new
- * exchange, then cleared; only its secret reaches the store, through the
- * driver's write. The write takes the exchange's run lock, so the control
- * waits out a run, and a run of this window still waiting for its partner can
- * be stopped to use the invitation at once. A compromise response withholds
- * it. `onChanged` is told once the stored exchange changed.
+ * fresh invitation in place ({@link takePartnerReinvite}). The pasted text
+ * is component state until it is taken or found to be a new exchange, then
+ * cleared; after a new-exchange outcome the extracted invitation stays in
+ * the outcome state, for its accept link, until the next take or unmount.
+ * Only its secret reaches the store, through the driver's write. The write
+ * takes the exchange's run lock, so the control waits out a run, and a run of
+ * this window still waiting for its partner can be stopped to use the
+ * invitation at once. A compromise response withholds it. `onChanged` is told
+ * once the stored exchange changed.
  */
 export function PartnerReinvite({
   record,
@@ -94,10 +91,7 @@ export function PartnerReinvite({
         setInput("");
         setOutcome({
           kind: "taken",
-          message: partnerReinviteTakenMessage(
-            result.tokenExpires,
-            result.keptSettings,
-          ),
+          message: partnerReinviteTakenMessage(result),
         });
         onChanged();
         return;
@@ -109,12 +103,7 @@ export function PartnerReinvite({
         onRunLockRefused();
       setOutcome({
         kind: "failed",
-        message:
-          error instanceof ManagedReinviteWithheldError
-            ? PARTNER_REINVITE_COMPROMISE_REASON
-            : error instanceof ManagedExchangeSecretChangedError
-              ? PARTNER_REINVITE_SECRET_CHANGED
-              : PARTNER_REINVITE_FAILED,
+        message: partnerReinviteFailedMessage(error),
       });
     } finally {
       setBusy(false);

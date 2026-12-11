@@ -782,8 +782,10 @@ export interface ManagedExchangeRecord {
   /** The verifiers of the secrets this record retired, newest first and at
    * most {@link ROTATION_HISTORY_MAX_ENTRIES}: each run's rotation write and
    * each re-invite puts the retired secret's entry at the head
-   * ({@link rotationHistoryAfterRetiring}). Never a retired secret itself.
-   * Absent while the record has retired none. */
+   * ({@link rotationHistoryAfterRetiring}), and a record saved after a
+   * completed run starts with the entry of the invitation's secret that run
+   * retired. Never a retired secret itself. Absent while the record has
+   * retired none. */
   rotationHistory?: ReadonlyArray<RotationHistoryEntry>;
   /** The secret the last run's key exchange used, kept by that run's rotation
    * write when this side was its initiator, until the partner's first frame
@@ -1628,8 +1630,9 @@ export interface NewManagedExchange {
   /** Why no run can confirm {@link relayRegistrationPendingSince}, set only by
    * a backup import holding it beside the marker. */
   relayRegistrationPendingReason?: ManagedRelayRegistrationPendingReason;
-  /** The rotation history, set only by an import of a backup or a key file
-   * holding one. An empty history is stored as none. */
+  /** The rotation history: the entry of the invitation's secret on a deposit
+   * after a completed run, or the history a backup or key file holds on an
+   * import. An empty history is stored as none. */
   rotationHistory?: ReadonlyArray<RotationHistoryEntry>;
   /** The exchange's own relays, where it has any. */
   ownRelay?: OwnRelay;

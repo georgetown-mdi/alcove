@@ -246,6 +246,7 @@ describe("the save of a completed SFTP run", () => {
         sftpRelayUrl: RELAY,
         allowedRelays: undefined,
         rotatedSecret: generateSharedSecret(),
+        retiredInvitationSecret: { verifier: "A".repeat(43) },
         choices: { label: "Riverbend over SFTP" },
       },
       Date.now(),

@@ -1411,8 +1411,12 @@ different server, folder, or relay. An invitation with different terms, a
 different signed-receipt key from the one the exchange holds for the partner,
 or another channel is a new exchange, and the page offers to accept it as one.
 An invitation the exchange already uses changes nothing. One it used before,
-whose secret has since been replaced, is refused: ask the partner for a fresh
-one. An expired
+including the invitation the exchange was saved from, is refused: ask the
+partner for a fresh one. Where the exchange's maximum secret age is shorter
+than an invitation's lifetime, that refusal lasts only until the secret the
+invitation set would have expired here. Pasting the invitation after that
+takes it, replacing the exchange's secret with one the partner no longer
+holds, so the next run fails and the recovery is another re-invite. An expired
 invitation is refused, and so is one pasted while the exchange is answering a
 possible compromise. Resolve the possible compromise first.
 

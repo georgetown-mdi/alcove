@@ -60,13 +60,14 @@ const defaultDeps: PartnerReinviteDriverDeps = {
   now: () => Date.now(),
 };
 
-/** What taking a pasted invitation came to. `new-exchange` holds the
- * invitation as extracted, for the accept page to open. */
+/** What taking a pasted invitation came to. `taken` holds the stored record
+ * after the write, whose `expires` is the bound its new secret is held to.
+ * `new-exchange` holds the invitation as extracted, for the accept page to
+ * open. */
 export type PartnerReinviteResult =
   | {
       kind: "taken";
       record: RunnableManagedExchangeRecord;
-      tokenExpires: string | undefined;
       keptSettings: ReadonlyArray<PartnerReinviteKeptSetting>;
     }
   | {
@@ -115,6 +116,8 @@ async function usedSecret(
  * @throws {ManagedReinviteWithheldError} if a compromise response stands.
  * @throws {ManagedExchangeSecretChangedError} if the secret changed under the
  *   write.
+ * @throws {ManagedReinviteTermsChangedError} if the terms changed under the
+ *   write.
  */
 export async function takePartnerReinvite(
   id: string,
@@ -150,12 +153,12 @@ export async function takePartnerReinvite(
       const written = await deps.persist(
         record.id,
         record.sharedSecret,
+        reading.checkedTerms,
         reading.rotation,
       );
       return {
         kind: "taken",
         record: written,
-        tokenExpires: reading.tokenExpires,
         keptSettings: reading.keptSettings,
       };
     },

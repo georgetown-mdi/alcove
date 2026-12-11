@@ -28,6 +28,7 @@ import type {
   ManagedExchangeAcceptedReinviteRotation,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
+import type { ManagedReinviteCheckedTerms } from "./managedExchangeStore";
 
 /** Why an invitation is not taken into the record but accepted as a new
  * exchange: it names another channel, its terms differ from the record's, or
@@ -47,8 +48,9 @@ export type PartnerReinviteReading =
       /** The record write: the invitation's secret, the record's bound, and
        * the invitation's signing fingerprint where the record pins none. */
       rotation: ManagedExchangeAcceptedReinviteRotation;
-      /** The invitation's own expiry, where it states one. */
-      tokenExpires: string | undefined;
+      /** The record's terms the invitation was checked against, which the
+       * write requires the stored record to still hold. */
+      checkedTerms: ManagedReinviteCheckedTerms;
       /** The settings the invitation names differently, which the record
        * keeps. */
       keptSettings: ReadonlyArray<PartnerReinviteKeptSetting>;
@@ -58,15 +60,15 @@ export type PartnerReinviteReading =
 
 /**
  * Whether the record's runs would take `inviterTerms` without a terms change:
- * core's comparison of the record's own terms against the inviter's finds no
- * difference it refuses on, the partner's `deduplicate` held to the one the
- * record expects.
+ * core's comparison of the record's own terms, `checked`, against the
+ * inviter's finds no difference it refuses on, the partner's `deduplicate`
+ * held to the one the record expects.
  */
 function termsMatchRecord(
-  record: RunnableManagedExchangeRecord,
+  checked: ManagedReinviteCheckedTerms,
   inviterTerms: InvitationToken["linkageTerms"],
 ): boolean {
-  const { linkageTerms, expectedPartnerDeduplicate } = record.exchangeFile;
+  const { linkageTerms, expectedPartnerDeduplicate } = checked;
   const comparison = compareTerms(
     linkageTerms,
     inviterTerms,
@@ -124,7 +126,14 @@ export function readPartnerReinvite(
   const endpoint = token.connectionEndpoint;
   if (endpoint?.channel !== "sftp")
     return { kind: "new-exchange", reason: "channel" };
-  if (!termsMatchRecord(record, token.linkageTerms))
+  const { linkageTerms, expectedPartnerDeduplicate } = record.exchangeFile;
+  const checkedTerms: ManagedReinviteCheckedTerms = {
+    linkageTerms,
+    ...(expectedPartnerDeduplicate !== undefined
+      ? { expectedPartnerDeduplicate }
+      : {}),
+  };
+  if (!termsMatchRecord(checkedTerms, token.linkageTerms))
     return { kind: "new-exchange", reason: "terms" };
   const pinned = record.exchangeFile.signing?.partnerFingerprint;
   const stated = token.inviterSigningFingerprint;
@@ -143,7 +152,7 @@ export function readPartnerReinvite(
         ? { partnerSigningFingerprint: stated }
         : {}),
     },
-    tokenExpires: token.expires,
+    checkedTerms,
     keptSettings: keptSettingsAgainst(record, endpoint),
   };
 }
