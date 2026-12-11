@@ -43,11 +43,11 @@
 //   - every owner-quoted line across all sections: a ruling line with "owner"
 //     followed on the line by a quotation mark, or an owner marker line saying
 //     "verbatim", and the quotation lines such a marker brings with it. A board
-//     item's owner-quoted line counts only when its marker line or the lines it
-//     brings hold at least one search word (an item matches on its whole body,
-//     so a quotation about another subject is not the ruling asked for). These
-//     are never cut. When they alone exceed the limit they are all printed and
-//     the first line says so;
+//     item's owner-quoted line counts only when its marker line and the lines it
+//     brings hold every search word together (an item matches on its whole
+//     body, so a quotation about another subject is not the ruling asked for).
+//     These fill the output first; when they alone pass the limit, those that
+//     fit in order are printed and the first line counts the rest;
 //   - the other lines, each section in order, filled one entry at a time across
 //     the sections until the limit, so a large board section does not push out
 //     the commits and the docs. A board item shows up to 8 of its other ruling
@@ -445,16 +445,21 @@ export function citedRulings(hits, items) {
 
 /**
  * A board item as a printable entry: its header line and its ruling lines.
- * `suffix` is appended to the header. An owner-quoted line stays protected from
- * the default view's cut only when its group (a marker line and the lines it
- * brings in) holds at least one of `words`: an item matches on its whole body,
- * and an owner quotation about another subject is not the ruling asked for.
+ * `suffix` is appended to the header. An owner-quoted line is filled into the
+ * default view first only when its group (a marker line and the lines it
+ * brings in) holds every one of `words`: an item matches on its whole body, and
+ * an owner quotation about another subject is not the ruling asked for.
  */
 export function itemEntry(item, words, suffix = "") {
+  const groupText = new Map();
+  for (const line of item.ruling) {
+    const previous = groupText.get(line.group) ?? "";
+    groupText.set(line.group, `${previous}\n${line.text}`);
+  }
   const relevantGroups = new Set(
-    item.ruling
-      .filter((line) => words.some((word) => holdsAllWords(line.text, [word])))
-      .map((line) => line.group),
+    [...groupText]
+      .filter(([, text]) => holdsAllWords(text, words))
+      .map(([group]) => group),
   );
   return {
     header: `${item.board}/${item.id} [${item.status}] ${item.title}${suffix}`,
@@ -503,27 +508,53 @@ function restOf(entry) {
   };
 }
 
-function ownerBlockOf(sections) {
-  let count = 0;
+/**
+ * The owner-quoted block: each entry's header once, then its owner-quoted
+ * lines, in section order, until `budget` characters. A line that does not fit
+ * ends the block, so the lines before it are the ones kept. `printed[i][j]` is
+ * the number of owner lines printed for entry j of section i.
+ */
+function ownerBlockOf(sections, budget) {
+  const heading = "\n== Owner-quoted lines, every section ==\n";
+  let shown = 0;
   let text = "";
-  for (const section of sections) {
-    for (const entry of section.entries) {
-      const owned = entry.lines.filter((line) => line.owner);
-      if (owned.length === 0) continue;
-      count += owned.length;
-      text += entryHeader(entry) + entryLines(entry, owned);
-    }
-  }
-  return {
-    count,
-    text:
-      count === 0
-        ? ""
-        : `\n== Owner-quoted lines, every section (never cut) ==\n${text}`,
-  };
+  let used = heading.length;
+  let full = false;
+  const printed = sections.map((section) => section.entries.map(() => 0));
+  sections.forEach((section, i) => {
+    section.entries.forEach((entry, j) => {
+      let header = entryHeader(entry);
+      for (const line of entry.lines.filter((candidate) => candidate.owner)) {
+        const piece = header + entryLines(entry, [line]);
+        if (full || used + piece.length > budget) {
+          full = true;
+          continue;
+        }
+        text += piece;
+        used += piece.length;
+        header = "";
+        shown += 1;
+        printed[i][j] += 1;
+      }
+    });
+  });
+  return { shown, printed, text: shown === 0 ? "" : heading + text };
 }
 
-function summaryLine(sections, cuts, ownerCount, overLimit) {
+function ownerLineCount(sections) {
+  return sections.reduce(
+    (sum, section) =>
+      sum +
+      section.entries.reduce(
+        (inner, entry) =>
+          inner + entry.lines.filter((line) => line.owner).length,
+        0,
+      ),
+    0,
+  );
+}
+
+function summaryLine(sections, cuts, ownerCount, ownerShown) {
   const parts = sections.map((section, i) => {
     const matches = section.entries.length;
     const { entries, lines } = cuts[i];
@@ -533,54 +564,40 @@ function summaryLine(sections, cuts, ownerCount, overLimit) {
         : `${entries} cut${lines > 0 ? ` + ${lines} ruling lines` : ""} (--section ${section.name})`;
     return `${section.name} ${matches} ${matches === 1 ? "match" : "matches"}, ${cut}`;
   });
-  const over =
-    overLimit === null
-      ? ""
-      : ` The owner-quoted lines alone make the output ${overLimit.size} characters, over the ${overLimit.limit} limit; all are printed and the rest is cut.`;
-  return `find-rulings: ${parts.join("; ")}. Owner-quoted lines: ${ownerCount}, all printed.${over}\n`;
+  const owner =
+    ownerShown === ownerCount
+      ? `Owner-quoted lines: ${ownerCount}, all printed.`
+      : `Owner-quoted lines: ${ownerCount}, ${ownerShown} printed: they alone pass the limit, so the rest are cut; --section <name> prints them.`;
+  return `find-rulings: ${parts.join("; ")}. ${owner}\n`;
 }
 
 /**
- * The default output for `sections` (each { name, title, entries }): a first
- * line of per-section match and cut counts, every owner-quoted line, then the
- * other entries filled one at a time across the sections until `limit`
- * characters. `notes` are printed after the first line. The owner-quoted lines
- * are printed whole even when they alone pass `limit`.
+ * The default output for `sections` (each { name, title, entries }), never
+ * longer than `limit` characters unless `notes` alone are: a first line of
+ * per-section match and cut counts, the owner-quoted lines, then the other
+ * entries filled one at a time across the sections. Owner-quoted lines fill
+ * first; when they alone pass `limit`, those that fit in order are printed and
+ * the first line counts the rest. `notes` are printed after the first line.
  */
 export function renderDefault(
   sections,
   { notes = [], limit = OUTPUT_LIMIT } = {},
 ) {
-  const owner = ownerBlockOf(sections);
   const notesText = notes.map((note) => `${note}\n`).join("");
   const candidates = sections.map((section) =>
     section.entries.map(restOf).filter((rest) => rest.text !== ""),
   );
-  const maxCuts = sections.map((_, i) => ({
-    entries: sections[i].entries.length,
+  const maxCuts = sections.map((section, i) => ({
+    entries: section.entries.length,
     lines: candidates[i].reduce((sum, rest) => sum + rest.linesCut, 0),
   }));
-  const fixedSize =
-    summaryLine(sections, maxCuts, owner.count, null).length +
-    notesText.length +
-    owner.text.length;
-  const overLimit = fixedSize > limit ? { size: fixedSize, limit } : null;
-  const headings = sections.reduce(
-    (sum, section, i) =>
-      sum +
-      (candidates[i].length === 0
-        ? 0
-        : sectionHeading(section).length + SECTION_RESERVE),
-    0,
-  );
-  const summaryReserve = summaryLine(
+  const ownerCount = ownerLineCount(sections);
+  const summaryReserve = summaryLine(sections, maxCuts, ownerCount, 0).length;
+  const owner = ownerBlockOf(
     sections,
-    maxCuts,
-    owner.count,
-    overLimit,
-  ).length;
-  const budget =
-    limit - summaryReserve - notesText.length - owner.text.length - headings;
+    limit - summaryReserve - notesText.length,
+  );
+  const budget = limit - summaryReserve - notesText.length - owner.text.length;
 
   const taken = sections.map(() => 0);
   const stopped = sections.map(() => false);
@@ -591,36 +608,49 @@ export function renderDefault(
     candidates.forEach((list, i) => {
       if (stopped[i] || taken[i] >= list.length) return;
       const next = list[taken[i]];
-      if (used + next.text.length > budget) {
+      const extra =
+        taken[i] === 0
+          ? sectionHeading(sections[i]).length + SECTION_RESERVE
+          : 0;
+      if (used + extra + next.text.length > budget) {
         stopped[i] = true;
         return;
       }
-      used += next.text.length;
+      used += extra + next.text.length;
       taken[i] += 1;
       progress = true;
     });
   }
 
-  const cuts = candidates.map((list, i) => ({
-    entries: list.length - taken[i],
-    lines: list
-      .slice(0, taken[i])
-      .reduce((sum, rest) => sum + rest.linesCut, 0),
-  }));
+  const cuts = sections.map((section, i) => {
+    const ownerOnlyUnprinted = section.entries.filter(
+      (entry, j) =>
+        entry.lines.length > 0 &&
+        entry.lines.every((line) => line.owner) &&
+        owner.printed[i][j] === 0,
+    ).length;
+    return {
+      entries: candidates[i].length - taken[i] + ownerOnlyUnprinted,
+      lines: candidates[i]
+        .slice(0, taken[i])
+        .reduce((sum, rest) => sum + rest.linesCut, 0),
+    };
+  });
   let rest = "";
   sections.forEach((section, i) => {
-    if (candidates[i].length === 0) return;
+    if (taken[i] === 0) return;
     rest += sectionHeading(section);
     rest += candidates[i]
       .slice(0, taken[i])
       .map((entry) => entry.text)
       .join("");
-    if (cuts[i].entries > 0) {
-      rest += `... ${cuts[i].entries} more not shown: --section ${section.name}\n`;
+    const notShown = candidates[i].length - taken[i];
+    if (notShown > 0) {
+      rest += `... ${notShown} more not shown: --section ${section.name}\n`;
     }
   });
   return (
-    summaryLine(sections, cuts, owner.count, overLimit) +
+    summaryLine(sections, cuts, ownerCount, owner.shown) +
     notesText +
     owner.text +
     rest

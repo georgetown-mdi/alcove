@@ -84,8 +84,8 @@ Run only when the owner invokes this command; never start the docket unasked.
 2. Drop any item the owner has already ruled on, in this session or in a board
    item or repository file. To find such a ruling, run
    `node .claude/scripts/find-rulings.mjs <the decision's 2-3 subject words>`
-   (its first line counts each section's matches and cuts; every owner-quoted
-   line is printed, and `--section <name>` prints a cut section in full) and
+   (its first line counts each section's matches and cuts, owner-quoted lines
+   print first, and `--section <name>` prints a cut section in full) and
    read every hit's body section in full, then apply the ruling test
    (`.claude/orchestration/ruleset.md`, Decisions, briefs and reporting): a
    ruling that passes it, a "not to be re-raised" line above all, drops the

@@ -16,7 +16,8 @@ push:
   `origin/staging`, the staging log, and `scratch/` for a standing owner
   ruling on the question's subject words. Its output stays under 29,000
   characters, so it needs no `| head`: a first line gives each section's
-  matches and the number cut, then every owner-quoted line, then the rest.
+  matches and the number cut, then the owner-quoted lines, then the rest, and
+  the first line says when owner-quoted lines alone passed the limit.
   `--section <name>` (`board`, `cited`, `docs`, `records`, `commits`,
   `scratch`) prints one section in full
 - `context-size.mjs`, which prints the session's context size in tokens, read

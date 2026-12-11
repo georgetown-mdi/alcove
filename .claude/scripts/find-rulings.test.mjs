@@ -250,10 +250,13 @@ describe("owner-quoted lines", () => {
     expect(groups).toEqual([0, 0, 0, 1, 2, 2]);
   });
 
-  it("protects an owner line only when its group holds a search word", () => {
+  it("protects an owner line only when its group holds every search word", () => {
     const body = [
       'Owner, 2026-01-05: "keep the poll interval."',
-      'Owner, 2026-01-06: "Option A."',
+      'Owner, 2026-01-06: "Option A, poll."',
+      "Owner, 2026-01-07, verbatim:",
+      "",
+      '"the interval stays."',
     ].join("\n");
     const entry = itemEntry(
       {
@@ -263,9 +266,14 @@ describe("owner-quoted lines", () => {
         title: "T",
         ruling: rulingEntries(body),
       },
-      ["poll"],
+      ["poll", "interval"],
     );
-    expect(entry.lines.map((line) => line.owner)).toEqual([true, false]);
+    expect(entry.lines.map((line) => line.owner)).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
   });
 });
 
@@ -422,12 +430,26 @@ describe("default output under the cap", () => {
     expect(counts.docs.cut).toBeGreaterThan(0);
   });
 
-  it("prints every owner-quoted line and says so when they alone pass the cap", () => {
+  it("holds the cap and counts the cut when owner-quoted lines alone pass it", () => {
     const sections = makeSections();
     const out = renderDefault(sections, { limit: 3000 });
-    for (const text of ownerTexts(sections)) expect(out).toContain(text);
-    expect(out.length).toBeGreaterThan(3000);
-    expect(out.split("\n")[0]).toContain("over the 3000 limit");
+    expect(out.length).toBeLessThanOrEqual(3000);
+    const owned = ownerTexts(sections);
+    const [first] = out.split("\n");
+    const owner = /Owner-quoted lines: (\d+), (\d+) printed/.exec(first);
+    expect(Number(owner[1])).toBe(owned.length);
+    const shown = Number(owner[2]);
+    expect(shown).toBeGreaterThan(0);
+    expect(shown).toBeLessThan(owned.length);
+    const block = out.split("\n== ")[1];
+    const printed = block
+      .split("\n")
+      .filter((line) => line.startsWith("    "))
+      .map((line) => line.trim());
+    expect(printed).toEqual(owned.slice(0, shown));
+    expect(first).toContain("board 60 matches, 60 cut (--section board)");
+    expect(first).toContain("docs 61 matches, 61 cut (--section docs)");
+    expect(first).toContain("--section <name>");
   });
 
   it("prints a named section whole, with every line", () => {
